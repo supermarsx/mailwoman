@@ -129,7 +129,7 @@ import type { ReaderAddressContext } from '../viewers/readerAddressContext.ts';
 import { resourceValue } from './resourceValue.ts';
 import { useReaderZoom } from './readerZoom.ts';
 import {replyImageDecision,senderDomain,hasQuoteImages} from './compose/replyImagePolicy.ts';
-import { remotePolicy, remoteServerBase, signContent, prewarmSignedImages, replaceFailedImages, readerReferences, rewriteReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy } from '../api/remote-content.ts';
+import { remotePolicy, remoteServerBase, signContent, replaceFailedImages, readerReferences, rewriteReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy } from '../api/remote-content.ts';
 import { settings,settingsLoadStatus,writeSetting } from '../api/settings.ts';
 import { themeCssVars } from '../theme/themeCssVars.ts';
 import { MessageLoading } from './MessageLoading.tsx';
@@ -963,7 +963,6 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const htmlRenderScope=()=>JSON.stringify([htmlConsentScope(),allowSanitizedHtml(),originalSelected(),trackersAllowed()]);
   // Messages whose image loading the user cancelled; their bodies render without signed image sources until Load again.
   const [imagesCancelled, setImagesCancelled] = createSignal<ReadonlySet<string>>(new Set());
-  let prewarmAbort: AbortController | undefined;
   // The user's per-image-host rules. Keyed by a string, so an unrelated preference write does not reload the body.
   const hostRulesKey = createMemo(() => JSON.stringify(imageHostLists(settings())));
   const hostLists = (): ImageHostLists => JSON.parse(hostRulesKey()) as ImageHostLists;
@@ -1038,9 +1037,8 @@ function ReaderBody(props: ReaderProps): JSX.Element {
       let signed = EMPTY_SIGNED;
       if (urls.length || parts.length) { try { signed = await signContent(k.email.id, { urls, parts }, k.account); } catch { failed = true; } }
       if (!current()) return cancelled();
-      // Let the frame reuse its browser HTTP cache instead of fetching every
-      // image again through an unconditional server-side warmup request.
-      if (signed.images.length > 0 && effective.bodyImageCacheEnabled === false) { prewarmAbort?.abort(); prewarmAbort = new AbortController(); void prewarmSignedImages(signed.images, { signal: prewarmAbort.signal }); }
+      // The frame is the sole image loader. A parallel batch warmup duplicates
+      // its requests and can keep retrying after this message is no longer shown.
       return { blocked, restored, original:!!original,originalReview:originalHelpers?.reviewOriginalLinks,originalReport:original&&originalHelpers?originalHelpers.originalHtmlReport(original):undefined, scope:k.scope, emailId: k.email.id, account: k.account, html: original&&originalHelpers?originalHelpers.renderOriginalHtml(original,signed,effective,cidParts,remoteServerBase(),k.securityMode==='full-sanitized'):rewriteReaderContent(html, signed, effective, cidParts, undefined, window.innerWidth, window.devicePixelRatio), sanitized, refs,cidParts, policy: effective, failed, images: signed.images.length, imageSources:signed.images };
     },
   );
@@ -1521,9 +1519,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     toastEnabled: () => effectiveSettings()['privacy.remoteImagesToast']?.value !== false,
     retry: retryFailedImages,
     cancelLoad: () => {
-      // Stops the batched prewarm and re-renders the body without signed
-      // image sources, which cancels the frame's own pending requests.
-      prewarmAbort?.abort();
+      // Removing signed sources cancels the frame’s pending image requests.
       const id = emailId();
       if (id) setImagesCancelled(cur => new Set(cur).add(id));
     },
@@ -1687,7 +1683,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                     handler runs; the opaque frame cannot access its parent.
                   */}
                   <Show when={app.online()&&browserOnline()} fallback={<ReaderZoomBox><iframe class="reader__frame" data-testid="reader-offline-frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" srcdoc={bodyFrameDoc('sanitized-no-media',{html:frameHtml()??''},frameOptions())}/></ReaderZoomBox>}>
-                    <DirectReaderFrame onScroll={mobileChrome.observe} linksEnabled={linksEnabled()} suspended={!bodyReady()} html={frameHtml() ?? ''} title={t('mail-message-body')} documentKey={frameKey()} loadingFallback={anyLoading() || switching() ? messageLoading() : <p class="reader__empty">{t('mail-no-content')}</p>} onDisplayed={receiptDidDisplay} onAddressContext={addressContext} onImageProgress={progress=>setImageProgress({scope:htmlRenderScope(),key:receiptDocumentKey(),html:bodySrcdoc(),progress})}/>
+                    <DirectReaderFrame imageRetryAttempts={policy().imageRetryAttempts} imageRetryDelayMs={policy().imageRetryDelayMs} onScroll={mobileChrome.observe} linksEnabled={linksEnabled()} suspended={!bodyReady()} html={frameHtml() ?? ''} title={t('mail-message-body')} documentKey={frameKey()} loadingFallback={anyLoading() || switching() ? messageLoading() : <p class="reader__empty">{t('mail-no-content')}</p>} onDisplayed={receiptDidDisplay} onAddressContext={addressContext} onImageProgress={progress=>setImageProgress({scope:htmlRenderScope(),key:receiptDocumentKey(),html:bodySrcdoc(),progress})}/>
                   </Show>
                 </Show>
               }

@@ -18,7 +18,7 @@ function imageProgress(value:Record<string,unknown>):ReaderImageProgress|null {
 }
 /** Only fixed hash-authorized handlers run; both frames retain opaque origins.
  * The Reader remounts this wrapper when message-link consent changes. */
-export function DirectReaderFrame(props: { html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
+export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
   let frame: HTMLIFrameElement | undefined;
   const newToken = ():string => Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
   const [token,setToken] = createSignal(newToken());
@@ -120,18 +120,28 @@ export function DirectReaderFrame(props: { html: string; suspended?:boolean; lin
     timeout = setTimeout(() => setFailed(true), 10_000);
     onCleanup(() => {cancelPaint();clearTimeout(timeout);clearTimeout(fallback);clearTimeout(loadedFallback); for (const host of hosts) if (receive) host.removeEventListener('message', receive); hosts.clear(); });
   });
+  let sentRetryPolicy='';
+  const imageRetryPolicy=():{attempts:number;delayMs:number}=>({attempts:Number.isSafeInteger(props.imageRetryAttempts)?Math.min(8,Math.max(0,props.imageRetryAttempts!)):0,delayMs:Number.isSafeInteger(props.imageRetryDelayMs)?Math.min(60000,Math.max(500,props.imageRetryDelayMs!)):5000});
+  function sendRetryPolicy(policy:{attempts:number;delayMs:number}):void {
+    const key=JSON.stringify(policy);if(key===sentRetryPolicy)return;sentRetryPolicy=key;
+    frame?.contentWindow?.postMessage({type:'mw-reader-image-retry-policy',token:token(),revision,policy},'*');
+  }
   function sendFrame(swap:boolean):void {
     const html=props.html,key=props.documentKey,linksEnabled=props.linksEnabled===true;
     sentHtml=html;sentKey=key;sentLinks=linksEnabled;
     cancelPaint();
     if(swap)setHolding(true);else{setHolding(false);setPresentedRevision(0);}
-    frame?.contentWindow?.postMessage({ type: 'mw-reader-frame', token:token(), html, linksEnabled, swap, revision:++revision }, '*');
+    const policy=imageRetryPolicy();sentRetryPolicy=JSON.stringify(policy);
+    frame?.contentWindow?.postMessage({ type: 'mw-reader-frame', token:token(), html, linksEnabled, swap, revision:++revision,imageRetryPolicy:policy }, '*');
   }
   createEffect(() => {
     const html = props.html,key=props.documentKey,linksEnabled=props.linksEnabled===true,bridge=bridges();
     if (!ready()) return;
     untrack(() => {
       const sameBridge=bridge===sentBridge;sentBridge=bridge;
+      // Reactive metadata may change before the current document is displayed.
+      // Keep that identical pending document instead of restarting every image.
+      if(sameBridge&&revision>0&&sentKey===key&&sentHtml===html&&sentLinks===linksEnabled)return;
       const shown=sameBridge&&revision>0&&sentKey===key&&(holding()||presentedRevision()===revision);
       if(!shown){sendFrame(false);return;}
       if(html===sentHtml&&linksEnabled===sentLinks)return;
@@ -147,5 +157,7 @@ export function DirectReaderFrame(props: { html: string; suspended?:boolean; lin
       sendFrame(true);
     });
   });
+  // Policy updates never replace the document or restart its image downloads.
+  createEffect(()=>{const policy=imageRetryPolicy();void bridges();if(!ready())return;untrack(()=>{if(revision>0)sendRetryPolicy(policy);});});
   return <><Show when={failed()}><p role="alert">{t('privacy-frame-failed')}</p></Show><Show when={compatible()&&ready()&&!noticeDismissed()}><div class="reader__compatible-notice" role="status"><span>{t('privacy-frame-compatible')}</span><button type="button" class="btn btn--ghost" aria-label={t('common-close')} onClick={()=>setNoticeDismissed(true)}><Icon name="close"/></button></div></Show><ReaderZoomBox><iframe ref={frame} class="reader__frame" classList={{'reader__frame--pending':!presented()}} title={props.title} aria-hidden={!presented()} inert={!presented()} tabIndex={presented()?undefined:-1} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" onLoad={loaded} src={source()} /><Show when={!presented()&&!failed()}><div class="reader__frame-loading" data-testid="reader-frame-loading" aria-busy="true">{props.loadingFallback??<MessageLoading variant="skeleton" delayMs={150}/>}</div></Show></ReaderZoomBox></>;
 }

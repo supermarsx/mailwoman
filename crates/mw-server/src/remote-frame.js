@@ -29,6 +29,11 @@
   const PATCH_ATTRS = ['src', 'srcset', 'background', 'style', 'text'];
   let documentRevision = 0;
   let displayedRevision = 0;
+  let imageRetryPolicy = { attempts: 0, delayMs: 5000 };
+  function retryPolicy(value) {
+    return value && Number.isSafeInteger(value.attempts) && value.attempts >= 0 && value.attempts <= 8 && Number.isSafeInteger(value.delayMs) && value.delayMs >= 500 && value.delayMs <= 60000
+      ? { attempts: value.attempts, delayMs: value.delayMs } : null;
+  }
   function displayed(revision) {
     if (revision === documentRevision && revision > displayedRevision) {
       displayedRevision = revision;
@@ -101,7 +106,7 @@
         parent.postMessage({ type: 'mw-reader-address-context', token, revision, address: value.address, ...(value.compose === true ? {compose:true} : {}), x: bounds.left + value.x, y: bounds.top + value.y }, origin);
       };
       channel.port1.start();
-      current.contentWindow.postMessage({ type: 'mw-reader-address-init', nonce, revision, prefixes, ...(fromIncoming && lastScroll ? { scroll: lastScroll } : {}) }, '*', [channel.port2]);
+      current.contentWindow.postMessage({ type: 'mw-reader-address-init', nonce, revision, prefixes, imageRetryPolicy, ...(fromIncoming && lastScroll ? { scroll: lastScroll } : {}) }, '*', [channel.port2]);
       return;
     }
     if (event.origin !== origin || !event.source || !trusted(event.source)) return;
@@ -109,6 +114,13 @@
     // The app asks again once it listens on the window holding this frame.
     if (data && data.type === 'mw-reader-ping' && data.token === token) {
       parent.postMessage({ type: 'mw-reader-ready', token }, origin);
+      return;
+    }
+    if (data && data.type === 'mw-reader-image-retry-policy' && data.token === token) {
+      const policy = retryPolicy(data.policy);
+      if (data.revision !== documentRevision || !policy) return;
+      imageRetryPolicy = policy;
+      if (addressPort) addressPort.postMessage({ type: 'retry-policy', nonce: portNonce, revision: documentRevision, policy });
       return;
     }
     // Hot patch: image-bearing attributes only, on the document already shown.
@@ -134,6 +146,7 @@
     if (incoming) { clearTimeout(swapTimer); incoming.remove(); incoming = null; }
     if (!swap) closePort();
     documentRevision = revision;
+    imageRetryPolicy = retryPolicy(data.imageRetryPolicy) || { attempts: 0, delayMs: 5000 };
     next.addEventListener('load', () => {
       if (incoming === next) commit(next);
       else if (content === next && Number.isSafeInteger(revision) && revision > 0)

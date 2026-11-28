@@ -7,11 +7,11 @@ const source=readFileSync(resolve(__dirname,'../../../../crates/mw-server/src/re
 function frame(html:string){
  const doc=document.implementation.createHTMLDocument('Message');doc.body.innerHTML=html;
  Object.defineProperty(doc,'readyState',{value:'complete'});
- const parent={postMessage:vi.fn()},port={start:vi.fn(),postMessage:vi.fn(),close:vi.fn()};
+ const parent={postMessage:vi.fn()},port={start:vi.fn(),postMessage:vi.fn(),close:vi.fn(),onmessage:null as null|((event:{data:unknown})=>void)};
  const listeners=new Map<string,(event:unknown)=>void>();
- const start=(prefixes:string[]=[])=>{
+ const start=(prefixes:string[]=[],imageRetryPolicy:{attempts:number;delayMs:number}|null={attempts:4,delayMs:500})=>{
   new Function('document','parent','addEventListener','removeEventListener',source)(doc,parent,(type:string,listener:(event:unknown)=>void)=>listeners.set(type,listener),(type:string)=>listeners.delete(type));
-  listeners.get('message')!({source:parent,origin:'null',data:{type:'mw-reader-address-init',nonce:'a'.repeat(48),revision:1,prefixes},ports:[port]});
+  listeners.get('message')!({source:parent,origin:'null',data:{type:'mw-reader-address-init',nonce:'a'.repeat(48),revision:1,prefixes,imageRetryPolicy},ports:[port]});
  };
  return {doc,start,close:()=>listeners.get('pagehide')!({}),port};
 }
@@ -81,7 +81,7 @@ it('disconnects image events and queued retry mutations when a message document 
 });
 
 
-it('retries transient failures for signed inline and remote images, with a bounded budget and no unrelated requests',()=>{
+it('bounds inline-part retries and leaves remote-image classification and retries to the parent',()=>{
  vi.useFakeTimers();
  try{
   const f=frame('<img src="https://mail.test/api/rc/p/part.sig"><img src="https://mail.test/api/rc/i/image.sig"><img src="https://other.test/image">');
@@ -90,7 +90,7 @@ it('retries transient failures for signed inline and remote images, with a bound
   const writes=images.map(image=>vi.spyOn(image,'setAttribute'));
   for(let attempt=0;attempt<6;attempt++){images.forEach(image=>image.dispatchEvent(new Event('error')));vi.advanceTimersByTime(10000);}
   expect(writes[0]!.mock.calls.filter(([key])=>key==='src')).toHaveLength(4);
-  expect(writes[1]!.mock.calls.filter(([key])=>key==='src')).toHaveLength(4);
+  expect(writes[1]!.mock.calls.filter(([key])=>key==='src')).toHaveLength(0);
   expect(writes[2]!.mock.calls.filter(([key])=>key==='src')).toHaveLength(0);
   f.close();
  }finally{vi.useRealTimers();}
@@ -104,5 +104,33 @@ it('recovers inline failures observed before the bridge starts and cancels pendi
   image.dispatchEvent(new Event('error'));image.dispatchEvent(new Event('error'));
   vi.advanceTimersByTime(1200);expect(writes.mock.calls.filter(([key])=>key==='src')).toHaveLength(1);
   image.dispatchEvent(new Event('error'));f.close();vi.advanceTimersByTime(20000);expect(writes.mock.calls.filter(([key])=>key==='src')).toHaveLength(1);
+ }finally{vi.useRealTimers();}
+});
+
+
+it('does not retry any failed image when the authenticated policy disables retries',()=>{
+ vi.useFakeTimers();
+ try{
+  const f=frame('<img src="https://mail.test/api/rc/p/part.sig"><img src="https://mail.test/api/rc/i/image.sig">');
+  const images=Array.from(f.doc.images);images.forEach(image=>resource(image,true,0));
+  const writes=images.map(image=>vi.spyOn(image,'setAttribute'));
+  f.start(['https://mail.test/api/rc/p/','https://mail.test/api/rc/i/'],{attempts:0,delayMs:500});
+  for(let round=0;round<6;round++){images.forEach(image=>image.dispatchEvent(new Event('error')));vi.advanceTimersByTime(60000);}
+  for(const write of writes)expect(write.mock.calls.filter(([key])=>key==='src')).toHaveLength(0);
+  f.close();
+ }finally{vi.useRealTimers();}
+});
+
+it('revokes scheduled inline retries immediately and accepts policy only on the current authenticated port',()=>{
+ vi.useFakeTimers();
+ try{
+  const f=frame('<img src="https://mail.test/api/rc/p/part.sig">');const image=f.doc.images[0]!;resource(image,true,0);
+  const write=vi.spyOn(image,'setAttribute');f.start(['https://mail.test/api/rc/p/'],{attempts:3,delayMs:500});
+  f.port.onmessage!({data:{type:'retry-policy',nonce:'wrong',revision:1,policy:{attempts:0,delayMs:500}}});
+  vi.advanceTimersByTime(1000);expect(write.mock.calls.filter(([key])=>key==='src')).toHaveLength(1);
+  image.dispatchEvent(new Event('error'));
+  f.port.onmessage!({data:{type:'retry-policy',nonce:'a'.repeat(48),revision:1,policy:{attempts:0,delayMs:500}}});
+  vi.advanceTimersByTime(60000);expect(write.mock.calls.filter(([key])=>key==='src')).toHaveLength(1);
+  f.close();
  }finally{vi.useRealTimers();}
 });

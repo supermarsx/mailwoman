@@ -45,7 +45,7 @@ it('ignores patches with a wrong nonce or revision and restores scroll after loa
  expect(h.port.postMessage.mock.calls.filter(c=>c[0].type==='patch-result')).toHaveLength(0);
  expect(globalThis.scrollTo).toHaveBeenCalledWith(0,480);
 });
-it('asks again, with growing pauses and a bound, for a signed image that failed to load',()=>{
+it('does not blindly reload a failed remote image before the parent classifies its failure',()=>{
  vi.useFakeTimers();
  try{
   const h=boot(`<img src="${base}i/busy"><img src="https://elsewhere.test/x.png">`);void h;
@@ -54,7 +54,7 @@ it('asks again, with growing pauses and a bound, for a signed image that failed 
   signedImg!.setAttribute=(name:string,value:string)=>{if(name==='src')sets.push(value);set(name,value);};
   for(let attempt=1;attempt<=6;attempt++){
    signedImg!.dispatchEvent(new Event('error'));vi.advanceTimersByTime(10_000);
-   expect(sets.length).toBe(Math.min(attempt,4));
+   expect(sets.length).toBe(0);
   }
   expect(sets.every(value=>value===base+'i/busy')).toBe(true);
   other!.dispatchEvent(new Event('error'));vi.advanceTimersByTime(20_000);

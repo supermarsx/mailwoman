@@ -52,25 +52,33 @@
     tipRefresh(image);
     if (state === 'error') retryImage(image);
   }
-  // A signed image the proxy could not serve right now (busy, rate-limited, a
-  // transient upstream failure) is asked for again after a growing pause, so the
-  // reader sees the picture arrive instead of a broken image. Bounded, per image.
+  // Remote images have one retry owner in the app, using server-classified
+  // transient failures. An IMG error cannot distinguish a 503 from a permanent
+  // refusal. Only inline parts lack those references; their bounded fallback
+  // uses the effective policy supplied through the authenticated parent port.
   const retries = new WeakMap();
   const retryTimers = new Map();
-  const retryDelays = [800, 2000, 4500, 9000];
+  let retryPolicy = { attempts: 0, delayMs: 5000 };
+  function setRetryPolicy(value) {
+    for (const timer of retryTimers.values()) clearTimeout(timer);
+    retryTimers.clear();
+    retryPolicy = value && Number.isSafeInteger(value.attempts) && value.attempts >= 0 && value.attempts <= 8 && Number.isSafeInteger(value.delayMs) && value.delayMs >= 500 && value.delayMs <= 60000
+      ? { attempts: value.attempts, delayMs: value.delayMs } : { attempts: 0, delayMs: 5000 };
+    if (retryPolicy.attempts > 0) document.querySelectorAll('img').forEach(image => { if (image.complete && !image.naturalWidth) retryImage(image); });
+  }
   function retryImage(image) {
     if (imagesClosed || image?.tagName !== 'IMG' || retryTimers.has(image)) return;
     const source = image.getAttribute('src') || '';
-    if (!prefixes.some(prefix => /\/(?:i|p)\/$/.test(prefix) && source.startsWith(prefix))) return;
+    if (!prefixes.some(prefix => /\/p\/$/.test(prefix) && source.startsWith(prefix))) return;
     const attempt = retries.get(image) || 0;
-    if (attempt >= retryDelays.length) return;
+    if (attempt >= retryPolicy.attempts) return;
     retries.set(image, attempt + 1);
     retryTimers.set(image, setTimeout(() => {
       retryTimers.delete(image);
       if (imagesClosed || !document.body.contains(image) || image.getAttribute('src') !== source || (image.complete && image.naturalWidth > 0)) return;
       image.removeAttribute('src');
       image.setAttribute('src', source);
-    }, retryDelays[attempt] + Math.floor(Math.random() * 300)));
+    }, Math.min(retryPolicy.delayMs * 2 ** attempt, 30000) + Math.floor(Math.random() * 300)));
   }
   function imageSettled(event) { imageState(event.target); }
   function imageAdded(node) {
@@ -161,7 +169,9 @@
   }
   function onPortMessage(received) {
     const value = received.data;
-    if (!port || !value || value.type !== 'patch' || value.nonce !== nonce || value.revision !== revision) return;
+    if (!port || !value || value.nonce !== nonce || value.revision !== revision) return;
+    if (value.type === 'retry-policy') { setRetryPolicy(value.policy); return; }
+    if (value.type !== 'patch') return;
     port.postMessage({ type: 'patch-result', nonce, revision, id: Number.isSafeInteger(value.id) ? value.id : 0, ok: applyPatch(value.ops) });
   }
   let scrollScheduled = false;
@@ -227,6 +237,7 @@
     if (port || event.source !== parent || event.origin !== 'null' || data?.type !== 'mw-reader-address-init' || !/^[a-f0-9]{48}$/.test(data.nonce) || !Number.isSafeInteger(data.revision) || data.revision <= 0 || event.ports.length !== 1) return;
     nonce = data.nonce; revision = data.revision; port = event.ports[0]; port.onmessage = onPortMessage; port.start();
     if (Array.isArray(data.prefixes)) prefixes = data.prefixes.filter(value => typeof value === 'string' && value.length < 512).slice(0, 4);
+    setRetryPolicy(data.imageRetryPolicy);
     const at = data.scroll;
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.x >= 0 && at.y >= 0 && at.x < 1e7 && at.y < 1e7) restoreScroll = { x: at.x, y: at.y };
     removeEventListener('message', initialize);

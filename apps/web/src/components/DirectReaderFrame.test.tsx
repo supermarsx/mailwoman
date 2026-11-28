@@ -241,3 +241,33 @@ it('accepts scroll only from the current authenticated frame revision',()=>{
  send({type:'mw-reader-ready',token});send({type:'mw-reader-scroll',token,revision:1,y:100});expect(scroll).toHaveBeenCalledWith(100);
  scroll.mockClear();for(const data of [{token:'wrong',revision:1,y:100},{token,revision:0,y:100},{token,revision:1,y:-1},{token,revision:1,y:Infinity}])send({type:'mw-reader-scroll',...data});expect(scroll).not.toHaveBeenCalled();
 });
+
+
+it('updates the retry budget without replacing or patching even a still-loading document',()=>{
+ const [attempts,setAttempts]=createSignal(3);const [delay,setDelay]=createSignal(5000);
+ render(()=><DirectReaderFrame html="<p>Still loading images</p>" title="Retry budget" imageRetryAttempts={attempts()} imageRetryDelayMs={delay()}/>);
+ const frame=screen.getByTitle('Retry budget') as HTMLIFrameElement;
+ const token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('token');
+ const post=vi.spyOn(frame.contentWindow!,'postMessage');
+ fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'null',data:{type:'mw-reader-ready',token}}));
+ expect(post).toHaveBeenCalledWith(expect.objectContaining({type:'mw-reader-frame',revision:1,imageRetryPolicy:{attempts:3,delayMs:5000}}),'*');
+ post.mockClear();setAttempts(0);setDelay(9000);
+ expect(post).toHaveBeenLastCalledWith({type:'mw-reader-image-retry-policy',token,revision:1,policy:{attempts:0,delayMs:9000}},'*');
+ expect(post.mock.calls.every(call=>(call[0] as {type:string}).type==='mw-reader-image-retry-policy')).toBe(true);
+});
+
+
+it('does not restart an identical pending document when surrounding body metadata changes',()=>{
+ const [body,setBody]=createSignal({html:'<p>Pending message</p>',metadata:0});
+ render(()=><DirectReaderFrame html={body().html} documentKey="pending" title="Pending deduplication"/>);
+ const frame=screen.getByTitle('Pending deduplication') as HTMLIFrameElement;
+ const token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('token');
+ const post=vi.spyOn(frame.contentWindow!,'postMessage');
+ fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'null',data:{type:'mw-reader-ready',token}}));
+ expect(post.mock.calls.filter(call=>(call[0] as {type:string}).type==='mw-reader-frame')).toHaveLength(1);
+ post.mockClear();for(let metadata=1;metadata<=8;metadata++)setBody({html:'<p>Pending message</p>',metadata});
+ expect(post).not.toHaveBeenCalled();
+ setBody({html:'<p>Updated message</p>',metadata:9});
+ expect(post.mock.calls.filter(call=>(call[0] as {type:string}).type==='mw-reader-frame')).toHaveLength(1);
+ expect(post.mock.calls[0]![0]).toMatchObject({revision:2,html:'<p>Updated message</p>'});
+});

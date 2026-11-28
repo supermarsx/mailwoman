@@ -63,6 +63,13 @@ async function chooseImageAction(name:string):Promise<void>{if(name==='Show imag
 async function showOriginal():Promise<void>{const button=await screen.findByRole('button',{name:'Show Original HTML'});await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);}
 async function allowOriginal(enabled=true,cap?:boolean):Promise<void>{await loadFeatures({refresh:true,fetcher:async()=>json({features:{'reading.original_html':{enabled,limits:{},settings:{}}}})});await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.reader.allowOriginalHtml':{value:true,locked:false,source:'user'},...(cap===undefined?{}:{'cap.reading.original_html':{value:cap,locked:true,source:'global'}})}})});}
 describe('Reader signed privacy pipeline',()=>{
+  it.each([true,false])('uses only frame image loading when browser image caching is %s',async enabled=>{
+    policy.bodyImageCacheEnabled=enabled;
+    await open([message('m1','<p>Image loading</p><img src="https://cdn.example.test/image.png">')]);
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
+    expect(requests.some(request=>request.urls?.includes('https://cdn.example.test/image.png'))).toBe(true);
+    expect(vi.mocked(fetch).mock.calls.filter(([input])=>String(input).includes('/api/rc/batch'))).toHaveLength(0);
+  });
   it('prepares reply images through the authenticated proxy and seeds owned CID attachments',async()=>{
     await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.replyImages':{value:'allow',locked:false,source:'user'}}})});
     const base=globalThis.fetch,onCompose=vi.fn(),upload=vi.fn();
