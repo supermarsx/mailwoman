@@ -6,6 +6,7 @@ import {badgeMode, badgeVisible} from '../state/readerBadges.ts';
 import {markUnsubscribed, listKey, stillReceiving, unsubscribedList, senderKept, UNSUBSCRIBE_GRACE_MS} from '../state/listSubscription.ts';
 import {MailingListBadge} from './MailingListBadge.tsx';
 import {takeRuleDraft} from '../state/ruleDraft.ts';
+import {t} from '../i18n';
 const oneClick = vi.hoisted(() => vi.fn());
 vi.mock('../api/mailingList.ts', async original => ({...await original<typeof import('../api/mailingList.ts')>(), unsubscribeOneClick: oneClick}));
 
@@ -381,4 +382,12 @@ describe('list-wide actions', () => {
     expect(senderKept('someone-else@acme.example', 'other.list')).toBe(false);
     expect(senderKept('x@y.example')).toBe(false);
   });
+});
+
+it('searches the sender from the mailing-list actions and closes the popup',async()=>{const onSearchSender=vi.fn();render(()=><MailingListBadge {...props(ONE_CLICK,{onSearchSender})}/>);await open();fireEvent.click(screen.getByRole('button',{name:'Search all messages from this sender'}));expect(onSearchSender).toHaveBeenCalledOnce();expect(screen.queryByRole('dialog')).toBeNull();});
+
+it('keeps the saved-list manager accessible when badges are hidden and describes requests without claiming delivery stopped',async()=>{
+ await load({'mail.badge.list':'never'});markUnsubscribed(listKey('a1','news.acme.example'),'one-click');
+ render(()=><MailingListBadge {...props(`${ONE_CLICK}\r\nList-Subscribe: <mailto:join@acme.example>`,{management:true,onCompose:vi.fn()})}/>);
+ const dialog=await open();expect(within(dialog).getByText(t('settings-mailing-lists-requested'))).toBeVisible();expect(within(dialog).getByText('join@acme.example')).toBeVisible();expect(oneClick).not.toHaveBeenCalled();
 });

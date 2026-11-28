@@ -1,3 +1,4 @@
+import {ASSISTANT_CARD,MAILING_LIST_CARD_SPEC,MAIL_CARD_SPECS} from './mailFeatureSpecs.ts';
 import {SETTINGS_TRANSFER_CARD} from '../SettingsTransfer.tsx';
 // Static search index for the converted Settings sections, so a search can list
 // rows in sections that have not been opened (and so are not in the DOM yet).
@@ -8,12 +9,11 @@ import { COMPOSE_CARDS } from '../ComposePreferences.tsx';
 import { COMPOSE_DEFAULTS_CARD } from '../ComposeDefaults.tsx';
 import { DRAFT_SAVE_CARD } from '../DraftSavePreferences.tsx';
 import { READER_CARD_SPECS } from '../ReaderAppearance.tsx';
-import { MAIL_CARD_SPECS } from '../MailFeaturePreferences.tsx';
 import { INTERFACE_CARD } from '../InterfacePreferences.tsx';
 import { FOLDER_COUNT_CARD } from '../FolderCountPreferences.tsx';
 import { PROPERTIES_CARD } from '../PropertiesPreferences.tsx';
 import { CACHE_CARDS } from '../CachePreferences.tsx';
-import {SMART_ARCHIVE_CARD} from '../SmartArchivePreferences.tsx';
+import {SMART_ARCHIVE_CARD} from './mailFeatureSpecs.ts';
 import { AVATAR_CARD } from '../ContactAppearance.tsx';
 import { SAVE_CONTACTS_CARD } from '../SaveContactsSettings.tsx';
 import { UNDO_CARD } from '../UndoRedoPreferences.tsx';
@@ -21,7 +21,7 @@ import { APPEARANCE_CARDS } from './appearanceSpecs.ts';
 import { FOLDER_PREFERENCE_CARDS } from './foldersSpecs.ts';
 import { NOTIFICATION_CARDS } from '../Notifications.tsx';
 import { LIST_CARDS, SECURITY_SECTION_CARDS, DEVICE_PREFERENCE_CARDS, SHORTCUT_CARDS, PRIVACY_CARDS, COMPOSE_EXTRA_CARDS, MISC_SECTION_CARDS } from './listSpecs.ts';
-import { t } from '../../../i18n';
+import { loadCatalog,t } from '../../../i18n';
 import { cardMatches, tokens } from './searchModel.ts';
 import { PIM_RETENTION_CARDS } from '../PimRetention.tsx';
 import { COMPOSER_FEATURES_CARD } from '../ComposerFeatures.tsx';
@@ -30,7 +30,12 @@ import type { CardSpec } from './rows.tsx';
 import { SEARCH_SCOPE_CARD } from '../SearchScopePreferences.tsx';
 import {REGIONAL_CARD} from '../RegionalFormats.tsx';
 
+// Search needs translated metadata before its lazy preference UI is visited.
+void loadCatalog('assist');void loadCatalog('context-menus');void loadCatalog('mail');
+
 export const SETTINGS_REGISTRY: readonly CardSpec[] = [
+  ASSISTANT_CARD,
+  MAILING_LIST_CARD_SPEC,
   REGIONAL_CARD,
   SMART_ARCHIVE_CARD,
   SEARCH_SCOPE_CARD, SETTINGS_TRANSFER_CARD,

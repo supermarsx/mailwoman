@@ -77,6 +77,7 @@ mod scrub_admin;
 pub mod erasure_cmd;
 mod dsr_data;
 mod folder_export;
+mod selection_export;
 mod message_export;
 mod cookie_consent;
 mod consent_ledger;
@@ -1456,6 +1457,7 @@ async fn build_app_inner(
             .with_assist(Arc::new(v7_mount::AssistHookAdapter::from_gateway(
                 &assist,
                 &assist_granted,
+                &store,
             )));
         if let Some(caps) = bridge_caps {
             hooks = hooks.with_bridge_caps(caps);
@@ -1787,6 +1789,8 @@ fn router(
             get(jmap_download),
         )
         .route("/jmap/upload/{accountId}", post(jmap_upload))
+        .route("/api/export/selection", post(selection_export::prepare).layer(axum::extract::DefaultBodyLimit::max(4 * 1024 * 1024)))
+        .route("/api/export/selection/{file}", get(selection_export::download))
         .route("/api/export/{stableId}", get(export_message))
         .route("/api/export/folder/{file}", get(folder_export::export_folder))
         // ── V3 PIM endpoints: Mailwoman-native calendar/address-book sharing

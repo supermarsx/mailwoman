@@ -250,7 +250,7 @@ export function CalendarApp(props: CalendarAppProps): JSX.Element {
 
   let importInput: HTMLInputElement | undefined;
   handleModuleActions('calendar',action=>{if(action==='new')openNew();else if(action==='import')queueMicrotask(()=>importInput?.click());});
-  const calendarMenu=createEntityContextMenu({items:c.calendars,id:cal=>cal.id,name:cal=>cal.name,scope:c.identity,onError:()=>setFeedback({kind:'error',text:t('mail-context-failed')}),actions:cal=>[
+  const calendarMenu=createEntityContextMenu({preferenceKey:'calendars',items:c.calendars,id:cal=>cal.id,name:cal=>cal.name,scope:c.identity,onError:()=>setFeedback({kind:'error',text:t('mail-context-failed')}),actions:cal=>[
     {id:'new',label:t('calendar-new-event'),icon:'plus',disabled:cal.isReadOnlyOverlay,run:()=>openNew(cal.id)},
     {id:'visible',label:t('common-context-show'),icon:'eye',checked:cal.isVisible,run:()=>c.toggleCalendar(cal.id)},
     {id:'only',label:t('common-context-show-only'),icon:'calendar',run:async()=>{for(const other of c.calendars())if(other.isVisible!==(other.id===cal.id))await c.toggleCalendar(other.id);}},
@@ -259,7 +259,7 @@ export function CalendarApp(props: CalendarAppProps): JSX.Element {
     {id:'export',label:t('common-context-export'),icon:'download',run:async()=>triggerDownload('calendar.ics',await c.exportIcs({calendarId:cal.id}))},
     {id:'refresh',label:t('common-refresh'),icon:'sync',run:()=>cal.isReadOnlyOverlay&&cal.caldavUrl?c.refreshSubscription(cal.id):c.load()},
   ]});
-  const eventMenu=createEntityContextMenu({items:c.masters,id:event=>event.id,name:event=>event.title,scope:c.identity,onError:()=>setFeedback({kind:'error',text:t('mail-context-failed')}),actions:event=>{
+  const eventMenu=createEntityContextMenu({preferenceKey:'events',items:c.masters,id:event=>event.id,name:event=>event.title,scope:c.identity,onError:()=>setFeedback({kind:'error',text:t('mail-context-failed')}),actions:event=>{
     const readOnly=c.calendars().find(cal=>cal.id===event.calendarId)?.isReadOnlyOverlay??true;
     return [
       {id:'open',label:t('common-open'),icon:'calendar',run:()=>openEvent(event.id)},
@@ -269,7 +269,7 @@ export function CalendarApp(props: CalendarAppProps): JSX.Element {
     ];
   }});
   const [contextDate,setContextDate]=createSignal('');
-  const dateMenu=createEntityContextMenu({items:()=>contextDate()?[{id:contextDate(),name:contextDate()}]:[],id:item=>item.id,name:item=>item.name,scope:c.identity,actions:item=>[
+  const dateMenu=createEntityContextMenu({preferenceKey:'dates',items:()=>contextDate()?[{id:contextDate(),name:contextDate()}]:[],id:item=>item.id,name:item=>item.name,scope:c.identity,actions:item=>[
     {id:'new',label:t('calendar-new-event'),icon:'plus',disabled:!c.calendars().some(cal=>!cal.isReadOnlyOverlay),run:()=>openNewAt(new Date(`${item.id}T09:00:00`))},
     {id:'day',label:t('calendar-view-day'),icon:'calendar',run:()=>{c.goToDate(new Date(`${item.id}T12:00:00`));c.setView('day');}},
     {id:'week',label:t('calendar-view-week'),icon:'calendar',run:()=>{c.goToDate(new Date(`${item.id}T12:00:00`));c.setView('week');}},

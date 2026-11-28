@@ -17,6 +17,7 @@ export type ShellSurface =
   | 'attachments'
   | 'unified'
   | 'templates'
+  | 'assistant'
   | 'notifications'
   | 'calendar'
   | 'tasks'
@@ -33,6 +34,7 @@ const ALL_SURFACES = new Set<ShellSurface>([
   'attachments',
   'unified',
   'templates',
+  'assistant',
   'notifications',
   'calendar',
   'tasks',

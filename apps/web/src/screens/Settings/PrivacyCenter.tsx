@@ -12,7 +12,7 @@ function tabForCard(card:string|undefined):PrivacyTab|undefined {
   if(card.startsWith('your-data-'))return 'data';
   if(card==='privacy-card-analytics'||card==='privacy-card-cookies')return 'consent';
   if(card==='privacy-card-load-time'||card==='privacy-card-error-reports')return 'diagnostics';
-  if(card.startsWith('privacy-card-'))return 'content';
+  if(card.startsWith('privacy-card-')||card==='settings-card-mailing-lists')return 'content';
   return undefined;
 }
 

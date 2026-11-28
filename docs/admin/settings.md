@@ -2213,7 +2213,7 @@ These keys support global and domain defaults, administrator locks and user over
 | <a id="reader.contentWidth"></a>`reader.contentWidth` | comfortable, wide, full | wide |
 | <a id="reader.loading"></a>`reader.loading` | skeleton, indicator, none | skeleton |
 | <a id="reader.loadingDelayMs"></a>`reader.loadingDelayMs` | 0–1000 milliseconds | 120 |
-| <a id="reader.zoom"></a>`reader.zoom` | 50–200 percent (the reader snaps to 50, 67, 75, 90, 100, 110, 125, 150, 175, 200) | 100 |
+| <a id="reader.zoom"></a>`reader.zoom` | 50–500 percent (the reader snaps to 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500) | 100 |
 | <a id="reader.autoHideHeader"></a>`reader.autoHideHeader` | true, false (start each message with sender, recipient and metadata details collapsed; Show header reveals them while subject, actions and receipt prompts remain available) | false |
 | <a id="reader.attachmentsCollapsed"></a>`reader.attachmentsCollapsed` | true, false (the reader's attachments bar starts collapsed; the user's last toggle is saved here) | false |
 | <a id="attachments.bar.clickToToggle"></a>`attachments.bar.clickToToggle` | true, false (clicking anywhere on the reader's attachments bar header expands or collapses it; when false only the arrow button does) | true |
@@ -3506,7 +3506,7 @@ and allocator overhead is not included in that number.
 
 ### Smart Archive
 
-Smart Archive is disabled by default, and replacing normal Archive is separately disabled. Settings apply at server, domain and user scope; administrators can lock them. Context menus retain ordinary Archive and offer every matching strategy. Matching uses metadata only, checks exact sender addresses or domain boundaries, and excludes the selected messages from its evidence. Unmatched messages use the configured fallback. Confirmation cancellation makes no changes. Smart moves support Undo.
+Smart Archive is disabled by default, and replacing normal Archive is separately disabled. Settings apply at server, domain and user scope; administrators can lock them. Context menus retain ordinary Archive; Smart Archive and its matching strategies appear only when enabled. Its submenu contains no settings shortcut. Matching uses metadata only, checks exact sender addresses or domain boundaries, and excludes the selected messages from its evidence. Unmatched messages use the configured fallback. Confirmation cancellation makes no changes. Smart moves support Undo.
 
 <a id="mail.smartArchive.enabled"></a>
 `mail.smartArchive.enabled` — Enable Smart Archive. Off by default. Default: `false`.
@@ -3527,7 +3527,7 @@ Smart Archive is disabled by default, and replacing normal Archive is separately
 `mail.smartArchive.fallback` — archive, choose or cancel when no filed history matches. Default: `"archive"`.
 
 <a id="mail.smartArchive.historyLimit"></a>
-`mail.smartArchive.historyLimit` — Inspect 10 to 500 recent matching metadata records per sender, domain or conversation. Default: `100`.
+`mail.smartArchive.historyLimit` — Inspect 10 to 100,000 matching metadata records independently per eligible folder for sender, domain or conversation history. Default: `1000`. Pages contain at most 200 metadata records and never request bodies. Reaching the limit requires review rather than proving there is no match.
 
 <a id="mail.smartArchive.includeSubdomains"></a>
 `mail.smartArchive.includeSubdomains` — Include child domains when matching a sender domain. Off by default. Default: `false`.
@@ -4800,7 +4800,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="reader.contentwidth"></a>[`reader.contentWidth`](#reader.contentWidth) | one of `comfortable`, `wide`, `full` | `"full"` | server, domain, user |  | Applied by the web app only. |
 | [`reader.loading`](#reader.loading) | one of `skeleton`, `indicator`, `none` | `"skeleton"` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.loadingdelayms"></a>[`reader.loadingDelayMs`](#reader.loadingDelayMs) | integer, 0 to 1000 | `120` | server, domain, user |  | Applied by the web app only. Until the setting has loaded, the reader uses its own fallback of 150 ms. |
-| [`reader.zoom`](#reader.zoom) | integer, 50 to 200 | `100` | server, domain, user |  | Applied by the web app only. |
+| [`reader.zoom`](#reader.zoom) | integer, 50 to 500 | `100` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.autohideheader"></a>[`reader.autoHideHeader`](#reader.autoHideHeader) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.attachmentscollapsed"></a>[`reader.attachmentsCollapsed`](#reader.attachmentsCollapsed) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.clicktotoggle"></a>[`attachments.bar.clickToToggle`](#attachments.bar.clickToToggle) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
@@ -5961,3 +5961,81 @@ Every key in the settings registry, generated from the registry and checked agai
 `mail.messageListColumnWidth.importance` supports global, domain and user defaults and administrator locks.
 
 Remove `view` from `properties.folder.overrides.allowed` to disable folder-specific view overrides. Existing saved values are retained but ignored. Preview counts are bounded to 0–5; column widths to 64–800 pixels; font sizes to 11–24 pixels. Automatic archiving uses the existing `retention.user.*` policy and scheduled job, with account retention settings and per-folder archive defaults.
+
+## Personal assistant instructions, tools and prompt rules
+
+These settings use server, domain and user scope with administrator defaults and locks. They remain below the configured provider, capability grants, consent and data-sharing ceilings. See [AI assistant policies](/admin/ai-assistant#user-assistant-policies-and-reviewed-tools) for behavior and limits. Mutations require human review; prompt triggers never apply them automatically.
+
+| Key | Type and default | Behavior |
+| --- | --- | --- |
+| <a id="assistant.instructions"></a>`assistant.instructions` | Text, up to 8,000 characters; empty | Personal answer and workflow instructions. |
+| <a id="assistant.archiveInstructions"></a>`assistant.archiveInstructions` | Text, up to 8,000 characters; empty | General instructions for the AI context Smart Archive strategy. |
+| <a id="assistant.includeMessageContext"></a>`assistant.includeMessageContext` | Boolean; `true` | Allow selected subjects, senders and previews as assistant context. This workspace does not share bodies or attachments. |
+| <a id="assistant.contextLimit"></a>`assistant.contextLimit` | Integer 1–50; `10` | Maximum message previews per request. |
+| <a id="assistant.historyLimit"></a>`assistant.historyLimit` | Integer 0–30; `12` | Previous turns from the same single account/folder boundary; zero disables history. |
+| <a id="assistant.allowSearch"></a>`assistant.allowSearch` | Boolean; `true` | Offer reviewed search, opening messages and listing folders. |
+| <a id="assistant.allowArchive"></a>`assistant.allowArchive` | Boolean; `false` | Offer reviewed archive actions and AI context Smart Archive. AI suggestions always require destination review. |
+| <a id="assistant.allowSettings"></a>`assistant.allowSettings` | Boolean; `false` | Permit reviewed changes to allowlisted reading, appearance and Smart Archive keys. Cannot change assistant grants or security policy. |
+| <a id="assistant.allowIndexing"></a>`assistant.allowIndexing` | Boolean; `false` | Permit own-account index status and rebuild in engine mode, enforced on the server. |
+| <a id="assistant.allowTriggers"></a>`assistant.allowTriggers` | Boolean; `false` | Permit enabled manual and incoming-mail prompt triggers while the assistant workspace is open. |
+| <a id="assistant.archiveRules"></a>`assistant.archiveRules` | List, up to 32 rules; `[]` | Unique IDs, explicit enablement, all/sender/domain matching, a bounded pattern and up to 4,000 characters of instructions. Matching enabled rules apply in order. |
+| <a id="assistant.triggers"></a>`assistant.triggers` | List, up to 20 rules; `[]` | Unique IDs, enablement, name, manual/incoming event, prompt and cooldown of 1–10,080 minutes. Editors create disabled rules. Busy arrivals are skipped; there is no server-side schedule. |
+
+Assistant workspace sidebar preferences use the same user and administrator policy model. Provider and capability availability remain a ceiling.
+
+| Key | Default | Behavior |
+| --- | --- | --- |
+| <a id="views.assistant.visibility"></a>`views.assistant.visibility` | `visible` | Choose visible, hidden or only when notable. |
+| <a id="views.assistant.name"></a>`views.assistant.name` | Empty | Custom sidebar name; empty uses the translated default. |
+| <a id="views.assistant.showCount"></a>`views.assistant.showCount` | `true` | Show the notable-item count beside the name. |
+
+## Assistant chat and agent policies
+
+All limits below are application quotas, independent of provider plan limits. Five-hour windows are fixed epoch windows; weekly budgets reset Monday at 00:00 UTC. Tokens include input and output; active requests reserve a conservative maximum before dispatch. Successful provider-reported usage refunds unused reservations. Missing usage and abandoned streams retain conservative reservations.
+
+| Key | Default | Scope | Behavior |
+| --- | --- | --- | --- |
+| <a id="assistant.limits"></a>`assistant.limits` | Unlimited request/token windows; 16,000 maximum output tokens | Server, domain, administrator-selected user | Requests/minute, requests/five hours, requests/week, tokens/five hours, tokens/week, maximum output. Both user and assigned profile budgets must admit each request. |
+| <a id="assistant.streaming"></a>`assistant.streaming` | `true` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.chatHistory"></a>`assistant.chatHistory` | `true` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.chatHistoryDays"></a>`assistant.chatHistoryDays` | `30` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.maxChatTabs"></a>`assistant.maxChatTabs` | `8` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.allowDictation"></a>`assistant.allowDictation` | `true` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.allowFloating"></a>`assistant.allowFloating` | `true` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.agentMode"></a>`assistant.agentMode` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.skipConfirmations"></a>`assistant.skipConfirmations` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.allowBypass"></a>`assistant.allowBypass` | `false` | Server, domain, administrator-selected user | Administrator ceiling; ordinary access rights always apply. |
+| <a id="assistant.allowDestructive"></a>`assistant.allowDestructive` | `false` | Server, domain, administrator-selected user | Administrator ceiling; ordinary access rights always apply. |
+| <a id="assistant.allowDelete"></a>`assistant.allowDelete` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.allowOrganize"></a>`assistant.allowOrganize` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.allowUnsubscribe"></a>`assistant.allowUnsubscribe` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.agentMaxSteps"></a>`assistant.agentMaxSteps` | `5` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+
+<a id="assistant.allowDraft"></a>**`assistant.allowDraft`** — default `true`; server, domain and user scope. Subject to effective capability and mailbox rights.
+
+<a id="assistant.allowOutbox"></a>**`assistant.allowOutbox`** — default `true`; server, domain and user scope. Subject to effective capability and mailbox rights.
+
+<a id="assistant.allowReadBody"></a>**`assistant.allowReadBody`** — default `false`; server, domain and user scope. Subject to effective capability and mailbox rights.
+
+## Message lists and action preferences
+
+These settings support global, domain and user defaults with administrator locks. Cached headers remain bound to the authenticated mailbox and storage authority; body persistence is configured separately and remains opt-in.
+
+| Key | Type and default | Behavior |
+| --- | --- | --- |
+| <a id="mail.cache.persistLists"></a>`mail.cache.persistLists` | Boolean; `true` | Persist encrypted browser message-list header records for faster reopening. |
+| <a id="mail.cache.listRetentionSeconds"></a>`mail.cache.listRetentionSeconds` | Integer 3,600–94,608,000; `2592000` | Retain message-list records for thirty days by default, up to three years. |
+| <a id="mail.cache.deltaUpdates"></a>`mail.cache.deltaUpdates` | Boolean; `true` | Reconcile cached lists with deltas, falling back to a complete query when necessary. |
+| <a id="ui.contextMenus"></a>`ui.contextMenus` | Ordered list, up to 256 entries; `[]` | Sparse `show:family/item` and `hide:family/item` overrides. Existing authorization and feature checks always apply. |
+| <a id="mail.bulkActions"></a>`mail.bulkActions` | Ordered list, up to 19 entries | Place commands in `quick:` or `more:`; omitted commands are hidden. Whole-folder presets are omitted by default. |
+| <a id="mail.selectAllMode"></a>`mail.selectAllMode` | Enum; `context` | Route Ctrl+A to context, list, message body or native browser selection. Editable fields retain native text selection. |
+| <a id="mail.selectAllPreferHovered"></a>`mail.selectAllPreferHovered` | Boolean; `true` | Prefer the hovered mail surface in context mode. |
+
+## Smart Archive history and explicit rules
+
+| Key | Type and default | Behavior |
+| --- | --- | --- |
+| <a id="mail.smartArchive.rules"></a>`mail.smartArchive.rules` | Ordered rules, up to 100; `[]` | First matching enabled literal sender/domain/subject/complete-body rule wins. Each rule binds its account and storage authority and can archive or skip. Remembering requires explicit user choice. |
+| <a id="mail.smartArchive.historyDays"></a>`mail.smartArchive.historyDays` | Integer 0–36,500; `0` | History age per eligible folder; zero includes every date. The existing history limit defaults to 1,000 records per folder and accepts 10–100,000. Incomplete scans require review. |
+
+See [interface action preferences](/admin/interface-action-preferences) for context menu paths, action layouts and Smart Archive history and review behavior.

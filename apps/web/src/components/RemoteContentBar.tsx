@@ -186,7 +186,7 @@ export function RemoteContentBar(props: RemoteContentBarProps): JSX.Element {
     return items;
   });
   let menuOwner:Document|undefined;
-  const menu = createContextMenu({
+  const menu = createContextMenu({preferenceKey:'remote-images',
     ownerDocument:()=>menuOwner,
     label: () => t('remote-banner-more'),
     scope: () => props.emailId,

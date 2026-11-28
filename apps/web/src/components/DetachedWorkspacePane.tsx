@@ -11,7 +11,7 @@ export interface DetachedPaneHandle {detach():void;reattach():void;isDetached():
 /** The parent owns the component lifetime. Only its existing DOM changes document. */
 export function DetachedWorkspacePane(props:{title:()=>string;register:(handle:DetachedPaneHandle)=>void;children:()=>JSX.Element;
   /** The active mailbox address: a torn-off window names its account in its title (t38 §2.3). */
-  account?:()=>string|undefined}):JSX.Element {
+  account?:()=>string|undefined;allowLocalForms?:boolean}):JSX.Element {
   const owner=preferenceAccount();
   const [mount,setMount]=createSignal<HTMLElement>();
   const [detached,setDetached]=createSignal(false);
@@ -89,7 +89,7 @@ export function DetachedWorkspacePane(props:{title:()=>string;register:(handle:D
         queueMicrotask(()=>{if(owner&&preferenceAccountIsCurrent(owner)&&control.isConnected){control.focus();control.click();}});
       };
       const submit=(event:Event):void=>{
-        const form=event.target as HTMLFormElement;if(!body.contains(form))return;
+        const form=event.target as HTMLFormElement;if(!body.contains(form)||props.allowLocalForms&&form.closest('[data-detached-local]'))return;
         const submitter=(event as SubmitEvent).submitter;
         event.preventDefault();event.stopImmediatePropagation();reattach();window.focus();toast.info(t('mail-popup-action-reattached'));
         queueMicrotask(()=>{if(owner&&preferenceAccountIsCurrent(owner)&&form.isConnected)form.requestSubmit(submitter);});

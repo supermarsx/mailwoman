@@ -73,6 +73,12 @@ describe('history stack',()=>{
 });
 
 describe('failure handling',()=>{
+ it('shows generic busy progress while an unweighted undo waits and discards stale completion after clear',async()=>{
+  let finish!:()=>void;recordUndoable(action('old',{undo:()=>new Promise<void>(resolve=>{finish=resolve;})}));
+  const running=undoLast();expect(toasts().some(item=>item.busy&&item.message==='Undoing change…')).toBe(true);
+  clearUndoHistory();recordUndoable(action('new'));finish();await running;
+  expect(undoEntries().map(entry=>entry.label)).toEqual(['new']);expect(redoEntries()).toHaveLength(0);expect(toasts().some(item=>item.busy)).toBe(false);
+ });
  it('drops an entry whose target vanished, with a toast naming the reason, and leaves the rest',async()=>{
   const a=action('a'),b=action('b',{undo:async()=>{throw new UndoUnavailable('the message was moved');}});
   recordUndoable(a);recordUndoable(b);

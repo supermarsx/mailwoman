@@ -22,11 +22,17 @@ async function fixture(page:Page,locked=false){
  });
  await page.route('**/fixture-jmap',async route=>{
   const request=route.request().postDataJSON() as JmapRequest;
+  let smartPage:typeof history=[];
   const responses=request.methodCalls.map(([method,args,tag])=>{
    if(method==='Email/set'){const update=args['update'] as Record<string,Record<string,unknown>>;writes.push(update);for(const [id,patch] of Object.entries(update)){const email=emails.find(email=>email.id===id);if(email&&patch['mailboxIds'])email.mailboxIds=patch['mailboxIds'] as Record<string,boolean>;}return [method,{accountId:'acct1',updated:Object.fromEntries(Object.keys(update).map(id=>[id,null]))},tag];}
    const current=emails.filter(email=>email.mailboxIds['inbox']);
    const ids=Array.isArray(args['ids'])?args['ids']:current.map(email=>email.id);
-   return [method,method==='Mailbox/get'?{accountId:'acct1',state:'s',list:boxes,notFound:[]}:method==='Email/query'?{accountId:'acct1',queryState:'q',position:0,total:current.length,ids:tag==='sq'?history.map(email=>email.id):current.map(email=>email.id)}:method==='Email/get'?{accountId:'acct1',state:'s',list:tag==='sg'?history:emails.filter(email=>ids.includes(email.id)),notFound:[]}:{list:[]},tag];
+   if(method==='Email/query'){
+    const position=Number(args['position']??0),limit=Number(args['limit']??200),folder=String((args['filter'] as Record<string,unknown>|undefined)?.['inMailbox']??'inbox'),all=tag==='sq'?history.filter(email=>(email.mailboxIds as Record<string,boolean>)[folder]):current;
+    const page=all.slice(position,position+limit);if(tag==='sq')smartPage=page as typeof history;
+    return [method,{accountId:'acct1',queryState:'q',position,total:all.length,ids:page.map(email=>email.id)},tag];
+   }
+   return [method,method==='Mailbox/get'?{accountId:'acct1',state:'s',list:boxes,notFound:[]}:method==='Email/get'?{accountId:'acct1',state:'s',list:tag==='sg'?smartPage:emails.filter(email=>ids.includes(email.id)),notFound:[]}:{list:[]},tag];
   });await route.fulfill({json:{sessionState:'s',methodResponses:responses}});
  });
  await page.goto(origin);if(locked)await expect(page.getByLabel('Enable Smart Archive',{exact:true})).toBeDisabled();else await expect(page.getByLabel('Enable Smart Archive',{exact:true})).toBeEnabled();
@@ -36,12 +42,26 @@ async function fixture(page:Page,locked=false){
 test('defaults stay ordinary, enabling adds a distinct action, ambiguity asks, cancellation is safe, Undo works and replacement preserves ordinary context Archive',async({page})=>{
  const {row,slot,writes}=await fixture(page);
  await expect(slot.getByRole('button',{name:'Archive',exact:true})).toHaveCount(1);await expect(slot.getByRole('button',{name:'Smart Archive',exact:true})).toHaveCount(0);
- await row.click({button:'right'});await page.getByRole('menuitem',{name:'Smart Archive',exact:true}).click();await expect(page.getByRole('menuitem',{name:'Folder of the latest email from this sender',exact:true})).toBeDisabled();await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+ await row.click({button:'right'});await expect(page.getByRole('menuitem',{name:'Smart Archive',exact:true})).toHaveCount(0);await expect(page.getByRole('menuitem',{name:'Archive',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  await page.getByLabel('Enable Smart Archive',{exact:true}).check();await expect(slot.getByRole('button',{name:'Smart Archive',exact:true})).toHaveCount(1);await expect(slot.getByRole('button',{name:'Archive',exact:true})).toHaveCount(1);
+ await row.click({button:'right'});await page.getByRole('menuitem',{name:'Smart Archive',exact:true}).click();await expect(page.getByRole('menuitem',{name:'Folder of the latest email from this sender',exact:true})).toBeEnabled();await expect(page.getByRole('menuitem',{name:/Smart Archive settings|Enable Smart Archive in settings/})).toHaveCount(0);await page.keyboard.press('Escape');await page.keyboard.press('Escape');
  await slot.hover();await slot.getByRole('button',{name:'Smart Archive',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Smart Archive',exact:true});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Smart Archive',exact:true})).toBeDisabled();await expect(dialog.getByRole('combobox').locator('option')).toContainText(['Choose a destination folder','Personal','Projects / Work']);await dialog.getByRole('button',{name:'Cancel',exact:true}).click();expect(writes).toHaveLength(0);
- await slot.hover();await slot.getByRole('button',{name:'Smart Archive',exact:true}).click();await dialog.getByRole('combobox').selectOption('work');await dialog.getByRole('button',{name:'Smart Archive',exact:true}).click();await expect.poll(()=>writes.length).toBe(1);expect(writes[0]?.['a']?.['mailboxIds']).toEqual({work:true});
+ await slot.hover();await slot.getByRole('button',{name:'Smart Archive',exact:true}).click();await dialog.getByRole('combobox').selectOption('folder:work');await dialog.getByRole('button',{name:'Smart Archive',exact:true}).click();await expect.poll(()=>writes.length).toBe(1);expect(writes[0]?.['a']?.['mailboxIds']).toEqual({work:true});
  await page.getByTestId('toast-region').getByRole('button',{name:'Undo',exact:true}).click();await expect(row).toBeVisible();expect(writes[1]?.['a']?.['mailboxIds']).toEqual({inbox:true});
  await page.getByLabel('Replace the main Archive action',{exact:true}).check();await expect(slot.getByRole('button',{name:'Archive',exact:true})).toHaveCount(0);await expect(slot.getByRole('button',{name:'Smart Archive',exact:true})).toHaveCount(1);
  await row.click({button:'right'});await page.getByRole('menuitem',{name:'Archive',exact:true}).click();await expect.poll(()=>writes.length).toBe(3);expect(writes[2]?.['a']?.['mailboxIds']).toEqual({archive:true});
+ await page.getByLabel('Enable Smart Archive',{exact:true}).uncheck();
+ const remaining=page.locator('.list__row[data-email-id="b"]');await remaining.click({button:'right'});
+ await expect(page.getByRole('menuitem',{name:'Smart Archive',exact:true})).toHaveCount(0);await expect(page.getByRole('menuitem',{name:'Archive',exact:true})).toBeVisible();
 });
 test('administrator locks disable preferences while permitting the enabled Smart Archive action',async({page})=>{const {slot}=await fixture(page,true);await expect(page.getByLabel('Enable Smart Archive',{exact:true})).toBeChecked();for(const control of await page.locator('aside input,aside select,aside textarea').all())await expect(control).toBeDisabled();await expect(slot.getByRole('button',{name:'Smart Archive',exact:true})).toHaveCount(1);});
+
+test('bulk review skips a whole group without writes, then preserves an individually omitted message while moving the other',async({page})=>{
+ const{writes}=await fixture(page);await page.getByLabel('Enable Smart Archive',{exact:true}).check();
+ for(const id of ['a','b'])await page.locator(`.list__row[data-email-id="${id}"]`).click({modifiers:['Control']});
+ await expect(page.getByTestId('bulk-count')).toContainText('2');await page.getByTestId('bulk-smart-archive').click();
+ const dialog=page.getByRole('dialog',{name:'Smart Archive',exact:true});await expect(dialog).toBeVisible();await dialog.getByRole('combobox').selectOption('skip');await dialog.getByRole('button',{name:'Keep messages',exact:true}).click();
+ await expect(dialog).toHaveCount(0);expect(writes).toHaveLength(0);await expect(page.getByTestId('bulk-count')).toContainText('2');
+ await page.getByTestId('bulk-smart-archive').click();await expect(dialog).toBeVisible();await dialog.getByRole('combobox').selectOption('folder:work');await dialog.getByRole('checkbox',{name:'Message b',exact:true}).uncheck();await dialog.getByRole('button',{name:'Smart Archive',exact:true}).click();
+ await expect.poll(()=>writes.length).toBe(1);expect(Object.keys(writes[0]!)).toEqual(['a']);expect(writes[0]?.['a']?.['mailboxIds']).toEqual({work:true});await expect(page.locator('.list__row[data-email-id="b"]')).toBeVisible();await expect(page.getByTestId('bulk-count')).toContainText('1');
+});

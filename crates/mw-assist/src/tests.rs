@@ -352,6 +352,7 @@ async fn local_process_spawns_and_reads_stdio() {
 
     let stream = adapter
         .chat(&ChatPayload {
+            max_output_tokens: None,
             system: None,
             prompt: "ignored".into(),
         })

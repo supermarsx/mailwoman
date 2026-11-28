@@ -1,0 +1,21 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
+import {AssistantPreferences} from './AssistantPreferences.tsx';
+import {SettingsNav} from './SettingsNav.tsx';
+import {RetainedSettingsSection} from './RetainedSettingsSection.tsx';
+import {createSettingsNavigation,SettingsNavigationContext} from './navigation.tsx';
+import {clearSettings,loadSettings} from '../../api/settings.ts';
+import {loadCatalog,t} from '../../i18n';
+vi.mock('../../modules/assist/UsagePanel.tsx',()=>({UsagePanel:()=>null}));
+vi.mock('../../state/context.ts',()=>({useApp:()=>({})}));
+afterEach(()=>{clearSettings();vi.unstubAllGlobals();});
+it('opens and focuses a permission control when its actual Settings search result is clicked from General',async()=>{
+ await loadCatalog('assist');await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'assistant.allowArchive':{value:false,source:'user',locked:false}}})});
+ vi.stubGlobal('CSS',{escape:(value:string)=>value});vi.stubGlobal('requestAnimationFrame',(callback:FrameRequestCallback)=>window.setTimeout(()=>callback(performance.now()),0));vi.stubGlobal('cancelAnimationFrame',(id:number)=>window.clearTimeout(id));
+ const navigation=createSettingsNavigation({section:'assistant'});
+ const {container}=render(()=><SettingsNavigationContext.Provider value={navigation}><SettingsNav current={()=>navigation.route().section} query={()=>t('assist-setting-allowArchive')} supported={section=>section==='assistant'} onSelect={section=>{void navigation.navigate({section});}} onOpenCard={(section,card,row)=>{void navigation.navigate({section,card,...(row?{row}:{})});}}/><RetainedSettingsSection name="assistant" active accountBound={false}>{()=><AssistantPreferences/>}</RetainedSettingsSection></SettingsNavigationContext.Provider>);
+ const control=screen.getByLabelText(t('assist-setting-allowArchive'));expect(control).not.toBeVisible();expect(screen.getByRole('tab',{name:t('assist-tab-general')})).toHaveAttribute('aria-selected','true');
+ fireEvent.click(container.querySelector<HTMLButtonElement>('[data-settings-hit="assistant-allowArchive"]')!);
+ await waitFor(()=>expect(screen.getByRole('tab',{name:t('assist-tab-permissions')})).toHaveAttribute('aria-selected','true'));expect(control).toBeVisible();await waitFor(()=>expect(control).toHaveFocus());
+ expect(navigation.route()).toMatchObject({section:'assistant',card:'settings-card-assistant',row:'assistant-allowArchive'});
+});

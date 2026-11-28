@@ -87,7 +87,7 @@ export function TasksModule(): JSX.Element {
   let titleInput:HTMLInputElement|undefined;
   const newTask=()=>queueMicrotask(()=>titleInput?.focus());
   handleModuleActions('tasks',action=>{if(action==='new')newTask();else if(action==='my-day')setView('myDay');});
-  const listMenu=createEntityContextMenu({items:()=>[{id:'all',name:t('tasks-all')},{id:'my-day',name:t('tasks-my-day')},...app.taskLists().map(list=>({id:`list:${list.id}`,name:list.name}))],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:item=>[
+  const listMenu=createEntityContextMenu({preferenceKey:'task-lists',items:()=>[{id:'all',name:t('tasks-all')},{id:'my-day',name:t('tasks-my-day')},...app.taskLists().map(list=>({id:`list:${list.id}`,name:list.name}))],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:item=>[
     {id:'open',label:t('common-open'),icon:'folder',run:()=>{if(item.id==='my-day')setView('myDay');else if(item.id==='all')selectAll();else selectList(item.id.slice(5));}},
     {id:'new',label:t('common-new'),icon:'plus',disabled:noList(),run:()=>{if(item.id.startsWith('list:'))selectList(item.id.slice(5));newTask();}},
     {id:'refresh',label:t('common-refresh'),icon:'sync',separatorBefore:true,run:()=>app.loadTasks()},
@@ -417,7 +417,7 @@ function TaskItem(props: { task: Task }): JSX.Element {
     void app.deleteTask(props.task.id);
   }
 
-  const rowMenu=createEntityContextMenu({items:()=>app.tasks(),id:task=>task.id,name:task=>task.title,scope:app.accountId,actions:task=>[
+  const rowMenu=createEntityContextMenu({preferenceKey:'tasks',items:()=>app.tasks(),id:task=>task.id,name:task=>task.title,scope:app.accountId,actions:task=>[
     {id:'edit',label:t('common-edit'),icon:'edit',run:startEdit},
     {id:'complete',label:t(isDone(task)?'tasks-reopen':'tasks-complete',{title:task.title}),icon:'check',run:()=>app.toggleComplete(task.id)},
     {id:'my-day',label:t(app.myDayTasks().some(item=>item.id===task.id)?'common-context-remove-my-day':'common-context-my-day'),icon:'calendar',run:()=>app.setMyDay(task.id,!app.myDayTasks().some(item=>item.id===task.id))},

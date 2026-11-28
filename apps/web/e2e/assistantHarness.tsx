@@ -1,0 +1,23 @@
+import type {IncomingMail} from '../src/realtime/incomingMail.ts';
+import type {Email} from '../src/api/jmap-types.ts';
+import {createSignal,onMount} from 'solid-js';
+import {render} from 'solid-js/web';
+import {AppContext} from '../src/state/context.ts';
+import type {AppState} from '../src/state/store.ts';
+import {activateAccountPreferences,preferenceAccount} from '../src/api/accountPreferenceLifecycle.ts';
+import {loadSettings} from '../src/api/settings.ts';
+import {loadCatalog} from '../src/i18n';
+import AssistantModule from '../src/modules/assist/AssistantModule.tsx';
+import {AssistantPreferences} from '../src/screens/Settings/AssistantPreferences.tsx';
+import {AssistService} from '../src/modules/assist/service.ts';
+import '../src/styles/app.css';
+import '../src/theme/themes.css.ts';
+const emails=[{id:'m1',subject:'Phoenix budget',preview:'Please review the revised budget.',to:[],receivedAt:'2026-11-28T10:00:00Z',from:[{name:null,email:'sender@example.test'}],mailboxIds:{inbox:true}},{id:'m2',subject:'Personal receipt',preview:'Your receipt is ready.',to:[],receivedAt:'2026-11-28T10:00:00Z',from:[{name:null,email:'shop@example.test'}],mailboxIds:{receipts:true}}];
+render(()=>{
+ const [ready,setReady]=createSignal(false),[settingsOpen,setSettingsOpen]=createSignal(false);
+ const record=async(tool:string,args:unknown)=>{await fetch('/fixture-action',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tool,args})});};
+ const incoming=new Set<(batch:IncomingMail)=>void>();
+ const app={accountId:()=> 'acct',selectedIds:()=>new Set(['m1']),listMessages:()=>emails,mailboxes:()=>[{id:'inbox',name:'Inbox'},{id:'project',name:'Projects / Phoenix'}],searchMessages:(query:string)=>record('mail.search',{query}),archiveMessage:(ids:string[])=>record('mail.archive',{ids}),smartArchiveMessage:(ids:string[])=>record('mail.smartArchive',{ids}),assist:{service:new AssistService(),config:()=>({availability:'enabled',capabilities:['assistant'],endpointHost:'provider.test',includeE2ee:false,includeAttachments:false}),can:()=>true,loadConfig:async()=>{}},onIncomingMail:(handler:(batch:IncomingMail)=>void)=>{incoming.add(handler);return ()=>{incoming.delete(handler);};}} as unknown as AppState;
+ onMount(()=>{activateAccountPreferences('acct','assistant-browser-fixture');void Promise.all([loadSettings({refresh:true}),loadCatalog('assist'),loadCatalog('settings'),loadCatalog('common'),loadCatalog('admin-shell')]).then(()=>setReady(true));});
+ return <AppContext.Provider value={app}><button type="button" onClick={()=>{const owner=preferenceAccount();if(owner)for(const handler of incoming)handler({owner,accountId:'acct',messages:emails as Email[]});}}>Simulate incoming mail</button><button type="button" onClick={()=>setSettingsOpen(value=>!value)}>Toggle preferences</button>{ready()&&(settingsOpen()?<AssistantPreferences/>:<AssistantModule/>)}</AppContext.Provider>;
+},document.getElementById('root')!);

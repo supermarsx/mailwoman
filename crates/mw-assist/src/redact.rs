@@ -71,6 +71,7 @@ pub fn redact_chat_reported(
 
     (
         ChatPayload {
+            max_output_tokens: None,
             system: Some(cap.system_prompt().to_string()),
             prompt,
         },

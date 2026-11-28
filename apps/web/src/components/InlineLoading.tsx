@@ -2,7 +2,7 @@
 // switch or the first visit of a top-level screen (see docs/ui-loading.md).
 // A label plus the shared Spinner, drawn only after `delayMs` so fast work shows
 // nothing; the text is in the DOM (polite status) from the start.
-import { Show, type JSX } from 'solid-js';
+import { createEffect, Show, type JSX } from 'solid-js';
 import { t } from '../i18n/index.ts';
 import { Spinner } from './spinner/Spinner.tsx';
 import { createElapsed, PENDING_BOUND_MS, AsyncError } from './AsyncState.tsx';
@@ -14,12 +14,14 @@ export function InlineLoading(props: {
   message?: string;
   /** Defaults to true; pass a signal-reading expression to keep it mounted. */
   active?: boolean;
+  onVisible?: (()=>void)|undefined;
   delayMs?: number;
   /** When given, a wait past the shared bound turns into a failure with Retry. */
   onRetry?: (() => void) | undefined;
   class?: string;
 }): JSX.Element {
   const visible = useDelayedBusy(() => props.active !== false, props.delayMs ?? BUSY_DELAY_MS);
+  createEffect(()=>{if(visible())props.onVisible?.();});
   const timedOut = createElapsed(PENDING_BOUND_MS);
   useLoadingNotice(()=>props.active!==false&&!(props.onRetry!==undefined&&timedOut()));
   return (

@@ -1,3 +1,6 @@
+import {activateAccountPreferences,suspendAccountPreferences} from '../../api/accountPreferenceLifecycle.ts';
+const assistantPreferences=vi.hoisted(()=>({historyLimit:12,streaming:true}));
+vi.mock('../../api/settings.ts',()=>({settings:()=>({'assistant.historyLimit':{value:assistantPreferences.historyLimit},'assistant.streaming':{value:assistantPreferences.streaming}}),settingsLoadStatus:()=>'ready'}));
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, screen, waitFor, cleanup } from '@solidjs/testing-library';
 import { AssistPanel } from './AssistPanel.tsx';
@@ -383,4 +386,47 @@ describe('auto-tag disclosure', () => {
     expect(disclosureSentence(enabled(['auto-tag']))).toContain('each time you open a message, its subject and preview are sent to');
     expect(disclosureSentence(enabled(['assistant']))).not.toContain('each time you open a message');
   });
+});
+
+
+describe('assistant conversation boundaries',()=>{
+ it('includes prior turns within a single scope and zero history means no prior turns',async()=>{
+  const {service,invoke}=fakeService(noActions);
+  render(()=><AssistPanel config={enabled(['assistant'])} service={service} context={[{account:'a',folder:'f',text:'Selected preview',kind:'plain'}]}/>);
+  const ask=async(text:string,n:number)=>{fireEvent.input(screen.getByLabelText('Message the AI assistant'),{target:{value:text}});fireEvent.click(screen.getByRole('button',{name:'Ask'}));await waitFor(()=>expect(invoke).toHaveBeenCalledTimes(n));await waitFor(()=>expect(screen.getByRole('button',{name:'Ask'})).toBeDisabled());};
+  await ask('First question',1);await ask('Second question',2);
+  const second=invoke.mock.calls[1] as unknown as [InvokeRequest];expect(second[0].context.some(row=>row.text.includes('First question'))).toBe(true);
+  assistantPreferences.historyLimit=0;await ask('Third question',3);
+  const third=invoke.mock.calls[2] as unknown as [InvokeRequest];expect(third[0].context).toEqual([{account:'a',folder:'f',text:'Selected preview',kind:'plain'}]);
+  assistantPreferences.historyLimit=12;
+ });
+ it('stops a response and ignores late proposals even when a transport ignores cancellation',async()=>{
+  let resolve:((value:InvokeResult)=>void)|undefined;
+  const service=new AssistService(),invoke=vi.spyOn(service,'invoke').mockImplementation(()=>new Promise<InvokeResult>(done=>{resolve=done;}));
+  render(()=><AssistPanel config={enabled(['assistant'])} service={service}/>);
+  fireEvent.input(screen.getByLabelText('Message the AI assistant'),{target:{value:'Find messages'}});fireEvent.click(screen.getByRole('button',{name:'Ask'}));
+  await screen.findByRole('button',{name:'Stop response'});const signal=invoke.mock.calls[0]![2]!;expect(signal.aborted).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Stop response'}));expect(signal.aborted).toBe(true);
+  resolve?.({...noActions,text:'Late response',actions:[{id:'a',tool:'mail.archive',summary:'Late action',wouldSend:false,arguments:{ids:['m1']}}]});
+  await Promise.resolve();expect(screen.queryByText('Late response')).not.toBeInTheDocument();expect(screen.queryByTestId('proposed-action')).not.toBeInTheDocument();
+ });
+ it('clears transcript and aborts pending work on a mailbox change',async()=>{
+  activateAccountPreferences('first','assistant-first-authority');
+  const service=new AssistService(),invoke=vi.spyOn(service,'invoke').mockImplementation(()=>new Promise<InvokeResult>(()=>{}));
+  render(()=><AssistPanel config={enabled(['assistant'])} service={service}/>);
+  fireEvent.input(screen.getByLabelText('Message the AI assistant'),{target:{value:'Private first mailbox question'}});fireEvent.click(screen.getByRole('button',{name:'Ask'}));
+  await waitFor(()=>expect(invoke).toHaveBeenCalledOnce());const signal=invoke.mock.calls[0]![2]!;
+  activateAccountPreferences('second','assistant-second-authority');expect(signal.aborted).toBe(true);expect(screen.queryByText('Private first mailbox question')).not.toBeInTheDocument();suspendAccountPreferences();
+ });
+});
+
+it('waits for the final response when streaming presentation is disabled and publishes a restorable snapshot',async()=>{
+ assistantPreferences.streaming=false;
+ let done!:(value:InvokeResult)=>void;let delta:((text:string)=>void)|undefined;
+ const service=new AssistService();const invoke=vi.fn((_request:InvokeRequest,onDelta?:((text:string)=>void))=>{delta=onDelta;return new Promise<InvokeResult>(resolve=>{done=resolve;});});
+ (service as unknown as {invoke:typeof invoke}).invoke=invoke;
+ const snapshot=vi.fn();render(()=><AssistPanel config={enabled(['assistant'])} service={service} onSnapshot={snapshot} initial={{messages:[{id:'saved',role:'assistant',text:'Restored private answer'}],history:[]}}/>);
+ expect(screen.getByText('Restored private answer')).toBeVisible();fireEvent.input(screen.getByLabelText('Message the AI assistant'),{target:{value:'New question'}});fireEvent.click(screen.getByRole('button',{name:'Ask'}));await waitFor(()=>expect(invoke).toHaveBeenCalledOnce());
+ delta?.('Partial secret');expect(screen.queryByText('Partial secret')).toBeNull();done({...noActions,text:'Final answer'});await screen.findByText('Final answer');expect(snapshot).toHaveBeenCalledOnce();expect(snapshot.mock.calls[0]?.[0].messages.map((message:{text:string})=>message.text)).toEqual(['Restored private answer','New question','Final answer']);
+ assistantPreferences.streaming=true;
 });

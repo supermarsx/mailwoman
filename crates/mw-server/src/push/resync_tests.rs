@@ -581,11 +581,15 @@ async fn a_read_that_panics_fails_only_that_read_and_the_next_one_works() {
         })
     });
     let gap = hub.gap();
-    let out = hub.read(&source, "acct1", gap, Duration::from_secs(5)).await;
+    let out = hub
+        .read(&source, "acct1", gap, Duration::from_secs(5))
+        .await;
     assert!(out.is_err(), "{out:?}");
     assert!(hub.idle(), "the panicked read left the map");
     let gap = hub.gap();
-    let out = hub.read(&source, "acct1", gap, Duration::from_secs(5)).await;
+    let out = hub
+        .read(&source, "acct1", gap, Duration::from_secs(5))
+        .await;
     assert_eq!(out.map(|c| c.email), Ok("after".to_string()));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }

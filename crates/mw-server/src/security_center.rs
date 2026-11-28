@@ -528,20 +528,50 @@ pub(crate) async fn mailbox_cookies(
     state: &AppState,
     id: &str,
 ) -> Result<[axum::http::HeaderValue; 2], Response> {
-    let session = state.store.get_primary_session(id).await.map_err(|_| crate::unauthorized())?;
+    mailbox_cookie_lease(state, id)
+        .await
+        .map(|(cookies, _)| cookies)
+}
+
+async fn mailbox_cookie_lease(
+    state: &AppState,
+    id: &str,
+) -> Result<([axum::http::HeaderValue; 2], u64), Response> {
+    let session = state
+        .store
+        .get_primary_session(id)
+        .await
+        .map_err(|_| crate::unauthorized())?;
     let policy = policy(state, &session.account_id, &session.username).await?;
-    let (created, activity) = state.store.session_activity_clock(id).await
-        .map_err(|cause| error("session cookie clock", cause))?.ok_or_else(crate::unauthorized)?;
-    let ttl = session_remaining_secs(&created, &activity, chrono::Utc::now(), policy.idle_secs, policy.absolute_secs);
+    let (created, activity) = state
+        .store
+        .session_activity_clock(id)
+        .await
+        .map_err(|cause| error("session cookie clock", cause))?
+        .ok_or_else(crate::unauthorized)?;
+    let ttl = session_remaining_secs(
+        &created,
+        &activity,
+        chrono::Utc::now(),
+        policy.idle_secs,
+        policy.absolute_secs,
+    );
     if ttl == 0 {
         return Err(crate::session_expired());
     }
     let csrf = state.store.session_csrf_token(id);
     let csrf_cookie = crate::csrf_cookie(&csrf, state.cookie_secure);
-    Ok([
-        crate::session_cookie(id, state.cookie_secure, ttl),
-        axum::http::HeaderValue::from_str(&format!("{}; Max-Age={ttl}", csrf_cookie.to_str().expect("cookie is ASCII"))).expect("cookie is ASCII"),
-    ])
+    Ok((
+        [
+            crate::session_cookie(id, state.cookie_secure, ttl),
+            axum::http::HeaderValue::from_str(&format!(
+                "{}; Max-Age={ttl}",
+                csrf_cookie.to_str().expect("cookie is ASCII")
+            ))
+            .expect("cookie is ASCII"),
+        ],
+        ttl,
+    ))
 }
 
 /// Explicit foreground interaction only; normal authenticated requests update
@@ -559,28 +589,82 @@ async fn renew_activity(State(state): State<AppState>, headers: HeaderMap) -> Re
     .await
     {
         Ok(true) => {
-            let mut response = (
-                [(header::CACHE_CONTROL, "private, no-store")],
-                Json(json!({"ok":true})),
-            ).into_response();
+            let mut body = json!({"ok":true});
+            let mut issued = None;
             // A selected linked context must never replace the primary browser
             // cookie. Bearer-authenticated clients receive no browser cookies.
-            if !headers.contains_key(header::AUTHORIZATION) && let Some(id) = crate::cookie_value(&headers) {
-                match mailbox_cookies(&state, &id).await {
-                    Ok(cookies) => for cookie in cookies { response.headers_mut().append(header::SET_COOKIE, cookie); },
-                    Err(response) => return response,
+            if !headers.contains_key(header::AUTHORIZATION)
+                && let Some(id) = crate::cookie_value(&headers)
+            {
+                // FRAME is server-owned, bound to the freshly authenticated
+                // primary actor. No request header can suppress cookie delivery.
+                if crate::websocket_actions::webmail_frame_for(&id) {
+                    body["cookieRefreshRequired"] = json!(true);
+                } else {
+                    match mailbox_cookie_lease(&state, &id).await {
+                        Ok((cookies, ttl)) => {
+                            issued = Some(cookies);
+                            body["cookieMaxAgeSecs"] = json!(ttl);
+                        }
+                        Err(response) => return response,
+                    }
+                }
+            }
+            let mut response =
+                ([(header::CACHE_CONTROL, "private, no-store")], Json(body)).into_response();
+            if let Some(cookies) = issued {
+                for cookie in cookies {
+                    response.headers_mut().append(header::SET_COOKIE, cookie);
                 }
             }
             response
-        },
+        }
         Ok(false) => crate::unauthorized(),
         Err(error) => self::error("session activity", error),
     }
 }
 
+/// Browser cookie completion only. It reads the persisted activity deadline;
+/// neither this control nor retries can renew an idle session by themselves.
+async fn refresh_session_cookies(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if crate::websocket_actions::has_frame_actor() {
+        return StatusCode::CONFLICT.into_response();
+    }
+    if let Err(response) = crate::authed(&state, &headers).await {
+        return response;
+    }
+    if headers.contains_key(header::AUTHORIZATION) {
+        return (
+            [(header::CACHE_CONTROL, "private, no-store")],
+            Json(json!({"ok":true})),
+        )
+            .into_response();
+    }
+    let Some(id) = crate::cookie_value(&headers) else {
+        return crate::unauthorized();
+    };
+    let (cookies, ttl) = match mailbox_cookie_lease(&state, &id).await {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let mut response = (
+        [(header::CACHE_CONTROL, "private, no-store")],
+        Json(json!({"ok":true,"cookieMaxAgeSecs":ttl})),
+    )
+        .into_response();
+    for cookie in cookies {
+        response.headers_mut().append(header::SET_COOKIE, cookie);
+    }
+    response
+}
+
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/account/session/activity", post(renew_activity))
+        .route(
+            "/api/account/session/cookies",
+            post(refresh_session_cookies),
+        )
         .route("/api/account/security/history", get(history))
         .route("/api/account/security/activity", get(activity))
         .route(

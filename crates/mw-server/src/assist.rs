@@ -19,6 +19,9 @@
 //! is unconfigured the gateway reports `Disabled` and the web hides all Assist UI.
 #![allow(dead_code)]
 
+#[path="assist_subscriptions.rs"]
+mod subscriptions;
+
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -52,8 +55,58 @@ pub(crate) type AssistHandle = Arc<AssistGateway>;
 /// e14 merges this into `router()` and layers on the injected [`AssistHandle`].
 pub(crate) fn assist_router() -> Router<AppState> {
     Router::new()
+        .merge(subscriptions::router())
+        .route("/api/assist/observability",get(observability_status))
         .route("/api/assist/config", get(config))
+        .route("/api/assist/usage",get(usage_status))
         .route("/api/assist/invoke", post(invoke))
+        .route("/api/assist/index/rebuild", post(rebuild_own_index))
+        .route("/api/assist/index", get(own_index_status))
+}
+
+async fn observability_status(State(state):State<AppState>,headers:HeaderMap)->Response{
+ let session=match crate::user_router::feature_session(&state,&headers,"ai_assistant").await{Ok(s)=>s,Err(r)=>return r};
+ let subject=match crate::settings_routes::UserSubject::resolved(&state.store,&session).await{Ok(s)=>s,Err(_)=>return StatusCode::SERVICE_UNAVAILABLE.into_response()};
+ match crate::v7_mount::assist_profiles::observability::report(&state,Some(&subject.account_id)).await{Ok(value)=>([(header::CACHE_CONTROL,"no-store")],Json(value)).into_response(),Err(_)=>StatusCode::SERVICE_UNAVAILABLE.into_response()}
+}
+
+async fn usage_status(State(state):State<AppState>,headers:HeaderMap)->Response{
+ let session=match crate::user_router::feature_session(&state,&headers,"ai_assistant").await{Ok(s)=>s,Err(r)=>return r};
+ match crate::v7_mount::assist_profiles::budgets::status(&state,&session).await{Ok(value)=>([(header::CACHE_CONTROL,"no-store")],Json(value)).into_response(),Err(e)=>assist_error(&e)}
+}
+
+async fn index_session(state:&AppState,headers:&HeaderMap,gateway:&AssistHandle)->Result<mw_store::Session,Response>{
+    let session=crate::user_router::feature_session(state,headers,"ai_assistant").await?;
+    for key in ["assistant.enabled","assistant.allowIndexing"]{crate::user_router::require_key(state,&session,key,"assistant-indexing").await?;}
+    if !gateway.capability_grants().contains(&AssistCapability::Assistant){return Err(StatusCode::FORBIDDEN.into_response());}
+    let running=match crate::v7_mount::assist_route(state,gateway,&session).await{
+        Ok(Some(_))=>crate::v7_mount::assist_switched_on(gateway),
+        Ok(None)=>crate::v7_mount::assist_running(gateway),
+        Err(_)=>false,
+    };
+    if !running{return Err(StatusCode::SERVICE_UNAVAILABLE.into_response());}
+    Ok(session)
+}
+
+async fn own_index_status(State(state):State<AppState>,headers:HeaderMap,Extension(gateway):Extension<AssistHandle>)->Response {
+    let session=match index_session(&state,&headers,&gateway).await{Ok(s)=>s,Err(r)=>return r};
+    let Some(engine)=&state.engine else{return (StatusCode::CONFLICT,Json(json!({"code":"engineModeRequired"}))).into_response();};
+    match engine.account_search_index_status(&session.account_id).await{
+        Ok(status)=>([(header::CACHE_CONTROL,"no-store")],Json(status)).into_response(),
+        Err(_)=>StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
+/// User maintenance is always scoped to the authenticated mailbox. This route
+/// deliberately accepts no account ID and never calls the all-account rebuild.
+async fn rebuild_own_index(State(state):State<AppState>,headers:HeaderMap,Extension(gateway):Extension<AssistHandle>)->Response {
+    let session=match index_session(&state,&headers,&gateway).await{Ok(s)=>s,Err(r)=>return r};
+    let Some(engine)=&state.engine else{return (StatusCode::CONFLICT,Json(json!({"code":"engineModeRequired"}))).into_response();};
+    match engine.rebuild_search_index(&session.account_id).await {
+        Ok(summary)=>([(header::CACHE_CONTROL,"no-store")],Json(json!({"messages":summary.messages,"indexed":summary.indexed,"removed":summary.removed,"zeroAccess":summary.zero_access,"failed":summary.failed}))).into_response(),
+        Err(mw_engine::backend::EngineError::Unsupported(_))=>(StatusCode::CONFLICT,Json(json!({"code":"indexBusyOrUnsupported"}))).into_response(),
+        Err(_)=>(StatusCode::INTERNAL_SERVER_ERROR,Json(json!({"code":"indexRebuildFailed"}))).into_response(),
+    }
 }
 
 /// `GET /api/assist/config` — the gateway surface the web reads at boot.
@@ -407,10 +460,12 @@ mod tests {
                 Ok(StreamChunk {
                     delta: "hello".into(),
                     done: false,
+                usage: None,
                 }),
                 Ok(StreamChunk {
                     delta: String::new(),
                     done: true,
+                usage: None,
                 }),
             ];
             Ok(futures_util::stream::iter(chunks).boxed())
@@ -538,12 +593,14 @@ mod tests {
                 Ok(StreamChunk {
                     delta: (*p).to_string(),
                     done: false,
+                usage: None,
                 })
             })
             .collect();
         chunks.push(Ok(StreamChunk {
             delta: String::new(),
             done: true,
+                usage: None,
         }));
         futures_util::stream::iter(chunks).boxed()
     }
@@ -627,6 +684,7 @@ mod tests {
             Ok(StreamChunk {
                 delta: "partial".into(),
                 done: false,
+                usage: None,
             }),
             Err(AssistError::Endpoint("secret adapter detail".into())),
         ];

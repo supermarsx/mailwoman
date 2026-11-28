@@ -1,11 +1,38 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {createWebSocketActions,websocketAction,clearWebSocketActions,resetActionBackoff,actionSocketsNotBefore} from './websocketActions.ts';
+import {createWebSocketActions,websocketAction,clearWebSocketActions,resetActionBackoff,actionSocketsNotBefore,webmailActionSocketGeneration} from './websocketActions.ts';
 class Socket{
  static latest:Socket;onmessage:((event:{data:string})=>void)|null=null;onclose:((event?:{code?:number})=>void)|null=null;onerror:(()=>void)|null=null;
  closed=false;sent:string[]=[];constructor(){Socket.latest=this;}send(value:string){this.sent.push(value);}close(){this.closed=true;}receive(value:unknown){this.onmessage?.({data:JSON.stringify(value)});}
 }
 afterEach(()=>{clearWebSocketActions();resetActionBackoff();vi.useRealTimers();vi.unstubAllGlobals();});
 const socketType=Socket as unknown as typeof WebSocket;
+const readBody=JSON.stringify({methodCalls:[['Email/query',{accountId:'a',filter:{text:'name'}},'q'],['Email/get',{accountId:'a'},'g']]});
+const writeBody=JSON.stringify({methodCalls:[['Email/set',{accountId:'a',update:{one:{'keywords/$seen':true}}},'s']]});
+async function ready():Promise<Socket>{const socket=Socket.latest;socket.receive({type:'ready',protocol:'mailwoman-actions-v1'});await Promise.resolve();await Promise.resolve();await Promise.resolve();return socket;}
+
+it('cancels a known read without closing the socket or losing an unrelated mutation acknowledgement',async()=>{
+ const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType}),controller=new AbortController();
+ const read=client.send('/jmap/api',{method:'POST',body:readBody,signal:controller.signal}),write=client.send('/jmap/api',{method:'POST',body:writeBody});const socket=await ready();expect(socket.sent).toHaveLength(2);
+ const rejected=expect(read).rejects.toMatchObject({name:'AbortError'});controller.abort();await rejected;expect(socket.closed).toBe(false);
+ socket.receive({id:JSON.parse(socket.sent[1]!).id,status:200,body:'{"updated":{"one":null}}'});expect(await write).toHaveProperty('status',200);
+ socket.receive({id:JSON.parse(socket.sent[0]!).id,status:200,body:'{"ids":["old"]}'});expect(socket.sent).toHaveLength(2);expect(socket.closed).toBe(false);client.close();
+});
+it('retains a canceled read slot until its late ACK instead of exceeding the server concurrency limit',async()=>{
+ const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType,maxInFlight:1}),controller=new AbortController();const read=client.send('/jmap/api',{method:'POST',body:readBody,signal:controller.signal});const socket=await ready();const rejected=expect(read).rejects.toMatchObject({name:'AbortError'});controller.abort();await rejected;
+ const write=client.send('/jmap/api',{method:'POST',body:writeBody});await Promise.resolve();expect(socket.sent).toHaveLength(1);socket.receive({id:JSON.parse(socket.sent[0]!).id,status:200,body:'{}'});await Promise.resolve();expect(socket.sent).toHaveLength(2);socket.receive({id:JSON.parse(socket.sent[1]!).id,status:200,body:'{}'});expect(await write).toHaveProperty('status',200);client.close();
+});
+it('expires an abandoned read without closing a newer write and ignores the late read ACK',async()=>{
+ vi.useFakeTimers();const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType,timeoutMs:100,maxInFlight:1}),controller=new AbortController();const read=client.send('/jmap/api',{method:'POST',body:readBody,signal:controller.signal});const socket=await ready();await vi.advanceTimersByTimeAsync(10);const rejected=expect(read).rejects.toMatchObject({name:'AbortError'});controller.abort();await rejected;
+ await vi.advanceTimersByTimeAsync(80);const write=client.send('/jmap/api',{method:'POST',body:writeBody});await Promise.resolve();expect(socket.sent).toHaveLength(1);await vi.advanceTimersByTimeAsync(10);expect(socket.closed).toBe(false);expect(socket.sent).toHaveLength(2);
+ socket.receive({id:JSON.parse(socket.sent[0]!).id,status:200,body:'{"old":"ignored"}'});expect(socket.closed).toBe(false);socket.receive({id:JSON.parse(socket.sent[1]!).id,status:200,body:'{"write":"accepted"}'});expect(await write).toHaveProperty('status',200);client.close();
+});
+it('retains the newer mutation own deadline after an abandoned read expires',async()=>{
+ vi.useFakeTimers();const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType,timeoutMs:100,maxInFlight:1}),controller=new AbortController();const read=client.send('/jmap/api',{method:'POST',body:readBody,signal:controller.signal});const socket=await ready();await vi.advanceTimersByTimeAsync(10);const rejected=expect(read).rejects.toMatchObject({name:'AbortError'});controller.abort();await rejected;
+ await vi.advanceTimersByTimeAsync(80);const write=client.send('/jmap/api',{method:'POST',body:writeBody}),unknown=expect(write).rejects.toMatchObject({code:'outcomeUnknown'});await vi.advanceTimersByTimeAsync(99);expect(socket.closed).toBe(false);await vi.advanceTimersByTimeAsync(1);expect(socket.closed).toBe(true);await unknown;
+});
+it.each([['Email/set'],['Email/query','Email/set'],['Unknown/get']])('keeps outcome-unknown/no-replay semantics for canceled %j batches',async(...methods)=>{
+ const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType}),controller=new AbortController(),body=JSON.stringify({methodCalls:methods.map((method,index)=>[method,{},String(index)])});const request=client.send('/jmap/api',{method:'POST',body,signal:controller.signal});const socket=await ready(),rejected=expect(request).rejects.toMatchObject({code:'outcomeUnknown'});controller.abort();await rejected;expect(socket.closed).toBe(true);expect(socket.sent).toHaveLength(1);
+});
 it('sends JSON actions with CSRF, account fences and idempotency keys and matches acknowledgements',async()=>{
  const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType});
  const request=client.send('/jmap/api',{method:'POST',headers:{'content-type':'application/json','X-CSRF-Token':'csrf','X-Mailwoman-Account':'a','Idempotency-Key':'move-1'},body:'{"methodCalls":[]}'});
@@ -32,11 +59,14 @@ it('bounds simultaneous actions even when they all wait for the same handshake',
 });
 
 it('opens a fresh authenticated socket when the CSRF proof rotates',async()=>{
+ const initialGeneration=webmailActionSocketGeneration();
  vi.stubGlobal('WebSocket',socketType);
  const request=(proof:string)=>websocketAction('/jmap/api',{method:'POST',headers:{'content-type':'application/json','x-csrf-token':proof},body:'{}'},location.origin);
  const first=request('first');Socket.latest.receive({type:'ready',protocol:'mailwoman-actions-v1'});await Promise.resolve();await Promise.resolve();await Promise.resolve();
  const before=Socket.latest;before.receive({id:JSON.parse(before.sent[0]!).id,status:200,body:'{}'});await first;
+ const firstGeneration=webmailActionSocketGeneration();expect(firstGeneration).toBeGreaterThan(initialGeneration);
  const next=request('renewed');expect(Socket.latest).not.toBe(before);Socket.latest.receive({type:'ready',protocol:'mailwoman-actions-v1'});await Promise.resolve();await Promise.resolve();await Promise.resolve();Socket.latest.receive({id:JSON.parse(Socket.latest.sent[0]!).id,status:200,body:'{}'});expect((await next)?.status).toBe(200);
+ expect(webmailActionSocketGeneration()).toBeGreaterThan(firstGeneration);
 });
 
 it('carries account JSON reads over the action socket',async()=>{

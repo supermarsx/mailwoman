@@ -30,6 +30,9 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::with_strict_csrf(false).await
+    }
+    async fn with_strict_csrf(csrf_strict: bool) -> Self {
         let path = std::env::temp_dir().join(format!("mw-ws-action-{}.db", uuid::Uuid::new_v4()));
         let (router, state) = test_control::STATE
             .scope(RefCell::new(None), async {
@@ -40,7 +43,10 @@ impl Fixture {
                         web_dir: None,
                         cookie_secure: false,
                         mode: crate::ServerMode::Engine,
-                        hardening: Default::default(),
+                        hardening: crate::hardening::HardeningConfig {
+                            csrf_strict,
+                            ..Default::default()
+                        },
                         security: Default::default(),
                     },
                     crate::V6Config {
@@ -398,13 +404,18 @@ fn bounded_reservations_actor_parallelism_and_unknown_cookie_markers_fail_closed
 }
 #[test]
 fn http_cookie_issuer_inventory_is_explicit_and_cannot_be_adopted_as_a_frame() {
+    assert!(route_allowed(
+        "/api/account/session/activity",
+        "POST",
+        false
+    ));
     // Every known normal HttpOnly issuer must be rejected BEFORE dispatch.
     for (method, path) in [
         ("GET", "/api/me"),
         ("POST", "/api/login"),
         ("POST", "/api/logout"),
         ("POST", "/api/session/rotate"),
-        ("POST", "/api/account/session/activity"),
+        ("POST", "/api/account/session/cookies"),
         ("POST", "/api/account/security/remembered-devices"),
         ("POST", "/api/sso/complete"),
     ] {
@@ -426,10 +437,405 @@ fn http_cookie_issuer_inventory_is_explicit_and_cannot_be_adopted_as_a_frame() {
     }
 }
 
+async fn activity_session(fixture: &Fixture, name: &str) -> (String, String, HeaderMap) {
+    let credentials = mw_store::Credentials {
+        username: format!("{name}@activity.socket.test"),
+        password: "owned-activity-fixture".into(),
+    };
+    fixture.state.store.put_domain_config(&mw_store::DomainConfigRow{
+        name:"activity.socket.test".into(),upstream_json:json!({"imap":{"host":"127.0.0.1","port":9,"tls":"starttls","auth":"password","allowPrivate":true}}).to_string(),
+        allowlist_json:"[]".into(),blocklist_json:"[]".into(),enabled:true,preferred:false,settings_json:"{}".into(),updated_at:chrono::Utc::now().timestamp(),
+    }).await.unwrap();
+    let account = fixture
+        .state
+        .store
+        .create_account(
+            &mw_store::NewAccount {
+                kind: mw_store::AccountKind::Imap,
+                host: "127.0.0.1",
+                port: 9,
+                tls: "starttls",
+                username: &credentials.username,
+                sync_policy_json: "{}",
+            },
+            &credentials,
+        )
+        .await
+        .unwrap();
+    let session = fixture
+        .state
+        .store
+        .create_session(
+            &account,
+            &credentials.username,
+            "engine",
+            "engine",
+            &credentials,
+        )
+        .await
+        .unwrap();
+    fixture
+        .state
+        .store
+        .set_session_authentication(&session, "password")
+        .await
+        .unwrap();
+    fixture
+        .state
+        .store
+        .bind_verified_primary(
+            &session,
+            mw_store::identity_principal::VerifiedPrimary {
+                account_id: &account,
+                kind: "mailbox",
+                authority: "activity-fixture",
+                subject: &account,
+            },
+            chrono::Utc::now().timestamp(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    policy(&fixture.state, "access.protocols", r#"["imap"]"#).await;
+    let csrf = fixture.state.store.session_csrf_token(&session);
+    let mut headers = HeaderMap::new();
+    headers.insert("host", "localhost".parse().unwrap());
+    headers.insert("origin", "http://localhost".parse().unwrap());
+    headers.insert(
+        "cookie",
+        format!("mw_session={session}; mw_csrf={csrf}")
+            .parse()
+            .unwrap(),
+    );
+    headers.insert("x-csrf-token", csrf.parse().unwrap());
+    (account, session, headers)
+}
+async fn activity_actor(fixture: &Fixture, session: &str) -> Actor {
+    Actor::Webmail(
+        fixture
+            .state
+            .store
+            .websocket_primary_actor(session)
+            .await
+            .unwrap()
+            .unwrap(),
+    )
+}
+async fn activity_frame(
+    fixture: &Fixture,
+    headers: &HeaderMap,
+    actor: Actor,
+    link: Option<&str>,
+) -> Value {
+    let mut action_headers = HashMap::from([
+        (
+            "x-csrf-token".into(),
+            headers["x-csrf-token"].to_str().unwrap().into(),
+        ),
+        ("content-type".into(), "application/json".into()),
+    ]);
+    if let Some(link) = link {
+        action_headers.insert("x-mailwoman-link".into(), link.into());
+    }
+    FRAME
+        .scope(
+            actor,
+            execute(
+                fixture.state.clone(),
+                Context {
+                    headers: headers.clone(),
+                    transport: None,
+                    dispatcher: Some(Dispatcher(fixture.router.clone())),
+                },
+                Dispatcher(fixture.router.clone()),
+                Action {
+                    id: "foreground-activity".into(),
+                    method: "POST".into(),
+                    path: "/api/account/session/activity".into(),
+                    headers: action_headers,
+                    body: Some(
+                        json!({"sessionId":"another-session","timestamp":"2099-01-01T00:00:00Z"})
+                            .to_string(),
+                    ),
+                },
+                Arc::new(AtomicBool::new(false)),
+                fixture.state.websocket_actions.dispatch_slot(),
+            ),
+        )
+        .await
+}
+async fn cookie_control(fixture: &Fixture, headers: HeaderMap) -> Response {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri("/api/account/session/cookies")
+        .body(Body::empty())
+        .unwrap();
+    *request.headers_mut() = headers;
+    fixture.router.clone().oneshot(request).await.unwrap()
+}
+
+#[test]
+fn session_activity_frames_are_fresh_and_cookie_completion_cannot_extend_idle_or_absolute_deadlines()
+ {
+    run(|| async {
+        let fixture = Fixture::with_strict_csrf(true).await;
+        policy(&fixture.state, "session.idleSecs", "1800").await;
+        policy(&fixture.state, "session.absoluteSecs", "3600").await;
+        let (account, session, headers) = activity_session(&fixture, "owner").await;
+        let older = (chrono::Utc::now() - chrono::Duration::seconds(300)).to_rfc3339();
+        fixture
+            .state
+            .store
+            .record_session_activity(&session, &older)
+            .await
+            .unwrap();
+        let result = activity_frame(
+            &fixture,
+            &headers,
+            activity_actor(&fixture, &session).await,
+            None,
+        )
+        .await;
+        assert_eq!(result["status"], 200);
+        assert_eq!(result["actionOutcome"], "completed");
+        assert!(result.get("cookieDelivery").is_none());
+        assert_eq!(
+            serde_json::from_str::<Value>(result["body"].as_str().unwrap()).unwrap()["cookieRefreshRequired"],
+            true
+        );
+        let clocks = fixture
+            .state
+            .store
+            .session_activity_clock(&session)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(clocks.1, older);
+        assert!(
+            chrono::DateTime::parse_from_rfc3339(&clocks.1)
+                .unwrap()
+                .timestamp()
+                <= chrono::Utc::now().timestamp()
+        );
+        // A later cookie-only control reads the remaining old deadline, not now+idle.
+        fixture
+            .state
+            .store
+            .record_session_activity(&session, &older)
+            .await
+            .unwrap();
+        let before = fixture
+            .state
+            .store
+            .session_activity_clock(&session)
+            .await
+            .unwrap();
+        let control = cookie_control(&fixture, headers.clone()).await;
+        assert_eq!(control.status(), 200);
+        assert_eq!(
+            control.headers().get_all(header::SET_COOKIE).iter().count(),
+            2
+        );
+        let body: Value =
+            serde_json::from_slice(&to_bytes(control.into_body(), 4096).await.unwrap()).unwrap();
+        assert!((1490..=1500).contains(&body["cookieMaxAgeSecs"].as_u64().unwrap()));
+        assert_eq!(
+            fixture
+                .state
+                .store
+                .session_activity_clock(&session)
+                .await
+                .unwrap(),
+            before
+        );
+        let mut foreign = headers.clone();
+        foreign.insert("origin", "https://outside.test".parse().unwrap());
+        assert_eq!(cookie_control(&fixture, foreign).await.status(), 403);
+        let mut wrong_csrf = headers.clone();
+        wrong_csrf.insert("x-csrf-token", "wrong".parse().unwrap());
+        assert_eq!(cookie_control(&fixture, wrong_csrf).await.status(), 403);
+        // Native/API bearer credentials never acquire browser cookies.
+        let now = chrono::Utc::now().to_rfc3339();
+        fixture
+            .state
+            .store
+            .create_native_session(&mw_store::NativeSessionRow {
+                token_hash: crate::push_relay::hash_token(&session),
+                account_id: account,
+                client_type: "native".into(),
+                created_at: now.clone(),
+                last_seen: now,
+                rotated_from: None,
+            })
+            .await
+            .unwrap();
+        let mut bearer = HeaderMap::new();
+        bearer.insert(
+            "authorization",
+            format!("Bearer {session}").parse().unwrap(),
+        );
+        bearer.insert("host", "localhost".parse().unwrap());
+        let control = cookie_control(&fixture, bearer).await;
+        assert_eq!(control.status(), 200);
+        assert!(!control.headers().contains_key(header::SET_COOKIE));
+        assert_eq!(
+            fixture
+                .state
+                .store
+                .session_activity_clock(&session)
+                .await
+                .unwrap(),
+            before
+        );
+        // An absolute cap wins even after a recent successful activity frame.
+        policy(&fixture.state, "session.absoluteSecs", "1").await;
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        assert_eq!(cookie_control(&fixture, headers).await.status(), 401);
+        assert!(
+            fixture
+                .state
+                .store
+                .session_activity_clock(&session)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    });
+}
+
+#[test]
+fn session_activity_frames_cannot_renew_revoked_or_idle_expired_sessions() {
+    run(|| async {
+        let fixture = Fixture::with_strict_csrf(true).await;
+        for expired in [false, true] {
+            let (_, session, headers) =
+                activity_session(&fixture, if expired { "expired" } else { "revoked" }).await;
+            let actor = activity_actor(&fixture, &session).await;
+            if expired {
+                fixture
+                    .state
+                    .store
+                    .record_session_activity(&session, "2000-01-01T00:00:00Z")
+                    .await
+                    .unwrap();
+            } else {
+                fixture.state.store.delete_session(&session).await.unwrap();
+            }
+            let result = activity_frame(&fixture, &headers, actor, None).await;
+            assert!(result["status"].as_u64().unwrap() >= 400);
+            assert!(result.get("cookieDelivery").is_none());
+            assert!(
+                fixture
+                    .state
+                    .store
+                    .session_activity_clock(&session)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    });
+}
+
+#[test]
+fn session_activity_linked_frames_renew_owned_parent_and_source_without_changing_browser_identity()
+{
+    run(|| async {
+        let fixture = Fixture::with_strict_csrf(true).await;
+        policy(&fixture.state, "accounts.linkingEnabled", "true").await;
+        let (_, parent, headers) = activity_session(&fixture, "parent").await;
+        let (_, child, _) = activity_session(&fixture, "child").await;
+        let link = fixture
+            .state
+            .store
+            .attach_verified_link(
+                &parent,
+                &child,
+                "Owned child",
+                16,
+                chrono::Utc::now().timestamp(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let context = fixture
+            .state
+            .store
+            .linked_context(&parent, &link.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let authority = fixture
+            .state
+            .store
+            .linked_context_authority(&context.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let older = (chrono::Utc::now() - chrono::Duration::seconds(120)).to_rfc3339();
+        for id in [&parent, &authority.source.id, &context.id] {
+            fixture
+                .state
+                .store
+                .record_session_activity(id, &older)
+                .await
+                .unwrap();
+        }
+        let result = activity_frame(
+            &fixture,
+            &headers,
+            activity_actor(&fixture, &parent).await,
+            Some(&link.id),
+        )
+        .await;
+        assert_eq!(result["status"], 200);
+        assert_eq!(result["actionOutcome"], "completed");
+        let mut clocks = Vec::new();
+        for id in [&parent, &authority.source.id, &context.id] {
+            let clock = fixture
+                .state
+                .store
+                .session_activity_clock(id)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_ne!(clock.1, older);
+            clocks.push(clock);
+        }
+        let response = cookie_control(&fixture, headers).await;
+        assert_eq!(response.status(), 200);
+        assert!(
+            response
+                .headers()
+                .get_all(header::SET_COOKIE)
+                .iter()
+                .any(|value| value
+                    .to_str()
+                    .unwrap()
+                    .starts_with(&format!("mw_session={parent};")))
+        );
+        for (id, before) in [&parent, &authority.source.id, &context.id]
+            .into_iter()
+            .zip(clocks)
+        {
+            assert_eq!(
+                fixture
+                    .state
+                    .store
+                    .session_activity_clock(id)
+                    .await
+                    .unwrap()
+                    .unwrap(),
+                before
+            );
+        }
+    });
+}
+
 #[test]
 fn receiver_cancellation_keeps_bounded_owned_action_and_rotation_receipt() {
     run(|| async {
-        let fixture = Fixture::new().await;
+        let fixture = Fixture::with_strict_csrf(true).await;
         policy(&fixture.state, "admin.session.rotateSecs", "60").await;
         crate::admin_rotation::force_due_for_test(&crate::push_relay::hash_token(&fixture.token));
         let pause = Arc::new(test_control::Pause {
@@ -505,7 +911,7 @@ fn real_admin_websocket_get_uses_only_admin_cookie() {
     run(|| async {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-        let fixture = Fixture::new().await;
+        let fixture = Fixture::with_strict_csrf(true).await;
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
             .await
             .unwrap();
@@ -560,7 +966,7 @@ fn real_admin_websocket_get_uses_only_admin_cookie() {
 #[test]
 fn cookie_receipt_expiry_changed_grants_and_cross_session_frames_are_not_authority() {
     run(|| async {
-        let fixture = Fixture::new().await;
+        let fixture = Fixture::with_strict_csrf(true).await;
         let actor = fixture.actor().await;
         let other = mw_store::ServerKey::generate().to_hex();
         fixture
@@ -709,7 +1115,7 @@ fn real_webmail_duplicate_inflight_id_closes_without_false_predispatch_receipt()
         use futures_util::{SinkExt, StreamExt};
         use mw_store::settings_policy::SettingScope;
         use tokio_tungstenite::tungstenite::{Message as WireMessage, client::IntoClientRequest};
-        let fixture = Fixture::new().await;
+        let fixture = Fixture::with_strict_csrf(true).await;
         // The one-frame admin channel cannot expose this race: its receiver is
         // backpressured until the first task completes. Use a legitimate primary
         // webmail actor and its eight-frame receive window instead.
@@ -727,92 +1133,276 @@ fn real_webmail_duplicate_inflight_id_closes_without_false_predispatch_receipt()
             enabled:true,preferred:false,settings_json:"{}".into(),
             updated_at:chrono::Utc::now().timestamp(),
         }).await.unwrap();
-        let account = fixture.state.store.create_account(
-            &mw_store::NewAccount {
-                kind: mw_store::AccountKind::Imap,
-                host: "127.0.0.1", port: 9, tls: "starttls",
-                username: &credentials.username, sync_policy_json: "{}",
-            }, &credentials,
-        ).await.unwrap();
-        let session = fixture.state.store.create_session(
-            &account, &credentials.username, "engine", "engine", &credentials,
-        ).await.unwrap();
-        fixture.state.store.set_session_authentication(&session, "password").await.unwrap();
-        fixture.state.store.bind_verified_primary(
-            &session,
-            mw_store::identity_principal::VerifiedPrimary {
-                account_id: &account, kind: "mailbox", authority: "wire-fixture", subject: &account,
-            }, chrono::Utc::now().timestamp(),
-        ).await.unwrap().unwrap();
+        let account = fixture
+            .state
+            .store
+            .create_account(
+                &mw_store::NewAccount {
+                    kind: mw_store::AccountKind::Imap,
+                    host: "127.0.0.1",
+                    port: 9,
+                    tls: "starttls",
+                    username: &credentials.username,
+                    sync_policy_json: "{}",
+                },
+                &credentials,
+            )
+            .await
+            .unwrap();
+        let session = fixture
+            .state
+            .store
+            .create_session(
+                &account,
+                &credentials.username,
+                "engine",
+                "engine",
+                &credentials,
+            )
+            .await
+            .unwrap();
+        fixture
+            .state
+            .store
+            .set_session_authentication(&session, "password")
+            .await
+            .unwrap();
+        fixture
+            .state
+            .store
+            .bind_verified_primary(
+                &session,
+                mw_store::identity_principal::VerifiedPrimary {
+                    account_id: &account,
+                    kind: "mailbox",
+                    authority: "wire-fixture",
+                    subject: &account,
+                },
+                chrono::Utc::now().timestamp(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
         policy(&fixture.state, "access.protocols", r#"["imap"]"#).await;
         const KEY: &str = "mail.list.pageSize"; // User-scoped integer20..200, default50.
-        assert!(fixture.state.store.get_setting_value(SettingScope::User, &account, KEY).await.unwrap().is_none());
+        assert!(
+            fixture
+                .state
+                .store
+                .get_setting_value(SettingScope::User, &account, KEY)
+                .await
+                .unwrap()
+                .is_none()
+        );
 
-        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
         let address = listener.local_addr().unwrap();
         let app = fixture.router.clone();
         struct Stop(tokio::task::JoinHandle<()>);
-        impl Drop for Stop { fn drop(&mut self) { self.0.abort(); } }
+        impl Drop for Stop {
+            fn drop(&mut self) {
+                self.0.abort();
+            }
+        }
         let _stop = Stop(tokio::spawn(async move {
-            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap();
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
         }));
-        let mut request = format!("ws://{address}{}/jmap/actions", fixture.state.base_path).into_client_request().unwrap();
-        request.headers_mut().insert(header::ORIGIN, format!("http://{address}").parse().unwrap());
+        let mut request = format!("ws://{address}{}/jmap/actions", fixture.state.base_path)
+            .into_client_request()
+            .unwrap();
+        request
+            .headers_mut()
+            .insert(header::ORIGIN, format!("http://{address}").parse().unwrap());
         let csrf = fixture.state.store.session_csrf_token(&session);
-        request.headers_mut().insert(header::COOKIE, format!("mw_session={session}; mw_csrf={csrf}").parse().unwrap());
+        request.headers_mut().insert(
+            header::COOKIE,
+            format!("mw_session={session}; mw_csrf={csrf}")
+                .parse()
+                .unwrap(),
+        );
         // Diagnose the actual pre-upgrade requirements independently of open's
         // intentionally uniform403. Never print the cookie or subject source.
-        assert!(crate::hardening::origin_ok(request.headers(),None),"wire fixture must carry matching actual Host/Origin");
-        let authenticated=crate::authed(&fixture.state,request.headers()).await.unwrap_or_else(|response|
-            panic!("wire fixture ordinary authentication preflight HTTP{}",response.status()));
-        assert!(authenticated.account_id==account,"wire fixture must resolve its actual owned account");
-        let subject=crate::settings_routes::UserSubject::resolved(&fixture.state.store,&authenticated).await
-            .unwrap_or_else(|_|panic!("wire fixture requires a verified policy/storage subject"));
-        assert!(subject.account_id==account && subject.domain=="socket.test","wire fixture subject must match configured native domain");
-        assert!(crate::notification_policy::allowed(&fixture.state.store,&subject.as_subject(),"realtime.actions.enabled").await.unwrap_or(false),"wire fixture subject must have current realtime action policy");
-        assert!(fixture.state.store.websocket_primary_actor(&session).await.unwrap().is_some(),"wire fixture must have a current primary socket actor");
-        let (mut socket, _) = tokio::time::timeout(std::time::Duration::from_secs(5), tokio_tungstenite::connect_async(request)).await.unwrap().unwrap();
-        let ready = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next()).await.unwrap().unwrap().unwrap().into_text().unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&ready).unwrap()["type"], "ready");
+        assert!(
+            crate::hardening::origin_ok(request.headers(), None),
+            "wire fixture must carry matching actual Host/Origin"
+        );
+        let authenticated = crate::authed(&fixture.state, request.headers())
+            .await
+            .unwrap_or_else(|response| {
+                panic!(
+                    "wire fixture ordinary authentication preflight HTTP{}",
+                    response.status()
+                )
+            });
+        assert!(
+            authenticated.account_id == account,
+            "wire fixture must resolve its actual owned account"
+        );
+        let subject =
+            crate::settings_routes::UserSubject::resolved(&fixture.state.store, &authenticated)
+                .await
+                .unwrap_or_else(|_| {
+                    panic!("wire fixture requires a verified policy/storage subject")
+                });
+        assert!(
+            subject.account_id == account && subject.domain == "socket.test",
+            "wire fixture subject must match configured native domain"
+        );
+        assert!(
+            crate::notification_policy::allowed(
+                &fixture.state.store,
+                &subject.as_subject(),
+                "realtime.actions.enabled"
+            )
+            .await
+            .unwrap_or(false),
+            "wire fixture subject must have current realtime action policy"
+        );
+        assert!(
+            fixture
+                .state
+                .store
+                .websocket_primary_actor(&session)
+                .await
+                .unwrap()
+                .is_some(),
+            "wire fixture must have a current primary socket actor"
+        );
+        let (mut socket, _) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            tokio_tungstenite::connect_async(request),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let ready = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .into_text()
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&ready).unwrap()["type"],
+            "ready"
+        );
         // Settings writes require the same browser owner proof as the actual
         // client. Check that precondition without performing an application write.
-        let mut mutation_headers=HeaderMap::new();
-        mutation_headers.insert("content-type","application/json".parse().unwrap());
-        mutation_headers.insert("x-csrf-token",csrf.parse().unwrap());
-        let missing=crate::prefs_routes::personal_storage::owner(&fixture.state,&authenticated,&mutation_headers,true).await;
-        assert!(matches!(missing,Err(ref response) if response.status()==StatusCode::PRECONDITION_REQUIRED),"real personal-write owner proof must be required");
-        let storage_authority=fixture.state.store.session_storage_authority(&session).await.unwrap().expect("verified native storage authority");
-        mutation_headers.insert("x-mailwoman-storage-authority",storage_authority.parse().unwrap());
-        mutation_headers.insert("x-mailwoman-account",account.parse().unwrap());
-        let owner=crate::prefs_routes::personal_storage::owner(&fixture.state,&authenticated,&mutation_headers,true).await.unwrap_or_else(|response|panic!("wire fixture personal owner preflight HTTP{}",response.status()));
-        assert!(owner==storage_authority,"wire fixture owner proof must match the actual session realm");
+        let mut mutation_headers = HeaderMap::new();
+        mutation_headers.insert("content-type", "application/json".parse().unwrap());
+        mutation_headers.insert("x-csrf-token", csrf.parse().unwrap());
+        let missing = crate::prefs_routes::personal_storage::owner(
+            &fixture.state,
+            &authenticated,
+            &mutation_headers,
+            true,
+        )
+        .await;
+        assert!(
+            matches!(missing,Err(ref response) if response.status()==StatusCode::PRECONDITION_REQUIRED),
+            "real personal-write owner proof must be required"
+        );
+        let storage_authority = fixture
+            .state
+            .store
+            .session_storage_authority(&session)
+            .await
+            .unwrap()
+            .expect("verified native storage authority");
+        mutation_headers.insert(
+            "x-mailwoman-storage-authority",
+            storage_authority.parse().unwrap(),
+        );
+        mutation_headers.insert("x-mailwoman-account", account.parse().unwrap());
+        let owner = crate::prefs_routes::personal_storage::owner(
+            &fixture.state,
+            &authenticated,
+            &mutation_headers,
+            true,
+        )
+        .await
+        .unwrap_or_else(|response| {
+            panic!(
+                "wire fixture personal owner preflight HTTP{}",
+                response.status()
+            )
+        });
+        assert!(
+            owner == storage_authority,
+            "wire fixture owner proof must match the actual session realm"
+        );
         const ID: &str = "owned-duplicate-id";
         let lease = test_control::pause_wire(&fixture.state, ID);
         let frame = json!({"id":ID,"method":"PUT","path":format!("/api/settings/{KEY}"),"headers":{"content-type":"application/json","x-csrf-token":csrf,"x-mailwoman-storage-authority":storage_authority,"x-mailwoman-account":account},"body":"{\"value\":75}"});
-        tokio::time::timeout(std::time::Duration::from_secs(5), socket.send(WireMessage::Text(frame.to_string().into()))).await.unwrap().unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            socket.send(WireMessage::Text(frame.to_string().into())),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             tokio::select! {
                 _ = lease.pause.entered.notified() => {},
                 _ = socket.next() => panic!("real mutation must pause after successful dispatch, before any ACK"),
             }
         }).await.unwrap();
-        let saved = fixture.state.store.get_setting_value(SettingScope::User, &account, KEY).await.unwrap().expect("real user setting persisted before duplicate");
-        assert_eq!(serde_json::from_str::<Value>(&saved.value).unwrap(), json!(75));
+        let saved = fixture
+            .state
+            .store
+            .get_setting_value(SettingScope::User, &account, KEY)
+            .await
+            .unwrap()
+            .expect("real user setting persisted before duplicate");
+        assert_eq!(
+            serde_json::from_str::<Value>(&saved.value).unwrap(),
+            json!(75)
+        );
         assert_eq!(lease.pause.calls.load(Ordering::SeqCst), 1);
 
         // Without the active-ID fence this control frame yields a false
         // notDispatched/httpRequired receipt for the already-applied mutation.
         let duplicate = json!({"id":ID,"method":"GET","path":"/api/me"});
-        tokio::time::timeout(std::time::Duration::from_secs(5), socket.send(WireMessage::Text(duplicate.to_string().into()))).await.unwrap().unwrap();
-        let next = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next()).await.unwrap();
-        assert!(matches!(next, Some(Ok(WireMessage::Close(_))) | None), "duplicate in-flight ID must close, never return a misleading Text ACK");
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            socket.send(WireMessage::Text(duplicate.to_string().into())),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let next = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
+            .await
+            .unwrap();
+        assert!(
+            matches!(next, Some(Ok(WireMessage::Close(_))) | None),
+            "duplicate in-flight ID must close, never return a misleading Text ACK"
+        );
         assert_eq!(lease.pause.calls.load(Ordering::SeqCst), 1);
-        let saved = fixture.state.store.get_setting_value(SettingScope::User, &account, KEY).await.unwrap().unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&saved.value).unwrap(), json!(75));
+        let saved = fixture
+            .state
+            .store
+            .get_setting_value(SettingScope::User, &account, KEY)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&saved.value).unwrap(),
+            json!(75)
+        );
         // Close makes the first ACK unknown to the wire client; there is no
         // application replay here. Client no-replay handling is a separate gate.
         lease.pause.release.close();
-        assert!(fixture.state.websocket_actions.shutdown().await, "closed receiver must release its real global dispatch slot");
+        assert!(
+            fixture.state.websocket_actions.shutdown().await,
+            "closed receiver must release its real global dispatch slot"
+        );
         drop(lease); // RAII also releases/removes the bounded test-only gate.
     });
 }

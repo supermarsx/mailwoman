@@ -42,7 +42,7 @@ describe('Reader loading state', () => {
     expect(screen.queryByText('Select a message to read')).toBeNull();
     expect(document.querySelector('[data-testid="reader-pending"]')?.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByText('Subject A')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.getByTestId('viewer-loading')).toHaveAttribute('role','status');
     gates.get('a')!({ email: emails[0]!, html: '<p>Body A secret</p>' });
     await waitFor(() => expect(view.openEmail()?.id).toBe('a'));
     // Switch to B: A's subject/body must not stay under B's id.
@@ -51,7 +51,7 @@ describe('Reader loading state', () => {
     void view.openMessage('b');
     await waitFor(() => expect(view.pendingId()).toBe('b'));
     expect(document.querySelector('.reader__header')).toBe(header);
-    expect(document.querySelector('[data-testid="reader-pending"]')).toBeNull();
+    expect(document.querySelector('.reader__content')).toHaveAttribute('aria-busy','true');
     await waitFor(() => expect(screen.getAllByRole('status').length).toBeGreaterThan(0));
     expect(screen.queryByText('Select a message to read')).toBeNull();
     expect(screen.queryByText(/Body A secret/)).toBeNull();

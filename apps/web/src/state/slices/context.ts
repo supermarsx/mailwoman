@@ -1,3 +1,4 @@
+import type {SmartArchiveAssistant} from '../../modules/assist/smartArchive.ts';
 // Shared wiring passed to every store slice (plan §3 e0 store-slices refactor).
 //
 // The store is split into disjoint slices under `state/slices/` so the five web
@@ -15,6 +16,7 @@ import type { ToastExtra, ToastKind } from '../store.ts';
 /** Cross-slice dependencies handed to each slice factory by `store.ts`. */
 export interface SliceContext {
   readonly client: Client;
+  archiveAssistant?():SmartArchiveAssistant;
   /** Transient toast (auto-clears after `ttlMs`). Owned by the store core. */
   showToast(kind: ToastKind, message: string, ttlMs?: number, extra?: ToastExtra): void;
 

@@ -1,6 +1,7 @@
 import {settings} from '../api/settings.ts';
 import type {IconName} from '../components/Icon.tsx';
 export const WORKSPACE_VIEWS=[
+ {id:'assistant',label:'common-module-assistant',icon:'assistant'},
  {id:'notifications',label:'common-module-notifications',icon:'bell'},
  {id:'calendar',label:'common-module-calendar',icon:'calendar'},
  {id:'tasks',label:'common-module-tasks',icon:'checklist'},

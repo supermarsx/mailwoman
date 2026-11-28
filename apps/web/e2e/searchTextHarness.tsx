@@ -1,0 +1,16 @@
+import {createSignal,onCleanup,onMount} from 'solid-js';
+import {render} from 'solid-js/web';
+import {AppContext} from '../src/state/context.ts';
+import {createAppState} from '../src/state/store.ts';
+import {MessageList} from '../src/components/MessageList.tsx';
+import {SearchBox} from '../src/components/search/SearchBox.tsx';
+import {TooltipLayer} from '../src/components/TooltipLayer.tsx';
+import {ToastRegion} from '../src/components/toast/ToastRegion.tsx';
+import {createClient,type Client} from '../src/api/client.ts';
+import {CAP_MAIL} from '../src/api/jmap-types.ts';
+import {loadSettings} from '../src/api/settings.ts';
+import '../src/styles/app.css';
+import '../src/theme/themes.css.ts';
+const identity={username:'reader@example.test',accountId:'acct1',storageAuthority:'search-text-fixture-authority'};
+const client:Client={login:async()=>identity,logout:async()=>{},me:async()=>identity,session:async()=>({capabilities:{},accounts:{acct1:{name:'Fixture',isPersonal:true,isReadOnly:false,accountCapabilities:{}}},primaryAccounts:{[CAP_MAIL]:'acct1'},username:identity.username,apiUrl:'/fixture-jmap',downloadUrl:'/d',uploadUrl:'/u',eventSourceUrl:'/e',state:'s'}),sanitize:async html=>html,onNetwork:()=>()=>{},jmap:async(request,options)=>(await fetch('/fixture-jmap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(request),...(options?.signal?{signal:options.signal}:{})})).json()};
+render(()=>{const app=createAppState(new URLSearchParams(location.search).has('socket')?createClient():client),[ticks,setTicks]=createSignal(0);onMount(()=>{const timer=setInterval(()=>setTicks(value=>value+1),100);onCleanup(()=>clearInterval(timer));void app.login({username:identity.username,password:'fixture'}).then(()=>loadSettings({refresh:true}));});return <AppContext.Provider value={app}><SearchBox/><output data-testid="fixture-scope">{app.search()}::{app.listLoading()?'loading':'ready'}::{app.total()}</output><output data-testid="heartbeat">{ticks()}</output><main style={{height:'80vh',display:'grid'}}><MessageList/></main><TooltipLayer/><ToastRegion/></AppContext.Provider>;},document.getElementById('root')!);

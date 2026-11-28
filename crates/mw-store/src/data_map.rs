@@ -515,6 +515,7 @@ pub const RULES: &[Rule] = &[
     Rule { last: true, ..del!("upstream_outbox", "account_id", Bind::Account, export: rows!("mailstate",
         "SELECT stable_id,field,want,state,first_at,origin FROM upstream_outbox WHERE account_id=?1",
         "stableId:s,field:s,want:s,state:s,firstAt:s,origin:s")) },
+    Rule { last: true, ..del!("selection_export", "account_id", Bind::Account) },
     Rule { last: true, ..del!("upstream_outbox_head", "account_id", Bind::Account) },
     Rule { last: true, ..del!("upstream_notice", "account_id", Bind::Account, export: rows!("mailstate",
         "SELECT id,at,stable_id,op,reason,seen_at FROM upstream_notice WHERE account_id=?1",

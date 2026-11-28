@@ -18,7 +18,7 @@ function imageProgress(value:Record<string,unknown>):ReaderImageProgress|null {
 }
 /** Only fixed hash-authorized handlers run; both frames retain opaque origins.
  * The Reader remounts this wrapper when message-link consent changes. */
-export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
+export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBodyRef?:(select:()=>void)=>void; onSelectAllRequest?:()=>boolean; onReadyChange?:(ready:boolean)=>void; onFailed?:()=>void; imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
   let frame: HTMLIFrameElement | undefined;
   const newToken = ():string => Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
   const [token,setToken] = createSignal(newToken());
@@ -84,9 +84,16 @@ export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined;
     host.addEventListener('message', receive);
     return true;
   }
+  const selectBody=():void=>{if(presented())frame?.contentWindow?.postMessage({type:'mw-reader-select-body',token:token(),revision},'*');};
   onMount(() => {
+    props.selectBodyRef?.(selectBody);
+    props.onReadyChange?.(false);
     receive = (event: MessageEvent): void => {
       if (failed() || event.source !== frame?.contentWindow || event.origin !== 'null' || event.data?.token !== token()) return;
+      if(event.data?.type==='mw-reader-select-all-request'){
+        if(presented()&&event.data.revision===revision&&props.selectAllEnabled===true&&!props.onSelectAllRequest?.())selectBody();
+        return;
+      }
       if(event.data?.type==='mw-reader-scroll'){
         if(ready()&&event.data.revision===revision&&revision>0&&sentHtml===props.html&&sentKey===props.documentKey&&Number.isFinite(event.data.y)&&event.data.y>=0&&event.data.y<1e7)props.onScroll?.(event.data.y);
         return;
@@ -101,7 +108,10 @@ export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined;
       }
       if(event.data?.type==='mw-reader-patched'){
         // The document refused the patch (or it could not be delivered): redo it as a full, flicker-free refresh.
-        if(event.data.ok===false&&event.data.revision===revision&&event.data.id===patchId&&ready())sendFrame(true);
+        if(event.data.revision===revision&&event.data.id===patchId&&ready()){
+          if(event.data.ok===false)sendFrame(true);
+          else if(event.data.ok===true&&sentHtml===props.html&&sentKey===props.documentKey)props.onDisplayed?.(sentHtml,sentKey);
+        }
         return;
       }
       if(event.data?.type==='mw-reader-displayed'){
@@ -110,6 +120,7 @@ export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined;
       }
       if(event.data?.type!=='mw-reader-ready')return;
       clearTimeout(timeout);clearTimeout(fallback);clearTimeout(loadedFallback); batch(()=>{setReady(true); setFailed(false); setBridges(n=>n+1);});
+      props.onReadyChange?.(true);
     };
     // A detached workspace window shows this frame in its own document while
     // the code runs in the main window; the element is created here and moved
@@ -117,9 +128,11 @@ export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined;
     // window too, from the frame's first load.
     listen(window);
     fallback = setTimeout(useCompatibleFrame,1500);
-    timeout = setTimeout(() => setFailed(true), 10_000);
-    onCleanup(() => {cancelPaint();clearTimeout(timeout);clearTimeout(fallback);clearTimeout(loadedFallback); for (const host of hosts) if (receive) host.removeEventListener('message', receive); hosts.clear(); });
+    timeout = setTimeout(() => {setFailed(true);props.onFailed?.();}, 10_000);
+    onCleanup(() => {props.onReadyChange?.(false);cancelPaint();clearTimeout(timeout);clearTimeout(fallback);clearTimeout(loadedFallback); for (const host of hosts) if (receive) host.removeEventListener('message', receive); hosts.clear(); });
   });
+  let sentSelectAllEnabled=false;
+  createEffect(()=>{const enabled=props.selectAllEnabled===true;if(ready()&&enabled!==sentSelectAllEnabled){sentSelectAllEnabled=enabled;frame?.contentWindow?.postMessage({type:'mw-reader-select-policy',token:token(),revision,enabled},'*');}});
   let sentRetryPolicy='';
   const imageRetryPolicy=():{attempts:number;delayMs:number}=>({attempts:Number.isSafeInteger(props.imageRetryAttempts)?Math.min(8,Math.max(0,props.imageRetryAttempts!)):0,delayMs:Number.isSafeInteger(props.imageRetryDelayMs)?Math.min(60000,Math.max(500,props.imageRetryDelayMs!)):5000});
   function sendRetryPolicy(policy:{attempts:number;delayMs:number}):void {
@@ -132,12 +145,13 @@ export function DirectReaderFrame(props: { imageRetryAttempts?:number|undefined;
     cancelPaint();
     if(swap)setHolding(true);else{setHolding(false);setPresentedRevision(0);}
     const policy=imageRetryPolicy();sentRetryPolicy=JSON.stringify(policy);
-    frame?.contentWindow?.postMessage({ type: 'mw-reader-frame', token:token(), html, linksEnabled, swap, revision:++revision,imageRetryPolicy:policy }, '*');
+    frame?.contentWindow?.postMessage({ type: 'mw-reader-frame', token:token(), html, linksEnabled, swap, revision:++revision,imageRetryPolicy:policy,selectAllEnabled:props.selectAllEnabled===true }, '*');
   }
   createEffect(() => {
-    const html = props.html,key=props.documentKey,linksEnabled=props.linksEnabled===true,bridge=bridges();
+    const html = props.html,key=props.documentKey,linksEnabled=props.linksEnabled===true,bridge=bridges(),suspended=props.suspended===true;
     if (!ready()) return;
     untrack(() => {
+      if(suspended&&revision===0)return;
       const sameBridge=bridge===sentBridge;sentBridge=bridge;
       // Reactive metadata may change before the current document is displayed.
       // Keep that identical pending document instead of restarting every image.

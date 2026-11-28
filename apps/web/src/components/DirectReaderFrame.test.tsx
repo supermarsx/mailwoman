@@ -271,3 +271,33 @@ it('does not restart an identical pending document when surrounding body metadat
  expect(post.mock.calls.filter(call=>(call[0] as {type:string}).type==='mw-reader-frame')).toHaveLength(1);
  expect(post.mock.calls[0]![0]).toMatchObject({revision:2,html:'<p>Updated message</p>'});
 });
+
+
+it('warms the bridge while suspended without sending an empty document, then sends the prepared body once',()=>{
+ const [pending,setPending]=createSignal(true),[html,setHtml]=createSignal('');
+ render(()=><DirectReaderFrame html={html()} suspended={pending()} documentKey="warm" title="Parallel bridge"/>);
+ const frame=screen.getByTitle('Parallel bridge') as HTMLIFrameElement;
+ const token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('token');
+ const post=vi.spyOn(frame.contentWindow!,'postMessage');
+ fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'null',data:{type:'mw-reader-ready',token}}));
+ expect(post).not.toHaveBeenCalled();
+ setHtml('<p>Prepared body</p>');expect(post).not.toHaveBeenCalled();setPending(false);
+ expect(post.mock.calls.filter(call=>(call[0] as {type:string}).type==='mw-reader-frame')).toHaveLength(1);
+ expect(post.mock.calls[0]![0]).toMatchObject({html:'<p>Prepared body</p>',revision:1});
+});
+
+it('selects only the presented body and authenticates forwarded selection gestures',()=>{
+ vi.useFakeTimers();let select:(()=>void)|undefined;const request=vi.fn(()=>true);
+ const paints:FrameRequestCallback[]=[];const raf=vi.spyOn(window,'requestAnimationFrame').mockImplementation(callback=>{paints.push(callback);return paints.length;});
+ const paint=()=>{const pending=paints.splice(0);for(const callback of pending)callback(0);};
+ const [key,setKey]=createSignal('one'),[enabled,setEnabled]=createSignal(true);
+ const mounted=render(()=><DirectReaderFrame html="<p>Readable body</p>" title="Selection body" documentKey={key()} selectAllEnabled={enabled()} selectBodyRef={run=>{select=run;}} onSelectAllRequest={request}/>);
+ const frame=screen.getByTitle('Selection body') as HTMLIFrameElement,post=vi.spyOn(frame.contentWindow!,'postMessage');
+ const token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('token');
+ const send=(data:unknown,source:MessageEventSource|null=frame.contentWindow)=>fireEvent(window,new MessageEvent('message',{source,origin:'null',data}));
+ select?.();expect(post).not.toHaveBeenCalled();send({type:'mw-reader-ready',token});send({type:'mw-reader-displayed',token,revision:1});paint();paint();post.mockClear();
+ select?.();expect(post).toHaveBeenCalledWith({type:'mw-reader-select-body',token,revision:1},'*');
+ const gesture={type:'mw-reader-select-all-request',token,revision:1};send({...gesture,token:'wrong'});send({...gesture,revision:0});send(gesture,window);expect(request).not.toHaveBeenCalled();send(gesture);expect(request).toHaveBeenCalledOnce();
+ setKey('two');send(gesture);expect(request).toHaveBeenCalledOnce();post.mockClear();select?.();expect(post).not.toHaveBeenCalled();
+ setEnabled(false);send({...gesture,revision:2});expect(request).toHaveBeenCalledOnce();mounted.unmount();raf.mockRestore();
+});

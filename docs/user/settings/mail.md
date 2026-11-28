@@ -36,7 +36,7 @@ Message display is split into eight tabs. Administrator defaults apply until you
 | **Reading font size (px)** | Base font size for message text, 12 to 24. Sender formatting can still set heading sizes. | 14 | [`reader.fontSize`](/admin/settings#reader.fontSize) |
 | **Reading line height** | Space between lines, 1.2 to 2.2 times the font size. | 1.6 | [`reader.lineHeight`](/admin/settings#reader.lineHeight) |
 | **Reading width** | **Comfortable** and **Wide** limit long lines; **Full pane** uses the whole message pane. | Full pane | [`reader.contentWidth`](/admin/settings#reader.contentWidth) |
-| **Message zoom (%)** | The size messages open at, 50% to 200%. Only the message body scales, and printing always uses 100%. The zoom buttons beside the message actions change it too. | 100% | [`reader.zoom`](/admin/settings#reader.zoom) |
+| **Message zoom (%)** | The size messages open at, 50% to 500%. Only the message body scales, and printing always uses 100%. The zoom buttons beside the message actions change it too. | 100% | [`reader.zoom`](/admin/settings#reader.zoom) |
 | **Loading appearance** | What you see while a message opens: **Placeholder lines**, **Text indicator** or **No visual indicator**. Screen readers still receive loading status. | Placeholder lines | [`reader.loading`](/admin/settings#reader.loading) |
 | **Loading indicator delay (ms)** | Delays only the indicator, never the message, so fast requests do not flash it. 0 to 1000. | 120 | [`reader.loadingDelayMs`](/admin/settings#reader.loadingDelayMs) |
 | **Automatically hide message headers** | Opens each message with the sender, recipient and metadata details collapsed. The subject and actions stay visible; **Show header** reveals the details. | Off | [`reader.autoHideHeader`](/admin/settings#reader.autoHideHeader) |
@@ -154,7 +154,7 @@ The **Prefetching** card loads messages ahead of time, which uses more data. It 
 
 ### Smart Archive
 
-Smart Archive files a message where related mail has already been stored. It is **off by default**. Enable it in the **Smart Archive** card in Mail and reader settings. It appears as a separate quick action beside Archive. **Replace the main Archive action** is a separate switch, also off by default; it changes the toolbar, Archive shortcut and bulk Archive action. Ordinary Archive is always retained in context menus.
+Smart Archive files a message where related mail has already been stored. It is **off by default**. Enable it in the **Smart Archive** card in Mail and reader settings. Enabling it shows Smart Archive in context menus and as a separate quick action beside Archive. Turning it off hides those entries; the submenu contains matching strategies only. **Replace the main Archive action** is a separate switch, also off by default; it changes the toolbar, Archive shortcut and bulk Archive action. Ordinary Archive is always retained in context menus.
 
 The context menu offers the latest message from the same sender, the latest message from the sender domain, the latest message in the conversation, and the folder most often used for that sender. Exact addresses and domain boundaries are checked; including subdomains is optional. Folder paths, matching-message counts and latest dates help identify the destinations.
 
@@ -427,3 +427,9 @@ Export starts from a message: open a message and use its **Export** action, wher
 - [Composing a message](/user/mailbox/composing)
 - [Folders and labels](/user/mailbox/folders-labels)
 - [Rules and filters](/user/rules-filters)
+
+Message previews display plain message text, including for older cached previews that contain HTML. Reader refreshes keep the current document visible while image permissions are refreshed.
+
+Bulk Download all captures every message in the current folder or complete search result, then downloads a server-streamed ZIP of EML files. It requires engine mode and the existing message/folder export permissions, formats, byte/message caps and data-export step-up. A cap is refused before download; results are never silently truncated. The sealed download snapshot belongs to the same session and mailbox, expires after ten minutes and is replaced by preparing another download for that session and mailbox. The browser does not buffer the whole ZIP. The classic ZIP format also limits a selection export to 65,000 messages and just under 4 GiB of message data, even if the administrator permits a larger folder export. If a captured message disappears or a streaming byte cap is reached, the download fails instead of reporting a complete archive.
+
+Message-list browser storage is enabled by default after the account's effective settings are known. It retains encrypted folder/search metadata for 30 days within the existing cache byte and entry limits. Retention can be set from one hour to three years; the user and administrator can disable list persistence or delta updates independently. Body persistence remains a separate opt-in. Stored search keys are hashed, and their original query is encrypted with the snapshot. A cached list appears before its authenticated refresh. The app uses saved query/message change states to fetch changed headers, and performs a normal full query if a change state is unsupported or expired. Disabling list storage removes saved lists for that account; Clear cached mail removes its stored snapshots immediately. Verified server storage authority and account ID partition every saved list.

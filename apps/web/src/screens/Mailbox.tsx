@@ -1,3 +1,4 @@
+import {assistPolicy} from '../modules/assist/policy.ts';
 import {folderViewValue,folderViewLocked,setFolderView,activeFolderViewId} from '../components/folderViewPreferences.ts';
 import '../components/mobileMailChrome.css';
 import {createMobileScrollChrome} from '../components/mobileScrollChrome.ts';
@@ -116,7 +117,6 @@ import { exportFromMenu } from '../components/exportDialog/openExport.ts';
 import { createNarrowViewport, focusIsLost } from '../components/narrowViewport.ts';
 import { LazyCompose as Compose, LazySettings as Settings } from './LazyMailboxPanes.tsx';
 import type { ComposeInitial } from '../components/compose/reply.ts';
-import { Outbox } from '../components/Outbox.tsx';
 import { InboxTabs } from '../components/InboxTabs.tsx';
 import { EventsNavEntry, EventsViewBar } from '../components/EventsView.tsx';
 import { EVENTS_VIEW_ID } from '../api/jmap.ts';
@@ -124,14 +124,13 @@ import { SubTabStrip } from '../components/SubTabStrip.tsx';
 import { ConfirmDialog } from './Admin/shell/ConfirmDialog.tsx';
 import * as ribbonCss from '../styles/ribbon.css.ts';
 import { Ribbon } from '../components/Ribbon.tsx';
-import { SharingDialog } from './SharingDialog.tsx';
 import {closeMessageTransfer,pendingMessageTransfer,transfersEnabled} from '../state/messageTransferRequest.ts';
 import {preferenceAccountIsCurrent as isTransferAccountCurrent} from '../api/accountPreferenceLifecycle.ts';
 import {MessageTransferDialog} from './MessageTransferDialog.tsx';
 import { Attachments } from './Attachments.tsx';
 import { AsyncBoundary } from '../components/ErrorBoundary.tsx';
 import { AsyncPending } from '../components/AsyncState.tsx';
-import { APP_MODULES, KEYS_MODULE, NOTIFICATIONS_MODULE } from '../shell/modules.ts';
+import { APP_MODULES, KEYS_MODULE, NOTIFICATIONS_MODULE, ASSISTANT_MODULE } from '../shell/modules.ts';
 import { featureOn } from '../state/features.ts';
 import { createShellRouter, isPimSurface, type ShellSurface } from '../shell/router.ts';
 import { shouldRefetchPim } from '../realtime/pimRefetch.ts';
@@ -140,10 +139,11 @@ import { setRetentionFolder } from '../state/retentionFocus.ts';
 // V7 Assist in the mailbox (plan §14.3, e14b): the chat panel + the semantic-search
 // toggle. Both are gated on the Assist gateway/capabilities, so a Disabled gateway
 // renders NOTHING and the mailbox is unchanged.
-import { AssistPanel, autoTagContext } from '../modules/assist/index.ts';
 // t88: the search input, its icon buttons and the filter chips.
 import { SearchBox } from '../components/search/SearchBox.tsx';
 
+const Outbox = lazy(() => import('../components/Outbox.tsx').then(module => ({default: module.Outbox})));
+const SharingDialog = lazy(() => import('./SharingDialog.tsx').then(module => ({default: module.SharingDialog})));
 const UnifiedMail = lazy(() => import('./UnifiedMail.tsx'));
 void loadCatalog('workspace-mail');
 const Templates = lazy(() => import('./Templates.tsx'));
@@ -153,7 +153,7 @@ void loadCatalog('folder-dnd');
 
 // The nav-rail app modules: the four V3 PIM modules + the V4 key-management
 // module (plan §2.5, e8 mount). Keys is reachable at `#/keys` beside them.
-const APP_NAV_MODULES = [NOTIFICATIONS_MODULE,...APP_MODULES, KEYS_MODULE];
+const APP_NAV_MODULES = [NOTIFICATIONS_MODULE,...APP_MODULES, KEYS_MODULE,ASSISTANT_MODULE];
 /** t98: the nav modules the mailbox's feature profile allows (the server refuses the rest). */
 
 /** Refetch the open PIM module after a pushed change (plan §1.8 realtime). */
@@ -182,7 +182,7 @@ export function MailboxScreen(): JSX.Element {
     if(id==='templates')return ['mail.templates.personal','mail.templates.shared'].reduce((count,key)=>count+(Array.isArray(settings()[key]?.value)?(settings()[key]!.value as unknown[]).length:0),0);
     return null;
   }
-  const shownModules=()=>APP_NAV_MODULES.filter(module=>featureOn(module.id)&&(module.id!=='notifications'||notificationViewInSidebar())&&viewShown(module.id,notableCount(module.id),surface()===module.id)).map(module=>({...module,label:viewName(module.id,module.label)}));
+  const shownModules=()=>APP_NAV_MODULES.filter(module=>(module.id==='assistant'?app.assist.can('assistant')&&assistPolicy().enabled:featureOn(module.id))&&(module.id!=='notifications'||notificationViewInSidebar())&&viewShown(module.id,notableCount(module.id),surface()===module.id)).map(module=>({...module,label:viewName(module.id,module.label)}));
   const viewLoads=new Map<string,string>();
   createEffect(()=>{const owner=preferenceAccount(),account=app.accountId();const modes=WORKSPACE_VIEWS.map(view=>({id:view.id,mode:viewMode(view.id)}));if(!owner||!account)return;
     untrack(()=>{for(const {id,mode} of modes){const cap=id==='attachments'?'views.attachments':id;if(mode!=='notable'||!featureOn(cap)||viewLoads.get(id)===`${owner.generation}`)continue;viewLoads.set(id,`${owner.generation}`);
@@ -546,7 +546,7 @@ export function MailboxScreen(): JSX.Element {
   </RibbonGroup>;
   const [closingPane,setClosingPane]=createSignal('');
   const visiblePaneTabs=()=>orderedPanes().filter(pane=>paneVisible(pane.id)).flatMap(pane=>{const tab=subTabs.tabs().find(tab=>tab.id===pane.id);return tab?[tab]:[];});
-  const paneCloseMenu=createContextMenu({label:()=>subTabs.tabs().find(tab=>tab.id===closingPane())?.title??t('mail-workspace-layout'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${effectiveLayout()}:${closingPane()}:${visiblePaneTabs().some(tab=>tab.id===closingPane())}`,actions:()=>visiblePaneTabs().some(tab=>tab.id===closingPane())?[workspaceCloseAction({tabs:visiblePaneTabs,id:closingPane,canClose:id=>id!=='mail',rtl:()=>document.documentElement.dir==='rtl',close:()=>{void closePane(closingPane());},closeMany:ids=>{void closePanes(ids);}})]:[]});
+  const paneCloseMenu=createContextMenu({preferenceKey:'workspace',label:()=>subTabs.tabs().find(tab=>tab.id===closingPane())?.title??t('mail-workspace-layout'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${effectiveLayout()}:${closingPane()}:${visiblePaneTabs().some(tab=>tab.id===closingPane())}`,actions:()=>visiblePaneTabs().some(tab=>tab.id===closingPane())?[workspaceCloseAction({tabs:visiblePaneTabs,id:closingPane,canClose:id=>id!=='mail',rtl:()=>document.documentElement.dir==='rtl',close:()=>{void closePane(closingPane());},closeMany:ids=>{void closePanes(ids);}})]:[]});
   function openPaneCloseMenu(event:MouseEvent|KeyboardEvent,id:string):void {
     if(effectiveLayout()==='tabs'||event.defaultPrevented)return;
     const target=event.target as Element|null;
@@ -717,7 +717,7 @@ export function MailboxScreen(): JSX.Element {
   const surface = (): ShellSurface => router.route().surface;
   createEffect(()=>{if(mailboxOpenRequest()&&takeMailboxOpenRequest())untrack(()=>{noteWorkspaceIntent();router.navigate('mail');subTabs.activate('mail');});});
   const launch=(id:string,action:ModuleAction)=>{requestModuleAction(id,action);router.navigate(id as ShellSurface);};
-  const sidebarMenu=createEntityContextMenu({items:()=>[...shownModules(),...(featureOn('views.attachments')?[{id:'attachments',label:t('mail-nav-attachments'),icon:'attachment' as const}]:[]),{id:'outbox',label:t('mail-nav-outbox'),icon:'clock' as const},{id:'templates',label:t('response-templates-workspace'),icon:'book' as const}],id:item=>item.id,name:item=>item.label,scope:app.accountId,actions:item=>{
+  const sidebarMenu=createEntityContextMenu({preferenceKey:'sidebar',items:()=>[...shownModules(),...(featureOn('views.attachments')?[{id:'attachments',label:t('mail-nav-attachments'),icon:'attachment' as const}]:[]),{id:'outbox',label:t('mail-nav-outbox'),icon:'clock' as const},{id:'templates',label:t('response-templates-workspace'),icon:'book' as const}],id:item=>item.id,name:item=>item.label,scope:app.accountId,actions:item=>{
     const id=item.id as ShellSurface;
     return [
       {id:'open',label:t('common-open'),icon:item.icon,run:()=>router.navigate(id)},
@@ -750,7 +750,7 @@ export function MailboxScreen(): JSX.Element {
   createEffect(()=>{if(unifiedMailboxRequest()&&takeUnifiedMailboxRequest()&&unifiedAccountEnabled())untrack(()=>{noteWorkspaceIntent();router.navigate('unified');});});
   const transfer=()=>{const request=pendingMessageTransfer();return request&&transfersEnabled()&&isTransferAccountCurrent(request.owner)?request:undefined;};
   createEffect(()=>{workspaceOwner();if(pendingMessageTransfer()&&!transfer())closeMessageTransfer();});
-  const surfaceAllowed = (d: ShellSurface): boolean => viewMode(d)!=='hidden'&&!((d==='notifications'&&!notificationViewEnabled())||(d==='unified'&&settingsLoadStatus()==='ready'&&!unifiedSurfaceEnabled())||(d==='templates'&&settings()['mail.templates.enabled']?.value===false)||(d==='attachments'&&!featureOn('views.attachments'))||(isPimSurface(d)&&!featureOn(d))||(d==='keys'&&!featureOn('keys')));
+  const surfaceAllowed = (d: ShellSurface): boolean => viewMode(d)!=='hidden'&&!((d==='assistant'&&(!app.assist.can('assistant')||!assistPolicy().enabled))||(d==='notifications'&&!notificationViewEnabled())||(d==='unified'&&settingsLoadStatus()==='ready'&&!unifiedSurfaceEnabled())||(d==='templates'&&settings()['mail.templates.enabled']?.value===false)||(d==='attachments'&&!featureOn('views.attachments'))||(isPimSurface(d)&&!featureOn(d))||(d==='keys'&&!featureOn('keys')));
   createEffect(()=>{const d=surface();if(!surfaceAllowed(d))untrack(()=>router.navigate('mail'));});
   createEffect(()=>{const off=panes().filter(pane=>pane.surface!==undefined&&!surfaceAllowed(pane.surface)).map(pane=>pane.id);if(off.length>0)untrack(()=>void closePanes(off));});
   createEffect(()=>{const destination=surface(),accountId=app.accountId(),unified=unifiedSurfaceEnabled();untrack(()=>{
@@ -1156,17 +1156,6 @@ export function MailboxScreen(): JSX.Element {
     return APP_NAV_MODULES.find((m) => m.id === s)?.label ?? t('mail-brand');
   });
 
-  // V7 Assist context (§14.3): the open message (subject + preview) the assistant
-  // may reason over. Only plain text is ever forwarded (E2EE/attachments excluded by
-  // the gateway ceilings); empty when nothing is open.
-  const assistContext = createMemo(() => {
-    const email = app.openEmail();
-    const acct = app.accountId();
-    if (email === null || acct === null) return [];
-    // Server-held subject + preview with the message's mailbox id (the folder ceiling lists ids).
-    return [autoTagContext(acct, email.mailboxIds, email.subject, email.preview)];
-  });
-
   // Pull the mail catalog once for the whole mailbox area (idempotent).
   onMount(() => void loadCatalog('mail'));
 
@@ -1467,9 +1456,9 @@ export function MailboxScreen(): JSX.Element {
               <Show when={pane.kind==='attachment' && pane.attachment}>{item=><AttachmentTab item={item()}/>}</Show>
               <Show when={pane.kind==='composer'}><Compose embedded ribbonMount={app.layout()==='ribbon'&&!pane.detach?.isDetached()?composerRibbonMount():undefined} ribbonLayout={ribbonLayoutActions} onOpenSettings={openSettings} registerBeforeClose={(handler,dirty)=>{pane.beforeClose=handler;pane.dirty=dirty;}} onSubjectChange={subject=>subTabs.rename(pane.id,subject.trim()||rawT('mail-compose'))} onDraftIdChange={id=>{if(pane.draftId!==id){pane.draftId=id;setDraftRevision(value=>value+1);}}} {...(pane.draftId?{resumeDraftId:pane.draftId}:{})} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} {...(pane.initial ? {initial:pane.initial} : {})}/></Show>
               <Show when={pane.kind==='folder'&&pane.reference}><FolderPane onOpenReplyDraft={id=>void openReplyDraft(id)} onSelectionModeChange={enabled=>setFolderSelecting(modes=>({...modes,[pane.id]:enabled}))} selecting={folderSelecting()[pane.id]===true} mailboxId={pane.reference!} beforeGlobalAction={()=>pane.detach?.reattach()} registerRefresh={refresh=>{pane.refresh=refresh;}} active={subTabs.activeId()===pane.id} companion={companion()===pane.id} onOpen={id=>void openDraftOrMessage(id,pane.id)}/></Show>
-              <Show when={pane.kind==='outbox'}><Outbox/></Show>
+              <Show when={pane.kind==='outbox'}><AsyncBoundary name="Mailbox/Outbox"><Suspense fallback={<AsyncPending message={t('mail-loading')}/>}><Outbox/></Suspense></AsyncBoundary></Show>
               <Show when={pane.kind==='attachments'}><Attachments accountId={app.accountId()} mailboxes={app.mailboxes()} loadPage={position=>app.listAttachmentsPage(position)} onOpen={openAttachmentTab} onOpenSplit={item=>openAttachmentFromReader(item,true)} onDownload={downloadAttachmentItem} onLocateMessage={locateAttachmentMessage} onForwardFiles={forwardAttachmentFiles} onForwardMessages={forwardAttachmentMessages} onDownloadZip={zipAttachmentItems} onDeleteMessages={deleteAttachmentMessages} onOpenMessage={item=>openMessageTab(item.emailId)}/></Show>
-              <Show when={pane.kind==='sharing'&&pane.reference&&pane.accountId}><SharingDialog embedded mailboxId={pane.reference!} accountId={pane.accountId!} mailboxName={pane.title} onClose={()=>void closePane(pane.id)}/></Show>
+              <Show when={pane.kind==='sharing'&&pane.reference&&pane.accountId}><AsyncBoundary name="Mailbox/Sharing"><Suspense fallback={<AsyncPending message={t('mail-loading')}/>}><SharingDialog embedded mailboxId={pane.reference!} accountId={pane.accountId!} mailboxName={pane.title} onClose={()=>void closePane(pane.id)}/></Suspense></AsyncBoundary></Show>
               <Show when={pane.surface==='unified'&&unifiedSurfaceEnabled()}>
                 <Suspense fallback={<AsyncPending/>}><UnifiedMail activeLink={app.linkedMailboxId?.()??null} onOpenMessage={row=>void openUnifiedMessage(row)}/></Suspense>
               </Show>
@@ -1506,7 +1495,6 @@ export function MailboxScreen(): JSX.Element {
           onCancel={()=>dirtyClose()?.answer(false)} onConfirm={()=>dirtyClose()?.answer(true)}>
           <ul class="workspace-close-dirty"><For each={dirtyClose()?.titles??[]}>{title=><li dir="auto">{displayText(title)}</li>}</For></ul>
         </ConfirmDialog>
-        <AssistPanel config={app.assist.config()} service={app.assist.service} context={assistContext()} onReviewAction={openNewMessage}/>
       </div>
 
     </div></CommandRibbonContext.Provider>

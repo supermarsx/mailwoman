@@ -4,14 +4,14 @@ import type {MailCacheKind} from '../state/mailReadCache.ts';
 import {decryptJson,encryptJson,generateProfileKey} from './crypto.ts';
 
 export interface PersistentMailStore<T> {
- get(owner:PreferenceAccount,key:string,kind:MailCacheKind):Promise<T|undefined>;
+ get(owner:PreferenceAccount,key:string,kind:MailCacheKind,options?:{maxAgeSeconds:number}):Promise<T|undefined>;
  put(owner:PreferenceAccount,key:string,kind:MailCacheKind,value:T,limits:{maxBytes:number;maxEntries:number}):Promise<void>;
  clear(owner:PreferenceAccount,predicate?:(key:string,kind:MailCacheKind,value?:T)=>boolean):Promise<void>;
 }
-interface Row {id:string;partition:string;key:string;kind:MailCacheKind;at:number;bytes:number;encrypted:Uint8Array}
-/** Encrypted snapshots are never aged out. Live reads still refresh normally.
+interface Row {id:string;partition:string;key:string;kind:MailCacheKind;at:number;savedAt?:number;bytes:number;encrypted:Uint8Array}
+/** Encrypted snapshots have caller-controlled retention. Live reads still refresh normally.
  * Each partition uses a verified server-issued storage authority and account ID.
- * Storage is opened lazily, only after the user opts in. */
+ * Storage is opened lazily after authenticated effective policy permits it. */
 export function persistentMailStore<T>():PersistentMailStore<T> {
  let opening:Promise<IDBPDatabase>|undefined;
  let encryptionKey:Promise<CryptoKey>|undefined;
@@ -22,6 +22,7 @@ export function persistentMailStore<T>():PersistentMailStore<T> {
  }});
  const partition=(owner:PreferenceAccount)=>owner.storageAuthority?JSON.stringify([owner.storageAuthority,owner.id]):undefined;
  const id=(scope:string,key:string,kind:MailCacheKind)=>JSON.stringify([scope,kind,key]);
+ const hashKey=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),byte=>byte.toString(16).padStart(2,'0')).join('');
  const key=()=>encryptionKey??=(async()=>{
   const database=await db();
   const existing=await database.get('key','aes');if(existing)return existing as CryptoKey;
@@ -32,34 +33,36 @@ export function persistentMailStore<T>():PersistentMailStore<T> {
  })();
  function serial<R>(run:()=>Promise<R>):Promise<R>{const result=pending.then(run);pending=result.catch(()=>undefined);return result;}
  return {
-  get(owner,cacheKey,kind){return serial(async()=>{
+  get(owner,cacheKey,kind,options){return serial(async()=>{
    const scope=partition(owner);if(!scope||typeof indexedDB==='undefined')return;
-   const database=await db(),record=await database.get('entries',id(scope,cacheKey,kind)) as Row|undefined;
+   const database=await db(),record=(await database.get('entries',id(scope,await hashKey(cacheKey),kind))??await database.get('entries',id(scope,cacheKey,kind))) as Row|undefined;
    if(!record)return;
+   if(options&&Date.now()-(record.savedAt??record.at)>options.maxAgeSeconds*1000){await database.delete('entries',record.id);return;}
    try {
-    const payload=await decryptJson<{id:string;value:T}>(await key(),record.encrypted);
-    if(payload.id!==record.id)return;
-    record.at=Date.now();await database.put('entries',record);return payload.value;
+    const payload=await decryptJson<{id:string;key?:string;value:T}>(await key(),record.encrypted);
+    if(payload.id!==record.id||payload.key!==undefined&&payload.key!==cacheKey)return;
+    record.savedAt??=record.at;record.at=Date.now();await database.put('entries',record);return payload.value;
    }catch{await database.delete('entries',record.id);return;}
   });},
   put(owner,cacheKey,kind,value,limits){return serial(async()=>{
    const scope=partition(owner);if(!scope||typeof indexedDB==='undefined')return;
-   const rowId=id(scope,cacheKey,kind),encrypted=await encryptJson(await key(),{id:rowId,value});
+   const hashed=await hashKey(cacheKey),rowId=id(scope,hashed,kind),encrypted=await encryptJson(await key(),{id:rowId,key:cacheKey,value});
    if(encrypted.byteLength>limits.maxBytes)return;
    const database=await db(),tx=database.transaction('entries','readwrite');
+   await tx.store.delete(id(scope,cacheKey,kind));
    const rows=(await tx.store.index('partition').getAll(scope) as Row[]).filter(row=>row.id!==rowId).sort((a,b)=>a.at-b.at);
    let bytes=rows.reduce((total,row)=>total+row.bytes,encrypted.byteLength);
    while(rows.length>=limits.maxEntries||bytes>limits.maxBytes){const row=rows.shift();if(!row)break;bytes-=row.bytes;await tx.store.delete(row.id);}
-   await tx.store.put({id:rowId,partition:scope,key:cacheKey,kind,at:Date.now(),bytes:encrypted.byteLength,encrypted} satisfies Row);
+   await tx.store.put({id:rowId,partition:scope,key:hashed,kind,at:Date.now(),savedAt:Date.now(),bytes:encrypted.byteLength,encrypted} satisfies Row);
    await tx.done;
   });},
   clear(owner,predicate){return serial(async()=>{
    const scope=partition(owner);if(!scope||typeof indexedDB==='undefined')return;
    const database=await db(),rows=await database.getAllFromIndex('entries','partition',scope) as Row[];
    for(const row of rows){
-    let remove=!predicate||predicate(row.key,row.kind);
-    if(!remove&&predicate){
-     try{const payload=await decryptJson<{id:string;value:T}>(await key(),row.encrypted);remove=payload.id===row.id&&predicate(row.key,row.kind,payload.value);}catch{remove=true;}
+    let remove=!predicate;
+    if(predicate){
+     try{const payload=await decryptJson<{id:string;key?:string;value:T}>(await key(),row.encrypted);remove=payload.id!==row.id||predicate(payload.key??row.key,row.kind,payload.value);}catch{remove=true;}
     }
     if(remove)await database.delete('entries',row.id);
    }

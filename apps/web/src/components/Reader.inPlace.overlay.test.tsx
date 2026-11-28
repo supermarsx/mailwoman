@@ -36,7 +36,8 @@ describe('Reader message switch: iframes and overlay', () => {
     await app.login({ username: 'me@example.org', password: 'p' });
     const view = createMessageView({ account: app.accountId, load: async (_a, id) => ({ email: emails.find((e) => e.id === id)!, html: `<p>${id}</p>` }), readDelay: () => null, markRead: vi.fn() });
     const timeline: string[] = [];
-    const observer = new MutationObserver((records) => { for (const record of records) { for (const node of record.addedNodes) { if (!(node instanceof Element)) continue; if (node.matches('iframe') || node.querySelector('iframe')) timeline.push('iframe+'); if (node.matches('[data-testid="overlay"]')) timeline.push('overlay+'); } for (const node of record.removedNodes) if (node instanceof Element && (node.matches('iframe') || node.querySelector('iframe'))) timeline.push('iframe-'); } });
+    const createdFrames=new Set<Element>();
+    const observer = new MutationObserver((records) => { for (const record of records) { for (const node of record.addedNodes) { if (!(node instanceof Element)) continue; for(const frame of node.matches('iframe')?[node]:[...node.querySelectorAll('iframe')]){if(!createdFrames.has(frame)){createdFrames.add(frame);timeline.push('iframe+');}} if (node.matches('[data-testid="overlay"]')) timeline.push('overlay+'); } for (const node of record.removedNodes) if (node instanceof Element && (node.matches('iframe') || node.querySelector('iframe'))) timeline.push('iframe-'); } });
     observer.observe(document.body, { childList: true, subtree: true });
     render(() => <AppContext.Provider value={app}><Suspense fallback={<div data-testid="overlay" />}><Reader view={view} /></Suspense></AppContext.Provider>);
     const shown = async (text: string) => { await waitFor(() => expect(document.querySelector('.reader__subject')?.textContent).toBe(text)); await waitFor(() => expect(document.querySelector('iframe.reader__frame')).not.toBeNull(), { timeout: 4000 }); };

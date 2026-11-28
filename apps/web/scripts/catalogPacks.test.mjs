@@ -135,3 +135,22 @@ test('every id that resolves today resolves to the same strings from the packs',
   assert.ok(compared > 20000, `compared ${compared} id/locale pairs`);
   console.log(`catalogPacks: ${compared} id/locale pairs compared; ${improved.length} differ only where today's render has an unresolved reference (${improved.slice(0, 5).join(', ')}); ${errorCountDifferences} equal strings with different error counts`);
 });
+
+// Provider administration is not part of the user assistant's app download.
+test('assistant administration stays lazy while shared user controls remain in app packs', () => {
+  assert.equal(packKind('admin-assist'),'admin');
+  assert.equal(packKind('assist'),'app');
+  const english=sources.get('en');
+  const admin=splitEntries(english.get('admin-assist'));
+  const app=splitEntries(english.get('assist'));
+  for(const id of ['assist-admin-title','assist-profiles-title','assist-policy-user','assist-user-limits-title'])assert.ok(admin.has(id),`${id}: missing administrator catalog entry`);
+  for(const id of ['assist-usage-title','assist-subscription-title','assist-limits-title','assist-stats-title'])assert.ok(app.has(id),`${id}: shared user entry moved out of app pack`);
+  assert.match(readFileSync(join(root,'src/screens/Admin/Assist/index.tsx'),'utf8'),/loadCatalog\('admin-assist'\)/);
+});
+
+test('emitted packs remove source-only comments while preserving Fluent patterns',()=>{
+ const source='# Translator context\nhello = Hello\n    .title = Keep this attribute\n\n# Other context\n-term = Value\nchoice = { $count ->\n    [one] One\n   *[other] Many\n}\n';
+ const pack=buildPacks(new Map([['en',new Map([['fixture',source]])]])).find(pack=>pack.kind==='app');
+ assert.equal(pack.files.fixture,source.split('\n').filter(line=>!line.startsWith('#')).join('\n'));
+ assert.ok(!pack.files.fixture.includes('# Translator'));assert.ok(pack.files.fixture.includes('.title = Keep this attribute'));
+});

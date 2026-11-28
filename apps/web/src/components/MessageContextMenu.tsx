@@ -1,6 +1,7 @@
 void loadCatalog('snooze');
 import {followUpActions} from './followUpActions.ts';
 import {smartArchiveAction} from './smartArchiveActions.ts';
+import {smartArchivePolicy} from '../state/smartArchive.ts';
 import {requestDraftPreview,requestDraftMessagePreview} from './compose/draftPreview.ts';
 import {isDraftMessage} from './draftMessage.ts';
 import {resolveSnooze,snoozePresetLabel} from '../state/snooze.ts';
@@ -168,7 +169,7 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   // t94: the sender's Focused inbox override; the current choice is checked.
   for(const row of focusActions(app,message))rows.push(row);
   rows.push({id:'archive',label:t('mail-archive'),icon:ACTION_ICONS.archive,disabled:!app.mailboxes().some(box=>box.role==='archive'&&!message.mailboxIds[box.id]&&box.myRights?.mayAddItems!==false),run:()=>app.archiveMessage(id,{standard:true})});
-  {const selected=app.selectedIds();rows.push(smartArchiveAction(app,selected.has(id)&&selected.size>1?[...selected]:id));}
+  if(smartArchivePolicy().enabled){const selected=app.selectedIds();rows.push(smartArchiveAction(app,selected.has(id)&&selected.size>1?[...selected]:id));}
   for(const [role,label,icon,run] of [
    ['junk','mail-mark-spam','spam',()=>app.markSpam(id)],
    ['trash','mail-delete','delete',()=>app.trashMessage(id)],
@@ -204,7 +205,7 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   };
   return actions.map(admitted).filter((value):value is ContextAction=>value!==undefined);
  };
- const menu=createContextMenu({label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${app.selectedMailboxId()}:${email()?.id}:${JSON.stringify([...app.selectedIds()].sort())}`,actions,restoreFocus:trigger=>{const row=Array.from(document.querySelectorAll<HTMLElement>('.list__row')).find(value=>value.dataset['emailId']===email()?.id);const more=trigger?.classList.contains('msg-more__toggle')?row?.closest('.list__slot')?.querySelector<HTMLElement>('.msg-more__toggle'):undefined;(more??row)?.focus();},onError:()=>app.showToast('error',t('mail-context-failed'))});
+ const menu=createContextMenu({preferenceKey:'message',label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${app.selectedMailboxId()}:${email()?.id}:${JSON.stringify([...app.selectedIds()].sort())}`,actions,restoreFocus:trigger=>{const row=Array.from(document.querySelectorAll<HTMLElement>('.list__row')).find(value=>value.dataset['emailId']===email()?.id);const more=trigger?.classList.contains('msg-more__toggle')?row?.closest('.list__slot')?.querySelector<HTMLElement>('.msg-more__toggle'):undefined;(more??row)?.focus();},onError:()=>app.showToast('error',t('mail-context-failed'))});
  createEffect(()=>{const message=email();if(menu.isOpen()&&message)untrack(()=>{const current=app.messages().find(value=>value.id===message.id)??message;prefetch(current);for(const member of membersOf(current))prefetch(member);});});
  onCleanup(observePreferenceAccount(()=>menu.close(false)));
  return {...menu,actions};

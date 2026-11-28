@@ -97,6 +97,9 @@ pub struct ProposedAction {
     /// **over**-inclusive: a proposal wrongly marked `would_send` gets the stricter
     /// Outbox review copy, which is the safe direction.
     pub would_send: bool,
+    /// Structured proposal parameters, never executed by the gateway.
+    #[serde(default)]
+    pub arguments: Value,
 }
 
 /// Whether a named tool could end in a transmission. Conservative by design.
@@ -104,6 +107,8 @@ fn would_send(tool: &str) -> bool {
     let t = tool.to_ascii_lowercase();
     t.contains("send") || t.contains("reply") || t.contains("forward")
 }
+
+fn empty_arguments()->Value { json!({}) }
 
 fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
@@ -115,6 +120,8 @@ struct RawAction {
     tool: String,
     #[serde(default)]
     summary: Option<String>,
+    #[serde(default = "empty_arguments")]
+    arguments: Value,
 }
 
 /// Parse a proposal block into [`ProposedAction`]s. A block that is not a JSON array
@@ -132,7 +139,7 @@ pub fn parse_actions(block: &str) -> Vec<ProposedAction> {
         return Vec::new();
     };
     raw.into_iter()
-        .filter(|a| !a.tool.trim().is_empty())
+        .filter(|a| !a.tool.trim().is_empty() && a.arguments.is_object() && a.arguments.to_string().len() <= 16384)
         .take(MAX_ACTIONS)
         .enumerate()
         .map(|(i, a)| {
@@ -145,6 +152,7 @@ pub fn parse_actions(block: &str) -> Vec<ProposedAction> {
                 .map_or_else(|| tool.clone(), |s| clip(s, MAX_FIELD_CHARS));
             ProposedAction {
                 id: format!("act-{}", i + 1),
+                arguments: a.arguments,
                 would_send: would_send(&tool),
                 tool,
                 summary,
@@ -355,3 +363,5 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]mod structured_action_tests{use super::*;#[test]fn proposal_arguments_are_bounded_objects(){let actions=parse_actions(r#"[{"tool":"mail.search","arguments":{"query":"from:alice"}}]"#);assert_eq!(actions[0].arguments,json!({"query":"from:alice"}));assert!(parse_actions(r#"[{"tool":"mail.archive","arguments":["m1"]}]"#).is_empty());let large=json!([{"tool":"settings.set","arguments":{"value":"x".repeat(16385)}}]);assert!(parse_actions(&large.to_string()).is_empty());}}

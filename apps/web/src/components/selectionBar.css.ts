@@ -36,7 +36,9 @@ export const bar = style({
   height: BAR_HEIGHT,
   maxWidth: 'calc(100% - 16px)',
   padding: '0.25rem 0.375rem',
-  overflow: 'hidden',
+  // Clipping must not create a scroll container: focusing a dropdown trigger
+  // could otherwise queue a scroll event that immediately dismisses its menu.
+  overflow: 'clip',
   whiteSpace: 'nowrap',
   border: `${vars.border.rule} solid ${vars.color.borderStrong}`,
   borderRadius: vars.radius.md,

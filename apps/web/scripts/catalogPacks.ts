@@ -22,7 +22,7 @@ export const SOURCE_LOCALE = 'en';
  * pack until it is added here (catalogPacks.test.mjs lists the unclassified names).
  */
 export const ADMIN_NAMESPACES: readonly string[] = [
-  'admin', 'admin-admins', 'admin-analytics', 'admin-branding', 'admin-breaches', 'admin-cache',
+  'admin', 'admin-admins', 'admin-assist', 'admin-analytics', 'admin-branding', 'admin-breaches', 'admin-cache',
   'admin-compliance', 'admin-consents', 'admin-console-url-mail', 'admin-cookies', 'admin-dashboard', 'admin-data-requests',
   'admin-database', 'admin-diagnostics', 'admin-directory', 'admin-domain-backends', 'admin-domain-guided',
   'admin-domains', 'admin-encryption', 'admin-erasure', 'admin-features', 'admin-geoip', 'admin-governance',
@@ -144,7 +144,11 @@ export function buildPacks(sources: LocaleSources): Pack[] {
     const merged = mergeEnglishFallback(sources, locale);
     for (const kind of ['app', 'admin'] as const) {
       const files: Record<string, string> = {};
-      for (const namespace of [...merged.keys()].sort()) if (packKind(namespace) === kind) files[namespace] = merged.get(namespace)!;
+      for (const namespace of [...merged.keys()].sort()) if (packKind(namespace) === kind) {
+        // First-column comments are source documentation, not Fluent patterns.
+        // Preserve every other line, including multiline whitespace and closing braces.
+        files[namespace]=merged.get(namespace)!.split('\n').filter(line=>!line.startsWith('#')).join('\n');
+      }
       packs.push({locale, kind, files});
     }
   }

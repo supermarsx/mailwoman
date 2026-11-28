@@ -21,7 +21,7 @@ describe('blocked image placeholders', () => {
   });
   it('classifies sizing', () => {
     expect(kind(`<img src="${GIF}" width="600" height="200">`)).toBe('sized');
-    expect(body(`<img src="${GIF}" width="600" height="200">`)?.getAttribute('style')).toContain('aspect-ratio:600/200');
+    expect(body(`<img src="${GIF}" width="600" height="200">`)?.style.aspectRatio.replace(/\s/g, '')).toBe('600/200');
     expect(kind(`<img src="${GIF}" width="50%">`)).toBe('partial');
     expect(kind(`<img src="${GIF}" style="width:320px">`)).toBe('partial');
     expect(kind(`<img src="${GIF}" style="width:100%;height:120px">`)).toBe('sized');

@@ -318,6 +318,7 @@ index of a restored install.
 | `scheduled_task` | - | kept: the lease owner is a server node name | - | - |
 | `scrub_key` | - | kept: the keyed-pseudonym secrets; destroyed after the configured retention | - | - |
 | `security_verdicts` | `account_id=id` | deleted | - | - |
+| `selection_export` | `account_id=id` | deleted | - | - |
 | `sender_controls` | `account_id=id` | deleted | `mailstate` | - |
 | `session_principal` | `principal_id=id` | deleted | - | - |
 | `sessions` | `account_id=id` | deleted | `sessions` (built by code) | - |

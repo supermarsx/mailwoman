@@ -2,7 +2,8 @@
 //! (migration 0073, both dialects).
 //!
 //! A profile's API key is sealed with the server key, bound by AAD to the profile
-//! id, its dialect and its endpoint ([`KEY_PURPOSE`]): a sealed key copied onto
+//! id, its dialect and its endpoint ([`KEY_PURPOSE`]). Subscription credentials
+//! also bind their owner and approved client setup. A sealed key copied onto
 //! another row, or left on a row whose endpoint was changed, does not open. The
 //! key is never read back by [`Store::list_assist_profiles`] or
 //! [`Store::get_assist_profile`]; only [`Store::assist_profile_key`] opens it, for
@@ -16,6 +17,50 @@ use crate::{Store, StoreError};
 
 /// The seal purpose of a profile's API key.
 const KEY_PURPOSE: &str = "assist-profile-key-v1";
+
+// API profiles retain their original, three-part AAD. Subscription credentials
+// additionally belong to one owner and one administrator-approved client setup.
+fn subscription_binding(params: &str) -> Result<Option<String>, StoreError> {
+    let params: serde_json::Value = serde_json::from_str(params)
+        .map_err(|_| StoreError::Invalid("invalid assistant profile parameters"))?;
+    let Some(subscription) = params.get("subscription").filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    let mut fields = Vec::new();
+    for name in ["provider", "ownerAccountId", "program", "credentialHome"] {
+        let value = subscription
+            .get(name)
+            .and_then(|value| value.as_str())
+            .filter(|value| {
+                !value.is_empty() && value.len() <= 32768 && !value.chars().any(char::is_control)
+            })
+            .ok_or(StoreError::Invalid(
+                "invalid subscription credential binding",
+            ))?;
+        fields.push(value);
+    }
+    if !matches!(fields[0], "claude-code" | "codex") {
+        return Err(StoreError::Invalid(
+            "invalid subscription credential provider",
+        ));
+    }
+    serde_json::to_string(&fields)
+        .map(Some)
+        .map_err(|_| StoreError::Invalid("invalid subscription credential binding"))
+}
+
+fn key_aad<'a>(
+    id: &'a str,
+    dialect: &'a str,
+    endpoint: &'a str,
+    subscription: &'a Option<String>,
+) -> Vec<&'a str> {
+    let mut fields = vec![id, dialect, endpoint];
+    if let Some(binding) = subscription {
+        fields.extend(["subscription-v1", binding.as_str()]);
+    }
+    fields
+}
 
 /// One `assist_profile` row, without its key.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,7 +86,8 @@ pub struct AssistProfileRow {
 /// What a write does with the stored key.
 #[derive(Clone, PartialEq, Eq)]
 pub enum ProfileKey {
-    /// Keep the stored key. Only valid while dialect and endpoint are unchanged
+    /// Keep the stored key. Only valid while dialect, endpoint and subscription
+    /// credential binding are unchanged
     /// (the AAD binds them); [`Store::put_assist_profile`] refuses otherwise.
     Keep,
     /// Seal and store this key.
@@ -101,8 +147,8 @@ fn profile_row(r: &crate::backend::Row) -> AssistProfileRow {
 }
 
 /// The error a [`ProfileKey::Keep`] write gets when the endpoint moved.
-pub const KEY_ENDPOINT_MOVED: &str = "the stored key is kept only while the dialect and \
-     endpoint stay the same; send the key for the new endpoint, or clear it";
+pub const KEY_ENDPOINT_MOVED: &str = "the stored key is kept only while the dialect, \
+     endpoint and subscription owner/client stay the same; replace or clear the key";
 
 impl Store {
     /// Every profile, by name.
@@ -130,7 +176,7 @@ impl Store {
     /// [`StoreError::Seal`].
     pub async fn assist_profile_key(&self, id: &str) -> Result<Option<String>, StoreError> {
         let Some(row) =
-            q("SELECT dialect, endpoint, api_key_sealed FROM assist_profile WHERE id = ?1")
+            q("SELECT dialect, endpoint, params, api_key_sealed FROM assist_profile WHERE id = ?1")
                 .bind(id)
                 .fetch_optional(&self.backend)
                 .await?
@@ -142,9 +188,12 @@ impl Store {
         };
         let dialect = row.get_string("dialect");
         let endpoint = row.get_string("endpoint");
-        let plain = self
-            .key
-            .open_bound(&sealed, KEY_PURPOSE, &[id, &dialect, &endpoint])?;
+        let subscription = subscription_binding(&row.get_string("params"))?;
+        let plain = self.key.open_bound(
+            &sealed,
+            KEY_PURPOSE,
+            &key_aad(id, &dialect, &endpoint, &subscription),
+        )?;
         Ok(Some(String::from_utf8_lossy(&plain).into_owned()))
     }
 
@@ -157,7 +206,8 @@ impl Store {
         row: &AssistProfileRow,
         key: &ProfileKey,
     ) -> Result<Result<(), &'static str>, StoreError> {
-        let existing = q("SELECT dialect, endpoint, \
+        let subscription = subscription_binding(&row.params_json)?;
+        let existing = q("SELECT dialect, endpoint, params, \
                           CAST(CASE WHEN api_key_sealed IS NULL THEN 0 ELSE 1 END AS BIGINT) AS has_key \
                           FROM assist_profile WHERE id = ?1")
         .bind(&row.id)
@@ -167,14 +217,15 @@ impl Store {
             ProfileKey::Set(k) if !k.is_empty() => Some(self.key.seal_bound(
                 k.as_bytes(),
                 KEY_PURPOSE,
-                &[&row.id, &row.dialect, &row.endpoint],
+                &key_aad(&row.id, &row.dialect, &row.endpoint, &subscription),
             )?),
             ProfileKey::Set(_) | ProfileKey::Clear => None,
             ProfileKey::Keep => {
                 if let Some(e) = &existing
                     && e.get_i64("has_key") != 0
                     && (e.get_string("dialect") != row.dialect
-                        || e.get_string("endpoint") != row.endpoint)
+                        || e.get_string("endpoint") != row.endpoint
+                        || subscription_binding(&e.get_string("params"))? != subscription)
                 {
                     return Ok(Err(KEY_ENDPOINT_MOVED));
                 }
@@ -359,6 +410,68 @@ mod tests {
         if let Some(s) = pg().await {
             grant_ops(s).await;
         }
+    }
+
+    #[tokio::test]
+    async fn subscription_credentials_cannot_move_to_another_owner_or_client() {
+        let s = store().await;
+        let mut profile = row("subscription", "https://api.anthropic.com");
+        let params = |owner: &str, program: &str| {
+            serde_json::json!({"subscription":{
+                "provider":"claude-code", "ownerAccountId":owner,
+                "program":program, "credentialHome":"/private/assistant"
+            }})
+            .to_string()
+        };
+        profile.params_json = params("alice", "/bin/claude");
+        s.put_assist_profile(&profile, &ProfileKey::Set(KEY.into()))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            s.assist_profile_key(&profile.id).await.unwrap().as_deref(),
+            Some(KEY)
+        );
+        for changed in [params("bob", "/bin/claude"), params("alice", "/bin/other")] {
+            profile.params_json = changed.clone();
+            assert_eq!(
+                s.put_assist_profile(&profile, &ProfileKey::Keep)
+                    .await
+                    .unwrap(),
+                Err(KEY_ENDPOINT_MOVED)
+            );
+            q("UPDATE assist_profile SET params=?1 WHERE id=?2")
+                .bind(changed)
+                .bind(&profile.id)
+                .execute(&s.backend)
+                .await
+                .unwrap();
+            assert!(matches!(
+                s.assist_profile_key(&profile.id).await,
+                Err(StoreError::Seal(_))
+            ));
+            profile.params_json = params("alice", "/bin/claude");
+            q("UPDATE assist_profile SET params=?1 WHERE id=?2")
+                .bind(&profile.params_json)
+                .bind(&profile.id)
+                .execute(&s.backend)
+                .await
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn api_key_aad_stays_compatible_and_bad_subscription_binding_fails_closed() {
+        assert_eq!(
+            key_aad(
+                "id",
+                "openai",
+                "https://api.test",
+                &subscription_binding("{}").unwrap()
+            ),
+            vec!["id", "openai", "https://api.test"]
+        );
+        assert!(subscription_binding(r#"{"subscription":{"provider":"claude-code"}}"#).is_err());
     }
 
     async fn profile_ops(s: Store) {

@@ -1,3 +1,4 @@
+import type {UsageLimits} from '../../../modules/assist/UsageLimits.tsx';
 // Admin → AI assistant → provider profiles (t39 N8). The server side is
 // `crates/mw-server/src/assist_profiles.rs`; the shapes below are its wire shapes.
 //
@@ -29,9 +30,17 @@ export interface Preset {
   readonly keyRequired: boolean;
   readonly local: boolean;
   readonly verification: Verification;
+  readonly documentation?:string;
+  readonly notes?:string;
+  readonly capabilities?:readonly string[];
 }
 
+export interface SubscriptionConfig {readonly provider:'claude-code'|'codex';readonly program:string;readonly credentialHome:string;readonly ownerAccountId:string}
+
 export interface ProfileParams {
+  readonly subscription?:SubscriptionConfig;
+  readonly limits?:UsageLimits;
+  readonly includeUsage?:boolean;
   readonly maxTokens?: number;
   readonly temperature?: number;
   readonly timeoutMs?: number;
@@ -100,6 +109,7 @@ export interface ProfilesApi {
   update(id: string, draft: ProfileDraft): Promise<Profile>;
   remove(id: string): Promise<void>;
   test(id: string): Promise<TestOutcome>;
+  models?(id:string):Promise<string[]>;
   grants(): Promise<Grant[]>;
   addGrant(destination: string, note: string): Promise<Grant>;
   removeGrant(id: string): Promise<void>;
@@ -126,6 +136,7 @@ export const httpProfilesApi: ProfilesApi = {
   async test(id) {
     return (await adminRequest<TestOutcome>(`/assist/profiles/${enc(id)}/test`, { method: 'POST' })).data;
   },
+  async models(id){return (await adminRequest<{models:string[]}>(`/assist/profiles/${enc(id)}/models`)).data.models;},
   async grants() {
     return (await adminRequest<{ grants: Grant[] }>('/assist/egress-grants')).data.grants;
   },

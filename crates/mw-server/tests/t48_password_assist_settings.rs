@@ -211,6 +211,123 @@ async fn open_store(dir: &Path) -> mw_store::Store {
     .unwrap()
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn assistant_metrics_and_usage_require_auth_and_only_show_the_current_owner() {
+    let dir = fresh_dir("mw-t48-assist-metrics-scope");
+    let pop = common::mock_mail::MockPop3::start(USER, PASS).await;
+    let base = boot(&dir, &pop).await;
+    let anonymous = reqwest::Client::builder().no_proxy().build().unwrap();
+    for path in [
+        "/api/assist/observability",
+        "/api/assist/usage",
+        "/admin/assist/observability",
+    ] {
+        let response = anonymous.get(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let (user, account) = sign_in(&base, PASS).await.unwrap();
+    let store = open_store(&dir).await;
+    let day = chrono::Utc::now().timestamp().div_euclid(86400);
+    store
+        .usage_increment_batch(&[
+            (
+                format!("assist-obs-user:{account}"),
+                "assist.obs.requests".into(),
+                day,
+                3,
+            ),
+            (
+                "assist-obs-user:another-account".into(),
+                "assist.obs.requests".into(),
+                day,
+                100,
+            ),
+            (
+                "assist-obs-all".into(),
+                "assist.obs.requests".into(),
+                day,
+                103,
+            ),
+        ])
+        .await
+        .unwrap();
+    let response = user
+        .get(format!(
+            "{base}/api/assist/observability?accountId=another-account"
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let report: Value = response.json().await.unwrap();
+    assert_eq!(report["summary"]["requests"], 3);
+    assert!(report.get("users").is_none());
+    assert!(report.get("profiles").is_none());
+    let response = user
+        .get(format!("{base}/api/assist/usage"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let admin = admin(&base).await;
+    let response = admin
+        .get(format!("{base}/admin/assist/observability"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let report: Value = response.json().await.unwrap();
+    assert_eq!(report["summary"]["requests"], 103);
+
+    // An administrator's console cookie is not the subscription owner's mailbox
+    // session. Neither discovery nor testing may impersonate the configured owner.
+    let profile = mw_store::assist_profiles::AssistProfileRow {
+        id: "owner-guard-fixture".into(),
+        name: "Owner guard".into(),
+        preset: "anthropic".into(),
+        dialect: "anthropic".into(),
+        endpoint: "https://api.anthropic.com".into(),
+        model: "sonnet".into(),
+        params_json: json!({"subscription":{"provider":"claude-code",
+            "program":dir.join("unapproved-client.exe"),"credentialHome":dir.join("private"),
+            "ownerAccountId":account}})
+        .to_string(),
+        has_key: false,
+        created_by: "fixture".into(),
+        created_at: 1,
+        updated_by: "fixture".into(),
+        updated_at: 1,
+    };
+    store
+        .put_assist_profile(
+            &profile,
+            &mw_store::assist_profiles::ProfileKey::Set("test-token-never-used".into()),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    for (method, action) in [
+        (reqwest::Method::GET, "models"),
+        (reqwest::Method::POST, "test"),
+    ] {
+        let response = admin
+            .request(
+                method,
+                format!("{base}/admin/assist/profiles/{}/{action}", profile.id),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            response.json::<Value>().await.unwrap()["code"],
+            "subscriptionOwnerRequired"
+        );
+    }
+}
+
 // ── passwd.policy.* ──────────────────────────────────────────────────────────
 
 async fn policy(u: &reqwest::Client, base: &str) -> Value {
@@ -419,7 +536,7 @@ async fn assist_enabled_daily_calls_and_rate_limit_come_from_the_console() {
         .json(&json!({
             "enabled": true,
             "adapter": null,
-            "capabilityGrants": ["summarize"],
+            "capabilityGrants": ["summarize","assistant"],
             "dataCeilings": { "accounts": [account], "folders": [],
                               "includeE2ee": false, "includeAttachments": false }
         }))
@@ -469,6 +586,42 @@ async fn assist_enabled_daily_calls_and_rate_limit_come_from_the_console() {
     .await;
     assert_eq!(availability(&u, &base).await, json!("enabled"));
 
+    // Own-index tools are off by default and never contact the AI provider.
+    let index_url = format!("{base}/api/assist/index");
+    assert_eq!(
+        u.get(&index_url).send().await.unwrap().status().as_u16(),
+        403
+    );
+    put_setting(
+        &u,
+        format!("{base}/api/settings/assistant.allowIndexing"),
+        json!({"value":true}),
+    )
+    .await;
+    let status = u
+        .get(format!("{index_url}?accountId=someone-else"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(status.status().as_u16(), 200);
+    assert_eq!(status.headers().get("cache-control").unwrap(), "no-store");
+    let status: Value = status.json().await.unwrap();
+    assert!(status.get("documents").is_some());
+    assert!(status.get("rebuild_total").is_none());
+    assert!(status.get("accounts").is_none());
+    let rebuilt = u
+        .post(format!("{index_url}/rebuild"))
+        .json(&json!({"accountId":"someone-else"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rebuilt.status().as_u16(), 200);
+    assert_eq!(
+        mock.count(),
+        0,
+        "index maintenance must not invoke the AI provider"
+    );
+
     // ── assistant.rateLimitPerMin = 3 (console): the 4th request in the minute ──
     for n in 1..=3 {
         let (s, body, sent) = invoke(&u, &base, &mock, &account, "summarize").await;
@@ -487,6 +640,15 @@ async fn assist_enabled_daily_calls_and_rate_limit_come_from_the_console() {
     let user_key = format!("{base}/admin/settings/assistant.enabled/users/{account}");
     put_setting(&c, user_key.clone(), json!({ "value": false })).await;
     assert_eq!(availability(&u, &base).await, json!("disabled"));
+    assert_eq!(
+        u.get(format!("{base}/api/assist/index"))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        403
+    );
     let (s, _, sent) = invoke(&u, &base, &mock, &account, "summarize").await;
     assert_eq!((s, sent), (404, false), "assistant.enabled=false refuses");
     delete_setting(&c, user_key).await;

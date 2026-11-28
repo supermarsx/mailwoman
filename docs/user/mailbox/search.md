@@ -78,6 +78,16 @@ Every change in the panel writes the query into the search box, and every change
 
 **Folder** opens a list. Choose **All folders**, a single folder, or the current folder, and then **Apply**. **Remove** drops the folder filter.
 
+## Wildcards and email addresses
+
+Use `*` to match any sequence of characters in an unquoted term: `subject:proj*` finds words starting with “proj”. `»` is ordinary text, not a wildcard.
+
+An address pattern containing `@` searches complete parsed email addresses, including punctuation. `from:*@*example*` searches senders, `to:*@example.org` searches recipients and `cc:*@example.org` searches copied recipients. An unqualified pattern such as `*@*name*` searches all three address lists. Display names do not count as email addresses. Matching ignores letter case.
+
+Quoted values keep their existing literal phrase behavior; wildcard markers inside quotes do not expand. Patterns are not regular expressions.
+
+After an index upgrade, Mailwoman rebuilds search data automatically from stored messages. An address search can report that indexing is still warming up; retry shortly. This is not an empty result or a request to configure a new index.
+
 ## Search from a message
 
 In the reader, **Search related messages** offers a ready-made search: the messages from this sender, with this subject, from this sender's domain, or in this folder. See [Reading messages](/user/mailbox/reading).

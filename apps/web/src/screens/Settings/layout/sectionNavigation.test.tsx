@@ -49,12 +49,12 @@ it('scrolls to and outlines the card named by the route',async()=>{
  await waitFor(()=>expect(scroll).toHaveBeenCalled());
  expect(document.getElementById('reader-card-loading')).toHaveAttribute('data-card-flash');
 });
-it('opens the dedicated Smart Archive tab from its context-menu card link',async()=>{
+it('opens the dedicated Smart Archive tab from its card route',async()=>{
  const nav=createSettingsNavigation({section:'reader',card:'settings-card-smart-archive'});
  Element.prototype.scrollIntoView=vi.fn();
  render(()=><SettingsNavigationContext.Provider value={nav}><RetainedSettingsSection name="reader" active accountBound={false}>{()=><ReaderAppearanceSettings/>}</RetainedSettingsSection></SettingsNavigationContext.Provider>);
  await waitFor(()=>expect(screen.getByRole('tab',{name:'Smart Archive'})).toHaveAttribute('aria-selected','true'));
- expect(document.getElementById('settings-card-smart-archive')).toBeVisible();
+ await waitFor(()=>expect(document.getElementById('settings-card-smart-archive')).toBeVisible());
 });
 it('the section search lists matching settings rows from every section and opens the card',async()=>{
  const open=vi.fn();

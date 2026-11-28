@@ -1,4 +1,5 @@
 import {resourceValue} from './resourceValue.ts';
+import {rememberedMailingLists} from '../state/rememberedMailingLists.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import {createEffect,onCleanup,createMemo, createResource, createSignal, createUniqueId, For, onMount, Show, type JSX} from 'solid-js';
 import {listMailDraft, mailingListCommands, mailingListId, mailingListName, safeListHref, unsubscribeMethods, unsubscribeOneClick, type ListLink} from '../api/mailingList.ts';
@@ -40,6 +41,8 @@ function ActionButton(a: {testid: string; label: string; icon: IconName; onClick
  */
 export function MailingListBadge(props: {
   headers: string;
+  /** Settings exposes the existing review manager regardless of badge density. */
+  management?: boolean;
   accountId: string | null;
   sender: string;
   /** The open message's received time, for the "still receiving" check. */
@@ -47,6 +50,7 @@ export function MailingListBadge(props: {
   /** Messages from this sender in the mailbox, and the newest one's time. */
   stats?: {count: number; last: string | null} | undefined;
   onCompose?: ((draft: ComposeInitial) => void) | undefined;
+  onSearchSender?: (() => void | Promise<void>) | undefined;
   onCleanup?: (() => void) | undefined;
   onSenderControl?: ((action: ListSenderAction) => Promise<boolean>) | undefined;
   onOpenRules?: (() => void) | undefined;
@@ -55,7 +59,7 @@ export function MailingListBadge(props: {
   /** Save the rule that mutes a list: mark read and archive, matched by List-Id. */
   onMuteList?: ((listId: string) => Promise<boolean>) | undefined;
 }): JSX.Element {
-  onMount(() => void loadCatalog('mailing-list'));
+  onMount(() => {void loadCatalog('mailing-list');if(props.management)void loadCatalog('settings');});
   const id = `mw-list-${createUniqueId()}`;
   let trigger: HTMLButtonElement | undefined;
   const [open, setOpen] = createSignal(false);
@@ -67,6 +71,7 @@ export function MailingListBadge(props: {
   const listId = createMemo(() => mailingListId(props.headers));
   const name = createMemo(() => mailingListName(props.headers));
   const methods = createMemo(() => unsubscribeMethods(props.headers));
+  createEffect(()=>{if(!props.management&&props.accountId)void rememberedMailingLists.remember(props.accountId,props.headers,props.sender,props.receivedAt);});
   let disposed=false,unsubscribeOperation=0;onCleanup(()=>{disposed=true;unsubscribeOperation++;});
   createEffect(()=>{methods();void props.accountId;unsubscribeOperation++;setBusy(false);setConfirming(null);});
   const present = (): boolean => listId() !== null || methods().web !== null || methods().mail !== null;
@@ -82,7 +87,7 @@ export function MailingListBadge(props: {
   const date = (ms: number): string => formatDateTime(new Date(ms).toISOString());
 
   const display = (): string => name() ?? listId() ?? props.sender;
-  const label = (): string => record() ? t('mailing-list-badge-unsubscribed') : name() ? t('mailing-list-badge-named', {name: isolate(name()!)}) : t('mailing-list-bar');
+  const label = (): string => props.management?t('settings-mailing-lists-manage'):record() ? t('mailing-list-badge-unsubscribed') : name() ? t('mailing-list-badge-named', {name: isolate(name()!)}) : t('mailing-list-bar');
   const tone = (): string => ignored() ? 'warning' : record() ? 'good' : 'neutral';
   const state = (): string => record() ? (ignored() ? 'ignored' : 'unsubscribed') : 'subscribed';
   const tooltip = (): string => {
@@ -90,12 +95,13 @@ export function MailingListBadge(props: {
     if (rec) return t(ignored() ? 'mailing-list-badge-tooltip-ignored' : 'mailing-list-badge-tooltip-unsubscribed', {name: isolate(display()), date: date(rec.at)});
     return t('mailing-list-badge-tooltip', {name: isolate(display())});
   };
-  const visible = (): boolean => present() && badgeVisible('list', ignored());
+  const visible = (): boolean => present() && (props.management===true||badgeVisible('list', ignored()));
 
   const close = (): void => { setOpen(false); setConfirming(null); trigger?.focus(); };
   const links = createMemo(() => {
     const actions = mailingListCommands(props.headers).actions;
-    return INFO_LINKS.flatMap(([action, text]) => (actions[action] ?? []).map(link => ({text, link})));
+    const offered=props.management?[...INFO_LINKS,['subscribe','settings-mailing-lists-subscribe'] as const]:INFO_LINKS;
+    return offered.flatMap(([action, text]) => (actions[action] ?? []).map(link => ({text, link})));
   });
   const choice = (): UnsubscribeMethod | null => {
     const m = methods();
@@ -182,7 +188,7 @@ export function MailingListBadge(props: {
   return <Show when={visible()}>
     <BadgeContextMenu badge="list">
       <button ref={trigger} type="button" class="mw-badge mw-badge--list" data-testid="reader-list-badge" data-tone={tone()} data-state={state()}
-        aria-haspopup="dialog" aria-expanded={open()} aria-controls={`${id}-dialog`} aria-label={tooltip()} data-tooltip={tooltip()} onClick={() => setOpen(v => !v)}>
+        aria-haspopup="dialog" aria-expanded={open()} aria-controls={`${id}-dialog`} aria-label={props.management?`${label()}: ${display()}`:tooltip()} data-tooltip={props.management?undefined:tooltip()} onClick={() => setOpen(v => !v)}>
         <Icon name="mail"/><span class="mw-badge__label">{label()}</span>
       </button>
       <Show when={open()}>
@@ -194,8 +200,8 @@ export function MailingListBadge(props: {
               <div><dt>{t('mailing-list-address')}</dt><dd dir="ltr">{props.sender}</dd></div>
             </dl>
             <p class="list-detail__status" role="status" data-testid="reader-list-status" data-state={state()}>
-              <Show when={record()} fallback={t('mailing-list-status-subscribed')}>
-                {rec => <>{t('mailing-list-status-unsubscribed', {date: date(rec().at)})}<Show when={ignored()}><strong class="list-detail__warn">{' '}{t('mailing-list-status-ignored')}</strong></Show>{' '}<button type="button" class="btn btn--ghost list-detail__small" onClick={() => clearUnsubscribed(key())}>{t('mailing-list-forget')}</button></>}
+              <Show when={record()} fallback={t(props.management?'settings-mailing-lists-observed':'mailing-list-status-subscribed')}>
+                {rec => <>{props.management?t('settings-mailing-lists-requested'):t('mailing-list-status-unsubscribed', {date: date(rec().at)})}<Show when={ignored()}><strong class="list-detail__warn">{' '}{t('mailing-list-status-ignored')}</strong></Show>{' '}<button type="button" class="btn btn--ghost list-detail__small" onClick={() => clearUnsubscribed(key())}>{t('mailing-list-forget')}</button></>}
               </Show>
             </p>
             <Show when={resourceValue(counted)}>{c => <p class="list-detail__stats" data-testid="reader-list-count">{c().count > 0 ? t('mailing-list-list-count', {count: c().count, date: c().last ? formatDateTime(c().last!) : '-'}) : t('mailing-list-list-count-none')}</p>}</Show>
@@ -235,6 +241,7 @@ export function MailingListBadge(props: {
               <button type="button" class="btn btn--ghost" onClick={() => setPending(null)}>{t('mailing-list-confirm-cancel')}</button>
             </div></Show>
             <div class="list-detail__actions" role="group" aria-label={t('mailing-list-title')}>
+              <ActionButton testid="reader-list-search-sender" icon="search" label={t('mailing-list-action-search-sender')} disabled={busy() || !props.sender || !props.onSearchSender} onClick={()=>{close();void props.onSearchSender?.();}}/>
               <ActionButton testid="reader-list-unsubscribe" icon="disable" label={t('mailing-list-unsubscribe')} disabled={busy() || choice() === null} onClick={() => start(false)}/>
               <ActionButton testid="reader-list-unsubscribe-clean" icon="sweep" label={t('mailing-list-action-unsubscribe-clean')} disabled={busy() || choice() === null || kept() || !props.onCleanup} onClick={() => start(true)}/>
               <ActionButton testid="reader-list-folder" icon="folder" label={t('mailing-list-action-folder')} disabled={!props.onOpenRules} onClick={() => toRules('move')}/>

@@ -40,11 +40,26 @@ describe('DMARC badge',()=>{
   fireEvent.click(badge);
   expect(screen.getByRole('dialog')).toBeInTheDocument();
  });
- it.each([['pass','good','passed'],['fail','bad','failed'],['none','neutral','not present']] as const)('DMARC %s carries the %s tone',(result,tone,word)=>{
+ it.each([['pass','good','passed'],['fail','bad','failed'],['none','neutral','—']] as const)('DMARC %s carries the %s tone',(result,tone,word)=>{
   render(()=><SecurityPanel verdict={verdict(result)} inline/>);
   const badge=screen.getByTestId('reader-auth-badge');
   expect(badge).toHaveTextContent(`DMARC ${word}`);
   expect(badge.getAttribute('data-tone')).toBe(tone);
+ });
+ it('keeps absence explicit in accessible text while the compact label is brief',()=>{
+  render(()=><SecurityPanel verdict={verdict('none')} inline/>);
+  const badge=screen.getByTestId('reader-auth-badge');
+  expect(badge.querySelector('.mw-badge__label')).toHaveTextContent('DMARC —');
+  expect(badge).toHaveAttribute('data-tone','neutral');
+  expect(badge).toHaveAccessibleName(/DMARC not present/);
+  expect(badge.getAttribute('data-tooltip')).toContain('DMARC not present');
+  fireEvent.click(badge);
+  expect(screen.getByRole('dialog')).toHaveTextContent('DMARC not present');
+ });
+ it('retains the full absence label in comfortable density',async()=>{
+  await load({'mail.badge.density':'comfortable'});
+  render(()=><SecurityPanel verdict={verdict('none')} inline/>);
+  expect(screen.getByTestId('reader-auth-badge').querySelector('.mw-badge__label')).toHaveTextContent('DMARC not present');
  });
  it('keeps the chevron on the non-inline chip only',()=>{
   const {container}=render(()=><SecurityPanel verdict={verdict('pass')}/>);

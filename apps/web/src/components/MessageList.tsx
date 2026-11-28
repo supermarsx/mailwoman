@@ -1,5 +1,10 @@
+import {messagePreviewText} from './messagePreviewText.ts';
+import {mailSearchFeedback} from '../state/mailSearchFeedback.ts';
+import {matchingMessageBusy} from './matchingMessageActions.tsx';
+import {registerMailSelectAllTarget} from '../state/mailSelectAll.ts';
 import {loadCatalog} from '../i18n/catalog.ts';
 void loadCatalog('properties');
+void loadCatalog('search');
 import {folderViewValue,folderViewFontSize,folderViewStyle,folderColumnWidth,activeFolderViewId,type ViewColumn} from './folderViewPreferences.ts';
 import * as viewCss from './messageView.css.ts';
 import {messagePreviewLines,type PreviewLines} from './messagePreview.ts';
@@ -255,7 +260,7 @@ function MessageTableContent(props:{email:Email;folderId?:string|undefined;selec
    case 'importance':return <PriorityMark priority={priorityOf(email)}/>;
   }
  };
- return <><For each={columns()}>{(column,index)=><span class={viewCss.cell} data-column={column} style={{'grid-column':index()+1}}>{value(column)}<Show when={index()===0}>{props.metadata}<Show when={props.email.keywords?.['$flagged']}><span data-testid="row-flagged"><Icon name="flag"/></span></Show><Show when={hasFileAttachments(props.email)}><Icon name="attachment"/></Show></Show></span>}</For><Show when={props.previewLines>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[props.previewLines]} ${viewCss.tablePreview}`}><EventHint hint={props.email.mailwomanCalendar}/>{displayText(props.email.preview)}</span></Show></>;
+ return <><For each={columns()}>{(column,index)=><span class={viewCss.cell} data-column={column} style={{'grid-column':index()+1}}>{value(column)}<Show when={index()===0}>{props.metadata}<Show when={props.email.keywords?.['$flagged']}><span data-testid="row-flagged"><Icon name="flag"/></span></Show><Show when={hasFileAttachments(props.email)}><Icon name="attachment"/></Show></Show></span>}</For><Show when={props.previewLines>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[props.previewLines]} ${viewCss.tablePreview}`}><EventHint hint={props.email.mailwomanCalendar}/>{displayText(messagePreviewText(props.email.preview))}</span></Show></>;
 }
 
 /** Shared row presentation for the main list and independently opened folder tabs. */
@@ -292,7 +297,7 @@ export function MessageRowContent(props:{email:Email;selected:boolean;replyDraft
           <span class={`list__date ${rowCss.date}`}>{formatDate(email().receivedAt)}</span>
         </span>
         <span class="list__subject">{displayText(email().subject ?? t('mail-no-subject'))}</span>
-        <Show when={previewLines()>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[previewLines()]}`}><EventHint hint={email().mailwomanCalendar} />{displayText(email().preview)}</span></Show>
+        <Show when={previewLines()>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[previewLines()]}`}><EventHint hint={email().mailwomanCalendar} />{displayText(messagePreviewText(email().preview))}</span></Show>
         <Show when={props.sourceMetadata!==false}><TagChips email={email()} /></Show>
   </>}><MessageTableContent email={email()} selected={props.selected} previewLines={previewLines()} folderId={props.folderId??activeFolderViewId()} metadata={props.metadata}/></Show>;
 }
@@ -430,7 +435,7 @@ function ThreadHeadRow(props: {
           <span class={`list__date ${rowCss.date}`}>{formatDate(rep().receivedAt)}</span>
         </span>
         <span class="list__subject">{displayText(rep().subject ?? t('mail-no-subject'))}</span>
-        <Show when={messagePreviewLines(app.selectedMailboxId()??undefined)>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[messagePreviewLines(app.selectedMailboxId()??undefined)]}`}><EventHint hint={rep().mailwomanCalendar} />{displayText(rep().preview)}</span></Show>
+        <Show when={messagePreviewLines(app.selectedMailboxId()??undefined)>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[messagePreviewLines(app.selectedMailboxId()??undefined)]}`}><EventHint hint={rep().mailwomanCalendar} />{displayText(messagePreviewText(rep().preview))}</span></Show>
         </>}><MessageTableContent email={rep()} selected={props.selected} previewLines={messagePreviewLines(app.selectedMailboxId()??undefined)} metadata={<span class={thread.count}>{props.row.count}</span>}/></Show>
       </button>
       <FolderChip email={rep()}/>
@@ -520,10 +525,21 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const selectionAnchor=(row:ThreadVisualRow):SelectionAnchor=>({rowId:rowId(row),emailId:row.email.id});
   const [anchor, setAnchor] = createSignal<SelectionAnchor | null>(null);
   let rangeAdded:Id[]=[];
-  let rangeController:AbortController|undefined;
+  let rangeController:AbortController|undefined;let selectingAll=false;
   const [rangePending,setRangePending]=createSignal(false);
   const rangeToast=createBackgroundLoadToast({id:`mail-selection:${Math.random().toString(36).slice(2)}`,testId:'mail-selection-loading'});
-  function cancelPendingRange():void{rangeController?.abort();rangeController=undefined;setRangePending(false);rangeToast.cancel();}
+  function cancelPendingRange():void{selectingAll=false;rangeController?.abort();rangeController=undefined;setRangePending(false);rangeToast.cancel();}
+  async function selectAllMatching():Promise<void>{
+    if(selectingAll||app.listLoading())return;
+    cancelPendingRange();setAnchor(null);rangeAdded=[];
+    const controller=new AbortController();rangeController=controller;selectingAll=true;setRangePending(true);rangeToast.start(t('mail-selecting-all',{count:0}));
+    try{
+      const snapshot=await app.captureMatchingMessages(controller.signal,count=>{if(rangeController===controller)rangeToast.start(t('mail-selecting-all',{count}));});
+      await snapshot.verify(controller.signal);
+      if(rangeController!==controller||!snapshot.current())return;
+      rangeController=undefined;selectingAll=false;setRangePending(false);rangeToast.finish();app.setSelection(snapshot.messages.map(message=>message.id),snapshot.messages);
+    }catch{if(rangeController===controller){rangeController=undefined;selectingAll=false;setRangePending(false);rangeToast.finish(controller.signal.aborted?undefined:t('mail-select-all-failed'));}}
+  }
   createEffect(on(()=>JSON.stringify([orderScope(),app.searchActive(),app.search?.(),order.value(),order.group(),messageTimeZone(),app.inboxTab(),app.focusedInboxShown()]),()=>{cancelPendingRange();setAnchor(null);rangeAdded=[];}));
   createEffect(on(app.selectedIds,()=>{if(rangeController)cancelPendingRange();},{defer:true}));
   onCleanup(cancelPendingRange);
@@ -643,6 +659,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const [viewportVisible, setViewportVisible] = createSignal(false);
   function attachListHost(element: HTMLElement): void {
     listHost = element;
+    const stopSelectAll=registerMailSelectAllTarget({kind:'list',element:()=>listHost,available:()=>hostVisible()&&app.online()&&!app.listLoading()&&!matchingMessageBusy()&&app.accountId()!==null,run:selectAllMatching});onCleanup(stopSelectAll);
     const stop = observeListViewport(element, height => setHostVisible(height > 0));
     onCleanup(stop);
   }
@@ -969,8 +986,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       cancelPendingRange();setAnchor(selectionAnchor(row));
       rangeAdded=[];
       app.toggleSelection(idsOf(row));
-    } else if ((e.key === 'a' || e.key === 'A') && mod && onRow && modifierSelectionEnabled()) {cancelPendingRange();rangeAdded=[];app.selectAllInView();}
-    else if (e.key === 'Escape' && (app.selectedIds().size > 0||rangePending())) {cancelPendingRange();rangeAdded=[];app.clearSelection();}
+    } else if (e.key === 'Escape' && (app.selectedIds().size > 0||rangePending())) {cancelPendingRange();rangeAdded=[];app.clearSelection();}
     else return;
     e.preventDefault();
   }
@@ -1084,7 +1100,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       <Show when={sync.running() && rows().length > 0}><div class={loadingCss.syncProgress} aria-hidden="true" data-testid="sync-progress" /></Show>
         <Show when={rows().length > 0} fallback={
           <Show when={!autoFillPaused()}><Show when={showSkeleton()} fallback={
-            <Show when={sync.failed()} fallback={<p class="list__empty">{t('mail-empty')}</p>}>
+            <Show when={sync.failed()&&!app.searchActive()} fallback={<p class="list__empty">{t(app.searchActive()&&mailSearchFeedback(app.accountId(),app.search())?'search-results-unavailable':'mail-empty')}</p>}>
               <AsyncError message={t('mail-initial-sync-error')} detail={t('mail-initial-sync-error-help')} onRetry={() => sync.retry()} />
             </Show>
           }>
@@ -1189,7 +1205,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       </Show>
       {/* The floating selection bar (t58): over the list, after it in tab order.
           It never takes focus itself; Esc/F6 in it come back to the cursor row. */}
-      <MailSelectionBar selecting={selecting()} onCompose={props.onCompose} onClear={()=>{cancelPendingRange();app.clearSelection();setSelecting(false);}} returnFocus={()=>moveCursor(cursor())}/>
+      <MailSelectionBar onSelectAll={selectAllMatching} selecting={selecting()} onCompose={props.onCompose} onClear={()=>{cancelPendingRange();app.clearSelection();setSelecting(false);}} returnFocus={()=>moveCursor(cursor())}/>
       {contextMenu.menu()}
       {orderContext.menu()}
     </section>

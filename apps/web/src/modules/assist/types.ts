@@ -153,8 +153,8 @@ export interface Disclosure {
 }
 
 /**
- * A tool action the assistant PROPOSES. It is NEVER executed by the Assist UI.
- * The user reviews it; anything that would transmit routes to the Outbox for the
+ * A tool action the assistant PROPOSES. The gateway never executes it.
+ * The host validates its arguments and requests human confirmation. Drafts use the composer and Outbox for the
  * in-app human confirmation the whole product guarantees (§14, §20.3).
  */
 export interface ProposedAction {
@@ -164,6 +164,7 @@ export interface ProposedAction {
   readonly summary: string;
   /** True when confirming this proposal would eventually enqueue a send (Outbox-gated). */
   readonly wouldSend: boolean;
+  readonly arguments?: Readonly<Record<string,unknown>>;
 }
 
 /**
@@ -188,6 +189,8 @@ export type ChatRole = 'user' | 'assistant';
 
 export interface ChatMessage {
   readonly id: string;
+  readonly contextCount?:number;
+  readonly disclosure?:Disclosure;
   readonly role: ChatRole;
   readonly text: string;
   readonly actions?: readonly ProposedAction[];

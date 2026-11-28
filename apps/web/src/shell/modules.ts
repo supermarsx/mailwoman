@@ -145,5 +145,8 @@ export const KEYS_MODULE: AppModule = {
 
 /** Look up a module by id (nav/router helper for e10). */
 export function moduleById(id: string): AppModule | undefined {
-  return APP_MODULES.find((m) => m.id === id) ?? (id === KEYS_MODULE.id ? KEYS_MODULE : id===NOTIFICATIONS_MODULE.id?NOTIFICATIONS_MODULE:undefined);
+  return APP_MODULES.find((m) => m.id === id) ?? (id === KEYS_MODULE.id ? KEYS_MODULE : id===NOTIFICATIONS_MODULE.id?NOTIFICATIONS_MODULE:id===ASSISTANT_MODULE.id?ASSISTANT_MODULE:undefined);
 }
+
+const AssistantMount=lazy(()=>import('../modules/assist/AssistantModule.tsx'));
+export const ASSISTANT_MODULE:AppModule={id:'assistant',get label(){return t('common-module-assistant');},icon:'assistant',route:'/assistant',mount:()=>AssistantMount,ribbonTabs:[],commandPaletteEntries:[]};

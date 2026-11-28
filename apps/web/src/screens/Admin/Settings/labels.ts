@@ -6,7 +6,8 @@ import { t } from '../../../i18n';
 import { keySlug } from './keys.ts';
 
 function lookup(prefix: string, key: string): string | null {
-  const id = `${prefix}-${keySlug(key)}`;
+  const slug=key==='mail.smartArchive.historyLimit'?'mail-smart-archive-history-per-folder':keySlug(key);
+  const id = `${prefix}-${slug}`;
   const text = t(id);
   return text === id ? null : text;
 }

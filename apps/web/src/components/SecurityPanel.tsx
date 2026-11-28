@@ -43,6 +43,7 @@ import {
   type SenderControlResult,
 } from './security/model.ts';
 import { t, loadCatalog } from '../i18n';
+import {badgeDensity} from '../state/readerBadges.ts';
 import * as css from './security/security-panel.css.ts';
 import './readerBadges.css';
 
@@ -82,7 +83,12 @@ export function SecurityPanel(props: SecurityPanelProps): JSX.Element {
   const [expanded, setExpanded] = createSignal(props.initiallyExpanded ?? false);
   const panelId = createUniqueId();
   const tone = createMemo(() => overallTone(props.verdict, props.hideAuth !== true));
-  const summary = (): string => (props.hideAuth === true ? t('security-panel-region') : plainLanguageOf(props.verdict));
+  const summary = (): string => {
+    if(props.hideAuth===true)return t('security-panel-region');
+    const text=plainLanguageOf(props.verdict);
+    return props.inline&&props.verdict.auth.dmarc.result==='none'?`DMARC ${t('security-auth-none')}. ${text}`:text;
+  };
+  const dmarcLabel=():string=>`DMARC ${props.verdict.auth.dmarc.result==='none'&&badgeDensity()==='compact'?'—':t(`security-auth-${props.verdict.auth.dmarc.result}`)}`;
   let chipRef: HTMLButtonElement | undefined;
 
   // Escape collapses the expanded panel and returns focus to the chip (WCAG 2.1.2).
@@ -95,7 +101,7 @@ export function SecurityPanel(props: SecurityPanelProps): JSX.Element {
   }
 
   return (
-    <div class={css.root} data-tone={tone()} onKeyDown={onKeyDown}>
+    <div class={props.inline?`${css.root} ${css.inlineRoot}`:css.root} data-tone={tone()} onKeyDown={onKeyDown}>
       <button
         ref={chipRef}
         type="button"
@@ -112,7 +118,7 @@ export function SecurityPanel(props: SecurityPanelProps): JSX.Element {
         <Show when={props.inline} fallback={<span class={`${css.chipDot} ${css.chipDotTone[tone()]}`} aria-hidden="true" />}>
           <Icon name={TONE_ICON[tone()]} />
         </Show>
-        <span class={props.inline ? 'mw-badge__label' : css.chipLabel}>{props.hideAuth === true ? t('security-panel-region') : props.inline ? `DMARC ${t(`security-auth-${props.verdict.auth.dmarc.result}`)}` : 'DKIM · SPF · DMARC'}</span>
+        <span class={props.inline ? 'mw-badge__label' : css.chipLabel}>{props.hideAuth === true ? t('security-panel-region') : props.inline ? dmarcLabel() : 'DKIM · SPF · DMARC'}</span>
         <Show when={!props.inline}>
           <span class={css.chipCaret} aria-hidden="true">
             <Icon name={expanded() ? 'chevronUp' : 'chevronDown'} />

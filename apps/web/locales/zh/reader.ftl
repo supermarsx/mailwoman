@@ -42,7 +42,7 @@ reader-zoom-reset-label = 邮件缩放 { $level }%。重置为 100%
 reader-zoom-reset-help = 将邮件重置为 100%
 reader-zoom-reset-menu = 重置缩放（{ $level }%）
 reader-zoom = 邮件缩放（%）
-reader-zoom-help = 邮件打开时的大小，范围为 50% 到 200%。只有邮件正文会缩放，应用本身不会，打印时始终使用 100%。邮件操作旁边的缩放按钮也可以更改此设置。
+reader-zoom-help = 邮件打开时的大小，范围为 50% 到 500%。只有邮件正文会缩放，应用本身不会，打印时始终使用 100%。邮件操作旁边的缩放按钮也可以更改此设置。
 reader-attachments-summary = { $count ->
    *[other] { $count } 个附件
 } · { $size }

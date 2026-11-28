@@ -683,7 +683,7 @@ admin-settings-help-reader-loading = Linhas de marcação de posição, um indic
 admin-settings-key-reader-loading-delay-ms = Atraso do carregamento das mensagens
 admin-settings-help-reader-loading-delay-ms = Atrasar apenas o indicador de carregamento, entre 0 e 1000 milissegundos. A apresentação da mensagem nunca é atrasada.
 admin-settings-key-reader-zoom = Zoom das mensagens
-admin-settings-help-reader-zoom = Zoom predefinido do corpo da mensagem em percentagem, de 50 a 200; o leitor usa o passo de zoom mais próximo. Só a mensagem muda de escala e a impressão usa 100%.
+admin-settings-help-reader-zoom = Zoom predefinido do corpo da mensagem em percentagem, de 50 a 500; o leitor usa o passo de zoom mais próximo. Só a mensagem muda de escala e a impressão usa 100%.
 admin-settings-key-reader-attachments-collapsed = Barra de anexos recolhida
 admin-settings-help-reader-attachments-collapsed = Define se a barra de anexos do leitor começa recolhida, mostrando apenas o número e o tamanho total. O último abrir ou fechar do utilizador é guardado aqui. Ativado por predefinição: a barra começa recolhida.
 

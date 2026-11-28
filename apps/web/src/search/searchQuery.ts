@@ -487,16 +487,22 @@ export function excludedSearchMailboxes(query:SearchQuery,all:readonly ScopeMail
 /** The reduced offline filter for a query, when every term has one; else the
  *  whole input as one substring, which is what offline search always did. */
 export function offlineQueryOf(input: string, all?:readonly ScopeMailbox[]): OfflineQuery {
+  if(new TextEncoder().encode(input).length>4096)throw new RangeError('Search query exceeds 4096 bytes');
   const query = parseQuery(input);
   const out: { -readonly [K in keyof OfflineQuery]: OfflineQuery[K] } = {};
   const texts: string[] = [];
+  const wildcard=(value:string):boolean=>value.includes('*');
   for (const term of query.terms) {
     if(isTrashOption(term))continue;
     if (term.kind === 'expr' || term.negated && !(term.kind === 'field' && (term.op === 'has' || term.op === 'is' && (term.value === 'followup' || term.value === 'finished')))) return { text: input };
-    if (term.kind === 'text') { texts.push(term.value); continue; }
+    if (term.kind === 'text') {
+      if(!term.quoted&&wildcard(term.value)){for(const word of term.value.split(/\s+/u).filter(Boolean)){if(wildcard(word))(out.patterns??=[]).push({field:'text',value:word});else texts.push(word);}}
+      else texts.push(term.value);continue;
+    }
     const { op, value } = term;
+    if(!term.quoted&&['text','from','to','cc','subject','body'].includes(op)&&wildcard(value)){(out.patterns??=[]).push({field:op as 'text'|'from'|'to'|'cc'|'subject'|'body',value});continue;}
     if(op==='in'&&all){out.inMailbox=resolveScope(value,all)?.id??value;}
-    else if ((op === 'from' || op === 'to' || op === 'subject' || op === 'body') && out[op] === undefined) out[op] = value;
+    else if ((op === 'from' || op === 'to' || op === 'cc' || op === 'subject' || op === 'body') && out[op] === undefined) out[op] = value;
     else if (op === 'from-domain' && out.fromDomain === undefined) out.fromDomain = value;
     else if (op === 'text') texts.push(value);
     else if (op === 'has' && value === 'attachment') out.hasAttachment = !term.negated;

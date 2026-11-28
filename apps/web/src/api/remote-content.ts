@@ -127,21 +127,45 @@ export function rewriteReaderContent(html: string, signed: SignedContent, policy
   const imageMap = new Map(signed.images.map(v => [v.url, signedSource(v.src, 'i', origin)]));
   const partMap = new Map(signed.parts.map(v => [v.blobId, signedSource(v.src, 'p', origin)]));
   const refs = new Map<string, string>();
+  const blockedTrackers = new Set<string>();
   for (const marker of doc.querySelectorAll('[data-mw-rc][data-mw-rc-url]')) {
     const id = marker.getAttribute('data-mw-rc') ?? '';
     const url = marker.getAttribute('data-mw-rc-url') ?? '';
-    if (!/^\d+$/.test(id) || (policy.trackers && marker.hasAttribute('data-mw-tracker'))) continue;
+    if (!/^\d+$/.test(id)) continue;
+    if (policy.trackers && marker.hasAttribute('data-mw-tracker')) { blockedTrackers.add(id); continue; }
     const src = policy.mode === 'direct' && policy.allowDirect ? httpUrl(url, true) : policy.mode === 'block' ? null : imageMap.get(url);
     if (src) refs.set(id, policy.mode === 'direct' && policy.allowDirect ? src : withWidth(src, hint));
   }
   for (const element of doc.querySelectorAll('[src],[srcset],[style],[background]')) {
+    const originalSrc = /^mw-rc:(\d+)$/.exec(element.getAttribute('src') ?? '');
+    let responsiveFallback: string | undefined;
     for (const attr of ['src', 'srcset', 'style', 'background']) {
       const raw = element.getAttribute(attr); if (raw === null) continue;
       if (attr === 'src' && /^cid:/i.test(raw)) { const blob = cidParts[cid(raw)]; const src = blob ? partMap.get(blob) : undefined; if (src) element.setAttribute(attr, src); else element.removeAttribute(attr); continue; }
+      if (attr === 'srcset') {
+        // The sanitizer admits only comma-free remote/CID URLs here. Omit
+        // refused candidates instead of letting a transparent 1x placeholder
+        // win over an authorized 2x candidate on a standard-density screen.
+        const candidates = raw.split(',').flatMap(candidate => {
+          const [url = '', ...descriptor] = candidate.trim().split(/\s+/);
+          const reference = /^mw-rc:(\d+)$/.exec(url), blob = /^cid:/i.test(url) ? cidParts[cid(url)] : undefined;
+          const source = reference ? refs.get(reference[1]!) : blob ? partMap.get(blob) : undefined;
+          if (!source) return [];
+          responsiveFallback ??= source;
+          return [[source, ...descriptor].join(' ')];
+        });
+        if (candidates.length) element.setAttribute(attr, candidates.join(', '));
+        else element.removeAttribute(attr);
+        continue;
+      }
       const withParts = raw.replace(CID_TOKEN, token => { const blob = cidParts[cid(token)]; return (blob ? partMap.get(blob) : null) ?? EMPTY_IMAGE; });
       const value = withParts.replace(/mw-rc:(\d+)/g, (_, id: string) => (refs.get(id) ?? EMPTY_IMAGE).replace(/["'()\\\s<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()));
       setInertAttribute(element,attr,value);
     }
+    // A refused fallback must not turn an otherwise authorized responsive image
+    // into a source-less blocked placeholder. Reuse only this image's authorized
+    // srcset candidate; an explicitly protected tracker remains blocked.
+    if (element.tagName === 'IMG' && responsiveFallback && !(originalSrc && blockedTrackers.has(originalSrc[1]!)) && (!element.getAttribute('src') || element.getAttribute('src') === EMPTY_IMAGE)) element.setAttribute('src', responsiveFallback);
   }
   markFirstViewportImages(doc);
   for(const style of doc.querySelectorAll('style')){

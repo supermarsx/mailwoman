@@ -1,4 +1,4 @@
-.reader__metadata-line { display:flex; align-items:baseline; gap:.5rem; min-inline-size:0; margin-block:.25rem; font-size:.72rem; }
+.reader__metadata-line { display:flex; align-items:center; gap:.5rem; min-inline-size:0; margin-block:.25rem; font-size:.72rem; }
 /* t110: the row is a little taller than the authentication chip from the start, so the chip
    arriving after the body (and the notice bars) are shown moves nothing below. */
 .reader__metadata-line { min-block-size:1.75rem; }

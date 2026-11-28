@@ -243,9 +243,9 @@ export function ReaderToolbar(props:{
  // ── More menu ──────────────────────────────────────────────────────────────
  // t94: entries that live only in More (never on the row): the sender's
  // Focused inbox override while the Focused inbox is on.
- const idle=()=>folded().size===0&&forcedMenuIds().length===0;
+ const idle=()=>!menu.hasActions()||folded().size===0&&forcedMenuIds().length===0;
  const inMore=(key:string)=>placement(key)==='menu'||(placement(key)==='toolbar'&&folded().has(key));
- const menu=createContextMenu({label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${id()}:${JSON.stringify([...(app.selectedIds?.()??[])].sort())}`,actions:()=>{
+ const menu=createContextMenu({preferenceKey:'reader-actions',label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${id()}:${JSON.stringify([...(app.selectedIds?.()??[])].sort())}`,actions:()=>{
   const rows=primaryIds().filter(inMore).flatMap(key=>actionFor(key).menu());
   const extra=extraIds().filter(inMore).flatMap(key=>actionFor(key).menu()).map((value,index)=>index===0&&rows.length>0?{...value,separatorBefore:true}:value);
   return [...rows,...extra];

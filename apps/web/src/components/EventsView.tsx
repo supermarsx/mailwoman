@@ -21,7 +21,7 @@ import * as css from './eventsView.css.ts';
  *  `onSelect` opens it the way a folder row does. */
 export function EventsNavEntry(props: { active: boolean; onSelect: () => void; onOpenTab?:()=>void }): JSX.Element {
   const app = useApp();
-  const context=createEntityContextMenu({items:()=>[{id:'events',name:t('mail-nav-events')}],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:()=>[
+  const context=createEntityContextMenu({preferenceKey:'events',items:()=>[{id:'events',name:t('mail-nav-events')}],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:()=>[
     {id:'open',label:t('common-open'),icon:'calendar',run:props.onSelect},
     ...(props.onOpenTab?[{id:'open-tab',label:t('mail-context-open-new-tab'),icon:'layoutTabs' as const,run:props.onOpenTab}]:[]),
     {id:'upcoming',label:t('mail-events-upcoming'),icon:'calendar',checked:app.eventsUpcoming(),separatorBefore:true,run:()=>app.setEventsUpcoming(!app.eventsUpcoming())},

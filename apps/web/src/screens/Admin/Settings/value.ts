@@ -1,3 +1,6 @@
+import {smartArchiveRulesError} from '../../../state/smartArchiveRules.ts';
+import {validUsageLimits} from '../../../modules/assist/UsageLimits.tsx';
+import {validArchiveRules,validTriggers} from '../../../modules/assist/policy.ts';
 import {normalizeDatabasePool} from './databasePool.ts';
 import {validPreparedMail} from './preparedMail.ts';
 void loadCatalog('notices');
@@ -13,7 +16,7 @@ import type { SettingKind } from '../../../api/admin/settings.ts';
 import {validResponseTemplates} from '../../../components/compose/responseTemplateModel.ts';
 import { loadCatalog } from '../../../i18n/catalog.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
-void loadCatalog('file-previews'); void loadCatalog('snooze'); void loadCatalog('admin-settings'); void loadCatalog('response-templates');
+void loadCatalog('settings'); void loadCatalog('assist'); void loadCatalog('file-previews'); void loadCatalog('snooze'); void loadCatalog('admin-settings'); void loadCatalog('response-templates');
 
 /** What an editor holds: text for most kinds, a boolean for `bool`. */
 export type Draft = string | boolean;
@@ -44,7 +47,7 @@ export function toDraft(kind: SettingKind, value: unknown): Draft {
 
 /** Whether a kind is edited as JSON text. */
 export function isJsonKind(kind: SettingKind): boolean {
-  return ['folderRole', 'localeMap', 'intList', 'stringList', 'quietHours', 'links', 'messageNotices', 'messageTemplates', 'snoozePresets','filePreviews','databasePool','preparedMail'].includes(kind.type);
+  return ['smartArchiveRules','assistantLimits','assistantRules','assistantTriggers','folderRole', 'localeMap', 'intList', 'stringList', 'quietHours', 'links', 'messageNotices', 'messageTemplates', 'snoozePresets','filePreviews','databasePool','preparedMail'].includes(kind.type);
 }
 
 /** Check a draft against the declared type and bounds; the server checks again. */
@@ -103,6 +106,9 @@ export function parseDraft(kind: SettingKind, draft: Draft, nullable: boolean): 
     default: {
       try {
         const value:unknown=JSON.parse(text);
+        if(kind.type==='smartArchiveRules'&&smartArchiveRulesError(value)!==null)return {ok:false,error:t('smart-archive-rules-invalid')};
+        if(kind.type==='assistantLimits'&&!validUsageLimits(value))return {ok:false,error:t('assist-limits-invalid')};
+        if(kind.type==='assistantRules'&&!validArchiveRules(value)||kind.type==='assistantTriggers'&&!validTriggers(value))return {ok:false,error:t('assist-invalid-rules')};
         if(kind.type==='preparedMail'&&!validPreparedMail(value))return {ok:false,error:t('admin-cache-prepared-invalid')};
         if(kind.type==='databasePool'){const pool=normalizeDatabasePool(value);return pool?{ok:true,value:pool}:{ok:false,error:t('admin-pool-invalid')};}
         if(kind.type==='filePreviews'&&!validFilePreviews(value))return {ok:false,error:t('preview-invalid')};

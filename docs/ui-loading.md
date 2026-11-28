@@ -39,7 +39,7 @@ Everything else is local:
 - `components/useDelayedBusy.ts`: `useDelayedBusy(active, delayMs = 150, minMs = 300)`.
 - `components/MessageLoading.tsx`: the reader body wait. The reader header,
   toolbar and attachments render at once; the selected skeleton or compact indicator stands in for the body.
-  The frame placeholder (`.reader__frame-loading`) is a corner label, not a cover.
+  The frame placeholder (`.reader__frame-loading`) uses the same delayed, theme-aware text skeleton and status label. It never captures pointer events, respects reduced motion, and stays visible while the frame prepares instead of briefly claiming there is no content.
 - `components/AsyncState.tsx` `AsyncPending`: the full-page card. Referenced only
   from the allowlist in `components/loadingPolicy.test.ts`.
 
@@ -90,3 +90,5 @@ full 2, pane 3 (message list, folder pane, module lazy), region 3 skeletons
 Left full-page on purpose: the boot splash and the lazy Admin/consent route
 chunks (policy a and c). The module-pane Suspense in Mailbox keeps its card
 because the mailbox chrome around it stays interactive.
+
+The message reader keeps one header and one body stage mounted across message changes. Known list metadata seeds the header immediately; partial metadata stays inert until the body is available. Privacy, grants and delivery metadata start with the pending message identity, without making raw headers a prerequisite for body paint. The opaque bridge boots alongside body preparation and acknowledges the current revision before the stage is revealed. A delayed loader is canceled if a cached body is prepared in time; once shown for a cold open, it stays until presentation, preventing a blank interval. Metadata-only read/tag changes reuse the prepared body and signed image references. A same-message image-permission refresh retains the current message and its HTML/link choices while fresh grants are checked.

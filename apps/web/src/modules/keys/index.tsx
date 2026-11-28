@@ -230,7 +230,7 @@ function KeyGroup(props: {
   onSelect: (id: Id) => void;
 }): JSX.Element {
   const app=useApp();
-  const rowMenu=createEntityContextMenu({items:()=>props.keys,id:key=>key.id,name:keyTitle,scope:()=>[app.accountId(),app.keysEpoch()],onError:()=>app.showToast('error',t('mail-context-failed')),actions:key=>[
+  const rowMenu=createEntityContextMenu({preferenceKey:'keys',items:()=>props.keys,id:key=>key.id,name:keyTitle,scope:()=>[app.accountId(),app.keysEpoch()],onError:()=>app.showToast('error',t('mail-context-failed')),actions:key=>[
     {id:'open',label:t('common-open'),icon:'key',run:()=>props.onSelect(key.id)},
     {id:'fingerprint',label:t('common-copy-fingerprint'),icon:'copy',run:()=>navigator.clipboard.writeText(key.fingerprint)},
     {id:'export-public',label:t('common-export-public-key'),icon:'download',disabled:!key.publicKeyArmored&&!key.certPem,separatorBefore:true,run:()=>download(`${fileStem(key)}.${key.kind==='pgp'?'asc':'pem'}`,key.publicKeyArmored??key.certPem??'','text/plain')},

@@ -22,6 +22,7 @@ pub use header_envelope::{HeaderEnvelope,HEADER_ENVELOPE_VERSION};
 pub mod encryption_report;
 // 0073 (t39-e11 N8): AI provider profiles (sealed key) and local-endpoint egress grants.
 pub mod assist_profiles;
+mod selection_export;
 pub mod auth_failures;
 mod auth_logs;
 pub mod branding;

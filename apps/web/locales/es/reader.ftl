@@ -42,7 +42,7 @@ reader-zoom-reset-label = Zoom del mensaje { $level } %. Restablecer al 100 %
 reader-zoom-reset-help = Restablecer el mensaje al 100 %
 reader-zoom-reset-menu = Restablecer zoom ({ $level } %)
 reader-zoom = Zoom del mensaje (%)
-reader-zoom-help = El tamaño con el que se abren los mensajes, del 50 % al 200 %. Solo se escala el cuerpo del mensaje, nunca la aplicación, y la impresión siempre usa el 100 %. Los botones de zoom junto a las acciones del mensaje también lo cambian.
+reader-zoom-help = El tamaño con el que se abren los mensajes, del 50 % al 500 %. Solo se escala el cuerpo del mensaje, nunca la aplicación, y la impresión siempre usa el 100 %. Los botones de zoom junto a las acciones del mensaje también lo cambian.
 reader-attachments-summary = { $count ->
     [one] 1 adjunto
    *[other] { $count } adjuntos

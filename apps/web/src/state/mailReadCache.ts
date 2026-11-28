@@ -16,9 +16,10 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
  const now=options.now??Date.now;
  const entries=new Map<string,Entry<T>>(),jobs=new Map<string,Job<T>>();
  const detached=new Set<Job<T>>();
- let bytes=0,epoch=0,restoreEpoch=0,disposed=false,owner=options.currentOwner(),fingerprint='',persisting=false;
+ let bytes=0,epoch=0,restoreEpoch=0,disposed=false,owner=options.currentOwner(),fingerprint='',persistenceFingerprint='';
  const id=(key:string,kind:MailCacheKind)=>JSON.stringify([kind,key]);
  const enabled=(kind:MailCacheKind,p:MailCachePolicy)=>p.enabled&&(kind==='mailbox'?p.mailboxes:p.messages);
+ const durable=(kind:MailCacheKind,p:MailCachePolicy)=>enabled(kind,p)&&(kind==='mailbox'?p.persistLists:p.keepIndefinitely);
  function remove(key:string){const entry=entries.get(key);if(entry){bytes-=entry.bytes;entries.delete(key);}}
  function cancel(job:Job<T>){if(job.timer!==undefined)clearTimeout(job.timer);job.controller.abort();if(jobs.get(id(job.key,job.kind))===job)jobs.delete(id(job.key,job.kind));job.reject(aborted());}
  function clear(){epoch++;restoreEpoch++;entries.clear();bytes=0;for(const job of new Set([...jobs.values(),...detached]))cancel(job);detached.clear();}
@@ -26,12 +27,21 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   const next=options.currentOwner(),policy=options.policy(),stamp=JSON.stringify(policy);
   const changedOwner=!sameOwner(owner,next);
   if(changedOwner){clear();owner=next;}
-  if(changedOwner)persisting=false;
+  if(changedOwner)persistenceFingerprint='';
   if(options.persistenceResolved?.()!==false){
-   if(persisting&&!policy.keepIndefinitely&&owner&&options.persistent)void options.persistent.clear(owner).catch(()=>undefined);
-   persisting=policy.keepIndefinitely;
+   const persistentStamp=JSON.stringify([policy.enabled,policy.mailboxes,policy.messages,policy.keepIndefinitely,policy.persistLists]);
+   if(persistenceFingerprint!==persistentStamp&&owner&&options.persistent){
+    const disallowed=new Set((['mailbox','message'] as const).filter(kind=>!durable(kind,policy)));
+    if(disallowed.size)void options.persistent.clear(owner,(_key,kind)=>disallowed.has(kind)).catch(()=>undefined);
+   }
+   persistenceFingerprint=persistentStamp;
   }
-  if(fingerprint!==stamp){invalidate(undefined,{abort:false});fingerprint=stamp;}
+  if(fingerprint!==stamp){
+   // A first list can arrive while authenticated settings are still loading.
+   // Promote that bounded session snapshot once effective storage policy permits it.
+   if(owner&&options.persistent&&options.persistenceResolved?.()!==false)for(const entry of entries.values())if(durable(entry.kind,policy))void options.persistent.put(owner,entry.key,entry.kind,entry.value,policy).catch(()=>undefined);
+   invalidate(undefined,{abort:false});fingerprint=stamp;
+  }
   return policy;
  }
  function admitted(captured:PreferenceAccount){return !disposed&&sameOwner(captured,options.currentOwner())&&sameOwner(captured,owner);}
@@ -42,11 +52,11 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   entries.delete(cacheKey);entries.set(cacheKey,entry);
   return {value:structuredClone(entry.value),fresh:now()-entry.at<=p.freshSeconds*1000};
  }
- function store(job:Job<T>,value:T){
+ function store(job:Pick<Job<T>,'publish'|'epoch'|'owner'|'controller'|'kind'|'key'>,value:T){
   const p=syncPolicy();if(!job.publish||job.epoch!==epoch||!admitted(job.owner)||job.controller.signal.aborted||!enabled(job.kind,p))return;
   let copy:T,size:number;try{copy=structuredClone(value);size=new TextEncoder().encode(JSON.stringify(copy)).byteLength;}catch{return;}
   if(size>p.maxBytes)return;
-  if(p.keepIndefinitely&&options.persistent)void options.persistent.put(job.owner,job.key,job.kind,copy,p).catch(()=>undefined);
+  if(durable(job.kind,p)&&options.persistenceResolved?.()!==false&&options.persistent)void options.persistent.put(job.owner,job.key,job.kind,copy,p).catch(()=>undefined);
   const cacheKey=id(job.key,job.kind);remove(cacheKey);entries.set(cacheKey,{value:copy,at:now(),bytes:size,kind:job.kind,key:job.key});bytes+=size;trim(p);
  }
  function speculativeAllowed(kind:MailCacheKind,o:PrefetchOptions,p:MailCachePolicy){
@@ -120,11 +130,11 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
  function dispose(){disposed=true;clear();}
  async function restore(captured:PreferenceAccount,key:string,kind:MailCacheKind):Promise<T|undefined>{
   const p=syncPolicy(),generation=restoreEpoch;
-  if(!admitted(captured)||!enabled(kind,p)||!p.keepIndefinitely)return;
+  if(!admitted(captured)||!durable(kind,p)||options.persistenceResolved?.()===false)return;
   try{
-   const value=await options.persistent?.get(captured,key,kind);
+   const value=kind==='mailbox'&&!p.keepIndefinitely?await options.persistent?.get(captured,key,kind,{maxAgeSeconds:p.listRetentionSeconds}):await options.persistent?.get(captured,key,kind);
    const current=syncPolicy();
-   if(generation!==restoreEpoch||!admitted(captured)||!enabled(kind,current)||!current.keepIndefinitely)return;
+   if(generation!==restoreEpoch||!admitted(captured)||!durable(kind,current)||options.persistenceResolved?.()===false)return;
    return value;
   }catch{return;}
  }
@@ -132,5 +142,6 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   const captured=options.currentOwner();invalidate(predicate,{abort:false});
   return captured&&options.persistent?options.persistent.clear(captured,predicate).catch(()=>undefined):Promise.resolve();
  }
- return {peek,load,prefetch,invalidate,clear,purge,restore,dispose,syncPolicy,stats:()=>({entries:entries.size,bytes,queued:[...jobs.values()].filter(j=>!j.started).length,inflight:[...jobs.values()].filter(j=>j.started).length})};
+ function remember(captured:PreferenceAccount,key:string,kind:MailCacheKind,value:T):void{syncPolicy();store({publish:true,epoch,owner:captured,controller:new AbortController(),kind,key},value);}
+ return {peek,load,prefetch,remember,invalidate,clear,purge,restore,dispose,syncPolicy,stats:()=>({entries:entries.size,bytes,queued:[...jobs.values()].filter(j=>!j.started).length,inflight:[...jobs.values()].filter(j=>j.started).length})};
 }

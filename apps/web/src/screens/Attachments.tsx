@@ -234,7 +234,7 @@ export function Attachments(props: AttachmentsProps): JSX.Element {
     {id:'zip',label:t('mail-bulk-download-attachments'),icon:'download',disabled:working()||!rows.length||!props.onDownloadZip||!mailFeature('allowDownload'),run:()=>run(props.onDownloadZip,rows)},
     {id:'delete-messages',label:t('attach-action-delete-messages'),icon:'delete',disabled:working()||!rows.length||!props.onDeleteMessages,run:()=>run(props.onDeleteMessages,rows,true)},
   ] satisfies SelectionAction[];
-  const rowMenu=createEntityContextMenu({items:filtered,id:key,name:item=>item.name,scope:()=>props.accountId,actions:item=>[
+  const rowMenu=createEntityContextMenu({preferenceKey:'files',items:filtered,id:key,name:item=>item.name,scope:()=>props.accountId,actions:item=>[
     {id:'open',label:t('common-open'),icon:'file',disabled:!props.onOpen,run:()=>props.onOpen?.(item)},
     {id:'open-split',label:t('attach-action-open-split'),icon:'layoutColumns',disabled:!props.onOpenSplit,run:()=>props.onOpenSplit?.(item)},
     {id:'download',label:t('common-viewer-download'),icon:'download',disabled:!props.onDownload||!mailFeature('allowDownload'),run:()=>props.onDownload?.(item)},

@@ -7,6 +7,7 @@ import { vars } from '../../theme/contract.css.ts';
 
 /** The input row keeps its height when the clear button comes and goes. */
 export const form = style({ alignItems: 'center' });
+export const searchError=style({display:'flex',alignItems:'center',gap:'0.5rem',padding:'0.4rem 0.6rem',fontSize:'0.85rem',color:vars.color.text});
 export const filtersToggle = style({ display:'inline-flex', alignItems:'center', gap:'0.3rem', flex:'none', whiteSpace:'nowrap', selectors:{'&[aria-expanded="true"]':{background:vars.color.selection}} });
 export const guided = style({ padding:'0.6rem', display:'grid', gap:'0.55rem', background:vars.color.bgAlt, borderBlockEnd:`${vars.border.hair} solid ${vars.color.border}` });
 export const guidedHint = style({ margin:0, color:vars.color.textDim, fontSize:'0.8rem' });

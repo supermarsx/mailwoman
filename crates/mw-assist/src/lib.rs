@@ -31,6 +31,7 @@
 mod adapters;
 mod assistant;
 pub mod profiles;
+pub mod subscriptions;
 pub mod redact;
 
 use std::collections::HashMap;
@@ -93,7 +94,7 @@ impl AssistCapability {
                 "every action you name is a proposal the user reviews and confirms.\n",
                 "To propose actions, end your reply with a line containing exactly ",
                 "<<<MW_ACTIONS followed by a JSON array of objects with \"tool\" and ",
-                "\"summary\" string fields, and write nothing after that array. ",
+                "\"summary\" string fields and an \"arguments\" object containing the actual tool parameters. Write nothing after that array. ",
                 "Omit the line entirely when you are not proposing anything.",
             ),
             AssistCapability::Dictation => "Transcribe speech to text.",
@@ -243,9 +244,18 @@ impl AssistInput {
 
 /// A streamed chat token (plan §2.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenUsage {
+    pub input: Option<u64>,
+    pub output: Option<u64>,
+}
+
+/// Text and optional provider-reported token counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StreamChunk {
     pub delta: String,
     pub done: bool,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub usage: Option<TokenUsage>,
 }
 
 /// What actually left the device on one invocation — the honest, per-call companion
@@ -408,6 +418,9 @@ impl AssistGateway {
         self.adapter = Some(adapter);
         self
     }
+
+    /// Clone the configured adapter for server-side budget enforcement.
+    pub fn configured_adapter(&self)->Option<Arc<dyn EndpointAdapter>>{self.adapter.clone()}
 
     /// Whether Assist is enabled (the web hides all UI when this is false).
     #[must_use]
@@ -605,8 +618,11 @@ impl AssistGateway {
     /// when `search-semantic` is not granted, [`AssistError::ScopeExceeded`] when no
     /// account in `scope` survives the deployment ceiling,
     /// [`AssistError::RateLimited`], or an [`AssistError::Endpoint`] transport error.
-    pub async fn embed(&self, scope: DataScope, text: &str) -> Result<Vec<f32>> {
-        let adapter = self.require_adapter()?; // enabled + adapter present
+    pub async fn embed(&self, scope: DataScope, text: &str) -> Result<Vec<f32>> {self.embed_via(None,scope,text).await}
+
+    /// The same scoped embedding pipeline with server-side operational controls.
+    pub async fn embed_via(&self,via:Option<&Arc<dyn EndpointAdapter>>,scope:DataScope,text:&str)->Result<Vec<f32>>{
+        let adapter = self.require_adapter_via(via)?; // enabled + adapter present
         self.check_capability(AssistCapability::SearchSemantic)?; // 1. capability granted
         let eff = scope.clamp(&self.config.data_ceiling); // 2. data-class ceiling
         // ...and the ceiling is ENFORCED here, not merely recorded. `accounts` is a

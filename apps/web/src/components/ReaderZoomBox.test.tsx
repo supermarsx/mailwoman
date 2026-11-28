@@ -41,9 +41,9 @@ describe('ReaderZoomBox', () => {
       expect(box.style.getPropertyValue(css.zoomVar)).toBe(scale);
       expect(box.querySelector('iframe')).toBe(frame);
     }
-    zoom.setReaderZoom(200);
-    expect(box.style.getPropertyValue(css.zoomVar)).toBe('2');
-    expect(box.dataset['readerZoom']).toBe('200');
+    zoom.setReaderZoom(500);
+    expect(box.style.getPropertyValue(css.zoomVar)).toBe('5');
+    expect(box.dataset['readerZoom']).toBe('500');
     zoom.resetZoom();
     expect(box.style.getPropertyValue(css.zoomVar)).toBe('');
     expect(box.querySelector('iframe')).toBe(frame);

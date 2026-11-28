@@ -1,3 +1,4 @@
+import {arrangeContextActions,type ContextMenuFamily} from '../state/contextMenuLayout.ts';
 import {interfacePixels} from '../theme/interfaceScale.ts';
 import {SearchInput} from './SearchInput.tsx';
 import {createEffect,createSignal,For,onCleanup,onMount,Show,type Accessor,type JSX} from 'solid-js';
@@ -26,31 +27,32 @@ export function placePanel(input:{point:{x:number;y:number;above?:boolean};ancho
 }
 /** The scope is captured at open and rechecked at execution, including identity reuse.
  * `restoreFocus` is given the trigger that is gone: an action that re-renders its row replaces the trigger, and focus would fall to the body. */
-export function createContextMenu(options:{label:Accessor<string>;scope:Accessor<string>;actions:Accessor<ContextAction[]>;focusCurrent?:boolean;searchLabel?:Accessor<string>;onError?:()=>void;restoreFocus?:(trigger?:HTMLElement)=>void;ownerDocument?:Accessor<Document|undefined>}) {
+export function createContextMenu(options:{preferenceKey?:ContextMenuFamily|undefined;label:Accessor<string>;scope:Accessor<string>;actions:Accessor<ContextAction[]>;focusCurrent?:boolean;searchLabel?:Accessor<string>;onError?:()=>void;restoreFocus?:(trigger?:HTMLElement)=>void;ownerDocument?:Accessor<Document|undefined>}) {
+ const configuredActions=():ContextAction[]=>options.preferenceKey?arrangeContextActions(options.actions(),options.preferenceKey):options.actions();
  const [position,setPosition]=createSignal<{x:number;y:number;scope:string;trigger:HTMLElement;document:Document;above?:boolean;anchored?:boolean}>();
  const owner=():Document=>options.ownerDocument?.()??document;
  function announce(doc:Document):void {close(false);const event=doc.createEvent('Event');event.initEvent('mailwoman-context-open',false,false);doc.dispatchEvent(event);}
  function close(restore=true):void {const old=position();setPosition(undefined);if(restore){if(old?.trigger.isConnected)old.trigger.focus();else options.restoreFocus?.(old?.trigger);}}
  function open(event:MouseEvent|KeyboardEvent):void {
   const target=event.target as Element|null,doc=owner();if(target?.nodeType===1&&target.closest('input,textarea,[contenteditable="true"]'))return;
-  if(doc.defaultView?.getSelection()?.toString()||options.actions().length===0)return;
+  if(doc.defaultView?.getSelection()?.toString()||configuredActions().length===0)return;
   const trigger=(target?.nodeType===1?target.closest<HTMLElement>('button,[tabindex]'):null)??event.currentTarget as HTMLElement;const rect=trigger.getBoundingClientRect();
   event.preventDefault();event.stopPropagation();if(event.type==='click'&&position()?.trigger===trigger){close();return;}announce(doc);setPosition({anchored:event.type==='click',x:'clientX' in event&&event.type==='contextmenu'?event.clientX:rect.left,y:'clientY' in event&&event.type==='contextmenu'?event.clientY:rect.bottom,scope:options.scope(),trigger,document:doc});
  }
  /** A toolbar dropdown uses the same themed menu without the native text-selection rules. */
  function openBelow(trigger:HTMLElement):void {
-  if(options.actions().length===0)return;const rect=trigger.getBoundingClientRect();
+  if(configuredActions().length===0)return;const rect=trigger.getBoundingClientRect();
   const doc=owner();announce(doc);setPosition({x:rect.left,y:rect.bottom+4,scope:options.scope(),trigger,anchored:true,document:doc});
  }
  /** Open from a control near the bottom of its pane (the selection bar, t58): the menu opens upward, its bottom edge just above the trigger. */
  function openAbove(trigger:HTMLElement):void {
-  if(options.actions().length===0)return;const rect=trigger.getBoundingClientRect();
+  if(configuredActions().length===0)return;const rect=trigger.getBoundingClientRect();
   const doc=owner();announce(doc);setPosition({x:rect.left,y:rect.top-4,scope:options.scope(),trigger,above:true,anchored:true,document:doc});
  }
  /** Already validated coordinates from an isolated frame's explicit gesture. */
- function openAt(point:{x:number;y:number;trigger:HTMLElement}):void {if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||options.actions().length===0)return;const doc=owner();announce(doc);setPosition({...point,scope:options.scope(),document:doc});}
+ function openAt(point:{x:number;y:number;trigger:HTMLElement}):void {if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||configuredActions().length===0)return;const doc=owner();announce(doc);setPosition({...point,scope:options.scope(),document:doc});}
  function keydown(event:KeyboardEvent):void {if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))open(event);}
- createEffect(()=>{const value=position();if(value&&(value.scope!==options.scope()||(options.ownerDocument&&options.ownerDocument()!==value.document)))close(false);});
+ createEffect(()=>{const value=position();if(value&&(configuredActions().length===0||value.scope!==options.scope()||(options.ownerDocument&&options.ownerDocument()!==value.document)))close(false);});
  function MenuBody(props:{point:NonNullable<ReturnType<typeof position>>}):JSX.Element {
   let container!:HTMLDivElement;
   const doc=props.point.document,host=doc.defaultView??window;
@@ -119,10 +121,10 @@ export function createContextMenu(options:{label:Accessor<string>;scope:Accessor
     <For each={visibleActions().map(action=>action.id)}>{id=>{const action=()=>panel.actions().find(item=>item.id===id)!;return <><Show when={action().separatorBefore}><div role="separator" class={css.separator}/></Show><button type="button" data-action-id={id} data-current={action().current?'true':undefined} role={action().radio?'menuitemradio':action().checked===undefined?'menuitem':'menuitemcheckbox'} aria-checked={action().checked} aria-haspopup={action().children?.length?'menu':undefined} aria-expanded={action().children?.length?child()?.id===id:undefined} class={css.item} title={action().title} aria-disabled={action().disabled===true} on:click={e=>activate(id,e.currentTarget)} on:pointerenter={()=>{if(child()?.id!==id)setChild(undefined);}}><Show when={!action().omitIcon}><Icon name={action().icon}/></Show>{action().label}<Show when={action().current||action().checked||action().children?.length}><span class={css.current} aria-hidden="true"><Icon name={action().children?.length?'chevron':'check'}/></span></Show></button></>;}}</For>
    </div><Show when={child()}>{entry=><Panel actions={()=>panel.actions().find(action=>action.id===entry().id)?.children??[]} label={childAction()?.label??''} searchLabel={childAction()?.searchLabel} anchor={entry().anchor} back={dismissChild} valid={()=>panel.valid()&&!panel.actions().find(action=>action.id===entry().id)?.disabled}/>}</Show></>;
   }
-  return <div ref={container}><Panel actions={options.actions} label={options.label()} searchLabel={options.searchLabel?.()} valid={()=>true}/></div>;
+  return <div ref={container}><Panel actions={configuredActions} label={options.label()} searchLabel={options.searchLabel?.()} valid={()=>true}/></div>;
  }
  const menu=():JSX.Element=><Show when={position()} keyed>{point=><Portal mount={floatingMount(point.trigger)}><MenuBody point={point}/></Portal>}</Show>;
  function toggleBelow(trigger:HTMLElement):void {if(position()?.trigger===trigger)close();else openBelow(trigger);}
  function toggleAbove(trigger:HTMLElement):void {if(position()?.trigger===trigger)close();else openAbove(trigger);}
- return {open,toggleBelow,toggleAbove,openBelow,openAbove,openAt,keydown,close,menu,isOpen:()=>position()!==undefined};
+ return {hasActions:()=>configuredActions().length>0,open,toggleBelow,toggleAbove,openBelow,openAbove,openAt,keydown,close,menu,isOpen:()=>position()!==undefined};
 }

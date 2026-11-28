@@ -4,10 +4,12 @@ void loadCatalog('snooze');
 import {FilePreviewPreferences,FILE_PREVIEWS_CARD} from './FilePreviewPreferences.tsx';
 import {SnoozePreferences,SNOOZE_CARD,FOLLOW_UP_CARD} from './SnoozePreferences.tsx';
 import {SettingsSubtabs} from './SettingsSubtabs.tsx';
-import {SmartArchivePreferences,SMART_ARCHIVE_CARD} from './SmartArchivePreferences.tsx';
+import {SMART_ARCHIVE_CARD} from './layout/mailFeatureSpecs.ts';
+import {AsyncBoundary} from '../../components/ErrorBoundary.tsx';
+import {AsyncPending} from '../../components/AsyncState.tsx';
 import {ReaderActionPreferences,READER_ACTIONS_CARD} from './ReaderActionPreferences.tsx';
 import { MessageBadges, MESSAGE_BADGES_CARD } from './MessageBadges.tsx';
-import { For, Show, onMount, type JSX } from 'solid-js';
+import { For, Show, Suspense, lazy, onMount, type JSX } from 'solid-js';
 import { loadCatalog, t } from '../../i18n';
 import { useSetting } from './useSetting.ts';
 import { SettingRow } from './layout/SettingRow.tsx';
@@ -18,6 +20,8 @@ import { AttachmentsBarSettings, ATTACHMENTS_BAR_CARD_SPEC } from './Attachments
 import {ToggleRow} from './layout/rows.tsx';
 import { snapZoom, ZOOM_STEPS } from '../../components/readerZoom.ts';
 import {AttachmentPreviewPreferences,ATTACHMENT_PREVIEW_CARD} from './AttachmentPreviewPreferences.tsx';
+
+const SmartArchivePreferences=lazy(()=>import('./SmartArchivePreferences.tsx').then(module=>({default:module.SmartArchivePreferences})));
 
 type Field = { key: string; fallback: string | number; choices?: string[]; steps?: readonly number[]; min?: number; max?: number; step?: number };
 const fields: Record<string, Field> = {
@@ -71,7 +75,7 @@ export function ReaderAppearanceSettings(props:{senders?:JSX.Element;cache?:JSX.
       {id:'actions',label:'reader-actions-title',cards:['reader-card-actions',READER_ACTIONS_CARD.id],content:<>{cardsFor(READER_CARDS.filter(card=>card.id==='reader-card-actions'))}<ReaderActionPreferences/></>},
       {id:'follow-up',label:'follow-up-title',cards:[FOLLOW_UP_CARD.id],content:<SnoozePreferences followUp/>},
       {id:'snooze',label:'mail-snooze',cards:[SNOOZE_CARD.id],content:<SnoozePreferences/>},
-      {id:'smart-archive',label:'smart-archive-title',cards:[SMART_ARCHIVE_CARD.id],content:<SmartArchivePreferences/>},
+      {id:'smart-archive',label:'smart-archive-title',cards:[SMART_ARCHIVE_CARD.id],content:<AsyncBoundary name="Settings/SmartArchive"><Suspense fallback={<AsyncPending/>}><SmartArchivePreferences/></Suspense></AsyncBoundary>},
       {id:'attachments',label:ATTACHMENTS_BAR_CARD_SPEC.title,cards:[ATTACHMENTS_BAR_CARD_SPEC.id,ATTACHMENT_PREVIEW_CARD.id,FILE_PREVIEWS_CARD.id],content:<><AttachmentsBarSettings/><AttachmentPreviewPreferences/><FilePreviewPreferences/></>},
       {id:'badges',label:MESSAGE_BADGES_CARD.title,cards:[MESSAGE_BADGES_CARD.id],content:<MessageBadges/>},
       {id:'senders',label:'avatars-title',cards:['avatars-card','save-contacts-card'],content:props.senders},

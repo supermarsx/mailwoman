@@ -38,3 +38,23 @@ it('handles blocked storage as a cache miss without breaking an online read',asy
  const s=setup(),cache=s.make();vi.mocked(s.store.put).mockRejectedValue(new Error('quota'));vi.mocked(s.store.get).mockRejectedValue(new Error('blocked'));
  await expect(cache.load(s.owner(),'mail','message',async()=> 'online')).resolves.toBe('online');expect(await cache.restore(s.owner(),'mail','message')).toBeUndefined();
 });
+
+it('retains lists by default without enabling durable bodies, and passes a bounded retention lease',async()=>{
+ const owner={id:'a',generation:1,storageAuthority:'realm-a'},saved=new Map<string,string>();
+ const store:PersistentMailStore<string>={get:vi.fn(async(_owner,key)=>saved.get(key)),put:vi.fn(async(_owner,key,_kind,value)=>{saved.set(key,value);}),clear:vi.fn(async()=>{})};
+ let policy={...DEFAULT_MAIL_CACHE_POLICY};
+ const first=createMailReadCache<string>({policy:()=>policy,currentOwner:()=>owner,persistent:store});
+ await first.load(owner,'inbox','mailbox',async()=> 'list');await first.load(owner,'body','message',async()=> 'body');first.dispose();
+ expect(saved.get('inbox')).toBe('list');expect(saved.has('body')).toBe(false);
+ const second=createMailReadCache<string>({policy:()=>policy,currentOwner:()=>owner,persistent:store});
+ expect(await second.restore(owner,'inbox','mailbox')).toBe('list');expect(store.get).toHaveBeenCalledWith(owner,'inbox','mailbox',{maxAgeSeconds:2592000});
+ let finish!:(value:string)=>void;vi.mocked(store.get).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ const pending=second.restore(owner,'inbox','mailbox');policy={...policy,persistLists:false};second.syncPolicy();finish('obsolete');expect(await pending).toBeUndefined();expect(await second.restore(owner,'inbox','mailbox')).toBeUndefined();
+});
+it('does not restore or persist lists when disabled, even if body storage is indefinite',async()=>{
+ const owner={id:'a',generation:1,storageAuthority:'realm-a'};
+ const store:PersistentMailStore<string>={get:vi.fn(async()=> 'saved'),put:vi.fn(async()=>{}),clear:vi.fn(async()=>{})};
+ const policy={...DEFAULT_MAIL_CACHE_POLICY,keepIndefinitely:true,persistLists:false};
+ const cache=createMailReadCache<string>({policy:()=>policy,currentOwner:()=>owner,persistent:store});
+ await cache.load(owner,'inbox','mailbox',async()=> 'online');expect(await cache.restore(owner,'inbox','mailbox')).toBeUndefined();expect(store.put).not.toHaveBeenCalled();expect(store.get).not.toHaveBeenCalled();
+});

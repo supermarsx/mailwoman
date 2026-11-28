@@ -404,7 +404,8 @@ function ValueInputOf(props: {
 }): JSX.Element {
   return (
     <ValueInput
-      kind={props.setting.kind}
+      settingKey={props.setting.key}
+                kind={props.setting.kind}
       draft={props.draft}
       onDraft={props.onDraft}
       wiring={props.wiring}

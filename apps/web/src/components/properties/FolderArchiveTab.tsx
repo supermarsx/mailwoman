@@ -4,7 +4,8 @@ import {useApp} from '../../state/context.ts';
 import {loadRetention,saveSettings,type FolderDefault} from '../../api/retention.ts';
 import {toast} from '../toast/index.ts';
 import {preferenceAccount,preferenceAccountIsCurrent,observePreferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
-import {AsyncError,AsyncPending} from '../AsyncState.tsx';
+import {AsyncError} from '../AsyncState.tsx';
+import {InlineLoading} from '../InlineLoading.tsx';
 import * as css from './folderDialog.css.ts';
 void loadCatalog('retention');
 export function isArchiveDefault(rule:FolderDefault,folder:string):boolean{return rule.body.scope.folders.length===1&&rule.body.scope.folders[0]===folder&&['archive','move'].includes(rule.body.action.kind);}
@@ -28,7 +29,7 @@ export function FolderArchiveTab(props:{id:string;name:string}):JSX.Element {
   }catch{if(current())toast.error(t('props-archive-error'));}finally{setBusy(false);}
  }
  return <section class={css.card}><h3 class={css.cardTitle}>{t('props-tab-archive')}</h3><p class={css.cardHelp}>{t('props-archive-help')}</p>
-  <Show when={!overview.loading} fallback={<AsyncPending message={t('mail-loading')}/>}><Show when={!overview.error} fallback={<AsyncError message={t('props-archive-error')} onRetry={()=>void refetch()}/>}>
+  <Show when={!overview.loading} fallback={<InlineLoading message={t('mail-loading')}/>}><Show when={!overview.error} fallback={<AsyncError message={t('props-archive-error')} onRetry={()=>void refetch()}/>}>
    <Show when={!overview()?.policy.enabled}><p class={css.cardHelp}>{t('props-archive-policy')}</p></Show>
    <form class={css.group} onSubmit={e=>{e.preventDefault();void save();}}><fieldset class={css.group} disabled={busy()||!current()||!overview()?.policy.enabled}>
     <Show when={!overview()?.settings.enabled}><label class={css.row}><input type="checkbox" required={enabled()} checked={runRules()} onChange={e=>setRunRules(e.currentTarget.checked)}/>{t('retention-enabled')}</label></Show>

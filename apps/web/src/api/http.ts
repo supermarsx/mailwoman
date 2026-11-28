@@ -351,7 +351,7 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
   const active=activeLinkedMailbox();
   if(mailboxTarget){
     const method=(given?.method??'GET').toUpperCase();
-    const allowed=(method==='POST'&&(routePath==='/jmap/api'||routePath==='/api/import/eml'))
+    const allowed=(method==='POST'&&(routePath==='/jmap/api'||routePath==='/api/import/eml'||routePath==='/api/export/selection'))
       ||(method==='GET'&&(routePath==='/api/import/formats'||routePath==='/api/account/notifications'||/^\/api\/export\/[^/]+$/.test(routePath)));
     const rootOrigin=globalThis.location?.origin??'http://localhost';
     const scopedOrigin=isRootRelative(input)?rootOrigin:expectedOrigin;

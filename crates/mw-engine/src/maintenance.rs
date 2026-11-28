@@ -374,6 +374,13 @@ pub(crate) async fn search_index_status(engine: &Engine) -> Result<SearchIndexSt
     Ok(status)
 }
 
+pub(crate) async fn account_search_index_status(engine:&Engine,account_id:&str)->Result<serde_json::Value>{
+    let allowed=engine.index_allowed(account_id).await;
+    let documents=engine.search_handle().account_doc_count(account_id).map_err(index_err)?;
+    let messages=if allowed{stored_message_count(engine,account_id).await?}else{0};
+    Ok(serde_json::json!({"documents":documents,"messages":messages,"indexAllowed":allowed,"persistent":engine.search_index_dir().is_some(),"busy":engine.index_rebuild.running.load(Ordering::SeqCst)}))
+}
+
 /// Rebuild the search index for `accounts`, one after another.
 ///
 /// Single-flight: a call made while a rebuild is running is refused with
@@ -796,6 +803,22 @@ mod tests {
     /// documents the store has no message for: one of a live account, and one of
     /// an account the store no longer has. A second pass finds nothing to do.
     #[tokio::test]
+    async fn account_index_status_never_returns_another_mailbox_counts(){
+        let store=Store::open_in_memory(ServerKey::generate()).await.unwrap();
+        let (account,mailbox)=account_with_inbox(&store,"first@x").await;
+        let (other,other_box)=account_with_inbox(&store,"second@x").await;
+        seed(&store,&account,&mailbox,1,"a@x",&raw_msg("a@x",&[],None,"First")).await;
+        for uid in 1..=3{seed(&store,&other,&other_box,uid,&format!("b{uid}@x"),&raw_msg(&format!("b{uid}@x"),&[],None,"Second")).await;}
+        let engine=Engine::new(store);
+        engine.search().upsert_batch(&[index_doc("a",&account),index_doc("b",&other),index_doc("c",&other)]).unwrap();
+        let first=engine.account_search_index_status(&account).await.unwrap();
+        let second=engine.account_search_index_status(&other).await.unwrap();
+        assert_eq!(first["messages"],1);assert_eq!(first["documents"],1);
+        assert_eq!(second["messages"],3);assert_eq!(second["documents"],2);
+        assert!(first.get("rebuild_total").is_none());
+    }
+
+    #[tokio::test]
     async fn reconcile_indexes_stored_mail_and_drops_documents_without_a_message() {
         let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
         let (account, mailbox) = account_with_inbox(&store, "me@x").await;
@@ -976,4 +999,5 @@ mod tests {
             }
         );
     }
+
 }

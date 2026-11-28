@@ -42,7 +42,7 @@ reader-zoom-reset-label = Powiększenie wiadomości { $level }%. Przywróć 100%
 reader-zoom-reset-help = Przywróć wiadomość do 100%
 reader-zoom-reset-menu = Resetuj powiększenie ({ $level }%)
 reader-zoom = Powiększenie wiadomości (%)
-reader-zoom-help = Rozmiar, w jakim otwierają się wiadomości, od 50% do 200%. Skalowana jest tylko treść wiadomości, nigdy aplikacja, a drukowanie zawsze używa 100%. Przyciski powiększenia obok akcji wiadomości też to zmieniają.
+reader-zoom-help = Rozmiar, w jakim otwierają się wiadomości, od 50% do 500%. Skalowana jest tylko treść wiadomości, nigdy aplikacja, a drukowanie zawsze używa 100%. Przyciski powiększenia obok akcji wiadomości też to zmieniają.
 reader-attachments-summary = { $count ->
     [one] 1 załącznik
     [few] { $count } załączniki

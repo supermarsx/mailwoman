@@ -70,3 +70,19 @@ it('shows the detected provider and a fixed documentation link while preserving 
   expect(screen.getByText(/<img src=x/)).toBeVisible();
   expect(container.querySelector('img')).toBeNull();
 });
+
+it('keeps the report and failed-recipient diagnostics mounted across unrelated parent metadata updates',async()=>{
+  await loadCatalog('mail-dsn');vi.mocked(fetchDeliveryReport).mockResolvedValue(report);
+  const [message,setMessage]=createSignal({account:'a',id:'m',engine:true,url:undefined as string|undefined,keywords:{}});
+  const {container}=render(()=><DeliveryStatus accountId={message().account} emailId={message().id} enabled={message().engine} proxyUrl={message().url}/>);
+  await screen.findByRole('heading',{name:'Delivery status report'});
+  const section=container.querySelector('.delivery-status'),details=container.querySelector('.delivery-status__recipient');
+  expect(details).toHaveAttribute('open');
+  setMessage(previous=>({...previous,keywords:{$seen:true}}));
+  await Promise.resolve();await Promise.resolve();
+  expect(fetchDeliveryReport).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('.delivery-status')).toBe(section);
+  expect(container.querySelector('.delivery-status__recipient')).toBe(details);
+  expect(screen.getByText('Reported failure')).toBeVisible();
+  expect(screen.getByText(/<img src=x/)).toBeVisible();
+});

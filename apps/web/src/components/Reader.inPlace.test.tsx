@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@solidjs/testing-library';
-import { onCleanup, onMount } from 'solid-js';
+import { createEffect, onCleanup, onMount } from 'solid-js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Reader } from './Reader.tsx';
@@ -20,7 +20,8 @@ const counts = { frameMount: 0, frameCleanup: 0 };
 vi.mock('./DirectReaderFrame.tsx', () => ({ DirectReaderFrame: (props: {html:string;suspended?:boolean;documentKey?:string;onDisplayed?:(html:string,key:string|undefined)=>void}) => {
   onMount(() => { counts.frameMount++; });
   onCleanup(() => { counts.frameCleanup++; });
-  return <iframe class="reader__frame" data-testid="mock-frame" data-suspended={String(props.suspended===true)} data-html={props.html} ref={() => { setTimeout(() => props.onDisplayed?.(props.html, props.documentKey), 0); }} />;
+  createEffect(()=>{const html=props.html,key=props.documentKey;setTimeout(()=>props.onDisplayed?.(html,key),0);});
+  return <iframe class="reader__frame" data-testid="mock-frame" data-suspended={String(props.suspended===true)} data-html={props.html} />;
 } }));
 vi.mock('./security/SpamScore.tsx', () => ({ SpamScore: () => null }));
 vi.mock('./security/DeliveryStatus.tsx', () => ({ DeliveryStatus: () => null }));

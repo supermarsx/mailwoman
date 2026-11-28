@@ -1,3 +1,7 @@
+import {ObservabilityPanel} from '../../../modules/assist/ObservabilityPanel.tsx';
+import {SettingsSubtabs} from '../../Settings/SettingsSubtabs.tsx';
+import {UserPolicies,type UserPoliciesApi} from './UserPolicies.tsx';
+import {UsageLimitsEditor,DEFAULT_USAGE_LIMITS,validUsageLimits,type UsageLimits} from '../../../modules/assist/UsageLimits.tsx';
 // Admin → AI assistant → provider profiles (t39 N8).
 //
 // Three parts, all served by `crates/mw-server/src/assist_profiles.rs`:
@@ -28,7 +32,7 @@ import { Feedback, describeAdminError } from '../shell/Feedback.tsx';
 import * as css from '../admin.css.ts';
 import * as ux from '../shell/ux.css.ts';
 import { formatMeasured } from '../Dashboard/format.ts';
-import { destinationOf, httpProfilesApi, type Grant, type Preset, type Profile, type ProfileDraft, type ProfilesApi, type TestOutcome } from './profilesService.ts';
+import { destinationOf, httpProfilesApi, type Grant, type Preset, type Profile, type ProfileDraft,type ProfileParams, type ProfilesApi, type TestOutcome } from './profilesService.ts';
 
 const KEY = 'assist.profile';
 
@@ -53,9 +57,19 @@ export interface AssistProfilesProps {
   api?: ProfilesApi;
   assignments?: AssignmentApi;
   readOnly?: boolean;
+  userPolicies?:UserPoliciesApi;
 }
 
 interface Form {
+  subscriptionMode?:'api'|'claude-code'|'codex';
+  subscriptionProgram?:string;
+  subscriptionHome?:string;
+  subscriptionOwner?:string;
+  limits?:UsageLimits;
+  includeUsage?:boolean;
+  transcriptionModel?:string;
+  apiVersion?:string;
+  anthropicVersion?:string;
   name: string;
   preset: string;
   endpoint: string;
@@ -71,16 +85,19 @@ const EMPTY: Form = { name: '', preset: '', endpoint: '', model: '', apiKey: '',
 
 function formOf(p: Profile): Form {
   const num = (n: number | undefined): string => (n === undefined ? '' : String(n));
-  return { name: p.name, preset: p.preset, endpoint: p.endpoint, model: p.model, apiKey: '', removeKey: false, maxTokens: num(p.params.maxTokens), temperature: num(p.params.temperature), timeoutMs: num(p.params.timeoutMs) };
+  return {transcriptionModel:p.params.transcriptionModel??'',apiVersion:p.params.apiVersion??'',anthropicVersion:p.params.anthropicVersion??'',subscriptionMode:p.params.subscription?.provider??'api',subscriptionProgram:p.params.subscription?.program??'',subscriptionHome:p.params.subscription?.credentialHome??'',subscriptionOwner:p.params.subscription?.ownerAccountId??'', includeUsage:p.params.includeUsage===true,limits:p.params.limits??{...DEFAULT_USAGE_LIMITS},name: p.name, preset: p.preset, endpoint: p.endpoint, model: p.model, apiKey: '', removeKey: false, maxTokens: num(p.params.maxTokens), temperature: num(p.params.temperature), timeoutMs: num(p.params.timeoutMs) };
 }
 
 /** The request body for a form. Params keep the fields this form does not edit. */
 export function draftOf(f: Form, stored: Profile | null): ProfileDraft {
-  const params: Record<string, number | string> = { ...(stored?.params ?? {}) };
+  const params:{-readonly [K in keyof ProfileParams]:ProfileParams[K]} = { ...(stored?.params ?? {}),...(f.limits?{limits:f.limits}:{}) };
   for (const [k, v] of [['maxTokens', f.maxTokens], ['temperature', f.temperature], ['timeoutMs', f.timeoutMs]] as const) {
     if (v.trim() === '') delete params[k];
     else params[k] = Number(v);
   }
+  if(f.includeUsage===true)params.includeUsage=true;else if(f.includeUsage===false)delete params.includeUsage;
+  if(f.subscriptionMode&&f.subscriptionMode!=='api')params.subscription={provider:f.subscriptionMode,program:f.subscriptionProgram?.trim()??'',credentialHome:f.subscriptionHome?.trim()??'',ownerAccountId:f.subscriptionOwner?.trim()??''};else if(f.subscriptionMode==='api')delete params.subscription;
+  for(const key of ['transcriptionModel','apiVersion','anthropicVersion'] as const){const value=f[key];if(value!==undefined){if(value.trim())params[key]=value.trim();else delete params[key];}}
   const base = { name: f.name.trim(), preset: f.preset, endpoint: f.endpoint.trim(), model: f.model.trim(), params };
   if (f.apiKey !== '') return { ...base, apiKey: f.apiKey };
   if (f.removeKey) return { ...base, apiKey: '' };
@@ -98,6 +115,8 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
   const [error, setError] = createSignal<string | null>(null);
   const [editing, setEditing] = createSignal<'new' | Profile | null>(null);
   const [form, setForm] = createSignal<Form>(EMPTY);
+  const [modelSuggestions,setModelSuggestions]=createSignal<string[]>([]);
+  const [discovering,setDiscovering]=createSignal(false);
   const [formError, setFormError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [tests, setTests] = createSignal<Record<string, TestOutcome | 'running'>>({});
@@ -135,13 +154,13 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
     const first = presets()[0];
     setForm({ ...EMPTY, preset: first?.id ?? '', endpoint: first?.endpoint ?? '', model: first?.models[0] ?? '' });
     setFormError(null);
-    setEditing('new');
+    setEditing('new');setModelSuggestions([]);
   }
 
   function startEdit(p: Profile): void {
     setForm(formOf(p));
     setFormError(null);
-    setEditing(p);
+    setEditing(p);setModelSuggestions([]);
   }
 
   function choosePreset(id: string): void {
@@ -153,9 +172,18 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
     setForm((f) => ({ ...f, ...patch }));
   };
 
+  async function discoverModels():Promise<void>{
+    const profile=editing(),discover=api().models;if(!profile||profile==='new'||!discover||discovering())return;
+    setDiscovering(true);setFormError(null);
+    try{const ids=await discover(profile.id);if(editing()===profile)setModelSuggestions(ids.slice(0,500));}
+    catch(error){if(editing()===profile)setFormError(describeAdminError(error));}
+    finally{setDiscovering(false);}
+  }
+
   async function save(): Promise<void> {
     const e = editing();
     if (e === null || busy() || readOnly()) return;
+    if(form().limits&&!validUsageLimits(form().limits)){setFormError(t('assist-limits-invalid'));return;}
     setBusy(true);
     setFormError(null);
     try {
@@ -261,6 +289,7 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
         </p>
       </Show>
 
+      <SettingsSubtabs section="assist-providers" label="assist-profiles-title" tabs={[{id:'profiles',label:'assist-profiles-tab-profiles',cards:[],content:<>
       <Show when={profiles()} fallback={<p>{t('assist-profiles-loading')}</p>}>
         {(list) => (
           <>
@@ -372,6 +401,11 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
                 )}
               </Show>
             </div>
+            <Show when={formPreset()?.notes}><p class={css.note}>{formPreset()?.notes}</p></Show>
+            <Show when={formPreset()?.capabilities?.length}><p class={css.note}>{t('assist-profile-capabilities',{capabilities:formPreset()?.capabilities?.join(', ')??''})}</p></Show>
+            <Show when={formPreset()?.documentation?.startsWith('https://')}><a href={formPreset()?.documentation} target="_blank" rel="noopener noreferrer">{t('assist-profile-documentation')}</a></Show>
+            <div class={ux.fieldBlock}><label for="ap-auth-mode">{t('assist-profile-auth-mode')}</label><select id="ap-auth-mode" class={ux.control} value={form().subscriptionMode??'api'} onChange={event=>{const mode=event.currentTarget.value as 'api'|'claude-code'|'codex';set({subscriptionMode:mode,...(mode!==(form().subscriptionMode??'api')?{removeKey:true,apiKey:''}:{})});if(mode!=='api')choosePreset(mode==='claude-code'?'anthropic':'openai');}}><option value="api">{t('assist-profile-auth-api')}</option><option value="claude-code">{t('assist-subscription-claude')}</option><option value="codex">{t('assist-subscription-codex')}</option></select></div>
+            <Show when={form().subscriptionMode&&form().subscriptionMode!=='api'}><p class={css.note}>{t('assist-profile-subscription-help')}</p><div class={ux.fieldBlock}><label for="ap-subscription-program">{t('assist-profile-subscription-program')}</label><input id="ap-subscription-program" class={ux.control} required value={form().subscriptionProgram??''} onInput={event=>set({subscriptionProgram:event.currentTarget.value})}/></div><div class={ux.fieldBlock}><label for="ap-subscription-home">{t('assist-profile-subscription-home')}</label><input id="ap-subscription-home" class={ux.control} required value={form().subscriptionHome??''} onInput={event=>set({subscriptionHome:event.currentTarget.value})}/></div><div class={ux.fieldBlock}><label for="ap-subscription-owner">{t('assist-profile-subscription-owner')}</label><input id="ap-subscription-owner" class={ux.control} required value={form().subscriptionOwner??''} onInput={event=>set({subscriptionOwner:event.currentTarget.value})}/></div></Show>
             <div class={ux.fieldBlock}>
               <label for="ap-name">{t('assist-profiles-name')}</label>
               <input id="ap-name" class={ux.control} required maxlength={80} value={form().name} onInput={(ev) => set({ name: ev.currentTarget.value })} />
@@ -389,9 +423,11 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
               <label for="ap-model">{t('assist-profiles-model')}</label>
               <input id="ap-model" class={ux.control} list="ap-models" value={form().model} onInput={(ev) => set({ model: ev.currentTarget.value })} />
               <datalist id="ap-models">
-                <For each={formPreset()?.models ?? []}>{(m) => <option value={m} />}</For>
+                <For each={[...new Set([...(formPreset()?.models??[]),...modelSuggestions()])]}>{(m) => <option value={m} />}</For>
               </datalist>
+              <Show when={api().models&&e()!=='new'&&(!form().subscriptionMode||form().subscriptionMode==='api')}><button type="button" class="btn" disabled={discovering()||busy()||form().endpoint!==(e() as Profile).endpoint} onClick={()=>void discoverModels()}>{t('assist-profile-discover-models')}</button><p class={css.note}>{t('assist-profile-discover-models-help')}</p></Show>
             </div>
+            <Show when={!form().subscriptionMode||form().subscriptionMode==='api'}>
             <div class={ux.fieldBlock}>
               <Show when={e() !== 'new' && (e() as Profile).hasApiKey && !form().removeKey}>
                 <p class={css.note} data-testid="assist-profile-key-stored">
@@ -406,9 +442,12 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
                 </div>
               </Show>
             </div>
+            </Show>
+            <UsageLimitsEditor value={form().limits??DEFAULT_USAGE_LIMITS} onChange={limits=>set({limits})} disabled={readOnly()||busy()}/>
             <fieldset class={ux.fieldset}>
               <legend class={ux.legend}>{t('assist-profiles-options')}</legend>
               <p class={ux.fieldsetHelp}>{t('assist-profiles-options-help')}</p>
+              <div class={ux.checkboxRow}><input id="ap-usage" type="checkbox" checked={form().includeUsage===true} onChange={event=>set({includeUsage:event.currentTarget.checked})}/><label for="ap-usage">{t('assist-profile-include-usage')}</label></div><p class={css.note}>{t('assist-profile-include-usage-help')}</p>
               <div class={ux.fieldBlock}>
                 <label for="ap-max">{t('assist-profiles-max-tokens')}</label>
                 <input id="ap-max" class={ux.control} type="number" min={1} step={1} value={form().maxTokens} onInput={(ev) => set({ maxTokens: ev.currentTarget.value })} />
@@ -417,6 +456,9 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
                 <label for="ap-temp">{t('assist-profiles-temperature')}</label>
                 <input id="ap-temp" class={ux.control} type="number" min={0} max={2} step={0.1} value={form().temperature} onInput={(ev) => set({ temperature: ev.currentTarget.value })} />
               </div>
+              <Show when={(!form().subscriptionMode||form().subscriptionMode==='api')&&formPreset()?.dialect!=='anthropic'}><div class={ux.fieldBlock}><label for="ap-transcription">{t('assist-profile-transcription-model')}</label><input id="ap-transcription" class={ux.control} maxlength={128} value={form().transcriptionModel??''} onInput={event=>set({transcriptionModel:event.currentTarget.value})}/><p class={css.note}>{t('assist-profile-transcription-help')}</p></div></Show>
+              <Show when={formPreset()?.dialect==='azure-openai'}><div class={ux.fieldBlock}><label for="ap-api-version">{t('assist-profile-api-version')}</label><input id="ap-api-version" class={ux.control} maxlength={128} value={form().apiVersion??''} onInput={event=>set({apiVersion:event.currentTarget.value})}/></div></Show>
+              <Show when={formPreset()?.dialect==='anthropic'&&(!form().subscriptionMode||form().subscriptionMode==='api')}><div class={ux.fieldBlock}><label for="ap-anthropic-version">{t('assist-profile-anthropic-version')}</label><input id="ap-anthropic-version" class={ux.control} maxlength={128} value={form().anthropicVersion??''} onInput={event=>set({anthropicVersion:event.currentTarget.value})}/></div></Show>
               <div class={ux.fieldBlock}>
                 <label for="ap-timeout">{t('assist-profiles-timeout')}</label>
                 <input id="ap-timeout" class={ux.control} type="number" min={1000} max={600000} step={1000} value={form().timeoutMs} onInput={(ev) => set({ timeoutMs: ev.currentTarget.value })} />
@@ -439,6 +481,7 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
         )}
       </Show>
 
+      </>},{id:'assignments',label:'assist-profiles-tab-assignments',cards:[],content:<>
       <h3 class={css.subHeading}>{t('assist-profiles-assign-title')}</h3>
       <p class={css.note}>{t('assist-profiles-assign-help')}</p>
       <Show when={setting()} fallback={<p class={css.note}>{t('assist-profiles-assign-unavailable')}</p>}>
@@ -472,12 +515,15 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
             <p class={css.note}>{t('assist-profiles-assign-ids', { ids: (profiles() ?? []).map((p) => `${p.id} (${nameOf(p.id)})`).join(', ') || '-' })}</p>
             <h4 class={css.subHeading}>{t('assist-profiles-by-domain')}</h4>
             <ScopedValues setting={s().setting} label={t('assist-profiles-assign-label')} scope="domain" canWrite={!readOnly()} />
-            <h4 class={css.subHeading}>{t('assist-profiles-by-user')}</h4>
-            <ScopedValues setting={s().setting} label={t('assist-profiles-assign-label')} scope="admin_user" canWrite={!readOnly()} />
+            <UserPolicies kind="profiles" profiles={profiles()??[]} setting={s().setting} readOnly={readOnly()} {...(props.userPolicies?{api:props.userPolicies}:{})}/>
+
           </>
         )}
       </Show>
 
+      </>},{id:'limits',label:'assist-profiles-tab-limits',cards:[],content:<Show when={setting()} fallback={<p class={css.note}>{t('assist-profiles-assign-unavailable')}</p>}><UserPolicies kind="limits" profiles={profiles()??[]} readOnly={readOnly()} {...(props.userPolicies?{api:props.userPolicies}:{})}/></Show>},
+      {id:'statistics',label:'assist-profiles-tab-statistics',cards:[],content:<ObservabilityPanel admin/>},
+      {id:'egress',label:'assist-profiles-tab-egress',cards:[],content:<>
       <h3 class={css.subHeading}>{t('assist-profiles-grants-title')}</h3>
       <p class={css.note}>{t('assist-profiles-grants-help')}</p>
       <ul data-testid="assist-grants">
@@ -521,6 +567,7 @@ export function AssistProfiles(props: AssistProfilesProps): JSX.Element {
           </button>
         </div>
       </form>
+      </>}]} />
     </section>
   );
 }

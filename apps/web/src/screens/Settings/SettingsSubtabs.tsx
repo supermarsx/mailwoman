@@ -9,6 +9,8 @@ export interface SettingsSubtab {
   label:string;
   /** Existing search card IDs stay stable when a section is divided into tabs. */
   cards:readonly string[];
+  /** Exact search controls when one registry card spans several subtabs. */
+  rows?:readonly string[];
   content:JSX.Element;
 }
 /** Keep panels mounted so switching tabs preserves unfinished field edits. */
@@ -20,7 +22,7 @@ export function SettingsSubtabs(props:{section:string;label:string;tabs:readonly
   createEffect(()=>{
     const route=navigation?.route();
     if(route?.section!==props.section)return;
-    const target=sections.find(tab=>!!route.card&&tab.cards.includes(route.card));
+    const target=sections.find(tab=>!!route.row&&tab.rows?.includes(route.row))??sections.find(tab=>!!route.card&&tab.cards.includes(route.card));
     if(target)setSelected(target.id);
   });
   function key(event:KeyboardEvent,index:number):void {

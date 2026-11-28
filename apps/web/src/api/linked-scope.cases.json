@@ -80,6 +80,12 @@
   "/api/directory/cert",
   "/api/directory/photo",
   "/api/directory/group/cn%3Dstaff",
+  "/api/assist/index",
+  "/api/assist/index/rebuild",
+  "/api/assist/subscription",
+  "/api/assist/subscription/login",
+  "/api/assist/observability",
+  "/api/assist/usage",
   "/api/assist/config",
   "/api/assist/invoke",
   "/api/assist/transcribe",
@@ -96,6 +102,8 @@
   "/api/account/appearance/customization"
  ],
  "resource": [
+  "/api/export/selection",
+  "/api/export/selection/snapshot.zip",
   "/jmap/download/a/b/name",
   "/api/export/e1",
   "/api/export/folder/m1.zip"
@@ -111,6 +119,7 @@
   "/api/accounts/id/switch",
   "/api/accounts/challenges/id/confirm",
   "/api/logout",
+  "/api/account/session/cookies",
   "/api/analytics/status",
   "/api/analytics/events",
   "/api/client-timing"

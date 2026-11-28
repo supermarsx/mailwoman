@@ -215,6 +215,7 @@ export function ScopedValues(props: ScopedValuesProps): JSX.Element {
           >
             {(w) => (
               <ValueInput
+                settingKey={props.setting.key}
                 kind={props.setting.kind}
                 draft={draft()}
                 onDraft={setDraft}

@@ -165,3 +165,10 @@ it('honours hidden and menu-only action preferences inside Command Ribbon',async
  fireEvent.click(within(ribbon).getByRole('button',{name:'More actions'}));
  expect(await screen.findByRole('menuitem',{name:'Reply'})).toBeVisible();expect(screen.queryByRole('menuitem',{name:'Forward'})).toBeNull();
 });
+
+it('opens the on-demand Outbox pane without replacing the retained mailbox list',async()=>{
+ const {realtime}=await mount({});const subject=screen.getByText('Subject a',{selector:'.list__subject'});
+ fireEvent.click(screen.getByRole('button',{name:/^Outbox$/}));
+ await waitFor(()=>expect(realtime.subTabs.tabs().some(tab=>tab.id==='surface:acct1:outbox')).toBe(true));
+ expect(await screen.findByText('Nothing waiting to send')).toBeVisible();expect(subject.isConnected).toBe(true);
+});

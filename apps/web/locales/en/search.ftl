@@ -77,3 +77,13 @@ search-chip-finished = Finished
 search-chip-unfinished = Not finished
 search-field-mentions = Mentions
 search-chip-mentions-me = Mentions me
+
+search-query-too-long = Search is limited to { $limit } bytes. Shorten the query and try again.
+
+search-index-warming = The search index is still warming up. Try this search again shortly.
+
+search-request-failed = The search could not finish. Try again.
+
+search-retry = Retry search
+
+search-results-unavailable = Results for this search are not available yet.

@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vite
 import { render, screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createSignal, Suspense } from 'solid-js';
+import { createEffect, createSignal, Suspense } from 'solid-js';
 import { Reader } from './Reader.tsx';
 import { makeClient, mkEmail } from './appHarness.tsx';
 import { createAppState } from '../state/store.ts';
@@ -18,7 +18,7 @@ import {resetClientPolicy,loadClientPolicy} from '../api/policy.ts';
 import type {ComposeInitial} from './compose/reply.ts';
 // Unit tests inspect the prepared document; real browser tests exercise the
 // opaque frames and their fixed hash-authorized address handler with actual CSP headers.
-vi.mock('./DirectReaderFrame.tsx', () => ({ DirectReaderFrame: (props: {html:string;title:string;documentKey?:string;onDisplayed?:(html:string,key:string|undefined)=>void}) => { setTimeout(() => props.onDisplayed?.(props.html, props.documentKey), 0); return <iframe class="reader__frame" title={props.title} sandbox="" srcdoc={props.html} />; } }));
+vi.mock('./DirectReaderFrame.tsx', () => ({ DirectReaderFrame: (props: {html:string;title:string;documentKey?:string;onDisplayed?:(html:string,key:string|undefined)=>void}) => { createEffect(()=>{const html=props.html,key=props.documentKey;setTimeout(()=>props.onDisplayed?.(html,key),0);}); return <iframe class="reader__frame" title={props.title} sandbox="" srcdoc={props.html} />; } }));
 beforeAll(() => initSync({ module: readFileSync(resolve('src/wasm/mw-sanitize/mw_sanitize_bg.wasm')) }));
 const message = (id: string, html: string): Email => mkEmail(id, { from: [{ name: 'Sender', email:'sender@example.test' }], htmlBody: [{ partId:'1',blobId:null,size:html.length,type:'text/html' }], bodyValues: { '1':{value:html} } });
 let policy: RemotePolicy; let granted: boolean; let trackerGranted:boolean; let signFailed: boolean; let requests: { emailId:string; urls?:string[]; parts?:string[]; files?:string[] }[];
@@ -63,6 +63,28 @@ async function chooseImageAction(name:string):Promise<void>{if(name==='Show imag
 async function showOriginal():Promise<void>{const button=await screen.findByRole('button',{name:'Show Original HTML'});await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);}
 async function allowOriginal(enabled=true,cap?:boolean):Promise<void>{await loadFeatures({refresh:true,fetcher:async()=>json({features:{'reading.original_html':{enabled,limits:{},settings:{}}}})});await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.reader.allowOriginalHtml':{value:true,locked:false,source:'user'},...(cap===undefined?{}:{'cap.reading.original_html':{value:cap,locked:true,source:'global'}})}})});}
 describe('Reader signed privacy pipeline',()=>{
+  it('keeps prepared content and signed images across read-state and tag metadata updates',async()=>{
+    const app=await open([message('m1','<p>Stable body</p><img src="https://cdn.example.test/stable.png">')]);
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
+    const displayed=frame(),html=displayed!.srcdoc;
+    const sanitizations=vi.mocked(getCryptoWorker().sanitizeReader).mock.calls.length,signings=requests.length;
+    const previous=app.openEmail();
+    await app.markRead(['m1'],true);
+    await app.applyTag('m1','project');
+    await waitFor(()=>expect(app.openEmail()?.keywords?.['project']).toBe(true));
+    expect(app.openEmail()).not.toBe(previous);
+    expect(vi.mocked(getCryptoWorker().sanitizeReader)).toHaveBeenCalledTimes(sanitizations);
+    expect(requests).toHaveLength(signings);
+    expect(frame()).toBe(displayed);expect(frame()!.srcdoc).toBe(html);
+  });
+  it('rechecks prepared content when the verified source changes while account and message IDs stay the same',async()=>{
+    await open([message('m1','<p>Scoped body</p><img src="https://cdn.example.test/scoped.png">')]);
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('/api/rc/i/m1.signature'));
+    const previous=requests.length;
+    suspendAccountPreferences();activateAccountPreferences('acct1','new-verified-storage-authority');
+    await waitFor(()=>expect(requests.length).toBeGreaterThan(previous));
+    await waitFor(()=>expect(frame()?.srcdoc).toContain('Scoped body'));
+  });
   it.each([true,false])('uses only frame image loading when browser image caching is %s',async enabled=>{
     policy.bodyImageCacheEnabled=enabled;
     await open([message('m1','<p>Image loading</p><img src="https://cdn.example.test/image.png">')]);
@@ -113,7 +135,7 @@ describe('Reader signed privacy pipeline',()=>{
     fireEvent.click(show);await waitFor(()=>expect(frame()?.srcdoc).toContain('data-original-layout="kept"'));
     expect(frame()?.srcdoc).toContain('grid-template-columns:13px 1fr');expect(frame()?.srcdoc).toContain('margin:37px');expect(frame()?.srcdoc).not.toMatch(/<script|<iframe|evil\(/);
     expect(screen.getByTestId('reader-original-html')).toHaveAttribute('data-state','original');
-    fireEvent.click(screen.getByRole('button',{name:'Back to sanitized view'}));await waitFor(()=>expect(frame()?.srcdoc??'').not.toContain('data-original-layout'));
+    fireEvent.click(await screen.findByRole('button',{name:'Back to sanitized view'}));await waitFor(()=>expect(frame()?.srcdoc??'').not.toContain('data-original-layout'));
     await showOriginal();await waitFor(()=>expect(frame()?.srcdoc).toContain('data-original-layout'));
     await app.openMessage('m2');await screen.findByRole('button',{name:'Show Original HTML'});await waitFor(()=>expect(frame()?.srcdoc??'').not.toContain('data-original-layout'));
     await showOriginal();await waitFor(()=>expect(frame()?.srcdoc).toContain('data-original-layout'));
@@ -541,7 +563,7 @@ describe('Reader notice bars',()=>{
     const bars=[...stack.querySelectorAll<HTMLElement>('[data-notice-bar]')];
     expect(new Set(bars.map(bar=>bar.className)).size).toBe(1);
     expect(screen.getByTestId('linked-files-bar')).toHaveTextContent(/One file linked in this message · \u2068files\.example\.test\u2069/);
-    fireEvent.click(screen.getByRole('button',{name:'Link options'}));fireEvent.click(screen.getByRole('menuitem',{name:'Show files'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Link options'}));fireEvent.click(screen.getByRole('menuitem',{name:'Show files'}));
     expect(screen.getByRole('menuitem',{name:/Download \u2068report final\.pdf\u2069 from \u2068files\.example\.test\u2069/})).toBeInTheDocument();
     expect(requests.some(r=>r.files)).toBe(false);
     const attachments=screen.getByTestId('reader-attachments-bar');

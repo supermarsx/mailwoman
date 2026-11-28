@@ -578,6 +578,16 @@ enum Incoming {
     Linked(LiveLink, StateChange),
 }
 
+fn session_metadata_token(rows: &[mw_store::SecuritySession]) -> Result<String, serde_json::Error> {
+    // Request telemetry changes on every read/heartbeat. Only genuine activity
+    // belongs in this signal, otherwise refetching sessions would trigger itself.
+    let snapshot: Vec<_> = rows
+        .iter()
+        .map(|row| (&row.handle, &row.device, &row.last_activity))
+        .collect();
+    serde_json::to_string(&snapshot).map(|json| crate::push_relay::hash_token(&json))
+}
+
 impl ScopedChanges {
     /// A stream with no state source: a gap closes it (see [`attach`](Self::attach)).
     pub(crate) fn new(rx: broadcast::Receiver<StateChange>, accounts: Vec<String>) -> Self {
@@ -820,9 +830,7 @@ impl ScopedChanges {
             .await
         {
             rows.sort_by(|a, b| a.handle.cmp(&b.handle));
-            let snapshot: Vec<_> = rows.iter().map(|row| (&row.handle, &row.device)).collect();
-            if let Ok(json) = serde_json::to_string(&snapshot) {
-                let token = crate::push_relay::hash_token(&json);
+            if let Ok(token) = session_metadata_token(&rows) {
                 if scope
                     .metadata
                     .insert("Session".into(), token.clone())
@@ -1453,6 +1461,25 @@ mod tests {
     use tokio::net::TcpStream;
 
     use super::*;
+
+    #[test]
+    fn session_activity_metadata_changes_without_a_background_read_feedback_loop() {
+        let mut rows = vec![mw_store::SecuritySession {
+            handle: "opaque-session".into(),
+            account_id: "owner".into(),
+            username: "owner@example.test".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            last_seen: "2026-01-01T01:00:00Z".into(),
+            last_activity: "2026-01-01T00:30:00Z".into(),
+            device: Default::default(),
+            linked: None,
+        }];
+        let before = session_metadata_token(&rows).unwrap();
+        rows[0].last_seen = "2026-01-01T02:00:00Z".into();
+        assert_eq!(session_metadata_token(&rows).unwrap(), before);
+        rows[0].last_activity = "2026-01-01T02:00:00Z".into();
+        assert_ne!(session_metadata_token(&rows).unwrap(), before);
+    }
 
     /// A keepalive period short enough to observe inside a test. The production
     /// value is [`HEARTBEAT`]; both endpoints take it as a parameter precisely so

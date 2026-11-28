@@ -36,7 +36,7 @@
       {"prefix": "/api/login/", "reason": "cookie-bootstrap"},
       {"exact": "/api/logout", "reason": "cookie-bootstrap"},
       {"prefix": "/api/session/", "reason": "cookie-bootstrap"},
-      {"exact": "/api/account/session/activity", "reason": "cookie-bootstrap"},
+      {"exact": "/api/account/session/cookies", "reason": "cookie-bootstrap"},
       {"prefix": "/api/client-access/", "reason": "cookie-bootstrap"},
       {"prefix": "/api/sso/", "reason": "credential-proof"},
       {"prefix": "/api/signin/", "reason": "credential-proof"},

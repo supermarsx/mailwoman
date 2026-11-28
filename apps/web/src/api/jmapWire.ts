@@ -18,8 +18,11 @@ export function responseFor<T>(res: JmapResponse, callId: string): T {
     throw new Error(`no method response for call "${callId}"`);
   }
   if (found[0] === 'error') {
-    const err = found[1] as { type?: string; description?: string };
-    throw new Error(`JMAP method error: ${err.type ?? 'unknown'} ${err.description ?? ''}`.trim());
+    const err = found[1] as { type?: string; description?: string;code?:unknown;retryAfterSeconds?:unknown };
+    throw Object.assign(new Error(`JMAP method error: ${err.type ?? 'unknown'} ${err.description ?? ''}`.trim()),{
+      ...(typeof err.code==='string'?{code:err.code}:{}),
+      ...(typeof err.retryAfterSeconds==='number'&&Number.isFinite(err.retryAfterSeconds)?{retryAfterSeconds:err.retryAfterSeconds}:{}),
+    });
   }
   return found[1] as T;
 }

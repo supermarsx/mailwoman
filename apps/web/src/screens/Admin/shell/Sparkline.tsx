@@ -7,8 +7,9 @@
 // latest and highest values in text.
 
 import { For, Show, createMemo, createSignal, createUniqueId, type JSX } from 'solid-js';
-import { formatNumber, formatTime, t } from '../../../i18n';
+import { formatNumber, formatTime, t, loadCatalog } from '../../../i18n';
 import * as css from './shell.css.ts';
+void loadCatalog('admin-shell');
 
 export interface SparkPoint {
   /** Bucket start (Unix seconds). */

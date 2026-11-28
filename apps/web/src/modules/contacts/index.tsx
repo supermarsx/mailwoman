@@ -94,7 +94,7 @@ export function ContactsModule(): JSX.Element {
 
   // ── row context menu: favorite, send email, share ──
   const [menuCard, setMenuCard] = createSignal<ContactCard | null>(null);
-  const rowMenu = createContextMenu({
+  const rowMenu = createContextMenu({preferenceKey:'contacts',
     label: () => t('contacts-row-menu', { name: menuCard() ? contactDisplayName(menuCard()!) : '' }),
     scope: () => JSON.stringify([app.accountId(), menuCard()?.id ?? '']),
     actions: () => {
@@ -286,7 +286,7 @@ function Sidebar(props: {
   onMembership: () => void;
 }): JSX.Element {
   const app = useApp();
-  const bookMenu=createEntityContextMenu({items:()=>[{id:'all',name:t('contacts-all')},{id:'favorites',name:t('contacts-favorites')},...app.addressBooks().map(book=>({id:`book:${book.id}`,name:book.name}))],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:item=>{
+  const bookMenu=createEntityContextMenu({preferenceKey:'contact-books',items:()=>[{id:'all',name:t('contacts-all')},{id:'favorites',name:t('contacts-favorites')},...app.addressBooks().map(book=>({id:`book:${book.id}`,name:book.name}))],id:item=>item.id,name:item=>item.name,scope:app.accountId,actions:item=>{
     const open=()=>{app.selectAddressBook(item.id.startsWith('book:')?item.id.slice(5):null);app.setSelectedGroup(null);app.setFavoritesOnly(item.id==='favorites');};
     const cards=()=>app.contacts().filter(card=>item.id==='favorites'?card.isFavorite:item.id==='all'||card.addressBookId===item.id.slice(5));
     return [
@@ -297,7 +297,7 @@ function Sidebar(props: {
       {id:'refresh',label:t('common-refresh'),icon:'sync',run:()=>app.loadContacts()},
     ];
   }});
-  const groupMenu=createEntityContextMenu({items:app.contactGroups,id:group=>group.id,name:group=>group.name,scope:app.accountId,actions:group=>[
+  const groupMenu=createEntityContextMenu({preferenceKey:'contact-groups',items:app.contactGroups,id:group=>group.id,name:group=>group.name,scope:app.accountId,actions:group=>[
     {id:'open',label:t('common-open'),icon:'users',run:()=>{app.setSelectedGroup(group.id);app.setFavoritesOnly(false);}},
     {id:'edit',label:t('common-edit'),icon:'edit',run:()=>props.onEditGroup(group.id)},
     {id:'members',label:t('contacts-membership-title'),icon:'users',run:()=>{app.setSelectedGroup(group.id);props.onMembership();}},

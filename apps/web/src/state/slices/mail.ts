@@ -95,15 +95,17 @@ import type { SliceContext } from './context.ts';
 import { createFocusedSenders } from '../focusedSenders.ts';
 import type { FocusedSender } from '../../api/focusedSenders.ts';
 import { currentMarkReadPolicy, decideMarkRead } from './readPolicy.ts';
-import { settings, settingsLoadStatus, writeSetting } from '../../api/settings.ts';
+import { settings, settingsLoadStatus, loadSettings, writeSetting } from '../../api/settings.ts';
 import { mailFeature } from '../mailFeatures.ts';
 import { effectiveRecallSeconds } from '../sendDelay.ts';
 import { recallQueued, sendQueuedNow, type QueuedSend } from '../queuedSend.ts';
 import { beginMessageLoad } from '../../perf/clientTiming.ts';
 import { prefetchSanitized, sanitizeStrip, setSanitizeFallbacks } from '../../sanitize/index.ts';
-import {eligibleSmartArchiveFolders,needsSmartArchiveReview,planSmartArchive,replacesArchive,smartArchivePolicy,type SmartArchiveStrategy} from '../smartArchive.ts';
+import {eligibleSmartArchiveFolders,needsSmartArchiveReview,planSmartArchive,replacesArchive,selectedSmartArchiveGroups,smartArchivePolicy,type SmartArchiveStrategy} from '../smartArchive.ts';
 import {requestSmartArchive} from '../smartArchiveRequest.ts';
-import { clearUndoHistory, recordUndoable, undoOnly, undoReplaying, UndoUnavailable } from '../undoHistory.ts';
+import {createSmartArchiveRuleSaver} from '../smartArchiveRemember.ts';
+import { clearUndoHistory, recordUndoable, undoOnly, undoBusy, undoReplaying, UndoUnavailable } from '../undoHistory.ts';
+import {runUndoWork,withUndoWorkGroup,type UndoWorkGroup} from '../undoWorkProgress.ts';
 
 /**
  * Rows fetched per page. The list used to request exactly this many ids and
@@ -120,8 +122,27 @@ type PageSource =
   | { readonly kind: 'mailbox'; readonly mailboxId: Id; readonly upcoming?: boolean }
   | { readonly kind: 'search'; readonly filter: FilterCondition };
 
+/** Immutable membership captured from the entire current folder/search query. */
+export type MatchingMessageAction='archive'|'smart-archive'|'delete'|'read'|'unread'|'spam';
+export interface MatchingMessageSnapshot {
+ readonly accountId:Id;
+ readonly messages:readonly Email[];
+ readonly queryState:string;
+ readonly filter?:FilterCondition;
+ current():boolean;
+ verify(signal:AbortSignal):Promise<void>;
+}
+
 type CachedMailRead = {kind:'mailbox';response:JmapResponse}
   | {kind:'message';email:Email|null;html:string|null};
+
+/** A failed JMAP invocation is not a reusable list snapshot. Validate before
+ * publication, so retrying a query cannot restore an error as cached rows. */
+function mailboxReadResponse(response:JmapResponse,account:string):Extract<CachedMailRead,{kind:'mailbox'}>{
+ const query=responseFor<EmailQueryResponse>(response,'q'),page=responseFor<EmailGetResponse>(response,'g');
+ if(query.accountId!==account||page.accountId!==account||!Array.isArray(query.ids)||query.ids.some(id=>typeof id!=='string')||!Array.isArray(page.list)||page.list.some(email=>!email||typeof email.id!=='string'))throw new Error('Invalid message list response');
+ return {kind:'mailbox',response};
+}
 
 /** How long sign-in waits for the linked-mailbox list before opening the sign-in account. */
 const FIRST_MAILBOX_WAIT_MS = 1500;
@@ -135,7 +156,8 @@ export interface PendingUndo {
   /** Label for the action button (`Undo` by default; `Cancel` for undo-send). */
   actionLabel: string;
   /** Reverses the action; resolves once reversed. */
-  run: () => Promise<void>;
+  run: (progress?:UndoWorkGroup) => Promise<void>;
+  managesUndoProgress?:boolean;
   /** Epoch ms when the window would end if the toast is never paused. */
   expiresAt: number;
   /** The global undo history entry (state/undoHistory.ts) this toast belongs to, when one was recorded. */
@@ -358,6 +380,12 @@ export interface MailSlice {
   setSelection(ids: Iterable<Id>, headers?: readonly Email[]): void;
   /** Resolve an inclusive range in the current query without moving its visible window. */
   resolveSelectionRange(from: Id, to: Id, signal: AbortSignal): Promise<readonly Email[]>;
+  /** Enumerate every matching row from position zero without moving the list window. */
+  captureMatchingMessages(signal:AbortSignal,onProgress?:(count:number,total:number|null)=>void):Promise<MatchingMessageSnapshot>;
+  /** Full-query selection retains offscreen headers for ordinary selected actions. */
+  selectAllMatchingMessages(signal:AbortSignal,onProgress?:(count:number,total:number|null)=>void):Promise<number>;
+  /** Apply a bounded known-header batch through the normal undo/review workflows. */
+  applyMatchingMessageBatch(action:MatchingMessageAction,messages:readonly Email[]):Promise<readonly Id[]>;
   /** Add `ids` to the selection, or remove them when all are already in it. */
   toggleSelection(ids: readonly Id[]): void;
   /** Select every message the list shows (`listMessages`). */
@@ -566,7 +594,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const owner=cacheOwner(),account=accountId(),box=mailboxes().find(value=>value.id===id);
     if(!owner||!account||!box||id===EVENTS_VIEW_ID)return ()=>undefined;
     const request=pageRequest(account,{kind:'mailbox',mailboxId:id},0,pageSize(),true);
-    return readCache.prefetch(owner,JSON.stringify(request),'mailbox',async signal=>({kind:'mailbox',response:await jmapCall(request,{signal,pace:'background'})}),
+    return readCache.prefetch(owner,JSON.stringify(request),'mailbox',async signal=>mailboxReadResponse(await jmapCall(request,{signal,pace:'background'}),account),
       {trigger,folderId:id,...(box.role?{folderRole:box.role}:{})});
   }
   function prefetchMessage(id:Id,trigger:PrefetchTrigger):()=>void {
@@ -796,32 +824,36 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   // seconds left (components/toast). The toast's clock is the undo window:
   // it stops while the toast is hovered or focused, except for undo-send,
   // whose window is the engine's hold and ends regardless (`hardDeadline`).
-  async function runUndo(p: PendingUndo): Promise<void> {
+  async function runUndo(p: PendingUndo,progress?:UndoWorkGroup): Promise<void> {
+    if(undoBusy())return;
     // Through the global history when the action is in it, so Undo/Redo agree with the toast.
-    if (p.historyId !== undefined && (await undoOnly(p.historyId)) !== null) return;
+    if (p.historyId !== undefined && (await undoOnly(p.historyId,progress)) !== null) return;
+    const pending=p.managesUndoProgress?undefined:toast.info(t('mail-undo-working'),{busy:true,persistent:true,duration:Infinity,testId:'mail-undo-progress'});
     try {
-      await p.run();
+      await p.run(progress);
     } catch {
-      showToast('error', t('mail-undo-failed'));
-    }
+      if(!p.managesUndoProgress)showToast('error', t('mail-undo-failed'));
+    } finally {if(pending)toast.dismiss(pending);}
   }
   function showUndo(
     label: string,
-    run: () => Promise<void>,
+    run: (report?:(completed:number)=>void) => Promise<void>,
     ttlMs = 10_000,
     actionLabel = t('mail-undo-action'),
     hardDeadline = false,
-    notice: {id?:string;tone?:'info'|'warning';secondary?:{label:string;run:()=>void|Promise<void>};defer?:boolean} = {},
+    notice: {id?:string;tone?:'info'|'warning';secondary?:{label:string;run:()=>void|Promise<void>};defer?:boolean;count?:number} = {},
     redo?: () => Promise<void>,
   ): PendingUndo | undefined {
     // A replay from the global history raises no toast of its own and records nothing.
     if (undoReplaying()) return;
     if (redo !== undefined) void loadCatalog('undo');
-    const entry: PendingUndo = { label, actionLabel, run, expiresAt: Date.now() + ttlMs };
+    const current=captureMailAuthority();
+    const execute:PendingUndo['run']=notice.count===undefined?()=>run():progress=>runUndoWork(notice.count!,run,current,progress);
+    const entry: PendingUndo = { label, actionLabel, run:execute, expiresAt: Date.now() + ttlMs,managesUndoProgress:notice.count!==undefined };
     const id=notice.id??`${UNDO_TOAST_ID}:${newIdempotencyKey()}`;
     // The global history (Undo/Redo buttons) records the same action; the toast's Undo goes through it.
     const recorded = redo === undefined ? null : recordUndoable({
-      label, accountId: accountId(), undo: run, redo,
+      label, accountId: accountId(), undo: execute, redo,managesUndoProgress:entry.managesUndoProgress===true,
       onSettled: () => toast.dismiss(id),
     });
     if (recorded !== null) entry.historyId = recorded.id;
@@ -859,8 +891,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     await runUndo(p);
   }
 
+  let matchingHeaders:{account:Id;values:Map<Id,Email>}|undefined;
+  const matchingBatches=new Set<string>();
   // ── message-list helpers ─────────────────────────────────────────────────
   function patchMessage(id: Id, patch: Partial<Email>): void {
+    const known=matchingHeaders?.account===accountId()?matchingHeaders.values.get(id):undefined;if(known)matchingHeaders!.values.set(id,{...known,...patch});
     setMessages((msgs) => msgs.map((m) => (m.id === id ? { ...m, ...patch } : m)));
     const open = legacyOpenEmail();
     if (open !== null && open.id === id) setOpenEmail({ ...open, ...patch });
@@ -873,7 +908,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if (listed !== undefined) return listed;
     for(const view of readerViews) {const email=view.openEmail();if(email?.id===id) return email;}
     const open = openEmail();
-    return open !== null && open.id === id ? open : null;
+    return open !== null && open.id === id ? open : matchingHeaders?.account===accountId()?matchingHeaders.values.get(id)??null:null;
   }
 
   /** One id or many, as a duplicate-free array. */
@@ -1590,7 +1625,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const moved = taken;
     onMoved?.(moved.map(item=>item.email.id));
     const completed=progressId&&refusedCount>0?t('mail-toast-move-partial',{count:moved.length,total,failed:refusedCount,folder}):progressId&&offline?t('mail-toast-move-queued',{count:moved.length,folder}):label(moved.length);
-    const undoEntry=showUndo(completed, async () => {
+    const undoEntry=showUndo(completed, async (report) => {
       if (!current()) return;
       // Still waiting in the offline queue: take it out, and the server never
       // hears of the move.
@@ -1627,13 +1662,14 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           for (let i = reverse.length - 1; i >= 0; i--) if (refused.has(reverse[i]!.email.id)) reverse.splice(i, 1);
           // Every message was moved or deleted elsewhere since: nothing to put back.
           if (reverse.length === 0 && back.length === 0) throw new UndoUnavailable(t('undo-reason-moved'));
-          if (refused.size > 0) showToast('error', t('mail-toast-update-refused', { count: refused.size }));
+          if (refused.size > 0&&!report) showToast('error', t('mail-toast-update-refused', { count: refused.size }));
           ctx.broadcastChange?.();
         }
       }
       clearProjection([...back,...reverse]);
       restore([...back, ...reverse]);
-    },10_000,t('mail-undo-action'),false,progressId?{id:progressId,defer:true,tone:refusedCount>0?'warning':'info'}:{},async()=>{if(!current())throw new UndoUnavailable();await moveIdsAgain(moved.map(item=>item.email.id),targetMailboxId,markMovedRead);});
+      report?.(back.length+reverse.length);
+    },10_000,t('mail-undo-action'),false,progressId?{count:moved.length,id:progressId,defer:true,tone:refusedCount>0?'warning':'info'}:{count:moved.length},async()=>{if(!current())throw new UndoUnavailable();await moveIdsAgain(moved.map(item=>item.email.id),targetMailboxId,markMovedRead);});
     if(noticeGroup&&undoEntry){noticeGroup.entries.push(undoEntry);noticeGroup.completed+=moved.length;}
     } catch(error) {
       if(!progressId)throw error;
@@ -1649,7 +1685,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
             const failed=noticeGroup.total-noticeGroup.completed;
             const labelText=failed?t('mail-toast-move-partial',{count:noticeGroup.completed,total:noticeGroup.total,failed,folder}):offline?t('mail-toast-move-queued',{count:noticeGroup.completed,folder}):label(noticeGroup.completed);
             const entries=[...noticeGroup.entries];
-            displayUndo({label:labelText,actionLabel:t('mail-undo-action'),expiresAt:Date.now()+10_000,run:async()=>{for(const entry of entries.reverse())await runUndo(entry);}},noticeGroup.id,10_000,false,{tone:failed?'warning':'info',closed:()=>{noticeGroup.closed=true;if(moveNotices.get(noticeKey)===noticeGroup)moveNotices.delete(noticeKey);}});
+            const currentUndo=captureMailAuthority(),undoCount=noticeGroup.completed;
+            displayUndo({label:labelText,actionLabel:t('mail-undo-action'),expiresAt:Date.now()+10_000,managesUndoProgress:true,run:parent=>withUndoWorkGroup(undoCount,async progress=>{for(const entry of entries.reverse())await runUndo(entry,progress);},currentUndo,parent)},noticeGroup.id,10_000,false,{tone:failed?'warning':'info',closed:()=>{noticeGroup.closed=true;if(moveNotices.get(noticeKey)===noticeGroup)moveNotices.delete(noticeKey);}});
           }
         }
       }
@@ -1683,7 +1720,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const task=performSmartArchive(ids,strategy).finally(()=>{if(smartArchiveFlights.get(key)===task)smartArchiveFlights.delete(key);});
     smartArchiveFlights.set(key,task);return task;
   }
-  async function performSmartArchive(ids:Id|readonly Id[],strategy?:SmartArchiveStrategy):Promise<void>{
+  async function performSmartArchive(ids:Id|readonly Id[],strategy?:SmartArchiveStrategy,onMoved?:(ids:readonly Id[])=>void):Promise<void>{
     const policy=smartArchivePolicy(),current=captureMailAuthority(),account=accountId(),owner=preferenceAccount();
     if(!policy.enabled){showToast('info',t('mail-smart-archive-disabled'));return;}
     if(!current()||!account||!owner)return;
@@ -1692,7 +1729,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const known=targets.map(findEmail).filter((email):email is Email=>email!==null);
       const missing=targets.filter(id=>!known.some(email=>email.id===id));
       if(missing.length){
-        const result=responseFor<EmailGetResponse>(await jmapCall({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/get',{accountId:account,ids:missing,properties:['id','from','subject','threadId','receivedAt','mailboxIds','keywords'],fetchHTMLBodyValues:false,fetchTextBodyValues:false,mailwomanBodyUse:false},'smart-input']]}),'smart-input');
+        const result=responseFor<EmailGetResponse>(await jmapCall({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Email/get',{accountId:account,ids:missing,properties:['id','from','subject','preview','threadId','receivedAt','mailboxIds','keywords'],fetchHTMLBodyValues:false,fetchTextBodyValues:false,mailwomanBodyUse:false},'smart-input']]}),'smart-input');
         if(!current()||result.accountId!==account)return;
         known.push(...result.list.filter(email=>missing.includes(email.id)));
       }
@@ -1700,25 +1737,36 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       let groups=await planSmartArchive(known,mailboxes(),policy,strategy??policy.strategy,account,async request=>{
         if(!current())throw new DOMException('Account changed','AbortError');
         const response=await jmapCall(request);if(!current())throw new DOMException('Account changed','AbortError');return response;
-      });
+      },ctx.archiveAssistant?.(),owner.storageAuthority?{storageAuthority:owner.storageAuthority,current,rememberRule:createSmartArchiveRuleSaver(owner,account,owner.storageAuthority),readBody:async message=>{
+        if(!current())return null;
+        const body=responseFor<EmailGetResponse>(await jmapCall(emailGetFull(account,message.id,1_000_000,false)),'g');
+        if(!current()||body.accountId!==account)return null;
+        return body.list.find(value=>value.id===message.id)??null;
+      }}:undefined);
       if(!current())return;
       if(!groups.length){showToast('info',t('mail-smart-archive-no-destination'));return;}
+      const originalGroups=groups;
       if(needsSmartArchiveReview(groups,policy)){
-        const reviewed=await requestSmartArchive(owner,groups);if(!reviewed||!current())return;groups=reviewed;
-      }
-      const latest=smartArchivePolicy(),allowed=new Set(eligibleSmartArchiveFolders(mailboxes(),latest,latest.fallback==='archive').map(box=>box.id));
+        const reviewed=await requestSmartArchive(owner,groups);if(!reviewed||!current())return;groups=selectedSmartArchiveGroups(originalGroups,reviewed);
+      }else groups=selectedSmartArchiveGroups(originalGroups);
+      if(!groups.length)return;
+      const stillAllowed=(group:typeof groups[number],latest=smartArchivePolicy())=>eligibleSmartArchiveFolders(mailboxes(),latest,latest.fallback==='archive'||!!group.ruleId).some(box=>box.id===group.target)&&group.candidates.some(candidate=>candidate.id===group.target);
+      const latest=smartArchivePolicy();
+      if((strategy??policy.strategy)==='ai-context'){const assistant=ctx.archiveAssistant?.();if(!assistant?.policy.enabled||!assistant.policy.allowArchive)return;}
       if(!latest.enabled||!current())return;
-      if(groups.some(group=>!allowed.has(group.target)||!group.candidates.some(candidate=>candidate.id===group.target))){showToast('error',t('mail-smart-archive-folder-changed'));return;}
+      if(groups.some(group=>!stillAllowed(group,latest))){showToast('error',t('mail-smart-archive-folder-changed'));return;}
       const destinations=new Map<string,string[]>();
       for(const group of groups)destinations.set(group.target,[...(destinations.get(group.target)??[]),...group.ids]);
       for(const [target,messageIds] of destinations){
-        if(!current()||!smartArchivePolicy().enabled)return;
+        const fresh=smartArchivePolicy();if(!current()||!fresh.enabled)return;
+        if(groups.some(group=>group.target===target&&!stillAllowed(group,fresh))){showToast('error',t('mail-smart-archive-folder-changed'));return;}
+        if((strategy??policy.strategy)==='ai-context'){const assistant=ctx.archiveAssistant?.();if(!assistant?.policy.enabled||!assistant.policy.allowArchive)return;}
         const folder=mailboxes().find(box=>box.id===target)?.name??'';
-        await relocateWithUndo(messageIds,target,count=>t('mail-smart-archive-done',{count,folder}),false,undefined,known);
+        await relocateWithUndo(messageIds,target,count=>t('mail-smart-archive-done',{count,folder}),false,onMoved,known);
       }
       const skipped=targets.length-groups.reduce((total,group)=>total+group.ids.length,0);
       if(skipped&&current())showToast('info',t('mail-smart-archive-skipped',{count:skipped}));
-    }catch{if(current())showToast('error',t('mail-context-failed'));}
+    }catch{if(current())showToast('error',t((strategy??policy.strategy)==='ai-context'?'mail-smart-archive-ai-failed':'mail-context-failed'));}
   }
   async function archiveMessage(ids: Id | readonly Id[],options?:{standard?:boolean}): Promise<void> {
     if(!options?.standard&&replacesArchive()){await smartArchiveMessage(ids);return;}
@@ -2030,6 +2078,65 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     return headers.filter(message=>(!message.snoozedUntil||new Date(message.snoozedUntil).getTime()<=Date.now())&&(!focusedInboxShown()||classify(message)===inboxTab()));
   }
 
+  async function captureMatchingMessages(signal:AbortSignal,onProgress?:(count:number,total:number|null)=>void):Promise<MatchingMessageSnapshot>{
+    const account=accountId(),source=pageSource(),authority=captureMailAuthority();
+    const scope=()=>JSON.stringify([pageSource(),folderViewValue('sort',selectedMailboxId()??undefined),folderViewValue('group',selectedMailboxId()??undefined),folderViewFilter(selectedMailboxId()??undefined),settings()['time.displayZone']?.value,inboxTab(),focusedInboxShown()]);
+    const captured=scope();
+    const current=()=>!signal.aborted&&authority()&&scope()===captured;
+    const check=()=>{if(!current())throw new DOMException('Matching message scope changed','AbortError');};
+    check();if(!account||!source||isOffline())throw new Error('Matching messages require an online folder or search');
+    const template=pageRequest(account,source,0,pageSize(),false),headers:Email[]=[],seen=new Set<Id>();
+    let position=0,queryState:string|undefined,total:number|null=null;
+    for(;;){
+      check();const request=structuredClone(template),queryCall=request.methodCalls.find(call=>call[0]==='Email/query');
+      if(!queryCall)throw new Error('Message query unavailable');
+      Object.assign(queryCall[1],{position,limit:pageSize(),calculateTotal:true});
+      const response=await jmapCall(request,{signal});check();
+      const query=responseFor<EmailQueryResponse>(response,'q'),page=responseFor<EmailGetResponse>(response,'g');
+      if(query.accountId!==account||page.accountId!==account||typeof query.queryState!=='string'||query.position!==position||query.ids.length>pageSize()||page.notFound?.length)throw new Error('Incomplete matching message snapshot');
+      if(queryState!==undefined&&query.queryState!==queryState)throw new Error('Matching message query changed');
+      queryState=query.queryState;
+      if(query.total!==undefined){if(!Number.isSafeInteger(query.total)||query.total<0||total!==null&&query.total!==total)throw new Error('Matching message count changed');total=query.total;}
+      const byId=new Map(page.list.map(message=>[message.id,message]));
+      for(const id of query.ids){const message=byId.get(id);if(!message||seen.has(id))throw new Error('Incomplete matching message snapshot');seen.add(id);headers.push(message);}
+      position+=query.ids.length;onProgress?.(position,total);
+      if(total!==null&&position>total)throw new Error('Matching message count changed');
+      if(total!==null&&position===total)break;
+      if(query.ids.length===0){if(total!==null&&position!==total)throw new Error('Incomplete matching message snapshot');break;}
+    }
+    check();const state=queryState!;
+    const queryCall=template.methodCalls.find(call=>call[0]==='Email/query')!;
+    const filter=queryCall[1]['filter'] as FilterCondition|undefined;
+    const messages=headers.filter(message=>(!message.snoozedUntil||new Date(message.snoozedUntil).getTime()<=Date.now())&&(!focusedInboxShown()||classify(message)===inboxTab()));
+    return {accountId:account,messages,queryState:state,...(filter?{filter:structuredClone(filter)}:{}),current,
+      verify:async verifySignal=>{check();if(verifySignal.aborted)throw new DOMException('Matching message scope changed','AbortError');const request=structuredClone(template);request.methodCalls=request.methodCalls.filter(call=>call[0]==='Email/query');Object.assign(request.methodCalls[0]![1],{position:0,limit:0,calculateTotal:true});const response=await jmapCall(request,{signal:verifySignal});check();const query=responseFor<EmailQueryResponse>(response,'q');if(query.accountId!==account||query.queryState!==state||total!==null&&query.total!==total)throw new Error('Matching message query changed');}};
+  }
+  async function applyMatchingMessageBatch(action:MatchingMessageAction,headers:readonly Email[]):Promise<readonly Id[]>{
+    const account=accountId(),owner=preferenceAccount(),current=captureMailAuthority();
+    if(!account||!owner||!current()||headers.length===0)return [];
+    if(headers.length>100||new Set(headers.map(message=>message.id)).size!==headers.length)throw new Error('Invalid matching message batch');
+    const key=JSON.stringify([account,owner.generation]);if(matchingBatches.has(key))throw new Error('Matching message batch already active');
+    matchingBatches.add(key);const known={account,values:new Map(headers.map(message=>[message.id,message]))};matchingHeaders=known;
+    const ids=headers.map(message=>message.id),accepted=new Set<Id>(),moved=(values:readonly Id[])=>{for(const id of values)accepted.add(id);};
+    try{
+      if(action==='read'||action==='unread'){
+        await markRead(ids,action==='read');if(!current())return [];
+        return ids.filter(id=>(findEmail(id)?.keywords?.['$seen']===true)===(action==='read'));
+      }
+      if(action==='smart-archive'){await performSmartArchive(ids,undefined,moved);return current()?[...accepted]:[];}
+      const role=action==='delete'?'trash':action==='spam'?'junk':'archive',target=roleOf(mailboxes(),role);
+      if(!target)return [];
+      const mailboxId=selectedMailboxId(),sort=folderViewValue('sort',mailboxId??undefined),order=listMessages().map(message=>message.id);
+      await relocateWithUndo(ids,target,count=>t(role==='trash'?'mail-toast-trashed-count':role==='junk'?'mail-toast-marked-spam-count':'mail-toast-archived-count',{count}),role==='trash',values=>{moved(values);if(role==='trash')messagesTrashed({accountId:account,mailboxId,sort,ids:[...values],order});},headers);
+      return current()?[...accepted]:[];
+    }finally{if(matchingHeaders===known)matchingHeaders=undefined;matchingBatches.delete(key);}
+  }
+  async function selectAllMatchingMessages(signal:AbortSignal,onProgress?:(count:number,total:number|null)=>void):Promise<number>{
+    const snapshot=await captureMatchingMessages(signal,onProgress);await snapshot.verify(signal);
+    if(!snapshot.current())throw new DOMException('Matching message scope changed','AbortError');
+    setSelection(snapshot.messages.map(message=>message.id),snapshot.messages);return snapshot.messages.length;
+  }
+
   /** The query total a list response reported, or `null` when it reported none. */
   function pageTotal(res: JmapResponse): number | null {
     const q = responseFor<EmailQueryResponse>(res, 'q');
@@ -2064,22 +2171,42 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   async function loadFirstPage(acct: string, src: PageSource): Promise<void> {
     setPageSource(src);
     const req = beginListRequest();
+    setListLoading(true);
+    if(settingsLoadStatus()!=='ready'){
+      let policyWait:ReturnType<typeof setTimeout>|undefined;
+      try{await Promise.race([loadSettings(),new Promise<void>(resolve=>{policyWait=setTimeout(resolve,1000);})]);}finally{clearTimeout(policyWait);}
+      if(!isCurrent(req)){endListRequest(req);return;}
+    }
     const request=pageRequest(acct,src,0,pageSize(),true),owner=cacheOwner();
     const key=JSON.stringify(request);
-    const hit=src.kind==='mailbox'&&owner?readCache.peek(owner,key,'mailbox')?.value:undefined;
-    const cached=hit?.kind==='mailbox'?hit.response:primaryIdentity?.storageAuthority&&owner?.storageAuthority&&readMailCachePolicy().enabled?linkedMailboxCachedPage(primaryIdentity.storageAuthority,activeLinkedMailbox()?.linkId??null,acct,owner.storageAuthority,request):undefined;
+    const hit=owner?readCache.peek(owner,key,'mailbox')?.value:undefined;
+    let cached=hit?.kind==='mailbox'?hit.response:primaryIdentity?.storageAuthority&&owner?.storageAuthority&&readMailCachePolicy().enabled&&readMailCachePolicy().mailboxes?linkedMailboxCachedPage(primaryIdentity.storageAuthority,activeLinkedMailbox()?.linkId??null,acct,owner.storageAuthority,request):undefined;
     let networkChecked=false;
     const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
-    if(cached)apply(cached);
-    setListLoading(!cached);
     try {
+      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);}catch{cached=undefined;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
+      setListLoading(!cached);
+      // Durable metadata is painted before its authenticated delta refresh.
+      if(!cached&&owner){
+        const saved=await readCache.restore(owner,key,'mailbox');if(!isCurrent(req))return;
+        if(saved?.kind==='mailbox'){
+          try{mailboxReadResponse(saved.response,acct);cached=saved.response;apply(cached);setListLoading(false);}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}
+        }
+      }
       let res:JmapResponse;
-      if(src.kind==='mailbox'&&owner){const result=await readCache.load(owner,key,'mailbox',async signal=>({kind:'mailbox',response:await jmapCall(request,{signal}).then(response=>{networkChecked=true;return response;})}),{signal:req.signal,force:readMailCachePolicy().refreshOnOpen});if(result.kind!=='mailbox')throw new Error(t('mail-toast-load-more-failed'));res=result.response;}
+      if(owner){const result=await readCache.load(owner,key,'mailbox',async signal=>{
+        const baseline=cached&&readMailCachePolicy().deltaUpdates?captureQuery(request,cached):undefined;
+        const delta=baseline?await reconcileQuery(baseline,jmapCall,signal):undefined;
+        if(signal.aborted||!isCurrent(req))throw new DOMException('List refresh superseded','AbortError');
+        const response=delta?queryResponse(delta):await jmapCall(request,{signal});networkChecked=true;
+        return mailboxReadResponse(response,acct);
+      },{signal:req.signal,force:readMailCachePolicy().refreshOnOpen});if(result.kind!=='mailbox')throw new Error(t('mail-toast-load-more-failed'));res=result.response;}
       else {res=await jmapCall(request,{signal:req.signal});networkChecked=true;}
       if (!isCurrent(req)) return;
       res=await fillMissing(res,request,req.signal);
       if (!isCurrent(req)) return;
       apply(res);
+      if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct));
       if(networkChecked&&src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
     } catch (err) {
       // A superseded request's failure is not the user's problem: the request
@@ -2087,9 +2214,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (!isCurrent(req)) return;
       if(err instanceof NetworkError){
         if(cached)return;
-        const saved=src.kind==='mailbox'&&owner?await readCache.restore(owner,key,'mailbox'):undefined;
+        const saved=owner?await readCache.restore(owner,key,'mailbox'):undefined;
         if(!isCurrent(req))return;
-        if(saved?.kind==='mailbox'){apply(saved.response);return;}
+        if(saved?.kind==='mailbox'){try{mailboxReadResponse(saved.response,acct);apply(saved.response);return;}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
       }
       if(err instanceof ApiError&&[401,403,404].includes(err.status))readCache.clear();
       // Retained rows belong to the previous folder and must not become active
@@ -2248,14 +2375,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const acct=accountId();if(acct===null)return;
     cancelMarkRead();const generation=++legacyReadGeneration;legacyReadController?.abort();
     const controller=new AbortController();legacyReadController=controller;const current=captureMailAuthority();
-    const cached=cachedForReader(id);setOpenEmail(cached?.email??null);setSanitizedHtml(cached?.html??null);setReadLoading(!cached);
+    const refresh=openEmail()?.id===id;
+    const cached=refresh?{email:openEmail()!,html:sanitizedHtml()}:cachedForReader(id);setOpenEmail(cached?.email??null);setSanitizedHtml(cached?.html??null);setReadLoading(!cached);
     // Load-time measurement (perf/clientTiming.ts): this intent to the painted body.
-    const probe=beginMessageLoad();if(cached?.email)probe.done(true);
+    const probe=refresh?undefined:beginMessageLoad();if(cached?.email)probe?.done(true);
     try{
       if(isOffline()&&client.offlineReads!==true){if(!cached)await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted);return;}
       const value=await loadFullMessage(acct,id,controller.signal);
       if(generation!==legacyReadGeneration||!current())return;
-      setOpenEmail(value.email);setSanitizedHtml(value.html);if(value.email){probe.done(false);scheduleMarkRead(value.email);}
+      setOpenEmail(value.email);setSanitizedHtml(value.html);if(value.email){probe?.done(false);scheduleMarkRead(value.email);}
     }catch(error){
       if(generation!==legacyReadGeneration||!current()||controller.signal.aborted)return;
       if(error instanceof NetworkError){if(cached){setOpenEmail(cached.email);setSanitizedHtml(cached.html);}else await readFromCache(id,()=>generation===legacyReadGeneration&&current()&&!controller.signal.aborted);}
@@ -2347,7 +2475,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const refreshReq = pageRequest(acct, src, range.start, loaded, true);
       const query=refreshReq.methodCalls.find(call=>call[0]==='Email/query')?.[1];
       let delta:QuerySnapshot|undefined;
-      if(!includeSearch&&range.start===0&&querySnapshot&&query&&queryIdentity(querySnapshot.query)===queryIdentity(query)){
+      if(readMailCachePolicy().deltaUpdates&&range.start===0&&querySnapshot&&query&&queryIdentity(querySnapshot.query)===queryIdentity(query)){
         delta=await reconcileQuery(querySnapshot,jmapCall,req.signal);
         if(!isCurrent(req))return;
       }
@@ -2389,6 +2517,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       const reportedTotal = pageTotal(res);
       setTotal(relocated>0||reportedTotal===null?null:Math.max(0,reportedTotal-hidden));
       setExhausted(serverLen < loaded);refreshFailures=0;onChecked?.(true);
+      const owner=cacheOwner();
+      if(owner&&range.start===0&&querySnapshot){
+        const initial=pageRequest(acct,src,0,pageSize(),true);
+        const snapshot={...querySnapshot,ids:querySnapshot.ids.slice(0,pageSize()),rows:querySnapshot.rows.slice(0,pageSize())};
+        readCache.remember(owner,JSON.stringify(initial),'mailbox',mailboxReadResponse(queryResponse(snapshot),acct));
+      }
       if(src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
     } catch {
       // A pushed state has already been acknowledged by the reconciler. Retry a
@@ -3050,6 +3184,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     selectedIds,
     setSelection,
     resolveSelectionRange,
+    captureMatchingMessages,
+    selectAllMatchingMessages,
+    applyMatchingMessageBatch,
     toggleSelection,
     selectAllInView,
     clearSelection,

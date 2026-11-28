@@ -683,7 +683,7 @@ admin-settings-help-reader-loading = Placeholder lines, a text indicator or no v
 admin-settings-key-reader-loading-delay-ms = Message loading delay
 admin-settings-help-reader-loading-delay-ms = Delay only the loading indicator, between 0 and 1000 milliseconds. Message delivery is never delayed.
 admin-settings-key-reader-zoom = Message zoom
-admin-settings-help-reader-zoom = Default message body zoom in percent, from 50 to 200; the reader uses its nearest zoom step. Only the message scales, and printing uses 100%.
+admin-settings-help-reader-zoom = Default message body zoom in percent, from 50 to 500; the reader uses its nearest zoom step. Only the message scales, and printing uses 100%.
 admin-settings-key-reader-attachments-collapsed = Attachments bar collapsed
 admin-settings-help-reader-attachments-collapsed = Whether the reader's attachments bar starts collapsed, showing only the count and total size. The user's last open or close is saved here. On by default: the bar starts collapsed.
 
@@ -2800,3 +2800,151 @@ admin-settings-key-privacy-body-image-cache-enabled = Cache body images in the b
 admin-settings-help-privacy-body-image-cache-enabled = On by default. Allow private browser HTTP caching of downloaded remote and inline message images. Users may override this unless locked. This does not change the server image cache.
 admin-settings-key-privacy-body-image-cache-ttl-secs = Browser body image cache lifetime
 admin-settings-help-privacy-body-image-cache-ttl-secs = Maximum private browser cache lifetime in seconds. Range 60–94608000 (three 365-day years); default 600. Users may override this unless locked. Setting changes use new image URLs on the next message load. Server image-link authorization remains short-lived.
+
+admin-settings-key-assistant-instructions = Assistant instructions
+admin-settings-help-assistant-instructions = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-archive-instructions = AI archiving instructions
+admin-settings-help-assistant-archive-instructions = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-include-message-context = Share selected message context
+admin-settings-help-assistant-include-message-context = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-context-limit = Maximum AI context messages
+admin-settings-help-assistant-context-limit = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-history-limit = Assistant conversation history turns
+admin-settings-help-assistant-history-limit = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-allow-search = Allow assistant search and reading
+admin-settings-help-assistant-allow-search = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-allow-archive = Allow assistant archiving
+admin-settings-help-assistant-allow-archive = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-allow-settings = Allow assistant preference changes
+admin-settings-help-assistant-allow-settings = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-allow-indexing = Allow assistant index rebuilding
+admin-settings-help-assistant-allow-indexing = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-allow-triggers = Allow assistant prompt triggers
+admin-settings-help-assistant-allow-triggers = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-archive-rules = AI archiving prompt rules
+admin-settings-help-assistant-archive-rules = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-assistant-triggers = Assistant prompt triggers
+admin-settings-help-assistant-triggers = User assistant policy. Defaults and locks apply at deployment, domain and user scope. Actions require human review.
+
+admin-settings-key-views-assistant-visibility = Assistant sidebar visibility
+admin-settings-help-views-assistant-visibility = Show, hide, or show the assistant when notable. Provider and capability policy still apply.
+admin-settings-key-views-assistant-name = Assistant sidebar name
+admin-settings-help-views-assistant-name = Custom name for the assistant; empty uses the translated default.
+admin-settings-key-views-assistant-show-count = Show assistant count
+admin-settings-help-views-assistant-show-count = Show the assistant notable-item count beside its name.
+
+admin-settings-key-assistant-limits = Assistant request and token budgets
+admin-settings-help-assistant-limits = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-streaming = Stream assistant responses
+admin-settings-help-assistant-streaming = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-chat-history = Keep assistant chat history
+admin-settings-help-assistant-chat-history = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-chat-history-days = Assistant chat history retention
+admin-settings-help-assistant-chat-history-days = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-max-chat-tabs = Maximum assistant chat tabs
+admin-settings-help-assistant-max-chat-tabs = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-dictation = Allow assistant dictation
+admin-settings-help-assistant-allow-dictation = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-floating = Allow floating assistant windows
+admin-settings-help-assistant-allow-floating = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-agent-mode = Enable assistant agent mode
+admin-settings-help-assistant-agent-mode = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-skip-confirmations = Skip permitted action confirmations
+admin-settings-help-assistant-skip-confirmations = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-bypass = Allow assistant confirmation bypass
+admin-settings-help-assistant-allow-bypass = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-destructive = Allow destructive assistant actions
+admin-settings-help-assistant-allow-destructive = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-delete = Allow assistant deletion
+admin-settings-help-assistant-allow-delete = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-organize = Allow assistant organization
+admin-settings-help-assistant-allow-organize = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-unsubscribe = Allow assistant unsubscribe actions
+admin-settings-help-assistant-allow-unsubscribe = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-agent-max-steps = Maximum agent steps per request
+admin-settings-help-assistant-agent-max-steps = Administrator policy and mailbox rights remain enforced. Agent automation and destructive actions default to off.
+
+admin-settings-key-assistant-allow-draft = Allow assistant drafts
+admin-settings-help-assistant-allow-draft = Tool permission within administrator capability and mailbox access ceilings.
+
+admin-settings-key-assistant-allow-outbox = Allow assistant Outbox inspection
+admin-settings-help-assistant-allow-outbox = Tool permission within administrator capability and mailbox access ceilings.
+
+admin-settings-key-assistant-allow-read-body = Allow assistant message body context
+admin-settings-help-assistant-allow-read-body = Tool permission within administrator capability and mailbox access ceilings.
+
+admin-settings-key-ui-context-menus = Context menu order and visibility
+admin-settings-help-ui-context-menus = Sparse ordered entries such as show:message/reply and hide:message/delete. Applies only to currently authorized actions. Omitted items retain their original visibility and order. Global and domain defaults can be locked; users can restore inheritance.
+
+admin-settings-key-mail-bulk-actions = Bulk selection action layout
+admin-settings-help-mail-bulk-actions = Ordered quick: or more: entries for selected-message and whole-folder commands. Omitted actions are hidden. Whole-folder presets are off by default. Feature switches and mailbox permissions remain authoritative.
+
+admin-settings-key-mail-select-all-mode = Select-all keyboard behavior
+admin-settings-help-mail-select-all-mode = context follows the active message-list or message-body surface; list selects messages; message selects body text; native keeps browser behavior. Editable inputs keep their normal text selection.
+admin-settings-key-mail-select-all-prefer-hovered = Prefer hovered mail surface for Select all
+admin-settings-help-mail-select-all-prefer-hovered = In context mode, use the surface under the pointer when focus is not in an editable field. Users can override this default unless the policy is locked.
+admin-settings-key-mail-smart-archive-enabled = Enable Smart Archive
+admin-settings-help-mail-smart-archive-enabled = Show Smart Archive actions. Special-use folders are never inferred destinations.
+admin-settings-key-mail-smart-archive-replace-archive = Replace ordinary Archive with Smart Archive
+admin-settings-help-mail-smart-archive-replace-archive = Use Smart Archive for the main Archive action when enabled. Ordinary Archive remains available in the message context menu.
+admin-settings-key-mail-smart-archive-strategy = Default Smart Archive strategy
+admin-settings-help-mail-smart-archive-strategy = Choose sender, domain, conversation, sender frequency, or explicitly permitted AI context matching.
+admin-settings-key-mail-smart-archive-multiple-folders = Multiple Smart Archive destinations
+admin-settings-help-mail-smart-archive-multiple-folders = Ask, choose the latest folder, or choose the most frequently used folder when history contains multiple eligible destinations.
+admin-settings-key-mail-smart-archive-confirmation = Smart Archive confirmation
+admin-settings-help-mail-smart-archive-confirmation = Always review, review when needed, or archive without optional confirmation. Missing destinations still require a choice.
+admin-settings-key-mail-smart-archive-fallback = Smart Archive fallback
+admin-settings-help-mail-smart-archive-fallback = Use the explicit Archive folder, ask for a destination, or cancel when no matching destination is found.
+admin-settings-key-mail-smart-archive-history-limit = Smart Archive history scan limit
+admin-settings-help-mail-smart-archive-history-limit = Maximum matching metadata records examined per eligible folder. Message bodies are not downloaded for history matching.
+admin-settings-key-mail-smart-archive-include-subdomains = Include subdomains in domain matching
+admin-settings-help-mail-smart-archive-include-subdomains = Consider sender subdomains when matching domain history. Exact local domain filtering remains authoritative.
+admin-settings-key-mail-smart-archive-excluded-folders = Excluded Smart Archive folders
+admin-settings-help-mail-smart-archive-excluded-folders = Role or folder identifiers excluded from inferred destinations. Special-use folders are always excluded even when omitted here.
+admin-settings-key-reader-actions-smart-archive = Smart Archive reader action placement
+admin-settings-help-reader-actions-smart-archive = Choose the reader toolbar, More menu, or hidden placement. Smart Archive must also be enabled by policy.
+admin-settings-key-time-message-year = Message date year display
+admin-settings-help-time-message-year = Choose when message date labels show the year, including dates from a different current year.
+admin-settings-key-time-message-show-time = Show message date time
+admin-settings-help-time-message-show-time = Include the time in message date labels.
+
+admin-settings-key-mail-smart-archive-history-days = Smart Archive history age
+admin-settings-help-mail-smart-archive-history-days = Inspect only this many days of metadata history in each eligible folder. Zero includes all dates; maximum 36,500 days.
+
+admin-settings-key-mail-smart-archive-history-per-folder = Smart Archive history records per folder
+admin-settings-help-mail-smart-archive-history-per-folder = Inspect 10–100,000 recent metadata records independently in each eligible folder. Default 1,000. Date filtering is controlled separately. Capped or unverified history is identified for review.
+
+admin-settings-key-mail-cache-persist-lists = Persist browser message lists
+admin-settings-help-mail-cache-persist-lists = Keep encrypted message-list headers in this browser by default. This does not enable persistent message-body caching; body storage remains a separate opt-in.
+admin-settings-key-mail-cache-list-retention-seconds = Browser message-list retention
+admin-settings-help-mail-cache-list-retention-seconds = Retain encrypted cached headers for 3,600 to 94,608,000 seconds (up to three years). Default: 2,592,000 seconds (30 days).
+admin-settings-key-mail-cache-delta-updates = Refresh message lists with deltas
+admin-settings-help-mail-cache-delta-updates = Reconcile cached lists using changes on reopen when supported. Fall back to a full query when the server or query state cannot provide safe deltas.
+
+admin-settings-key-mail-smart-archive-rules = Saved Smart Archive rules
+admin-settings-help-mail-smart-archive-rules = Ordered literal sender, domain, subject and complete-body rules, scoped to an exact mailbox and storage authority. First match wins; review choices are remembered only explicitly.

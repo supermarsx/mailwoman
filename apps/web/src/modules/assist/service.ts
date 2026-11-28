@@ -31,6 +31,7 @@ interface WireProposedAction {
   tool: string;
   summary: string;
   would_send: boolean;
+  arguments?: Record<string,unknown>;
 }
 
 interface WireDisclosure {
@@ -54,7 +55,7 @@ function disclosureFromWire(w: WireDisclosure): Disclosure {
 }
 
 function actionFromWire(a: WireProposedAction): ProposedAction {
-  return { id: a.id, tool: a.tool, summary: a.summary, wouldSend: a.would_send === true };
+  return { id: a.id, tool: a.tool, summary: a.summary, wouldSend: a.would_send === true, arguments: a.arguments ?? {} };
 }
 
 /**
@@ -158,11 +159,12 @@ export class AssistService {
    *
    * Proposed actions are returned for human review — this method never executes one.
    */
-  async invoke(req: InvokeRequest, onDelta?: (delta: string) => void): Promise<InvokeResult> {
+  async invoke(req: InvokeRequest, onDelta?: (delta: string) => void, signal?:AbortSignal): Promise<InvokeResult> {
     const res = await this.fetcher(withBase('/api/assist/invoke'), {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify(requestToWire(req)),
+      ...(signal?{signal}:{}),
     });
     if (!res.ok) throw new AssistError(res.status, `assist invoke failed (${res.status})`);
 

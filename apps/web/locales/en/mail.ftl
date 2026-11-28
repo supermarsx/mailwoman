@@ -939,6 +939,20 @@ mail-toast-move-queued = { $count ->
    *[other] Queued { $count } messages to move to { $folder }
     }
 mail-toast-move-partial = Moved { $count } of { $total } messages to { $folder }; { $failed } could not be moved
+mail-undo-work-progress = { $total ->
+    [one] Undoing changes to 1 message…
+   *[other] Undoing changes to { $total } messages… { $done }/{ $total } restored
+    }
+mail-undo-working = Undoing change…
+mail-undo-work-done = { $count ->
+    [one] Undid changes to 1 message
+   *[other] Undid changes to { $count } messages
+    }
+mail-undo-work-partial = Undid changes to { $count } of { $total } messages; { $failed } could not be undone
+mail-undo-work-failed = { $count ->
+    [one] Can't undo this message
+   *[other] Can't undo these { $count } messages
+    }
 
 mail-send-copy-folder-unavailable = The selected sent-copy folder is unavailable. Choose another folder before sending.
 mail-send-copy-failed = The message was accepted, but its sent copy could not be filed. Do not send it again.
@@ -1475,6 +1489,7 @@ mail-mark-finished = Mark as finished
 
 mail-follow-up-finished = Follow-up finished
 mail-smart-archive = Smart Archive
+mail-reader-loading = Loading message…
 mail-smart-archive-strategy-sender = Folder of the latest email from this sender
 mail-smart-archive-strategy-domain = Folder of the latest email from this sender domain
 mail-smart-archive-strategy-conversation = Folder of the latest email in this conversation
@@ -1533,3 +1548,101 @@ mail-folder-check-complete = Folder checked for new mail.
 mail-reader-close-message = Close message
 
 mail-draft-local-saved = Saved in this browser
+
+mail-smart-archive-strategy-ai-context = Suggest using AI and message context…
+
+mail-smart-archive-ai-review = AI context strategy: verify the suggested folder before archiving. Your ordinary archive confirmation preference does not bypass this review.
+
+mail-smart-archive-ai-failed = The AI archive suggestion could not be completed. Check assistant availability, archiving permission and message-context sharing in Settings, then try again.
+
+settings-bulk-actions-title = Bulk quick actions
+
+settings-bulk-actions-help = Choose the order and placement of actions for selected messages in folders and search results. Presets for all matching messages are off by default. They apply to every result, including messages beyond the visible page. Mailbox permissions and administrator locks still apply.
+
+settings-bulk-action-read = Mark read / unread
+
+mail-bulk-all-archive = Archive all matching messages
+
+mail-bulk-all-smart-archive = Smart Archive all matching messages
+
+mail-bulk-all-delete = Delete all matching messages
+
+mail-bulk-all-download = Download all matching messages
+
+mail-bulk-all-read = Mark all matching messages read
+
+mail-bulk-all-unread = Mark all matching messages unread
+
+mail-bulk-all-spam = Mark all matching messages as spam
+
+mail-bulk-matching-search = All results for “{ $query }”
+
+mail-bulk-matching-folder = All messages in { $folder }
+
+mail-bulk-all-prepare = Preparing matching messages… { $count } found
+
+mail-bulk-all-confirm-title = Apply to every matching message?
+
+mail-bulk-all-confirm-body = { $action } will affect all { $count } messages in { $scope }. Your current selection does not restrict this action.
+
+mail-bulk-all-confirm = Apply to all { $count } messages
+
+mail-bulk-all-running = { $action }: { $done } of { $total } messages processed
+
+mail-bulk-all-cancel = Cancel remaining work
+
+mail-bulk-all-cancelled = { $action } stopped after { $done } of { $total } messages. Completed changes retain their normal Undo action.
+
+mail-bulk-all-result = { $action }: { $done } completed; { $failed } skipped or refused.
+
+mail-bulk-all-changed = The folder, search, or matching messages changed. No action was started. Try again.
+
+mail-bulk-all-no-results = There are no matching messages.
+
+mail-bulk-all-unavailable = Could not capture every matching message. No action was started.
+
+mail-bulk-all-download-started = Your download of all { $count } matching messages has started.
+
+mail-bulk-all-download-failed = The complete matching-message download could not be prepared. No partial download was started.
+
+mail-bulk-select-matching = Select all matching results
+
+mail-selecting-all = Selecting all matching messages… { $count } found
+
+mail-select-all-failed = Could not select every matching message. Your previous selection has been kept.
+
+settings-mail-select-all-title = Select all behavior
+
+settings-mail-select-all-help = Choose what Ctrl+A or Command+A selects in mail. Inputs and editors keep their normal text selection behavior.
+
+settings-mail-select-all-mode = Select all target
+
+settings-mail-select-all-mode-help = Context-aware selects matching list messages or the full open message text, according to the active pane.
+
+settings-mail-select-all-context = Context-aware
+
+settings-mail-select-all-list = Matching messages in the list
+
+settings-mail-select-all-message = Open message text
+
+settings-mail-select-all-native = Browser default
+
+settings-mail-select-all-hovered = Prefer the pane under the pointer
+
+settings-mail-select-all-hovered-help = In context-aware mode, prefer the visible list or message under the pointer. Otherwise use the focused pane, then the open message or list.
+
+mail-bulk-all-download-native = Downloading all matching messages is not available in this desktop or mobile app yet. Open this mailbox in your browser.
+
+mail-smart-archive-do-not-archive = Do not archive
+mail-smart-archive-keep = Keep messages
+mail-smart-archive-include-messages = Messages to archive in this group
+mail-smart-archive-message-number = Message { $number }
+mail-smart-archive-scan-limited = The history scan reached its limit in { $count } folders. More matching history may exist. Review this choice before archiving.
+mail-smart-archive-scan-unavailable = History could not be verified in { $count } folders. No complete no-match conclusion can be drawn; choose a destination or keep these messages.
+mail-smart-archive-scan-days = This search considered the last { $days } days of history.
+mail-smart-archive-rule-body-unavailable = A saved body-content rule could not be evaluated because the complete message body was unavailable. Choose a destination explicitly or keep this message.
+mail-smart-archive-rule-destination-unavailable = A saved rule's destination is no longer eligible. Choose another destination explicitly or keep this message.
+
+mail-smart-archive-remember-sender = Remember this choice for sender { $sender }
+mail-smart-archive-remember-sender-help = Save an enabled rule for this exact sender in this mailbox only. It will be checked before older rules. This is optional; no rule is learned unless you select it.
+mail-smart-archive-remember-failed = The rule could not be saved. No messages were archived. Retry, or clear Remember this choice to continue without saving a rule.

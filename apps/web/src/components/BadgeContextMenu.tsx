@@ -10,7 +10,7 @@ export function BadgeContextMenu(props: {badge: BadgeId; sent?: boolean; childre
   const key=()=>badgeKey(props.badge)+(sentClassification()?'.sent':'');
   const mode=()=>{const value=settings()[key()]?.value;return sentClassification()?(isBadgeMode(value)?value:'never'):badgeMode(props.badge);};
   const set = (mode: 'never' | 'notable'): void => { void writeSetting(key(), mode).catch(() => undefined); };
-  const context = createContextMenu({
+  const context = createContextMenu({preferenceKey:'badge',
     label: () => t('reader-badge-menu'),
     scope: key,
     actions: (): ContextAction[] => {

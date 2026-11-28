@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { initSync, sanitizeEmailHtmlReader } from '../wasm/mw-sanitize/mw_sanitize.js';
 import { readerReferences, rewriteReaderContent, signedSource, EMPTY_SIGNED, type RemotePolicy } from './remote-content.ts';
+import { bodyFrameDoc } from '../viewers/sandbox.ts';
 beforeAll(() => initSync({ module: readFileSync(resolve('src/wasm/mw-sanitize/mw_sanitize_bg.wasm')) }));
 const policy: RemotePolicy = { mode: 'proxy', trackers: true, cleanLinks: true, allowDirect: false, locked: { mode: false, trackers: false, cleanLinks: false } };
 const sanitize = (s: string, trackers = true) => sanitizeEmailHtmlReader(s, trackers, true);
@@ -27,6 +28,29 @@ describe('signed reader content', () => {
   it('keeps refused references inert and does not enable an image merely because another URL was signed', () => {
     const output = rewriteReaderContent(sanitize('<img src="https://cdn.test/a.png">'), { ...EMPTY_SIGNED, images: [{ url: 'https://cdn.test/b.png', src: '/api/rc/i/token.sig' }] }, policy, {});
     expect(doc(output).querySelector('img')?.src).toMatch(/^data:/);
+  });
+  it('renders an authorized responsive candidate when only its fallback image was refused', () => {
+    for (const candidates of ['https://cdn.test/retina.png 2x', 'https://blocked.test/fallback.png 1x, https://cdn.test/retina.png 2x']) {
+      const html = sanitize(`<img src="https://blocked.test/fallback.png" srcset="${candidates}" alt="Hero">`);
+      const output = rewriteReaderContent(html, { ...EMPTY_SIGNED, images: [{ url:'https://cdn.test/retina.png', src:'/api/rc/i/retina.signature' }] }, policy, {});
+      const image = doc(bodyFrameDoc('full-sanitized', { html:output })).querySelector('img')!;
+      expect(image.getAttribute('src')).toContain('/api/rc/i/retina.signature');
+      expect(image.getAttribute('srcset')).toMatch(/\/api\/rc\/i\/retina\.signature 2x$/);
+      expect(image.getAttribute('srcset')).not.toContain('data:');
+      expect(image.hasAttribute('data-mw-ph')).toBe(false);
+      expect(image.outerHTML).not.toContain('https://blocked.test');
+    }
+  });
+  it('never promotes responsive candidates over protected trackers or a block policy', () => {
+    const responsive = '<img src="https://x.list-manage.com/track/open.php?u=1" srcset="https://cdn.test/retina.png 2x" width="300" height="100">';
+    const signed = { ...EMPTY_SIGNED, images:[{ url:'https://cdn.test/retina.png', src:'/api/rc/i/retina.signature' }] };
+    const tracker = doc(bodyFrameDoc('full-sanitized', { html:rewriteReaderContent(sanitize(responsive, false), signed, policy, {}) })).querySelector('img')!;
+    expect(tracker.hasAttribute('src')).toBe(false);
+    expect(tracker.hasAttribute('srcset')).toBe(false);
+    expect(tracker.getAttribute('data-mw-ph')).toBe('sized');
+    const blocked = doc(bodyFrameDoc('full-sanitized', { html:rewriteReaderContent(sanitize(responsive, false), signed, { ...policy, mode:'block', trackers:false }, {}) })).querySelector('img')!;
+    expect(blocked.hasAttribute('src')).toBe(false);
+    expect(blocked.hasAttribute('srcset')).toBe(false);
   });
   it('a block policy overrides even an existing valid signed image', () => {
     const output = rewriteReaderContent(sanitize('<img src="https://cdn.test/a.png">'), { ...EMPTY_SIGNED, images: [{ url: 'https://cdn.test/a.png', src: '/api/rc/i/token.sig' }] }, { ...policy, mode: 'block' }, {});

@@ -157,6 +157,11 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/screens\/Settings\/webauthn\.ts$/, 'login'],
   [/^src\/screens\/Mailbox\.tsx$/, 'mail'],
   [/^src\/screens\/(?:Templates|UnifiedMail)\.tsx$/, 'mail-lazy'],
+  [/^src\/modules\/assist\/AssistantModule\.tsx$/, 'mail-lazy'],
+  [/^src\/components\/Outbox\.tsx$/, 'mail-lazy'],
+  [/^src\/screens\/SharingDialog\.tsx$/, 'mail-lazy'],
+  [/^src\/state\/smartArchivePlanner\.ts$/, 'core-lazy'],
+  [/^src\/components\/SmartArchivePicker\.tsx$/, 'core-lazy'],
   [/^src\/components\/properties\/(?:Bulk|Folder|Message)Properties\.tsx$/, 'dialogs'],
   [/^src\/components\/exportDialog\/ExportDialog\.tsx$/, 'dialogs'],
   [/^src\/modules\/contacts\/SaveContactsDialog\.tsx$/, 'dialogs'],
@@ -165,6 +170,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/wasm\/mw-sanitize\/mw_sanitize\.js$/, 'editor'],
   [/^src\/components\/compose\/(?:RichTextEditor|HtmlSourceEditor)\.tsx$/, 'editor'],
   [/^src\/screens\/Settings\.tsx$/, 'settings'],
+  [/^src\/screens\/Settings\/(?:AssistantPreferences|MailFeaturePreferences|MailingListPreferences|SmartArchivePreferences)\.tsx$/, 'rare'],
   [/^src\/screens\/Settings\/Signatures\.tsx$/, 'settings'],
   [/^src\/screens\/Admin\/(?:index\.tsx$|shell\/|Dashboard\/)/, 'admin'],
   [/^src\/screens\/Admin\/(?!index\.tsx$|shell\/|Dashboard\/)/, 'admin-section'],
@@ -266,6 +272,9 @@ export function resolveOwners(set: ReadonlySet<PlanChunk>, pkg: string | null): 
   // Rules 2, 5 and 6 can all apply; the lowest layer wins, so that no chunk
   // ever imports above its own layer.
   const candidates: ChunkName[] = [];
+  // Lazy preference panes share mail helpers without depending on the mailbox
+  // screen chunk. Keep those helpers below both consumers.
+  if (set.has('mail') && set.has('rare')) candidates.push('shared');
   for (const chunk of set) { const base = BASE_OF.get(family(chunk)); if (base !== undefined) candidates.push(base); }
   if (candidates.length === 0 && pool.length === 1) return pool[0]!;
   const parents = new Set(pool.map((c) => PARENT_OF.get(family(c)) ?? c));

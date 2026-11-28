@@ -4,6 +4,7 @@ import {AppContext} from '../src/state/context.ts';
 import {createAppState} from '../src/state/store.ts';
 import {MessageList} from '../src/components/MessageList.tsx';
 import {Reader} from '../src/components/Reader.tsx';
+import {ReaderZoom} from '../src/components/ReaderZoom.tsx';
 import type {Client} from '../src/api/client.ts';
 import {CAP_MAIL} from '../src/api/jmap-types.ts';
 import {loadSettings} from '../src/api/settings.ts';
@@ -18,7 +19,7 @@ const client:Client={
  jmap:async request=>{const response=await fetch('/fixture-jmap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});return response.json();},
 };
 render(()=>{
- const app=createAppState(client);
+ const app=createAppState(client),view=app.createReaderView();
  onMount(()=>{void app.login({username:identity.username,password:'fixture'}).then(()=>loadSettings({refresh:true}));});
- return <AppContext.Provider value={app}><div style={{display:'grid','grid-template-columns':'400px 1fr',height:'90vh'}}><MessageList onOpenMessage={id=>void app.openMessage(id)}/><Reader/></div></AppContext.Provider>;
+ return <AppContext.Provider value={app}><div data-testid="fixture-reader-zoom"><ReaderZoom/></div><div style={{display:'grid','grid-template-columns':'400px 1fr',height:'90vh'}}><MessageList onOpenMessage={id=>void view.openMessage(id)}/><Reader view={view}/></div></AppContext.Provider>;
 },document.getElementById('root')!);

@@ -16,7 +16,7 @@
 // select all, clear, actions) — MessageList through `MailSelectionBar`, a folder
 // tab through FolderPane.
 
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from 'solid-js';
 import { Icon, type IconName } from './Icon.tsx';
 import { createContextMenu, type ContextAction } from './ContextMenu.tsx';
 import { loadCatalog, t } from '../i18n/index.ts';
@@ -33,6 +33,10 @@ export interface SelectionAction {
   disabled?: boolean;
   testId?: string;
   title?: string | undefined;
+  /** User/admin placement: More remains reachable even in a wide pane. */
+  placement?: 'quick' | 'more';
+  /** All-matching presets remain usable in selection mode before picking a row. */
+  requiresSelection?: boolean;
 }
 
 export interface SelectionBarProps {
@@ -66,9 +70,9 @@ export interface SelectionBarProps {
  * plus its gap. When they do not all fit, a More button takes one slot. An
  * unmeasured pane (no layout yet, or jsdom) shows every action.
  */
-export function inlineCount(total: number, available: number, fixed: number, slot: number): number {
+export function inlineCount(total: number, available: number, fixed: number, slot: number, forceMore=false): number {
   if (!(available > 0) || !(slot > 0)) return total;
-  if (fixed + total * slot <= available) return total;
+  if (fixed + total * slot + (forceMore?slot:0) <= available) return total;
   return Math.max(0, Math.min(total, Math.floor((available - fixed - slot) / slot)));
 }
 
@@ -92,8 +96,9 @@ function Bar(props: SelectionBarProps): JSX.Element {
   const [fit, setFit] = createSignal(props.actions.length);
   const [expanded, setExpanded] = createSignal<string | null>(null);
   const all = (): boolean => props.total > 0 && props.count >= props.total;
-  const inline = (): SelectionAction[] => props.actions.slice(0, fit());
-  const overflow = (): SelectionAction[] => props.actions.slice(fit());
+  const quick=():SelectionAction[]=>props.actions.filter(action=>action.placement!=='more');
+  const inline = (): SelectionAction[] => quick().slice(0, fit());
+  const overflow = (): SelectionAction[] => {const shown=new Set(inline().map(action=>action.id));return props.actions.filter(action=>!shown.has(action.id));};
 
   // One menu at a time: an action's own menu (Move, Labels) or More.
   const [menuItems, setMenuItems] = createSignal<() => ContextAction[]>(() => []);
@@ -105,9 +110,9 @@ function Bar(props: SelectionBarProps): JSX.Element {
     restoreFocus: () => props.returnFocus(),
   });
   createEffect(() => { if (!menu.isOpen()) setExpanded(null); });
-  createEffect(() => { if (props.count === 0) menu.close(); });
+  createEffect(() => { if (props.count === 0 && !props.actions.some(action => action.requiresSelection === false)) untrack(() => menu.close()); });
   function openMenu(id: string, label: string, items: () => ContextAction[], trigger: HTMLElement): void {
-    if (props.count === 0 || props.busy) return;
+    if (props.busy||props.count===0&&!props.actions.some(action=>action.requiresSelection===false)) return;
     if (menu.isOpen() && expanded() === id) { menu.close(); return; }
     setMenuLabel(label);
     setMenuItems(() => items);
@@ -115,7 +120,7 @@ function Bar(props: SelectionBarProps): JSX.Element {
     menu.openAbove(trigger);
   }
   function activate(action: SelectionAction, trigger: HTMLElement): void {
-    if (props.count === 0 || action.disabled || props.busy) return;
+    if (props.count === 0 && action.requiresSelection!==false || action.disabled || props.busy) return;
     if (action.menu) openMenu(action.id, action.label, action.menu, trigger);
     else void action.run?.();
   }
@@ -125,10 +130,10 @@ function Bar(props: SelectionBarProps): JSX.Element {
       id: action.id,
       label: action.menu ? `${action.label}…` : action.label,
       icon: action.icon,
-      disabled: props.count === 0 || action.disabled === true || props.busy === true,
+      disabled: props.count === 0 && action.requiresSelection!==false || action.disabled === true || props.busy === true,
       // A submenu opens from the More button, once More has closed.
       run: () => {
-        if (props.count === 0 || props.busy || action.disabled) return;
+        if (props.count === 0 && action.requiresSelection!==false || props.busy || action.disabled) return;
         if (action.menu && moreButton) {
           const trigger = moreButton;
           queueMicrotask(() => openMenu(action.id, action.label, action.menu!, trigger));
@@ -153,7 +158,7 @@ function Bar(props: SelectionBarProps): JSX.Element {
     const edges = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'] as const;
     const fixed = edges.reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0)
       + others.reduce((sum, el) => sum + Math.max(el.offsetWidth, props.compact ? el.scrollWidth : 0), 0) + Math.max(0, others.length - 1) * gap;
-    setFit(props.compact && available > 0 && slot > 0 ? Math.max(0,Math.min(props.actions.length,Math.floor((available-fixed-slot)/slot))) : inlineCount(props.actions.length, available, fixed, slot));
+    setFit(inlineCount(quick().length, available, fixed, slot, props.compact===true||props.actions.some(action=>action.placement==='more')));
   }
   onMount(() => {
     measure();
@@ -164,7 +169,7 @@ function Bar(props: SelectionBarProps): JSX.Element {
     }
   });
   // The count's width and the number of actions change what fits.
-  createEffect(on(() => [props.count, props.actions.length, props.busy], () => queueMicrotask(measure), { defer: true }));
+  createEffect(on(() => [props.count, props.actions.map(action=>`${action.id}:${action.placement}`).join(','), props.busy], () => queueMicrotask(measure), { defer: true }));
 
   // ── keyboard ─────────────────────────────────────────────────────────────
   const controls = (): HTMLButtonElement[] => [...bar.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -264,7 +269,7 @@ function Bar(props: SelectionBarProps): JSX.Element {
             title={action().title ?? action().label}
             aria-haspopup={action().menu ? 'menu' : undefined}
             aria-expanded={action().menu ? expanded() === id : undefined}
-            disabled={props.count === 0 || action().disabled === true || props.busy === true}
+            disabled={props.count === 0 && action().requiresSelection!==false || action().disabled === true || props.busy === true}
             onClick={(e) => activate(action(), e.currentTarget)}
           >
             <Icon name={action().icon} />
@@ -279,10 +284,11 @@ function Bar(props: SelectionBarProps): JSX.Element {
           class={css.button}
           data-slot=""
           data-testid="bulk-more"
-          disabled={props.count === 0 || props.busy}
+          disabled={props.count===0&&!overflow().some(action=>action.requiresSelection===false)||props.busy}
           aria-label={t('selection-bar-more')}
           aria-haspopup="menu"
           aria-expanded={expanded() === 'more'}
+          onPointerDown={(event) => { if(event.button===0){event.preventDefault();event.currentTarget.focus({preventScroll:true});} }}
           onClick={(e) => openMenu('more', t('selection-bar-more'), moreItems, e.currentTarget)}
         >
           <Icon name="more" />

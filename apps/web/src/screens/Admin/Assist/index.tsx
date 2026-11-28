@@ -1,3 +1,4 @@
+import {SettingsSubtabs} from '../../Settings/SettingsSubtabs.tsx';
 // Admin → AI assistant (SPEC §14/§19; rebuilt on SettingsFormPage by f33 for
 // t32-cfg §4.12): the deployment's endpoint, the capabilities it may use, the data
 // limits, the rate limit and the on/off control.
@@ -152,7 +153,7 @@ export interface AdminAssistProps {
 export function AdminAssist(props: AdminAssistProps): JSX.Element {
   const api = props.api ?? new AdminAssistApi();
   const rateApi = props.rateLimit ?? httpRateLimitApi;
-  onMount(() => void loadCatalog('assist'));
+  onMount(() => {void loadCatalog('assist');void loadCatalog('admin-assist');});
 
   const [status, setStatus] = createSignal<AdminAssistStatus | null>(null);
   const [enabled, setEnabled] = createSignal(DEFAULT_ADMIN_ASSIST_CONFIG.enabled);
@@ -519,6 +520,7 @@ export function AdminAssist(props: AdminAssistProps): JSX.Element {
       </Show>
       <Feedback kind="success" message={killDone()} testId="assist-kill-done" />
       <Feedback kind="error" message={killError()} />
+      <SettingsSubtabs section="admin-assistant" label="assist-admin-title" tabs={[{id:'policy',label:'assist-tab-admin-policy',cards:[],content:<>
       <SettingsFormPage
         title={t('assist-admin-title')}
         description={t('assist-admin-intro')}
@@ -554,9 +556,11 @@ export function AdminAssist(props: AdminAssistProps): JSX.Element {
         }
         testId="admin-assist"
       />
+      </>},{id:'profiles',label:'assist-tab-profiles',cards:[],content:<>
       <Show when={props.profiles !== false}>
         <AssistProfiles {...(props.profiles ? { api: props.profiles } : {})} {...(props.assignments ? { assignments: props.assignments } : {})} />
       </Show>
+      </>}]} />
       <ConfirmDialog
         open={killOpen()}
         title={t('assist-admin-stop-title')}

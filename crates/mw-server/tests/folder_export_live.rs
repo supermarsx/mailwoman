@@ -119,4 +119,26 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
     let names = zip_names(&bytes);
     assert_eq!(names.len() as u64, messages, "{names:?}");
     assert!(names.iter().all(|n| n.ends_with(".eml") && !n.contains("..")));
+
+    // Search/selection exports capture exact IDs, then stream without a browser Blob.
+    let query: Value = c.post(format!("{server}/jmap/api"))
+        .json(&json!({"using":["urn:ietf:params:jmap:mail"],"methodCalls":[["Email/query",{"filter":{"inMailbox":inbox},"limit":2},"selection"]]}))
+        .send().await.unwrap().json().await.unwrap();
+    let ids=query["methodResponses"][0][1]["ids"].as_array().unwrap().clone();
+    assert!(!ids.is_empty(), "live fixture needs at least one message");
+    let prepared=c.post(format!("{server}/api/export/selection")).json(&json!({"ids":ids})).send().await.unwrap();
+    assert_eq!(prepared.status(),200);
+    let snapshot: Value=prepared.json().await.unwrap();
+    assert_eq!(snapshot["messages"].as_u64().unwrap(),ids.len() as u64);
+    let download=format!("{server}/api/export/selection/{}.zip",snapshot["downloadId"].as_str().unwrap());
+    assert_eq!(reqwest::get(&download).await.unwrap().status(),401);
+    let zip=c.get(&download).send().await.unwrap();assert_eq!(zip.status(),200);
+    assert_eq!(zip.headers()[reqwest::header::CACHE_CONTROL],"no-store");
+    let names=zip_names(&zip.bytes().await.unwrap());assert_eq!(names.len(),ids.len());
+    assert!(names.iter().all(|name|name.starts_with("messages/")&&name.ends_with(".eml")));
+    let duplicate=c.post(format!("{server}/api/export/selection")).json(&json!({"ids":[ids[0],ids[0]]})).send().await.unwrap();
+    assert_eq!(duplicate.status(),400);
+    let missing=c.post(format!("{server}/api/export/selection")).json(&json!({"ids":["not-owned-or-missing"]})).send().await.unwrap();
+    assert_eq!(missing.status(),404);
+
 }

@@ -1,4 +1,4 @@
-import { createResource, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createMemo, createResource, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { fetchDeliveryReport, fetchProxyDeliveryReport } from '../../api/dsn.ts';
 import { isolate, loadCatalog, t } from '../../i18n/index.ts';
 import './deliveryStatus.css';
@@ -8,8 +8,17 @@ export function DeliveryStatus(props: {accountId: string; emailId: string; enabl
   onMount(()=>void loadCatalog('mail-dsn'));
   let currentAbort: AbortController | undefined;
   onCleanup(()=>currentAbort?.abort());
-  const [report] = createResource(
+  // Parent metadata updates can replace the Email object while these values
+  // stay unchanged. Keep the query identity stable so reports never disappear
+  // and refetch merely because keywords or unrelated message facts changed.
+  type Scope = {account:string;email:string;engine:boolean;url:string|undefined};
+  const scope=createMemo<Scope|null>(
     ()=>props.enabled || props.proxyUrl ? {account:props.accountId,email:props.emailId,engine:props.enabled,url:props.proxyUrl} : null,
+    null,
+    {equals:(previous,next)=>previous===next || previous!==null&&next!==null&&previous.account===next.account&&previous.email===next.email&&previous.engine===next.engine&&previous.url===next.url},
+  );
+  const [report] = createResource(
+    scope,
     async key=>{
       currentAbort?.abort(); const abort = new AbortController(); currentAbort=abort;
       const timeout=setTimeout(()=>abort.abort(),15000);

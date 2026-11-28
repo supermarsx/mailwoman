@@ -73,5 +73,6 @@ image-hosts-failed = The image source setting could not be saved.
 
 # Tooltip over an image placeholder inside a message (themed, drawn in the message frame).
 image-tip-blocked = Image blocked. Choose Show images to load it.
+image-tip-not-loaded = Image not loaded. Check image privacy settings or host rules.
 image-tip-loading = Loading image…
 image-tip-error = Image unavailable

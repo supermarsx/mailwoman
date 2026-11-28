@@ -42,7 +42,7 @@ export function FolderContextMenu(props:{box:Mailbox;/** ARIA tree attributes fo
  async function selectThen(run:()=>void):Promise<void>{const owner=preferenceAccount();if(!owner)return;await app.selectMailbox(props.box.id);if(preferenceAccountIsCurrent(owner)&&app.selectedMailboxId()===props.box.id)run();}
  const client=createConfiguredClient();
  function loadActivity():void {const owner=preferenceAccount(),accountId=app.accountId();if(!owner||!accountId)return;void loadFolderActivity(client,accountId,app.mailboxes().filter(value=>!value.role&&value.mailwomanSearchQuery===undefined).map(value=>value.id),()=>preferenceAccountIsCurrent(owner)&&app.accountId()===accountId);}
- const context=createContextMenu({label:()=>props.box.name,scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${props.box.id}`,actions:()=>{
+ const context=createContextMenu({preferenceKey:'folder',label:()=>props.box.name,scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${props.box.id}`,actions:()=>{
   const owner=preferenceAccount();if(!owner||owner.id!==app.accountId())return [];
   const box=app.mailboxes().find(value=>value.id===props.box.id);if(!box)return [];
   const pinned=accountUiPreferences().folderPinned??[],starred=accountUiPreferences().folderStarred??[];

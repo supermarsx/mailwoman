@@ -19,6 +19,7 @@ import {createSignal} from 'solid-js';
 import {settings} from '../api/settings.ts';
 import {toast} from '../components/toast/toast.ts';
 import {loadCatalog,t} from '../i18n/index.ts';
+import type {UndoWorkGroup} from './undoWorkProgress.ts';
 
 export const UNDO_HISTORY_SIZE_KEY = 'ui.undoHistorySize';
 export const UNDO_HISTORY_CAP_KEY = 'ui.undoHistoryMax';
@@ -39,7 +40,9 @@ export interface UndoableAction {
   label: string;
   accountId?: string | null;
   /** Reverse the action. Throw `UndoUnavailable` when the target changed. */
-  undo: () => Promise<void>;
+  undo: (progress?:UndoWorkGroup) => Promise<void>;
+  /** A message operation owns its cumulative progress/result notification. */
+  managesUndoProgress?:boolean;
   /** Repeat the action after an undo. */
   redo: () => Promise<void>;
   /** Called after this entry was undone or redone from the history (the toast follows it). */
@@ -82,6 +85,7 @@ const [progress, setProgress] = createSignal<{kind: 'undo' | 'redo'; done: numbe
 const [announcement, setAnnouncement] = createSignal('');
 let sequence = 0;
 let replaying = false;
+let historyEpoch=0;
 
 /** Undoable actions, newest first, at most the capacity. */
 export function undoEntries(): readonly UndoEntry[] {
@@ -104,6 +108,8 @@ export function undoReplaying(): boolean {
 
 /** Forget everything (sign-out, account switch, tests). */
 export function clearUndoHistory(): void {
+  historyEpoch++;
+  toast.dismiss('undo-history');
   setUndoList([]);
   setRedoList([]);
   setProgress(null);
@@ -129,27 +135,33 @@ function failureText(entry: UndoEntry, kind: 'undo' | 'redo', error: unknown): s
   return t(kind === 'undo' ? 'undo-cant-undo' : 'undo-cant-redo', {label: entry.label});
 }
 
-async function step(kind: 'undo' | 'redo', entry: UndoEntry): Promise<boolean> {
+async function step(kind: 'undo' | 'redo', entry: UndoEntry,work?:UndoWorkGroup): Promise<boolean> {
+  const epoch=historyEpoch;
+  const ownsProgress=kind==='undo'&&entry.action.managesUndoProgress;
+  if(ownsProgress)setAnnouncement('');
+  else toast.info(t(kind==='undo'?'undo-working':'redo-working'),{id:'undo-history',busy:true,persistent:true,duration:Infinity,testId:'undo-history-progress'});
   const from = kind === 'undo' ? undoList : redoList;
   const setFrom = kind === 'undo' ? setUndoList : setRedoList;
   const setTo = kind === 'undo' ? setRedoList : setUndoList;
   replaying = true;
   try {
-    await (kind === 'undo' ? entry.action.undo() : entry.action.redo());
+    await (kind === 'undo' ? entry.action.undo(work) : entry.action.redo());
   } catch (error) {
+    if(epoch!==historyEpoch)return false;
     replaying = false;
     setFrom(from().filter((item) => item !== entry));
     const text = failureText(entry, kind, error);
-    setAnnouncement(text);
-    toast.error(text, {id: 'undo-history'});
+    if(!ownsProgress)setAnnouncement(text);
+    if(kind!=='undo'||!entry.action.managesUndoProgress)toast.error(text, {id: 'undo-history'});
     return false;
   }
+  if(epoch!==historyEpoch)return false;
   replaying = false;
   setFrom(from().filter((item) => item !== entry));
   setTo((list) => [...list, entry].slice(-Math.max(1, undoCapacity())));
   const text = t(kind === 'undo' ? 'undo-done' : 'redo-done', {label: entry.label});
-  setAnnouncement(text);
-  toast.info(text);
+  if(!ownsProgress)setAnnouncement(text);
+  if(kind!=='undo'||!entry.action.managesUndoProgress)toast.info(text,{id:'undo-history'});
   entry.action.onSettled?.();
   return true;
 }
@@ -161,6 +173,7 @@ async function through(kind: 'undo' | 'redo', id: number | null): Promise<number
   const stop = id === null ? 0 : chain.findIndex((entry) => entry.id === id);
   if (chain.length === 0 || stop < 0) return null;
   const todo = chain.slice(0, stop + 1);
+  const epoch=historyEpoch;
   setRunning(true);
   let done = 0;
   try {
@@ -170,21 +183,21 @@ async function through(kind: 'undo' | 'redo', id: number | null): Promise<number
       done++;
     }
   } finally {
-    setProgress(null);
-    setRunning(false);
+    if(epoch===historyEpoch){setProgress(null);setRunning(false);}
   }
   return done;
 }
 
 /** Undo just `id` (the toast's Undo). Resolves 1 or 0, or null when `id` is not in the history or another replay is running. */
-export async function undoOnly(id: number): Promise<number | null> {
+export async function undoOnly(id: number,work?:UndoWorkGroup): Promise<number | null> {
   const entry = undoList().find((item) => item.id === id);
   if (entry === undefined || running()) return null;
   setRunning(true);
+  const epoch=historyEpoch;
   try {
-    return (await step('undo', entry)) ? 1 : 0;
+    return (await step('undo', entry,work)) ? 1 : 0;
   } finally {
-    setRunning(false);
+    if(epoch===historyEpoch)setRunning(false);
   }
 }
 

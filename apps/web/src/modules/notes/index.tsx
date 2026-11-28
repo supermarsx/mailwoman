@@ -93,7 +93,7 @@ function NotesList(props: {
 }): JSX.Element {
   const app = useApp();
   const bulk=createRangeSelection({ids:()=>app.filteredNotes().map(note=>note.id),scope:()=>JSON.stringify([app.accountId?.(),app.noteSearch(),app.noteTagFilter()]),onError:()=>app.showToast('error',t('common-error'))});
-  const rowMenu=createEntityContextMenu({items:app.filteredNotes,id:note=>note.id,name:note=>note.title||t('notes-untitled'),scope:app.accountId,onError:()=>app.showToast('error',t('mail-context-failed')),actions:note=>[
+  const rowMenu=createEntityContextMenu({preferenceKey:'notes',items:app.filteredNotes,id:note=>note.id,name:note=>note.title||t('notes-untitled'),scope:app.accountId,onError:()=>app.showToast('error',t('mail-context-failed')),actions:note=>[
     {id:'open',label:t('common-open'),icon:'edit',run:()=>props.onSelect(note.id)},
     {id:'pin',label:t(note.pinned?'notes-unpin':'notes-pin'),icon:'pin',run:()=>app.toggleNotePin(note.id)},
     {id:'duplicate',label:t('common-duplicate'),icon:'copy',run:async()=>{const copy=await app.createNote({title:note.title,bodyHtml:note.bodyHtml,bodyText:note.bodyText,tags:[...note.tags],color:note.color,notebookId:note.notebookId,links:[...note.links]});props.onSelect(copy.id);}},

@@ -21,6 +21,9 @@ export const root = style({
   color: vars.color.text,
 });
 
+/** Inline reader badges must not gain the surrounding paragraph's baseline descent. */
+export const inlineRoot=style({display:'inline-flex',alignItems:'center',minInlineSize:0});
+
 // ── Collapsed verdict chip ───────────────────────────────────────────────────
 
 /** Square chip with the 2px control rule (1px back from each padding); the

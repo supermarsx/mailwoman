@@ -65,6 +65,13 @@ pub struct IndexDoc {
     pub account_id: String,
     pub mailbox_id: String,
     pub from: String,
+    /// Parsed mailbox addresses, without display names; full-address glob index.
+    #[serde(default)]
+    pub from_addresses: Vec<String>,
+    #[serde(default)]
+    pub to_addresses: Vec<String>,
+    #[serde(default)]
+    pub cc_addresses: Vec<String>,
     /// Domains extracted from parsed From mailboxes, separately from display text.
     #[serde(default)]
     pub from_domains: Vec<String>,
@@ -343,6 +350,9 @@ struct Fields {
     calendar_end: Field,
     bulk: Field,
     from_domain: Field,
+    from_address_glob: Field,
+    to_address_glob: Field,
+    cc_address_glob: Field,
 }
 
 /// Fast-field names used for sorting (must match the schema below).
@@ -403,6 +413,11 @@ fn build_schema() -> (Schema, Fields) {
     let from_domain = sb.add_text_field("from_domain", STRING);
     let sent_at = sb.add_i64_field(F_SENT_AT, FAST);
     let importance = sb.add_u64_field(F_IMPORTANCE, FAST);
+    // Raw parsed mailboxes retain punctuation for full-address wildcards.
+    // Schema comparison clears old derived terms; startup reconciliation backfills.
+    let from_address_glob = sb.add_text_field("from_address_glob", STRING);
+    let to_address_glob = sb.add_text_field("to_address_glob", STRING);
+    let cc_address_glob = sb.add_text_field("cc_address_glob", STRING);
     let schema = sb.build();
     let fields = Fields {
         stable_id,
@@ -426,6 +441,9 @@ fn build_schema() -> (Schema, Fields) {
         calendar_end,
         bulk,
         from_domain,
+        from_address_glob,
+        to_address_glob,
+        cc_address_glob,
         sent_at,
         importance,
     };
@@ -681,6 +699,9 @@ impl Index {
         td.add_text(f.account_id, &doc.account_id);
         td.add_text(f.mailbox, &doc.mailbox_id);
         td.add_text(f.from, &doc.from);
+        for (field,addresses) in [(f.from_address_glob,&doc.from_addresses),(f.to_address_glob,&doc.to_addresses),(f.cc_address_glob,&doc.cc_addresses)] {
+            for address in addresses { let address=address.trim();if !address.is_empty()&&address.len()<=1024&&!address.chars().any(char::is_control){td.add_text(field,address.to_lowercase());} }
+        }
         for domain in doc
             .from_domains
             .iter()
@@ -1252,9 +1273,16 @@ fn clause_query(c: &Clause, f: &Fields) -> Box<dyn Query> {
             if pattern.is_empty() {
                 return Box::new(EmptyQuery);
             }
-            fan_out(text_field(f, *field), |fld| {
-                wildcard_field_query(fld, &pattern)
-            })
+            let fields = if value.contains('@') {
+                match field {
+                    TextField::From=>vec![f.from_address_glob],
+                    TextField::To=>vec![f.to_address_glob],
+                    TextField::Cc=>vec![f.cc_address_glob],
+                    TextField::All=>vec![f.from_address_glob,f.to_address_glob,f.cc_address_glob],
+                    _=>text_field(f,*field),
+                }
+            } else {text_field(f,*field)};
+            fan_out(fields, |fld| wildcard_field_query(fld, &pattern))
         }
         Clause::FromDomain(domain) => match normalize_sender_domain(domain) {
             Some(domain) => term_query(f.from_domain, &domain),
@@ -1386,19 +1414,20 @@ fn fuzzy_field_query(field: Field, tokens: &[String], distance: u8) -> Box<dyn Q
 }
 
 /// Translate a user wildcard term into a Tantivy `RegexQuery` pattern that
-/// matches a whole indexed term: `*` → `.*`, letters are lowercased to match
-/// the indexed (lowercased) tokens, every other char is regex-escaped. Since
-/// indexed terms are alphanumeric, escaped punctuation simply matches nothing.
+/// matches a whole indexed term: `*` becomes `.*`, repeated
+/// wildcards collapse, letters are lowercased and punctuation is escaped.
+/// Address fields retain punctuation; ordinary text fields remain tokenized.
 fn wildcard_pattern(value: &str) -> String {
     let mut out = String::new();
+    let mut previous_star=false;
     for c in value.chars() {
-        if c == '*' {
-            out.push_str(".*");
-        } else if c.is_alphanumeric() {
-            out.extend(c.to_lowercase());
+        if c=='*' {
+            if !previous_star {out.push_str(".*");}
+            previous_star=true;
         } else {
-            out.push('\\');
-            out.push(c);
+            previous_star=false;
+            if c.is_alphanumeric() {out.extend(c.to_lowercase());}
+            else {out.push('\\');out.push(c);}
         }
     }
     out
@@ -2016,3 +2045,7 @@ mod tests {
         assert_eq!(format!("{:?}", IdSet::new(vec!["secret-id".into()])), "IdSet(1 ids)");
     }
 }
+
+#[cfg(test)]
+#[path="address_glob_tests.rs"]
+mod address_glob_tests;

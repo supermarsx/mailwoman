@@ -1796,6 +1796,11 @@ impl Engine {
         crate::maintenance::search_index_status(self).await
     }
 
+    /// A mailbox-scoped view, without other users' counts or rebuild progress.
+    pub async fn account_search_index_status(&self, account_id:&str)->Result<serde_json::Value>{
+        crate::maintenance::account_search_index_status(self,account_id).await
+    }
+
     /// Rebuild the search index if it disagrees with the store: the document
     /// count differs from the number of stored messages of standard accounts,
     /// or a zero-access account has documents. Returns `None` when they agree

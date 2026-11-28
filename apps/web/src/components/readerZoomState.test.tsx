@@ -147,14 +147,14 @@ describe('durable zoom intent', () => {
 });
 
 describe('zoom steps', () => {
-  it('uses the fixed ladder from 50% to 200%', () => {
-    expect(zoom.ZOOM_STEPS).toEqual([50, 67, 75, 90, 100, 110, 125, 150, 175, 200]);
+  it('uses the fixed ladder from 50% to 500%', () => {
+    expect(zoom.ZOOM_STEPS).toEqual([50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500]);
   });
   it('snaps any value to the nearest step and falls back to 100%', () => {
     expect(zoom.snapZoom(113)).toBe(110);
     expect(zoom.snapZoom(120)).toBe(125);
     expect(zoom.snapZoom('150')).toBe(150);
-    expect(zoom.snapZoom(1000)).toBe(200);
+    expect(zoom.snapZoom(1000)).toBe(500);
     expect(zoom.snapZoom(0)).toBe(50);
     for (const bad of [undefined, null, 'x', '', Number.NaN, {}]) expect(zoom.snapZoom(bad)).toBe(100);
   });
@@ -163,7 +163,8 @@ describe('zoom steps', () => {
     expect(zoom.stepZoom(100, -1)).toBe(90);
     expect(zoom.stepZoom(67, -1)).toBe(50);
     expect(zoom.stepZoom(50, -1)).toBe(50);
-    expect(zoom.stepZoom(200, 1)).toBe(200);
+    expect(zoom.stepZoom(200, 1)).toBe(250);
+    expect(zoom.stepZoom(500, 1)).toBe(500);
   });
 });
 
@@ -222,9 +223,9 @@ describe('zoom state and persistence', () => {
     expect(zoom.readerZoom()).toBe(110);
   });
   it('writes nothing when the level would not change', () => {
-    setMap({ 'reader.zoom': { value: 200, source: 'user', locked: false } });
+    setMap({ 'reader.zoom': { value: 500, source: 'user', locked: false } });
     zoom.zoomIn();
-    zoom.setReaderZoom(200);
+    zoom.setReaderZoom(500);
     expect(state.writes).toEqual([]);
   });
   it('does not change a level the administrator locked', () => {
@@ -336,9 +337,9 @@ describe('zoom shortcuts and wheel are scoped to the reader', () => {
     const wheel = (deltaY:number):void => { view!.root.dispatchEvent(new WheelEvent('wheel',{deltaY,ctrlKey:true,clientX:50,clientY:300,bubbles:true,cancelable:true})); };
     wheel(-175); expect(zoom.readerZoom()).toBe(150); // Three full notches, -25 remaining.
     wheel(-25); expect(zoom.readerZoom()).toBe(175);
-    wheel(-720); expect(zoom.readerZoom()).toBe(200);
-    wheel(720); expect(zoom.readerZoom()).toBe(50);
-    wheel(-1e12); expect(zoom.readerZoom()).toBe(200);
+    wheel(-720); expect(zoom.readerZoom()).toBe(500);
+    wheel(720); expect(zoom.readerZoom()).toBe(67);
+    wheel(-1e12); expect(zoom.readerZoom()).toBe(500);
     wheel(1e12); expect(zoom.readerZoom()).toBe(50);
   });
 });

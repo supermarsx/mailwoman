@@ -1,5 +1,7 @@
+import {AssistantPreferences} from '../AssistantPreferences.tsx';
+import {loadCatalog} from '../../../i18n';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {render,screen} from '@solidjs/testing-library';
+import {render,screen,waitFor} from '@solidjs/testing-library';
 import {RetainedSettingsSection} from '../RetainedSettingsSection.tsx';
 import {ReaderAppearanceSettings} from '../ReaderAppearance.tsx';
 import {MailFeaturePreferences} from '../MailFeaturePreferences.tsx';
@@ -18,10 +20,11 @@ import {t} from '../../../i18n';
 import {SETTINGS_REGISTRY,searchRegistry} from './registry.ts';
 
 vi.mock('../../../state/context.ts',()=>({useApp:()=>({clearMailCache:()=>undefined})}));
-beforeEach(()=>{clearSettings();localStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({settings:{}}))));});
+beforeEach(async()=>{await loadCatalog('assist');clearSettings();localStorage.clear();vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({settings:{}}))));});
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();});
 
 const SECTIONS:Record<string,()=>unknown>={
+ assistant:()=><AssistantPreferences/>,
  reader:()=><><ReaderAppearanceSettings/><ContactAppearance/><CachePreferences/></>,
  shortcuts:()=><><Preferences prefs={loadPrefs} onChange={()=>undefined}/><KeyboardShortcuts navigation={createSettingsNavigation({section:'shortcuts'})}/><MailFeaturePreferences/><MailInteractionPreferences/><UndoRedoPreferences/></>,
  compose:()=><><ComposePreferences/><DraftSavePreferences/></>,
@@ -30,17 +33,20 @@ const SECTIONS:Record<string,()=>unknown>={
 const CONDITIONAL=new Set(['draft-interval']);
 
 for(const [name,body] of Object.entries(SECTIONS)){
- it(`${name}: every registry row is rendered exactly once and each label appears once`,async()=>{
+ it(`${name}: every registry row is rendered exactly once and each associated label appears once`,async()=>{
   render(()=><RetainedSettingsSection name={name} active accountBound={false}>{body as ()=>never}</RetainedSettingsSection>);
   await screen.findAllByRole('heading',{level:4});
   const specs=SETTINGS_REGISTRY.filter(c=>c.section===name);
   expect(specs.length).toBeGreaterThan(0);
   for(const card of specs){
-   expect(document.querySelectorAll(`[id="${card.id}"]`)).toHaveLength(1);
+   await waitFor(()=>expect(document.querySelectorAll(`[id="${card.id}"]`)).toHaveLength(1));
    for(const row of card.rows){
     if(CONDITIONAL.has(row.id))continue;
     expect(document.querySelectorAll(`[id="${row.id}"]`),row.id).toHaveLength(1);
-    expect(screen.getAllByText(t(row.label),{selector:'label, [data-setting-row] > span'}),row.label).toHaveLength(1);
+    const container=document.getElementById(row.id)?.closest('[data-setting-row]');
+    const labels=container?.querySelectorAll(`label[for="${row.id}"], :scope > span[id="${row.id}"]`);
+    expect(labels?.length,row.label).toBe(1);
+    expect(labels?.[0]?.textContent,row.label).toBe(t(row.label));
    }
   }
  });

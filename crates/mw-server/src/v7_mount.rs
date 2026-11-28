@@ -861,7 +861,7 @@ const ASSIST_LOCAL_PROGRAMS_ENV: &str = "MW_ASSIST_LOCAL_PROGRAMS";
 ///
 /// Read on every call, so `PUT /admin/assist` and [`build_assist`] both see the
 /// value the process has now.
-fn assist_local_programs() -> Vec<String> {
+pub(crate) fn assist_local_programs() -> Vec<String> {
     parse_local_programs(env(ASSIST_LOCAL_PROGRAMS_ENV).as_deref())
 }
 
@@ -1078,7 +1078,7 @@ pub(crate) async fn assist_route(
         return Err(AssistError::Disabled);
     }
     match assist_profiles::resolve(state, session).await {
-        assist_profiles::Resolved::Deployment => Ok(None),
+        assist_profiles::Resolved::Deployment => match gateway.configured_adapter(){Some(adapter)=>assist_profiles::budgets::wrap(state,session,None,adapter).await.map(Some),None=>Ok(None)},
         assist_profiles::Resolved::Profile(a) => Ok(Some(guard_profile_adapter(gateway, a))),
         assist_profiles::Resolved::Unavailable => Err(AssistError::Disabled),
     }
@@ -1212,6 +1212,7 @@ impl StoppableAdapter {
 
 #[async_trait]
 impl EndpointAdapter for StoppableAdapter {
+    fn hard_output_limit(&self)->Option<u32>{self.inner.hard_output_limit()}
     async fn chat(&self, payload: &ChatPayload) -> mw_assist::Result<ChatStream> {
         self.check()?;
         self.inner.chat(payload).await
@@ -1249,7 +1250,7 @@ impl AssistHookAdapter {
     /// the same gateway — its enforcement pipeline is the point. The `mw-server`
     /// mount site passes `&assist`, which is already an `&AssistHandle`, so this is
     /// signature-compatible with the existing call.
-    pub(crate) fn from_gateway(gateway: &AssistHandle, granted: &[AssistCapability]) -> Self {
+    pub(crate) fn from_gateway(gateway: &AssistHandle, granted: &[AssistCapability],store:&Store) -> Self {
         let semantic = gateway.is_enabled() && granted.contains(&AssistCapability::SearchSemantic);
         Self {
             enabled: gateway.is_enabled(),
@@ -1258,6 +1259,7 @@ impl AssistHookAdapter {
             embeddings: semantic.then(|| {
                 Arc::new(GatewayEmbeddings {
                     gateway: Arc::clone(gateway),
+                    store:store.clone(),
                     model: EMBED_MODEL.read().map(|m| m.clone()).unwrap_or_default(),
                 })
             }),
@@ -1300,6 +1302,7 @@ impl mw_engine::AssistHook for AssistHookAdapter {
 /// endpoint that the gateway would not have allowed.
 pub(crate) struct GatewayEmbeddings {
     gateway: AssistHandle,
+    store:Store,
     model: String,
 }
 
@@ -1330,8 +1333,10 @@ impl GatewayEmbeddings {
 #[async_trait::async_trait]
 impl mw_engine::EmbeddingProvider for GatewayEmbeddings {
     async fn embed(&self, account_id: &str, text: &str) -> Result<Vec<f32>, String> {
+        let adapter=self.gateway.configured_adapter().ok_or_else(||"assist disabled".to_string())?;
+        let budgeted=assist_profiles::budgets::wrap_engine_account(&self.store,account_id,adapter).await.map_err(|error|error.to_string())?;
         self.gateway
-            .embed(self.scope(account_id), text)
+            .embed_via(Some(&budgeted),self.scope(account_id), text)
             .await
             .map_err(|e| e.to_string())
     }
@@ -5144,11 +5149,12 @@ mod tests {
     ///
     /// **Fails against the pre-fix code**: `content_scope` did not exist, so only the
     /// audit-row half was ever set and the payload carried attachment text anyway.
-    #[test]
-    fn the_rerank_excludes_attachments_from_the_payload_and_the_audit_row_alike() {
+    #[tokio::test]
+    async fn the_rerank_excludes_attachments_from_the_payload_and_the_audit_row_alike() {
         use mw_engine::EmbeddingProvider;
 
         let provider = GatewayEmbeddings {
+            store: Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap(),
             gateway: Arc::new(mw_assist::AssistGateway::new(AssistConfig::default())),
             model: String::new(),
         };

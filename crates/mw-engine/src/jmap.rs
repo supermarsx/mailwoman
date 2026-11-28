@@ -695,6 +695,7 @@ impl Engine {
             Err(QueryFail::Unsupported(message)) => {
                 return json!({"type":"unsupportedFilter","description":message});
             }
+            Err(QueryFail::Engine(EngineError::Protocol(message))) if message=="searchIndexWarming" => return json!({"type":"serverFail","code":"searchIndexWarming","description":"Search indexing is still warming up. Please retry shortly.","retryAfterSeconds":2}),
             Err(QueryFail::Engine(e)) => return server_fail(&e),
         };
 
@@ -782,6 +783,7 @@ impl Engine {
         let tie_breakers = sort_tie_breakers(args);
         let custom_sort = sort != mw_search::Sort::received_desc() || !tie_breakers.is_empty();
 
+        if crate::search_index::has_address_glob(&filter) {self.ensure_address_glob_ready(account_id).await?;}
         let mut additional_filter = None;
         // t50hp-e26 (S3-a): `{inMailbox, notKeyword: "$seen"}` with limit 0/1
         // and a total is the client's unread count; answer it from the stored
@@ -863,6 +865,9 @@ impl Engine {
                 }
                 Err(error) => return Err(error.into()),
             }
+        }
+        if additional_filter.as_ref().is_some_and(crate::search_index::has_address_glob) || crate::search_index::has_address_glob(&filter) {
+            self.ensure_address_glob_ready(account_id).await?;
         }
         let route = if additional_filter.is_some() {
             QueryRoute::Search
@@ -1612,6 +1617,26 @@ impl Engine {
     /// **`total` is emitted only for `calculateTotal: true`**, and only when it
     /// is exact (V9), matching `Email/query`. It used to be `ids.len()` of the
     /// whole materialised query, unconditionally.
+    async fn ensure_address_glob_ready(&self,account_id:&str)->Result<()> {
+        let status=self.account_search_index_status(account_id).await?;
+        if status["indexAllowed"]==true&&(status["busy"]==true||status["documents"]!=status["messages"]) {return Err(EngineError::Protocol("searchIndexWarming".into()));}
+        Ok(())
+    }
+    async fn ensure_delta_address_glob_ready(&self,account_id:&str,filter:&EmailFilter)->Result<()> {
+        let mut required=crate::search_index::has_address_glob(filter);
+        if !required && let Some(mailbox)=&filter.in_mailbox {
+            // One keyed lookup for ordinary folders; source/owner resolution is
+            // needed only when this ID actually names a saved-search folder.
+            if let Some(saved)=self.store().get_personal_saved_search(mailbox).await? {
+                let real=self.store().get_mailbox(mailbox).await;
+                if matches!(real,Err(mw_store::StoreError::NotFound))&&saved.as_folder&&self.store().native_personal_subject(account_id).await?.as_deref()==Some(saved.user.as_str()) {
+                    let stored=EmailFilter::parse_saved_json(&saved.query_json).map_err(|message|EngineError::Protocol(message.into()))?;
+                    required=crate::search_index::has_address_glob(&stored);
+                }else if let Err(error)=real {if !matches!(error,mw_store::StoreError::NotFound){return Err(error.into());}}
+            }
+        }
+        if required {self.ensure_address_glob_ready(account_id).await?;}Ok(())
+    }
     async fn email_query_changes(&self, account_id: &str, args: &Value) -> Value {
         // Never turn malformed filters into an unrestricted account query.
         if let Some(filter) = args.get("filter").filter(|filter| !filter.is_null())
@@ -1619,6 +1644,8 @@ impl Engine {
         {
             return json!({"type":"invalidArguments","description":message});
         }
+        let filter=EmailFilter::parse_saved_json(&args.get("filter").cloned().unwrap_or_else(||json!({})).to_string()).unwrap_or_default();
+        if let Err(error)=self.ensure_delta_address_glob_ready(account_id,&filter).await{return address_query_failure(&error);}
         let since = args
             .get("sinceQueryState")
             .and_then(Value::as_str)
@@ -1634,7 +1661,7 @@ impl Engine {
         match self.resumable_from(account_id, since).await {
             Ok(true) => {}
             Ok(false) => return cannot_calculate_changes("sinceQueryState is not a known state"),
-            Err(e) => return server_fail(&e),
+            Err(e) => return address_query_failure(&e),
         }
 
         let changes = match self
@@ -1650,7 +1677,7 @@ impl Engine {
                     "change history expired or a state exceeds maxChanges; refetch the query instead",
                 );
             }
-            Err(e) => return server_fail(&e),
+            Err(e) => return address_query_failure(&e),
         };
         if changes.has_more_changes {
             return cannot_calculate_changes(
@@ -1681,7 +1708,7 @@ impl Engine {
             let up_to_id = args.get("upToId").and_then(Value::as_str);
             let ids = match self.query_prefix(account_id, args, up_to_id).await {
                 Ok(v) => v,
-                Err(e) => return server_fail(&e),
+                Err(e) => return address_query_failure(&e),
             };
             let mut added: Vec<Value> = touched
                 .iter()
@@ -1705,7 +1732,7 @@ impl Engine {
         });
         match self.query_total(account_id, args).await {
             Ok(total) => total.publish_total(&mut out),
-            Err(e) => return server_fail(&e),
+            Err(e) => return address_query_failure(&e),
         }
         out
     }
@@ -6426,6 +6453,9 @@ fn compose_set_error(e: &EngineError) -> Value {
 
 /// A whole-method server failure result. The error is logged; the client gets
 /// [`SERVER_FAIL_TEXT`] (see [`set_error`]).
+fn address_query_failure(error:&EngineError)->Value {
+    if matches!(error,EngineError::Protocol(message) if message=="searchIndexWarming") {json!({"type":"serverFail","code":"searchIndexWarming","description":"Search indexing is still warming up. Please retry shortly.","retryAfterSeconds":2})}else{server_fail(error)}
+}
 fn server_fail(e: &dyn std::error::Error) -> Value {
     tracing::warn!("JMAP method failed: {e}");
     json!({ "type": "serverFail", "description": SERVER_FAIL_TEXT })
@@ -9423,3 +9453,7 @@ mod optional_header_tests {
         assert!(extra_headers(&Value::Object(spec)).is_err());
     }
 }
+
+#[cfg(test)]
+#[path="address_glob_engine_tests.rs"]
+mod address_glob_engine_tests;

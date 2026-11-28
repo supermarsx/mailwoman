@@ -24,12 +24,16 @@ globalStyle('.reader__frame--pending', {visibility:'hidden',pointerEvents:'none'
 globalStyle('.reader__header--collapsible', {position:'relative'});
 globalStyle('.reader__header--collapsible .reader__subject', {paddingInlineEnd:'2.75rem'});
 globalStyle('.reader__header-toggle', {position:'absolute',insetBlockStart:'.5rem',insetInlineEnd:'.5rem',display:'inline-flex',alignItems:'center',justifyContent:'center'});
-// A compact label in the corner of the body area, never a cover: it holds no background and takes no pointer events.
-globalStyle('.reader__frame-loading', {inlineSize:'100%',boxSizing:'border-box',position:'absolute',insetBlockStart:0,insetInlineStart:0,zIndex:1,pointerEvents:'none',padding:vars.space[3]});
+// Local feedback stays within the body area and never captures input.
+globalStyle('.reader__frame-loading', {inlineSize:'100%',boxSizing:'border-box',position:'absolute',insetBlockStart:0,insetInlineStart:0,zIndex:1,pointerEvents:'none'});
 // Another message is loading into the open reader: its chrome stays mounted and updates in place.
-// What still describes the previous message fades out only if the load takes longer than a blink,
-// so a cached or prefetched switch never flickers.
-globalStyle('.reader[data-switching] .reader__header > :not(.reader__subject)', {opacity:0,pointerEvents:'none',transition:'opacity 100ms linear 180ms'});
+// Known metadata from the selected list row stays in place; pending actions are inert.
+globalStyle('.reader[data-switching] .reader__header', {pointerEvents:'none'});
+
+// One loading surface spans body fetching, sanitization and opaque-frame presentation.
+globalStyle('.reader__content', {position:'relative',display:'flex',flexDirection:'column',flex:'1 1 14rem',minInlineSize:0,minBlockSize:'14rem','@media':{'(max-width: 760px)':{minBlockSize:0}}});
+globalStyle('.reader__content-stage', {display:'flex',flexDirection:'column',flex:'1 1 auto',minInlineSize:0,minBlockSize:0});
+globalStyle('.reader__loading-overlay', {position:'absolute',insetBlockStart:0,insetInlineStart:0,inlineSize:'100%',zIndex:1,pointerEvents:'none'});
 
 globalStyle(':root .reader--open .reader__header', {'@media':{'(max-width: 760px)':{paddingBlock:'4px',paddingInline:'8px',maxBlockSize:'min(calc(42dvh / var(--mw-ui-zoom, 1)), 17rem)'}}});
 globalStyle(':root .reader--open .reader__subject', {'@media':{'(max-width: 760px)':{fontSize:'1rem',lineHeight:'1.25',marginBlockEnd:'4px'}}});

@@ -10,7 +10,7 @@ beforeEach(()=>{
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const entry=(value:unknown)=>({value,source:'global',locked});
   if(init?.method==='PUT'){const value=(JSON.parse(String(init.body)) as {value:unknown}).value;writes.push({key:String(input),value});return new Response(JSON.stringify(entry(value)));}
-  return new Response(JSON.stringify({settings:{'reader.attachmentsCollapsed':entry(true),'reader.attachmentsDensity':entry('compact'),'reader.autoHideHeader':entry(false)}}));
+  return new Response(JSON.stringify({settings:{'reader.attachmentsCollapsed':entry(true),'reader.attachmentsDensity':entry('compact'),'reader.autoHideHeader':entry(false),'mail.smartArchive.enabled':entry(false),'mail.smartArchive.historyLimit':entry(1000),'mail.smartArchive.rules':entry([])}}));
  }));
 });
 afterEach(()=>{suspendAccountPreferences();vi.unstubAllGlobals();clearSettings();});
@@ -37,4 +37,13 @@ it('honours the administrator lock on automatic header hiding',async()=>{
  locked=true;render(()=><ReaderAppearanceSettings/>);
  await waitFor(()=>expect(document.getElementById('reader-autoHideHeader')!).toBeDisabled());
  expect(writes).toEqual([]);
+});
+
+it('loads Smart Archive controls through the reader tab and preserves policy writes',async()=>{
+ render(()=><ReaderAppearanceSettings/>);
+ fireEvent.click(document.querySelector<HTMLButtonElement>('[role=tab][id$="-smart-archive-tab"]')!);
+ await waitFor(()=>expect(document.getElementById('smart-archive-enabled')).toBeEnabled());
+ const enabled=document.getElementById('smart-archive-enabled')!;expect(enabled).not.toBeChecked();fireEvent.click(enabled);
+ await waitFor(()=>expect(writes).toContainEqual({key:'/api/settings/mail.smartArchive.enabled',value:true}));
+ expect(document.getElementById('smart-archive-historyLimit')).toHaveValue(1000);
 });

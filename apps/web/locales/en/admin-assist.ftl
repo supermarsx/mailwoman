@@ -1,0 +1,251 @@
+# AI assistant administration. Loaded only by the admin console.
+assist-admin-title = AI assistant
+assist-admin-intro = The AI assistant sends mail content to the AI endpoint configured here when a user uses one of its tools: the draft for the writing tools, the open message's subject and preview for chat, and for semantic search the search text and the subject and body of some results. While auto-tag is granted, the subject and preview of every message a user opens are sent each time it is opened, without the user asking. It cannot send, delete, or accept mail. End-to-end-encrypted content and attachments are withheld unless you allow them below.
+assist-admin-load-unreadable = The stored AI assistant configuration cannot be read: its API key does not open with this server's key (MW_SERVER_KEY). It was saved under another key or has been changed. The AI assistant is off. Fill in the form, including the API key, and save to replace it.
+assist-admin-load-error = Could not load the AI assistant configuration. Saving is disabled so the stored configuration is not overwritten.
+assist-admin-status-running = The AI assistant is running. Requests go to { $host }.
+assist-admin-status-running-pending = The AI assistant is running with the configuration the server started with. Saved changes take effect when the server restarts.
+assist-admin-status-off = The AI assistant is off. Every AI assistant request is refused.
+assist-admin-status-pending = The AI assistant is not running. The saved configuration takes effect when the server restarts.
+assist-admin-status-local-program-not-allowed = The AI assistant is not running. The configured program { $program } is not listed in MW_ASSIST_LOCAL_PROGRAMS on the server, so the server did not start it.
+assist-admin-status-no-endpoint = The AI assistant is on but not running because no usable endpoint is configured.
+assist-admin-stop = Stop the AI assistant now
+assist-admin-stop-note = Stopping takes effect immediately for every user and is kept across restarts.
+assist-admin-resume = Turn the AI assistant on
+assist-admin-resume-note = If the server started with the AI assistant off, turning it on takes effect when the server restarts.
+assist-admin-kill-error = Could not change whether the AI assistant is on.
+assist-admin-endpoint = Endpoint
+assist-admin-endpoint-note = The server contacts this endpoint; browsers never do. Changes take effect when the server restarts.
+assist-admin-kind = Endpoint type
+assist-admin-kind-none = None
+assist-admin-kind-open-ai-compatible = OpenAI-compatible
+assist-admin-kind-anthropic = Anthropic
+assist-admin-kind-local-process = Local program
+assist-admin-local-program-enable = To have the AI assistant run a program on this server, set MW_ASSIST_LOCAL_PROGRAMS to the program's absolute path where the server is started (separate several paths with commas), then restart the server.
+assist-admin-local-program-note = The server starts this program for each AI assistant request and passes the request to it on standard input, including the message text the user selected. It reads the reply from the program's standard output. Only programs listed in MW_ASSIST_LOCAL_PROGRAMS on the server can be chosen.
+assist-admin-local-program = Program
+assist-admin-local-program-unlisted = { $program } (not listed)
+assist-admin-local-program-unlisted-note = This program is not listed in MW_ASSIST_LOCAL_PROGRAMS, so the server does not run it and will not accept it when you save. Choose a listed program or another endpoint type.
+assist-admin-local-program-required = Choose the program to run.
+assist-admin-local-args = Arguments, one per line
+assist-admin-local-args-note = Each line is passed to the program as one argument. No shell is involved.
+assist-admin-base-url = Base URL
+assist-admin-base-url-required = Enter the endpoint's base URL, starting with http:// or https://.
+assist-admin-api-key = API key
+assist-admin-api-key-stored = A key is stored. The server does not show it again.
+assist-admin-api-key-replace = Replace the API key
+assist-admin-api-key-replace-placeholder = Leave empty to keep the stored key
+assist-admin-api-key-remove = Remove the stored key
+assist-admin-api-key-keep = Keep the stored key
+assist-admin-api-key-remove-pending = The stored key will be removed when you save.
+assist-admin-chat-model = Chat model
+assist-admin-embed-model = Embedding model
+assist-admin-stt-model = Speech-to-text model
+assist-admin-model = Model
+assist-admin-anthropic-version = API version
+assist-admin-max-tokens = Maximum reply tokens
+assist-admin-default-placeholder = Server default
+assist-admin-grants = Capabilities
+assist-admin-grants-note = Only the capabilities checked here can be used.
+assist-admin-cap-summarize = Summarize
+assist-admin-cap-draft = Draft and rewrite
+assist-admin-cap-grammar = Grammar
+assist-admin-cap-dictation = Dictation
+assist-admin-cap-search-semantic = Semantic search
+assist-admin-cap-auto-tag = Auto-tag
+assist-admin-cap-recap = Recap
+assist-admin-cap-assistant = AI assistant chat
+assist-admin-ceilings = Data limits
+assist-admin-ceilings-note = These limits apply to every request, whatever the capability.
+assist-admin-accounts = Account ids whose mail may be sent, one per line
+assist-admin-accounts-note = With no account listed, no mail content is sent to the endpoint.
+assist-admin-folders = Folder ids to limit sending to, one per line
+assist-admin-folders-note = With no folder listed, every folder of the listed accounts is allowed.
+assist-admin-allow-e2ee = Allow end-to-end-encrypted content to be sent
+assist-admin-allow-attachments = Allow attachments to be sent
+assist-admin-save = Save configuration
+assist-admin-saved = Saved.
+assist-admin-saved-pending = Saved. The change takes effect when the server restarts.
+assist-admin-save-error = The configuration was not saved.
+assist-admin-save-not-allowed = The configuration was not saved because the server does not allow this program. Only programs listed in MW_ASSIST_LOCAL_PROGRAMS can be used.
+
+assist-admin-unavailable = this server does not offer the AI assistant settings.
+assist-admin-off = Off
+assist-admin-kind-help = Where the server sends AI assistant requests; None turns the endpoint off without stopping the assistant.
+assist-admin-kind-help-no-local = Where the server sends AI assistant requests. A local program can be chosen once MW_ASSIST_LOCAL_PROGRAMS lists one where the server starts.
+assist-admin-base-url-help = The address of the endpoint's API; required for an OpenAI-compatible endpoint, optional for Anthropic.
+assist-admin-api-key-help = Write-only: the server stores it sealed and never shows it again; changing the type or base URL drops a stored key.
+assist-admin-chat-model-help = The model used for summaries, drafts and chat; empty uses the server default.
+assist-admin-embed-model-help = The model used for semantic search; empty uses the server default.
+assist-admin-stt-model-help = The model used for dictation; empty uses the server default.
+assist-admin-model-help = The Anthropic model; empty uses the server default.
+assist-admin-anthropic-version-help = The anthropic-version header sent with each request; empty uses the server default.
+assist-admin-max-tokens-help = The longest reply asked for; empty uses the server default.
+assist-admin-local-args-label = Arguments
+assist-admin-accounts-label = Account ids whose mail may be sent
+assist-admin-accounts-none = No account: no mail content is sent.
+assist-admin-folders-label = Folder ids to limit sending to
+assist-admin-folders-none = No folder: every folder of the listed accounts.
+assist-admin-allow-e2ee-help = Off withholds end-to-end-encrypted content from every request.
+assist-admin-allow-attachments-help = Off withholds attachments from every request.
+assist-admin-rate-heading = Rate limit
+assist-admin-rate-group-help = Requests per minute each account may send to the AI assistant endpoint; a semantic search can count as up to 33 requests. The server reads this value when it starts; MW_ASSIST_RATE_LIMIT_PER_MIN, when set, wins over it.
+assist-admin-rate-unavailable = This server does not offer the rate limit in the console yet; it is set with MW_ASSIST_RATE_LIMIT_PER_MIN where the server starts.
+assist-admin-rate-limit = Requests per minute
+assist-admin-rate-limit-help = 0 means no limit. At most 10000.
+assist-admin-rate-none = 0 (no limit)
+assist-admin-stop-title = Stop the AI assistant for everyone?
+assist-admin-stop-body = Every AI assistant request is refused from now on, for every user, until it is turned on again. The configuration is kept.
+assist-admin-stopped-done = The AI assistant is stopped.
+assist-admin-resumed-done = The AI assistant is turned on.
+
+assist-profiles-title = Provider profiles
+assist-profiles-intro = A profile is one AI provider endpoint, model, API key and request options. Assign a profile to the whole deployment, to a domain or to one user. With no profile assigned, the endpoint above is used. Every profile request goes through the outbound address checks: a profile cannot reach a private or local address unless that address is granted below.
+assist-profiles-loading = Loading profiles…
+assist-profiles-empty = No profiles yet.
+assist-profiles-col-name = Name
+assist-profiles-col-provider = Provider
+assist-profiles-col-endpoint = Endpoint
+assist-profiles-col-model = Model
+assist-profiles-col-key = API key
+assist-profiles-col-egress = Address access
+assist-profiles-col-actions = Actions
+assist-profiles-key-stored = Stored
+assist-profiles-key-none = None
+assist-profiles-egress-granted = Local address granted
+assist-profiles-egress-public = Public addresses only
+assist-profiles-test = Test profile
+assist-profiles-test-running = Testing…
+assist-profiles-test-ok-in = Answered in { $duration }.
+assist-profiles-test-failed-after = Failed after { $duration }: { $reason } { $detail }
+assist-profiles-edit = Edit
+assist-profiles-delete = Delete
+assist-profiles-delete-confirm = Delete { $name }? Users assigned to it lose the AI assistant until they are assigned another profile.
+assist-profiles-cancel = Cancel
+assist-profiles-add = Add profile
+assist-profiles-new-title = New profile
+assist-profiles-edit-title = Edit { $name }
+assist-profiles-preset = Preset
+assist-profiles-verified-mock = Tested against a local mock of this request format, not against the provider’s live service.
+assist-profiles-unverified = Not tested. Check the endpoint and model name with the provider, then use Test profile.
+assist-profiles-name = Name
+assist-profiles-endpoint = Endpoint URL
+assist-profiles-needs-grant = This endpoint is on this machine or the local network. Requests to { $destination } are refused until it is granted under Local endpoints.
+assist-profiles-model = Model
+assist-profiles-api-key = API key
+assist-profiles-key-stored-help = A key is stored. Leave the field empty to keep it, or type a new key to replace it. The stored key is never shown.
+assist-profiles-remove-key = Remove the stored key
+assist-profiles-options = Request options
+assist-profiles-options-help = Leave a field empty to use the provider’s default. The time limit covers the whole request, from connecting to the last word of the reply; the default is 60000 ms.
+assist-profiles-max-tokens = Maximum reply tokens
+assist-profiles-temperature = Temperature (0 to 2)
+assist-profiles-timeout = Time limit (ms)
+assist-profiles-save = Save profile
+assist-profiles-assign-title = Who uses which profile
+assist-profiles-assign-help = A value for a user wins over a value for their domain, which wins over the deployment default, unless a wider value is locked. A user assigned a profile that no longer exists has no AI assistant; their requests are not sent anywhere else.
+assist-profiles-assign-unavailable = This server does not offer profile assignment yet.
+assist-profiles-default = Deployment default
+assist-profiles-default-none = None (use the endpoint above)
+assist-profiles-default-lock = Locked: domains and users cannot use another profile
+assist-profiles-default-save = Save default
+assist-profiles-default-saved = The deployment default is saved.
+assist-profiles-assign-ids = Profile ids for the tables below: { $ids }
+assist-profiles-assign-label = AI provider profile
+assist-profiles-by-domain = By domain
+assist-profiles-by-user = By user
+assist-profiles-grants-title = Local endpoints
+assist-profiles-grants-help = A profile may reach a loopback or local network address (Ollama, LM Studio, vLLM) only when its exact host and port are listed here. Link-local and cloud metadata addresses can never be granted. Adding or removing one asks you to confirm it is you.
+assist-profiles-grants-empty = No local endpoints are granted.
+assist-profiles-grant-destination = Host and port
+assist-profiles-grant-note = Note
+assist-profiles-grant-add = Grant
+assist-profiles-grant-remove = Remove { $destination }
+assist-profiles-error-egress-refused = the address is not allowed (grant it under Local endpoints if it is yours)
+assist-profiles-error-timeout = the time limit passed
+assist-profiles-error-connect = no connection could be made
+assist-profiles-error-unauthorized = the provider refused the API key
+assist-profiles-error-not-found = the endpoint or model was not found
+assist-profiles-error-rate-limited = the provider’s rate limit was reached
+assist-profiles-error-rejected = the provider refused the request
+assist-profiles-error-upstream = the provider reported an error
+assist-profiles-error-bad-response = the answer was not in the expected format
+assist-profiles-error-declined = the provider declined to answer
+assist-profiles-error-unsupported = this profile cannot do that
+
+assist-profiles-tab-profiles = Provider profiles
+
+assist-profiles-tab-assignments = User and domain assignments
+
+assist-profiles-tab-limits = User policies and limits
+
+assist-profiles-tab-egress = Local endpoints
+
+assist-user-profiles-title = Associate users with provider profiles
+
+assist-user-profiles-help = Choose a user and a named provider profile. Deployment and domain locks still apply. Remove an assignment to inherit the deployment or domain choice.
+
+assist-user-limits-title = Per-user request and token limits
+
+assist-user-limits-help = Set individual usage policies for a user. Both these limits and the shared provider profile limits apply. Deployment and domain locks remain authoritative.
+
+assist-user-directory-unavailable = The user directory is unavailable with your current permissions. Enter the exact account ID if you are authorized to manage its settings.
+
+assist-policy-user = User account
+
+assist-policy-profile = Provider profile
+
+assist-policy-locked = A deployment or domain lock controls this user’s policy. Change that policy before saving a user override.
+
+assist-profile-missing = Unavailable profile ({ $id })
+
+assist-profile-selection-invalid = Choose an available profile or the deployment endpoint.
+
+assist-user-policy-saved = Saved the policy for { $user }.
+
+assist-user-policy-removed = Removed the override for { $user }.
+
+assist-user-policy-save = Save user policy
+
+assist-user-policy-remove = Remove override
+
+assist-user-policy-remove-title = Remove the override for { $user }?
+
+assist-user-policy-remove-help = The user will inherit the deployment or domain policy. Their mailbox data is unchanged.
+
+assist-user-policy-empty = No individual user overrides are stored.
+
+assist-user-limits-summary = Individual request and token policy
+
+assist-profile-include-usage = Request streaming token usage
+
+assist-profile-include-usage-help = Enable only when this provider supports OpenAI stream_options.include_usage. Provider-reported counts replace estimated reservations after a complete response.
+
+assist-profile-discover-models = Discover models
+
+assist-profile-discover-models-help = Read model IDs using this saved profile’s endpoint and stored key. Save endpoint changes first. You can always enter a model manually.
+
+assist-profile-capabilities = Preset capabilities: { $capabilities }
+
+assist-profile-documentation = Provider documentation
+
+assist-profile-transcription-model = Dictation model (optional)
+
+assist-profile-transcription-help = Set only if the provider supports OpenAI-compatible audio/transcriptions. The Anthropic Messages API does not provide dictation.
+
+assist-profile-api-version = Azure API version (optional)
+
+assist-profile-anthropic-version = Anthropic API version (optional)
+
+assist-profile-auth-mode = Authentication and billing
+
+assist-profile-auth-api = API key / local endpoint
+
+assist-profile-subscription-help = Uses an unmodified official client approved by the administrator. Each profile is bound to one account with isolated credentials; that user connects their own subscription in AI settings. No API billing fallback is used.
+
+assist-profile-subscription-program = Approved client executable (absolute path)
+
+assist-profile-subscription-home = Private credential base directory (absolute path)
+
+assist-profile-subscription-owner = Subscription owner account ID
+
+assist-profiles-tab-statistics = Statistics

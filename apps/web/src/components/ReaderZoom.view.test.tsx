@@ -63,6 +63,8 @@ describe('ReaderZoom', () => {
   it('disables the button at either end of the ladder and everything when locked', () => {
     setMap({ 'reader.zoom': { value: 200, source: 'user', locked: false } });
     const { host, dispose } = mount();
+    expect(byId(host, 'reader-zoom-in').disabled).toBe(false);
+    setMap({ 'reader.zoom': { value: 500, source: 'user', locked: false } });
     expect(byId(host, 'reader-zoom-in').disabled).toBe(true);
     expect(byId(host, 'reader-zoom-out').disabled).toBe(false);
     setMap({ 'reader.zoom': { value: 50, source: 'global', locked: true } });

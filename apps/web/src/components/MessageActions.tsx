@@ -128,7 +128,7 @@ export function MessageActions(props: { email: Email; onMore?:(event:MouseEvent)
     closeAll();
   }
 
-  const configuredMore=createContextMenu({label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${id()}:${JSON.stringify(settings()['mail.rowActions']?.value)}`,onError:()=>app.showToast('error',t('mail-context-failed')),actions:()=>{
+  const configuredMore=createContextMenu({preferenceKey:'message-more',label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${id()}:${JSON.stringify(settings()['mail.rowActions']?.value)}`,onError:()=>app.showToast('error',t('mail-context-failed')),actions:()=>{
    const messageId=id();
    const actions={
     'view-draft':{id:'view-draft',icon:'eye' as const,label:t('mail-draft-view'),disabled:!hasKeyword('$draft'),run:()=>requestDraftMessagePreview(messageId)},
@@ -328,7 +328,7 @@ export function MessageActions(props: { email: Email; onMore?:(event:MouseEvent)
           </button>
         </Show>
         <For each={rowActionLayout().quick}>{action=>actionButtons[action]()}</For>
-        <Show when={rowActionLayout().more.length>0}><button type="button" class={`msg-actions__btn ${css.actionBtn} ${a11y.iconButton}`} aria-label={t('mail-more-actions')} aria-haspopup="menu" aria-expanded={configuredMore.isOpen()} onClick={event=>configuredMore.toggleBelow(event.currentTarget)}><Icon name="more"/></button></Show>
+        <Show when={rowActionLayout().more.length>0&&configuredMore.hasActions()}><button type="button" class={`msg-actions__btn ${css.actionBtn} ${a11y.iconButton}`} aria-label={t('mail-more-actions')} aria-haspopup="menu" aria-expanded={configuredMore.isOpen()} onClick={event=>configuredMore.toggleBelow(event.currentTarget)}><Icon name="more"/></button></Show>
       </div>
       </Show>
       {followUp.menu()}{configuredMore.menu()}

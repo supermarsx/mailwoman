@@ -233,7 +233,7 @@ export function InlineSettingEditor(props: InlineSettingEditorProps): JSX.Elemen
               {(w) => (
                 <Show
                   when={props.editor}
-                  fallback={<ValueInput kind={s().kind} draft={draft()} onDraft={linkedDisable.change} wiring={w} disabled={!writable()} nullable={s().nullable} {...(s().kind.type === 'bool' ? { checkboxLabel: label() } : {})} />}
+                  fallback={<ValueInput settingKey={s().key} kind={s().kind} draft={draft()} onDraft={linkedDisable.change} wiring={w} disabled={!writable()} nullable={s().nullable} {...(s().kind.type === 'bool' ? { checkboxLabel: label() } : {})} />}
                 >
                   {(render) => render()({
                     get setting() { return s(); },

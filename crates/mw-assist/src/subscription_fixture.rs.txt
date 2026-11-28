@@ -1,0 +1,39 @@
+use std::io::{self,BufRead,Read,Write};
+fn main(){
+ let args:Vec<_>=std::env::args().collect();
+ assert!(std::env::var("OPENAI_API_KEY").is_err());assert!(std::env::var("ANTHROPIC_API_KEY").is_err());
+ if args.get(1).map(String::as_str)==Some("debug"){
+  println!("{{\"models\":[{{\"slug\":\"test-model\",\"shell_type\":\"local\",\"apply_patch_tool_type\":\"freeform\",\"tool_mode\":\"code_mode_only\"}}]}}");return;
+ }
+ if args.get(1).map(String::as_str)==Some("auth"){
+  println!("{{\"loggedIn\":true,\"authMethod\":\"oauth_token\",\"email\":\"subscriber@example.test\"}}");return;
+ }
+ if args.iter().any(|arg|arg=="--print"){
+  let tools=args.iter().position(|arg|arg=="--tools").unwrap();assert_eq!(args[tools+1],"");
+  assert!(args.iter().any(|arg|arg=="--strict-mcp-config"));
+  let mut input=String::new();io::stdin().read_to_string(&mut input).unwrap();assert!(!input.is_empty());
+  println!("{{\"type\":\"system\",\"tools\":[]}}");
+  println!("{{\"type\":\"stream_event\",\"event\":{{\"type\":\"content_block_delta\",\"delta\":{{\"text\":\"Claude reply\"}}}}}}");
+  println!("{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"usage\":{{\"input_tokens\":7,\"cache_read_input_tokens\":2,\"output_tokens\":3}}}}");return;
+ }
+ assert_eq!(args.get(1).map(String::as_str),Some("app-server"));
+ for line in io::stdin().lock().lines(){let line=line.unwrap();let Some(start)=line.find("\"id\":")else{continue;};let digits:String=line[start+5..].chars().take_while(char::is_ascii_digit).collect();let id:u64=digits.parse().unwrap();
+  if line.contains("account/login/start"){
+   println!("{{\"id\":{id},\"result\":{{\"type\":\"chatgptDeviceCode\",\"loginId\":\"login-test\",\"verificationUrl\":\"https://auth.openai.com/codex/device\",\"userCode\":\"TEST-1234\"}}}}");
+   println!("{{\"method\":\"account/login/completed\",\"params\":{{\"loginId\":\"login-test\",\"success\":true}}}}");
+  }else if line.contains("account/read"){
+   println!("{{\"id\":{id},\"result\":{{\"account\":{{\"type\":\"chatgpt\",\"email\":\"subscriber@example.test\",\"planType\":\"plus\"}}}}}}");
+  }else if line.contains("account/rateLimits/read"){
+   println!("{{\"id\":{id},\"result\":{{\"rateLimits\":{{\"primary\":{{\"usedPercent\":25,\"windowDurationMins\":300,\"resetsAt\":2000000000}},\"secret\":\"do-not-expose\"}}}}}}");
+  }else if line.contains("thread/start"){
+   assert!(line.contains("read-only"));assert!(line.contains("\"ephemeral\":true"));
+   println!("{{\"id\":{id},\"result\":{{\"thread\":{{\"id\":\"thread-test\"}}}}}}");
+  }else if line.contains("turn/start"){
+   println!("{{\"method\":\"item/agentMessage/delta\",\"params\":{{\"delta\":\"Codex reply\"}}}}");
+   println!("{{\"id\":{id},\"result\":{{}}}}");
+   println!("{{\"method\":\"thread/tokenUsage/updated\",\"params\":{{\"tokenUsage\":{{\"last\":{{\"inputTokens\":11,\"outputTokens\":4}},\"total\":{{\"inputTokens\":23,\"outputTokens\":8}}}}}}}}");
+   println!("{{\"method\":\"turn/completed\",\"params\":{{\"turn\":{{\"status\":\"completed\"}}}}}}");
+  }else{println!("{{\"id\":{id},\"result\":{{}}}}");}
+  io::stdout().flush().unwrap();
+ }
+}

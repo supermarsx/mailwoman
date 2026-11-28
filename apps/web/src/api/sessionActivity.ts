@@ -1,6 +1,5 @@
-import { apiFetch } from './http.ts';
 import { isConsolePage } from './adminPath.ts';
-import { withBase } from './basePath.ts';
+import { createSessionActivityTransport } from './sessionActivityTransport.ts';
 import { observePreferenceAccount, preferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './accountPreferenceLifecycle.ts';
 
 const INTERVAL_MS = 30_000;
@@ -12,7 +11,8 @@ export function createSessionActivity(options: {
 } = {}): { activity: (trusted: boolean) => void; dispose: () => void } {
   const now = options.now ?? Date.now;
   const foreground = options.foreground ?? (() => !isConsolePage() && document.visibilityState === 'visible' && document.hasFocus());
-  const send = options.send ?? ((signal: AbortSignal) => apiFetch(withBase('/api/account/session/activity'), { method: 'POST', signal }));
+  const transport = createSessionActivityTransport({now});
+  const send = options.send ?? transport.send;
   let lastSent = -Infinity;
   let pending: AbortController | undefined;
   let blocked: PreferenceAccount | null = null;
@@ -21,7 +21,7 @@ export function createSessionActivity(options: {
     const account=preferenceAccount();
     queueMicrotask(()=>{if(!disposed&&account&&preferenceAccountIsCurrent(account))activity(true);});
   };
-  const stop = observePreferenceAccount(() => { pending?.abort(); pending = undefined; lastSent = -Infinity; blocked = null; opened(); });
+  const stop = observePreferenceAccount(() => { pending?.abort(); pending = undefined; lastSent = -Infinity; blocked = null; transport.reset(); opened(); });
   function activity(trusted: boolean): void {
     const account = preferenceAccount();
     if (disposed || !trusted || !foreground() || !account || pending || (blocked && preferenceAccountIsCurrent(blocked)) || now() - lastSent < INTERVAL_MS) return;

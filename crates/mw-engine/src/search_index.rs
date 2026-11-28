@@ -142,6 +142,9 @@ pub(crate) fn build_index_doc(
         account_id: account_id.to_string(),
         mailbox_id: mailbox_id.to_string(),
         from: addr_str(&email.from),
+        from_addresses: email.from.iter().flatten().map(|address|address.email.clone()).collect(),
+        to_addresses: email.to.iter().flatten().map(|address|address.email.clone()).collect(),
+        cc_addresses: email.cc.iter().flatten().map(|address|address.email.clone()).collect(),
         from_domains: email
             .from
             .iter()
@@ -514,4 +517,10 @@ mod tests {
         assert!(hits(&["mb-b", "mb-c"], None, text("report")).is_empty());
         assert!(hits(&["mb-b"], None, text("in:mb-a")).is_empty());
     }
+}
+
+/// Whether this filter needs punctuation-preserving parsed-address terms.
+pub(crate) fn has_address_glob(filter:&EmailFilter)->bool {
+ fn has(expr:&Expr)->bool{match expr{Expr::Clause(Clause::Wildcard{field,value})=>matches!(field,mw_search::TextField::From|mw_search::TextField::To|mw_search::TextField::Cc|mw_search::TextField::All)&&value.contains('@'),Expr::And(items)|Expr::Or(items)=>items.iter().any(has),Expr::Not(inner)=>has(inner),_=>false}}
+ filter.text.as_deref().and_then(|text|mw_search::parse_query(text).ok()).is_some_and(|query|has(&query.expr))
 }

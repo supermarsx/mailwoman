@@ -192,3 +192,10 @@ describe('SelectionBar', () => {
     expect(document.activeElement?.id).toBe('row');
   });
 });
+
+it('keeps explicitly configured More actions off a wide bar and allows all-matching actions before selecting rows',async()=>{
+ const run=vi.fn();render(()=><SelectionBar active count={0} total={10} selectAll={()=>undefined} clear={()=>undefined} returnFocus={()=>undefined} scope="configured" actions={[{id:'selected',label:'Selected archive',icon:'archive',placement:'quick',run},{id:'all-delete',label:'Delete every matching message',icon:'delete',placement:'more',requiresSelection:false,run}]}/>);
+ expect(screen.getByRole('button',{name:'Selected archive'})).toBeDisabled();expect(screen.queryByRole('button',{name:'Delete every matching message'})).toBeNull();
+ fireEvent.click(screen.getByTestId('bulk-more'));fireEvent.click(await screen.findByRole('menuitem',{name:'Delete every matching message'}));expect(run).toHaveBeenCalledOnce();
+ expect(inlineCount(3,150+3*36,150,36,true)).toBe(2);
+});

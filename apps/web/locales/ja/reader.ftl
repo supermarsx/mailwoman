@@ -42,7 +42,7 @@ reader-zoom-reset-label = メッセージのズーム { $level }%。100% にリ�
 reader-zoom-reset-help = メッセージを 100% にリセット
 reader-zoom-reset-menu = ズームをリセット（{ $level }%）
 reader-zoom = メッセージのズーム（%）
-reader-zoom-help = メッセージを開くときのサイズで、50% から 200% です。拡大縮小されるのはメッセージ本文のみで、アプリ自体は変わりません。印刷は常に 100% で行われます。メッセージ操作の横にあるズームボタンでも変更できます。
+reader-zoom-help = メッセージを開くときのサイズで、50% から 500% です。拡大縮小されるのはメッセージ本文のみで、アプリ自体は変わりません。印刷は常に 100% で行われます。メッセージ操作の横にあるズームボタンでも変更できます。
 reader-attachments-summary = { $count ->
    *[other] { $count } 件の添付ファイル
 } · { $size }

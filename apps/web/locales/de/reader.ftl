@@ -42,7 +42,7 @@ reader-zoom-reset-label = Nachrichtenzoom { $level } %. Auf 100 % zurücksetzen
 reader-zoom-reset-help = Die Nachricht auf 100 % zurücksetzen
 reader-zoom-reset-menu = Zoom zurücksetzen ({ $level } %)
 reader-zoom = Nachrichtenzoom (%)
-reader-zoom-help = Die Größe, mit der Nachrichten geöffnet werden, von 50 % bis 200 %. Nur der Nachrichtentext wird skaliert, nie die App, und beim Drucken gilt immer 100 %. Die Zoom-Schaltflächen neben den Nachrichtenaktionen ändern den Wert ebenfalls.
+reader-zoom-help = Die Größe, mit der Nachrichten geöffnet werden, von 50 % bis 500 %. Nur der Nachrichtentext wird skaliert, nie die App, und beim Drucken gilt immer 100 %. Die Zoom-Schaltflächen neben den Nachrichtenaktionen ändern den Wert ebenfalls.
 reader-attachments-summary = { $count ->
     [one] 1 Anhang
    *[other] { $count } Anhänge

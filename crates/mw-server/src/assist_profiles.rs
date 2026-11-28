@@ -31,12 +31,17 @@
 //! only to build the adapter for one request or test, never returned, never in an
 //! audit detail or a log line.
 
+#[path="assist_observability.rs"]
+pub(crate) mod observability;
+#[path="assist_budgets.rs"]
+pub(crate) mod budgets;
+
 use std::sync::Arc;
 
 use axum::{
     Json,
     extract::{Path, State},
-    http::Method,
+    http::{Method,HeaderMap},
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -64,6 +69,7 @@ const MAX_PROFILES: usize = 200;
 const MAX_GRANTS: usize = 64;
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
+    r.admin_endpoint(Method::GET,"/assist/observability",Capability::AiAssistantRead,observability_report);
     r.admin_endpoint(
         Method::GET,
         "/assist/presets",
@@ -94,6 +100,7 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
         Capability::AiAssistantWrite,
         remove,
     );
+    r.admin_endpoint(Method::GET,"/assist/profiles/{id}/models",Capability::AiAssistantWrite,models);
     r.admin_endpoint(
         Method::POST,
         "/assist/profiles/{id}/test",
@@ -134,7 +141,7 @@ pub(crate) enum Resolved {
 }
 
 /// The profile id assigned to `session`'s user, or `""` for none.
-async fn assigned_id(state: &AppState, session: &mw_store::Session) -> Result<String, ()> {
+pub(crate) async fn assigned_id(state: &AppState, session: &mw_store::Session) -> Result<String, ()> {
     let subject = UserSubject::resolved(&state.store, session)
         .await
         .map_err(|_| ())?;
@@ -164,6 +171,8 @@ async fn adapter_for(
     state: &AppState,
     row: &AssistProfileRow,
 ) -> Result<ProfileAdapter, mw_store::StoreError> {
+    let stored:ProfileParams=serde_json::from_str(&row.params_json).map_err(|_|mw_store::StoreError::Invalid("invalid assistant profile parameters"))?;
+    if stored.subscription.is_some(){return Err(mw_store::StoreError::Invalid("subscription profiles require the isolated official client"));}
     let api_key = state
         .store
         .assist_profile_key(&row.id)
@@ -206,13 +215,14 @@ pub(crate) async fn resolve(state: &AppState, session: &mw_store::Session) -> Re
             return Resolved::Unavailable;
         }
     };
-    match adapter_for(state, &row).await {
-        Ok(adapter) => Resolved::Profile(adapter.shared()),
-        Err(e) => {
-            tracing::warn!("assist profile {id} could not be opened: {e}");
-            Resolved::Unavailable
-        }
-    }
+    let params:ProfileParams=match serde_json::from_str(&row.params_json){Ok(value)=>value,Err(_)=>return Resolved::Unavailable};
+    let inner:Arc<dyn EndpointAdapter>=if let Some(subscription)=params.subscription.clone(){
+        let subject=match UserSubject::resolved(&state.store,session).await{Ok(value)=>value,Err(_)=>return Resolved::Unavailable};
+        if subscription.owner_account_id!=subject.account_id{return Resolved::Unavailable;}
+        let token=match state.store.assist_profile_key(&row.id).await{Ok(value)=>value.unwrap_or_default(),Err(_)=>return Resolved::Unavailable};
+        match mw_assist::subscriptions::SubscriptionAdapter::new(subscription,&row.id,row.model.clone(),token,&super::assist_local_programs(),&subject.account_id){Ok(adapter)=>Arc::new(adapter),Err(_)=>return Resolved::Unavailable}
+    }else{match adapter_for(state,&row).await{Ok(adapter)=>adapter.shared(),Err(_)=>return Resolved::Unavailable}};
+    match budgets::wrap(state,session,Some((&row.id,params.limits)),inner).await{Ok(adapter)=>Resolved::Profile(adapter),Err(_)=>Resolved::Unavailable}
 }
 
 /// `scope` without the accounts that are zero-access (or whose state cannot be
@@ -321,6 +331,11 @@ fn validate(
     };
     let endpoint = body.endpoint.trim().trim_end_matches('/').to_string();
     profiles::validate_endpoint(&endpoint).map_err(|m| invalid("/endpoint", m))?;
+    if let Some(subscription)=&body.params.subscription {
+        use mw_assist::subscriptions::SubscriptionProvider;
+        let (expected_dialect,expected_endpoint)=match subscription.provider{SubscriptionProvider::ClaudeCode=>(Dialect::Anthropic,"https://api.anthropic.com"),SubscriptionProvider::Codex=>(Dialect::Openai,"https://api.openai.com/v1")};
+        if dialect!=expected_dialect||endpoint!=expected_endpoint{return Err(invalid("/endpoint","subscription profiles require the official provider endpoint and matching dialect"));}
+    }
     let model = body.model.trim().to_string();
     if !plain_text(&model, 200) {
         return Err(invalid("/model", "model must be at most 200 characters"));
@@ -348,6 +363,12 @@ fn params_json(params: &ProfileParams) -> String {
 }
 
 // ── handlers ─────────────────────────────────────────────────────────────────
+
+async fn observability_report(State(state):State<AppState>,ctx:AdminCtx)->Result<Response,AdminApiError>{
+ ctx.require_unscoped(Capability::AiAssistantRead)?;
+ let report=observability::report(&state,None).await.map_err(AdminApiError::internal)?;
+ Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(report)).into_response())
+}
 
 async fn presets(_ctx: AdminCtx) -> Response {
     Json(json!({ "presets": PRESETS })).into_response()
@@ -438,6 +459,9 @@ async fn update(
         .map_err(AdminApiError::internal)?
         .ok_or_else(|| AdminApiError::not_found("Profile not found."))?;
     let (name, dialect, endpoint, model, key) = validate(&body)?;
+    let previous:ProfileParams=serde_json::from_str(&before.params_json).map_err(|_|invalid("/params","stored profile parameters are invalid"))?;
+    if previous.subscription!=body.params.subscription&&matches!(key,ProfileKey::Keep){return Err(invalid("/apiKey","changing subscription authentication or owner requires replacing or clearing the stored credential"));}
+
     let has_key = match &key {
         ProfileKey::Keep => before.has_key,
         ProfileKey::Set(k) => !k.is_empty(),
@@ -480,6 +504,24 @@ async fn update(
     Ok(Json(profile_wire(&row, &grants)).into_response())
 }
 
+async fn authenticated_subscription_owner(state:&AppState,headers:&HeaderMap,config:&mw_assist::subscriptions::SubscriptionConfig)->Option<String>{
+ let session=crate::authed(state,headers).await.ok()?;
+ let subject=UserSubject::resolved(&state.store,&session).await.ok()?;
+ (subject.account_id==config.owner_account_id).then_some(subject.account_id)
+}
+
+async fn models(State(state):State<AppState>,_ctx:AdminCtx,headers:HeaderMap,Path(id):Path<String>)->Result<Response,AdminApiError>{
+ let row=state.store.get_assist_profile(&id).await.map_err(AdminApiError::internal)?.ok_or_else(||AdminApiError::not_found("Profile not found."))?;
+ let params:ProfileParams=serde_json::from_str(&row.params_json).map_err(AdminApiError::internal)?;
+ if let Some(subscription)=params.subscription{
+  let Some(owner)=authenticated_subscription_owner(&state,&headers,&subscription).await else{return Ok((axum::http::StatusCode::FORBIDDEN,Json(json!({"code":"subscriptionOwnerRequired"}))).into_response());};let token=state.store.assist_profile_key(&row.id).await.map_err(AdminApiError::internal)?.unwrap_or_default();
+  let adapter=mw_assist::subscriptions::SubscriptionAdapter::new(subscription,&row.id,row.model.clone(),token,&super::assist_local_programs(),&owner).map_err(AdminApiError::internal)?;
+  return match adapter.model_ids().await{Ok(ids)=>Ok(Json(json!({"models":ids})).into_response()),Err(_)=>Ok((axum::http::StatusCode::BAD_GATEWAY,Json(json!({"code":"subscription-client-unavailable"}))).into_response())};
+ }
+ let adapter=adapter_for(&state,&row).await.map_err(AdminApiError::internal)?;
+ match adapter.model_ids().await{Ok(ids)=>Ok(Json(json!({"models":ids})).into_response()),Err(error)=>Ok((axum::http::StatusCode::BAD_GATEWAY,Json(json!({"error":error}))).into_response())}
+}
+
 async fn remove(
     State(state): State<AppState>,
     ctx: AdminCtx,
@@ -515,6 +557,7 @@ async fn remove(
 async fn test(
     State(state): State<AppState>,
     ctx: AdminCtx,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, AdminApiError> {
     let row = state
@@ -523,6 +566,14 @@ async fn test(
         .await
         .map_err(AdminApiError::internal)?
         .ok_or_else(|| AdminApiError::not_found("Profile not found."))?;
+    let params:ProfileParams=serde_json::from_str(&row.params_json).map_err(AdminApiError::internal)?;
+    if let Some(subscription)=params.subscription.clone(){
+        let Some(owner)=authenticated_subscription_owner(&state,&headers,&subscription).await else{return Ok((axum::http::StatusCode::FORBIDDEN,Json(json!({"code":"subscriptionOwnerRequired"}))).into_response());};let key=state.store.assist_profile_key(&row.id).await.map_err(AdminApiError::internal)?.unwrap_or_default();
+        let adapter=mw_assist::subscriptions::SubscriptionAdapter::new(subscription,&row.id,row.model.clone(),key,&super::assist_local_programs(),&owner).map_err(AdminApiError::internal)?;
+        let outcome=profiles::test_subscription(&adapter,params.timeout()).await;
+        crate::admin_accounts::audit(&state,&ctx,"assist-profile-tested",&format!("assist-profile:{}",row.id),None,Some(json!({"ok":outcome.ok,"latencyMs":outcome.latency_ms,"transport":"official-client"}))).await;
+        return Ok(Json(outcome).into_response());
+    }
     let adapter = match adapter_for(&state, &row).await {
         Ok(a) => a,
         Err(mw_store::StoreError::Seal(_)) => {

@@ -5,6 +5,7 @@
   let port = null;
   let nonce = null;
   let revision = 0;
+  let selectAllEnabled = false;
   let imageObserver = null;
   let imagesClosed = false;
   let prefixes = [];
@@ -170,6 +171,11 @@
   function onPortMessage(received) {
     const value = received.data;
     if (!port || !value || value.nonce !== nonce || value.revision !== revision) return;
+    if (value.type === 'select-policy') { selectAllEnabled = value.enabled === true; return; }
+    if (value.type === 'select-body') {
+      const selection = window.getSelection(), range = document.createRange();
+      range.selectNodeContents(document.body); selection?.removeAllRanges(); selection?.addRange(range); return;
+    }
     if (value.type === 'retry-policy') { setRetryPolicy(value.policy); return; }
     if (value.type !== 'patch') return;
     port.postMessage({ type: 'patch-result', nonce, revision, id: Number.isSafeInteger(value.id) ? value.id : 0, ok: applyPatch(value.ops) });
@@ -238,6 +244,7 @@
     nonce = data.nonce; revision = data.revision; port = event.ports[0]; port.onmessage = onPortMessage; port.start();
     if (Array.isArray(data.prefixes)) prefixes = data.prefixes.filter(value => typeof value === 'string' && value.length < 512).slice(0, 4);
     setRetryPolicy(data.imageRetryPolicy);
+    selectAllEnabled = data.selectAllEnabled === true;
     const at = data.scroll;
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.x >= 0 && at.y >= 0 && at.x < 1e7 && at.y < 1e7) restoreScroll = { x: at.x, y: at.y };
     removeEventListener('message', initialize);
@@ -363,6 +370,11 @@
   }
   document.addEventListener('click', composeAddress, true);
   document.addEventListener('keydown', composeAddress, true);
+  document.addEventListener('keydown', event => {
+    if (!selectAllEnabled || !port || !event.isTrusted || event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey || event.ctrlKey === event.metaKey || event.key.toLowerCase() !== 'a' || event.target?.closest?.('input,textarea,select,[role="textbox"],[contenteditable]:not([contenteditable="false"])')) return;
+    event.preventDefault(); event.stopPropagation();
+    port.postMessage({ type: 'select-all-request', nonce, revision });
+  }, true);
   document.addEventListener('contextmenu', event => {
     if (!event.isTrusted || event.defaultPrevented || !port) return;
     const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;

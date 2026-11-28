@@ -88,7 +88,7 @@ describe('AssistService.invoke — SSE transport', () => {
         DISCLOSURE_FRAME,
         deltaFrame('I can look '),
         deltaFrame('that up.'),
-        'event: done\ndata: {"actions":[{"id":"act-1","tool":"mail.search","summary":"Search for Bob","would_send":false}]}\n\n',
+        'event: done\ndata: {"actions":[{"id":"act-1","tool":"mail.search","summary":"Search for Bob","would_send":false,"arguments":{"query":"from:bob"}}]}\n\n',
       ]),
     );
 
@@ -101,7 +101,7 @@ describe('AssistService.invoke — SSE transport', () => {
       withheld: ['1 attachment(s)'],
     });
     expect(result.actions).toEqual([
-      { id: 'act-1', tool: 'mail.search', summary: 'Search for Bob', wouldSend: false },
+      { id: 'act-1', tool: 'mail.search', summary: 'Search for Bob', wouldSend: false,arguments:{query:'from:bob'} },
     ]);
   });
 

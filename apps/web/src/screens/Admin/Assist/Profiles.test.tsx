@@ -1,3 +1,4 @@
+import {t} from '../../../i18n';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fireEvent, screen, waitFor, cleanup, within } from '@solidjs/testing-library';
 import { AssistProfiles, draftOf, type AssignmentApi } from './Profiles.tsx';
@@ -114,10 +115,21 @@ describe('AssistProfiles', () => {
     expect(draftOf({ ...form, apiKey: 'sk-x' }, STORED).apiKey).toBe('sk-x');
   });
 
+  it('keeps subscription authentication separate from API keys and preserves explicit budgets', () => {
+    const form = { name: 'Personal subscription', preset: 'anthropic', endpoint: 'https://api.anthropic.com', model: 'm', apiKey: '', removeKey: true, maxTokens: '', temperature: '', timeoutMs: '', subscriptionMode:'claude-code' as const, subscriptionProgram:'C:\\Tools\\claude.exe', subscriptionHome:'F:\\Private', subscriptionOwner:'alice', includeUsage:true, limits:{requestsPerMinute:0,requestsPer5h:20,requestsPerWeek:100,tokensPer5h:50000,tokensPerWeek:200000,maxOutputTokens:4000} };
+    const draft=draftOf(form,STORED);
+    expect(draft.apiKey).toBe('');
+    expect(draft.params.subscription).toEqual({provider:'claude-code',program:form.subscriptionProgram,credentialHome:form.subscriptionHome,ownerAccountId:'alice'});
+    expect(draft.params.limits).toEqual(form.limits);
+    expect(draft.params.includeUsage).toBe(true);
+    expect(draftOf({...form,subscriptionMode:'api' as const},{...STORED,params:{...STORED.params,subscription:draft.params.subscription!}}).params.subscription).toBeUndefined();
+  });
+
   it('saves the deployment default with its lock', async () => {
     const assignments: AssignmentApi = { load: vi.fn(async () => ({ setting: SETTING, etag: 'e1' })), saveDefault: vi.fn(async () => ({ setting: SETTING, etag: 'e2' })) };
     renderInShell(() => <AssistProfiles api={api()} assignments={assignments} />);
     await screen.findByTestId(`assist-profile-${STORED.id}`);
+    fireEvent.click(screen.getByRole('tab',{name:t('assist-profiles-tab-assignments')}));
     const select = await screen.findByLabelText('Deployment default');
     fireEvent.change(select, { target: { value: STORED.id } });
     fireEvent.click(screen.getByLabelText('Locked: domains and users cannot use another profile'));
@@ -129,6 +141,7 @@ describe('AssistProfiles', () => {
     const a = api();
     renderInShell(() => <AssistProfiles api={a} assignments={noAssignments()} />);
     await screen.findByTestId(`assist-profile-${STORED.id}`);
+    fireEvent.click(screen.getByRole('tab',{name:t('assist-profiles-tab-egress')}));
     fireEvent.input(screen.getByLabelText('Host and port'), { target: { value: ' 127.0.0.1:11434 ' } });
     fireEvent.input(screen.getByLabelText('Note'), { target: { value: 'ollama box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Grant' }));

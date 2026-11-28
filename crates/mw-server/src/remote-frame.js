@@ -18,6 +18,7 @@
   document.body.append(content);
   let addressPort = null;
   let portNonce = null;
+  let selectAllEnabled = false;
   // A same-document refresh builds the next document hidden beside the shown one
   // and swaps when it has loaded, so the message never blanks.
   let incoming = null;
@@ -100,13 +101,14 @@
           return;
         }
         if (content !== current) return;
+        if (value.type === 'select-all-request' && selectAllEnabled) { parent.postMessage({ type: 'mw-reader-select-all-request', token, revision }, origin); return; }
         if (value.type === 'displayed') { displayed(revision); return; }
         if (value.type !== 'address-context' || typeof value.address !== 'string' || value.address.length > 254 || !Number.isFinite(value.x) || !Number.isFinite(value.y) || value.x < 0 || value.y < 0 || value.x > current.clientWidth || value.y > current.clientHeight) return;
         const bounds = current.getBoundingClientRect();
         parent.postMessage({ type: 'mw-reader-address-context', token, revision, address: value.address, ...(value.compose === true ? {compose:true} : {}), x: bounds.left + value.x, y: bounds.top + value.y }, origin);
       };
       channel.port1.start();
-      current.contentWindow.postMessage({ type: 'mw-reader-address-init', nonce, revision, prefixes, imageRetryPolicy, ...(fromIncoming && lastScroll ? { scroll: lastScroll } : {}) }, '*', [channel.port2]);
+      current.contentWindow.postMessage({ type: 'mw-reader-address-init', nonce, revision, prefixes, imageRetryPolicy, selectAllEnabled, ...(fromIncoming && lastScroll ? { scroll: lastScroll } : {}) }, '*', [channel.port2]);
       return;
     }
     if (event.origin !== origin || !event.source || !trusted(event.source)) return;
@@ -121,6 +123,11 @@
       if (data.revision !== documentRevision || !policy) return;
       imageRetryPolicy = policy;
       if (addressPort) addressPort.postMessage({ type: 'retry-policy', nonce: portNonce, revision: documentRevision, policy });
+      return;
+    }
+    if (data?.token === token && data.revision === documentRevision && (data.type === 'mw-reader-select-policy' || data.type === 'mw-reader-select-body')) {
+      if (data.type === 'mw-reader-select-policy') selectAllEnabled = data.enabled === true;
+      if (addressPort && !incoming) addressPort.postMessage({ type: data.type === 'mw-reader-select-policy' ? 'select-policy' : 'select-body', nonce: portNonce, revision: documentRevision, enabled: selectAllEnabled });
       return;
     }
     // Hot patch: image-bearing attributes only, on the document already shown.
@@ -146,6 +153,7 @@
     if (incoming) { clearTimeout(swapTimer); incoming.remove(); incoming = null; }
     if (!swap) closePort();
     documentRevision = revision;
+    selectAllEnabled = data.selectAllEnabled === true;
     imageRetryPolicy = retryPolicy(data.imageRetryPolicy) || { attempts: 0, delayMs: 5000 };
     next.addEventListener('load', () => {
       if (incoming === next) commit(next);

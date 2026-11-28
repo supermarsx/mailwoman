@@ -88,6 +88,8 @@ export default defineConfig({
     navigationTimeout: 15_000,
   },
   projects: [
+    {name:'assistant-browser',testMatch:['assistant.spec.ts'],use:{...devices['Desktop Chrome']}},
+    {name:'assistant-firefox',testMatch:['assistant.spec.ts'],use:{...devices['Desktop Firefox']}},
     {name:'contacts-notices-firefox',testMatch:['contacts-notices.spec.ts','ribbon-docs.spec.ts'],use:{...devices['Desktop Firefox']}},
     {name:'contacts-notices-browser',testMatch:['contacts-notices.spec.ts','ribbon-docs.spec.ts'],use:{...devices['Desktop Chrome']}},
     {name:'pdf-theme-browser',testMatch:['pdf-theme.spec.ts'],use:{...devices['Desktop Chrome']}},

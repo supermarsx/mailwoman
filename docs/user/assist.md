@@ -17,8 +17,7 @@ set up. The labels below are the ones in the application.
 ## Before you start
 
 Nothing appears until your administrator has set up an AI service and granted the
-assistant its capabilities. If the assistant is off, there is nothing to turn on in your
-settings, and no message content leaves your device. Your administrator can also remove
+assistant its capabilities. If the gateway is off, your own settings cannot override that deployment decision, and no message content leaves your device. Your personal **Enable AI assistant** switch can turn off an available assistant. Your administrator can also remove
 the assistant for your account, or require your consent first.
 
 ## What can leave your device
@@ -43,18 +42,21 @@ administrator to turn the capability off.
 
 ## Ask the assistant
 
-When the **assistant** capability is on, a panel titled **AI assistant** appears in the
-mailbox. Type in **Ask the AI assistant…** and choose **Ask**. The reply appears in the
-conversation. While a message is open, its subject and a preview are sent along with
-your question, so you can ask about that message.
+When the **assistant** capability is available, open **AI assistant** in the mailbox sidebar. Expand **Message context** to select subjects, sender addresses and previews from the current message list or search results. The selected count is visible before asking. Bodies and attachments are excluded from this workspace. You can turn off context for one question, stop a streaming response, or clear the conversation.
 
-The assistant can propose an action. A proposal is shown under **Proposed action**. If it
-would create a message, it says "This would place a message in your Outbox. Nothing is
-sent until you confirm it there." and the button is **Review in Outbox**. Choosing it opens
-the message for you to check; the assistant never sends mail itself.
+The assistant can propose a search, opening a message, listing folders, creating a draft, archiving mail, inspecting or changing supported preferences, inspecting or rebuilding your search index, or running an enabled prompt trigger. A proposal does nothing until you choose **Review**, check the tool and exact parameters, and choose **Confirm action**. Draft creation opens the normal composer with the proposed text; sending still requires the normal composer and Outbox controls. Unsupported tools and attempts to change the assistant’s own permissions are refused.
 
-If the service cannot answer, the panel says "The AI assistant could not respond just
-now."
+Search opens results in your mailbox. Select results in **Message context** before sending them to the provider, or choose **Continue with these results** to explicitly share the bounded tool results for a follow-up answer. This does not automatically apply another action. Opening a message uses a normal reader tab. Archive actions use the existing mailbox Undo flow. Index rebuilding processes only your authenticated mailbox, is available in engine mode, and never sends the index to an AI provider.
+
+### Personal settings and prompt rules
+
+Open **Settings → AI assistant** to set general instructions, context and conversation limits, sharing preferences, and separate permissions for search, archive, preferences, index maintenance and triggers. Archive, preference changes, indexing and triggers default to disabled. Administrator defaults and locks apply to every setting. Provider selection and data-sharing ceilings remain administrator controlled.
+
+**Archiving instructions** explain how you organize mail. Add exact sender or domain **Archiving prompt rules** for exceptions; matching enabled rules apply in list order after the general instructions. Each rule starts disabled and is saved explicitly. To use them, choose Smart Archive’s **Suggest using AI and message context…** strategy with assistant archiving and selected-message sharing allowed. It uses bounded previews and related folder history, excludes default folders, rejects invented destinations, and always presents the destination picker before moving anything. This strategy sends context to your configured provider; the other matching strategies remain local metadata matching.
+
+**Prompt triggers** run manually or when new mail arrives while the assistant workspace is open. Triggers start disabled, have a minimum interval, and produce proposals only. When multiple incoming-mail triggers are eligible, the first available rule runs. Arrivals while a response is in progress are skipped. These are workspace automations, not server-side scheduled jobs; closing the workspace stops them. They never apply archive or settings actions automatically.
+
+Conversation history stays in memory and is cleared on mailbox changes. Prior turns are shared only within the same single account/folder/content-class boundary. **Clear conversation** removes them from the next request; it does not retract content already sent to the provider.
 
 ## Writing help in the message editor
 
@@ -97,3 +99,12 @@ removes it. Tick **Apply automatically** to have suggested labels applied for yo
 - [AI assistant: data flows and controls](/assist)
 - [Encryption keys](/user/encryption-keys)
 - [Composing messages](/user/mailbox/composing)
+
+
+## Chat workspace and usage
+
+Open the AI assistant workspace for multiple named chat tabs, streamed replies and optional dictation. You can float the chat into a separate window and reattach it. Chat history is encrypted with the account's offline vault and stays scoped to that account; if the vault is unavailable, history is not saved in plaintext. Settings let you disable history, set retention and tab limits, turn streaming/dictation/floating chat on or off, and configure the permissions your administrator permits.
+
+The assistant can propose reading permitted message bodies, searching related mail, drafts, Outbox checks, archive/Smart Archive, moves, organization, selection, deletion, folder emptying and unsubscribe actions. Available actions depend on your grants and mailbox permissions. Unsubscribe destinations come from the message's authenticated headers and are shown for review. Permanent folder emptying retains its explicit count confirmation. Agent mode can continue through a limited number of steps; it is off by default. Skipping ordinary confirmations also requires an administrator grant and never grants additional mailbox access.
+
+In **Settings → AI assistant → Usage**, view request/token budgets, reset times, seven-day trends, completion and failure counts, cancellations, quota blocks and latency. Some token totals are estimates; these are labelled separately. Statistics never include your prompts, messages or responses. Refresh to retrieve current counters. Your administrator can set limits for your account and the shared provider profile.

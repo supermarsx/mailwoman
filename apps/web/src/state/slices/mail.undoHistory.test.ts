@@ -23,11 +23,14 @@ const BOXES:Mailbox[]=[
 const email=(id:string,over:Partial<Email>={}):Email=>({id,mailboxIds:{inbox:true},from:[{name:null,email:`${id}@example.org`}],to:[{name:null,email:'me@example.org'}],subject:`Subject ${id}`,receivedAt:'2026-01-01T00:00:00Z',preview:'',keywords:{},...over});
 const SESSION:JmapSession={capabilities:{},accounts:{acct1:{name:'T',isPersonal:true,isReadOnly:false,accountCapabilities:{}}},primaryAccounts:{[CAP_MAIL]:'acct1'},username:'me@example.org',apiUrl:'/jmap/api',downloadUrl:'/d',uploadUrl:'/u',eventSourceUrl:'/e',state:'s0'};
 
-interface Server {refuse:Set<string>;sets:Record<string,Record<string,unknown>>[]}
+interface Server {refuse:Set<string>;sets:Record<string,Record<string,unknown>>[];wait?:(update:Record<string,Record<string,unknown>>)=>Promise<void>}
 async function run(seed:Email[],body:(mail:MailSlice,server:Server)=>Promise<void>):Promise<void> {
  const refuse=new Set<string>(),sets:Record<string,Record<string,unknown>>[]=[];
+ const server:Server={refuse,sets};
  const jmap=vi.fn(async(request:JmapRequest):Promise<JmapResponse>=>{
   const names=request.methodCalls.map(call=>call[0]);
+  const write=request.methodCalls.find(call=>call[0]==='Email/set')?.[1]['update'] as Record<string,Record<string,unknown>>|undefined;
+  if(write)await server.wait?.(write);
   if(names.includes('Mailbox/get')&&!names.includes('Email/set'))return {methodResponses:request.methodCalls.map(call=>call[0]==='Mailbox/get'?['Mailbox/get',{accountId:'acct1',state:'s',list:BOXES,notFound:[]},call[2]]:[call[0],{accountId:'acct1'},call[2]]),sessionState:'s'};
   if(names.includes('Email/get'))return {methodResponses:[['Email/query',{accountId:'acct1',ids:seed.map(item=>item.id)},'q'],['Email/get',{accountId:'acct1',state:'s',list:seed,notFound:[]},'g']],sessionState:'s'};
   return {methodResponses:request.methodCalls.map(call=>{
@@ -42,7 +45,7 @@ async function run(seed:Email[],body:(mail:MailSlice,server:Server)=>Promise<voi
  await createRoot(async dispose=>{
   const mail=createMailSlice({client,showToast:vi.fn()});
   await mail.login({username:'me@example.org',password:'p'});
-  await body(mail,{refuse,sets});
+  await body(mail,server);
   dispose();
  });
 }
@@ -52,6 +55,28 @@ beforeEach(async()=>{await loadCatalog('undo');await loadCatalog('mail');clearUn
 afterEach(()=>{clearSettings();clearUndoHistory();toastStore.clear();});
 
 describe('undo history through the mail slice',()=>{
+ it('undoes rapid grouped deletions with one live cumulative notice and independent redo entries',async()=>{
+  await run([email('a'),email('b'),email('c')],async(mail,server)=>{
+   const clock=vi.spyOn(Date,'now').mockReturnValue(1_000_000);
+   try{await mail.trashMessage('a');await mail.trashMessage('b');await mail.trashMessage('c');}finally{clock.mockRestore();}
+   const releases:(()=>void)[]=[];server.wait=update=>Object.values(update).some(patch=>(patch['mailboxIds'] as Record<string,boolean>|undefined)?.['inbox'])?new Promise<void>(resolve=>{releases.push(resolve);}):Promise.resolve();
+   const undoing=mail.undoNow();await vi.waitFor(()=>expect(releases).toHaveLength(1));
+   const id=toasts().find(item=>item.testId==='mail-undo-progress')!.id;
+   for(let done=0;done<3;done++){
+    expect(toasts().find(item=>item.id===id)?.message).toContain(`${done}/3`);releases.shift()!();
+    if(done<2)await vi.waitFor(()=>expect(releases).toHaveLength(1));
+   }
+   await undoing;expect(mail.messages().map(item=>item.id).sort()).toEqual(['a','b','c']);expect(redoEntries()).toHaveLength(3);
+   expect(toasts()).toHaveLength(1);expect(toasts()[0]).toMatchObject({id,busy:false,message:'Undid changes to 3 messages'});
+  });
+ });
+ it('keeps a partially refused bulk undo truthful about the number restored',async()=>{
+  await run([email('a'),email('b'),email('c')],async(mail,server)=>{
+   await mail.archiveMessage(['a','b','c']);server.refuse.add('b');await mail.undoNow();
+   expect(mail.messages().map(item=>item.id).sort()).toEqual(['a','c']);
+   expect(toasts().at(-1)).toMatchObject({tone:'warning',busy:false});expect(toasts().at(-1)!.message).toContain('2 of 3');
+  });
+ });
  it('records mark read, flag, archive, trash and move as one entry each and walks them back and forth',async()=>{
   await run([email('a'),email('b'),email('c'),email('d'),email('e')],async mail=>{
    await mail.markRead('a',true);

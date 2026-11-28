@@ -28,6 +28,7 @@ pub type ChatStream = BoxStream<'static, Result<StreamChunk>>;
 /// about privacy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatPayload {
+    pub max_output_tokens: Option<u32>,
     /// Capability-specific system instruction (never mail content).
     pub system: Option<String>,
     /// The assembled user prompt (redacted).
@@ -37,6 +38,8 @@ pub struct ChatPayload {
 /// An endpoint adapter (plan §2.4). Impls are thin serde over the in-tree `reqwest`.
 #[async_trait]
 pub trait EndpointAdapter: Send + Sync {
+    /// A documented hard output cap; None for transports without that control.
+    fn hard_output_limit(&self)->Option<u32>{None}
     /// Streaming chat completion.
     async fn chat(&self, payload: &ChatPayload) -> Result<ChatStream>;
     /// Text embeddings (semantic-search re-rank slot).
@@ -196,13 +199,17 @@ pub struct OpenAiCompatible {
 
 #[async_trait]
 impl EndpointAdapter for OpenAiCompatible {
+    fn hard_output_limit(&self)->Option<u32>{Some(1000000)}
     async fn chat(&self, payload: &ChatPayload) -> Result<ChatStream> {
         let mut messages = Vec::new();
         if let Some(sys) = &payload.system {
             messages.push(json!({ "role": "system", "content": sys }));
         }
         messages.push(json!({ "role": "user", "content": payload.prompt }));
-        let body = json!({ "model": self.chat_model, "stream": true, "messages": messages });
+        let mut body = json!({ "model": self.chat_model, "stream": true, "messages": messages });
+        let official=self.base_url.starts_with("https://api.openai.com/");
+        body[if official{"max_completion_tokens"}else{"max_tokens"}]=json!(payload.max_output_tokens.unwrap_or(16000));
+        if official{body["stream_options"]=json!({"include_usage":true});}
         let resp = self
             .client
             .post(format!("{}/chat/completions", self.base_url))
@@ -279,10 +286,11 @@ pub struct Anthropic {
 
 #[async_trait]
 impl EndpointAdapter for Anthropic {
+    fn hard_output_limit(&self)->Option<u32>{Some(self.max_tokens)}
     async fn chat(&self, payload: &ChatPayload) -> Result<ChatStream> {
         let mut body = json!({
             "model": self.model,
-            "max_tokens": self.max_tokens,
+            "max_tokens": self.max_tokens.min(payload.max_output_tokens.unwrap_or(self.max_tokens)),
             "stream": true,
             "messages": [{ "role": "user", "content": payload.prompt }],
         });
@@ -380,10 +388,12 @@ impl EndpointAdapter for LocalProcess {
             Ok(StreamChunk {
                 delta: content,
                 done: false,
+                usage: None,
             }),
             Ok(StreamChunk {
                 delta: String::new(),
                 done: true,
+                usage: None,
             }),
         ];
         Ok(futures_util::stream::iter(chunks).boxed())
@@ -557,6 +567,7 @@ impl SseDecoder {
             return Some(Ok(StreamChunk {
                 delta: String::new(),
                 done: true,
+                usage: None,
             }));
         }
         let v: Value = serde_json::from_str(data).ok()?;
@@ -577,6 +588,12 @@ impl SseDecoder {
             return Some(Err(AssistError::Endpoint(
                 "endpoint declined the request".into(),
             )));
+        }
+        let usage=v.get("usage").or_else(||v.pointer("/message/usage"));
+        if let Some(usage)=usage {
+            let input=usage.get("prompt_tokens").or_else(||usage.get("input_tokens")).and_then(Value::as_u64).map(|n|n.saturating_add(usage.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0)).saturating_add(usage.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0)));
+            let output=usage.get("completion_tokens").or_else(||usage.get("output_tokens")).and_then(Value::as_u64);
+            if input.is_some()||output.is_some(){let mut chunk=self.decode_frame(&v).unwrap_or(StreamChunk{delta:String::new(),done:false,usage:None});chunk.usage=Some(crate::TokenUsage{input,output});return Some(Ok(chunk));}
         }
         Some(Ok(self.decode_frame(&v)?))
     }
@@ -600,6 +617,7 @@ impl SseDecoder {
                 Some(StreamChunk {
                     delta: delta.to_string(),
                     done: finished,
+                usage: None,
                 })
             }
             Provider::Anthropic => {
@@ -615,12 +633,14 @@ impl SseDecoder {
                             Some(StreamChunk {
                                 delta: delta.to_string(),
                                 done: false,
+                usage: None,
                             })
                         }
                     }
                     "message_stop" => Some(StreamChunk {
                         delta: String::new(),
                         done: true,
+                usage: None,
                     }),
                     _ => None,
                 }

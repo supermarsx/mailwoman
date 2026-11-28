@@ -80,7 +80,7 @@ export function LinkedFilesBar(props: LinkedFilesBarProps): JSX.Element {
     others().forEach((f, i) => items.push({ id: `o${i}`, label: t('privacy-linked-other-item', { link: isolate(shortLink(f.url)) }), icon: 'link', disabled: pending(), separatorBefore: i === 0 && files().length > 0, run: () => download(f.url) }));
     return items;
   });
-  const menu = createContextMenu({ label: () => t('privacy-linked-files'), scope: () => props.scope, actions, onError: () => toast.error(t('privacy-file-failed')) });
+  const menu = createContextMenu({preferenceKey:'linked-files', label: () => t('privacy-linked-files'), scope: () => props.scope, actions, onError: () => toast.error(t('privacy-file-failed')) });
   const consentPending=()=>props.senderTrustPending===true||(!props.linksEnabled&&props.linksReady===false);
   function toggleLinks():void {
     if(consentPending()||!props.onToggleLinks)return;
@@ -93,9 +93,9 @@ export function LinkedFilesBar(props: LinkedFilesBarProps): JSX.Element {
     if(props.onTrustDomain||props.onRevokeDomain)items.push({id:'domain-links',label:t(props.domainTrusted?'privacy-links-revoke-domain':'privacy-links-trust-domain'),icon:'domains',disabled:props.domainTrustEditable!==true||props.senderTrustPending===true||props.linksReady===false,run:()=>props.domainTrusted?props.onRevokeDomain?.():props.onTrustDomain?.()});
     return items;
   };
-  const consentMenu=createContextMenu({label:()=>t('privacy-links-options'),scope:()=>props.scope,actions:consentActions,onError:()=>toast.error(t('privacy-links-trust-failed'))});
+  const consentMenu=createContextMenu({preferenceKey:'linked-consent',label:()=>t('privacy-links-options'),scope:()=>props.scope,actions:consentActions,onError:()=>toast.error(t('privacy-links-trust-failed'))});
   let menuOwner:Document|undefined;
-  const compactMenu=createContextMenu({ownerDocument:()=>menuOwner,label:()=>t('privacy-links-options'),scope:()=>props.scope,actions:()=>[...(props.onToggleLinks?consentActions():[]),...(actions().length?[{id:'downloads',label:t('privacy-linked-files-show'),icon:'download' as const,children:actions(),run:()=>undefined}]:[])],onError:()=>toast.error(t('privacy-file-failed'))});
+  const compactMenu=createContextMenu({preferenceKey:'linked-consent',ownerDocument:()=>menuOwner,label:()=>t('privacy-links-options'),scope:()=>props.scope,actions:()=>[...(props.onToggleLinks?consentActions():[]),...(actions().length?[{id:'downloads',label:t('privacy-linked-files-show'),icon:'download' as const,children:actions(),run:()=>undefined}]:[])],onError:()=>toast.error(t('privacy-file-failed'))});
   const primaryAction=()=> <Show when={props.onToggleLinks&&!props.linksEnabled}><NoticeButton icon="link" primary disabled={consentPending()} busy={consentPending()} label={t(props.linksReady===false?'privacy-links-loading':'privacy-links-enable-once')} tooltip={t('privacy-links-enable-help')} testid="message-links-enable" detachedLocal onClick={toggleLinks}/></Show>;
   const regularActions=()=> <>{primaryAction()}<Show when={props.onToggleLinks&&props.linksEnabled}><NoticeButton icon="link" disabled={consentPending()} busy={consentPending()} label={t('privacy-links-disable')} tooltip={t('privacy-links-enable-help')} testid="message-links-disable" detachedLocal onClick={toggleLinks}/></Show><Show when={consentActions().length>0}><NoticeButton icon="chevron" iconOnly menu label={t('privacy-links-options')} testid="message-links-toggle" haspopup="menu" expanded={consentMenu.isOpen()} detachedLocal onClick={event=>consentMenu.toggleBelow(event.currentTarget as HTMLElement)} onKeyDown={consentMenu.keydown}/></Show><NoticeButton icon="download" label={t(files().length > 0 ? 'privacy-linked-files-show' : 'privacy-linked-links-show')} haspopup="menu" expanded={menu.isOpen()} busy={pending()} disabled={actions().length === 0} testid="linked-files-show" onClick={(e) => menu.open(e)} onKeyDown={menu.keydown} /></>;
 

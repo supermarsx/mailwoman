@@ -1,4 +1,6 @@
-.spam-score { display:flex; flex-wrap:wrap; gap:.25rem; font-size:.72rem; margin:0; min-inline-size:0; }
+.spam-score { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; font-size:.72rem; margin:0; min-inline-size:0; }
+/* Remove the inline-button baseline descent introduced by the scanner wrapper. */
+.spam-score > [data-testid="spam-score-item"] { display:inline-flex; align-items:center; min-inline-size:0; }
 .spam-score__empty { color:var(--text-dim); }
 /* The chip: score on one line, the band as its leading edge (the name says it too). */
 .spam-score__chip { max-width:100%; }

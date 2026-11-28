@@ -635,7 +635,7 @@ cache-preloadMessages = Allow speculative message bodies
 smart-archive-title = Smart Archive
 smart-archive-help = File messages where related mail is already stored. Disabled by default. Ordinary Archive remains available in context menus. Smart moves support Undo; no scheduled rules are created.
 smart-archive-enabled = Enable Smart Archive
-smart-archive-enabled-help = Show a separate Smart Archive action and enable sender, domain and conversation suggestions. Off by default.
+smart-archive-enabled-help = Show Smart Archive in context menus and quick actions. Its submenu contains matching strategies only. Off by default.
 smart-archive-replaceArchive = Replace the main Archive action
 smart-archive-replaceArchive-help = Use Smart Archive for the Archive shortcut, toolbar and bulk action. Off by default. Context menus still offer ordinary Archive. Enabling this has no effect until Smart Archive is enabled.
 smart-archive-strategy = Preferred matching strategy
@@ -659,8 +659,8 @@ smart-archive-fallback-help = Use the ordinary Archive folder, choose another el
 smart-archive-option-fallback-archive = Use the Archive folder
 smart-archive-option-fallback-choose = Ask me to choose a folder
 smart-archive-option-fallback-cancel = Skip the message
-smart-archive-historyLimit = Maximum related messages to inspect
-smart-archive-historyLimit-help = Inspect the latest 10 to 500 matching messages per sender, domain or conversation. Default: 100. Only message metadata is fetched.
+smart-archive-historyLimit = Maximum history messages per folder
+smart-archive-historyLimit-help = Inspect up to 10–100,000 recent history records in each eligible folder, independently. Default: 1,000 per folder. Only metadata is fetched; incomplete scans are clearly identified.
 smart-archive-includeSubdomains = Include sender subdomains
 smart-archive-includeSubdomains-help = For domain matching, example.com can also match senders at team.example.com. Off by default; unrelated domains never match.
 smart-archive-excludedFolders = Folders excluded from suggestions
@@ -1162,3 +1162,72 @@ settings-folders-user-section-collapsible-help = When disabled, the section stay
 settings-storage-pressure-request = Storage is nearly full. Request protection from eviction, and review your cache size. This does not guarantee additional space.
 settings-storage-pressure-cleanup = Storage is nearly full. Review and clear cached mail to free space; unsent changes are preserved by the cache controls.
 settings-storage-review = Review storage
+
+smart-archive-option-strategy-ai-context = AI with message context (requires assistant permission; always reviewed)
+
+smart-archive-historyDays = History age in days
+smart-archive-historyDays-help = Search only this many days of history in every eligible folder. Zero searches all dates. Maximum: 36,500 days.
+
+smart-archive-history-per-folder = Maximum history messages per folder
+smart-archive-history-per-folder-help = Inspect up to 10–100,000 recent history records independently in each eligible folder. Default: 1,000 per folder. Only metadata is fetched; capped or unavailable folder scans require review.
+
+cache-persistLists = Keep message lists in this browser
+cache-persistLists-help = Enabled by default. Keep encrypted folder and search list metadata between visits, within the cache size limits. Message bodies use their separate storage setting. Disabling this clears saved lists for the current account.
+cache-listRetentionSeconds = Message list retention (seconds)
+cache-listRetentionSeconds-help = Keep saved lists for 30 days by default. Choose from one hour up to three years. Lists refresh when opened; expired snapshots are discarded.
+cache-deltaUpdates = Refresh lists using changes
+cache-deltaUpdates-help = Enabled by default. Reuse saved query and message change states and fetch changed headers. Unsupported or expired change states trigger a full refresh.
+
+smart-archive-rules = Saved archive rules
+smart-archive-rules-help = Rules are checked in order. All criteria must match, ignoring letter case. Rules apply only to the specified mailbox and storage source. Body criteria use the complete body, never its preview, and may require review.
+smart-archive-rules-invalid = Enter a mailbox, storage source and at least one valid matching criterion. Skip rules cannot have a destination. At most 100 unique rules are allowed.
+smart-archive-rule-enabled = Enabled
+smart-archive-rule-edit = Edit rule
+smart-archive-rule-up = Move rule up
+smart-archive-rule-down = Move rule down
+smart-archive-rule-remove = Remove rule
+smart-archive-rule-add = Add rule
+smart-archive-rule-accountId = Mailbox account ID
+smart-archive-rule-storageAuthority = Storage source authority
+smart-archive-rule-sender = Exact sender address
+smart-archive-rule-senderDomain = Exact sender domain
+smart-archive-rule-subjectContains = Subject contains
+smart-archive-rule-bodyContains = Complete message body contains
+smart-archive-rule-folderId = Destination folder ID (archive only)
+smart-archive-rule-action = Action
+smart-archive-rule-archive = Archive to folder
+smart-archive-rule-skip = Skip archiving
+smart-archive-rule-save-help = New rules are placed first. Editing keeps the current priority. Empty criteria are ignored. Matching uses literal text, without regular expressions. Mailbox and storage source remain explicit when editing.
+smart-archive-rule-save = Save rule first
+smart-archive-rule-cancel = Cancel editing
+
+settings-mailing-lists-title = Remembered mailing lists
+
+settings-mailing-lists-help = Lists encountered in messages you opened. Review the saved sender-provided commands before taking action; this is not a live subscription directory.
+
+settings-mailing-lists-private = Saved privately in this browser's encrypted storage when available; not synced to other devices.
+
+settings-mailing-lists-session = Remembered for this session. Private browser storage is currently unavailable.
+
+settings-mailing-lists-search = Search remembered lists
+
+settings-mailing-lists-empty = No remembered lists match.
+
+settings-mailing-lists-manage = Manage
+
+settings-mailing-lists-forget = Forget
+
+settings-mailing-lists-requested = Unsubscribe requested; delivery status is unverified
+
+settings-mailing-lists-still-receiving = Mail received after the unsubscribe request
+
+settings-mailing-lists-observed = Seen in your mail; subscription status is unverified
+
+settings-mailing-lists-kept = Kept sender
+
+settings-mailing-lists-subscribe = Subscribe (sender-provided link)
+
+cache-help-browser-storage = Keep visited folders and searches ready to open. Message lists are encrypted and retained in this browser for 30 days by default, within the entry and byte limits. Opened bodies stay in session memory unless indefinite storage is enabled. Preloading never marks messages read or loads remote images.
+cache-retention-indefinite-help = Off by default. Keep opened message bodies in encrypted browser storage without an age limit. Saved lists also ignore their retention timer while their separate storage switch is enabled. Turning this off removes saved bodies and restores the list retention limit. Clear cached mail removes both. Attachments are not downloaded for offline use.
+
+smart-archive-rule-save-existing = Save rule

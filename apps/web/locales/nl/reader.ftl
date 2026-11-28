@@ -42,7 +42,7 @@ reader-zoom-reset-label = Berichtzoom { $level }%. Terugzetten op 100%
 reader-zoom-reset-help = Het bericht terugzetten op 100%
 reader-zoom-reset-menu = Zoom herstellen ({ $level }%)
 reader-zoom = Berichtzoom (%)
-reader-zoom-help = De grootte waarmee berichten worden geopend, van 50% tot 200%. Alleen de berichttekst wordt geschaald, nooit de app, en afdrukken gebruikt altijd 100%. De zoomknoppen naast de berichtacties wijzigen dit ook.
+reader-zoom-help = De grootte waarmee berichten worden geopend, van 50% tot 500%. Alleen de berichttekst wordt geschaald, nooit de app, en afdrukken gebruikt altijd 100%. De zoomknoppen naast de berichtacties wijzigen dit ook.
 reader-attachments-summary = { $count ->
     [one] 1 bijlage
    *[other] { $count } bijlagen

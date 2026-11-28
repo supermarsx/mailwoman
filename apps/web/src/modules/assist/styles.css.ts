@@ -44,7 +44,7 @@ export const subHeading = style({
   textTransform: 'uppercase',
   letterSpacing: vars.tracking.label,
 });
-export const prose = style({ fontSize: '0.9rem', lineHeight: 1.5, margin: 0 });
+export const prose = style({ fontSize: '0.9rem', lineHeight: 1.5, margin: 0,whiteSpace:'pre-wrap',overflowWrap:'anywhere' });
 export const meta = style({ fontSize: '0.78rem', color: vars.color.textDim });
 
 export const row = style({ display: 'flex', gap: vars.space[3], alignItems: 'center', flexWrap: 'wrap' });
@@ -239,3 +239,9 @@ export const auditList = style({
   fontSize: '0.78rem',
   color: vars.color.textDim,
 });
+
+export const actionArguments=style({whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'18rem',overflowY:'auto',fontSize:'.85rem'});
+
+export const contextPicker=style({display:'flex',flexDirection:'column',gap:vars.space[2],maxHeight:'15rem',overflowY:'auto'});
+
+export const userMeta=style({fontSize:'.78rem',color:'inherit'});

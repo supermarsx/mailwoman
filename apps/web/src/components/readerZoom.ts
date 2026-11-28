@@ -1,7 +1,7 @@
 // Message-body zoom for the reading pane (t59).
 //
 // The level is a per-user server preference (`reader.zoom`, a whole percent the
-// registry bounds to 50-200) written through the settings API, so it carries the
+// registry bounds to 50-500) written through the settings API, so it carries the
 // storage authority like every other personal preference and applies to every
 // message, in every reader: the mail pane, message tabs and detached windows.
 // An administrator can set the default or lock it like any `reader.*` key.
@@ -36,7 +36,7 @@ import { useActions } from '../keymap/index.ts';
 import * as css from './readerZoom.css.ts';
 
 export const ZOOM_SETTING = 'reader.zoom';
-export const ZOOM_STEPS = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200] as const;
+export const ZOOM_STEPS = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500] as const;
 export const DEFAULT_ZOOM = 100;
 export const MIN_ZOOM = ZOOM_STEPS[0];
 export const MAX_ZOOM = ZOOM_STEPS[ZOOM_STEPS.length - 1]!;

@@ -131,3 +131,5 @@ describe('shell editor navigation guard', () => {
     expect(location.hash).toBe('#/contacts'); history.replaceState(null,'','/');
   });
 });
+
+it('recognizes the assistant workspace route',()=>{expect(parseHash('#/assistant')).toEqual({surface:'assistant',param:null});expect(isPimSurface('assistant')).toBe(false);});

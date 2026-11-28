@@ -50,6 +50,15 @@ test('representative dynamic import targets map to their chunks, each by exactly
     'src/screens/Admin/Dashboard/Dashboard.tsx': 'admin',
     'src/shell/mounts.tsx': 'pim',
     'src/modules/calendar/index.tsx': 'pim',
+    'src/modules/assist/AssistantModule.tsx': 'mail-lazy',
+    'src/components/Outbox.tsx': 'mail-lazy',
+    'src/screens/SharingDialog.tsx': 'mail-lazy',
+    'src/state/smartArchivePlanner.ts': 'core-lazy',
+    'src/components/SmartArchivePicker.tsx': 'core-lazy',
+    'src/screens/Settings/AssistantPreferences.tsx': 'rare',
+    'src/screens/Settings/MailFeaturePreferences.tsx': 'rare',
+    'src/screens/Settings/MailingListPreferences.tsx': 'rare',
+    'src/screens/Settings/SmartArchivePreferences.tsx': 'rare',
     'src/modules/keys/index.tsx': 'crypto-ui',
     'src/viewers/PdfViewer.tsx': 'viewers',
     'src/components/properties/MessageProperties.tsx': 'dialogs',
@@ -83,6 +92,7 @@ test('owner sets resolve by the documented rules', () => {
   assert.equal(r(['mail', 'mail-lazy']), 'mail', 'a pane and its parent only: the parent');
   assert.equal(r(['mail-lazy', 'settings']), 'shared-lazy', 'a pane shares with another screen: not the parent');
   assert.equal(r(['rare', 'settings']), 'settings', 'a leaf owner yields to a screen');
+  assert.equal(r(['rare', 'mail']), 'shared', 'lazy preferences share helpers below the mailbox screen');
   assert.equal(r(['rare']), 'rare');
   assert.equal(r(['core-lazy', 'mail']), 'core', 'core-lazy never imports above core');
   assert.equal(r(['dialogs', 'settings']), 'shared', 'dialogs never import above shared');

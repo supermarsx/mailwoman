@@ -6,6 +6,7 @@ import { relatedSearchActions } from './ReaderSearchMenu.tsx';
 import type { AppState } from '../../state/store.ts';
 import { clearSettings, loadSettings } from '../../api/settings.ts';
 import {loadFeatures,clearFeatures} from '../../state/features.ts';
+import {t} from '../../i18n';
 
 afterEach(() => { vi.useRealTimers(); clearSettings();clearFeatures(); });
 
@@ -324,4 +325,17 @@ it('keeps a manually typed folder operator after an automatically scoped search'
  const {app,input}=await setup('current');submit(input,'hello');await waitFor(()=>expect(app.search()).toBe('hello in:Inbox'));
  submit(input,'hello in:Inbox');await waitFor(()=>expect(input.value).toBe('hello in:Inbox'));
  expect(app.search()).toBe('hello in:Inbox');
+});
+
+it('rejects oversized UTF-8 input without truncating it, parsing chips or sending another search',async()=>{
+ const{app,input}=await setup();submit(input,'valid');await waitFor(()=>expect(app.search()).toBe('valid'));const search=vi.spyOn(app,'searchMessages');vi.useFakeTimers();const oversized='»'.repeat(2049);fireEvent.input(input,{target:{value:oversized}});fireEvent.submit(input.closest('form')!);await vi.advanceTimersByTimeAsync(500);expect(input.value).toBe(oversized);expect(input).toHaveAttribute('aria-invalid','true');expect(screen.getByRole('alert')).toHaveTextContent(t('search-query-too-long',{limit:4096}));expect(search).not.toHaveBeenCalled();expect(app.search()).toBe('valid');
+});
+
+it('reports index warming and retries only after an explicit gesture',async()=>{
+ const{app,input}=await setup(),original=app.searchMessages;let warming=true;const search=vi.spyOn(app,'searchMessages').mockImplementation(async(query,options)=>{await original(query,options);if(warming)throw Object.assign(new Error('warming'),{code:'searchIndexWarming',retryAfterSeconds:2});});
+ submit(input,'name');await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent(t('search-index-warming')));expect(search).toHaveBeenCalledTimes(1);warming=false;fireEvent.click(screen.getByRole('button',{name:t('search-retry')}));await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());expect(search).toHaveBeenCalledTimes(2);expect(input.value).toBe('name');
+});
+
+it('ignores a late prior-query failure after a newer search succeeds',async()=>{
+ const{app,input}=await setup(),original=app.searchMessages;let rejectOlder:((error:Error)=>void)|undefined;vi.spyOn(app,'searchMessages').mockImplementation(async(query,options)=>{await original(query,options);if(query==='older')await new Promise<void>((_resolve,reject)=>{rejectOlder=reject;});});submit(input,'older');await waitFor(()=>expect(rejectOlder).toBeDefined());submit(input,'latest');await waitFor(()=>expect(app.search()).toBe('latest'));rejectOlder!(Object.assign(new Error('old warming'),{code:'searchIndexWarming'}));await Promise.resolve();await Promise.resolve();expect(screen.queryByRole('alert')).toBeNull();expect(input.value).toBe('latest');
 });

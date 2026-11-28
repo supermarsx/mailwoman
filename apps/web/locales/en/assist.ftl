@@ -85,177 +85,374 @@ assist-excluded-attachments = attachments
 # -- Admin → AI assistant (deployment configuration) ------------------------------
 # Wording here states what the server does. "Stop" takes effect on the running
 # server; every other change is read when the server starts.
-assist-admin-title = AI assistant
-assist-admin-intro = The AI assistant sends mail content to the AI endpoint configured here when a user uses one of its tools: the draft for the writing tools, the open message's subject and preview for chat, and for semantic search the search text and the subject and body of some results. While auto-tag is granted, the subject and preview of every message a user opens are sent each time it is opened, without the user asking. It cannot send, delete, or accept mail. End-to-end-encrypted content and attachments are withheld unless you allow them below.
-assist-admin-load-unreadable = The stored AI assistant configuration cannot be read: its API key does not open with this server's key (MW_SERVER_KEY). It was saved under another key or has been changed. The AI assistant is off. Fill in the form, including the API key, and save to replace it.
-assist-admin-load-error = Could not load the AI assistant configuration. Saving is disabled so the stored configuration is not overwritten.
-assist-admin-status-running = The AI assistant is running. Requests go to { $host }.
-assist-admin-status-running-pending = The AI assistant is running with the configuration the server started with. Saved changes take effect when the server restarts.
-assist-admin-status-off = The AI assistant is off. Every AI assistant request is refused.
-assist-admin-status-pending = The AI assistant is not running. The saved configuration takes effect when the server restarts.
-assist-admin-status-local-program-not-allowed = The AI assistant is not running. The configured program { $program } is not listed in MW_ASSIST_LOCAL_PROGRAMS on the server, so the server did not start it.
-assist-admin-status-no-endpoint = The AI assistant is on but not running because no usable endpoint is configured.
-assist-admin-stop = Stop the AI assistant now
-assist-admin-stop-note = Stopping takes effect immediately for every user and is kept across restarts.
-assist-admin-resume = Turn the AI assistant on
-assist-admin-resume-note = If the server started with the AI assistant off, turning it on takes effect when the server restarts.
-assist-admin-kill-error = Could not change whether the AI assistant is on.
-assist-admin-endpoint = Endpoint
-assist-admin-endpoint-note = The server contacts this endpoint; browsers never do. Changes take effect when the server restarts.
-assist-admin-kind = Endpoint type
-assist-admin-kind-none = None
-assist-admin-kind-open-ai-compatible = OpenAI-compatible
-assist-admin-kind-anthropic = Anthropic
-assist-admin-kind-local-process = Local program
-assist-admin-local-program-enable = To have the AI assistant run a program on this server, set MW_ASSIST_LOCAL_PROGRAMS to the program's absolute path where the server is started (separate several paths with commas), then restart the server.
-assist-admin-local-program-note = The server starts this program for each AI assistant request and passes the request to it on standard input, including the message text the user selected. It reads the reply from the program's standard output. Only programs listed in MW_ASSIST_LOCAL_PROGRAMS on the server can be chosen.
-assist-admin-local-program = Program
-assist-admin-local-program-unlisted = { $program } (not listed)
-assist-admin-local-program-unlisted-note = This program is not listed in MW_ASSIST_LOCAL_PROGRAMS, so the server does not run it and will not accept it when you save. Choose a listed program or another endpoint type.
-assist-admin-local-program-required = Choose the program to run.
-assist-admin-local-args = Arguments, one per line
-assist-admin-local-args-note = Each line is passed to the program as one argument. No shell is involved.
-assist-admin-base-url = Base URL
-assist-admin-base-url-required = Enter the endpoint's base URL, starting with http:// or https://.
-assist-admin-api-key = API key
-assist-admin-api-key-stored = A key is stored. The server does not show it again.
-assist-admin-api-key-replace = Replace the API key
-assist-admin-api-key-replace-placeholder = Leave empty to keep the stored key
-assist-admin-api-key-remove = Remove the stored key
-assist-admin-api-key-keep = Keep the stored key
-assist-admin-api-key-remove-pending = The stored key will be removed when you save.
-assist-admin-chat-model = Chat model
-assist-admin-embed-model = Embedding model
-assist-admin-stt-model = Speech-to-text model
-assist-admin-model = Model
-assist-admin-anthropic-version = API version
-assist-admin-max-tokens = Maximum reply tokens
-assist-admin-default-placeholder = Server default
-assist-admin-grants = Capabilities
-assist-admin-grants-note = Only the capabilities checked here can be used.
-assist-admin-cap-summarize = Summarize
-assist-admin-cap-draft = Draft and rewrite
-assist-admin-cap-grammar = Grammar
-assist-admin-cap-dictation = Dictation
-assist-admin-cap-search-semantic = Semantic search
-assist-admin-cap-auto-tag = Auto-tag
-assist-admin-cap-recap = Recap
-assist-admin-cap-assistant = AI assistant chat
-assist-admin-ceilings = Data limits
-assist-admin-ceilings-note = These limits apply to every request, whatever the capability.
-assist-admin-accounts = Account ids whose mail may be sent, one per line
-assist-admin-accounts-note = With no account listed, no mail content is sent to the endpoint.
-assist-admin-folders = Folder ids to limit sending to, one per line
-assist-admin-folders-note = With no folder listed, every folder of the listed accounts is allowed.
-assist-admin-allow-e2ee = Allow end-to-end-encrypted content to be sent
-assist-admin-allow-attachments = Allow attachments to be sent
-assist-admin-save = Save configuration
-assist-admin-saved = Saved.
-assist-admin-saved-pending = Saved. The change takes effect when the server restarts.
-assist-admin-save-error = The configuration was not saved.
-assist-admin-save-not-allowed = The configuration was not saved because the server does not allow this program. Only programs listed in MW_ASSIST_LOCAL_PROGRAMS can be used.
-
 # Rebuilt on the settings form (f33, t32-cfg §4.12).
-assist-admin-unavailable = this server does not offer the AI assistant settings.
-assist-admin-off = Off
-assist-admin-kind-help = Where the server sends AI assistant requests; None turns the endpoint off without stopping the assistant.
-assist-admin-kind-help-no-local = Where the server sends AI assistant requests. A local program can be chosen once MW_ASSIST_LOCAL_PROGRAMS lists one where the server starts.
-assist-admin-base-url-help = The address of the endpoint's API; required for an OpenAI-compatible endpoint, optional for Anthropic.
-assist-admin-api-key-help = Write-only: the server stores it sealed and never shows it again; changing the type or base URL drops a stored key.
-assist-admin-chat-model-help = The model used for summaries, drafts and chat; empty uses the server default.
-assist-admin-embed-model-help = The model used for semantic search; empty uses the server default.
-assist-admin-stt-model-help = The model used for dictation; empty uses the server default.
-assist-admin-model-help = The Anthropic model; empty uses the server default.
-assist-admin-anthropic-version-help = The anthropic-version header sent with each request; empty uses the server default.
-assist-admin-max-tokens-help = The longest reply asked for; empty uses the server default.
-assist-admin-local-args-label = Arguments
-assist-admin-accounts-label = Account ids whose mail may be sent
-assist-admin-accounts-none = No account: no mail content is sent.
-assist-admin-folders-label = Folder ids to limit sending to
-assist-admin-folders-none = No folder: every folder of the listed accounts.
-assist-admin-allow-e2ee-help = Off withholds end-to-end-encrypted content from every request.
-assist-admin-allow-attachments-help = Off withholds attachments from every request.
-assist-admin-rate-heading = Rate limit
-assist-admin-rate-group-help = Requests per minute each account may send to the AI assistant endpoint; a semantic search can count as up to 33 requests. The server reads this value when it starts; MW_ASSIST_RATE_LIMIT_PER_MIN, when set, wins over it.
-assist-admin-rate-unavailable = This server does not offer the rate limit in the console yet; it is set with MW_ASSIST_RATE_LIMIT_PER_MIN where the server starts.
-assist-admin-rate-limit = Requests per minute
-assist-admin-rate-limit-help = 0 means no limit. At most 10000.
-assist-admin-rate-none = 0 (no limit)
-assist-admin-stop-title = Stop the AI assistant for everyone?
-assist-admin-stop-body = Every AI assistant request is refused from now on, for every user, until it is turned on again. The configuration is kept.
-assist-admin-stopped-done = The AI assistant is stopped.
-assist-admin-resumed-done = The AI assistant is turned on.
-
 ## Admin → AI assistant → provider profiles (t39 N8)
-assist-profiles-title = Provider profiles
-assist-profiles-intro = A profile is one AI provider endpoint, model, API key and request options. Assign a profile to the whole deployment, to a domain or to one user. With no profile assigned, the endpoint above is used. Every profile request goes through the outbound address checks: a profile cannot reach a private or local address unless that address is granted below.
-assist-profiles-loading = Loading profiles…
-assist-profiles-empty = No profiles yet.
-assist-profiles-col-name = Name
-assist-profiles-col-provider = Provider
-assist-profiles-col-endpoint = Endpoint
-assist-profiles-col-model = Model
-assist-profiles-col-key = API key
-assist-profiles-col-egress = Address access
-assist-profiles-col-actions = Actions
-assist-profiles-key-stored = Stored
-assist-profiles-key-none = None
-assist-profiles-egress-granted = Local address granted
-assist-profiles-egress-public = Public addresses only
-assist-profiles-test = Test profile
-assist-profiles-test-running = Testing…
-assist-profiles-test-ok-in = Answered in { $duration }.
-assist-profiles-test-failed-after = Failed after { $duration }: { $reason } { $detail }
-assist-profiles-edit = Edit
-assist-profiles-delete = Delete
-assist-profiles-delete-confirm = Delete { $name }? Users assigned to it lose the AI assistant until they are assigned another profile.
-assist-profiles-cancel = Cancel
-assist-profiles-add = Add profile
-assist-profiles-new-title = New profile
-assist-profiles-edit-title = Edit { $name }
-assist-profiles-preset = Preset
-assist-profiles-verified-mock = Tested against a local mock of this request format, not against the provider’s live service.
-assist-profiles-unverified = Not tested. Check the endpoint and model name with the provider, then use Test profile.
-assist-profiles-name = Name
-assist-profiles-endpoint = Endpoint URL
-assist-profiles-needs-grant = This endpoint is on this machine or the local network. Requests to { $destination } are refused until it is granted under Local endpoints.
-assist-profiles-model = Model
-assist-profiles-api-key = API key
-assist-profiles-key-stored-help = A key is stored. Leave the field empty to keep it, or type a new key to replace it. The stored key is never shown.
-assist-profiles-remove-key = Remove the stored key
-assist-profiles-options = Request options
-assist-profiles-options-help = Leave a field empty to use the provider’s default. The time limit covers the whole request, from connecting to the last word of the reply; the default is 60000 ms.
-assist-profiles-max-tokens = Maximum reply tokens
-assist-profiles-temperature = Temperature (0 to 2)
-assist-profiles-timeout = Time limit (ms)
-assist-profiles-save = Save profile
-assist-profiles-assign-title = Who uses which profile
-assist-profiles-assign-help = A value for a user wins over a value for their domain, which wins over the deployment default, unless a wider value is locked. A user assigned a profile that no longer exists has no AI assistant; their requests are not sent anywhere else.
-assist-profiles-assign-unavailable = This server does not offer profile assignment yet.
-assist-profiles-default = Deployment default
-assist-profiles-default-none = None (use the endpoint above)
-assist-profiles-default-lock = Locked: domains and users cannot use another profile
-assist-profiles-default-save = Save default
-assist-profiles-default-saved = The deployment default is saved.
-assist-profiles-assign-ids = Profile ids for the tables below: { $ids }
-assist-profiles-assign-label = AI provider profile
-assist-profiles-by-domain = By domain
-assist-profiles-by-user = By user
-assist-profiles-grants-title = Local endpoints
-assist-profiles-grants-help = A profile may reach a loopback or local network address (Ollama, LM Studio, vLLM) only when its exact host and port are listed here. Link-local and cloud metadata addresses can never be granted. Adding or removing one asks you to confirm it is you.
-assist-profiles-grants-empty = No local endpoints are granted.
-assist-profiles-grant-destination = Host and port
-assist-profiles-grant-note = Note
-assist-profiles-grant-add = Grant
-assist-profiles-grant-remove = Remove { $destination }
-assist-profiles-error-egress-refused = the address is not allowed (grant it under Local endpoints if it is yours)
-assist-profiles-error-timeout = the time limit passed
-assist-profiles-error-connect = no connection could be made
-assist-profiles-error-unauthorized = the provider refused the API key
-assist-profiles-error-not-found = the endpoint or model was not found
-assist-profiles-error-rate-limited = the provider’s rate limit was reached
-assist-profiles-error-rejected = the provider refused the request
-assist-profiles-error-upstream = the provider reported an error
-assist-profiles-error-bad-response = the answer was not in the expected format
-assist-profiles-error-declined = the provider declined to answer
-assist-profiles-error-unsupported = this profile cannot do that
+assist-settings-title = AI assistant
+assist-settings-help = Choose what the assistant may access and propose. All actions require review. Administrator defaults and locks apply. Provider profiles and data-sharing ceilings are managed by your administrator.
+assist-setting-instructions = Assistant instructions
+assist-setting-instructions-help = Your preferences for tone, workflow and answers. Up to 8,000 characters. These instructions are sent to your configured provider.
+assist-setting-includeMessageContext = Share selected message context
+assist-setting-includeMessageContext-help = Allow subjects, senders and previews you select to reach the configured provider. Bodies and attachments are excluded from this interface.
+assist-setting-contextLimit = Maximum context messages
+assist-setting-contextLimit-help = Limit the number of message previews sent per request, from 1 to 50.
+assist-setting-historyLimit = Conversation history turns
+assist-setting-historyLimit-help = Include up to 30 previous turns within the same account and folder boundary. Zero disables history. Clear chat removes this session’s history.
+assist-setting-allowSearch = Allow searching and reading
+assist-setting-allowSearch-help = Offer message search, opening messages and listing folders. Search results stay in your mailbox until you explicitly select them as context.
+assist-setting-allowArchive = Allow archive proposals and AI Smart Archive
+assist-setting-allowArchive-help = Permit reviewed archive actions and the AI context strategy in Smart Archive. Disabled by default. AI destinations always require confirmation.
+assist-setting-allowSettings = Allow preference changes
+assist-setting-allowSettings-help = Permit reviewed changes to a limited set of reading, appearance and Smart Archive preferences. The assistant cannot grant itself permissions or change security controls.
+assist-setting-allowIndexing = Allow rebuilding my search index
+assist-setting-allowIndexing-help = Permit a confirmed rebuild of this mailbox’s local search index in engine mode. This can take time; it does not upload mail to an AI provider or rebuild other users’ indexes.
+assist-setting-allowTriggers = Allow assistant triggers
+assist-setting-allowTriggers-help = Run enabled prompt rules manually or on incoming mail while the assistant workspace is open. Results are proposals; triggers never apply actions automatically. Disabled by default.
+assist-setting-archiveInstructions = Archiving instructions
+assist-setting-archiveInstructions-help = Explain how you organize mail. The AI context strategy combines these instructions with matching sender rules and related message previews. Default folders are never inferred destinations.
+assist-setting-archiveRules = Archiving prompt rules
+assist-setting-archiveRules-help = Add instructions for all senders, one exact sender, or one exact domain. Matching enabled rules apply in list order, after the general instructions.
+assist-setting-triggers = Prompt triggers
+assist-setting-triggers-help = Each trigger starts disabled. Incoming-mail rules run only while this workspace is open, at most once per cooldown. If several match an arrival, the first available rule runs. Incoming rules pause while a response is in progress. Actions always need review.
+assist-archive-rule = Archiving rule
+assist-rule-enabled = Enabled
+assist-rule-match = Match
+assist-match-all = All senders
+assist-match-sender = Exact sender address
+assist-match-domain = Exact sender domain
+assist-rule-pattern = Sender address or domain
+assist-rule-prompt = Instructions
+assist-remove-rule = Remove rule
+assist-add-archive-rule = Add archiving rule
+assist-rule-default-prompt = Prefer the folder used for related messages.
+assist-trigger-name = Trigger name
+assist-trigger-event = Run when
+assist-trigger-manual = Run manually
+assist-trigger-incoming = New mail arrives
+assist-trigger-cooldown = Minimum interval in minutes
+assist-add-trigger = Add prompt trigger
+assist-trigger-default-name = New prompt trigger
+assist-trigger-default-prompt = Recap these messages and propose any useful next steps.
+assist-save-rules = Save rules
+assist-invalid-rules = Check rule fields, unique IDs and limits before saving.
+assist-action-unavailable = This action is unavailable, disabled by policy, or has invalid parameters. Check AI assistant settings.
+assist-action-completed = Request processed by your mailbox. Check the message list for changes. Completed archive actions have an Undo control.
+assist-search-opened = Search results are ready in your mailbox. Select messages in the context picker before sharing them with the assistant.
+assist-index-completed = Index rebuild finished: { $indexed } messages indexed, { $failed } failed.
+assist-run-trigger = Run { $name }
+assist-dismiss-result = Dismiss result
+assist-review-action-title = Review assistant action
+assist-review-action-help = Check the tool and exact parameters below. Confirming performs this action using your mailbox permissions. Email content can influence suggestions; verify the destination and affected messages.
+assist-confirm-action = Confirm action
+assist-action-failed = The action could not be completed. It may be unavailable, locked, or belong to a mailbox that has changed. Check the mailbox before retrying.
+assist-include-context = Include selected context ({ $count })
+assist-clear-chat = Clear conversation
+assist-stop = Stop response
+assist-context-picker = Message context ({ $count } selected)
+assist-context-picker-help = Choose subjects and previews from the current mailbox list or search results. Only selected items are shared. Bodies and attachments are excluded.
+assist-tools-title = Available tools and permissions
+assist-tool-enabled = Allowed with review
+assist-tool-disabled = Disabled in settings
+
+assist-setting-enabled = Enable AI assistant
+assist-setting-enabled-help = Enable your assigned assistant within administrator policy. Disabling hides its workspace.
+
+assist-index-status = Search index: { $documents } documents / { $messages } indexable messages. { $busy }
+assist-index-busy = A rebuild is running.
+assist-index-idle = No rebuild is running.
+
+assist-tool-drafts-create = Create a draft for review
+assist-tool-mail-search = Search messages
+assist-tool-mail-read = Open a message
+assist-tool-folders-list = List my folders
+assist-tool-mail-archive = Archive messages
+assist-tool-mail-smartArchive = Smart Archive messages
+assist-tool-settings-list = Show supported preferences
+assist-tool-settings-set = Change a preference
+assist-tool-index-status = Check my search index
+assist-tool-index-rebuild = Rebuild my search index
+assist-tool-triggers-list = Show my prompt triggers
+assist-tool-triggers-run = Run a prompt trigger
+assist-review-messages = Messages affected: { $count }
+assist-review-current-value = Current value: { $value }
+assist-review-new-value = New value: { $value }
+assist-review-draft-help = This opens a draft in the composer. Review the recipients and content before sending.
+assist-review-parameters = Exact action parameters
+
+assist-share-result = Continue with these results
+assist-share-result-help = Continue shares these results with your configured provider. Search and message results include bounded subjects, senders and previews. No further action runs without review.
+
+assist-trigger-wait = This trigger is waiting for its minimum interval or for the current response to finish. Try again later.
+
+assist-turn-context = Context items selected for this turn: { $count }
+assist-turn-disclosure = What was shared for this reply
+assist-turn-withheld = Withheld by the gateway
+
+assist-tab-general = Conversation and context
+assist-tab-permissions = Tools and permissions
+assist-tab-archive = Archiving policies
+assist-tab-admin-policy = Deployment policies
+assist-tab-profiles = Providers, assignments and limits
+
+assist-limits-title = Request and token budgets
+assist-limits-help = Zero means unlimited. Five-hour windows use fixed UTC buckets; weeks reset Monday at 00:00 UTC. Both profile and user limits apply. Tokens include input and output. Requests reserve estimated input plus the planned reply allowance; missing provider usage or abandoned streams retain that reservation. Official subscription clients do not enforce the reply cap: reported excess is charged afterward and may exceed a budget. These budgets are separate from provider subscription allowances.
+assist-limits-invalid = Check integer request and token limits and the positive output limit.
+assist-limit-requestsPerMinute = Requests per minute
+assist-limit-requestsPer5h = Requests per five hours
+assist-limit-requestsPerWeek = Requests per week
+assist-limit-tokensPer5h = Chat tokens per five hours
+assist-limit-tokensPerWeek = Chat tokens per week
+assist-limit-maxOutputTokens = Maximum output tokens per reply
+assist-usage-title = Profile and usage
+assist-usage-refresh = Refresh usage
+assist-usage-unavailable = Usage could not be loaded for this mailbox.
+assist-usage-profile = Assigned profile: { $profile }
+assist-usage-deployment = Deployment default
+assist-usage-unlimited = Unlimited
+assist-usage-assist-requests-minute = Requests this minute: { $used } / { $limit }. Resets { $reset }.
+assist-usage-assist-requests-fivehour = Requests this five-hour window: { $used } / { $limit }. Resets { $reset }.
+assist-usage-assist-requests-week = Requests this week: { $used } / { $limit }. Resets { $reset }.
+assist-usage-assist-tokens-fivehour = Tokens used or reserved this five-hour window: { $used } / { $limit }. Resets { $reset }.
+assist-usage-assist-tokens-week = Tokens used or reserved this week: { $used } / { $limit }. Resets { $reset }.
+
+assist-streaming-toggle = Stream replies as they arrive
+
+assist-chat-new-title = New chat
+
+assist-chat-new = New chat
+
+assist-chat-float = Float or reattach chat
+
+assist-chat-tabs = Assistant conversations
+
+assist-chat-rename = Rename { $name }
+
+assist-chat-rename-short = Rename
+
+assist-chat-close = Close { $name }
+
+assist-chat-title = Conversation title
+
+assist-chat-save-title = Save title
+
+assist-chat-history = Private chat history
+
+assist-chat-reopen = Reopen
+
+assist-chat-delete-history = Delete saved conversation
+
+assist-chat-history-help = History is encrypted on this device and scoped to this mailbox. Conversations expire after { $days } days of inactivity. Closing a tab keeps its saved conversation.
+
+assist-chat-loading-history = Opening private chat history…
+
+assist-chat-tab-limit = Close a conversation tab before opening another. Your limit is { $count } tabs.
+
+assist-history-unavailable = Private history could not be saved or opened. This conversation remains in memory; no plaintext copy is stored.
+
+assist-agent-settings-title = Agent mode and confirmation policies
+
+assist-agent-admin-allows-bypass = Your administrator permits skipping confirmation for actions you have allowed.
+
+assist-agent-admin-forbids-bypass = Your administrator requires action confirmations. You cannot override this restriction.
+
+assist-agent-admin-allows-destructive = Your administrator permits you to enable destructive assistant tools.
+
+assist-agent-admin-forbids-destructive = Delete and empty-folder assistant tools are disabled by your administrator.
+
+assist-agent-active = Agent mode: { $steps } of { $max } action steps used. Allowed tool results may be shared with your configured provider.
+
+assist-agent-review-mode = Chat mode: proposals wait for your review. Enable Agent mode in Settings for bounded, multi-step workflows.
+
+assist-agent-next-step = Continue agent workflow with tool results
+
+assist-agent-limit = The agent reached its configured action-step limit. Start a new request to continue.
+
+assist-agent-stop = Stop agent workflow
+
+assist-agent-stopped = The agent workflow is stopped. An action already in progress may finish; no further action will start.
+
+assist-selection-changed = Selected messages: { $count }
+
+assist-empty-review-opened = The mailbox’s folder confirmation is open. Nothing is emptied until you confirm its current count and outcome.
+
+assist-empty-completed = The native folder-empty operation finished. Check the mailbox for the final result.
+
+assist-unsubscribe-one-click = The list’s one-click unsubscribe request succeeded.
+
+assist-unsubscribe-draft = An unsubscribe draft is open in the composer. Review it and send it using the normal Outbox controls.
+
+assist-unsubscribe-reader = This list requires confirmation on its website. The message reader is open; use its Unsubscribe controls to review the link.
+
+assist-review-destructive = This can move messages to Trash or, when emptying certain folders, delete them permanently. Check the affected messages and native confirmation carefully.
+
+assist-review-unsubscribe = The unsubscribe destination is read from the message’s authenticated mailbox data. One-click requests use the app’s proxy. A mail-based unsubscribe opens a draft for you to send.
+
+assist-tool-mail-related = Find related messages from this sender
+
+assist-tool-mail-move = Move messages to a folder
+
+assist-tool-mail-markRead = Mark messages read or unread
+
+assist-tool-mail-delete = Delete messages to Trash
+
+assist-tool-mail-unsubscribe = Unsubscribe using this message
+
+assist-tool-selection-set = Select specific messages
+
+assist-tool-selection-all = Select all messages in the current view
+
+assist-tool-selection-clear = Clear message selection
+
+assist-tool-folders-empty = Empty a folder with native confirmation
+
+assist-tool-outbox-list = Check my Outbox
+
+assist-setting-streaming = Stream assistant responses
+
+assist-setting-streaming-help = Show reply text as it arrives. Turning this off waits for the completed reply; the gateway still uses its streaming transport.
+
+assist-setting-chatHistory = Keep private chat history
+
+assist-setting-chatHistory-help = Save completed conversations in the encrypted private device vault. Turning this off clears saved history for this mailbox. There is no plaintext storage fallback.
+
+assist-setting-chatHistoryDays = Chat history retention in days
+
+assist-setting-chatHistoryDays-help = Keep encrypted conversation history for 1 to 3,650 days of inactivity.
+
+assist-setting-maxChatTabs = Maximum open chat tabs
+
+assist-setting-maxChatTabs-help = Allow 1 to 20 independent conversation tabs. Closing a tab stops its pending response and retains saved history when enabled.
+
+assist-setting-allowDictation = Allow chat dictation
+
+assist-setting-allowDictation-help = Offer push-to-talk dictation. Server transcription still requires the assigned gateway’s dictation capability; browser speech recognition follows browser microphone permission.
+
+assist-setting-allowFloating = Allow floating chat windows
+
+assist-setting-allowFloating-help = Use the app’s existing detached workspace window, with the same theme, account boundary and conversation state.
+
+assist-setting-agentMode = Enable Agent mode
+
+assist-setting-agentMode-help = Continue a bounded workflow using allowed tool results. Results may be shared automatically with your configured provider. Actions still require confirmation unless both administrator and user policies explicitly permit skipping it.
+
+assist-setting-skipConfirmations = Skip allowed action confirmations
+
+assist-setting-skipConfirmations-help = Requires administrator permission and Agent mode. This skips the assistant review only. Mailbox rights, administrator restrictions, sending controls, folder-empty confirmation and unsubscribe review still apply.
+
+assist-setting-allowDelete = Allow delete and empty-folder tools
+
+assist-setting-allowDelete-help = Requires administrator permission for destructive assistant tools. Message deletion uses Trash and normal Undo; emptying a folder retains its native count and permanent-deletion confirmation.
+
+assist-setting-allowOrganize = Allow organization and bulk selection
+
+assist-setting-allowOrganize-help = Permit reviewed moving, marking read or unread, selecting specific messages, selecting the current view and clearing selection. Bulk tool arguments are bounded to 50 explicit IDs.
+
+assist-setting-allowUnsubscribe = Allow unsubscribe tools
+
+assist-setting-allowUnsubscribe-help = Derive unsubscribe destinations from a message’s list headers. One-click goes through the app proxy; mail-based methods open a draft, and website methods use reader link review.
+
+assist-setting-allowDraft = Allow creating drafts
+
+assist-setting-allowDraft-help = Open assistant-proposed text in the normal composer. The assistant never submits a draft for sending.
+
+assist-setting-allowOutbox = Allow inspecting the Outbox
+
+assist-setting-allowOutbox-help = Read bounded submission status and subjects. This tool cannot release, retry, cancel or send queued messages.
+
+assist-setting-allowReadBody = Allow reading plain message bodies
+
+assist-setting-allowReadBody-help = When you review a Read message action, include up to 12,000 characters of server-held plain text in its result. Selected-context sharing and gateway data ceilings still apply. Decrypted client-only content is not fetched.
+
+assist-setting-agentMaxSteps = Maximum agent action steps
+
+assist-setting-agentMaxSteps-help = Stop after 1 to 20 tool-action steps per request. A new explicit request starts a fresh limit.
+
+assist-subscription-title = Subscription connection
+
+assist-subscription-help = Connect your own subscription through the assigned official client. Provider plan limits are separate from Mailwoman’s application budgets.
+
+assist-subscription-codex = ChatGPT / Codex subscription
+
+assist-subscription-claude = Claude subscription through Claude Code
+
+assist-subscription-own-account = your authenticated account
+
+assist-subscription-connected = Connected as { $account }.
+
+assist-subscription-disconnected = No authenticated subscription is connected.
+
+assist-subscription-client-unavailable = The official client is unavailable or not authenticated. Check your assigned profile and approved executable with your administrator.
+
+assist-subscription-failed = The subscription connection could not be updated. Check the assigned profile and client, then refresh.
+
+assist-subscription-device-help = Open the official sign-in page and enter this device code. The app checks for completion until the code expires.
+
+assist-subscription-open-login = Open official sign-in
+
+assist-subscription-expires = Device code expires { $date }.
+
+assist-subscription-window = { $percent }% used in the { $minutes }-minute provider window. Resets { $reset }.
+
+assist-subscription-claude-token-help = Run claude setup-token in your own authenticated terminal, then paste the resulting setup token. It is encrypted on the server, never returned, and cleared from this input after submission.
+
+assist-subscription-setup-token = Claude setup token
+
+assist-subscription-connect = Connect subscription
+
+assist-subscription-refresh = Refresh connection
+
+assist-subscription-disconnect = Disconnect subscription
+
+assist-subscription-disconnect-title = Disconnect this subscription?
+
+assist-subscription-disconnect-help = Clears only this user and profile’s isolated credentials and pending login. The user can connect again later.
+
+assist-stats-title = AI activity and performance
+
+assist-stats-help = Content-free request totals and trends. Message content, prompts and responses are never included in these statistics.
+
+assist-stats-loading = Loading AI statistics…
+
+assist-stats-unavailable = AI statistics are unavailable. Try refreshing.
+
+assist-stats-window = Last { $days } days · active requests reflect this server process only.
+
+assist-stats-accounting = Token totals use reported usage or estimated reservations. Estimated requests identify the latter. Latency percentiles are histogram bucket upper bounds.
+
+assist-stats-empty = No AI requests in this period.
+
+assist-stats-profiles = Most active profiles
+
+assist-stats-users = Most active users
+
+assist-stats-tokens = Total tokens
+
+assist-stats-requests = Requests
+
+assist-stats-completed = Completed
+
+assist-stats-errors = Errors
+
+assist-stats-cancelled = Cancelled
+
+assist-stats-blocked = Blocked
+
+assist-stats-active = Active on this process
+
+assist-stats-inputTokens = Input tokens
+
+assist-stats-outputTokens = Output tokens
+
+assist-stats-estimatedRequests = Estimated usage requests
+
+assist-stats-latencyMeanMs = Mean latency
+
+assist-stats-latencyP50Ms = P50 latency (upper bound)
+
+assist-stats-latencyP95Ms = P95 latency (upper bound)
+
+assist-review-unsubscribe-target = Reviewed unsubscribe method: { $method }. If this destination changes, the action is refused.
+
+assist-stats-latency-tail = Over 10 minutes
+
+assist-stats-profile = Profile
+assist-stats-user = User

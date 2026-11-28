@@ -89,7 +89,7 @@ fn problem(status: StatusCode, code: &str, extra: Value) -> Response {
     (status, Json(body)).into_response()
 }
 
-async fn policy(state: &AppState, session: &mw_store::Session) -> Result<Policy, Response> {
+pub(crate) async fn policy(state: &AppState, session: &mw_store::Session) -> Result<Policy, Response> {
     let unavailable = || problem(StatusCode::SERVICE_UNAVAILABLE, "exportPolicyUnavailable", json!({}));
     let identity = crate::settings_routes::UserSubject::resolved(&state.store, session)
         .await

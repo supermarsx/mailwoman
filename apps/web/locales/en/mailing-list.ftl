@@ -69,3 +69,5 @@ mailing-list-toast-blocked = Sender blocked.
 mailing-list-toast-reported = Reported as spam.
 mailing-list-toast-kept = This sender is kept.
 mailing-list-toast-unkept = This sender is no longer kept.
+
+mailing-list-action-search-sender = Search all messages from this sender

@@ -39,7 +39,7 @@ import { Breadcrumbs } from '../components/breadcrumbs/Breadcrumbs.tsx';
 // the held value is applied here and by the server on every appearance write.
 // The language picker (`Settings/Language.tsx`) writes `ui.language`.
 
-import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createEffect, createSignal, For, lazy, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { useApp } from '../state/context.ts';
 import { t, loadCatalog } from '../i18n';
 import { createFocusTrap } from '../components/a11y';
@@ -79,7 +79,6 @@ import { DataRequests } from './Settings/DataRequests.tsx';
 import { YourData } from './Settings/YourData.tsx';
 import {DraftSavePreferences} from './Settings/DraftSavePreferences.tsx';
 import { ComposePreferences } from './Settings/ComposePreferences.tsx';
-import { MailFeaturePreferences } from './Settings/MailFeaturePreferences.tsx';
 import { UndoRedoPreferences } from './Settings/UndoRedoPreferences.tsx';
 import {MailInteractionPreferences} from './Settings/MailInteractionPreferences.tsx';
 import { KeyboardShortcuts } from './Settings/KeyboardShortcuts.tsx';
@@ -114,6 +113,11 @@ import { ColorField } from '../components/color/ColorPicker.tsx';
 import { applyCustomAccent } from '../theme/customAccent.ts';
 import { applyDerivedLink } from '../theme/accentLink.ts';
 import { applyDerivedBadge, derivedBadgeFor, DERIVED_BADGES, type DerivedBadge } from '../theme/badgeDerived.ts';
+
+// Each retained section owns its Suspense boundary; metadata stays eager.
+const AssistantPreferences=lazy(()=>import('./Settings/AssistantPreferences.tsx').then(module=>({default:module.AssistantPreferences})));
+const MailFeaturePreferences=lazy(()=>import('./Settings/MailFeaturePreferences.tsx').then(module=>({default:module.MailFeaturePreferences})));
+const MailingListPreferences=lazy(()=>import('./Settings/MailingListPreferences.tsx').then(module=>({default:module.MailingListPreferences})));
 
 // Option labels are Fluent ids resolved through `t()` at render (reactive).
 const MODE_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> = [
@@ -167,7 +171,7 @@ export function Settings(props: SettingsProps): JSX.Element {
   let settingsContent:HTMLDivElement|undefined;
   useSettingsScroll(navigation.route,()=>settingsContent);
   const [sectionQuery,setSectionQuery]=createSignal('');
-  const linkedSections=new Set(['product-security','linked-accounts','appearance','reader','compose','shortcuts','time','labels','signatures','identities','notifications','searches','folders','receipts','mail-transfer','packages','privacy','nextcloud','access','rules']);
+  const linkedSections=new Set(['assistant','product-security','linked-accounts','appearance','reader','compose','shortcuts','time','labels','signatures','identities','notifications','searches','folders','receipts','mail-transfer','packages','privacy','nextcloud','access','rules']);
   const supportedSection=(section:string):boolean=>!app.linkedMailboxId?.()||linkedSections.has(section);
   const visible=(section:string):boolean=>supportedSection(section)&&(!props.embedded || navigation.route().section===section);
 
@@ -187,7 +191,7 @@ export function Settings(props: SettingsProps): JSX.Element {
     void loadCatalog('regional');
     void loadCatalog('linked-accounts');
     void loadCatalog('mail-transfer');
-    void loadCatalog('retention');
+    void loadCatalog('retention'); void loadCatalog('assist');
     void loadCatalog('receipts');
     void loadCatalog('packages');
     void loadCatalog('labels');
@@ -356,10 +360,11 @@ export function Settings(props: SettingsProps): JSX.Element {
                 <AccountSettings hideSecurity onSearchFoldersChanged={() => app.refreshFolders()} {...(props.embedded ? {section:()=>navigation.route().section} : {})} />
               </AsyncBoundary>
               <RetainedSettingsSection name="security" active={visible('security')} retain={false}>{()=><AsyncBoundary><SecurityCenter password={<AsyncBoundary><PasswordChange accountId={accountId()} /></AsyncBoundary>} grants={<AsyncBoundary><IdentityGrants /></AsyncBoundary>} encryption={<AsyncBoundary><ZeroAccessBlock /></AsyncBoundary>} /></AsyncBoundary>}</RetainedSettingsSection>
-              <RetainedSettingsSection name="privacy" active={visible('privacy')}>{()=><AsyncBoundary><Show when={!app.linkedMailboxId?.()} fallback={<Privacy/>}><PrivacyCenter content={<Privacy/>} consent={<><AnalyticsConsent/><CookieSettings/></>} diagnostics={<><LoadTimePreferences/><ErrorReportPreferences/></>} data={<YourData/>} requests={<DataRequests/>}/></Show></AsyncBoundary>}</RetainedSettingsSection>
+              <RetainedSettingsSection name="privacy" active={visible('privacy')}>{()=><AsyncBoundary><Show when={!app.linkedMailboxId?.()} fallback={<><Privacy/><MailingListPreferences/></>}><PrivacyCenter content={<><Privacy/><MailingListPreferences/></>} consent={<><AnalyticsConsent/><CookieSettings/></>} diagnostics={<><LoadTimePreferences/><ErrorReportPreferences/></>} data={<YourData/>} requests={<DataRequests/>}/></Show></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="nextcloud" active={visible('nextcloud')}>{()=><AsyncBoundary><NextcloudAccounts /></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="linked-accounts" active={visible('linked-accounts')} retain={false}>{()=><AsyncBoundary><LinkedAccounts/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="folders" active={visible('folders')}>{()=><AsyncBoundary><FolderPreferences folders={app.mailboxes} tags={app.tags} navigation={navigation} onRolesSaved={app.refreshFolders}/></AsyncBoundary>}</RetainedSettingsSection>
+              <RetainedSettingsSection name="assistant" active={visible('assistant')}>{()=><AsyncBoundary><AssistantPreferences/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="retention" active={visible('retention')}>{()=><AsyncBoundary><RetentionRules folders={app.mailboxes}/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="mail-transfer" active={visible('mail-transfer')}>{()=><AsyncBoundary><MailTransfer accountId={accountId()} mailboxes={app.mailboxes()} onImported={()=>void app.refreshFolders()}/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="receipts" active={visible('receipts')}>{()=><AsyncBoundary><Receipts accountId={accountId()}/></AsyncBoundary>}</RetainedSettingsSection>
