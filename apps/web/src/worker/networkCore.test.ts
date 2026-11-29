@@ -89,6 +89,15 @@ it('answers reads within 5 s with one identity check and one session document',a
  await core.receive('right',request('4','session'));
  expect(meCalls()).toBe(1);expect(sessionCalls()).toBe(1);
 });
+it.each([true,false])('shares the startup identity between push and mail reads (push first: %s)',async pushFirst=>{
+ const startPush=()=>core.receive('left',request('push','push.start'));
+ const readMail=()=>core.receive('right',request('mail','jmap',{body:readBody('startup')}));
+ if(pushFirst){await startPush();await readMail();}
+ else{await readMail();await startPush();}
+ await core.receive('right',request('session','session'));
+ expect(meCalls()).toBe(1);expect(sessionCalls()).toBe(1);
+ expect(right.at(-1)).toMatchObject({id:'session',result:{apiUrl:'/jmap/api'}});
+});
 it('asks again after 5 s, for every write, for the window\'s own me, and for another link',async()=>{
  const now=vi.spyOn(Date,'now');let clock=1_000_000;now.mockImplementation(()=>clock);
  try{

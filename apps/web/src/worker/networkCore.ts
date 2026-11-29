@@ -83,9 +83,14 @@ export function createNetworkCore(){
    const live=await identity({base:context.base,linkId:null});
    if(!live.storageAuthority||message.primaryAuthority&&message.primaryAuthority!==live.storageAuthority)throw new ApiError(409,'Push account changed');
    if(primary!==live.storageAuthority||root!==context.base){
-    if(primary)broadcast('status',{status:'unauthorized',transport:'offline'});
-    for(const value of peers.values())value.push=false;
-    if(primary)generation++;forgetIdentity();views.clear();push?.close();push=undefined;clear();primary=live.storageAuthority;root=context.base;
+    // Registering the first push subscriber uses the same verified identity
+    // as the initial mail reads. Invalidate only when replacing a push owner.
+    if(primary){
+     broadcast('status',{status:'unauthorized',transport:'offline'});
+     for(const value of peers.values())value.push=false;
+     generation++;forgetIdentity();views.clear();push?.close();push=undefined;clear();
+    }
+    primary=live.storageAuthority;root=context.base;
    }
    peer.authority=primary;peer.push=true;
    if(!push){
