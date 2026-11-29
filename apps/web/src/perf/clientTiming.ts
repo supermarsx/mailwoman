@@ -72,7 +72,7 @@ export interface Deps {
   later(fn: () => void, ms: number): void;
   /** Record a DevTools measure; may do nothing. */
   measure(name: string, startMs: number, endMs: number): void;
-  send(payload: TimingPayload): Promise<void>;
+  send(payload: TimingPayload, keepalive?: boolean): Promise<void>;
   /** Largest contentful paint (ms) or null. */
   lcp(): number | null;
 }
@@ -137,14 +137,14 @@ export function browserDeps(): Deps {
       await loadClientPolicy();
       return clientPolicy().clientTiming ?? { enabled: false, sampleRatePercent: 0 };
     },
-    send: async (payload) => {
+    send: async (payload, keepalive) => {
       const rate = takeRateReport();
       await apiFetch(withBase(ENDPOINT), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         // t106: how many 429s this page saw, retried and gave up on since the last report (counts only).
         body: JSON.stringify({ ...payload, ...(rate !== null ? { rate } : {}) }),
-        keepalive: true,
+        ...(keepalive ? { keepalive: true } : {}),
       });
     },
     lcp: () => lcpMs,
@@ -209,7 +209,7 @@ export class ClientTiming {
       if (this.usableMs === null || this.deps.privacySignal()) return;
       // Ask now, so the decision is known when the page is hidden.
       this.decision = this.decide();
-      this.deps.onHide(() => void this.flush());
+      this.deps.onHide(() => void this.flush(true));
       this.deps.whenSettled(() => void this.flush());
       this.armed = true;
     } catch {
@@ -299,9 +299,9 @@ export class ClientTiming {
     }
   }
 
-  private async drain(): Promise<void> {
+  private async drain(keepalive = false): Promise<void> {
     const batch = this.queue.splice(0, MAX_QUEUE);
-    await this.post(batch);
+    await this.post(batch, keepalive);
   }
 
   private decide(): Promise<boolean> {
@@ -316,23 +316,22 @@ export class ClientTiming {
     );
   }
 
-  private async post(metrics: TimingSample[]): Promise<void> {
+  private async post(metrics: TimingSample[], keepalive = false): Promise<void> {
     try {
       if (metrics.length === 0 || this.decision === null || !(await this.decision)) return;
       const payload: TimingPayload = { metrics };
       const device = this.deps.device();
       if (device !== undefined) payload.device = device;
-      await this.deps.send(payload);
+      await this.deps.send(payload, keepalive);
     } catch {
       // A lost beacon is fine.
     }
   }
 
-  private async flush(): Promise<void> {
-    if (this.sent) return;
+  private async flush(keepalive = false): Promise<void> {
+    const load = this.sent ? [] : collectLoadMetrics(this.deps, this.usableMs);
     this.sent = true;
-    await this.post(collectLoadMetrics(this.deps, this.usableMs));
-    await this.drain();
+    await Promise.all([this.post(load, keepalive), this.drain(keepalive)]);
   }
 }
 

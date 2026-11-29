@@ -39,6 +39,14 @@ describe('collectLoadMetrics',()=>{
 });
 
 describe('ClientTiming',()=>{
+ it('uses the normal transport while active and keepalive for data left at page exit',async()=>{
+  const send=vi.fn<Deps['send']>().mockResolvedValue(undefined);
+  const h=deps({send});const c=new ClientTiming(h.deps);
+  c.markUsable();h.settle();await flush();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({metrics:expect.any(Array)}),false);
+  c.beginMessage().done(false);h.hide();await flush();
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({metrics:[{name:'messageLoadCold',ms:0}]}),true);
+ });
  it('sends one beacon with only a device class and metrics once the page settles',async()=>{
   const h=deps();const c=new ClientTiming(h.deps);
   c.noteList(true,0);c.noteList(false,25);
