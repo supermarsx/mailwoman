@@ -56,6 +56,8 @@ async fn address_glob_readiness_refuses_false_zero_then_reconciles_parsed_source
         .unwrap();
     let engine = Engine::new(store);
     let request = json!({"filter":{"text":"*@*name*"},"calculateTotal":true});
+    for filter in [json!({"subject":"Plan"}),json!({"from":"person"}),json!({"body":"Body"}),json!({"text":"Plan"})]{let result=engine.email_query(&account,&json!({"filter":filter})).await;assert_eq!(result["code"],"searchIndexWarming","ordinary search must not publish false zero: {result}");}
+    let folder_only=engine.email_query(&account,&json!({"filter":{"inMailbox":mailbox}})).await;assert_eq!(folder_only["ids"],json!([id]));
     let before = engine.email_query(&account, &request).await;
     assert_eq!(before["code"], "searchIndexWarming", "{before}");
     assert!(before.get("ids").is_none());
@@ -66,6 +68,9 @@ async fn address_glob_readiness_refuses_false_zero_then_reconciles_parsed_source
     assert_eq!(doc.cc_addresses, ["cc@copy.test"]);
     let after = engine.email_query(&account, &request).await;
     assert_eq!(after["ids"], json!([id]), "{after}");
+    engine.index_rebuild.running.store(true,std::sync::atomic::Ordering::SeqCst);
+    for text in ["Plan","*@*name*"] {let held=engine.email_query(&account,&json!({"filter":{"text":text}})).await;assert_eq!(held["ids"],json!([id]),"global busy does not prove this account incomplete: {held}");}
+    engine.index_rebuild.running.store(false,std::sync::atomic::Ordering::SeqCst);
     let owner = engine
         .store()
         .native_personal_subject(&account)

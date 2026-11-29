@@ -98,6 +98,8 @@ pub struct ListProjection {
     _from_domains: SkipStrings,
     #[serde(default, rename = "fromAddresses")]
     _from_addresses: SkipStrings,
+    #[serde(default, rename="addressVersion")]
+    _address_version: u8,
     #[serde(default, rename = "toAddresses")]
     _to_addresses: SkipStrings,
     #[serde(default, rename = "ccAddresses")]
@@ -153,6 +155,8 @@ pub struct RecipientProjection {
     _from_domains: SkipStrings,
     #[serde(default, rename = "fromAddresses")]
     _from_addresses: SkipStrings,
+    #[serde(default, rename="addressVersion")]
+    _address_version: u8,
     #[serde(default, rename = "toAddresses")]
     _to_addresses: SkipStrings,
     #[serde(default, rename = "ccAddresses")]

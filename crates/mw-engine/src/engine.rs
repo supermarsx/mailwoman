@@ -1809,16 +1809,18 @@ impl Engine {
     pub async fn reconcile_search_index(
         &self,
     ) -> Result<Option<crate::maintenance::ReindexSummary>> {
-        let status = self.search_index_status().await?;
-        if status.documents == status.messages && status.zero_access_documents == 0 {
-            return Ok(None);
+        for attempt in 0..3 {
+            let status=self.search_index_status().await?;let publication=self.index_publication_status();
+            let mut addresses_complete=true;
+            for account in self.store().list_accounts().await? {let state=self.account_search_index_status(&account.id).await?;if state["indexAllowed"]==true&&state["addressDocuments"]!=state["messages"]{addresses_complete=false;break;}}
+            if addresses_complete&&status.documents==status.messages&&status.zero_access_documents==0&&!publication.poisoned&&!publication.requires_full_rebuild&&publication.pending_repair_messages==0 {return Ok(None);}
+            match self.rebuild_search_index_all().await {
+                Err(EngineError::Protocol(message)) if attempt<2&&{let reason=message.strip_prefix("backend protocol error: ").unwrap_or(&message);matches!(reason,"new index repair obligations arose during full rebuild; repeat reconciliation"|"full rebuild repair changed during completion")}=>{tracing::info!("search repair source changed during recovery; reconciling fresh owned source again");}
+                result=>return result.map(Some),
+            }
         }
-        tracing::info!(
-            "search index holds {} document(s), the store holds {} indexable message(s); rebuilding",
-            status.documents,
-            status.messages
-        );
-        self.rebuild_search_index_all().await.map(Some)
+        unreachable!("bounded repair loop returns its final result")
+
     }
 
     // ---- change ingestion ----------------------------------------------

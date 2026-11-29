@@ -2083,6 +2083,10 @@ async fn build_document(
         if let Some(doc) = current.filter(|doc| doc.source_content_ref.as_deref() == Some(content))
         {
             let mut doc = doc.clone();
+            doc.from_addresses=email.from.iter().flatten().map(|a|a.email.clone()).collect();
+            doc.to_addresses=email.to.iter().flatten().map(|a|a.email.clone()).collect();
+            doc.cc_addresses=email.cc.iter().flatten().map(|a|a.email.clone()).collect();
+            doc.address_version=1;
             doc.has_attachment = email.has_attachment;
             return Ok(doc);
         }

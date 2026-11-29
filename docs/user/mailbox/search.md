@@ -86,7 +86,7 @@ An address pattern containing `@` searches complete parsed email addresses, incl
 
 Quoted values keep their existing literal phrase behavior; wildcard markers inside quotes do not expand. Patterns are not regular expressions.
 
-After an index upgrade, Mailwoman rebuilds search data automatically from stored messages. An address search can report that indexing is still warming up; retry shortly. This is not an empty result or a request to configure a new index.
+Address-pattern updates preserve the existing search index and refresh address coverage automatically. When search data needs repair, Mailwoman uses available stored content and can recover evicted message bodies from the connected mail source. Incomplete indexing produces a retryable indexing notice instead of an empty result; retry after the source has connected and repair has finished.
 
 ## Search from a message
 

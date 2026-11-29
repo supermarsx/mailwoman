@@ -69,6 +69,8 @@ pub struct IndexDoc {
     #[serde(default)]
     pub from_addresses: Vec<String>,
     #[serde(default)]
+    pub address_version: u8,
+    #[serde(default)]
     pub to_addresses: Vec<String>,
     #[serde(default)]
     pub cc_addresses: Vec<String>,
@@ -350,9 +352,6 @@ struct Fields {
     calendar_end: Field,
     bulk: Field,
     from_domain: Field,
-    from_address_glob: Field,
-    to_address_glob: Field,
-    cc_address_glob: Field,
 }
 
 /// Fast-field names used for sorting (must match the schema below).
@@ -379,6 +378,13 @@ pub struct SearchHits {
     pub ids: Vec<String>,
     /// `true` when at least one further document matched and was not returned.
     pub truncated: bool,
+}
+
+fn compatible_address_schema(actual:&Schema,expected:&Schema)->bool {
+ if actual==expected{return true;}
+ let mut legacy=Schema::builder();for (_,entry)in expected.fields(){legacy.add_field(entry.clone());}
+ for name in ["from_address_glob","to_address_glob","cc_address_glob"]{legacy.add_text_field(name,STRING);}
+ *actual==legacy.build()
 }
 
 fn build_schema() -> (Schema, Fields) {
@@ -413,11 +419,8 @@ fn build_schema() -> (Schema, Fields) {
     let from_domain = sb.add_text_field("from_domain", STRING);
     let sent_at = sb.add_i64_field(F_SENT_AT, FAST);
     let importance = sb.add_u64_field(F_IMPORTANCE, FAST);
-    // Raw parsed mailboxes retain punctuation for full-address wildcards.
-    // Schema comparison clears old derived terms; startup reconciliation backfills.
-    let from_address_glob = sb.add_text_field("from_address_glob", STRING);
-    let to_address_glob = sb.add_text_field("to_address_glob", STRING);
-    let cc_address_glob = sb.add_text_field("cc_address_glob", STRING);
+    // Full-address terms use the existing keywords field; no schema reset is
+    // needed. Per-document coverage markers drive safe source backfill.
     let schema = sb.build();
     let fields = Fields {
         stable_id,
@@ -441,9 +444,6 @@ fn build_schema() -> (Schema, Fields) {
         calendar_end,
         bulk,
         from_domain,
-        from_address_glob,
-        to_address_glob,
-        cc_address_glob,
         sent_at,
         importance,
     };
@@ -557,6 +557,7 @@ pub struct Index {
 }
 
 impl Index {
+    pub fn account_address_doc_count(&self,account:&str)->Result<u64>{let query=BooleanQuery::new(vec![(Occur::Must,term_query(self.fields.account_id,account)),(Occur::Must,term_query(self.fields.keywords,"$mw:address:v1"))]);self.reader.searcher().search(&query,&Count).map(|n|n as u64).map_err(Into::into)}
     /// Open (or create) the index under the store's protected data dir. The
     /// index holds plaintext-derived terms and is documented as auto-excluded
     /// from the V6 zero-access surface (plan §6 risk #3).
@@ -572,14 +573,14 @@ impl Index {
         if TantivyIndex::exists(&dir)
             .map_err(|e| SearchError::Io(format!("read index dir: {e}")))?
         {
-            let stale = TantivyIndex::open(dir.clone())?.schema() != schema;
+            let stale = !compatible_address_schema(&TantivyIndex::open(dir.clone())?.schema(),&schema);
             if stale {
                 drop(dir);
                 clear_index_files(data_dir)?;
                 return Self::open_fresh(data_dir, schema, fields);
             }
         }
-        let inner = TantivyIndex::open_or_create(dir, schema)?;
+        let inner = if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))? {TantivyIndex::open(dir)?}else{TantivyIndex::open_or_create(dir,schema)?};
         Self::from_index(inner, fields)
     }
 
@@ -595,12 +596,13 @@ impl Index {
         std::fs::create_dir_all(data_dir)?;
         let dir=sealed_directory::SealedDirectory::open(data_dir,key.clone())?;
         let (schema,fields)=build_schema();
-        if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))? && TantivyIndex::open(dir.clone())?.schema()!=schema {
+        if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))? && !compatible_address_schema(&TantivyIndex::open(dir.clone())?.schema(),&schema) {
             drop(dir);clear_index_files(data_dir)?;
             let dir=sealed_directory::SealedDirectory::open(data_dir,key)?;
             return Self::from_index_with_writer_options(TantivyIndex::open_or_create(dir,schema)?,fields,options);
         }
-        Self::from_index_with_writer_options(TantivyIndex::open_or_create(dir,schema)?,fields,options)
+        let inner=if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))?{TantivyIndex::open(dir)?}else{TantivyIndex::open_or_create(dir,schema)?};
+        Self::from_index_with_writer_options(inner,fields,options)
     }
 
     fn open_fresh(data_dir: &Path, schema: Schema, fields: Fields) -> Result<Self> {
@@ -699,8 +701,9 @@ impl Index {
         td.add_text(f.account_id, &doc.account_id);
         td.add_text(f.mailbox, &doc.mailbox_id);
         td.add_text(f.from, &doc.from);
-        for (field,addresses) in [(f.from_address_glob,&doc.from_addresses),(f.to_address_glob,&doc.to_addresses),(f.cc_address_glob,&doc.cc_addresses)] {
-            for address in addresses { let address=address.trim();if !address.is_empty()&&address.len()<=1024&&!address.chars().any(char::is_control){td.add_text(field,address.to_lowercase());} }
+        if doc.address_version>=1 {td.add_text(f.keywords,"$mw:address:v1");}
+        for (prefix,addresses) in [("$mw:address:from:",&doc.from_addresses),("$mw:address:to:",&doc.to_addresses),("$mw:address:cc:",&doc.cc_addresses)] {
+            for address in addresses {let address=address.trim();if !address.is_empty()&&address.len()<=1024&&!address.chars().any(char::is_control){td.add_text(f.keywords,format!("{prefix}{}",address.to_lowercase()));}}
         }
         for domain in doc
             .from_domains
@@ -723,7 +726,7 @@ impl Index {
             td.add_text(f.filename, name);
         }
         for kw in &doc.keywords {
-            td.add_text(f.keywords, kw);
+            if !kw.starts_with("$mw:address:"){td.add_text(f.keywords, kw);}
         }
         td.add_text(f.from_sort, doc.from.to_lowercase());
         td.add_text(f.subject_sort, doc.subject.to_lowercase());
@@ -1273,16 +1276,11 @@ fn clause_query(c: &Clause, f: &Fields) -> Box<dyn Query> {
             if pattern.is_empty() {
                 return Box::new(EmptyQuery);
             }
-            let fields = if value.contains('@') {
-                match field {
-                    TextField::From=>vec![f.from_address_glob],
-                    TextField::To=>vec![f.to_address_glob],
-                    TextField::Cc=>vec![f.cc_address_glob],
-                    TextField::All=>vec![f.from_address_glob,f.to_address_glob,f.cc_address_glob],
-                    _=>text_field(f,*field),
-                }
-            } else {text_field(f,*field)};
-            fan_out(fields, |fld| wildcard_field_query(fld, &pattern))
+            if value.contains('@') && matches!(field,TextField::From|TextField::To|TextField::Cc|TextField::All) {
+                let prefixes=match field {TextField::From=>vec!["$mw:address:from:"],TextField::To=>vec!["$mw:address:to:"],TextField::Cc=>vec!["$mw:address:cc:"],_=>vec!["$mw:address:from:","$mw:address:to:","$mw:address:cc:"]};
+                Box::new(BooleanQuery::new(prefixes.into_iter().map(|prefix|(Occur::Should,wildcard_field_query(f.keywords,&format!("{}{}",wildcard_pattern(prefix),pattern)))).collect()))
+            }else{fan_out(text_field(f,*field),|field|wildcard_field_query(field,&pattern))}
+
         }
         Clause::FromDomain(domain) => match normalize_sender_domain(domain) {
             Some(domain) => term_query(f.from_domain, &domain),

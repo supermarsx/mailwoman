@@ -104,7 +104,7 @@ fn synthetic_corpus() -> Vec<IndexDoc> {
             pinned: rng.next().is_multiple_of(20),
             attachment_text: String::new(),
             source_content_ref: None,
-        from_addresses: vec![],to_addresses: vec![],cc_addresses: vec![],
+        address_version: 0,from_addresses: vec![],to_addresses: vec![],cc_addresses: vec![],
         });
     }
     docs

@@ -20,9 +20,26 @@ it('requests a fresh baseline after cannotCalculateChanges without modifying old
  const baseline=snapshot(),call=api({sessionState:'s',methodResponses:[['error',{type:'cannotCalculateChanges'},'delta-query']]});
  expect(await reconcileQuery(baseline,call)).toBeUndefined();expect(baseline.queryState).toBe('q1');
 });
+it('requires a fresh query when a cached search delta reports index warming instead of publishing empty rows',async()=>{
+ const baseline={...snapshot(),query:{...snapshot().query,filter:{text:'hello'}}};
+ const call=api({sessionState:'s',methodResponses:[['error',{type:'serverFail',code:'searchIndexWarming',retryAfterSeconds:2},'delta-query']]});
+ expect(await reconcileQuery(baseline,call)).toBeUndefined();expect(baseline.ids).toEqual(['a','b','c']);expect(baseline.rows).toHaveLength(3);
+});
 it('handles new mail when the cached folder was empty',async()=>{
  const call=api(deltas([],[{id:'new',index:0}],[],1),get([row('new')]));
  expect((await reconcileQuery(snapshot([]),call))?.ids).toEqual(['new']);
+});
+it('recovers an empty cached search after index repair even when the mail cursor is unchanged',async()=>{
+ const baseline={...snapshot([]),query:{...snapshot([]).query,filter:{text:'hello'}}};
+ const changed=deltas([],[],[],1);
+ changed.methodResponses[0]![1]['newQueryState']='q1';
+ changed.methodResponses[1]![1]['newState']='e1';
+ const call=api(changed,{sessionState:'e1',methodResponses:[['Email/query',{accountId:'account',queryState:'q1',position:0,ids:['recovered']},'delta-tail']]},get([row('recovered')]));
+ const result=await reconcileQuery(baseline,call);
+ expect(result?.ids).toEqual(['recovered']);expect(result?.rows.map(email=>email.id)).toEqual(['recovered']);expect(result?.total).toBe(1);
+ expect(call.mock.calls[0]?.[0].methodCalls[0]?.[1]).toMatchObject({filter:{text:'hello'},calculateTotal:true,sinceQueryState:'q1'});
+ expect(call.mock.calls[1]?.[0].methodCalls[0]?.[1]).toMatchObject({filter:{text:'hello'},position:0,limit:1});
+ expect(call.mock.calls[2]?.[0].methodCalls[0]?.[1]['ids']).toEqual(['recovered']);expect(baseline.ids).toEqual([]);
 });
 it('fetches just the missing tail when removals pull uncached rows into view',async()=>{
  const baseline={...snapshot(),query:{...snapshot().query,limit:3},total:5};

@@ -304,14 +304,18 @@ async fn crash_between_sql_commit_and_index_commit_is_replayed_at_startup() {
 
 #[tokio::test]
 async fn reads_are_held_until_startup_replay_completes() {
-    let (store, account, _inbox, _archive, _id) = seed().await;
+    let (store, account, _inbox, _archive, id) = seed().await;
     let search = Arc::new(mw_search::Index::open_in_ram().unwrap());
     let engine = engine_over(&store, &search, &account, PublicationOptions { read_fence_timeout: Duration::from_millis(100), ..journal_options() }).await;
     let before = jmap(&engine, &account, json!([query_call(json!({"text": "uniquejournalbody"}))])).await;
     assert_eq!(before[0][1]["type"], "serverFail", "no index read before the journal was replayed: {before:?}");
     assert!(engine.start_index_publication().await.unwrap().ready);
     let after = jmap(&engine, &account, json!([query_call(json!({"text": "uniquejournalbody"}))])).await;
-    assert_eq!(after[0][0], "Email/query", "{after:?}");
+    assert_eq!(after[0][1]["code"],"searchIndexWarming","startup replay does not populate an otherwise empty index: {after:?}");
+    assert!(after[0][1].get("ids").is_none());
+    engine.reconcile_search_index().await.unwrap().unwrap();
+    let repaired=jmap(&engine,&account,json!([query_call(json!({"text":"uniquejournalbody"}))])).await;
+    assert_eq!(repaired[0][0],"Email/query","{repaired:?}");assert_eq!(repaired[0][1]["ids"],json!([id]));
 }
 
 #[tokio::test]

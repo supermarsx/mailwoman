@@ -783,7 +783,7 @@ impl Engine {
         let tie_breakers = sort_tie_breakers(args);
         let custom_sort = sort != mw_search::Sort::received_desc() || !tie_breakers.is_empty();
 
-        if crate::search_index::has_address_glob(&filter) {self.ensure_address_glob_ready(account_id).await?;}
+        if crate::search_index::needs_content_index(&filter) {self.ensure_content_index_ready(account_id,crate::search_index::has_address_glob(&filter)).await?;}
         let mut additional_filter = None;
         // t50hp-e26 (S3-a): `{inMailbox, notKeyword: "$seen"}` with limit 0/1
         // and a total is the client's unread count; answer it from the stored
@@ -866,8 +866,8 @@ impl Engine {
                 Err(error) => return Err(error.into()),
             }
         }
-        if additional_filter.as_ref().is_some_and(crate::search_index::has_address_glob) || crate::search_index::has_address_glob(&filter) {
-            self.ensure_address_glob_ready(account_id).await?;
+        if additional_filter.as_ref().is_some_and(crate::search_index::needs_content_index) || crate::search_index::needs_content_index(&filter) {
+            self.ensure_content_index_ready(account_id,crate::search_index::has_address_glob(&filter)||additional_filter.as_ref().is_some_and(crate::search_index::has_address_glob)).await?;
         }
         let route = if additional_filter.is_some() {
             QueryRoute::Search
@@ -1617,13 +1617,13 @@ impl Engine {
     /// **`total` is emitted only for `calculateTotal: true`**, and only when it
     /// is exact (V9), matching `Email/query`. It used to be `ids.len()` of the
     /// whole materialised query, unconditionally.
-    async fn ensure_address_glob_ready(&self,account_id:&str)->Result<()> {
+    async fn ensure_content_index_ready(&self,account_id:&str,address:bool)->Result<()> {
         let status=self.account_search_index_status(account_id).await?;
-        if status["indexAllowed"]==true&&(status["busy"]==true||status["documents"]!=status["messages"]) {return Err(EngineError::Protocol("searchIndexWarming".into()));}
+        if status["indexAllowed"]==true&&(status["documents"]!=status["messages"]||address&&status["addressDocuments"]!=status["messages"]) {return Err(EngineError::Protocol("searchIndexWarming".into()));}
         Ok(())
     }
     async fn ensure_delta_address_glob_ready(&self,account_id:&str,filter:&EmailFilter)->Result<()> {
-        let mut required=crate::search_index::has_address_glob(filter);
+        let mut required=crate::search_index::needs_content_index(filter);let mut address=crate::search_index::has_address_glob(filter);
         if !required && let Some(mailbox)=&filter.in_mailbox {
             // One keyed lookup for ordinary folders; source/owner resolution is
             // needed only when this ID actually names a saved-search folder.
@@ -1631,11 +1631,11 @@ impl Engine {
                 let real=self.store().get_mailbox(mailbox).await;
                 if matches!(real,Err(mw_store::StoreError::NotFound))&&saved.as_folder&&self.store().native_personal_subject(account_id).await?.as_deref()==Some(saved.user.as_str()) {
                     let stored=EmailFilter::parse_saved_json(&saved.query_json).map_err(|message|EngineError::Protocol(message.into()))?;
-                    required=crate::search_index::has_address_glob(&stored);
+                    required=crate::search_index::needs_content_index(&stored);address=crate::search_index::has_address_glob(&stored);
                 }else if let Err(error)=real {if !matches!(error,mw_store::StoreError::NotFound){return Err(error.into());}}
             }
         }
-        if required {self.ensure_address_glob_ready(account_id).await?;}Ok(())
+        if required {self.ensure_content_index_ready(account_id,address).await?;}Ok(())
     }
     async fn email_query_changes(&self, account_id: &str, args: &Value) -> Value {
         // Never turn malformed filters into an unrestricted account query.

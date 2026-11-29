@@ -373,20 +373,28 @@ pub(crate) fn start_background(engine: &Arc<Engine>, security: crate::SecurityCo
     // login's `start_watch`.
     engine.start_dispatcher();
 
+    // A first pass can run before upstream runtimes are registered. Coalesce
+    // successful connections and retry after each pass, so an evicted body can
+    // be recovered once its authenticated source becomes available.
+    let (connected, mut connections) = tokio::sync::watch::channel(0u64);
+    let register = Arc::clone(engine);
+    tokio::spawn(async move { register_stored_accounts(&register, &security, connected).await });
     let reconcile = Arc::clone(engine);
     tokio::spawn(async move {
         // Journal replay first: until it ends, journal-mode index reads wait on
         // the read fence (bounded) and are refused rather than served stale.
         start_index_publication(&reconcile).await;
-        match reconcile.reconcile_search_index().await {
-            Ok(Some(_)) => {}
-            Ok(None) => tracing::info!("search index: agrees with the store, no rebuild"),
-            Err(e) => tracing::warn!("search index: start-up rebuild failed: {e}"),
+        loop {
+            match reconcile.reconcile_search_index().await {
+                Ok(Some(_)) => {}
+                Ok(None) => tracing::info!("search index: agrees with the store, no rebuild"),
+                Err(e) => tracing::warn!("search index: start-up rebuild failed: {e}"),
+            }
+            if connections.changed().await.is_err() {
+                break;
+            }
         }
     });
-
-    let register = Arc::clone(engine);
-    tokio::spawn(async move { register_stored_accounts(&register, &security).await });
 }
 
 /// Reconcile the index publication journal with the configured mode
@@ -454,6 +462,7 @@ const BOOT_REGISTER_RETRY: [Duration; 3] = [
 pub(crate) async fn register_stored_accounts(
     engine: &Arc<Engine>,
     security: &crate::SecurityConfig,
+    connected_sources: tokio::sync::watch::Sender<u64>,
 ) {
     let store = engine.store();
     let accounts = match store.list_accounts().await {
@@ -518,7 +527,10 @@ pub(crate) async fn register_stored_accounts(
     let mut failed = 0usize;
     while let Some(done) = tasks.join_next().await {
         match done {
-            Ok(true) => connected += 1,
+            Ok(true) => {
+                connected += 1;
+                connected_sources.send_modify(|generation| *generation += 1);
+            }
             _ => failed += 1,
         }
     }

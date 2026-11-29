@@ -122,7 +122,7 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         })
         .await
         .unwrap();
-    let mut original = serde_json::to_value(mw_mime::parse(RAW).unwrap().email).unwrap();
+    let mut original:serde_json::Value = serde_json::from_slice(&mw_engine::encode_message_envelope(&mw_mime::parse(RAW).unwrap().email,RAW)).unwrap();
     original["_mailwomanAttachmentSchema"] = json!(1);
     original["futureMetadata"] = json!({"retain":true});
     let encoded = serde_json::to_vec(&original).unwrap();
@@ -297,6 +297,24 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         );
         assert_eq!(backend.calls.load(Ordering::SeqCst), 0);
     }
+    // A schema-reset deployment may have no index left. Repair recovers owned
+    // expired MIME from the already-authenticated backend without reader use.
+    let repair=engine.reconcile_search_index().await.unwrap().unwrap();
+    assert_eq!(repair.indexed,1);assert_eq!(repair.failed,0);
+    let publication=engine.index_publication_status();assert!(!publication.poisoned);assert!(!publication.requires_full_rebuild);assert_eq!(publication.pending_repair_messages,0);
+    for text in ["Recoverable","from:sender","body:remote"] {let response=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/query",{"accountId":account,"filter":{"text":text}},"q"]]})).await;assert_eq!(response["methodResponses"][0][1]["ids"],json!([id]),"ordinary search after real source recovery: {response}");}
+
+    assert_eq!(backend.calls.load(Ordering::SeqCst),1);
+    assert_eq!(engine.search().search(&mw_search::parse_query("body:remote").unwrap(),10).unwrap(),[id.clone()]);
+    assert_eq!(engine.search().account_address_doc_count(&account).unwrap(),1);
+    assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at,Some(1));
+
+    let mut legacy=engine.search().fetch_doc(&id).unwrap().unwrap();legacy.address_version=0;legacy.from_addresses.clear();legacy.to_addresses.clear();legacy.cc_addresses.clear();engine.search().upsert(&legacy).unwrap();
+    store.expire_cached_bodies(CachedBodyExpiryOptions{max_run_ms:2000,..Default::default()},Default::default(),engine.body_refetchable_accounts()).await.unwrap();
+    assert!(store.get_message(&id).await.unwrap().blob_ref.is_none());
+    let repaired=engine.reconcile_search_index().await.unwrap().unwrap();assert_eq!(repaired.failed,0);assert_eq!(backend.calls.load(Ordering::SeqCst),1,"matching immutable witness must retain prior body without another fetch");assert_eq!(engine.search().account_address_doc_count(&account).unwrap(),1);assert_eq!(engine.search().fetch_doc(&id).unwrap().unwrap().body,legacy.body);
+    assert!(store.get_message(&id).await.unwrap().blob_ref.is_none());
+    backend.calls.store(0,Ordering::SeqCst);
     *backend.flag_on_fetch.lock().unwrap() = Some(id.clone());
     let prefetch=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id],"properties":["id","bodyValues"],"fetchHTMLBodyValues":true,"mailwomanBodyUse":false},"p"]]})).await;
     assert_eq!(prefetch["methodResponses"][0][0], "Email/get");

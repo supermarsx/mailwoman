@@ -378,7 +378,7 @@ pub(crate) async fn account_search_index_status(engine:&Engine,account_id:&str)-
     let allowed=engine.index_allowed(account_id).await;
     let documents=engine.search_handle().account_doc_count(account_id).map_err(index_err)?;
     let messages=if allowed{stored_message_count(engine,account_id).await?}else{0};
-    Ok(serde_json::json!({"documents":documents,"messages":messages,"indexAllowed":allowed,"persistent":engine.search_index_dir().is_some(),"busy":engine.index_rebuild.running.load(Ordering::SeqCst)}))
+    Ok(serde_json::json!({"documents":documents,"messages":messages,"addressDocuments":engine.search_handle().account_address_doc_count(account_id).map_err(index_err)?,"indexAllowed":allowed,"persistent":engine.search_index_dir().is_some(),"busy":engine.index_rebuild.running.load(Ordering::SeqCst)}))
 }
 
 /// Rebuild the search index for `accounts`, one after another.
@@ -526,6 +526,9 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
 /// `false` when the account turned zero-access since the rebuild of it began:
 /// the chunk is discarded, the account's documents are removed, `summary` is
 /// rewritten to say so, and the caller stops.
+fn is_missing_index_source(error:&EngineError)->bool {
+ matches!(error,EngineError::Protocol(message) if message.contains("source bytes are unavailable")||message.contains("legacy index content witness")||message.contains("source MIME is invalid")||message.contains("source envelope is invalid"))
+}
 async fn flush(
     engine: &Engine,
     account_id: &str,
@@ -540,19 +543,29 @@ async fn flush(
         summary.removed = receipt.removed_account_documents as usize;
         return Ok(false);
     }
-    let n = batch.len();
-    if n > 0 {
-        let receipt = engine.publish_current_index(account_id, std::mem::take(batch), crate::index_publication::PublicationMode::Rebuild).await?;
-        summary.removed += receipt.removed_account_documents as usize;
-        if receipt.suppressed {
-            if !engine.index_allowed(account_id).await {
-                summary.indexed = 0;
-                summary.zero_access = 1;
+    let mut pending=vec![std::mem::take(batch)];
+    while let Some(ids)=pending.pop(){
+        if ids.is_empty(){continue;}
+        let result=engine.publish_current_index(account_id,ids.clone(),crate::index_publication::PublicationMode::Rebuild).await;
+        let receipt=match result {
+            Ok(receipt)=>receipt,
+            Err(error) if is_missing_index_source(&error)=>{
+                if ids.len()>1 {let half=ids.len()/2;pending.push(ids[half..].to_vec());pending.push(ids[..half].to_vec());continue;}
+                let id=ids[0].clone();
+                // Reuse the authenticated ownership-fenced body recovery path;
+                // background repair never renews cached-body inactivity age.
+                let size_allowed=engine.store().get_message(&id).await.is_ok_and(|message|message.account_id==account_id&&message.size<=64*1024*1024);
+                let recovered=size_allowed&&!engine.index_paused(account_id).await&&engine.index_allowed(account_id).await&&engine.body_refetchable_accounts().iter().any(|account|account==account_id)&&matches!(tokio::time::timeout(std::time::Duration::from_secs(30),engine.fetch_blob_with_body_use(account_id,&id,false)).await,Ok(Ok(Some(_))));
+                if recovered {match engine.publish_current_index(account_id,ids,crate::index_publication::PublicationMode::Rebuild).await {Ok(receipt)=>receipt,Err(error) if is_missing_index_source(&error)=>{summary.failed+=1;tracing::warn!(account=%account_id,message=%id,error=%error,"search rebuild source remains pending after recovery");continue;},Err(error)=>return Err(error)}}
+                else {summary.failed+=1;tracing::warn!(account=%account_id,message=%id,error=%error,"search rebuild skipped unavailable source; other messages continue");continue;}
             }
-            return Ok(false);
-        }
-        summary.indexed += receipt.considered_messages;
+            Err(error)=>return Err(error),
+        };
+        summary.removed+=receipt.removed_account_documents as usize;
+        if receipt.suppressed {if !engine.index_allowed(account_id).await{summary.indexed=0;summary.zero_access=1;}return Ok(false);}
+        summary.indexed+=receipt.considered_messages;
     }
+
     Ok(true)
 }
 
@@ -998,6 +1011,14 @@ mod tests {
                 reassigned: 3,
             }
         );
+    }
+
+    #[tokio::test]
+    async fn rebuild_missing_source_does_not_abort_other_cached_messages(){
+      let store=Store::open_in_memory(ServerKey::generate()).await.unwrap();let(account,mailbox)=account_with_inbox(&store,"recover@x").await;
+      store.upsert_message(&MessageUpsert{account_id:&account,mailbox_id:&mailbox,uid:1,uidvalidity:1,message_id:Some("missing@x"),thread_id:None,internaldate:None,size:50,flags_json:"[]",envelope:None,blob_ref:None}).await.unwrap();
+      let good=seed(&store,&account,&mailbox,2,"good@x",&raw_msg("good@x",&[],None,"uniquecachedrecovery")).await;
+      let engine=Engine::new(store);let report=engine.reconcile_search_index().await.unwrap().unwrap();assert_eq!(report.failed,1);assert_eq!(report.indexed,1);assert_eq!(engine.search().search(&mw_search::parse_query("subject:uniquecachedrecovery").unwrap(),10).unwrap(),[good]);
     }
 
 }
