@@ -428,7 +428,7 @@ impl Engine {
         raw: Vec<u8>,
         spec: &Value,
     ) -> Result<String> {
-        let parsed = mw_mime::parse(&raw)
+        let (raw, parsed) = crate::engine::parse_delivery(raw).await
             .map_err(|_| EngineError::Protocol("invalid import message".into()))?;
         let mut keywords = HashMap::new();
         match spec.get("keywords") {
@@ -448,6 +448,7 @@ impl Engine {
             None => parsed
                 .email
                 .received_at
+                .clone()
                 .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
             _ => {
                 return Err(EngineError::Protocol(
@@ -503,12 +504,13 @@ impl Engine {
         self.ingest_import(
             account_id,
             &mailbox.id,
-            &RawMessage {
+            RawMessage {
                 message_ref: reference,
                 raw,
                 flags,
                 internaldate: Some(received_at),
             },
+            Some(parsed),
         )
         .await
         .map_err(|_| EngineError::Transport("import cache confirmation failed".into()))
@@ -551,7 +553,7 @@ impl Engine {
             flags,
             internaldate: received_at,
         };
-        self.ingest(account_id, &mb.id, &msg).await
+        self.ingest(account_id, &mb.id, msg).await
     }
 
     /// The `created` entry (`{id, blobId, threadId, size}`) for a freshly ingested

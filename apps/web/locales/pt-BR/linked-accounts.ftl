@@ -4,6 +4,8 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Conta da caixa de correio
+linked-accounts-check-status = Verificar o status das caixas de correio
+linked-accounts-checking-status = Verificando o status das caixas de correio…
 linked-accounts-primary = Conta de login
 linked-accounts-unavailable = Indisponível
 linked-accounts-title = Caixas de correio vinculadas

@@ -9,7 +9,8 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use bytes::{Buf, BytesMut};
-use imap_proto::{RequestId, Response, ResponseCode, Status};
+use imap_proto::{MailboxDatum, RequestId, Response, ResponseCode, Status, StatusAttribute};
+use std::fmt::Write as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::error::{ImapError, ImapResult};
@@ -166,6 +167,21 @@ pub struct Connection {
     /// command write starts a new one; the greeting has its own; IDLE waits
     /// clear it (the caller races them against its keepalive).
     deadline: Option<mw_net::ReadDeadline>,
+}
+
+/// The next command may reuse the socket only after this command's matching tag.
+/// A caller can cancel while either the write or the read is suspended.
+struct PendingCommand<'a> {
+    connection: &'a mut Connection,
+    acknowledged: bool,
+}
+
+impl Drop for PendingCommand<'_> {
+    fn drop(&mut self) {
+        if !self.acknowledged {
+            self.connection.close();
+        }
+    }
 }
 
 impl Connection {
@@ -341,9 +357,69 @@ impl Connection {
     pub async fn execute(&mut self, command: &str) -> ImapResult<Tagged> {
         let tag = self.next_tag();
         tracing::trace!(target: "mw_imap::wire", tag = %tag, "C: {command}");
-        self.write_all(format!("{tag} {command}\r\n").as_bytes())
+        let mut pending = PendingCommand { connection: self, acknowledged: false };
+        pending.connection.write_all(format!("{tag} {command}\r\n").as_bytes())
             .await?;
-        self.collect_until_tagged(&tag).await
+        let response = pending.connection.collect_until_tagged(&tag).await?;
+        pending.acknowledged = true;
+        Ok(response)
+    }
+
+    /// These read-only commands are independent (RFC 3501 §5.5). Each STATUS
+    /// response names its mailbox; the command tags can complete in any order.
+    pub(crate) async fn status_batch(
+        &mut self,
+        mailboxes: &[&str],
+        items: &str,
+    ) -> ImapResult<Vec<(String, Vec<StatusAttribute>)>> {
+        let mut wire = String::new();
+        let mut tags = Vec::with_capacity(mailboxes.len());
+        for (index, mailbox) in mailboxes.iter().enumerate() {
+            if mailbox.bytes().any(|b| matches!(b, 0 | b'\r' | b'\n')) {
+                return Err(ImapError::Protocol("mailbox cannot be quoted for STATUS".into()));
+            }
+            let tag = self.next_tag();
+            let mailbox = crate::session::quote(mailbox);
+            tracing::trace!(target: "mw_imap::wire", tag = %tag, "C: STATUS {mailbox} ({items})");
+            writeln!(wire, "{tag} STATUS {mailbox} ({items})\r")
+                .expect("write to string");
+            tags.push((tag, index));
+        }
+        let mut pending = PendingCommand { connection: self, acknowledged: false };
+        pending.connection.write_all(wire.as_bytes()).await?;
+        let mut results = Vec::new();
+        let mut rejected: Option<(usize, ImapError)> = None;
+        while !tags.is_empty() {
+            match pending.connection.read_response().await? {
+                Response::Done { tag: RequestId(tag), status, code, information } => {
+                    let position = tags.iter().position(|(outstanding, _)| *outstanding == tag)
+                        .ok_or_else(|| ImapError::Protocol(format!("unexpected STATUS completion {tag}")))?;
+                    let (_, index) = tags.swap_remove(position);
+                    let reply = Tagged { untagged: Vec::new(), status, code, information: information.map(|s| s.into_owned()) };
+                    if let Err(error) = reply.ok()
+                        && rejected.as_ref().is_none_or(|(prior, _)| index < *prior)
+                    {
+                        rejected = Some((index, error));
+                    }
+                }
+                Response::MailboxData(MailboxDatum::Status { mailbox, status }) => {
+                    results.push((mailbox.into_owned(), status));
+                }
+                Response::Data { status: Status::Bye, information, .. } => {
+                    return Err(ImapError::Bye(information.unwrap_or_default().into_owned()));
+                }
+                Response::Continue { .. } => {
+                    return Err(ImapError::Protocol("unexpected STATUS continuation".into()));
+                }
+                _ => {}
+            }
+        }
+        // Even after NO/BAD, consume every matching completion before reusing this socket.
+        pending.acknowledged = true;
+        match rejected {
+            Some((_, error)) => Err(error),
+            None => Ok(results),
+        }
     }
 
     async fn collect_until_tagged(&mut self, tag: &str) -> ImapResult<Tagged> {

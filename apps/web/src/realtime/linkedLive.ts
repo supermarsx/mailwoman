@@ -46,6 +46,8 @@ export interface LinkedLive {
    * when not known yet, or when the last frame named another authority.
    */
   unread(linkId: string | null, storageAuthority?: string): number | null;
+  /** A new observation for every push, even if it repeats the same count. */
+  observation(linkId:string|null,storageAuthority?:string):Readonly<{unread:number}>|null;
   /** Forget everything (sign-out, stream teardown). */
   reset(): void;
 }
@@ -59,6 +61,11 @@ export function createLinkedLive(opts: LinkedLiveOptions): LinkedLive {
   const [counts, setCounts] = createSignal<Readonly<Record<string, Count>>>({});
   // Last state tokens acted on, per mailbox and authority.
   const known = new Map<string, TypeStates>();
+  function observation(linkId:string|null, storageAuthority?:string):Count|null {
+    const entry=counts()[linkId??''];
+    const expected=linkId===null?opts.primaryAuthority():storageAuthority;
+    return expected!==undefined&&entry?.authority===expected?entry:null;
+  }
 
   return {
     apply(frame): void {
@@ -82,12 +89,8 @@ export function createLinkedLive(opts: LinkedLiveOptions): LinkedLive {
       }
       if (moved.length > 0) opts.onActiveChanged(moved);
     },
-    unread(linkId, storageAuthority): number | null {
-      const entry = counts()[linkId ?? ''];
-      if (entry === undefined) return null;
-      const expected = linkId === null ? opts.primaryAuthority() : storageAuthority;
-      return expected !== undefined && expected === entry.authority ? entry.unread : null;
-    },
+    observation,
+    unread:(linkId,storageAuthority)=>observation(linkId,storageAuthority)?.unread??null,
     reset(): void {
       setCounts({});
       known.clear();

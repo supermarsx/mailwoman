@@ -4,7 +4,7 @@
 // the mailbox's preference account), and reading it while it loads used to
 // suspend that boundary, swapping the whole shell for a "Loading…" card.
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {render,waitFor} from '@solidjs/testing-library';
+import {fireEvent,render,waitFor} from '@solidjs/testing-library';
 import {Suspense} from 'solid-js';
 import {reportOffline} from '../../offline/runtime.ts';
 import {loadSettings} from '../../api/settings.ts';
@@ -28,7 +28,7 @@ beforeEach(async()=>{reportOffline(false);suspendAccountPreferences();localStora
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 /** /api/accounts answers only when released, so the in-flight state is observable. */
-function stubAccounts(){
+function stubAccounts(status?:(init:RequestInit)=>Promise<Response>,inventory=linked){
   const identity={username:'me@example.org',accountId:'acct1',storageAuthority:AUTHORITY};
   const waiting:(()=>void)[]=[];
   let hold=false;
@@ -36,9 +36,10 @@ function stubAccounts(){
     const url=new URL(input instanceof Request?input.url:String(input),location.href);
     if(url.pathname==='/api/me')return Response.json(identity);
     if(url.pathname==='/jmap/session')return Response.json(await makeClient().session());
+    if(url.pathname==='/api/mail/status'&&status)return status(_init??{});
     if(url.pathname==='/api/accounts'){
       if(hold)await new Promise<void>(resolve=>waiting.push(resolve));
-      return new Response(JSON.stringify(linked),{status:200,headers:{'content-type':'application/json'}});
+      return new Response(JSON.stringify(inventory),{status:200,headers:{'content-type':'application/json'}});
     }
     if(/^\/api\/accounts\/[^/]+\/switch$/.test(url.pathname))return new Response('{}',{status:409});
     if(url.pathname.startsWith('/api/settings'))return new Response(JSON.stringify({settings:{}}),{status:200,headers:{'content-type':'application/json'}});
@@ -61,6 +62,41 @@ async function mount(){
 }
 
 describe('the account control while its list reloads',()=>{
+  it('shows measured counts for the unopened account and active folders without switching mailboxes',async()=>{
+    const requests:{link:string|null;id:string;authority:string|null}[]=[];
+    let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});
+    stubAccounts(async init=>{
+      const headers=new Headers(init.headers),id=JSON.parse(String(init.body)).accountId as string;
+      requests.push({link:headers.get('x-mailwoman-link'),id,authority:headers.get('x-mailwoman-storage-authority')});
+      await pending;
+      const unread=id==='acct1'?6:46+requests.filter(call=>call.id===id).length;
+      return Response.json({accountId:id,upstream:true,folders:[{name:'Inbox',role:'inbox',unread,total:70},{name:'Archive',role:'archive',unread:4,total:83}]});
+    },{...linked,accounts:[...linked.accounts,{...linked.accounts[0]!,id:'link-2',accountId:'acct3',storageAuthority:'third-storage-authority-acct3'},
+      {...linked.accounts[0]!,id:'disabled',accountId:'blocked',status:'disabled'},{...linked.accounts[0]!,id:'expired',accountId:'renew',status:'reauthRequired'}]});
+    const {app,container}=await mount();
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'accounts.showConnectionStatus':{value:false,locked:false,source:'user'},'mail.folderCounts':{value:'both',locked:false,source:'user'}}})});
+    const picker=container.querySelector<HTMLButtonElement>('button[data-account-indicator="picker"]')!;
+    picker.click();
+    await waitFor(()=>expect(requests).toEqual(expect.arrayContaining([
+      {link:null,id:'acct1',authority:AUTHORITY},{link:'link-1',id:'acct2',authority:CHILD_AUTHORITY},
+    ])));
+    release();
+    const child=()=>document.querySelector('[data-mailbox-item][data-link="link-1"]');
+    await waitFor(()=>expect(child()?.querySelector('[data-mailbox-unread]')?.firstChild?.textContent).toBe('47'));
+    expect(child()?.querySelector('[data-mailbox-connection]')).toBeNull();
+    const check=document.querySelector<HTMLButtonElement>('[data-mailbox-check]')!;
+    await waitFor(()=>expect(check).toHaveAccessibleName('Check mailbox status'));
+    fireEvent.keyDown(document.activeElement!,{key:'End'});expect(document.activeElement).toBe(check);
+    check.click();
+    await waitFor(()=>expect(child()?.querySelector('[data-mailbox-unread]')?.firstChild?.textContent).toBe('48'));
+    expect(requests.map(call=>call.id).sort()).toEqual(['acct1','acct1','acct2','acct2','acct3','acct3']);
+    expect(child()?.querySelector('[data-mailbox-connection]')).toHaveAttribute('data-mailbox-connection','online');
+    expect(child()?.querySelector('[data-mailbox-folder-status="Archive"]')).toHaveTextContent(/4.*unread.*83.*messages/);
+    expect(picker).toHaveAttribute('aria-expanded','true');expect(document.activeElement).toBe(check);
+    await waitFor(()=>expect(container.querySelector('[data-folder-id="archive"] .sidebar__badge')?.textContent).toMatch(/4\s*\/\s*83/));
+    expect(app.linkedMailboxId()).toBeNull();expect(app.accountId()).toBe('acct1');
+    expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).endsWith('/switch'))).toBe(false);
+  });
   it('a refetch of the linked-mailbox list keeps the shell and the picker',async()=>{
     const accounts=stubAccounts();
     const {container,fallbacks}=await mount();

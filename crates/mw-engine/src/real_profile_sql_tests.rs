@@ -58,7 +58,9 @@ async fn exact_reader_profile_exposes_current_full_cache_miss_and_body_use_query
         assert_eq!(response["list"].as_array().unwrap().len(),count,"{response}");
         for email in response["list"].as_array().unwrap(){assert!(!email["bodyValues"].as_object().unwrap().is_empty());}
         let (_,warm)=counted(&f.threads,f.engine.email_get(&f.account,&args)).await;
-        assert!(cold.len()>=count*2,"reader still hydrates fresh message/envelope per id; instrument must expose it: {cold:#?}");
+        assert!(cold.len() > 0 && warm.len() > 0, "the physical statement recorder must see reads");
+        assert!(cold.len() <= count + 2, "cold reader statements grew: {cold:#?}");
+        assert!(warm.len() <= 2, "warm reader repeated per-message work: {warm:#?}");
         eprintln!("real reader {count} cold={cold:#?} warm={warm:#?}");
     }
 }

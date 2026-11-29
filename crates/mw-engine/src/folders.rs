@@ -1069,7 +1069,7 @@ impl Engine {
             .into_iter()
             .find(|m| m.role.as_deref() == Some("trash") && m.uidvalidity != 0);
         match trash {
-            Some(t) if t.id != mailbox_id => match self.move_email(rt, id, &t.id).await {
+            Some(t) if t.id != mailbox_id => match self.move_email(account_id, rt, id, &t.id).await {
                 Ok(()) => json!({
                     "type": "forbidden",
                     "description": format!(

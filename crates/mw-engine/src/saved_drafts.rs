@@ -224,12 +224,13 @@ impl Engine {
         self.ingest_import(
             &prepared.account_id,
             &prepared.mailbox.id,
-            &RawMessage {
+            RawMessage {
                 message_ref: reference,
                 raw: prepared.raw,
                 flags: vec![Flag::Draft],
                 internaldate: Some(prepared.received_at),
             },
+            None,
         )
         .await
     }

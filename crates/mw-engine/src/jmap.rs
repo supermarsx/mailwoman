@@ -1912,21 +1912,9 @@ impl Engine {
                 || args.get("fetchTextBodyValues").and_then(Value::as_bool)==Some(true)
                 || args.get("fetchAllBodyValues").and_then(Value::as_bool)==Some(true);
         let body_use=args.get("mailwomanBodyUse").and_then(Value::as_bool).unwrap_or(wants_body_values);
-        // Speculative reads fetch cold bodies too, without counting as reader
-        // activity or extending the body's last-used retention lease.
-        if body_use || wants_body_values {
-            let ids: Vec<String> = requested.iter().map(|id| (*id).to_owned())
-                .collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-            let messages = match self.store().get_account_messages(account_id, &ids).await {
-                Ok(messages) => messages,
-                Err(error) => return server_fail(&EngineError::Store(error)),
-            };
-            for message in messages.into_iter().flatten(){
-                let id = &message.stable_id;
-                if message.blob_ref.is_none(){if let Err(error)=self.message_raw(account_id,id).await{return server_fail(&error);}}
-                if let Err(error)=self.hydrate_reader_body_values(account_id,id).await{return server_fail(&error);}
-                if body_use && let Err(error)=self.record_cached_body_use(account_id,id).await{return server_fail(&error);}
-            }
+        let reader = body_use || wants_body_values;
+        if prepared_only && reader {
+            return server_fail(&EngineError::Protocol("body reads require ordinary email assembly".into()));
         }
 
         // Whether the request reads the threading properties: it names one of
@@ -1959,6 +1947,10 @@ impl Engine {
         let fill = EmailFill {
             prepared_only,
             prepared_source:prepared_source.cloned(),
+            membership_only: !prepared_only && !body_use && !wants_body_values
+                && args.get("properties").and_then(Value::as_array).is_some_and(|props| {
+                    props.iter().all(|p| matches!(p.as_str(), Some("id" | "mailboxIds" | "keywords")))
+                }),
             metadata_only: metadata_envelope_only(args),
             threading: wants_threading,
             raw_derived: wants_raw_derived,
@@ -1968,10 +1960,30 @@ impl Engine {
                 .is_none_or(|named| named.iter().any(|property| property == "mailwomanMentions")),
             headers: wanted_header_properties(args),
         };
-        let EmailAssembly { emails: mut assembled, list_projections, index_allowed, auth_sources, posture } = match self.build_emails(account_id, &requested, fill).await {
+        let mut repairs = Vec::new();
+        let mut assembly = match self.build_emails(account_id, &requested, &fill, reader.then_some(&mut repairs)).await {
             Ok(v) => v,
             Err(e) => return server_fail(&e),
         };
+        if !repairs.is_empty() {
+            drop(assembly);
+            for (id, needs_raw) in repairs {
+                if needs_raw && let Err(e) = self.message_raw(account_id, &id).await { return server_fail(&e); }
+                if let Err(e) = self.hydrate_reader_body_values(account_id, &id).await { return server_fail(&e); }
+            }
+            // A restore can change the revision, location or flags. Reload the
+            // scoped snapshot and posture before constructing the response.
+            assembly = match self.build_emails(account_id, &requested, &fill, None).await {
+                Ok(v) => v,
+                Err(e) => return server_fail(&e),
+            };
+        }
+        let EmailAssembly { emails: mut assembled, list_projections, index_allowed, auth_sources, posture } = assembly;
+        if body_use {
+            for id in auth_sources.keys() {
+                if let Err(e) = self.record_cached_body_use(account_id, id).await { return server_fail(&e); }
+            }
+        }
         // Focus shares the same account-bound projection snapshot as mentions.
         if wants_focus && let Err(e) = self.fill_focus(account_id, &mut assembled, &list_projections, index_allowed).await {
             return server_fail(&e);
@@ -2053,7 +2065,8 @@ impl Engine {
         &self,
         account_id: &str,
         stable_ids: &[&str],
-        fill: EmailFill,
+        fill: &EmailFill,
+        mut reader_repairs: Option<&mut Vec<(String, bool)>>,
     ) -> Result<EmailAssembly> {
         if stable_ids.is_empty() {
             return Ok(EmailAssembly {emails:Vec::new(),list_projections:HashMap::new(),index_allowed:false,auth_sources:HashMap::new(),posture:None});
@@ -2065,6 +2078,19 @@ impl Engine {
                 slot.insert(id, unique.len());
                 unique.push((*id).to_string());
             }
+        }
+
+        if fill.membership_only {
+            let rows = self.store().account_message_memberships(account_id, &unique).await?;
+            let emails = rows.into_iter().map(|(id, (mailbox, flags))| {
+                let mut fields = Map::new();
+                patch_membership_fields(&mut fields, &id, &mailbox, &flags);
+                (id, Value::Object(fields))
+            }).collect::<HashMap<_, _>>();
+            return Ok(EmailAssembly {
+                emails: stable_ids.iter().map(|id| emails.get(*id).cloned()).collect(),
+                ..EmailAssembly::default()
+            });
         }
 
         // One fresh owner-scoped snapshot; metadata never authorizes a row.
@@ -2182,10 +2208,20 @@ impl Engine {
                 .unwrap_or(crate::v6::AccountPosture::ZeroAccess);
             // Envelope-less and malformed cached rows use the same one-time
             // repair path as older MIME projections.
-            let mut email = envelope
-                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            let decoded = envelope.map(|bytes| serde_json::from_slice::<Value>(&bytes)).transpose();
+            if reader_repairs.is_some() && decoded.is_err() {
+                return Err(EngineError::Protocol("cached message envelope cannot be parsed".into()));
+            }
+            let mut email = decoded.ok().flatten()
                 .filter(Value::is_object)
                 .unwrap_or_else(|| json!({}));
+            if let Some(repairs) = reader_repairs.as_deref_mut()
+                && (msg.blob_ref.is_none() || crate::attachment_metadata::missing_body_values(&email))
+            {
+                repairs.push((id.clone(), msg.blob_ref.is_none()));
+                built.push(None);
+                continue;
+            }
             if fill.prepared_only && (fill.raw_derived
                 || crate::attachment_metadata::needs_repair(&email)
                 || !email.as_object().is_some_and(|stored|stored.contains_key("messageId"))
@@ -3094,7 +3130,7 @@ impl Engine {
 
         let mut moved = false;
         if let Some(target) = move_target(patch, &msg.mailbox_id) {
-            self.move_email_inner(rt, id, &target, true).await?;
+            self.move_email_inner(account_id, rt, id, &target, true).await?;
             moved = true;
         }
 
@@ -3166,42 +3202,46 @@ impl Engine {
     /// V2 — it pays the tracked V1 debt where a move minted a new id.
     pub(crate) async fn move_email(
         &self,
+        account_id: &str,
         rt: &AccountRuntime,
         id: &str,
         target_mailbox_id: &str,
     ) -> Result<()> {
-        self.move_email_inner(rt, id, target_mailbox_id, false).await
+        self.move_email_inner(account_id, rt, id, target_mailbox_id, false).await
     }
 
     async fn move_email_inner(
-        &self, rt: &AccountRuntime, id: &str, target_mailbox_id: &str, deferred: bool,
+        &self, account_id: &str, rt: &AccountRuntime, id: &str, target_mailbox_id: &str, deferred: bool,
     ) -> Result<()> {
-        let msg = self
-            .store()
-            .get_message(id)
-            .await
-            .map_err(EngineError::Store)?;
-        let dest = self
-            .store()
-            .get_mailbox(target_mailbox_id)
-            .await
-            .map_err(EngineError::Store)?;
-        if dest.account_id != msg.account_id { return Err(EngineError::Store(mw_store::StoreError::NotFound)); }
+        // A combined flag/move patch already persisted its flags. Read fresh
+        // coordinates for both the upstream command and the local relocation CAS.
+        let mut coordinates = self.store().message_move_coordinates(account_id, id, target_mailbox_id).await?;
         let publication = if deferred { None } else {
-            let mut ticket = self.reserve_index_publication(&msg.account_id, 1).await?;
+            // Direct rule and folder moves acquire their own slot. Admission
+            // can wait while a folder is renamed or the source is replaced.
+            let mut ticket = self.reserve_index_publication(account_id, 1).await?;
+            let current = self.store().message_move_coordinates(account_id, id, target_mailbox_id).await?;
+            if current.message != coordinates.message {
+                return Err(EngineError::Store(mw_store::StoreError::NotFound));
+            }
+            coordinates = current;
             ticket.track_metadata_ids(vec![id.to_string()])?;
             Some(ticket)
         };
+        let msg = coordinates.message;
 
         // Upstream move; UIDPLUS gives the destination coordinates, else derive a
         // deterministic pseudo-UID (engine-local / non-UIDPLUS servers).
         let mut new_uid = pseudo_uid(msg.message_id.as_deref().unwrap_or(id));
-        let mut new_uidvalidity = dest.uidvalidity;
-        if let Some(mref) = self.imap_ref_for(id).await? {
-            let to = RawMailboxRef {
-                name: dest.name.clone(),
-                uidvalidity: dest.uidvalidity,
+        let mut new_uidvalidity = coordinates.destination_uidvalidity;
+        // Address the same source row that the local relocation will compare.
+        if msg.uidvalidity != 0 {
+            let mref = MessageRef::Imap {
+                mailbox: RawMailboxRef { name: coordinates.source_name, uidvalidity: msg.uidvalidity },
+                uidvalidity: msg.uidvalidity,
+                uid: msg.uid,
             };
+            let to = RawMailboxRef { name: coordinates.destination_name, uidvalidity: new_uidvalidity };
             if let Some(crate::backend::MoveOutcome::Uidplus { uidvalidity, uids }) =
                 tolerant(rt.backend.move_messages(&[mref], &to).await)?
                 && let Some(u) = uids.first()
@@ -4747,7 +4787,7 @@ impl Engine {
                 }
             } else {
                 // Records the Email and both Mailbox changes itself.
-                self.move_email_inner(rt, email_id, &dest.id, true).await?;
+                self.move_email_inner(account_id, rt, email_id, &dest.id, true).await?;
                 recorded = true;
             }
         }
@@ -5088,7 +5128,7 @@ impl Engine {
                             flags: vec![Flag::Seen],
                             internaldate: Some(now_rfc3339()),
                         };
-                        self.ingest(account_id, &sent_id, &msg).await
+                        self.ingest(account_id, &sent_id, msg).await
                     }
                     _ => {
                         let message_id = sent.message_id.clone().unwrap_or_else(gen_message_id);
@@ -5227,7 +5267,7 @@ impl Engine {
             flags: flags.to_vec(),
             internaldate: Some(now_rfc3339()),
         };
-        self.ingest(account_id, mailbox_id, &msg).await
+        self.ingest(account_id, mailbox_id, msg).await
     }
 
     /// Build the IMAP [`MessageRef`] for a stable id from its stored location,
@@ -5236,23 +5276,27 @@ impl Engine {
         let Some(loc) = self.store().message_location(stable_id).await? else {
             return Ok(None);
         };
+        self.imap_ref_at(&loc.mailbox_id, loc.uidvalidity, loc.uid).await
+    }
+
+    pub(crate) async fn imap_ref_at(&self, mailbox_id: &str, uidvalidity: u32, uid: u32) -> Result<Option<MessageRef>> {
         // uidvalidity 0 marks an engine-local message (draft/sent) with no server
         // coordinates; there is nothing upstream to address.
-        if loc.uidvalidity == 0 {
+        if uidvalidity == 0 {
             return Ok(None);
         }
         let mailbox = self
             .store()
-            .get_mailbox(&loc.mailbox_id)
+            .get_mailbox(mailbox_id)
             .await
             .map_err(EngineError::Store)?;
         Ok(Some(MessageRef::Imap {
             mailbox: RawMailboxRef {
                 name: mailbox.name,
-                uidvalidity: loc.uidvalidity,
+                uidvalidity,
             },
-            uidvalidity: loc.uidvalidity,
-            uid: loc.uid,
+            uidvalidity,
+            uid,
         }))
     }
 }
@@ -5546,7 +5590,7 @@ fn patch_engine_fields(
     let obj = email.as_object_mut().expect("email is an object");
     obj.remove(crate::attachment_metadata::SCHEMA_KEY);
     obj.remove(crate::header_projection::KEY);
-    obj.insert("id".into(), json!(stable_id));
+    patch_membership_fields(obj, stable_id, &msg.mailbox_id, &msg.flags_json);
     // blobId scheme (e14): the whole message is `<stableId>`, each attachment
     // part is `<stableId>.<partId>` — both resolved by `Engine::fetch_blob`
     // behind `/jmap/download`. Patch the message blobId + every attachment's.
@@ -5559,13 +5603,16 @@ fn patch_engine_fields(
         }
     }
     obj.insert("threadId".into(), json!(msg.thread_id));
-    obj.insert("mailboxIds".into(), json!({ msg.mailbox_id.clone(): true }));
-    let keywords = flags_to_keywords(&flags_from_json(&msg.flags_json));
-    obj.insert("keywords".into(), json!(keywords));
     obj.insert("pinned".into(), json!(meta.pinned));
     obj.insert("snoozedUntil".into(), json!(meta.snoozed_until));
     obj.insert("followUpAt".into(), json!(meta.follow_up_at));
     email
+}
+
+fn patch_membership_fields(obj: &mut Map<String, Value>, id: &str, mailbox: &str, flags_json: &str) {
+    obj.insert("id".into(), json!(id));
+    obj.insert("mailboxIds".into(), json!({mailbox: true}));
+    obj.insert("keywords".into(), json!(flags_to_keywords(&flags_from_json(flags_json))));
 }
 
 /// Whether a successful method response changed server state, so the request
@@ -6700,6 +6747,7 @@ fn header_properties_from_pairs(pairs: &[(String, String)], wanted: &[WantedHead
 /// when the request names it.
 const CALENDAR_PROPERTY: &str = "mailwomanCalendar";
 
+#[derive(Default)]
 struct EmailAssembly {
     auth_sources:HashMap<String,String>,
     emails:Vec<Option<Value>>,
@@ -6715,6 +6763,8 @@ struct EmailAssembly {
 #[derive(Debug, Clone)]
 struct EmailFill {
     prepared_only: bool,
+    /// All requested properties come directly from the owned message row.
+    membership_only: bool,
     prepared_source:Option<mw_store::mail_data_publication::MailDataFence>,
     /// Only explicit known metadata properties may use the smaller envelope.
     metadata_only: bool,
@@ -8718,6 +8768,33 @@ mod email_get_batch_tests {
     }
 
     const LEGACY_PDF_RAW: &[u8] = b"From: bank@example.org\r\nTo: me@example.org\r\nSubject: Raw document\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\nDocument\r\n--B\r\nContent-Type: application/pdf; name=\"iban_Habito.pdf\"\r\nContent-Disposition: inline; filename=\"iban_Habito.pdf\"\r\nContent-ID: <document@bank.example>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--B--\r\n";
+    #[tokio::test]
+    async fn membership_readback_uses_only_owned_rows_and_matches_full_assembly() {
+        let f = Fixture::with(2).await;
+        f.store().set_flags(&f.ids[0], r#"["Flagged","Recent",{"Keyword":"project"}]"#).await.unwrap();
+        f.store().set_flags(&f.ids[1], r#"["legacy-unknown"]"#).await.unwrap();
+        for ids in [json!([f.ids[0]]), json!([f.ids[1], "missing", f.ids[0], f.ids[1], "missing"])] {
+            let mut args = json!({"ids":ids,"properties":["id","mailboxIds","keywords","threadId"]});
+            let (mut full, full_sql) = counted(&f.threads, f.engine.email_get(&f.account, &args)).await;
+            for row in full["list"].as_array_mut().unwrap() {
+                row.as_object_mut().unwrap().remove("threadId");
+            }
+            args["properties"] = json!(["mailboxIds","keywords"]);
+            let (narrow, sql) = counted(&f.threads, f.engine.email_get(&f.account, &args)).await;
+            assert_eq!(narrow, full);
+            assert_eq!(sql.against("FROM messages"), 1, "{sql:#?}");
+            assert_eq!(sql.against("message_meta"), 0);
+            assert_eq!(sql.against("envelope_json"), 0);
+            assert_eq!(sql.against("bodies"), 0);
+            assert!(sql.len() < full_sql.len(), "narrow {sql:#?}, full {full_sql:#?}");
+            println!("Email/get {} IDs: {} membership statements, {} full-assembly statements",
+                ids.as_array().unwrap().len(), sql.len(), full_sql.len());
+            let foreign = f.engine.email_get("another-account", &args).await;
+            assert_eq!(foreign["list"], json!([]));
+            assert_eq!(foreign["notFound"], ids);
+        }
+    }
+
     async fn seed_legacy_projection(f: &Fixture, raw: Option<&[u8]>, envelope: &[u8]) {
         let row = f.store().get_message(&f.ids[0]).await.unwrap();
         let blob = match raw {
@@ -8749,10 +8826,10 @@ mod email_get_batch_tests {
     async fn ingest_header_projection_is_persisted_and_listed_without_raw_reads() {
         let f=Fixture::with(1).await;
         let row=f.store().get_message(&f.ids[0]).await.unwrap();
-        let id=f.engine.ingest_import(&f.account,&row.mailbox_id,&RawMessage{
+        let id=f.engine.ingest_import(&f.account,&row.mailbox_id,RawMessage{
             message_ref:MessageRef::Imap{mailbox:RawMailboxRef{name:"INBOX".into(),uidvalidity:100},uidvalidity:100,uid:row.uid},
             raw:PROJECTED_HEADER_RAW.to_vec(),flags:vec![Flag::Seen],internaldate:None,
-        }).await.unwrap();
+        },None).await.unwrap();
         let stored:Value=serde_json::from_slice(&f.store().get_account_envelope(&f.account,&id).await.unwrap().unwrap()).unwrap();
         assert!(crate::header_projection::read(&stored).is_some());
         let (response,reads)=counted(&f.threads,f.engine.email_get(&f.account,&projected_header_args(&id))).await;

@@ -4,6 +4,8 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Account della casella
+linked-accounts-check-status = Verifica lo stato delle caselle
+linked-accounts-checking-status = Verifica dello stato delle caselle in corso…
 linked-accounts-primary = Account di accesso
 linked-accounts-unavailable = Non disponibile
 linked-accounts-title = Caselle collegate

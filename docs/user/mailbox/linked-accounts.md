@@ -41,6 +41,9 @@ The mailbox password is kept encrypted on the server, so access renews by itself
 
 ## Use a linked mailbox
 
+- Open the **Mailbox account** picker to refresh the status and inbox unread count for each available account. Choose **Check mailbox status** to see the unread and total counts for each reported folder under its account. A dash means the provider did not supply that count. The picker stays open and you can keep reading the current message.
+- While the mailbox tab is visible, Mailwoman also checks the accounts once a minute. A POP3 server supplies a message total. Read and unread counts for POP3 come from Mailwoman's local read state.
+- With an Exchange Web Services mailbox, the current bridge represents both an omitted count and a zero as the same value. A status check keeps the last known count in that case. A normal folder sync reconciles the count.
 - Choose **Open mailbox** beside the mailbox in the list, or pick it from the **Mailbox account** list in the mailbox. Every switch checks the link on the server before it shows the mailbox. If it cannot open, the page says **The mailbox could not be opened. Your previous mailbox has not been silently substituted.**
 - **Set as primary** makes a linked mailbox the one that opens first after sign-in. The sign-in account is labeled **Primary**.
 - **Rename…** gives the mailbox a nickname only you see.

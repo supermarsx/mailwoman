@@ -62,6 +62,7 @@ import { settings, settingsLoadStatus } from '../api/settings.ts';
 import { MAX_WORKSPACE_TABS, readWorkspace, saveWorkspace, clearWorkspace, type WorkspaceReference } from '../realtime/workspaceStorage.ts';
 import { readUrlTarget, rememberView, restoreView, writeUrlTarget } from '../state/sessionRestore.ts';
 import { primaryMailboxAuthority } from '../api/linkedMailboxSession.ts';
+import {displayedFolderCounts,folderSnapshot} from '../realtime/mailboxStatus.ts';
 import {toast} from '../components/toast/index.ts';
 import {accountDraftApi,localAccountDraft} from '../api/accountDrafts.ts';
 import { listDrafts,saveDraft } from '../components/compose/drafts-store.ts';
@@ -555,6 +556,13 @@ export function MailboxScreen(): JSX.Element {
     setClosingPane(id);paneCloseMenu.open(event);
   }
   const compactBadges=()=>settings()['mail.compactFolderBadges']?.value!==false;
+  const activeFolderSnapshot=createMemo(()=>{
+    const owner=workspaceOwner();
+    return owner?.storageAuthority&&owner.id===app.accountId()?folderSnapshot(primaryMailboxAuthority(),app.linkedMailboxId(),owner.id,owner.storageAuthority):undefined;
+  });
+  const sidebarCounts=createMemo(()=>displayedFolderCounts(app.mailboxes(),activeFolderSnapshot(),
+    app.mailboxUnreadObservation(app.linkedMailboxId(),workspaceOwner()?.storageAuthority)));
+  const countById=createMemo(()=>new Map(sidebarCounts().map(box=>[box.id,box])));
   const folderCountShown=(box:{role?:string|null;unreadEmails:number;totalEmails:number})=>showsFolderCount(box,folderCountMode(),folderCountScope());
   createEffect(on(()=>JSON.stringify([settings()['mail.messageListOrder']?.value??'newest',folderViewValue('group'),folderViewValue('filter'),folderViewValue('filterQuery'),folderViewValue('sort'),settings()['time.displayZone']?.value]),()=>{if(app.accountId())void app.refreshMessageOrder();},{defer:true}));
   /** `mail.closeOnDelete`: the message views (reading pane, message tabs, detached panes) of deleted messages close instead of staying open on a message that is gone. */
@@ -943,7 +951,9 @@ export function MailboxScreen(): JSX.Element {
   });
   /** One folder row; `pinned` renders it in the Pinned group (no twisty, no marquee, the pin drag binding). */
   function folderItem(id:string,custom:boolean,pinned:boolean){
-    const box=createMemo(()=>app.mailboxes().find(value=>value.id===id)!);const row=()=>pinned?undefined:sectionRows(custom).find(value=>value.box.id===id);const prefetch=mailPrefetchEvents(trigger=>app.prefetchMailbox?.(id,trigger)??(()=>undefined));return (
+    const box=createMemo(()=>app.mailboxes().find(value=>value.id===id)!);const row=()=>pinned?undefined:sectionRows(custom).find(value=>value.box.id===id);const prefetch=mailPrefetchEvents(trigger=>app.prefetchMailbox?.(id,trigger)??(()=>undefined));
+    const counts=()=>{const current=countById().get(id)??box();return row()?.hasChildren&&!row()!.expanded?{...current,unreadEmails:rolledUnread(sidebarCounts(),id)}:current;};
+    return (
               <FolderContextMenu box={box()} depth={row()?.depth??0} treeItem={treeAttrs(id,custom,pinned,row()?.depth??0,row()?.hasChildren?row()!.expanded:undefined)} selection={selectedFolderIds} dnd={pinned?pinDnd:folderDnd} lockHint={()=>folderLockHint(id)} {...(folderLayout.policy().enabled&&!folderLayout.policy().locked?{onArrange:()=>setArranging(id)}:{})} onHidden={()=>queueMicrotask(()=>{(sidebarEl?.querySelector<HTMLElement>('[data-folder-disclosure]')??sidebarEl?.querySelector<HTMLElement>('.sidebar__box--active')??sidebarEl?.querySelector<HTMLElement>('.sidebar__box'))?.focus();})} onOpenTab={()=>openFolderTab(box().id)} onOpen={()=>{router.navigate('mail');subTabs.activate('mail');void app.selectMailbox(box().id);}} onSettings={()=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:'folders'});}} onRetention={()=>{setRetentionFolder(box().id);openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:'retention'});}} canShare={()=>sharingAccess.canShare(box().id)} onProbe={()=>void sharingAccess.probe(box().id,true)} onShare={()=>void openSharing(box().id)}>
               <button
                 type="button"
@@ -953,7 +963,7 @@ export function MailboxScreen(): JSX.Element {
                 onDragOver={event=>{if(acceptsMessageDrop(event,box().id)){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';setDropFolder(box().id);}}}
                 onDragLeave={()=>setDropFolder(null)} onDrop={event=>dropMessages(event,box().id)}
                 onKeyDown={event=>onFolderKey(event,id)} aria-expanded={row()?.hasChildren?row()!.expanded:undefined} aria-pressed={!pinned&&selectedFolderIds().size>0?selectedFolderIds().has(id):undefined}
-                aria-label={displayText(box().name)} aria-description={[folderCountShown(box())?folderBadgeTip(box(),folderCountMode(),compactBadges()):'',isStarred(id)?t('folder-star-starred'):''].filter(Boolean).join(' · ')||undefined} title={displayText([box().name,...(accountUiPreferences().folderLabels?.[box().id]??[]).map(id=>app.tagByKeyword(id)?.name??id),...(isStarred(id)?[t('folder-star-starred')]:[])].join(' · '))}
+                aria-label={displayText(box().name)} aria-description={[folderCountShown(counts())?folderBadgeTip(counts(),folderCountMode(),compactBadges()):'',isStarred(id)?t('folder-star-starred'):''].filter(Boolean).join(' · ')||undefined} title={displayText([box().name,...(accountUiPreferences().folderLabels?.[box().id]??[]).map(id=>app.tagByKeyword(id)?.name??id),...(isStarred(id)?[t('folder-star-starred')]:[])].join(' · '))}
                 onClick={(event) => {
                   // Shift+click selects the range from the anchor, Ctrl/Cmd+click toggles: neither opens the folder.
                   if(!pinned&&(event.shiftKey||event.ctrlKey||event.metaKey)){event.preventDefault();clickFolder(visibleFolderIds(),id,{shift:event.shiftKey,toggle:event.ctrlKey||event.metaKey});return;}
@@ -965,7 +975,7 @@ export function MailboxScreen(): JSX.Element {
               >
                 <Icon name={folderIcon(box(),accountUiPreferences())} style={{color:folderColour(id,accountUiPreferences().folderProps)}}/><span class="sidebar__box-name" style={{color:folderColour(id,accountUiPreferences().folderProps)}}>{displayText(box().name)}</span>
                 <Show when={isStarred(id)}><span class="sidebar__box-star" aria-hidden="true" data-testid="folder-star"><Icon name="star"/></span></Show>
-                <FolderCountBadge folder={row()?.hasChildren&&!row()!.expanded?{...box(),unreadEmails:rolledUnread(app.mailboxes(),id)}:box()}/>
+                <FolderCountBadge folder={counts()}/>
               </button>
               <Show when={row()?.hasChildren}><button type="button" tabindex={-1} class={`sidebar__twisty ${a11y.focusable}`} data-folder-twisty="" aria-label={t(row()!.expanded?'folder-ops-collapse':'folder-ops-expand',{name:displayText(box().name)})} title={t(row()!.expanded?'folder-ops-collapse':'folder-ops-expand',{name:displayText(box().name)})} aria-expanded={row()!.expanded} onClick={()=>toggleFolder(id,!row()!.expanded)}><Icon name={row()!.expanded?'chevronDown':'chevron'}/></button></Show>
               </FolderContextMenu>

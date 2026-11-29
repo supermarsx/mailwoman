@@ -200,17 +200,20 @@ function protectionVerdict(expected,rows){
 function inputsVerdict(expected,evidence,rows=[]){
  if(expected===undefined)return {expected:null,status:'unclaimed',reasons:[]};
  const reasons=[];
+ let noPublish=false;
  if(!evidence)reasons.push('request-input evidence missing');
  else{
   if(evidence.expectedMode!==expected||evidence.startup?.mode!==expected)reasons.push(`request inputs mode is not ${expected}`);
-  // Published inputs exist only on SQLite; a handoff naming another backend must consume none.
-  const noPublish=requestInputsBackendSkipsPublished(evidence.backend==='sqlite-or-unnamed'?undefined:evidence.backend);
-  const needed=rows.length===0||rows.some(r=>r.accepted>0&&requestInputsGroupConsumes(r.endpoint));
+  noPublish=requestInputsBackendSkipsPublished(evidence.backend==='sqlite-or-unnamed'?undefined:evidence.backend)
+   &&!(evidence.backend==='postgres'&&evidence.liveMirrorPhases>0);
+  const needed=evidence.knownSubsetPhases===undefined
+   ? rows.length===0||rows.some(r=>r.accepted>0&&requestInputsGroupConsumes(r.endpoint))
+   : evidence.knownSubsetPhases>0;
   if(expected==='published'&&noPublish){if(evidence.consumedFramesDelta!==0)reasons.push('published request inputs consumed frames on a backend that does not publish them');}
   else if(expected==='published'&&needed&&!(evidence.consumedFramesDelta>0))reasons.push('published request inputs consumed zero frames');
   if(expected==='original'&&evidence.consumedFramesDelta!==0)reasons.push('original request inputs recorded candidate work');
  }
- return {expected,status:reasons.length?'invalid':evidence&&expected==='published'&&requestInputsBackendSkipsPublished(evidence.backend==='sqlite-or-unnamed'?undefined:evidence.backend)?'not-applicable-backend':'active',reasons,consumedFramesDelta:evidence?.consumedFramesDelta??null};
+ return {expected,status:reasons.length?'invalid':expected==='published'&&noPublish?'not-applicable-backend':'active',reasons,consumedFramesDelta:evidence?.consumedFramesDelta??null};
 }
 
 /** Statements per HTTP request from request-profile query counters; null (labelled) when uninstrumented. */

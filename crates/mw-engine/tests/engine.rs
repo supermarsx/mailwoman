@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use mw_engine::account::AccountRuntime;
 use mw_engine::backend::{
-    AccountBackend, BackendCaps, ChangeEvent, ChangeSink, Flag, MailboxDelta, MailboxRole,
+    AccountBackend, BackendCaps, ChangeEvent, ChangeSink, EngineError, Flag, MailboxDelta, MailboxRole,
     MessageRef, MoveOutcome, RawMailbox, RawMailboxRef, RawMessage, Result, SyncCursor,
     WatchHandle,
 };
@@ -47,8 +47,10 @@ struct FakeBackend {
     draft_uidplus: AtomicBool,
     expunge_calls: AtomicUsize,
     expunge_fails: AtomicBool,
-    held_draft_append: Mutex<Option<Arc<HeldDraftAppend>>>,
-    held_sync:Mutex<Option<(String,Arc<HeldDraftAppend>)>>,
+    held_draft_append: Mutex<Option<Arc<HeldBackendCall>>>,
+    list_calls: AtomicUsize,
+    next_list_failure: Mutex<Option<(Arc<HeldBackendCall>, EngineError)>>,
+    held_sync:Mutex<Option<(String,Arc<HeldBackendCall>)>>,
     watch_sink:Mutex<Option<ChangeSink>>,
     /// t63: the backend's message size limit and whether it reports sizes.
     max_message: std::sync::atomic::AtomicU64,
@@ -57,7 +59,7 @@ struct FakeBackend {
     reported_size: std::sync::atomic::AtomicU64,
     fetch_commands: AtomicUsize,
 }
-struct HeldDraftAppend {
+struct HeldBackendCall {
     entered: tokio::sync::Notify,
     release: tokio::sync::Notify,
 }
@@ -100,6 +102,8 @@ impl FakeBackend {
             expunge_calls: AtomicUsize::new(0),
             expunge_fails: AtomicBool::new(false),
             held_draft_append: Mutex::new(None),
+            list_calls: AtomicUsize::new(0),
+            next_list_failure: Mutex::new(None),
             held_sync:Mutex::new(None),watch_sink:Mutex::new(None),
             max_message: std::sync::atomic::AtomicU64::new(u64::MAX),
             sizes_unreported: AtomicBool::new(false),
@@ -122,6 +126,13 @@ impl AccountBackend for FakeBackend {
     }
 
     async fn list_mailboxes(&self) -> Result<Vec<RawMailbox>> {
+        self.list_calls.fetch_add(1, Ordering::SeqCst);
+        let failure = self.next_list_failure.lock().unwrap().take();
+        if let Some((gate, error)) = failure {
+            gate.entered.notify_one();
+            gate.release.notified().await;
+            return Err(error);
+        }
         let st = self.state.lock().unwrap();
         Ok(st
             .mailboxes
@@ -1482,6 +1493,123 @@ async fn obsolete_worker_cannot_reject_a_replacement_runtime() {
     engine.reject_runtime_credentials("replaced", &old).await;
     assert!(engine.is_registered("replaced"));
 }
+
+#[tokio::test]
+async fn mailbox_status_rejects_only_the_runtime_that_failed_authentication() {
+    let h = setup().await;
+    let store = h.engine.store();
+    let revision = store
+        .account_credential_revision(&h.account_id)
+        .await
+        .unwrap();
+    let register = |backend: Arc<FakeBackend>, revision: &[u8]| {
+        let mut runtime = AccountRuntime::new(backend, h.submitter.clone(), "me@example.org");
+        runtime.credential_revision = Some(revision.to_vec());
+        h.engine.register_backend(&h.account_id, runtime);
+    };
+    let fail = |backend: &FakeBackend, error| {
+        let gate = Arc::new(HeldBackendCall {
+            entered: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+        });
+        *backend.next_list_failure.lock().unwrap() = Some((gate.clone(), error));
+        gate
+    };
+    let status = || h.engine.mailbox_status(&h.account_id, AccountKind::Imap);
+    register(h.backend.clone(), &revision);
+    let gate = fail(
+        &h.backend,
+        EngineError::Auth("provider rejected login".into()),
+    );
+    let mut first = Box::pin(status());
+    tokio::select! {
+        _ = gate.entered.notified() => {}
+        result = &mut first => panic!("returned before provider release: {result:?}"),
+    }
+    let mut second = Box::pin(status());
+    tokio::select! {
+        biased;
+        result = &mut second => panic!("overlapping read did not join the provider call: {result:?}"),
+        _ = std::future::ready(()) => {}
+    }
+    gate.release.notify_one();
+    let ((a, b), rejection) =
+        mw_store::pool_telemetry::measure_queries(async { tokio::join!(first, second) }).await;
+    assert!(matches!(a, Err(EngineError::Auth(_))));
+    assert!(matches!(b, Err(EngineError::Auth(_))));
+    assert_eq!(h.backend.list_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        rejection.write.calls, 1,
+        "one durable rejection for both callers"
+    );
+    assert!(!h.engine.is_registered(&h.account_id));
+    assert!(
+        h.engine
+            .credential_revision_rejected(&h.account_id, &revision)
+    );
+    let account = store.get_account(&h.account_id).await.unwrap();
+    let policy: Value = serde_json::from_str(&account.sync_policy_json).unwrap();
+    assert_eq!(policy["credential_rejected"], true);
+
+    let rotate = async |password: &str| {
+        store
+            .upsert_account_by_identity(
+                &NewAccount {
+                    kind: account.kind,
+                    host: &account.host,
+                    port: account.port,
+                    tls: &account.tls,
+                    username: &account.username,
+                    sync_policy_json: "{}",
+                },
+                &Credentials {
+                    username: account.username.clone(),
+                    password: password.into(),
+                },
+            )
+            .await
+            .unwrap();
+        store
+            .account_credential_revision(&h.account_id)
+            .await
+            .unwrap()
+    };
+    let fresh = rotate("fresh").await;
+    assert_ne!(revision, fresh);
+    let backend = Arc::new(FakeBackend::new());
+    register(backend.clone(), &fresh);
+    let gate = fail(&backend, EngineError::Transport("connection reset".into()));
+    gate.release.notify_one();
+    assert!(matches!(status().await, Err(EngineError::Transport(_))));
+    assert!(!status().await.unwrap().is_empty());
+    assert_eq!(backend.list_calls.load(Ordering::SeqCst), 2);
+
+    // A replacement can retain its backend object. Rejecting the old call must
+    // leave both the new runtime and its distinct credential revision usable.
+    let gate = fail(&backend, EngineError::Auth("obsolete connection".into()));
+    let mut obsolete = Box::pin(status());
+    tokio::select! {
+        _ = gate.entered.notified() => {}
+        result = &mut obsolete => panic!("returned before provider release: {result:?}"),
+    }
+    let replacement = rotate("replacement").await;
+    assert_ne!(replacement, fresh);
+    register(backend.clone(), &replacement);
+    gate.release.notify_one();
+    let (result, obsolete_rejection) = mw_store::pool_telemetry::measure_queries(obsolete).await;
+    assert!(matches!(result, Err(EngineError::Auth(_))));
+    assert_eq!(obsolete_rejection.write.calls, 0);
+    assert!(!h.engine.credential_revision_rejected(&h.account_id, &fresh));
+    assert!(
+        !h.engine
+            .credential_revision_rejected(&h.account_id, &replacement)
+    );
+    let account = store.get_account(&h.account_id).await.unwrap();
+    let policy: Value = serde_json::from_str(&account.sync_policy_json).unwrap();
+    assert_ne!(policy["credential_rejected"], true);
+    assert!(!status().await.unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn rejected_revision_stays_blocked_when_durable_marker_cannot_be_written() {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
@@ -1884,7 +2012,7 @@ async fn account_draft_runtime_replacement_after_append_refuses_cache_publicatio
         .prepare_account_draft(&h.account_id, &spec, None)
         .await
         .unwrap();
-    let gate = Arc::new(HeldDraftAppend {
+    let gate = Arc::new(HeldBackendCall {
         entered: tokio::sync::Notify::new(),
         release: tokio::sync::Notify::new(),
     });
@@ -2111,7 +2239,7 @@ async fn strip_attachments_imports_a_stripped_copy_with_flags_and_date() {
 async fn inbox_watch_publishes_before_a_slow_archive_finishes() {
  let backend=Arc::new(FakeBackend::with_inbox(vec![]));
  let h=setup_with(backend.clone()).await;h.engine.resync(&h.account_id).await.unwrap();
- let gate=Arc::new(HeldDraftAppend{entered:tokio::sync::Notify::new(),release:tokio::sync::Notify::new()});
+ let gate=Arc::new(HeldBackendCall{entered:tokio::sync::Notify::new(),release:tokio::sync::Notify::new()});
  *backend.held_sync.lock().unwrap()=Some(("Archive".into(),gate.clone()));
  let engine=h.engine.clone();let account=h.account_id.clone();let backfill=tokio::spawn(async move{engine.resync(&account).await});
  tokio::time::timeout(std::time::Duration::from_secs(3),gate.entered.notified()).await.unwrap();
@@ -2149,7 +2277,7 @@ async fn incomplete_fetch_does_not_advance_the_checkpoint_and_retry_recovers_mai
 #[tokio::test]
 async fn initial_sync_starts_watching_before_archive_backfill_finishes(){
  let backend=Arc::new(FakeBackend::with_inbox(vec![]));let h=setup_with(backend.clone()).await;
- let gate=Arc::new(HeldDraftAppend{entered:tokio::sync::Notify::new(),release:tokio::sync::Notify::new()});
+ let gate=Arc::new(HeldBackendCall{entered:tokio::sync::Notify::new(),release:tokio::sync::Notify::new()});
  *backend.held_sync.lock().unwrap()=Some(("Archive".into(),gate.clone()));
  h.engine.start_initial_sync(&h.account_id);
  tokio::time::timeout(std::time::Duration::from_secs(3),gate.entered.notified()).await.unwrap();

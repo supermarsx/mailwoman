@@ -32,7 +32,7 @@ use tower::ServiceExt;
 pub(crate) const VERSION: u32 = 1;
 /// A section body larger than this is answered as `{"body":null,"error":"bodyTooLarge"}`.
 pub(crate) const SECTION_BODY_LIMIT: usize = 4 * 1024 * 1024;
-/// Sub-requests in flight at once after `me` (a browser opens about six).
+/// Maximum simultaneous sub-requests per bootstrap, including `me`.
 const PARALLEL: usize = 4;
 const VARY: &str = "Cookie";
 const CACHE_CONTROL: &str = "private, no-cache";
@@ -58,8 +58,7 @@ const fn section(name: &'static str, path: &'static str) -> Section {
     Section { name, path, target: Target::Path }
 }
 
-/// The sections, in response order. `me` is first and is dispatched alone,
-/// before the others, because one section's target depends on its answer.
+/// Response order. Independent sections may start alongside `me`.
 pub(crate) const SECTIONS: &[Section] = &[
     section("me", "/api/me"),
     section("jmapSession", "/jmap/session"),
@@ -327,8 +326,8 @@ fn none_match(raw: Option<&HeaderValue>, etag: &str) -> bool {
     })
 }
 
-/// Run every section for this request, `me` first, the rest at most
-/// [`PARALLEL`] at a time. Outcomes are in [`SECTIONS`] order.
+/// Run at most [`PARALLEL`] sub-requests at once. Only the customization
+/// target waits for `me`. Outcomes always follow [`SECTIONS`] order.
 pub(crate) async fn run_sections(
     router: &axum::Router,
     outer_uri: &Uri,
@@ -337,20 +336,18 @@ pub(crate) async fn run_sections(
     peer: Option<ConnectInfo<SocketAddr>>,
 ) -> Vec<(&'static str, Outcome)> {
     let mut slots: Vec<Option<Outcome>> = SECTIONS.iter().map(|_| None).collect();
-    // `me` alone first. A JoinSet aborts its tasks if this request is dropped.
+    // The JoinSet aborts outstanding sub-requests when this request is dropped.
     let mut tasks = tokio::task::JoinSet::new();
     let me_request = sub_request(&SECTIONS[0], None, outer_uri, version, headers, peer);
     let me_router = router.clone();
-    tasks.spawn(async move { (0, dispatch(me_router, me_request).await) });
-    let me = match tasks.join_next().await {
-        Some(Ok((_, outcome))) => outcome,
-        _ => failed(),
-    };
-    let account = me_account(&me);
-    slots[0] = Some(me);
+    let me_task = tasks.spawn(async move { (0, dispatch(me_router, me_request).await) }).id();
+    let mut account = None;
     let mut next = 1;
     loop {
         while next < SECTIONS.len() && tasks.len() < PARALLEL {
+            if SECTIONS[next].target == Target::WithMeAccountId && slots[0].is_none() {
+                break;
+            }
             let request = sub_request(
                 &SECTIONS[next],
                 account.as_deref(),
@@ -365,8 +362,15 @@ pub(crate) async fn run_sections(
             next += 1;
         }
         let Some(joined) = tasks.join_next().await else { break };
-        if let Ok((index, outcome)) = joined {
-            slots[index] = Some(outcome);
+        match joined {
+            Ok((index, outcome)) => {
+                if index == 0 {
+                    account = me_account(&outcome);
+                }
+                slots[index] = Some(outcome);
+            }
+            Err(error) if error.id() == me_task => slots[0] = Some(failed()),
+            Err(_) => {}
         }
     }
     SECTIONS

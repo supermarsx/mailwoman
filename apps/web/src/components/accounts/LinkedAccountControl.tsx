@@ -3,10 +3,12 @@ import {toast} from '../toast/toast.ts';
 import {settings} from '../../api/settings.ts';
 import {requestUnifiedMailbox,unifiedMailboxActive,unifiedFolderCounts,unifiedAvailable,setUnifiedAvailable,unifiedStartup,setUnifiedStartup} from '../../state/unifiedMailbox.ts';
 import {requestMailboxOpen} from '../../state/mailboxOpenRequest.ts';
-import {createEffect,createResource,createSignal,onCleanup,onMount,untrack,Show,type JSX} from 'solid-js';
+import {createEffect,createMemo,createResource,createSignal,onCleanup,onMount,untrack,Show,type JSX} from 'solid-js';
 import {useApp} from '../../state/context.ts';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent} from '../../api/accountPreferenceLifecycle.ts';
 import {createLinkedAccountsApi,type LinkedMailboxList} from '../../api/linkedAccounts.ts';
+import {listedWorkspaceMailboxes} from '../../api/workspaceMail.ts';
+import {displayedFolderCounts,folderSnapshot,observedInboxUnread,watchMailboxStatus} from '../../realtime/mailboxStatus.ts';
 import {loadCatalog,t} from '../../i18n/index.ts';
 import {confirmShellNavigation} from '../../shell/navigationGuard.ts';
 import {MailboxPicker,MailboxPlain,type MailboxChoice} from './MailboxPicker.tsx';
@@ -21,14 +23,11 @@ import * as css from './accountIndicator.css.ts';
 /** The one active-account indicator and switcher (t38 §2.3, t40, t48 k). With
  *  one mailbox it is the plain address or nickname (`full`) or a static letter
  *  (`icon`); with linked mailboxes it is the mailbox picker, in the owner's
- *  order, which only switches. Linking, order, nicknames, the primary mailbox,
+ *  order, with live counts and an in-place status check. Linking, order, nicknames, the primary mailbox,
  *  renewing access and unlinking are managed in Settings › Linked mailboxes. */
 export type AccountControlVariant='full'|'icon';
 
-// Last inbox unread count seen per mailbox in this tab (key: layout key). The
-// active mailbox reads its folder list; the others read the live count the
-// realtime stream carries for them (t46), and fall back to this only until the
-// first frame for that mailbox arrives.
+// Key last-seen local counts to both the sign-in and target storage authorities.
 const [unreadSeen,setUnreadSeen]=createSignal<Readonly<Record<string,number>>>({});
 
 // The last list this tab verified, by the sign-in mailbox's storage authority.
@@ -81,24 +80,50 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
   };
   createEffect(()=>{const value=listed();setUnifiedConfig(value?.unifiedConfig??{});setUnifiedAvailable(value?.policy.enabled===true&&value.accounts.some(account=>account.status==='ready'));if(value){if(unifiedStartup()&&unifiedAvailable()){setUnifiedStartup(false);requestUnifiedMailbox();}}});
   createEffect(()=>{const value=listed(),enabled=settings()['accounts.preloadLinked']?.value,cache=settings()['mail.cache.enabled']?.value;if(value&&enabled===true&&cache!==false)untrack(()=>void app.preloadLinkedMailboxes?.(value));});
+  const [statusWatcher,setStatusWatcher]=createSignal<ReturnType<typeof watchMailboxStatus>>();
+  createEffect(()=>{
+    const value=list.state==='ready'?resourceValue(list):undefined;
+    const owner=preferenceAccount(),active=app.linkedMailboxId();
+    if(!value||!owner?.storageAuthority)return;
+    const watcher=untrack(()=>watchMailboxStatus(listedWorkspaceMailboxes(value,active,owner),target=>({
+      boxes:target.current?app.mailboxes():[],push:app.mailboxUnreadObservation(target.linkId,target.storageAuthority),
+    })));
+    setStatusWatcher(watcher);
+    onCleanup(()=>{setStatusWatcher(undefined);watcher.dispose();});
+  });
   onCleanup(()=>{setUnifiedAvailable(false);setUnifiedConfig({});});
   const error=()=>'';const setError=(message:string):void=>{if(message)toast.error(message);};
   // t48: the expired link being renewed from the picker (its dialog is open).
   const [renewing,setRenewing]=createSignal<string>();
-  const activeInboxUnread=():number|null=>{
-    const inbox=app.mailboxes().find(box=>box.role==='inbox');
-    return inbox&&Number.isFinite(inbox.unreadEmails)?inbox.unreadEmails:null;
+  const targetFor=(linkId:string|null)=>{
+    const value=listed();
+    return linkId===null?value?.primary:value?.policy.enabled?value.accounts.find(row=>row.id===linkId&&row.status==='ready'):undefined;
   };
+  const seenKey=(linkId:string|null)=>{
+    const target=targetFor(linkId);
+    return target?.storageAuthority?JSON.stringify([listed()!.primary.storageAuthority,linkId,target.accountId,target.storageAuthority]):undefined;
+  };
+  const snapshotFor=(linkId:string|null)=>{
+    const target=targetFor(linkId);
+    return target?folderSnapshot(listed()?.primary.storageAuthority,linkId,target.accountId,target.storageAuthority):undefined;
+  };
+  const activeInboxUnread=createMemo(()=>{
+    const active=app.linkedMailboxId(),target=targetFor(active),snapshot=snapshotFor(active);
+    const push=app.mailboxUnreadObservation(active,target?.storageAuthority);
+    const inbox=displayedFolderCounts(app.mailboxes(),snapshot,push).find(box=>box.role==='inbox');
+    if(!inbox)return observedInboxUnread(snapshot,push);
+    return inbox&&Number.isFinite(inbox.unreadEmails)?inbox.unreadEmails:null;
+  });
   createEffect(()=>{
-    const count=activeInboxUnread(),key=keyOf(app.linkedMailboxId());
-    if(count!==null&&unreadSeen()[key]!==count)setUnreadSeen(seen=>({...seen,[key]:count}));
+    const count=activeInboxUnread(),key=seenKey(app.linkedMailboxId());
+    if(key&&count!==null&&unreadSeen()[key]!==count)setUnreadSeen(seen=>({...seen,[key]:count}));
   });
   const unreadFor=(linkId:string|null):number|null=>{
     if(linkId===app.linkedMailboxId())return activeInboxUnread();
-    // A live count is read only under the authority this list verified for the link.
-    const authority=linkId===null?undefined:listed()?.accounts.find(account=>account.id===linkId&&account.status==='ready')?.storageAuthority;
-    const live=linkId===null||authority?app.mailboxUnread(linkId,authority):null;
-    return live??unreadSeen()[keyOf(linkId)]??null;
+    const target=targetFor(linkId),key=seenKey(linkId);
+    if(!target?.storageAuthority||!key)return null;
+    const live=observedInboxUnread(snapshotFor(linkId),app.mailboxUnreadObservation(linkId,target.storageAuthority));
+    return live??unreadSeen()[key]??null;
   };
   async function select(id:string|null):Promise<void>{
     if(!await confirmShellNavigation())return;
@@ -127,7 +152,8 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
     <div class={css.control}>
       <MailboxPicker variant={props.variant??'full'} choices={mailboxChoices(value(),unreadFor)} activeLinkId={app.linkedMailboxId()}
         unified={unifiedAvailable()&&unifiedAccountEnabled()?{avatar:parseUnifiedAvatar(baseUnifiedPreference('avatar')),name:String(baseUnifiedPreference('name')??''),active:unifiedMailboxActive()&&!activeUnifiedGroup(),unread:unifiedUnread(),onSelect:()=>void selectUnified(),groups:unifiedGroups().map(group=>({id:group.id,name:group.name,avatar:parseUnifiedAvatar(group.avatar),active:unifiedMailboxActive()&&activeUnifiedGroup()===group.id,onSelect:()=>void selectUnified(group.id)}))}:undefined}
-        busy={app.switchingMailbox()} error={error()} onSelect={id=>void select(id)} onRenew={id=>setRenewing(id)}/>
+        busy={app.switchingMailbox()} error={error()} onCheck={statusWatcher()?.refresh} checking={statusWatcher()?.checking()===true}
+        foldersFor={linkId=>snapshotFor(linkId)?.folders} onSelect={id=>void select(id)} onRenew={id=>setRenewing(id)}/>
       <Show when={renewAccount()}>{account=>
         <RenewAccessDialog account={account()} label={renewLabel(account().id)} api={api} onRenewed={renewed} onCancel={()=>setRenewing(undefined)}/>}</Show>
     </div>}</Show>;

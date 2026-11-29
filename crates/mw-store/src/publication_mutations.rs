@@ -27,6 +27,29 @@ pub(crate) async fn lock_mailboxes(
         .await?
         .len())
 }
+
+pub(crate) async fn transfer_sqlite_mailbox_counts(
+    tx: &mut Tx,
+    account: &str,
+    source: &str,
+    destination: &str,
+    unread: bool,
+) -> Result<(), StoreError> {
+    q("UPDATE mailboxes SET
+           total = CASE WHEN id=?2 THEN MAX(total-1, 0) ELSE total+1 END,
+           unread = CASE WHEN ?4=0 THEN unread
+                         WHEN id=?3 THEN unread+1
+                         WHEN unread>0 THEN unread-1 ELSE unread END
+       WHERE account_id=?1 AND id IN (?2,?3)")
+        .bind(account)
+        .bind(source)
+        .bind(destination)
+        .bind(i64::from(unread))
+        .execute_tx(tx)
+        .await?;
+    Ok(())
+}
+
 impl Store {
     /// Delete exactly the source observed before the upstream action. A failed
     /// comparison changes no row, embedding or counter. No history is appended.
@@ -230,20 +253,10 @@ impl Store {
             return Ok(false);
         };
         if expected.mailbox_id != destination {
-            q("UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END WHERE id=?1 AND account_id=?2").bind(&expected.mailbox_id).bind(&expected.account_id).execute_tx(tx).await?;
-            q("UPDATE mailboxes SET total=total+1 WHERE id=?1 AND account_id=?2")
-                .bind(destination)
-                .bind(&expected.account_id)
-                .execute_tx(tx)
-                .await?;
-            if crate::cache::flags_json_is_unread(&row.get_string("flags_json")) {
-                q("UPDATE mailboxes SET unread=unread-1 WHERE id=?1 AND account_id=?2 AND unread>0").bind(&expected.mailbox_id).bind(&expected.account_id).execute_tx(tx).await?;
-                q("UPDATE mailboxes SET unread=unread+1 WHERE id=?1 AND account_id=?2")
-                    .bind(destination)
-                    .bind(&expected.account_id)
-                    .execute_tx(tx)
-                    .await?;
-            }
+            transfer_sqlite_mailbox_counts(
+                tx, &expected.account_id, &expected.mailbox_id, destination,
+                crate::cache::flags_json_is_unread(&row.get_string("flags_json")),
+            ).await?;
         }
         if record {
             // On PostgreSQL lock_mailboxes already holds the per-account

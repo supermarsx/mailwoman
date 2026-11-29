@@ -79,7 +79,11 @@ function waitUnlessAborted<T>(promise:Promise<T>,signal:AbortSignal):Promise<T> 
     promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);},(error:unknown)=>{signal.removeEventListener('abort',abort);reject(error);});
   });
 }
-function validList(value:LinkedMailboxList,authority:string):LinkedMailboxList {
+function assertInventoryCurrent(owner:PreferenceAccountRef,revision:number):void {
+  if(!preferenceAccountIsCurrent(owner)||linkedAccountsRevision()!==revision)throw new DOMException('Mailbox inventory changed','AbortError');
+}
+function validList(value:LinkedMailboxList,authority:string,owner:PreferenceAccountRef,revision:number):LinkedMailboxList {
+  assertInventoryCurrent(owner,revision);
   if(!value?.primary||typeof value.primary.address!=='string'||typeof value.primary.accountId!=='string'||value.primary.storageAuthority!==authority
     ||!Array.isArray(value.accounts)||value.accounts.length>16||typeof value.policy?.enabled!=='boolean'||!Number.isInteger(value.policy.maxAccounts)
     ||value.accounts.some(account=>typeof account.id!=='string'||typeof account.revision!=='string'||typeof account.displayName!=='string'||!['ready','reauthRequired','disabled'].includes(account.status)
@@ -89,18 +93,18 @@ function validList(value:LinkedMailboxList,authority:string):LinkedMailboxList {
     ||(value.layout!==undefined&&!validLayout(value.layout)))throw new ApiError(502,'Linked mailbox response was invalid');
   if(value.layout)value.layout=cleanLayout(value.layout);
   rememberLinkedList(value);
-  reconcileLinkedHealth(authority,value.accounts);
+  reconcileLinkedHealth(authority,value.policy.enabled?value.accounts:[]);
   return value;
 }
 /** The list as the server sends it, read for every API object of `owner` at once:
  * no caller's signal, so one caller's disposal never cancels another's read. */
-async function readSharedList(owner:PreferenceAccountRef,authority:string):Promise<LinkedMailboxList> {
-  if(!preferenceAccountIsCurrent(owner))throw new DOMException('Account changed','AbortError');
+async function readSharedList(owner:PreferenceAccountRef,authority:string,revision:number):Promise<LinkedMailboxList> {
+  assertInventoryCurrent(owner,revision);
   const response=await apiFetch(withBase('/api/accounts'),{method:'GET',credentials:'same-origin',
     headers:{'content-type':'application/json','x-mailwoman-storage-authority':authority}});
-  if(!preferenceAccountIsCurrent(owner))throw new DOMException('Account changed','AbortError');
+  assertInventoryCurrent(owner,revision);
   if(!response.ok)throw new ApiError(response.status,'Linked mailbox request failed',await errorDetails(response));
-  return validList(await response.json() as LinkedMailboxList,authority);
+  return validList(await response.json() as LinkedMailboxList,authority,owner,revision);
 }
 type PreferenceAccountRef=NonNullable<ReturnType<typeof preferenceAccount>>;
 
@@ -153,11 +157,16 @@ export function createLinkedAccountsApi() {
   }
   return {
     list:async()=>{
-      if(!swrCachesEnabled()||!owner?.storageAuthority||!authority)return validList(await request<LinkedMailboxList>(''),authority??'');
-      if(!preferenceAccountIsCurrent(owner)||controller.signal.aborted)throw new DOMException('Account changed','AbortError');
-      const key=scopedKey('linked-accounts',owner.id,String(owner.generation),owner.storageAuthority,authority,String(linkedAccountsRevision()));
-      const value=await waitUnlessAborted(lists.get(key,()=>readSharedList(owner,authority)),controller.signal);
-      if(!preferenceAccountIsCurrent(owner))throw new DOMException('Account changed','AbortError');
+      if(!owner?.storageAuthority||!authority||!preferenceAccountIsCurrent(owner)||controller.signal.aborted)throw new DOMException('Account changed','AbortError');
+      const revision=linkedAccountsRevision();
+      if(!swrCachesEnabled()){
+        const value=await request<LinkedMailboxList>('');
+        if(controller.signal.aborted)throw new DOMException('Account changed','AbortError');
+        return validList(value,authority,owner,revision);
+      }
+      const key=scopedKey('linked-accounts',owner.id,String(owner.generation),owner.storageAuthority,authority,String(revision));
+      const value=await waitUnlessAborted(lists.get(key,()=>readSharedList(owner,authority,revision)),controller.signal);
+      assertInventoryCurrent(owner,revision);
       // Each caller gets its own copy: a screen that edits its list does not edit another's.
       return structuredClone(value);
     },

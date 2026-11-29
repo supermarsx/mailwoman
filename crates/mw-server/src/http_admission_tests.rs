@@ -179,6 +179,7 @@ fn classification() {
         "/api/attachments/preview",
         "/api/image-proxy",
         "/api/mail/refresh",
+        "/api/mail/status",
         "/dav/calendars/a/b",
         "/api/privacy/requests/7/download",
     ] {

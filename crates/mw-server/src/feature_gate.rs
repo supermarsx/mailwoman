@@ -704,7 +704,7 @@ fn subject_wide(path: &str) -> bool {
 /// Where the account's mail protocol is checked: the JMAP session and API (all
 /// mail goes through them; blob ids come from them) and the REST API.
 fn protocol_path(path: &str) -> bool {
-    matches!(path, "/jmap/session" | "/jmap/api") || path.starts_with("/api/v1/")
+    matches!(path, "/jmap/session" | "/jmap/api" | "/api/mail/status") || path.starts_with("/api/v1/")
 }
 
 /// The checks one request needs before any subject lookup.

@@ -51,9 +51,9 @@ export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurre
   parseT34Selection(modes);
   const base={principals:principals??1000,messages:50,workload:GOAL_MIX_NAME,workers,backend};
   return {name,description:'R1 per-shape cost of the goal mix: each of the 17 shapes alone, then the mix; plain release leg and sql-shape-diagnostics leg',legs:[
-   {id:'release-shapes',image:'release',instrumented:false,env:{...fixtureEnv({...base,seconds:scale?.seconds??30,warmupSeconds:scale?.warmup??10,concurrency:'32',endpoints:'goal-shapes',deadlineSeconds:scale?.deadline??3600,requestProfile:false}),...modes}},
+   {id:'release-shapes',image:'release',instrumented:false,env:{...fixtureEnv({...base,seconds:scale?.seconds??30,warmupSeconds:scale?.warmup??10,concurrency:'32',endpoints:'goal-shapes',deadlineSeconds:scale?.deadline??1800,requestProfile:false}),...modes}},
    {id:'release-mix',image:'release',instrumented:false,env:{...fixtureEnv({...base,seconds:scale?.seconds??60,warmupSeconds:scale?.warmup??10,concurrency:'64',endpoints:GOAL_MIX_NAME,deadlineSeconds:scale?.deadline??900,requestProfile:false}),...modes}},
-   {id:'diagnostics-shapes',image:'diagnostics',instrumented:true,env:{...fixtureEnv({...base,seconds:scale?.seconds??10,warmupSeconds:scale?.warmup??5,concurrency:'32',endpoints:'goal-shapes',deadlineSeconds:scale?.deadline??3600,requestProfile:true}),...modes},
+   {id:'diagnostics-shapes',image:'diagnostics',instrumented:true,env:{...fixtureEnv({...base,seconds:scale?.seconds??10,warmupSeconds:scale?.warmup??5,concurrency:'32',endpoints:'goal-shapes',deadlineSeconds:scale?.deadline??1800,requestProfile:true}),...modes},
     note:'instrumented: sql-shape-diagnostics build with the request profile on; statement and commit counts are request-scoped; its CPU and latency are not throughput numbers'},
   ]};
  }
@@ -64,7 +64,7 @@ export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurre
   const modes={...R1_MODES,...(backend==='postgres'?{MW_REQUEST_PROTECTION_ACCOUNTING:'synchronous'}:{})};
   return {name,description:'M3 allocator A/B (t63 audit): idle 60 s; identity, flag-and-restore and the goal mix, each at C32 and C64 for 120 s; idle 300 s (memory read at +60 s and +300 s); app memory at each boundary, µs CPU per request, p99',
    notBuilt:['1,000 users open / close / reopen (no generator phase for it)'],legs:[
-   {id:'m3',image:'release',instrumented:false,env:{...fixtureEnv({principals:principals??1000,messages:50,workload:GOAL_MIX_NAME,workers,backend,seconds:scale?.seconds??120,warmupSeconds:scale?.warmup??10,concurrency:'32,64',endpoints:`${SHAPE_PREFIX}authenticated-identity,${SHAPE_PREFIX}flag-and-restore,${GOAL_MIX_NAME}`,deadlineSeconds:scale?.deadline??3600,requestProfile:false}),...modes,
+   {id:'m3',image:'release',instrumented:false,env:{...fixtureEnv({principals:principals??1000,messages:50,workload:GOAL_MIX_NAME,workers,backend,seconds:scale?.seconds??120,warmupSeconds:scale?.warmup??10,concurrency:'32,64',endpoints:`${SHAPE_PREFIX}authenticated-identity,${SHAPE_PREFIX}flag-and-restore,${GOAL_MIX_NAME}`,deadlineSeconds:scale?.deadline??1800,requestProfile:false}),...modes,
     MW_LOAD_FIXTURE_IDLE_BEFORE_SECONDS:String(scale?5:60),MW_LOAD_FIXTURE_IDLE_AFTER_SECONDS:String(scale?5:300)}}]};
  }
  throw new Error('Unknown run; use r0a, r1 or m3');
@@ -105,11 +105,11 @@ export function shapeOf(endpoint){
 }
 
 // One row per measured stage of one leg.
-export function legRows(report,{leg,samples,hostSamples,plan,labels,runContainerIds,hostLogicalCpus,excludePids,thresholds,intervalMs,hostIntervalMs}){
+export function legRows(report,{leg,samples,hostSamples,plan,labels,runContainerIds,hostLogicalCpus,excludePids,thresholds,intervalMs,hostIntervalMs,hostSamplingRequested}){
  return (report?.stages??[]).map(stage=>{
   const shape=shapeOf(stage.endpoint),window=stageWindow(stage);
   const cpu=stageCpuCost(stage,samples,{plan,labels,intervalMs});
-  const quiet=stageQuiet(stage,{window,samples,hostSamples,plan,runContainerIds,hostLogicalCpus,excludePids,thresholds,intervalMs,hostIntervalMs});
+  const quiet=stageQuiet(stage,{window,samples,hostSamples,plan,runContainerIds,hostLogicalCpus,excludePids,thresholds,intervalMs,hostIntervalMs,hostSamplingRequested});
   const generatorLabel=Object.entries(labels).find(([,role])=>role==='generator')?.[0];
   return {leg:leg.id,instrumented:leg.instrumented,shape:shape.name,kind:shape.kind,weight:shape.weight,endpoint:stage.endpoint,concurrency:stage.concurrency??null,
    phase:stage.phase??null,requests:stage.requests??null,acceptedInWindow:stage.acceptedDuringScheduledWindow??null,acceptedRps:Number.isFinite(stage.acceptedDuringScheduledWindowRps)?Number(stage.acceptedDuringScheduledWindowRps.toFixed(1)):null,

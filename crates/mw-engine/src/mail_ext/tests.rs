@@ -107,10 +107,50 @@ async fn ingest(
         flags: Vec::new(),
         internaldate: Some(when.to_string()),
     };
-    engine.ingest(account, mailbox_id, &msg).await.unwrap()
+    engine.ingest(account, mailbox_id, msg).await.unwrap()
 }
 
 // ---- Thread/get + Thread/changes (J1) -----------------------------------
+
+#[tokio::test]
+async fn large_mime_delivery_and_historical_import_keep_their_bodies_and_arrival_semantics() {
+    #[derive(Default)]
+    struct Arrivals(std::sync::Mutex<Vec<String>>);
+    impl crate::change::EventSink for Arrivals {
+        fn emit(&self, event: crate::change::EngineEvent) {
+            if event.kind == crate::change::EventKind::MessageReceived {
+                self.0.lock().unwrap().extend(event.ids);
+            }
+        }
+    }
+    let engine = engine().await;
+    let account = account(&engine).await;
+    let mailbox = mailbox(&engine, &account, "INBOX", Some("inbox")).await;
+    let arrivals = std::sync::Arc::new(Arrivals::default());
+    engine.attach_event_sink(arrivals.clone());
+    let body = "large text part\r\n".repeat(8192);
+    let mut ids = Vec::new();
+    for (uid, subject) in [(1, "delivery"), (2, "historical import")] {
+        let raw = RawMessage {
+            message_ref: MessageRef::Imap {
+                mailbox: RawMailboxRef { name: "INBOX".into(), uidvalidity: 1 },
+                uidvalidity: 1, uid,
+            },
+            raw: raw_msg(&format!("<{uid}@test.invalid>"), subject, None, &[], &body),
+            flags: vec![], internaldate: None,
+        };
+        let id = if uid == 1 { engine.ingest(&account, &mailbox, raw).await }
+            else { engine.ingest_import(&account, &mailbox, raw, None).await }.unwrap();
+        let row = engine.email_get(&account, &json!({"ids":[id],"properties":["subject","bodyValues"],"fetchTextBodyValues":true})).await;
+        let email = &row["list"][0];
+        assert_eq!(email["subject"], subject);
+        let text = email["bodyValues"].as_object().unwrap().values().next().unwrap()["value"].as_str().unwrap();
+        assert_eq!(text.lines().count(), 8192);
+        assert!(text.lines().all(|line| line == "large text part"));
+        ids.push(id);
+    }
+    assert_eq!(*arrivals.0.lock().unwrap(), ids[..1]);
+}
 
 #[tokio::test]
 async fn email_get_projects_requested_properties_without_changing_default_or_extensions() {
@@ -697,7 +737,7 @@ async fn core_ingest_refuses_foreign_mailbox_before_changing_state() {
         internaldate: None,
     };
     assert!(matches!(
-        e.ingest(&actor, &foreign, &message).await,
+        e.ingest(&actor, &foreign, message).await,
         Err(crate::backend::EngineError::Store(
             mw_store::StoreError::NotFound
         ))

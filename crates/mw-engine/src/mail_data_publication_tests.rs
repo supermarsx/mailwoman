@@ -51,7 +51,7 @@ async fn fixture()->Fixture {
     for n in 0..50u32 {
         let folder=usize::from(n>=45);
         let message=RawMessage {message_ref:MessageRef::Imap {mailbox:RawMailboxRef {name:if folder==0{"Inbox"}else{"Sent"}.into(),uidvalidity:1},uidvalidity:1,uid:n+1},raw:format!("Message-ID: <prepared-{n}@mail-data.invalid>\r\nFrom: Sender {} <sender{}@mail-data.invalid>\r\nTo: owner@mail-data.invalid\r\nSubject: Prepared {n}\r\nDate: Mon, 02 Nov 2026 00:00:00 +0000\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nactualpreparedbody{n}",n%25,n%25).into_bytes(),flags:Vec::new(),internaldate:Some("2026-11-02T00:00:00Z".into())};
-        ids.push(engine.ingest_import(&account,&folders[folder],&message).await.unwrap());
+        ids.push(engine.ingest_import(&account,&folders[folder],message,None).await.unwrap());
     }
     drained(&engine).await;
     Fixture {engine,account,other,ids}

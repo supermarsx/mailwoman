@@ -137,6 +137,23 @@ it('an explicit full refresh pulls upstream before replacing the visible list',a
  });
 });
 
+it('advances an unchanged folder cursor without fetching an empty folder list',async()=>{
+ await withSlice([msg('old')],async(mail,s)=>{
+  const original=s.client.jmap, cursors:string[]=[];
+  const boxes=mail.mailboxes();
+  s.client.jmap=vi.fn(async(request:JmapRequest,options?:JmapCallOptions):Promise<JmapResponse>=>{
+   const changes=request.methodCalls.find(([method])=>method==='Mailbox/changes');
+   if(!changes)return original(request,options);
+   const since=String(changes[1]['sinceState']);cursors.push(since);
+   return {sessionState:'s',methodResponses:[['Mailbox/changes',{accountId:'acct1',oldState:since,newState:'after',created:[],updated:[],destroyed:[],hasMoreChanges:false},changes[2]]]};
+  });
+  await mail.refreshCurrentMailbox();await mail.refreshCurrentMailbox();
+  await vi.waitFor(()=>expect(cursors).toEqual(['s','after']));
+  expect(vi.mocked(s.client.jmap).mock.calls.flatMap(([request])=>request.methodCalls).filter(([method])=>method==='Mailbox/get')).toHaveLength(0);
+  expect(mail.mailboxes()).toBe(boxes);expect(mail.messages().map(row=>row.id)).toEqual(['old']);
+ });
+});
+
 it('retries a failed pushed-list update without a second push or manual refresh',async()=>{
  await withSlice([msg('old')],async(mail,s)=>{
   const original=s.client.jmap;let failed=false;

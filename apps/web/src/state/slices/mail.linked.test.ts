@@ -23,9 +23,9 @@ function transport():Client{return {
   session:vi.fn(async(options)=>discovery(!!(options?options.linkId:activeLinkedMailbox()?.linkId))),
   jmap:vi.fn(async(body:JmapRequest)=>({sessionState:'s',methodResponses:body.methodCalls.map((call):JmapResponse['methodResponses'][number]=>{
     const kind=activeLinkedMailbox()?'child':'parent';
-    if(call[0]==='Mailbox/get')return [call[0],{list:[{id:`${kind}-inbox`,name:'Inbox',role:'inbox',sortOrder:0,totalEmails:1,unreadEmails:1}]},call[2]];
-    if(call[0]==='Email/query')return [call[0],{ids:[`${kind}-message`],total:1,position:0},call[2]];
-    if(call[0]==='Email/get')return [call[0],{list:[{id:`${kind}-message`,mailboxIds:{[`${kind}-inbox`]:true},subject:kind,keywords:{},from:[],to:[],receivedAt:'2026-10-26T00:00:00Z',preview:kind}]},call[2]];
+    if(call[0]==='Mailbox/get')return [call[0],{accountId:'same',state:'s',list:[{id:`${kind}-inbox`,name:'Inbox',role:'inbox',sortOrder:0,totalEmails:1,unreadEmails:1}]},call[2]];
+    if(call[0]==='Email/query')return [call[0],{accountId:'same',ids:[`${kind}-message`],total:1,position:0},call[2]];
+    if(call[0]==='Email/get')return [call[0],{accountId:'same',list:[{id:`${kind}-message`,mailboxIds:{[`${kind}-inbox`]:true},subject:kind,keywords:{},from:[],to:[],receivedAt:'2026-10-26T00:00:00Z',preview:kind}]},call[2]];
     return [call[0],{},call[2]];
   })})),sanitize:vi.fn(async value=>value),onNetwork:vi.fn(()=>()=>undefined),
 };}
@@ -99,9 +99,45 @@ it('preloads scoped linked headers without publishing them and respects a disabl
  const policy=async(value:boolean)=>loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'accounts.preloadLinked':{value,source:'user',locked:false}}})});
  await policy(true);
  vi.mocked(readLinkedMailboxIdentity).mockResolvedValue({user:identity(true),discovery:discovery(true)});
- vi.mocked(readWorkspaceJmap).mockImplementation(async(target,body)=>{expect(target.linkId).toBe('child-link');expect(activeLinkedMailbox()).toBeNull();return {sessionState:'s',methodResponses:body.methodCalls.map(call=>call[0]==='Mailbox/get'?[call[0],{list:[{id:'child-inbox',role:'inbox'}]},call[2]]:call[0]==='Email/query'?[call[0],{ids:[],position:0,total:0},call[2]]:[call[0],{list:[]},call[2]])};});
+ vi.mocked(readWorkspaceJmap).mockImplementation(async(target,body)=>{expect(target.linkId).toBe('child-link');expect(activeLinkedMailbox()).toBeNull();return {sessionState:'s',methodResponses:body.methodCalls.map(call=>call[0]==='Mailbox/get'?[call[0],{accountId:'same',state:'s',list:[{id:'child-inbox',role:'inbox'}]},call[2]]:call[0]==='Email/query'?[call[0],{accountId:'same',ids:[],position:0,total:0},call[2]]:[call[0],{accountId:'same',list:[]},call[2]])};});
  const list:LinkedMailboxList={primary:{accountId:'same',address:'parent@example.org',storageAuthority:'msa1_parent_verified'},accounts:[{id:'child-link',accountId:'same',displayName:'Child',storageAuthority:'msa1_child_verified',status:'ready',revision:'1'}],policy:{enabled:true,maxAccounts:4,supportedAuthentication:['password']}};
  await mail.preloadLinkedMailboxes(list);expect(readWorkspaceJmap).toHaveBeenCalledTimes(2);expect(mail.me()?.username).toBe('parent@example.org');expect(mail.messages()[0]?.subject).toBe('parent');
  clearLinkedMailboxCache();vi.mocked(readWorkspaceJmap).mockClear();await policy(false);await mail.preloadLinkedMailboxes(list);expect(readWorkspaceJmap).not.toHaveBeenCalled();
+ }finally{dispose();}});
+});
+
+it('opens verified folders during preload and obtains the first page under fresh linked authority',async()=>{
+ const client=transport();
+ await createRoot(async dispose=>{try{
+  const mail=createMailSlice({client,showToast:vi.fn()});
+  await mail.login({username:'parent',password:'p'});clearLinkedMailboxCache();
+  await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'accounts.preloadLinked':{value:true,source:'user',locked:false}}})});
+  const account={id:'child-link',accountId:'same',displayName:'Child',storageAuthority:'msa1_child_verified',status:'ready' as const,revision:'1'};
+  const list:LinkedMailboxList={primary:{accountId:'same',address:'parent@example.org',storageAuthority:'msa1_parent_verified'},accounts:[account],policy:{enabled:true,maxAccounts:4,supportedAuthentication:['password']}};
+  vi.mocked(readLinkedMailboxIdentity).mockResolvedValue({user:identity(true),discovery:discovery(true)});
+  let speculativeSignal:AbortSignal|undefined,releaseSpeculative!:(value:JmapResponse)=>void;
+  vi.mocked(readWorkspaceJmap).mockImplementation(async(_target,body,signal)=>{
+    if(body.methodCalls[0]?.[0]==='Mailbox/get')return {sessionState:'s',methodResponses:[['Mailbox/get',{accountId:'same',state:'folders',list:[{id:'child-inbox',name:'Child inbox',role:'inbox'}]},'c0']]};
+    speculativeSignal=signal;return new Promise(resolve=>{releaseSpeculative=resolve;});
+  });
+  const preloading=mail.preloadLinkedMailboxes(list);
+  await vi.waitFor(()=>expect(speculativeSignal).toBeDefined());
+  expect(mail.messages()[0]?.subject).toBe('parent');
+  const original=vi.mocked(client.jmap).getMockImplementation()!;
+  let releasePage!:()=>void;
+  vi.mocked(client.jmap).mockClear().mockImplementation(async(body,opts)=>{
+    if(body.methodCalls.some(([method])=>method==='Email/query'))await new Promise<void>(resolve=>{releasePage=resolve;});
+    return original(body,opts);
+  });
+  vi.mocked(client.me).mockClear();vi.mocked(client.session).mockClear();
+  const switching=mail.switchLinkedMailbox('child-link');
+  await vi.waitFor(()=>expect(releasePage).toBeTypeOf('function'));
+  expect(authorize).toHaveBeenCalledWith('child-link');expect(mail.me()?.storageAuthority).toBe(account.storageAuthority);
+  expect(mail.mailboxes()[0]?.name).toBe('Child inbox');expect(mail.messages()).toEqual([]);
+  expect(client.me).not.toHaveBeenCalled();expect(client.session).not.toHaveBeenCalled();
+  expect(vi.mocked(client.jmap).mock.calls.flatMap(([body])=>body.methodCalls).some(([method])=>method==='Mailbox/get')).toBe(false);
+  expect(speculativeSignal!.aborted).toBe(true);
+  releaseSpeculative({sessionState:'s',methodResponses:[]});await preloading;
+  releasePage();await switching;expect(mail.messages()[0]?.subject).toBe('child');
  }finally{dispose();}});
 });

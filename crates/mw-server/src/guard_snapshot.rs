@@ -180,12 +180,12 @@ pub(crate) fn expedite(state: &AppState) {
 /// State-changing requests whose completion must expedite the mirror. Every
 /// non-safe method except the JMAP API, whose methods commit no authority
 /// change (auth-path writes reachable from it expedite at their own site), and
-/// the mail refresh, which writes only sync state. WebSocket action frames are
+/// mail refresh, which writes only sync state, and read-only mailbox status. WebSocket action frames are
 /// replayed through the same router, so frames are covered too.
 pub(crate) fn expedites(method: &axum::http::Method, path: &str) -> bool {
     use axum::http::Method;
     !(matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
-        || (*method == Method::POST && matches!(path, "/jmap/api" | "/api/mail/refresh")))
+        || (*method == Method::POST && matches!(path, "/jmap/api" | "/api/mail/refresh" | "/api/mail/status")))
 }
 
 /// Whether the request carries a credential that could authorize a
@@ -636,6 +636,7 @@ mod tests {
         assert!(!expedites(&Method::GET, "/api/me"));
         assert!(!expedites(&Method::POST, "/jmap/api"));
         assert!(!expedites(&Method::POST, "/api/mail/refresh"));
+        assert!(!expedites(&Method::POST, "/api/mail/status"));
         assert!(expedites(&Method::POST, "/api/logout"));
         assert!(expedites(&Method::POST, "/api/account/sessions/revoke"));
         assert!(expedites(&Method::PUT, "/admin/users/a/flags"));

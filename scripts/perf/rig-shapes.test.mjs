@@ -16,6 +16,7 @@ test('R0a is one transport leg; R1 is shapes, mix and the instrumented shapes le
  assert.equal(r1.legs[2].env.MW_FIXTURE_REQUEST_PROFILE,'1');assert.equal(r1.legs[0].env.MW_FIXTURE_REQUEST_PROFILE,'0');
  for(const leg of [...r0a.legs,...r1.legs]){
   const options=campaignOptions(leg.env);
+  assert.ok(options.deadlineSeconds<=1800,'native fixture accepts at most 1800 seconds');
   assert.equal(options.adaptive,false);
   assert.ok(Object.values(leg.env).every(value=>typeof value==='string'&&value.length<=256),'handoff environment values stay within 256 characters');
   assert.equal(leg.env.MW_LOAD_FIXTURE_WORKERS,'4');assert.equal(leg.env.MW_NATIVE_LOAD_SECURITY_PROFILE,'enforced');assert.equal(leg.env.MW_DB_ENCRYPTION,'required');

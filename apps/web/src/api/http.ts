@@ -68,6 +68,8 @@ export interface ApiRequestInit extends RequestInit {
   recovery?:RecoveryOptions;
   /** t106: `background` pacing for prefetch and other work nobody is waiting for (see `rateAware.ts`). Never sent as a fetch option. */
   pace?:PaceClass;
+  /** A passive probe returns an access refusal to its caller without prompting for credentials. */
+  promptStepUp?:boolean;
 }
 
 /** The readable cookie holding the token (`hardening::CSRF_COOKIE`). */
@@ -333,15 +335,15 @@ const confirming = new Map<string, Promise<boolean>>();
 export async function apiFetch(input: string, options?: ApiRequestInit): Promise<Response> {
   if(options?.mailboxTarget && /^(?:blob|data):/i.test(input))throw new LinkedContextUnsupportedError();
   // blob:/data: URLs name bytes the page already holds, not an API route: no linked-context check, no CSRF, no retry.
-  if (/^(?:blob|data):/i.test(input)) { const { mailboxContext: _m, pace: _p, recovery: _r, ...plain } = options ?? {}; return fetch(input, plain); }
+  if (/^(?:blob|data):/i.test(input)) { const { mailboxContext: _m, pace: _p, recovery: _r, promptStepUp: _s, ...plain } = options ?? {}; return fetch(input, plain); }
   if (options?.recovery !== undefined) {
     const { recovery, ...rest } = options;
     const authority = recovery.authority ?? ((): string | null => preferenceAccount()?.storageAuthority ?? null);
     return recoverRequest(input, rest, (init) => apiFetch(input, init as ApiRequestInit | undefined), { ...recovery, authority });
   }
   const contextEpoch=linkedMailboxEpoch();
-  const {mailboxContext,mailboxTarget,pace,...ordinary}=options??{};
-  let given:RequestInit|undefined=mailboxContext===undefined&&mailboxTarget===undefined&&pace===undefined?options:ordinary;
+  const {mailboxContext,mailboxTarget,pace,promptStepUp,...ordinary}=options??{};
+  let given:RequestInit|undefined=mailboxContext===undefined&&mailboxTarget===undefined&&pace===undefined&&promptStepUp===undefined?options:ordinary;
   const adminEpoch=adminSessionGeneration();
   const routePath=requestPath(input);
   const admin=routePath.startsWith(`${consolePath()}/`);
@@ -351,7 +353,7 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
   const active=activeLinkedMailbox();
   if(mailboxTarget){
     const method=(given?.method??'GET').toUpperCase();
-    const allowed=(method==='POST'&&(routePath==='/jmap/api'||routePath==='/api/import/eml'||routePath==='/api/export/selection'))
+    const allowed=(method==='POST'&&(routePath==='/jmap/api'||routePath==='/api/mail/status'||routePath==='/api/import/eml'||routePath==='/api/export/selection'))
       ||(method==='GET'&&(routePath==='/api/import/formats'||routePath==='/api/account/notifications'||/^\/api\/export\/[^/]+$/.test(routePath)));
     const rootOrigin=globalThis.location?.origin??'http://localhost';
     const scopedOrigin=isRootRelative(input)?rootOrigin:expectedOrigin;
@@ -401,7 +403,7 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
   const response = await (!admin&&ownServer?offlineHttpRead(routePath,given,account,()=>offlineBlobRead(input,routePath,given,account,dispatch)):dispatch());
   if(!admin)assertAuthority();
   if(!admin&&ownServer&&response.status===401)await revokeOfflineAuthorization();
-  if (response.status !== 403 || typeof response.clone !== 'function' || typeof document === 'undefined'
+  if (response.status !== 403 || promptStepUp===false || typeof response.clone !== 'function' || typeof document === 'undefined'
     || new Headers(given?.headers).has('authorization') || given?.credentials === 'omit'
     || (typeof ReadableStream !== 'undefined' && given?.body instanceof ReadableStream)
     || given?.signal?.aborted) return response;

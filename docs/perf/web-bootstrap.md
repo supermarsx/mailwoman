@@ -4,6 +4,10 @@ The mail app reads about twenty small JSON resources when it starts. `GET
 /api/bootstrap` returns the answers of those routes in one response, so a cold
 load makes one request for them and a warm load one conditional request.
 
+The server runs up to four sections concurrently. Account inventory and the
+other independent reads can begin while the session lookup is in progress.
+Appearance customization waits for the account ID returned by that lookup.
+
 The endpoint is additive. Every route it reads stays available and unchanged;
 a client that gets anything other than `200` or `304` from it uses the
 individual routes for that page load.

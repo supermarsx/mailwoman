@@ -260,6 +260,35 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     let linked = value(response, 201).await;
     assert!(linked.get("token").is_none());
     let link = linked["account"]["id"].as_str().unwrap();
+    // A status probe uses the authorized link directly; it precedes the first switch.
+    let probe = format!("{base}/api/mail/status");
+    let status = value(parent.post(&probe)
+        .header("x-mailwoman-link", link)
+        .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
+        .header("x-mailwoman-storage-authority", ca)
+        .json(&json!({"accountId": c["accountId"]})).send().await.unwrap(), 200).await;
+    assert_eq!(status["upstream"], true);
+    assert_eq!(status["accountId"], c["accountId"]);
+    assert!(status["folders"].as_array().unwrap().iter().any(|f|
+        f["role"] == "inbox" && f["total"].is_u64() && f["unread"].is_u64()));
+    assert_eq!(parent.post(&probe).json(&json!({"accountId": c["accountId"]}))
+        .send().await.unwrap().status(), 409);
+    assert_eq!(parent.post(&probe).header("x-mailwoman-link", link)
+        .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
+        .header("x-mailwoman-storage-authority", pa)
+        .json(&json!({"accountId": c["accountId"]})).send().await.unwrap().status(), 409);
+    let pop = value(parent.post(&probe).json(&json!({"accountId": p["accountId"]}))
+        .send().await.unwrap(), 200).await;
+    assert!(pop["folders"][0]["total"].is_u64());
+    assert!(pop["folders"][0]["unread"].is_null());
+    policy(&store, "access.protocols", r#"["pop3"]"#).await;
+    let denied = value(parent.post(&probe)
+        .header("x-mailwoman-link", link)
+        .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
+        .header("x-mailwoman-storage-authority", ca)
+        .json(&json!({"accountId": c["accountId"]})).send().await.unwrap(), 403).await;
+    assert_eq!(denied["key"], "access.protocols");
+    store.delete_setting_policy("access.protocols").await.unwrap();
     let revision = linked["account"]["revision"].as_str().unwrap();
     assert_eq!(linked["account"]["storageAuthority"], ca);
     // Direct-login policy is server-enforced and cannot be changed when the admin disables user control.

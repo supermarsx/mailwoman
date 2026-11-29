@@ -211,6 +211,15 @@ pub struct MessageLocation {
     pub uid: u32,
 }
 
+/// The current source row for the relocation CAS and the folder coordinates
+/// used to address that same move upstream.
+pub struct MessageMoveCoordinates {
+    pub message: Message,
+    pub source_name: String,
+    pub destination_name: String,
+    pub destination_uidvalidity: u32,
+}
+
 // ---- batch-lookup plumbing (26.20 t22-e1) ----------------------------------
 //
 // A batch getter takes N ids and must issue ONE statement, not N. The query
@@ -1133,6 +1142,36 @@ impl Store {
         Ok(Self::message_from_row(&row))
     }
 
+    pub async fn message_move_coordinates(
+        &self,
+        account_id: &str,
+        stable_id: &str,
+        destination_id: &str,
+    ) -> Result<MessageMoveCoordinates, StoreError> {
+        let row = q(
+            "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,
+                    m.message_id, m.thread_id, m.internaldate, m.size, m.flags_json,
+                    m.blob_ref, m.cache_revision, src.name AS source_name,
+                    dest.name AS destination_name, dest.uidvalidity AS destination_uidvalidity
+             FROM messages m
+             JOIN mailboxes src ON src.id = m.mailbox_id AND src.account_id = m.account_id
+             JOIN mailboxes dest ON dest.id = ?3 AND dest.account_id = m.account_id
+             WHERE m.stable_id = ?2 AND m.account_id = ?1",
+        )
+        .bind(account_id)
+        .bind(stable_id)
+        .bind(destination_id)
+        .fetch_optional(&self.backend)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+        Ok(MessageMoveCoordinates {
+            message: Self::message_from_row(&row),
+            source_name: row.get_string("source_name"),
+            destination_name: row.get_string("destination_name"),
+            destination_uidvalidity: u32_from(&row, "destination_uidvalidity"),
+        })
+    }
+
     /// Fetch a whole page of message rows in **one** statement (26.20 t22-e1).
     ///
     /// The batch form of [`Store::get_message`]: the returned vector is the same
@@ -1219,6 +1258,35 @@ impl Store {
             })
             .collect();
         Ok(project_in_order(stable_ids, found))
+    }
+
+    /// Current mailbox and flags for a narrow Email/get readback. The account
+    /// predicate also applies to the single-ID lookup following a mutation.
+    pub async fn account_message_memberships(
+        &self,
+        account_id: &str,
+        stable_ids: &[String],
+    ) -> Result<HashMap<String, (String, String)>, StoreError> {
+        if stable_ids.len() > 5000 {
+            return Err(StoreError::Invalid("message projection batch exceeds 5000 IDs"));
+        }
+        let query = match stable_ids {
+            [] => return Ok(HashMap::new()),
+            [id] => q("SELECT stable_id, mailbox_id, flags_json FROM messages WHERE stable_id=?1 AND account_id=?2")
+                .bind(id.as_str()),
+            _ => {
+                let sql = match self.backend.dialect() {
+                    Dialect::Sqlite => "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))",
+                    Dialect::Postgres => "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
+                };
+                q(sql).bind(id_list_json(stable_ids))
+            }
+        };
+        let rows = query.bind(account_id).fetch_all(&self.backend).await?;
+        Ok(rows.iter().map(|row| (
+            row.get_string("stable_id"),
+            (row.get_string("mailbox_id"), row.get_string("flags_json")),
+        )).collect())
     }
 
     /// Fresh owned message coordinates and optional local metadata in one read.

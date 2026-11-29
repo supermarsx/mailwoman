@@ -720,7 +720,7 @@ mod tests {
             e.ingest(
                 account,
                 mb,
-                &RawMessage {
+                RawMessage {
                     message_ref: MessageRef::Imap {
                         mailbox: RawMailboxRef {
                             name: "INBOX".into(),

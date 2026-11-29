@@ -36,6 +36,8 @@ pub mod folder_roles;
 mod header_privacy;
 pub mod identity;
 mod initial_sync;
+mod mailbox_status;
+pub use mailbox_status::FolderStatus;
 pub mod jmap;
 pub mod maintenance;
 pub mod mapping;

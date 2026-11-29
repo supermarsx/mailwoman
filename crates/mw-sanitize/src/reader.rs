@@ -25,7 +25,7 @@ pub fn sanitize_email_html_reader(input: &str, opts: &crate::SanitizeOptions) ->
         let text = ammonia::Builder::empty().clean(input).to_string();
         format!("<pre data-mw-body-blocked=\"true\">{text}</pre>")
     } else {
-        crate::sanitize_email_html_with(input, opts)
+        crate::sanitize_within_limits(input, opts, false).0
     }
 }
 

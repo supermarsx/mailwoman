@@ -154,6 +154,6 @@ async fn upstream_mark_unread_applied_by_sync() {
 async fn ingest_without_status() {
     let (e, _up, account, inbox) = fixture().await;
     let raw = RawMessage { message_ref: imap(4), raw: b"From: a@fixture.invalid\r\nSubject: new\r\nMessage-ID: <m4@fixture.invalid>\r\n\r\nbody\r\n".to_vec(), flags: vec![], internaldate: Some("2026-11-24T00:00:00Z".into()) };
-    e.ingest(&account, &inbox, &raw).await.unwrap();
+    e.ingest(&account, &inbox, raw).await.unwrap();
     assert_eq!(counter_and_rows(&e, &inbox).await, (4, 4), "counter vs cached unread rows after an ingest with no STATUS");
 }

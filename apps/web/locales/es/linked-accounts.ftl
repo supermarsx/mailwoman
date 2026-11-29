@@ -4,6 +4,8 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Cuenta de correo
+linked-accounts-check-status = Comprobar el estado de los buzones
+linked-accounts-checking-status = Comprobando el estado de los buzones…
 linked-accounts-primary = Cuenta de inicio de sesión
 linked-accounts-unavailable = No disponible
 linked-accounts-title = Buzones vinculados

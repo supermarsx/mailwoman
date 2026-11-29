@@ -294,13 +294,11 @@ async fn move_job(w: &World, i: usize, round: usize) -> Result<(), crate::StoreE
             .await?;
         w.split.add("move: UPDATE messages RETURNING (+triggers)", t);
         let t = Instant::now();
-        q("UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END WHERE id=?1 AND account_id=?2").bind(source.as_str()).bind(&w.account).execute_tx(tx).await?;
-        q("UPDATE mailboxes SET total=total+1 WHERE id=?1 AND account_id=?2").bind(destination.as_str()).bind(&w.account).execute_tx(tx).await?;
-        if crate::cache::flags_json_is_unread(&rows[0].get_string("flags_json")) {
-            q("UPDATE mailboxes SET unread=unread-1 WHERE id=?1 AND account_id=?2 AND unread>0").bind(source.as_str()).bind(&w.account).execute_tx(tx).await?;
-            q("UPDATE mailboxes SET unread=unread+1 WHERE id=?1 AND account_id=?2").bind(destination.as_str()).bind(&w.account).execute_tx(tx).await?;
-        }
-        w.split.add("move: UPDATE mailboxes counters (2-4)", t);
+        crate::publication_mutations::transfer_sqlite_mailbox_counts(
+            tx, &w.account, source, destination,
+            crate::cache::flags_json_is_unread(&rows[0].get_string("flags_json")),
+        ).await?;
+        w.split.add("move: UPDATE mailbox counters", t);
         let t = Instant::now();
         q(CHANGE_SQL).bind(&w.account).bind("Email").bind(format!("[\"{id}\"]")).bind("updated").bind(now).fetch_all_tx(tx).await?;
         w.split.add("move: INSERT changes Email", t);

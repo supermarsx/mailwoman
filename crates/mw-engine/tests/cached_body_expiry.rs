@@ -14,6 +14,15 @@ struct Remote {
     calls: AtomicUsize,
     store: Store,
     flag_on_fetch: std::sync::Mutex<Option<String>>,
+    pause_fetch: std::sync::Mutex<Option<(tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>)>>,
+}
+impl Remote {
+    fn pause_next_fetch(&self) -> (tokio::sync::oneshot::Receiver<()>, tokio::sync::oneshot::Sender<()>) {
+        let (started, wait_started) = tokio::sync::oneshot::channel();
+        let (release, wait_release) = tokio::sync::oneshot::channel();
+        *self.pause_fetch.lock().unwrap() = Some((started, wait_release));
+        (wait_started, release)
+    }
 }
 const RAW:&[u8]=b"From: sender@example.invalid\r\nTo: reader@example.invalid\r\nSubject: Recoverable\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=recover\r\n\r\n--recover\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe remote body.\r\n--recover\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>The remote body.</p>\r\n--recover--\r\n";
 #[async_trait]
@@ -37,9 +46,14 @@ impl AccountBackend for Remote {
     }
     async fn fetch_raw(&self, refs: &[MessageRef]) -> Result<Vec<RawMessage>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        let pause = self.pause_fetch.lock().unwrap().take();
+        if let Some((started, release)) = pause {
+            started.send(()).unwrap();
+            release.await.unwrap();
+        }
         let changed = { self.flag_on_fetch.lock().unwrap().take() };
         if let Some(id) = changed {
-            self.store.set_flags(&id, "[\"\\\\Seen\"]").await?;
+            self.store.set_flags(&id, &serde_json::to_string(&[Flag::Seen]).unwrap()).await?;
         }
         Ok(refs
             .iter()
@@ -146,11 +160,12 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         .await
         .unwrap()
         .0;
-    let engine = Engine::new(store.clone());
+    let engine = Arc::new(Engine::new(store.clone()));
     let backend = Arc::new(Remote {
         calls: AtomicUsize::new(0),
         store: store.clone(),
         flag_on_fetch: std::sync::Mutex::new(None),
+        pause_fetch: Default::default(),
     });
     engine.register_backend(
         account.clone(),
@@ -315,11 +330,36 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
     let repaired=engine.reconcile_search_index().await.unwrap().unwrap();assert_eq!(repaired.failed,0);assert_eq!(backend.calls.load(Ordering::SeqCst),1,"matching immutable witness must retain prior body without another fetch");assert_eq!(engine.search().account_address_doc_count(&account).unwrap(),1);assert_eq!(engine.search().fetch_doc(&id).unwrap().unwrap().body,legacy.body);
     assert!(store.get_message(&id).await.unwrap().blob_ref.is_none());
     backend.calls.store(0,Ordering::SeqCst);
+    let request = json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id,"unknown",id],"properties":["id","bodyValues","keywords"],"fetchHTMLBodyValues":true,"mailwomanBodyUse":false},"p"]]});
+    let open = || {
+        let (engine, account, request) = (engine.clone(), account.clone(), request.clone());
+        async move { engine.handle_jmap(&account, &request).await }
+    };
+    let (started, _release) = backend.pause_next_fetch();
+    let cancelled = tokio::spawn(open());
+    tokio::time::timeout(std::time::Duration::from_secs(15), started).await.unwrap().unwrap();
+    cancelled.abort();
+    assert!(cancelled.await.unwrap_err().is_cancelled());
+    assert_eq!(backend.calls.swap(0, Ordering::SeqCst), 1);
+
     *backend.flag_on_fetch.lock().unwrap() = Some(id.clone());
-    let prefetch=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id],"properties":["id","bodyValues"],"fetchHTMLBodyValues":true,"mailwomanBodyUse":false},"p"]]})).await;
-    assert_eq!(prefetch["methodResponses"][0][0], "Email/get");
-    assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(prefetch["methodResponses"][0][1]["list"][0]["bodyValues"], original["bodyValues"]);
+    let (started, release) = backend.pause_next_fetch();
+    let mut readers = tokio::task::JoinSet::new();
+    for _ in 0..8 { readers.spawn(open()); }
+    tokio::time::timeout(std::time::Duration::from_secs(15), started).await.unwrap().unwrap();
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(100), readers.join_next()).await.is_err());
+    release.send(()).unwrap();
+    while let Some(response) = readers.join_next().await {
+        let prefetch = response.unwrap();
+        assert_eq!(prefetch["methodResponses"][0][0], "Email/get");
+        let page = &prefetch["methodResponses"][0][1];
+        assert_eq!(page["notFound"], json!(["unknown"]));
+        assert_eq!(page["list"].as_array().unwrap().len(), 2);
+        assert_eq!(page["list"][0], page["list"][1]);
+        assert_eq!(page["list"][0]["bodyValues"], original["bodyValues"]);
+        assert_eq!(page["list"][0]["keywords"]["$seen"], true);
+    }
+    assert_eq!(backend.calls.load(Ordering::SeqCst), 1, "eight overlapping opens share one upstream fetch");
     assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at, Some(1),
         "speculation must not renew actual reader activity");
     let prefetched: serde_json::Value = serde_json::from_slice(

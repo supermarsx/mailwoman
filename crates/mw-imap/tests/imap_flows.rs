@@ -29,6 +29,14 @@ enum Ex {
         expect: &'static str,
         respond: String,
     },
+    /// Leave a command incomplete until the client closes its socket.
+    Incomplete {
+        expect: &'static str,
+        received: tokio::sync::oneshot::Sender<()>,
+    },
+    /// Wait for every command in this batch before replying, substituting
+    /// {tag0}, {tag1}, ... with the tags from the actual socket.
+    Batch { expected: Vec<String>, respond: String },
     /// SASL `AUTHENTICATE`: read the command, send `+`, read the base64
     /// response line, then send `respond`.
     Auth {
@@ -108,6 +116,23 @@ async fn handle_conn(sock: TcpStream, script: Script, log: Arc<Mutex<Vec<String>
 
     for step in script.steps {
         match step {
+            Ex::Batch { expected, mut respond } => {
+                for (i, expected) in expected.into_iter().enumerate() {
+                    let line = read_line(&mut rd, &log).await;
+                    assert!(line.contains(&expected), "expected {expected:?} in {line:?}");
+                    respond = respond.replace(&format!("{{tag{i}}}"), &tag_of(&line).unwrap());
+                }
+                wr.write_all(respond.as_bytes()).await.unwrap();
+            }
+            Ex::Incomplete { expect, received } => {
+                let line = read_line(&mut rd, &log).await;
+                assert!(line.contains(expect), "expected {expect:?} in {line:?}");
+                let tag = tag_of(&line).unwrap();
+                wr.write_all(format!("{tag} OK").as_bytes()).await.unwrap();
+                received.send(()).unwrap();
+                let _ = rd.read_u8().await;
+                return;
+            }
             Ex::Cmd { expect, respond } => {
                 let line = read_line(&mut rd, &log).await;
                 if line.is_empty() {
@@ -230,6 +255,25 @@ fn dovecot_script(extra: Vec<Ex>) -> Script {
         greeting: dovecot_greeting(),
         steps,
     }
+}
+
+fn legacy_folder_script(extra: Vec<Ex>) -> Script {
+    let caps = "IMAP4rev1 AUTH=PLAIN SASL-IR";
+    let mut steps = vec![Ex::Auth {
+        expect: "AUTHENTICATE PLAIN",
+        respond: format!("{{tag}} OK [CAPABILITY {caps}] Authenticated\r\n"),
+    }];
+    steps.extend(extra);
+    Script { greeting: format!("* OK [CAPABILITY {caps}] ready\r\n"), steps }
+}
+
+fn legacy_list(names: &[&str]) -> Ex {
+    let mut respond = String::from("* LIST (\\NoSelect) \"/\" \"Container\"\r\n");
+    for name in names {
+        respond.push_str(&format!("* LIST () \"/\" \"{name}\"\r\n"));
+    }
+    respond.push_str("{tag} OK listed\r\n");
+    Ex::Cmd { expect: "LIST \"\" \"*\"", respond }
 }
 
 // --- tests ------------------------------------------------------------------
@@ -1213,6 +1257,135 @@ async fn idle_closed_command_connection_is_reopened_before_a_write() {
         lines.iter().filter(|line| line.contains("CREATE")).count(),
         1
     );
+}
+
+#[tokio::test]
+async fn legacy_folder_status_accepts_named_results_and_reversed_tags_in_bounded_batches() {
+    let names = ["INBOX", "B", "C", "D", "E", "F", "G", "H", "I", "unknown"];
+    let mut script = vec![legacy_list(&names)];
+    for group in names.chunks(8) {
+        let mut respond = String::new();
+        for (i, name) in group.iter().enumerate().rev() {
+            if *name != "unknown" {
+                let total = names.iter().position(|n| n == name).unwrap() + 1;
+                respond.push_str(&format!("* STATUS \"{name}\" (MESSAGES {total} UNSEEN 1 UIDVALIDITY 7 UIDNEXT 99)\r\n"));
+            }
+            respond.push_str(&format!("{{tag{i}}} OK completed\r\n"));
+        }
+        script.push(Ex::Batch {
+            expected: group.iter().map(|name| format!("STATUS \"{name}\"")).collect(),
+            respond,
+        });
+    }
+    let (addr, _) = spawn_mock(vec![legacy_folder_script(script)]).await;
+    let backend = connect_dovecot(addr, vec![]).await;
+    let rows = tokio::time::timeout(std::time::Duration::from_secs(10), backend.list_mailboxes())
+        .await.unwrap().unwrap();
+    assert_eq!(rows.len(), 11);
+    assert_eq!(rows[0].mailbox_ref.name, "Container");
+    assert_eq!(rows[0].mailbox_ref.uidvalidity, 0);
+    for (i, (name, row)) in names.iter().zip(&rows[1..]).enumerate() {
+        assert_eq!(row.mailbox_ref.name, *name);
+        if *name == "unknown" {
+            assert_eq!(row.mailbox_ref.uidvalidity, 0);
+        } else {
+            assert_eq!((row.total, row.unread, row.mailbox_ref.uidvalidity), (i as u32 + 1, 1, 7));
+        }
+    }
+}
+
+#[tokio::test]
+async fn legacy_folder_status_drains_rejections_before_reuse_and_stops_before_next_batch() {
+    let names = ["A", "B", "C", "D", "E", "F", "G", "H", "Unissued"];
+    let mut respond = String::from("{tag1} BAD second failure\r\n{tag0} NO first failure\r\n");
+    for i in 2..8 { respond.push_str(&format!("{{tag{i}}} OK done\r\n")); }
+    let (addr, log) = spawn_mock(vec![legacy_folder_script(vec![
+        legacy_list(&names),
+        Ex::Batch {
+            expected: names[..8].iter().map(|name| format!("STATUS \"{name}\"")).collect(),
+            respond,
+        },
+        Ex::Cmd { expect: "CREATE", respond: "{tag} OK created\r\n".into() },
+    ])]).await;
+    let backend = connect_dovecot(addr, vec![]).await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let error = backend.list_mailboxes().await.unwrap_err();
+        assert!(error.to_string().contains("first failure"), "{error}");
+        backend.create_mailbox("After").await.unwrap();
+    }).await.unwrap();
+    let lines = log.lock().unwrap();
+    assert_eq!(lines.iter().filter(|line| line.contains(" STATUS ")).count(), 8);
+    assert_eq!(lines.iter().filter(|line| line.contains("AUTHENTICATE PLAIN")).count(), 1);
+}
+
+#[tokio::test]
+async fn duplicate_legacy_status_completion_discards_the_stream() {
+    let (addr, _) = spawn_mock(vec![
+        legacy_folder_script(vec![
+            legacy_list(&["A", "B"]),
+            Ex::Batch {
+                expected: vec!["STATUS \"A\"".into(), "STATUS \"B\"".into()],
+                respond: "{tag0} OK done\r\n{tag0} OK duplicate\r\n".into(),
+            },
+        ]),
+        legacy_folder_script(vec![Ex::Cmd { expect: "CREATE", respond: "{tag} OK created\r\n".into() }]),
+    ]).await;
+    let backend = connect_dovecot(addr, vec![]).await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let error = backend.list_mailboxes().await.unwrap_err();
+        assert!(error.to_string().contains("unexpected STATUS completion"), "{error}");
+        backend.create_mailbox("Fresh").await.unwrap();
+    }).await.unwrap();
+}
+
+#[tokio::test]
+async fn cancelled_legacy_folder_status_batch_requires_a_new_connection() {
+    let (received, pending) = tokio::sync::oneshot::channel();
+    let (addr, _) = spawn_mock(vec![
+        legacy_folder_script(vec![
+            legacy_list(&["A", "B"]),
+            Ex::Cmd { expect: "STATUS \"A\"", respond: "* STATUS A (MESSAGES 2)\r\n".into() },
+            Ex::Incomplete { expect: "STATUS \"B\"", received },
+        ]),
+        legacy_folder_script(vec![Ex::Cmd { expect: "CREATE", respond: "{tag} OK created\r\n".into() }]),
+    ]).await;
+    let backend = connect_dovecot(addr, vec![]).await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::select! {
+            response = backend.list_mailboxes() => panic!("incomplete STATUS finished: {response:?}"),
+            received = pending => received.unwrap(),
+        }
+        backend.create_mailbox("Fresh").await.unwrap();
+    }).await.unwrap();
+}
+
+#[tokio::test]
+async fn cancelled_folder_status_reconnects_and_complete_rejection_keeps_new_session() {
+    let (received, pending) = tokio::sync::oneshot::channel();
+    let (addr, log) = spawn_mock(vec![
+        dovecot_script(vec![Ex::Incomplete { expect: "LIST", received }]),
+        dovecot_script(vec![
+            Ex::Cmd { expect: "CREATE", respond: "{tag} NO mailbox exists\r\n".into() },
+            Ex::Cmd {
+                expect: "LIST",
+                respond: "* LIST () \"/\" \"Fresh\"\r\n{tag} OK list complete\r\n".into(),
+            },
+        ]),
+    ]).await;
+    let backend = connect_dovecot(addr, vec![]).await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::select! {
+            response = backend.list_mailboxes() => panic!("incomplete LIST finished: {response:?}"),
+            received = pending => received.unwrap(),
+        }
+        assert!(backend.create_mailbox("Existing").await.is_err());
+        let folders = backend.list_mailboxes().await.unwrap();
+        assert_eq!(folders.len(), 1);
+        assert_eq!(folders[0].mailbox_ref.name, "Fresh");
+    }).await.unwrap();
+    let lines = log.lock().unwrap();
+    assert_eq!(lines.iter().filter(|line| line.contains("AUTHENTICATE PLAIN")).count(), 2);
+    assert_eq!(lines.iter().filter(|line| line.contains("CREATE")).count(), 1);
 }
 
 #[tokio::test]

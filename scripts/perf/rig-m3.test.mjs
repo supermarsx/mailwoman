@@ -56,9 +56,9 @@ test('idle windows written by the fixture are read back with app memory at their
  try{
   const plan=buildPlan(parseArgs(['plan','--run=m3','--vcpus=12']).args),leg=plan.legs[0],dir=join(root,'m3');
   await mkdir(join(dir,'reports'),{recursive:true});
-  await writeFile(join(dir,'infrastructure.json'),JSON.stringify({containerIds:{},prefix:'p'}));
+  await writeFile(join(dir,'infrastructure.json'),JSON.stringify({containerIds:{},prefix:'p',appExit:0,generatorExit:0}));
   await writeFile(join(dir,'reports','idle-windows.jsonl'),JSON.stringify({phase:'before',startMs:1000,endMs:3000,seconds:2})+'\n');
-  await writeFile(join(dir,'reports','native-1000.json'),JSON.stringify({kind:'coordinated-native-http-fixture',stages:[]}));
+  await writeFile(join(dir,'reports','native-1000.json'),JSON.stringify({kind:'coordinated-native-http-fixture',t34Modes:{valid:true},stages:[]}));
   await writeFile(join(dir,'samples.jsonl'),[0,1000,2000,3000,4000].map(t=>JSON.stringify({schema:1,tMs:t,containers:{app:{cpu:{usage_usec:0,user_usec:0,system_usec:0},mem:{current:t*1000}}},others:{},procStat:null})).join('\n')+'\n');
   const result=await analyseLeg(plan,leg,dir);
   assert.equal(result.idleWindows.length,1);assert.equal(result.idleWindows[0].at60,null,'a window shorter than 60 s has no +60 s reading');assert.equal(result.idleWindows[0].app.currentStartBytes,1_000_000);assert.equal(result.idleWindows[0].app.currentEndBytes,3_000_000);

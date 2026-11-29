@@ -45,6 +45,7 @@ export interface RealtimeSlice {
    * caller holds for that link. `null` while not known. Reactive.
    */
   mailboxUnread(linkId: string | null, storageAuthority?: string): number | null;
+  mailboxUnreadObservation(linkId:string|null,storageAuthority?:string):Readonly<{unread:number}>|null;
 }
 
 export interface RealtimeSliceOptions extends RealtimeControllerOptions {
@@ -139,5 +140,6 @@ export function createRealtimeSlice(
     reconnectRealtime: () => controller.reconnect(),
     onRealtimeChange: (handler) => controller.onStateChange(handler),
     mailboxUnread: (linkId, storageAuthority) => linkedLive.unread(linkId, storageAuthority),
+    mailboxUnreadObservation:linkedLive.observation,
   };
 }

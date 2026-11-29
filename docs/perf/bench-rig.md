@@ -167,7 +167,7 @@ clamp(max(64 × CPUs, 16 × pool), 256, min(16,384, memory / 4 MiB)), HTTP/2 str
 | `MW_HTTP2_MAX_STREAMS` | state it when HTTP/2 is used (1–128) | each stream holds a request permit |
 | `ratelimit.jmap.globalConcurrent` | Auto (= derived request limit, at least 256) or an explicit value ≥ the run's JMAP requests in flight | the global JMAP slot gate |
 | `ratelimit.jmap.perAccountConcurrent` | unchanged (8) | per-account fairness; the goal mix has one request in flight per user |
-| `security.protection.clientRequests`, `accountRequests` | unchanged unless decision D1 (b) is taken; then the first line of the report says "non-default rate limits" | default limits cap 1,000 users at 10,000 rps (plan F2) |
+| `security.protection.clientRequests`, `accountRequests` | Keep the production settings and record any overrides | Identified mail requests use the account budget (standard base 1,800 per minute). Anonymous and sign-in requests use the source-address budget (600 per minute). The native open-loop generator separately checks planned rates against 80% of both budgets. |
 
 ## Not proven
 

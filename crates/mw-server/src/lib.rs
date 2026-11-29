@@ -1030,6 +1030,7 @@ pub(crate) struct AppStateInner {
     native_publication:Option<Arc<feature_gate::native_metadata_admission::publication::Worker>>,
     pub(crate) scheduler: Arc<jobs::Scheduler>,
     render_bin: Option<PathBuf>,
+    sanitize_gate: sanitize_gate::Gate,
     /// Whether a render kernel jail is expected on this deployment (DQ4/S6, via
     /// [`mw_sandbox::jail_expected`]). When set, the in-process render fallbacks
     /// (HTML sanitize / `.oft` parse) fail closed instead of running hostile input in
@@ -1558,6 +1559,7 @@ async fn build_app_inner(
         scheduler: jobs::new_scheduler(),
         render_bin,
         render_jail_required,
+        sanitize_gate: Default::default(),
         public_assets,
         web_dir: config.web_dir,
         cookie_secure,
@@ -5435,13 +5437,16 @@ async fn sanitize(
             .into_response();
     }
     let cache_key = sanitize_gate::key(&body.html);
-    if let Some(html) = sanitize_gate::cached(&cache_key) {
-        return Json(json!({ "html": html, "csp": MESSAGE_CSP })).into_response();
+    match state.sanitize_gate.run(cache_key, |slot| render_html(&state, body.html, slot)).await {
+        Ok(clean) => Json(json!({ "html": clean.as_ref(), "csp": MESSAGE_CSP })).into_response(),
+        Err(response) => response,
     }
-    let _slot = sanitize_gate::permit().await;
-    let clean = match &state.render_bin {
-        Some(bin) => match health_probes::track_render(run_render_child(bin, &body.html)).await {
-            Ok(html) => html,
+}
+
+async fn render_html(state: &AppState, html: String, slot: tokio::sync::SemaphorePermit<'static>) -> Result<String, Response> {
+    match &state.render_bin {
+        Some(bin) => match health_probes::track_render(run_render_child(bin, &html)).await {
+            Ok(html) => return Ok(html),
             Err(e) if state.render_jail_required => {
                 // S6/DQ4 fail-closed: the jailed child was expected but failed. Do NOT
                 // sanitize hostile HTML in this trusted process without the jail.
@@ -5449,13 +5454,12 @@ async fn sanitize(
                     "render child failed ({e}) and a kernel jail is required; \
                      refusing in-process fallback (SPEC §7.5)"
                 );
-                return render_unavailable();
+                return Err(render_unavailable());
             }
             Err(e) => {
                 tracing::warn!(
                     "render child failed ({e}); degraded in-process sanitize (no jail expected)"
                 );
-                sanitize_gate::sanitize_blocking(body.html).await
             }
         },
         // No render worker at all: fail closed when a jail was expected, else degrade.
@@ -5463,14 +5467,14 @@ async fn sanitize(
             tracing::error!(
                 "no render worker and a kernel jail is required; refusing /api/sanitize (SPEC §7.5)"
             );
-            return render_unavailable();
+            return Err(render_unavailable());
         }
-        None => sanitize_gate::sanitize_blocking(body.html).await,
-    };
-    sanitize_gate::store(cache_key, &clean);
-    // `html` is the existing contract; `csp` is additive — the web app may apply
-    // it to the per-message iframe. Existing consumers read only `html`.
-    Json(json!({ "html": clean, "csp": MESSAGE_CSP })).into_response()
+        None => {}
+    }
+    sanitize_gate::sanitize_blocking(html, slot).await.map_err(|_| {
+        // Preserve the safe fallback response, but leave this input retryable.
+        Json(json!({ "html": "<pre data-mw-body-truncated=\"true\"></pre>", "csp": MESSAGE_CSP })).into_response()
+    })
 }
 
 /// `POST /api/import/oft {contentBase64}` — import an untrusted `.oft`/`.msg`
@@ -5594,6 +5598,7 @@ async fn run_render_child(bin: &Path, html: &str) -> anyhow::Result<String> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     let mut child = tokio::process::Command::new(bin)
+        .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

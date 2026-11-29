@@ -73,7 +73,7 @@ pub fn classify(path: &str) -> (Pool, bool) {
     if path == "/healthz" || path == "/readyz" {
         return (Pool::Probes, false);
     }
-    const UNSAMPLED: [&str; 11] = [
+    const UNSAMPLED: &[&str] = &[
         "/jmap/download/",
         "/jmap/upload/",
         "/jmap/ws",
@@ -83,6 +83,7 @@ pub fn classify(path: &str) -> (Pool, bool) {
         "/api/attachments/preview",
         "/api/image-proxy",
         "/api/mail/refresh",
+        "/api/mail/status",
         "/dav/",
         "/.well-known/caldav",
     ];

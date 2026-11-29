@@ -87,7 +87,7 @@ impl World {
             flags: if seen { vec![Flag::Seen] } else { vec![] },
             internaldate: Some(format!("2026-07-01T00:{:02}:{:02}Z", second / 60, second % 60)),
         };
-        self.engine.ingest(&self.account, id, &message).await.unwrap();
+        self.engine.ingest(&self.account, id, message).await.unwrap();
     }
 
     async fn send(&self, calls: Value) -> Value {

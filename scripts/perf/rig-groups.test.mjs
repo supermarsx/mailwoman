@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {prepareFixtureRequests,GOAL_SHAPE_GROUPS,TRANSPORT_GROUP,transportSpec} from './fixture-requests.mjs';
 import {GOAL_MIX_TABLE,GOAL_MIX_NAME} from './representative-workload.mjs';
 import {ENDPOINT_LABELS} from './http-multi-protocol.mjs';
-import {GUARD_SNAPSHOT_LOOKUPS} from './t34-modes.mjs';
+import {GUARD_SNAPSHOT_LOOKUPS,t34ModesEvidence} from './t34-modes.mjs';
 import {GOAL_SHAPE_ENDPOINTS} from './http-campaign.mjs';
 
 function users(count=6,messages=50){
@@ -84,6 +84,18 @@ test('PostgreSQL: published inputs are expected exactly when the guard snapshot 
  // Live mirror: consumption is expected and counted as on SQLite.
  const live=evidence(witness(10),[stage(10,11)],'published',{backend:'postgres'});
  assert.equal(live.qualified,true);assert.equal(live.liveMirrorPhases,1);assert.equal(live.observations[0].liveMirror,true);
+ const handoff={schema:1,requested:{guardSnapshot:{mode:'bounded'},indexPublication:{ack:'commit'},requestProtection:{accounting:'synchronous'}}};
+ const published=stage(10,11,{polls:[3,3],failures:[0,1]});
+ published.diagnostics.before.t34Modes.guardSnapshot.liveByBackend={sqlite:0,postgres:0};
+ published.diagnostics.after.t34Modes.guardSnapshot.liveByBackend={sqlite:0,postgres:1};
+ const receipt=evidence(witness(10),[published],'published',{backend:'postgres'});
+ assert.equal(receipt.qualified,true,'a mirror started by the workload permits consumption despite a poll failure');
+ assert.equal(t34ModesEvidence(handoff,[published],{requestInputsEvidence:receipt}).modes.requestInputs.status,'active');
+ const inert=stage(10,11);
+ for(const edge of Object.values(inert.diagnostics))edge.t34Modes.guardSnapshot.liveByBackend={sqlite:1,postgres:0};
+ assert.equal(mirrorLive(inert),false,'polling another backend is insufficient');
+ inert.endpoint='headers';inert.byRequest={'Email/get':{requests:2,acceptedDuringScheduledWindow:1}};
+ assert.throws(()=>evidence(witness(10),[inert],'published',{backend:'postgres'}),/without a live guard snapshot mirror/);
  // Live mirror and nothing consumed in the whole run: refused, as on SQLite.
  assert.throws(()=>evidence(witness(10),[stage(10,10)],'published',{backend:'postgres'}),/did not consume/);
  // No live mirror (off, no polls, or new poll failures): consumption must be zero.

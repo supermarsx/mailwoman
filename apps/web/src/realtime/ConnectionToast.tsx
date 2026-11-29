@@ -82,7 +82,12 @@ export function ConnectionToast(): JSX.Element {
       if(row.unstable&&row.state!=='auth-expired'){if(!previous?.unstable)toast.warning(t('common-conn-account-instability',{account:row.label}),{id});}
       else if(row.state==='online'){if(previous&&(previous.unstable||['offline','degraded','auth-expired'].includes(previous.state)))toast.success(t('common-conn-account-recovered',{account:row.label}),{id});else toast.dismiss(id);}
       else if(row.state==='unknown')toast.dismiss(id);
-      else if(row.state!=='syncing')toast.warning(t('common-conn-account-problem',{account:row.label,status:t(`common-conn-account-${row.state}`)}),{id,action:{label:t('common-conn-reconnect'),run:()=>{void app?.switchLinkedMailbox(row.linkId).then(()=>app.refreshCurrentMailbox()).catch(()=>{location.hash='#/settings/linked-accounts';});}}});
+      else if(row.state!=='syncing')toast.warning(t('common-conn-account-problem',{account:row.label,status:t(`common-conn-account-${row.state}`)}),{id,action:{label:t('common-conn-reconnect'),run:()=>{
+        const current=accountHealth().find(item=>item.id===row.id&&item.root===primaryMailboxAuthority()&&item.authority===row.authority&&item.accountId===row.accountId);
+        if(!current)return;
+        if(current.probeFailure){void import('./mailboxStatus.ts').then(module=>module.retryMailboxStatus(current));return;}
+        void app?.switchLinkedMailbox(row.linkId).then(()=>app.refreshCurrentMailbox()).catch(()=>{location.hash='#/settings/linked-accounts';});
+      }}});
     }
   });
 

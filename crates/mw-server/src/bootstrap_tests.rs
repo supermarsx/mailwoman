@@ -381,6 +381,35 @@ fn every_section_has_a_matrix_row() {
     );
 }
 
+#[tokio::test]
+async fn account_loading_overlaps_independent_sections_and_waits_for_the_customization_owner() {
+    let ready = std::sync::Arc::new(tokio::sync::Notify::new());
+    let router = Router::new().fallback(move |uri: Uri| {
+        let ready = ready.clone();
+        async move {
+            let body = match uri.path() {
+                "/api/me" => {
+                    ready.notified().await;
+                    json!({"accountId": "owner/1"})
+                }
+                "/api/accounts" => {
+                    ready.notify_one();
+                    json!([])
+                }
+                _ => json!(uri.query()),
+            };
+            axum::Json(body)
+        }
+    });
+    let sections = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        run_sections(&router, &Uri::from_static("/api/bootstrap"), Version::HTTP_11, &HeaderMap::new(), None),
+    ).await.expect("independent account inventory must finish while /api/me is pending");
+    let (_, customization) = sections.iter().find(|(name, _)| *name == "appearanceCustomization").unwrap();
+    let query: String = serde_json::from_slice(customization.body.as_ref().unwrap()).unwrap();
+    assert_eq!(query, "accountId=owner%2F1");
+}
+
 #[test]
 fn a_derived_query_value_cannot_change_the_path() {
     let section = SECTIONS.iter().find(|s| s.target == Target::WithMeAccountId).unwrap();

@@ -105,6 +105,64 @@ const FETCH_BATCH_BYTES: u64 = 32 * 1024 * 1024;
 /// t63: what a message of unreported size counts toward FETCH_BATCH_BYTES.
 const FETCH_UNKNOWN_SIZE_COST: u64 = 256 * 1024;
 
+/// Small deliveries avoid a handoff to the blocking pool.
+const BLOCKING_MIME_BYTES: usize = 64 * 1024;
+
+fn mime_slots() -> &'static tokio::sync::Semaphore {
+    static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    SLOTS.get_or_init(|| tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(1, usize::from)))
+}
+
+pub(crate) async fn mime_permit() -> tokio::sync::SemaphorePermit<'static> {
+    mime_slots().acquire().await.expect("MIME worker semaphore is never closed")
+}
+
+pub(crate) async fn parse_delivery(raw: Vec<u8>) -> Result<(Vec<u8>, mw_mime::Parsed)> {
+    let large = raw.len() >= BLOCKING_MIME_BYTES;
+    let parse = move || {
+        let parsed = mw_mime::parse(&raw).map_err(|e| {
+            tracing::warn!("skipping unparseable message: {e}");
+            EngineError::Protocol(format!("mime parse: {e}"))
+        })?;
+        Ok((raw, parsed))
+    };
+    if !large { return parse(); }
+    let slot = mime_permit().await;
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        parse()
+    }).await.map_err(|e| EngineError::Protocol(format!("delivery MIME worker failed: {e}")))?
+}
+
+#[cfg(test)]
+mod mime_worker_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn large_delivery_waits_for_mime_capacity_and_keeps_its_raw_allocation() {
+        let raw = |body_len: usize| {
+            let mut bytes = b"Subject: admitted\r\n\r\n".to_vec();
+            bytes.resize(bytes.len() + body_len, b'a');
+            bytes
+        };
+        let capacity = std::thread::available_parallelism().map_or(1, usize::from) as u32;
+        let held = mime_slots().acquire_many(capacity).await.unwrap();
+        let large = raw(BLOCKING_MIME_BYTES);
+        let address = large.as_ptr() as usize;
+        let mut large = Box::pin(parse_delivery(large));
+        {
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(large.as_mut().poll(&mut cx).is_pending());
+            let mut small = Box::pin(parse_delivery(raw(10)));
+            assert!(matches!(small.as_mut().poll(&mut cx), std::task::Poll::Ready(Ok(_))));
+        }
+        drop(held);
+        let (raw, parsed) = large.await.unwrap();
+        assert_eq!(raw.as_ptr() as usize, address);
+        assert_eq!(parsed.email.subject.as_deref(), Some("admitted"));
+    }
+}
+
 /// The engine: one local store plus a registry of live account backends.
 ///
 /// Cloneable-by-`Arc` at the call sites that need `'static` tasks (change
@@ -112,6 +170,7 @@ const FETCH_UNKNOWN_SIZE_COST: u64 = 256 * 1024;
 pub struct Engine {
     store: Store,
     accounts: Mutex<HashMap<String, AccountRuntime>>,
+    reader_bodies: Mutex<HashMap<(String, String), std::sync::Weak<ReaderBodyWork>>>,
     pim_controls: Mutex<HashMap<String, std::sync::Weak<crate::pim::schedule::SyncControl>>>,
     rejected_credential_revisions: Mutex<HashMap<String, Vec<u8>>>,
     cached_date_upgrade: date_upgrade::DateUpgrade,
@@ -159,6 +218,14 @@ pub struct Engine {
     pub(crate) sync_health: crate::sync_health::SyncHealth,
     /// Catch-up pass period in milliseconds ([`CATCHUP_INTERVAL`]); tests shorten it.
     catchup_interval_ms: AtomicU64,
+}
+
+/// Per-message cold work. Only locks are shared; every caller obtains bytes
+/// from its own account-scoped read. A hydration may itself need a refetch.
+#[derive(Default)]
+pub(crate) struct ReaderBodyWork {
+    fetch: tokio::sync::Mutex<()>,
+    pub(crate) hydrate: tokio::sync::Mutex<()>,
 }
 
 /// State of the one search-index rebuild that may run at a time
@@ -232,6 +299,7 @@ impl Engine {
         Ok(Self {
             store,
             accounts: Mutex::new(HashMap::new()),
+            reader_bodies: Mutex::new(HashMap::new()),
             pim_controls: Mutex::new(HashMap::new()),
             rejected_credential_revisions: Mutex::new(HashMap::new()),
             cached_date_upgrade: date_upgrade::DateUpgrade::default(),
@@ -290,6 +358,20 @@ impl Engine {
     /// The underlying store (so the server can persist accounts/sessions).
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    pub(crate) fn reader_body_work(&self, account: &str, id: &str) -> Arc<ReaderBodyWork> {
+        let key = (account.to_owned(), id.to_owned());
+        let mut bodies = self.reader_bodies.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(work) = bodies.get(&key).and_then(std::sync::Weak::upgrade) {
+            return work;
+        }
+        if bodies.len() == bodies.capacity() {
+            bodies.retain(|_, work| work.strong_count() > 0);
+        }
+        let work = Arc::new(ReaderBodyWork::default());
+        bodies.insert(key, Arc::downgrade(&work));
+        work
     }
 
     /// The engine-side full-text index (plan §1.1).
@@ -456,21 +538,24 @@ impl Engine {
             .runtime(account_id)
             .filter(|rt| Arc::ptr_eq(&rt.backend, backend));
         if let Some(runtime) = runtime {
-            if let Some(revision) = &runtime.credential_revision {
-                self.remember_rejected_credential_revision(account_id, revision);
-                let _ = self
-                    .store
-                    .reject_account_credential_revision(account_id, revision)
-                    .await;
-            }
-            let mut accounts = self.accounts.lock().expect("accounts lock");
-            if accounts
-                .get(account_id)
-                .is_some_and(|rt| Arc::ptr_eq(&rt.backend, backend))
-                && let Some(previous) = accounts.remove(account_id)
-            {
-                previous.initial_sync.cancel();
-            }
+            self.reject_observed_runtime(account_id, &runtime).await;
+        }
+    }
+
+    /// A late provider reply belongs to the registration that sent the request.
+    async fn reject_observed_runtime(&self, account_id: &str, expected: &AccountRuntime) {
+        if self.require_runtime_generation(account_id, expected).is_err() {
+            return;
+        }
+        if let Some(revision) = &expected.credential_revision {
+            self.remember_rejected_credential_revision(account_id, revision);
+            let _ = self.store.reject_account_credential_revision(account_id, revision).await;
+        }
+        let mut accounts = self.accounts.lock().expect("accounts lock");
+        if accounts.get(account_id).is_some_and(|rt| Arc::ptr_eq(&rt.initial_sync, &expected.initial_sync))
+            && let Some(previous) = accounts.remove(account_id)
+        {
+            previous.initial_sync.cancel();
         }
     }
 
@@ -584,6 +669,24 @@ impl Engine {
         let result = self.resync_runtime_untimed(account_id, rt, None, false, false).await;
         guard.finish(&result);
         result
+    }
+
+    /// Query upstream folder status without selecting a message or downloading bodies.
+    pub async fn mailbox_status(&self, account_id: &str, kind: mw_store::AccountKind) -> Result<Arc<Vec<crate::FolderStatus>>> {
+        let rt = self.require_runtime(account_id)?;
+        let folders = rt.folder_status.read(async {
+            self.require_runtime_generation(account_id, &rt)?;
+            let folders = match rt.backend.list_mailboxes().await {
+                Err(error @ EngineError::Auth(_)) => {
+                    self.reject_observed_runtime(account_id, &rt).await;
+                    return Err(error);
+                }
+                result => result?,
+            };
+            Ok(folders.into_iter().map(|folder| crate::FolderStatus::from_mailbox(kind, folder)).collect())
+        }).await?;
+        self.require_runtime_generation(account_id, &rt)?;
+        Ok(folders)
     }
 
     /// Explicit refresh reaches the upstream before the caller re-queries JMAP.
@@ -919,7 +1022,7 @@ impl Engine {
                 owned.iter().filter(|r| !skipped.contains(*r)).collect();
             let received: std::collections::HashSet<_> = raws.iter().map(|raw| &raw.message_ref).collect();
             if expected != received { return Err(EngineError::Protocol("incomplete mailbox fetch".into())); }
-            for raw in &raws {
+            for raw in raws {
                 self.require_runtime_generation(account_id, rt)?;
                 self.ingest(account_id, mailbox_id, raw).await?;
             }
@@ -977,7 +1080,7 @@ impl Engine {
                 None => {
                     let raws = rt.backend.fetch_raw(std::slice::from_ref(mref)).await?;
                     if raws.len()!=1 || raws[0].message_ref!=*mref { return Err(EngineError::Protocol("incomplete changed-message fetch".into())); }
-                    for raw in &raws {
+                    for raw in raws {
                         self.require_runtime_generation(account_id, rt)?;
                         self.ingest(account_id, mailbox_id, raw).await?;
                     }
@@ -1121,9 +1224,9 @@ impl Engine {
         &self,
         account_id: &str,
         mailbox_id: &str,
-        raw: &RawMessage,
+        raw: RawMessage,
     ) -> Result<String> {
-        self.ingest_message(account_id, mailbox_id, raw, true).await
+        self.ingest_message(account_id, mailbox_id, raw, true, None).await
     }
 
     /// Historical imports update the cache and change state, but are not new
@@ -1132,9 +1235,10 @@ impl Engine {
         &self,
         account_id: &str,
         mailbox_id: &str,
-        raw: &RawMessage,
+        raw: RawMessage,
+        parsed: Option<mw_mime::Parsed>,
     ) -> Result<String> {
-        self.ingest_message(account_id, mailbox_id, raw, false)
+        self.ingest_message(account_id, mailbox_id, raw, false, parsed)
             .await
     }
 
@@ -1142,8 +1246,9 @@ impl Engine {
         &self,
         account_id: &str,
         mailbox_id: &str,
-        raw: &RawMessage,
+        mut raw: RawMessage,
         arrival: bool,
+        parsed: Option<mw_mime::Parsed>,
     ) -> Result<String> {
         // Resolve the immutable mailbox owner before threading, sealing body
         // bytes, indexing or applying ingest rules. The store rechecks inside
@@ -1152,11 +1257,12 @@ impl Engine {
             return Err(EngineError::Store(mw_store::StoreError::NotFound));
         }
         let publication_ticket=self.reserve_index_publication(account_id,1).await?;
-        let parsed = match mw_mime::parse(&raw.raw) {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::warn!("skipping unparseable message: {e}");
-                return Err(EngineError::Protocol(format!("mime parse: {e}")));
+        let parsed = match parsed {
+            Some(validated) => validated,
+            None => {
+                let (bytes, parsed) = parse_delivery(raw.raw).await?;
+                raw.raw = bytes;
+                parsed
             }
         };
         let mut email = parsed.email;
@@ -1709,8 +1815,27 @@ impl Engine {
         }
         // Body not cached (e.g. evicted): re-fetch from the backend if the
         // message still has upstream coordinates.
-        if let Some(mref) = self.imap_ref_for(stable_id).await? {
-            let rt = self.require_runtime(account_id)?;
+        if msg.uidvalidity == 0 { return Ok(None); }
+        let rt = self.require_runtime(account_id)?;
+        let work;
+        let _fetch;
+        let mut msg = msg;
+        if rt.backend.supports_cached_body_refetch() {
+            work = self.reader_body_work(account_id, stable_id);
+            _fetch = work.fetch.lock().await;
+            // The leader may have finished (or been cancelled) between the
+            // first miss and admission. Recheck ownership, location and bytes.
+            self.require_runtime_generation(account_id, &rt)?;
+            msg = match self.store.get_message(stable_id).await {
+                Ok(current) if current.account_id == account_id => current,
+                Ok(_) | Err(mw_store::StoreError::NotFound) => return Ok(None),
+                Err(e) => return Err(EngineError::Store(e)),
+            };
+            if msg.blob_ref.is_some() && let Some(raw) = self.cached_body_for_message(&msg).await? {
+                return Ok(Some(raw));
+            }
+        }
+        if let Some(mref) = self.imap_ref_at(&msg.mailbox_id, msg.uidvalidity, msg.uid).await? {
             let raws = rt.backend.fetch_raw(std::slice::from_ref(&mref)).await?;
             if raws.len()>1 || raws.first().is_some_and(|raw|raw.message_ref!=mref){return Err(EngineError::Protocol("mismatched message-body refetch".into()));}
             if let Some(first) = raws.into_iter().next() {

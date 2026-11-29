@@ -65,9 +65,18 @@ export function vmWitness(samples,{startMs,endMs},{plan,runContainerIds=[],thres
 }
 
 // Windows host side. hostSamples: [{tMs, processes:{pid:{name,cpuSeconds}}}] already shifted to the VM clock.
-export function hostWitness(hostSamples,{startMs,endMs},{hostLogicalCpus,excludePids=[],thresholds=DEFAULT_THRESHOLDS,intervalMs=2000}){
- if(!Array.isArray(hostSamples)||!hostSamples.length)return {sampled:false,reasons:[],note:'Windows host processes were not sampled: work outside the Docker VM is invisible to this stage'};
+export function hostWitness(hostSamples,{startMs,endMs},{hostLogicalCpus,excludePids=[],thresholds=DEFAULT_THRESHOLDS,intervalMs=2000,requested=false}){
+ if(!Array.isArray(hostSamples)||!hostSamples.length){
+  const note=requested?'Windows host sampling was requested but no usable samples were recorded':'Windows host sampling was not requested; the quiet verdict covers the Docker VM';
+  return {requested,sampled:false,reasons:requested?[note]:[],note};
+ }
  const maxGapMs=Math.max(intervalMs*3,3000),seconds=(endMs-startMs)/1000,skip=new Set(excludePids.map(String));
+ const first=hostSamples.findLastIndex(sample=>sample.tMs<=startMs);
+ const last=hostSamples.findIndex(sample=>sample.tMs>=endMs);
+ if(first<0||last<=first||hostSamples.slice(first+1,last+1).some((sample,i)=>sample.tMs-hostSamples[first+i].tMs>maxGapMs)){
+  const note='Windows host process samples do not bracket the full stage at the required interval';
+  return {requested,sampled:false,reasons:[note],note};
+ }
  const pids=new Set();for(const sample of hostSamples)for(const pid of Object.keys(sample.processes??{}))if(!skip.has(pid))pids.add(pid);
  const rows=[];
  for(const pid of pids){
@@ -82,14 +91,14 @@ export function hostWitness(hostSamples,{startMs,endMs},{hostLogicalCpus,exclude
  const reasons=[];
  if(Number.isInteger(hostLogicalCpus)&&hostLogicalCpus>0&&total/hostLogicalCpus>thresholds.hostOtherShare)reasons.push(`Windows processes outside the VM used ${round(total)} CPU, ${(total/hostLogicalCpus*100).toFixed(1)}% of ${hostLogicalCpus} logical CPUs (limit ${thresholds.hostOtherShare*100}%)`);
  if(build>thresholds.hostBuildCpus)reasons.push(`build or test processes on the Windows host used ${round(build)} CPU (limit ${thresholds.hostBuildCpus}): builds were not paused`);
- return {sampled:true,otherCpus:round(total),buildCpus:round(build),top:rows.slice(0,10),reasons,
+ return {requested,sampled:true,otherCpus:round(total),buildCpus:round(build),top:rows.slice(0,10),reasons,
   note:'per-process CPU time from Get-Process; a process that exits inside the window is counted up to its last sample'};
 }
 
-export function stageQuiet(stage,{window,samples,hostSamples,plan,runContainerIds,hostLogicalCpus,excludePids,thresholds=DEFAULT_THRESHOLDS,intervalMs,hostIntervalMs}){
+export function stageQuiet(stage,{window,samples,hostSamples,plan,runContainerIds,hostLogicalCpus,excludePids,thresholds=DEFAULT_THRESHOLDS,intervalMs,hostIntervalMs,hostSamplingRequested}){
  if(!window)return {contaminated:true,reasons:['stage has no scheduled window: quiet host cannot be shown'],thresholds};
  const vm=vmWitness(samples,window,{plan,runContainerIds,thresholds,intervalMs});
- const host=hostWitness(hostSamples,window,{hostLogicalCpus,excludePids,thresholds,intervalMs:hostIntervalMs});
+ const host=hostWitness(hostSamples,window,{hostLogicalCpus,excludePids,thresholds,intervalMs:hostIntervalMs,requested:hostSamplingRequested});
  const reasons=[...vm.reasons,...host.reasons];
  return {contaminated:reasons.length>0,reasons,thresholds,vm,host,
   rule:'t62-100k plan section 8 rule 1: a contaminated stage is discarded, not averaged'};

@@ -38,6 +38,7 @@ import {runDefinition,legRows,weightedMix,markdownSummary} from './rig-shapes.mj
 import {compare,markdownComparison,metricsOfSummary,readBaseline,writeBaseline,bless,DEFAULT_THRESHOLD} from './rig-compare.mjs';
 
 const HERE=dirname(fileURLToPath(import.meta.url));
+const PG_FIXTURE_DATABASE='mw_fixture_rig';
 export const SAMPLE_INTERVAL_MS=250,HOST_INTERVAL_MS=2000;
 
 export function parseArgs(argv){
@@ -119,8 +120,8 @@ function dockerBinary(){
  return process.platform==='win32'?'C:/Program Files/Docker/Docker/resources/bin/docker.exe':'docker';
 }
 export function realDocker(binary=dockerBinary()){
- return (args,{timeoutMs=600000}={})=>new Promise((resolveRun,reject)=>execFile(binary,args,{timeout:timeoutMs,maxBuffer:64<<20,windowsHide:true},(error,stdout)=>{
-  if(error)reject(new Error(`docker ${args[0]} ${args[1]??''} failed`));else resolveRun(String(stdout).trim());
+ return (args,{timeoutMs=600000}={})=>new Promise((resolveRun,reject)=>execFile(binary,args,{timeout:timeoutMs,maxBuffer:64<<20,windowsHide:true},(error,stdout,stderr)=>{
+  if(error)reject(new Error(`docker ${args[0]} ${args[1]??''} failed`));else resolveRun((args[0]==='logs'?stdout+stderr:stdout).trim());
  }));
 }
 
@@ -145,6 +146,26 @@ async function containerNames(docker){
  return Object.fromEntries(text.split('\n').filter(Boolean).map(line=>{const [id,name]=line.split(' ');return [id.slice(0,12),name];}));
 }
 
+async function waitForCampaign(docker,names,infrastructure,timeoutMs){
+ const wait=async role=>{
+  const code=Number(await docker(['wait',names[role]],{timeoutMs}));
+  infrastructure[role+'Exit']=code;
+  if(code!==0)throw Error(`Benchmark ${role} exited with code ${code}`);
+  return role;
+ };
+ const app=wait('app'),generator=wait('generator');
+ const first=await Promise.race([app,generator]);
+ const peer=first==='app'?'generator':'app';
+ let timer;
+ try{
+  // The successful fixture consumed the generator's report already. If the
+  // generator exited first, the fixture still has to export it and shut down.
+  await Promise.race([peer==='app'?app:generator,new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(Error(`Benchmark ${peer} still running after ${first} exited`)),peer==='app'?600000:10000);
+  })]);
+ }finally{clearTimeout(timer);}
+}
+
 // One leg end to end. `docker` is injectable for tests.
 export async function runLeg(plan,leg,{runId,image,reportDir,privateDir,docker=realDocker(),startHostSampler=null,waitTimeoutMs=4*3600*1000}){
  const prefix=`mw-rig-${runId}-${leg.id}`,legDir=join(reportDir,leg.id);
@@ -152,40 +173,56 @@ export async function runLeg(plan,leg,{runId,image,reportDir,privateDir,docker=r
  await mkdir(legDir,{recursive:true});await mkdir(privateDir,{recursive:true,mode:0o700});
  const envFile=join(privateDir,`${leg.id}.app.env`),pgEnvFile=join(privateDir,`${leg.id}.pg.env`);
  const key=randomBytes(32).toString('hex'),pgPassword=randomBytes(24).toString('hex');
- const env={...leg.env,MW_DB_KEY:key,...(plan.backend==='postgres'?{MW_LOAD_FIXTURE_PG_DSN:`postgres://mailwoman:${pgPassword}@mw-load-pg:5432/mailwoman`}:{})};
+ const env={...leg.env,MW_DB_KEY:key,...(plan.backend==='postgres'?{MW_LOAD_FIXTURE_PG_DSN:`postgres://mailwoman:${pgPassword}@mw-load-pg:5432/${PG_FIXTURE_DATABASE}`}:{})};
  await writeFile(envFile,Object.entries(env).map(([k,v])=>`${k}=${v}`).join('\n')+'\n',{mode:0o600});
- if(plan.backend==='postgres')await writeFile(pgEnvFile,`POSTGRES_USER=mailwoman\nPOSTGRES_PASSWORD=${pgPassword}\nPOSTGRES_DB=mailwoman\n`,{mode:0o600});
+ if(plan.backend==='postgres')await writeFile(pgEnvFile,`POSTGRES_USER=mailwoman\nPOSTGRES_PASSWORD=${pgPassword}\nPOSTGRES_DB=${PG_FIXTURE_DATABASE}\n`,{mode:0o600});
  const commands=legCommands(plan,leg,{prefix,image,envFile,pgEnvFile});
  const infrastructure={schema:1,run:plan.run,leg:leg.id,prefix,image,imageId:null,backend:plan.backend,cpusets:Object.fromEntries(Object.entries(plan.cpus.roles).map(([role,v])=>[role,v.cpuset])),
   vmVcpus:plan.cpus.vcpus,outsideCpuset:plan.cpus.outsideCpuset,generatorWorkers:plan.generatorWorkers,appMemory:plan.appMemory,instrumented:leg.instrumented,
   environment:leg.env,privateEnvironment:'outside the report folder; deleted after the leg',startedAtUtc:new Date().toISOString()};
- let hostSampler=null;
+ let hostSampler=null,samplerStarted=false;
+ const ids={};
  try{
   infrastructure.imageId=await docker(['image','inspect','--format','{{.Id}}',image]);
   infrastructure.imageRuntime=imageRuntime(await docker(['run','--rm','--network','none','--cpus','0.5','--entrypoint','sh',image,'-c','ldd --version 2>&1 | head -1; ldd /out/request-load-fixture 2>&1; grep PRETTY_NAME /etc/os-release'],{timeoutMs:60000}).catch(()=>''));
   for(const args of commands.volumes)await docker(args);
   if(commands.network)await docker(commands.network);
   await docker(commands.setup);
-  const ids={};
   if(commands.database){ids.database=await docker(commands.database);
-   for(let i=0;;i++){try{await docker(['exec',commands.names.database,'pg_isready','-U','mailwoman','-d','mailwoman'],{timeoutMs:10000});break;}catch{if(i>60)throw new Error('PostgreSQL did not become ready');await new Promise(r=>setTimeout(r,1000));}}}
+   for(let i=0;;i++){try{await docker(['exec',commands.names.database,'pg_isready','-h','127.0.0.1','-U','mailwoman','-d',PG_FIXTURE_DATABASE],{timeoutMs:10000});break;}catch{if(i>60)throw new Error('PostgreSQL did not become ready');await new Promise(r=>setTimeout(r,1000));}}}
   ids.app=await docker(commands.app);
   ids.generator=await docker(commands.generator);
   infrastructure.containerIds=Object.fromEntries(Object.entries(ids).map(([k,v])=>[k,v.slice(0,12)]));
   await docker(commands.sampler(ids));
+  samplerStarted=true;
   infrastructure.clock=await clockOffsetMs(docker,commands.names.sampler);
   infrastructure.containersAtStart=await containerNames(docker);
   if(startHostSampler)hostSampler=await startHostSampler(legDir);
-  infrastructure.generatorExit=Number(await docker(['wait',commands.names.generator],{timeoutMs:waitTimeoutMs}));
-  infrastructure.appExit=Number(await docker(['wait',commands.names.app],{timeoutMs:600000}));
+  await waitForCampaign(docker,commands.names,infrastructure,waitTimeoutMs);
   infrastructure.containersAtEnd=await containerNames(docker);
   await docker(['stop','-t','10',commands.names.sampler]);
   if(hostSampler)await hostSampler.stop();
   await docker(['cp',`${commands.names.app}:/scratch/reports/.`,join(legDir,'reports')]);
   await docker(['cp',`${commands.names.sampler}:/scratch/rig/samples.jsonl`,join(legDir,'samples.jsonl')]);
-  await writeFile(join(legDir,'app.log'),await docker(['logs','--tail','400',commands.names.app]).catch(()=>'')+'\n');
+ }catch(error){
+  infrastructure.failure=error.message;
+  if(ids.app)await docker(['cp',`${commands.names.app}:/scratch/reports/.`,join(legDir,'reports')]).catch(()=>{});
+  if(samplerStarted){
+   // The sidecar writes its failure report next to private credentials. Copy only the public report.
+   const runs=await docker(['exec',commands.names.sampler,'node','-e',"process.stdout.write(require('fs').readdirSync('/scratch/control').join('\\n'))"]).catch(()=>'');
+   for(const run of runs.split(/\r?\n/).filter(name=>/^run-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(name))){
+    await docker(['cp',`${commands.names.app}:/scratch/control/${run}/report.json`,join(legDir,`${run}-generator-report.json`)]).catch(()=>{});
+   }
+   await docker(['cp',`${commands.names.sampler}:/scratch/rig/samples.jsonl`,join(legDir,'samples.jsonl')]).catch(()=>{});
+  }
+  throw error;
  }finally{
   if(hostSampler)await hostSampler.stop().catch(()=>{});
+  for(const role of ['app','generator']){
+   if(!ids[role])continue;
+   const logs=await docker(['logs','--tail','400',commands.names[role]]).catch(()=>'');
+   await writeFile(join(legDir,role+'.log'),logs.replaceAll(pgPassword,'[redacted]').replaceAll(key,'[redacted]')+'\n').catch(()=>{});
+  }
   infrastructure.finishedAtUtc=new Date().toISOString();
   for(const args of commands.cleanup)await docker(args).catch(()=>{});
   await rm(envFile,{force:true});await rm(pgEnvFile,{force:true});
@@ -205,18 +242,31 @@ export function windowsHostSampler(){
 }
 
 async function readHostSamples(path,offsetMs){
+ if(!Number.isFinite(offsetMs))return {samples:[],excludePids:[]};
  let text;try{text=await readFile(path,'utf8');}catch{return {samples:[],excludePids:[]};}
  const samples=[],excludePids=[process.pid];
  for(const line of text.split('\n')){
   if(!line.trim())continue;
-  try{const v=JSON.parse(line);if(Number.isInteger(v.samplerPid)){excludePids.push(v.samplerPid);continue;}if(Number.isFinite(v.tMs)&&v.processes)samples.push({tMs:v.tMs+(offsetMs??0),processes:v.processes});}catch{/* partial last line */}
+  try{const v=JSON.parse(line);if(Number.isInteger(v.samplerPid)){excludePids.push(v.samplerPid);continue;}
+   if(Number.isFinite(v.tMs)&&v.processes&&Object.values(v.processes).some(p=>typeof p?.name==='string'&&Number.isFinite(p.cpuSeconds)))samples.push({tMs:v.tMs+offsetMs,processes:v.processes});
+  }catch{/* partial last line */}
  }
+ samples.sort((a,b)=>a.tMs-b.tMs);
  return {samples,excludePids};
 }
 
 // Rows of one leg directory.
 export async function analyseLeg(plan,leg,legDir){
- const infrastructure=JSON.parse(await readFile(join(legDir,'infrastructure.json'),'utf8'));
+ const excluded=reason=>({rows:[],notes:[`${leg.id}: excluded from capacity rows. ${reason}`]});
+ let infrastructure;
+ try{infrastructure=JSON.parse(await readFile(join(legDir,'infrastructure.json'),'utf8'));}
+ catch(error){if(error.code==='ENOENT')return excluded('No infrastructure record for this leg');throw error;}
+ if(infrastructure.failure)return excluded(infrastructure.failure);
+ for(const role of ['app','generator']){
+  const exit=infrastructure[role+'Exit'];
+  if(!Number.isInteger(exit))return excluded(`The ${role} exit status was not recorded`);
+  if(exit!==0)return excluded(`The ${role} exited with code ${exit}`);
+ }
  const {samples,malformed}=parseSamples(await readFile(join(legDir,'samples.jsonl'),'utf8').catch(()=>''));
  const names=infrastructure.containersAtEnd??infrastructure.containersAtStart??{};
  for(const sample of samples)for(const [id,row] of Object.entries(sample.others??{}))if(names[id])row.name=names[id];
@@ -227,13 +277,16 @@ export async function analyseLeg(plan,leg,legDir){
  const files=(await readdir(reportsDir).catch(()=>[])).filter(name=>/^native-[0-9]+\.json$/.test(name));
  if(files.length!==1)return {rows:[],notes:[`${leg.id}: expected one native-<users>.json report, found ${files.length}`]};
  const report=JSON.parse(await readFile(join(reportsDir,files[0]),'utf8'));
+ if(report.kind!=='coordinated-native-http-fixture')return excluded(`Unrecognized report kind ${report.kind??'unknown'}`);
+ if(report.coordinationValid===false||report.failedAfterLoad===true)return excluded(report.failureMessage||'Generator coordination failed');
+ if(report.t34Modes?.valid===false)return excluded(`Invalid server mode evidence: ${report.t34Modes.invalidReasons?.join(', ')||'no reason provided'}`);
+ if(leg.env?.MW_LOAD_FIXTURE_REQUEST_INPUTS_EXPECT&&report.t34Modes?.valid!==true)return excluded('Requested server mode evidence was not verified');
  const labels={app:'app',generator:'generator',...(plan.backend==='postgres'?{database:'database'}:{})};
  const runContainerIds=Object.values(infrastructure.containerIds??{}).concat(infrastructure.prefix?Object.entries(names).filter(([,n])=>n.startsWith(infrastructure.prefix)).map(([id])=>id):[]);
- const rows=legRows(report,{leg,samples,hostSamples,plan:plan.cpus,labels,runContainerIds,hostLogicalCpus:plan.hostLogicalCpus,excludePids,thresholds:plan.thresholds,intervalMs:plan.sampler.intervalMs,hostIntervalMs:plan.sampler.hostIntervalMs});
+ const rows=legRows(report,{leg,samples,hostSamples,plan:plan.cpus,labels,runContainerIds,hostLogicalCpus:plan.hostLogicalCpus,excludePids,thresholds:plan.thresholds,intervalMs:plan.sampler.intervalMs,hostIntervalMs:plan.sampler.hostIntervalMs,hostSamplingRequested:plan.sampler.hostSampler});
  const notes=[];
  if(malformed)notes.push(`${leg.id}: ${malformed} malformed sampler lines ignored`);
- if(report.kind!=='coordinated-native-http-fixture')notes.push(`${leg.id}: report kind ${report.kind??'unknown'} (a failure report has no stages)`);
- if(!hostSamples.length)notes.push(`${leg.id}: Windows host processes were not sampled (--host-sampler not given): work outside the Docker VM is not in the quiet verdict`);
+ if(!hostSamples.length)notes.push(plan.sampler.hostSampler?`${leg.id}: requested Windows host sampling has no usable clock-aligned samples`:`${leg.id}: Windows host sampling was not requested; the quiet verdict covers the Docker VM`);
  return {rows,notes,judgedAgainst:report.judgedAgainst??null,imageRuntime:infrastructure.imageRuntime??null,idleWindows};
 }
 

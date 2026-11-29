@@ -933,3 +933,41 @@ async fn planner_route_statements_postgres() {
 
 #[path = "write_route_inventory_tests.rs"]
 mod write_route_inventory;
+
+/// Alternate the original and narrow Email/get assemblers at concurrency one.
+/// Both arms validate identical membership JSON. Request dispatch, state tokens
+/// and HTTP are outside this measurement.
+#[tokio::test]
+#[ignore = "serial warm membership readback diagnostic"]
+async fn membership_readback_cost() {
+    let (hot, backend) = if let Some(hot) = Hot::pg().await {
+        (hot, "postgres")
+    } else {
+        (Hot::sqlite().await, "sqlite-memory")
+    };
+    let id = hot.a_ids[0].as_str();
+    let read = async |membership_only| {
+        let fill = super::EmailFill {
+            prepared_only: false, prepared_source: None, membership_only, metadata_only: true,
+            headers: Vec::new(), threading: false, raw_derived: false, calendar: false,
+            focus: false, mentions: false,
+        };
+        let page = hot.engine.build_emails(&hot.a, &[id], &fill, None).await.unwrap();
+        let mut email = page.emails.into_iter().next().unwrap().unwrap();
+        email.as_object_mut().unwrap().retain(|key, _| matches!(key.as_str(), "id" | "mailboxIds" | "keywords"));
+        email
+    };
+    let expected = read(false).await;
+    assert_eq!(read(true).await, expected);
+    for membership_only in [false, true, true, false] {
+        const READS: usize = 500;
+        let started = std::time::Instant::now();
+        for _ in 0..READS {
+            assert_eq!(read(membership_only).await, expected);
+        }
+        println!("MEMBERSHIP_COST {}", json!({
+            "backend":backend, "narrow":membership_only, "reads":READS,
+            "elapsedMicros":started.elapsed().as_micros(),
+        }));
+    }
+}

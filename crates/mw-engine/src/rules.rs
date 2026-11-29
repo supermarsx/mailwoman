@@ -88,7 +88,7 @@ impl Engine {
                     if let Some(dest) = resolve_mailbox(&mailboxes, target)
                         && dest != mailbox_id
                     {
-                        self.move_email(&rt, stable_id, &dest).await?;
+                        self.move_email(account_id, &rt, stable_id, &dest).await?;
                         // Audit/webhook feed off the rule execution (plan §3 e10).
                         // Metadata only — never mail content (§21.1).
                         self.emit_audit(crate::v6::AuditEvent {
@@ -152,7 +152,7 @@ impl Engine {
         if let Some(dest) = resolve_mailbox(&mailboxes, "Junk")
             && dest != mailbox_id
         {
-            self.move_email(&rt, stable_id, &dest).await?;
+            self.move_email(account_id, &rt, stable_id, &dest).await?;
         }
         // Content-free audit (§21.1): verdict only, never the message.
         self.emit_audit(crate::v6::AuditEvent {

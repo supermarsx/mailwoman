@@ -127,3 +127,66 @@ an explicit sufficient deadline rather than treating a truncated run as complete
 
 Do not report the mail fixture as whole-application coverage. The source audit
 above describes coverage, not successful execution of those pending cohorts.
+
+## November 29 investigation of the 40,000 RPS milestone
+
+At 40,000 successful HTTP requests per second, the fixture's 65/35 mix requires
+26,000 reads and 14,000 writes every second. The writes contain 16,000 flag
+changes, 10,400 moves or trash operations and 800 draft mutations per second,
+including restorations. Four fully occupied application cores allow an average
+of 100 microseconds of application CPU per request at that rate. The database
+and providers have separate budgets.
+
+The November 29 PostgreSQL 16 release baseline at `ff1e53b88` used 1,000
+accounts with 50 messages each, four application cores, four database cores
+and 64 concurrent requests. Each stage had a 10-second warmup and a 60-second
+measurement window. All five stages recorded zero request errors, throttles
+and timeouts. Concurrent host activity exceeded the rig's quiet-host threshold
+in every stage, so these figures describe this run only.
+
+| Release workload | Accepted requests per second |
+| --- | ---: |
+| 65% reads and 35% writes | 148.7 |
+| Move and restore | 54.5 |
+| Flag and restore | 239.5 |
+| Inbox list | 161.5 |
+| Read body and attachment metadata | 464.3 |
+
+The mixed stage accepted 8,919 requests inside the window. Latency was 214 ms
+at p50 and 2,390 ms at p99. Process-wide database counters, including the drain
+and background work, measured 48.85 statements and 3.14 commits per request.
+The application used 20.55 ms of CPU per accepted request and PostgreSQL used
+18.56 ms. At the target rate on this allocation each has 0.10 ms per request.
+Reducing reads helps account opening. The write budget also requires cutting
+work in move publication and amortizing durable commits across independent
+accounts while preserving per-account mutation order.
+
+| Operation | Before | After | Measurement |
+| --- | ---: | ---: | --- |
+| List primary and linked accounts over HTTP, warm | 68.19 ms p50 / 73.14 ms p95 | 35.28 ms p50 / 41.18 ms p95 | Two alternating pairs of native Windows debug runs, 40 sequential requests per executable |
+| Read 50 message bodies, warm | 103 statements | 2 statements | Engine with the UI reader property list and cached fixture messages |
+| Read 50 message bodies, cold | 153 statements | 52 statements | Same fixture with cold envelope cache |
+| Confirm two flag mutations in one four-method JMAP batch | 23 SQLite / 24 PostgreSQL | 21 SQLite / 22 PostgreSQL | SQLite statements and PostgreSQL round trips, including two commits |
+| Move a message with its source and destination verified | 20 SQLite / 14 PostgreSQL | 18 SQLite / 12 PostgreSQL | Physical statements in SQLite and round trips in PostgreSQL 16 around the engine move |
+| Load status for 32 folders on IMAP without LIST-STATUS | 1,529 ms | 230 ms | Warm TCP provider fixture with 40 ms delayed replies, six reads per version |
+| Sanitize small mail HTML | 44.75 µs | 25.38 µs | Native release, in process |
+| Sanitize a 3,000-element styled message | 59.43 ms | 41.51 ms | Native release, in process |
+| Sanitize a 2 MB marketing message | 349.17 ms | 348.67 ms | Native release, in process |
+
+The alternating native sanitizer runs produced identical output on the comparison
+corpus. The browser WASM comparison also matched across all six public exports.
+Full mail capacity still depends on acknowledged upstream mutations, database
+transactions and search publication. A move currently republishes the search
+document so folder searches immediately see its new location. A cheaper move
+path must preserve folder-filtered search, restart recovery and read-after-write
+visibility before its throughput can count toward the milestone.
+
+The account-list comparison used a real primary POP3 account and a linked IMAP
+account. The first account-list request took 80.5–82.2 ms before the change and
+42.6–46.0 ms after it. The baseline was an existing executable whose Git
+revision could not be recovered. Debug source hashes tied the candidate's
+account-list and bootstrap code to `e1e3ac2b6`. In the same experiment the full
+19-section bootstrap measured 2.062 s versus 2.066 s at p50. The candidate
+executable predates the change that starts independent sections alongside
+`/api/me`. The scheduler's concurrency and account-selection behavior were
+covered separately.

@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs,buildPlan,legCommands,runLeg,analyseLeg,writeSummary,imageRuntime} from './bench-rig.mjs';
 
 const ID=c=>c.repeat(64);
+const flag=(args,name)=>args[args.indexOf(name)+1];
 
 test('arguments are strict and the plan pins every role to disjoint CPUs recorded as MW_LOAD_HOST_*',()=>{
  assert.throws(()=>parseArgs(['go']));assert.throws(()=>parseArgs(['plan','--nope=1']));assert.throws(()=>parseArgs(['plan','x']));
@@ -30,7 +31,6 @@ test('arguments are strict and the plan pins every role to disjoint CPUs recorde
 test('docker commands: cpusets on every container, no network for SQLite, an internal network for PostgreSQL, secrets only in env files',()=>{
  const plan=buildPlan(parseArgs(['plan','--run=r0a']).args);
  const c=legCommands(plan,plan.legs[0],{prefix:'mw-rig-x-transport',image:'img',envFile:'/p/app.env',pgEnvFile:'/p/pg.env'});
- const flag=(args,name)=>args[args.indexOf(name)+1];
  assert.equal(flag(c.app,'--cpuset-cpus'),'1-4');assert.equal(flag(c.app,'--network'),'none');
  assert.equal(flag(c.generator,'--cpuset-cpus'),'5-8');assert.equal(flag(c.generator,'--network'),'container:mw-rig-x-transport-app');
  assert.ok(c.generator.includes('MW_LOAD_HOST_CPUSET_APP=1-4'));assert.ok(c.generator.includes('--workers=4'));
@@ -99,6 +99,29 @@ test('one leg end to end with a recorded Docker: order, cleanup, private files r
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
+test('PostgreSQL R1 creates, probes and connects to the same isolated fixture database',async()=>{
+ const root=await mkdtemp(join(os.tmpdir(),'bench-rig-'));
+ try{
+  const plan=buildPlan(parseArgs(['plan','--run=r1','--backend=postgres','--legs=release-mix']).args);
+  const log=[],privateDir=join(root,'private'),simulate=fakeDocker(log,{reportStages:[],samples:''});
+  let created,connected;
+  const docker=async args=>{
+   if(args.includes('--env-file')){
+    const env=await readFile(flag(args,'--env-file'),'utf8');
+    if(args.includes('postgres:16'))created=env.match(/^POSTGRES_DB=(.+)$/m)[1];
+    else connected=new URL(env.match(/^MW_LOAD_FIXTURE_PG_DSN=(.+)$/m)[1]).pathname.slice(1);
+   }
+   return simulate(args);
+  };
+  await runLeg(plan,plan.legs[0],{runId:'pg',image:'img',reportDir:root,privateDir,docker});
+  assert.match(created,/^mw_fixture/);
+  assert.equal(connected,created);
+  const ready=log.find(args=>args.includes('pg_isready'));
+  assert.equal(flag(ready,'-h'),'127.0.0.1');
+  assert.equal(flag(ready,'-d'),created);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
 test('a failing leg still removes its containers and volumes',async()=>{
  const root=await mkdtemp(join(os.tmpdir(),'bench-rig-'));
  try{
@@ -106,6 +129,62 @@ test('a failing leg still removes its containers and volumes',async()=>{
   const docker=async args=>{log.push(args);if(args[0]==='run'&&args.includes('-d')&&args[args.indexOf('--name')+1].endsWith('-generator'))throw new Error('docker run failed');return args[0]==='run'?ID('a'):'';};
   await assert.rejects(runLeg(plan,plan.legs[0],{runId:'t2',image:'img',reportDir:root,privateDir:join(root,'p'),docker}),/docker run failed/);
   assert.ok(log.some(a=>a[0]==='rm'&&a.includes('mw-rig-t2-transport-app')));assert.ok(log.some(a=>a[0]==='volume'&&a[1]==='rm'));
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('an early fixture exit interrupts a generator waiting for readiness and preserves failure evidence',async()=>{
+ const root=await mkdtemp(join(os.tmpdir(),'bench-rig-'));
+ try{
+  const plan=buildPlan(parseArgs(['plan','--run=r1','--legs=release-mix']).args),log=[];
+  const simulate=fakeDocker(log,{reportStages:[],samples:'partial sample'}),run='run-14832c93-24da-481f-a502-ff006c26d873';
+  let releaseGenerator;
+  const docker=async args=>{
+   if(args[0]==='wait'&&args[1].endsWith('-generator'))return new Promise(resolve=>{releaseGenerator=resolve;});
+   if(args[0]==='wait'&&args[1].endsWith('-app'))return '101';
+   if(args[0]==='rm')releaseGenerator?.('137');
+   if(args[0]==='exec'&&args.at(-1).includes('readdirSync'))return run;
+   return simulate(args);
+  };
+  await assert.rejects(runLeg(plan,plan.legs[0],{runId:'dead',image:'img',reportDir:root,privateDir:join(root,'p'),docker}),/app exited with code 101/);
+  const dir=join(root,'release-mix');
+  assert.equal(JSON.parse(await readFile(join(dir,'infrastructure.json'),'utf8')).appExit,101);
+  assert.match(await readFile(join(dir,'app.log'),'utf8'),/log line/);
+  assert.match(await readFile(join(dir,'generator.log'),'utf8'),/log line/);
+  assert.ok(log.some(a=>a[0]==='cp'&&a[1].endsWith(`/${run}/report.json`)));
+  assert.ok(!log.some(a=>a[0]==='cp'&&a[1].includes('handoff')));
+  assert.deepEqual(await readdir(join(root,'p')),[]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('offline analysis excludes failed, invalid or unverifiable legs and distinguishes requested host sampling',async()=>{
+ const root=await mkdtemp(join(os.tmpdir(),'bench-rig-'));
+ try{
+  const plan=buildPlan(parseArgs(['plan','--run=r1','--legs=release-mix','--host-sampler']).args);
+  const leg=plan.legs[0],analyse=()=>analyseLeg(plan,leg,root);
+  const infrastructure={generatorExit:0,appExit:0,clock:{offsetMs:0}};
+  const report={kind:'coordinated-native-http-fixture',t34Modes:{valid:true},stages:[{endpoint:'goal-65-35',coordination:{scheduledStartAtMs:1000,scheduledEndAtMs:6000}}]};
+  const reports=join(root,'reports'),file=join(reports,'native-100.json'),infra=join(root,'infrastructure.json');
+  await mkdir(reports);await writeFile(file,JSON.stringify(report));
+  assert.match((await analyse()).notes.join(),/No infrastructure record/);
+  for(const [record,reason] of [[{...infrastructure,failure:'app failed early'},/app failed early/],[{...infrastructure,appExit:101},/app exited with code 101/],[{...infrastructure,generatorExit:1},/generator exited with code 1/],[{appExit:0},/generator exit status was not recorded/]]){
+   await writeFile(infra,JSON.stringify(record));
+   const result=await analyse();assert.deepEqual(result.rows,[]);assert.match(result.notes.join(),reason);
+  }
+  await writeFile(infra,JSON.stringify(infrastructure));
+  for(const [fields,reason] of [[{t34Modes:{valid:false,invalidReasons:['no mirror polls']}},/no mirror polls/],[{t34Modes:null},/not verified/],[{coordinationValid:false},/coordination failed/],[{kind:'legacy'},/Unrecognized report kind/]]){
+   await writeFile(file,JSON.stringify({...report,...fields}));
+   const result=await analyse();assert.deepEqual(result.rows,[]);assert.match(result.notes.join(),reason);
+  }
+  await writeFile(file,JSON.stringify(report));
+  const missing=await analyse();
+  assert.equal(missing.rows[0].quiet.host.sampled,false);
+  assert.match(missing.notes.join(),/requested Windows host sampling/);
+  assert.match(missing.rows[0].quiet.reasons.join(),/was requested/);
+  const host=times=>times.map(tMs=>JSON.stringify({tMs,processes:{1:{name:'idle',cpuSeconds:10}}})).join('\n');
+  await writeFile(join(root,'host-samples.jsonl'),host([1000,3000,5000]));
+  assert.match((await analyse()).rows[0].quiet.reasons.join(),/do not bracket/);
+  await writeFile(join(root,'host-samples.jsonl'),host([1000,3000,5000,7000]));
+  assert.equal((await analyse()).rows[0].quiet.host.sampled,true);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 

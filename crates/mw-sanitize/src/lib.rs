@@ -48,7 +48,8 @@ mod tidy;
 pub use reader::{sanitize_email_html_reader, sanitize_email_html_reader_safe};
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use cssparser::{
@@ -156,6 +157,8 @@ struct Recorded {
     /// `(original, cleaned)` for each link whose tracking parameters were removed.
     links: Vec<(String, String)>,
     link_urls: Vec<String>,
+    /// Only declaration lists whose parse emitted no resource records.
+    inline_styles: HashMap<String, String>,
 }
 
 impl Recorded {
@@ -166,7 +169,29 @@ impl Recorded {
             refs: Vec::new(),
             links: Vec::new(),
             link_urls: Vec::new(),
+            inline_styles: HashMap::new(),
         }
+    }
+
+    fn inline_style(&mut self, value: &str) -> String {
+        // Email templates often repeat the same few declarations on every row.
+        // Bound both individual entries and the memory retained for this message.
+        const MAX_ENTRIES: usize = 128;
+        const MAX_ENTRY_BYTES: usize = 512;
+        if value.len() > MAX_ENTRY_BYTES {
+            return sanitize_declaration_list_with(value, Some(self));
+        }
+        if let Some(style) = self.inline_styles.get(value) {
+            return style.clone();
+        }
+        let before = (self.refs.len(), self.blocked.len());
+        let style = sanitize_declaration_list_with(value, Some(self));
+        if before == (self.refs.len(), self.blocked.len())
+            && self.inline_styles.len() < MAX_ENTRIES && style.len() <= MAX_ENTRY_BYTES
+        {
+            self.inline_styles.insert(value.to_owned(), style.clone());
+        }
+        style
     }
 
     /// The output for one remote image URL: a placeholder, or `None` (stripped,
@@ -268,15 +293,11 @@ const OPTIONAL_END: &[&str] = &[
     "colgroup", "body", "html", "head", "rp", "rt",
 ];
 
-/// Estimate peak element nesting without building a tree (one byte scan).
-fn nesting_depth(input: &str) -> usize {
+/// Stop the document's nesting estimate at the first tag over the limit.
+fn exceeds_nesting_limit(input: &str) -> bool {
     let b = input.as_bytes();
-    let (mut depth, mut peak, mut i) = (0usize, 0usize, 0usize);
-    while i < b.len() {
-        if b[i] != b'<' {
-            i += 1;
-            continue;
-        }
+    let mut depth = 0usize;
+    for (i, _) in input.match_indices('<') {
         let closing = b.get(i + 1) == Some(&b'/');
         let start = i + 1 + usize::from(closing);
         let mut end = start;
@@ -284,19 +305,27 @@ fn nesting_depth(input: &str) -> usize {
             end += 1;
         }
         if end > start && b[start].is_ascii_alphabetic() {
-            let name = input[start..end].to_ascii_lowercase();
-            if !OPTIONAL_END.contains(&name.as_str()) && !tidy::is_void(&name) {
+            let name = &input[start..end];
+            let lower;
+            let name = if name.bytes().any(|b| b.is_ascii_uppercase()) {
+                lower = name.to_ascii_lowercase();
+                lower.as_str()
+            } else {
+                name
+            };
+            if !OPTIONAL_END.contains(&name) && !tidy::is_void(name) {
                 if closing {
                     depth = depth.saturating_sub(1);
                 } else {
                     depth += 1;
-                    peak = peak.max(depth);
+                    if depth > MAX_NESTING_DEPTH {
+                        return true;
+                    }
                 }
             }
         }
-        i = end.max(i + 1);
     }
-    peak
+    false
 }
 
 /// `Some(escaped-text fallback)` when `input` exceeds [`MAX_INPUT_BYTES`] or
@@ -305,7 +334,7 @@ fn nesting_depth(input: &str) -> usize {
 /// for input that is still too big to sanitise).
 pub(crate) fn over_limits(input: &str) -> Option<String> {
     let too_big = input.len() > MAX_INPUT_BYTES;
-    if !too_big && nesting_depth(input) <= MAX_NESTING_DEPTH {
+    if !too_big && !exceeds_nesting_limit(input) {
         return None;
     }
     let cut = input.floor_char_boundary(input.len().min(1024 * 1024));
@@ -323,15 +352,49 @@ fn sanitize_core(
     if let Some(fallback) = over_limits(input) {
         return (fallback, RemoteReferences::default());
     }
+    sanitize_within_limits(input, opts, embedded)
+}
+
+/// Both entry paths check the size and nesting of this exact input before
+/// reaching here. Reader quarantine inspects it between the check and clean.
+fn sanitize_within_limits(input: &str, opts: &SanitizeOptions, embedded: bool) -> (String, RemoteReferences) {
+    let placeholders = opts.remote_images == RemoteImages::Placeholder;
+    thread_local! {
+        static STRIP: Cell<Option<BodyCleaner>> = const { Cell::new(None) };
+        static PLACEHOLDER: Cell<Option<BodyCleaner>> = const { Cell::new(None) };
+        static SIGNATURE: Cell<Option<BodyCleaner>> = const { Cell::new(None) };
+    }
+    let policy = if embedded { &SIGNATURE } else if placeholders { &PLACEHOLDER } else { &STRIP };
+    let (body, mut rec) = policy.with(|slot| {
+        // The checked-out cleaner belongs to this call. A nested call would
+        // get a separate one, and unwinding drops the checked-out instance.
+        let cleaner = slot.take().unwrap_or_else(|| body_cleaner(placeholders, embedded));
+        *cleaner.recorded.lock().expect("sanitize record lock") = Recorded::new(*opts);
+        let body = cleaner.builder.clean(input).to_string();
+        let recorded = std::mem::replace(
+            &mut *cleaner.recorded.lock().expect("sanitize record lock"),
+            Recorded::new(SanitizeOptions::STRIP),
+        );
+        slot.set(Some(cleaner)); // only the allowlist and an empty recorder are retained
+        (body, recorded)
+    });
+    finish_html(input, body, &mut rec)
+}
+
+struct BodyCleaner {
+    builder: ammonia::Builder<'static>,
+    recorded: Arc<Mutex<Recorded>>,
+}
+
+fn body_cleaner(placeholders: bool, embedded: bool) -> BodyCleaner {
     // S9 side-channel: the attribute filter runs inside ammonia's single parse and
     // cannot ADD attributes to an element, so it records each stripped remote
     // `<img src>` (and, in placeholder mode, each kept reference and cleaned link)
     // here. After cleaning we emit hidden markers from it. `Arc<Mutex<…>>` because
     // ammonia requires the filter be `Send + Sync + 'static`; there is no
     // cross-thread contention (the clean runs synchronously on this thread).
-    let recorded: Arc<Mutex<Recorded>> = Arc::new(Mutex::new(Recorded::new(*opts)));
+    let recorded = Arc::new(Mutex::new(Recorded::new(SanitizeOptions::STRIP)));
     let sink = Arc::clone(&recorded);
-    let placeholders = opts.remote_images == RemoteImages::Placeholder;
 
     let mut builder = ammonia::Builder::default();
 
@@ -423,7 +486,7 @@ fn sanitize_core(
     // placeholders), link cleaning, and inline `style` through the CSS
     // declaration sanitizer.
     builder.attribute_filter(move |element, attribute, value| -> Option<Cow<str>> {
-        let mut rec = sink.lock().expect("sanitize record lock");
+        let record = || sink.lock().expect("sanitize record lock");
         if embedded && is_data_url(value) {
             return (element == "img" && attribute == "src" && is_embedded_image(value))
                 .then_some(Cow::Borrowed(value));
@@ -431,10 +494,11 @@ fn sanitize_core(
         if element == "img" && attribute == "src" && !value.starts_with("cid:") {
             // Remote image: stripped (with its host reported, S9) or replaced by a
             // placeholder, per the options.
-            return rec.remote_image(value).map(Cow::Owned);
+            return record().remote_image(value).map(Cow::Owned);
         }
         if element == "img" && attribute == "srcset" {
             let candidates = remote::srcset_candidates(value)?;
+            let mut rec = record();
             let mut out = Vec::with_capacity(candidates.len());
             for (url, descriptor) in candidates {
                 let url = if url.starts_with("cid:") {
@@ -457,7 +521,7 @@ fn sanitize_core(
                 return Some(Cow::Borrowed(value));
             }
             if remote::is_http_url(value) {
-                return rec.remote_image(value).map(Cow::Owned);
+                return record().remote_image(value).map(Cow::Owned);
             }
             return None;
         }
@@ -478,6 +542,7 @@ fn sanitize_core(
                 None
             };
             let href = normalized.as_deref().unwrap_or(value);
+            let mut rec = record();
             if rec.opts.clean_links
                 && let Some(cleaned) = remote::clean_link(href)
             {
@@ -493,7 +558,7 @@ fn sanitize_core(
             return Some(normalized.map_or(Cow::Borrowed(value), Cow::Owned));
         }
         if attribute == "style" {
-            let sanitized = sanitize_declaration_list_with(value, Some(&mut *rec));
+            let sanitized = record().inline_style(value);
             if sanitized.is_empty() {
                 return None;
             }
@@ -505,22 +570,18 @@ fn sanitize_core(
     // Links open nowhere implicitly; add rel hardening.
     builder.link_rel(Some("noopener noreferrer nofollow"));
 
-    let body = builder.clean(input).to_string();
-    let root_attributes = {
-        let mut rec = recorded.lock().expect("sanitize record lock");
-        document_layout::container_attributes(input, &mut rec)
-    };
+    BodyCleaner { builder, recorded }
+}
+
+fn finish_html(input: &str, body: String, rec: &mut Recorded) -> (String, RemoteReferences) {
+    let root_attributes = document_layout::container_attributes(input, rec);
 
     // Extract every `<style>` block from the original input, allowlist + scope
     // its CSS under the container, and prepend the result inside the wrapper.
-    let scoped_css = {
-        let mut rec = recorded.lock().expect("sanitize record lock");
-        extract_and_scope_styles(input, Some(&mut *rec))
-    };
+    let scoped_css = extract_and_scope_styles(input, Some(rec));
 
     let body = tidy::tidy(&body, &scoped_css);
-    let mut rec = recorded.lock().expect("sanitize record lock");
-    if placeholders {
+    if !rec.refs.is_empty() {
         // Trackers by declared size: an `<img>` whose placeholder is `mw-rc:<n>`
         // and whose width and height are declared at most 2×2.
         for n in declared_pixel_refs(&body) {
@@ -1468,6 +1529,51 @@ fn split_top_level_commas(s: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reused_policy_matches_a_fresh_policy_for_each_document() {
+        use super::*;
+        let fragment = r#"<table><tr><td style="color:red"><img src="https://cdn.example/a"><a href="https://example.org/?utm_source=x">link"#;
+        let second = r#"<body style="margin:0"><img src="https://example.org/pixel.gif" width="1" height="1"><p>second"#;
+        let custom = SanitizeOptions { block_trackers: false, clean_links: false, ..SanitizeOptions::READER };
+        for (input, opts, embedded) in [
+            (fragment, SanitizeOptions::READER, false),
+            (second, custom, false),
+            ("", SanitizeOptions::READER, false),
+            (fragment, SanitizeOptions::STRIP, false),
+            (second, SanitizeOptions::STRIP, true),
+            (fragment, custom, false),
+        ] {
+            let fresh = body_cleaner(opts.remote_images == RemoteImages::Placeholder, embedded);
+            *fresh.recorded.lock().unwrap() = Recorded::new(opts);
+            let body = fresh.builder.clean(input).to_string();
+            let expected = finish_html(input, body, &mut fresh.recorded.lock().unwrap());
+            assert_eq!(sanitize_core(input, &opts, embedded), expected);
+        }
+    }
+
+    #[test]
+    fn repeated_styles_preserve_reference_order_and_blocked_markers() {
+        use super::*;
+        for opts in [SanitizeOptions::STRIP, SanitizeOptions::READER] {
+            let mut cached = Recorded::new(opts);
+            let mut direct = Recorded::new(opts);
+            for _ in 0..3 {
+                for value in [
+                    "color:red; padding:3px",
+                    "width:2px; broken",
+                    r#"background-image:url("https://cdn.example/a.png")"#,
+                    "background:url(https://list-manage.com/pixel.gif)",
+                    "background-image:url(cid:inline)",
+                ] {
+                    assert_eq!(cached.inline_style(value), sanitize_declaration_list_with(value, Some(&mut direct)));
+                }
+            }
+            assert_eq!(cached.refs, direct.refs);
+            assert_eq!(cached.blocked, direct.blocked);
+            assert!(cached.inline_styles.contains_key("color:red; padding:3px"));
+        }
+    }
+
     // ── signatures (t49) ──────────────────────────────────────────────────────
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 

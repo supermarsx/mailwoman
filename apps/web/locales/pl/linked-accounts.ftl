@@ -4,6 +4,8 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Konto pocztowe
+linked-accounts-check-status = Sprawdź stan skrzynek pocztowych
+linked-accounts-checking-status = Sprawdzanie stanu skrzynek pocztowych…
 linked-accounts-primary = Konto logowania
 linked-accounts-unavailable = Niedostępne
 linked-accounts-title = Połączone skrzynki

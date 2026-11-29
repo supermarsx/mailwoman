@@ -5,8 +5,8 @@ import {interfacePixels} from '../../theme/interfaceScale.ts';
 // avatar button for the compact sidebar and the hidden-sidebar top bar. Both
 // open one menu.
 //
-// It is a switcher only: each entry is the avatar, nickname or address, unread
-// count and the active check, in the owner's saved order. Reordering, renaming,
+// Each entry shows the avatar, nickname or address, unread count and active
+// check in the owner's saved order. Status checks keep the menu open. Reordering, renaming,
 // the primary mailbox, renewing access and unlinking are managed in Settings ›
 // Linked mailboxes, never here. Choosing a link whose access expired opens the
 // caller's renew flow (`onRenew`) instead of failing.
@@ -15,10 +15,11 @@ import {interfacePixels} from '../../theme/interfaceScale.ts';
 // jump, a printed character jumps to the next mailbox whose label starts with
 // the typed text, Enter/Space activate, Esc closes and returns focus, Tab
 // closes. With one mailbox the caller renders `MailboxPlain`: no menu at all.
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import {floatingMount,useFloatingLayer} from '../floatingLayer.ts';
 import {MailboxConnectionStatus} from './MailboxConnectionStatus.tsx';
+import type {FolderStatus} from '../../api/workspaceMail.ts';
 import { isolate, loadCatalog, t } from '../../i18n/index.ts';
 import { useCollapsibleBar } from '../bars/index.ts';
 import { Icon } from '../Icon.tsx';
@@ -126,6 +127,9 @@ export function MailboxPicker(props: {
   busy: boolean;
   error?: string;
   onSelect: (linkId: string | null) => void;
+  onCheck?:(()=>void)|undefined;
+  foldersFor?:(linkId:string|null)=>readonly FolderStatus[]|undefined;
+  checking?:boolean;
   /** t48: choosing a link whose access expired opens this (the renew flow). */
   onRenew?: (linkId: string) => void;
   unified?:{groups?:{id:string;name:string;active:boolean;avatar?:MailboxAvatarSpec|undefined;onSelect:()=>void}[];active:boolean;unread:number|null;onSelect:()=>void;avatar?:MailboxAvatarSpec|undefined;name?:string}|undefined;
@@ -137,6 +141,14 @@ export function MailboxPicker(props: {
   const bar = useCollapsibleBar();
   const menuId = `mw-mailbox-menu-${++sequence}`;
   const [open, setOpen] = createSignal(false);
+  const [showStatus,setShowStatus] = createSignal(false);
+  // Preserve each button and its keyboard focus as a probe or push updates the row.
+  const choicesByLink=createMemo(()=>new Map(props.choices.filter(choice=>!choice.hidden).map(choice=>[choice.linkId,choice])));
+  const groupsById=createMemo(()=>{
+    const unified=props.unified;
+    const groups=unified?[{id:'default',name:unified.name||t('unified-mail-title'),avatar:unified.avatar,active:unified.active,onSelect:unified.onSelect},...(unified.groups??[])]:[];
+    return new Map(groups.map(group=>[group.id,group]));
+  });
   const [position, setPosition] = createSignal({ top: 0, left: 0 });
   let trigger: HTMLButtonElement | undefined;
   let menu: HTMLDivElement | undefined;
@@ -161,7 +173,8 @@ export function MailboxPicker(props: {
     const maxLeft = Math.max(8, (view?.innerWidth ?? rect.right) - width - 8);
     setPosition({ top: interfacePixels(rect.bottom + 4,trigger.ownerDocument), left: interfacePixels(Math.min(Math.max(8, rect.left), maxLeft),trigger.ownerDocument) });
   }
-  const items = (): HTMLButtonElement[] => Array.from(menu?.querySelectorAll<HTMLButtonElement>('[data-mailbox-item]') ?? []);
+  const itemSelector='[data-mailbox-item],[data-mailbox-check]';
+  const items = (): HTMLButtonElement[] => Array.from(menu?.querySelectorAll<HTMLButtonElement>(itemSelector) ?? []);
   function focusItem(index: number): void {
     const list = items();
     if (list.length === 0) return;
@@ -169,6 +182,8 @@ export function MailboxPicker(props: {
   }
   function show(focus: 'active' | 'last' = 'active'): void {
     if (open()) return;
+    setShowStatus(false);
+    props.onCheck?.();
     release = bar?.hold();
     place();
     setOpen(true);
@@ -202,7 +217,7 @@ export function MailboxPicker(props: {
   function onMenuKeyDown(event: KeyboardEvent): void {
     const target = event.target instanceof HTMLElement ? event.target : null;
     const list = items();
-    const main = target?.closest<HTMLButtonElement>('[data-mailbox-item]') ?? null;
+    const main = target?.closest<HTMLButtonElement>(itemSelector) ?? null;
     const index = main ? list.indexOf(main) : -1;
     switch (event.key) {
       case 'ArrowDown': event.preventDefault(); focusItem(index + 1); return;
@@ -336,10 +351,22 @@ export function MailboxPicker(props: {
               if (next instanceof Node) close();
             }}
           >
-            <Show when={props.unified}><For each={[{id:'default',name:props.unified!.name||t('unified-mail-title'),avatar:props.unified!.avatar,active:props.unified!.active,onSelect:props.unified!.onSelect},...(props.unified!.groups??[])]}>{group=><div class={css.row} role="none"><button type="button" role="menuitemradio" tabIndex={-1} class={css.item} aria-checked={group.active} aria-disabled={props.busy} data-mailbox-item data-link={group.id==='default'?'@unified':`@unified:${group.id}`} data-label={group.name} onClick={()=>{if(!props.busy){close(true);group.onSelect();}}}><MailboxAvatar label={group.name} address={`@unified:${group.id}`} avatar={group.avatar??{kind:'icon',icon:'inbox'}}/><span class={css.itemText}>{group.name}</span><UnreadBadge count={group.active||group.id==='default'&&!props.unified!.groups?.some(item=>item.active)?props.unified!.unread:null}/><span class={css.check} aria-hidden="true"><Show when={group.active}><Icon name="check"/></Show></span></button></div>}</For></Show>
-            <For each={props.choices.filter(choice=>!choice.hidden)}>
-              {(choice) => {
-                const isActive = (): boolean => !props.unified?.active&&!props.unified?.groups?.some(group=>group.active)&&choice.linkId === props.activeLinkId;
+            <For each={[...groupsById().keys()]}>{id=>{
+              const initial=groupsById().get(id)!;
+              const group=createMemo(()=>groupsById().get(id)??initial);
+              return <div class={css.row} role="none"><button type="button" role="menuitemradio" tabIndex={-1} class={css.item} aria-checked={group().active} aria-disabled={props.busy}
+                data-mailbox-item data-link={id==='default'?'@unified':`@unified:${id}`} data-label={group().name} onClick={()=>{if(!props.busy){close(true);group().onSelect();}}}>
+                <MailboxAvatar label={group().name} address={`@unified:${id}`} avatar={group().avatar??{kind:'icon',icon:'inbox'}}/>
+                <span class={css.itemText}>{group().name}</span>
+                <UnreadBadge count={group().active||id==='default'&&!props.unified?.groups?.some(item=>item.active)?props.unified?.unread??null:null}/>
+                <span class={css.check} aria-hidden="true"><Show when={group().active}><Icon name="check"/></Show></span>
+              </button></div>;
+            }}</For>
+            <For each={[...choicesByLink().keys()]}>
+              {(linkId) => {
+                const initial=choicesByLink().get(linkId)!;
+                const choice=createMemo(()=>choicesByLink().get(linkId)??initial);
+                const isActive = (): boolean => !props.unified?.active&&!props.unified?.groups?.some(group=>group.active)&&choice().linkId === props.activeLinkId;
                 return (
                   <div class={css.row} role="none" data-mailbox-row data-active={isActive() ? 'true' : undefined}>
                     <button
@@ -348,29 +375,46 @@ export function MailboxPicker(props: {
                       tabIndex={-1}
                       class={css.item}
                       aria-checked={isActive() ? 'true' : 'false'}
-                      aria-disabled={(!choice.available && !renewable(choice)) || props.busy ? 'true' : undefined}
+                      aria-disabled={(!choice().available && !renewable(choice())) || props.busy ? 'true' : undefined}
                       data-mailbox-item
-                      data-link={choice.linkId ?? ''}
-                      data-label={choiceLabel(choice)}
-                      data-address={choice.address}
-                      data-expired={choice.renew ? 'true' : undefined}
-                      title={fullTitle(choice)}
-                      onClick={() => choose(choice)}
+                      data-link={choice().linkId ?? ''}
+                      data-label={choiceLabel(choice())}
+                      data-address={choice().address}
+                      data-expired={choice().renew ? 'true' : undefined}
+                      title={fullTitle(choice())}
+                      onClick={() => choose(choice())}
                     >
-                      <MailboxAvatar label={choiceLabel(choice)} address={choice.address} avatar={choice.avatar} />
+                      <MailboxAvatar label={choiceLabel(choice())} address={choice().address} avatar={choice().avatar} />
                       <span class={css.itemText}>
-                        <span class={css.nameLine}><span class={css.itemName} data-mailbox-label>{isolate(choiceLabel(choice))}</span><MailboxConnectionStatus linkId={choice.linkId} available={choice.available} renew={choice.renew}/></span>
-                        <Show when={choiceLabel(choice) !== choice.address}><span class={css.itemAddress}>{isolate(choice.address)}</span></Show>
+                        <span class={css.nameLine}><span class={css.itemName} data-mailbox-label>{isolate(choiceLabel(choice()))}</span><MailboxConnectionStatus linkId={choice().linkId} available={choice().available} renew={choice().renew} detail={showStatus()} iconOnly={!showStatus()}/></span>
+                        <Show when={choiceLabel(choice()) !== choice().address}><span class={css.itemAddress}>{isolate(choice().address)}</span></Show>
+                        <Show when={showStatus() && choice().available}>
+                          <For each={props.foldersFor?.(linkId)}>{folder=>
+                            <span class={css.itemMeta} data-mailbox-folder-status={folder.name}>
+                              <bdi>{folder.name}</bdi>
+                              <span>{t('mail-folder-counts',{unread:folder.unread??'—',total:folder.total??'—'})}</span>
+                            </span>
+                          }</For>
+                        </Show>
                         {/* Hidden by default; renewal remains announced regardless. */}
-                        <Show when={!choice.available}><span class={a11y.srOnly}>{t(choice.renew ? 'linked-accounts-expired' : 'linked-accounts-unavailable')}</span></Show>
+                        <Show when={!choice().available}><span class={a11y.srOnly}>{t(choice().renew ? 'linked-accounts-expired' : 'linked-accounts-unavailable')}</span></Show>
                       </span>
-                      <UnreadBadge count={choice.unread} />
+                      <UnreadBadge count={choice().unread} />
                       <span class={css.check} aria-hidden="true"><Show when={isActive()}><Icon name="check" /></Show></span>
                     </button>
                   </div>
                 );
               }}
             </For>
+            <Show when={props.onCheck}>
+              <div class={css.row} role="none">
+                <button type="button" role="menuitem" tabIndex={-1} class={css.item} data-mailbox-check
+                  data-label={t('linked-accounts-check-status')} aria-busy={props.checking===true} aria-disabled={props.busy}
+                  onClick={()=>{if(!props.busy){setShowStatus(true);props.onCheck?.();}}}>
+                  <Icon name="refresh"/><span aria-live="polite">{props.checking?t('linked-accounts-checking-status'):t('linked-accounts-check-status')}</span>
+                </button>
+              </div>
+            </Show>
           </div>
         </Portal>
       </Show>

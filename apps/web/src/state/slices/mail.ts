@@ -1,6 +1,6 @@
 import {folderViewValue,folderViewFilter} from '../../components/folderViewPreferences.ts';
 import {notifyEvent} from '../../realtime/notificationEvents.ts';
-import {clearLinkedMailboxCache,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage,type LinkedMailboxSnapshot} from '../../api/linkedMailboxCache.ts';
+import {clearLinkedMailboxCache,hasLinkedMailbox,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage,type LinkedMailboxSnapshot} from '../../api/linkedMailboxCache.ts';
 import {readLinkedMailboxIdentity,readWorkspaceJmap,type WorkspaceMailbox} from '../../api/workspaceMail.ts';
 import type {LinkedMailboxList} from '../../api/linkedAccounts.ts';
 import {publishSharedView,readSharedView,observeSharedViews} from '../../worker/networkProxy.ts';
@@ -543,12 +543,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       {signal,force:readMailCachePolicy().refreshOnOpen}):await fetch(signal);}
     catch(error){
       if(!(error instanceof SpeculativeBodyMissing)||signal.aborted||isOffline())throw error;
-      readCache.invalidate((key,kind)=>kind==='message'&&key===messageCacheKey(id),{abort:false});
+      // A failed speculative read has no cached result. A forced reader
+      // load bypasses stale entries and joins any foreground retry already underway.
       value=await reload();
     }
     if(value.kind!=='message')throw new Error(t('mail-toast-load-more-failed'));
     if(value.email&&missingBodyValues(value.email)&&!isOffline()&&!signal.aborted){
-      readCache.invalidate((key,kind)=>kind==='message'&&key===messageCacheKey(id),{abort:false});
       const refreshed=await reload();if(refreshed.kind!=='message')throw new Error(t('common-error-retry-help'));value=refreshed;
     }
     if(!fetched&&value.email&&!isOffline()&&!signal.aborted)await renewBodyUse(account,id,signal);
@@ -1026,6 +1026,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         try {
           const delta=mailboxState?await collectionDelta('Mailbox',acct,mailboxState,[CAP_CORE,CAP_MAIL],jmapCall):undefined;
           if(!current())return;
+          if(delta&&delta.changed.length===0&&delta.destroyed.length===0){
+            if(version===countVersion&&countWrites===0)mailboxState=delta.state;
+            else countsDirty=true;
+            continue;
+          }
           const request=mailboxGet(acct);
           if(delta)request.methodCalls[0]![1]['ids']=delta.changed;
           const response=await jmapCall(request);
@@ -3047,20 +3052,34 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(preloading||settings()['accounts.preloadLinked']?.value!==true||!readMailCachePolicy().enabled||!list.policy.enabled)return;
     const owner=preferenceAccount(),root=primaryIdentity?.storageAuthority;if(!owner?.storageAuthority||root!==list.primary.storageAuthority)return;
     preloading=true;const request=new AbortController(),off=observePreferenceAccount(()=>{if(!preferenceAccountIsCurrent(owner))request.abort();});
+    const allowed=()=>!request.signal.aborted&&preferenceAccountIsCurrent(owner)&&settings()['accounts.preloadLinked']?.value===true&&readMailCachePolicy().enabled;
     try{
       for(const account of list.accounts){
-        if(request.signal.aborted||!preferenceAccountIsCurrent(owner)||settings()['accounts.preloadLinked']?.value!==true||!readMailCachePolicy().enabled)break;
-        if(account.status!=='ready'||!account.storageAuthority||account.id===(activeLinkedMailbox()?.linkId??null)||peekLinkedMailbox(root,account.id,account.accountId,account.storageAuthority))continue;
+        if(!allowed())break;
+        if(account.status!=='ready'||!account.storageAuthority||account.id===(activeLinkedMailbox()?.linkId??null)||hasLinkedMailbox(root,account.id,account.accountId,account.storageAuthority))continue;
         try{
           const {user,discovery}=await readLinkedMailboxIdentity(account.id,request.signal);
           const context={linkId:account.id,accountId:account.accountId,storageAuthority:account.storageAuthority};validateLinkedAccountContext(context,user,discovery);
-          if(request.signal.aborted||!preferenceAccountIsCurrent(owner)||settings()['accounts.preloadLinked']?.value!==true||!readMailCachePolicy().enabled)break;
+          if(!allowed())break;
           const target:WorkspaceMailbox={...context,owner,label:account.displayName,current:false};
           const folders=await readWorkspaceJmap(target,mailboxGet(account.accountId),request.signal);
-          const boxes=responseFor<MailboxGetResponse>(folders,'c0').list,inbox=boxes.find(box=>box.role==='inbox')??boxes[0];
-          const page=inbox?pageRequest(account.accountId,{kind:'mailbox',mailboxId:inbox.id},0,pageSize(),true):undefined;
-          const response=page?await readWorkspaceJmap(target,page,request.signal):undefined;
-          if(!request.signal.aborted&&preferenceAccountIsCurrent(owner)&&settings()['accounts.preloadLinked']?.value===true&&readMailCachePolicy().enabled)rememberLinkedMailbox(root,account.id,{user,discovery,context,folders,...(page&&response?{page:{request:page,response}}:{})},linkedCacheLimits());
+          if(!allowed())break;
+          const call=folders.methodResponses.find(row=>row[2]==='c0');
+          if(call?.[0]!=='Mailbox/get'||call[1]['accountId']!==account.accountId)continue;
+          const boxes=responseFor<MailboxGetResponse>(folders,'c0').list;
+          if(!Array.isArray(boxes)||boxes.some(box=>!box||typeof box.id!=='string'))continue;
+          // A user may select this authorized account while its first page is loading.
+          // Its verified folder list can already open the sidebar.
+          const snapshot={user,discovery,context,folders};
+          rememberLinkedMailbox(root,account.id,snapshot,linkedCacheLimits());
+          const inbox=boxes.find(box=>box.role==='inbox')??boxes[0];
+          if(!inbox)continue;
+          const page=pageRequest(account.accountId,{kind:'mailbox',mailboxId:inbox.id},0,pageSize(),true);
+          const response=await readWorkspaceJmap(target,page,request.signal);
+          if(allowed()){
+            mailboxReadResponse(response,account.accountId);
+            rememberLinkedMailbox(root,account.id,{...snapshot,page:{request:page,response}},linkedCacheLimits());
+          }
         }catch{/* A failed preload never changes the selected mailbox or its UI. */}
       }
     }finally{off();preloading=false;}

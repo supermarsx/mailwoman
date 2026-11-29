@@ -55,3 +55,14 @@ test('stage verdict combines both sides and names the rule; no window means cont
  assert.equal(stageQuiet({},{window:null,samples:[],plan}).contaminated,true);
  assert.equal(stageQuiet({},{window,samples:samples(),hostSamples:[],plan}).contaminated,false);
 });
+
+test('requested Windows host sampling must cover the full stage without long gaps',()=>{
+ const witness=times=>stageQuiet({},{window,samples:samples(),hostSamples:times.map(tMs=>({tMs,processes:{1:{name:'idle',cpuSeconds:1}}})),plan,hostSamplingRequested:true});
+ for(const times of [[],[-3000,-1000],[2000,4000,6000,8000,10000,12000],[0,2000,4000,6000,8000,10000],[1000,11000]]){
+  const stage=witness(times);
+  assert.equal(stage.contaminated,true);
+  assert.equal(stage.host.sampled,false);
+  assert.match(stage.reasons.join(),/no usable samples|do not bracket/);
+ }
+ assert.equal(witness([0,2000,4000,6000,8000,10000,12000]).contaminated,false);
+});

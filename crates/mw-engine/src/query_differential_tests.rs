@@ -480,7 +480,7 @@ impl World {
         };
         let id = self
             .engine
-            .ingest(&acct.id, acct.folder(folder), &message)
+            .ingest(&acct.id, acct.folder(folder), message)
             .await
             .unwrap();
         if pinned || follow_up {

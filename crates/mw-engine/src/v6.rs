@@ -311,6 +311,7 @@ impl Engine {
 
     /// Smaller list envelopes have a distinct namespace: a cached metadata
     /// projection must never satisfy a reader's full-envelope request.
+    #[cfg(test)]
     pub(crate) async fn cached_header_envelope_with_posture(
         &self,
         message: &mw_store::Message,

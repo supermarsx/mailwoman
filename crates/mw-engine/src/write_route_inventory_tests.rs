@@ -95,13 +95,13 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
     // them when a change saves more; never raise them silently.
     let budget = match (backend, route) {
         ("sqlite", "keywords") => Some(11),
-        ("sqlite", "move") => Some(24),
+        ("sqlite", "move") => Some(18),
         ("sqlite", "destroy") => Some(18),
-        ("sqlite", "goal-mix-write (2 set + 2 get)") => Some(23),
+        ("sqlite", "goal-mix-write (2 set + 2 get)") => Some(21),
         ("postgres", "keywords") => Some(11),
-        ("postgres", "move") => Some(15),
+        ("postgres", "move") => Some(12),
         ("postgres", "destroy") => Some(18),
-        ("postgres", "goal-mix-write (2 set + 2 get)") => Some(24),
+        ("postgres", "goal-mix-write (2 set + 2 get)") => Some(22),
         _ => None,
     };
     if let Some(budget) = budget {
@@ -139,6 +139,7 @@ async fn inventory(hot: Hot, backend: &str) {
         "from": [{"email": "owner@hot.invalid"}], "to": [{"email": "friend@hot.invalid"}],
         "subject": "inventory", "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": "hello"}}}}}, "s"])]).await;
     assert!(method_responses(&r)[0][1]["created"].get("c1").is_some(), "{r}");
+    let local_draft = method_responses(&r)[0][1]["created"]["c1"]["id"].as_str().unwrap().to_owned();
     // The goal-mix write request: two Email/set with an Email/get after each.
     let (x, y) = (hot.a_ids[3].clone(), hot.a_ids[4].clone());
     let get = |id: &str, call: &str| json!(["Email/get", {"accountId": a, "ids": [id], "properties": ["id", "keywords", "mailboxIds"]}, call]);
@@ -149,6 +150,42 @@ async fn inventory(hot: Hot, backend: &str) {
         get(&y, "g2"),
     ])
     .await;
+
+    // The move's pre-upstream read must fence the account and supply the
+    // current source revision, including any keyword update made first.
+    let store = hot.engine.store();
+    let id = &hot.a_ids[5];
+    let coordinates = store.message_move_coordinates(&a, id, &sent).await.unwrap();
+    assert_eq!(coordinates.message, store.get_message(id).await.unwrap());
+    assert_eq!(coordinates.source_name, "INBOX");
+    assert_eq!(coordinates.destination_name, "Sent");
+    assert_eq!(coordinates.destination_uidvalidity, 100);
+    let foreign = store.get_message(&hot.b_ids[0]).await.unwrap();
+    for (owner, source, destination) in [
+        (&hot.b, id, &sent), (&a, &foreign.stable_id, &sent), (&a, id, &foreign.mailbox_id),
+        (&a, &d, &sent),
+    ] {
+        assert!(matches!(store.message_move_coordinates(owner, source, destination).await, Err(mw_store::StoreError::NotFound)));
+    }
+    let r = hot.send(&a, vec![
+        json!(["Email/set", {"accountId": a, "update": {id: {"keywords/$seen": true, "mailboxIds": {sent.clone(): true}}}}, "both"]),
+        get(id, "verify"),
+    ]).await;
+    let methods = method_responses(&r);
+    assert!(methods[0][1]["updated"].get(id).is_some(), "{r}");
+    assert_eq!(methods[1][1]["list"][0]["mailboxIds"], json!({sent.clone(): true}));
+    assert_eq!(methods[1][1]["list"][0]["keywords"]["$seen"], true);
+    assert!(!store.relocate_message_if_current_recorded(&coordinates.message, &drafts, 20_000, 100).await.unwrap());
+
+    let local = store.get_message(&local_draft).await.unwrap();
+    assert_eq!(local.uidvalidity, 0);
+    let r = hot.send(&a, vec![json!(["Email/set", {
+        "accountId": a, "update": {local_draft.clone(): {"mailboxIds": {sent.clone(): true}}}
+    }, "local"])]).await;
+    assert!(method_responses(&r)[0][1]["updated"].get(&local_draft).is_some(), "{r}");
+    let moved_local = store.get_message(&local_draft).await.unwrap();
+    assert_eq!(moved_local.mailbox_id, sent);
+    assert_eq!(moved_local.uid, crate::jmap::pseudo_uid(local.message_id.as_deref().unwrap_or(&local_draft)));
 }
 
 #[tokio::test]

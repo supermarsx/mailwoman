@@ -1,11 +1,46 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} from './accountPreferenceLifecycle.ts';
 import {apiFetch} from './http.ts';
-import {readWorkspaceNotifications,readLinkedMailboxIdentity,transferWorkspaceMessage,workspaceMessages,updateWorkspaceMessages,workspaceEffectiveSettings,replayWorkspaceFolders,type WorkspaceMailbox} from './workspaceMail.ts';
+import {probeWorkspaceMailbox,readWorkspaceNotifications,readLinkedMailboxIdentity,transferWorkspaceMessage,workspaceMessages,updateWorkspaceMessages,workspaceEffectiveSettings,replayWorkspaceFolders,type WorkspaceMailbox} from './workspaceMail.ts';
 import type {Email,Mailbox} from './jmap-types.ts';
 
 vi.mock('./http.ts',()=>({apiFetch:vi.fn()}));
 const mock=vi.mocked(apiFetch);
+function unopened():WorkspaceMailbox {
+ activateAccountPreferences('primary','primary_authority_1234');
+ return {owner:preferenceAccount()!,linkId:'unopened',accountId:'other',label:'Other',storageAuthority:'other_authority_1234',current:false};
+}
+it('preserves unknown upstream counters and verifies the targeted account',async()=>{
+ const target=unopened(),signal=new AbortController().signal;
+ const folders=[{name:'INBOX',role:'inbox',total:93,unread:null},{name:'Other',role:null,total:null,unread:null}];
+ mock.mockResolvedValueOnce(Response.json({upstream:true,accountId:'other',folders}));
+ await expect(probeWorkspaceMailbox(target,signal)).resolves.toEqual(folders);
+ expect(mock).toHaveBeenCalledWith('/api/mail/status',expect.objectContaining({mailboxTarget:target,method:'POST',signal,pace:'background',body:JSON.stringify({accountId:'other'})}));
+ mock.mockResolvedValueOnce(Response.json({upstream:true,accountId:'primary',folders}));
+ await expect(probeWorkspaceMailbox(target,signal)).rejects.toThrow();
+ mock.mockResolvedValueOnce(Response.json({code:'mailStatusAuthFailed'},{status:502}));
+ await expect(probeWorkspaceMailbox(target,signal)).rejects.toMatchObject({name:'ApiError',status:502,code:'mailStatusAuthFailed'});
+});
+it('requires the proxy to answer the authenticated Mailbox/get for the unopened account',async()=>{
+ const target=unopened(),signal=new AbortController().signal;
+ const fallback=()=>mock.mockResolvedValueOnce(Response.json({accountId:'other',upstream:false}));
+ fallback();
+ mock.mockResolvedValueOnce(Response.json({methodResponses:[['Mailbox/get',{accountId:'other',list:[{id:'f',name:'Boîte',role:'inbox',unreadEmails:7,totalEmails:15}]},'folders']]}));
+ await expect(probeWorkspaceMailbox(target,signal)).resolves.toEqual([{id:'f',name:'Boîte',role:'inbox',total:15,unread:7}]);
+ const request=mock.mock.calls[1]!;
+ expect(request[0]).toBe('/jmap/api');expect(request[1]).toMatchObject({mailboxTarget:target,method:'POST',signal,pace:'background'});
+ expect(JSON.parse(String(request[1]?.body)).methodCalls[0]).toMatchObject(['Mailbox/get',{accountId:'other'},'folders']);
+ for(const row of [['Mailbox/get',{accountId:'primary',list:[]},'folders'],['Email/get',{accountId:'other',list:[]},'folders'],['Mailbox/get',{accountId:'other',list:[]},'wrong']]){
+  fallback();mock.mockResolvedValueOnce(Response.json({methodResponses:[row]}));
+  await expect(probeWorkspaceMailbox(target,signal)).rejects.toThrow();
+ }
+ fallback();mock.mockResolvedValueOnce(Response.json({methodResponses:[['error',{type:'forbidden'},'folders']]}));
+ await expect(probeWorkspaceMailbox(target,signal)).rejects.toMatchObject({status:403});
+ fallback();mock.mockResolvedValueOnce(Response.json({code:'linkedAccountReauthenticationRequired'},{status:409}));
+ await expect(probeWorkspaceMailbox(target,signal)).rejects.toMatchObject({name:'ApiError',status:409,code:'linkedAccountReauthenticationRequired'});
+ fallback();mock.mockResolvedValueOnce(Response.json({methodResponses:[['error',{type:'forbidden',code:'feature_disabled'},'folders']]}));
+ await expect(probeWorkspaceMailbox(target,signal)).rejects.toMatchObject({name:'ApiError',status:403,code:'feature_disabled'});
+});
 it('keeps Smart Archive settings and membership replay bound to the source and refuses later user moves',async()=>{
  activateAccountPreferences('account','primary_authority_1234');const source:WorkspaceMailbox={linkId:'linked-b',accountId:'b',storageAuthority:'linked_authority_12345',owner:preferenceAccount()!,label:'Other',current:false};
  const signal=new AbortController().signal;

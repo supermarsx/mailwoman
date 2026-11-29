@@ -9,6 +9,22 @@ const ok=()=>Response.json({ok:true});
 beforeEach(()=>{activateAccountPreferences('same',child.storageAuthority);installLinkedMailbox(child);document.cookie='mw_csrf=token; Path=/';});
 afterEach(()=>{installLinkedMailbox(null);suspendAccountPreferences();setNativeTransport(null);vi.unstubAllGlobals();document.cookie='mw_csrf=; Max-Age=0; Path=/';});
 describe('linked mailbox transport authority',()=>{
+  it('allows only a same-server POST to check an explicitly scoped mailbox',async()=>{
+    const send=vi.fn(async(_url:string,_init?:RequestInit)=>ok());vi.stubGlobal('fetch',send);
+    const target={linkId:'unopened',accountId:'other',storageAuthority:'msa1_different_verified',owner:preferenceAccount()!};
+    await apiFetch('/api/mail/status',{method:'POST',mailboxTarget:target});
+    const headers=new Headers(send.mock.calls[0]?.[1]?.headers);
+    expect(headers.get('x-mailwoman-link')).toBe('unopened');
+    expect(headers.get('x-mailwoman-account')).toBe('other');
+    expect(headers.get('x-mailwoman-storage-authority')).toBe(target.storageAuthority);
+    await expect(apiFetch('/api/mail/status',{mailboxTarget:target})).rejects.toMatchObject({name:'LinkedContextUnsupportedError'});
+    await expect(apiFetch('https://elsewhere.example/api/mail/status',{method:'POST',mailboxTarget:target})).rejects.toMatchObject({name:'LinkedContextUnsupportedError'});
+    expect(send).toHaveBeenCalledOnce();
+    send.mockResolvedValueOnce(Response.json({code:'step_up_required',methods:['password']},{status:403}));
+    const refused=await apiFetch('/api/mail/status',{method:'POST',mailboxTarget:target,promptStepUp:false});
+    expect(refused.status).toBe(403);expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]?.[1]).not.toHaveProperty('promptStepUp');
+  });
   it('selects audited mailbox routes but never parent management or public config',async()=>{
     const send=vi.fn(async(_url:string,_init?:RequestInit)=>ok());vi.stubGlobal('fetch',send);
     await apiFetch('/jmap/api',{method:'POST'});await apiFetch('/api/accounts');await apiFetch('/api/public-config');

@@ -39,6 +39,19 @@ function renderToast(controller: RealtimeController) {
 }
 
 describe('ConnectionToast', () => {
+  it('retries a status probe in place even when an earlier failure created the toast',async()=>{
+    const retry=vi.spyOn(await import('./mailboxStatus.ts'),'retryMailboxStatus');
+    const switchLinkedMailbox=vi.fn(),root='root-store',child={accountId:'other',username:'Other',storageAuthority:'child-store'};
+    try{
+      setPrimaryMailboxAuthority(root);
+      render(()=><RealtimeContext.Provider value={makeController()}><AppContext.Provider value={{switchLinkedMailbox} as unknown as AppState}><ConnectionToast/></AppContext.Provider></RealtimeContext.Provider>);
+      reportAccountHealth(child,'link','degraded');const action=toasts()[0]?.action;
+      reportAccountHealth(child,'link','degraded',undefined,{root});
+      action!.run();
+      await vi.waitFor(()=>expect(retry).toHaveBeenCalledWith(expect.objectContaining({linkId:'link',accountId:'other',probeFailure:'degraded'})));
+      expect(switchLinkedMailbox).not.toHaveBeenCalled();
+    }finally{retry.mockRestore();}
+  });
   it('keeps an untested credential quiet and only announces recovery after a failure',()=>{
     const owner={accountId:'child',username:'child@example.org',storageAuthority:'child-store'};
     setPrimaryMailboxAuthority('root-store');renderToast(makeController());

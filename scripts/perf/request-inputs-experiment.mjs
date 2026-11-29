@@ -22,22 +22,26 @@ const eligible=new Set(['authenticated-identity','Mailbox/get','Email/query','pa
 // known subset above, i.e. whether published inputs are expected to be consumed for it.
 export function requestInputsGroupConsumes(endpoint){const names=shapes[endpoint];return Array.isArray(names)&&names.some(name=>eligible.has(name));}
 const add=(a,b)=>{const sum=a+b;if(!Number.isSafeInteger(sum))throw Error('Request-input receipt counter overflow');return sum;};
-// Published inputs are built and consumed only on the SQLite store (the server
-// skips them when `!store.uses_sqlite()`, request_inputs.rs). Only a backend the
-// fixture handoff names explicitly as something else relaxes the consumption
-// assertion; an unnamed or sqlite backend stays strict. The relaxation is itself
-// strict the other way: a non-SQLite run must consume nothing.
+// SQLite and legacy unnamed fixtures always admit published inputs. PostgreSQL
+// admits them while its bounded guard mirror is live (guard_snapshot.rs).
 export function requestInputsBackendSkipsPublished(backend){
  if(backend===undefined||backend===null)return false;
  if(typeof backend!=='string'||!/^[a-z][a-z0-9_-]{0,31}$/.test(backend))throw Error('Invalid request-input backend');
  return backend!=='sqlite';
 }
-// A stage ran with a live guard snapshot mirror when the fixture's t34 witness reports bounded mode at both
-// edges and the mirror polled during the stage without new poll failures.
+// Current fixtures count live mirrors per backend. A mirror may start on the
+// first request. A failed poll affects freshness, while the mirror stays live.
 export function mirrorLive(stage){
  const a=stage?.diagnostics?.before?.t34Modes?.guardSnapshot,b=stage?.diagnostics?.after?.t34Modes?.guardSnapshot;
  const n=v=>Number.isSafeInteger(v)&&v>=0;
- return Boolean(a?.supported===true&&b?.supported===true&&a.mode==='bounded'&&b.mode==='bounded'&&n(a.polls)&&n(b.polls)&&b.polls>a.polls&&n(a.failures)&&n(b.failures)&&b.failures===a.failures);
+ if(a?.supported!==true||b?.supported!==true||a.mode!=='bounded'||b.mode!=='bounded')return false;
+ if(a.liveByBackend!==undefined||b.liveByBackend!==undefined){
+  const before=a.liveByBackend?.postgres,after=b.liveByBackend?.postgres;
+  if(!n(before)||!n(after))throw Error('Invalid PostgreSQL live mirror witness');
+  return before>0||after>0;
+ }
+ // Older fixtures reported polling activity only.
+ return n(a.polls)&&n(b.polls)&&b.polls>a.polls&&n(a.failures)&&n(b.failures)&&b.failures===a.failures;
 }
 export function requestInputsEvidence(handoff,stages,expected,{backend}={}){
  expected=requestInputsExpected(expected);
@@ -61,11 +65,9 @@ export function requestInputsEvidence(handoff,stages,expected,{backend}={}){
   for(const name of names){const sample=stage.byRequest[name];if(!sample||!Number.isSafeInteger(sample.requests)||sample.requests<0||!Number.isSafeInteger(sample.acceptedDuringScheduledWindow)||sample.acceptedDuringScheduledWindow<0||sample.acceptedDuringScheduledWindow>sample.requests)throw Error('Missing request-input accepted HTTP proof');if(eligible.has(name))accepted=add(accepted,sample.acceptedDuringScheduledWindow);}
   // PostgreSQL publishes inputs only while the guard snapshot mirror is live (bounded mode, cbd54c358):
   // consumption is then expected as on SQLite; without a live mirror it must stay zero.
-  const live=skipsPublished&&mirrorLive(stage);
-  if(accepted>0){
-   if(skipsPublished&&!live){if(expected==='published'&&deltas.consumedFrames!==0)throw Error('Published inputs were consumed on a backend that does not publish them without a live guard snapshot mirror');}
-   else eligiblePhases++;
-  }
+  const live=backend==='postgres'&&mirrorLive(stage);
+  if(skipsPublished&&!live&&expected==='published'&&deltas.consumedFrames!==0)throw Error('Published inputs were consumed on a backend that does not publish them without a live guard snapshot mirror');
+  if(accepted>0&&(!skipsPublished||live))eligiblePhases++;
   if(live)liveMirrorPhases++;
   eligibleAccepted=add(eligibleAccepted,accepted);consumedFramesDelta=add(consumedFramesDelta,deltas.consumedFrames);
   // Per-stage consumption is data, not a gate: a frame is ready only while the session's last_seen
@@ -76,5 +78,5 @@ export function requestInputsEvidence(handoff,stages,expected,{backend}={}){
  // The requirement: when published inputs are expected (SQLite, at least one consuming stage) the
  // path must be exercised at all during the run. Partial or zero consumption in one stage is allowed.
  if(expected==='published'&&eligiblePhases>0&&consumedFramesDelta===0)throw Error('Eligible accepted HTTP phases did not consume published inputs in the whole run');
- return {expectedMode:expected,startup,observations,knownSubsetPhases:eligiblePhases,knownSubsetAcceptedDuringScheduledWindow:eligibleAccepted,consumedFramesDelta,qualified:eligiblePhases>0,exercise:eligiblePhases>0?'known-subset-http-observed':skipsPublished?'not-applicable-backend':'unexercised',backend:skipsPublished?backend:'sqlite-or-unnamed',...(skipsPublished?{liveMirrorPhases}:{}),eligibilityScope:'conservative known subset; excludes Email/get labels without proving those requests unsupported',controlAuthenticationBound:0,window:'process before/after includes drain; not in-window consumption or per-request attribution'};
+ return {expectedMode:expected,startup,observations,knownSubsetPhases:eligiblePhases,knownSubsetAcceptedDuringScheduledWindow:eligibleAccepted,consumedFramesDelta,qualified:eligiblePhases>0,exercise:eligiblePhases>0?'known-subset-http-observed':skipsPublished&&!liveMirrorPhases?'not-applicable-backend':'unexercised',backend:skipsPublished?backend:'sqlite-or-unnamed',...(skipsPublished?{liveMirrorPhases}:{}),eligibilityScope:'conservative known subset; excludes Email/get labels without proving those requests unsupported',controlAuthenticationBound:0,window:'process before/after includes drain; not in-window consumption or per-request attribution'};
 }

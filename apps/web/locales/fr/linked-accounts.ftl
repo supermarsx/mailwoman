@@ -4,6 +4,8 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Compte de messagerie
+linked-accounts-check-status = Vérifier l’état des boîtes mail
+linked-accounts-checking-status = Vérification de l’état des boîtes mail…
 linked-accounts-primary = Compte de connexion
 linked-accounts-unavailable = Indisponible
 linked-accounts-title = Boîtes aux lettres associées

@@ -1313,6 +1313,7 @@ async fn register_and_sync(
                     engine
                         .reject_runtime_credentials(account_id, &backend)
                         .await;
+                    return Err(REJECTED_CREDENTIALS.into());
                 }
                 return Err(error.to_string());
             }
@@ -1660,6 +1661,8 @@ pub(crate) fn checked_account_policy(
     Ok(policy)
 }
 
+pub(crate) const REJECTED_CREDENTIALS: &str = "authentication rejected; fresh sign-in required";
+
 /// Ensure a stored account is connected in the engine, reconnecting it from its
 /// sealed credentials if this process has not registered it yet (e.g. after a
 /// restart). Idempotent. A disabled account is refused and not dialled.
@@ -1671,6 +1674,11 @@ pub(crate) fn checked_account_policy(
 /// another request) waits for it; see `connect_lock` for why that wait cannot
 /// deadlock.
 pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<(), String> {
+    ensure_account_kind(engine, account_id).await.map(drop)
+}
+
+/// Return the protocol observed while authorizing and connecting this runtime.
+pub(crate) async fn ensure_account_kind(engine: &Arc<Engine>, account_id: &str) -> Result<AccountKind, String> {
     // The lock is taken before the account is looked up, not only when it is
     // missing. Until t30 a registered account returned from here without it,
     // and the backend is registered before the first sync runs: a request made
@@ -1703,7 +1711,7 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
         .await
         .map_err(|e| e.to_string())?) };
     if stored_credentials_rejected(&account) {
-        return Err("authentication rejected; fresh sign-in required".into());
+        return Err(REJECTED_CREDENTIALS.into());
     }
     if account.kind == AccountKind::Ews {
         if crate::domain_provider::stored_selection(engine.store(), account_id)
@@ -1713,7 +1721,7 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
             return Err("provider identity unavailable".into());
         }
         return if engine.is_registered(account_id) {
-            Ok(())
+            Ok(account.kind)
         } else {
             Err("provider runtime unavailable; fresh sign-in required".into())
         };
@@ -1730,7 +1738,7 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
         .await
         .map_err(|e| e.to_string())? };
     if engine.credential_revision_rejected(account_id, &credential_revision) {
-        return Err("authentication rejected; fresh sign-in required".into());
+        return Err(REJECTED_CREDENTIALS.into());
     }
     let mut configured = if let Some(inputs) = &inputs {
         Some(std::borrow::Cow::Borrowed(inputs.prepared().map_err(|e| e.to_string())?.configuration.as_ref()))
@@ -1760,7 +1768,7 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
         return Err("no enabled mail backend is configured".into());
     }
     if engine.is_registered(account_id) {
-        return Ok(());
+        return Ok(account.kind);
     }
     let (mail_tls_options, smtp_tls_options) = if let Some(config) = &mut configured {
         resolve_domain_transports(
@@ -1843,6 +1851,7 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
                     .reject_account_credential_revision(account_id, &credential_revision)
                     .await
                     .map_err(|e| e.to_string())?;
+                return Err(REJECTED_CREDENTIALS.into());
             }
             return Err(error.to_string());
         }
@@ -1882,7 +1891,8 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
         Some(credential_revision),
         None,
     )
-    .await
+    .await?;
+    Ok(account.kind)
 }
 
 #[cfg(test)]

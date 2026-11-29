@@ -2064,7 +2064,7 @@ describe('session mail cache integration',()=>{
    await opening;
   });
  });
- it('retries a promoted metadata-only prefetch as an actual reader request',async()=>{
+ it('shares one foreground body read when two readers promote a metadata-only prefetch',async()=>{
   const metadata=email('expired',{htmlBody:[part('body','text/html')]});
   await withInbox([metadata],async(mail,{jmap,setSeed})=>{
    await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{
@@ -2074,9 +2074,11 @@ describe('session mail cache integration',()=>{
    let finish!:(value:JmapResponse)=>void;jmap.mockClear();jmap.mockImplementationOnce(()=>new Promise<JmapResponse>(resolve=>{finish=resolve;}));
    const stop=mail.prefetchMessage('expired','hover');await vi.waitFor(()=>expect(mail.mailCacheStats().inflight).toBe(1));
    setSeed([{...metadata,bodyValues:{body:{value:'<p>Restored content</p>'}}}]);
-   const opening=mail.openMessage('expired');
+   const view=mail.createReaderView();
+   const opening=mail.openMessage('expired'),other=view.openMessage('expired');
    finish({methodResponses:[['Email/get',{accountId:'acct1',list:[metadata]},'g']],sessionState:'s'});
-   await opening;stop();expect(mail.sanitizedHtml()).toContain('Restored content');
+   await Promise.all([opening,other]);stop();expect(mail.sanitizedHtml()).toContain('Restored content');
+   expect(view.sanitizedHtml()).toContain('Restored content');view.dispose();
    const gets=jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls.filter(call=>call[0]==='Email/get'));
    expect(gets.map(call=>call[1]['mailwomanBodyUse'])).toEqual([false,true]);
    expect(mail.mailCacheStats().entries).toBe(1);

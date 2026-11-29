@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 /// Part descriptors survive cache expiry, but their full values do not. This is
 /// inspected only for an actual reader request, never for header/prefetch work.
-fn missing_body_values(email: &Value) -> bool {
+pub(crate) fn missing_body_values(email: &Value) -> bool {
     let Some(values) = email.get("bodyValues").and_then(Value::as_object) else {
         return true;
     };
@@ -125,20 +125,28 @@ pub(crate) fn repair(email: &mut Value, raw: &[u8]) -> bool {
 }
 
 impl crate::engine::Engine {
+    async fn reader_envelope(&self, account: &str, id: &str) -> Result<Value> {
+        match self.store().get_account_envelope(account, id).await? {
+            Some(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|_| EngineError::Protocol("cached message envelope cannot be parsed".into())),
+            None => Ok(json!({})),
+        }
+    }
+
     /// Reader-only restoration after expiry. Fresh source and revision fences
     /// prevent a derived body projection from overwriting concurrent metadata.
     pub(crate) async fn hydrate_reader_body_values(&self, account: &str, id: &str) -> Result<()> {
+        if !missing_body_values(&self.reader_envelope(account, id).await?) {
+            return Ok(());
+        }
+        let work = self.reader_body_work(account, id);
+        let _hydration = work.hydrate.lock().await;
         for _ in 0..2 {
             let message = self.store().get_message(id).await?;
             if message.account_id != account {
                 return Err(EngineError::Store(mw_store::StoreError::NotFound));
             }
-            let mut envelope = match self.store().get_account_envelope(account, id).await? {
-                Some(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|_| {
-                    EngineError::Protocol("cached message envelope cannot be parsed".into())
-                })?,
-                None => json!({}),
-            };
+            let mut envelope = self.reader_envelope(account, id).await?;
             if !missing_body_values(&envelope) {
                 return Ok(());
             }
@@ -150,7 +158,11 @@ impl crate::engine::Engine {
                 }
                 continue;
             };
+            // Admit distinct cold messages before loading their raw bytes.
+            // The blocking job keeps its CPU slot if its reader disconnects.
+            let slot = crate::engine::mime_permit().await;
             let Some(raw) = self.cached_body_for_message(&message).await? else {
+                drop(slot);
                 if self.message_raw(account, id).await?.is_none() {
                     return Err(EngineError::Protocol(
                         "message body is unavailable for this reader".into(),
@@ -158,10 +170,13 @@ impl crate::engine::Engine {
                 }
                 continue;
             };
-            restore_body_values(&mut envelope, &raw)?;
-            let encoded = serde_json::to_vec(&envelope).map_err(|_| {
-                EngineError::Protocol("cached body projection cannot be encoded".into())
-            })?;
+            let encoded = tokio::task::spawn_blocking(move || {
+                let _slot = slot;
+                restore_body_values(&mut envelope, &raw)?;
+                serde_json::to_vec(&envelope).map_err(|_| {
+                    EngineError::Protocol("cached body projection cannot be encoded".into())
+                })
+            }).await.map_err(|e| EngineError::Protocol(format!("reader MIME worker failed: {e}")))??;
             if self
                 .store()
                 .repair_message_envelope_revision(

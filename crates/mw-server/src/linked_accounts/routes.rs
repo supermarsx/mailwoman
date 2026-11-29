@@ -8,6 +8,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
+use futures_util::{StreamExt, stream};
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
@@ -42,12 +43,10 @@ async fn entry(
     state: &AppState,
     parent: &mw_store::Session,
     row: &mw_store::linked_accounts::LinkedAccount,
+    owner_enabled: bool,
 ) -> Result<Value, Response> {
     let mut value = serde_json::to_value(row).map_err(unavailable)?;
     value["status"] = json!("reauthRequired");
-    if let Some(login) = sign_in_name(state, parent, row).await {
-        value["address"] = json!(login);
-    }
     // t48: a lapsed child session is renewed here from the sealed credential.
     let found = match super::credential::live_source(state, parent, &row.id).await {
         Ok(found) => found,
@@ -67,8 +66,7 @@ async fn entry(
             let gate = crate::account_gate::for_session(&state.store, &source)
                 .await
                 .map_err(unavailable)?;
-            let permitted = enabled(state, parent).await?
-                && enabled(state, &source).await?
+            let permitted = owner_enabled && enabled(state, &source).await?
                 && !gate.disabled
                 && !gate.password_change_required;
             value["status"] = json!(if permitted { "ready" } else { "disabled" });
@@ -82,6 +80,8 @@ async fn entry(
                 );
             }
         }
+    } else if let Some(login) = sign_in_name(state, parent, row).await {
+        value["address"] = json!(login);
     }
     // t48: whether access renews by itself, and if not why (codes only), read
     // after any renewal attempt above. The secret is never in a response.
@@ -97,10 +97,19 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Respo
         .linked_accounts(&parent.id)
         .await
         .map_err(unavailable)?;
-    let mut accounts = Vec::with_capacity(rows.len());
-    for row in rows {
-        accounts.push(entry(&state, &parent, &row).await?);
-    }
+    let linking_enabled = enabled(&state, &parent).await?;
+    let state_ref = &state;
+    let parent_ref = &parent;
+    // A row can be renewing a durable child session. Let concurrent renewals
+    // finish before returning a sibling's error.
+    let mut entries = stream::iter(rows.into_iter().enumerate())
+        .map(|(index, row)| async move {
+            (index, entry(state_ref, parent_ref, &row, linking_enabled).await)
+        })
+        .buffer_unordered(4)
+        .collect::<Vec<_>>().await;
+    entries.sort_unstable_by_key(|(index, _)| *index);
+    let accounts = entries.into_iter().map(|(_, account)| account).collect::<Result<Vec<_>, _>>()?;
     // The stored first mailbox counts only while it is still one of these links
     // and ready to open; otherwise the primary account opens and the client is
     // told once (it clears the mark after telling the user).
@@ -126,18 +135,31 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Respo
             .map_err(unavailable)?,
         &keys,
     );
-    let unified_enabled = effective(&state,&parent,"mail.unifiedAccount").await?;
-    let mut unified_config=serde_json::Map::new();
-    unified_config.insert("enabled".into(),json!(unified_enabled));
-    for suffix in ["accounts","folders","allowedAccounts","allowedFolders","name","avatar","openFirst","groups","primaryGroup"] {
-        if let Some(entry)=crate::settings_routes::effective_for_session(&state,&parent,&format!("mail.unifiedAccount.{suffix}")).await.map_err(unavailable)? {unified_config.insert(suffix.into(),entry.value);}
+    const UNIFIED_KEYS: &[&str] = &[
+        "mail.unifiedAccount", "mail.unifiedAccount.accounts", "mail.unifiedAccount.folders",
+        "mail.unifiedAccount.allowedAccounts", "mail.unifiedAccount.allowedFolders",
+        "mail.unifiedAccount.name", "mail.unifiedAccount.avatar", "mail.unifiedAccount.openFirst",
+        "mail.unifiedAccount.groups", "mail.unifiedAccount.primaryGroup",
+    ];
+    let entries = crate::settings_routes::effective_selected_for_session(&state, &parent, UNIFIED_KEYS)
+        .await.map_err(unavailable)?;
+    let mut unified_config = serde_json::Map::new();
+    for (key, entry) in UNIFIED_KEYS.iter().zip(entries) {
+        if let Some(suffix) = key.strip_prefix("mail.unifiedAccount.") {
+            if let Some(entry) = entry { unified_config.insert(suffix.into(), entry.value); }
+        } else {
+            unified_config.insert("enabled".into(), json!(entry.and_then(|e| e.value.as_bool()).unwrap_or(false)));
+        }
     }
+    let virtual_primary = linking_enabled && accounts.iter().any(|a| a["status"] == "ready")
+        && unified_config.get("enabled").and_then(Value::as_bool) == Some(true)
+        && unified_config.get("openFirst").and_then(Value::as_bool) == Some(true);
     Ok(([(axum::http::header::CACHE_CONTROL,"private, no-store")],Json(json!({
         "unifiedConfig":unified_config,
-        "virtualPrimary":enabled(&state,&parent).await?&&accounts.iter().any(|account|account["status"]=="ready")&&unified_enabled&&effective(&state,&parent,"mail.unifiedAccount.openFirst").await?,
+        "virtualPrimary":virtual_primary,
         "primaryMailbox":primary_mailbox,"primaryFallback":primary_fallback,"layout":layout,
         "primary":{"accountId":parent.account_id,"address":parent.username,"storageAuthority":state.store.session_storage_authority(&parent.id).await.map_err(unavailable)?},
-        "accounts":accounts,"policy":{"enabled":enabled(&state,&parent).await?,"maxAccounts":maximum(&state).await?,
+        "accounts":accounts,"policy":{"enabled":linking_enabled,"maxAccounts":maximum(&state).await?,
         "supportedAuthentication":["password","totp","recovery","passkeySecondFactor"],"supportedBackends":["imap","pop3","ews"],
         "reason":if supported(&state,&parent).await?{Value::Null}else{json!("linkedBackendUnsupported")},"childRealtime":true,
         "storeCredentials":store_credentials,"storeCredentialsReason":store_reason}
@@ -616,7 +638,7 @@ async fn attach(
     Ok((
         StatusCode::CREATED,
         [(axum::http::header::CACHE_CONTROL, "private, no-store")],
-        Json(json!({"account":entry(state,parent,&row).await?})),
+        Json(json!({"account":entry(state,parent,&row,enabled(state, parent).await?).await?})),
     )
         .into_response())
 }
@@ -685,7 +707,7 @@ async fn rebind(
         .ok_or_else(|| failure(StatusCode::NOT_FOUND, "linkedAccountNotFound"))?;
     Ok((
         [(axum::http::header::CACHE_CONTROL, "private, no-store")],
-        Json(json!({"account":entry(state,parent,&row).await?})),
+        Json(json!({"account":entry(state,parent,&row,enabled(state, parent).await?).await?})),
     )
         .into_response())
 }
@@ -721,7 +743,7 @@ async fn set_primary(
         else {
             return Err(failure(StatusCode::NOT_FOUND, "linkedAccountNotFound"));
         };
-        if entry(&state, &parent, &row).await?["status"] != json!("ready") {
+        if entry(&state, &parent, &row, true).await?["status"] != json!("ready") {
             return Err(failure(StatusCode::CONFLICT, "linkedAccountUnavailable"));
         }
     }

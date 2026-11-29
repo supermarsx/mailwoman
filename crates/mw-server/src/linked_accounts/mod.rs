@@ -84,9 +84,15 @@ pub(crate) async fn enabled(
     .map_err(unavailable)?
     .and_then(|v| v.value.as_bool())
     .unwrap_or(false);
-    Ok(global
-        && effective(state, session, "accounts.linkingEnabled").await?
-        && effective(state, session, "accounts.useLinked").await?)
+    if !global {
+        return Ok(false);
+    }
+    let keys = ["accounts.linkingEnabled", "accounts.useLinked"];
+    let settings = crate::settings_routes::effective_selected_for_session(state, session, &keys)
+        .await
+        .map_err(unavailable)?;
+    Ok(settings.len() == keys.len()
+        && settings.iter().all(|value| value.as_ref().and_then(|v| v.value.as_bool()) == Some(true)))
 }
 async fn supported(state: &AppState, session: &mw_store::Session) -> Result<bool, Response> {
     Ok(session.jmap_url == "engine"

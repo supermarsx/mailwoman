@@ -17,6 +17,20 @@ it('expires session snapshots and drops oversized entries',()=>{
  let now=100;vi.spyOn(Date,'now').mockImplementation(()=>now);rememberLinkedMailbox('owner','link',snapshot());now+=120001;expect(peekLinkedMailbox('owner','link','child','child_authority')).toBeUndefined();
  rememberLinkedMailbox('owner','huge',{...snapshot(),user:{...snapshot().user,username:'x'.repeat(2*1024*1024)}});expect(peekLinkedMailbox('owner','huge','child','child_authority')).toBeUndefined();
 });
+it('retains the verified folders when a first page exceeds the budget',()=>{
+ const value=snapshot();value.page.response.sessionState='x'.repeat(8192);
+ rememberLinkedMailbox('owner','link',value,{maxBytes:4096,maxEntries:1});
+ const warm=peekLinkedMailbox('owner','link','child','child_authority');
+ expect(warm?.folders).toEqual(value.folders);expect(warm?.page).toBeUndefined();
+});
+it('does not clone an entire mailbox to test a mismatching page request',()=>{
+ rememberLinkedMailbox('owner','link',snapshot());
+ const clone=vi.spyOn(globalThis,'structuredClone');
+ expect(linkedMailboxCachedPage('owner','link','child','child_authority',{using:[],methodCalls:[]})).toBeUndefined();
+ expect(clone).not.toHaveBeenCalled();
+ const page=linkedMailboxCachedPage('owner','link','child','child_authority',request)!;
+ page.sessionState='other';expect(linkedMailboxCachedPage('owner','link','child','child_authority',request)?.sessionState).toBe('s');
+});
 it('clears all snapshots when a primary sign-in boundary is installed',()=>{
  installLinkedMailbox(null);rememberLinkedMailbox('owner','link',snapshot());expect(peekLinkedMailbox('owner','link','child','child_authority')).toBeDefined();installLinkedMailbox(null);expect(peekLinkedMailbox('owner','link','child','child_authority')).toBeUndefined();
 });

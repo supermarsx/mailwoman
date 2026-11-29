@@ -412,22 +412,15 @@ impl Session {
 
         infer_missing_roles(&mut entries);
 
-        // For servers without LIST-STATUS, query STATUS per selectable mailbox.
+        // Legacy IMAP needs one STATUS command for every selectable mailbox.
+        // Bound each group so a large hierarchy does not monopolize the wire.
         if !want_status {
-            for entry in &entries {
-                if !entry.selectable {
-                    continue;
-                }
-                let cmd = format!("STATUS {} ({status_items})", quote(&entry.name));
-                let tagged = self.conn.execute(&cmd).await?.ok()?;
-                for resp in tagged.untagged {
-                    if let Response::MailboxData(MailboxDatum::Status {
-                        mailbox,
-                        status: attrs,
-                    }) = resp
-                    {
-                        status.insert(mailbox.into_owned(), StatusCounts::from_attrs(&attrs));
-                    }
+            const STATUS_BATCH_SIZE: usize = 8;
+            let selectable: Vec<_> = entries.iter().filter(|e| e.selectable)
+                .map(|e| e.name.as_str()).collect();
+            for batch in selectable.chunks(STATUS_BATCH_SIZE) {
+                for (mailbox, attrs) in self.conn.status_batch(batch, &status_items).await? {
+                    status.insert(mailbox, StatusCounts::from_attrs(&attrs));
                 }
             }
         }
