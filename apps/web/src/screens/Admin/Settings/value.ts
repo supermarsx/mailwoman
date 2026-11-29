@@ -1,3 +1,4 @@
+import {validAssistantConfigurations} from '../../../modules/assist/assistantConfigurations.ts';
 import {smartArchiveRulesError} from '../../../state/smartArchiveRules.ts';
 import {validUsageLimits} from '../../../modules/assist/UsageLimits.tsx';
 import {validArchiveRules,validTriggers} from '../../../modules/assist/policy.ts';
@@ -47,7 +48,7 @@ export function toDraft(kind: SettingKind, value: unknown): Draft {
 
 /** Whether a kind is edited as JSON text. */
 export function isJsonKind(kind: SettingKind): boolean {
-  return ['smartArchiveRules','assistantLimits','assistantRules','assistantTriggers','folderRole', 'localeMap', 'intList', 'stringList', 'quietHours', 'links', 'messageNotices', 'messageTemplates', 'snoozePresets','filePreviews','databasePool','preparedMail'].includes(kind.type);
+  return ['assistantConfigurations','smartArchiveRules','assistantLimits','assistantRules','assistantTriggers','folderRole', 'localeMap', 'intList', 'stringList', 'quietHours', 'links', 'messageNotices', 'messageTemplates', 'snoozePresets','filePreviews','databasePool','preparedMail'].includes(kind.type);
 }
 
 /** Check a draft against the declared type and bounds; the server checks again. */
@@ -106,6 +107,7 @@ export function parseDraft(kind: SettingKind, draft: Draft, nullable: boolean): 
     default: {
       try {
         const value:unknown=JSON.parse(text);
+        if(kind.type==='assistantConfigurations'&&!validAssistantConfigurations(value))return {ok:false,error:t('assist-invalid-rules')};
         if(kind.type==='smartArchiveRules'&&smartArchiveRulesError(value)!==null)return {ok:false,error:t('smart-archive-rules-invalid')};
         if(kind.type==='assistantLimits'&&!validUsageLimits(value))return {ok:false,error:t('assist-limits-invalid')};
         if(kind.type==='assistantRules'&&!validArchiveRules(value)||kind.type==='assistantTriggers'&&!validTriggers(value))return {ok:false,error:t('assist-invalid-rules')};

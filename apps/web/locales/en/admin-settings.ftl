@@ -2948,3 +2948,24 @@ admin-settings-help-mail-cache-delta-updates = Reconcile cached lists using chan
 
 admin-settings-key-mail-smart-archive-rules = Saved Smart Archive rules
 admin-settings-help-mail-smart-archive-rules = Ordered literal sender, domain, subject and complete-body rules, scoped to an exact mailbox and storage authority. First match wins; review choices are remembered only explicitly.
+
+admin-settings-key-assistant-agent-goals = Enable goal loops
+admin-settings-help-assistant-agent-goals = Continue active goals until complete, blocked, stopped or a configured limit is reached.
+admin-settings-key-assistant-agent-persistence = Save goals privately
+admin-settings-help-assistant-agent-persistence = Keep bounded goal and task state in encrypted browser storage. Restored goals always require explicit Resume.
+admin-settings-key-assistant-activity-summaries = Show activity summaries
+admin-settings-help-assistant-activity-summaries = Show host-recorded actions and outcomes, without private model reasoning.
+admin-settings-key-assistant-allow-task-tools = Allow goal task tools
+admin-settings-help-assistant-allow-task-tools = Allow reviewed task plans, dependency chains, task updates and progress queries. This does not grant mailbox permissions.
+admin-settings-key-assistant-agent-goal-max-turns = Maximum model turns per goal
+admin-settings-help-assistant-agent-goal-max-turns = Allow 1 to 100 model requests per goal, including failed requests. Default: 20.
+admin-settings-key-assistant-agent-goal-max-retries = Maximum model retries per goal
+admin-settings-help-assistant-agent-goal-max-retries = Allow 0 to 3 retries of failed model requests. Mailbox mutations are never automatically retried. Default: 1.
+admin-settings-key-assistant-agent-goal-retention-days = Saved goal retention
+admin-settings-help-assistant-agent-goal-retention-days = Keep encrypted goals for 1 to 3650 days. Default: 30.
+admin-settings-key-assistant-configurations = Assistant configurations
+admin-settings-help-assistant-configurations = Create named modes, personalities, instructions and requested tool subsets. Existing administrator grants remain the ceiling.
+admin-settings-key-assistant-active-configuration = Active assistant configuration
+admin-settings-help-assistant-active-configuration = Select a preset or custom configuration. Provider references do not change the assigned backend provider profile.
+admin-settings-key-assistant-agent-enabled-default = Enable assistant agent mode
+admin-settings-help-assistant-agent-enabled-default = Enabled by default. Existing mailbox permissions remain enforced. Skipping confirmations and destructive capabilities remain disabled by default.

@@ -1,3 +1,5 @@
+import {AssistantConfigurationsEditor} from '../../modules/assist/AssistantConfigurationsEditor.tsx';
+import {BUILTIN_ASSISTANT_CONFIGURATIONS,validAssistantConfigurations,type AssistantConfiguration} from '../../modules/assist/assistantConfigurations.ts';
 import {UsagePanel} from '../../modules/assist/UsagePanel.tsx';
 import {SettingsSubtabs} from './SettingsSubtabs.tsx';
 import {useApp} from '../../state/context.ts';
@@ -16,7 +18,7 @@ function Preference(props:{name:typeof fields[number]}):JSX.Element{
  const fallback=ASSIST_DEFAULTS[props.name],id=`assistant-${props.name}`;
  const handle=useSetting<string|number|boolean>(`assistant.${props.name}`,fallback,(value):value is string|number|boolean=>typeof value===typeof fallback);
  const disabled=()=>!handle.entry()||handle.locked()||handle.saving()||props.name==='skipConfirmations'&&!assistPolicy().allowBypass||props.name==='allowDelete'&&!assistPolicy().allowDestructive;
- const bounds=()=>props.name==='historyLimit'?[0,30]:props.name==='chatHistoryDays'?[1,3650]:props.name==='contextLimit'?[1,50]:[1,20];
+ const bounds=()=>props.name==='agentGoalMaxTurns'?[1,100]:props.name==='agentGoalMaxRetries'?[0,3]:props.name==='agentGoalRetentionDays'?[1,3650]:props.name==='historyLimit'?[0,30]:props.name==='chatHistoryDays'?[1,3650]:props.name==='contextLimit'?[1,50]:[1,20];
  return <SettingRow stacked={typeof fallback==='string'} controlId={id} label={t(`assist-setting-${props.name}`)} help={t(`assist-setting-${props.name}-help`)} handle={handle}>{description=><>
   <Show when={typeof fallback==='boolean'}><input id={id} type="checkbox" checked={handle.value()===true} disabled={disabled()} aria-describedby={description()} onChange={e=>void handle.set(e.currentTarget.checked).then(saved=>{if(saved&&props.name==='enabled')void app.assist?.loadConfig();})}/></Show>
   <Show when={typeof fallback==='string'}><textarea id={id} class={css.input} rows={4} maxLength={8000} value={String(handle.value())} disabled={disabled()} aria-describedby={description()} onChange={e=>void handle.set(e.currentTarget.value)}/></Show>
@@ -34,13 +36,22 @@ function Rules(props:{triggers?:boolean}):JSX.Element{
   <button type="button" class={css.button} disabled={disabled()||!draft()||!(props.triggers?validTriggers(value()):validArchiveRules(value()))} onClick={()=>void handle.set(value()).then(saved=>{if(saved)setDraft(null);})}>{t('assist-save-rules')}</button>
  </div>}</SettingRow>;
 }
+function Configurations():JSX.Element{
+ const configurations=useSetting<AssistantConfiguration[]>('assistant.configurations',[],validAssistantConfigurations),active=useSetting<string>('assistant.activeConfiguration','preset:triage',(value):value is string=>typeof value==='string'&&value.length<=128);
+ const rows=()=>[...BUILTIN_ASSISTANT_CONFIGURATIONS,...configurations.value()];
+ return <>
+ <SettingRow controlId="assistant-activeConfiguration" label={t('assist-setting-activeConfiguration')} help={t('assist-setting-activeConfiguration-help')} handle={active}>{description=><select id="assistant-activeConfiguration" class={css.select} value={active.value()} disabled={!active.entry()||active.locked()||active.saving()} aria-describedby={description()} onChange={event=>void active.set(event.currentTarget.value)}><For each={rows()}>{row=><option value={row.id}>{row.id.startsWith('preset:')?t(`assist-config-preset-${row.id.slice(7)}`):row.name}</option>}</For></select>}</SettingRow>
+ <SettingRow stacked controlId="assistant-configurations" label={t('assist-setting-configurations')} help={t('assist-setting-configurations-help')} handle={configurations}>{description=><div id="assistant-configurations" aria-describedby={description()}><AssistantConfigurationsEditor hideActive value={configurations.value()} active={active.value()} activeDisabled={!active.entry()||active.locked()||active.saving()} disabled={!configurations.entry()||configurations.locked()||configurations.saving()} onChange={rows=>void configurations.set(rows)} onActiveChange={id=>void active.set(id)}/></div>}</SettingRow>
+ </>;
+}
 export function AssistantPreferences():JSX.Element{
  const card=(id:string,title:string,names:readonly typeof fields[number][],extra?:JSX.Element)=><SettingsCard id={id} title={t(title)} description={t('assist-settings-help')}><For each={names}>{name=><Preference name={name}/>}</For>{extra}</SettingsCard>;
  const tab=(id:string,label:string,cardId:string,names:readonly typeof fields[number][],extra?:JSX.Element,extraRows:readonly string[]=[])=>({id,label,cards:[cardId],rows:[...names,...extraRows].map(name=>`assistant-${name}`),content:card(cardId,label,names,extra)});
  return <div id={ASSISTANT_CARD.id}><SettingsSubtabs section="assistant" label="assist-settings-title" tabs={[
+ tab('configurations','assist-config-title','assistant-configuration-card',[],<Configurations/>,['configurations','activeConfiguration']),
  tab('general','assist-tab-general','assistant-general',['enabled','instructions','streaming','allowDictation','allowFloating','chatHistory','chatHistoryDays','maxChatTabs','includeMessageContext','contextLimit','historyLimit']),
  tab('permissions','assist-tab-permissions','assistant-permissions',['allowSearch','allowReadBody','allowDraft','allowOutbox','allowArchive','allowOrganize','allowDelete','allowUnsubscribe','allowSettings','allowIndexing','allowTriggers']),
- tab('agent','assist-agent-settings-title','assistant-agent',['agentMode','skipConfirmations','agentMaxSteps'],<p class={css.meta}>{t(assistPolicy().allowBypass?'assist-agent-admin-allows-bypass':'assist-agent-admin-forbids-bypass')} {t(assistPolicy().allowDestructive?'assist-agent-admin-allows-destructive':'assist-agent-admin-forbids-destructive')}</p>),
+ tab('agent','assist-agent-settings-title','assistant-agent',['agentMode','agentGoals','agentPersistence','activitySummaries','allowTaskTools','agentMaxSteps','agentGoalMaxTurns','agentGoalMaxRetries','agentGoalRetentionDays','skipConfirmations'],<p class={css.meta}>{t(assistPolicy().allowBypass?'assist-agent-admin-allows-bypass':'assist-agent-admin-forbids-bypass')} {t(assistPolicy().allowDestructive?'assist-agent-admin-allows-destructive':'assist-agent-admin-forbids-destructive')}</p>),
  tab('archive','assist-tab-archive','assistant-archive',['archiveInstructions'],<Rules/>,['archiveRules']),
  tab('triggers','assist-setting-triggers','assistant-triggers-card',[],<Rules triggers/>,['triggers']),
  {id:'usage',label:'assist-usage-title',cards:['assistant-usage'],content:<UsagePanel/>},

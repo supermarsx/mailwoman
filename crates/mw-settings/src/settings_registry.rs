@@ -38,6 +38,8 @@ mod file_preview_preferences;
 mod snooze_presets;
 #[path = "smart_archive_rules.rs"]
 mod smart_archive_rules;
+#[path = "assistant_configurations.rs"]
+mod assistant_configurations;
 
 #[path = "regional_format.rs"]
 mod regional_format;
@@ -160,6 +162,7 @@ pub enum Kind {
     MessageNotices,
     AssistantLimits,
     AssistantRules,
+    AssistantConfigurations,
     SmartArchiveRules,
     AssistantTriggers,
     /// Editable, bounded message snooze rules.
@@ -246,6 +249,7 @@ impl Kind {
             Kind::AssistantLimits=>json!({"type":"assistantLimits"}),
             Kind::SmartArchiveRules => json!({"type":"smartArchiveRules","maxItems":100}),
             Kind::AssistantRules => json!({"type":"assistantRules","maxItems":32}),
+            Kind::AssistantConfigurations => json!({"type":"assistantConfigurations","maxItems":20}),
             Kind::AssistantTriggers => json!({"type":"assistantTriggers","maxItems":20}),
             Kind::PreparedMail => json!({"type":"preparedMail"}),
             Kind::DatabasePool => json!({"type":"databasePool","restartRequired":true}),
@@ -4449,7 +4453,16 @@ pub static REGISTRY: &[SettingDef] = &[
     def!("assistant.maxChatTabs",int(1,20),"8",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
     def!("assistant.allowDictation",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
     def!("assistant.allowFloating",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.agentMode",Kind::Bool,"false",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
+    def!("assistant.agentMode",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
+    def!("assistant.agentGoals",Kind::Bool,"true",GDU,"assistant","Bounded assistant goal continuation; existing tool rights and confirmations still apply"),
+    def!("assistant.agentPersistence",Kind::Bool,"true",GDU,"assistant","Encrypted account-scoped assistant goal persistence; restored work requires explicit resume"),
+    def!("assistant.activitySummaries",Kind::Bool,"true",GDU,"assistant","Show host-recorded assistant activity and task progress, never private reasoning"),
+    def!("assistant.allowTaskTools",Kind::Bool,"true",GDU,"assistant","Allow local assistant todo and task-chain tools without granting mailbox permissions"),
+    def!("assistant.agentGoalMaxTurns",int(1,100),"20",GDU,"assistant","Maximum model turns per assistant goal"),
+    def!("assistant.agentGoalMaxRetries",int(0,3),"1",GDU,"assistant","Maximum transient-failure retries per assistant goal"),
+    def!("assistant.agentGoalRetentionDays",int(1,3650),"30",GDU,"assistant","Encrypted assistant goal retention in days"),
+    def!("assistant.configurations",Kind::AssistantConfigurations,"[]",GDU,"assistant","Named assistant modes, personalities and requested tool policies; no permission grants or provider reassignment"),
+    def!("assistant.activeConfiguration",text(Text::Plain,128),"\"preset:triage\"",GDU,"assistant","Active built-in or custom assistant configuration; unknown IDs use the triage preset"),
     def!("assistant.skipConfirmations",Kind::Bool,"false",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
     def!("assistant.allowBypass",Kind::Bool,"false",GDA,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
     def!("assistant.allowDestructive",Kind::Bool,"false",GDA,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
@@ -9412,6 +9425,10 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
         }
         Kind::SmartArchiveRules => {
             if !smart_archive_rules::valid(value) { return bad("expected up to 100 uniquely identified mailbox/authority-scoped literal Smart Archive rules".into()); }
+            Ok(value.clone())
+        }
+        Kind::AssistantConfigurations => {
+            if !assistant_configurations::valid(value) { return bad("expected up to 20 unique custom assistant configurations with known modes, personalities, requested tools and stricter confirmation policies".into()); }
             Ok(value.clone())
         }
         Kind::AssistantRules | Kind::AssistantTriggers => {

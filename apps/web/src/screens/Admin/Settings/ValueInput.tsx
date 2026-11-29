@@ -1,3 +1,5 @@
+import {AssistantConfigurationsEditor} from '../../../modules/assist/AssistantConfigurationsEditor.tsx';
+import {validAssistantConfigurations} from '../../../modules/assist/assistantConfigurations.ts';
 import {SmartArchiveRulesEditor} from '../../../components/SmartArchiveRulesEditor.tsx';
 import {readSmartArchiveRules} from '../../../state/smartArchiveRules.ts';
 import {ContextMenuLayoutEditor} from '../../Settings/ContextMenuPreferences.tsx';
@@ -120,6 +122,7 @@ export function ValueInput(props: ValueInputProps): JSX.Element {
           <For each={options()}>{(v) => <option value={v}>{label(v)}</option>}</For>
         </select>
       </Match>
+      <Match when={props.kind.type==='assistantConfigurations'}><div id={props.wiring.id}><AssistantConfigurationsEditor hideActive active="preset:triage" value={(()=>{try{const value:unknown=JSON.parse(text());return validAssistantConfigurations(value)?value:[];}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))} onActiveChange={()=>undefined} disabled={props.disabled===true}/></div></Match>
       <Match when={props.kind.type==='assistantLimits'}><div id={props.wiring.id}><UsageLimitsEditor value={(()=>{try{const value:unknown=JSON.parse(text());return validUsageLimits(value)?value:DEFAULT_USAGE_LIMITS;}catch{return DEFAULT_USAGE_LIMITS;}})()} onChange={value=>props.onDraft(JSON.stringify(value))} disabled={props.disabled}/></div></Match>
       <Match when={props.kind.type==='assistantRules'||props.kind.type==='assistantTriggers'}>
         <div id={props.wiring.id} aria-describedby={props.wiring.describedBy}>

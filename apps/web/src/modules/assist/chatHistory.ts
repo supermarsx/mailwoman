@@ -1,7 +1,7 @@
 import {offlineVault,type OfflineVault} from '../../offline/vault.ts';
 import {preferenceAccountIsCurrent,type PreferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
 import type {ChatMessage,ContextItem} from './types.ts';
-export interface ChatHistoryItem {scope:string;item:ContextItem}
+export interface ChatHistoryItem {scope:string;item:ContextItem;bodyAccess?:boolean}
 export interface ChatSnapshot {messages:ChatMessage[];history:ChatHistoryItem[]}
 export interface SavedChat {id:string;title:string;updatedAt:number;snapshot:ChatSnapshot}
 const namespace=(owner:PreferenceAccount)=>JSON.stringify(['assistant-history',owner.storageAuthority??'',owner.id]);

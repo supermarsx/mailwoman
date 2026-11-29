@@ -6002,7 +6002,16 @@ All limits below are application quotas, independent of provider plan limits. Fi
 | <a id="assistant.maxChatTabs"></a>`assistant.maxChatTabs` | `8` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
 | <a id="assistant.allowDictation"></a>`assistant.allowDictation` | `true` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
 | <a id="assistant.allowFloating"></a>`assistant.allowFloating` | `true` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
-| <a id="assistant.agentMode"></a>`assistant.agentMode` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
+| <a id="assistant.agentMode"></a>`assistant.agentMode` | `true` | Server, domain, user | Agent execution preference; selected chat configurations and administrator locks can disable it. |
+| <a id="assistant.agentGoals"></a>`assistant.agentGoals` | `true` | Server, domain, user | Continue an active goal through bounded model/tool turns, subject to existing permissions. |
+| <a id="assistant.agentPersistence"></a>`assistant.agentPersistence` | `true` | Server, domain, user | Save goals and tasks in account-scoped encrypted browser storage; restored work requires Resume. |
+| <a id="assistant.activitySummaries"></a>`assistant.activitySummaries` | `true` | Server, domain, user | Show task progress and host-recorded activity summaries; private reasoning is never exposed. |
+| <a id="assistant.allowTaskTools"></a>`assistant.allowTaskTools` | `true` | Server, domain, user | Enable local todo planning, dependency chains, updates and goal status without granting mail rights. |
+| <a id="assistant.agentGoalMaxTurns"></a>`assistant.agentGoalMaxTurns` | `20` | Server, domain, user | Model turns per goal, from 1 to 100; the separate action-step limit also applies. |
+| <a id="assistant.agentGoalMaxRetries"></a>`assistant.agentGoalMaxRetries` | `1` | Server, domain, user | Transient-failure retries per goal, from 0 to 3. |
+| <a id="assistant.agentGoalRetentionDays"></a>`assistant.agentGoalRetentionDays` | `30` | Server, domain, user | Encrypted goal retention, from 1 to 3,650 days. |
+| <a id="assistant.configurations"></a>`assistant.configurations` | `[]` | Server, domain, user | Up to 20 custom named modes, personalities, instructions and requested tool policies. Tool requests intersect the effective grants; they cannot grant rights or reassign the provider. |
+| <a id="assistant.activeConfiguration"></a>`assistant.activeConfiguration` | `preset:triage` | Server, domain, user | Select Chat, Triage, Drafting, Research, Organizing or a custom configuration. Unknown IDs fall back to Triage. |
 | <a id="assistant.skipConfirmations"></a>`assistant.skipConfirmations` | `false` | Server, domain, user | Chat/agent preference, subject to effective administrator policy. |
 | <a id="assistant.allowBypass"></a>`assistant.allowBypass` | `false` | Server, domain, administrator-selected user | Administrator ceiling; ordinary access rights always apply. |
 | <a id="assistant.allowDestructive"></a>`assistant.allowDestructive` | `false` | Server, domain, administrator-selected user | Administrator ceiling; ordinary access rights always apply. |
