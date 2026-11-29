@@ -23,3 +23,16 @@ __pycache__/
 # Documentation build output
 /docs/.vitepress/dist/
 /docs/.vitepress/cache/
+
+# Local Vite cache
+/apps/web/.vite
+
+# Default local server data
+/mailwoman.db
+/mailwoman.db-shm
+/mailwoman.db-wal
+/mailwoman.db-journal
+/mailwoman.db.mw-lifecycle.lock
+/mailwoman.db.mw-lifecycle-admission.lock
+/mailwoman.db.server-key
+/retained-assets
