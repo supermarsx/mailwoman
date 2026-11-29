@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Mailboxaccount
-linked-accounts-check-status = Status van postvakken controleren
-linked-accounts-checking-status = Status van postvakken wordt gecontroleerd…
 linked-accounts-primary = Inlogaccount
 linked-accounts-unavailable = Niet beschikbaar
 linked-accounts-title = Gekoppelde mailboxen

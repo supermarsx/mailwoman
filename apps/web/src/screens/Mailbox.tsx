@@ -84,7 +84,7 @@ import * as folderBulkCss from '../components/selectionBar.css.ts';
 import {peekMessageDrag,takeMessageDrag} from '../components/messageDrag.ts';
 import {folderDropTarget} from '../components/messageDrag.css.ts';
 import { ResizeHandle } from '../components/ResizeHandle.tsx';
-import { accountUiPreferences, setAccountUiPreferences } from '../api/accountPreferences.ts';
+import { accountUiPreferences, accountUiPreferenceStatus, setAccountUiPreferences } from '../api/accountPreferences.ts';
 import {ReadingPaneControl} from '../components/ReadingPaneControl.tsx';
 import {BulkSelectionSummary} from '../components/BulkSelectionSummary.tsx';
 import { readingPane,setReadingPane,READING_PANE_OPTIONS } from '../components/readingPane.ts';
@@ -217,7 +217,16 @@ export function MailboxScreen(): JSX.Element {
       setAccountUiPreferences({workspaceLayout:value});
     });
   };
-  const folderMode=()=>accountUiPreferences().folderSidebarMode ?? 'expanded';
+  const sidebarPreferenceLoad=createMemo<{owner:number|undefined;pending:boolean}>(previous=>{
+    const owner=workspaceOwner()?.generation;
+    const switching=previous.owner!==undefined&&owner!==previous.owner;
+    const loading=settingsLoadStatus()==='loading'||accountUiPreferenceStatus()==='loading';
+    return {owner:owner??previous.owner,pending:owner!==undefined&&loading&&(switching||previous.pending)};
+  },{owner:undefined,pending:false});
+  const sidebarPreferencesPending=()=>sidebarPreferenceLoad().pending;
+  // Keep the existing geometry while the new account's preferences load.
+  const folderMode=createMemo<'expanded'|'compact'|'hidden'>(previous=>
+    sidebarPreferencesPending()?previous:accountUiPreferences().folderSidebarMode??'expanded','expanded');
   const [folderDrag,setFolderDrag]=createSignal<number|null>(null);
   const [dropFolder,setDropFolder]=createSignal<string|null>(null);
   function acceptsMessageDrop(event:DragEvent,id:string):boolean {
@@ -242,7 +251,9 @@ export function MailboxScreen(): JSX.Element {
   const [tileSize,setTileSize]=createSignal({width:window.innerWidth-520,height:window.innerHeight-100});
   let shellElement:HTMLDivElement|undefined;let bodyElement:HTMLDivElement|undefined;let tilesElement:HTMLDivElement|undefined;
   const folderMax=()=>Math.max(160,Math.min(600,viewport().width-560));
-  const folderWidth=()=>folderMode()==='hidden' ? 0 : folderMode()==='compact' ? (mailFeature('showCreateFolderButton')&&!unifiedMailboxActive()?104:64) : Math.max(160,Math.min(folderMax(),folderDrag() ?? accountUiPreferences().folderSidebarWidth ?? 220));
+  const folderWidth=createMemo((previous: number)=>sidebarPreferencesPending()?previous:
+    folderMode()==='hidden' ? 0 : folderMode()==='compact' ? (mailFeature('showCreateFolderButton')&&!unifiedMailboxActive()?104:64) :
+      Math.max(160,Math.min(folderMax(),folderDrag() ?? accountUiPreferences().folderSidebarWidth ?? 220)),220);
   const listBounds=createMemo(()=>{
     const bottom=readingPane()==='bottom';
     return readingPaneSplit(bottom?bodySize().height:bodySize().width,listDrag() ?? (bottom?folderViewValue('listHeight'):folderViewValue('listWidth')),bottom);
@@ -378,18 +389,25 @@ export function MailboxScreen(): JSX.Element {
   // A renamed folder (t65, here or on another device) keeps its id: its open
   // folder and sharing tabs take the new name.
   createEffect(()=>{const boxes=app.mailboxes();for(const pane of panes()){if((pane.kind!=='folder'&&pane.kind!=='sharing')||!pane.reference)continue;const box=boxes.find(item=>item.id===pane.reference);if(box&&box.name!==pane.title){pane.title=box.name;subTabs.rename(pane.id,box.name);}}});
-  function openAttachmentTab(item:StripItem,restoring=false):void {
+  function openAttachmentTab(item:StripItem,restoring=false,split=false):void {
     if(!restoring)noteWorkspaceIntent();
     const accountId=app.accountId();const template=app.downloadUrl();
     if(!accountId || !template)return;
     router.navigate('mail');
     const id=`attachment:${accountId}:${item.blobId}`;if(!canOpenPane(id))return;
-    if(!panes().some(pane=>pane.id===id))setPanes(old=>[...old,{id,kind:'attachment',title:item.name,attachment:{...item,downloadUrl:buildDownloadUrl(template,{accountId,blobId:item.blobId,name:item.name,mime:item.mime})}}]);
-    subTabs.open({id,kind:'attachment',title:item.name});
+    batch(()=>{
+      const existing=panes().find(pane=>pane.id===id);
+      if(!existing)setPanes(old=>[...old,{id,kind:'attachment',focusOnly:!split,title:item.name,attachment:{...item,downloadUrl:buildDownloadUrl(template,{accountId,blobId:item.blobId,name:item.name,mime:item.mime})}}]);
+      else if(!restoring&&existing.focusOnly!==!split){
+        existing.focusOnly=!split;
+        setPaneWindowRevision(value=>value+1);
+      }
+      subTabs.open({id,kind:'attachment',title:item.name});
+    });
   }
   const openAttachmentFromReader=(item:StripItem,split=false):void=>{
     if(split){let opener=subTabs.activeId();if(opener==='mail'&&previewId){openMessageTab(previewId);opener=subTabs.activeId();}setWorkspaceLayout('side-by-side');if(opener&&opener!=='mail')views.openBeside(opener);}
-    openAttachmentTab(item);
+    openAttachmentTab(item,false,split);
   };
   const forwardReaderAttachment=(item:StripItem)=>forwardAttachmentFiles([{...item,emailId:item.emailId??'',subject:'',from:'',receivedAt:''}]);
   async function downloadAttachmentItem(item:StripItem):Promise<void>{
@@ -813,7 +831,7 @@ export function MailboxScreen(): JSX.Element {
           } else if(tab.kind==='attachment'&&tab.reference&&tab.messageId){
             const item=await resolveWorkspaceAttachment(createConfiguredClient(),owner.id,tab.messageId,tab.reference);
             if(!restoreCurrent())return;
-            if(item)openAttachmentTab(item,true);
+            if(item)openAttachmentTab(item,true,tab.split===true);
           }
 
           const current=subTabs.tabs().find(value=>value.id===tab.id);
@@ -842,7 +860,7 @@ export function MailboxScreen(): JSX.Element {
     const references:WorkspaceReference[]=tabs.filter(tab=>!currentPanes.find(pane=>pane.id===tab.id)?.draftPreview).slice(0,32).map(tab=>{
       const pane=currentPanes.find(value=>value.id===tab.id);
       const reference=pane?.kind==='composer'?pane.draftId:pane?.attachment?.blobId??pane?.reference;
-      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{})};
+      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane?.kind==='attachment'&&!pane.focusOnly?{split:true}:{})};
     });
     saveWorkspace({version:2,accountId:owner.id,storageAuthority:owner.storageAuthority,tabs:references,activeId:activeId??'mail',layout:workspaceLayout(),viewAssignments:views.assignments()});
   });
@@ -1233,7 +1251,7 @@ export function MailboxScreen(): JSX.Element {
   // switch does not move what sits below the folders (t71).
   const [folderRows,setFolderRows]=createSignal(6);
   createEffect(()=>{
-    if(app.mailboxes().length===0)return;
+    if(sidebarPreferencesPending()||app.mailboxes().length===0)return;
     const visible=navigationFolders();
     const custom=visible.filter(box=>!box.role).length;
     setFolderRows(visible.length-custom+(custom>0?1:0)+(userFoldersCollapsed()?0:custom));
@@ -1288,6 +1306,7 @@ export function MailboxScreen(): JSX.Element {
           button activated inside it also closes the narrow drawer. */}
       <aside
         class="sidebar"
+        aria-busy={sidebarPreferencesPending()}
         hidden={!narrow() && folderMode()==='hidden'}
         id="shell-nav"
         classList={{ 'sidebar--open': navOpen() }}
@@ -1305,7 +1324,7 @@ export function MailboxScreen(): JSX.Element {
               expanded sidebar, a one-letter button when the folders are compact. */}
           <Show when={app.me()}><div class="sidebar__account" data-variant={accountIconInSidebar()?'icon':'full'}><LinkedAccountControl variant={accountIconInSidebar()?'icon':'full'}/></div></Show>
         </div>
-        <Show when={app.layout()!=='ribbon'}><Show when={mailFeature('showCreateFolderButton')&&!unifiedMailboxActive()} fallback={composeButton()}>
+        <Show when={!sidebarPreferencesPending()&&app.layout()!=='ribbon'}><Show when={mailFeature('showCreateFolderButton')&&!unifiedMailboxActive()} fallback={composeButton()}>
           <div class="sidebar__compose-row">
             {composeButton()}
             <button type="button" class={`btn btn--ghost sidebar__create-folder ${a11y.focusable} ${a11y.iconButton}`} aria-label={t('folder-create')} title={createFolderAbility()?.manages===false?t('folder-create-unavailable'):t('folder-create')} aria-disabled={createFolderAbility()?.manages===false} onClick={()=>{if(createFolderAbility()?.manages!==false)setCreatingFolder(true);}}>
@@ -1317,6 +1336,7 @@ export function MailboxScreen(): JSX.Element {
         <Show when={arranging()}>{id=><FolderMoveToDialog moving={movingSet(folderLayout.arranger.visual(),selectedFolderIds(),id())} arranger={folderLayout.arranger} policy={folderLayout.policy} onClose={()=>setArranging(null)}/>}</Show>
         <FolderNestDialog arranger={folderLayout.arranger} nameOf={id=>app.mailboxes().find(value=>value.id===id)?.name??''}/>
         <p class={folderSrOnly} role="status" aria-live="polite" data-testid="folder-dnd-status">{folderDnd.announcement()}</p>
+        <Show when={!sidebarPreferencesPending()} fallback={<div class="sidebar__scroll"><AsyncPending variant="folders" rows={folderRows()} quiet message={t('mail-folders-loading')}/></div>}>
         <Show when={!unifiedMailboxActive()&&(accountUiPreferences().folderStarred?.length??0)>0}><button type="button" class={`btn btn--ghost sidebar__starred-only ${a11y.focusable}`} aria-pressed={starredOnly()} title={t('folder-star-only-help')} onClick={()=>setStarredOnly(!starredOnly())}><Icon name={starredOnly()?'star':'starOutline'}/><span class="sidebar__box-name">{t('folder-star-only')}</span></button></Show>
         <div class={folderBulkCss.paneBody}>
         <div class="sidebar__scroll" classList={{[folderBulkCss.listInset]:selectedFolderIds().size>0}} ref={folderMarquee.ref}>{folderMarquee.liveRegion()}
@@ -1434,6 +1454,7 @@ export function MailboxScreen(): JSX.Element {
         </button></Show>
         </div>
         </div>
+        </Show>
       </aside>
 
       <Show when={!narrow() && folderMode()==='expanded'}><ResizeHandle label={t('mail-resize-folders')} controls="shell-nav" value={folderWidth()} min={160} max={folderMax()} onChange={setFolderDrag} onCommit={value=>{setAccountUiPreferences({folderSidebarWidth:value});setFolderDrag(null);}} /></Show>

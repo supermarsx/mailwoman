@@ -2,8 +2,6 @@
 # Locale: pt-PT · Module: linked-accounts. Source: ../en/linked-accounts.ftl
 
 linked-accounts-select = Conta de caixa de correio
-linked-accounts-check-status = Verificar o estado das caixas de correio
-linked-accounts-checking-status = A verificar o estado das caixas de correio…
 linked-accounts-primary = Conta de início de sessão
 linked-accounts-unavailable = Indisponível
 linked-accounts-title = Caixas de correio associadas

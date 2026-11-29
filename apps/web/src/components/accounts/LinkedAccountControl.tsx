@@ -152,7 +152,7 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
     <div class={css.control}>
       <MailboxPicker variant={props.variant??'full'} choices={mailboxChoices(value(),unreadFor)} activeLinkId={app.linkedMailboxId()}
         unified={unifiedAvailable()&&unifiedAccountEnabled()?{avatar:parseUnifiedAvatar(baseUnifiedPreference('avatar')),name:String(baseUnifiedPreference('name')??''),active:unifiedMailboxActive()&&!activeUnifiedGroup(),unread:unifiedUnread(),onSelect:()=>void selectUnified(),groups:unifiedGroups().map(group=>({id:group.id,name:group.name,avatar:parseUnifiedAvatar(group.avatar),active:unifiedMailboxActive()&&activeUnifiedGroup()===group.id,onSelect:()=>void selectUnified(group.id)}))}:undefined}
-        busy={app.switchingMailbox()} error={error()} onCheck={statusWatcher()?.refresh} checking={statusWatcher()?.checking()===true}
+        busy={app.switchingMailbox()} error={error()} onOpen={statusWatcher()?.refresh}
         foldersFor={linkId=>snapshotFor(linkId)?.folders} onSelect={id=>void select(id)} onRenew={id=>setRenewing(id)}/>
       <Show when={renewAccount()}>{account=>
         <RenewAccessDialog account={account()} label={renewLabel(account().id)} api={api} onRenewed={renewed} onCancel={()=>setRenewing(undefined)}/>}</Show>

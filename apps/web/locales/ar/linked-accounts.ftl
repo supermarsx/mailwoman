@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = حساب البريد
-linked-accounts-check-status = التحقق من حالة صناديق البريد
-linked-accounts-checking-status = جارٍ التحقق من حالة صناديق البريد…
 linked-accounts-primary = حساب تسجيل الدخول
 linked-accounts-unavailable = غير متاح
 linked-accounts-title = صناديق البريد المرتبطة

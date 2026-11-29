@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = メールボックスアカウント
-linked-accounts-check-status = メールボックスの状態を確認
-linked-accounts-checking-status = メールボックスの状態を確認中…
 linked-accounts-primary = サインインアカウント
 linked-accounts-unavailable = 利用できません
 linked-accounts-title = 連携したメールボックス

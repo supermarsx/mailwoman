@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = 邮箱账户
-linked-accounts-check-status = 检查邮箱状态
-linked-accounts-checking-status = 正在检查邮箱状态…
 linked-accounts-primary = 登录账户
 linked-accounts-unavailable = 不可用
 linked-accounts-title = 已关联的邮箱

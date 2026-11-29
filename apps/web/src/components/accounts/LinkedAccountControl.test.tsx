@@ -5,9 +5,10 @@
 // suspend that boundary, swapping the whole shell for a "Loading…" card.
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {fireEvent,render,waitFor} from '@solidjs/testing-library';
-import {Suspense} from 'solid-js';
+import {batch,Suspense} from 'solid-js';
 import {reportOffline} from '../../offline/runtime.ts';
-import {loadSettings} from '../../api/settings.ts';
+import {clearSettings,loadSettings} from '../../api/settings.ts';
+import {accountUiPreferenceStatus} from '../../api/accountPreferences.ts';
 import {WORKSPACE_STORAGE_KEY} from '../../realtime/workspaceStorage.ts';
 import {activateAccountPreferences,suspendAccountPreferences} from '../../api/accountPreferenceLifecycle.ts';
 import {invalidateLinkedAccounts} from '../../api/linkedMailboxSession.ts';
@@ -28,7 +29,7 @@ beforeEach(async()=>{reportOffline(false);suspendAccountPreferences();localStora
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 /** /api/accounts answers only when released, so the in-flight state is observable. */
-function stubAccounts(status?:(init:RequestInit)=>Promise<Response>,inventory=linked){
+function stubAccounts(status?:(init:RequestInit)=>Promise<Response>,inventory=linked,preferences?:(init:RequestInit)=>Promise<Response>){
   const identity={username:'me@example.org',accountId:'acct1',storageAuthority:AUTHORITY};
   const waiting:(()=>void)[]=[];
   let hold=false;
@@ -37,6 +38,7 @@ function stubAccounts(status?:(init:RequestInit)=>Promise<Response>,inventory=li
     if(url.pathname==='/api/me')return Response.json(identity);
     if(url.pathname==='/jmap/session')return Response.json(await makeClient().session());
     if(url.pathname==='/api/mail/status'&&status)return status(_init??{});
+    if(url.pathname==='/api/account/preferences'&&preferences)return preferences(_init??{});
     if(url.pathname==='/api/accounts'){
       if(hold)await new Promise<void>(resolve=>waiting.push(resolve));
       return new Response(JSON.stringify(inventory),{status:200,headers:{'content-type':'application/json'}});
@@ -57,7 +59,7 @@ async function mount(){
   </RealtimeContext.Provider></AppContext.Provider>;});
   await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{}}),{headers:{'Content-Type':'application/json'}})});
   await app.login({username:'me@example.org',password:'p'});
-  await waitFor(()=>expect(view.container.querySelector('button[data-account-indicator="picker"]')).not.toBeNull());
+  await waitFor(()=>expect(view.container.querySelector('[data-account-picker] button')).not.toBeNull());
   return {app,...view,fallbacks:()=>fallbacks};
 }
 
@@ -84,15 +86,13 @@ describe('the account control while its list reloads',()=>{
     const child=()=>document.querySelector('[data-mailbox-item][data-link="link-1"]');
     await waitFor(()=>expect(child()?.querySelector('[data-mailbox-unread]')?.firstChild?.textContent).toBe('47'));
     expect(child()?.querySelector('[data-mailbox-connection]')).toBeNull();
-    const check=document.querySelector<HTMLButtonElement>('[data-mailbox-check]')!;
-    await waitFor(()=>expect(check).toHaveAccessibleName('Check mailbox status'));
-    fireEvent.keyDown(document.activeElement!,{key:'End'});expect(document.activeElement).toBe(check);
-    check.click();
+    expect(document.querySelector('[data-mailbox-menu] [role="menuitem"]')).toBeNull();
+    expect(child()).toHaveAccessibleDescription(/Archive.*4.*unread.*83.*messages/s);
+    fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+    picker.click();
     await waitFor(()=>expect(child()?.querySelector('[data-mailbox-unread]')?.firstChild?.textContent).toBe('48'));
     expect(requests.map(call=>call.id).sort()).toEqual(['acct1','acct1','acct2','acct2','acct3','acct3']);
-    expect(child()?.querySelector('[data-mailbox-connection]')).toHaveAttribute('data-mailbox-connection','online');
-    expect(child()?.querySelector('[data-mailbox-folder-status="Archive"]')).toHaveTextContent(/4.*unread.*83.*messages/);
-    expect(picker).toHaveAttribute('aria-expanded','true');expect(document.activeElement).toBe(check);
+    expect(picker).toHaveAttribute('aria-expanded','true');
     await waitFor(()=>expect(container.querySelector('[data-folder-id="archive"] .sidebar__badge')?.textContent).toMatch(/4\s*\/\s*83/));
     expect(app.linkedMailboxId()).toBeNull();expect(app.accountId()).toBe('acct1');
     expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).endsWith('/switch'))).toBe(false);
@@ -133,4 +133,42 @@ describe('the account control while its list reloads',()=>{
     await waitFor(()=>expect(container.querySelector('button[data-account-indicator="picker"]')).not.toBeNull());
     expect(fallbacks()).toBe(before);
   });
+
+  it('waits for both preference reads before showing sidebar counts and tools',async()=>{
+    let releasePreferences!: (response:Response)=>void;
+    let releaseSettings!: (response:Response)=>void;
+    const settingsResponse=new Promise<Response>(resolve=>{releaseSettings=resolve;});
+    stubAccounts(undefined,linked,async init=>{
+      if(new Headers(init.headers).get('x-mailwoman-storage-authority')===CHILD_AUTHORITY)
+        return new Promise(resolve=>{releasePreferences=resolve;});
+      return Response.json({version:1,preferences:{folderSidebarMode:'compact'}},{headers:{etag:'"parent"'}});
+    });
+    const {container}=await mount();
+    try{
+      await waitFor(()=>expect(container.querySelector('.workspace-shell')).toHaveAttribute('data-folder-mode','compact'));
+      const sidebar=container.querySelector('.sidebar')!;
+      const settingsRead=batch(()=>{
+        clearSettings();
+        activateAccountPreferences('acct2',CHILD_AUTHORITY);
+        return loadSettings({fetcher:async()=> (await settingsResponse).clone()});
+      });
+      expect(sidebar).toHaveAttribute('aria-busy','true');
+      expect(sidebar.querySelector('[data-folder-region], .sidebar__compose')).toBeNull();
+      await waitFor(()=>expect(releasePreferences).toBeTypeOf('function'));
+      releasePreferences(Response.json({version:1,preferences:{folderSidebarMode:'expanded'}},{headers:{etag:'"child"'}}));
+      await waitFor(()=>expect(accountUiPreferenceStatus()).toBe('synced'));
+      expect(container.querySelector('.workspace-shell')).toHaveAttribute('data-folder-mode','compact');
+      expect(sidebar.querySelector('[data-folder-region], .sidebar__compose')).toBeNull();
+      releaseSettings(Response.json({settings:{
+        'mail.folderCounts':{value:'none',locked:false,source:'user'},
+        'mail.showCreateFolderButton':{value:true,locked:false,source:'user'},
+      }}));
+      await settingsRead;
+      await waitFor(()=>expect(sidebar).toHaveAttribute('aria-busy','false'));
+      expect(container.querySelector('.workspace-shell')).toHaveAttribute('data-folder-mode','expanded');
+      expect(sidebar.querySelector('[data-folder-region] [data-folder-id]')).not.toBeNull();
+      expect(sidebar.querySelector('[data-folder-region] .sidebar__badge')).toBeNull();
+      expect(sidebar.querySelector('.sidebar__create-folder')).not.toBeNull();
+    }finally{clearSettings();}
+  },20_000);
 });

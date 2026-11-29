@@ -1,6 +1,4 @@
 linked-accounts-select = Mailbox account
-linked-accounts-check-status = Check mailbox status
-linked-accounts-checking-status = Checking mailbox status…
 linked-accounts-primary = Sign-in account
 linked-accounts-unavailable = Unavailable
 linked-accounts-title = Linked mailboxes

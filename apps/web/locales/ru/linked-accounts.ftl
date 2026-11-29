@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Почтовая учётная запись
-linked-accounts-check-status = Проверить состояние почтовых ящиков
-linked-accounts-checking-status = Проверка состояния почтовых ящиков…
 linked-accounts-primary = Учётная запись для входа
 linked-accounts-unavailable = Недоступно
 linked-accounts-title = Привязанные почтовые ящики

@@ -9,7 +9,7 @@ import {loadSettings,clearSettings} from '../api/settings.ts';
 import * as folderExport from '../components/properties/folderExport.ts';
 import {WORKSPACE_STORAGE_KEY} from '../realtime/workspaceStorage.ts';
 import {preferenceAccount,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
-import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {initSync} from '../wasm/mw-sanitize/mw_sanitize.js';
@@ -48,7 +48,12 @@ afterEach(async()=>{
 
 function setup(attachment=false) {
   const first=mkEmail('a');
-  if(attachment)Object.assign(first,{attachments:[{partId:'2',blobId:'file-a',name:'report.txt',type:'text/plain',size:4}]});
+  if(attachment)Object.assign(first,{
+    hasAttachment:true,
+    textBody:[{partId:'body',type:'text/plain'}],
+    bodyValues:{body:{value:'An attached report.',isTruncated:false,isEncodingProblem:false}},
+    attachments:[{partId:'2',blobId:'file-a',name:'report.txt',type:'text/plain',size:4}],
+  });
   const emails=[first,mkEmail('b')];const client=makeClient({emails});
   const original=client.jmap;
   client.jmap=vi.fn(async (request:JmapRequest)=>{const response=await original(request);for(const [method,args,id] of request.methodCalls){if(/^(AddressBook|ContactCard|ContactGroup)\//.test(method)){const index=response.methodResponses.findIndex(call=>call[2]===id);if(index>=0)response.methodResponses[index]=[method,{accountId:args['accountId'],state:'s',list:[],ids:[],notFound:[]},id];}}const ids=request.methodCalls.find(call=>call[0]==='Email/get')?.[1]['ids'];if(Array.isArray(ids)){for(const call of response.methodResponses)if(call[0]==='Email/get')(call[1] as unknown as EmailGetResponse).list=emails.filter(email=>ids.includes(email.id));}return response;});
@@ -460,20 +465,35 @@ describe('retained mailbox workspace',()=>{
     }finally{clearSettings();vi.restoreAllMocks();}
   });
   it('opens attachments in their own reusable tab without replacing the message reader',async()=>{
+    onTestFinished(clearSettings);
     const policy={previewAllowed:true,downloadAllowed:true,maxBytes:1024,allowedExtensions:[],blockedExtensions:[],warnExtensions:[],allowedMimeTypes:[],blockedMimeTypes:[],warnMimeTypes:[]};
     vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL)=>new URL(input instanceof Request?input.url:String(input),location.href).pathname==='/api/attachments/policy'?new Response(JSON.stringify(policy),{status:200,headers:{'content-type':'application/json'}}):new Response(null,{status:404})));
-    const {app,realtime}=mount(true);await app.login({username:'me@example.org',password:'p'});
+    const {app,realtime,show}=setup(true);
+    await app.login({username:'me@example.org',password:'p'});
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
+      'reader.attachmentsCollapsed':{value:false,source:'user',locked:false},
+    }})});
+    const {container}=show();
     fireEvent.dblClick(await screen.findByText('Subject a',{selector:'.list__subject'}));
-    fireEvent.click(await screen.findByRole('button',{name:'Show attachments'}));
+    expect(await screen.findByTestId('reader-attachments-toggle')).toHaveAttribute('aria-expanded','true');
     // Allow the real asynchronous policy/import work to finish its Node event turn.
     await yieldToNode();
     // The pending policy strip is deliberately inert; wait for the real controls.
     await waitFor(()=>expect(document.querySelector('[data-policy="ready"]')).toBeInTheDocument());
-    const item=await screen.findByRole('option',{name:/report.txt/});fireEvent.click(item);
+    await screen.findByTitle('report.txt');
+    fireEvent.click(container.querySelector('.sidebar__settings')!);
+    await screen.findByRole('tab',{name:'Settings'});
+    setAccountUiPreferences({workspaceLayout:'side-by-side'});
+    fireEvent.click(screen.getByRole('tab',{name:'Subject a'}));
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','side-by-side');
+    const reader=await screen.findByRole('tabpanel',{name:'Subject a'});
+    fireEvent.click(await within(reader).findByTitle('report.txt'));
     expect(screen.getByRole('tab',{name:'report.txt'})).toHaveAttribute('aria-selected','true');
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
+    expect(container.querySelector('[data-tab-id^="settings:"]')).toHaveAttribute('hidden');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab',{name:'Subject a'}));
-    fireEvent.click(await screen.findByRole('option',{name:/report.txt/}));
+    fireEvent.click(await within(reader).findByTitle('report.txt'));
     expect(realtime.subTabs.tabs().filter(tab=>tab.kind==='attachment')).toHaveLength(1);
     expect(screen.getByRole('tab',{name:'Subject a'})).toBeInTheDocument();
   });

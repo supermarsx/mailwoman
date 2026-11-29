@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Поштовий обліковий запис
-linked-accounts-check-status = Перевірити стан поштових скриньок
-linked-accounts-checking-status = Перевіряємо стан поштових скриньок…
 linked-accounts-primary = Обліковий запис для входу
 linked-accounts-unavailable = Недоступно
 linked-accounts-title = Прив’язані поштові скриньки

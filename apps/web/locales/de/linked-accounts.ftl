@@ -4,8 +4,6 @@
 
 # -- Machine translation (2026-11): added to match en ---------------------
 linked-accounts-select = Postfachkonto
-linked-accounts-check-status = Postfachstatus prüfen
-linked-accounts-checking-status = Postfachstatus wird geprüft…
 linked-accounts-primary = Anmeldekonto
 linked-accounts-unavailable = Nicht verfügbar
 linked-accounts-title = Verknüpfte Postfächer

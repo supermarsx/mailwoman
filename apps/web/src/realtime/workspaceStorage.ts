@@ -4,7 +4,7 @@ import {workspaceLayout,type WorkspaceLayout,type WorkspaceViewAssignments} from
 export const WORKSPACE_STORAGE_KEY='mw.workspace.v2';
 export const MAX_WORKSPACE_TABS=32;
 export type WorkspaceKind='messages'|'composer'|'settings'|'attachment'|'module'|'attachments'|'outbox'|'sharing'|'folder';
-export interface WorkspaceReference {id:string;kind:WorkspaceKind;pinned:boolean;reference?:string;messageId?:string}
+export interface WorkspaceReference {id:string;kind:WorkspaceKind;pinned:boolean;reference?:string;messageId?:string;split?:true}
 export interface WorkspaceSnapshot {version:2;accountId:string;storageAuthority:string;tabs:WorkspaceReference[];activeId:string;layout:WorkspaceLayout;viewAssignments?:WorkspaceViewAssignments}
 const kinds=new Set<WorkspaceKind>(['messages','composer','settings','attachment','module','attachments','outbox','sharing','folder']);
 const modules=new Set(['assistant','notifications','calendar','tasks','notes','contacts','keys']);
@@ -24,7 +24,7 @@ export function parseWorkspace(raw:string,accountId:string,storageAuthority:stri
    if(tab.kind==='module'&&!modules.has(String(tab.reference)))return null;
    if(['attachment','sharing','folder'].includes(String(tab.kind))&&!tab.reference)return null;
    if(tab.kind==='messages'&&tab.id!=='mail'&&!tab.reference)return null;
-   seen.add(tab.id);tabs.push({id:tab.id,kind:tab.kind as WorkspaceKind,pinned:tab.pinned,...(typeof tab.reference==='string'?{reference:tab.reference}:{}),...(typeof tab.messageId==='string'?{messageId:tab.messageId}:{})});
+   seen.add(tab.id);tabs.push({id:tab.id,kind:tab.kind as WorkspaceKind,pinned:tab.pinned,...(typeof tab.reference==='string'?{reference:tab.reference}:{}),...(typeof tab.messageId==='string'?{messageId:tab.messageId}:{}),...(tab.kind==='attachment'&&tab.split===true?{split:true}:{})});
   }
   const layout=workspaceLayout(record.layout);
   const rawViews=record.viewAssignments;
