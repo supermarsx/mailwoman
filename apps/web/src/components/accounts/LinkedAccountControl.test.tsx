@@ -72,7 +72,10 @@ describe('the account control while its list reloads',()=>{
       requests.push({link:headers.get('x-mailwoman-link'),id,authority:headers.get('x-mailwoman-storage-authority')});
       await pending;
       const unread=id==='acct1'?6:46+requests.filter(call=>call.id===id).length;
-      return Response.json({accountId:id,upstream:true,folders:[{name:'Inbox',role:'inbox',unread,total:70},{name:'Archive',role:'archive',unread:4,total:83}]});
+      return Response.json({accountId:id,upstream:true,folders:[
+        {name:'Inbox',role:'inbox',unread,total:70},{name:'Spam',role:'junk',unread:1,total:5},
+        {name:'Archive',role:'archive',unread:4,total:83},{name:'Work',role:null,unread:2,total:19},
+      ],notificationFolders:id==='acct2'?[{id:'work',name:'Work'}]:[]});
     },{...linked,accounts:[...linked.accounts,{...linked.accounts[0]!,id:'link-2',accountId:'acct3',storageAuthority:'third-storage-authority-acct3'},
       {...linked.accounts[0]!,id:'disabled',accountId:'blocked',status:'disabled'},{...linked.accounts[0]!,id:'expired',accountId:'renew',status:'reauthRequired'}]});
     const {app,container}=await mount();
@@ -87,7 +90,9 @@ describe('the account control while its list reloads',()=>{
     await waitFor(()=>expect(child()?.querySelector('[data-mailbox-unread]')?.firstChild?.textContent).toBe('47'));
     expect(child()?.querySelector('[data-mailbox-connection]')).toBeNull();
     expect(document.querySelector('[data-mailbox-menu] [role="menuitem"]')).toBeNull();
-    expect(child()).toHaveAccessibleDescription(/Archive.*4.*unread.*83.*messages/s);
+    expect(child()).toHaveAccessibleDescription(/Inbox.*47.*unread.*70.*messages.*Spam.*1.*unread.*5.*messages.*Work.*2.*unread.*19.*messages/s);
+    expect(child()).not.toHaveAccessibleDescription(/Archive/);
+    expect(document.querySelector('[data-mailbox-item][data-link=""]')).not.toHaveAccessibleDescription(/Work/);
     fireEvent.keyDown(document.activeElement!,{key:'Escape'});
     picker.click();
     await waitFor(()=>expect(child()?.querySelector('[data-mailbox-unread]')?.firstChild?.textContent).toBe('48'));

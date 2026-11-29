@@ -365,7 +365,7 @@ export function MailboxPicker(props: {
                 const choice=createMemo(()=>choicesByLink().get(linkId)??initial);
                 const isActive = (): boolean => !props.unified?.active&&!props.unified?.groups?.some(group=>group.active)&&choice().linkId === props.activeLinkId;
                 const folderCounts=createMemo(()=>choice().available
-                  ? props.foldersFor?.(linkId)?.map(folder=>
+                  ? props.foldersFor?.(linkId)?.filter(folder=>folder.role==='inbox'||folder.role==='junk'||folder.selectedForNotifications).map(folder=>
                     `${isolate(folder.name)} · ${t('mail-folder-counts',{unread:folder.unread??'—',total:folder.total??'—'})}`).join('\n')
                   : undefined);
                 return (

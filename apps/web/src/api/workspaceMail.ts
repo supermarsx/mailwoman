@@ -86,7 +86,7 @@ export async function workspaceFolders(target:WorkspaceMailbox,signal:AbortSigna
   return responseFor<{list:Mailbox[]}>(result,'folders').list;
 }
 
-export interface FolderStatus {id?:string;name:string;role:string|null;total:number|null;unread:number|null}
+export interface FolderStatus {id?:string;name:string;role:string|null;total:number|null;unread:number|null;selectedForNotifications?:boolean}
 function validFolderStatus(folder:FolderStatus):boolean {
   const count=(value:unknown)=>value===null||typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
   return !!folder&&typeof folder.name==='string'&&(folder.role===null||typeof folder.role==='string')&&count(folder.total)&&count(folder.unread);
@@ -94,7 +94,7 @@ function validFolderStatus(folder:FolderStatus):boolean {
 export async function probeWorkspaceMailbox(target:WorkspaceMailbox,signal:AbortSignal):Promise<FolderStatus[]>{
   const response=await apiFetch(withBase('/api/mail/status'),{mailboxTarget:target,method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({accountId:target.accountId}),credentials:'same-origin',redirect:'error',cache:'no-store',pace:'background',promptStepUp:false,signal});
-  const status=await json<{accountId:string;upstream:boolean;folders?:FolderStatus[]}>(response);
+  const status=await json<{accountId:string;upstream:boolean;folders?:FolderStatus[];notificationFolders?:{id:string;name:string}[]}>(response);
   if(status?.accountId!==target.accountId||typeof status.upstream!=='boolean')throw new Error('Invalid mailbox status response');
   const folders=status.upstream?status.folders:(await workspaceFolders(target,signal,true)).map(box=>{
     if(typeof box?.id!=='string')throw new Error('Invalid mailbox identifier');
@@ -102,7 +102,11 @@ export async function probeWorkspaceMailbox(target:WorkspaceMailbox,signal:Abort
   });
   if(!Array.isArray(folders)||!folders.every(validFolderStatus))throw new Error('Invalid folder status response');
   if(signal.aborted||!preferenceAccountIsCurrent(target.owner))throw new DOMException('Mailbox changed','AbortError');
-  return folders;
+  const selected=Array.isArray(status.notificationFolders)
+    ?status.notificationFolders.filter(folder=>typeof folder?.id==='string'&&typeof folder.name==='string'):[];
+  if(!selected.length)return folders;
+  const keys=new Set(selected.map(folder=>status.upstream?folder.name:folder.id));
+  return folders.map(folder=>keys.has(status.upstream?folder.name:folder.id??'')?{...folder,selectedForNotifications:true}:folder);
 }
 
 export type UnifiedRole='all'|'inbox'|'sent'|'drafts'|'archive'|'junk'|'trash';
