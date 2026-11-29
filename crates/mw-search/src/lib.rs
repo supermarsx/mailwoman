@@ -617,6 +617,27 @@ impl Index {
         Self::open_in_ram_with_writer_options(WriterOptions::default())
     }
 
+    /// Build a private, disposable index from a stream of distinct messages.
+    /// The reader opens on the completed document set after one commit.
+    pub fn open_in_ram_from_documents(docs: impl IntoIterator<Item = IndexDoc>) -> Result<Self> {
+        let index = Self::open_in_ram_with_writer_options(WriterOptions {
+            indexing_workers: Some(1),
+            ..WriterOptions::default()
+        })?;
+        {
+            let mut writer = index.lock_writer()?;
+            let mut docs = docs.into_iter().peekable();
+            if docs.peek().is_some() {
+                for doc in docs {
+                    writer.add_document(index.to_document(&doc)?)?;
+                }
+                index.commit_writer(&mut writer)?;
+            }
+        }
+        index.reload_reader()?;
+        Ok(index)
+    }
+
     /// Diagnostic/custom wiring with explicit bounded writer resources.
     pub fn open_in_ram_with_writer_options(options: WriterOptions) -> Result<Self> {
         options.validate()?;

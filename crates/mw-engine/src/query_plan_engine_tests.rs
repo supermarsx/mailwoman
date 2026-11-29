@@ -420,7 +420,7 @@ async fn missing_or_broken_projection_refuses_postgres() {
 /// route that needs the index refuses as today; the SQL-only route and the
 /// unread count answer from SQL, equal to the oracle.
 #[tokio::test]
-async fn refusing_index_fails_closed_only_where_it_is_needed() {
+async fn rebuilding_index_preserves_search_and_metadata_results() {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
     let search = std::sync::Arc::new(mw_search::Index::open_in_ram().unwrap());
     let options = crate::PublicationOptions {
@@ -437,34 +437,25 @@ async fn refusing_index_fails_closed_only_where_it_is_needed() {
     .await;
     let acct = &w.a;
     let rows = w.rows(acct).await;
-    // Before: both sides answer.
-    assert_eq!(
-        query(
-            &w,
-            acct,
-            json!({"notKeyword": "$seen", "text": "alpha"}),
-            false
-        )
-        .await[0],
-        json!("Email/query")
-    );
-    w.engine.index_publisher.begin_full_rebuild();
-    for filter in [
+    let filters = [
         json!({"text": "alpha"}),
         json!({"notKeyword": "$seen", "text": "alpha"}),
         json!({"text": "is:unread OR from:s3"}),
         json!({"hasKeyword": "$list:x"}),
-    ] {
-        let resp = query(&w, acct, filter.clone(), false).await;
-        assert!(
-            resp[0] == json!("error") && resp[1].get("ids").is_none(),
-            "{filter} must refuse: {resp}"
-        );
-        let old = query(&w, acct, filter.clone(), true).await;
-        assert_eq!(
-            old[1]["type"], resp[1]["type"],
-            "{filter}: the same refusal as today: {old}"
-        );
+    ];
+    let mut warm = Vec::new();
+    for filter in &filters {
+        let response = query(&w, acct, filter.clone(), false).await;
+        assert_eq!(response[0], "Email/query", "{response}");
+        warm.push(response);
+    }
+    w.engine.index_publisher.begin_full_rebuild();
+    for (filter, expected) in filters.into_iter().zip(warm) {
+        let response = query(&w, acct, filter.clone(), false).await;
+        assert_eq!(response[0], "Email/query", "{filter}: {response}");
+        // The default comparator leaves messages with equal dates tied.
+        assert_eq!(id_set(&response), id_set(&expected), "{filter}");
+        assert_eq!(response[1]["total"], expected[1]["total"], "{filter}");
     }
     // SQL-only: answered, equal to the oracle.
     for template in [

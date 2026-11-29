@@ -1834,13 +1834,15 @@ async fn reconcile(
                             ));
                         }
                         build_document(
-                            context,
+                            &context.store,
                             observation,
                             core.options.max_source_bytes as u64,
                             current.as_ref(),
                             &content,
+                            false,
                         )
                         .await?
+                        .0
                     };
                     patch_current(&mut doc, message, observation.meta.as_ref())?;
                     if mode.needs_attachment() && !force_rebuild {
@@ -2015,7 +2017,7 @@ async fn attachment_flag(
         .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| error("attachment metadata flag is malformed"))
 }
-fn patch_current(
+pub(crate) fn patch_current(
     doc: &mut mw_search::IndexDoc,
     message: &mw_store::Message,
     meta: Option<&mw_store::StoredMeta>,
@@ -2053,28 +2055,69 @@ fn patch_current(
     }
     Ok(())
 }
-async fn build_document(
-    context: &Context,
+pub(crate) async fn build_document(
+    store: &mw_store::Store,
     observation: &IndexPublicationMessage,
     limit: u64,
     current: Option<&mw_search::IndexDoc>,
     content: &str,
-) -> Result<mw_search::IndexDoc> {
+    allow_envelope_only: bool,
+) -> Result<(mw_search::IndexDoc, bool)> {
     let message = observation
         .message
         .as_ref()
         .ok_or_else(|| error("source is no longer owned"))?;
-    let source = context
-        .store
-        .index_publication_source(message, limit.min(64 * 1024 * 1024))
-        .await?
-        .ok_or_else(|| error("source changed before index materialization"))?;
-    let raw = source.raw;
-    let mut email = if let Some(raw) = raw.as_ref() {
-        mw_mime::parse(raw)
-            .map_err(|_| error("current source MIME is invalid"))?
-            .email
-    } else if let Some(envelope) = source.envelope.as_ref() {
+    let limit = limit.min(64 * 1024 * 1024);
+    let size = observation.envelope_bytes.unwrap_or(0)
+        .saturating_add(observation.raw_body_bytes.unwrap_or(0));
+    let (raw, envelope) = if allow_envelope_only && size > limit {
+        let envelope = if observation.envelope_bytes.is_some_and(|bytes| bytes <= limit) {
+            store.index_publication_envelope(message, limit).await?
+        } else {
+            None
+        };
+        (None, envelope)
+    } else {
+        let source = store.index_publication_source(message, limit).await?
+            .ok_or_else(|| error("source changed before index materialization"))?;
+        (source.raw, source.envelope)
+    };
+    let pinned = observation.meta.as_ref().is_some_and(|meta| meta.pinned);
+    if allow_envelope_only && size >= crate::engine::BLOCKING_MIME_BYTES as u64 {
+        let message = message.clone();
+        let current = current.cloned();
+        let content = content.to_owned();
+        let slot = crate::engine::mime_permit().await;
+        return tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            document_from_source(&message, pinned, raw, envelope, current.as_ref(), &content, true)
+        })
+        .await
+        .map_err(|reason| error(&format!("search MIME worker failed: {reason}")))?;
+    }
+    document_from_source(message, pinned, raw, envelope, current, content, allow_envelope_only)
+}
+
+fn document_from_source(
+    message: &mw_store::Message,
+    pinned: bool,
+    mut raw: Option<Vec<u8>>,
+    envelope: Option<Vec<u8>>,
+    current: Option<&mw_search::IndexDoc>,
+    content: &str,
+    allow_envelope_only: bool,
+) -> Result<(mw_search::IndexDoc, bool)> {
+    let parsed = match raw.as_ref().map(|bytes| mw_mime::parse(bytes)) {
+        Some(Ok(parsed)) => Some(parsed.email),
+        Some(Err(_)) if !allow_envelope_only || envelope.is_none() => {
+            return Err(error("current source MIME is invalid"));
+        }
+        _ => None,
+    };
+    let mut email = if let Some(email) = parsed {
+        email
+    } else if let Some(envelope) = envelope.as_ref() {
+        raw = None;
         serde_json::from_slice::<mw_jmap::Email>(envelope)
             .map_err(|_| error("current source envelope is invalid"))?
     } else {
@@ -2084,7 +2127,8 @@ async fn build_document(
     };
     email.received_at = message.internaldate.clone().or(email.received_at);
     email.size = message.size;
-    if raw.is_none() && email.body_values.is_empty() {
+    let envelope_only = raw.is_none() && email.body_values.is_empty();
+    if envelope_only {
         if let Some(doc) = current.filter(|doc| doc.source_content_ref.as_deref() == Some(content))
         {
             let mut doc = doc.clone();
@@ -2093,11 +2137,13 @@ async fn build_document(
             doc.cc_addresses=email.cc.iter().flatten().map(|a|a.email.clone()).collect();
             doc.address_version=1;
             doc.has_attachment = email.has_attachment;
-            return Ok(doc);
+            return Ok((doc, false));
         }
-        return Err(error(
-            "legacy index content witness needs current MIME; source retained for repair",
-        ));
+        if !allow_envelope_only {
+            return Err(error(
+                "legacy index content witness needs current MIME; source retained for repair",
+            ));
+        }
     }
     let mut keywords: Vec<String> =
         crate::mapping::flags_to_keywords(&crate::mapping::flags_from_json(&message.flags_json))
@@ -2115,17 +2161,20 @@ async fn build_document(
     } else {
         (Vec::new(), String::new(), None, None)
     };
-    Ok(crate::search_index::build_index_doc(
-        &message.stable_id,
-        &message.account_id,
-        &message.mailbox_id,
-        &email,
-        keywords,
-        filenames,
-        text,
-        observation.meta.as_ref().is_some_and(|meta| meta.pinned),
-        calendar,
-        list_signal,
+    Ok((
+        crate::search_index::build_index_doc(
+            &message.stable_id,
+            &message.account_id,
+            &message.mailbox_id,
+            &email,
+            keywords,
+            filenames,
+            text,
+            pinned,
+            calendar,
+            list_signal,
+        ),
+        envelope_only,
     ))
 }
 async fn erase(context: &Context, core: &Core, job: &Job) -> Result<IndexPublicationReceipt> {

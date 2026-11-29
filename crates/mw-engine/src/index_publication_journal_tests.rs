@@ -223,7 +223,7 @@ async fn journal_per_account_publications_apply_in_order_and_latest_source_wins(
 }
 
 #[tokio::test]
-async fn journal_fence_timeout_is_an_error_never_a_stale_result() {
+async fn journal_fence_timeout_searches_current_sources() {
     let f = fixture(PublicationOptions { read_fence_timeout: Duration::from_millis(100), ..journal_options() }).await;
     let hold = gate(&f.engine, PublicationTestPhase::BeforeExecution);
     // The move publishes; the keyword rides along so the metadata-only query
@@ -234,8 +234,7 @@ async fn journal_fence_timeout_is_an_error_never_a_stale_result() {
     updated(&set[0], &f.id);
     entered(&hold).await;
     let read = jmap(&f.engine, &f.account, json!([in_mailbox_text(&f.archive)])).await;
-    assert_eq!(read[0][0], "error", "{read:?}");
-    assert_eq!(read[0][1]["type"], "serverFail", "{read:?}");
+    assert_eq!(ids_of(&read[0]), vec![f.id.clone()], "{read:?}");
     assert_eq!(f.engine.index_publication_status().read_fence_timeouts, 1);
     // SQL-only listing is unaffected by the fence.
     let listing = jmap(&f.engine, &f.account, json!([query_call(json!({"inMailbox": f.archive}))])).await;
@@ -303,16 +302,16 @@ async fn crash_between_sql_commit_and_index_commit_is_replayed_at_startup() {
 }
 
 #[tokio::test]
-async fn reads_are_held_until_startup_replay_completes() {
+async fn search_reads_sources_before_and_after_startup_replay() {
     let (store, account, _inbox, _archive, id) = seed().await;
     let search = Arc::new(mw_search::Index::open_in_ram().unwrap());
     let engine = engine_over(&store, &search, &account, PublicationOptions { read_fence_timeout: Duration::from_millis(100), ..journal_options() }).await;
     let before = jmap(&engine, &account, json!([query_call(json!({"text": "uniquejournalbody"}))])).await;
-    assert_eq!(before[0][1]["type"], "serverFail", "no index read before the journal was replayed: {before:?}");
+    assert_eq!(ids_of(&before[0]), vec![id.clone()], "{before:?}");
     assert!(engine.start_index_publication().await.unwrap().ready);
     let after = jmap(&engine, &account, json!([query_call(json!({"text": "uniquejournalbody"}))])).await;
-    assert_eq!(after[0][1]["code"],"searchIndexWarming","startup replay does not populate an otherwise empty index: {after:?}");
-    assert!(after[0][1].get("ids").is_none());
+    assert_eq!(ids_of(&after[0]), vec![id.clone()], "{after:?}");
+    assert!(search.fetch_doc(&id).unwrap().is_none());
     engine.reconcile_search_index().await.unwrap().unwrap();
     let repaired=jmap(&engine,&account,json!([query_call(json!({"text":"uniquejournalbody"}))])).await;
     assert_eq!(repaired[0][0],"Email/query","{repaired:?}");assert_eq!(repaired[0][1]["ids"],json!([id]));
@@ -380,7 +379,7 @@ async fn full_rebuild_trims_only_captured_rows_and_keeps_concurrent_mutations() 
 }
 
 #[tokio::test]
-async fn publisher_failure_keeps_rows_refuses_reads_and_recovers() {
+async fn publisher_failure_keeps_rows_searches_sources_and_recovers() {
     let f = fixture(journal_options()).await;
     // Posture is not journaled, so a posture flip during publication keeps the
     // strict revalidation path; flipping on every attempt poisons the owner.
@@ -397,10 +396,17 @@ async fn publisher_failure_keeps_rows_refuses_reads_and_recovers() {
     })));
     let set = jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.archive))])).await;
     updated(&set[0], &f.id);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !f.engine.index_publication_status().poisoned {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }).await.expect("publication reaches its poisoned state");
+    // The acknowledged SQL move is visible when the publication owner fails.
+    posture.0.store(false, Ordering::Release);
     let read = jmap(&f.engine, &f.account, json!([in_mailbox_text(&f.archive)])).await;
-    assert_eq!(read[0][1]["type"], "serverFail", "poisoned publication must refuse, not serve stale: {read:?}");
+    assert_eq!(ids_of(&read[0]), vec![f.id.clone()], "{read:?}");
     let status = f.engine.index_publication_status();
-    assert!(status.poisoned && status.read_fence_refusals >= 1, "{status:?}");
+    assert!(status.poisoned, "{status:?}");
     assert!(f.store.index_journal_len().await.unwrap() >= 1, "failed publication left its rows for retry");
     f.engine.set_publication_test_hook(None);
     posture.0.store(false, Ordering::Release);

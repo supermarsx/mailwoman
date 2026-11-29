@@ -695,7 +695,6 @@ impl Engine {
             Err(QueryFail::Unsupported(message)) => {
                 return json!({"type":"unsupportedFilter","description":message});
             }
-            Err(QueryFail::Engine(EngineError::Protocol(message))) if message=="searchIndexWarming" => return json!({"type":"serverFail","code":"searchIndexWarming","description":"Search indexing is still warming up. Please retry shortly.","retryAfterSeconds":2}),
             Err(QueryFail::Engine(e)) => return server_fail(&e),
         };
 
@@ -783,16 +782,8 @@ impl Engine {
         let tie_breakers = sort_tie_breakers(args);
         let custom_sort = sort != mw_search::Sort::received_desc() || !tie_breakers.is_empty();
 
-        if crate::search_index::needs_content_index(&filter) {
-            let ready = self.ensure_content_index_ready(account_id, crate::search_index::has_address_glob(&filter)).await;
-            if matches!(&ready, Err(EngineError::Protocol(code)) if code == "searchIndexWarming")
-                && let Some(hits) = self.scan_sender_domain(account_id, &filter, &sort, &tie_breakers).await?
-            {
-                return Self::page_of(hits, anchor, anchor_offset, position, sql_limit, want_total);
-            }
-            ready?;
-        }
         let mut additional_filter = None;
+        let mut shared_index_ready = None;
         // t50hp-e26 (S3-a): `{inMailbox, notKeyword: "$seen"}` with limit 0/1
         // and a total is the client's unread count; answer it from the stored
         // counter. The same single mailbox read also says whether the account
@@ -811,6 +802,7 @@ impl Engine {
                         sort,
                         &tie_breakers,
                         semantic,
+                        &mut shared_index_ready,
                         (anchor, anchor_offset, position, sql_limit, want_total),
                     )
                     .await?
@@ -861,6 +853,7 @@ impl Engine {
                             filter.in_mailbox = None;
                             additional_filter = Some(filter);
                             filter = stored;
+                            shared_index_ready = None;
                         }
                         _ if anchor.is_some() => return Err(QueryFail::AnchorNotFound),
                         _ => {
@@ -873,9 +866,6 @@ impl Engine {
                 }
                 Err(error) => return Err(error.into()),
             }
-        }
-        if additional_filter.as_ref().is_some_and(crate::search_index::needs_content_index) || crate::search_index::needs_content_index(&filter) {
-            self.ensure_content_index_ready(account_id,crate::search_index::has_address_glob(&filter)||additional_filter.as_ref().is_some_and(crate::search_index::has_address_glob)).await?;
         }
         let route = if additional_filter.is_some() {
             QueryRoute::Search
@@ -982,7 +972,7 @@ impl Engine {
         // A saved-search folder: its stored filter AND the caller's, one plan
         // (the caller's conditions are never replaced).
         let hits = self
-            .search_ids_ordered(account_id, &filter, sort, semantic, &tie_breakers, additional_filter.as_ref())
+            .search_ids_ordered(account_id, &filter, sort, semantic, &tie_breakers, additional_filter.as_ref(), shared_index_ready)
             .await?;
         Self::page_of(hits, anchor, anchor_offset, position, sql_limit, want_total)
     }
@@ -1037,6 +1027,7 @@ impl Engine {
         sort: mw_search::Sort,
         tie_breakers: &[mw_search::Sort],
         semantic: Option<bool>,
+        shared_index_ready: &mut Option<bool>,
         window: (Option<&str>, i64, u64, i64, bool),
     ) -> std::result::Result<Option<QueryPage>, QueryFail> {
         use crate::query_plan::{Route, Taken, taken};
@@ -1054,12 +1045,16 @@ impl Engine {
         {
             return Ok(None);
         }
+        let ready = self.shared_content_index_ready(account_id, search_index::has_address_glob(filter)).await?;
+        *shared_index_ready = Some(ready);
+        if !ready {
+            return Ok(None);
+        }
         self.projection_ready().await?;
-        self.index_read_fence(account_id).await?;
         let mut budget = crate::query_plan::combine_cap();
         let clauses = self.resolve_nodes(account_id, &nodes, &mut budget).await?;
         let mut hits = self
-            .index_hits(account_id, search_index::from_clauses(clauses, sort), tie_breakers)
+            .index_hits(self.search(), account_id, search_index::from_clauses(clauses, sort), tie_breakers)
             .await?;
         let (owner, members) = self
             .store()
@@ -1286,6 +1281,7 @@ impl Engine {
     /// One index search with the account-relative `mentions:me` expanded.
     async fn index_hits(
         &self,
+        index: &mw_search::Index,
         account_id: &str,
         mut sq: mw_search::SearchQuery,
         tie_breakers: &[mw_search::Sort],
@@ -1302,8 +1298,7 @@ impl Engine {
         // `search_hits`, not `search`: the latter cannot say whether `MAX_HITS`
         // cut the result, and a `total` derived from a cut result is a wrong
         // number that looks exactly like a right one (V9).
-        Ok(self
-            .search()
+        Ok(index
             .search_hits_ordered(&sq, 0, tie_breakers)
             .map_err(|e| EngineError::Protocol(format!("search: {e}")))?)
     }
@@ -1394,6 +1389,7 @@ impl Engine {
     /// index's hits (filter).
     async fn combined_hits(
         &self,
+        index: &mw_search::Index,
         account_id: &str,
         top: Option<crate::query_plan::MetaConj>,
         nodes: Vec<crate::query_plan::Node>,
@@ -1402,8 +1398,6 @@ impl Engine {
     ) -> std::result::Result<mw_search::SearchHits, QueryFail> {
         use crate::query_plan::{FILTER_CHUNK, Taken, combine_cap, id_set, meta_nodes, taken};
         self.projection_ready().await?;
-        // The index side keeps today's refusals.
-        self.index_read_fence(account_id).await?;
         let mut budget = combine_cap();
         // The top-level set: a folder-only condition is checked against the
         // index's hits (its ids would be the whole folder); otherwise injected
@@ -1442,7 +1436,7 @@ impl Engine {
         };
         taken(if filter.is_some() { Taken::Filter } else { Taken::Inject });
         let sq = search_index::from_clauses(clauses, sort);
-        let mut hits = self.index_hits(account_id, sq, tie_breakers).await?;
+        let mut hits = self.index_hits(index, account_id, sq, tie_breakers).await?;
         if confirm_only {
             let own = self.confirm_owned(account_id, &hits.ids).await?;
             hits.ids.retain(|id| own.contains(id));
@@ -1464,6 +1458,7 @@ impl Engine {
         Ok(hits)
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn search_ids_ordered(
         &self,
         account_id: &str,
@@ -1472,6 +1467,7 @@ impl Engine {
         semantic: Option<bool>,
         tie_breakers: &[mw_search::Sort],
         extra: Option<&EmailFilter>,
+        shared_index_ready: Option<bool>,
     ) -> std::result::Result<mw_search::SearchHits, QueryFail> {
         use crate::query_plan::{COMBINE_CAP, Route, Taken, taken};
         let scope = filter.in_mailbox.as_deref();
@@ -1481,6 +1477,30 @@ impl Engine {
             Some(route) => route,
             None => Route::Nothing,
         };
+        let mut fallback = None;
+        if matches!(route, Route::Index | Route::Combined { .. }) {
+            let address = search_index::has_address_glob(filter)
+                || extra.is_some_and(search_index::has_address_glob);
+            let ready = match shared_index_ready {
+                Some(ready) => ready,
+                None => self.shared_content_index_ready(account_id, address).await?,
+            };
+            if !ready {
+                if !self.index_allowed(account_id).await {
+                    return Ok(mw_search::SearchHits::default());
+                }
+                if self.index_paused(account_id).await {
+                    // A restriction permits manual reads of already indexed content.
+                    self.index_read_fence(account_id).await?;
+                } else {
+                    fallback = self.fallback_search_index(account_id).await?;
+                    if fallback.is_none() {
+                        return Ok(mw_search::SearchHits::default());
+                    }
+                }
+            }
+        }
+        let index = fallback.as_ref().map_or(self.search_handle(), |scan| &scan.index);
         let mut hits = match route {
             Route::Nothing => {
                 taken(Taken::Nothing);
@@ -1498,15 +1518,14 @@ impl Engine {
             Route::Index if crate::query_plan::legacy() => {
                 // The test-only old path: today's index query and scope.
                 taken(Taken::Index);
-                self.index_read_fence(account_id).await?;
                 let mailbox_ids: Vec<String> =
                     self.store().list_mailboxes(account_id).await?.into_iter().map(|m| m.id).collect();
                 let sq = search_index::build_search_query(filter, sort, &mailbox_ids, scope);
-                let mut hits = self.index_hits(account_id, sq, tie_breakers).await?;
+                let mut hits = self.index_hits(index, account_id, sq, tie_breakers).await?;
                 if let Some(extra) = extra {
                     let sq = search_index::build_search_query(extra, sort, &mailbox_ids, None);
                     let allowed: std::collections::HashSet<_> =
-                        self.index_hits(account_id, sq, &[]).await?.ids.into_iter().collect();
+                        self.index_hits(index, account_id, sq, &[]).await?.ids.into_iter().collect();
                     hits.ids.retain(|id| allowed.contains(id));
                 }
                 hits
@@ -1518,22 +1537,28 @@ impl Engine {
                 // holds for a row that left the account is never returned or
                 // counted.
                 taken(Taken::Index);
-                self.index_read_fence(account_id).await?;
                 let mut clauses = vec![mw_search::Expr::Clause(mw_search::Clause::Account(account_id.to_owned()))];
                 clauses.extend(crate::query_plan::filter_conjuncts(filter, None).unwrap_or_default());
                 if let Some(extra) = extra {
                     clauses.extend(crate::query_plan::filter_conjuncts(extra, None).unwrap_or_default());
                 }
                 let sq = search_index::from_clauses(clauses, sort);
-                let mut hits = self.index_hits(account_id, sq, tie_breakers).await?;
+                let mut hits = self.index_hits(index, account_id, sq, tie_breakers).await?;
                 let own = self.confirm_owned(account_id, &hits.ids).await?;
                 hits.ids.retain(|id| own.contains(id));
                 hits
             }
             Route::Combined { top, nodes } => {
-                self.combined_hits(account_id, top, nodes, sort, tie_breakers).await?
+                self.combined_hits(index, account_id, top, nodes, sort, tie_breakers).await?
             }
         };
+
+        if let Some(scan) = &fallback {
+            hits.truncated |= scan.sources_missing
+                || scan.bodies_missing
+                    && !(search_index::is_sender_domain_filter(filter)
+                        && extra.is_none_or(|extra| !extra.needs_search()));
+        }
 
         // A8 (26.19, SPEC §10.4/§14.3): opt-in semantic re-rank. Reached ONLY when
         // the request asked for it AND the deployment attached an embedding
@@ -1563,7 +1588,7 @@ impl Engine {
             let report = crate::search_semantic::rerank_hits(
                 &provider,
                 self.store(),
-                self.search_handle(),
+                index,
                 account_id,
                 query_text,
                 &mut hits.ids,
@@ -1579,6 +1604,33 @@ impl Engine {
             );
         }
         Ok(hits)
+    }
+
+    async fn query_delta_index_ready(&self, account_id: &str, filter: &EmailFilter) -> Result<bool> {
+        let mut required = search_index::needs_content_index(filter);
+        let mut address = search_index::has_address_glob(filter);
+        if let Some(mailbox) = &filter.in_mailbox
+            && let Some(saved) = self.store().get_personal_saved_search(mailbox).await?
+        {
+            match self.store().get_mailbox(mailbox).await {
+                Err(mw_store::StoreError::NotFound) if saved.as_folder
+                    && self.store().native_personal_subject(account_id).await?.as_deref()
+                        == Some(saved.user.as_str()) =>
+                {
+                    let stored = EmailFilter::parse_saved_json(&saved.query_json)
+                        .map_err(|message| EngineError::Protocol(message.into()))?;
+                    required |= search_index::needs_content_index(&stored);
+                    address |= search_index::has_address_glob(&stored);
+                }
+                Ok(_) | Err(mw_store::StoreError::NotFound) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if required {
+            self.shared_content_index_ready(account_id, address).await
+        } else {
+            Ok(true)
+        }
     }
 
     /// `Email/queryChanges` (RFC 8620 §5.6): what changed in this query since
@@ -1625,119 +1677,6 @@ impl Engine {
     /// **`total` is emitted only for `calculateTotal: true`**, and only when it
     /// is exact (V9), matching `Email/query`. It used to be `ids.len()` of the
     /// whole materialised query, unconditionally.
-    async fn ensure_content_index_ready(&self,account_id:&str,address:bool)->Result<()> {
-        let status=self.account_search_index_status(account_id).await?;
-        if status["indexAllowed"]==true&&(self.index_publication_poisoned()||status["documents"]!=status["messages"]||address&&status["addressDocuments"]!=status["messages"]) {return Err(EngineError::Protocol("searchIndexWarming".into()));}
-        Ok(())
-    }
-
-    /// Exact sender domains can be evaluated from sealed envelopes while the
-    /// content index is incomplete. Keep the same account and metadata scopes.
-    async fn scan_sender_domain(
-        &self,
-        account_id: &str,
-        filter: &EmailFilter,
-        sort: &mw_search::Sort,
-        ties: &[mw_search::Sort],
-    ) -> std::result::Result<Option<mw_search::SearchHits>, QueryFail> {
-        use crate::query_plan::{MetaConj, Scope, filter_conjuncts, sql_sort};
-        let Some(parsed) = filter.text.as_deref().and_then(|text| mw_search::parse_query(text).ok()) else {
-            return Ok(None);
-        };
-        let mw_search::Expr::Clause(mw_search::Clause::FromDomain(domain)) = parsed.expr else {
-            return Ok(None);
-        };
-        let Some(domain) = mw_search::normalize_sender_domain(&domain) else { return Ok(None) };
-        let Some(order) = sql_sort(sort, ties) else { return Ok(None) };
-        if filter.semantic == Some(true) {
-            return Ok(None);
-        }
-        let scope = match &filter.in_mailbox {
-            Some(id) => match self.store().get_mailbox(id).await {
-                Ok(mailbox) if mailbox.account_id == account_id => Scope::Folder(id.clone()),
-                Ok(_) => return Ok(Some(mw_search::SearchHits::default())),
-                Err(mw_store::StoreError::NotFound) => return Ok(None),
-                Err(error) => return Err(error.into()),
-            },
-            None => Scope::Account,
-        };
-        let mut metadata = filter.clone();
-        metadata.text = None;
-        let Some(clauses) = filter_conjuncts(&metadata, None) else { return Ok(None) };
-        let Some(metadata) = clauses.iter().try_fold(MetaConj::scoped(&scope), |query, clause| query.try_absorb(clause))
-        else { return Ok(None) };
-        if metadata.nothing {
-            return Ok(Some(mw_search::SearchHits::default()));
-        }
-        static SCANS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
-        let Ok(_permit) = SCANS.try_acquire() else { return Ok(None) };
-        self.projection_ready().await?;
-        let query = metadata.projection(account_id, order);
-        let mut hits = mw_search::SearchHits::default();
-        const BATCH: i64 = 128;
-        let mut offset = 0;
-        'scan: loop {
-            let ids = self.store().projection_ids(&query, BATCH, offset).await?;
-            let envelopes = self.store().get_account_envelopes(account_id, &ids).await?;
-            let scanned = ids.len() as i64;
-            for (id, envelope) in ids.into_iter().zip(envelopes) {
-                let email: mw_jmap::Email = match envelope {
-                    Some(bytes) => serde_json::from_slice(&bytes)
-                        .map_err(|_| EngineError::Protocol("invalid stored search envelope".into()))?,
-                    None => {
-                        // Legacy rows may only have the original MIME. Keep the
-                        // fallback bounded and surface missing sources explicitly.
-                        let row = match self.store().get_message(&id).await {
-                            Ok(row) => row,
-                            Err(mw_store::StoreError::NotFound) => continue,
-                            Err(error) => return Err(error.into()),
-                        };
-                        if row.account_id != account_id { continue; }
-                        let Some(blob) = row.blob_ref else { return Ok(None) };
-                        let Some(raw) = self.store().get_body_limited(account_id, &blob, 16 * 1024 * 1024).await?
-                        else { return Ok(None) };
-                        let prefix = &raw[..raw.len().min(256 * 1024)];
-                        let Some(header_end) = prefix.iter().enumerate().find_map(|(at, byte)| {
-                            (*byte == b'\n' && (prefix[at..].starts_with(b"\n\n") ||
-                                prefix[at..].starts_with(b"\n\r\n"))).then_some(at + 1)
-                        })
-                        else { return Ok(None) };
-                        let Ok(parsed) = mw_mime::parse(&raw[..header_end]) else { return Ok(None) };
-                        parsed.email
-                    }
-                };
-                if email.from.iter().flatten()
-                    .filter_map(|address| address.email.rsplit_once('@'))
-                    .filter_map(|(_, value)| mw_search::normalize_sender_domain(value))
-                    .any(|value| value == domain)
-                {
-                    if hits.ids.len() == crate::query_plan::COMBINE_CAP {
-                        hits.truncated = true;
-                        break 'scan;
-                    }
-                    hits.ids.push(id);
-                }
-            }
-            if scanned < BATCH { break; }
-            offset += scanned;
-        }
-        Ok(self.index_allowed(account_id).await.then_some(hits))
-    }
-    async fn ensure_delta_address_glob_ready(&self,account_id:&str,filter:&EmailFilter)->Result<()> {
-        let mut required=crate::search_index::needs_content_index(filter);let mut address=crate::search_index::has_address_glob(filter);
-        if !required && let Some(mailbox)=&filter.in_mailbox {
-            // One keyed lookup for ordinary folders; source/owner resolution is
-            // needed only when this ID actually names a saved-search folder.
-            if let Some(saved)=self.store().get_personal_saved_search(mailbox).await? {
-                let real=self.store().get_mailbox(mailbox).await;
-                if matches!(real,Err(mw_store::StoreError::NotFound))&&saved.as_folder&&self.store().native_personal_subject(account_id).await?.as_deref()==Some(saved.user.as_str()) {
-                    let stored=EmailFilter::parse_saved_json(&saved.query_json).map_err(|message|EngineError::Protocol(message.into()))?;
-                    required=crate::search_index::needs_content_index(&stored);address=crate::search_index::has_address_glob(&stored);
-                }else if let Err(error)=real {if !matches!(error,mw_store::StoreError::NotFound){return Err(error.into());}}
-            }
-        }
-        if required {self.ensure_content_index_ready(account_id,address).await?;}Ok(())
-    }
     async fn email_query_changes(&self, account_id: &str, args: &Value) -> Value {
         // Never turn malformed filters into an unrestricted account query.
         if let Some(filter) = args.get("filter").filter(|filter| !filter.is_null())
@@ -1746,7 +1685,11 @@ impl Engine {
             return json!({"type":"invalidArguments","description":message});
         }
         let filter=EmailFilter::parse_saved_json(&args.get("filter").cloned().unwrap_or_else(||json!({})).to_string()).unwrap_or_default();
-        if let Err(error)=self.ensure_delta_address_glob_ready(account_id,&filter).await{return address_query_failure(&error);}
+        match self.query_delta_index_ready(account_id, &filter).await {
+            Ok(true) => {}
+            Ok(false) => return cannot_calculate_changes("refetch the query while search is catching up"),
+            Err(error) => return server_fail(&error),
+        }
         let since = args
             .get("sinceQueryState")
             .and_then(Value::as_str)
@@ -1762,7 +1705,7 @@ impl Engine {
         match self.resumable_from(account_id, since).await {
             Ok(true) => {}
             Ok(false) => return cannot_calculate_changes("sinceQueryState is not a known state"),
-            Err(e) => return address_query_failure(&e),
+            Err(e) => return server_fail(&e),
         }
 
         let changes = match self
@@ -1778,7 +1721,7 @@ impl Engine {
                     "change history expired or a state exceeds maxChanges; refetch the query instead",
                 );
             }
-            Err(e) => return address_query_failure(&e),
+            Err(e) => return server_fail(&e),
         };
         if changes.has_more_changes {
             return cannot_calculate_changes(
@@ -1809,7 +1752,7 @@ impl Engine {
             let up_to_id = args.get("upToId").and_then(Value::as_str);
             let ids = match self.query_prefix(account_id, args, up_to_id).await {
                 Ok(v) => v,
-                Err(e) => return address_query_failure(&e),
+                Err(e) => return server_fail(&e),
             };
             let mut added: Vec<Value> = touched
                 .iter()
@@ -1833,7 +1776,7 @@ impl Engine {
         });
         match self.query_total(account_id, args).await {
             Ok(total) => total.publish_total(&mut out),
-            Err(e) => return address_query_failure(&e),
+            Err(e) => return server_fail(&e),
         }
         out
     }
@@ -6614,9 +6557,6 @@ fn compose_set_error(e: &EngineError) -> Value {
 
 /// A whole-method server failure result. The error is logged; the client gets
 /// [`SERVER_FAIL_TEXT`] (see [`set_error`]).
-fn address_query_failure(error:&EngineError)->Value {
-    if matches!(error,EngineError::Protocol(message) if message=="searchIndexWarming") {json!({"type":"serverFail","code":"searchIndexWarming","description":"Search indexing is still warming up. Please retry shortly.","retryAfterSeconds":2})}else{server_fail(error)}
-}
 fn server_fail(e: &dyn std::error::Error) -> Value {
     tracing::warn!("JMAP method failed: {e}");
     json!({ "type": "serverFail", "description": SERVER_FAIL_TEXT })

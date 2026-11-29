@@ -344,12 +344,7 @@ pub(crate) async fn all_account_ids(engine: &Engine) -> Result<Vec<String>> {
 
 /// Stored messages of one account, summed over its mailboxes.
 async fn stored_message_count(engine: &Engine, account_id: &str) -> Result<u64> {
-    let store = engine.store();
-    let mut n = 0u64;
-    for mb in store.list_mailboxes(account_id).await? {
-        n += store.count_messages_in_mailbox(&mb.id).await?;
-    }
-    Ok(n)
+    Ok(engine.store().count_account_messages(account_id).await?)
 }
 
 pub(crate) async fn search_index_status(engine: &Engine) -> Result<SearchIndexStatus> {
@@ -526,7 +521,7 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
 /// `false` when the account turned zero-access since the rebuild of it began:
 /// the chunk is discarded, the account's documents are removed, `summary` is
 /// rewritten to say so, and the caller stops.
-fn is_missing_index_source(error:&EngineError)->bool {
+pub(crate) fn is_missing_index_source(error:&EngineError)->bool {
  matches!(error,EngineError::Protocol(message) if message.contains("source bytes are unavailable")||message.contains("legacy index content witness")||message.contains("source MIME is invalid")||message.contains("source envelope is invalid"))
 }
 async fn flush(

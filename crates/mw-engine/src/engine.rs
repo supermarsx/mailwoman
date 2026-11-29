@@ -106,7 +106,7 @@ const FETCH_BATCH_BYTES: u64 = 32 * 1024 * 1024;
 const FETCH_UNKNOWN_SIZE_COST: u64 = 256 * 1024;
 
 /// Small deliveries avoid a handoff to the blocking pool.
-const BLOCKING_MIME_BYTES: usize = 64 * 1024;
+pub(crate) const BLOCKING_MIME_BYTES: usize = 64 * 1024;
 
 fn mime_slots() -> &'static tokio::sync::Semaphore {
     static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
@@ -171,6 +171,7 @@ pub struct Engine {
     store: Store,
     accounts: Mutex<HashMap<String, AccountRuntime>>,
     reader_bodies: Mutex<HashMap<(String, String), std::sync::Weak<ReaderBodyWork>>>,
+    pub(crate) search_fallback: crate::search_fallback::Flights,
     pim_controls: Mutex<HashMap<String, std::sync::Weak<crate::pim::schedule::SyncControl>>>,
     rejected_credential_revisions: Mutex<HashMap<String, Vec<u8>>>,
     cached_date_upgrade: date_upgrade::DateUpgrade,
@@ -300,6 +301,7 @@ impl Engine {
             store,
             accounts: Mutex::new(HashMap::new()),
             reader_bodies: Mutex::new(HashMap::new()),
+            search_fallback: Default::default(),
             pim_controls: Mutex::new(HashMap::new()),
             rejected_credential_revisions: Mutex::new(HashMap::new()),
             cached_date_upgrade: date_upgrade::DateUpgrade::default(),

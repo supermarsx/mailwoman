@@ -526,4 +526,14 @@ pub(crate) fn has_address_glob(filter:&EmailFilter)->bool {
  filter.text.as_deref().and_then(|text|mw_search::parse_query(text).ok()).is_some_and(|query|has(&query.expr))
 }
 
+/// A single sender-domain term and SQL metadata can be evaluated from headers.
+pub(crate) fn is_sender_domain_filter(filter: &EmailFilter) -> bool {
+    let Some(text) = &filter.text else { return false };
+    let mut metadata = filter.clone();
+    metadata.text = None;
+    !needs_content_index(&metadata)
+        && mw_search::parse_query(text)
+            .is_ok_and(|query| matches!(query.expr, Expr::Clause(Clause::FromDomain(_))))
+}
+
 pub(crate) fn needs_content_index(filter:&EmailFilter)->bool{filter.text.is_some()||filter.from.is_some()||filter.to.is_some()||filter.cc.is_some()||filter.subject.is_some()||filter.body.is_some()||filter.filename.is_some()||filter.has_attachment.is_some()||filter.has_calendar.is_some()||filter.calendar_end_after.is_some()}
