@@ -389,24 +389,28 @@ pub(crate) fn start_background(engine: &Arc<Engine>, security: crate::SecurityCo
         let mut sources_open = true;
         let mut inspect = Duration::from_secs(10);
         let mut sources_changed = true;
+        let mut incomplete = false;
         loop {
             let Some(engine) = reconcile.upgrade() else { break };
             let status = engine.index_publication_status();
             let repair_needed = status.poisoned || status.requires_full_rebuild || status.pending_repair_messages != 0;
-            if sources_changed || repair_needed {
+            if sources_changed || repair_needed || incomplete {
                 // A writer fault can happen long after startup. Use the same
                 // source reconciliation and publication barriers used at boot.
                 match engine.reconcile_search_index().await {
                     Ok(Some(summary)) if summary.failed > 0 => {
+                        incomplete = true;
                         inspect = (inspect * 2).min(Duration::from_secs(300));
                     }
                     Ok(_) => {
+                        incomplete = false;
                         if repair_needed {
                             tracing::info!("search index publication repair completed");
                         }
                         inspect = Duration::from_secs(10);
                     }
                     Err(error) => {
+                        incomplete = true;
                         tracing::warn!("search index reconciliation failed: {error}");
                         inspect = (inspect * 2).min(Duration::from_secs(300));
                     }

@@ -144,6 +144,13 @@ impl PublicationOptions {
     }
 }
 pub(crate) const PAUSED_PENDING_REPAIR: &str = "index publication is paused pending repair";
+const SOURCE_BUDGET: &str = "index source working-set budget exceeded; source retained";
+const PREPARED_BUDGET: &str = "index prepared-document budget exceeded";
+
+pub(crate) fn exceeds_rebuild_budget(reason: &EngineError) -> bool {
+    matches!(reason, EngineError::Protocol(message)
+        if [SOURCE_BUDGET, PREPARED_BUDGET].iter().any(|budget| message.ends_with(*budget)))
+}
 
 fn error(message: &str) -> EngineError {
     EngineError::Protocol(message.into())
@@ -781,9 +788,11 @@ impl Publisher {
             .await?;
         Ok(())
     }
-    pub(crate) fn begin_full_rebuild(&self) -> u64 {
+    pub(crate) fn begin_full_rebuild(&self, pause_admission: bool) -> u64 {
         self.0.core.projection_clock.invalidate_all();
-        self.0.core.stats.poisoned.store(true, Ordering::Release);
+        if pause_admission {
+            self.0.core.stats.poisoned.store(true, Ordering::Release);
+        }
         self.0.core.stats.repair_epoch.load(Ordering::Acquire)
     }
     pub(crate) async fn finish_full_rebuild(&self, expected_epoch: u64) -> Result<()> {
@@ -1567,8 +1576,13 @@ async fn run_owner(context: Arc<Context>, core: Arc<Core>, mut receiver: mpsc::R
                 finish_full_rebuild(&context, &core, *expected_epoch).await
             }
         };
-        if result.is_err() {
-            core.remember_dirty(&jobs);
+        if let Err(reason) = &result {
+            let rebuild = matches!(jobs[0].kind, Kind::Reconcile { mode: PublicationMode::Rebuild, .. });
+            // Rebuild splits these materialization failures. Revalidation has
+            // already recorded the keys if an earlier attempt published.
+            if !rebuild || !(exceeds_rebuild_budget(reason) || crate::maintenance::is_missing_index_source(reason)) {
+                core.remember_dirty(&jobs);
+            }
             core.stats
                 .failed
                 .fetch_add(jobs.len() as u64, Ordering::Relaxed);
@@ -1721,6 +1735,24 @@ async fn reconcile(
             };
             let snapshot = source_snapshot(context, &requests, metadata_snapshot).await?;
             let postures = live_postures(context, &requests).await;
+            // A rebuild reads the entire source for each owned message. Size
+            // the batch from the snapshot before opening any encrypted blobs
+            // so a split does not read and parse the first half twice.
+            if force_rebuild {
+                let source_bytes = requests.iter().filter(|request| {
+                    postures.get(&request.account_id) == Some(&mw_cache::AccountPosture::Standard)
+                        && snapshot.account(&request.account_id).is_some_and(|account|
+                            account.exists && !account.zero_access && !account.indexing_restricted)
+                }).map(|request| request.stable_ids.iter()
+                    .filter_map(|id| snapshot.message(&request.account_id, id))
+                    .fold(0u64, |total, observation| total
+                        .saturating_add(observation.envelope_bytes.unwrap_or(0))
+                        .saturating_add(observation.raw_body_bytes.unwrap_or(0))))
+                    .fold(0u64, u64::saturating_add);
+                if source_bytes > core.options.max_source_bytes as u64 {
+                    return Err(error(SOURCE_BUDGET));
+                }
+            }
             let mut changes = Vec::new();
             let mut source_bytes = 0usize;
             let mut prepared_bytes = 0usize;
@@ -1796,7 +1828,7 @@ async fn reconcile(
                                     .checked_add(bytes.len())
                                     .ok_or_else(|| error("index document budget overflow"))?;
                                 if prepared_bytes > core.options.max_prepared_bytes {
-                                    return Err(error("index prepared-document budget exceeded"));
+                                    return Err(error(PREPARED_BUDGET));
                                 }
                                 changes.push(mw_search::PublicationChange::Upsert(Arc::new(doc)));
                             }
@@ -1829,9 +1861,7 @@ async fn reconcile(
                             })
                             .ok_or_else(|| error("index source budget overflow"))?;
                         if source_bytes > core.options.max_source_bytes {
-                            return Err(error(
-                                "index source working-set budget exceeded; source retained",
-                            ));
+                            return Err(error(SOURCE_BUDGET));
                         }
                         build_document(
                             &context.store,
@@ -1859,9 +1889,7 @@ async fn reconcile(
                         .checked_add(encoded.len())
                         .ok_or_else(|| error("index document budget overflow"))?;
                     if prepared_bytes > core.options.max_prepared_bytes {
-                        return Err(error(
-                            "index prepared-document budget exceeded; source retained",
-                        ));
+                        return Err(error(PREPARED_BUDGET));
                     }
                     if force_rebuild || current.as_ref() != Some(&doc) {
                         if current.as_ref().is_none_or(|old|old.to!=doc.to || old.cc!=doc.cc
@@ -2368,10 +2396,19 @@ async fn repair_dirty(context: &Context, core: &Core) -> Result<IndexPublication
                 watermark: None,
             });
         }
-        if !jobs.is_empty() {
-            if let Err(reason) = reconcile(context, core, &jobs, true).await {
-                context.search.poison_publication();
-                return Err(reason);
+        let mut batches = vec![jobs.as_slice()];
+        while let Some(batch) = batches.pop() {
+            if batch.is_empty() { continue; }
+            match reconcile(context, core, batch, true).await {
+                Ok(_) => {}
+                Err(reason) if exceeds_rebuild_budget(&reason) && batch.len() > 1 => {
+                    let (first, second) = batch.split_at(batch.len() / 2);
+                    batches.extend([second, first]);
+                }
+                Err(reason) => {
+                    context.search.poison_publication();
+                    return Err(reason);
+                }
             }
         }
     }

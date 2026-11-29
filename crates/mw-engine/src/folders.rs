@@ -959,6 +959,25 @@ impl Engine {
             }
         }
 
+        let owned_ids: Vec<String> = local.iter().map(|message|message.stable_id.clone())
+            .chain(upstream.iter().map(|(message,_)|message.stable_id.clone())).collect();
+        let mut can_wait_for_repair = true;
+        let mut publication = if owned_ids.is_empty() { None } else {
+            match self.reserve_move_publication(account_id, owned_ids.len(), &mut can_wait_for_repair).await {
+                Ok(mut ticket) => {
+                    if let Err(error) = ticket.track_metadata_ids(owned_ids.clone()) {
+                        for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
+                        return (Vec::new(), not_destroyed);
+                    }
+                    Some(ticket)
+                }
+                Err(error) => {
+                    for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
+                    return (Vec::new(), not_destroyed);
+                }
+            }
+        };
+
         // A draft composed through Email/set is cached engine-local (no server
         // coordinates), but the copy APPENDed for it sits in the server's
         // Drafts folder. Remove that one copy as well (t55), by the UID the
@@ -989,23 +1008,6 @@ impl Engine {
             }
         }
 
-        let owned_ids: Vec<String> = local.iter().map(|message|message.stable_id.clone())
-            .chain(upstream.iter().map(|(message,_)|message.stable_id.clone())).collect();
-        let mut publication = if owned_ids.is_empty() { None } else {
-            match self.reserve_index_publication(account_id, owned_ids.len()).await {
-                Ok(mut ticket) => {
-                    if let Err(error) = ticket.track_metadata_ids(owned_ids.clone()) {
-                        for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
-                        return (Vec::new(), not_destroyed);
-                    }
-                    Some(ticket)
-                }
-                Err(error) => {
-                    for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
-                    return (Vec::new(), not_destroyed);
-                }
-            }
-        };
         if !upstream.is_empty() {
             let refs: Vec<MessageRef> = upstream.iter().map(|(_, r)| r.clone()).collect();
             match rt.backend.expunge_messages(&refs).await {

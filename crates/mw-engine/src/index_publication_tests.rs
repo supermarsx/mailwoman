@@ -379,7 +379,7 @@ async fn full_rebuild_completion_repairs_residual_deleted_account_dirty_key() {
     // The authoritative owner is deleted, while cleanup/index state still
     // retains it. Completion must reconcile this residual dirty key before
     // clearing overflow, including removal of its real fulltext document.
-    let epoch = f.engine.index_publisher.begin_full_rebuild();
+    let epoch = f.engine.index_publisher.begin_full_rebuild(true);
     f.engine.index_publisher.finish_full_rebuild(epoch).await.unwrap();
     drained(&f.engine).await;
     let status = f.engine.index_publication_status();
@@ -394,7 +394,7 @@ async fn full_rebuild_completion_repairs_residual_deleted_account_dirty_key() {
 async fn new_failure_after_full_rebuild_begin_prevents_old_epoch_reopening() {
     let f = fixture(Default::default()).await;
     let ticket = f.engine.reserve_index_publication(&f.account, 1).await.unwrap();
-    let epoch = f.engine.index_publisher.begin_full_rebuild();
+    let epoch = f.engine.index_publisher.begin_full_rebuild(true);
     f.engine.store().set_flags(&f.id, "[\"Seen\"]").await.unwrap();
     // Already admitted work can fail during the scan; that failure must
     // advance the epoch even though ordinary new admission is closed.
@@ -403,7 +403,7 @@ async fn new_failure_after_full_rebuild_begin_prevents_old_epoch_reopening() {
     assert!(f.engine.index_publisher.finish_full_rebuild(epoch).await.is_err());
     assert!(f.engine.index_publication_status().poisoned);
     assert_eq!(f.engine.index_publication_status().pending_repair_messages, 1);
-    let new_epoch = f.engine.index_publisher.begin_full_rebuild();
+    let new_epoch = f.engine.index_publisher.begin_full_rebuild(true);
     assert_ne!(new_epoch, epoch);
     f.engine.index_publisher.finish_full_rebuild(new_epoch).await.unwrap();
     drained(&f.engine).await;

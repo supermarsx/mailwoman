@@ -449,7 +449,7 @@ async fn rebuilding_index_preserves_search_and_metadata_results() {
         assert_eq!(response[0], "Email/query", "{response}");
         warm.push(response);
     }
-    w.engine.index_publisher.begin_full_rebuild();
+    w.engine.index_publisher.begin_full_rebuild(true);
     for (filter, expected) in filters.into_iter().zip(warm) {
         let response = query(&w, acct, filter.clone(), false).await;
         assert_eq!(response[0], "Email/query", "{filter}: {response}");

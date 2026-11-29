@@ -1922,24 +1922,13 @@ impl Engine {
         &self,
         account_id: &str,
     ) -> Result<crate::maintenance::ReindexSummary> {
-        crate::maintenance::rebuild_accounts(self, &[account_id.to_string()]).await
+        crate::maintenance::rebuild_accounts(self, &[account_id.to_string()], false).await
     }
 
     /// [`Engine::rebuild_search_index`] for every account in the store.
     pub async fn rebuild_search_index_all(&self) -> Result<crate::maintenance::ReindexSummary> {
-        let publication_epoch = self.index_publisher.begin_full_rebuild();
-        // Journal rows up to here describe source the scan below reads; rows
-        // written during the rebuild get higher sequences and are kept.
-        let journal_upto = self.index_publisher.journal_capture().await?;
         let accounts = crate::maintenance::all_account_ids(self).await?;
-        let summary = crate::maintenance::rebuild_accounts(self, &accounts).await?;
-        if summary.failed == 0 {
-            self.index_publisher.finish_full_rebuild(publication_epoch).await?;
-            if let Some(upto) = journal_upto {
-                self.index_publisher.journal_trim(upto).await?;
-            }
-        }
-        Ok(summary)
+        crate::maintenance::rebuild_accounts(self, &accounts, true).await
     }
 
     /// What the search index holds against what the store says it should.
