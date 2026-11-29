@@ -61,12 +61,19 @@ async fn address_glob_readiness_refuses_false_zero_then_reconciles_parsed_source
     let before = engine.email_query(&account, &request).await;
     assert_eq!(before["code"], "searchIndexWarming", "{before}");
     assert!(before.get("ids").is_none());
+    let domain = json!({"filter":{"text":"from-domain:\"NAME.test\"","inMailboxOtherThan":["trash"]},"calculateTotal":true});
+    let cold_domain = engine.email_query(&account, &domain).await;
+    assert_eq!(cold_domain["ids"], json!([id]), "{cold_domain}");
+    assert_eq!(cold_domain["total"], 1);
+    let no_subdomain = engine.email_query(&account, &json!({"filter":{"text":"from-domain:\"test\""},"calculateTotal":true})).await;
+    assert_eq!(no_subdomain["ids"], json!([]), "{no_subdomain}");
     engine.reconcile_search_index().await.unwrap().unwrap();
     let doc = engine.search().fetch_doc(&id).unwrap().unwrap();
     assert_eq!(doc.from_addresses, ["person@name.test"]);
     assert_eq!(doc.to_addresses, ["to@recipient.test"]);
     assert_eq!(doc.cc_addresses, ["cc@copy.test"]);
     let after = engine.email_query(&account, &request).await;
+    assert_eq!(engine.email_query(&account, &domain).await["ids"], cold_domain["ids"]);
     assert_eq!(after["ids"], json!([id]), "{after}");
     engine.index_rebuild.running.store(true,std::sync::atomic::Ordering::SeqCst);
     for text in ["Plan","*@*name*"] {let held=engine.email_query(&account,&json!({"filter":{"text":text}})).await;assert_eq!(held["ids"],json!([id]),"global busy does not prove this account incomplete: {held}");}

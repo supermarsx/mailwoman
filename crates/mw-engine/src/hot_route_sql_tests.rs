@@ -948,6 +948,7 @@ async fn membership_readback_cost() {
     let id = hot.a_ids[0].as_str();
     let read = async |membership_only| {
         let fill = super::EmailFill {
+            reader_attachments: false,
             prepared_only: false, prepared_source: None, membership_only, metadata_only: true,
             headers: Vec::new(), threading: false, raw_derived: false, calendar: false,
             focus: false, mentions: false,

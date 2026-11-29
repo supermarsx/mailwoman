@@ -379,19 +379,47 @@ pub(crate) fn start_background(engine: &Arc<Engine>, security: crate::SecurityCo
     let (connected, mut connections) = tokio::sync::watch::channel(0u64);
     let register = Arc::clone(engine);
     tokio::spawn(async move { register_stored_accounts(&register, &security, connected).await });
-    let reconcile = Arc::clone(engine);
+    let reconcile = Arc::downgrade(engine);
     tokio::spawn(async move {
         // Journal replay first: until it ends, journal-mode index reads wait on
         // the read fence (bounded) and are refused rather than served stale.
-        start_index_publication(&reconcile).await;
+        if let Some(engine) = reconcile.upgrade() {
+            start_index_publication(&engine).await;
+        }
+        let mut sources_open = true;
+        let mut inspect = Duration::from_secs(10);
+        let mut sources_changed = true;
         loop {
-            match reconcile.reconcile_search_index().await {
-                Ok(Some(_)) => {}
-                Ok(None) => tracing::info!("search index: agrees with the store, no rebuild"),
-                Err(e) => tracing::warn!("search index: start-up rebuild failed: {e}"),
+            let Some(engine) = reconcile.upgrade() else { break };
+            let status = engine.index_publication_status();
+            let repair_needed = status.poisoned || status.requires_full_rebuild || status.pending_repair_messages != 0;
+            if sources_changed || repair_needed {
+                // A writer fault can happen long after startup. Use the same
+                // source reconciliation and publication barriers used at boot.
+                match engine.reconcile_search_index().await {
+                    Ok(Some(summary)) if summary.failed > 0 => {
+                        inspect = (inspect * 2).min(Duration::from_secs(300));
+                    }
+                    Ok(_) => {
+                        if repair_needed {
+                            tracing::info!("search index publication repair completed");
+                        }
+                        inspect = Duration::from_secs(10);
+                    }
+                    Err(error) => {
+                        tracing::warn!("search index reconciliation failed: {error}");
+                        inspect = (inspect * 2).min(Duration::from_secs(300));
+                    }
+                }
             }
-            if connections.changed().await.is_err() {
-                break;
+            drop(engine);
+            sources_changed = false;
+            tokio::select! {
+                _ = tokio::time::sleep(inspect) => {}
+                change = connections.changed(), if sources_open => {
+                    sources_open = change.is_ok();
+                    sources_changed = sources_open;
+                }
             }
         }
     });

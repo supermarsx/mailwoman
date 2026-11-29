@@ -143,6 +143,8 @@ impl PublicationOptions {
         Ok(())
     }
 }
+pub(crate) const PAUSED_PENDING_REPAIR: &str = "index publication is paused pending repair";
+
 fn error(message: &str) -> EngineError {
     EngineError::Protocol(message.into())
 }
@@ -682,7 +684,7 @@ impl Publisher {
             && (core.stats.poisoned.load(Ordering::Acquire)
                 || self.0.context.search.publication_is_poisoned())
         {
-            return Err(error("index publication is paused pending repair"));
+            return Err(error(PAUSED_PENDING_REPAIR));
         }
         let gate = self.gate(account)?;
         if !barrier && gate.closed.load(Ordering::Acquire) {
@@ -791,13 +793,16 @@ impl Publisher {
             .await?;
         Ok(())
     }
+    pub(crate) fn is_poisoned(&self) -> bool {
+        self.0.core.stats.poisoned.load(Ordering::Acquire)
+            || self.0.context.search.publication_is_poisoned()
+    }
     pub(crate) fn status(&self) -> PublicationStatus {
         let core = &self.0.core;
         let s = &core.stats;
         PublicationStatus {
             running: s.running.load(Ordering::Acquire),
-            poisoned: s.poisoned.load(Ordering::Acquire)
-                || self.0.context.search.publication_is_poisoned(),
+            poisoned: self.is_poisoned(),
             pending_jobs: s.pending_jobs.load(Ordering::Relaxed),
             pending_bytes: s.pending_bytes.load(Ordering::Relaxed),
             queued_jobs: s.queued_jobs.load(Ordering::Relaxed),

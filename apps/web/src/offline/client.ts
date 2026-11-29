@@ -120,7 +120,15 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
      outgoing=await prepareLocalFiles(request,{accountId:owner.accountId,storageAuthority:owner.storageAuthority,base:base()},file=>uploadBlob(session.uploadUrl,owner.accountId,file));
     }
     admitted();const response=await client.jmap(outgoing,options);
-    if(owner){const errors=response.methodResponses.filter(row=>row[0]==='error');reportAccountHealth(owner,context()||null,errors.some(row=>['serverFail','serverUnavailable','accountNotFound','accountReadOnly','rateLimit'].includes(String(row[1]['type'])))?'degraded':'online');}
+    if(owner){
+     const errors=response.methodResponses.filter(row=>row[0]==='error');
+     // An authenticated search can reach the server while its index is unavailable.
+     // Preserve the current connection observation and let the search UI show the error.
+     const degraded=errors.some(row=>row[1]['code']!=='searchIndexWarming'&&
+      ['serverFail','serverUnavailable','accountNotFound','accountReadOnly','rateLimit'].includes(String(row[1]['type'])));
+     if(degraded||!errors.some(row=>row[1]['code']==='searchIndexWarming'))
+      reportAccountHealth(owner,context()||null,degraded?'degraded':'online');
+    }
     admitted();if(owner?.storageAuthority&&offlinePolicy(owner).enabled)await rememberJmap(await storage(),offlineNamespace(base(),owner),outgoing,response).catch(()=>undefined);
     return response;
    }catch(error){

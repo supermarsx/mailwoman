@@ -87,6 +87,14 @@ fn restore_body_values(email: &mut Value, raw: &[u8]) -> Result<bool> {
 
 pub(crate) const SCHEMA_KEY: &str = "_mailwomanAttachmentSchema";
 pub(crate) const SCHEMA_VERSION: u64 = 1;
+pub(crate) fn missing_attachment_parts(email: &Value) -> bool {
+    let parts = email.get("attachments").and_then(Value::as_array);
+    (email.get("hasAttachment").and_then(Value::as_bool) == Some(true)
+        && parts.is_none_or(Vec::is_empty))
+        || parts.is_some_and(|parts| parts.iter().any(|part|
+            part.get("blobId").and_then(Value::as_str).is_none_or(str::is_empty)
+        ))
+}
 pub(crate) fn needs_repair(email: &Value) -> bool {
     email
         .get(SCHEMA_KEY)

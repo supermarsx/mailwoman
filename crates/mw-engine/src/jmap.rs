@@ -783,7 +783,15 @@ impl Engine {
         let tie_breakers = sort_tie_breakers(args);
         let custom_sort = sort != mw_search::Sort::received_desc() || !tie_breakers.is_empty();
 
-        if crate::search_index::needs_content_index(&filter) {self.ensure_content_index_ready(account_id,crate::search_index::has_address_glob(&filter)).await?;}
+        if crate::search_index::needs_content_index(&filter) {
+            let ready = self.ensure_content_index_ready(account_id, crate::search_index::has_address_glob(&filter)).await;
+            if matches!(&ready, Err(EngineError::Protocol(code)) if code == "searchIndexWarming")
+                && let Some(hits) = self.scan_sender_domain(account_id, &filter, &sort, &tie_breakers).await?
+            {
+                return Self::page_of(hits, anchor, anchor_offset, position, sql_limit, want_total);
+            }
+            ready?;
+        }
         let mut additional_filter = None;
         // t50hp-e26 (S3-a): `{inMailbox, notKeyword: "$seen"}` with limit 0/1
         // and a total is the client's unread count; answer it from the stored
@@ -1619,8 +1627,101 @@ impl Engine {
     /// whole materialised query, unconditionally.
     async fn ensure_content_index_ready(&self,account_id:&str,address:bool)->Result<()> {
         let status=self.account_search_index_status(account_id).await?;
-        if status["indexAllowed"]==true&&(status["documents"]!=status["messages"]||address&&status["addressDocuments"]!=status["messages"]) {return Err(EngineError::Protocol("searchIndexWarming".into()));}
+        if status["indexAllowed"]==true&&(self.index_publication_poisoned()||status["documents"]!=status["messages"]||address&&status["addressDocuments"]!=status["messages"]) {return Err(EngineError::Protocol("searchIndexWarming".into()));}
         Ok(())
+    }
+
+    /// Exact sender domains can be evaluated from sealed envelopes while the
+    /// content index is incomplete. Keep the same account and metadata scopes.
+    async fn scan_sender_domain(
+        &self,
+        account_id: &str,
+        filter: &EmailFilter,
+        sort: &mw_search::Sort,
+        ties: &[mw_search::Sort],
+    ) -> std::result::Result<Option<mw_search::SearchHits>, QueryFail> {
+        use crate::query_plan::{MetaConj, Scope, filter_conjuncts, sql_sort};
+        let Some(parsed) = filter.text.as_deref().and_then(|text| mw_search::parse_query(text).ok()) else {
+            return Ok(None);
+        };
+        let mw_search::Expr::Clause(mw_search::Clause::FromDomain(domain)) = parsed.expr else {
+            return Ok(None);
+        };
+        let Some(domain) = mw_search::normalize_sender_domain(&domain) else { return Ok(None) };
+        let Some(order) = sql_sort(sort, ties) else { return Ok(None) };
+        if filter.semantic == Some(true) {
+            return Ok(None);
+        }
+        let scope = match &filter.in_mailbox {
+            Some(id) => match self.store().get_mailbox(id).await {
+                Ok(mailbox) if mailbox.account_id == account_id => Scope::Folder(id.clone()),
+                Ok(_) => return Ok(Some(mw_search::SearchHits::default())),
+                Err(mw_store::StoreError::NotFound) => return Ok(None),
+                Err(error) => return Err(error.into()),
+            },
+            None => Scope::Account,
+        };
+        let mut metadata = filter.clone();
+        metadata.text = None;
+        let Some(clauses) = filter_conjuncts(&metadata, None) else { return Ok(None) };
+        let Some(metadata) = clauses.iter().try_fold(MetaConj::scoped(&scope), |query, clause| query.try_absorb(clause))
+        else { return Ok(None) };
+        if metadata.nothing {
+            return Ok(Some(mw_search::SearchHits::default()));
+        }
+        static SCANS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+        let Ok(_permit) = SCANS.try_acquire() else { return Ok(None) };
+        self.projection_ready().await?;
+        let query = metadata.projection(account_id, order);
+        let mut hits = mw_search::SearchHits::default();
+        const BATCH: i64 = 128;
+        let mut offset = 0;
+        'scan: loop {
+            let ids = self.store().projection_ids(&query, BATCH, offset).await?;
+            let envelopes = self.store().get_account_envelopes(account_id, &ids).await?;
+            let scanned = ids.len() as i64;
+            for (id, envelope) in ids.into_iter().zip(envelopes) {
+                let email: mw_jmap::Email = match envelope {
+                    Some(bytes) => serde_json::from_slice(&bytes)
+                        .map_err(|_| EngineError::Protocol("invalid stored search envelope".into()))?,
+                    None => {
+                        // Legacy rows may only have the original MIME. Keep the
+                        // fallback bounded and surface missing sources explicitly.
+                        let row = match self.store().get_message(&id).await {
+                            Ok(row) => row,
+                            Err(mw_store::StoreError::NotFound) => continue,
+                            Err(error) => return Err(error.into()),
+                        };
+                        if row.account_id != account_id { continue; }
+                        let Some(blob) = row.blob_ref else { return Ok(None) };
+                        let Some(raw) = self.store().get_body_limited(account_id, &blob, 16 * 1024 * 1024).await?
+                        else { return Ok(None) };
+                        let prefix = &raw[..raw.len().min(256 * 1024)];
+                        let Some(header_end) = prefix.iter().enumerate().find_map(|(at, byte)| {
+                            (*byte == b'\n' && (prefix[at..].starts_with(b"\n\n") ||
+                                prefix[at..].starts_with(b"\n\r\n"))).then_some(at + 1)
+                        })
+                        else { return Ok(None) };
+                        let Ok(parsed) = mw_mime::parse(&raw[..header_end]) else { return Ok(None) };
+                        parsed.email
+                    }
+                };
+                if email.from.iter().flatten()
+                    .filter_map(|address| address.email.rsplit_once('@'))
+                    .filter_map(|(_, value)| mw_search::normalize_sender_domain(value))
+                    .any(|value| value == domain)
+                {
+                    if hits.ids.len() == crate::query_plan::COMBINE_CAP {
+                        hits.truncated = true;
+                        break 'scan;
+                    }
+                    hits.ids.push(id);
+                }
+            }
+            if scanned < BATCH { break; }
+            offset += scanned;
+        }
+        Ok(self.index_allowed(account_id).await.then_some(hits))
     }
     async fn ensure_delta_address_glob_ready(&self,account_id:&str,filter:&EmailFilter)->Result<()> {
         let mut required=crate::search_index::needs_content_index(filter);let mut address=crate::search_index::has_address_glob(filter);
@@ -1946,6 +2047,8 @@ impl Engine {
             .is_some_and(|named| named.iter().any(|property| property == crate::focus::FOCUS_PROPERTY));
         let fill = EmailFill {
             prepared_only,
+            reader_attachments: body_use && args.get("properties").and_then(Value::as_array)
+                .is_none_or(|properties| properties.iter().any(|property| property == "attachments")),
             prepared_source:prepared_source.cloned(),
             membership_only: !prepared_only && !body_use && !wants_body_values
                 && args.get("properties").and_then(Value::as_array).is_some_and(|props| {
@@ -2231,10 +2334,20 @@ impl Engine {
             // classification fixes. Repair once from the owned raw bytes and
             // persist the version, preserving the constant-cost current path.
             let mut repair_raw = None;
-            if crate::attachment_metadata::needs_repair(&email)
+            let missing_attachment_parts = fill.reader_attachments
+                && crate::attachment_metadata::missing_attachment_parts(&email);
+            if (crate::attachment_metadata::needs_repair(&email) || missing_attachment_parts)
                 && msg.blob_ref.is_some()
             {
                 repair_raw = self.cached_body_with_posture(&msg, cache_posture).await?;
+                if repair_raw.is_none() && missing_attachment_parts {
+                    // This is an explicit reader open. Restore the source using
+                    // the normal ownership-fenced, coalesced message fetch.
+                    match self.message_raw(account_id, id).await {
+                        Ok(raw) => repair_raw = raw,
+                        Err(error) => tracing::debug!(%error, "attachment source recovery deferred"),
+                    }
+                }
                 if let Some(raw) = &repair_raw
                     && crate::attachment_metadata::repair(&mut email, raw)
                     && let Some(blob) = &msg.blob_ref
@@ -2494,6 +2607,7 @@ impl Engine {
             // for them; chunks already done stay done (RFC 8620 §5.3 is per id).
             let chunk_size = self.index_publication_status().max_batch_documents.max(1);
             let mut known_mailboxes: HashMap<String, bool> = HashMap::new();
+            let mut can_wait_for_repair = true;
             for chunk in update_ids.chunks(chunk_size) {
                 // Only moves still publish to the search index (t50hp-e32 slice 1):
                 // keywords, pin, snooze and follow-up live in SQL (0125 projection),
@@ -2504,7 +2618,7 @@ impl Engine {
                         && move_target(&updates[id.as_str()], &row.mailbox_id).is_some())).cloned().collect();
                 let mut publication = None;
                 if !chunk_publication_ids.is_empty() {
-                    let refused = match self.reserve_index_publication(account_id, chunk_publication_ids.len()).await {
+                    let refused = match self.reserve_move_publication(account_id, chunk_publication_ids.len(), &mut can_wait_for_repair).await {
                         Ok(mut ticket) => match ticket.track_metadata_ids(chunk_publication_ids.clone()) {
                             Ok(()) => { publication = Some(ticket); None }
                             Err(error) => Some(error),
@@ -6762,6 +6876,7 @@ struct EmailAssembly {
 /// What [`Engine::build_emails`] adds to the stored envelope.
 #[derive(Debug, Clone)]
 struct EmailFill {
+    reader_attachments: bool,
     prepared_only: bool,
     /// All requested properties come directly from the owned message row.
     membership_only: bool,
@@ -8963,6 +9078,20 @@ mod email_get_batch_tests {
                 "preserve the current-format bulk path: {reads:#?}"
             );
         }
+    }
+    #[tokio::test]
+    async fn reader_repairs_an_empty_attachment_list_even_with_a_current_schema() {
+        let f = Fixture::with(1).await;
+        let mut stored: Value = serde_json::from_slice(&crate::encode_message_envelope(
+            &mw_mime::parse(LEGACY_PDF_RAW).unwrap().email, LEGACY_PDF_RAW,
+        )).unwrap();
+        assert_eq!(stored["hasAttachment"], true);
+        stored["attachments"] = json!([]);
+        seed_legacy_projection(&f, Some(LEGACY_PDF_RAW), &serde_json::to_vec(&stored).unwrap()).await;
+        let response = f.engine.email_get(&f.account, &json!({
+            "ids":[f.ids[0]], "properties":["id","attachments","hasAttachment"], "mailwomanBodyUse":true
+        })).await;
+        assert_eq!(response["list"][0]["attachments"][0]["name"], "iban_Habito.pdf", "{response}");
     }
     #[tokio::test]
     async fn legacy_attachment_projection_without_cached_body_keeps_metadata_and_remains_retryable() {

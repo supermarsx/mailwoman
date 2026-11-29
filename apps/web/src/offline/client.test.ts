@@ -8,6 +8,7 @@ import {configureOfflinePolicy,DEFAULT_OFFLINE_POLICY,isOffline,reportOffline} f
 import {EncryptedCache,memoryBackend} from './opfs.ts';
 import {createOfflineVault,type VaultEntry} from './vault.ts';
 import {generateProfileKey} from './crypto.ts';
+import {accountHealth,clearAccountHealth} from '../realtime/accountHealth.ts';
 
 const me={username:'alice@example.test',accountId:'a',storageAuthority:'verified_owner_alice_123456'} as Me;
 const session={accounts:{a:{name:'Alice'}},primaryAccounts:{[CAP_MAIL]:'a'},state:'s',downloadUrl:'/download',capabilities:{}} as unknown as JmapSession;
@@ -25,6 +26,25 @@ function raw(){
  return {me:vi.fn(async()=>me),session:vi.fn(async()=>session),jmap:vi.fn(async()=>response),onNetwork:()=>()=>undefined,login:vi.fn(async()=>me),logout:vi.fn(async()=>undefined)} as unknown as Client;
 }
 beforeEach(()=>{vi.stubGlobal('crypto',webcrypto);configureOfflinePolicy({...DEFAULT_OFFLINE_POLICY,enabled:true});reportOffline(false);});
+it('preserves connection health through search index warmup and reports a genuine server failure',async()=>{
+ clearAccountHealth();
+ try{
+  const api=raw(),client=withOfflineClient(api,()=>'/search-warmup',storage);
+  await client.me();
+  const warming:JmapResponse={sessionState:'s',methodResponses:[['error',{type:'serverFail',code:'searchIndexWarming'},'q']]};
+  for(let i=0;i<3;i++){
+   await client.jmap(request);
+   const connected=accountHealth()[0];
+   vi.mocked(api.jmap).mockResolvedValueOnce(warming);
+   expect(await client.jmap(request)).toEqual(warming);
+   expect(accountHealth()[0]).toBe(connected);
+   expect(connected?.state).toBe('online');
+  }
+  vi.mocked(api.jmap).mockResolvedValueOnce({sessionState:'s',methodResponses:[...warming.methodResponses,['error',{type:'serverFail'},'g']]});
+  await client.jmap(request);
+  expect(accountHealth()[0]?.state).toBe('degraded');
+ }finally{clearAccountHealth();}
+});
 it('cold starts from encrypted identity/session/mail snapshots without authenticating offline writes',async()=>{
  const vault=await storage(),online=raw(),first=withOfflineClient(online,()=>'/test',async()=>vault);
  await first.me();await first.session();await first.jmap(request);

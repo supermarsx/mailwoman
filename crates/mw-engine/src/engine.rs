@@ -330,7 +330,31 @@ impl Engine {
     }
 
     pub fn index_publication_status(&self)->crate::PublicationStatus {self.index_publisher.status()}
+    pub(crate) fn index_publication_poisoned(&self) -> bool { self.index_publisher.is_poisoned() }
     pub(crate) async fn reserve_index_publication(&self,account:&str,slots:usize)->Result<crate::index_publication::PublicationTicket>{self.index_publisher.reserve(account,slots).await}
+    /// One bounded retry before any move has reached its provider or store.
+    pub(crate) async fn reserve_move_publication(
+        &self,
+        account: &str,
+        slots: usize,
+        can_wait: &mut bool,
+    ) -> Result<crate::index_publication::PublicationTicket> {
+        let refusal = match self.reserve_index_publication(account, slots).await {
+            Err(EngineError::Protocol(message)) if *can_wait && message == crate::index_publication::PAUSED_PENDING_REPAIR => message,
+            result => return result,
+        };
+        *can_wait = false;
+        static WAITERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+        let Ok(_permit) = WAITERS.try_acquire() else { return Err(EngineError::Protocol(refusal)) };
+        let repaired = tokio::time::timeout(Duration::from_secs(12), async {
+            loop {
+                if !self.index_publication_poisoned() { return true; }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        }).await.unwrap_or(false);
+        if repaired { self.reserve_index_publication(account, slots).await }
+        else { Err(EngineError::Protocol(refusal)) }
+    }
     pub async fn recover_index_publication(&self)->Result<()> {self.index_publisher.recover().await}
     /// Startup hook: reconcile the publication journal with the configured
     /// acknowledgement mode (see [`crate::PublicationAck`]). Journal mode: enables
