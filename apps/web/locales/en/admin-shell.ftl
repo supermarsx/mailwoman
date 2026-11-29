@@ -191,6 +191,9 @@ admin-app-logs-target = Component
 admin-app-logs-level = Severity
 admin-app-logs-details = Redacted details
 admin-app-logs-empty = No matching warnings or errors in this process buffer.
+admin-app-logs-copy = Copy visible logs
+admin-app-logs-copied = Visible logs copied.
+admin-app-logs-copy-failed = Could not copy the logs. Select the visible entries to copy them manually.
 admin-config-filters = Find configuration
 
 admin-config-entries = Configuration entries
