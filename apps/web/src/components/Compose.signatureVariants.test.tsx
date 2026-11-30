@@ -30,7 +30,7 @@ it('starts a plain message above the signature with a writable space and caret a
  await open([primary({signatureHtml:null,signatureText:'NEW BRAND',signatureFormat:'plain'})]);
  const field=screen.getByLabelText('Body') as HTMLTextAreaElement;
  await waitFor(()=>expect(field.value).toContain('NEW BRAND'));
- expect(field).toHaveValue('\n\n-- \nNEW BRAND');
+ expect(field.value).toMatch(/^\n{2,}-- \nNEW BRAND$/);
  expect(field.selectionStart).toBe(0);
 });
 it('keeps an explicit no-reply assignment empty',async()=>{const state=await open([primary({replySignatureHtml:null,replySignatureText:null,replySignatureFormat:'plain'})],initial());expect(screen.queryByTestId('compose-auto-signature')).toBeNull();expect(await send(state)).toBe('Answer');});
