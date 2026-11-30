@@ -381,7 +381,10 @@ impl Engine {
             uid: row.uid,
         };
         runtime.backend.expunge_messages(&[at]).await?;
-        self.remove_local_email(account_id, email_id, &row.mailbox_id)
-            .await
+        match self.remove_local_email(account_id, email_id, &row.mailbox_id).await {
+            Err(EngineError::Store(mw_store::StoreError::NotFound))
+                if matches!(self.store().get_message(email_id).await, Err(mw_store::StoreError::NotFound)) => Ok(()),
+            result => result,
+        }
     }
 }

@@ -6,6 +6,7 @@ import { formatRelative } from '../../i18n/format.ts';
 import { createFocusTrap } from '../a11y/focusTrap.ts';
 import { Icon } from '../Icon.tsx';
 import { ConfirmDialog } from '../../screens/Admin/shell/ConfirmDialog.tsx';
+import { toast } from '../toast/toast.ts';
 import type { StoredDraft } from './drafts-store.ts';
 import './DraftsPopup.css';
 
@@ -131,10 +132,14 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
   async function discardMany(ids: string[]): Promise<void> {
     const list = ids.map(rowById).filter((r): r is Row => r !== undefined)
       .sort((a, b) => Number(a.id === props.currentId) - Number(b.id === props.currentId)); // the open draft last
+    if (list.length === 0) return;
+    const notice = toast.info(t(list.length === 1 ? 'mail-draft-discarding' : 'mail-drafts-popup-discarding'), { busy: true, duration: Infinity, testId: 'draft-discard-progress' });
     let done = 0;
     let failed = 0;
-    for (const r of list) { if (await discardOne(r)) done += 1; else failed += 1; }
-    setAnnounce(failed === 0 ? t('mail-drafts-popup-announce-done', { count: done }) : t('mail-drafts-popup-announce-failed', { done, failed }));
+    try {
+      for (const r of list) { if (await discardOne(r)) done += 1; else failed += 1; }
+      setAnnounce(failed === 0 ? t('mail-drafts-popup-announce-done', { count: done }) : t('mail-drafts-popup-announce-failed', { done, failed }));
+    } finally { toast.dismiss(notice); }
   }
 
   const confirmRows = (): Row[] => (confirmIds() ?? []).map(rowById).filter((r): r is Row => r !== undefined);

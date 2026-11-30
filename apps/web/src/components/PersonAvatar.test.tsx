@@ -144,7 +144,8 @@ it('renders new services and existing Porkbun/IMT without weakening sender secur
   expect(image).not.toBeNull();expect(image.src.startsWith('data:image/')||new URL(image.src,location.href).origin===location.origin).toBe(true);
   expect(row(address,{dkim:{result:'fail'},dmarc:{result:'fail'}}).querySelector('[data-sender-icon]')).toBeNull();
  }
- for(const address of ['notice@mj.pt','notice@dgrhdn.defesa.pt'])expect(row(address).querySelector('[data-sender-icon="government"] svg')).not.toBeNull();
+ expect(row('notice@mj.pt').querySelector('[data-sender-icon="justica"] img')).not.toBeNull();
+ expect(row('notice@dgrhdn.defesa.pt').querySelector('[data-sender-icon="government"] svg')).not.toBeNull();
  expect(state.fetch).not.toHaveBeenCalled();
 });
 

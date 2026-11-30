@@ -39,6 +39,8 @@ pub(crate) struct View<'a> {
     /// Any trusted proxy is configured at all.
     pub proxies_configured: bool,
     pub peer_loopback: bool,
+    pub base_path: &'a str,
+    pub admin_path: &'a str,
 }
 
 fn http1(version: Version) -> bool {
@@ -151,8 +153,16 @@ const PROTECTED_FROM_HOP: &[&str] = &[
     "forwarded",
 ];
 
-fn is_websocket_route(path: &str) -> bool {
-    path.ends_with("/jmap/ws")
+fn is_websocket_route(view: &View<'_>) -> bool {
+    if view.method != Method::GET {
+        return false;
+    }
+    let known = |path: &str| {
+        matches!(path, "/jmap/ws" | "/jmap/actions")
+            || (!view.admin_path.is_empty() && path.strip_prefix(view.admin_path) == Some("/actions"))
+    };
+    let path = view.uri.path();
+    known(path) || path.strip_prefix(view.base_path).is_some_and(known)
 }
 
 pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
@@ -334,7 +344,7 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
         if http1(view.version) {
             if let Some(upgrade) = upgrade {
                 let websocket = text(upgrade).is_some_and(|v| v.trim().eq_ignore_ascii_case("websocket"));
-                if !(websocket && is_websocket_route(path)) {
+                if !(websocket && is_websocket_route(view)) {
                     out.push(Finding::new(Class::HeaderHygiene, "upgrade-unexpected"));
                 }
             }

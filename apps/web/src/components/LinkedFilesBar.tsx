@@ -103,7 +103,7 @@ export function LinkedFilesBar(props: LinkedFilesBarProps): JSX.Element {
     <ReaderNoticeBar
       label={t('privacy-linked-files')}
       embedded={props.compact===true}
-      testid="linked-files-bar"
+      scrollRegion="links" testid="linked-files-bar"
       state={files().length > 0 ? 'files' : 'links'}
       icon={files().length > 0 ? 'file' : 'link'}
       tooltip={tooltip()}

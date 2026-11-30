@@ -24,12 +24,17 @@ for(const cache of [true,false])test(`typing, replacing and rapidly resubmitting
  });
  try{
   await page.goto(origin);await expect(page.locator('.list__row')).toBeVisible();const input=page.getByRole('searchbox',{name:'Search mail'}),state=page.getByTestId('fixture-scope');
+  const filters=page.getByTestId('search-guided-toggle'), submit=page.getByTestId('search-submit');
+  await expect(filters).toBeVisible();await expect(submit).toHaveCount(0);
+  const idleWidth=(await input.boundingBox())!.width;await input.focus();
+  await expect(filters).toHaveCount(0);await expect.poll(async()=>(await input.boundingBox())!.width).toBeGreaterThan(idleWidth);
   await input.fill('slow-owner');await input.press('Enter');await expect.poll(()=>queries.includes('slow-owner')).toBe(true);const before=Number(await page.getByTestId('heartbeat').textContent());
   for(const value of ['»@»name»','*@*name*','from:*@*name*','subject:"unfinished','hello OR (world','latest-value']){await input.fill(value);await input.press('Enter');await expect(input).toHaveValue(value);}
   await expect(state).toContainText('latest-value in:Inbox::ready::1');await expect.poll(async()=>Number(await page.getByTestId('heartbeat').textContent())).toBeGreaterThan(before);
   await expect.poll(()=>failed.length).toBeGreaterThan(0);
   hold=false;release();await expect(state).toContainText('latest-value in:Inbox::ready::1');
   const at=queries.length;await input.fill('latest');await input.press('End');await input.pressSequentially('-typed',{delay:15});await expect(state).toContainText('latest-typed in:Inbox::ready::1');expect(queries.slice(at).filter(value=>value==='latest-typed')).toHaveLength(1);
+  await input.blur();await expect(filters).toBeVisible();await expect(submit).toHaveCount(0);
   await input.fill('A');await input.press('Enter');await input.fill('B');await input.press('Enter');await input.fill('A');await input.press('Enter');await expect(state).toContainText('A in:Inbox::ready::1');await page.getByRole('button',{name:'Clear',exact:true}).click();await expect(input).toHaveValue('');await expect(state).toContainText('::ready::1');expect(queries.length).toBeLessThan(25);
   await input.fill('warming-query');await input.press('Enter');const error=page.getByRole('alert');await expect(error).toContainText(/warming|search-index-warming/);await expect(page.locator('.list__empty')).toContainText(/not available|search-results-unavailable/);await expect(state).toContainText('::ready::');
   await error.getByRole('button').click();await expect.poll(()=>queries.filter(value=>value==='warming-query').length).toBe(2);await expect(error).toBeVisible();warming=false;await error.getByRole('button').click();await expect(state).toContainText('warming-query in:Inbox::ready::1');await expect(error).toHaveCount(0);

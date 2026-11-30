@@ -21,6 +21,7 @@ const MessageAttachmentViewer = lazy(() => import('./MessageAttachmentViewer.tsx
 const CalendarAttachmentViewer = lazy(() => import('./CalendarAttachmentViewer.tsx'));
 const ImageViewer = lazy(() => import('./ImageViewer.tsx'));
 const PdfViewer = lazy(() => import('./PdfViewer.tsx'));
+const OfficeViewer = lazy(() => import('./OfficeViewer.tsx'));
 const HtmlViewer = lazy(() => import('./HtmlViewer.tsx'));
 const TextViewer = lazy(() => import('./TextViewer.tsx'));
 const AudioViewer = lazy(() => import('./AudioViewer.tsx'));
@@ -59,6 +60,7 @@ export function AttachmentViewer(props: ViewerProps): JSX.Element {
           <Match when={kind() === 'pdf'}>
             <PdfViewer {...props} />
           </Match>
+          <Match when={kind() === 'office'}><OfficeViewer {...props}/></Match>
           <Match when={kind() === 'html'}><HtmlViewer {...props}/></Match>
           <Match when={kind() === 'text'||kind()==='code'}>
             <TextViewer {...props} />

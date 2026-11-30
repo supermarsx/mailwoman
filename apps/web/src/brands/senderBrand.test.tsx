@@ -2,10 +2,14 @@ import {describe, expect, it, vi} from 'vitest';
 import {render} from '@solidjs/testing-library';
 import type {AuthVerdict} from '../api/security-types.ts';
 
-const state = vi.hoisted(() => ({value: undefined as boolean | undefined}));
-vi.mock('../api/settings.ts', () => ({settings: () => (state.value === undefined ? {} : {'mail.brandAvatars': {value: state.value}})}));
+const state = vi.hoisted(() => ({value: undefined as boolean | undefined, avatarMode: undefined as string | undefined}));
+vi.mock('../api/settings.ts', () => ({settings: () => ({
+  ...(state.value === undefined ? {} : {'mail.brandAvatars': {value: state.value}}),
+  ...(state.avatarMode === undefined ? {} : {'contacts.avatarMode': {value: state.avatarMode}}),
+})}));
 
-import {authFailed, brandAvatarDecision, brandAvatarFor} from './senderBrand.ts';
+import {authFailed, brandAvatarDecision, brandAvatarFor, senderIconDecision} from './senderBrand.ts';
+import {senderDomainIcon} from '../components/senderIcons/match.ts';
 import {SenderBrandMark} from './SenderBrandMark.tsx';
 import { loadBrandRegistry } from './registry.ts';
 await loadBrandRegistry();
@@ -48,6 +52,18 @@ describe('brandAvatarFor', () => {
     expect(brandAvatarFor('service@paypal.com', auth({dkimDomain: 'evil.io'}), 'always')).toBeUndefined();
     expect(brandAvatarFor('service@paypal.com', auth(), 'always')?.id).toBe('paypal');
   });
+  it('offers intermediate DMARC and same-brand DKIM requirements', () => {
+    const address='service@paypal.com';
+    const alignedSpf=auth({dkim:'fail',dkimDomain:null});
+    const ownDkim=auth({dmarc:'none',aligned:false});
+    expect(brandAvatarFor(address,alignedSpf,'dmarc')?.id).toBe('paypal');
+    expect(brandAvatarFor(address,ownDkim,'dmarc')).toBeUndefined();
+    expect(brandAvatarFor(address,alignedSpf,'dmarc-or-dkim')?.id).toBe('paypal');
+    expect(brandAvatarFor(address,ownDkim,'dmarc-or-dkim')?.id).toBe('paypal');
+    expect(brandAvatarFor(address,auth({dmarc:'fail'}),'dmarc-or-dkim')).toBeUndefined();
+    expect(brandAvatarFor(address,auth({dmarc:'none',dkimDomain:'evil.test'}),'dmarc-or-dkim')).toBeUndefined();
+    expect(brandAvatarFor(address,auth({aligned:false}),'dmarc')).toBeUndefined();
+  });
   it('never matches a lookalike, an unknown domain or a public mailbox provider', () => {
     for (const mode of ['never', 'known-failure', 'always'] as const) {
       expect(brandAvatarFor('service@paypal.com.evil.io', auth({dkimDomain: 'paypal.com.evil.io'}), mode)).toBeUndefined();
@@ -59,6 +75,13 @@ describe('brandAvatarFor', () => {
   it('shows no tile for a brand without a bundled mark', () => {
     expect(brandAvatarFor('x@cgd.pt', auth({dkimDomain: 'cgd.pt'}))).toBeUndefined();
   });
+});
+
+it('recognises a verified signer from the same curated brand even when registry coverage differs',()=>{
+  const address='billing@meoempresas.pt';
+  const icon=senderDomainIcon(address);
+  expect(senderIconDecision(address,icon,auth({dkimDomain:'telecom.pt'}),senderDomainIcon,'always')).toBe('show');
+  expect(senderIconDecision(address,icon,auth({dkimDomain:'telecom.pt.evil.test'}),senderDomainIcon,'always')).toBe('unverified');
 });
 
 describe('SenderBrandMark', () => {
@@ -82,8 +105,9 @@ it('uses bundled tenant/enterprise marks in the reader while preserving authenti
   expect(brandAvatarFor(address,undefined,'always')).toBeUndefined();
   expect(brandAvatarFor(address,auth({dkimDomain:domain}),'always')?.id).toBe(id);
   expect(brandAvatarFor(address,auth({dkimDomain:'evil.io'}),'always')).toBeUndefined();
-  expect(render(()=><SenderBrandMark address={address} auth={null}/>).container.querySelector(`svg[data-brand="${id}"]`)).not.toBeNull();
-  expect(render(()=><SenderBrandMark address={address} auth={auth({dmarc:'fail'})}/>).container.querySelector('svg')).toBeNull();
+  const selector=id==='meo'?'[data-sender-icon="meo"] img':'svg[data-brand="microsoft"]';
+  expect(render(()=><SenderBrandMark address={address} auth={null}/>).container.querySelector(selector)).not.toBeNull();
+  expect(render(()=><SenderBrandMark address={address} auth={auth({dmarc:'fail'})}/>).container.querySelector(selector)).toBeNull();
  }
 });
 
@@ -101,4 +125,21 @@ it('the reader renders newly bundled sender marks and keeps authentication and v
  state.value=false;
  expect(render(()=><SenderBrandMark address="mail@viacard.pt" auth={null}/>).container.querySelector('img')).toBeNull();
  state.value=undefined;
+});
+
+it.each([
+  ['porkbun.com','porkbun','porkbun-site.png'],
+  ['credibom.pt','credibom','data:image/svg+xml'],
+  ['itjobs.pt','itjobs','itjobs-site.png'],
+])('uses the bundled reader icon for %s', (host,id,file) => {
+  state.value=undefined;
+  state.avatarMode='off';
+  try {
+    const shown=render(()=><SenderBrandMark address={`notice@${host}`} auth={null}/>);
+    expect(shown.container.querySelector(`[data-sender-icon="${id}"] img`)).toHaveAttribute('src',expect.stringContaining(file));
+    const refused=render(()=><SenderBrandMark address={`notice@${host}`} auth={auth({dmarc:'fail'})}/>);
+    expect(refused.container.querySelector('img')).toBeNull();
+  } finally {
+    state.avatarMode=undefined;
+  }
 });

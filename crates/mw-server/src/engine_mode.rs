@@ -71,6 +71,35 @@ pub(crate) fn search_index_place(db_path: &str, search_dir: Option<&str>) -> Sea
     place_with_default(db_path, search_dir, SEARCH_INDEX_ON_DISK_BY_DEFAULT)
 }
 
+pub(crate) struct SearchRamSettings(pub mw_store::Store);
+
+impl mw_engine::search_ram::SearchRamPolicySource for SearchRamSettings {
+    fn policy<'a>(&'a self, account: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<mw_engine::search_ram::SearchRamPolicy>> + Send + 'a>> {
+        Box::pin(async move {
+            if self.0.get_zeroaccess(account).await.ok()?.is_some_and(|row| row.enabled)
+                || self.0.restriction_blocks(account, "indexing").await
+            {
+                return None;
+            }
+            let address = self.0.get_account(account).await.ok()?.username;
+            let domain = address.rsplit_once('@').map_or("", |(_, domain)| domain);
+            let subject = mw_store::settings_policy::SettingSubject { personal_owner: None, account_id: account, address: &address, domain };
+            let subject = self.0.canonical_setting_subject(&subject).await.ok()?;
+            let entries = crate::settings_registry::effective_selected_for(&self.0, &[
+                "search.ramCache.totalMiB", "search.ramCache.accountMiB",
+                "search.ramCache.idleSeconds", "search.ramCache.minQueries",
+            ], &subject.as_subject(), &[]).await.ok()?;
+            let value = |position: usize| entries.get(position)?.as_ref()?.value.as_u64();
+            Some(mw_engine::search_ram::SearchRamPolicy {
+                total_mib: usize::try_from(value(0)?).ok()?,
+                account_mib: usize::try_from(value(1)?).ok()?,
+                idle_seconds: value(2)?,
+                min_queries: u8::try_from(value(3)?).ok()?,
+            })
+        })
+    }
+}
+
 /// [`search_index_place`] with the default stated by the caller.
 fn place_with_default(
     db_path: &str,

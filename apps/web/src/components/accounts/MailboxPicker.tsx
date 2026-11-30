@@ -20,6 +20,7 @@ import { Portal } from 'solid-js/web';
 import {floatingMount,useFloatingLayer} from '../floatingLayer.ts';
 import {MailboxConnectionStatus} from './MailboxConnectionStatus.tsx';
 import type {FolderStatus} from '../../api/workspaceMail.ts';
+import {settings} from '../../api/settings.ts';
 import { isolate, loadCatalog, t } from '../../i18n/index.ts';
 import { useCollapsibleBar } from '../bars/index.ts';
 import { Icon } from '../Icon.tsx';
@@ -161,6 +162,7 @@ export function MailboxPicker(props: {
   const linked = (): boolean => props.activeLinkId !== null;
   const label = (): string => accountIndicatorLabel(active()?.address ?? '', linked(), active()?.nickname);
   const fullTitle = (choice: MailboxChoice): string => (choiceLabel(choice) === choice.address ? choice.address : `${choiceLabel(choice)}\n${choice.address}`);
+  const showFolderCounts = () => settings()['accounts.showFolderCountsOnHover']?.value === true;
 
 
   function place(): void {
@@ -364,10 +366,23 @@ export function MailboxPicker(props: {
                 const initial=choicesByLink().get(linkId)!;
                 const choice=createMemo(()=>choicesByLink().get(linkId)??initial);
                 const isActive = (): boolean => !props.unified?.active&&!props.unified?.groups?.some(group=>group.active)&&choice().linkId === props.activeLinkId;
-                const folderCounts=createMemo(()=>choice().available
-                  ? props.foldersFor?.(linkId)?.filter(folder=>folder.role==='inbox'||folder.role==='junk'||folder.selectedForNotifications).map(folder=>
-                    `${isolate(folder.name)} · ${t('mail-folder-counts',{unread:folder.unread??'—',total:folder.total??'—'})}`).join('\n')
-                  : undefined);
+                const folderCounts = createMemo(() => {
+                  if (!showFolderCounts() || !choice().available) return undefined;
+                  const folders = props.foldersFor?.(linkId);
+                  const inbox = folders?.find(folder => folder.role === 'inbox');
+                  const spam = folders?.find(folder => folder.role === 'junk');
+                  const notifications = folders?.filter(folder =>
+                    folder.selectedForNotifications && folder !== inbox && folder !== spam
+                  ).sort((a, b) => a.name.localeCompare(b.name)) ?? [];
+                  return [inbox, spam, ...notifications].flatMap(folder => {
+                    if (!folder) return [];
+                    const name = folder === inbox ? t('linked-accounts-folder-inbox')
+                      : folder === spam ? t('linked-accounts-folder-spam') : folder.name;
+                    return t('linked-accounts-folder-count-line', {
+                      folder: isolate(name), unread: folder.unread ?? '—', total: folder.total ?? '—',
+                    });
+                  }).join('\n') || undefined;
+                });
                 return (
                   <div class={css.row} role="none" data-mailbox-row data-active={isActive() ? 'true' : undefined}>
                     <button
@@ -382,8 +397,9 @@ export function MailboxPicker(props: {
                       data-label={choiceLabel(choice())}
                       data-address={choice().address}
                       data-expired={choice().renew ? 'true' : undefined}
-                      title={[fullTitle(choice()),folderCounts()].filter(Boolean).join('\n')}
-                      aria-description={folderCounts()||undefined}
+                      data-tooltip={folderCounts()}
+                      data-tooltip-hover-delay={folderCounts() ? 750 : undefined}
+                      aria-description={folderCounts()}
                       onClick={() => choose(choice())}
                     >
                       <MailboxAvatar label={choiceLabel(choice())} address={choice().address} avatar={choice().avatar} />

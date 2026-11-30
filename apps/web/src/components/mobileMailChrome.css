@@ -1,8 +1,23 @@
 .reader__compatible-notice {display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.5rem .8rem;padding:.5rem .75rem;border:var(--border-hair,1px) solid var(--border);background:var(--surface);color:var(--text-dim);font-size:.8rem;}
+/* Folding chrome above the message must not manufacture an opposite scroll. */
+.reader.reader--open {overflow-anchor:none;}
+.reader.reader--scroll-header > .reader__header {
+ position:sticky;inset-block-start:0;z-index:3;flex:0 0 auto;box-sizing:border-box;
+ max-block-size:min(45%, 42dvh, 20rem);overflow:auto;overscroll-behavior:contain;background:var(--bg);
+}
+.reader.reader--scroll-compact > .reader__header {padding-block:.25rem;}
+.reader--scroll-compact .reader__subject {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Keep the mounted notice, its consent state, and any open dialog or menu intact. */
+:is(
+ .reader[data-scroll-hide-attachments] [data-reader-scroll-region="attachments"],
+ .reader[data-scroll-hide-images] [data-reader-scroll-region="images"],
+ .reader[data-scroll-hide-links] [data-reader-scroll-region="links"],
+ .reader[data-scroll-hide-images] [data-reader-privacy]:not([data-has-links]),
+ .reader[data-scroll-hide-links] [data-reader-privacy]:not([data-has-images]),
+ .reader[data-scroll-hide-images][data-scroll-hide-links] [data-reader-privacy]
+):not(:focus-within):not(:has([aria-modal="true"],[aria-haspopup][aria-expanded="true"])) {display:none;}
 @media(max-width:760px){
- .reader--mobile-compact .reader__header {max-height:none;padding-block:.25rem;flex:none;overflow:visible;position:sticky;inset-block-start:0;z-index:3;background:var(--bg);}
- .reader--mobile-compact .reader__header > :not([data-reader-actions]) {display:none;}
- .reader--mobile-compact [data-testid="reader-notice-stack"]:not(:focus-within) {display:none;}
  .workspace-shell[data-mobile-list-compact="true"] > .shell__bar:not(:has(:focus-visible)),
  .workspace-shell[data-mobile-list-compact="true"] .mail-topbar:not(:has(:focus-visible)),
  .workspace-shell[data-mobile-list-compact="true"] .mail-list-search-chrome:not(:has(:focus-visible)) {display:none;}

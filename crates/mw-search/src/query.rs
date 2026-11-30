@@ -4,7 +4,7 @@
 //! atoms, `(`/`)` grouping, quoted phrases, `-atom` = `NOT atom`):
 //!
 //! ```text
-//! or    := and (OR and)*
+//! or    := and (('OR' | '|' | '||') and)*
 //! and   := unary (AND? unary)*
 //! unary := NOT unary | '-' unary | atom
 //! atom  := '(' or ')' | field ':' value | WORD | '"' PHRASE '"'
@@ -583,6 +583,10 @@ fn lex(input: &str) -> Vec<Tok> {
             continue;
         }
         match c {
+            '|' => {
+                out.push(Tok::Or);
+                i += if chars.get(i + 1) == Some(&'|') { 2 } else { 1 };
+            }
             '(' => {
                 out.push(Tok::LParen);
                 i += 1;
@@ -619,13 +623,13 @@ fn lex(input: &str) -> Vec<Tok> {
     out
 }
 
-/// Read a run of non-space, non-paren, non-quote chars starting at `start`.
+/// Read a word up to whitespace or the next symbolic delimiter.
 fn read_word(chars: &[char], start: usize) -> (String, usize) {
     let mut i = start;
     let mut s = String::new();
     while i < chars.len() {
         let c = chars[i];
-        if c.is_whitespace() || c == '(' || c == ')' || c == '"' {
+        if c.is_whitespace() || matches!(c, '(' | ')' | '"' | '|') {
             break;
         }
         s.push(c);
@@ -669,7 +673,7 @@ fn read_quoted(chars: &[char], start: usize) -> (String, usize) {
 fn classify_word(chars: &[char], word: String, i: &mut usize) -> Tok {
     match word.as_str() {
         "AND" | "and" | "&&" => return Tok::And,
-        "OR" | "or" | "||" => return Tok::Or,
+        "OR" | "or" => return Tok::Or,
         "NOT" | "not" => return Tok::Not,
         _ => {}
     }
@@ -1087,6 +1091,19 @@ mod tests {
 
     #[test]
     fn boolean_precedence() {
+        for symbolic in ["a|b c", "a | b c", "a||b c"] {
+            assert_eq!(cl(symbolic), cl("a OR b AND c"));
+        }
+        assert_eq!(cl("-(a|b) c"), cl("NOT (a OR b) AND c"));
+        assert_eq!(
+            cl(r#"subject:"A|B""#),
+            Expr::Clause(Clause::Text {
+                field: TextField::Subject,
+                value: "A|B".to_string(),
+                phrase: true,
+            })
+        );
+        assert!(parse_expr("a|||b").is_err());
         // a b  =>  AND(a,b)
         assert!(matches!(cl("a b"), Expr::And(v) if v.len() == 2));
         // a OR b  => OR

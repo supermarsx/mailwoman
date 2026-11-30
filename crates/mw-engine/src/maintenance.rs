@@ -465,6 +465,7 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
         return Ok(summary);
     }
     if !engine.index_allowed(account_id).await {
+        engine.search_ram.forget(account_id);
         summary.zero_access = 1;
         let receipt = engine.publish_current_index(account_id, vec![], crate::index_publication::PublicationMode::Rebuild).await?;
         summary.removed = receipt.removed_account_documents as usize;

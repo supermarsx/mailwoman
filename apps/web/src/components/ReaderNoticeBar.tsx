@@ -24,6 +24,7 @@ export interface ReaderNoticeBarProps {
   /** The section's accessible name. */
   label: string;
   testid: string;
+  scrollRegion?: 'attachments' | 'images' | 'links';
   /** Free-form state for tests and styling hooks (`data-state`). */
   state?: string;
   /** Smaller informational row for resources already displayed in the message. */
@@ -68,7 +69,7 @@ function summaryKey(event: KeyboardEvent, toggle: () => void): void {
 }
 
 export function ReaderNoticeBar(props: ReaderNoticeBarProps): JSX.Element {
-  if(props.embedded)return <div class={css.segment} role="group" aria-label={props.label} data-testid={props.testid} data-state={props.state} data-tone={props.tone??'neutral'}><span class={css.mark} aria-hidden="true"><Icon name={props.icon}/></span><span class={css.summary} role={props.live?'status':undefined} aria-live={props.live?'polite':undefined} data-tooltip={props.tooltip} tabIndex={0}>{props.children}</span><Show when={props.actions}><span class={css.actions}>{props.actions}</span></Show>{props.after}</div>;
+  if(props.embedded)return <div class={css.segment} data-reader-scroll-region={props.scrollRegion} role="group" aria-label={props.label} data-testid={props.testid} data-state={props.state} data-tone={props.tone??'neutral'}><span class={css.mark} aria-hidden="true"><Icon name={props.icon}/></span><span class={css.summary} role={props.live?'status':undefined} aria-live={props.live?'polite':undefined} data-tooltip={props.tooltip} tabIndex={0}>{props.children}</span><Show when={props.actions}><span class={css.actions}>{props.actions}</span></Show>{props.after}</div>;
   return (
     <section
       class={css.root}
@@ -76,6 +77,7 @@ export function ReaderNoticeBar(props: ReaderNoticeBarProps): JSX.Element {
       data-tooltip-placement="below"
       data-testid={props.testid}
       data-notice-bar=""
+      data-reader-scroll-region={props.scrollRegion}
       data-state={props.state}
       data-density={props.compact?'compact':undefined}
       data-tone={props.tone ?? 'neutral'}

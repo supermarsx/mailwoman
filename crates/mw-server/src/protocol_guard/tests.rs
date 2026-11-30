@@ -46,6 +46,8 @@ fn codes_with(
         peer_trusted,
         proxies_configured: false,
         peer_loopback: false,
+        base_path: "/mail",
+        admin_path: "/ops/console",
     };
     inspect(cfg, &view).into_iter().map(|f| f.code).collect()
 }
@@ -99,6 +101,14 @@ fn websocket_upgrade_is_accepted_only_on_the_websocket_route() {
     let upgrade = [HOST, ("connection", "Upgrade"), ("upgrade", "websocket")];
     assert!(codes("GET", "/jmap/ws", &upgrade).is_empty());
     assert!(codes("GET", "/mail/jmap/ws", &upgrade).is_empty());
+    assert!(codes("GET", "/jmap/actions", &upgrade).is_empty());
+    assert!(codes("GET", "/mail/jmap/actions", &upgrade).is_empty());
+    assert!(codes("GET", "/ops/console/actions", &upgrade).is_empty());
+    assert!(codes("GET", "/mail/ops/console/actions", &upgrade).is_empty());
+    for path in ["/random/jmap/actions", "/mailbox/jmap/actions", "/ops/console/actions/cookies"] {
+        assert!(codes("GET", path, &upgrade).contains(&"upgrade-unexpected"));
+    }
+    assert!(codes("POST", "/jmap/actions", &upgrade).contains(&"upgrade-unexpected"));
     assert!(codes("GET", "/api/other", &upgrade).contains(&"upgrade-unexpected"));
     let h2c = [HOST, ("connection", "Upgrade, HTTP2-Settings"), ("upgrade", "h2c")];
     assert!(codes("GET", "/jmap/ws", &h2c).contains(&"upgrade-unexpected"));
@@ -284,6 +294,8 @@ fn method_header_hygiene_and_body_findings() {
         peer_trusted: false,
         proxies_configured: false,
         peer_loopback: false,
+        base_path: "",
+        admin_path: "/admin",
     };
     assert_eq!(inspect(&all_on(), &view)[0].code, "header-opaque-bytes");
     assert!(

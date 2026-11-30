@@ -617,6 +617,51 @@ impl Index {
         Self::open_in_ram_with_writer_options(WriterOptions::default())
     }
 
+    /// Copy one account from one committed reader into a private RAM index.
+    /// The limit covers retained index files and bounds the input per build.
+    pub fn account_ram_snapshot(&self, account: &str, limit: usize) -> Result<Option<(Self, usize)>> {
+        let source = self.reader.searcher();
+        let query = self.account_query(account);
+        if source.search(&query, &Count)? > limit / 64 {
+            return Ok(None);
+        }
+        let mut addresses: Vec<_> = source.search(&query, &DocSetCollector)?.into_iter().collect();
+        if addresses.is_empty() {
+            return Ok(None);
+        }
+        addresses.sort_unstable_by_key(|address| (address.segment_ord, address.doc_id));
+        let directory = tantivy::directory::RamDirectory::create();
+        let (schema, fields) = build_schema();
+        let index = Self::from_index_with_writer_options(
+            TantivyIndex::create(directory.clone(), schema, Default::default())?,
+            fields,
+            WriterOptions { indexing_workers: Some(1), memory_budget_bytes: 16_000_000 },
+        )?;
+        {
+            let mut writer = index.lock_writer()?;
+            let mut input = 0usize;
+            for address in addresses {
+                let doc: TantivyDocument = source.doc(address)?;
+                let raw = doc.get_first(self.fields.doc_json).and_then(|value| value.as_str())
+                    .ok_or_else(|| SearchError::Io("missing source document for RAM index".into()))?;
+                input = input.saturating_add(raw.len());
+                if input > limit || directory.total_mem_usage() > limit {
+                    return Ok(None);
+                }
+                let doc: IndexDoc = serde_json::from_str(raw)
+                    .map_err(|error| SearchError::Io(format!("RAM index source: {error}")))?;
+                if doc.account_id != account {
+                    return Ok(None);
+                }
+                writer.add_document(index.to_document(&doc)?)?;
+            }
+            index.commit_writer(&mut writer)?;
+        }
+        index.reload_reader()?;
+        let bytes = directory.total_mem_usage();
+        Ok((bytes <= limit).then_some((index, bytes)))
+    }
+
     /// Build a private, disposable index from a stream of distinct messages.
     /// The reader opens on the completed document set after one commit.
     pub fn open_in_ram_from_documents(docs: impl IntoIterator<Item = IndexDoc>) -> Result<Self> {

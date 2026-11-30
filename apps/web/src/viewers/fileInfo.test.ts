@@ -13,6 +13,7 @@ it('warns about double extensions, bidi controls and macro-enabled Office docume
 });
 it('recognizes legitimate document containers without treating every ZIP-backed Office file as a mismatch', () => {
   expect(inspectFile('report.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', new Uint8Array([0x50, 0x4b, 3, 4])).warnings).toEqual([]);
+  expect(inspectFile('unnamed', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', new Uint8Array([0x50, 0x4b, 3, 4])).blockPreview).toBe(false);
   expect(inspectFile('recording.mp3', 'audio/mpeg').icon).toBe('fileAudio');
   expect(inspectFile('video.mp4', 'video/mp4').icon).toBe('fileVideo');
   expect(inspectFile('payload.html', 'text/html').warnings).toContain('activeDocument');

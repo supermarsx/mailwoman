@@ -1063,6 +1063,28 @@ describe('mail slice — archive / trash / spam / move', () => {
       mail.dismissUndo();expect(toasts()).toHaveLength(0);
     });
   });
+  it('confirms an attempted same-folder move without changing the list or offering Undo',async()=>{
+    await withInbox([email('a'),email('b')],async(mail,{jmap})=>{
+      const calls=jmap.mock.calls.length;
+      await mail.moveMessage(['a','b'],'inbox');
+      expect(jmap).toHaveBeenCalledTimes(calls);
+      expect(mail.messages().map(item=>item.id)).toEqual(['a','b']);
+      expect(mail.pendingUndo()).toBeNull();
+      expect(toasts()).toHaveLength(1);
+      expect(toasts()[0]).toMatchObject({testId:'mail-move-already-in-folder'});
+      expect(toasts()[0]?.message).toMatch(/2 messages are already in .*Inbox/);
+    });
+  });
+  it('moves only messages outside the destination in a mixed selection',async()=>{
+    await withInbox([email('stays',{mailboxIds:{archive:true}}),email('moves')],async(mail,{jmap})=>{
+      await mail.moveMessage(['stays','moves'],'archive');
+      const set=jmap.mock.calls.flatMap(([request])=>request.methodCalls).find(([method])=>method==='Email/set');
+      expect(set?.[1]['update']).toEqual({moves:{mailboxIds:{archive:true}}});
+      expect(mail.messages().map(item=>item.id)).toEqual(['stays']);
+      expect(toasts().some(item=>item.testId==='mail-move-already-in-folder')).toBe(true);
+      expect(mail.pendingUndo()).not.toBeNull();
+    });
+  });
   it('replaces partial move progress with one warning and Undo only for the successful subset',async()=>{
     await withInbox([email('a'),email('b')],async(mail,{jmap,toast})=>{
       jmap.mockImplementationOnce(async()=>({methodResponses:[['Email/set',{accountId:'acct1',updated:{a:null},notUpdated:{b:{type:'forbidden'}}},'set']],sessionState:'s'}));
@@ -2048,6 +2070,27 @@ describe('mail bootstrap authority', () => {
 });
 
 describe('session mail cache integration',()=>{
+ it('refreshes incomplete cached attachment metadata for the open reader even with refresh on open disabled',async()=>{
+  const incomplete={...email('attachment',{hasAttachment:true}),attachments:[]};
+  const complete={...incomplete,attachments:[part('pdf','application/pdf')]};
+  await withInbox([incomplete],async(mail,{jmap,setSeed})=>{
+   await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
+    'mail.cache.prefetchEnabled':{value:true,source:'user',locked:false},
+    'mail.cache.dwellMs':{value:0,source:'user',locked:false},
+    'mail.cache.refreshOnOpen':{value:false,source:'user',locked:false},
+   }})});
+   const stop=mail.prefetchMessage('attachment','hover');
+   await vi.waitFor(()=>expect(mail.mailCacheStats().entries).toBe(1));
+   stop();setSeed([complete]);jmap.mockClear();
+   const reader=mail.createReaderView();
+   await reader.openMessage('attachment');
+   expect(reader.openEmail()).toMatchObject({attachments:complete.attachments});
+   expect(mail.openEmail()).toBeNull();
+   const reads=jmap.mock.calls.flatMap(([body])=>(body as JmapRequest).methodCalls.filter(call=>call[0]==='Email/get'));
+   expect(reads.map(call=>call[1]['mailwomanBodyUse'])).toEqual([true]);
+   reader.dispose();
+  });
+ });
  it('paints a default-policy prefetched body immediately while foreground refresh is pending',async()=>{
   const message=email('snappy',{htmlBody:[part('body','text/html')],bodyValues:{body:{value:'<p>Ready before the click</p>'}}});
   await withInbox([message],async(mail,{jmap})=>{

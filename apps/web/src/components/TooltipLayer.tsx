@@ -44,6 +44,8 @@ export function TooltipLayer(props:{document?:Document} = {}): JSX.Element {
   let bubble: HTMLDivElement | undefined;
   let nativeTitle: string | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingHover: HTMLElement | null = null;
   let checkTimer: ReturnType<typeof setInterval> | undefined;
   let frame = 0;
   let pointerUntil = 0;
@@ -62,13 +64,14 @@ export function TooltipLayer(props:{document?:Document} = {}): JSX.Element {
   const stillSincePress = (event: PointerEvent) => pressedAt !== null && Math.abs(event.clientX - pressedAt.x) < 2 && Math.abs(event.clientY - pressedAt.y) < 2;
 
   const clearHide = () => { clearTimeout(hideTimer); };
+  const cancelHover = () => { clearTimeout(hoverTimer); pendingHover = null; };
   const scheduleHide = () => { clearHide(); hideTimer = setTimeout(() => hide(), 100); };
   const restoreDismissed = () => {
     if (dismissed && dismissedTitle !== null && !dismissed.hasAttribute('title')) dismissed.setAttribute('title', dismissedTitle);
     dismissed = null; dismissedTitle = null;
   };
   const hide = (keepNativeSuppressed = false) => {
-    clearHide(); clearInterval(checkTimer);
+    cancelHover(); clearHide(); clearInterval(checkTimer);
     scopeWindow.cancelAnimationFrame(frame);
     if (target) {
       const described = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((part) => part && part !== id);
@@ -117,7 +120,9 @@ export function TooltipLayer(props:{document?:Document} = {}): JSX.Element {
     {
       if (!element.isConnected || target !== element) { hide(); return; }
       const existing = element.getAttribute('aria-describedby');
-      element.setAttribute('aria-describedby', [existing, id].filter(Boolean).join(' '));
+      if (!element.hasAttribute('data-tooltip-hover-delay') || !element.hasAttribute('aria-description')) {
+        element.setAttribute('aria-describedby', [existing, id].filter(Boolean).join(' '));
+      }
       setText(description);
       queueMicrotask(position);
       checkTimer = setInterval(() => { if (!element.isConnected) hide(); }, 200);
@@ -155,7 +160,20 @@ export function TooltipLayer(props:{document?:Document} = {}): JSX.Element {
       if (event.pointerType !== 'touch') lastPointer = { x: event.clientX, y: event.clientY };
       if (event.pointerType === 'touch' || stillSincePress(event)) return;
       pressedAt = null;
-      const element=find(event); if (element!==dismissed) pointerUntil=0; show(element, true);
+      const element = find(event);
+      if (element !== dismissed) pointerUntil = 0;
+      if (element && element !== target && element !== dismissed && element.hasAttribute('data-tooltip-hover-delay')) {
+        if (element === pendingHover) return;
+        hide();
+        pendingHover = element;
+        hoverTimer = setTimeout(() => {
+          pendingHover = null;
+          if (element.isConnected) show(element, true);
+        }, Number(element.dataset.tooltipHoverDelay));
+        return;
+      }
+      cancelHover();
+      show(element, true);
     };
     const move = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return;
@@ -169,12 +187,18 @@ export function TooltipLayer(props:{document?:Document} = {}): JSX.Element {
         && event.clientY >= bounds.top && event.clientY <= bounds.bottom) hide(true);
     };
     const out = (event: PointerEvent) => {
+      if (pendingHover && isNode(event.target) && pendingHover.contains(event.target)
+        && !(isNode(event.relatedTarget) && pendingHover.contains(event.relatedTarget))) cancelHover();
       if (!(isNode(event.target)) || !(target?.contains(event.target) || bubble?.contains(event.target) || dismissed?.contains(event.target))) return;
       if (dismissed && !(isNode(event.relatedTarget) && dismissed.contains(event.relatedTarget))) restoreDismissed();
       if (isNode(event.relatedTarget) && (target?.contains(event.relatedTarget) || bubble?.contains(event.relatedTarget))) return;
-      if (target !== scopeDocument.activeElement) scheduleHide();
+      if (target !== scopeDocument.activeElement || target?.hasAttribute('data-tooltip-hover-delay')) scheduleHide();
     };
-    const focus = (event: FocusEvent) => show(find(event));
+    const focus = (event: FocusEvent) => {
+      const element = find(event);
+      // Delayed hover hints may also supply a permanent accessible description.
+      if (!element?.hasAttribute('data-tooltip-hover-delay')) show(element);
+    };
     const blur = () => { restoreDismissed(); hide(); };
     const ownerClosed=(event:Event)=>{if(event.type==='beforetoggle'&&(event as ToggleEvent).newState!=='closed')return;const node=event.target as Node|null;if(target&&node?.nodeType&&node.contains(target))hide();};
     scopeDocument.addEventListener('close',ownerClosed,true);scopeDocument.addEventListener('beforetoggle',ownerClosed,true);

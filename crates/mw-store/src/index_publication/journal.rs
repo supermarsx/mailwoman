@@ -1,10 +1,8 @@
 //! Crash-replay journal for search-index publication (migration 0116).
 //!
-//! Rows are appended only by triggers on `messages`, `message_meta` and
-//! `message_body_cache_lease`, inside the transaction of the source change, and
-//! only while the control row is enabled. There is no append method: every SQL
-//! writer, including raw SQL outside this crate, journals the same way, as long as
-//! it uses ordinary DML with `recursive_triggers=ON` (the Store's own setting).
+//! In SQLite journal mode, triggers on the source tables append rows inside the
+//! source transaction. When a move or delete cannot reserve publication, its
+//! authoritative transaction also records repair work on either backend.
 //!
 //! A row is a "reconcile this key to current source" hint, not a delta. `mode` is
 //! advisory; a replayer must reconcile every row against current SQL source.
@@ -16,8 +14,9 @@
 //!
 //! SQLite has one writer, so seq order is commit order: any change committed after
 //! step 1 gets a seq above `upto` and survives step 3. PostgreSQL identity values
-//! are assigned at INSERT time, so that argument fails there, and enabling the
-//! journal on PostgreSQL is refused.
+//! are assigned at INSERT time. PostgreSQL deferred-mutation rows use a visible
+//! per-key bound under the existing account writer lock. Full trigger capture
+//! and global acknowledgement remain SQLite-only.
 use crate::{
     Store, StoreError,
     backend::{Dialect, q},
@@ -172,6 +171,24 @@ impl Store {
             }
         };
         Ok(q(sql).bind(payload).execute(&self.backend).await?)
+    }
+
+    /// On PostgreSQL a global sequence cutoff can include uncommitted rows.
+    /// Capture the visible head of each key before reading its source. Deferred
+    /// move/delete writers serialize each account until the transaction commits.
+    pub async fn index_journal_key_heads(
+        &self,
+        keys: &[(&str, &str)],
+    ) -> Result<Vec<(String, String, i64)>, StoreError> {
+        if keys.is_empty() { return Ok(Vec::new()); }
+        if keys.len() > MAX_INDEX_JOURNAL_BATCH { return Err(invalid("too many journal keys")); }
+        let payload = serde_json::to_string(keys).map_err(|_| invalid("invalid journal keys"))?;
+        let rows = q("SELECT j.account_id,j.stable_id,MAX(j.seq) AS seq
+            FROM json_array_elements(?1::json) e
+            JOIN index_publication_journal j ON j.account_id=(e->>0) AND j.stable_id=(e->>1)
+            GROUP BY j.account_id,j.stable_id")
+            .bind(payload).fetch_all(&self.backend).await?;
+        Ok(rows.into_iter().map(|row|(row.get_string("account_id"),row.get_string("stable_id"),row.get_i64("seq"))).collect())
     }
 
     /// Delete every row with `seq <= upto_seq`, for a full rebuild that captured

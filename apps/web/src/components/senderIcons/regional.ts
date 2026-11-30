@@ -1,12 +1,27 @@
+import lastminuteAsset from './assets/lastminute-site.png?url';
+import sgmaiAsset from './assets/sgmai-site.png?url';
+import justicaAsset from './assets/justica-site.ico?url';
+import irnAsset from './assets/irn-site.ico?url';
+import segSocialAsset from './assets/seg-social-site.ico?url';
 import agap2itSiteAsset from './assets/agap2it-site.png?url';
 import imedSiteAsset from './assets/imed-site.ico?url';
 import trustinnewsSiteAsset from './assets/trustinnews-site.png?url';
 import workableSiteAsset from './assets/workable-site.png?url';
+import oneTrustSiteAsset from './assets/onetrust-site.ico?url';
+import webTugaSiteAsset from './assets/webtuga-site.png?url';
+import zenSiteAsset from './assets/zen-site.jpg?url';
+import viaCttSiteAsset from './assets/viactt-site.png?url';
+import cttExpressSiteAsset from './assets/cttexpress-site.png?url';
+import okSegurosSiteAsset from './assets/okseguros-site.png?url';
+import stremioSiteAsset from './assets/stremio-site.png?url';
+import taxAuthoritySiteAsset from './assets/at-site.ico?url';
+import itjobsSiteAsset from './assets/itjobs-site.png?url';
 import igestSiteAsset from './assets/igest-site.png?url';
 import mediantSiteAsset from './assets/mediant-site.ico?url';
 import boltSiteAsset from './assets/bolt-site.png?url';
 import vivaSiteAsset from './assets/viva-site.ico?url';
 import advancecareSiteAsset from './assets/advancecare-site.png?url';
+import zurichSiteAsset from './assets/zurich-site.svg?url';
 import lovableSiteAsset from './assets/lovable-site.png?url';
 import pandaplusSiteAsset from './assets/pandaplus-site.png?url';
 import snsSiteAsset from './assets/sns-site.png?url';
@@ -70,14 +85,32 @@ import indeedAsset from './assets/indeed-site.ico?url';
 import raciusAsset from './assets/racius-site.png?url';
 import womensecretAsset from './assets/womensecret-site.png?url';
 import lindafarrowAsset from './assets/lindafarrow-site.png?url';
+import alivecorAsset from './assets/alivecor-site.ico?url';
+import booAsset from './assets/boo-site.png?url';
+import tinderAsset from './assets/tinder-site.png?url';
 export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
+ {id:'lastminute',name:'lastminute.com',category:'travel',domains:['lastminute.com'],paths:[],asset:lastminuteAsset},
+ {id:'sgmai',name:'Secretaria-Geral do Ministério da Administração Interna',category:'government',domains:['sg.mai.gov.pt'],paths:[],asset:sgmaiAsset},
+ {id:'justica',name:'Justiça',category:'government',domains:['mj.pt','justica.gov.pt'],includeSubdomains:false,paths:[],asset:justicaAsset},
+ {id:'irn',name:'Instituto dos Registos e do Notariado',category:'government',domains:['irn.mj.pt','irn.justica.gov.pt'],paths:[],asset:irnAsset},
+ {id:'seg-social',name:'Segurança Social',category:'government',domains:['seg-social.pt'],paths:[],asset:segSocialAsset},
  {id:"workable",name:"Workable",category:"service",domains:["workable.com", "workablemail.com"],paths:[],asset:workableSiteAsset},
+ {id:"onetrust",name:"OneTrust",category:"service",domains:["onetrust.com"],paths:[],asset:oneTrustSiteAsset},
+ {id:"webtuga",name:"WebTuga",category:"service",domains:["webtuga.pt"],paths:[],asset:webTugaSiteAsset},
+ {id:'zen',name:'ZEN.COM',category:'service',domains:['zen.com'],paths:[],asset:zenSiteAsset},
+ {id:'viactt',name:'ViaCTT',category:'logistics',domains:['viactt.pt'],paths:[],asset:viaCttSiteAsset},
+ {id:'cttexpress',name:'CTT Express',category:'logistics',domains:['cttexpress.com'],paths:[],asset:cttExpressSiteAsset},
+ {id:'okseguros',name:'ok! seguros',category:'service',domains:['okseguros.pt','okteleseguros.pt'],paths:[],asset:okSegurosSiteAsset},
+ {id:'stremio',name:'Stremio',category:'service',domains:['stremio.com'],paths:[],asset:stremioSiteAsset},
+ {id:'at',name:'Autoridade Tributária e Aduaneira',category:'government',domains:['at.gov.pt','portaldasfinancas.gov.pt'],paths:[],asset:taxAuthoritySiteAsset},
+ {id:"itjobs",name:"ITJobs",category:"service",domains:["itjobs.pt"],paths:[],asset:itjobsSiteAsset},
  {id:"trustinnews",name:"Trust in News",category:"service",domains:["trustinnews.pt"],paths:[],asset:trustinnewsSiteAsset},
  {id:"imed",name:"iMED",category:"service",domains:["imed.pt"],paths:[],asset:imedSiteAsset},
  {id:"agap2it",name:"agap2IT",category:"service",domains:["agap2-it.pt", "agap2.pt"],paths:[],asset:agap2itSiteAsset},
  {id:"pandaplus",name:"Panda+",category:"service",domains:["pandaplus.pt", "pandapluslanding.pt"],paths:[],asset:pandaplusSiteAsset},
  {id:"lovable",name:"Lovable",category:"service",domains:["lovable.dev"],paths:[],asset:lovableSiteAsset},
  {id:"advancecare",name:"AdvanceCare",category:"service",domains:["advancecare.com", "advancecare.pt"],paths:[],asset:advancecareSiteAsset},
+ {id:"zurich",name:"Zurich Insurance",category:"service",domains:["zurich.com","zurich.com.pt","zurich.co.uk"],paths:[],asset:zurichSiteAsset},
  {id:"viva",name:"Viva.com",category:"service",domains:["viva.com", "vivapayments.com", "vivawallet.com"],paths:[],asset:vivaSiteAsset},
  {id:"bolt",name:"Bolt",category:"service",domains:["bolt.eu"],paths:[],asset:boltSiteAsset},
  {id:"mediant",name:"Mediant shareholder documents",category:"service",domains:["proxydocs.com"],paths:[],asset:mediantSiteAsset},
@@ -142,4 +175,7 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {"id":"racius","name":"Racius","category":"service","domains":["racius.com"],"paths":[],asset:raciusAsset},
  {"id":"womensecret","name":"Women'secret","category":"service","domains":["womensecret.com"],"paths":[],asset:womensecretAsset},
  {"id":"linda-farrow","name":"Linda Farrow","category":"service","domains":["lindafarrow.com","lindafarrow.co.uk"],"paths":[],asset:lindafarrowAsset},
+ {id:'alivecor',name:'AliveCor',category:'service',domains:['alivecor.com'],includeSubdomains:false,paths:[],asset:alivecorAsset},
+ {id:'boo',name:'Boo',category:'dating',domains:['boo.world'],paths:[],asset:booAsset},
+ {id:'tinder',name:'Tinder',category:'dating',domains:['tinder.com','gotinder.com'],paths:[],asset:tinderAsset},
 ];

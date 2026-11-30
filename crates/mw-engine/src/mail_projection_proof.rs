@@ -80,7 +80,6 @@ impl ProjectionClock {
 
     /// Only after the owner's independent clean-state checks. A write racing
     /// this capture either makes it unavailable or invalidates its final check.
-    #[cfg(test)]
     pub(crate) fn observe(&self, account: &str) -> Option<ProjectionProof> {
         self.observe_inner(account,None)
     }

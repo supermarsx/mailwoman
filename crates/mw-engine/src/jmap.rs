@@ -1053,8 +1053,9 @@ impl Engine {
         self.projection_ready().await?;
         let mut budget = crate::query_plan::combine_cap();
         let clauses = self.resolve_nodes(account_id, &nodes, &mut budget).await?;
+        let resident = self.resident_search_index(account_id).await;
         let mut hits = self
-            .index_hits(self.search(), account_id, search_index::from_clauses(clauses, sort), tie_breakers)
+            .index_hits(resident.as_deref().unwrap_or_else(|| self.search()), account_id, search_index::from_clauses(clauses, sort), tie_breakers)
             .await?;
         let (owner, members) = self
             .store()
@@ -1478,6 +1479,7 @@ impl Engine {
             None => Route::Nothing,
         };
         let mut fallback = None;
+        let mut resident = None;
         if matches!(route, Route::Index | Route::Combined { .. }) {
             let address = search_index::has_address_glob(filter)
                 || extra.is_some_and(search_index::has_address_glob);
@@ -1485,7 +1487,9 @@ impl Engine {
                 Some(ready) => ready,
                 None => self.shared_content_index_ready(account_id, address).await?,
             };
-            if !ready {
+            if ready {
+                resident = self.resident_search_index(account_id).await;
+            } else {
                 if !self.index_allowed(account_id).await {
                     return Ok(mw_search::SearchHits::default());
                 }
@@ -1500,7 +1504,8 @@ impl Engine {
                 }
             }
         }
-        let index = fallback.as_ref().map_or(self.search_handle(), |scan| &scan.index);
+        let index = fallback.as_ref().map(|scan| &scan.index)
+            .or(resident.as_ref()).unwrap_or_else(|| self.search_handle());
         let mut hits = match route {
             Route::Nothing => {
                 taken(Taken::Nothing);
@@ -2545,12 +2550,11 @@ impl Engine {
             // admission holds), while a call may name `maxObjectsInSet` ids.
             // The ids are therefore applied and published in chunks (t55):
             // each chunk reserves its own publication, writes its rows and
-            // publishes them before the next chunk starts. A chunk the index
-            // refuses fails only its own ids, as SetErrors, with nothing written
-            // for them; chunks already done stay done (RFC 8620 §5.3 is per id).
+            // publishes them before the next chunk starts when the index is
+            // available. Otherwise, successful moves commit their repair work
+            // alongside the authoritative change.
             let chunk_size = self.index_publication_status().max_batch_documents.max(1);
             let mut known_mailboxes: HashMap<String, bool> = HashMap::new();
-            let mut can_wait_for_repair = true;
             for chunk in update_ids.chunks(chunk_size) {
                 // Only moves still publish to the search index (t50hp-e32 slice 1):
                 // keywords, pin, snooze and follow-up live in SQL (0125 projection),
@@ -2561,11 +2565,8 @@ impl Engine {
                         && move_target(&updates[id.as_str()], &row.mailbox_id).is_some())).cloned().collect();
                 let mut publication = None;
                 if !chunk_publication_ids.is_empty() {
-                    let refused = match self.reserve_move_publication(account_id, chunk_publication_ids.len(), &mut can_wait_for_repair).await {
-                        Ok(mut ticket) => match ticket.track_metadata_ids(chunk_publication_ids.clone()) {
-                            Ok(()) => { publication = Some(ticket); None }
-                            Err(error) => Some(error),
-                        },
+                    let refused = match self.index_publisher.mail_mutation(account_id, chunk_publication_ids.clone()).await {
+                        Ok(ticket) => { publication = Some(ticket); None }
                         Err(error) => Some(error),
                     };
                     if let Some(error) = refused {
@@ -2662,6 +2663,7 @@ impl Engine {
                             rows.remove(id),
                             &mut mailbox_names,
                             &mut pending_flags,
+                            publication.as_ref().is_some_and(|ticket| ticket.deferred()),
                         )
                         .await
                     {
@@ -2722,23 +2724,9 @@ impl Engine {
                 // Retain Email/set's existing best-effort search semantics: source SQL
                 // successes remain updated if index repair fails. Only a successful
                 // owner receipt proves query visibility; diagnostics expose any debt.
-                if let Some(mut ticket) = publication {
-                    if !chunk_patches.iter().any(|patch| patch.moved) {
-                        // A successful no-op neither repairs unrelated legacy content
-                        // nor publishes a document merely to attach a new witness.
-                        let _ = ticket.track_metadata_ids(Vec::new());
-                    } else {
-                        match ticket.submit(chunk_publication_ids, crate::index_publication::PublicationMode::Metadata) {
-                            // Journal mode: the SQL commit above also wrote the journal
-                            // rows (triggers), so the change is durable for the index.
-                            // Return without awaiting; the owned job is not cancelled by
-                            // dropping the waiter, and index reads of this account wait
-                            // on its read fence until the job is applied.
-                            Ok(waiter) if self.index_publisher.acknowledges_after_journal() => drop(waiter),
-                            Ok(waiter) => { if let Err(error) = waiter.await { tracing::warn!("publishing Email/set updates failed: {error}"); } }
-                            Err(error) => tracing::warn!("handing off Email/set updates failed: {error}"),
-                        }
-                    }
+                if let Some(ticket) = publication {
+                    let moved = chunk_patches.iter().filter(|patch|patch.moved).map(|patch|patch.stable_id.clone()).collect();
+                    ticket.complete(moved, self.index_publisher.acknowledges_after_journal()).await;
                 }
                 patches.extend(chunk_patches);
             }
@@ -3090,6 +3078,7 @@ impl Engine {
         row: Option<mw_store::Message>,
         mailbox_names: &mut HashMap<String, String>,
         pending_flags: &mut Vec<(String, String)>,
+        defer_index: bool,
     ) -> Result<Option<IndexPatch>> {
         let msg = match row {
             Some(msg) => msg,
@@ -3187,7 +3176,7 @@ impl Engine {
 
         let mut moved = false;
         if let Some(target) = move_target(patch, &msg.mailbox_id) {
-            self.move_email_inner(account_id, rt, id, &target, true).await?;
+            self.move_email_inner(account_id, rt, id, &target, Some(defer_index)).await?;
             moved = true;
         }
 
@@ -3264,25 +3253,24 @@ impl Engine {
         id: &str,
         target_mailbox_id: &str,
     ) -> Result<()> {
-        self.move_email_inner(account_id, rt, id, target_mailbox_id, false).await
+        self.move_email_inner(account_id, rt, id, target_mailbox_id, None).await
     }
 
     async fn move_email_inner(
-        &self, account_id: &str, rt: &AccountRuntime, id: &str, target_mailbox_id: &str, deferred: bool,
+        &self, account_id: &str, rt: &AccountRuntime, id: &str, target_mailbox_id: &str, outer_deferred: Option<bool>,
     ) -> Result<()> {
         // A combined flag/move patch already persisted its flags. Read fresh
         // coordinates for both the upstream command and the local relocation CAS.
         let mut coordinates = self.store().message_move_coordinates(account_id, id, target_mailbox_id).await?;
-        let publication = if deferred { None } else {
+        let publication = if outer_deferred.is_some() { None } else {
             // Direct rule and folder moves acquire their own slot. Admission
             // can wait while a folder is renamed or the source is replaced.
-            let mut ticket = self.reserve_index_publication(account_id, 1).await?;
+            let ticket = self.index_publisher.mail_mutation(account_id, vec![id.to_owned()]).await?;
             let current = self.store().message_move_coordinates(account_id, id, target_mailbox_id).await?;
             if current.message != coordinates.message {
                 return Err(EngineError::Store(mw_store::StoreError::NotFound));
             }
             coordinates = current;
-            ticket.track_metadata_ids(vec![id.to_string()])?;
             Some(ticket)
         };
         let msg = coordinates.message;
@@ -3309,13 +3297,14 @@ impl Engine {
         }
 
         // W11: the Email row and both Mailbox rows commit with the relocation.
-        if !self.store().relocate_message_if_current_recorded(&msg, target_mailbox_id, new_uid, new_uidvalidity).await? {
+        let defer_index = outer_deferred.unwrap_or_else(|| publication.as_ref().is_some_and(|ticket|ticket.deferred()));
+        if !self.store().relocate_message_with_index_debt(&msg, target_mailbox_id, new_uid, new_uidvalidity, defer_index).await? {
             return Err(EngineError::Store(mw_store::StoreError::NotFound));
         }
         // Re-key the search index onto the destination mailbox (preserves every
         // other indexed field via the stored doc).
         if let Some(ticket) = publication {
-            ticket.submit(vec![id.to_string()], crate::index_publication::PublicationMode::Metadata)?.await?;
+            ticket.complete(vec![id.to_owned()], false).await;
         }
         self.emit_event(
             crate::change::EventKind::MessageMoved,
@@ -4824,6 +4813,7 @@ impl Engine {
                     Some(msg),
                     &mut names,
                     &mut pending_flags,
+                    false,
                 )
                 .await?;
             let written = self.store().set_flags_batch(&pending_flags).await?;
@@ -4844,7 +4834,7 @@ impl Engine {
                 }
             } else {
                 // Records the Email and both Mailbox changes itself.
-                self.move_email_inner(account_id, rt, email_id, &dest.id, true).await?;
+                self.move_email_inner(account_id, rt, email_id, &dest.id, Some(false)).await?;
                 recorded = true;
             }
         }
@@ -5214,8 +5204,8 @@ impl Engine {
         first_err.map_or(Ok(()), Err)
     }
 
-    /// Drop a message from the cache and the index and record the Email
-    /// destroyed change. Every step is attempted; the first error is returned.
+    /// Drop an already expunged message from the cache and record the change.
+    /// An unavailable search index retains durable work for later publication.
     async fn remove_local_email(
         &self,
         account_id: &str,
@@ -5226,42 +5216,19 @@ impl Engine {
         if expected.account_id != account_id || expected.mailbox_id != mailbox_id {
             return Err(EngineError::Store(mw_store::StoreError::NotFound));
         }
-        let mut publication = self.reserve_index_publication(account_id, 1).await?;
-        publication.track_ids(vec![email_id.to_string()])?;
-        let mut first_err: Option<EngineError> = None;
-        let mut keep = |r: Result<()>| {
-            if let Err(e) = r {
-                first_err.get_or_insert(e);
-            }
-        };
-        if !self.store().delete_message_if_current(&expected).await? {
+        let ids = vec![email_id.to_owned()];
+        let publication = self.index_publisher.mail_mutation(account_id, ids.clone()).await?;
+        let deleted = self.store().delete_messages_with_index_debt(account_id, &[expected], true, publication.deferred()).await?;
+        if deleted != [true] {
             return Err(EngineError::Store(mw_store::StoreError::NotFound));
         }
-        keep(match publication.submit(vec![email_id.to_string()], crate::index_publication::PublicationMode::Reconcile) {
-            Ok(waiter) => waiter.await.map(|_| ()),
-            Err(error) => Err(error),
-        });
-        keep(
-            self.record_change(account_id, ChangeType::Email, email_id, ChangeOp::Destroyed)
-                .await
-                .map(|_| ()),
-        );
+        publication.complete(ids.clone(), false).await;
         self.emit_event(
             crate::change::EventKind::MessageDeleted,
             account_id,
-            &[email_id.to_string()],
+            &ids,
         );
-        keep(
-            self.record_change(
-                account_id,
-                ChangeType::Mailbox,
-                mailbox_id,
-                ChangeOp::Updated,
-            )
-            .await
-            .map(|_| ()),
-        );
-        first_err.map_or(Ok(()), Err)
+        Ok(())
     }
 
     // ---- shared helpers -------------------------------------------------
@@ -9032,6 +8999,21 @@ mod email_get_batch_tests {
             "ids":[f.ids[0]], "properties":["id","attachments","hasAttachment"], "mailwomanBodyUse":true
         })).await;
         assert_eq!(response["list"][0]["attachments"][0]["name"], "iban_Habito.pdf", "{response}");
+    }
+    #[tokio::test]
+    async fn reader_derives_download_ids_without_repairing_current_mime_parts() {
+        let f = Fixture::with(1).await;
+        let stored = crate::encode_message_envelope(
+            &mw_mime::parse(LEGACY_PDF_RAW).unwrap().email, LEGACY_PDF_RAW,
+        );
+        seed_legacy_projection(&f, Some(LEGACY_PDF_RAW), &stored).await;
+        let (response, reads) = counted(&f.threads, f.engine.email_get(&f.account, &json!({
+            "ids":[f.ids[0]], "properties":["id","attachments","hasAttachment"], "mailwomanBodyUse":true
+        }))).await;
+        let part = &response["list"][0]["attachments"][0];
+        assert_eq!(part["name"], "iban_Habito.pdf", "{response}");
+        assert_eq!(part["blobId"], format!("{}.{}", f.ids[0], part["partId"].as_str().unwrap()));
+        assert_eq!(reads.against("bodies"), 0, "{reads:#?}");
     }
     #[tokio::test]
     async fn legacy_attachment_projection_without_cached_body_keeps_metadata_and_remains_retryable() {

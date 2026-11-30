@@ -6,6 +6,19 @@ use crate::{
     backend::{Tx, q},
 };
 
+// Written in the same transaction as an authoritative user mutation when
+// the publication owner cannot admit its index update.
+pub(crate) async fn record_index_debt(tx: &mut Tx, account: &str, ids: &[String], mode: &str) -> Result<(), StoreError> {
+    let sql = if matches!(tx, Tx::Postgres(_)) {
+        "INSERT INTO index_publication_journal(account_id,stable_id,mode) SELECT ?1,value,?3 FROM json_array_elements_text(?2::json)"
+    } else {
+        "INSERT INTO index_publication_journal(account_id,stable_id,mode) SELECT ?1,value,?3 FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM index_publication_journal_control WHERE id=1 AND enabled=1)"
+    };
+    q(sql)
+        .bind(account).bind(crate::cache::id_list_json(ids)).bind(mode).execute_tx(tx).await?;
+    Ok(())
+}
+
 pub(crate) async fn lock_mailboxes(
     tx: &mut Tx,
     account: &str,
@@ -103,6 +116,16 @@ impl Store {
         items: &[Message],
         touch_mailboxes: bool,
     ) -> Result<Vec<bool>, StoreError> {
+        self.delete_messages_with_index_debt(account_id, items, touch_mailboxes, false).await
+    }
+
+    pub async fn delete_messages_with_index_debt(
+        &self,
+        account_id: &str,
+        items: &[Message],
+        touch_mailboxes: bool,
+        defer_index: bool,
+    ) -> Result<Vec<bool>, StoreError> {
         let mut order: Vec<usize> = (0..items.len()).collect();
         order.sort_by(|a, b| {
             (&items[*a].mailbox_id, &items[*a].stable_id).cmp(&(&items[*b].mailbox_id, &items[*b].stable_id))
@@ -142,6 +165,7 @@ impl Store {
                 }
             }
             if !gone.is_empty() {
+                if defer_index { record_index_debt(tx, account_id, &gone, "delete").await?; }
                 // On PostgreSQL lock_mailboxes already holds the per-account
                 // change-log lock (lock_body_account).
                 let dialect = self.backend.dialect();
@@ -202,7 +226,7 @@ impl Store {
         uid: u32,
         uidvalidity: u32,
     ) -> Result<bool, StoreError> {
-        self.relocate_inner(expected, destination, uid, uidvalidity, false).await
+        self.relocate_inner(expected, destination, uid, uidvalidity, false, false).await
     }
     /// [`Store::relocate_message_if_current`] with its change rows in the SAME
     /// transaction (W11): an Email row for the message and one Mailbox row each
@@ -215,7 +239,17 @@ impl Store {
         uid: u32,
         uidvalidity: u32,
     ) -> Result<bool, StoreError> {
-        self.relocate_inner(expected, destination, uid, uidvalidity, true).await
+        self.relocate_message_with_index_debt(expected, destination, uid, uidvalidity, false).await
+    }
+    pub async fn relocate_message_with_index_debt(
+        &self,
+        expected: &Message,
+        destination: &str,
+        uid: u32,
+        uidvalidity: u32,
+        defer_index: bool,
+    ) -> Result<bool, StoreError> {
+        self.relocate_inner(expected, destination, uid, uidvalidity, true, defer_index).await
     }
     async fn relocate_inner(
         &self,
@@ -224,9 +258,10 @@ impl Store {
         uid: u32,
         uidvalidity: u32,
         record: bool,
+        defer_index: bool,
     ) -> Result<bool, StoreError> {
         if self.backend.dialect() == crate::backend::Dialect::Postgres {
-            return self.relocate_pg(expected, destination, uid, uidvalidity, record).await;
+            return self.relocate_pg(expected, destination, uid, uidvalidity, record, defer_index).await;
         }
         // One write job: a savepoint in the group writer's batch with
         // MW_SQLITE_WRITER=group, otherwise its own transaction, as before.
@@ -252,6 +287,9 @@ impl Store {
         let Some(row) = row.first() else {
             return Ok(false);
         };
+        if defer_index {
+            record_index_debt(tx, &expected.account_id, std::slice::from_ref(&expected.stable_id), "metadata").await?;
+        }
         if expected.mailbox_id != destination {
             transfer_sqlite_mailbox_counts(
                 tx, &expected.account_id, &expected.mailbox_id, destination,
@@ -289,6 +327,7 @@ impl Store {
         uid: u32,
         uidvalidity: u32,
         record: bool,
+        defer_index: bool,
     ) -> Result<bool, StoreError> {
         let moves = expected.mailbox_id != destination;
         let unread = crate::cache::flags_json_is_unread(&expected.flags_json);
@@ -343,7 +382,11 @@ impl Store {
                 .bind(crate::cache::id_list_json(&boxes))
                 .fetch_all_tx(tx)
                 .await?;
-            Ok::<_, StoreError>(done.first().is_some_and(|r| r.get_i64("n") == 1))
+            let moved = done.first().is_some_and(|r| r.get_i64("n") == 1);
+            if moved && defer_index {
+                record_index_debt(tx, &expected.account_id, std::slice::from_ref(&expected.stable_id), "metadata").await?;
+            }
+            Ok::<_, StoreError>(moved)
         })
     }
     /// Delete a mailbox only while empty, after locking its parent row against

@@ -4,7 +4,17 @@ title: Attachment preview
 
 # Attachment preview
 
-When someone opens an attachment that is itself an email message, Mailwoman can show what is inside it: the headers, the text, and the files it contains. This applies to message files (`.eml`, `message/rfc822`) and to the `winmail.dat` files that some Microsoft mail programs send (TNEF, `application/ms-tnef`). This page describes what the preview does, where it runs, and what limits and settings apply.
+Mailwoman includes static previews for Office documents and a message viewer for attached emails and `winmail.dat` files.
+
+## Office documents
+
+Open a `.docx`, `.xlsx` or `.pptx` attachment to read it in the browser. Word previews show paragraphs, headings and tables. Excel previews show visible worksheets and their stored cell values, including cached formula results. PowerPoint previews show slide text and tables in presentation order. The original file preserves the full layout, pictures and charts.
+
+The browser processes the attachment locally after the usual download authorization. The read-only preview displays text in a sandboxed frame. Macros, external links and embedded objects stay inactive. The Office preview accepts files up to 16 MiB and also respects the configured attachment preview size limit. Encrypted files, older binary Office formats and documents exceeding the processing limits use the standard download fallback. Users and administrators can turn off **Office documents** in the attachment preview settings.
+
+## Attached messages
+
+For an attached email, Mailwoman can show the headers, text and enclosed files. This applies to message files (`.eml`, `message/rfc822`) and to the `winmail.dat` files that some Microsoft mail programs send (TNEF, `application/ms-tnef`). The remaining sections describe these message previews.
 
 ## Before you start
 

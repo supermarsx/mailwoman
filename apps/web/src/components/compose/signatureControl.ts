@@ -14,6 +14,7 @@ import {
   plainSignatureText,
   removeSignatureHtml,
   removeSignaturePlain,
+  SIGNATURE_SPACING_HTML,
   type SignaturePosition,
 } from './signatureRegion.ts';
 
@@ -174,8 +175,8 @@ export function createSignatureController(host: SignatureHost) {
   /** A separate copy at the caret: not the managed region, never replaced later. */
   async function insertCopy(sig: ComposeSignature): Promise<void> {
     await guard(async assertCurrent => {
-      if (host.richMode()) { const html=await host.renderHtml(sig);assertCurrent();host.insertAtCursor(html,sig.text); }
-      else { const text = await host.renderPlain(sig);assertCurrent();host.insertAtCursor('', `-- \n${text}`); }
+      if (host.richMode()) { const html=await host.renderHtml(sig);assertCurrent();host.insertAtCursor(SIGNATURE_SPACING_HTML+html,sig.text); }
+      else { const text = await host.renderPlain(sig);assertCurrent();host.insertAtCursor('', `\n\n-- \n${text}`); }
     });
   }
 

@@ -50,6 +50,8 @@ A recognised brand's logo is shown beside the sender when the From domain, or an
 
 - `never`: the logo is shown whenever the domain matches.
 - `known-failure` (default): the logo is shown unless the message's cached verdict says it failed. Failed means DMARC `fail`, or DKIM `fail` while DMARC did not pass, or (with the full verdict) SPF and DKIM both `fail`. A message that has not been checked (no verdict) keeps its logo. On a failure the avatar shows the initials with the tooltip "Unverified sender".
+- `dmarc-or-dkim`: the logo needs an aligned DMARC pass or a passing DKIM signature from a known domain of the same brand without a known authentication failure.
+- `dmarc`: the logo needs an aligned DMARC pass. DMARC can pass through aligned SPF as well as DKIM.
 - `always`: the former strict rule. The logo needs an aligned DMARC pass and DKIM pass for a domain of the same brand, so mail that has not been opened shows initials.
 
 ### The message list
@@ -932,7 +934,7 @@ Yahoo, Fastmail, Yandex, Linode, UnifiedPush, reCAPTCHA, hCaptcha, MSN, Globo, A
 | Twitch | `twitch` | real mark | twitch.tv |
 | VK | `vk` | real mark | vk.com, vk.ru |
 | Canva | `canva` | real mark | canva.com |
-| Samsung | `samsung` | real mark | samsung.com, samsungapps.com |
+| Samsung | `samsung` | real mark | samsung.com, samsungapps.com, samsungmail.com |
 | Globo | `globo` | monogram | globo.com |
 | Quora | `quora` | real mark | quora.com |
 | LINE | `line` | real mark | line.me |

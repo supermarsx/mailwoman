@@ -249,24 +249,24 @@ async fn journal_fence_timeout_searches_current_sources() {
 }
 
 #[tokio::test]
-async fn journal_backpressure_refuses_email_set_before_any_sql_change() {
+async fn journal_backpressure_defers_publication_after_email_set_commits() {
     let options = PublicationOptions { max_pending_jobs: 1, max_batch_jobs: 1, admission_timeout: Duration::from_millis(50), ..journal_options() };
     let f = fixture(options).await;
     let hold = gate(&f.engine, PublicationTestPhase::BeforeExecution);
     updated(&jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.archive))])).await[0], &f.id);
     entered(&hold).await;
-    // The single admission slot is held by the queued job: the next Email/set
-    // move waits admission_timeout and fails the id (a per-id SetError since
-    // t55) without touching SQL.
+    // The owner holds the sole admission slot. The second move commits and
+    // leaves durable work for the owner without growing the in-memory queue.
     let out = jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.inbox))])).await;
-    assert_eq!(out[0][0], "Email/set", "{out:?}");
-    assert_eq!(out[0][1]["notUpdated"][&f.id]["type"], "serverFail", "{out:?}");
-    assert_eq!(f.store.get_message(&f.id).await.unwrap().mailbox_id, f.archive, "the refused move changed SQL");
+    updated(&out[0], &f.id);
+    assert_eq!(f.store.get_message(&f.id).await.unwrap().mailbox_id, f.inbox);
+    assert_eq!(f.engine.index_publication_status().pending_jobs, 1);
+    assert!(f.store.index_journal_len().await.unwrap() > 0);
     hold.release.notify_one();
     let read = jmap(&f.engine, &f.account, json!([in_mailbox_text(&f.archive)])).await;
-    assert_eq!(ids_of(&read[0]), vec![f.id.clone()]);
-    let read = jmap(&f.engine, &f.account, json!([in_mailbox_text(&f.inbox)])).await;
     assert!(ids_of(&read[0]).is_empty(), "{read:?}");
+    let read = jmap(&f.engine, &f.account, json!([in_mailbox_text(&f.inbox)])).await;
+    assert_eq!(ids_of(&read[0]), vec![f.id.clone()]);
 }
 
 #[tokio::test]
@@ -590,11 +590,11 @@ async fn one_account_flood_is_capped_and_another_accounts_read_is_not_starved() 
     updated(&jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.archive))])).await[0], &f.id);
     entered(&hold).await;
     updated(&jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.inbox))])).await[0], &f.id);
-    // Over the cap: refused after admission_timeout, before any SQL change.
-    let refused = jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.archive))])).await;
-    // A per-id SetError since t55, not a method-level error.
-    assert_eq!((refused[0][0].as_str(), refused[0][1]["notUpdated"][&f.id]["type"].as_str()), (Some("Email/set"), Some("serverFail")), "{refused:?}");
-    assert_eq!(f.store.get_message(&f.id).await.unwrap().mailbox_id, f.inbox, "the refused move changed SQL");
+    // Overflow goes to the durable journal and leaves the queue at its cap.
+    let deferred = jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.archive))])).await;
+    updated(&deferred[0], &f.id);
+    assert_eq!(f.store.get_message(&f.id).await.unwrap().mailbox_id, f.archive);
+    assert_eq!(f.engine.index_publication_status().pending_jobs, 2);
     // The other account is admitted at once while the first is at its cap.
     let started = std::time::Instant::now();
     updated(&jmap(&f.engine, &other, json!([set_call(&other_id, move_to(&other_archive))])).await[0], &other_id);
@@ -740,12 +740,12 @@ async fn journal_keyword_write_is_not_refused_when_admission_is_full() {
     let options = PublicationOptions { max_pending_jobs: 1, max_batch_jobs: 1, admission_timeout: Duration::from_millis(50), ..journal_options() };
     let f = fixture(options).await;
     let hold = hold_owner_with_a_move(&f).await;
-    // The slot is full: a move is refused...
-    let refused = jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.inbox))])).await;
-    assert_eq!(refused[0][1]["notUpdated"][&f.id]["type"], "serverFail", "{refused:?}");
+    // The move commits while its publication falls back to the journal.
+    let deferred = jmap(&f.engine, &f.account, json!([set_call(&f.id, move_to(&f.inbox))])).await;
+    updated(&deferred[0], &f.id);
     let refusals = f.engine.index_publication_status().admission_refusals;
     assert!(refusals >= 1);
-    // ...and a keyword write is applied, without waiting admission_timeout.
+    // A keyword write applies without waiting for admission_timeout.
     let started = std::time::Instant::now();
     let out = jmap(&f.engine, &f.account, json!([set_call(&f.id, json!({"keywords/$flagged": true}))])).await;
     updated(&out[0], &f.id);

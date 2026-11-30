@@ -92,7 +92,10 @@ pub(crate) fn missing_attachment_parts(email: &Value) -> bool {
     (email.get("hasAttachment").and_then(Value::as_bool) == Some(true)
         && parts.is_none_or(Vec::is_empty))
         || parts.is_some_and(|parts| parts.iter().any(|part|
-            part.get("blobId").and_then(Value::as_str).is_none_or(str::is_empty)
+            // Native envelopes hold a MIME part ID. JMAP adds its download
+            // blob ID when serializing the message for the client.
+            ["partId", "blobId"].iter().all(|key|
+                part.get(*key).and_then(Value::as_str).is_none_or(str::is_empty))
         ))
 }
 pub(crate) fn needs_repair(email: &Value) -> bool {

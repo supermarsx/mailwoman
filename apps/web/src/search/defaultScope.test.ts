@@ -12,6 +12,9 @@ it('strips only a known automatic scope from transport text, retaining typed ope
  expect(normalSearchRequest('hello','inbox-id',boxes,true,'inbox-id')).toEqual({query:'hello'});
 });
 it('defaults to the current folder and ANDs the entire Boolean expression',()=>{
+  expect(normalSearchRequest('receipt|invoice','inbox-id',boxes)).toEqual({
+    query:'(receipt|invoice) in:Inbox',scopeMailboxId:'inbox-id',baseQuery:'receipt|invoice',
+  });
   clearSettings();expect(applyDefaultSearchScope('hello','inbox-id',boxes)).toBe('hello in:Inbox');
   const query=applyDefaultSearchScope('from:a OR from:b','inbox-id',boxes);
   expect(query).toBe('(from:a OR from:b) in:Inbox');expect(serverQueryText(query,boxes)).toBe('(from:a OR from:b) in:inbox-id');

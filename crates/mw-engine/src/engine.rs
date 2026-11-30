@@ -172,6 +172,7 @@ pub struct Engine {
     accounts: Mutex<HashMap<String, AccountRuntime>>,
     reader_bodies: Mutex<HashMap<(String, String), std::sync::Weak<ReaderBodyWork>>>,
     pub(crate) search_fallback: crate::search_fallback::Flights,
+    pub(crate) search_ram: Arc<crate::search_ram::SearchRam>,
     pim_controls: Mutex<HashMap<String, std::sync::Weak<crate::pim::schedule::SyncControl>>>,
     rejected_credential_revisions: Mutex<HashMap<String, Vec<u8>>>,
     cached_date_upgrade: date_upgrade::DateUpgrade,
@@ -302,6 +303,7 @@ impl Engine {
             accounts: Mutex::new(HashMap::new()),
             reader_bodies: Mutex::new(HashMap::new()),
             search_fallback: Default::default(),
+            search_ram: Default::default(),
             pim_controls: Mutex::new(HashMap::new()),
             rejected_credential_revisions: Mutex::new(HashMap::new()),
             cached_date_upgrade: date_upgrade::DateUpgrade::default(),
@@ -334,29 +336,6 @@ impl Engine {
     pub fn index_publication_status(&self)->crate::PublicationStatus {self.index_publisher.status()}
     pub(crate) fn index_publication_poisoned(&self) -> bool { self.index_publisher.is_poisoned() }
     pub(crate) async fn reserve_index_publication(&self,account:&str,slots:usize)->Result<crate::index_publication::PublicationTicket>{self.index_publisher.reserve(account,slots).await}
-    /// One bounded retry before any move has reached its provider or store.
-    pub(crate) async fn reserve_move_publication(
-        &self,
-        account: &str,
-        slots: usize,
-        can_wait: &mut bool,
-    ) -> Result<crate::index_publication::PublicationTicket> {
-        let refusal = match self.reserve_index_publication(account, slots).await {
-            Err(EngineError::Protocol(message)) if *can_wait && message == crate::index_publication::PAUSED_PENDING_REPAIR => message,
-            result => return result,
-        };
-        *can_wait = false;
-        static WAITERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
-        let Ok(_permit) = WAITERS.try_acquire() else { return Err(EngineError::Protocol(refusal)) };
-        let repaired = tokio::time::timeout(Duration::from_secs(12), async {
-            loop {
-                if !self.index_publication_poisoned() { return true; }
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-        }).await.unwrap_or(false);
-        if repaired { self.reserve_index_publication(account, slots).await }
-        else { Err(EngineError::Protocol(refusal)) }
-    }
     pub async fn recover_index_publication(&self)->Result<()> {self.index_publisher.recover().await}
     /// Startup hook: reconcile the publication journal with the configured
     /// acknowledgement mode (see [`crate::PublicationAck`]). Journal mode: enables
@@ -1157,12 +1136,14 @@ impl Engine {
                 };
                 if let MessageRef::Imap { uidvalidity, uid, .. } = mref
                     && (current.uidvalidity != *uidvalidity || current.uid != *uid) { continue; }
-                let mut ticket=self.reserve_index_publication(account_id,1).await?;
-                ticket.track_ids(vec![sid.clone()])?;
-                if !self.store.delete_synced_message_if_source(&current).await? { continue; }
-                let publication=ticket.submit(vec![sid.clone()],crate::index_publication::PublicationMode::DeleteIfAbsent);
+                let publication = self.index_publisher.source_mutation(account_id, vec![sid.clone()], crate::index_publication::PublicationMode::DeleteIfAbsent).await?;
+                if !self.store.delete_synced_message_with_index_debt(&current, publication.deferred()).await? {
+                    publication.complete(Vec::new(), false).await;
+                    continue;
+                }
+                let waiter = publication.handoff(vec![sid.clone()]);
                 self.invalidate_message_cache(&sid).await;
-                match publication{Ok(waiter)=>{if let Err(error)=waiter.await{tracing::warn!("sync removal index publication deferred: {error}");}},Err(error)=>tracing::warn!("sync removal index handoff deferred: {error}")}
+                crate::index_publication::MailMutationPublication::wait_for_publication(waiter).await;
                 self.emit_event(
                     crate::change::EventKind::MessageDeleted,
                     account_id,
@@ -1282,7 +1263,7 @@ impl Engine {
         if self.store.get_mailbox(mailbox_id).await?.account_id != account_id {
             return Err(EngineError::Store(mw_store::StoreError::NotFound));
         }
-        let publication_ticket=self.reserve_index_publication(account_id,1).await?;
+        let publication = self.index_publisher.source_mutation(account_id, Vec::new(), crate::index_publication::PublicationMode::Reconcile).await?;
         let parsed = match parsed {
             Some(validated) => validated,
             None => {
@@ -1327,7 +1308,7 @@ impl Engine {
 
         let outcome = self
             .store
-            .ingest_message_with_body(&MessageUpsert {
+            .ingest_message_with_index_debt(&MessageUpsert {
                 account_id,
                 mailbox_id,
                 uid,
@@ -1339,13 +1320,13 @@ impl Engine {
                 flags_json: &flags_json,
                 envelope: Some(&env_bytes),
                 blob_ref: None,
-            }, &raw.raw)
+            }, &raw.raw, publication.deferred())
             .await?;
         let sid = outcome.stable_id;
         let existed = outcome.existed;
         // Synchronous owned handoff before any further suspension after the
         // authoritative ingest reports success. Cancellation only drops a waiter.
-        let publication=publication_ticket.submit(vec![sid.clone()],crate::index_publication::PublicationMode::Reconcile);
+        let waiter = publication.handoff(vec![sid.clone()]);
 
         if matches!(raw.message_ref,MessageRef::Imap{..}) && self.runtime(account_id).is_some_and(|runtime|runtime.backend.supports_cached_body_refetch()){
             self.store.register_refetchable_cached_body(account_id,&sid).await?;
@@ -1361,7 +1342,7 @@ impl Engine {
             self.invalidate_message_cache(&sid).await;
         }
 
-        match publication {Ok(waiter)=>{if let Err(error)=waiter.await{tracing::warn!("ingest index publication deferred: {error}");}},Err(error)=>tracing::warn!("ingest index handoff deferred: {error}")}
+        crate::index_publication::MailMutationPublication::wait_for_publication(waiter).await;
 
         // Rules run once, on genuinely new inbox arrivals (never on our own
         // drafts/sent, never on historical re-sync).
@@ -1452,6 +1433,7 @@ impl Engine {
     /// Remove every search-index document of `account_id` for a data-subject
     /// erasure; the number of documents removed.
     pub async fn erase_account_index(&self, account_id: &str) -> Result<crate::AccountIndexErasure> {
+        self.search_ram.forget(account_id);
         self.prepared_mail.clear_account(account_id);
         let erased=self.index_publisher.begin_erasure(account_id).await?;
         self.prepared_mail.clear_account(account_id);
@@ -1463,6 +1445,7 @@ impl Engine {
     /// zero-access, so documents indexed before the posture changed do not
     /// outlive it.
     pub(crate) async fn drop_account_from_index(&self, account_id: &str) {
+        self.search_ram.forget(account_id);
         self.prepared_mail.clear_account(account_id);
         match self.publish_current_index(account_id,vec![],crate::index_publication::PublicationMode::Reconcile).await {
             Ok(_) => {},
@@ -1950,7 +1933,14 @@ impl Engine {
         &self,
     ) -> Result<Option<crate::maintenance::ReindexSummary>> {
         for attempt in 0..3 {
-            let status=self.search_index_status().await?;let publication=self.index_publication_status();
+            let mut publication=self.index_publication_status();
+            if attempt==0 && !publication.requires_full_rebuild
+                && (publication.poisoned || publication.pending_repair_messages!=0)
+                && self.recover_index_publication().await.is_ok()
+            {
+                publication=self.index_publication_status();
+            }
+            let status=self.search_index_status().await?;
             let mut addresses_complete=true;
             for account in self.store().list_accounts().await? {let state=self.account_search_index_status(&account.id).await?;if state["indexAllowed"]==true&&state["addressDocuments"]!=state["messages"]{addresses_complete=false;break;}}
             if addresses_complete&&status.documents==status.messages&&status.zero_access_documents==0&&!publication.poisoned&&!publication.requires_full_rebuild&&publication.pending_repair_messages==0 {return Ok(None);}

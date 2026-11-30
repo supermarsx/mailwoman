@@ -405,6 +405,10 @@ mail-toast-trashed-count = { $count } messages moved to Trash
 mail-toast-marked-spam-count = { $count } messages marked as spam
 mail-toast-moved-count = { $count } messages moved
 mail-toast-moved-to-count = { $count } messages moved to { $folder }
+mail-toast-already-in-folder = { $count ->
+    [one] This message is already in { $folder }.
+   *[other] { $count } messages are already in { $folder }.
+    }
 mail-toast-marked-read = { $count ->
     [one] Marked as read
    *[other] { $count } messages marked as read
@@ -701,6 +705,7 @@ mail-draft-account-list = Account drafts
 mail-draft-loading = Loading account drafts…
 mail-draft-close-recovery = Close and keep local recovery only
 mail-draft-discard-account = Discard
+mail-draft-discarding = Discarding draft…
 mail-draft-discard-pending = Draft removal could not be confirmed. Its account record remains; retry Discard after reviewing the Drafts folder.
 mail-draft-limit = This account already has 100 saved drafts. Discard an unwanted account draft before saving a new one.
 mail-draft-quota-help = Up to 100 account drafts are retained. Discard removes the confirmed upstream copy before releasing its slot.

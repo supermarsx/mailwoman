@@ -1,0 +1,25 @@
+import { cleanup, render } from '@solidjs/testing-library';
+import { afterEach, expect, it } from 'vitest';
+import { PersonAvatar } from '../PersonAvatar.tsx';
+import { senderDomainIcon } from './match.ts';
+
+afterEach(cleanup);
+
+it.each([
+  'servicos@mj.pt', 'informacao@irn.mj.pt', 'apoio@seg-social.pt', 'receipts@riders.bolt.eu',
+  'corporatepr@lastminute.com', 'sec.geral.mai@sg.mai.gov.pt', 'media@onetrust.com', 'suporte@webtuga.pt',
+  'hello@zen.com', 'aderir@viactt.pt', 'ccaweb@cttexpress.com', 'asa-pa@at.gov.pt', 'aviso@portaldasfinancas.gov.pt',
+  'equipaok@okseguros.pt', 'info@okteleseguros.pt',
+  'notifications@stremio.com',
+])(
+  'renders the bundled sender image for an authenticated message from %s', address => {
+    const domain = address.split('@')[1]!;
+    const auth = { dkim: { result: 'pass' as const, domain }, dmarc: { result: 'pass' as const, aligned: true } };
+    const expected = senderDomainIcon(address)!;
+    const { container } = render(() => <PersonAvatar address={address} messageSender auth={auth}/>);
+    const image = container.querySelector<HTMLImageElement>('[data-sender-icon="' + expected.id + '"] img');
+    expect(image).not.toBeNull();
+    expect(image!.getAttribute('src')).toBe(expected.asset);
+    expect(image!.getAttribute('src')).not.toMatch(/^(?:https?:)?\/\//i);
+  },
+);

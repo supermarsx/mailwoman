@@ -14,7 +14,7 @@ import {ResponseTemplates} from './compose/ResponseTemplates.tsx';
 import {assignedSignature,signatureVariants} from './compose/signatureVariants.ts';
 import {SignatureGroup,type SignatureMenuGroup} from './compose/SignatureGroup.tsx';
 import {createSignatureController} from './compose/signatureControl.ts';
-import {applySignatureHtml,applySignaturePlain,stripSignatureMarker,removeSignatureHtml,removeSignaturePlain,locate} from './compose/signatureRegion.ts';
+import {applySignatureHtml,applySignaturePlain,ensureSignaturePlainSpacing,stripSignatureMarker,removeSignatureHtml,removeSignaturePlain,locate} from './compose/signatureRegion.ts';
 import {inertBody,htmlToText} from './compose/richtext.ts';
 import {SignatureManager} from './compose/SignatureManager.tsx';
 import {registerLiveReplyDraft} from './compose/liveReplyDrafts.ts';
@@ -43,7 +43,7 @@ import {transportBase} from '../api/transport.ts';
 import {apiFetch} from '../api/http.ts';
 import {DraftsPopup} from './compose/DraftsPopup.tsx';
 import {SendLaterMenu} from './compose/SendLaterMenu.tsx';
-import {accountDraftApi,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
+import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
 import {toast} from './toast/toast.ts';
 import {observePreferenceAccount,preferenceAccount, preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
@@ -272,7 +272,10 @@ export function Compose(props: {
    *  chunk failing to load at all — so it lives in one place rather than three. */
   const plainBody = (): JSX.Element => (
     <><textarea
-      ref={area=>{plainArea=area;onMount(()=>onCleanup(attachPlainMentions(area,mentionSource,value=>{setBody(value);setBodyHtml(plainToHtml(value));})));}}
+      ref={area=>{plainArea=area;onMount(()=>{
+        if(/^\n{2,}-- \n/.test(area.value))area.setSelectionRange(0,0);
+        onCleanup(attachPlainMentions(area,mentionSource,value=>{setBody(value);setBodyHtml(plainToHtml(value));}));
+      });}}
       aria-label={t('mail-compose-body')}
       rows={compact() ? 4 : 10}
       value={body()}
@@ -829,7 +832,8 @@ export function Compose(props: {
         if(region){
           const delimiter=root.ownerDocument.createElement('p');delimiter.textContent='-- ';
           region.nodes[0]!.parentNode!.insertBefore(delimiter,region.nodes[0]!);
-          setBody(htmlToText(root.innerHTML).replace(/(^|\n)--[ \t]*\n+/g,'$1-- \n'));
+          const plain=htmlToText(root.innerHTML).replace(/(^|\n)--[ \t]*\n+/g,'$1-- \n');
+          setBody(ensureSignaturePlainSpacing(plain,imageOffer?.anchor));
         }
       }
     }
@@ -925,9 +929,14 @@ export function Compose(props: {
     setHtml:html=>{
       if(!ownsDraft())throw new Error('Draft authority changed');
       const api=editorApi();
-      if(api?.replaceHtml)api.replaceHtml(html);else if(api)api.setHtml(html);else setBodyHtml(html);
+      if(api?.replaceHtml)api.replaceHtml(html,true);else if(api)api.setHtml(html);else setBodyHtml(html);
     },
-    setPlain:text=>{if(!ownsDraft())throw new Error('Draft authority changed');setBody(text);setBodyHtml(plainToHtml(text));},
+    setPlain:text=>{
+      if(!ownsDraft())throw new Error('Draft authority changed');
+      const selection=plainArea?[plainArea.selectionStart,plainArea.selectionEnd] as const:undefined;
+      setBody(text);setBodyHtml(plainToHtml(text));
+      if(selection)plainArea?.setSelectionRange(...selection);
+    },
     insertAtCursor:(html,text)=>insertBlock(html,text),
     renderHtml:async sig=>{
       const html=await signatureBlock(sig);
@@ -1147,13 +1156,14 @@ export function Compose(props: {
       return true;
     }catch{remoteFailure('draftDiscardPending');return false;}finally{if(ownsDraft())setRemoteLoading(false);}
   }
-  async function discardCurrentDraft():Promise<void>{
+  async function discardCurrentDraft(showProgress=true):Promise<void>{
     if(!ownsDraft()||busy()||uploading()||discardCurrentBusy())return;
     const owner=composerAuthority();
     const id=draftId;
     const writer=remoteWriter;
     const current=()=>ownsDraft()&&draftId===id&&remoteWriter===writer;
     setDiscardCurrentBusy(true);writer?.suspend(true);
+    const notice=showProgress?toast.info(t('mail-draft-discarding'),{busy:true,duration:Infinity,testId:'draft-discard-progress'}):undefined;
     try{
       await writer?.settled();
       if(!current())return;
@@ -1164,12 +1174,15 @@ export function Compose(props: {
       if(expectedRevision){
         if(!owner?.storageAuthority)return;
         const api=accountDraftApi(owner,remoteAbort?.signal);
-        const document=await api.load(id);
+        const document=await api.load(id).catch((error:unknown)=>{
+          if(error instanceof DraftSaveError&&error.code==='draftNotFound')return undefined;
+          throw error;
+        });
         if(!current())return;
-        if(remoteRevision()!==expectedRevision||document.id!==id||document.revision!==expectedRevision){
+        if(remoteRevision()!==expectedRevision||(document&&(document.id!==id||document.revision!==expectedRevision))){
           remoteFailure('draftConflict');return;
         }
-        await api.discard(id,expectedRevision);
+        if(document&&!(await api.discard(id,expectedRevision)).deleted)throw new Error('draftDiscardPending');
         if(!current()||remoteRevision()!==expectedRevision)return;
         deleteDraft(id,owner.id,owner.storageAuthority);
         setRemoteDrafts(rows=>rows.filter(row=>row.id!==id));
@@ -1179,8 +1192,9 @@ export function Compose(props: {
       }
       pendingDraft=undefined;
       sent=true;allowRecoveryClose=true;props.onClose();
-    }catch{if(current())remoteFailure('draftDiscardPending');}
+    }catch(error){if(current())remoteFailure(error instanceof DraftSaveError?error.code:'draftDiscardPending');}
     finally{
+      if(notice)toast.dismiss(notice);
       setDiscardCurrentBusy(false);setDiscardCurrentOpen(false);
       if(!sent&&current())writer?.suspend(protectedDraft());
     }
@@ -1256,7 +1270,7 @@ export function Compose(props: {
   createEffect(()=>{
     liveDraftVersion();const source=draftSource(),owner=composerAuthority(),account=app.accountId();
     if(sent||!owner||owner.id!==account||!ownsDraft())return;
-    const release=registerLiveReplyDraft(owner,draftId,source,()=>discardCurrentDraft());releaseLiveReply=release;onCleanup(release);
+    const release=registerLiveReplyDraft(owner,draftId,source,()=>discardCurrentDraft(false));releaseLiveReply=release;onCleanup(release);
     onCleanup(registerDraftPreview(owner,draftId,currentDraftSnapshot));
   });
   let resumedWorkspaceDraft=false;

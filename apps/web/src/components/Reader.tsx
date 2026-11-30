@@ -276,20 +276,24 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   onMount(()=>{void loadCatalog('nextcloud');void app.nextcloud.ensureEnabled();});
   createEffect(on(()=>props.email.id,()=>setCloudItem(null),{defer:true}));
 
-  const [attachmentPolicy,{refetch:retryPolicy}]=createResource(()=>((props.email as {attachments?:AttachmentPart[]}).attachments?.length??0)>0?props.email.id:undefined,loadAttachmentPolicy);
+  const attachmentParts = createMemo(() => {
+    const parts = (props.email as {attachments?: AttachmentPart[]}).attachments;
+    return Array.isArray(parts) ? parts.filter(part=>part && typeof part==='object') : undefined;
+  });
+  const [attachmentPolicy,{refetch:retryPolicy}]=createResource(()=>(attachmentParts()?.length??0)>0?props.email.id:undefined,loadAttachmentPolicy);
   const [acknowledged,setAcknowledged]=createSignal(false);
   const decision=(item:StripItem)=>attachmentPolicy.state==='ready'?attachmentDecision(attachmentPolicy()!,item):undefined;
   const [openItem, setOpenItem] = createSignal<StripItem | null>(null);
 
   const items = createMemo<BarItem[]>(() => {
-    const parts = (props.email as { attachments?: AttachmentPart[] }).attachments ?? [];
+    const parts = attachmentParts() ?? [];
     return parts
-      .filter((a) => a.blobId !== null && a.blobId !== undefined && a.blobId !== '')
+      .filter((a) => typeof a.blobId === 'string' && a.blobId.length > 0)
       .map((a) => ({
         blobId: a.blobId as string,
         emailId: props.email.id,
         name: a.name !== null && a.name !== undefined && a.name.length > 0 ? a.name : t('mail-attachment-unnamed'),
-        mime: a.type.length > 0 ? a.type : 'application/octet-stream',
+        mime: typeof a.type === 'string' && a.type.length > 0 ? a.type : 'application/octet-stream',
         size: a.size,
         inline: isInlineResourcePart(a),
       }));
@@ -298,7 +302,7 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   // Why the bar is missing or unusable, told once per message (never a silent gap).
   const barState = createMemo(() => attachmentBarReason({
     hasAttachment: props.email.hasAttachment,
-    attachments: (props.email as { attachments?: AttachmentPart[] }).attachments,
+    attachments: attachmentParts(),
     ...(props.encrypted !== undefined ? { encrypted: props.encrypted } : {}),
     ...(props.inlineCount !== undefined ? { inlineCount: props.inlineCount } : {}),
     policy: attachmentPolicy.error ? 'error' : attachmentPolicy.state === 'ready' ? 'ready' : attachmentPolicy.loading ? 'loading' : 'idle',
@@ -306,14 +310,14 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   }));
   createEffect(() => {
     const { reason, count } = barState();
-    if (reason === null) return;
+    // The warning bar owns recovery for unavailable metadata in this reader.
+    if (reason === null || reason === 'list-missing' || reason === 'unavailable-parts') return;
     const id = props.email.id;
     const key = `attachments-${id}-${reason}`;
     if (!announceOnce(key)) return;
     const text = t(`reader-attachments-reason-${reason}`, { count });
-    const retry = reason === 'list-missing' ? () => { announced.delete(key); void app.openMessage(id); }
-      : reason === 'policy-unavailable' ? () => { announced.delete(key); void retryPolicy(); } : undefined;
-    app.showToast(reason === 'policy-unavailable' || reason === 'list-missing' || reason === 'unavailable-parts' ? 'warning' : 'info', text, 10_000,
+    const retry = reason === 'policy-unavailable' ? () => { announced.delete(key); void retryPolicy(); } : undefined;
+    app.showToast(reason === 'policy-unavailable' ? 'warning' : 'info', text, 10_000,
       { id: key, ...(retry ? { action: { label: t('common-retry'), run: retry } } : {}) });
   });
 
@@ -448,11 +452,11 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
     <Show when={items().length === 0 && missingReason()}>{(reason) => (
       <ReaderNoticeBar
         label={t('mail-attachments')}
-        testid="reader-attachments-bar"
+        scrollRegion="attachments" testid="reader-attachments-bar"
         icon="attachment"
         tone="warning"
         tooltip={t(`reader-attachments-reason-${reason()}`, { count: barState().count })}
-        actions={reason() === 'list-missing' ? <NoticeButton icon="refresh" label={t('common-retry')} testid="reader-attachments-retry" onClick={() => { announced.delete(`attachments-${props.email.id}-list-missing`); void app.openMessage(props.email.id); }} /> : undefined}
+        actions={<NoticeButton icon="refresh" label={t('common-retry')} testid="reader-attachments-retry" disabled={app.readLoading()} onClick={() => { void app.openMessage(props.email.id).catch(() => undefined); }} />}
       >
         <span class={noticeCss.headline}>{t(`reader-attachments-reason-${reason()}`, { count: barState().count })}</span>
       </ReaderNoticeBar>
@@ -460,7 +464,7 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
     <Show when={items().length > 0}>
       <ReaderNoticeBar
         label={t('mail-attachments')}
-        testid="reader-attachments-bar"
+        scrollRegion="attachments" testid="reader-attachments-bar"
         state={collapsed() ? 'collapsed' : 'expanded'}
         compact={inlineOnly()}
         icon="attachment"
@@ -921,11 +925,24 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const [bodyDisplays, setBodyDisplays] = createSignal(0);
   const [receiptDisplayed,setReceiptDisplayed]=createSignal<{key:string;html:string}|null>(null);
   const receiptDocumentKey=()=>JSON.stringify([app.accountId(),linkAuthority()?.generation,emailId()]);
-  const autoHideHeader=()=>settings()['reader.autoHideHeader']?.value===true;
-  const [headerExpanded,setHeaderExpanded]=createSignal(false);
-  const headerDetailsId=createUniqueId();
-  createEffect(on(()=>JSON.stringify([receiptDocumentKey(),autoHideHeader()]),()=>setHeaderExpanded(false)));
-  const headerCollapsed=()=>autoHideHeader()&&!headerExpanded();
+  const autoHideHeader = () => settings()['reader.autoHideHeader']?.value === true;
+  const scrollHeader = () => {
+    const scroll = settings()['reader.scrollHideHeader'];
+    if (scroll && (scroll.locked || scroll.source !== 'default')) return scroll.value === true;
+    const initial = settings()['reader.autoHideHeader'];
+    return scroll?.value !== false && !(initial?.locked && !autoHideHeader());
+  };
+  const [headerState, setHeaderState] = createSignal<'initial' | 'expanded' | 'collapsed'>('initial');
+  const [headerFocused, setHeaderFocused] = createSignal(false);
+  let headerDetails: HTMLDivElement | undefined;
+  const headerDetailsId = createUniqueId();
+  const headerScope = createMemo(() => JSON.stringify([receiptDocumentKey(), autoHideHeader(), scrollHeader(), props.active]));
+  createEffect(on(headerScope, () => {
+    setHeaderState('initial');
+    setHeaderFocused(headerDetails?.contains(headerDetails.ownerDocument.activeElement) ?? false);
+  }));
+  const headerCollapsed = () => !headerFocused() && (headerState() === 'initial' ? autoHideHeader() : headerState() === 'collapsed');
+  const headerToggle = () => autoHideHeader() || headerState() !== 'initial';
   const [listHeaders,setListHeaders]=createSignal<{scope:string;url:string;raw:string}|null>(null);
   const messageHeaderUrl=()=>{
     const email=app.openEmail(),accountId=app.accountId(),template=app.downloadUrl();
@@ -1556,14 +1573,25 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   let selectBody:(()=>void)|undefined;
   onMount(()=>onCleanup(registerMailSelectAllTarget({kind:'reader',element:()=>readerRoot,available:()=>props.active!==false&&contentPresented()&&!switching()&&!showDecrypt()&&app.online()&&browserOnline()&&frameReady(),run:()=>{selectBody?.();}})));
   useReaderZoom({ root: () => readerRoot, active: () => props.active !== false });
-  const mobileChrome=createMobileScrollChrome({root:()=>readerRoot,selector:'.reader',active:()=>narrow()&&props.active!==false,scope:receiptDocumentKey});
+  const scrollChrome = createMobileScrollChrome({
+    root: () => readerRoot,
+    selector: '.reader',
+    parentViewport: '.workspace-pane',
+    active: () => props.active !== false,
+    scope: receiptDocumentKey,
+    onDirection: down => { if (scrollHeader()) setHeaderState(down ? 'collapsed' : 'expanded'); },
+  });
 
   return (
     <section
       ref={readerRoot}
       class={`reader ${motion.surface}`}
       data-mw-entering={entering()}
-      classList={{ 'reader--open': chromeEmail() !== null, 'reader--mobile-compact':mobileChrome.hidden() }}
+      classList={{ 'reader--open': chromeEmail() !== null, 'reader--scroll-header':scrollHeader()&&scrollChrome.engaged(),
+        'reader--scroll-compact':scrollHeader()&&scrollChrome.hidden()&&headerCollapsed() }}
+      data-scroll-hide-attachments={scrollChrome.hidden()&&settings()['reader.scrollHideAttachments']?.value!==false?'':undefined}
+      data-scroll-hide-images={scrollChrome.hidden()&&settings()['reader.scrollHideRemoteImages']?.value!==false?'':undefined}
+      data-scroll-hide-links={scrollChrome.hidden()&&settings()['reader.scrollHideLinkedFiles']?.value!==false?'':undefined}
       data-switching={switching() ? '' : undefined}
       data-testid={switching()&&frameHtml()===null?'reader-pending':undefined}
       aria-busy={switching()||anyLoading() ? 'true' : undefined}
@@ -1573,13 +1601,14 @@ function ReaderBody(props: ReaderProps): JSX.Element {
         {(email) => (
           <>
             <Show when={props.view}>{(view) => <RemoteChangeNotice view={view()} />}</Show>
-            <header class="reader__header" inert={switching()} classList={{'reader__header--collapsible':autoHideHeader()}}>
+            <header class="reader__header" inert={switching()} classList={{'reader__header--collapsible':headerToggle()}}>
               <h2 ref={subjectHeading} tabIndex={-1} class="reader__subject">{displayText((switching() ? pendingEntry()?.subject : undefined) ?? email().subject ?? rawT(switching()?'mail-reader-loading':'mail-no-subject'))}</h2>
-              <Show when={autoHideHeader()}><button type="button" class="btn btn--ghost reader__header-toggle" aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={()=>setHeaderExpanded(!headerExpanded())}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
-              <div id={headerDetailsId} hidden={headerCollapsed()} data-testid="reader-header-details">
+              <Show when={headerToggle()}><button type="button" class="btn btn--ghost reader__header-toggle" aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={()=>setHeaderState(headerCollapsed()?'expanded':'collapsed')}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
+              <div id={headerDetailsId} ref={headerDetails} hidden={headerCollapsed()} data-testid="reader-header-details"
+                onFocusIn={()=>setHeaderFocused(true)} onFocusOut={event=>setHeaderFocused(!!event.relatedTarget && 'nodeType' in event.relatedTarget && event.currentTarget.contains(event.relatedTarget as Node))}>
               <div class="reader__meta">
                 <div class="reader__address-group">
-                  <div class="reader__address-line"><span class="reader__address-label">{t('mail-compose-from')}</span><SenderBrandMark address={email().from?.[0]?.email} auth={verdict()?.auth}/><ContactAddresses addresses={email().from} onOpen={addressCard.open}/></div>
+                  <div class="reader__address-line"><span class="reader__address-label">{t('mail-compose-from')}</span><SenderBrandMark address={email().from?.[0]?.email} auth={verdict()?.auth??email().mailwomanAuth}/><ContactAddresses addresses={email().from} onOpen={addressCard.open}/></div>
                 <details class="reader__addresses reader__address-disclosure" open={!narrow()}>
                   <summary title={t('contacts-address-recipients')} aria-label={t('contacts-address-recipients')}><Icon name="chevron"/></summary>
                   <div class="reader__address-details">
@@ -1693,7 +1722,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                     handler runs; the opaque frame cannot access its parent.
                   */}
                   <Show when={app.online()&&browserOnline()} fallback={<ReaderZoomBox><iframe class="reader__frame" data-testid="reader-offline-frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" onLoad={()=>{if(bodyReady())setBodyPresented(presentationScope());}} srcdoc={bodyFrameDoc('sanitized-no-media',{html:frameHtml()??''},frameOptions())}/></ReaderZoomBox>}>
-                    <DirectReaderFrame selectAllEnabled={mailSelectAllPolicy().mode!=='native'} selectBodyRef={select=>{selectBody=select;}} onSelectAllRequest={()=>requestMailSelectAll(readerRoot)} onReadyChange={ready=>{setFrameReady(ready);setFrameFailed(false);}} onFailed={()=>setFrameFailed(true)} imageRetryAttempts={policy().imageRetryAttempts} imageRetryDelayMs={policy().imageRetryDelayMs} onScroll={mobileChrome.observe} linksEnabled={linksEnabled()} suspended={!bodyReady()} html={frameHtml() ?? ''} title={t('mail-message-body')} documentKey={frameKey()} loadingFallback={<span aria-hidden="true"/>} onDisplayed={receiptDidDisplay} onAddressContext={addressContext} onImageProgress={progress=>setImageProgress({scope:htmlRenderScope(),key:receiptDocumentKey(),html:bodySrcdoc(),progress})}/>
+                    <DirectReaderFrame selectAllEnabled={mailSelectAllPolicy().mode!=='native'} selectBodyRef={select=>{selectBody=select;}} onSelectAllRequest={()=>requestMailSelectAll(readerRoot)} onReadyChange={ready=>{setFrameReady(ready);setFrameFailed(false);}} onFailed={()=>setFrameFailed(true)} imageRetryAttempts={policy().imageRetryAttempts} imageRetryDelayMs={policy().imageRetryDelayMs} onScroll={scrollChrome.observe} linksEnabled={linksEnabled()} suspended={!bodyReady()} html={frameHtml() ?? ''} title={t('mail-message-body')} documentKey={frameKey()} loadingFallback={<span aria-hidden="true"/>} onDisplayed={receiptDidDisplay} onAddressContext={addressContext} onImageProgress={progress=>setImageProgress({scope:htmlRenderScope(),key:receiptDocumentKey(),html:bodySrcdoc(),progress})}/>
                   </Show>
               </>}
             >

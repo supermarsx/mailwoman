@@ -202,7 +202,7 @@ export function RemoteContentBar(props: RemoteContentBarProps): JSX.Element {
     <ReaderNoticeBar
       label={t('remote-bar-label')}
       embedded={props.compact===true}
-      testid="remote-content-bar"
+      scrollRegion="images" testid="remote-content-bar"
       state={state()}
       tone={state() === 'blocked' || state() === 'block' ? 'warning' : 'neutral'}
       icon={icon()}

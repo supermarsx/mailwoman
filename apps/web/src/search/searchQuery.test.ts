@@ -41,6 +41,13 @@ describe('parseQuery', () => {
   });
 
   it('keeps groups and any top-level OR verbatim as one expression', () => {
+    for (const query of ['alice|bob', 'alice | bob', 'from:alice||subject:"b|c"']) {
+      expect(parseQuery(query).terms).toEqual([{kind:'expr',text:query}]);
+      expect(rt(query)).toBe(query);
+    }
+    expect(parseQuery('"a|b" subject:"c||d"').terms.map(term=>term.kind)).toEqual(['text','field']);
+    expect(serializeQuery(setField(EMPTY_QUERY,'subject','review|from:other'))).toBe('subject:"review|from:other"');
+    expect(serializeQuery(setField(parseQuery('a|b'),'subject','review'))).toBe('(a|b) subject:review');
     expect(parseQuery('from:a OR from:b').terms).toEqual([{ kind: 'expr', text: 'from:a OR from:b' }]);
     expect(parseQuery('subject:x -(from:a OR from:b) y').terms).toEqual([
       { kind: 'field', op: 'subject', value: 'x', negated: false, quoted: false },
@@ -172,6 +179,8 @@ describe('folder scope', () => {
     expect(serializeQuery(setScope(parseQuery('in:Inbox x'), null, boxes))).toBe('x');
   });
   it('resolves names, ids and roles for the server', () => {
+    expect(serverQueryText('🚀 (in:Inbox|in:"sent items") subject:"in:Inbox|draft"',boxes))
+      .toBe('🚀 (in:m1|in:m2) subject:"in:Inbox|draft"');
     expect(resolveScope('inbox', boxes)?.id).toBe('m1');
     expect(resolveScope('Work', boxes)).toBeNull();
     expect(serverQueryText('in:"sent items" from:a', boxes)).toBe('in:m2 from:a');
@@ -185,6 +194,11 @@ describe('Trash search option',()=>{
  it('excludes Trash by default but respects explicit folder scope and the opt-in',()=>{
   expect(excludedSearchMailboxes(parseQuery('hello'),boxes)).toEqual(['bin']);
   expect(excludedSearchMailboxes(parseQuery('in:Trash hello'),boxes)).toEqual([]);
+  expect(excludedSearchMailboxes(parseQuery('in:Trash|in:Inbox'),boxes)).toEqual([]);
+  expect(excludedSearchMailboxes(parseQuery('-(in:Inbox|-in:Trash)'),boxes)).toEqual([]);
+  expect(excludedSearchMailboxes(parseQuery('from:alice|-in:Trash'),boxes)).toEqual(['bin']);
+  expect(excludedSearchMailboxes(parseQuery('from:alice|-(in:Trash)'),boxes)).toEqual(['bin']);
+  expect(excludedSearchMailboxes(parseQuery('from:alice|"in:Trash"'),boxes)).toEqual(['bin']);
   const query=setIncludeTrash(parseQuery('hello'),true);
   expect(includesTrash(parseQuery(serializeQuery(query)))).toBe(true);
   expect(excludedSearchMailboxes(query,boxes)).toEqual([]);

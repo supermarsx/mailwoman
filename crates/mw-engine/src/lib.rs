@@ -46,6 +46,7 @@ pub mod pim;
 pub mod query;
 pub mod rules;
 pub mod search_index;
+pub mod search_ram;
 mod search_fallback;
 /// A8 (26.19): opt-in cosine re-rank of `Email/query` hits. Inert unless a
 /// deployment attaches an [`search_semantic::EmbeddingProvider`] AND the request

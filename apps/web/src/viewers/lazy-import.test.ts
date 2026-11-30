@@ -16,7 +16,7 @@ describe('viewers are lazy-loaded (code-split off the entry chunk)', () => {
   const dispatcher = read('./AttachmentViewer.tsx');
 
   it('AttachmentViewer reaches each viewer via lazy(() => import(...))', () => {
-    for (const name of ['ImageViewer', 'PdfViewer', 'TextViewer', 'AudioViewer', 'VideoViewer']) {
+    for (const name of ['ImageViewer', 'PdfViewer', 'OfficeViewer', 'TextViewer', 'AudioViewer', 'VideoViewer']) {
       const re = new RegExp(`lazy\\(\\s*\\(\\)\\s*=>\\s*import\\(['"]\\./${name}\\.tsx['"]\\)`);
       expect(dispatcher).toMatch(re);
     }

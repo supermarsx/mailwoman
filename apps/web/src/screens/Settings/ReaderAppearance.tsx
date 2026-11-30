@@ -22,6 +22,8 @@ import { snapZoom, ZOOM_STEPS } from '../../components/readerZoom.ts';
 import {AttachmentPreviewPreferences,ATTACHMENT_PREVIEW_CARD} from './AttachmentPreviewPreferences.tsx';
 
 const SmartArchivePreferences=lazy(()=>import('./SmartArchivePreferences.tsx').then(module=>({default:module.SmartArchivePreferences})));
+const SCROLL_KEYS = ['scrollHideHeader','scrollHideAttachments','scrollHideRemoteImages','scrollHideLinkedFiles'] as const;
+type ReaderScrollKey = typeof SCROLL_KEYS[number];
 
 type Field = { key: string; fallback: string | number; choices?: string[]; steps?: readonly number[]; min?: number; max?: number; step?: number };
 const fields: Record<string, Field> = {
@@ -37,11 +39,12 @@ const fields: Record<string, Field> = {
   zoom: { key: 'zoom', fallback: 100, steps: ZOOM_STEPS },
 };
 // Card -> ordered fields. Every key above appears in exactly one card.
-export const READER_CARDS: { id: string; title: string; help: string; keys: string[]; leading?: 'attachmentsCollapsed'|'autoHideHeader' }[] = [
+export const READER_CARDS: { id: string; title: string; help: string; keys: string[]; toggles?: readonly ReaderScrollKey[]; leading?: 'attachmentsCollapsed'|'autoHideHeader' }[] = [
   { id: 'reader-card-text', title: 'reader-card-text', help: 'reader-card-text-help', keys: ['colorMode', 'fontSize', 'lineHeight', 'contentWidth', 'zoom'] },
   { id: 'reader-card-actions', title: 'reader-card-actions', help: 'reader-card-actions-help', keys: ['actionStyle', 'attachmentsDensity'], leading: 'attachmentsCollapsed' },
   { id: 'reader-card-loading', title: 'reader-card-loading', help: 'reader-card-loading-help', keys: ['loading', 'loadingDelayMs'] },
   { id:'reader-card-header',title:'reader-card-header',help:'reader-autoHideHeader-help',keys:[],leading:'autoHideHeader' },
+  { id:'reader-card-scroll',title:'reader-card-scroll',help:'reader-card-scroll-help',keys:[],toggles:SCROLL_KEYS },
 ];
 
 function FieldRow(props: { field: Field }): JSX.Element {
@@ -65,13 +68,19 @@ function AttachmentsCollapsedRow(): JSX.Element {
   }</SettingRow>;
 }
 
+function ScrollToggle(props:{name:ReaderScrollKey}): JSX.Element {
+  const setting=useSetting<boolean>(`reader.${props.name}`,true);
+  const key=`reader-${props.name}`;
+  return <ToggleRow id={key} label={t(key)} help={t(`${key}-help`)} handle={setting}/>;
+}
+
 export function ReaderAppearanceSettings(props:{senders?:JSX.Element;cache?:JSX.Element}): JSX.Element {
   const autoHideHeader=useSetting<boolean>('reader.autoHideHeader',false);
   onMount(() => { void loadCatalog('reader'); void loadCatalog('settings-policy'); });
   return <>
     <header><h3 class={css.heading}>{t('reader-settings-title')}</h3><p class={css.meta}>{t('reader-settings-help')}</p></header>
     <SettingsSubtabs section="reader" label="reader-settings-title" tabs={[
-      {id:'appearance',label:'reader-card-text',cards:['reader-card-text','reader-card-header','reader-card-loading'],content:<>{cardsFor(READER_CARDS.filter(card=>card.id!=='reader-card-actions'))}</>},
+      {id:'appearance',label:'reader-card-text',cards:['reader-card-text','reader-card-header','reader-card-scroll','reader-card-loading'],content:<>{cardsFor(READER_CARDS.filter(card=>card.id!=='reader-card-actions'))}</>},
       {id:'actions',label:'reader-actions-title',cards:['reader-card-actions',READER_ACTIONS_CARD.id],content:<>{cardsFor(READER_CARDS.filter(card=>card.id==='reader-card-actions'))}<ReaderActionPreferences/></>},
       {id:'follow-up',label:'follow-up-title',cards:[FOLLOW_UP_CARD.id],content:<SnoozePreferences followUp/>},
       {id:'snooze',label:'mail-snooze',cards:[SNOOZE_CARD.id],content:<SnoozePreferences/>},
@@ -85,10 +94,11 @@ export function ReaderAppearanceSettings(props:{senders?:JSX.Element;cache?:JSX.
   function cardsFor(cards:typeof READER_CARDS):JSX.Element{return <For each={cards}>{card => <SettingsCard id={card.id} title={t(card.title)} description={t(card.help)}>
       <Show when={card.leading}><Show when={card.leading==='autoHideHeader'} fallback={<AttachmentsCollapsedRow/>}><ToggleRow id="reader-autoHideHeader" label={t('reader-autoHideHeader')} help={t('reader-autoHideHeader-help')} handle={autoHideHeader}/></Show></Show>
       <For each={card.keys}>{key => <FieldRow field={fields[key]!} />}</For>
+      <For each={card.toggles}>{name => <ScrollToggle name={name}/>}</For>
     </SettingsCard>}</For>;}
 }
 
 export const READER_CARD_SPECS: readonly CardSpec[] = [...READER_CARDS.map(card => ({
   id: card.id, section: 'reader', title: card.title, help: card.help,
-  rows: [...(card.leading ? [card.leading] : []), ...card.keys].map(key => ({ id: `reader-${key}`, label: `reader-${key}`, help: `reader-${key}-help` })),
+  rows: [...(card.leading ? [card.leading] : []), ...card.keys, ...(card.toggles??[])].map(key => ({ id: `reader-${key}`, label: `reader-${key}`, help: `reader-${key}-help` })),
 })), READER_ACTIONS_CARD, ATTACHMENTS_BAR_CARD_SPEC, ATTACHMENT_PREVIEW_CARD, MESSAGE_BADGES_CARD,SNOOZE_CARD,FOLLOW_UP_CARD,FILE_PREVIEWS_CARD];

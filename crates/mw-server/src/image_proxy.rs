@@ -1260,25 +1260,8 @@ async fn proxy_image_inner(
         return remote_content::failed_response(failure.refusal(), policy.negative_cache_ttl);
     }
 
-    // Per-account fan-out rate limit (R6): a cache MISS will fetch upstream, so
-    // charge the account one token here. Exhaustion -> 429 (per-replica; see
-    // `AccountRateLimiter`).
     record_cache(false);
     swr::note(swr::Kind::Miss);
-    if !remote_content::charge_image_fetch(
-        &session.account_id,
-        q.email_id.as_deref().unwrap_or(""),
-        &policy,
-        queue_deadline,
-    )
-    .await
-    {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            "image proxy rate limit exceeded",
-        )
-            .into_response();
-    }
 
     let url = match reqwest::Url::parse(&q.url) {
         Ok(u) => u,
@@ -1308,6 +1291,7 @@ async fn proxy_image_inner(
         ),
         &policy,
         deadline,
+        remote_content::FetchPurpose::Display,
     )
     .await
     {

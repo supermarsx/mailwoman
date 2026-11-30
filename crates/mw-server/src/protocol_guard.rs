@@ -79,6 +79,7 @@ async fn run(
         return next.run(request).await;
     };
     let proxies = proxy::ProxyConfig::from_env();
+    let admin_path = request.headers().contains_key(header::UPGRADE).then(mw_admin::config::admin_path);
     let view = check::View {
         method: request.method(),
         uri: request.uri(),
@@ -87,6 +88,8 @@ async fn run(
         peer_trusted: proxies.is_trusted(peer),
         proxies_configured: !proxies.trusted.is_empty(),
         peer_loopback: peer.is_loopback(),
+        base_path: state.map_or("", |state| state.base_path.as_ref()),
+        admin_path: admin_path.as_deref().unwrap_or(""),
     };
     let mut findings = check::inspect(&config, &view);
     if findings.is_empty() {

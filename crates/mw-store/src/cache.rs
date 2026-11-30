@@ -923,13 +923,17 @@ impl Store {
 
     /// Store the immutable MIME body and attach it atomically against background GC.
     pub async fn upsert_message_with_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(String, bool), StoreError> {
-        self.upsert_body(m, raw, false).await.map(|outcome| (outcome.stable_id, outcome.existed))
+        self.upsert_body(m, raw, false, false).await.map(|outcome| (outcome.stable_id, outcome.existed))
     }
 
     /// Engine ingestion atomically records real Email and Mailbox changes with
     /// the message. An identical retry repairs indexing without growing history.
     pub async fn ingest_message_with_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<MessageIngestOutcome, StoreError> {
-        self.upsert_body(m, raw, true).await
+        self.ingest_message_with_index_debt(m, raw, false).await
+    }
+
+    pub async fn ingest_message_with_index_debt(&self, m: &MessageUpsert<'_>, raw: &[u8], defer_index: bool) -> Result<MessageIngestOutcome, StoreError> {
+        self.upsert_body(m, raw, true, defer_index).await
     }
 
     pub(crate) async fn prepare_message_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(Option<String>, Option<Vec<u8>>), StoreError> {
@@ -957,10 +961,13 @@ impl Store {
         }
     }
 
-    async fn upsert_body(&self, m: &MessageUpsert<'_>, raw: &[u8], record_changes: bool) -> Result<MessageIngestOutcome, StoreError> {
+    async fn upsert_body(&self, m: &MessageUpsert<'_>, raw: &[u8], record_changes: bool, defer_index: bool) -> Result<MessageIngestOutcome, StoreError> {
         let prepared = self.prepare_message_body(m, raw).await?;
         let mut tx = self.backend.begin().await?;
         let outcome = self.upsert_prepared_body_tx(m, raw, prepared, record_changes, &mut tx).await?;
+        if defer_index {
+            crate::publication_mutations::record_index_debt(&mut tx, m.account_id, std::slice::from_ref(&outcome.stable_id), "reconcile").await?;
+        }
         tx.commit().await?;
         Ok(outcome)
     }
@@ -2144,6 +2151,10 @@ impl Store {
     /// the flags returned by the actual deletion, never the caller's snapshot.
     /// Email destruction and Mailbox update history commit atomically with it.
     pub async fn delete_synced_message_if_source(&self, expected: &Message) -> Result<bool, StoreError> {
+        self.delete_synced_message_with_index_debt(expected, false).await
+    }
+
+    pub async fn delete_synced_message_with_index_debt(&self, expected: &Message, defer_index: bool) -> Result<bool, StoreError> {
         let mut tx = self.backend.begin().await?;
         // Ingest locks mailbox before message. Match that order on PostgreSQL
         // without a no-op write; SQLite's first DELETE obtains its writer lock.
@@ -2162,6 +2173,9 @@ impl Store {
             .bind(expected.uidvalidity as i64).bind(expected.uid as i64)
             .fetch_all_tx(&mut tx).await?;
         let Some(row) = rows.first() else { tx.commit().await?; return Ok(false); };
+        if defer_index {
+            crate::publication_mutations::record_index_debt(&mut tx, &expected.account_id, std::slice::from_ref(&expected.stable_id), "delete").await?;
+        }
         let mailbox = row.get_string("mailbox_id");
         q("DELETE FROM message_embeddings WHERE stable_id=?1 AND account_id=?2")
             .bind(&expected.stable_id).bind(&expected.account_id).execute_tx(&mut tx).await?;

@@ -875,9 +875,8 @@ impl Engine {
         let chunk = 200usize.min(self.index_publication_status().max_batch_documents);
         let mut messages = self.folder_removal_page(account_id,id,chunk).await?;
         let mut publication = if messages.is_empty() { None } else {
-            let mut ticket=self.reserve_index_publication(account_id,messages.len()).await.map_err(|e|set_error(&e))?;
-            ticket.track_metadata_ids(messages.iter().map(|message|message.stable_id.clone()).collect()).map_err(|e|set_error(&e))?;
-            Some(ticket)
+            let ids = messages.iter().map(|message| message.stable_id.clone()).collect();
+            Some(self.index_publisher.mail_mutation(account_id, ids).await.map_err(|e|set_error(&e))?)
         };
         match rt.backend.delete_mailbox(&mbref).await {
             Ok(())|Err(EngineError::MailboxNotFound(_))=>{},
@@ -961,16 +960,9 @@ impl Engine {
 
         let owned_ids: Vec<String> = local.iter().map(|message|message.stable_id.clone())
             .chain(upstream.iter().map(|(message,_)|message.stable_id.clone())).collect();
-        let mut can_wait_for_repair = true;
         let mut publication = if owned_ids.is_empty() { None } else {
-            match self.reserve_move_publication(account_id, owned_ids.len(), &mut can_wait_for_repair).await {
-                Ok(mut ticket) => {
-                    if let Err(error) = ticket.track_metadata_ids(owned_ids.clone()) {
-                        for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
-                        return (Vec::new(), not_destroyed);
-                    }
-                    Some(ticket)
-                }
+            match self.index_publisher.mail_mutation(account_id, owned_ids.clone()).await {
+                Ok(ticket) => Some(ticket),
                 Err(error) => {
                     for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
                     return (Vec::new(), not_destroyed);
@@ -1015,7 +1007,7 @@ impl Engine {
                 Err(EngineError::Unsupported(why)) => {
                     // The fallback reserves its own move publication. Release
                     // this ticket first even with a one-job admission budget.
-                    if let Some(ticket)=publication.as_mut() { let _=ticket.track_metadata_ids(Vec::new()); }
+                    if let Some(ticket)=publication.as_mut() { let _=ticket.track(Vec::new()); }
                     drop(publication.take());
                     for (message, _) in upstream {
                         let id=message.stable_id;
@@ -1097,12 +1089,13 @@ impl Engine {
         account_id: &str,
         items: &[mw_store::Message],
         touch_mailboxes: bool,
-        publication: Option<crate::index_publication::PublicationTicket>,
+        publication: Option<crate::index_publication::MailMutationPublication>,
     ) -> Vec<(String, String)> {
         if items.is_empty() { return Vec::new(); }
+        let ids = items.iter().map(|message|message.stable_id.clone()).collect::<Vec<_>>();
         let mut publication = match publication {
             Some(ticket) => ticket,
-            None => match self.reserve_index_publication(account_id, items.len()).await {
+            None => match self.index_publisher.mail_mutation(account_id, ids.clone()).await {
                 Ok(ticket) => ticket,
                 Err(error) => {
                     tracing::warn!("index admission before message removal failed: {error}");
@@ -1110,7 +1103,7 @@ impl Engine {
                 }
             },
         };
-        if let Err(error) = publication.track_metadata_ids(items.iter().map(|message|message.stable_id.clone()).collect()) {
+        if let Err(error) = publication.track(ids) {
             tracing::warn!("index admission before message removal failed: {error}");
             return items.iter().map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string())).collect();
         }
@@ -1118,7 +1111,7 @@ impl Engine {
         let mut failed = Vec::new();
         // W11: every deletion and its Email (and Mailbox) change rows commit in
         // one transaction.
-        match self.store().delete_messages_if_current_recorded(account_id, items, touch_mailboxes).await {
+        match self.store().delete_messages_with_index_debt(account_id, items, touch_mailboxes, publication.deferred()).await {
             Ok(deleted) => {
                 for (message, done) in items.iter().zip(deleted) {
                     let id = &message.stable_id;
@@ -1135,16 +1128,10 @@ impl Engine {
                 return items.iter().map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string())).collect();
             }
         }
-        if gone.is_empty() {
-            return failed;
+        publication.complete(gone.clone(), false).await;
+        if !gone.is_empty() {
+            self.emit_event(crate::change::EventKind::MessageDeleted, account_id, &gone);
         }
-        // Owned handoff has no suspension after the final SQL deletion. A
-        // canceled waiter cannot discard the accepted current-source repair.
-        match publication.submit(gone.clone(), crate::index_publication::PublicationMode::Metadata) {
-            Ok(waiter) => { if let Err(e) = waiter.await { tracing::warn!("removing destroyed messages from the search index failed: {e}"); } }
-            Err(e) => tracing::warn!("handing off destroyed messages to the search index failed: {e}"),
-        }
-        self.emit_event(crate::change::EventKind::MessageDeleted, account_id, &gone);
         failed
     }
 }

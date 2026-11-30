@@ -8,15 +8,15 @@ it('matches every bundled domain and its mail subdomains without network lookup'
  expect(SENDER_ICONS.length).toBeGreaterThanOrEqual(80);
  for(const icon of [...SENDER_ICONS,...EXPANDED_SENDER_ICONS,...REGIONAL_SENDER_ICONS])for(const domain of icon.domains){
   expect(senderDomainIcon(`sender@${domain}`)?.id).toBe(icon.id);
-  expect(senderDomainIcon(`sender@MAIL.${domain.toUpperCase()}`)?.id).toBe(icon.id);
+  if(icon.includeSubdomains!==false)expect(senderDomainIcon(`sender@MAIL.${domain.toUpperCase()}`)?.id).toBe(icon.id);
  }
 });
 it('rejects suffix spoofs, display names, malformed domains and user-hosted or public-mail addresses',()=>{
  for(const address of ['a@github.com.evil.test','a@notgithub.com','GitHub <a@evil.test>','github.com@evil.test','a@@github.com','a@github..com','a@github.com\u200b','a@username.github.io','a@shop.myshopify.com','a@gmail.com','a@outlook.com','a@proton.me','a@gov','a@gov.uk.evil.test'])expect(senderDomainIcon(address),address).toBeUndefined();
 });
 it('uses a generic civic icon for government and more specific Portuguese agency labels',()=>{
- expect(senderDomainIcon('aviso@portaldasfinancas.gov.pt')).toMatchObject({id:'government',name:'Autoridade Tributária e Aduaneira'});
- expect(senderDomainIcon('aviso@seg-social.pt')).toMatchObject({id:'government',name:'Segurança Social'});
+ expect(senderDomainIcon('aviso@portaldasfinancas.gov.pt')).toMatchObject({id:'at',name:'Autoridade Tributária e Aduaneira'});
+ expect(senderDomainIcon('aviso@seg-social.pt')).toMatchObject({id:'seg-social',name:'Segurança Social'});
  expect(senderDomainIcon('office@department.gov.uk')?.id).toBe('government');
  expect(senderDomainIcon('office@irs.gov')?.id).toBe('government');
 });
@@ -46,11 +46,13 @@ it('matches MEO Empresas and its subdomains using the existing MEO asset, never 
 it('covers requested regional organisations with bundled artwork and rejects domain lookalikes',()=>{
  for(const icon of REGIONAL_SENDER_ICONS){
   expect(icon.asset,icon.name).toBeTruthy();
-  for(const domain of icon.domains){expect(senderDomainIcon(`mail@news.${domain}`)?.id).toBe(icon.id);expect(senderDomainIcon(`mail@${domain}.evil.test`)).toBeUndefined();}
+  for(const domain of icon.domains){if(icon.includeSubdomains!==false)expect(senderDomainIcon(`mail@news.${domain}`)?.id).toBe(icon.id);expect(senderDomainIcon(`mail@${domain}.evil.test`)).toBeUndefined();}
  }
  expect(senderDomainIcon('mail@siga1.edubox.pt')?.id).toBe('siga-edubox');
  expect(senderDomainIcon('mail@cm-lisboa.pt')?.id).toBe('cm-lisboa');
  expect(senderDomainIcon('mail@newsletter.cartaocontinente.pt')?.id).toBe('cartao-continente');
+ expect(senderDomainIcon('mail@newsletter.zurich.com.pt')).toMatchObject({id:'zurich',name:'Zurich Insurance'});
+ expect(senderDomainIcon('mail@notzurich.com.pt')).toBeUndefined();
 });
 
 it('recognises creative tools, utilities, public bodies and Workday without broad host matching',()=>{
@@ -110,7 +112,7 @@ it('bundles valid official health and finance favicon bytes',()=>{
 
 
 it('maps verified services and civic families without confusing clients, hosts or lookalikes',()=>{
- const cases:Record<string,string>={'pandaplus.pt':'pandaplus','pandapluslanding.pt':'pandaplus','lovable.dev':'lovable','advancecare.com':'advancecare','advancecare.pt':'advancecare','viva.com':'viva','vivapayments.com':'viva','bolt.eu':'bolt','proxydocs.com':'mediant','igest.pt':'igest','mj.pt':'government','defesa.pt':'government','defesa.gov.pt':'government','razersupport.com':'razer','porkbun.com':'porkbun','imt-ip.pt':'imt'};
+ const cases:Record<string,string>={'pandaplus.pt':'pandaplus','pandapluslanding.pt':'pandaplus','lovable.dev':'lovable','advancecare.com':'advancecare','advancecare.pt':'advancecare','viva.com':'viva','vivapayments.com':'viva','bolt.eu':'bolt','proxydocs.com':'mediant','igest.pt':'igest','defesa.pt':'government','defesa.gov.pt':'government','razersupport.com':'razer','porkbun.com':'porkbun','imt-ip.pt':'imt'};
  for(const [domain,id] of Object.entries(cases)){
   for(const host of [domain,`mail.${domain}`,`a.b.${domain}`])expect(senderDomainIcon(`notice@${host}`)?.id,host).toBe(id);
   for(const host of [`evil${domain}`,`${domain}.evil.test`]){
@@ -142,4 +144,39 @@ it('matches verified recruitment, media, clinical and legacy service aliases onl
   const bytes=readFileSync(`src/components/senderIcons/assets/${file}`);expect(bytes.length).toBeGreaterThan(100);expect(bytes.length).toBeLessThan(250000);
   expect(bytes.subarray(0,file.endsWith('.png')?8:4).toString('hex')).toBe(file.endsWith('.png')?'89504e470d0a1a0a':'00000100');
  }
+});
+
+it('scopes Ministry, registry, Social Security and Bolt assets to the appropriate sender domains', () => {
+  for (const [address, id] of [
+    ['mail@MJ.PT', 'justica'], ['mail@justica.gov.pt', 'justica'],
+    ['notice@irn.mj.pt', 'irn'], ['notice@sub.irn.mj.pt', 'irn'], ['notice@irn.justica.gov.pt', 'irn'],
+    ['benefits@seg-social.pt', 'seg-social'], ['notice@sub.seg-social.pt', 'seg-social'],
+    ['receipts@bolt.eu', 'bolt'], ['support@riders.bolt.eu', 'bolt'],
+  ] as const) {
+    expect(senderDomainIcon(address), address).toMatchObject({ id, asset: expect.any(String), paths: [] });
+  }
+  for (const domain of ['other.mj.pt', 'other.justica.gov.pt', 'other.gov.pt']) {
+    expect(senderDomainIcon('notice@' + domain), domain).toMatchObject({ id: 'government' });
+    expect(senderDomainIcon('notice@' + domain)?.asset, domain).toBeUndefined();
+  }
+  for (const domain of ['bolt.com', 'notbolt.eu', 'bolt.eu.example.org', 'fakeirn.mj.pt', 'seg-social.pt.example.org']) {
+    expect(senderDomainIcon('notice@' + domain)?.asset, domain).toBeUndefined();
+  }
+  const marks = ['notice@mj.pt', 'notice@irn.mj.pt', 'notice@seg-social.pt'].map(address => senderDomainIcon(address)?.asset);
+  expect(new Set(marks).size).toBe(3);
+});
+
+it('maps the travel provider and the SGMAI secretariat without marking other agencies', () => {
+  for (const host of ['lastminute.com', 'mail.lastminute.com']) {
+    expect(senderDomainIcon('booking@' + host)).toMatchObject({ id: 'lastminute', name: 'lastminute.com', asset: expect.any(String) });
+  }
+  for (const host of ['sg.mai.gov.pt', 'mail.sg.mai.gov.pt']) {
+    expect(senderDomainIcon('sec.geral.mai@' + host)).toMatchObject({ id: 'sgmai', asset: expect.any(String) });
+  }
+  for (const host of ['mai.gov.pt', 'another.mai.gov.pt', 'notsg.mai.gov.pt', 'another.gov.pt']) {
+    expect(senderDomainIcon('notice@' + host)?.id).toBe('government');
+  }
+  for (const host of ['fakelastminute.com', 'lastminute.com.evil.test', 'sg.mai.gov.pt.evil.test']) {
+    expect(senderDomainIcon('notice@' + host)).toBeUndefined();
+  }
 });

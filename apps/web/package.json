@@ -51,6 +51,7 @@
     "prosemirror-transform": "^1.12.0",
     "prosemirror-view": "^1.42.1",
     "rrule": "2.8.1",
+    "saxes": "6.0.0",
     "solid-js": "^1.9.3"
   },
   "devDependencies": {

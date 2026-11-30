@@ -19,12 +19,12 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();});
 const mount=()=>render(()=><RetainedSettingsSection name="reader" active accountBound={false}>{()=><ReaderAppearanceSettings/>}</RetainedSettingsSection>);
-const ALL_KEYS=['colorMode','fontSize','lineHeight','contentWidth','zoom','actionStyle','attachmentsDensity','attachmentsCollapsed','loading','loadingDelayMs','autoHideHeader'];
+const ALL_KEYS=['colorMode','fontSize','lineHeight','contentWidth','zoom','actionStyle','attachmentsDensity','attachmentsCollapsed','loading','loadingDelayMs','autoHideHeader','scrollHideHeader','scrollHideAttachments','scrollHideRemoteImages','scrollHideLinkedFiles'];
 
 it('keeps every message display setting exactly once within its grouped subtabs',async()=>{
  mount();
  for(const key of ALL_KEYS)expect(await screen.findAllByText(t(`reader-${key}`),{selector:'label'})).toHaveLength(1);
- expect(READER_CARDS.flatMap(c=>[...c.keys,...(c.leading?[c.leading]:[])]).sort()).toEqual([...ALL_KEYS].sort());
+ expect(READER_CARDS.flatMap(c=>[...c.keys,...(c.leading?[c.leading]:[]),...(c.toggles??[])]).sort()).toEqual([...ALL_KEYS].sort());
  for(const card of READER_CARDS)expect(document.querySelectorAll(`section[id="${card.id}"]`)).toHaveLength(1);
  expect(screen.getAllByRole('tab')).toHaveLength(9);
  expect(screen.queryByRole('search')).toBeNull();

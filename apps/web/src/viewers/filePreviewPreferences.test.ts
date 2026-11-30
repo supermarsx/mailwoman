@@ -4,6 +4,8 @@ import {afterEach,expect,it} from 'vitest';
 import {clearSettings,loadSettings} from '../api/settings.ts';
 import {DEFAULT_FILE_PREVIEWS,FILE_PREVIEWS_KEY,filePreviewAllowed,previewToolPlacement,validFilePreviews} from './filePreviewPreferences.ts';
 import {parseDraft} from '../screens/Admin/Settings/value.ts';
+import {OFFICE_MAX_BYTES,officeFormatFor} from '../contracts/office.ts';
+import {viewerKindFor} from '../contracts/viewer.ts';
 afterEach(clearSettings);
 const configure=async(value:unknown)=>loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{[FILE_PREVIEWS_KEY]:{value,source:'global',locked:true}}}))});
 it('validates admin and user preview configuration using the same bounded schema',()=>{
@@ -32,4 +34,25 @@ it('keeps server defaults and user/admin registry scopes aligned with the editor
  for(const key of ['reader.filePreviews','mail.followUp.presets','mail.snooze.presets']){
   const definition=registry.slice(registry.indexOf('"'+key+'"'));expect(definition.slice(0,definition.indexOf('    ),'))).toContain('GDU');
  }
+});
+
+it('allows bounded static Office previews by MIME or generic file name and honours the Office setting',async()=>{
+ const types=[
+  ['wordprocessingml.document','docx'],['spreadsheetml.sheet','xlsx'],['presentationml.presentation','pptx'],
+ ] as const;
+ for(const [suffix,format] of types){
+  const mime='application/vnd.openxmlformats-officedocument.'+suffix;
+  expect(officeFormatFor(mime+'; charset=utf-8','unnamed')).toBe(format);
+  expect(viewerKindFor(mime)).toBe('office');
+  expect(officeFormatFor('application/zip','Example.'+format.toUpperCase())).toBe(format);
+ }
+ expect(viewerKindFor('application/pdf','wrong.docx')).toBe('pdf');
+ for(const name of ['old.doc','old.xls','old.ppt','macro.docm','macro.xlsm','macro.pptm','xlsx']){
+  expect(viewerKindFor('application/octet-stream',name)).toBe('unsupported');
+ }
+ const allowed=(size:number)=>filePreviewAllowed({name:'book.xlsx',mime:'application/octet-stream',size});
+ expect(allowed(OFFICE_MAX_BYTES)).toBe(true);
+ expect(allowed(OFFICE_MAX_BYTES+1)).toBe(false);
+ await configure({...DEFAULT_FILE_PREVIEWS,types:{office:false}});
+ expect(allowed(1024)).toBe(false);
 });

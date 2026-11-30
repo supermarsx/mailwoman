@@ -41,7 +41,7 @@ import { Icon, type IconName } from '../Icon.tsx';
 // mutations (Assist rewrite, dictation) back into the document.
 
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, useContext, For, Show, type JSX } from 'solid-js';
-import { EditorState, Selection, type Command } from 'prosemirror-state';
+import { EditorState, Selection, TextSelection, type Command } from 'prosemirror-state';
 import type { LinkEdit } from './insert/linkEdit.ts';
 import { parseShapeAttr, type ShapeSpec } from './insert/shapes.ts';
 import { EditorView, type NodeView } from 'prosemirror-view';
@@ -143,7 +143,7 @@ export interface RichTextApi {
   /** Replace the whole document with parsed HTML. */
   setHtml: (html: string) => void;
   /** Explicit user replacement that remains undoable. */
-  replaceHtml?: (html:string)=>void;
+  replaceHtml?: (html:string, keepSelection?:boolean)=>void;
   focus: () => void;
   /** Re-read every image's preview (the composer made new ones). */
   refreshImages: () => void;
@@ -464,9 +464,15 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         const spec = parseShapeAttr(typeof raw === 'string' ? raw : null);
         return found && spec ? { spec, alt: String(found.node.attrs['alt'] ?? '') } : null;
       },
-      replaceHtml(html:string):void {
+      replaceHtml(html:string, keepSelection=false):void {
         if(view===undefined)return;
-        const next=view.state.apply(view.state.tr.replaceWith(0,view.state.doc.content.size,docFromHtml(html,owned(),embedded()).content));
+        const transaction=view.state.tr.replaceWith(0,view.state.doc.content.size,docFromHtml(html,owned(),embedded()).content);
+        if(keepSelection){
+          const {anchor,head}=view.state.selection;
+          const at=(position:number)=>transaction.doc.resolve(Math.min(position,transaction.doc.content.size));
+          transaction.setSelection(TextSelection.between(at(anchor),at(head)));
+        }
+        const next=view.state.apply(transaction);
         view.updateState(next);emit(next);view.focus();
       },
       setHtml(html: string): void {

@@ -15,7 +15,7 @@ export const EXTRA = [
   ['twitch', 'Twitch', 'twitch', [], ['twitch.tv'], 'social'],
   ['vk', 'VK', 'vk', ['vkontakte'], ['vk.com', 'vk.ru'], 'social'],
   ['canva', 'Canva', 'canva', [], ['canva.com'], 'social'],
-  ['samsung', 'Samsung', 'samsung', [], ['samsung.com', 'samsungapps.com'], 'social'],
+  ['samsung', 'Samsung', 'samsung', [], ['samsung.com', 'samsungapps.com', 'samsungmail.com'], 'social'],
   ['globo', 'Globo', 'globo', [], ['globo.com'], 'social'],
   ['quora', 'Quora', 'quora', [], ['quora.com'], 'social'],
   ['line', 'LINE', 'line', [], ['line.me'], 'social'],

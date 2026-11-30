@@ -1072,7 +1072,8 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   // is "still loading", not "No messages". The list reloads once it is indexed.
   const sync = createInitialSync(() => (app.searchActive() ? null : app.selectedMailboxId()), () => app.refreshCurrentMailbox());
   // Rows can all be hidden client-side (expired mail in `hide` mode) while more pages exist: that is "still loading", not an empty folder.
-  const showSkeleton = (): boolean => rows().length === 0 && (app.listLoading() || app.switchingMailbox() || sync.pending() || (!autoFillPaused() && app.messages().length > 0 && app.hasMore() && app.loadMoreFailed?.() !== true));
+  const waitingForInitialSync = (): boolean => !app.searchActive() && sync.pending();
+  const showSkeleton = (): boolean => rows().length === 0 && (app.listLoading() || app.switchingMailbox() || waitingForInitialSync() || (!autoFillPaused() && app.messages().length > 0 && app.hasMore() && app.loadMoreFailed?.() !== true));
   const skeletonRows = (): number => Math.max(4, Math.min(16, Math.ceil((globalThis.innerHeight || 800) / rowHeight())));
 
   // One delayed spinner covers initial loads, folder changes and linked/primary
@@ -1080,7 +1081,7 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
   const loadToast = createBackgroundLoadToast({ id: 'mail-list-loading', testId: 'mail-loading-toast' });
   createEffect(() => {
     const switching = app.switchingMailbox();
-    const loading = app.listLoading() || sync.pending();
+    const loading = app.listLoading() || waitingForInitialSync();
     const destination = switching ? app.switchingMailboxName() : app.mailboxes().find(box => box.id === app.selectedMailboxId())?.name;
     if (switching || loading) loadToast.start(destination ? t('mail-loading-mailbox', {name: destination}) : t('mail-loading'));
     else if (app.loadingMore()) loadToast.start(t('mail-loading-more'));

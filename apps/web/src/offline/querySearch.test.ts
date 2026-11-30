@@ -9,4 +9,15 @@ it('supports boolean groups, negation, addresses, body text and follow-up filter
  expect(matchesCachedSearch(email,'is:finished')).toBe(false);
  expect(matchesCachedSearch(email,'subject:"Invoice missing" OR body:received')).toBe(true);
  expect(matchesCachedSearch(email,'subject:invoice AND (')).toBe(false);
+ expect(matchesCachedSearch(email,'absent|subject:invoice')).toBe(true);
+ expect(matchesCachedSearch(email,'subject:invoice|from:bob body:missing')).toBe(true);
+ expect(matchesCachedSearch(email,'(subject:invoice|from:bob) body:missing')).toBe(false);
+ expect(matchesCachedSearch(email,'body:recei*|subject:absent')).toBe(true);
+ expect(matchesCachedSearch(email,'recei*|subject:absent')).toBe(true);
+ expect(matchesCachedSearch(email,'absent|include:trash')).toBe(false);
+ expect(matchesCachedSearch(email,'absent|from:email')).toBe(false);
+ expect(matchesCachedSearch(email,'absent|email')).toBe(false);
+ expect(matchesCachedSearch(email,'subject:"absent|invoice"')).toBe(false);
+ expect(matchesCachedSearch({...email,subject:'absent|invoice'},'subject:"absent|invoice"')).toBe(true);
+ expect(matchesCachedSearch(email,'subject:invoice|||payment')).toBe(false);
 });

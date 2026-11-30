@@ -46,7 +46,7 @@ Words you type are matched against the message text. Put a phrase in quotes to m
 | `pinned:` or `is:pinned` | pinned messages |
 | `include:trash` | also search the Trash folder |
 
-Combine them with spaces, which mean "and". Put `-` or `NOT` before a term to exclude it, `OR` between terms to accept either, and parentheses to group. A group or an `OR` stays one chip, **Expression**, because it is not a flat list of filters.
+Use a space or `AND` to require both terms. Use `OR`, `|` or `||` to accept either term, as in `invoice|receipt`. A leading `-` or `NOT` excludes a term. AND binds more tightly than OR. Use parentheses to group alternatives, for example `(from:alice | from:bob) has:attachment`. A group or an OR appears as one **Expression** chip. To keep a pipe inside a phrase or field value, quote it, as in `subject:"Review | Q4"`.
 
 ## Build a query with Filters
 

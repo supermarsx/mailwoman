@@ -98,7 +98,17 @@ reader-attachments-download-all-warned = { $count ->
  }
 
 reader-card-header = Message header
-reader-autoHideHeader = Automatically hide message headers
+reader-autoHideHeader = Open messages with header details collapsed
 reader-autoHideHeader-help = Open each message with sender, recipient and metadata details collapsed. The subject and actions stay visible. Use Show header to reveal the details. Off by default.
+reader-card-scroll = While scrolling
+reader-card-scroll-help = Choose what compacts as you scroll down and returns as you scroll up.
+reader-scrollHideHeader = Compact message header
+reader-scrollHideHeader-help = Collapse sender, recipient, and message details while scrolling down.
+reader-scrollHideAttachments = Hide the attachment bar
+reader-scrollHideAttachments-help = Hide the attachment bar while scrolling down.
+reader-scrollHideRemoteImages = Hide the remote images bar
+reader-scrollHideRemoteImages-help = Hide the remote image controls while scrolling down.
+reader-scrollHideLinkedFiles = Hide the linked files bar
+reader-scrollHideLinkedFiles-help = Hide the message's external link and linked file controls while scrolling down.
 reader-header-show = Show header
 reader-header-hide = Hide header

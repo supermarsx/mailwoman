@@ -66,9 +66,20 @@ let downloadStatus = 200;
 
 async function openReader(
   email: Email,
-  opts: { mailboxes?: Mailbox[]; identities?: Identity[]; ownKey?: boolean; contactKeys?: Record<string, unknown>[];onOpenReplyDraft?:(id:string)=>void } = {},
+  opts: { mailboxes?: Mailbox[]; identities?: Identity[]; ownKey?: boolean; contactKeys?: Record<string, unknown>[];onOpenReplyDraft?:(id:string)=>void; additionalEmails?:Email[] } = {},
 ): Promise<{ app: AppState; onCompose: ReturnType<typeof vi.fn<(i: ComposeInitial) => void>> }> {
-  const client = makeClient({ emails: [email], identities: opts.identities ?? IDENTITIES, ...(opts.mailboxes?{mailboxes:opts.mailboxes}:{}) });
+  const emails = [email, ...(opts.additionalEmails ?? [])];
+  const client = makeClient({ emails, identities: opts.identities ?? IDENTITIES, ...(opts.mailboxes?{mailboxes:opts.mailboxes}:{}) });
+  if (opts.additionalEmails?.length) {
+    const base = client.jmap;
+    client.jmap = vi.fn(async (body: JmapRequest, options?: {signal?: AbortSignal}) => {
+      const result = await base(body, options);
+      const ids = body.methodCalls.find(([method]) => method === 'Email/get')?.[1].ids;
+      const emailGet = result.methodResponses.find(([method]) => method === 'Email/get');
+      if (emailGet && Array.isArray(ids)) emailGet[1].list = emails.filter(message => ids.includes(message.id));
+      return result;
+    });
+  }
   if (opts.ownKey === true) {
     const base = client.jmap;
     client.jmap = vi.fn(async (body: JmapRequest, o?: { signal?: AbortSignal }): Promise<JmapResponse> => {
@@ -85,7 +96,7 @@ async function openReader(
   const onCompose = vi.fn<(i: ComposeInitial) => void>();
   render(() => (
     <AppContext.Provider value={app}>
-      <Reader onCompose={onCompose} {...(opts.onOpenReplyDraft?{onOpenReplyDraft:opts.onOpenReplyDraft}:{})} />
+      <div class="workspace-pane"><Reader onCompose={onCompose} {...(opts.onOpenReplyDraft?{onOpenReplyDraft:opts.onOpenReplyDraft}:{})} /></div>
     </AppContext.Provider>
   ));
   await app.login({ username: 'me@example.org', password: 'p' });
@@ -209,6 +220,80 @@ describe('Reader: Reply, Reply all, Forward', () => {
       expect(details).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Hide header'}));expect(details).not.toBeVisible();
       await apply(false,true);expect(details).toBeVisible();expect(screen.queryByRole('button',{name:'Show header'})).toBeNull();
     }finally{clearSettings();}
+  });
+
+  it('compacts on reader and workspace scrolling, protects focused recipients and resets for the next message',async()=>{
+    clearSettings();
+    const next=mkEmail('m2',{subject:'Next message'});
+    const {app}=await openReader(ORIGINAL,{additionalEmails:[next]});
+    const details=screen.getByTestId('reader-header-details');
+    const reader=details.closest<HTMLElement>('.reader')!;
+    const pane=reader.closest<HTMLElement>('.workspace-pane')!;
+    const scroll=(node:HTMLElement,y:number)=>{node.scrollTop=y;fireEvent.scroll(node);};
+    scroll(reader,7);scroll(reader,4);scroll(reader,11);
+    expect(details).toBeVisible();
+    const recipient=within(details).getAllByRole('button').find(button=>button.title==='carol@example.org')!;
+    recipient.focus();
+    scroll(reader,92);
+    expect(details).toBeVisible();expect(document.activeElement).toBe(recipient);
+    recipient.blur();
+    expect(details).not.toBeVisible();
+    expect(reader).toHaveAttribute('data-scroll-hide-attachments');
+    expect(reader).toHaveAttribute('data-scroll-hide-images');
+    expect(reader).toHaveAttribute('data-scroll-hide-links');
+    scroll(reader,70);
+    expect(details).toBeVisible();expect(reader).toHaveClass('reader--scroll-header');
+    expect(reader).not.toHaveAttribute('data-scroll-hide-attachments');
+    scroll(pane,135);expect(details).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Show header'}));
+    scroll(pane,160);expect(details).toBeVisible();
+    scroll(pane,100);scroll(pane,125);expect(details).not.toBeVisible();
+    await app.openMessage(next.id);
+    await screen.findByRole('heading',{name:'Next message'});
+    expect(screen.getByTestId('reader-header-details')).toBeVisible();
+    expect(reader).not.toHaveAttribute('data-scroll-hide-links');
+    expect(reader).not.toHaveClass('reader--scroll-header');
+  });
+
+  it('uses independent effective scroll preferences and respects the legacy locked header setting',async()=>{
+    clearSettings();
+    await openReader(ORIGINAL);
+    const details=screen.getByTestId('reader-header-details');
+    const reader=details.closest<HTMLElement>('.reader')!;
+    const scroll=(y:number)=>{reader.scrollTop=y;fireEvent.scroll(reader);};
+    const entry=(value:boolean,locked=false)=>({value,source:locked?'global':'user',locked});
+    const apply=(entries:Record<string,ReturnType<typeof entry>>)=>loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:entries}),{headers:{'content-type':'application/json'}})});
+    try {
+      await apply({'reader.autoHideHeader':entry(false,true),'reader.scrollHideRemoteImages':entry(false,true)});
+      scroll(96);expect(details).toBeVisible();
+      expect(reader).not.toHaveAttribute('data-scroll-hide-images');expect(reader).toHaveAttribute('data-scroll-hide-links');
+      scroll(50);
+      await apply({'reader.autoHideHeader':entry(false,true),'reader.scrollHideHeader':entry(true,true),'reader.scrollHideAttachments':entry(false),'reader.scrollHideLinkedFiles':entry(false)});
+      scroll(120);expect(details).not.toBeVisible();
+      expect(reader).toHaveAttribute('data-scroll-hide-images');expect(reader).not.toHaveAttribute('data-scroll-hide-attachments');expect(reader).not.toHaveAttribute('data-scroll-hide-links');
+      scroll(75);
+      await apply({'reader.scrollHideHeader':entry(false,true)});
+      scroll(180);expect(details).toBeVisible();
+    } finally { clearSettings(); }
+  });
+
+  it('restores the recipients on upward scroll inside the current authenticated message frame',async()=>{
+    clearSettings();
+    await openReader(ORIGINAL);
+    const frame=await screen.findByTitle('Message body') as HTMLIFrameElement;
+    const details=screen.getByTestId('reader-header-details');
+    const token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('token');
+    const post=vi.spyOn(frame.contentWindow!,'postMessage');
+    const send=(data:Record<string,unknown>)=>fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'null',data:{...data,token}}));
+    send({type:'mw-reader-ready'});
+    const sentRevision=()=>post.mock.calls.map(call=>call[0]).filter((m):m is {type:string;revision:number}=>m?.type==='mw-reader-frame').at(-1)?.revision;
+    await waitFor(()=>expect(sentRevision()).toBeGreaterThan(0));
+    const revision=sentRevision();
+    send({type:'mw-reader-scroll',revision:0,y:96});expect(details).toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:96});expect(details).not.toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:93});expect(details).not.toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:70});expect(details).toBeVisible();
+    expect(within(details).getByTitle('carol@example.org')).toBeVisible();
   });
 
   it('offers quick reply only after opt-in and preserves the standard reply metadata', async () => {

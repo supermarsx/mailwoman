@@ -5,12 +5,17 @@ import {activateAccountPreferences,suspendAccountPreferences} from '../../api/ac
 import {clearSettings} from '../../api/settings.ts';
 let locked=false;
 let writes:Array<{key:string;value:unknown}>=[];
+const scrollSettings=['scrollHideHeader','scrollHideAttachments','scrollHideRemoteImages','scrollHideLinkedFiles'];
 beforeEach(()=>{
  clearSettings();activateAccountPreferences('a','reader_settings_test');locked=false;writes=[];
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const entry=(value:unknown)=>({value,source:'global',locked});
   if(init?.method==='PUT'){const value=(JSON.parse(String(init.body)) as {value:unknown}).value;writes.push({key:String(input),value});return new Response(JSON.stringify(entry(value)));}
-  return new Response(JSON.stringify({settings:{'reader.attachmentsCollapsed':entry(true),'reader.attachmentsDensity':entry('compact'),'reader.autoHideHeader':entry(false),'mail.smartArchive.enabled':entry(false),'mail.smartArchive.historyLimit':entry(1000),'mail.smartArchive.rules':entry([])}}));
+  return new Response(JSON.stringify({settings:{
+   'reader.attachmentsCollapsed':entry(true),'reader.attachmentsDensity':entry('compact'),'reader.autoHideHeader':entry(false),
+   'mail.smartArchive.enabled':entry(false),'mail.smartArchive.historyLimit':entry(1000),'mail.smartArchive.rules':entry([]),
+   ...Object.fromEntries(scrollSettings.map(key=>[`reader.${key}`,entry(true)])),
+  }}));
  }));
 });
 afterEach(()=>{suspendAccountPreferences();vi.unstubAllGlobals();clearSettings();});
@@ -37,6 +42,21 @@ it('honours the administrator lock on automatic header hiding',async()=>{
  locked=true;render(()=><ReaderAppearanceSettings/>);
  await waitFor(()=>expect(document.getElementById('reader-autoHideHeader')!).toBeDisabled());
  expect(writes).toEqual([]);
+});
+
+it('stores the four reader scroll preferences independently and respects policy locks',async()=>{
+ const view=render(()=><ReaderAppearanceSettings/>);
+ for(const key of scrollSettings){
+  const toggle=document.getElementById(`reader-${key}`)!;
+  await waitFor(()=>expect(toggle).toBeEnabled());
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  await waitFor(()=>expect(writes).toContainEqual({key:`/api/settings/reader.${key}`,value:false}));
+ }
+ view.unmount();clearSettings();locked=true;
+ render(()=><ReaderAppearanceSettings/>);
+ await waitFor(()=>expect(scrollSettings.every(key=>document.querySelector<HTMLInputElement>(`#reader-${key}`)?.checked)).toBe(true));
+ for(const key of scrollSettings)expect(document.getElementById(`reader-${key}`)).toBeDisabled();
 });
 
 it('loads Smart Archive controls through the reader tab and preserves policy writes',async()=>{

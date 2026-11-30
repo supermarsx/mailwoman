@@ -1,6 +1,6 @@
 import {createEffect,createMemo,createSignal,onCleanup,type Accessor} from 'solid-js';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent,type PreferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
-import {accountDraftApi,type AccountDraftDocument} from '../../api/accountDrafts.ts';
+import {accountDraftApi,DraftSaveError,type AccountDraftDocument} from '../../api/accountDrafts.ts';
 import {DRAFTS_CHANGED,listDrafts,deleteDraft,isDraftSource,type DraftChange} from './drafts-store.ts';
 import {liveReplyDrafts} from './liveReplyDrafts.ts';
 
@@ -54,9 +54,15 @@ export async function discardReplyDraft(owner:PreferenceAccount,draft:ReplyDraft
  const local=listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);
  if(local&&(local.serverRevision!==draft.serverRevision||local.savedAt!==draft.savedAt||local.source?.emailId!==draft.emailId||local.source.keyword!=='$answered'))throw new Error('draftConflict');
  if(draft.serverRevision!==undefined){
-  const api=accountDraftApi(owner),remote=await api.load(draft.id);
-  if(remote.revision!==draft.serverRevision||remote.summary.source?.emailId!==draft.emailId||remote.summary.source.keyword!=='$answered')throw new Error('draftConflict');
-  await api.discard(draft.id,draft.serverRevision);
+  const api=accountDraftApi(owner);
+  const remote=await api.load(draft.id).catch((error:unknown)=>{
+   if(error instanceof DraftSaveError&&error.code==='draftNotFound')return undefined;
+   throw error;
+  });
+  if(remote){
+   if(remote.id!==draft.id||remote.revision!==draft.serverRevision||remote.summary.source?.emailId!==draft.emailId||remote.summary.source.keyword!=='$answered')throw new Error('draftConflict');
+   if(!(await api.discard(draft.id,draft.serverRevision)).deleted)throw new Error('draftDiscardPending');
+  }
  }else if(!local)throw new Error('draftMissing');
  if(!preferenceAccountIsCurrent(owner))throw new Error('accountChanged');
  const latest=listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);

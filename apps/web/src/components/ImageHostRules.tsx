@@ -18,7 +18,7 @@ export function ImageHostRules(props: {
   onChange: (host: string, state: ImageHostState) => void;
 }): JSX.Element {
   return (
-    <section class={css.panel} aria-label={t('image-hosts-title')} data-testid="image-host-rules">
+    <section class={css.panel} data-reader-scroll-region="images" aria-label={t('image-hosts-title')} data-testid="image-host-rules">
       <Show when={props.hosts.length > 0} fallback={<p class={css.hint}>{t('image-hosts-none')}</p>}>
         <p class={css.hint}>{t('image-hosts-help')}</p>
         <For each={props.hosts}>{(host) => {

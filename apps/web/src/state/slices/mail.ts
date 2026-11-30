@@ -548,7 +548,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       value=await reload();
     }
     if(value.kind!=='message')throw new Error(t('mail-toast-load-more-failed'));
-    if(value.email&&missingBodyValues(value.email)&&!isOffline()&&!signal.aborted){
+    if(value.email&&(missingBodyValues(value.email)||(!fetched&&missingAttachmentMetadata(value.email)))&&!isOffline()&&!signal.aborted){
       const refreshed=await reload();if(refreshed.kind!=='message')throw new Error(t('common-error-retry-help'));value=refreshed;
     }
     if(!fetched&&value.email&&!isOffline()&&!signal.aborted)await renewBodyUse(account,id,signal);
@@ -559,6 +559,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   class SpeculativeBodyMissing extends Error{}
   function missingBodyValues(email:Email):boolean{
     return [...(email.htmlBody??[]),...(email.textBody??[])].some(part=>part.size>0&&part.partId!==null&&typeof email.bodyValues?.[part.partId]?.value!=='string');
+  }
+  function missingAttachmentMetadata(email:Email):boolean {
+    const parts=(email as Email & {attachments?: {blobId?: string | null}[]}).attachments;
+    if (!Array.isArray(parts) || parts.length === 0) return email.hasAttachment === true;
+    return parts.some(part=>typeof part?.blobId !== 'string' || part.blobId.length === 0);
   }
   function bodyUseFresh(account:string,id:Id):boolean{
     const previous=bodyUseRequests.get(JSON.stringify([account,id]));
@@ -572,7 +577,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
   function cachedForReader(id:Id):Extract<CachedMailRead,{kind:'message'}>|undefined{
     const value=cachedMessage(id),account=accountId();
-    if(value?.email&&!isOffline()&&missingBodyValues(value.email))return;
+    if(value?.email&&!isOffline()&&(missingBodyValues(value.email)||missingAttachmentMetadata(value.email)))return;
     // The bounded CID/remote-content authorizer needs a server-side source.
     // Paint resource-free cached text immediately; hydrate media after renewal.
     if(value?.html&&!isOffline()&&account&&!bodyUseFresh(account,id)&&/<(?:img|source|video|audio)\b|\b(?:src|background)\s*=|url\s*\(/i.test(value.html))return;
@@ -1515,11 +1520,27 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const source = pageSource();
     const origin=sourceKey(source);
     if (acct === null || !current()) return;
+    const folder=isolate(mailboxes().find(box=>box.id===targetMailboxId)?.name??t('mail-folder-fallback'));
+    const listed=new Map(messages().map(email=>[email.id,email]));
+    const knownById=new Map(knownEmails.map(email=>[email.id,email]));
+    const requested=[...new Set(ids)];
+    const toMove=requested.filter(id=>{
+      // The reader can show the optimistic destination while a prior move
+      // is still in flight. Only settled membership is a same-folder move.
+      if(relocations.get(id)?.throughGeneration===null)return true;
+      const email=listed.get(id)??knownById.get(id)??findEmail(id);
+      return email?.mailboxIds?.[targetMailboxId]!==true;
+    });
+    const alreadyThere=requested.length-toMove.length;
+    if(alreadyThere){
+      toast.info(t('mail-toast-already-in-folder',{count:alreadyThere,folder}),{testId:'mail-move-already-in-folder'});
+    }
+    if(!toMove.length)return;
     // The message open in the reader, when the list does not hold it (opened from search, a thread, a link, or
     // while the list reloads) is still moved: it joins the move as an off-list
     // item (index -1) that undo gives back to the server but not to the list.
-    let taken = takeFromList(ids,keepOpen);
-    const offList = ids.filter((id) => !taken.some((item) => item.email.id === id));
+    let taken = takeFromList(toMove,keepOpen);
+    const offList = toMove.filter((id) => !taken.some((item) => item.email.id === id));
     if (offList.length > 0) {
       const open = openEmail();
       for (const id of offList) {
@@ -1542,7 +1563,6 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       }));
     };
     const total=taken.length;
-    const folder=isolate(mailboxes().find(box=>box.id===targetMailboxId)?.name??t('mail-folder-fallback'));
     const noticeKey=JSON.stringify([acct,preferenceAccount()?.generation,origin,targetMailboxId,label(1)]);
     const role=mailboxes().find(box=>box.id===targetMailboxId)?.role;
     const noticeGroup=undoReplaying()?undefined:beginMoveNotice(noticeKey,total,count=>t(offlineNoticeKey(),{count,folder}));

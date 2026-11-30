@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Email } from '../api/jmap-types.ts';
 import { matchesOffline, offlineSearch, type OfflineQuery } from './search.ts';
+import { offlineQueryOf } from '../search/searchQuery.ts';
 
 function email(over: Partial<Email> & Pick<Email, 'id'>): Email {
   return {
@@ -28,6 +29,13 @@ const corpus: Email[] = [
 ];
 
 describe('matchesOffline', () => {
+  it('evaluates OR branches over the selected cached headers and preserves exact field values', () => {
+    const excluded=email({id:'trash',subject:'Invoice',mailboxIds:{trash:true}});
+    const query=offlineQueryOf('from:b*b@vendor.example|subject:invoice');
+    expect(offlineSearch([...corpus,excluded],{...query,inMailboxOtherThan:['trash']}).map(row=>row.id)).toEqual(['b','c']);
+    expect(offlineSearch(corpus,offlineQueryOf('"Lunch|Invoice"'))).toEqual([]);
+    expect(matchesOffline(email({id:'literal',subject:'Lunch|Invoice'}),offlineQueryOf('subject:"Lunch|Invoice"'))).toBe(true);
+  });
   it('keeps a bodyless DMARC report searchable without treating its null preview as text', () => {
     const report = email({ id: 'dmarc', subject: 'Report domain: example.org', preview: null, hasAttachment: true });
     expect(matchesOffline(report, { body: 'anything' })).toBe(false);

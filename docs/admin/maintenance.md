@@ -53,6 +53,14 @@ If the stored setting cannot be read, the server refuses user requests as if mai
   - **Search index**: shows how many stored messages are indexed (**… of … stored message(s) are indexed.**) and where the index lives. **Rebuild search index** reads the stored mail again and replaces what the index holds. The server also rebuilds the index at start when it does not match the stored mail. Mail of zero-access accounts is not indexed, so search finds nothing for those accounts. Only one rebuild runs at a time (**A rebuild is already running. Wait for it to finish.**). In proxy mode the server has no search index and the card says so.
   - **Re-thread mailbox**: choose an **Account** and **Re-thread mailbox**. It runs conversation threading again over the account's stored mail and gives the threads new keys. Threads may merge or split, and people may see conversations regrouped. It deletes no mail and can be repeated, and it never runs by itself. The result says how many messages were moved to a different thread.
 
+## Search index RAM cache
+
+In **Server settings**, search for **Search RAM**. For a disk-backed search index, the server can build a RAM copy after an account reaches its configured search threshold. The copy is evicted after the idle timeout, and an index publication for that account invalidates it. The disk index remains the durable copy.
+
+The account limit defaults to zero. To enable up to 1 GiB for one account, set its **Search RAM limit per account** to **1024 MiB** and set the global **Search RAM budget** to at least **1024 MiB**. The total budget counts retained index files across accounts in each server process. Background builds and queries also use working memory.
+
+When the search publisher is paused or at capacity, moves and deletes record their pending index work in the same database transaction as the mailbox change. The publisher replays that work when it can resume, including after a restart.
+
 ## Options
 
 | Label | What it does | Default | Who can change it |

@@ -7,8 +7,8 @@ import {brandAsset} from './assets.ts';
 void loadBrandRegistry().catch(() => undefined);
 
 /** `mail.brandAvatars.requireAuth`: how much proof a sender brand icon needs. */
-export type RequireAuth = 'never' | 'known-failure' | 'always';
-export const REQUIRE_AUTH_MODES: readonly RequireAuth[] = ['never', 'known-failure', 'always'];
+export const REQUIRE_AUTH_MODES = ['never', 'known-failure', 'dmarc-or-dkim', 'dmarc', 'always'] as const;
+export type RequireAuth = typeof REQUIRE_AUTH_MODES[number];
 export const DEFAULT_REQUIRE_AUTH: RequireAuth = 'known-failure';
 export const isRequireAuth = (value: unknown): value is RequireAuth => typeof value === 'string' && (REQUIRE_AUTH_MODES as readonly string[]).includes(value);
 
@@ -27,21 +27,17 @@ export function authFailed(auth: AuthEvidence | null | undefined): boolean {
   return auth.dkim.result === 'fail' && 'spf' in auth && auth.spf?.result === 'fail';
 }
 
-/** The strict proof of `always` mode: aligned DMARC pass plus DKIM pass for a domain of the same brand. */
-function authProves(brandId: string, auth: AuthEvidence | null | undefined): boolean {
-  if (!auth) return false;
-  if (auth.dmarc.result !== 'pass' || auth.dmarc.aligned !== true) return false;
-  if (auth.dkim.result !== 'pass' || !auth.dkim.domain) return false;
-  return brandForHost(auth.dkim.domain)?.id === brandId;
-}
-
 export type IconDecision = 'show' | 'unverified' | 'hide';
 
 /** Decide whether a matched icon may be shown for a message in the given mode. */
-export function authDecision(mode: RequireAuth, proves: () => boolean, auth: AuthEvidence | null | undefined): IconDecision {
+function authDecision(mode: RequireAuth, matchesBrand: (domain: string) => boolean, auth: AuthEvidence | null | undefined): IconDecision {
   if (mode === 'never') return 'show';
-  if (mode === 'always') return proves() ? 'show' : 'unverified';
-  return authFailed(auth) ? 'unverified' : 'show';
+  if (mode === 'known-failure') return authFailed(auth) ? 'unverified' : 'show';
+  const dmarc = auth?.dmarc.result === 'pass' && auth.dmarc.aligned === true;
+  if (mode === 'dmarc') return dmarc ? 'show' : 'unverified';
+  const dkim = auth?.dkim.result === 'pass' && !!auth.dkim.domain && matchesBrand(auth.dkim.domain);
+  const verified = mode === 'always' ? dmarc && dkim : dmarc || (dkim && !authFailed(auth));
+  return verified ? 'show' : 'unverified';
 }
 
 /**
@@ -55,7 +51,7 @@ export function authDecision(mode: RequireAuth, proves: () => boolean, auth: Aut
 export function brandAvatarDecision(address: string | null | undefined, auth: AuthEvidence | null | undefined, mode: RequireAuth = DEFAULT_REQUIRE_AUTH): {brand: BrandEntry | undefined; unverified: boolean} {
   const brand = address ? brandForHost(address) : undefined;
   if (!brand || (brand.noMark && !brandAsset(brand.id)) || brand.category === 'mail') return {brand: undefined, unverified: false};
-  const decision = authDecision(mode, () => authProves(brand.id, auth), auth);
+  const decision = authDecision(mode, domain => brandForHost(domain)?.id === brand.id, auth);
   return decision === 'show' ? {brand, unverified: false} : {brand: undefined, unverified: true};
 }
 
@@ -82,11 +78,10 @@ export function senderIconDecision(
 ): IconDecision {
   if (!address || !icon) return 'hide';
   if (icon.id === GENERIC_ICON_ID) return 'show';
-  const proves = (): boolean => {
-    if (!auth || auth.dmarc.result !== 'pass' || auth.dmarc.aligned !== true || auth.dkim.result !== 'pass' || !auth.dkim.domain) return false;
+  const matchesBrand = (domain: string): boolean => {
+    if (lookup(`x@${domain}`)?.id === icon.id) return true;
     const registry = brandForHost(address);
-    if (registry) return brandForHost(auth.dkim.domain)?.id === registry.id;
-    return lookup(`x@${auth.dkim.domain}`)?.id === icon.id;
+    return !!registry && brandForHost(domain)?.id === registry.id;
   };
-  return authDecision(mode, proves, auth);
+  return authDecision(mode, matchesBrand, auth);
 }

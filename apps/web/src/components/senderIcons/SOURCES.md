@@ -1,6 +1,6 @@
 # Bundled sender icons
 
-Brand paths are from [Simple Icons](https://github.com/simple-icons/simple-icons), CC0-1.0; see LICENSE.md. Names and marks identify sender domains and do not certify authenticity. Government icons are original generic civic-building artwork, not official seals. No sender logo is downloaded at runtime.
+Brand paths are from [Simple Icons](https://github.com/simple-icons/simple-icons), CC0-1.0; see LICENSE.md. Names and marks identify sender domains and do not certify authenticity. Government domains use original civic-building artwork or an institution-specific asset documented below. No sender logo is downloaded at runtime.
 
 | Name | Exact vector source |
 | --- | --- |
@@ -187,7 +187,7 @@ The 15-bank selection is cross-referenced with the [Banco de Portugal institutio
 
 ## Portuguese public institutions
 
-The generic civic icon (original artwork, not an official seal) additionally covers IEFP (`iefp.pt`), IMT (`imt-ip.pt`), ANACOM (`anacom.pt`), ASF (`asf.com.pt`), CMVM (`cmvm.pt`), Banco de Portugal (`bportugal.pt`), INE (`ine.pt`), IRN (`irn.justica.gov.pt`), AIMA (`aima.gov.pt`) and DGES (`dges.gov.pt`). These official institution domains supplement the existing AT, Segurança Social, Justiça and SNS24 mappings; the most specific domain wins.
+The generic civic icon (original artwork, not an official seal) additionally covers IEFP (`iefp.pt`), IMT (`imt-ip.pt`), ANACOM (`anacom.pt`), ASF (`asf.com.pt`), CMVM (`cmvm.pt`), Banco de Portugal (`bportugal.pt`), INE (`ine.pt`), AIMA (`aima.gov.pt`) and DGES (`dges.gov.pt`). These official institution domains supplement the existing AT, Segurança Social, Justiça and SNS24 mappings; the most specific domain wins.
 
 | Synology | https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/synology.svg |
 | QNAP | https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/qnap.svg |
@@ -317,11 +317,15 @@ All assets below are bundled locally. Domains remain hints, never authentication
 | Lovable | https://lovable.dev/favicon.ico; https://lovable.dev/support publishes support@lovable.dev. Exclude user-hosted lovable.app sites. |
 | AdvanceCare | https://www.advancecare.pt/-/media/images/advancecare/favicon-16x16.png; advancecare.com redirects to https://www.advancecare.pt/para-si; https://www.advancecare.pt/institucional/informacoes-legais/codigo-de-conduta publishes linha.de.reporte@advancecare.com. |
 | Viva.com | https://www.viva.com/favicon.ico; https://developer.viva.com/apis-for-point-of-sale/card-terminals-devices/ documents viva.com and vivapayments.com. |
-| Bolt | https://assets.homepage.bolt.eu/1.26.0/public/common-assets/android-chrome-192x192.png (linked official homepage). Match mobility service bolt.eu and dot subdomains; exclude unrelated checkout company bolt.com. |
+| Bolt | The official homepage links its 192 px Android mark. The previously bundled 1.26.0 PNG is byte-identical to the 1.27.6 PNG served on 2026-11-29 (SHA-256 `4d5ebadbf2d3a9d7abbf9a7eda40b8dc65109fd1a156c6de9109ba5ebf29bea1`). The mobility service controls `bolt.eu` and its subdomains. [Homepage](https://bolt.eu/pt-pt/) · [Official asset](https://assets.homepage.bolt.eu/1.27.6/public/common-assets/android-chrome-192x192.png) |
 | Mediant shareholder documents | https://www.proxydocs.com/favicon.ico (identical to mediantonline.com favicon); https://www.proxydocs.com/edocs/request displays Mediant; https://tradezero.com/support/questions/are-emails-from-prospectusdocs-com-and-proxydocs-com-legitimate confirms shareholder-document delivery. No broker identity inferred from email local part. |
 | iGEST | https://publico.igest.pt/icon.png?icon.3tzc0-0tjuzka.png (linked homepage); https://publico.igest.pt/pt/contactos publishes apoio@igest.pt. User clarified igest.pt; exclude unrelated ITGest/i-gest. |
 | Razer Support | Reuse official https://www.razer.com/favicon.png; https://dl.razer.com/master-guides/Krait/KraitOMG-ENG.pdf documents www.razersupport.com, now redirecting to mysupport.razer.com. |
-| Justiça | Original generic civic glyph, not a seal; https://www.citius.mj.pt/portal/linksministerio.aspx establishes Ministry family. Extend existing Justiça entry to mj.pt; retain specific domain priority. |
+| Justiça | The Justiça portal supplies the compact gold @ favicon that accompanies its masthead. Bind it to the exact Ministry and portal addresses `mj.pt` and `justica.gov.pt`. Individual agencies occupy subdomains within both namespaces. [Ministry directory](https://www.citius.mj.pt/portal/linksministerio.aspx) · [Justice portal](https://justica.gov.pt/Area-Governamental) · [Official favicon](https://justica.gov.pt/Portals/0/favicon.ico) |
+| Instituto dos Registos e do Notariado | The IRN portal links its own compact gold IRN wordmark. Its contact directory publishes `@irn.mj.pt` addresses. The catalogue covers `irn.mj.pt` and `irn.justica.gov.pt` and their subdomains. [IRN contacts](https://irn.justica.gov.pt/Contactos/Lista) · [IRN portal](https://irn.justica.gov.pt/) · [Official favicon](https://irn.justica.gov.pt/Portals/33/IRN_LOGO_32_32.ico) |
+| Segurança Social | The public Segurança Social portal publishes its own multicolour favicon, and its service FAQ gives a support address at `seg-social.pt`. The bundled icon covers that domain and its subdomains. [Service contact](https://www.plataformaservicos.seg-social.pt/psi/faqs.html) · [Portal](https://www.seg-social.pt/ptss/) · [Official favicon](https://www.seg-social.pt/ptss/javax.faces.resource/img/favicon.ico) |
+| SGMAI | The Secretaria-Geral publishes `sec.geral.mai@sg.mai.gov.pt` and supplies its 96 px institutional mark through its web manifest. The catalogue scopes that mark to `sg.mai.gov.pt` and its subdomains. [Contact directory](https://www.sg.mai.gov.pt/pt/Contactos/Pages/default.aspx) · [Manifest](https://www.sg.mai.gov.pt/Style%20Library/portal/site.webmanifest) · [Official PNG](https://www.sg.mai.gov.pt/Style%20Library/portal/img/app/favicon-96x96.png) |
+| lastminute.com | The corporate site supplies the pink “lm” touch icon. Its press team publishes `corporatepr@lastminute.com`. The catalogue covers the travel brand’s `lastminute.com` domain and its subdomains. [Corporate site](https://corporate.lastminute.com/) · [Press contact](https://media.staticroot.com/DAM/Artwork/lastminute.com/press_release/2026/20260624_PR_lastminute.com%20AGM-EN.pdf) · [Official PNG](https://corporate.lastminute.com/wp-content/uploads/2022/03/lm_Pink_Icon.png) |
 | Defesa Nacional | Original generic civic glyph, not a seal; https://www.defesa.gov.pt/pt/Paginas/contactos.aspx publishes dscrp@defesa.pt and other Ministry contacts. Map defesa.pt and defesa.gov.pt with proper subdomains. |
 
 Porkbun and IMT were already correctly mapped. https://porkbun.com/security limits official email to @porkbun.com; the existing pink pig is the homepage-linked https://porkbun.com/images/favicons/apple-icon-180x180.png. Do not associate customer-hosted domains or shared abuse-provider domains with Porkbun. IMT's existing mark matches https://www.imt-ip.pt/wp-content/uploads/2025/01/cropped-favicon-imt-180x180.png; https://www.imt-ip.pt/contacto/sede/ publishes imt@imt-ip.pt. Added rendering/security regression coverage, without claiming artwork corrections for these already-covered domains.
@@ -332,8 +336,30 @@ Porkbun and IMT were already correctly mapped. https://porkbun.com/security limi
 | Sender | Official bundled source and domain evidence |
 | --- | --- |
 | Workable | https://www.workable.com/static/android-chrome-192x192.png (linked homepage icon); https://help.workable.com/hc/en-us/requests/new publishes support@workable.com; https://help.workable.com/hc/en-us/articles/44352144599831-Accepting-an-invitation-to-join-Workable explicitly identifies invitation emails from @workablemail.com. This mark identifies the recruiting platform, not the employer. |
+| OneTrust | https://www.onetrust.com/favicon.ico is linked by the official homepage. https://www.onetrust.com/forms/contact-us/ publishes OneTrust addresses at onetrust.com. |
+| WebTuga | https://www.webtuga.pt/images/favicon-webtuga.png is linked by the official homepage. https://www.webtuga.pt/home/contactos publishes support and commercial addresses at webtuga.pt. |
+| ZEN.COM | https://apps.apple.com/us/app/zen-com-mobile-wallet/id1505547865 displays the icon supplied by ZEN.COM UAB. https://ask.zen.com/hc/en-us/articles/360017407100-How-to-contact-ZEN-Customer-Support confirms the sender domain. |
+| ViaCTT | The icon is cropped from the ViaCTT logo in https://www.ctt.pt/application/themes/pdfs/empresas/viactt_documentos_adesao.pdf, where CTT publishes aderir@viactt.pt. |
+| CTT Express | The favicon linked by https://www.cttexpress.com/ is bundled as a PNG. https://www.cttexpress.com/ayuda/ publishes the contact address ccaweb@cttexpress.com. |
+| ok! seguros | https://okteleseguros.pt/ links its favicon at https://okteleseguros.pt/hubfs/Logo.png. https://okteleseguros.pt/contactos publishes the sender domain okseguros.pt. |
+| Stremio | https://www.stremio.com/ uses https://www.stremio.com/assets/stremio-logo-small-DmKKoSIJ.png as its compact brand mark. |
+| Autoridade Tributária e Aduaneira | https://www.portaldasfinancas.gov.pt/at/html/favicon.ico is linked by the official tax portal. https://aduaneiro.portaldasfinancas.gov.pt/ publishes a contact address at at.gov.pt. |
+| ITJobs | https://static.itjobs.pt/images/android-chrome-192x192.png is the icon linked by https://www.itjobs.pt/. |
+| Zurich Insurance | Circular mark extracted from https://commons.wikimedia.org/wiki/File:Zurich_Insurance_Group_logo.svg, which credits Zurich's brand library; https://www.zurich.com.pt/pt-pt/contactos lists Zurich contacts using zurich.com; https://www.zurich.co.uk/about-us/contact-us is the UK contact page. |
 | Viva Wallet | Existing Viva.com artwork; https://www.vivawallet.com/ redirects to https://www.viva.com/en-eu; https://developer.viva.com/webhooks-for-payments/ documents vivawallet.com service domain. |
 | Trust in News | https://www.trustinnews.pt/apple-touch-icon-144x144.png (official homepage touch icon); homepage publishes recursoshumanos@trustinnews.pt and https://www.trustinnews.pt/politica.html publishes dpo@trustinnews.pt. This is the publisher's mark, not a particular magazine. |
 | iMED | https://imed.pt/imed/favicon.ico (linked official /imed/home page); https://imed.pt/imed/Manuais/manual_adesao_medico.pdf publishes apoio@imed.pt. |
 | MEO legacy telecom.pt | Existing MEO artwork; https://www.meo.pt/suporte/seguranca-online-phishing publishes csirt@telecom.pt; https://conteudos.meo.pt/meo/Documentos/Privacidade-e-Protecao-de-Dados/regulamento-protecao-dados-pessoais.pdf identifies MEO and its DPOAlticePortugal@telecom.pt contact. |
 | agap2IT | https://cdn.prod.website-files.com/67e591483ead28bd0bd6e18a/68603d67ba58e3032dade616_Frame%2010.png (official agap2-it.pt homepage touch icon); https://www.agap2-it.pt/pt/contacto publishes lisboa@agap2.pt. Match only the verified Portuguese web/email domain family, not similarly named businesses. |
+
+## AliveCor and Samsung sender domains (2026-11-29)
+
+AliveCor's [corporate site](https://alivecor.com/) links the [bundled 16, 32 and 48 pixel favicon](https://alivecor.com/favicon.ico?favicon.3dbb740e.ico). The [UK contact page](https://alivecor.com/uk/resource-hub) publishes an @alivecor.com address. The mark applies to the exact domain.
+
+Samsung's existing mark also applies to samsungmail.com. The [authoritative registrar record](https://whois.co.kr/rdap/domain/SAMSUNGMAIL.COM) names Samsung Electronics Co., Ltd. as registrant. [Samsung's store list](https://images.samsung.com/is/content/samsung/p5/tr/supurgede-indirim-firsati/store-list.pdf) publishes an email address at this domain.
+
+## Dating communities (2026-11-29)
+
+Boo publishes `hello@boo.world` in its FAQ. Its homepage supplies the bundled 96-pixel ghost icon. [Boo FAQ](https://boo.world/faq) · [Official icon](https://boo.world/icon-96.png)
+
+Tinder publishes contact addresses at `tinder.com` and `gotinder.com`. Its homepage supplies the bundled 180-pixel flame icon for sender avatars. [Tinder contact page](https://tinder.com/contact/intl/en-GB/) · [Official icon](https://tinder.com/static/apple-touch-icon.png)

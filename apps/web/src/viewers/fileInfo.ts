@@ -1,4 +1,5 @@
 import {viewerKindFor} from '../contracts/viewer.ts';
+import {officeFormatFor} from '../contracts/office.ts';
 import type { IconName } from '../components/Icon.tsx';
 
 const EXECUTABLE = new Set('exe dll com scr msi msp bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta lnk url desktop app dmg pkg deb rpm sh bash jar apk iso img reg chm cpl pif gadget msc msix msixbundle appx appxbundle vb sct ocx sys drv inf scf iqy slk xll'.split(' '));
@@ -27,7 +28,7 @@ export function inspectFile(name: string, mime: string, header = new Uint8Array(
   if (EXECUTABLE.has(extension) || detected === 'application/x-executable') warnings.push('executable');
   if (MACRO.has(extension)) warnings.push('macro');
   if (/[\u202a-\u202e\u2066-\u2069]/u.test(name) || /\.(?:pdf|txt|docx?|xlsx?|jpe?g|png)\s*\.[^.]+$/i.test(name)) warnings.push('disguisedName');
-  const zipDocument = /^(?:docx|xlsx|pptx|odt|ods|odp)$/.test(extension) || MACRO.has(extension);
+  const zipDocument = !!officeFormatFor(mime,name) || /^(?:docx|xlsx|pptx|odt|ods|odp)$/.test(extension) || MACRO.has(extension);
   if (detected && normalized && normalized !== 'application/octet-stream' && detected !== normalized && !(detected === 'application/zip' && zipDocument)) warnings.push('typeMismatch');
   if (['html', 'htm', 'svg'].includes(extension)) warnings.push('activeDocument');
   const icon: IconName = normalized.startsWith('image/') ? 'image' : normalized.startsWith('audio/') ? 'fileAudio' : normalized.startsWith('video/') ? 'fileVideo' : extension === 'pdf' ? 'filePdf' : /^(?:zip|7z|rar|tar|gz|bz2|xz)$/.test(extension) ? 'archive' : /^(?:json|xml|html|htm|md|js|css|yaml|yml)$/.test(extension) ? 'fileCode' : ['eml', 'msg'].includes(extension) ? 'mail' : 'file';

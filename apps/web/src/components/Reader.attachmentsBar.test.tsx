@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { AppContext } from '../state/context.ts';
 import type { AppState } from '../state/store.ts';
 import type { Email } from '../api/jmap-types.ts';
@@ -14,7 +14,7 @@ function setup(email: Record<string, unknown>, policyResponse: unknown = policy)
     ? new Response('no', { status: 500 })
     : new Response(JSON.stringify(policyResponse), { status: 200, headers: { 'content-type': 'application/json' } }))));
   const app = {
-    accountId: () => 'a1', downloadUrl: () => 'https://m/d/{accountId}/{blobId}/{name}?type={type}', showToast, openMessage,
+    accountId: () => 'a1', downloadUrl: () => 'https://m/d/{accountId}/{blobId}/{name}?type={type}', showToast, openMessage, readLoading: () => false,
     nextcloud: { enabled: () => false, ensureEnabled: () => Promise.resolve(), service: {} },
   } as unknown as AppState;
   const view = render(() => <AppContext.Provider value={app}><AttachmentsPane email={{ id: email['id'] as string, ...email } as unknown as Email} /></AppContext.Provider>);
@@ -30,14 +30,12 @@ describe('AttachmentsPane bar and reasons', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(showToast).not.toHaveBeenCalled();
   });
-  it('shows a compact bar with Retry, and toasts once, when hasAttachment has no list', async () => {
-    const { showToast, openMessage, view } = setup({ id: 'miss1', hasAttachment: true });
+  it.each([undefined, [{ blobId: null }]])('offers one in-reader Retry for missing attachment metadata (%j)', parts => {
+    const { showToast, openMessage, view } = setup({ id: 'miss1', hasAttachment: true, attachments: parts });
     expect(view.queryByTestId('reader-attachments-bar')).not.toBeNull();
-    expect(view.queryByTestId('reader-attachments-retry')).not.toBeNull();
-    await waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
-    const [, , , extra] = showToast.mock.calls[0]!;
-    extra.action.run();
+    fireEvent.click(view.getByTestId('reader-attachments-retry'));
     expect(openMessage).toHaveBeenCalledWith('miss1');
+    expect(showToast).not.toHaveBeenCalled();
   });
   it('is silent for a message with no attachments', async () => {
     const { showToast, view } = setup({ id: 'none1', hasAttachment: false, attachments: [] });

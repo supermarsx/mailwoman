@@ -3323,7 +3323,7 @@ The reader and the message list show a bundled brand logo beside the sender when
 <a id="mail.brandAvatars.requireAuth"></a>
 ### Authentication needed for brand logos (`mail.brandAvatars.requireAuth`)
 
-`never` shows the logo whenever the domain matches. `known-failure` (default) hides it only on a known failure. `always` shows it only after an aligned DMARC pass with DKIM for a domain of the same brand, so unopened mail shows initials. User and domain overrides can be locked, like `mail.brandAvatars`, which stays the master switch.
+`never` shows the logo whenever the domain matches. `known-failure` (default) allows unchecked messages and hides the logo on a known failure. `dmarc-or-dkim` requires aligned DMARC or a matching DKIM signature without a known failure. `dmarc` requires an aligned DMARC pass. `always` requires both aligned DMARC and DKIM for a domain of the same brand. Administrators can set or lock user and domain overrides.
 
 Domain matching uses whole registrable-domain suffixes, so `paypal.com.evil.io` or `evilpaypal.com` never match. Logos are bundled with the app and nothing is requested
 from the sender or a logo service. See `docs/brand-logos.md`.
@@ -4693,7 +4693,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | [`properties.shortcut.key`](#properties.shortcut.key) | text, up to 32 characters | `"Alt+Enter"` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.accountunreadbadge"></a>[`mail.accountUnreadBadge`](#mail.accountUnreadBadge) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.brandavatars"></a>[`mail.brandAvatars`](#mail.brandAvatars) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
-| <a id="mail.brandavatars.requireauth"></a>[`mail.brandAvatars.requireAuth`](#mail.brandAvatars.requireAuth) | one of `never`, `known-failure`, `always` | `"known-failure"` | server, domain, user |  | Applied by the web app only. |
+| <a id="mail.brandavatars.requireauth"></a>[`mail.brandAvatars.requireAuth`](#mail.brandAvatars.requireAuth) | one of `never`, `known-failure`, `dmarc-or-dkim`, `dmarc`, `always` | `"known-failure"` | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.unifiedaccount.accounts"></a>[`mail.unifiedAccount.accounts`](#mail.unifiedAccount.accounts) | list of up to 32 strings, each up to 128 characters | `["*"]` | server, domain, user |  | Applied by the server and the web app. |
 | <a id="mail.unifiedaccount.folders"></a>[`mail.unifiedAccount.folders`](#mail.unifiedAccount.folders) | list of up to 512 strings, each up to 512 characters | `["*"]` | server, domain, user |  | Applied by the server and the web app. |
 | <a id="mail.unifiedaccount.allowedaccounts"></a>[`mail.unifiedAccount.allowedAccounts`](#mail.unifiedAccount.allowedAccounts) | list of up to 32 strings, each up to 128 characters | `["*"]` | server, domain, one user (administrator only) |  | Applied by the server and the web app. |

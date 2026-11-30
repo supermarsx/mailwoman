@@ -29,7 +29,7 @@ const FIXTURES: Record<string, ReturnType<typeof part>[]> = {
 
 function mount(attachments: unknown[] | undefined, hasAttachment = true) {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(policy), { status: 200, headers: { 'content-type': 'application/json' } }))));
-  const app = { accountId: () => 'a1', downloadUrl: () => 'https://m/d/{accountId}/{blobId}/{name}?type={type}', showToast: vi.fn(), openMessage: vi.fn(), nextcloud: { enabled: () => false, ensureEnabled: () => Promise.resolve(), service: {} } } as unknown as AppState;
+  const app = { accountId: () => 'a1', downloadUrl: () => 'https://m/d/{accountId}/{blobId}/{name}?type={type}', showToast: vi.fn(), openMessage: vi.fn(), readLoading: () => false, nextcloud: { enabled: () => false, ensureEnabled: () => Promise.resolve(), service: {} } } as unknown as AppState;
   const email = { id: `m${++n}`, hasAttachment, ...(attachments ? { attachments } : {}) } as unknown as Email;
   return render(() => <AppContext.Provider value={app}><AttachmentsPane email={email} /></AppContext.Provider>);
 }

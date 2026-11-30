@@ -1417,6 +1417,7 @@ async fn build_app_inner(
         )
         .await;
         let posture = stores_v6::StorePostureSource::load(&store).await;
+        engine.attach_search_ram_policy(Arc::new(engine_mode::SearchRamSettings(store.clone())));
         let feed = Arc::new(stores_v6::AdminAuditFeed::new(admin.clone()));
         engine.attach_v6(
             mw_engine::V6Hooks::new()

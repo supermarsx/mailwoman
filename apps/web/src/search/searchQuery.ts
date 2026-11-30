@@ -104,6 +104,12 @@ function lex(input: string): Tok[] {
   while (i < chars.length) {
     const c = chars[i]!;
     if (isSpace(c)) { i += 1; continue; }
+    if (c === '|') {
+      const end = i + (chars[i + 1] === '|' ? 2 : 1);
+      out.push({ t: 'or', start: i, end });
+      i = end;
+      continue;
+    }
     if (c === '(') { out.push({ t: 'lparen', start: i, end: i + 1 }); i += 1; continue; }
     if (c === ')') { out.push({ t: 'rparen', start: i, end: i + 1 }); i += 1; continue; }
     if (c === '-') {
@@ -120,14 +126,14 @@ function lex(input: string): Tok[] {
     }
     let j = i;
     let word = '';
-    while (j < chars.length && !isSpace(chars[j]) && chars[j] !== '(' && chars[j] !== ')' && chars[j] !== '"') {
+    while (j < chars.length && !isSpace(chars[j]) && chars[j] !== '(' && chars[j] !== ')' && chars[j] !== '"' && chars[j] !== '|') {
       word += chars[j];
       j += 1;
     }
     const start = i;
     i = j;
     if (word === 'AND' || word === 'and' || word === '&&') { out.push({ t: 'and', start, end: i }); continue; }
-    if (word === 'OR' || word === 'or' || word === '||') { out.push({ t: 'or', start, end: i }); continue; }
+    if (word === 'OR' || word === 'or') { out.push({ t: 'or', start, end: i }); continue; }
     if (word === 'NOT' || word === 'not') { out.push({ t: 'not', start, end: i }); continue; }
     const colon = word.indexOf(':');
     if (colon >= 0) {
@@ -153,21 +159,24 @@ function lex(input: string): Tok[] {
 // Parser
 // ---------------------------------------------------------------------------
 
+function hasTopLevelOr(toks: readonly Tok[]): boolean {
+  let depth = 0;
+  for (const tok of toks) {
+    if (tok.t === 'lparen') depth += 1;
+    else if (tok.t === 'rparen') depth = Math.max(0, depth - 1);
+    else if (tok.t === 'or' && depth === 0) return true;
+  }
+  return false;
+}
+
 /** Parse the search input into terms. Never throws. */
 export function parseQuery(input: string): SearchQuery {
   const chars = Array.from(input);
   const slice = (start: number, end: number): string => chars.slice(start, end).join('');
   const toks = lex(input);
   if (toks.length === 0) return EMPTY_QUERY;
-
-  // A top-level OR makes the whole query one expression: splitting it into
-  // AND-ed chips would say something the server does not run.
-  let depth = 0;
-  for (const tok of toks) {
-    if (tok.t === 'lparen') depth += 1;
-    else if (tok.t === 'rparen') depth = Math.max(0, depth - 1);
-    else if (tok.t === 'or' && depth === 0) return { terms: [{ kind: 'expr', text: input.trim() }] };
-  }
+  // A top-level OR is one expression chip, including both of its branches.
+  if (hasTopLevelOr(toks)) return { terms: [{ kind: 'expr', text: input.trim() }] };
 
   const terms: Term[] = [];
   let i = 0;
@@ -223,7 +232,7 @@ export function quote(value: string): string {
 
 /** Whether a field value can be written bare after `op:`. */
 function bareFieldValue(value: string): boolean {
-  return value !== '' && !/[\s()"]/u.test(value);
+  return value !== '' && !/[\s()"|]/u.test(value);
 }
 
 /** Whether a free-text word can be written bare (it must not lex as anything else). */
@@ -250,7 +259,11 @@ export function serializeTerm(term: Term): string {
 
 /** The canonical query text: one space between terms. */
 export function serializeQuery(query: SearchQuery): string {
-  return query.terms.map(serializeTerm).filter((s) => s !== '').join(' ');
+  return query.terms.map(term => {
+    const text = serializeTerm(term);
+    // A newly added filter applies to the whole expression.
+    return query.terms.length > 1 && term.kind === 'expr' && hasTopLevelOr(lex(text)) ? `(${text})` : text;
+  }).filter(text => text !== '').join(' ');
 }
 
 /** Rewrite input text into its canonical form. */
@@ -437,15 +450,20 @@ export function resolveScope(value: string, all: readonly ScopeMailbox[]): Scope
 /** The text the server runs: `in:` names resolved to mailbox ids (the engine's
  *  `in:` matches ids). Everything else is the input as typed. */
 export function serverQueryText(input: string, all: readonly ScopeMailbox[]): string {
+  if (!/\b(?:in|include):/iu.test(input)) return input;
   const query = parseQuery(input);
-  if (!query.terms.some((t) => t.kind === 'field' && (t.op === 'in' || isTrashOption(t)))) return input;
-  return serializeQuery({
-    terms: query.terms.filter(t=>!isTrashOption(t)).map((t) => {
-      if (t.kind !== 'field' || t.op !== 'in') return t;
-      const box = resolveScope(t.value, all);
-      return box && box.id !== t.value ? { ...t, value: box.id, quoted: false } : t;
-    }),
-  });
+  const base = query.terms.some(isTrashOption) ? serializeQuery({terms:query.terms.filter(t=>!isTrashOption(t))}) : input;
+  const chars = Array.from(base);
+  const pieces: string[] = [];
+  let start = 0;
+  for (const token of lex(base)) {
+    if (token.t !== 'atom' || token.field !== 'in') continue;
+    const box = resolveScope(token.value, all);
+    if (!box || box.id === token.value) continue;
+    pieces.push(chars.slice(start,token.start).join(''), serializeTerm(fieldTerm('in',box.id)));
+    start = token.end;
+  }
+  return pieces.length ? pieces.join('') + chars.slice(start).join('') : base;
 }
 
 /** Set the folder scope: a mailbox, or null for all folders. */
@@ -459,36 +477,44 @@ export function includesTrash(query:SearchQuery):boolean {return query.terms.som
 export function setIncludeTrash(query:SearchQuery,enabled:boolean):SearchQuery {
   const terms=query.terms.filter(term=>!isTrashOption(term));
   if(!enabled)return {terms};
-  // Metadata must AND the whole retained expression, not become part of its
-  // last OR branch when the text is parsed again.
-  const grouped=(term:Term):Term=>{
-    if(term.kind!=='expr')return term;
-    let depth=0;
-    for(const token of lex(term.text)){
-      if(token.t==='lparen')depth++;
-      else if(token.t==='rparen')depth=Math.max(0,depth-1);
-      else if(token.t==='or'&&depth===0)return {...term,text:`(${term.text})`};
-    }
-    return term;
-  };
-  return {terms:[...terms.map(grouped),fieldTerm('include','trash')]};
+  return {terms:[...terms,fieldTerm('include','trash')]};
 }
 
 /** Specific folder scopes remain explicit; ordinary all-folder searches omit Trash. */
 export function excludedSearchMailboxes(query:SearchQuery,all:readonly ScopeMailbox[]):string[] {
   if(includesTrash(query)||query.terms.some(term=>term.kind==='field'&&term.op==='in'&&!term.negated))return [];
-  return all.filter(box=>box.role==='trash').map(box=>box.id);
+  const excluded = new Set(all.filter(box=>box.role==='trash').map(box=>box.id));
+  for (const term of query.terms) {
+    if (!excluded.size || term.kind !== 'expr') continue;
+    const groups: boolean[] = [false];
+    let negateNext = false;
+    for (const token of lex(term.text)) {
+      if (token.t === 'not') { negateNext = !negateNext; continue; }
+      const negated = groups[groups.length-1] !== negateNext;
+      if (token.t === 'lparen') groups.push(negated);
+      else if (token.t === 'rparen' && groups.length > 1) groups.pop();
+      else if (!negated && token.t === 'atom' && token.field === 'in') {
+        const box = resolveScope(token.value, all);
+        if (box) excluded.delete(box.id);
+      }
+      negateNext = false;
+    }
+  }
+  return [...excluded];
 }
 
 // ---------------------------------------------------------------------------
 // Offline (reduced cached-header search, offline/search.ts)
 // ---------------------------------------------------------------------------
 
-/** The reduced offline filter for a query, when every term has one; else the
- *  whole input as one substring, which is what offline search always did. */
+/** Use the cached Boolean evaluator for alternatives, the reduced header
+ *  filter for flat queries, and the existing substring fallback otherwise. */
 export function offlineQueryOf(input: string, all?:readonly ScopeMailbox[]): OfflineQuery {
   if(new TextEncoder().encode(input).length>4096)throw new RangeError('Search query exceeds 4096 bytes');
   const query = parseQuery(input);
+  if (query.terms.some(term=>term.kind==='expr') && lex(input).some(token=>token.t==='or')) {
+    return {expression:serverQueryText(input,all??[])};
+  }
   const out: { -readonly [K in keyof OfflineQuery]: OfflineQuery[K] } = {};
   const texts: string[] = [];
   const wildcard=(value:string):boolean=>value.includes('*');

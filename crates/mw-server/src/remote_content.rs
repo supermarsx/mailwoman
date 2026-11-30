@@ -1622,25 +1622,6 @@ async fn fetch_image(
     }
     super::record_cache(false);
     super::swr::note(super::swr::Kind::Miss);
-    if !charge_image_fetch(&claims.a, &claims.e, &policy, queue_deadline).await {
-        fetch_limits::record_retryable_failure(
-            &claims.a, &claims.s, &claims.e, &claims.u, claims.x,
-        );
-        super::history::note_busy(429);
-        let mut response = (
-            StatusCode::TOO_MANY_REQUESTS,
-            "remote content rate limit exceeded",
-        )
-            .into_response();
-        // A queued request that ran out of its wait is a transient refusal.
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
-        response
-            .headers_mut()
-            .insert("x-mw-remote-retryable", HeaderValue::from_static("1"));
-        return response;
-    }
     let Ok(url) = reqwest::Url::parse(&claims.u) else {
         return refusal_response(mw_egress::Refusal::BadRequest("malformed URL"));
     };
@@ -1658,6 +1639,7 @@ async fn fetch_image(
         (&claims.a, &claims.e, &claims.u),
         &policy,
         deadline,
+        FetchPurpose::Display,
     )
     .await
     {
@@ -1674,16 +1656,7 @@ async fn fetch_image(
                 outcome(true);
                 return signed_image(png, etag, false);
             }
-            outcome(false);
-            if response
-                .headers()
-                .get("x-mw-remote-retryable")
-                .is_some_and(|v| v == "1")
-            {
-                fetch_limits::record_retryable_failure(
-                    &claims.a, &claims.s, &claims.e, &claims.u, claims.x,
-                );
-            }
+            record_image_response(&claims, &response);
             return response;
         }
     };
@@ -1759,6 +1732,11 @@ pub(super) enum Fetched {
     },
 }
 
+pub(super) enum FetchPurpose {
+    Display,
+    CacheRevalidation,
+}
+
 /// One remote-image fetch under the t56 limits, shared by `/api/rc/i` and the
 /// legacy `/api/image-proxy`: a per-message and per-account slot (waited for,
 /// inside the deadline), the replica's bounded global queue, the per-phase
@@ -1779,6 +1757,7 @@ pub(super) async fn guarded_fetch(
     (account, message, raw_url): (&str, &str, &str),
     policy: &crate::remote_policy::PrivacyPolicy,
     deadline: std::time::Instant,
+    purpose: FetchPurpose,
 ) -> Result<Fetched, Response> {
     let limits = policy.fetch;
     let current = configure_capacity(state, Some(&limits)).await?;
@@ -1798,6 +1777,14 @@ pub(super) async fn guarded_fetch(
         );
         return Err(busy_response());
     };
+    // A long message can queue dozens of images behind its first few. Spend
+    // its account's budget only after the message/account admit this fetch.
+    // A rate wait holds neither the global pipeline nor a network permit.
+    if matches!(purpose, FetchPurpose::Display)
+        && !charge_image_fetch(account, message, policy, queue_deadline).await
+    {
+        return Err(transient_refusal(StatusCode::TOO_MANY_REQUESTS, "image proxy rate limit exceeded"));
+    }
     let Some(pipeline) = acquire_bounded_permit(image_pipeline(), queue_deadline).await else {
         return Err(busy_response());
     };
@@ -1974,8 +1961,12 @@ pub(super) async fn charge_image_fetch(
 /// No fetch slot in time, or the replica is at its ceiling. Not remembered:
 /// nothing is wrong with the image.
 pub(super) fn busy_response() -> Response {
-    super::history::note_busy(503);
-    let mut response = (StatusCode::SERVICE_UNAVAILABLE, "image proxy busy").into_response();
+    transient_refusal(StatusCode::SERVICE_UNAVAILABLE, "image proxy busy")
+}
+
+fn transient_refusal(status: StatusCode, message: &'static str) -> Response {
+    super::history::note_busy(status.as_u16());
+    let mut response = (status, message).into_response();
     let h = response.headers_mut();
     h.insert("x-mw-remote-content", HeaderValue::from_static("failed"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

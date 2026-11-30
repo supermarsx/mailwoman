@@ -1040,7 +1040,7 @@ admin-settings-help-contacts-sender-icons = Show locally bundled icons for recog
 admin-settings-key-mail-brand-avatars = Brand logos beside verified senders
 admin-settings-help-mail-brand-avatars = Show a locally bundled brand logo beside the sender when the sender's domain, or a subdomain of it, belongs to a known brand. See the authentication setting below for when a failed or missing check hides it. No logo is fetched from the sender or a logo service.
 admin-settings-key-mail-brand-avatars-require-auth = Authentication needed for brand logos
-admin-settings-help-mail-brand-avatars-require-auth = never: show a logo whenever the domain matches. known-failure (default): show it unless the message's cached DKIM or DMARC result is a failure; unchecked messages keep the logo. always: show it only after an aligned DMARC pass with DKIM for the brand's own domain. User and domain overrides can be locked.
+admin-settings-help-mail-brand-avatars-require-auth = Choose domain match only, hide on known failure (default), require aligned DMARC or matching DKIM, require aligned DMARC, or require both. The DMARC or DKIM option hides the logo on a known failure. User and domain overrides can be locked.
 
 admin-settings-key-mail-draft-save-mode = Account draft save mode
 admin-settings-help-mail-draft-save-mode = Save after a typing pause, periodically, or only on demand. Saves require a supported upstream Drafts folder; uncertain writes are never automatically retried.
@@ -2282,8 +2282,16 @@ admin-settings-linked-disable-title = Disable saved linked-account access?
 admin-settings-linked-disable-body = Saving this change removes the saved credentials used to renew linked-account access. Users will need to sign in to their linked accounts again when access needs renewing. Re-enabling this option will not restore those credentials.
 admin-settings-linked-disable-confirm = Disable and clear saved access
 
-admin-settings-key-reader-auto-hide-header = Automatically hide message headers
+admin-settings-key-reader-auto-hide-header = Open messages with header details collapsed
 admin-settings-help-reader-auto-hide-header = Open each message with sender, recipient and metadata details collapsed. The subject and actions stay visible. Use Show header to reveal the details. Off by default.
+admin-settings-key-reader-scroll-hide-header = Compact message header on scroll
+admin-settings-help-reader-scroll-hide-header = Hide sender, recipient, and message details on downward scroll. Restore them on upward scroll.
+admin-settings-key-reader-scroll-hide-attachments = Hide the attachment bar on scroll
+admin-settings-help-reader-scroll-hide-attachments = Hide the attachment bar on downward scroll. Restore it on upward scroll.
+admin-settings-key-reader-scroll-hide-remote-images = Hide the remote images bar on scroll
+admin-settings-help-reader-scroll-hide-remote-images = Hide remote image controls on downward scroll. Restore them on upward scroll.
+admin-settings-key-reader-scroll-hide-linked-files = Hide the linked files bar on scroll
+admin-settings-help-reader-scroll-hide-linked-files = Hide external link and linked file controls on downward scroll. Restore them on upward scroll.
 
 admin-settings-key-time-region = Region
 admin-settings-help-time-region = auto or a two-letter region code, such as GB, US or PT.
@@ -2513,6 +2521,8 @@ admin-settings-help-accounts-preload-linked = Keep a small session cache of link
 
 admin-settings-key-accounts-show-connection-status = Show mailbox connection icons
 admin-settings-help-accounts-show-connection-status = Show a small status icon beside mailbox names. Connection status is always available in Linked mailboxes settings. Administrators can set or lock this preference.
+admin-settings-key-accounts-show-folder-counts-on-hover = Show folder counts on mailbox hover
+admin-settings-help-accounts-show-folder-counts-on-hover = Show unread and total counts for Inbox, Spam, and notification folders after hovering over a mailbox in the account picker.
 
 admin-settings-key-security-protection-probe-path-mode = Recognized scan paths
 admin-settings-help-security-protection-probe-path-mode = Enforce blocks the source immediately on its first recognized CMS, webmail, server-console or sensitive-file probe. Independent of unusual-request protection. Source exceptions still apply. Observe records only; Off disables this rule.
@@ -2728,6 +2738,14 @@ admin-settings-key-web-assets-cache-compression-min-bytes = Minimum raw bytes
 admin-settings-help-web-assets-cache-compression-min-bytes = Default: 1024 bytes; range: 256–65536. Retain only variants saving at least 5% and 128 bytes.
 admin-settings-key-performance-prepared-mail = Prepared mail metadata cache
 admin-settings-help-performance-prepared-mail = Prepared metadata only; each response still needs fresh source and authorization checks.
+admin-settings-key-search-ram-cache-total-mi-b = Search RAM budget (MiB)
+admin-settings-help-search-ram-cache-total-mi-b = Total budget per server process for retained search index files. Set to zero to disable RAM copies.
+admin-settings-key-search-ram-cache-account-mi-b = Search RAM limit per account (MiB)
+admin-settings-help-search-ram-cache-account-mi-b = Enable a RAM copy for frequently searched mailboxes. Set to zero to disable it for the account. A 1 GiB account limit also requires a total budget of at least 1024 MiB.
+admin-settings-key-search-ram-cache-idle-seconds = Search RAM idle timeout (seconds)
+admin-settings-help-search-ram-cache-idle-seconds = Evict an account’s RAM copy after this long without an indexed search.
+admin-settings-key-search-ram-cache-min-queries = Indexed searches before RAM warming
+admin-settings-help-search-ram-cache-min-queries = The number of recent indexed searches that must arrive before the server starts building a RAM copy in the background.
 admin-cache-prepared-invalid = Enter every field within its displayed bounds, with no additional fields.
 
 # Sign-in mail summary and interface scaling

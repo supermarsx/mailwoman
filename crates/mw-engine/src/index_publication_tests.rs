@@ -158,16 +158,7 @@ async fn repeated_instability_withholds_ack_and_retains_bounded_dirty_work() {
     // Repair executes behind the closed ordinary-admission barrier. It must
     // reconcile actual authoritative state before reopening new publications.
     f.engine.set_publication_test_hook(None);
-    let mut can_wait = true;
-    let retry = f.engine.reserve_move_publication(&f.account, 1, &mut can_wait);
-    tokio::pin!(retry);
-    tokio::select! {
-        biased;
-        _ = &mut retry => panic!("move reserved publication while repair was pending"),
-        _ = std::future::ready(()) => {}
-    }
     f.engine.recover_index_publication().await.unwrap();
-    drop(retry.await.unwrap());
     assert!(!f.engine.index_publication_status().poisoned);
     assert_eq!(f.engine.index_publication_status().pending_repair_messages, 0);
     assert!(ids(&f.engine, mw_search::Expr::Clause(mw_search::Clause::Keyword("$seen".into()))).is_empty());

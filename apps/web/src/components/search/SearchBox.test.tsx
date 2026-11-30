@@ -183,20 +183,42 @@ describe('SearchBox (t88)', () => {
 
   it('icon buttons: a magnifier submits, × clears; both have names and tooltips', async () => {
     const { app, input } = await setup();
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+    fireEvent.input(input, { target: { value: 'from:x' } });
     const go = screen.getByRole('button', { name: 'Search' });
     expect(go).toHaveAttribute('title', expect.stringContaining('Enter'));
     expect(go.querySelector('svg')).not.toBeNull();
     expect(go.textContent?.trim()).toBe('');
-    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
-    fireEvent.input(input, { target: { value: 'from:x' } });
     fireEvent.click(go);
     await waitFor(() => expect(app.searchActive()).toBe(true));
+    expect(screen.queryByRole('button',{name:'Search'})).toBeNull();
     const clear = screen.getByRole('button', { name: 'Clear' });
     await waitFor(() => expect(clear).toHaveAttribute('title', expect.stringContaining('Esc')));
     fireEvent.click(clear);
     await waitFor(() => expect(app.searchActive()).toBe(false));
     expect(input.value).toBe('');
     expect(screen.queryByRole('toolbar', { name: 'Search filters' })).toBeNull();
+  });
+
+  it('expands the search field while focused and restores only relevant controls on blur', async () => {
+    const {app,input}=await setup();
+    const search=vi.spyOn(app,'searchMessages');
+    vi.useFakeTimers();
+    input.focus();
+    expect(input).toHaveFocus();
+    expect(screen.queryByRole('button',{name:'Filters'})).toBeNull();
+    fireEvent.input(input,{target:{value:'unsubmitted'}});
+    expect(screen.queryByRole('button',{name:'Search'})).toBeNull();
+    input.blur();
+    expect(screen.getByRole('button',{name:'Search'})).toBeVisible();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button',{name:'Search'})).toBeNull();
+    expect(screen.getByRole('toolbar',{name:'Search filters'})).toBeVisible();
+    input.focus();
+    expect(screen.queryByRole('toolbar',{name:'Search filters'})).toBeNull();
+    input.blur();
+    expect(screen.getByRole('button',{name:'Filters'})).toBeVisible();
   });
 
   it('shows the parsed query as chips, follows typing, and Esc clears', async () => {
@@ -318,6 +340,8 @@ it('keeps the automatic folder scope out of text and preserves the cursor during
  fireEvent.input(input,{target:{value:'hello new world'}});input.setSelectionRange(9,9);
  await waitFor(()=>expect(app.search()).toBe('hello new world in:Inbox'));
  expect(input.value).toBe('hello new world');expect(input.selectionStart).toBe(9);
+ expect(screen.queryByRole('toolbar',{name:'Search filters'})).not.toBeInTheDocument();
+ input.blur();
  expect(within(bar()).getByRole('button',{name:/Folder: Inbox/})).toBeVisible();
 });
 

@@ -1,7 +1,6 @@
 //! t55: an Email/set within the advertised `maxObjectsInSet` is applied in
 //! full, although one index publication admits at most `max_batch_documents`
-//! documents. Updates and destroys are published in chunks; a chunk the index
-//! refuses fails only its own ids, as per-id SetErrors.
+//! documents. Updates and destroys publish or record repair work in chunks.
 use super::*;
 use crate::account::MailSubmitter;
 use crate::backend::*;
@@ -18,6 +17,8 @@ use std::sync::{
 struct Remote {
     next_uid: AtomicU32,
     expunged: AtomicUsize,
+    mailboxes: std::sync::Mutex<Vec<RawMailbox>>,
+    delta: std::sync::Mutex<Option<MailboxDelta>>,
 }
 #[async_trait]
 impl AccountBackend for Remote {
@@ -29,9 +30,12 @@ impl AccountBackend for Remote {
         })
     }
     async fn list_mailboxes(&self) -> Result<Vec<RawMailbox>> {
-        Ok(vec![])
+        Ok(self.mailboxes.lock().unwrap().clone())
     }
     async fn sync_mailbox(&self, _: &RawMailboxRef, c: &SyncCursor) -> Result<MailboxDelta> {
+        if let Some(delta) = self.delta.lock().unwrap().take() {
+            return Ok(delta);
+        }
         Ok(MailboxDelta {
             added: vec![],
             flag_changes: vec![],
@@ -39,8 +43,13 @@ impl AccountBackend for Remote {
             next_cursor: c.clone(),
         })
     }
-    async fn fetch_raw(&self, _: &[MessageRef]) -> Result<Vec<RawMessage>> {
-        Err(EngineError::Unsupported("fixture".into()))
+    async fn fetch_raw(&self, refs: &[MessageRef]) -> Result<Vec<RawMessage>> {
+        Ok(refs.iter().map(|message_ref| RawMessage {
+            message_ref: message_ref.clone(),
+            raw: b"From: upstream@fixture.invalid\r\nSubject: Catch-up arrival\r\nMessage-ID: <catchup@fixture.invalid>\r\n\r\nnew catch-up message".to_vec(),
+            flags: Vec::new(),
+            internaldate: None,
+        }).collect())
     }
     async fn store_flags(&self, _: &[MessageRef], _: &[Flag], _: &[Flag]) -> Result<()> {
         Ok(())
@@ -81,6 +90,10 @@ struct Fixture {
 
 async fn fixture(messages: usize, options: Option<crate::PublicationOptions>) -> Fixture {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    fixture_on(store, messages, options).await
+}
+
+async fn fixture_on(store: Store, messages: usize, options: Option<crate::PublicationOptions>) -> Fixture {
     let account = store
         .create_account(
             &NewAccount {
@@ -284,28 +297,97 @@ async fn updates_and_destroys_split_at_the_configured_batch_size() {
     }
 }
 
-/// An index that refuses admission fails each id with a SetError; nothing is
-/// written for a refused id, and the method itself succeeds.
 #[tokio::test]
-async fn an_index_admission_refusal_is_a_per_id_set_error_and_writes_nothing() {
+async fn moves_and_deletes_commit_while_index_repair_is_pending() {
     let options = crate::PublicationOptions { max_batch_documents: 4, ..Default::default() };
-    let f = fixture(10, Some(options)).await;
+    assert_deferred_moves_and_deletes(fixture(10, Some(options)).await).await;
+}
+
+#[tokio::test]
+async fn catch_up_commits_arrivals_and_removals_while_index_repair_is_pending() {
+    let f = fixture(1, Some(Default::default())).await;
+    let store = f.engine.store();
+    let inbox = store.get_message(&f.ids[0]).await.unwrap().mailbox_id;
+    let mailbox = RawMailboxRef { name: "INBOX".into(), uidvalidity: 1 };
+    *f.remote.mailboxes.lock().unwrap() = vec![RawMailbox {
+        mailbox_ref: mailbox.clone(), role: MailboxRole::Inbox, parent: None,
+        uidnext: 3, highestmodseq: 0, total: 1, unread: 1,
+    }];
+    let reference = |uid| MessageRef::Imap { mailbox: mailbox.clone(), uidvalidity: 1, uid };
+    *f.remote.delta.lock().unwrap() = Some(MailboxDelta {
+        added: vec![reference(2)], flag_changes: vec![], removed: vec![reference(1)],
+        next_cursor: SyncCursor::UidWindow { uidvalidity: 1, uidnext: 3 },
+    });
+    f.engine.index_publisher.begin_full_rebuild(true);
+    f.engine.resync(&f.account).await.unwrap();
+    let ids = store.list_message_ids(&inbox, 10, 0).await.unwrap();
+    assert_eq!(ids.len(), 1);
+    assert_ne!(ids[0], f.ids[0]);
+    assert_eq!(store.get_message(&ids[0]).await.unwrap().uid, 2);
+    assert!(store.load_cursor(&f.account, &inbox).await.unwrap().is_some());
+    assert_eq!(store.index_journal_len().await.unwrap(), 2);
     assert!(f.engine.drain_index_publication().await);
-    // A move publishes to the index (a flag write does not since t50hp-e32).
-    let response = f.set(f.update_all(json!({ "mailboxIds": { f.archive.clone(): true } }))).await;
-    assert!(response.get("type").is_none(), "method-level error: {response}");
-    let not_updated = response["notUpdated"].as_object().unwrap();
-    assert_eq!(not_updated.len(), f.ids.len(), "{response}");
-    assert!(
-        not_updated.values().all(|e| e["type"] == "serverFail"
-            && e["description"].as_str().is_some_and(|d| d.starts_with("not applied: index publication"))),
-        "{response}"
-    );
-    assert_eq!(response["updated"].as_object().unwrap().len(), 0);
-    assert!(f.engine.store().list_message_ids(&f.archive, 10_000, 0).await.unwrap().is_empty(), "a refused id was moved");
-    assert_eq!(f.remote.next_uid.load(Ordering::SeqCst), 0, "a refused id reached the server");
-    // The same closed admission refuses no flag write: it never publishes.
-    let response = f.set(f.update_all(json!({ "keywords/$flagged": true }))).await;
-    assert_all_updated(&response, &f.ids);
-    assert_eq!(f.flagged().await, f.ids.len());
+    let reopened = Engine::with_search(store.clone(), f.engine.search_handle().clone());
+    assert!(reopened.start_index_publication().await.unwrap().ready);
+    assert!(reopened.search().fetch_doc(&ids[0]).unwrap().is_some());
+    assert!(reopened.search().fetch_doc(&f.ids[0]).unwrap().is_none());
+    assert_eq!(store.index_journal_len().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn saved_draft_discard_completes_while_index_repair_is_pending() {
+    let f = fixture(0, Some(Default::default())).await;
+    let store = f.engine.store();
+    let mailbox = store.upsert_mailbox(&MailboxUpsert {
+        account_id: &f.account, name: "Drafts", role: Some("drafts"), uidvalidity: 1,
+        uidnext: 2, highestmodseq: 0, total: 1, unread: 0, parent_id: None,
+    }).await.unwrap();
+    let id = store.upsert_message(&MessageUpsert {
+        account_id: &f.account, mailbox_id: &mailbox, uid: 1, uidvalidity: 1,
+        message_id: Some("<reply-draft@fixture.invalid>"), thread_id: None, internaldate: None,
+        size: 10, flags_json: r#"["Draft"]"#, envelope: Some(b"{}"), blob_ref: None,
+    }).await.unwrap();
+    f.engine.index_publisher.begin_full_rebuild(true);
+    f.engine.cleanup_account_draft(&f.account, &id).await.unwrap();
+    f.engine.cleanup_account_draft(&f.account, &id).await.unwrap();
+    assert_eq!(f.remote.expunged.load(Ordering::SeqCst), 1);
+    assert!(matches!(store.get_message(&id).await, Err(mw_store::StoreError::NotFound)));
+    assert_eq!(store.index_journal_len().await.unwrap(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated MW_TEST_PG database"]
+async fn moves_and_deletes_commit_while_index_repair_is_pending_postgres() {
+    let dsn = std::env::var("MW_TEST_PG").expect("isolated PostgreSQL fixture");
+    let store = Store::open_postgres(&dsn, ServerKey::generate()).await.unwrap();
+    let options = crate::PublicationOptions { max_batch_documents: 4, ..Default::default() };
+    assert_deferred_moves_and_deletes(fixture_on(store, 10, Some(options)).await).await;
+}
+
+async fn assert_deferred_moves_and_deletes(f: Fixture) {
+    f.engine.index_publisher.begin_full_rebuild(true);
+    let (moved, deleted) = f.ids.split_at(6);
+    let update: Map<String, Value> = moved.iter().map(|id| (
+        id.clone(), json!({ "mailboxIds": { f.archive.clone(): true } })
+    )).collect();
+    let response = f.set(json!({ "update": update, "destroy": deleted })).await;
+    assert_all_updated(&response, moved);
+    assert_eq!(response["destroyed"], json!(deleted));
+    assert!(response.get("notDestroyed").is_none(), "{response}");
+    assert_eq!(f.remote.next_uid.load(Ordering::SeqCst) as usize, moved.len());
+    assert_eq!(f.remote.expunged.load(Ordering::SeqCst), deleted.len());
+    assert_eq!(f.engine.store().index_journal_len().await.unwrap(), f.ids.len() as u64);
+    assert_eq!(f.engine.store().list_message_ids(&f.archive, 100, 0).await.unwrap().len(), moved.len());
+    // Reopen over the existing projection, as a disk-backed process would.
+    assert!(f.engine.drain_index_publication().await);
+    let recovered = Engine::with_search(f.engine.store().clone(), f.engine.search_handle().clone());
+    let startup = recovered.start_index_publication().await.unwrap();
+    assert!(startup.ready, "{startup:?}");
+    assert_eq!(f.engine.store().index_journal_len().await.unwrap(), 0);
+    for id in moved {
+        assert_eq!(recovered.search().fetch_doc(id).unwrap().unwrap().mailbox_id, f.archive);
+    }
+    for id in deleted {
+        assert!(recovered.search().fetch_doc(id).unwrap().is_none());
+    }
 }

@@ -14,12 +14,25 @@ function setup(rich=false,overrides:Partial<SignatureHost>={}){return createRoot
 describe('managed signature control',()=>{
  it('replaces rather than duplicates the selected plain signature and removes it without the answer',async()=>{
   const h=setup();await h.controller.apply(first);await h.controller.apply(second);
-  expect(h.body()).toBe('Answer\n\n-- \nAlice at Work');expect(h.controller.applied()?.sig.id).toBe('b');
+  expect(h.body()).toBe('Answer\n\n\n-- \nAlice at Work');expect(h.controller.applied()?.sig.id).toBe('b');
   h.controller.remove();expect(h.body()).toBe('Answer');expect(h.markRemoved).toHaveBeenCalledWith('b');h.dispose();
+ });
+ it('leaves two writable lines above a signature in a blank plain message or reply',async()=>{
+  const h=setup();h.setBody('');await h.controller.apply(first);
+  expect(h.body()).toBe('\n\n-- \nAlice');
+  h.controller.remove();h.setBody('\nOriginal message\nSender');await h.controller.apply(first);
+  expect(h.body()).toBe('\n\n-- \nAlice\n\nOriginal message\nSender');h.dispose();
+ });
+ it('reuses existing writable HTML lines and does not add more when replacing a signature',async()=>{
+  const h=setup(true);h.setHtml('<p><br></p><p>Original message</p><blockquote>Sender</blockquote>');
+  await h.controller.apply(first);await h.controller.apply(second);
+  expect(h.html()).toMatch(/^<p><br><\/p><p><br><\/p><div data-mw-signature="b">/);
+  expect(h.html()).toContain('<p>Original message</p><blockquote>Sender</blockquote>');h.dispose();
  });
  it('does not remove the original sender signature while inserting above the quoted message',async()=>{
   const h=setup();h.setBody('Answer\n\nOriginal message\nSender text\n-- \nSender');
-  await h.controller.apply(first);expect(h.body()).toContain('Alice\n\nOriginal message\nSender text\n-- \nSender');h.dispose();
+  await h.controller.apply(first);await h.controller.apply(second);
+  expect(h.body()).toBe('Answer\n\n\n-- \nAlice at Work\n\nOriginal message\nSender text\n-- \nSender');h.dispose();
  });
  it('None suppresses automatic append even when no managed region is in the body',()=>{
   const h=setup();h.controller.remove();expect(h.body()).toBe('Answer');expect(h.markRemoved).toHaveBeenCalledWith('a');h.dispose();

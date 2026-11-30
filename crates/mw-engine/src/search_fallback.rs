@@ -36,6 +36,7 @@ impl Engine {
         address: bool,
     ) -> Result<bool> {
         if !self.index_allowed(account).await {
+            self.search_ram.forget(account);
             return Ok(false);
         }
         if self.index_publication_poisoned() || self.index_read_fence(account).await.is_err() {

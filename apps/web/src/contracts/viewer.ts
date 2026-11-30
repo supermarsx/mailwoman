@@ -6,6 +6,7 @@
 // pdfjs stays off the login→inbox critical path (§23 bundle gate).
 
 import type { EmailBodyPart } from '../api/jmap-types.ts';
+import { officeFormatFor } from './office.ts';
 
 /** Props every concrete viewer receives (frozen §2.4). */
 export interface ViewerProps {
@@ -31,11 +32,12 @@ export interface ViewerDetails {
 }
 
 /** The viewer variants `<AttachmentViewer>` dispatches to (plan §2.4). */
-export type ViewerKind = 'image' | 'pdf' | 'text' | 'audio' | 'video' | 'message' | 'calendar' | 'html' | 'code' | 'unsupported';
+export type ViewerKind = 'image' | 'pdf' | 'text' | 'audio' | 'video' | 'message' | 'calendar' | 'html' | 'code' | 'office' | 'unsupported';
 
 /** Frozen mime→viewer routing helper so dispatch is identical everywhere. */
 export function viewerKindFor(mime: string, name = ''): ViewerKind {
   mime = mime.toLowerCase().split(';')[0]!.trim();
+  if (officeFormatFor(mime, name)) return 'office';
   if (['message/rfc822', 'message/global', 'application/ms-tnef', 'application/vnd.ms-tnef'].includes(mime) || ((!mime || mime === 'application/octet-stream') && /(?:\.eml|winmail\.dat)$/i.test(name))) return 'message';
   // t53: calendar data renders as the event card (with the raw text as its fallback).
   if (['text/calendar', 'application/ics', 'text/x-vcalendar'].includes(mime) || ((!mime || mime === 'application/octet-stream' || mime === 'text/plain') && /\.(?:ics|ical|ifb)$/i.test(name))) return 'calendar';

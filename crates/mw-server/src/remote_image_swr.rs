@@ -229,6 +229,7 @@ async fn run(job: Revalidate) {
         (&job.account, &job.message, &job.fetch_url),
         policy,
         deadline,
+        remote_content::FetchPurpose::CacheRevalidation,
     )
     .await;
     let tier = tier::prepare(&policy.image_tier).await;

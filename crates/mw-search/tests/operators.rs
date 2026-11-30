@@ -111,6 +111,14 @@ fn date_and_size_range_operators() {
 #[test]
 fn boolean_and_or_not() {
     let idx = indexed();
+    assert_eq!(
+        find(&idx, "(from:alice|subject:invoice) has:attachment"),
+        ids(&["m1", "m3"])
+    );
+    assert_eq!(
+        find(&idx, "from:alice|subject:invoice in:INBOX"),
+        ids(&["m1"])
+    );
     assert_eq!(find(&idx, "from:alice AND has:attachment"), ids(&["m1"]));
     assert_eq!(find(&idx, "tag:Work OR tag:Finance"), ids(&["m1", "m3"]));
     assert_eq!(find(&idx, "in:INBOX NOT tag:Personal"), ids(&["m1", "m4"]));

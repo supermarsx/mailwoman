@@ -23,7 +23,7 @@ export const reveal = style({
   gridTemplateRows: '0fr',
   minWidth: 0,
   transition: `grid-template-rows ${vars.a11y.motionDuration} ease-out`,
-  selectors: { '&[data-open="true"]': { gridTemplateRows: '1fr' } },
+  selectors: { '&[data-open="true"]': { gridTemplateRows: '1fr' }, '&[hidden]': { display:'none' } },
 });
 
 export const revealInner = style({ minHeight: 0, minWidth: 0, overflow: 'hidden' });

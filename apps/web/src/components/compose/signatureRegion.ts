@@ -13,6 +13,7 @@ export const SIGNATURE_ATTR = 'data-mw-signature';
 export type SignaturePosition = 'above-quote' | 'below-quote' | 'end';
 export const SIGNATURE_POSITIONS: readonly SignaturePosition[] = ['above-quote', 'below-quote', 'end'];
 export const PLAIN_DELIMITER = '-- ';
+export const SIGNATURE_SPACING_HTML = '<p><br></p><p><br></p>';
 
 const squash = (value: string): string => value.replace(/\s+/g, ' ').trim();
 const escapeAttr = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -115,18 +116,23 @@ export function applySignatureHtml(body: string, signatureHtml: string, id: stri
   const target=contentRoot(root);
   const block = inertBody(wrapSignature(signatureHtml, id)).firstChild as ChildNode;
   const found = locate(root, opts.knownText);
-  if (found) {
-    const first = found.nodes[0]!;
-    first.parentNode!.insertBefore(root.ownerDocument.importNode(block, true), first);
-    for (const node of found.nodes) node.remove();
-    return root.innerHTML;
-  }
   const nodes = Array.from(target.childNodes);
   const at = opts.position === 'above-quote' ? quoteStart(nodes, opts.quoteAnchor) : -1;
-  if (at >= 0) {
-    // Keep the empty paragraph that precedes a quote (the answer spacer) above the signature.
-    target.insertBefore(root.ownerDocument.importNode(block, true), nodes[at]!);
-  } else target.appendChild(root.ownerDocument.importNode(block, true));
+  const before = found?.nodes[0] ?? (at >= 0 ? nodes[at]! : null);
+  let lines = 0;
+  for (let node = before ? before.previousSibling : target.lastChild; node && lines < 2; node = node.previousSibling) {
+    if (node.nodeType === 3 && !node.textContent?.trim()) continue;
+    if (node.nodeType !== 1 || !(node as Element).matches('p,div') || node.textContent?.trim()
+      || Array.from((node as Element).children).some(child => child.tagName !== 'BR')) break;
+    lines++;
+  }
+  for (; lines < 2; lines++) {
+    const paragraph = root.ownerDocument.createElement('p');
+    paragraph.appendChild(root.ownerDocument.createElement('br'));
+    target.insertBefore(paragraph, before);
+  }
+  target.insertBefore(root.ownerDocument.importNode(block, true), before);
+  for (const node of found?.nodes ?? []) node.remove();
   return root.innerHTML;
 }
 
@@ -134,15 +140,16 @@ export function applySignatureHtml(body: string, signatureHtml: string, id: stri
 
 interface PlainSpan { start: number; end: number }
 
-/** The `-- ` block: from the last delimiter line to the quote's header (if it follows) or the end. */
+/** A delimiter above the quote takes precedence over one in the quoted mail. */
 function plainSpan(body: string, anchor?: string): PlainSpan | null {
-  let start = -1;
-  if (body.startsWith(PLAIN_DELIMITER + '\n')) start = 0;
-  const found = body.lastIndexOf('\n' + PLAIN_DELIMITER + '\n');
-  if (found >= 0) start = found + 1;
-  if (start < 0) return null;
-  const quote = anchor === undefined || anchor === '' ? -1 : body.indexOf(anchor, start);
-  return { start, end: quote >= 0 ? quote : body.length };
+  const delimiter = PLAIN_DELIMITER + '\n';
+  const quote = anchor ? body.indexOf(anchor) : -1;
+  const above = quote > 0 ? body.lastIndexOf('\n' + delimiter, quote - 1) : -1;
+  if (above >= 0) return { start: above + 1, end: quote };
+  if (quote > 0 && body.startsWith(delimiter)) return { start: 0, end: quote };
+  const last = body.lastIndexOf('\n' + delimiter);
+  if (last >= 0) return { start: last + 1, end: body.length };
+  return body.startsWith(delimiter) ? { start: 0, end: body.length } : null;
 }
 
 /** Whether a plain body holds a `-- ` signature. */
@@ -164,18 +171,23 @@ export function removeSignaturePlain(body: string, anchor?: string): string {
   return join(body.slice(0, span.start).replace(/\s+$/, ''), body.slice(span.end));
 }
 
+function withSignatureSpacing(head: string): string {
+  const existingLines = head.slice(head.trimEnd().length).split('\n').length - 1;
+  return head + '\n'.repeat(Math.max(0, (head.trim() === '' ? 2 : 3) - existingLines));
+}
+
+/** HTML-to-text projection can omit empty paragraphs, so restore the typing space. */
+export function ensureSignaturePlainSpacing(body: string, anchor?: string): string {
+  const span = plainSpan(body, anchor);
+  return span ? withSignatureSpacing(body.slice(0, span.start)) + body.slice(span.start) : body;
+}
+
 /** `body` with `signature` applied as the `-- ` block: replaced where it stands, else added by position. */
 export function applySignaturePlain(body: string, signature: string, opts: PlaceOptions): string {
   const block = `${PLAIN_DELIMITER}\n${signature.replace(/\s+$/, '')}`;
   const span = opts.knownText ? plainSpan(body, opts.quoteAnchor) : null;
-  if (span !== null) {
-    const head = body.slice(0, span.start).replace(/\s+$/, ''), tail = body.slice(span.end);
-    return tail.trim() === '' ? join(head, block) : join(join(head, block), tail);
-  }
   const anchor = opts.quoteAnchor === undefined || opts.quoteAnchor === '' ? -1 : body.indexOf(opts.quoteAnchor);
-  if (opts.position === 'above-quote' && anchor >= 0) {
-    const head = body.slice(0, anchor).replace(/\s+$/, '');
-    return `${head === '' ? '' : `${head}\n\n`}${block}\n\n${body.slice(anchor)}`;
-  }
-  return join(body.replace(/\s+$/, ''), block);
+  const at = span?.start ?? (opts.position === 'above-quote' && anchor >= 0 ? anchor : body.length);
+  const head = body.slice(0, at), tail = body.slice(span?.end ?? at);
+  return withSignatureSpacing(head) + block + (tail.trim() === '' ? '' : `\n\n${tail}`);
 }

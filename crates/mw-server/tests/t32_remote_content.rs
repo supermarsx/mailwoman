@@ -355,6 +355,69 @@ async fn concurrent_signed_and_legacy_misses_each_fetch_once() {
 }
 
 #[tokio::test]
+async fn a_long_message_waiting_for_a_slot_preserves_its_budget_for_retry() {
+    let (proxy, seen) = standin_proxy(vec![("image/png".into(), png(64, 64))]).await;
+    let f = fixture(proxy, "mw-rc-queued-image-rate").await;
+    f.grant().await;
+    for (key, value) in [
+        ("privacy.imageConcurrencyMode", json!("manual")),
+        ("privacy.maxConcurrentPerMessage", json!(1)),
+        ("privacy.fetchQueueTimeoutMs", json!(1000)),
+        ("privacy.fetchHeadersTimeoutMs", json!(30_000)),
+        ("privacy.fetchTotalTimeoutMs", json!(30_000)),
+        ("privacy.imageRateMode", json!("manual")),
+        ("privacy.rateBurst", json!(2)),
+        ("privacy.ratePerMin", json!(10)),
+    ] { locked_policy(&f, key, value).await; }
+    let urls: Vec<_> = (0..26).map(|i| format!("http://1.2.3.4/queued/{i}.png")).collect();
+    let refs: Vec<_> = urls.iter().map(String::as_str).collect();
+    let (status, signed) = f.sign(&refs, &[]).await;
+    assert_eq!(status, 200);
+    let images = signed["images"].as_array().unwrap();
+    assert_eq!(images.len(), 26);
+    let src = |index: usize| images[index]["src"].as_str().unwrap();
+    let (release, held) = tokio::sync::watch::channel(false);
+    seen.lock().unwrap().release = Some(held);
+    let first = tokio::spawn(f.anon.get(format!("{}{}", f.base, src(0))).send());
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while seen.lock().unwrap().active == 0 { tokio::time::sleep(std::time::Duration::from_millis(10)).await; }
+    }).await.expect("first image reached the configured proxy");
+
+    let waits = (1..23).map(|i| f.load(src(i)));
+    for response in futures_util::future::join_all(waits).await {
+        assert_eq!(response.status(), 503, "the active message slot is occupied");
+        assert_eq!(response.headers()["cache-control"], "no-store");
+    }
+    assert_eq!(seen.lock().unwrap().connections, 1);
+    release.send(true).unwrap();
+    assert_eq!(first.await.unwrap().unwrap().status(), 200);
+    assert_eq!(f.load(src(1)).await.status(), 200, "queued URLs left a second fetch token available");
+
+    // Even on a slow test host, exhaust any tokens that refilled in the meantime.
+    let mut refused = None;
+    for (i, image) in images.iter().enumerate().skip(23) {
+        let before = seen.lock().unwrap().connections;
+        let response = f.load(src(i)).await;
+        if response.status() == 429 {
+            assert_eq!(response.headers()["retry-after"], "5");
+            assert_eq!(response.headers()["x-mw-remote-retryable"], "1");
+            assert_eq!(response.headers()["cache-control"], "no-store");
+            assert_eq!(seen.lock().unwrap().connections, before);
+            refused = Some(&image["ref"]);
+            break;
+        }
+        assert_eq!(response.status(), 200);
+    }
+    let refused = refused.expect("the configured per-account rate still applies");
+    let stats: Value = f.user.get(format!("{}/api/rc/stats?emailId={}", f.base, f.email_id))
+        .send().await.unwrap().json().await.unwrap();
+    for key in ["failedImageRefs", "retryableImageRefs"] {
+        assert!(stats[key].as_array().unwrap().contains(refused));
+        assert!(!stats[key].as_array().unwrap().contains(&images[1]["ref"]));
+    }
+}
+
+#[tokio::test]
 async fn distinct_image_burst_waits_for_bounded_capacity_instead_of_shedding_valid_images() {
     let (proxy, seen) = standin_status_proxy_with_delay(
         vec![(200, "image/png".into(), png(64, 64))],
@@ -587,6 +650,7 @@ struct Seen {
     requests: Vec<String>,
     active: usize,
     peak: usize,
+    release: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 /// Read an HTTP head through `\r\n\r\n`.
@@ -657,11 +721,15 @@ async fn standin_status_proxy_with_agent_gate(
                         "user-agent: Mozilla/5.0 (compatible; Mailwoman-Image-Proxy)",
                     )
                 });
-                {
+                let release = {
                     let mut seen = sink.lock().unwrap();
                     seen.requests.push(req);
                     seen.active += 1;
                     seen.peak = seen.peak.max(seen.active);
+                    seen.release.clone()
+                };
+                if let Some(mut release) = release {
+                    let _ = release.wait_for(|ready| *ready).await;
                 }
                 tokio::time::sleep(delay).await;
                 let denied = (

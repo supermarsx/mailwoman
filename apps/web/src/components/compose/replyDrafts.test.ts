@@ -61,6 +61,12 @@ it('uses the captured remote revision and refuses a newer copy',async()=>{
  request.mockClear();await expect(discardReplyDraft(preferenceAccount()!,{id:'remote',emailId:'message',savedAt:1,serverRevision:'old'})).rejects.toThrow('draftConflict');
  expect(request.mock.calls.some(call=>call[1]?.method==='DELETE')).toBe(false);
 });
+it('clears a stale reply marker if the account already removed its exact draft',async()=>{
+ saveDraft(draft('gone',{serverRevision:'r1'}));
+ const request=vi.fn(async()=>new Response(JSON.stringify({code:'draftNotFound'}),{status:404}));vi.stubGlobal('fetch',request);
+ await discardReplyDraft(preferenceAccount()!,{id:'gone',emailId:'message',savedAt:1,serverRevision:'r1'});
+ expect(listDrafts('a',authority)).toEqual([]);expect(request).toHaveBeenCalledOnce();
+});
 it('does not discard under a replaced account authority or after a local revision changes',async()=>{
  const owner=preferenceAccount()!;saveDraft(draft('local',{serverRevision:'r2'}));
  await expect(discardReplyDraft(owner,{id:'local',emailId:'message',savedAt:1,serverRevision:'r1'})).rejects.toThrow('draftConflict');

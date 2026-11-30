@@ -37,6 +37,24 @@ it('shows hover immediately, prefers explicit descriptions, and cleans up remove
   expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 });
 
+it('waits for a sustained hover on delayed hints and keeps keyboard focus quiet', async () => {
+  render(() => <><button data-tooltip-hover-delay="750" data-tooltip={'Inbox\nSpam'} aria-description="Inbox and Spam">Mailbox</button><TooltipLayer /></>);
+  const button = screen.getByRole('button', { name: 'Mailbox' });
+  fireEvent.focusIn(button);
+  await settle(750);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.pointerOver(button);
+  await settle(749);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.pointerOut(button, { relatedTarget: document.body });
+  await settle(750);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.pointerOver(button);
+  await settle(750);
+  expect(screen.getByRole('tooltip').textContent).toBe('Inbox\nSpam');
+  expect(button).toHaveAccessibleDescription('Inbox and Spam');
+});
+
 it('dismisses immediately on tooltip hover and does not reopen until its anchor is left',()=>{
   render(()=><><button aria-label="Archive"/><TooltipLayer/></>);
   const button=screen.getByRole('button',{name:'Archive'});

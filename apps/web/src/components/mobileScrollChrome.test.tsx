@@ -17,3 +17,21 @@ it('compacts only its mobile viewport and restores on upward scroll, top and sco
  scroll('viewport',0);expect(screen.getByText('expanded')).toBeInTheDocument();
  setActive(false);scroll('viewport',100);expect(screen.getByText('expanded')).toBeInTheDocument();
 });
+
+it('restores on the first upward movement from a saved position and ignores clamping after the header folds',()=>{
+ let root:HTMLDivElement|undefined, extent=500;
+ const [scope,setScope]=createSignal('first');
+ const direction=vi.fn();
+ render(()=>{
+  const state=createMobileScrollChrome({root:()=>root,selector:'.reader',active:()=>true,scope,onDirection:direction});
+  return <div class="reader" ref={root}><output>{state.hidden()?'compact':'expanded'}</output></div>;
+ });
+ const viewport=root!;
+ Object.defineProperties(viewport,{scrollHeight:{get:()=>extent+100},clientHeight:{get:()=>100}});
+ const scroll=(y:number)=>{viewport.scrollTop=y;fireEvent.scroll(viewport);};
+ viewport.scrollTop=180;setScope('restored');
+ scroll(150);expect(direction).toHaveBeenLastCalledWith(false);
+ scroll(500);expect(screen.getByText('compact')).toBeInTheDocument();
+ extent=430;scroll(430);expect(screen.getByText('compact')).toBeInTheDocument();
+ scroll(410);expect(screen.getByText('expanded')).toBeInTheDocument();
+});

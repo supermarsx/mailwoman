@@ -3324,11 +3324,11 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "mail.brandAvatars.requireAuth",
-        Kind::Enum(&["never", "known-failure", "always"]),
+        Kind::Enum(&["never", "known-failure", "dmarc-or-dkim", "dmarc", "always"]),
         "\"known-failure\"",
         GDU,
         "mail",
-        "when a sender brand logo needs authentication: never = domain match only; known-failure = hidden only when the cached DKIM or DMARC result is a failure (unchecked mail keeps it); always = needs an aligned DMARC pass with DKIM for the brand's own domain"
+        "Sender logo authentication: never = domain match only; known-failure = hide on a known failure; dmarc-or-dkim = aligned DMARC or matching DKIM without a known failure; dmarc = aligned DMARC; always = both aligned DMARC and matching DKIM"
     ),
     def!(
         "contacts.favoritesFirst",
@@ -3740,6 +3740,10 @@ pub static REGISTRY: &[SettingDef] = &[
         "reader",
         "open messages with sender, recipient and metadata details collapsed; the subject and actions stay visible and details can be expanded"
     ),
+    def!("reader.scrollHideHeader",Kind::Bool,"true",GDU,"reader","Compact sender, recipient and message details on downward reader scroll and restore them on upward scroll"),
+    def!("reader.scrollHideAttachments",Kind::Bool,"true",GDU,"reader","Hide the attachment bar on downward reader scroll and restore it on upward scroll"),
+    def!("reader.scrollHideRemoteImages",Kind::Bool,"true",GDU,"reader","Hide remote image controls on downward reader scroll and restore them on upward scroll"),
+    def!("reader.scrollHideLinkedFiles",Kind::Bool,"true",GDU,"reader","Hide external link and linked file controls on downward reader scroll and restore them on upward scroll"),
     def!(
         "reader.attachmentsCollapsed",
         Kind::Bool,
@@ -3792,6 +3796,10 @@ pub static REGISTRY: &[SettingDef] = &[
     def!("web.assets.cache.revalidateSeconds",int(1,60),"1",G,"interface","Maximum age of deployed unhashed and retained asset bytes before a length/mtime check or reload, including shell and service worker; content-hashed and embedded build bytes remain immutable"),
     def!("web.assets.cache.preload",Kind::Enum(&["off","shell","core","app"]),"\"app\"",G,"interface","Background preload: off, shell only, shell plus bounded core assets, or app (shell, service worker, manifest, every content-hashed script, stylesheet and WebAssembly module, and the en catalogs); foreground loads take priority"),
     def!("performance.preparedMail",Kind::PreparedMail,r#"{"enabled":false,"budgetMiB":64,"maxEntries":256,"maxAccounts":128,"idleSeconds":30}"#,G,"maintenance","Bounded prepared metadata DATA cache; apply from published global policy before preparation and verify with final policy fence; defaults are not a sizing claim for 10,000 users"),
+    def!("search.ramCache.totalMiB",int(0,4096),"256",G,"maintenance","Total RAM search-index file budget per server process in MiB; zero disables the cache"),
+    def!("search.ramCache.accountMiB",int(0,1024),"0",GDA,"maintenance","RAM search-index file limit per account in MiB; zero disables it for this account"),
+    def!("search.ramCache.idleSeconds",int(15,3600),"300",GDA,"maintenance","Seconds a RAM search index may remain idle before eviction"),
+    def!("search.ramCache.minQueries",int(2,32),"2",GDA,"maintenance","Number of repeated indexed searches required before building a RAM copy"),
     def!("web.prefetch.enabled",Kind::Bool,"true",G,"interface","Allow speculative mailbox/module/catalog prefetch; demanded navigation remains available"),
     def!("web.prefetch.modules",Kind::Bool,"false",G,"interface","Preload unopened Settings, Compose/editor and PIM modules while idle; off by default to reduce startup JavaScript. Reader catalog and mail-data prefetch keep their own controls"),
     def!("web.prefetch.idleDelayMs",int(0,30000),"2500",G,"interface","Milliseconds after an authenticated mail session before scheduling optional idle prefetch"),
@@ -3839,6 +3847,7 @@ pub static REGISTRY: &[SettingDef] = &[
     def!("mail.unifiedAccount.avatar",text(Text::Plain,512),r#""""#,GDU,"mail","Unified virtual-account avatar as a bounded JSON letter or icon specification; empty uses the default"),
     def!("accounts.preloadLinked",Kind::Bool,"true",GDU,"accounts","Preload verified linked mailbox folders and recent messages within the session cache for faster switching; requires mail.cache.enabled"),
     def!("accounts.showConnectionStatus",Kind::Bool,"false",GDU,"accounts","Show a compact connection status icon beside mailbox names; status remains available in Linked mailboxes settings when hidden"),
+    def!("accounts.showFolderCountsOnHover",Kind::Bool,"false",GDU,"accounts","Show Inbox, Spam, and notification folder counts after hovering over a mailbox in the account picker"),
     def!("mail.unifiedAccount.groups",text(Text::Plain,65536),r#""[]""#,GDU,"mail","Up to 16 named virtual mailbox groups with independent account and folder selections, bounded by administrator policy"),
     def!("mail.unifiedAccount.primaryGroup",text(Text::Plain,64),r#""""#,GDU,"mail","Virtual mailbox group to open first; empty selects the default virtual mailbox"),
     def!(
