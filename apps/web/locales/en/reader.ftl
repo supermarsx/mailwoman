@@ -56,9 +56,18 @@ reader-attachments-inline-group = { $count ->
 }
 reader-attachments-show = Show attachments
 reader-attachments-hide = Hide attachments
-reader-attachmentsDensity = Attachment density
-reader-attachmentsDensity-help = Compact shows small file buttons; comfortable shows larger previews when expanded.
+reader-attachmentsDensity = Attachment layout
+reader-attachmentsDensity-help = Choose a compact strip, larger previews, or a compact list that adds columns as the reader gets wider.
 reader-option-compact = Compact
+reader-option-list = Compact list
+reader-attachment-tooltip-size = Size: { $size }
+reader-attachment-tooltip-type = File type: { $type }
+reader-attachmentsTooltipName = File name in attachment tooltips
+reader-attachmentsTooltipName-help = Show the full file name when hovering over or focusing an attachment.
+reader-attachmentsTooltipSize = File size in attachment tooltips
+reader-attachmentsTooltipSize-help = Show the size of each attachment in its tooltip.
+reader-attachmentsTooltipType = File type in attachment tooltips
+reader-attachmentsTooltipType-help = Show the reported file type in each attachment tooltip.
 reader-attachmentsCollapsed = Collapse attachments by default
 reader-attachmentsCollapsed-help = Start each message with a compact attachment summary. You can expand that message without changing this default.
 

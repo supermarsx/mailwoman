@@ -524,11 +524,11 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "reader.attachmentsDensity",
-        Kind::Enum(&["compact", "comfortable"]),
+        Kind::Enum(&["compact", "comfortable", "list"]),
         "\"compact\"",
         GDU,
         "reader",
-        "Reader attachment list density"
+        "Reader attachment layout: compact strip, larger previews, or responsive compact list"
     ),
     def!(
         "reader.attachmentActionStyle",
@@ -3783,6 +3783,30 @@ pub static REGISTRY: &[SettingDef] = &[
         GDU,
         "reader",
         "include inline (cid) images in the attachments bar's Download all ZIP"
+    ),
+    def!(
+        "attachments.bar.tooltip.showName",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Show the full file name in each attachment tooltip"
+    ),
+    def!(
+        "attachments.bar.tooltip.showSize",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Show the file size in each attachment tooltip"
+    ),
+    def!(
+        "attachments.bar.tooltip.showType",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Show the reported file type in each attachment tooltip"
     ),
     def!("web.i18n.retainedLocales",int(2,8),"3",G,"interface","Maximum parsed translation locales retained in browser RAM, including pinned active and English fallback; applies on fresh bootstrap/foreground refresh"),
     def!("web.i18n.concurrentLoads",int(1,8),"4",G,"interface","Maximum simultaneous lazy translation loads; identical pending catalog loads share one result"),
@@ -11783,7 +11807,7 @@ mod smart_archive_settings_tests {
 }
 
 #[cfg(test)]
-mod reader_zoom_settings_tests {
+mod reader_settings_tests {
     use super::*;
     use serde_json::json;
     #[test]
@@ -11793,6 +11817,27 @@ mod reader_zoom_settings_tests {
         assert_eq!(def.default_value(),json!(100));
         for value in [50,200,250,400,500] {assert!(validate(def,&json!(value),"value").is_ok());}
         for value in [json!(49),json!(501),json!(500.5),json!("500")] {assert!(validate(def,&value,"value").is_err());}
+    }
+    #[test]
+    fn attachment_layout_and_tooltip_fields_support_user_and_admin_policy() {
+        let layout = lookup("reader.attachmentsDensity").unwrap();
+        assert_eq!(layout.scopes, GDU);
+        assert_eq!(layout.default_value(), json!("compact"));
+        for value in ["compact", "comfortable", "list"] {
+            assert!(validate(layout, &json!(value), "/value").is_ok());
+        }
+        assert!(validate(layout, &json!("grid"), "/value").is_err());
+        for key in [
+            "attachments.bar.tooltip.showName",
+            "attachments.bar.tooltip.showSize",
+            "attachments.bar.tooltip.showType",
+        ] {
+            let field = lookup(key).unwrap();
+            assert_eq!(field.scopes, GDU);
+            assert!(field.user_visible());
+            assert_eq!(field.default_value(), json!(true));
+            assert!(validate(field, &json!(false), "/value").is_ok());
+        }
     }
 }
 

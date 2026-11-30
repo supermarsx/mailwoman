@@ -49,7 +49,7 @@ Message display is split into eight tabs. Administrator defaults apply until you
 |---|---|---|---|
 | **Collapse attachments by default** | Starts each message with a compact attachment summary. You can expand a single message without changing the default. | On | [`reader.attachmentsCollapsed`](/admin/settings#reader.attachmentsCollapsed) |
 | **Message action ribbon** | **Compact icons** or **Icons and labels**. Every action keeps its keyboard name and tooltip. | Compact icons | [`reader.actionStyle`](/admin/settings#reader.actionStyle) |
-| **Attachment density** | **Compact** shows small file buttons; **Comfortable** shows larger previews when expanded. | Compact | [`reader.attachmentsDensity`](/admin/settings#reader.attachmentsDensity) |
+| **Attachment layout** | **Compact** shows a strip of small file buttons, **Comfortable** shows larger previews, and **Compact list** adds columns as the reader gets wider. | Compact | [`reader.attachmentsDensity`](/admin/settings#reader.attachmentsDensity) |
 
 ![The top of the Message reader actions card: a search box, a preview of the actions ribbon and the first rows that place each action on the toolbar, in the More menu or hide it.](/screenshots/user-settings/mail-reader-placement.webp){.mw-crop}
 
@@ -79,6 +79,7 @@ Only **Later today** (3 hours), **Tomorrow** (9:00) and **Next week** (9:00) are
 | **Download buttons on attachments** | **Always**, **On hover or focus** or **Never**. | On hover or focus | [`attachments.bar.showDownloadButtons`](/admin/settings#attachments.bar.showDownloadButtons) |
 | **Download all button** | Shows a button that downloads the attachments as one ZIP file. | On | [`attachments.bar.downloadAll`](/admin/settings#attachments.bar.downloadAll) |
 | **Include inline images in the ZIP** | Images inside the message text are left out of Download all unless this is on. | Off | [`attachments.bar.zipInlineImages`](/admin/settings#attachments.bar.zipInlineImages) |
+| **Attachment tooltip fields** | Switch the full file name, file size, and reported file type on or off independently. | All on | [Name](/admin/settings#attachments.bar.tooltip.showName), [size](/admin/settings#attachments.bar.tooltip.showSize), [type](/admin/settings#attachments.bar.tooltip.showType) |
 | **Preview action buttons** | Shows Download and File details as **Icons**, **Labels** or **Icons and labels**. | Icons | [`reader.attachmentActionStyle`](/admin/settings#reader.attachmentActionStyle) |
 | **Show image attachment thumbnails** | Visible image attachments load small previews instead of file icons. Attachment security rules still apply. | Off | [`reader.attachmentThumbnails`](/admin/settings#reader.attachmentThumbnails) |
 | **Attachment security warnings** | Warns about files that may run code or disguise their type. Five kinds can be switched separately: programs, macro documents, disguised file names, a file signature that does not match its declared type, and formats that can contain active content. An administrator can require them. | On, all five kinds | [`mail.attachmentWarnings`](/admin/settings#mail.attachmentWarnings) |

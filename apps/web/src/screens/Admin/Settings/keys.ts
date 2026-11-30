@@ -472,6 +472,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'reader.scrollHideRemoteImages',
   'reader.scrollHideLinkedFiles',
   'attachments.bar.clickToToggle', 'attachments.bar.showDownloadButtons', 'attachments.bar.downloadAll', 'attachments.bar.zipInlineImages',
+  'attachments.bar.tooltip.showName', 'attachments.bar.tooltip.showSize', 'attachments.bar.tooltip.showType',
   'cap.integration.nextcloud',
   'cap.integration.google',
   'cap.integration.microsoft',

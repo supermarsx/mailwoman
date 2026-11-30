@@ -370,7 +370,10 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   const collapseSetting = () => effectiveSettings()['reader.attachmentsCollapsed'];
   const [collapsedLocal, setCollapsedLocal] = createSignal<boolean | null>(null);
   const collapsed = (): boolean => collapsedLocal() ?? collapseSetting()?.value !== false;
-  const attachmentDensity = () => effectiveSettings()['reader.attachmentsDensity']?.value === 'comfortable' ? 'comfortable' as const : 'compact' as const;
+  const attachmentDensity = () => {
+    const value = effectiveSettings()['reader.attachmentsDensity']?.value;
+    return value === 'comfortable' || value === 'list' ? value : 'compact';
+  };
   /** Mount the thumbnails on first open, then keep them (no refetch on toggle). */
   const [everOpen, setEverOpen] = createSignal(false);
   createEffect(on(()=>JSON.stringify([app.accountId(),props.email.id,collapseSetting()?.value,collapseSetting()?.locked]),()=>{setCollapsedLocal(null);setEverOpen(collapseSetting()?.value===false);setOpenItem(null);setAcknowledged(false);}));

@@ -87,6 +87,8 @@
 
 /* ── Thumbnail strip ─────────────────────────────────────────── */
 .mw-thumbs {
+  --thumb-action-size: 24px;
+  --thumb-width: 92px;
   display: flex;
   gap: 8px;
   overflow-x: auto;
@@ -98,9 +100,11 @@
 .reader__attachments-inline > summary { padding: 2px 6px; color: var(--text-dim); cursor: pointer; }
 .reader__attachments-inline[open] > summary { margin-block-end: 4px; }
 .mw-thumb {
+  box-sizing: border-box;
   flex: 0 0 auto;
-  width: 92px;
+  inline-size: var(--thumb-width);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 6px;
   border: var(--border-hair) solid var(--border);
@@ -112,13 +116,14 @@
 }
 /* A thumbnail with its download button beside it (the attachments bar). */
 .mw-thumb-wrap { position: relative; flex: 0 0 auto; display: flex; }
-.mw-thumb-wrap > .mw-thumb { flex: 1 1 auto; }
+.mw-thumb-wrap > .mw-thumb { flex: 1 1 auto; min-inline-size: 0; }
 .mw-thumb-wrap > .mw-thumb__download { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; }
-.mw-thumbs[data-density="compact"] .mw-thumb-wrap > .mw-thumb { padding-inline-end: 34px; }
-.mw-thumbs[data-density="compact"] .mw-thumb-wrap > .mw-thumb__download { inset-block-start: 50%; transform: translateY(-50%); }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb-wrap > .mw-thumb { padding-inline-end: 34px; }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb-wrap > .mw-thumb__download { inset-block-start: 50%; transform: translateY(-50%); }
 .mw-thumb__download {
   display: inline-grid; place-items: center;
-  inline-size: 24px; block-size: 24px; padding: 0;
+  box-sizing: border-box;
+  inline-size: var(--thumb-action-size); block-size: var(--thumb-action-size); padding: 0;
   border: var(--border-hair) solid var(--border-strong, var(--border));
   border-radius: var(--radius-sm);
   background: var(--bg); color: var(--text); cursor: pointer;
@@ -133,9 +138,9 @@
 .mw-thumb-wrap[data-action-mode='hover']:focus-within > .mw-thumb__download,
 .mw-thumb-wrap[data-action-mode='hover'] > .mw-thumb__download[data-busy] { opacity: 1; }
 @media (hover: none), (pointer: coarse) {
+  .mw-thumbs { --thumb-action-size: 44px; }
   .mw-thumb-wrap[data-action-mode='hover'] > .mw-thumb__download { opacity: 1; }
-  .mw-thumb__download { inline-size: 44px; block-size: 44px; }
-  .mw-thumbs[data-density="compact"] .mw-thumb-wrap > .mw-thumb { padding-inline-end: 52px; }
+  .mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb-wrap > .mw-thumb { padding-inline-end: 52px; }
 }
 @media (forced-colors: active) {
   .mw-thumb__download { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; }
@@ -294,11 +299,20 @@
 }
 
 /* Compact message attachments retain the same keyboard-selectable actions. */
-.mw-thumbs[data-density="compact"] { gap: 4px; padding: 4px; }
-.mw-thumbs[data-density="compact"] .mw-thumb { display: flex; align-items: center; gap: 6px; width: auto; max-width: min(240px, 100%); padding: 4px 8px; text-align: start; }
-.mw-thumbs[data-density="compact"] .mw-thumb__preview { flex: 0 0 28px; width: 28px; height: 28px; }
-.mw-thumbs[data-density="compact"] .mw-thumb__name { min-width: 0; max-width: 180px; }
-.mw-thumbs[data-density="compact"] .mw-thumb__action { display: none; }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) { gap: 4px; padding: 4px; }
+.mw-thumbs[data-density="compact"] .mw-thumb-wrap { inline-size: min(240px, 100%); }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb { display: flex; align-items: center; gap: 6px; width: auto; max-width: min(240px, 100%); padding: 4px 8px; text-align: start; }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb__preview { flex: 0 0 28px; width: 28px; height: 28px; }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb__name { min-width: 0; max-width: 180px; }
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb__action { display: none; }
+
+/* A compact list fills the reader with as many attachment columns as fit. */
+.mw-thumbs[data-density="list"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+.mw-thumbs[data-density="list"] .mw-thumb { inline-size: 100%; max-inline-size: none; }
+.mw-thumbs[data-density="list"] .mw-thumb__name { max-inline-size: none; }
 
 /* High-contrast / forced-colors: system colours for the selected thumb and
    cards, since background fills and mixed tints are overridden. */

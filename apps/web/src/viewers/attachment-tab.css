@@ -41,11 +41,20 @@
 }
 
 .attachment-tab__header[hidden] { display:none; }
-.reader-attachment-actions { display:flex; align-items:center; gap:.2rem; }
-
-.reader-attachment-actions {position:absolute;inset-block-start:4px;inset-inline-end:4px;}
-.mw-thumbs[data-density="compact"] .reader-attachment-actions {inset-block-start:50%;transform:translateY(-50%);}
-.mw-thumbs[data-density="compact"] .mw-thumb-wrap:has(>.reader-attachment-actions)>.mw-thumb {padding-inline-end:68px;}
+.mw-thumb-wrap:has(>.reader-attachment-actions) {
+  --reader-thumb-actions-inline-size: calc(2 * var(--thumb-action-size) + .2rem + 8px);
+  min-inline-size: var(--reader-thumb-actions-inline-size);
+}
+.reader-attachment-actions {position:absolute;inset-block-start:4px;inset-inline-end:4px;display:flex;align-items:center;gap:.2rem;}
+.mw-thumbs[data-density="comfortable"] .mw-thumb-wrap:has(>.reader-attachment-actions)>.mw-thumb {inline-size:max(var(--thumb-width),var(--reader-thumb-actions-inline-size));}
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .reader-attachment-actions {inset-block-start:50%;transform:translateY(-50%);}
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb-wrap:has(>.reader-attachment-actions) {min-inline-size:calc(var(--reader-thumb-actions-inline-size) + 44px);}
+.mw-thumbs:is([data-density="compact"], [data-density="list"]) .mw-thumb-wrap:has(>.reader-attachment-actions)>.mw-thumb {
+  min-block-size:calc(var(--thumb-action-size) + 8px);
+  padding-inline-end:var(--reader-thumb-actions-inline-size);
+}
 .mw-thumb-wrap[data-action-mode="hover"]>.reader-attachment-actions {opacity:0;}
 .mw-thumb-wrap[data-action-mode="hover"]:hover>.reader-attachment-actions,.mw-thumb-wrap[data-action-mode="hover"]:focus-within>.reader-attachment-actions {opacity:1;}
-@media(pointer:coarse){.mw-thumb-wrap[data-action-mode="hover"]>.reader-attachment-actions {opacity:1;}.mw-thumbs[data-density="compact"] .mw-thumb-wrap:has(>.reader-attachment-actions)>.mw-thumb {padding-inline-end:100px;}}
+@media (hover: none), (pointer: coarse) {
+  .mw-thumb-wrap[data-action-mode="hover"]>.reader-attachment-actions {opacity:1;}
+}

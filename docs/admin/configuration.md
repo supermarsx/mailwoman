@@ -347,7 +347,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | Key | Category | Scopes | Default | Value | Environment | Hot | Read by |
 |---|---|---|---|---|---|---|---|
 | <a id="mail.reader.unsafehtmlmode"></a>`mail.reader.unsafeHtmlMode` | mail | global+domain+user | "sanitized" | plain |  | yes | Handling of message HTML detected as unsafe |
-| <a id="reader.attachmentsdensity"></a>`reader.attachmentsDensity` | reader | global+domain+user | "compact" | plain |  | yes | Reader attachment list density |
+| <a id="reader.attachmentsdensity"></a>`reader.attachmentsDensity` | reader | global+domain+user | "compact" | plain |  | yes | Reader attachment layout: compact strip, larger previews, or responsive compact list |
 | <a id="reader.attachmentactionstyle"></a>`reader.attachmentActionStyle` | reader | global+domain+user | "icons" | plain |  | yes | Presentation of download and file-details actions beside an attachment preview title |
 | <a id="reader.attachmentthumbnails"></a>`reader.attachmentThumbnails` | reader | global+domain+user | false | plain |  | yes | Opt in to fetching image attachment thumbnails; no thumbnail bytes are fetched by default |
 | <a id="mail.composewindow"></a>`mail.composeWindow` | mail | global+domain+user | "tab" | plain |  | yes | Preferred composer location |
@@ -807,6 +807,9 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="attachments.bar.showdownloadbuttons"></a>`attachments.bar.showDownloadButtons` | reader | global+domain+user | "hover" | plain |  | yes | when each attachment shows its download button |
 | <a id="attachments.bar.downloadall"></a>`attachments.bar.downloadAll` | reader | global+domain+user | true | plain |  | yes | offer a Download all button on the reader's attachments bar |
 | <a id="attachments.bar.zipinlineimages"></a>`attachments.bar.zipInlineImages` | reader | global+domain+user | false | plain |  | yes | include inline (cid) images in the attachments bar's Download all ZIP |
+| <a id="attachments.bar.tooltip.showname"></a>`attachments.bar.tooltip.showName` | reader | global+domain+user | true | plain |  | yes | Show the full file name in each attachment tooltip |
+| <a id="attachments.bar.tooltip.showsize"></a>`attachments.bar.tooltip.showSize` | reader | global+domain+user | true | plain |  | yes | Show the file size in each attachment tooltip |
+| <a id="attachments.bar.tooltip.showtype"></a>`attachments.bar.tooltip.showType` | reader | global+domain+user | true | plain |  | yes | Show the reported file type in each attachment tooltip |
 | <a id="web.i18n.retainedlocales"></a>`web.i18n.retainedLocales` | interface | global | 3 | plain |  | yes | Maximum parsed translation locales retained in browser RAM, including pinned active and English fallback; applies on fresh bootstrap/foreground refresh |
 | <a id="web.i18n.concurrentloads"></a>`web.i18n.concurrentLoads` | interface | global | 4 | plain |  | yes | Maximum simultaneous lazy translation loads; identical pending catalog loads share one result |
 | <a id="web.assets.cache.compression.enabled"></a>`web.assets.cache.compression.enabled` | interface | global | true | plain |  | yes | Negotiate public static gzip/Brotli variants; codec work occurs only in bounded cache-miss workers; private HTML, APIs and streams are excluded |

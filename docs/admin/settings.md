@@ -2225,6 +2225,9 @@ These keys support global and domain defaults, administrator locks and user over
 | <a id="attachments.bar.showDownloadButtons"></a>`attachments.bar.showDownloadButtons` | always, hover, never (when each attachment in the bar shows its download button; touch screens always show it in hover mode) | hover |
 | <a id="attachments.bar.downloadAll"></a>`attachments.bar.downloadAll` | true, false (the bar's Download all button, which saves the allowed attachments as one ZIP file, or a single attachment directly) | true |
 | <a id="attachments.bar.zipInlineImages"></a>`attachments.bar.zipInlineImages` | true, false (include images shown inside the message text in the Download all ZIP) | false |
+| <a id="attachments.bar.tooltip.showName"></a>`attachments.bar.tooltip.showName` | Show the full file name in each tooltip | true |
+| <a id="attachments.bar.tooltip.showSize"></a>`attachments.bar.tooltip.showSize` | Show the file size in each tooltip | true |
+| <a id="attachments.bar.tooltip.showType"></a>`attachments.bar.tooltip.showType` | Show the reported file type in each tooltip | true |
 
 Automatic colors adapt in dark themes and preserve original colors in light themes. Inversion reverses message colors while counter-inverting images. Adaptive mode removes sender foreground/background overrides while preserving layout and media sources. Loader delay affects only feedback, never delivery.
 
@@ -3612,7 +3615,7 @@ or HTML.
 <a id="mail.reader.unsafeHtmlMode"></a>
 `mail.reader.unsafeHtmlMode` defaults `sanitized`. For messages whose HTML is detected as unsafe: `sanitized` shows the cleaned HTML automatically, `ask` offers a per-message button to show it, `strict` shows only safe text. Active content and automatic remote resources stay blocked in every mode. Global/domain/user policy; a lock enforces the mode.
 <a id="reader.attachmentsDensity"></a>
-`reader.attachmentsDensity` is `compact` (default) or `comfortable` and sets the spacing of the reader's attachment list. Global/domain/user policy.
+`reader.attachmentsDensity` accepts `compact` (the default strip), `comfortable` (larger previews), and `list` (compact rows in columns that fit the reader). The layout and the three tooltip fields can be set at server, domain, or user scope.
 <a id="cap.reading.delete_sender"></a>
 `cap.reading.delete_sender` is an administrator-only global/domain capability, off by default. It permits the optional reader action to find all matching sender messages across folders and move them to Trash after confirmation. The user must also choose Toolbar or More for `reader.actions.delete-sender`, whose default is Hidden. Candidate queries are bounded and incomplete/truncated results refuse the action. Exact From addresses and mailbox rights are checked; this action never permanently deletes messages and uses normal Trash Undo.
 
@@ -4746,7 +4749,7 @@ Every key in the settings registry, generated from the registry and checked agai
 
 | Key | Type | Default | Set at | Environment | Effect |
 |---|---|---|---|---|---|
-| <a id="reader.attachmentsdensity"></a>[`reader.attachmentsDensity`](#reader.attachmentsDensity) | one of `compact`, `comfortable` | `"compact"` | server, domain, user |  | Applied by the web app only. |
+| <a id="reader.attachmentsdensity"></a>[`reader.attachmentsDensity`](#reader.attachmentsDensity) | one of `compact`, `comfortable`, `list` | `"compact"` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.attachmentactionstyle"></a>[`reader.attachmentActionStyle`](#reader.attachmentActionStyle) | one of `icons`, `labels`, `icons-labels` | `"icons"` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.attachmentthumbnails"></a>[`reader.attachmentThumbnails`](#reader.attachmentThumbnails) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.filepreviews"></a>[`reader.filePreviews`](#reader.filePreviews) | object (see the file preview section) | built-in object: previews and image conversion on, 64 MiB limit | server, domain, user |  | Applied by the server and the web app. |
@@ -4812,6 +4815,9 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="attachments.bar.showdownloadbuttons"></a>[`attachments.bar.showDownloadButtons`](#attachments.bar.showDownloadButtons) | one of `always`, `hover`, `never` | `"hover"` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.downloadall"></a>[`attachments.bar.downloadAll`](#attachments.bar.downloadAll) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.zipinlineimages"></a>[`attachments.bar.zipInlineImages`](#attachments.bar.zipInlineImages) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="attachments.bar.tooltip.showname"></a>[`attachments.bar.tooltip.showName`](#attachments.bar.tooltip.showName) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="attachments.bar.tooltip.showsize"></a>[`attachments.bar.tooltip.showSize`](#attachments.bar.tooltip.showSize) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="attachments.bar.tooltip.showtype"></a>[`attachments.bar.tooltip.showType`](#attachments.bar.tooltip.showType) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.attachmentsatend"></a>[`reader.attachmentsAtEnd`](#reader.attachmentsAtEnd) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 
 ### Linked mailboxes keys

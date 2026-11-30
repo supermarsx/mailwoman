@@ -27,7 +27,7 @@ type ReaderScrollKey = typeof SCROLL_KEYS[number];
 
 type Field = { key: string; fallback: string | number; choices?: string[]; steps?: readonly number[]; min?: number; max?: number; step?: number };
 const fields: Record<string, Field> = {
-  attachmentsDensity: { key: 'attachmentsDensity', fallback: 'compact', choices: ['compact', 'comfortable'] },
+  attachmentsDensity: { key: 'attachmentsDensity', fallback: 'compact', choices: ['compact', 'comfortable', 'list'] },
   actionStyle: { key: 'actionStyle', fallback: 'icons', choices: ['icons', 'labels'] },
   colorMode: { key: 'colorMode', fallback: 'auto', choices: ['auto', 'original', 'adaptive', 'invert'] },
   fontSize: { key: 'fontSize', fallback: 14, min: 12, max: 24, step: 1 },

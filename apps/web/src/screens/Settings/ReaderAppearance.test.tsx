@@ -6,6 +6,7 @@ import {clearSettings} from '../../api/settings.ts';
 let locked=false;
 let writes:Array<{key:string;value:unknown}>=[];
 const scrollSettings=['scrollHideHeader','scrollHideAttachments','scrollHideRemoteImages','scrollHideLinkedFiles'];
+const tooltipFields = ['Name','Size','Type'];
 beforeEach(()=>{
  clearSettings();activateAccountPreferences('a','reader_settings_test');locked=false;writes=[];
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
@@ -15,6 +16,7 @@ beforeEach(()=>{
    'reader.attachmentsCollapsed':entry(true),'reader.attachmentsDensity':entry('compact'),'reader.autoHideHeader':entry(false),
    'mail.smartArchive.enabled':entry(false),'mail.smartArchive.historyLimit':entry(1000),'mail.smartArchive.rules':entry([]),
    ...Object.fromEntries(scrollSettings.map(key=>[`reader.${key}`,entry(true)])),
+   ...Object.fromEntries(tooltipFields.map(field=>[`attachments.bar.tooltip.show${field}`,entry(true)])),
   }}));
  }));
 });
@@ -23,8 +25,26 @@ it('persists attachment defaults through policy settings independently of openin
  render(()=><ReaderAppearanceSettings/>);
  fireEvent.click(document.querySelector<HTMLButtonElement>('[role=tab][id$="-actions-tab"]')!);
  const collapsed=document.getElementById('reader-attachmentsCollapsed')!;await waitFor(()=>expect(collapsed).toBeEnabled());expect(collapsed).toBeChecked();
- fireEvent.click(collapsed);fireEvent.change(document.getElementById('reader-attachmentsDensity')!,{target:{value:'comfortable'}});
- await waitFor(()=>expect(writes).toEqual(expect.arrayContaining([{key:'/api/settings/reader.attachmentsCollapsed',value:false},{key:'/api/settings/reader.attachmentsDensity',value:'comfortable'}])));
+ fireEvent.click(collapsed);fireEvent.change(document.getElementById('reader-attachmentsDensity')!,{target:{value:'list'}});
+ await waitFor(()=>expect(writes).toEqual(expect.arrayContaining([{key:'/api/settings/reader.attachmentsCollapsed',value:false},{key:'/api/settings/reader.attachmentsDensity',value:'list'}])));
+});
+
+it('stores attachment tooltip fields independently and honors their policy locks', async()=>{
+ const view=render(()=><ReaderAppearanceSettings/>);
+ const openAttachments=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('[role=tab][id$="-attachments-tab"]')!);
+ openAttachments();
+ for(const field of tooltipFields){
+  const toggle=document.getElementById(`reader-attachmentsTooltip${field}`);
+  await waitFor(()=>expect(toggle).toBeEnabled());
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle!);
+  await waitFor(()=>expect(writes).toContainEqual({key:`/api/settings/attachments.bar.tooltip.show${field}`,value:false}));
+ }
+ view.unmount();clearSettings();locked=true;
+ render(()=><ReaderAppearanceSettings/>);
+ openAttachments();
+ await waitFor(()=>expect(document.getElementById('reader-attachmentsTooltipName')).toBeChecked());
+ for(const field of tooltipFields)expect(document.getElementById(`reader-attachmentsTooltip${field}`)).toBeDisabled();
 });
 it('honors administrator locks for both attachment presentation defaults',async()=>{
  locked=true;render(()=><ReaderAppearanceSettings/>);

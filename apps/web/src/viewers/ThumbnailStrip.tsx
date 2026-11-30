@@ -5,7 +5,8 @@ import './viewers.css';
 import { categoryOf, type TypeCategory } from './attachments.ts';
 import { blobUrlToDataUrl } from './sandbox.ts';
 import { createObjectUrlOwner } from './objectUrl.ts';
-import { t } from '../i18n/index.ts';
+import { formatBytes, isolate, t } from '../i18n/index.ts';
+import { settings as effectiveSettings } from '../api/settings.ts';
 import { viewerKindFor } from '../contracts/viewer.ts';
 
 /** The preview box `.mw-thumb__preview` reserves (viewers.css). Emitted as the
@@ -27,7 +28,7 @@ export interface StripItem {
 
 export interface ThumbnailStripProps {
   items: StripItem[];
-  density?: 'compact' | 'comfortable';
+  density?: 'compact' | 'comfortable' | 'list';
   selectedBlobId?: string;
   onSelect?: (item: StripItem) => void;
   onContextMenu?: (item:StripItem,event:MouseEvent|KeyboardEvent)=>void;
@@ -65,6 +66,17 @@ function Thumb(props: {
   const category = (): TypeCategory => categoryOf(props.item.mime, props.item.name);
   // t53: a calendar file opens as an event card.
   const isEvent = (): boolean => viewerKindFor(props.item.mime, props.item.name) === 'calendar';
+  const tooltip = (): string => {
+    const settings = effectiveSettings();
+    const {name, size, mime} = props.item;
+    const lines: string[] = [];
+    if (settings['attachments.bar.tooltip.showName']?.value !== false) lines.push(isolate(name));
+    if (settings['attachments.bar.tooltip.showSize']?.value !== false) lines.push(t('reader-attachment-tooltip-size', {size: formatBytes(size)}));
+    if (settings['attachments.bar.tooltip.showType']?.value !== false) {
+      lines.push(t('reader-attachment-tooltip-type', {type: mime.split(';', 1)[0]?.trim() || t('mail-file-unknown')}));
+    }
+    return lines.join('\n') || 'off';
+  };
   // One owner per thumb, so a thumb leaving the strip (or the whole strip
   // unmounting) revokes the Blob its preview pinned. A download that lands after
   // the thumb is gone is revoked on arrival by `adopt` (see objectUrl.ts).
@@ -97,7 +109,8 @@ function Thumb(props: {
       classList={{ 'mw-thumb--active': props.selected }}
       role="option"
       aria-selected={props.selected}
-      title={isEvent() ? `${t('common-open-event')}: ${props.item.name}` : props.item.name}
+      aria-label={isEvent() ? `${t('common-open-event')}: ${props.item.name}` : props.item.name}
+      data-tooltip={tooltip()}
       data-event={isEvent() ? '' : undefined}
       draggable={props.drag !== undefined}
       onDragStart={(e) => { if (props.drag) beginAttachmentDrag(e, { accountId: props.drag.accountId, emailId: props.drag.emailId, blobId: props.item.blobId, name: props.item.name, mime: props.item.mime, size: props.item.size }); }}

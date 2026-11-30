@@ -44,6 +44,24 @@ beforeEach(() => { downloadOne.mockClear(); downloadZip.mockClear(); });
 afterEach(() => { cleanup(); clearSettings(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('attachments bar toggle', () => {
+  it('uses the configured compact list and updates individual tooltip fields from effective policy',async()=>{
+    const layout={'reader.attachmentsDensity':{value:'list',locked:true}};
+    const {view}=await setup([PDF],{...open,...layout});
+    await waitFor(()=>expect(view.container.querySelector('[data-policy="ready"]')).not.toBeNull());
+    const option=()=>view.getByRole('option',{name:'a.pdf'});
+    const tooltip=()=>option().getAttribute('data-tooltip');
+    expect(option().closest('.mw-thumbs')).toHaveAttribute('data-density','list');
+    expect(tooltip()).toContain('application/pdf');
+    expect(tooltip()).toContain('a.pdf');
+    expect(tooltip()?.split('\n')).toHaveLength(3);
+    const hidden={'attachments.bar.tooltip.showName':{value:false,locked:true},'attachments.bar.tooltip.showSize':{value:false,locked:true}};
+    await apply({...open,...layout,...hidden});
+    expect(tooltip()?.split('\n')).toHaveLength(1);
+    expect(tooltip()).toContain('application/pdf');
+    await apply({...open,...layout,...hidden,'attachments.bar.tooltip.showType':{value:false,locked:true}});
+    expect(option()).toHaveAttribute('data-tooltip','off');
+    expect(option()).toHaveAccessibleName('a.pdf');
+  });
   it('uses the compact row for inline-only messages and expands on demand',async()=>{
     const {view}=await setup([INLINE]);
     expect(view.getByTestId('reader-attachments-bar')).toHaveAttribute('data-density','compact');
@@ -53,29 +71,29 @@ describe('attachments bar toggle', () => {
   it('updates an already expanded attachment list without toggling the bar',async()=>{
     const {view,setParts}=await setup([PDF],open);
     await waitFor(()=>expect(view.container.querySelector('[data-policy="ready"]')).not.toBeNull());
-    expect(view.getByTitle('a.pdf')).toBeVisible();
+    expect(view.getByRole('option',{name:'a.pdf'})).toBeVisible();
     setParts([DOC]);
-    await waitFor(()=>expect(view.getByTitle('b.doc')).toBeVisible());
-    expect(view.queryByTitle('a.pdf')).toBeNull();expect(expanded(view)).toBe('true');
+    await waitFor(()=>expect(view.getByRole('option',{name:'b.doc'})).toBeVisible());
+    expect(view.queryByRole('option',{name:'a.pdf'})).toBeNull();expect(expanded(view)).toBe('true');
   });
   it('updates files and inline images while both sections are already open',async()=>{
     const {view,setParts}=await setup([PDF,INLINE],open);
     await waitFor(()=>expect(view.container.querySelector('[data-policy="ready"]')).not.toBeNull());
-    expect(view.getByTitle('a.pdf')).toBeVisible();
+    expect(view.getByRole('option',{name:'a.pdf'})).toBeVisible();
     const inline=view.getByTestId('reader-attachments-inline') as HTMLDetailsElement;
     inline.open=true;
     setParts([DOC,{...INLINE,blobId:'new-inline',name:'updated-logo.png'}]);
-    await waitFor(()=>expect(view.getByTitle('updated-logo.png')).toBeVisible());
-    expect(view.getByTitle('b.doc')).toBeVisible();expect(view.queryByTitle('logo.png')).toBeNull();
+    await waitFor(()=>expect(view.getByRole('option',{name:'updated-logo.png'})).toBeVisible());
+    expect(view.getByRole('option',{name:'b.doc'})).toBeVisible();expect(view.queryByRole('option',{name:'logo.png'})).toBeNull();
     expect(inline.open).toBe(true);expect(expanded(view)).toBe('true');
   });
   it('shows the next message attachments when expanded is the configured default',async()=>{
     const {view,setParts,setMessageId}=await setup([PDF],open);
     await waitFor(()=>expect(view.container.querySelector('[data-policy="ready"]')).not.toBeNull());
-    expect(view.getByTitle('a.pdf')).toBeVisible();
+    expect(view.getByRole('option',{name:'a.pdf'})).toBeVisible();
     setMessageId('e2');setParts([DOC]);
-    await waitFor(()=>expect(view.getByTitle('b.doc')).toBeVisible());
-    expect(view.queryByTitle('a.pdf')).toBeNull();expect(expanded(view)).toBe('true');
+    await waitFor(()=>expect(view.getByRole('option',{name:'b.doc'})).toBeVisible());
+    expect(view.queryByRole('option',{name:'a.pdf'})).toBeNull();expect(expanded(view)).toBe('true');
   });
   it('toggles when the header is clicked anywhere, and aria-expanded follows', async () => {
     const { view } = await setup([PDF]);

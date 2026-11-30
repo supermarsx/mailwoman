@@ -13,6 +13,9 @@ const TOGGLES = [
   { id: 'reader-attachmentsBarClickToToggle', key: 'attachments.bar.clickToToggle', fallback: true },
   { id: 'reader-attachmentsBarDownloadAll', key: 'attachments.bar.downloadAll', fallback: true },
   { id: 'reader-attachmentsBarZipInlineImages', key: 'attachments.bar.zipInlineImages', fallback: false },
+  { id: 'reader-attachmentsTooltipName', key: 'attachments.bar.tooltip.showName', fallback: true },
+  { id: 'reader-attachmentsTooltipSize', key: 'attachments.bar.tooltip.showSize', fallback: true },
+  { id: 'reader-attachmentsTooltipType', key: 'attachments.bar.tooltip.showType', fallback: true },
 ] as const;
 const MODE_ID = 'reader-attachmentsBarShowDownloadButtons';
 const MODE_KEY = 'attachments.bar.showDownloadButtons';
@@ -37,12 +40,13 @@ export function AttachmentsBarSettings(): JSX.Element {
   return <SettingsCard id="reader-card-attachments-bar" title={t('reader-card-attachments-bar')} description={t('reader-card-attachments-bar-help')}>
     <ToggleRow id={TOGGLES[0].id} settingKey={TOGGLES[0].key} fallback={TOGGLES[0].fallback} />
     <ModeRow />
-    <ToggleRow id={TOGGLES[1].id} settingKey={TOGGLES[1].key} fallback={TOGGLES[1].fallback} />
-    <ToggleRow id={TOGGLES[2].id} settingKey={TOGGLES[2].key} fallback={TOGGLES[2].fallback} />
+    <For each={TOGGLES.slice(1)}>{toggle =>
+      <ToggleRow id={toggle.id} settingKey={toggle.key} fallback={toggle.fallback} />
+    }</For>
   </SettingsCard>;
 }
 
 export const ATTACHMENTS_BAR_CARD_SPEC: CardSpec = {
   id: 'reader-card-attachments-bar', section: 'reader', title: 'reader-card-attachments-bar', help: 'reader-card-attachments-bar-help',
-  rows: [TOGGLES[0].id, MODE_ID, TOGGLES[1].id, TOGGLES[2].id].map(id => ({ id, label: id, help: `${id}-help` })),
+  rows: [TOGGLES[0].id, MODE_ID, ...TOGGLES.slice(1).map(toggle => toggle.id)].map(id => ({ id, label: id, help: `${id}-help` })),
 };
