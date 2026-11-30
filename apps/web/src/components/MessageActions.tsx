@@ -4,7 +4,7 @@ import {replacesArchive} from '../state/smartArchive.ts';
 import {smartArchiveAction} from './smartArchiveActions.ts';
 import {loadCatalog} from '../i18n/catalog.ts';
 void loadCatalog('snooze');
-import {followUpActions} from './followUpActions.ts';
+import {followUpActions,followUpCompletionAction} from './followUpActions.ts';
 import {createContextMenu} from './ContextMenu.tsx';
 import {requestDraftMessagePreview} from './compose/draftPreview.ts';
 import {configuredSnoozePresets,resolveSnooze,snoozePresetLabel,snoozeZone,snoozeWeekStart,type SnoozePreset} from '../state/snooze.ts';
@@ -76,7 +76,8 @@ export function MessageActions(props: { email: Email; onMore?:(event:MouseEvent)
   const id = () => props.email.id;
   const pinned = () => props.email.pinned === true;
   const hasFollowUp = () => props.email.followUpAt != null;
-  const followUp=createContextMenu({label:()=>t('mail-flag'),scope:id,actions:()=>followUpActions(async until=>{await app.setFollowUp(id(),until);closeAll();toggleEl?.focus();},hasFollowUp(),()=>app.completeFollowUp(id())),onError:()=>app.showToast('error',t('mail-context-failed'))});
+  const completion=()=>followUpCompletionAction(props.email,app);
+  const followUp=createContextMenu({label:()=>t('mail-flag'),scope:id,actions:()=>followUpActions(async until=>{await app.setFollowUp(id(),until);closeAll();toggleEl?.focus();},hasFollowUp(),completion()),onError:()=>app.showToast('error',t('mail-context-failed'))});
   const hasKeyword = (kw: string) => props.email.keywords?.[kw] === true;
 
   function toggleMenu(which: 'snooze' | 'tag'): void {
@@ -135,7 +136,7 @@ export function MessageActions(props: { email: Email; onMore?:(event:MouseEvent)
     pin:{id:'pin',icon:pinned()?ACTION_ICONS.unpin:ACTION_ICONS.pin,label:t(pinned()?'mail-unpin':'mail-pin'),run:()=>app.pinMessage(messageId,!pinned())},
     snooze:{id:'snooze',icon:ACTION_ICONS.snooze,label:t('mail-snooze'),run:()=>{},children:[{id:'custom',label:t('snooze-custom'),icon:'snoozePick' as const,run:()=>requestCustomSnooze(until=>app.snoozeMessage(messageId,until))},...snoozePresets().map(preset=>({id:preset.id,label:snoozePresetLabel(preset),icon:snoozePresetIcon(preset.labelId),run:()=>{const at=resolveSnooze(preset);if(at)return app.snoozeMessage(messageId,at);}})),...(props.email.snoozedUntil?[{id:'unsnooze',label:t('mail-unsnooze'),icon:ACTION_ICONS.unsnooze,run:()=>app.unsnoozeMessage(messageId)}]:[])]},
     label:{id:'label',icon:'tag' as const,label:t('mail-label'),run:()=>{},children:app.tags().map(tag=>({id:tag.id,label:tag.name,icon:tagIconName(tag.icon),checked:hasKeyword(tag.id),run:()=>hasKeyword(tag.id)?app.removeTag(messageId,tag.id):app.applyTag(messageId,tag.id)}))},
-    flag:{id:'flag',icon:ACTION_ICONS.followUp,label:t('mail-flag'),run:()=>{},children:followUpActions(until=>app.setFollowUp(messageId,until),hasFollowUp(),()=>app.completeFollowUp(messageId))},
+    flag:{id:'flag',icon:ACTION_ICONS.followUp,label:t('mail-flag'),run:()=>{},children:followUpActions(until=>app.setFollowUp(messageId,until),hasFollowUp(),completion())},
     archive:{id:'archive',icon:replacesArchive()?'smartArchive' as const:ACTION_ICONS.archive,label:t(replacesArchive()?'mail-smart-archive':'mail-archive'),run:()=>app.archiveMessage(messageId)},
     'smart-archive':smartArchiveAction(app,messageId),
     delete:{id:'delete',icon:'delete' as const,label:t('mail-delete'),run:()=>app.trashMessage(messageId)},
@@ -289,7 +290,6 @@ export function MessageActions(props: { email: Email; onMore?:(event:MouseEvent)
       </button>
       </Show>
 
-      <Show when={props.email.keywords?.['mw-followup-completed']===true}><span class={css.followUpMark} role="img" aria-label={t('mail-follow-up-finished')} data-testid="msg-finished-mark"><Icon name="check"/></span></Show>
       <Show when={hasFollowUp()}>
         <span
           class={`msg-followup ${css.followUpMark}`}

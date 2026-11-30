@@ -3623,7 +3623,7 @@ or HTML.
 `reader.actions.delete-sender` chooses `toolbar`, `menu`, or `hidden` (default). Global/domain/user policy. It does not grant the administrator capability.
 
 <a id="reader.actions.finish-followup"></a>
-`reader.actions.finish-followup` chooses `toolbar`, `menu` (default), or `hidden`. The action is offered for active follow-ups and marks them finished through the shared undoable state action.
+`reader.actions.finish-followup` chooses `toolbar`, `menu` (default), or `hidden`. The action marks active follow-ups finished and reopens completed follow-ups as flagged messages. Both changes support Undo.
 
 <a id="cap.reading.original_html"></a>
 `cap.reading.original_html` defaults true. When false, the isolated original HTML reader option is not offered. It does not authorize scripts or unrestricted remote resources. See `mail.reader.allowOriginalHtml`.

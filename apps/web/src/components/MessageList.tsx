@@ -196,6 +196,13 @@ function FolderChip(props:{email:Email}): JSX.Element {
 function MentionMark(props:{mentioned:boolean}):JSX.Element {
  return <Show when={props.mentioned}><span class="list__attach" role="img" aria-label={t('mail-mentions-me')} title={t('mail-mentions-me-help')} data-testid="row-mentions-me">@</span></Show>;
 }
+function FollowUpFinishedMark(props:{email:Email}):JSX.Element {
+ const label=()=>t('mail-follow-up-finished');
+ return <Show when={props.email.keywords?.['mw-followup-completed']===true}>
+  <span class="list__attach" role="img" aria-label={label()} title={label()} data-testid="msg-finished-mark"><Icon name="check"/></span>
+ </Show>;
+}
+
 function ownMentionAddresses(app:ReturnType<typeof useApp>):string[]{return [...(app.identities?.()??[]).map(identity=>identity.email),app.me?.()?.username??''];}
 
 function MessageRow(props: {
@@ -260,7 +267,7 @@ function MessageTableContent(props:{email:Email;folderId?:string|undefined;selec
    case 'importance':return <PriorityMark priority={priorityOf(email)}/>;
   }
  };
- return <><For each={columns()}>{(column,index)=><span class={viewCss.cell} data-column={column} style={{'grid-column':index()+1}}>{value(column)}<Show when={index()===0}>{props.metadata}<Show when={props.email.keywords?.['$flagged']}><span data-testid="row-flagged"><Icon name="flag"/></span></Show><Show when={hasFileAttachments(props.email)}><Icon name="attachment"/></Show></Show></span>}</For><Show when={props.previewLines>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[props.previewLines]} ${viewCss.tablePreview}`}><EventHint hint={props.email.mailwomanCalendar}/>{displayText(messagePreviewText(props.email.preview))}</span></Show></>;
+ return <><For each={columns()}>{(column,index)=><span class={viewCss.cell} data-column={column} style={{'grid-column':index()+1}}>{value(column)}<Show when={index()===0}>{props.metadata}<Show when={props.email.keywords?.['$flagged']}><span data-testid="row-flagged"><Icon name="flag"/></span></Show><Show when={hasFileAttachments(props.email)}><Icon name="attachment"/></Show><FollowUpFinishedMark email={props.email}/></Show></span>}</For><Show when={props.previewLines>0}><span class={`list__preview ${rowCss.preview} ${rowCss.previewLines[props.previewLines]} ${viewCss.tablePreview}`}><EventHint hint={props.email.mailwomanCalendar}/>{displayText(messagePreviewText(props.email.preview))}</span></Show></>;
 }
 
 /** Shared row presentation for the main list and independently opened folder tabs. */
@@ -286,6 +293,7 @@ export function MessageRowContent(props:{email:Email;selected:boolean;replyDraft
           <Show when={hasFileAttachments(email())}>
             <span class="list__attach" aria-label={t('mail-has-attachment')}><Icon name="attachment" /></span>
           </Show>
+          <FollowUpFinishedMark email={email()}/>
           <Show when={email().keywords?.['$answered'] === true}>
             <span class="list__attach" data-testid="row-answered" role="img" aria-label={t('mail-answered')} title={t('mail-answered')}><Icon name="reply" /></span>
           </Show>
@@ -429,6 +437,7 @@ function ThreadHeadRow(props: {
           <Show when={hasFileAttachments(props.row)}>
             <span class="list__attach" aria-label={t('mail-has-attachment')}><Icon name="attachment" /></span>
           </Show>
+          <FollowUpFinishedMark email={rep()}/>
           <Show when={props.answered}><span class="list__attach" data-testid="row-answered" role="img" aria-label={t('mail-answered')} title={t('mail-answered')}><Icon name="reply"/></span></Show>
           <Show when={props.forwarded}><span class="list__attach" data-testid="row-forwarded" role="img" aria-label={t('mail-forwarded')} title={t('mail-forwarded')}><Icon name="forward"/></span></Show>
           <Show when={props.replyDraft}><ReplyDraftIndicator/></Show>

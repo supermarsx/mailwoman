@@ -2240,9 +2240,9 @@ admin-settings-key-reader-actions-delete-sender = Delete all messages from sende
 
 admin-settings-help-reader-actions-delete-sender = Hidden by default. Choose toolbar or More menu to enable it when the sender-delete capability and feature profile allow it. Users may override placement unless locked.
 
-admin-settings-key-reader-actions-finish-followup = Mark follow-up as finished action
+admin-settings-key-reader-actions-finish-followup = Finish or reopen follow-up
 
-admin-settings-help-reader-actions-finish-followup = Choose toolbar, More menu or hidden for completing flagged messages and follow-up reminders.
+admin-settings-help-reader-actions-finish-followup = Choose Toolbar, More menu, or Hidden for the action that completes or reopens a follow-up.
 
 admin-settings-key-mail-cache-keep-indefinitely = Keep browser mail cache indefinitely
 admin-settings-help-mail-cache-keep-indefinitely = Off by default. Save encrypted account-scoped mail snapshots across browser reloads without age expiry. Existing entry and byte limits still apply. Users can clear saved copies; disabling this preference removes them on the active browser. This does not grant browser persistent-storage permission or download attachments.

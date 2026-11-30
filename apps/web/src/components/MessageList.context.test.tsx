@@ -22,6 +22,30 @@ it('opens snooze and labels in separate second-level menus',async()=>{
  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-action-id^="snooze:"]')!);expect(snooze).toHaveBeenCalledWith('nested',expect.any(String));
  fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Label'}));fireEvent.click(screen.getByRole('menuitemcheckbox',{name:'Work'}));expect(tag).toHaveBeenCalledWith('nested','work');
 });
+it('shows the finished mark alongside the paperclip and reopens the follow-up from the row menu',async()=>{
+ const completed='mw-followup-completed';
+ const client=makeClient({emails:[mkEmail('done',{subject:'Finished message',hasAttachment:true,keywords:{[completed]:true}})]});
+ const jmap=client.jmap;
+ client.jmap=async request=>{
+  const response=await jmap(request);
+  const update=request.methodCalls.find(([method])=>method==='Email/set');
+  if(update)response.methodResponses.unshift(['Email/set',{accountId:'acct1',updated:{done:null}},update[2]]);
+  return response;
+ };
+ const app=createAppState(client);
+ render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);
+ await app.login({username:'me@example.org',password:'p'});
+ const badge=await screen.findByRole('img',{name:'Follow-up finished'});
+ const row=badge.closest('button')!;
+ expect(badge.parentElement?.querySelector('[aria-label="Has attachment"]')).not.toBeNull();
+ fireEvent.contextMenu(row);
+ fireEvent.click(screen.getByRole('menuitem',{name:'Mark as not finished'}));
+ await waitFor(()=>expect(app.messages()[0]?.keywords?.['$flagged']).toBe(true));
+ expect(app.messages()[0]?.keywords?.[completed]).toBeUndefined();
+ expect(screen.queryByTestId('msg-finished-mark')).toBeNull();
+ fireEvent.contextMenu(row);
+ expect(screen.getByRole('menuitem',{name:'Mark as finished'})).toBeVisible();
+});
 it('right-click targets its message without changing selection, and account suspension dismisses',async()=>{
  const app=createAppState(makeClient({emails:[mkEmail('a',{subject:'Context A'}),mkEmail('b',{subject:'Context B'})]}));
  render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);await app.login({username:'me@example.org',password:'p'});await waitFor(()=>expect(app.messages()).toHaveLength(2));

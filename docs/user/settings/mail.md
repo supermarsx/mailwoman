@@ -58,7 +58,7 @@ The **Message reader actions** card chooses where each action appears: **Toolbar
 | Where | Actions at the default |
 |---|---|
 | Toolbar | Reply, Reply all, Forward, Edit draft, View reply draft, Open reply draft, Delete, Archive, Move, View conversation, Review links, Read / unread, Flag / unflag, Pin / unpin, Mark as spam, Security mode, Raw headers, Sweep sender, Print, Export, Message properties, Zoom controls, Related search, Color controls |
-| More menu | Mark follow-up finished, Save sender, Save message contacts, Move to Focused, Move to Other, Not spam, View message source, Create filter, Create task from message, Block sender |
+| More menu | Finish or reopen follow-up, Save sender, Save message contacts, Move to Focused, Move to Other, Not spam, View message source, Create filter, Create task from message, Block sender |
 | Hidden | Delete all messages from this sender |
 
 ### Flag for follow-up and Snooze

@@ -11,13 +11,13 @@ import type {Email} from '../api/jmap-types.ts';
 import {fetchMailHeaders} from '../api/mailHeaders.ts';
 import {clearFeatures,loadFeatures} from '../state/features.ts';
 
-const state=vi.hoisted(()=>({jmap:vi.fn(),open:vi.fn(),archive:vi.fn(),trash:vi.fn(),finish:vi.fn().mockResolvedValue(undefined),spam:vi.fn(),search:vi.fn(),moveFocus:vi.fn(),focusEnabled:false,focusValue:undefined as 'focused'|'other'|undefined,boxes:[] as Mailbox[],extras:undefined as ContextAction[]|undefined,settings:{} as Record<string,{value:unknown;locked?:boolean;source?:string}>,bumpSettings:()=>{}}));
+const state=vi.hoisted(()=>({jmap:vi.fn(),open:vi.fn(),archive:vi.fn(),trash:vi.fn(),finish:vi.fn().mockResolvedValue(undefined),flag:vi.fn().mockResolvedValue(undefined),spam:vi.fn(),search:vi.fn(),moveFocus:vi.fn(),focusEnabled:false,focusValue:undefined as 'focused'|'other'|undefined,boxes:[] as Mailbox[],extras:undefined as ContextAction[]|undefined,settings:{} as Record<string,{value:unknown;locked?:boolean;source?:string}>,bumpSettings:()=>{}}));
 vi.mock('../realtime/context.ts',()=>({useRealtime:()=>({subTabs:{tabs:()=>[],activate:vi.fn()}})}));
 vi.mock('../api/transport.ts',()=>({createConfiguredClient:()=>({jmap:state.jmap})}));
 vi.mock('../api/mailHeaders.ts',async original=>({...await original<typeof import('../api/mailHeaders.ts')>(),fetchMailHeaders:vi.fn()}));
-vi.mock('../api/settings.ts',async()=>{const {createSignal}=await vi.importActual<typeof import('solid-js')>('solid-js');const [tick,bump]=createSignal(0);state.bumpSettings=()=>bump(value=>value+1);return {settings:()=>{tick();return {'reader.actionStyle':{value:'icons'},...state.settings};}};});
+vi.mock('../api/settings.ts',async()=>{const {createSignal}=await vi.importActual<typeof import('solid-js')>('solid-js');const [tick,bump]=createSignal(0);state.bumpSettings=()=>bump(value=>value+1);return {settingsLoadStatus:()=> 'ready',settings:()=>{tick();return {'reader.actionStyle':{value:'icons'},...state.settings};}};});
 vi.mock('../modules/contacts/saveFromMessage.rows.ts',async original=>{const actual=await original<typeof import('../modules/contacts/saveFromMessage.rows.ts')>();return {...actual,saveRowsFor:(...args:Parameters<typeof actual.saveRowsFor>)=>state.extras??actual.saveRowsFor(...args)};});
-vi.mock('../state/context.ts',()=>({useApp:()=>({onRealtimeChange:()=>()=>{},identities:()=>[],contacts:()=>[],accountId:()=> 'a',supportsFromDomainSearch:()=>true,searchMessageField:state.search,mailboxes:()=>state.boxes,focusedInbox:()=>state.focusEnabled,senderFocus:()=>state.focusValue,alwaysMoveSender:state.moveFocus,showToast:vi.fn(),openMessage:state.open,archiveMessage:state.archive,trashMessage:state.trash,completeFollowUp:state.finish,pinMessage:vi.fn(),markRead:vi.fn(),flagMessage:vi.fn(),markSpam:state.spam,exportMessage:vi.fn()})}));
+vi.mock('../state/context.ts',()=>({useApp:()=>({onRealtimeChange:()=>()=>{},identities:()=>[],contacts:()=>[],accountId:()=> 'a',supportsFromDomainSearch:()=>true,searchMessageField:state.search,mailboxes:()=>state.boxes,focusedInbox:()=>state.focusEnabled,senderFocus:()=>state.focusValue,alwaysMoveSender:state.moveFocus,showToast:vi.fn(),openMessage:state.open,archiveMessage:state.archive,trashMessage:state.trash,completeFollowUp:state.finish,pinMessage:vi.fn(),markRead:vi.fn(),flagMessage:state.flag,markSpam:state.spam,exportMessage:vi.fn()})}));
 
 const email=(over:Partial<Email>={}):Email=>({id:'m1',threadId:'t1',subject:'Hello',from:[{name:'Ann',email:'ann@example.org'}],keywords:{$seen:true},mailboxIds:{inbox:true},...over}) as Email;
 const thread=(ids:string[])=>({methodResponses:[['Thread/get',{accountId:'a',list:[{id:'t1',emailIds:ids}],notFound:[]},'thread']]});
@@ -262,10 +262,18 @@ describe('optional sender deletion and Finished actions',()=>{
   fireEvent.click(within(dialog).getByRole('button',{name:'Move 2 messages to Trash'}));await Promise.resolve();
   expect(state.trash).not.toHaveBeenCalled();
  });
- it('offers Finished only for an active follow-up and invokes the undoable state action',async()=>{
+ it('offers Mark as finished for an active follow-up and invokes the undoable state action',async()=>{
   state.jmap.mockResolvedValue(thread(['m1']));toolbar({email:email({followUpAt:'2026-11-09T12:00:00Z'})});
   fireEvent.click(screen.getByTestId('reader-more'));const action=document.querySelector<HTMLButtonElement>('[data-action-id="finish-followup"]');expect(action).not.toBeNull();fireEvent.click(action!);
   expect(state.finish).toHaveBeenCalledWith('m1');
+ });
+ it.each(['menu','toolbar'])('offers Mark as not finished from the viewer %s',placement=>{
+  configure({'reader.actions.finish-followup':placement});
+  toolbar({email:email({keywords:{$seen:true,'mw-followup-completed':true}})});
+  if(placement==='menu')fireEvent.click(screen.getByTestId('reader-more'));
+  fireEvent.click(screen.getByRole(placement==='menu'?'menuitem':'button',{name:'Mark as not finished'}));
+  expect(state.flag).toHaveBeenCalledWith('m1',true);
+  expect(state.finish).not.toHaveBeenCalled();
  });
 });
 

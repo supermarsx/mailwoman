@@ -1,6 +1,6 @@
 import {interfacePixels} from '../theme/interfaceScale.ts';
 import {useCommandRibbon} from './CommandRibbonContext.tsx';
-import {followUpActions} from './followUpActions.ts';
+import {followUpActions,followUpCompletionAction} from './followUpActions.ts';
 import {requestDraftPreview} from './compose/draftPreview.ts';
 // The reader's action row (t57): every message action on ONE line, with the
 // actions that do not fit folded into a "More" menu instead of wrapping.
@@ -142,6 +142,7 @@ export function ReaderToolbar(props:{
  }
  const pinned=()=>props.email.pinned===true;
  const unread=()=>props.email.keywords?.['$seen']!==true;
+ const completion=createMemo(()=>followUpCompletionAction(props.email,app));
  const conversation=createConversation({threadId:()=>props.email.threadId??undefined,messageId:id,active:()=>props.active});
  const linkReview=createLinkReview({links:()=>props.links,truncated:()=>props.linksTruncated,scope:()=>props.linkScope,active:()=>props.active,...(props.onCompose?{onCompose:props.onCompose}:{})});
  createEffect(()=>{void props.headersUrl;void props.headersScope;void app.accountId();void id();void props.active;setHeadersOpen(false);});
@@ -160,7 +161,7 @@ export function ReaderToolbar(props:{
  const all:Record<string,RowAction>={
   'quick-reply':plain({id:'quick-reply',icon:icon('reply'),label:()=>t('mail-quick-reply'),help:()=>t('mail-quick-reply-help'),disabled:()=>props.preparing,run:()=>props.onQuickReply?.()}),
   'delete-sender':plain({id:'delete-sender',icon:icon('delete'),label:()=>t('mail-delete-sender-title'),help:()=>t('mail-delete-sender-help'),testId:'reader-delete-sender',disabled:deletingSender,run:()=>{void deleteSender();}}),
-  'finish-followup':plain({id:'finish-followup',icon:icon('check'),label:()=>t('mail-mark-finished'),help:()=>t('mail-mark-finished'),testId:'reader-finish-followup',run:()=>{void app.completeFollowUp(id()).catch(()=>app.showToast('error',t('mail-context-failed')));}}),
+  'finish-followup':plain({id:'finish-followup',icon:()=>completion()?.icon??'check',label:()=>completion()?.label??'',help:()=>completion()?.label??'',testId:'reader-finish-followup',run:()=>{void completion()?.run().catch(()=>app.showToast('error',t('mail-context-failed')));}}),
   reply:plain({id:'reply',icon:icon(ACTION_ICONS.reply),label:()=>t('mail-reply'),help:()=>t('mail-action-help-reply'),testId:'reader-reply',disabled:()=>props.preparing,run:()=>props.onReply('reply')}),
   'reply-all':plain({id:'reply-all',icon:icon(ACTION_ICONS.replyAll),label:()=>t('mail-reply-all'),help:()=>t('mail-action-help-reply-all'),testId:'reader-reply-all',disabled:()=>props.preparing,run:()=>props.onReply('reply-all')}),
   forward:plain({id:'forward',icon:icon(ACTION_ICONS.forward),label:()=>t('mail-forward'),help:()=>t('mail-action-help-forward'),testId:'reader-forward',disabled:()=>props.preparing,run:()=>props.onReply('forward'),groupEnd:true}),
@@ -176,7 +177,7 @@ export function ReaderToolbar(props:{
   search:{id:'search',inline:()=><ReaderSearchMenu email={props.email}/>,menu:()=>[{id:'search-related',label:t('search-refine-menu'),icon:'search',children:relatedSearchActions(props.email,app.mailboxes().map(m=>m.id),(field,value)=>{if(realtime.subTabs.tabs().some(tab=>tab.id==='mail'))realtime.subTabs.activate('mail');void app.searchMessageField(field,value);},app.supportsFromDomainSearch()),run:()=>{}}]},
   pin:plain({id:'pin',icon:icon('pin'),label:()=>pinned()?t('mail-unpin'):t('mail-pin'),help:()=>t('mail-action-help-pin'),pressed:pinned,run:()=>void app.pinMessage(id(),!pinned()),local:true}),
   read:plain({id:'read',icon:()=>unread()?ACTION_ICONS.markRead:ACTION_ICONS.markUnread,label:()=>unread()?t('mail-mark-read'):t('mail-mark-unread'),help:()=>t('mail-action-help-read'),testId:'reader-toggle-read',run:()=>void app.markRead(id(),unread()),local:true}),
-  flag:{id:'flag',inline:()=><ReaderMenuAction id="flag" scope={()=>id()} onError={()=>app.showToast('error',t('mail-context-failed'))} action={()=>({id:'flag',label:t('mail-flag-message'),icon:ACTION_ICONS.flag,children:followUpActions(until=>app.setFollowUp(id(),until),!!props.email.followUpAt,()=>app.completeFollowUp(id())),run:()=>{}})}/>,menu:()=>[{id:'flag',label:t('mail-flag-message'),icon:ACTION_ICONS.flag,children:followUpActions(until=>app.setFollowUp(id(),until),!!props.email.followUpAt,()=>app.completeFollowUp(id())),run:()=>{}}]},
+  flag:{id:'flag',inline:()=><ReaderMenuAction id="flag" scope={()=>id()} onError={()=>app.showToast('error',t('mail-context-failed'))} action={()=>({id:'flag',label:t('mail-flag-message'),icon:ACTION_ICONS.flag,children:followUpActions(until=>app.setFollowUp(id(),until),!!props.email.followUpAt,completion()),run:()=>{}})}/>,menu:()=>[{id:'flag',label:t('mail-flag-message'),icon:ACTION_ICONS.flag,children:followUpActions(until=>app.setFollowUp(id(),until),!!props.email.followUpAt,completion()),run:()=>{}}]},
   archive:plain({id:'archive',icon:()=>replacesArchive()?'smartArchive':ACTION_ICONS.archive,label:()=>t(replacesArchive()?'mail-smart-archive':'mail-archive'),help:()=>t(replacesArchive()?'mail-smart-archive-review':'mail-action-help-archive'),run:()=>void app.archiveMessage(id())}),
   'smart-archive':{id:'smart-archive',inline:()=><ReaderAction icon="smartArchive" label={t('mail-smart-archive')} help={t('mail-smart-archive-review')} onClick={()=>void app.smartArchiveMessage(id())}/>,menu:()=>[smartArchiveAction(app,id())]},
   move:{id:'move',inline:()=><ReaderMoveMenu email={props.email}/>,menu:()=>[{id:'move',searchLabel:t('mail-move-search'),label:t('mail-reader-move-to'),icon:ACTION_ICONS.moveTo,children:moveActions(props.email,app),run:()=>{}}]},
@@ -200,7 +201,7 @@ export function ReaderToolbar(props:{
    inline:()=><ReaderAction icon="serverMetadata" label={t('mail-headers-title')} help={t('mail-headers-action-help')} testId="reader-headers" popup="dialog" expanded={headersOpen()} onClick={()=>setHeadersOpen(true)}/>,
    menu:()=>[{id:'headers',label:t('mail-headers-title'),icon:'serverMetadata',run:()=>{setHeadersOpen(true);}}]},
  };
- const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...((props.email.followUpAt||props.email.keywords?.['$flagged'])&&!props.email.keywords?.['mw-followup-completed']?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...(mailFeature('showSpam')?['spam']:[]),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
+ const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...(mailFeature('showSpam')?['spam']:[]),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
  const extraRows=createMemo(()=>[...saveRowsFor(app,[props.email]),...focusActions(app,props.email),...messageActionRows(app,props.email,new Set(['move-to']))]);
  const extraId=(value:ContextAction)=>readerMenuActionId(value.id)??value.id;
  const extraIds=createMemo(()=>[...new Set(extraRows().map(extraId))].filter(key=>!primaryIds().includes(key)));
