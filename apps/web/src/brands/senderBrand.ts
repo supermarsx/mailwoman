@@ -2,6 +2,12 @@ import type {AuthVerdict} from '../api/security-types.ts';
 import type {ListAuthSummary} from '../api/jmap-types.ts';
 import {brandForHost, loadBrandRegistry, type BrandEntry} from './registry.ts';
 import {brandAsset} from './assets.ts';
+import {contrastRatio} from '../theme/contrast.ts';
+
+export function senderMarkSurface(color: string | undefined): 'light' | 'dark' | undefined {
+  if (!color) return undefined;
+  return contrastRatio(color, '#ffffff') >= contrastRatio(color, '#000000') ? 'light' : 'dark';
+}
 
 // The mailbox loads this module with the first message list: start the brand index now, beside the list request.
 void loadBrandRegistry().catch(() => undefined);

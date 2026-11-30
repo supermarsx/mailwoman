@@ -454,6 +454,11 @@ it('brand colour exceptions are confined to known sender tiles with readable ink
  const icons=new Map(ALL_SENDER_ICONS.map(icon=>[icon.id,icon]));
  const colors=new Map<string,Record<string,string>>();
  const lines=brandCss.replace(/\/\*[\s\S]*?\*\//g,'').trim().split(/\r?\n/).filter(line=>line.trim());
+ expect(lines.splice(0,3)).toEqual([
+  '.person-avatar[data-sender-icon]:where(:has(> .person-avatar__brand)) { background-color:#ffffff; color:#111111; border-color:#ffffff; }',
+  '.person-avatar[data-sender-icon][data-sender-mark-surface="light"] { background-color:#ffffff; color:#111111; border-color:#ffffff; }',
+  '.person-avatar[data-sender-icon][data-sender-mark-surface="dark"] { background-color:#000000; color:#ffffff; border-color:#000000; }',
+ ]);
  for(const line of lines){
   const rule=/^\.person-avatar\[data-sender-icon="([a-z0-9-]+)"\] \{ ((?:(?:background-color|color|border-color):#[a-fA-F0-9]{6}; ?)+)\}$/.exec(line);
   expect(rule,line).not.toBeNull();

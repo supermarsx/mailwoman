@@ -4,7 +4,7 @@ import {observePreferenceAccount,preferenceAccount} from '../api/accountPreferen
 import {MailboxAvatar} from '../components/accounts/MailboxAvatar.tsx';
 import {PersonAvatar, SenderAssetImage} from '../components/PersonAvatar.tsx';
 import {senderDomainIcon} from '../components/senderIcons/match.ts';
-import {senderIconDecision} from './senderBrand.ts';
+import {senderIconDecision, senderMarkSurface} from './senderBrand.ts';
 import * as css from './senderMark.css.ts';
 import {settings} from '../api/settings.ts';
 import {BrandLogo} from './BrandLogo.tsx';
@@ -29,6 +29,8 @@ export function SenderBrandMark(props: {address: string | null | undefined; auth
           {asset=><span class="person-avatar" data-sender-icon={icon().id} aria-hidden="true"><SenderAssetImage src={asset()}/></span>}
         </Show>
       </span>}</Show>
-    }>{entry=><BrandLogo brand={entry().id} size={16} decorative/>}</Show>
+    }>{entry=><Show when={senderMarkSurface(entry().color)} fallback={<BrandLogo brand={entry().id} size={16} decorative/>}>
+      {surface=><span class={css.mark}><span class="person-avatar" data-sender-icon={entry().id} data-sender-mark-surface={surface()}><BrandLogo brand={entry().id} size={16} decorative/></span></span>}
+    </Show>}</Show>
   }>{mailbox=><MailboxAvatar size="sm" label={mailbox().label} address={mailbox().address} avatar={mailbox().avatar}/>}</Show>;
 }

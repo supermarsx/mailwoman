@@ -3,6 +3,7 @@ import {cleanup,render,waitFor} from '@solidjs/testing-library';
 import {BrandLogo} from './BrandLogo.tsx';
 import {PersonAvatar} from '../components/PersonAvatar.tsx';
 import {SenderBrandMark} from './SenderBrandMark.tsx';
+import cexMark from '../components/senderIcons/assets/cex-io-mark.svg?url';
 import {MailboxAvatar} from '../components/accounts/MailboxAvatar.tsx';
 import {clearSettings} from '../api/settings.ts';
 import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
@@ -32,11 +33,19 @@ it('distinguishes scalable wordmarks from native small raster artwork',()=>{
  expect(raster.classList.contains('person-avatar__brand')).toBe(true);
  expect(raster.getAttribute('data-vendor-scalable')).toBeNull();
  expect(raster.getAttribute('src')).toMatch(/cgd/);
- const vector=render(()=><PersonAvatar address="mail@tranquilidade.pt"/>).container.querySelector('img')!;
+ const vector=render(()=><PersonAvatar address="mail@cex.io"/>).container.querySelector('img')!;
  expect(vector.getAttribute('data-vendor-scalable')).toBe('true');
- expect(vector.getAttribute('src')).toMatch(/generali-tranquilidade/);
+ expect(vector.getAttribute('src')).toBe(cexMark);
  const inline=render(()=><PersonAvatar address="mark@inline.test"/>).container.querySelector('img')!;
  expect(inline.getAttribute('data-vendor-scalable')).toBe('true');
+});
+it('gives registry artwork a contrasting tile in both sender views',()=>{
+ const address='mail@tenant.onmicrosoft.com';
+ const list=render(()=><PersonAvatar address={address} messageSender/>).container;
+ const reader=render(()=><SenderBrandMark address={address} auth={null}/>).container;
+ for(const view of [list,reader]){
+  expect(view.querySelector('[data-sender-icon="microsoft"]')).toHaveAttribute('data-sender-mark-surface','light');
+ }
 });
 it('uses contained vector viewports for list marks and keeps reader artwork in its own slot',()=>{
  const list=render(()=><PersonAvatar address="mail@github.com"/>).container.querySelector('svg')!;

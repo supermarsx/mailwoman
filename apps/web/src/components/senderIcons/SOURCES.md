@@ -252,7 +252,7 @@ Porto Luso-Brazilian Chamber (`ccilb.pt`): https://ccilb.pt/favicon.ico, indepen
 | Altice | https://static.s-sfr.fr/AlticeFrance/images/big-icon.png |
 | BNP Paribas | https://group.bnpparibas/favicon.ico |
 | Instituto da Mobilidade e dos Transportes | https://www.imt-ip.pt/wp-content/uploads/2025/01/cropped-favicon-imt-180x180.png |
-| Generali Tranquilidade | https://www.generalitranquilidade.pt/-/media/images/tranquilidade/logos/rebranding/ed258_logocor_horiz_trsp_esq-01.svg |
+| Generali Tranquilidade | https://www.generalitranquilidade.pt/-/media/images/tranquilidade/logos/rebranding/e2.ico?rev=-1 |
 | navegante | https://www.navegante.pt/favicon.ico |
 | Razer | https://www.razer.com/favicon.png |
 | Sacoor Brothers | https://pt.sacoorbrothers.com/cdn/shop/files/favicon-bros.png?crop=center&height=180&v=1712747245&width=180 |
@@ -343,6 +343,7 @@ Porkbun and IMT were already correctly mapped. https://porkbun.com/security limi
 | CTT Express | The favicon linked by https://www.cttexpress.com/ is bundled as a PNG. https://www.cttexpress.com/ayuda/ publishes the contact address ccaweb@cttexpress.com. |
 | ok! seguros | https://okteleseguros.pt/ links its favicon at https://okteleseguros.pt/hubfs/Logo.png. https://okteleseguros.pt/contactos publishes the sender domain okseguros.pt. |
 | Stremio | https://www.stremio.com/ uses https://www.stremio.com/assets/stremio-logo-small-DmKKoSIJ.png as its compact brand mark. |
+| CEX.IO | The official square logomark is bundled from the kit at https://cex.io/logo-guidelines. A dark navy tile keeps its original turquoise artwork legible. https://support.cex.io/en/articles/4383383-cex-io-official-channels identifies `cex.io` as the sender domain. |
 | Autoridade Tributária e Aduaneira | https://www.portaldasfinancas.gov.pt/at/html/favicon.ico is linked by the official tax portal. https://aduaneiro.portaldasfinancas.gov.pt/ publishes a contact address at at.gov.pt. |
 | ITJobs | https://static.itjobs.pt/images/android-chrome-192x192.png is the icon linked by https://www.itjobs.pt/. |
 | Zurich Insurance | Circular mark extracted from https://commons.wikimedia.org/wiki/File:Zurich_Insurance_Group_logo.svg, which credits Zurich's brand library; https://www.zurich.com.pt/pt-pt/contactos lists Zurich contacts using zurich.com; https://www.zurich.co.uk/about-us/contact-us is the UK contact page. |
@@ -363,3 +364,19 @@ Samsung's existing mark also applies to samsungmail.com. The [authoritative regi
 Boo publishes `hello@boo.world` in its FAQ. Its homepage supplies the bundled 96-pixel ghost icon. [Boo FAQ](https://boo.world/faq) · [Official icon](https://boo.world/icon-96.png)
 
 Tinder publishes contact addresses at `tinder.com` and `gotinder.com`. Its homepage supplies the bundled 180-pixel flame icon for sender avatars. [Tinder contact page](https://tinder.com/contact/intl/en-GB/) · [Official icon](https://tinder.com/static/apple-touch-icon.png)
+
+## Additional sender artwork (2026-11-30)
+
+| Brand | Artwork | Notes |
+| --- | --- | --- |
+| Paack | https://paack.co/wp-content/uploads/2023/08/cropped-apple-icon-180x180-1-192x192.png | Site icon. [Sender domain](https://careers.paack.co/privacy-policy) |
+| Duolingo | https://d35aaqx5ub95lt.cloudfront.net/images/duolingo-touch-icon2.png | Touch icon. [Sender domains](https://careers.duolingo.com/jobs/8747099002) |
+| MoonPay | https://www.moonpay.com/icon.svg?icon.1vqmg72pl9ias.svg | Site mark, fixed to the original purple variant for the white tile. [Sender domains](https://support.moonpay.com/en/articles/380731-what-is-moonpay) |
+| Polymarket | https://polymarket.com/_next/static/immutable/media/icon-blue.2hcozu0ow5v50.png | [Blue brand kit icon](https://polymarket.com/brand). [Sender domains](https://help.polymarket.com/en/articles/13364256-how-do-i-contact-support) |
+| BitMEX | https://www.bitmex.com/favicon.ico | Site icon. [Sender domain](https://support.bitmex.com/hc/en-gb/articles/6133103756829-Official-BitMEX-Communication-Channels) |
+| Dreamia | https://dreamia.pt/wp-content/uploads/2021/07/cropped-Dreamia_ico-192x192.png | Site icon. [Sender domain](https://dreamia.pt/dreamia/) |
+| DreamMedia | https://dreammedia.pt/media/cache/favicon/uploads/icons/favicon-192x192%20%281%29.png | Orange site icon on a dark tile. [Sender domains](https://dreammedia.pt/pt/contactos) |
+| General Electric | https://www.ge.com/themes/custom/ge_com_unified/logo.svg | White GE monogram on GE blue. [Monogram history](https://www.ge.com/news/reports/the-initials-of-a-friend-a-history-of-ges-iconic-monogram-logo) · [Sender domain](https://www.ge.com/sites/default/files/ge_2023_annual_meeting_rules_of_conduct.pdf) |
+| MOP | https://www.mop.pt/wp-content/uploads/2020/02/favicon.jpg | Site icon. [Sender domain](https://ttsl.pt/servicos/publicidade/) |
+| JCDecaux | https://d3k1k88y44k0jy.cloudfront.net/wwwjcdecauxpt/s3fs-public/assets/themes/custom/jcd/html/generic/images/favicon/favicon-96x96.png?VersionId=agPnQE3PhH4T7sKzSGbLgv1G5w_RAUs1 | Portugal site icon. [Sender domain](https://www.jcdecaux.pt/contactos-e-apoio-ao-cliente-jcdecaux-portugal) |
+| GirodMédias | https://girodmedias.pt/wp-content/uploads/2023/03/cropped-favico-192x192.png | Site icon. [Sender domain](https://girodmedias.pt/) |

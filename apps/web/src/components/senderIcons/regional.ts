@@ -14,6 +14,18 @@ import viaCttSiteAsset from './assets/viactt-site.png?url';
 import cttExpressSiteAsset from './assets/cttexpress-site.png?url';
 import okSegurosSiteAsset from './assets/okseguros-site.png?url';
 import stremioSiteAsset from './assets/stremio-site.png?url';
+import cexIoMarkAsset from './assets/cex-io-mark.svg?url';
+import paackAsset from './assets/paack-site.png?url';
+import duolingoAsset from './assets/duolingo-site.png?url';
+import moonpayAsset from './assets/moonpay-site.svg?url';
+import polymarketAsset from './assets/polymarket-site.png?url';
+import bitmexAsset from './assets/bitmex-site.ico?url';
+import dreamiaAsset from './assets/dreamia-site.png?url';
+import dreammediaAsset from './assets/dreammedia-site.png?url';
+import generalElectricAsset from './assets/generalelectric-site.svg?url';
+import mopAsset from './assets/mop-site.jpg?url';
+import jcdecauxAsset from './assets/jcdecaux-site.png?url';
+import girodMediasAsset from './assets/girod-medias-site.png?url';
 import taxAuthoritySiteAsset from './assets/at-site.ico?url';
 import itjobsSiteAsset from './assets/itjobs-site.png?url';
 import igestSiteAsset from './assets/igest-site.png?url';
@@ -68,7 +80,7 @@ import serviceAsset12 from './assets/incm-site.png?url';
 import serviceAsset13 from './assets/altice-site.png?url';
 import serviceAsset14 from './assets/bnp-paribas-site.ico?url';
 import serviceAsset15 from './assets/imt-site.png?url';
-import serviceAsset16 from './assets/generali-tranquilidade-site.svg?url';
+import serviceAsset16 from './assets/generali-tranquilidade-site.ico?url';
 import serviceAsset17 from './assets/navegante-site.png?url';
 import serviceAsset18 from './assets/razer-site.png?url';
 import serviceAsset19 from './assets/sacoor-site.png?url';
@@ -102,6 +114,18 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {id:'cttexpress',name:'CTT Express',category:'logistics',domains:['cttexpress.com'],paths:[],asset:cttExpressSiteAsset},
  {id:'okseguros',name:'ok! seguros',category:'service',domains:['okseguros.pt','okteleseguros.pt'],paths:[],asset:okSegurosSiteAsset},
  {id:'stremio',name:'Stremio',category:'service',domains:['stremio.com'],paths:[],asset:stremioSiteAsset},
+ {id:'cex-io',name:'CEX.IO',category:'broker',domains:['cex.io'],includeSubdomains:false,paths:[],asset:cexIoMarkAsset},
+ {id:'paack',name:'Paack',category:'logistics',domains:['paack.co'],includeSubdomains:false,paths:[],asset:paackAsset},
+ {id:'duolingo',name:'Duolingo',category:'service',domains:['duolingo.com','recruiting.duolingo.com'],includeSubdomains:false,paths:[],asset:duolingoAsset},
+ {id:'moonpay',name:'MoonPay',category:'payments',domains:['moonpay.com','mail.moonpay.com'],includeSubdomains:false,paths:[],asset:moonpayAsset},
+ {id:'polymarket',name:'Polymarket',category:'finance',domains:['polymarket.com','polymarket.us'],includeSubdomains:false,paths:[],asset:polymarketAsset},
+ {id:'bitmex',name:'BitMEX',category:'broker',domains:['bitmex.com'],includeSubdomains:false,paths:[],asset:bitmexAsset},
+ {id:'dreamia',name:'Dreamia',category:'media',domains:['dreamia.pt'],includeSubdomains:false,paths:[],asset:dreamiaAsset},
+ {id:'dreammedia',name:'DreamMedia',category:'advertising',domains:['dreammedia.pt','dreammedia.co.mz'],includeSubdomains:false,paths:[],asset:dreammediaAsset},
+ {id:'generalelectric',name:'General Electric',category:'tech',domains:['ge.com'],paths:[],asset:generalElectricAsset},
+ {id:'mop',name:'MOP',category:'advertising',domains:['mop.pt'],includeSubdomains:false,paths:[],asset:mopAsset},
+ {id:'jcdecaux',name:'JCDecaux',category:'advertising',domains:['jcdecaux.com'],includeSubdomains:false,paths:[],asset:jcdecauxAsset},
+ {id:'girod-medias',name:'GirodMédias',category:'advertising',domains:['girodmedias.pt'],includeSubdomains:false,paths:[],asset:girodMediasAsset},
  {id:'at',name:'Autoridade Tributária e Aduaneira',category:'government',domains:['at.gov.pt','portaldasfinancas.gov.pt'],paths:[],asset:taxAuthoritySiteAsset},
  {id:"itjobs",name:"ITJobs",category:"service",domains:["itjobs.pt"],paths:[],asset:itjobsSiteAsset},
  {id:"trustinnews",name:"Trust in News",category:"service",domains:["trustinnews.pt"],paths:[],asset:trustinnewsSiteAsset},

@@ -42,7 +42,7 @@ const TABLE: [string, string, string][] = [
   ['steampowered.com', 'steam', '-'], ['epicgames.com', 'epicgames', '-'], ['playstation.com', 'playstation', '-'], ['sony.com', 'sony', '-'], ['nintendo.com', 'nintendo', '-'],
   ['ikea.com', 'ikea', '-'], ['hm.com', 'hm', '-'], ['zara.com', 'zara', '-'], ['inditex.com', 'zara', '-'], ['nike.com', 'nike', '-'], ['adidas.com', 'adidas', '-'],
   ['decathlon.pt', 'decathlon', 'decathlon'], ['mail.decathlon.pt', 'decathlon', 'decathlon'], ['leroymerlin.pt', 'leroymerlin', 'leroymerlin'],
-  ['ubereats.com', 'ubereats', 'uber'], ['glovoapp.com', 'glovo', 'glovo'], ['bolt.eu', 'bolt', '-'],
+  ['ubereats.com', 'ubereats', 'uber'], ['glovoapp.com', 'glovo', 'glovo'], ['bolt.eu', 'bolt', 'bolt'],
   ['ovh.com', 'ovh', 'ovh'], ['hetzner.com', 'hetzner', 'hetzner'], ['digitalocean.com', 'digitalocean', 'digitalocean'],
   ['cloudflare.com', 'cloudflare', 'cloudflare'], ['mail.cloudflare.com', 'cloudflare', 'cloudflare'], ['gitlab.com', 'gitlab', 'gitlab'],
   ['atlassian.com', 'atlassian', 'atlassian'], ['mail.atlassian.com', 'atlassian', 'atlassian'], ['zoom.us', 'zoom', 'zoom'], ['mail.zoom.us', 'zoom', 'zoom'],
@@ -52,7 +52,7 @@ const TABLE: [string, string, string][] = [
   ['dhl.com', 'dhl', 'dhl'], ['dhl.de', 'dhl', '-'], ['ups.com', 'ups', 'ups'], ['fedex.com', 'fedex', 'fedex'], ['seur.com', 'seur', '-'], ['correos.es', 'correos', '-'],
   ['lemonde.fr', 'lemonde', '-'], ['spiegel.de', 'spiegel', '-'], ['bbc.co.uk', 'bbc', 'bbc'], ['nytimes.com', 'nytimes', '-'], ['mail.nytimes.com', 'nytimes', '-'],
   // Public bodies: the catalogue shows one civic glyph, the registry has a few named agencies.
-  ['gov.pt', 'govpt', 'government'], ['portaldasfinancas.gov.pt', 'autoridadetributaria', 'government'], ['sns24.gov.pt', 'sns', 'government'], ['hmrc.gov.uk', '-', 'government'], ['impots.gouv.fr', '-', 'government'], ['ec.europa.eu', '-', 'government'],
+  ['gov.pt', 'govpt', 'government'], ['portaldasfinancas.gov.pt', 'autoridadetributaria', 'at'], ['sns24.gov.pt', 'sns', 'government'], ['hmrc.gov.uk', '-', 'government'], ['impots.gouv.fr', '-', 'government'], ['ec.europa.eu', '-', 'government'],
   // Lookalikes and unknown hosts: neither matcher may match.
   ['evil.io', '-', '-'], ['paypal.com.evil.io', '-', '-'], ['evilpaypal.com', '-', '-'], ['pay-pal.com', '-', '-'], ['paypal.com-secure.net', '-', '-'], ['notgithub.com', '-', '-'], ['github.com.evil.test', '-', '-'],
 ];

@@ -180,3 +180,9 @@ it('maps the travel provider and the SGMAI secretariat without marking other age
     expect(senderDomainIcon('notice@' + host)).toBeUndefined();
   }
 });
+
+it('limits the new sender marks to their documented mail domains',()=>{
+ for(const domain of ['mail.cex.io','mail.paack.co','mx.duolingo.com','em2.moonpay.com','help.moonpay.com','mx.polymarket.us','support.bitmex.com']) {
+  expect(senderDomainIcon('notice@'+domain),domain).toBeUndefined();
+ }
+});

@@ -10,7 +10,11 @@ it.each([
   'corporatepr@lastminute.com', 'sec.geral.mai@sg.mai.gov.pt', 'media@onetrust.com', 'suporte@webtuga.pt',
   'hello@zen.com', 'aderir@viactt.pt', 'ccaweb@cttexpress.com', 'asa-pa@at.gov.pt', 'aviso@portaldasfinancas.gov.pt',
   'equipaok@okseguros.pt', 'info@okteleseguros.pt',
-  'notifications@stremio.com',
+  'notifications@stremio.com', 'support@cex.io', 'info@paack.co', 'no-reply@duolingo.com',
+  'support@moonpay.com', 'hello@mail.moonpay.com', 'support@polymarket.com',
+  'support@polymarket.us', 'noreply@bitmex.com',
+  'dreamia@dreamia.pt', 'geral@dreammedia.pt', 'geral@dreammedia.co.mz', 'investor@ge.com',
+  'info@mop.pt', 'info.pt@jcdecaux.com', 'geral@girodmedias.pt',
 ])(
   'renders the bundled sender image for an authenticated message from %s', address => {
     const domain = address.split('@')[1]!;

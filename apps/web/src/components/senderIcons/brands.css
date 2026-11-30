@@ -1,4 +1,12 @@
 /* Bundled static brand accents. No inline styles or remote artwork. */
+.person-avatar[data-sender-icon]:where(:has(> .person-avatar__brand)) { background-color:#ffffff; color:#111111; border-color:#ffffff; }
+.person-avatar[data-sender-icon][data-sender-mark-surface="light"] { background-color:#ffffff; color:#111111; border-color:#ffffff; }
+.person-avatar[data-sender-icon][data-sender-mark-surface="dark"] { background-color:#000000; color:#ffffff; border-color:#000000; }
+.person-avatar[data-sender-icon="cex-io"] { background-color:#0b2338; color:#ffffff; border-color:#0b2338; }
+.person-avatar[data-sender-icon="duolingo"] { background-color:#78c800; color:#111111; border-color:#78c800; }
+.person-avatar[data-sender-icon="polymarket"] { background-color:#2e5cff; color:#ffffff; border-color:#2e5cff; }
+.person-avatar[data-sender-icon="dreammedia"] { background-color:#1d1d1b; color:#ffffff; border-color:#1d1d1b; }
+.person-avatar[data-sender-icon="generalelectric"] { background-color:#005eb8; color:#ffffff; border-color:#005eb8; }
 .person-avatar[data-sender-icon="facebook"] { background-color:#0866FF; color:#ffffff; border-color:#0866FF; }
 .person-avatar[data-sender-icon="instagram"] { background-color:#FF0069; color:#000000; border-color:#FF0069; }
 .person-avatar[data-sender-icon="threads"] { background-color:#000000; color:#ffffff; border-color:#000000; }
@@ -141,7 +149,7 @@
 .person-avatar[data-sender-icon="cetelem"] { background-color:#008578; color:#000000; border-color:#008578; }
 .person-avatar[data-sender-icon="cofidis"] { background-color:#D71920; color:#ffffff; border-color:#D71920; }
 .person-avatar[data-sender-icon="oney"] { background-color:#78BE20; color:#000000; border-color:#78BE20; }
-.person-avatar[data-sender-icon="credibom"] { background-color:#ffffff; color:#004C44; border-color:#ffffff; }
+.person-avatar[data-sender-icon="credibom"] { background-color:#004c44; color:#ffffff; border-color:#004c44; }
 .person-avatar[data-sender-icon="universo"] { background-color:#00A9CE; color:#000000; border-color:#00A9CE; }
 .person-avatar[data-sender-icon="unicre"] { background-color:#004B87; color:#ffffff; border-color:#004B87; }
 .person-avatar[data-sender-icon="wizink"] { background-color:#502D7F; color:#ffffff; border-color:#502D7F; }
@@ -172,15 +180,15 @@
 .person-avatar[data-sender-icon="openrouter"] { background-color:#ffffff; color:#7624F4; border-color:#7624F4; }
 .person-avatar[data-sender-icon="government"] { background-color:#224B64; color:#ffffff; border-color:#224B64; }
 
-/* Site icons retain their own supplied colors on a neutral tile. */
+/* Site icons keep their artwork colors on individually selected tiles. */
 .person-avatar[data-sender-icon="wallapop"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="rakuten"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="custojusto"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="interactivebrokers"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="degiro"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="degiro"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="saxo"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="lightyear"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="freedom24"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="freedom24"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="continente"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="pingodoce"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="auchan"] { background-color:#ffffff; }
@@ -193,7 +201,7 @@
 .person-avatar[data-sender-icon="kpmg"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="capgemini"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="meo"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="nos"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="nos"] { background-color:#000000; color:#ffffff; border-color:#000000; }
 .person-avatar[data-sender-icon="vodafone"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="digi"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="nowo"] { background-color:#ffffff; }
@@ -201,7 +209,7 @@
 .person-avatar[data-sender-icon="universo"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="unicre"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="wizink"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="younited"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="younited"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="bnppersonalfinance"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="publico"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="observador"] { background-color:#ffffff; }
@@ -211,12 +219,12 @@
 .person-avatar[data-sender-icon="tvi"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="cm"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="bbc"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="edp"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="edp"] { background-color:#00473f; color:#ffffff; border-color:#00473f; }
 .person-avatar[data-sender-icon="galp"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="goldenergy"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="repsol"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="plenitude"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="luzboa"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="luzboa"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="aguasdeportugal"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="trading212"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="interactivebrokers"] { background-color:#ffffff; }
@@ -227,7 +235,7 @@
 .person-avatar[data-sender-icon="creditoagricola"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="montepio"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="bancoctt"] { background-color:#ffffff; }
-.person-avatar[data-sender-icon="activobank"] { background-color:#ffffff; }
+.person-avatar[data-sender-icon="activobank"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="big"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="bancoinvest"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="bancobest"] { background-color:#ffffff; }
@@ -236,7 +244,6 @@
 .person-avatar[data-sender-icon="carregosa"] { background-color:#ffffff; }
 .person-avatar[data-sender-icon="kpmg"] { background-color:#00338d; color:#ffffff; }
 .person-avatar[data-sender-icon="bbc"] { background-color:#000000; color:#ffffff; }
-.person-avatar[data-sender-icon="edp"] { border-color:#008576; }
 .person-avatar[data-sender-icon="goldenergy"] { border-color:#00ad6e; }
 .person-avatar[data-sender-icon="carregosa"] { border-color:#174b39; }
 .person-avatar[data-sender-icon="synology"] { background-color:#ffffff; color:#111111; }
@@ -244,17 +251,17 @@
 .person-avatar[data-sender-icon="truenas"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="uzo"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="wtf"] { background-color:#111111; color:#ffffff; }
-.person-avatar[data-sender-icon="mailwoman"] { background-color:#111111; }
+.person-avatar[data-sender-icon="mailwoman"] { background-color:#ffffff; color:#111111; border-color:#ffffff; }
 
 /* Regional service artwork keeps its original colours on a stable tile. */
 .person-avatar[data-sender-icon="cm-sintra"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="siga-edubox"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="mun-setubal"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="mun-setubal"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="cm-almada"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="cm-lisboa"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="bpcc"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="ccilb"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="moey"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="moey"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="cartao-continente"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="viaverde"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="viacard"] { background-color:#ffffff; color:#111111; }
@@ -263,32 +270,32 @@
 .person-avatar[data-sender-icon="santa-madalena"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="fidelidade"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="seguro-directo"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="vila-gale"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="vila-gale"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="mbway"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="sibs"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="bcc"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="cacb"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="portuguese-chamber-uk"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="camara-portuguesa-brasil"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="camara-portuguesa-brasil"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="brazilian-chamber-uk"] { background-color:#163d56; color:#111111; }
-.person-avatar[data-sender-icon="britcham-brasil"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="britcham-brasil"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="ccilb-porto"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="smashwords"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="affinity"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="serif"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="tally-forms"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="miio"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="miio"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="e-redes"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="porkbun"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="porkbun"] { background-color:#3a222b; color:#ffffff; border-color:#3a222b; }
 .person-avatar[data-sender-icon="godaddy"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="deviantart"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="incm"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="altice"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="bnp-paribas"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="imt"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="imt"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="generali-tranquilidade"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="navegante"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="razer"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="navegante"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
+.person-avatar[data-sender-icon="razer"] { background-color:#000000; color:#ffffff; border-color:#000000; }
 .person-avatar[data-sender-icon="sacoor"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="iefp"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="mercedes-benz-io"] { background-color:#ffffff; color:#111111; }
@@ -300,9 +307,9 @@
 .person-avatar[data-sender-icon="damia"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="teamlyzer"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="coverflex"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="indeed"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="racius"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="womensecret"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="indeed"] { background-color:#14244d; color:#ffffff; border-color:#14244d; }
+.person-avatar[data-sender-icon="racius"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
+.person-avatar[data-sender-icon="womensecret"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="linda-farrow"] { background-color:#ffffff; color:#111111; }
 
 .person-avatar[data-sender-icon="sns"] { background-color:#ffffff; color:#111111; }
@@ -311,7 +318,7 @@
 
 .person-avatar[data-sender-icon="pandaplus"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="lovable"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="advancecare"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="advancecare"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="viva"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="bolt"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="mediant"] { background-color:#ffffff; color:#111111; }
@@ -322,11 +329,12 @@
 .person-avatar[data-sender-icon="imed"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="agap2it"] { background-color:#ffffff; color:#111111; }
 
-.person-avatar[data-sender-icon="justica"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="justica"] { background-color:#151b21; color:#ffffff; border-color:#151b21; }
 .person-avatar[data-sender-icon="lastminute"] { background-color:#ffffff; color:#111111; }
 .person-avatar[data-sender-icon="sgmai"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="irn"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="seg-social"] { background-color:#ffffff; color:#111111; }
-.person-avatar[data-sender-icon="alivecor"] { background-color:#0e335a; color:#ffffff; }
+.person-avatar[data-sender-icon="irn"] { background-color:#172c44; color:#ffffff; border-color:#172c44; }
+.person-avatar[data-sender-icon="seg-social"] { background-color:#173d52; color:#ffffff; border-color:#173d52; }
+.person-avatar[data-sender-icon="alivecor"] { background-color:#0e335a; color:#ffffff; border-color:#0e335a; }
 .person-avatar[data-sender-icon="boo"] { background-color:#111111; color:#ffffff; }
 .person-avatar[data-sender-icon="tinder"] { background-color:#ffffff; color:#111111; }
+.person-avatar[data-sender-icon="webtuga"] { background-color:#14253e; color:#ffffff; border-color:#14253e; }
