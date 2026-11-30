@@ -216,7 +216,11 @@ describe('Reader: Reply, Reply all, Forward', () => {
       await apply(true);
       const details=screen.getByTestId('reader-header-details');expect(details).not.toBeVisible();
       expect(screen.getByRole('heading',{name:ORIGINAL.subject!})).toBeVisible();expect(screen.getByRole('toolbar',{name:'Message actions'})).toBeVisible();
-      const show=screen.getByRole('button',{name:'Show header'});expect(show).toHaveAttribute('aria-expanded','false');fireEvent.click(show);
+      const show=screen.getByRole('button',{name:'Show header'});
+      const subjectRow=screen.getByRole('heading',{name:ORIGINAL.subject!}).parentElement;
+      expect(show.parentElement).toBe(subjectRow);
+      expect(subjectRow?.contains(screen.getByRole('toolbar',{name:'Message actions'}))).toBe(false);
+      expect(show).toHaveAttribute('aria-expanded','false');fireEvent.click(show);
       expect(details).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Hide header'}));expect(details).not.toBeVisible();
       await apply(false,true);expect(details).toBeVisible();expect(screen.queryByRole('button',{name:'Show header'})).toBeNull();
     }finally{clearSettings();}
@@ -294,6 +298,9 @@ describe('Reader: Reply, Reply all, Forward', () => {
     send({type:'mw-reader-scroll',revision,y:93});expect(details).not.toBeVisible();
     send({type:'mw-reader-scroll',revision,y:70});expect(details).toBeVisible();
     expect(within(details).getByTitle('carol@example.org')).toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:96,maxY:96});expect(details).not.toBeVisible();
+    send({type:'mw-reader-scroll',revision,y:0,maxY:0});expect(details).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Show header'}));expect(details).toBeVisible();
   });
 
   it('offers quick reply only after opt-in and preserves the standard reply metadata', async () => {

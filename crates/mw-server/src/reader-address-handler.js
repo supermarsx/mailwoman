@@ -184,7 +184,13 @@
   function reportScroll() { tipHide();
     if (scrollScheduled || !port) return;
     scrollScheduled = true;
-    setTimeout(() => { scrollScheduled = false; if (port) port.postMessage({ type: 'scroll', nonce, revision, x: scrollX, y: scrollY }); }, 100);
+    setTimeout(() => {
+      scrollScheduled = false;
+      if (!port) return;
+      const viewport = document.scrollingElement ?? document.documentElement;
+      const maxY = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      port.postMessage({ type: 'scroll', nonce, revision, x: scrollX, y: scrollY, maxY });
+    }, 100);
   }
   const bytes = value => new TextEncoder().encode(value).length;
   function mailbox(address) {

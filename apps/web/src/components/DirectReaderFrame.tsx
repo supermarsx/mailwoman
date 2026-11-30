@@ -18,7 +18,7 @@ function imageProgress(value:Record<string,unknown>):ReaderImageProgress|null {
 }
 /** Only fixed hash-authorized handlers run; both frames retain opaque origins.
  * The Reader remounts this wrapper when message-link consent changes. */
-export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBodyRef?:(select:()=>void)=>void; onSelectAllRequest?:()=>boolean; onReadyChange?:(ready:boolean)=>void; onFailed?:()=>void; imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
+export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBodyRef?:(select:()=>void)=>void; onSelectAllRequest?:()=>boolean; onReadyChange?:(ready:boolean)=>void; onFailed?:()=>void; imageRetryAttempts?:number|undefined; imageRetryDelayMs?:number|undefined; html: string; suspended?:boolean; linksEnabled?:boolean; title: string; documentKey?:string|undefined; loadingFallback?:JSX.Element; onDisplayed?: (html:string,key:string|undefined)=>void; onAddressContext?:(value:ReaderAddressContext)=>void; onScroll?:(y:number,maxY?:number)=>void; onImageProgress?:(value:ReaderImageProgress)=>void }): JSX.Element {
   let frame: HTMLIFrameElement | undefined;
   const newToken = ():string => Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
   const [token,setToken] = createSignal(newToken());
@@ -95,7 +95,11 @@ export function DirectReaderFrame(props: { selectAllEnabled?:boolean; selectBody
         return;
       }
       if(event.data?.type==='mw-reader-scroll'){
-        if(ready()&&event.data.revision===revision&&revision>0&&sentHtml===props.html&&sentKey===props.documentKey&&Number.isFinite(event.data.y)&&event.data.y>=0&&event.data.y<1e7)props.onScroll?.(event.data.y);
+        const {y,maxY}=event.data;
+        if(ready()&&event.data.revision===revision&&revision>0&&sentHtml===props.html&&sentKey===props.documentKey&&Number.isFinite(y)&&y>=0&&y<1e7){
+          if(maxY===undefined)props.onScroll?.(y);
+          else if(Number.isFinite(maxY)&&maxY>=0&&maxY<1e7)props.onScroll?.(y,maxY);
+        }
         return;
       }
       if(event.data?.type==='mw-reader-address-context'){

@@ -21,9 +21,6 @@ const DESKTOP = 'screen and (min-width: 761px)';
 // Keep the already configured skeleton over the opaque frame until its current
 // document has parsed. Never show the empty bridge's default canvas in between.
 globalStyle('.reader__frame--pending', {visibility:'hidden',pointerEvents:'none'});
-globalStyle('.reader__header--collapsible', {position:'relative'});
-globalStyle('.reader__header--collapsible .reader__subject', {paddingInlineEnd:'2.75rem'});
-globalStyle('.reader__header-toggle', {position:'absolute',insetBlockStart:'.5rem',insetInlineEnd:'.5rem',display:'inline-flex',alignItems:'center',justifyContent:'center'});
 // Local feedback stays within the body area and never captures input.
 globalStyle('.reader__frame-loading', {inlineSize:'100%',boxSizing:'border-box',position:'absolute',insetBlockStart:0,insetInlineStart:0,zIndex:1,pointerEvents:'none'});
 // Another message is loading into the open reader: its chrome stays mounted and updates in place.
@@ -37,6 +34,8 @@ globalStyle('.reader__loading-overlay', {position:'absolute',insetBlockStart:0,i
 
 globalStyle(':root .reader--open .reader__header', {'@media':{'(max-width: 760px)':{paddingBlock:'4px',paddingInline:'8px',maxBlockSize:'min(calc(42dvh / var(--mw-ui-zoom, 1)), 17rem)'}}});
 globalStyle(':root .reader--open .reader__subject', {'@media':{'(max-width: 760px)':{fontSize:'1rem',lineHeight:'1.25',marginBlockEnd:'4px'}}});
+globalStyle(':root .reader--open .reader__subject-row', {'@media':{'(max-width: 760px)':{marginBlockEnd:'4px'}}});
+globalStyle(':root .reader--open .reader__subject-row > .reader__subject', {'@media':{'(max-width: 760px)':{marginBlockEnd:0}}});
 globalStyle(':root .reader--open .reader__close', {'@media':{'(max-width: 760px) and (pointer: fine)':{minHeight:'32px',marginBlockEnd:'4px',paddingBlock:'3px'}}});
 
 // ── bottom: list on top, reader beneath (within the content column) ──────────

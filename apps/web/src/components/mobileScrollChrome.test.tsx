@@ -20,6 +20,8 @@ it('compacts only its mobile viewport and restores on upward scroll, top and sco
 
 it('restores on the first upward movement from a saved position and ignores clamping after the header folds',()=>{
  let root:HTMLDivElement|undefined, extent=500;
+ let now=0;
+ vi.spyOn(performance,'now').mockImplementation(()=>now);
  const [scope,setScope]=createSignal('first');
  const direction=vi.fn();
  render(()=>{
@@ -32,6 +34,8 @@ it('restores on the first upward movement from a saved position and ignores clam
  viewport.scrollTop=180;setScope('restored');
  scroll(150);expect(direction).toHaveBeenLastCalledWith(false);
  scroll(500);expect(screen.getByText('compact')).toBeInTheDocument();
- extent=430;scroll(430);expect(screen.getByText('compact')).toBeInTheDocument();
+ now=250;extent=430;scroll(430);expect(screen.getByText('compact')).toBeInTheDocument();
  scroll(410);expect(screen.getByText('expanded')).toBeInTheDocument();
+ extent=96;scroll(80);scroll(96);expect(screen.getByText('compact')).toBeInTheDocument();
+ now=500;extent=0;scroll(0);expect(screen.getByText('compact')).toBeInTheDocument();
 });

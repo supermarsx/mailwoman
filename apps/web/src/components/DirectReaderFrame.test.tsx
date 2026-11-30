@@ -239,7 +239,8 @@ it('accepts scroll only from the current authenticated frame revision',()=>{
  const frame=screen.getByTitle('Scroll') as HTMLIFrameElement;const token=new URLSearchParams(new URL(frame.src).hash.slice(1)).get('token');
  const send=(data:unknown)=>fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'null',data}));
  send({type:'mw-reader-ready',token});send({type:'mw-reader-scroll',token,revision:1,y:100});expect(scroll).toHaveBeenCalledWith(100);
- scroll.mockClear();for(const data of [{token:'wrong',revision:1,y:100},{token,revision:0,y:100},{token,revision:1,y:-1},{token,revision:1,y:Infinity}])send({type:'mw-reader-scroll',...data});expect(scroll).not.toHaveBeenCalled();
+ send({type:'mw-reader-scroll',token,revision:1,y:0,maxY:0});expect(scroll).toHaveBeenLastCalledWith(0,0);
+ scroll.mockClear();for(const data of [{token:'wrong',revision:1,y:100},{token,revision:0,y:100},{token,revision:1,y:-1},{token,revision:1,y:Infinity},{token,revision:1,y:100,maxY:-1},{token,revision:1,y:100,maxY:Infinity}])send({type:'mw-reader-scroll',...data});expect(scroll).not.toHaveBeenCalled();
 });
 
 

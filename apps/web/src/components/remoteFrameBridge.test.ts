@@ -181,8 +181,9 @@ it('forwards bounded scroll positions only from the current authenticated docume
  const h=bridge();h.send(h.parent,body());const child=h.frames.at(-1)!.contentWindow as {postMessage:ReturnType<typeof vi.fn>};h.send(child,{type:'mw-reader-address-ready'},'null');
  const init=child.postMessage.mock.calls[0]![0] as {nonce:string;revision:number};const port=h.channels[0]!.port1;
  const value={type:'scroll',nonce:init.nonce,x:0,y:120};const before=h.posted.length;
- for(const data of [{...value,nonce:'wrong'},{...value,y:-1},{...value,y:NaN},{...value,y:1e7}])port.onmessage!({data});
+ for(const data of [{...value,nonce:'wrong'},{...value,y:-1},{...value,y:NaN},{...value,y:1e7},{...value,maxY:-1},{...value,maxY:Infinity}])port.onmessage!({data});
  expect(h.posted).toHaveLength(before);port.onmessage!({data:value});expect(h.posted.at(-1)).toEqual({data:{type:'mw-reader-scroll',token:TOKEN,revision:1,y:120},origin:ORIGIN});
+ port.onmessage!({data:{...value,y:0,maxY:0}});expect(h.posted.at(-1)).toEqual({data:{type:'mw-reader-scroll',token:TOKEN,revision:1,y:0,maxY:0},origin:ORIGIN});
  h.send(h.parent,{...body(),revision:2});const count=h.posted.length;port.onmessage!({data:value});expect(h.posted).toHaveLength(count);
 });
 

@@ -29,10 +29,10 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
     root?.querySelectorAll<HTMLElement>(options.selector).forEach(seed);
     if (parent) seed(parent);
   }
-  function observe(y: number, source: unknown = 'frame') {
+  function observe(y: number, source: HTMLElement | 'frame', frameExtent?: number) {
     if (!options.active() || !Number.isFinite(y) || y < 0) return;
     const previous = positions.get(source) ?? {y: 0, travel: 0};
-    const max = source instanceof HTMLElement ? extent(source) : undefined;
+    const max = source === 'frame' ? frameExtent : extent(source);
     const delta = y - previous.y;
     const travel = Math.sign(delta) === Math.sign(previous.travel) ? previous.travel + delta : delta;
     if (positions.size > 4 && !positions.has(source)) positions.clear();
@@ -43,10 +43,10 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
       current.travel = 0;
       return;
     }
-    // Collapsing rows can clamp the outer pane to its new scroll maximum.
-    // Ignore that layout correction, while accepting immediate user reversals.
+    // Collapsing chrome can leave the old offset outside the viewport's new
+    // scroll range. Treat a move to that boundary as a layout correction.
     if (max !== undefined && previous.extent !== undefined && max < previous.extent
-      && y >= max - 1 && delta < 0 && performance.now() - lastChange < 150) {
+      && previous.y > max && Math.abs(y - max) <= 1 && delta < 0) {
       current.travel = 0;
       return;
     }
@@ -78,5 +78,5 @@ export function createMobileScrollChrome(options: ScrollChromeOptions) {
     parent?.addEventListener('scroll', parentScroll);
     onCleanup(() => { root.removeEventListener('scroll', scroll, true); parent?.removeEventListener('scroll', parentScroll); });
   });
-  return {hidden, engaged, observe, reset};
+  return {hidden, engaged, observe: (y: number, maxY?: number) => observe(y, 'frame', maxY), reset};
 }

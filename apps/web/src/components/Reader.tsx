@@ -1604,9 +1604,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
         {(email) => (
           <>
             <Show when={props.view}>{(view) => <RemoteChangeNotice view={view()} />}</Show>
-            <header class="reader__header" inert={switching()} classList={{'reader__header--collapsible':headerToggle()}}>
-              <h2 ref={subjectHeading} tabIndex={-1} class="reader__subject">{displayText((switching() ? pendingEntry()?.subject : undefined) ?? email().subject ?? rawT(switching()?'mail-reader-loading':'mail-no-subject'))}</h2>
-              <Show when={headerToggle()}><button type="button" class="btn btn--ghost reader__header-toggle" aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={()=>setHeaderState(headerCollapsed()?'expanded':'collapsed')}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
+            <header class="reader__header" inert={switching()}>
+              <div class="reader__subject-row">
+                <h2 ref={subjectHeading} tabIndex={-1} class="reader__subject">{displayText((switching() ? pendingEntry()?.subject : undefined) ?? email().subject ?? rawT(switching()?'mail-reader-loading':'mail-no-subject'))}</h2>
+                <Show when={headerToggle()}><button type="button" class={`btn btn--ghost reader__header-toggle ${a11y.focusable}`} aria-label={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} title={t(headerCollapsed()?'reader-header-show':'reader-header-hide')} aria-expanded={!headerCollapsed()} aria-controls={headerDetailsId} onClick={()=>setHeaderState(headerCollapsed()?'expanded':'collapsed')}><Icon name={headerCollapsed()?'chevronDown':'chevronUp'}/></button></Show>
+              </div>
               <div id={headerDetailsId} ref={headerDetails} hidden={headerCollapsed()} data-testid="reader-header-details"
                 onFocusIn={()=>setHeaderFocused(true)} onFocusOut={event=>setHeaderFocused(!!event.relatedTarget && 'nodeType' in event.relatedTarget && event.currentTarget.contains(event.relatedTarget as Node))}>
               <div class="reader__meta">
