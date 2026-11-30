@@ -27,6 +27,7 @@ it('swaps assigned tabs, rejects foreign tabs, and clears assignments across aut
   expect(model.views.assignView('a',1)).toBe(true);expect(model.views.assignments()).toEqual(['b','a']);
   expect(model.views.assignView('foreign',0)).toBe(false);
   model.views.assignView('c',0);expect(model.views.assignments()).toEqual(['c','a']);
+  model.setActive('a');model.views.restore(['settings','a']);expect(model.views.assignments()).toEqual(['b','a']);
   model.setOwner(null);await Promise.resolve();expect(model.views.assignments()).toEqual([null,null]);
   expect(model.views.assignView('a',0)).toBe(false);
   model.setIds(['x']);model.setActive('x');model.setOwner('second-generation');await Promise.resolve();

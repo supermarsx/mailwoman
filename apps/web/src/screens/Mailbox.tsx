@@ -56,7 +56,7 @@ import {OutboxChip} from '../components/OutboxChip.tsx';
 import {DetachedWorkspacePane,type DetachedPaneHandle} from '../components/DetachedWorkspacePane.tsx';
 import {WorkspaceLayoutControls} from '../components/WorkspaceLayoutControls.tsx';
 import {WORKSPACE_LAYOUTS,createWorkspaceViews,isSplitLayout,isStackedLayout,workspaceLayout as parseWorkspaceLayout,type WorkspaceLayout,type WorkspaceViewSlot} from '../realtime/workspaceLayout.ts';
-import {workspaceTabDragId,endWorkspaceTabDrag} from '../realtime/workspaceTabDrag.ts';
+import {workspaceTabDragId,workspaceTabDragging,endWorkspaceTabDrag} from '../realtime/workspaceTabDrag.ts';
 import {resolveWorkspaceAttachment} from '../realtime/workspaceAttachment.ts';
 import { settings, settingsLoadStatus } from '../api/settings.ts';
 import { MAX_WORKSPACE_TABS, readWorkspace, saveWorkspace, clearWorkspace, type WorkspaceReference } from '../realtime/workspaceStorage.ts';
@@ -213,7 +213,10 @@ export function MailboxScreen(): JSX.Element {
   const setWorkspaceLayout=(value:WorkspaceLayout):void=>{
     const active=activePane();
     batch(()=>{
-      if(active?.focusOnly){active.focusOnly=false;setPaneWindowRevision(value=>value+1);}
+      if(active){
+        const focusOnly=active.kind==='settings'&&value==='tabs';
+        if(!!active.focusOnly!==focusOnly){active.focusOnly=focusOnly;setPaneWindowRevision(value=>value+1);}
+      }
       setAccountUiPreferences({workspaceLayout:value});
     });
   };
@@ -269,8 +272,9 @@ export function MailboxScreen(): JSX.Element {
   const orderedPanes=createMemo(()=>{const order=subTabs.tabs().map(tab=>tab.id);const at=(id:string):number=>{const index=order.indexOf(id);return index<0?Number.MAX_SAFE_INTEGER:index;};return [...panes()].sort((a,b)=>at(a.id)-at(b.id));});
   const [paneWindowRevision,setPaneWindowRevision]=createSignal(0);
   const views=createWorkspaceViews({ids:()=>{paneWindowRevision();return orderedPanes().filter(pane=>!pane.focusOnly&&!pane.detach?.isDetached()).map(pane=>pane.id);},activeId:subTabs.activeId,owner:()=>{const owner=workspaceOwner();return owner?.storageAuthority?JSON.stringify([owner.id,owner.storageAuthority,owner.generation]):null;},activate:subTabs.activate});
-  // Notification opens focus their reader without rearranging the saved split views.
+  // Standalone tabs leave the saved split views available for the next mail tab.
   const effectiveLayout=():WorkspaceLayout=>{paneWindowRevision();return narrow()||activePane()?.focusOnly?'tabs':workspaceLayout();};
+  const showSplitViews=():boolean=>isSplitLayout(effectiveLayout())&&(workspaceTabDragging()||views.assignments().every(id=>id!==null));
   const paneVisible=(id:string):boolean=>{paneWindowRevision();if(subTabs.activeId()==='mail')return false;if(effectiveLayout()==='tabs')return subTabs.activeId()===id||companion()===id;const pane=panes().find(pane=>pane.id===id);return !pane?.focusOnly&&!pane?.detach?.isDetached()&&(!isSplitLayout(effectiveLayout())||views.slot(id)!==null);};
   const [dropView,setDropView]=createSignal<WorkspaceViewSlot|null>(null);
   function dragView(event:DragEvent,slot:WorkspaceViewSlot|null,drop=false):void {
@@ -279,10 +283,16 @@ export function MailboxScreen(): JSX.Element {
     const pane=id?panes().find(pane=>pane.id===id):undefined;
     if(!id||!pane)return;
     event.preventDefault();
-    if(drop){setDropView(null);pane.detach?.reattach();views.assignView(id,slot);endWorkspaceTabDrag();}
+    if(drop){
+      setDropView(null);
+      pane.detach?.reattach();
+      if(pane.kind==='settings'&&pane.focusOnly){pane.focusOnly=false;setPaneWindowRevision(value=>value+1);}
+      views.assignView(id,slot);
+      endWorkspaceTabDrag();
+    }
     else {setDropView(slot);if(event.dataTransfer)event.dataTransfer.dropEffect='move';}
   }
-  onMount(()=>{const clear=()=>setDropView(null);window.addEventListener('dragend',clear);onCleanup(()=>window.removeEventListener('dragend',clear));});
+  onMount(()=>{const clear=()=>{setDropView(null);endWorkspaceTabDrag();};window.addEventListener('dragend',clear);onCleanup(()=>window.removeEventListener('dragend',clear));});
   // The phone-width switch (t28-e6; the narrow shell below). Declared here: the
   // companion memo reads it on its first run.
   const narrow = createNarrowViewport();
@@ -458,11 +468,11 @@ export function MailboxScreen(): JSX.Element {
   }
   async function deleteAttachmentMessages(items:AttachmentItem[]):Promise<void>{const messages=await attachmentMessages(items);await app.trashMessage(messages.map(message=>message.id),messages);}
   function openReply(initial:ComposeInitial,sourceMailboxId?:string):void {openComposer(sourceMailboxId?{...initial,sourceMailboxId}:initial);}
-  function openSettings(restoring=false):void {
+  function openSettings(restoring=false,split=false):void {
     if(!restoring)noteWorkspaceIntent();
     router.navigate('mail');
     const id=`settings:${app.accountId() ?? ''}`;if(!canOpenPane(id))return;
-    if(!panes().some(pane=>pane.id===id)) setPanes(old=>[...old,{id,kind:'settings',title:rawT('mail-nav-settings'),navigation:createSettingsNavigation()}]);
+    if(!panes().some(pane=>pane.id===id)) setPanes(old=>[...old,{id,kind:'settings',focusOnly:!split,title:rawT('mail-nav-settings'),navigation:createSettingsNavigation()}]);
     subTabs.open({id,kind:'settings',title:rawT('mail-nav-settings')});
   }
   // A menu asked for a Settings section (Create filter, Mute this list): open the tab and go there.
@@ -822,7 +832,7 @@ export function MailboxScreen(): JSX.Element {
           try {
           if(tab.kind==='messages'&&tab.reference)openMessageTab(tab.reference,true);
           else if(tab.kind==='folder'&&tab.reference)openFolderTab(tab.reference,true);
-          else if(tab.kind==='settings')openSettings(true);
+          else if(tab.kind==='settings')openSettings(true,tab.split===true);
           else if(tab.kind==='composer'&&tab.reference&&listDrafts(owner.id,owner.storageAuthority).some(draft=>draft.id===tab.reference))openComposer(undefined,tab.reference,tab.id);
           else if(tab.kind==='sharing'&&tab.reference)await openSharing(tab.reference,restoreCurrent,true);
           else if(tab.kind==='module'||tab.kind==='outbox'||tab.kind==='attachments'){
@@ -860,7 +870,7 @@ export function MailboxScreen(): JSX.Element {
     const references:WorkspaceReference[]=tabs.filter(tab=>!currentPanes.find(pane=>pane.id===tab.id)?.draftPreview).slice(0,32).map(tab=>{
       const pane=currentPanes.find(value=>value.id===tab.id);
       const reference=pane?.kind==='composer'?pane.draftId:pane?.attachment?.blobId??pane?.reference;
-      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane?.kind==='attachment'&&!pane.focusOnly?{split:true}:{})};
+      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane&&(pane.kind==='attachment'||pane.kind==='settings')&&!pane.focusOnly?{split:true}:{})};
     });
     saveWorkspace({version:2,accountId:owner.id,storageAuthority:owner.storageAuthority,tabs:references,activeId:activeId??'mail',layout:workspaceLayout(),viewAssignments:views.assignments()});
   });
@@ -1473,7 +1483,7 @@ export function MailboxScreen(): JSX.Element {
             <Show when={app.layout()!=='ribbon'}><div class="mail-list-search-chrome"><SearchBox /><InboxTabs /><EventsViewBar /></div></Show><MessageList onOpenReplyDraft={id=>void openReplyDraft(id)} hideReadingPane hideSelectionToggle hideOrderControl selectionMode={listSelecting} onSelectionModeChange={setListSelecting} selectionReset={selectionReset} onOpenMessage={id=>void openFromList(id,'activate')} onOpenMessageTab={id=>void openFromList(id,'tab')} onCompose={openReply} restoreAnchor={restoreAnchor} onAnchorChange={setListAnchor}/>
           </div>
           <Show when={splitVisible()}><ResizeHandle disabled={folderViewLocked(readingPane()==='bottom'?'listHeight':'listWidth')} label={t('mail-resize-list')} orientation={readingPane()==='bottom'?'horizontal':'vertical'} value={listSize()} min={listBounds().min} max={listBounds().max} onChange={setListDrag} onCommit={value=>{const folder=activeFolderViewId();if(folder)setFolderView(folder,readingPane()==='bottom'?{listHeight:value}:{listWidth:value});else setAccountUiPreferences(readingPane()==='bottom'?{messageListHeight:value}:{messageListWidth:value});setListDrag(null);}}/></Show>
-          <div class="workspace-panes" ref={tilesElement} data-layout={effectiveLayout()} data-pair={isSplitLayout(effectiveLayout())} data-companion={companion()!==null} hidden={!readersVisible()}>
+          <div class="workspace-panes" ref={tilesElement} data-layout={effectiveLayout()} data-pair={showSplitViews()} data-companion={companion()!==null} hidden={!readersVisible()}>
             <For each={orderedPanes()}>{pane=><PaneNavigationContext.Provider value={pane.id}><section class="workspace-pane" role="tabpanel" aria-label={displayText(subTabs.tabs().find(tab=>tab.id===pane.id)?.title??pane.title)}
               hidden={!paneVisible(pane.id)}
               inert={!paneVisible(pane.id)} data-tab-id={pane.id} data-view-slot={views.slot(pane.id)??undefined} data-drop-target={dropView()!==null&&dropView()===views.slot(pane.id)}
@@ -1502,7 +1512,7 @@ export function MailboxScreen(): JSX.Element {
               <Show when={pane.kind==='settings' && pane.navigation}>{navigation=><Settings embedded navigation={navigation()} onClose={()=>void closePane(pane.id)}/>}</Show>
               </>}</DetachedWorkspacePane></CommandRibbonScope>
             </section></PaneNavigationContext.Provider>}</For>
-            <Show when={isSplitLayout(effectiveLayout())}>
+            <Show when={showSplitViews()}>
               <ResizeHandle label={t('mail-resize-tiles')} orientation={workspaceLayout()==='stack'?'horizontal':'vertical'} value={tileFirst()} min={tileExtent()*0.2} max={tileExtent()*0.8} onChange={setTileDrag} onCommit={value=>{setAccountUiPreferences({workspaceSplitRatio:Math.max(0.2,Math.min(0.8,value/tileExtent()))});setTileDrag(null);}}/>
               <For each={[0,1] as const}>{slot=><Show when={views.assignments()[slot]===null}><div class="workspace-view-empty" data-view-slot={slot} data-drop-target={dropView()===slot} role="region" aria-label={t(slot===0?'mail-workspace-view-first':'mail-workspace-view-second')} onDragOver={event=>dragView(event,slot)} onDrop={event=>dragView(event,slot,true)} onDragLeave={()=>setDropView(null)}><Icon name="mail"/><p>{t('mail-workspace-view-empty')}</p></div></Show>}</For>
             </Show>

@@ -304,6 +304,33 @@ describe('retained mailbox workspace',()=>{
     expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','stack');
     expect(composer).toBeVisible();
   });
+  it.each(['side-by-side','stack'] as const)('opens Compose full size with Settings in the background using %s',async layout=>{
+    const {app,container}=mount();await app.login({username:'me@example.org',password:'p'});
+    setAccountUiPreferences({workspaceLayout:layout});
+    fireEvent.click(screen.getByRole('button',{name:'Settings'}));
+    const settings=await screen.findByRole('tabpanel',{name:'Settings'});
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
+    fireEvent.click(screen.getByRole('button',{name:'Compose'}));
+    expect(screen.getByRole('tabpanel',{name:'Compose'})).toBeVisible();
+    expect(settings).not.toBeVisible();
+    expect(screen.getByRole('tab',{name:'Settings'})).toBeVisible();
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','false');
+    expect(accountUiPreferences().workspaceLayout).toBe(layout);
+  });
+  it('tiles Settings when explicitly dragged into a split view',async()=>{
+    const {app,container}=mount();await app.login({username:'me@example.org',password:'p'});
+    setAccountUiPreferences({workspaceLayout:'side-by-side'});
+    fireEvent.click(screen.getByRole('button',{name:'Settings'}));
+    const tab=await screen.findByRole('tab',{name:'Settings'});
+    fireEvent.click(screen.getByRole('button',{name:'Compose'}));
+    const data=new Map<string,string>();
+    const dataTransfer={get types(){return [...data.keys()];},setData:(type:string,value:string)=>{data.set(type,value);},getData:(type:string)=>data.get(type)??''};
+    fireEvent.dragStart(tab,{dataTransfer});
+    fireEvent.drop(screen.getByRole('region',{name:'Second view'}),{dataTransfer});
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','true');
+    expect(screen.getByRole('tabpanel',{name:'Settings'})).toBeVisible();
+    expect(screen.getByRole('tabpanel',{name:'Compose'})).toBeVisible();
+  });
   it('hides message-list and reading-pane controls in full message tabs',async()=>{
     const {app}=mount();await app.login({username:'me@example.org',password:'p'});
     const toggle=()=>screen.queryByRole('button',{name:'Show or hide message list'});

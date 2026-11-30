@@ -46,7 +46,7 @@ export function createWorkspaceViews(options:{ids:Accessor<readonly string[]>;ac
   function restore(value:WorkspaceViewAssignments|undefined):void {
     if(!value||!options.owner()||options.owner()!==previousOwner)return;
     const ids=options.ids();
-    if(value.some(id=>id!==null&&!ids.includes(id))||(value[0]!==null&&value[0]===value[1]))return;
+    if(value[0]!==null&&value[0]===value[1])return;
     setAssignments(reconcileWorkspaceViews(value,ids,options.activeId(),focused));
   }
   /** The next tab to become active goes into the view slot that `openerId` does

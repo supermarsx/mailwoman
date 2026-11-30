@@ -24,7 +24,7 @@ export function parseWorkspace(raw:string,accountId:string,storageAuthority:stri
    if(tab.kind==='module'&&!modules.has(String(tab.reference)))return null;
    if(['attachment','sharing','folder'].includes(String(tab.kind))&&!tab.reference)return null;
    if(tab.kind==='messages'&&tab.id!=='mail'&&!tab.reference)return null;
-   seen.add(tab.id);tabs.push({id:tab.id,kind:tab.kind as WorkspaceKind,pinned:tab.pinned,...(typeof tab.reference==='string'?{reference:tab.reference}:{}),...(typeof tab.messageId==='string'?{messageId:tab.messageId}:{}),...(tab.kind==='attachment'&&tab.split===true?{split:true}:{})});
+   seen.add(tab.id);tabs.push({id:tab.id,kind:tab.kind as WorkspaceKind,pinned:tab.pinned,...(typeof tab.reference==='string'?{reference:tab.reference}:{}),...(typeof tab.messageId==='string'?{messageId:tab.messageId}:{}),...((tab.kind==='attachment'||tab.kind==='settings')&&tab.split===true?{split:true}:{})});
   }
   const layout=workspaceLayout(record.layout);
   const rawViews=record.viewAssignments;

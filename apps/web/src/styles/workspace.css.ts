@@ -37,6 +37,7 @@ globalStyle('.workspace-shell > .module-pane, .workspace-shell > .outbox, .works
 globalStyle('.workspace-body--split[data-reading-pane="bottom"]',{gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'minmax(0,var(--list-size,320px)) 6px minmax(0,1fr)'});
 globalStyle('.workspace-panes[data-pair="true"][data-layout="side-by-side"]',{gridTemplateColumns:'var(--tile-first,50%) 6px minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',gridAutoRows:'auto'});
 globalStyle('.workspace-panes[data-pair="true"][data-layout="stack"]',{gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'var(--tile-first,50%) 6px minmax(0,1fr)',gridAutoRows:'auto'});
+globalStyle('.workspace-panes[data-pair="false"]:is([data-layout="side-by-side"],[data-layout="stack"])',{gridTemplateColumns:'minmax(0,1fr)',gridTemplateRows:'minmax(0,1fr)',gridAutoRows:'auto'});
 globalStyle('.workspace-shell[data-folder-mode="compact"] .sidebar__box-name, .workspace-shell[data-folder-mode="compact"] .sidebar__brand',{'@media':{[desktop]:{display:'none'}}});
 // The sidebar head (t89): the title and the account selector start on the
 // folder list's line. A folder row is the sidebar's padding plus its own inline
@@ -93,11 +94,11 @@ globalStyle('.workspace-body--split[data-reading-pane="bottom"] > .mail-pane', {
 globalStyle('.workspace-layout-modes',{display:'flex',alignItems:'center',gap:'2px',flex:'0 0 auto',paddingInline:'4px',borderInlineStart:`1px solid ${vars.color.border}`,borderInlineEnd:`1px solid ${vars.color.border}`});
 globalStyle('.workspace-bar .workspace-layout-mode',{padding:'4px',width:'32px',minWidth:'32px','@media':{'(pointer: coarse)':{width:'44px',minWidth:'44px',minHeight:'44px'},[fineDesktop]:{padding:'2px',width:'24px',minWidth:'24px'}}});
 globalStyle('.workspace-layout-mode[aria-pressed="true"]',{background:vars.color.accent,color:vars.color.accentText,borderColor:vars.color.accent});
-globalStyle('.workspace-panes[data-layout="side-by-side"] > [data-view-slot="0"]',{gridColumn:'1',gridRow:'1'});
-globalStyle('.workspace-panes[data-layout="side-by-side"] > [data-view-slot="1"]',{gridColumn:'3',gridRow:'1'});
+globalStyle('.workspace-panes[data-pair="true"][data-layout="side-by-side"] > [data-view-slot="0"]',{gridColumn:'1',gridRow:'1'});
+globalStyle('.workspace-panes[data-pair="true"][data-layout="side-by-side"] > [data-view-slot="1"]',{gridColumn:'3',gridRow:'1'});
 globalStyle('.workspace-panes[data-layout="side-by-side"] > [role="separator"]',{gridColumn:'2',gridRow:'1'});
-globalStyle('.workspace-panes[data-layout="stack"] > [data-view-slot="0"]',{gridColumn:'1',gridRow:'1'});
-globalStyle('.workspace-panes[data-layout="stack"] > [data-view-slot="1"]',{gridColumn:'1',gridRow:'3'});
+globalStyle('.workspace-panes[data-pair="true"][data-layout="stack"] > [data-view-slot="0"]',{gridColumn:'1',gridRow:'1'});
+globalStyle('.workspace-panes[data-pair="true"][data-layout="stack"] > [data-view-slot="1"]',{gridColumn:'1',gridRow:'3'});
 globalStyle('.workspace-panes[data-layout="stack"] > [role="separator"]',{gridColumn:'1',gridRow:'2'});
 globalStyle('.workspace-view-empty',{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:vars.space[4],minWidth:0,minHeight:0,color:vars.color.textDim,border:`1px dashed ${vars.color.border}`,textAlign:'center'});
 globalStyle('.workspace-panes [data-drop-target="true"]',{outline:`2px solid ${vars.color.accent}`,outlineOffset:'-2px'});
