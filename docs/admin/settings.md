@@ -322,6 +322,11 @@ How many megabytes a device may use for offline mail. 0 means no offline cache.
 
 Whether users see the AI assistant. The deployment switch in AI assistant still applies above this.
 
+<a id="assistant.showSettingsWhenDisabled"></a>
+### Show Assistant settings when it is off (`assistant.showSettingsWhenDisabled`)
+
+Enable this policy to keep the Assistant section available in user Settings while the Assistant is off or unavailable. The default hides the section and its search results. The policy is available at the global, domain, and administrator-managed user scopes. The deployment switch and account permissions control access to the Assistant itself.
+
 <a id="assist.profile"></a>
 ### AI provider profile (`assist.profile`)
 

@@ -11,7 +11,11 @@ it('copies a preset, edits its personality/tools and activates the custom config
  render(()=><AssistantConfigurationsEditor value={rows()} active={active()} onChange={value=>{changed(value);setRows(value);}} onActiveChange={setActive}/>);
  fireEvent.click(screen.getByRole('button',{name:'assist-config-copy'}));expect(rows()).toHaveLength(1);
  fireEvent.change(screen.getByLabelText('assist-config-personality'),{target:{value:'analytical'}});expect(rows()[0]!.personality).toBe('analytical');
- fireEvent.click(screen.getByLabelText('mail.delete'));expect(rows()[0]!.tools).toContain('mail.delete');
+ const group=screen.getByText('assist-config-tools-mail').closest('details')!;
+ group.open=true;
+ fireEvent.click(screen.getByRole('checkbox',{name:'assist-tool-mail-delete'}));expect(rows()[0]!.tools).toContain('mail.delete');
+ expect(screen.queryByLabelText('assist-config-profile')).not.toBeInTheDocument();
+ expect(screen.queryByText('mail.delete',{exact:true})).not.toBeInTheDocument();
  fireEvent.change(screen.getByLabelText('assist-config-active'),{target:{value:rows()[0]!.id}});expect(active()).toBe(rows()[0]!.id);
  fireEvent.click(screen.getByRole('button',{name:'assist-config-delete'}));expect(rows()).toEqual([]);expect(active()).toBe('preset:triage');expect(changed).toHaveBeenCalled();
 });

@@ -1,12 +1,14 @@
 // t66: the Settings navigation is grouped into categories.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, screen, within } from '@solidjs/testing-library';
+import { render, fireEvent, screen, within, waitFor } from '@solidjs/testing-library';
 import { Settings } from './Settings.tsx';
 import { AppContext } from '../state/context.ts';
 import { createThemeSlice } from '../state/slices/theme.ts';
 import type { SliceContext } from '../state/slices/context.ts';
 import type { AppState } from '../state/store.ts';
-import { clearSettings } from '../api/settings.ts';
+import { clearSettings, loadSettings } from '../api/settings.ts';
+import { renderWithApp } from '../components/appHarness.tsx';
+import { AssistService } from '../modules/assist/service.ts';
 import { createSettingsNavigation } from './Settings/navigation.tsx';
 import { SETTINGS_CATEGORIES, categoryOf, visibleCategories } from './Settings/settingsCategories.ts';
 
@@ -31,7 +33,6 @@ describe('Settings navigation categories (t66)', () => {
   it('every section belongs to exactly one category', () => {
     const ids = SETTINGS_CATEGORIES.flatMap(category => category.sections.map(entry => entry.id));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(23);
     expect(categoryOf('linked-accounts')?.id).toBe('account');
     expect(categoryOf('metadata')?.id).toBe('about');
     expect(categoryOf('preferences')).toBeUndefined();
@@ -44,7 +45,37 @@ describe('Settings navigation categories (t66)', () => {
     expect(within(account).getAllByRole('button').map(button => button.textContent)).toEqual(['Linked mailboxes', 'Identities', 'Signatures', 'Security centre', 'Privacy']);
     // Headings are labels, not entries.
     expect(within(nav).queryByRole('button', { name: 'Account' })).toBeNull();
-    expect(desktopEntries(nav)).toHaveLength(23);
+    const allSections=SETTINGS_CATEGORIES.flatMap(category=>category.sections.map(section=>section.id));
+    expect(desktopEntries(nav).map(button=>button.dataset['settingsEntry'])).toEqual(allSections.filter(section=>section!=='assistant'));
+  });
+
+  it('hides Assistant settings and search results when off, with an administrator visibility override',async()=>{
+    let available=false;
+    const config=new AssistService(async()=>Response.json({availability:available?'enabled':'disabled',capabilities:available?['assistant']:[],endpoint_host:null,include_e2ee:false,include_attachments:false}));
+    const navigation=createSettingsNavigation({section:'assistant',card:'settings-card-assistant'});
+    const {app,result:{container}}=renderWithApp(()=><Settings embedded navigation={navigation} onClose={()=>{}}/>,{deps:{assistService:config}});
+    await app.login({username:'me@example.org',password:'p'});
+    const setPolicy=(enabled:boolean,show:boolean,locked=false)=>loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{
+      'assistant.enabled':{value:enabled,source:'user',locked},
+      'assistant.showSettingsWhenDisabled':{value:show,source:'global',locked:true},
+    }})});
+    const entry=()=>container.querySelector('[data-settings-entry="assistant"]');
+    await setPolicy(true,false);
+    expect(entry()).not.toBeInTheDocument();
+    expect(screen.getByTestId('settings-breadcrumb')).toHaveTextContent('Appearance');
+    fireEvent.input(screen.getByRole('searchbox',{name:'Search settings'}),{target:{value:'archive'}});
+    expect(container.querySelector('[data-settings-hit="assistant-allowArchive"]')).not.toBeInTheDocument();
+    fireEvent.input(screen.getByRole('searchbox',{name:'Search settings'}),{target:{value:''}});
+    available=true;await app.assist.loadConfig();
+    await waitFor(()=>expect(entry()).toBeVisible());
+    await setPolicy(false,false);
+    expect(entry()).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox',{name:'Enable AI Assistant'})).toBeEnabled();
+    await setPolicy(false,false,true);
+    expect(screen.queryByRole('checkbox',{name:'Enable AI Assistant'})).not.toBeInTheDocument();
+    available=false;await app.assist.loadConfig();await setPolicy(false,true,true);
+    await waitFor(()=>expect(entry()).toBeVisible());
+    expect(app.assist.can('assistant')).toBe(false);
   });
 
   it('keeps linked-account settings visible and explains controls owned by the sign-in account', () => {

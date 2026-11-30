@@ -70,6 +70,19 @@ describe('assist slice', () => {
     });
   });
 
+  it('ignores a config response from before the account reset', async () => {
+    const service = new AssistService();
+    let finish!: (value: AssistConfig) => void;
+    service.getConfig = () => new Promise(resolve => { finish = resolve; });
+    await withSlice(service, async slice => {
+      const loading = slice.loadConfig();
+      slice.resetConfig();
+      finish(enabled);
+      await loading;
+      expect(slice.can('assistant')).toBe(false);
+    });
+  });
+
   it('records the per-message disclosure log', async () => {
     await withSlice(serviceWith(enabled), (slice) => {
       slice.recordDisclosure('grammar', { endpointHost: 'ai.example.com', sent: ['message text'], withheld: ['attachments'] });

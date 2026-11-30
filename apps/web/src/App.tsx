@@ -170,7 +170,11 @@ export function App(): JSX.Element {
   onCleanup(observePreferenceAccount(account=>{
     clearSettings();
     resetClientPolicy();
-    if (account) void loadSettings();
+    app.assist.resetConfig();
+    if (account) {
+      void loadSettings();
+      void app.assist.loadConfig();
+    }
   }));
   onCleanup(clearSettings);
 
@@ -209,10 +213,6 @@ export function App(): JSX.Element {
     let performanceDisposed=false;onCleanup(()=>{performanceDisposed=true;});
     if (import.meta.env.MODE !== 'test' && document.documentElement.getAttribute('data-mw-boot') === 'mail') void ensureWebPerformance().then(policy=>{if(!performanceDisposed&&policy&&webPerformanceReady()&&webPerformancePolicy().prefetchEnabled)void loadMailboxScreen().catch(()=>undefined);});
     boot();
-    // V7 Assist (plan §14): read the gateway config once at boot. A gateway that is
-    // off/unreachable resolves to DISABLED_CONFIG, so every Assist surface stays
-    // hidden and the mailbox UX is unchanged (no Assist affordances render).
-    void app.assist.loadConfig();
   });
 
   // Boot splash (t52): it stays up through the session check and the mailbox

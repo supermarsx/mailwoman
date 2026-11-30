@@ -42,7 +42,7 @@ it.each(['browser','native'] as const)('delivers %s incoming events after permis
  hooks.platform=kind==='browser'?createBrowserPlatform():{notify:nativeNotify,setBadgeCount:badge} as unknown as Platform;
  const [messages,setMessages]=createSignal([email('existing')]),[checked,setChecked]=createSignal(false);
  hooks.config={enabled:false,rules:[],quietHours:{enabled:false,start:'22:00',end:'07:00'}};
- hooks.app={authChecked:checked,me:()=>({accountId:'account',username:'me@example.test'}),init:async()=>{setChecked(true);},messages,mailboxes:()=>[{id:'inbox',name:'Inbox'}],assist:{loadConfig:async()=>{}},startRealtime:()=>{},stopRealtime:()=>{},cacheHeaders:()=>{},onIncomingMail:(handler:(batch:IncomingMail)=>void)=>{hooks.incoming=handler;return()=>{hooks.incoming=null;};}} as unknown as AppState;
+ hooks.app={authChecked:checked,me:()=>({accountId:'account',username:'me@example.test'}),init:async()=>{setChecked(true);},messages,mailboxes:()=>[{id:'inbox',name:'Inbox'}],assist:{loadConfig:async()=>{},resetConfig:()=>{}},startRealtime:()=>{},stopRealtime:()=>{},cacheHeaders:()=>{},onIncomingMail:(handler:(batch:IncomingMail)=>void)=>{hooks.incoming=handler;return()=>{hooks.incoming=null;};}} as unknown as AppState;
  activateAccountPreferences('account','notification_test_realm');
  let hidden=false;vi.spyOn(document,'hidden','get').mockImplementation(()=>hidden);
  render(()=><App/>);await screen.findByText('Notification test mailbox');hooks.notifications.mockClear();
@@ -69,7 +69,7 @@ async function visibleApp(enabled=true):Promise<void>{
  vi.stubGlobal('Notification',{permission:'denied'});vi.spyOn(document,'hidden','get').mockReturnValue(false);
  hooks.native=false;hooks.platform={notify:vi.fn(async()=>{}),setBadgeCount:vi.fn(async()=>{}),onNotificationAction:()=>()=>{}} as unknown as Platform;
  hooks.config={enabled,rules:[],quietHours:{enabled:false,start:'22:00',end:'07:00'}};
- hooks.app={authChecked:()=>true,me:()=>({accountId:'account',username:'me@example.test'}),init:async()=>{},messages:()=>[email('existing')],mailboxes:()=>[{id:'inbox',name:'Inbox'}],assist:{loadConfig:async()=>{}},startRealtime:()=>{},stopRealtime:()=>{},cacheHeaders:()=>{},onIncomingMail:(handler:(batch:IncomingMail)=>void)=>{hooks.incoming=handler;return()=>{hooks.incoming=null;};}} as unknown as AppState;
+ hooks.app={authChecked:()=>true,me:()=>({accountId:'account',username:'me@example.test'}),init:async()=>{},messages:()=>[email('existing')],mailboxes:()=>[{id:'inbox',name:'Inbox'}],assist:{loadConfig:async()=>{},resetConfig:()=>{}},startRealtime:()=>{},stopRealtime:()=>{},cacheHeaders:()=>{},onIncomingMail:(handler:(batch:IncomingMail)=>void)=>{hooks.incoming=handler;return()=>{hooks.incoming=null;};}} as unknown as AppState;
  activateAccountPreferences('account','notification_test_realm');render(()=><App/>);await screen.findByText('Notification test mailbox');hooks.notifications.mockClear();
 }
 it('shows incoming toasts without browser permission and opens the correct message from the action',async()=>{

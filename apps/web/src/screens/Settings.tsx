@@ -1,4 +1,5 @@
 import {requestSettings} from '../state/settingsRequest.ts';
+import {settingsLoadStatus} from '../api/settings.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import ProductSecurity from '../about/ProductSecurity.tsx';
 import {SettingsTransfer} from './Settings/SettingsTransfer.tsx';
@@ -88,7 +89,7 @@ import { Labels } from './Settings/Labels.tsx';
 import {ContactAppearance} from './Settings/ContactAppearance.tsx';
 import { ReaderAppearanceSettings } from './Settings/ReaderAppearance.tsx';
 import { LockNote } from './Settings/LockNote.tsx';
-import { ControlRow } from './Settings/layout/SettingRow.tsx';
+import { ControlRow, SettingRow } from './Settings/layout/SettingRow.tsx';
 import { SettingsCard } from './Settings/layout/SettingsCard.tsx';
 import { useSetting } from './Settings/useSetting.ts';
 import { AsyncBoundary } from '../components/ErrorBoundary.tsx';
@@ -168,12 +169,17 @@ export interface SettingsProps {
 export function Settings(props: SettingsProps): JSX.Element {
   const app = useApp();
   const navigation=props.navigation ?? createSettingsNavigation();
+  const assistantEnabled=useSetting('assistant.enabled',true);
+  const showWhenOff=useSetting('assistant.showSettingsWhenDisabled',false);
+  const assistantAvailable=()=>app.assist?.can('assistant')===true;
+  const assistantSettingsVisible=()=>settingsLoadStatus()==='ready'&&(showWhenOff.value()||assistantAvailable()&&assistantEnabled.value());
+  const route=()=>navigation.route().section==='assistant'&&!assistantSettingsVisible()?{section:'appearance'}:navigation.route();
   let settingsContent:HTMLDivElement|undefined;
-  useSettingsScroll(navigation.route,()=>settingsContent);
+  useSettingsScroll(route,()=>settingsContent);
   const [sectionQuery,setSectionQuery]=createSignal('');
   const linkedSections=new Set(['assistant','product-security','linked-accounts','appearance','reader','compose','shortcuts','time','labels','signatures','identities','notifications','searches','folders','receipts','mail-transfer','packages','privacy','nextcloud','access','rules']);
   const supportedSection=(section:string):boolean=>!app.linkedMailboxId?.()||linkedSections.has(section);
-  const visible=(section:string):boolean=>supportedSection(section)&&(!props.embedded || navigation.route().section===section);
+  const visible=(section:string):boolean=>supportedSection(section)&&(!props.embedded || route().section===section);
 
   async function openPrimarySettings():Promise<void>{
     const owner=preferenceAccount(),section=navigation.route().section;
@@ -259,11 +265,16 @@ export function Settings(props: SettingsProps): JSX.Element {
         </header></Show>
 
         <div class={props.embedded ? workspace.body : workspace.legacy}>
-          <Show when={props.embedded}><SettingsNav current={()=>navigation.route().section} query={sectionQuery} onQueryChange={setSectionQuery} supported={()=>true} onSelect={section=>void navigation.navigate({section})} onOpenCard={(section,card,row)=>{void navigation.navigate({section,card,...(row?{row}:{})}).then(opened=>{if(opened)setSectionQuery('');});}}/></Show>
+          <Show when={props.embedded}><SettingsNav current={()=>route().section} query={sectionQuery} onQueryChange={setSectionQuery} supported={section=>section!=='assistant'||assistantSettingsVisible()} onSelect={section=>void navigation.navigate({section})} onOpenCard={(section,card,row)=>{void navigation.navigate({section,card,...(row?{row}:{})}).then(opened=>{if(opened)setSectionQuery('');});}}/></Show>
           <div class={workspace.content} ref={settingsContent} data-settings-scroll="">
-          <Show when={props.embedded}><Breadcrumbs class={workspace.crumb} testId="settings-breadcrumb" label={t('settings-breadcrumb')} loadingLabel={t('settings-crumb-loading')} items={settingsCrumbs(navigation.route()).map(c=>c.route?{label:c.label,onNavigate:()=>void navigation.navigate(c.route!)}:{label:c.label})}/></Show>
+          <Show when={props.embedded}><Breadcrumbs class={workspace.crumb} testId="settings-breadcrumb" label={t('settings-breadcrumb')} loadingLabel={t('settings-crumb-loading')} items={settingsCrumbs(route()).map(c=>c.route?{label:c.label,onNavigate:()=>void navigation.navigate(c.route!)}:{label:c.label})}/></Show>
           <Show when={app.linkedMailboxId?.()&&!supportedSection(navigation.route().section)}><SettingsCard id="linked-settings-account-scope" title={t('linked-settings-primary-title')} description={t('linked-settings-primary-help')}><button type="button" class="btn" onClick={()=>void openPrimarySettings()}>{t('linked-settings-primary-open')}</button></SettingsCard></Show>
           <RetainedSettingsSection name="appearance" active={visible('appearance')} accountBound={false}>{()=> <div class={workspace.appearance}>
+        <Show when={settingsLoadStatus()==='ready'&&assistantAvailable()&&!assistantSettingsVisible()&&assistantEnabled.entry()&&!assistantEnabled.locked()}>
+          <SettingsCard id="settings-enable-assistant" title={t('assist-enable-section')}>
+            <SettingRow controlId="settings-enable-assistant-switch" label={t('assist-setting-enabled')} help={t('assist-enable-help')} handle={assistantEnabled}>{description=><input id="settings-enable-assistant-switch" type="checkbox" checked={assistantEnabled.value()} disabled={assistantEnabled.saving()} aria-describedby={description()} onChange={event=>void assistantEnabled.set(event.currentTarget.checked)}/>}</SettingRow>
+          </SettingsCard>
+        </Show>
         <SettingsCard id="settings-appearance-theme-card" title={t('settings-appearance-theme-card')} description={t('settings-appearance-theme-card-help')}>
         <ThemeMode locked={themeHold.locked()} />
         <ThemeGallery locked={themeHold.locked()} />
@@ -364,7 +375,7 @@ export function Settings(props: SettingsProps): JSX.Element {
               <RetainedSettingsSection name="nextcloud" active={visible('nextcloud')}>{()=><AsyncBoundary><NextcloudAccounts /></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="linked-accounts" active={visible('linked-accounts')} retain={false}>{()=><AsyncBoundary><LinkedAccounts/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="folders" active={visible('folders')}>{()=><AsyncBoundary><FolderPreferences folders={app.mailboxes} tags={app.tags} navigation={navigation} onRolesSaved={app.refreshFolders}/></AsyncBoundary>}</RetainedSettingsSection>
-              <RetainedSettingsSection name="assistant" active={visible('assistant')}>{()=><AsyncBoundary><AssistantPreferences/></AsyncBoundary>}</RetainedSettingsSection>
+              <Show when={assistantSettingsVisible()}><RetainedSettingsSection name="assistant" active={visible('assistant')}>{()=><AsyncBoundary><AssistantPreferences/></AsyncBoundary>}</RetainedSettingsSection></Show>
               <RetainedSettingsSection name="retention" active={visible('retention')}>{()=><AsyncBoundary><RetentionRules folders={app.mailboxes}/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="mail-transfer" active={visible('mail-transfer')}>{()=><AsyncBoundary><MailTransfer accountId={accountId()} mailboxes={app.mailboxes()} onImported={()=>void app.refreshFolders()}/></AsyncBoundary>}</RetainedSettingsSection>
               <RetainedSettingsSection name="receipts" active={visible('receipts')}>{()=><AsyncBoundary><Receipts accountId={accountId()}/></AsyncBoundary>}</RetainedSettingsSection>

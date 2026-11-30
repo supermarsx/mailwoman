@@ -759,6 +759,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'offline.retentionDays',
   'offline.budgetMb',
   'assistant.enabled',
+  'assistant.showSettingsWhenDisabled',
   'assistant.allowDraft',
   'assistant.allowOutbox',
   'assistant.allowReadBody',

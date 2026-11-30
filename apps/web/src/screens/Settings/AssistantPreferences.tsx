@@ -45,7 +45,7 @@ function Configurations():JSX.Element{
  </>;
 }
 export function AssistantPreferences():JSX.Element{
- const card=(id:string,title:string,names:readonly typeof fields[number][],extra?:JSX.Element)=><SettingsCard id={id} title={t(title)} description={t('assist-settings-help')}><For each={names}>{name=><Preference name={name}/>}</For>{extra}</SettingsCard>;
+ const card=(id:string,title:string,names:readonly typeof fields[number][],extra?:JSX.Element)=><SettingsCard id={id} title={t(title)}><For each={names}>{name=><Preference name={name}/>}</For>{extra}</SettingsCard>;
  const tab=(id:string,label:string,cardId:string,names:readonly typeof fields[number][],extra?:JSX.Element,extraRows:readonly string[]=[])=>({id,label,cards:[cardId],rows:[...names,...extraRows].map(name=>`assistant-${name}`),content:card(cardId,label,names,extra)});
  return <div id={ASSISTANT_CARD.id}><SettingsSubtabs section="assistant" label="assist-settings-title" tabs={[
  tab('configurations','assist-config-title','assistant-configuration-card',[],<Configurations/>,['configurations','activeConfiguration']),

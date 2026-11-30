@@ -4443,6 +4443,7 @@ pub static REGISTRY: &[SettingDef] = &[
         "assistant",
         "below the assist_config deployment ceiling and kill switch"
     ),
+    def!("assistant.showSettingsWhenDisabled",Kind::Bool,"false",GDA,"assistant","Show the Assistant section in user settings when the Assistant is disabled or unavailable. This does not grant access to the Assistant."),
     def!("assistant.instructions", text(Text::Plain, 8000), "\"\"", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
     def!("assistant.archiveInstructions", text(Text::Plain, 8000), "\"\"", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
     def!("assistant.includeMessageContext", Kind::Bool, "true", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
@@ -11813,6 +11814,14 @@ fn valid_assistant_rows(value:&Value,triggers:bool)->bool {
 #[cfg(test)] mod assistant_policy_tests{
  use super::*;
  #[test]fn assistant_grants_are_user_overridable_and_mutations_default_off(){for key in ["allowSearch","allowArchive","allowSettings","allowIndexing","allowTriggers"]{let d=lookup(&format!("assistant.{key}")).unwrap();assert_eq!(d.scopes,GDU);assert_eq!(d.default_value(),json!(key=="allowSearch"));}}
+
+    #[test]
+    fn assistant_settings_visibility_is_an_administrator_policy() {
+        let definition = lookup("assistant.showSettingsWhenDisabled").unwrap();
+        assert_eq!(definition.scopes, GDA);
+        assert!(!definition.user_override);
+        assert_eq!(definition.default_value(), json!(false));
+    }
  #[test]fn assistant_rules_reject_unknown_fields_and_invalid_triggers(){let d=lookup("assistant.archiveRules").unwrap();let row=json!({"id":"r","enabled":true,"match":"domain","pattern":"example.com","prompt":"Use Project folders"});assert!(validate(d,&json!([row.clone()]),"value").is_ok());assert!(validate(d,&json!([row.clone(),row]),"value").is_err());let d=lookup("assistant.triggers").unwrap();assert!(validate(d,&json!([{"id":"r","enabled":false,"name":"Recap","event":"incoming","prompt":"Summarize","cooldownMinutes":30}]),"value").is_ok());assert!(validate(d,&json!([{"id":"r","enabled":true,"name":"Recap","event":"incoming","prompt":"Summarize","cooldownMinutes":0}]),"value").is_err());}
 }
 

@@ -14,7 +14,9 @@ it('opens and focuses a permission control when its actual Settings search resul
  vi.stubGlobal('CSS',{escape:(value:string)=>value});vi.stubGlobal('requestAnimationFrame',(callback:FrameRequestCallback)=>window.setTimeout(()=>callback(performance.now()),0));vi.stubGlobal('cancelAnimationFrame',(id:number)=>window.clearTimeout(id));
  const navigation=createSettingsNavigation({section:'assistant'});
  const {container}=render(()=><SettingsNavigationContext.Provider value={navigation}><SettingsNav current={()=>navigation.route().section} query={()=>t('assist-setting-allowArchive')} supported={section=>section==='assistant'} onSelect={section=>{void navigation.navigate({section});}} onOpenCard={(section,card,row)=>{void navigation.navigate({section,card,...(row?{row}:{})});}}/><RetainedSettingsSection name="assistant" active accountBound={false}>{()=><AssistantPreferences/>}</RetainedSettingsSection></SettingsNavigationContext.Provider>);
- const control=screen.getByLabelText(t('assist-setting-allowArchive'));expect(control).not.toBeVisible();expect(screen.getByRole('tab',{name:t('assist-tab-general')})).toHaveAttribute('aria-selected','true');
+ const general=screen.getByRole('tab',{name:t('assist-tab-general')});fireEvent.click(general);
+ await waitFor(()=>expect(general).toHaveAttribute('aria-selected','true'));
+ const control=screen.getByLabelText(t('assist-setting-allowArchive'));expect(control).not.toBeVisible();
  fireEvent.click(container.querySelector<HTMLButtonElement>('[data-settings-hit="assistant-allowArchive"]')!);
  await waitFor(()=>expect(screen.getByRole('tab',{name:t('assist-tab-permissions')})).toHaveAttribute('aria-selected','true'));expect(control).toBeVisible();await waitFor(()=>expect(control).toHaveFocus());
  expect(navigation.route()).toMatchObject({section:'assistant',card:'settings-card-assistant',row:'assistant-allowArchive'});

@@ -37,8 +37,9 @@ export interface AssistSlice {
   enabled: Accessor<boolean>;
   /** Is a specific capability granted (on an enabled gateway)? */
   can(cap: AssistCapability): boolean;
-  /** Fetch `/api/assist/config` (called once at mount; failure ⇒ stays disabled). */
+  /** Fetch `/api/assist/config` for the active account. */
   loadConfig(): Promise<void>;
+  resetConfig(): void;
 
   /** The per-message "what left the device" log (newest last). */
   disclosureLog: Accessor<readonly DisclosureLogEntry[]>;
@@ -72,6 +73,7 @@ let logSeq = 0;
  */
 export function createAssistSlice(_ctx: SliceContext, service: AssistService = new AssistService()): AssistSlice {
   const [config, setConfig] = createSignal<AssistConfig>(DISABLED_CONFIG);
+  let configRevision = 0;
   const [disclosureLog, setDisclosureLog] = createSignal<readonly DisclosureLogEntry[]>([]);
   const [tagAudit, setTagAudit] = createSignal<readonly TagAuditEntry[]>([]);
   const [autoTagMode, setAutoTagModeSig] = createSignal<AutoTagMode>(loadAutoTagMode());
@@ -82,11 +84,17 @@ export function createAssistSlice(_ctx: SliceContext, service: AssistService = n
     enabled: () => config().availability === 'enabled',
     can: (cap) => hasCapability(config(), cap),
     async loadConfig() {
+      const revision = ++configRevision;
       try {
-        setConfig(await service.getConfig());
+        const next = await service.getConfig();
+        if (revision === configRevision) setConfig(next);
       } catch {
-        setConfig(DISABLED_CONFIG);
+        if (revision === configRevision) setConfig(DISABLED_CONFIG);
       }
+    },
+    resetConfig() {
+      configRevision++;
+      setConfig(DISABLED_CONFIG);
     },
 
     disclosureLog,

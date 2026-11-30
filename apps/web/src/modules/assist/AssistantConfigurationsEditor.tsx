@@ -2,12 +2,19 @@ import {For,Show,createMemo,createSignal,type JSX} from 'solid-js';
 import {t,loadCatalog} from '../../i18n';
 void loadCatalog('assist');
 import {ASSIST_TOOLS} from './policy.ts';
+import {toolLabel} from './ActionReview.tsx';
 import {ASSISTANT_MODES,ASSISTANT_PERSONALITIES,BUILTIN_ASSISTANT_CONFIGURATIONS,effectiveAssistantConfiguration,validAssistantConfigurations,type AssistantConfiguration,type AssistantConfirmation} from './assistantConfigurations.ts';
 import * as css from './styles.css.ts';
 export interface AssistantConfigurationsEditorProps {
- value:readonly AssistantConfiguration[];active:string;profiles?:readonly {id:string;name:string}[];disabled?:boolean;activeDisabled?:boolean;hideActive?:boolean;
+ value:readonly AssistantConfiguration[];active:string;profiles?:readonly {id:string;name:string}[];disabled?:boolean;activeDisabled?:boolean;hideActive?:boolean;showProviderReference?:boolean;
  onChange:(value:AssistantConfiguration[])=>void;onActiveChange:(id:string)=>void;
 }
+const toolGroups=[
+ {label:'assist-config-tools-mail',prefixes:['mail','drafts','outbox']},
+ {label:'assist-config-tools-folders',prefixes:['folders','selection']},
+ {label:'assist-config-tools-preferences',prefixes:['settings','index']},
+ {label:'assist-config-tools-tasks',prefixes:['todo','goal','triggers']},
+].map(group=>({...group,tools:ASSIST_TOOLS.filter(tool=>group.prefixes.some(prefix=>tool.startsWith(`${prefix}.`)))}));
 export function AssistantConfigurationsEditor(props:AssistantConfigurationsEditorProps):JSX.Element{
  const [selected,setSelected]=createSignal(props.active);
  const configurations=createMemo(()=>[...BUILTIN_ASSISTANT_CONFIGURATIONS,...props.value]);
@@ -40,9 +47,18 @@ export function AssistantConfigurationsEditor(props:AssistantConfigurationsEdito
   <label class={css.field}>{t('assist-config-mode')}<select class={css.input} value={current().mode} disabled={disabled()} onChange={event=>update({mode:event.currentTarget.value as AssistantConfiguration['mode']})}><For each={ASSISTANT_MODES}>{mode=><option value={mode}>{t(`assist-config-mode-${mode}`)}</option>}</For></select></label>
   <label class={css.field}>{t('assist-config-personality')}<select class={css.input} value={current().personality} disabled={disabled()} onChange={event=>update({personality:event.currentTarget.value as AssistantConfiguration['personality']})}><For each={ASSISTANT_PERSONALITIES}>{personality=><option value={personality}>{t(`assist-config-personality-${personality}`)}</option>}</For></select></label>
   <label class={css.field}>{t('assist-config-instructions')}<textarea class={css.input} rows={4} value={current().instructions} maxLength={8000} disabled={disabled()} onChange={event=>update({instructions:event.currentTarget.value})}/></label>
-  <label class={css.field}>{t('assist-config-profile')}<input class={css.input} value={current().providerProfileId} maxLength={128} disabled={disabled()} onChange={event=>update({providerProfileId:event.currentTarget.value.trim()})}/></label>
-  <p class={css.meta}>{t('assist-config-profile-help')} <Show when={current().providerProfileId}>{props.profiles?.find(row=>row.id===current().providerProfileId)?.name??t('assist-config-profile-unresolved')}</Show></p>
+  <Show when={props.showProviderReference}>
+   <label class={css.field}>{t('assist-config-profile')}<input class={css.input} value={current().providerProfileId} maxLength={128} disabled={disabled()} onChange={event=>update({providerProfileId:event.currentTarget.value.trim()})}/></label>
+   <p class={css.meta}>{t('assist-config-profile-help')} <Show when={current().providerProfileId}>{props.profiles?.find(row=>row.id===current().providerProfileId)?.name??t('assist-config-profile-unresolved')}</Show></p>
+  </Show>
   <label class={css.field}>{t('assist-config-confirmation')}<select class={css.input} value={current().confirmation} disabled={disabled()} onChange={event=>update({confirmation:event.currentTarget.value as AssistantConfirmation})}><option value="policy">{t('assist-config-confirm-policy')}</option><option value="always">{t('assist-config-confirm-always')}</option></select></label>
-  <fieldset disabled={disabled()} class={css.field}><legend>{t('assist-config-tools')}</legend><For each={ASSIST_TOOLS}>{tool=><div class={css.row}><label><input type="checkbox" checked={current().tools.includes(tool)} onChange={event=>update({tools:event.currentTarget.checked?[...current().tools,tool]:current().tools.filter(value=>value!==tool)})}/>{tool}</label><label>{t('assist-config-tool-confirmation')}<select class={css.input} aria-label={t('assist-config-tool-confirmation-label',{tool})} value={current().toolConfirmations[tool]??'policy'} onChange={event=>update({toolConfirmations:{...current().toolConfirmations,[tool]:event.currentTarget.value as AssistantConfirmation}})}><option value="policy">{t('assist-config-confirm-policy')}</option><option value="always">{t('assist-config-confirm-always')}</option></select></label></div>}</For></fieldset>
+  <fieldset disabled={disabled()} class={css.field}><legend>{t('assist-config-tools')}</legend>
+   <For each={toolGroups}>{group=><details class={css.section}><summary>{t(group.label)}</summary>
+    <For each={group.tools}>{tool=><div class={css.row}>
+     <label><input type="checkbox" checked={current().tools.includes(tool)} onChange={event=>update({tools:event.currentTarget.checked?[...current().tools,tool]:current().tools.filter(value=>value!==tool)})}/>{toolLabel(tool)}</label>
+     <label>{t('assist-config-tool-confirmation')}<select class={css.input} disabled={!current().tools.includes(tool)} aria-label={t('assist-config-tool-confirmation-label',{tool:toolLabel(tool)})} value={current().toolConfirmations[tool]??'policy'} onChange={event=>update({toolConfirmations:{...current().toolConfirmations,[tool]:event.currentTarget.value as AssistantConfirmation}})}><option value="policy">{t('assist-config-confirm-policy')}</option><option value="always">{t('assist-config-confirm-always')}</option></select></label>
+    </div>}</For>
+   </details>}</For>
+  </fieldset>
  </div>;
 }

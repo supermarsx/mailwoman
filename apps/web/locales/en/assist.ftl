@@ -91,27 +91,27 @@ assist-settings-title = AI assistant
 assist-settings-help = Choose what the assistant may access and propose. All actions require review. Administrator defaults and locks apply. Provider profiles and data-sharing ceilings are managed by your administrator.
 assist-setting-instructions = Assistant instructions
 assist-setting-instructions-help = Your preferences for tone, workflow and answers. Up to 8,000 characters. These instructions are sent to your configured provider.
-assist-setting-includeMessageContext = Share selected message context
+assist-setting-includeMessageContext = Share selected message previews
 assist-setting-includeMessageContext-help = Allow subjects, senders and previews you select to reach the configured provider. Bodies and attachments are excluded from this interface.
-assist-setting-contextLimit = Maximum context messages
+assist-setting-contextLimit = Message previews per request
 assist-setting-contextLimit-help = Limit the number of message previews sent per request, from 1 to 50.
-assist-setting-historyLimit = Conversation history turns
+assist-setting-historyLimit = Previous exchanges per reply
 assist-setting-historyLimit-help = Include up to 30 previous turns within the same account and folder boundary. Zero disables history. Clear chat removes this session’s history.
-assist-setting-allowSearch = Allow searching and reading
+assist-setting-allowSearch = Find and open messages
 assist-setting-allowSearch-help = Offer message search, opening messages and listing folders. Search results stay in your mailbox until you explicitly select them as context.
-assist-setting-allowArchive = Allow archive proposals and AI Smart Archive
+assist-setting-allowArchive = Suggest where to archive messages
 assist-setting-allowArchive-help = Permit reviewed archive actions and the AI context strategy in Smart Archive. Disabled by default. AI destinations always require confirmation.
-assist-setting-allowSettings = Allow preference changes
+assist-setting-allowSettings = Suggest changes to my settings
 assist-setting-allowSettings-help = Permit reviewed changes to a limited set of reading, appearance and Smart Archive preferences. The assistant cannot grant itself permissions or change security controls.
-assist-setting-allowIndexing = Allow rebuilding my search index
+assist-setting-allowIndexing = Repair mailbox search
 assist-setting-allowIndexing-help = Permit a confirmed rebuild of this mailbox’s local search index in engine mode. This can take time; it does not upload mail to an AI provider or rebuild other users’ indexes.
-assist-setting-allowTriggers = Allow assistant triggers
+assist-setting-allowTriggers = Run automation rules
 assist-setting-allowTriggers-help = Run enabled prompt rules manually or on incoming mail while the assistant workspace is open. Results are proposals; triggers never apply actions automatically. Disabled by default.
 assist-setting-archiveInstructions = Archiving instructions
 assist-setting-archiveInstructions-help = Explain how you organize mail. The AI context strategy combines these instructions with matching sender rules and related message previews. Default folders are never inferred destinations.
-assist-setting-archiveRules = Archiving prompt rules
+assist-setting-archiveRules = Sender and domain rules
 assist-setting-archiveRules-help = Add instructions for all senders, one exact sender, or one exact domain. Matching enabled rules apply in list order, after the general instructions.
-assist-setting-triggers = Prompt triggers
+assist-setting-triggers = Automation rules
 assist-setting-triggers-help = Each trigger starts disabled. Incoming-mail rules run only while this workspace is open, at most once per cooldown. If several match an arrival, the first available rule runs. Incoming rules pause while a response is in progress. Actions always need review.
 assist-archive-rule = Archiving rule
 assist-rule-enabled = Enabled
@@ -124,13 +124,13 @@ assist-rule-prompt = Instructions
 assist-remove-rule = Remove rule
 assist-add-archive-rule = Add archiving rule
 assist-rule-default-prompt = Prefer the folder used for related messages.
-assist-trigger-name = Trigger name
+assist-trigger-name = Rule name
 assist-trigger-event = Run when
 assist-trigger-manual = Run manually
 assist-trigger-incoming = New mail arrives
-assist-trigger-cooldown = Minimum interval in minutes
+assist-trigger-cooldown = Wait between runs (minutes)
 assist-add-trigger = Add prompt trigger
-assist-trigger-default-name = New prompt trigger
+assist-trigger-default-name = New automation rule
 assist-trigger-default-prompt = Recap these messages and propose any useful next steps.
 assist-save-rules = Save rules
 assist-invalid-rules = Check rule fields, unique IDs and limits before saving.
@@ -153,8 +153,10 @@ assist-tools-title = Available tools and permissions
 assist-tool-enabled = Allowed with review
 assist-tool-disabled = Disabled in settings
 
-assist-setting-enabled = Enable AI assistant
-assist-setting-enabled-help = Enable your assigned assistant within administrator policy. Disabling hides its workspace.
+assist-setting-enabled = Enable AI Assistant
+assist-setting-enabled-help = Turn the Assistant on or off for your mailbox. You can turn it back on from Appearance.
+assist-enable-section = AI Assistant
+assist-enable-help = Turn the Assistant back on to use it and see its settings.
 
 assist-index-status = Search index: { $documents } documents / { $messages } indexable messages. { $busy }
 assist-index-busy = A rebuild is running.
@@ -187,9 +189,9 @@ assist-turn-context = Context items selected for this turn: { $count }
 assist-turn-disclosure = What was shared for this reply
 assist-turn-withheld = Withheld by the gateway
 
-assist-tab-general = Conversation and context
-assist-tab-permissions = Tools and permissions
-assist-tab-archive = Archiving policies
+assist-tab-general = Chat and privacy
+assist-tab-permissions = What it can do
+assist-tab-archive = Archiving
 assist-tab-admin-policy = Deployment policies
 assist-tab-profiles = Providers, assignments and limits
 
@@ -248,7 +250,7 @@ assist-chat-tab-limit = Close a conversation tab before opening another. Your li
 
 assist-history-unavailable = Private history could not be saved or opened. This conversation remains in memory; no plaintext copy is stored.
 
-assist-agent-settings-title = Agent mode and confirmation policies
+assist-agent-settings-title = Tasks and approvals
 
 assist-agent-admin-allows-bypass = Your administrator permits skipping confirmation for actions you have allowed.
 
@@ -306,63 +308,63 @@ assist-tool-folders-empty = Empty a folder with native confirmation
 
 assist-tool-outbox-list = Check my Outbox
 
-assist-setting-streaming = Stream assistant responses
+assist-setting-streaming = Show replies as they arrive
 
-assist-setting-streaming-help = Show reply text as it arrives. Turning this off waits for the completed reply; the gateway still uses its streaming transport.
+assist-setting-streaming-help = Turn this off to display each reply when it is complete.
 
 assist-setting-chatHistory = Keep private chat history
 
 assist-setting-chatHistory-help = Save completed conversations in the encrypted private device vault. Turning this off clears saved history for this mailbox. There is no plaintext storage fallback.
 
-assist-setting-chatHistoryDays = Chat history retention in days
+assist-setting-chatHistoryDays = Keep chat history for (days)
 
 assist-setting-chatHistoryDays-help = Keep encrypted conversation history for 1 to 3,650 days of inactivity.
 
-assist-setting-maxChatTabs = Maximum open chat tabs
+assist-setting-maxChatTabs = Open chats at once
 
 assist-setting-maxChatTabs-help = Allow 1 to 20 independent conversation tabs. Closing a tab stops its pending response and retains saved history when enabled.
 
-assist-setting-allowDictation = Allow chat dictation
+assist-setting-allowDictation = Dictate chat messages
 
 assist-setting-allowDictation-help = Offer push-to-talk dictation. Server transcription still requires the assigned gateway’s dictation capability; browser speech recognition follows browser microphone permission.
 
-assist-setting-allowFloating = Allow floating chat windows
+assist-setting-allowFloating = Open chats in a separate window
 
 assist-setting-allowFloating-help = Use the app’s existing detached workspace window, with the same theme, account boundary and conversation state.
 
-assist-setting-agentMode = Enable Agent mode
+assist-setting-agentMode = Work through multiple steps
 
 assist-setting-agentMode-help = Continue a bounded workflow using allowed tool results. Results may be shared automatically with your configured provider. Actions still require confirmation unless both administrator and user policies explicitly permit skipping it.
 
-assist-setting-skipConfirmations = Skip allowed action confirmations
+assist-setting-skipConfirmations = Ask less often for approval
 
 assist-setting-skipConfirmations-help = Requires administrator permission and Agent mode. This skips the assistant review only. Mailbox rights, administrator restrictions, sending controls, folder-empty confirmation and unsubscribe review still apply.
 
-assist-setting-allowDelete = Allow delete and empty-folder tools
+assist-setting-allowDelete = Move messages to Trash and empty folders
 
 assist-setting-allowDelete-help = Requires administrator permission for destructive assistant tools. Message deletion uses Trash and normal Undo; emptying a folder retains its native count and permanent-deletion confirmation.
 
-assist-setting-allowOrganize = Allow organization and bulk selection
+assist-setting-allowOrganize = Move, mark and select messages
 
 assist-setting-allowOrganize-help = Permit reviewed moving, marking read or unread, selecting specific messages, selecting the current view and clearing selection. Bulk tool arguments are bounded to 50 explicit IDs.
 
-assist-setting-allowUnsubscribe = Allow unsubscribe tools
+assist-setting-allowUnsubscribe = Help unsubscribe from mailing lists
 
 assist-setting-allowUnsubscribe-help = Derive unsubscribe destinations from a message’s list headers. One-click goes through the app proxy; mail-based methods open a draft, and website methods use reader link review.
 
-assist-setting-allowDraft = Allow creating drafts
+assist-setting-allowDraft = Write email drafts
 
 assist-setting-allowDraft-help = Open assistant-proposed text in the normal composer. The assistant never submits a draft for sending.
 
-assist-setting-allowOutbox = Allow inspecting the Outbox
+assist-setting-allowOutbox = Check queued messages
 
 assist-setting-allowOutbox-help = Read bounded submission status and subjects. This tool cannot release, retry, cancel or send queued messages.
 
-assist-setting-allowReadBody = Allow reading plain message bodies
+assist-setting-allowReadBody = Read message text with approval
 
 assist-setting-allowReadBody-help = When you review a Read message action, include up to 12,000 characters of server-held plain text in its result. Selected-context sharing and gateway data ceilings still apply. Decrypted client-only content is not fetched.
 
-assist-setting-agentMaxSteps = Maximum agent action steps
+assist-setting-agentMaxSteps = Actions per request
 
 assist-setting-agentMaxSteps-help = Stop after 1 to 20 tool-action steps per request. A new explicit request starts a fresh limit.
 
@@ -473,15 +475,15 @@ assist-goal-storage-error = Encrypted goal storage is unavailable. Progress is a
 assist-goal-source-error = A verified mailbox and storage authority are required to save this goal.
 assist-goal-retrying = Retrying the interrupted model request
 assist-task-dependencies = After: { $tasks }
-assist-config-title = Assistant configurations
+assist-config-title = Presets
 assist-tool-todo-list = List goal tasks
 assist-tool-todo-plan = Plan a task chain
 assist-tool-todo-update = Update a task
 assist-tool-goal-status = Read goal progress
-assist-setting-configurations = Custom configurations
-assist-setting-configurations-help = Create named modes, personalities, instructions and requested tool subsets. Existing administrator grants remain the ceiling.
-assist-setting-activeConfiguration = Active configuration
-assist-setting-activeConfiguration-help = Select a preset or custom configuration. Provider references do not change the assigned backend provider profile.
+assist-setting-configurations = Customize a preset
+assist-setting-configurations-help = Choose how the Assistant replies and which permitted actions it can use.
+assist-setting-activeConfiguration = Preset in use
+assist-setting-activeConfiguration-help = Choose a built-in preset or one you have customized.
 assist-goal-status-running = Running
 assist-goal-status-waiting-permission = Waiting for approval
 assist-goal-status-paused = Paused
@@ -503,47 +505,51 @@ assist-goal-event-blocked = Goal blocked or declined
 assist-goal-event-completed = Goal completed
 assist-goal-event-cancelled = Goal cancelled
 assist-goal-event-limited = Configured limit reached
-assist-setting-agentGoals = Enable goal loops
+assist-setting-agentGoals = Work towards a goal
 assist-setting-agentGoals-help = Continue active goals until complete, blocked, stopped or a configured limit is reached.
-assist-setting-agentPersistence = Save goals privately
+assist-setting-agentPersistence = Save goals to resume later
 assist-setting-agentPersistence-help = Keep bounded goal and task state in encrypted browser storage. Restored goals always require explicit Resume.
-assist-setting-activitySummaries = Show activity summaries
+assist-setting-activitySummaries = Show progress and completed actions
 assist-setting-activitySummaries-help = Show host-recorded actions and outcomes, without private model reasoning.
-assist-setting-allowTaskTools = Allow goal task tools
+assist-setting-allowTaskTools = Plan and track tasks
 assist-setting-allowTaskTools-help = Allow reviewed task plans, dependency chains, task updates and progress queries. This does not grant mailbox permissions.
-assist-setting-agentGoalMaxTurns = Maximum model turns per goal
+assist-setting-agentGoalMaxTurns = AI requests per goal
 assist-setting-agentGoalMaxTurns-help = Allow 1 to 100 model requests per goal, including failed requests. Default: 20.
-assist-setting-agentGoalMaxRetries = Maximum model retries per goal
+assist-setting-agentGoalMaxRetries = Retries per goal
 assist-setting-agentGoalMaxRetries-help = Allow 0 to 3 retries of failed model requests. Mailbox mutations are never automatically retried. Default: 1.
-assist-setting-agentGoalRetentionDays = Saved goal retention
+assist-setting-agentGoalRetentionDays = Keep saved goals for (days)
 assist-setting-agentGoalRetentionDays-help = Keep encrypted goals for 1 to 3650 days. Default: 30.
-assist-config-help = Configurations shape how the assistant works. Tool choices only restrict existing permissions; personalities cannot grant access.
-assist-config-active = Active configuration
-assist-config-edit = Configuration to edit
-assist-config-copy = Copy as custom configuration
+assist-config-help = A preset sets the reply style and actions the Assistant can use within your permissions.
+assist-config-active = Preset in use
+assist-config-edit = Preset to edit
+assist-config-copy = Copy and customize
 assist-config-copy-name = { $name } copy
-assist-config-delete = Delete custom configuration
+assist-config-delete = Delete preset
 assist-config-preset-help = Built-in presets are read-only. Copy one to customize it.
-assist-config-name = Configuration name
-assist-config-mode = Mode
-assist-config-mode-chat = Chat with manual action review
-assist-config-mode-agent = Agent with bounded continuation
-assist-config-personality = Personality
+assist-config-name = Preset name
+assist-config-mode = How it works
+assist-config-mode-chat = Chat and review each action
+assist-config-mode-agent = Work through multiple steps
+assist-config-personality = Reply style
 assist-config-personality-balanced = Balanced
 assist-config-personality-concise = Concise
 assist-config-personality-friendly = Friendly
 assist-config-personality-analytical = Analytical
 assist-config-personality-custom = Custom instructions
-assist-config-instructions = Configuration instructions
+assist-config-instructions = Instructions for this preset
 assist-config-profile = Provider profile reference
 assist-config-profile-help = This reference does not change your administrator-assigned provider or its access limits.
 assist-config-profile-unresolved = Profile reference has not been verified here.
 assist-config-confirmation = Action confirmation
-assist-config-confirm-policy = Follow administrator and user policy
+assist-config-confirm-policy = Use default approvals
 assist-config-confirm-always = Always ask for confirmation
-assist-config-tools = Requested tools (existing permissions still apply)
-assist-config-tool-confirmation = Confirmation
-assist-config-tool-confirmation-label = Confirmation for { $tool }
+assist-config-tools = Allowed actions
+assist-config-tools-mail = Messages and drafts
+assist-config-tools-folders = Folders and selection
+assist-config-tools-preferences = Settings and search maintenance
+assist-config-tools-tasks = Tasks and automation
+assist-config-tool-confirmation = Ask for approval
+assist-config-tool-confirmation-label = Approval for { $tool }
 assist-config-preset-chat = Chat
 assist-config-preset-triage = Triage
 assist-config-preset-drafting = Drafting
