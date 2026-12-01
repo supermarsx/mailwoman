@@ -13,6 +13,7 @@ import {themeCssVars} from '../theme/themeCssVars.ts';
 import {buildDownloadUrl} from '../viewers/attachments.ts';
 import {createMaxSecurityStore,allowsOriginalBytes} from '../viewers/max-security.ts';
 import {mailFeature} from '../state/mailFeatures.ts';
+import {DraftAttachmentOpen} from './compose/DraftAttachmentOpen.tsx';
 import {DownloadDraftAction} from './compose/DownloadDraftAction.tsx';
 import type {StoredDraft} from './compose/drafts-store.ts';
 import {ReaderZoomBox} from './ReaderZoomBox.tsx';
@@ -69,7 +70,28 @@ export function DraftPreview(props:{draft:StoredDraft;onEdit:()=>void;onClose:()
    <p class={css.saved}>{formatDateTime(props.draft.savedAt)}</p>
    <div class={css.actions}><button type="button" class="btn btn--ghost" onClick={props.onRefresh} title={t('common-refresh')}><Icon name="refresh"/>{t('common-refresh')}</button><button type="button" class="btn" data-testid="draft-preview-edit" onClick={props.onEdit}><Icon name="compose"/>{t('mail-draft-edit')}</button><Show when={current()&&allowsOriginalBytes(mode())}><DownloadDraftAction owner={owner} getDraft={()=>props.draft}/></Show><button type="button" class="btn btn--ghost" onClick={props.onClose}><Icon name="close"/>{t('common-close')}</button></div>
   </header>
-  <Show when={(props.draft.attachments?.length??0)>0}><details class={css.attachments}><summary>{t('mail-attachments')} ({props.draft.attachments!.length})</summary><For each={props.draft.attachments}>{file=><div class={css.file}><Icon name="attachment"/><span>{file.name}</span><span>{formatBytes(file.size)}</span><Show when={app.downloadUrl()&&mailFeature('allowDownload')&&allowsOriginalBytes(mode())&&decision(file)?.allowed&&!decision(file)?.warning}><a class="btn btn--ghost" href={attachmentPolicyUrl(buildDownloadUrl(app.downloadUrl()!,{accountId:props.draft.accountId,blobId:file.blobId,name:file.name,mime:file.contentType??'application/octet-stream'}),undefined,false,false,true)} download={file.name.replace(/[\\/]/g,'_')} onClick={event=>{if(!current())event.preventDefault();}} aria-label={`${t('common-message-preview-download')}: ${file.name}`}><Icon name="download"/></a></Show></div>}</For></details></Show>
+  <Show when={props.draft.attachments?.length}>
+   <details class={css.attachments}>
+    <summary>{t('mail-attachments')} ({props.draft.attachments!.length})</summary>
+    <For each={props.draft.attachments}>
+     {file=><div class={css.file}>
+      <Icon name="attachment"/><span class={css.filename} title={file.name}>{file.name}</span>
+      <span>{formatBytes(file.size)}</span>
+      <Show when={current()&&allowsOriginalBytes(mode())}>
+       <div class={css.fileActions}>
+        <DraftAttachmentOpen owner={owner} downloadUrl={app.downloadUrl()} file={file}/>
+        <Show when={!file.blobId.startsWith('mw-local:')&&app.downloadUrl()&&mailFeature('allowDownload')&&decision(file)?.allowed&&!decision(file)?.warning}>
+         <a class="btn btn--ghost" href={attachmentPolicyUrl(buildDownloadUrl(app.downloadUrl()!,{
+          accountId:props.draft.accountId,blobId:file.blobId,name:file.name,mime:file.contentType??'application/octet-stream',
+         }),undefined,false,false,true)} download={file.name.replace(/[\\/]/g,'_')} onClick={event=>{if(!current())event.preventDefault();}}
+          aria-label={`${t('common-message-preview-download')}: ${file.name}`}><Icon name="download"/></a>
+        </Show>
+       </div>
+      </Show>
+     </div>}
+    </For>
+   </details>
+  </Show>
   <Show when={!html.loading} fallback={<MessageLoading variant="skeleton" delayMs={120}/>}><ReaderZoomBox><iframe class="reader__frame" title={t('mail-message-body')} sandbox="" referrerPolicy="no-referrer" srcdoc={srcdoc()}/></ReaderZoomBox></Show>
  </section>;
 }

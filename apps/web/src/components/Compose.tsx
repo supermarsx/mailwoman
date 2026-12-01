@@ -46,6 +46,7 @@ import {DraftsPopup} from './compose/DraftsPopup.tsx';
 import {SendLaterMenu} from './compose/SendLaterMenu.tsx';
 import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
+import {DraftAttachmentOpen} from './compose/DraftAttachmentOpen.tsx';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
 import {toast} from './toast/toast.ts';
 import {observePreferenceAccount,preferenceAccount, preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
@@ -2337,7 +2338,8 @@ export function Compose(props: {
                     });
                   }}
                 >
-                  <span>{a.name}</span>
+                  <span title={a.name}>{a.name}</span>
+                  <Show when={!protectedDraft()}><DraftAttachmentOpen owner={composerAuthority()} downloadUrl={downloadUrl()} file={a}/></Show>
                   <button
                     type="button"
                     class={`btn btn--ghost ${a11y.iconButton}`}

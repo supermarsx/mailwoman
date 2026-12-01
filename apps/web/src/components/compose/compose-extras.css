@@ -145,7 +145,8 @@
 .compose__attachments li:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--bg-alt)); }
 .compose__attachments li:focus-within { outline:var(--focus-ring-width) solid var(--focus); outline-offset:1px; }
 @media (forced-colors:active) { .compose__attachments li { border:var(--border-hair) solid ButtonText; } }
-.compose__attachments li > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.compose__attachments li > span { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.compose__attachments li > .btn { flex:none; }
 
 .compose__from { inline-size:min(32rem, 100%); align-self:flex-start; }
 
