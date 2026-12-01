@@ -35,11 +35,15 @@ export function localAccountDraft(document:AccountDraftDocument):StoredDraft{
  return {...document.state,serverStatus:document.status,...(document.revision?{serverRevision:document.revision}:{}),id:document.id,accountId:document.accountId,storageAuthority:document.storageAuthority,savedAt:document.savedAt*1000};
 }
 export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
- async function request<T>(path:string,method='GET',body?:unknown,requestSignal=signal):Promise<T>{
+ async function fetchDraft(path:string,method:string,body:unknown,requestSignal=signal):Promise<Response>{
   if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   const storageAuthority=owner.storageAuthority;
   const response=await untrack(()=>apiFetch(withBase(`/api/account/drafts${path}`),{method,headers:{'content-type':'application/json','x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':storageAuthority},...(requestSignal?{signal:requestSignal}:{}),...(body===undefined?{}:{body:JSON.stringify(body)})}));
   if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
+  return response;
+ }
+ async function request<T>(path:string,method='GET',body?:unknown,requestSignal=signal):Promise<T>{
+  const response=await fetchDraft(path,method,body,requestSignal);
   const value=await response.json().catch(()=>({})) as Record<string,unknown>;
   if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   if(!response.ok){const retry=response.headers.get('retry-after'),seconds=retry?Number(retry):NaN;const delay=Number.isFinite(seconds)?seconds*1000:retry?Date.parse(retry)-Date.now():30_000;throw new DraftSaveError(typeof value.code==='string'?value.code:'draftSaveFailed',Math.max(30_000,Number.isFinite(delay)?delay:30_000));}
@@ -63,15 +67,23 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   },error=>{if(draftListCache===entry){entry.error=error;entry.until=Date.now()+(error instanceof DraftSaveError?error.retryAfterMs:30_000);}throw error;}).finally(()=>{clearTimeout(timeout);delete entry.pending;});
   return listForCaller(entry.pending,signal);
  }
- return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
-  let outgoing=state;
-  if(JSON.stringify(state).includes('mw-local:')){
+ async function prepareParts(state:DraftEditorState):Promise<DraftEditorState>{
+  if(state.attachments.some(file=>file.blobId.startsWith('mw-local:'))||state.inline.some(file=>file.blobId.startsWith('mw-local:'))){
    const [{prepareLocalFiles},{createConfiguredClient},{uploadBlob},{offlineServerBase}]=await Promise.all([import('../offline/localFiles.ts'),import('./transport.ts'),import('./jmap.ts'),import('../offline/cacheScope.ts')]);
    if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
    const session=await createConfiguredClient().session();
    const resolved=await prepareLocalFiles({using:[],methodCalls:[['Draft/set',{accountId:owner.id,state},'draft']]},{accountId:owner.id,storageAuthority:owner.storageAuthority,base:offlineServerBase()},file=>uploadBlob(session.uploadUrl,owner.id,file));
-   outgoing=resolved.methodCalls[0]![1]['state'] as DraftEditorState;
+   return resolved.methodCalls[0]![1]['state'] as DraftEditorState;
   }
-  return request<AccountDraftDocument>(`/${encodeURIComponent(id)}`,'PUT',{operationId,expectedRevision,state:outgoing});
+  return state;
+ }
+ return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
+  return request<AccountDraftDocument>(`/${encodeURIComponent(id)}`,'PUT',{operationId,expectedRevision,state:await prepareParts(state)});
+ },exportMessage:async(state:DraftEditorState)=>{
+  const response=await fetchDraft('/export','POST',await prepareParts(state));
+  if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='message/rfc822')throw new DraftSaveError('draftExportFailed');
+  const blob=await response.blob();
+  if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
+  return blob;
  },cleanup:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}/cleanup`,'POST')};
 }

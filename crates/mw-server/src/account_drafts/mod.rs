@@ -61,6 +61,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/api/account/drafts", get(list))
         .route("/api/account/drafts/resolve", get(resolve))
         .route("/api/account/drafts/adopt", post(adopt))
+        .route("/api/account/drafts/export", post(export))
         .route(
             "/api/account/drafts/{id}",
             get(load).put(save).delete(discard),
@@ -256,6 +257,86 @@ struct Save {
     expected_revision: Option<String>,
     state: EditorState,
 }
+async fn export(State(state): State<AppState>, headers: HeaderMap, bytes: Bytes) -> Response {
+    let (session, authority, owner) = match context(&state, &headers, true).await {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let subject = match crate::settings_routes::UserSubject::resolved(&state.store, &session).await {
+        Ok(subject) => subject,
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftPolicyUnavailable"),
+    };
+    if let Err(response) = crate::user_router::require_feature(&state, &subject, "export").await {
+        return response;
+    }
+    if let Err(response) =
+        crate::user_router::require_key(&state, &session, "mail.allowDownload", "export").await
+    {
+        return response;
+    }
+    if let Err(response) =
+        crate::step_up::require_user(&state, &session, crate::step_up::StepUpAction::DataExport).await
+    {
+        return response;
+    }
+    if let Err(response) = crate::message_export::gate(&state, &session, "draft", "eml").await {
+        return response;
+    }
+    let policy = match crate::attachment_policy::effective(&state, &session).await {
+        Ok(policy) => policy,
+        Err(response) => return response,
+    };
+    if policy.restricts_content() {
+        return crate::attachment_policy::refusal("attachmentContainerRestricted");
+    }
+    let draft: EditorState = match serde_json::from_slice(&bytes) {
+        Ok(draft) => draft,
+        Err(_) => return failure(StatusCode::BAD_REQUEST, "invalidDraft"),
+    };
+    if let Err(code) = draft.validate() {
+        return failure(StatusCode::BAD_REQUEST, code);
+    }
+    match state.store.get_zeroaccess(&session.account_id).await {
+        Ok(Some(row)) if row.enabled => {
+            return failure(StatusCode::FORBIDDEN, "protectedDraftUnsupported");
+        }
+        Ok(_) => {}
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftPolicyUnavailable"),
+    }
+    let Some(engine) = &state.engine else {
+        return failure(StatusCode::NOT_IMPLEMENTED, "draftExportUnavailable");
+    };
+    if crate::engine_mode::ensure_account(engine, &session.account_id).await.is_err() {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "draftExportUnavailable");
+    }
+    let raw = match engine
+        .render_draft_message(
+            &session.account_id,
+            &draft.compose_spec(),
+            Some(&draft.identity_id),
+        )
+        .await
+    {
+        Ok(raw) => raw,
+        Err(_) => return failure(StatusCode::UNPROCESSABLE_ENTITY, "draftPreparationRefused"),
+    };
+    if !matches!(context(&state, &headers, true).await, Ok((s, a, o)) if s.account_id == session.account_id && a == authority && o == owner)
+    {
+        return failure(StatusCode::CONFLICT, "accountChanged");
+    }
+    let Some(held) = crate::request_bytes::budget()
+        .admit(raw.len() as u64, crate::request_bytes::ADMIT_WAIT)
+        .await
+    else {
+        return crate::request_bytes::busy();
+    };
+    crate::message_export::audit(&state, &session, "draft", "eml", "served").await;
+    crate::request_bytes::hold(
+        crate::blob_response("message/rfc822", "draft.eml", raw, &headers),
+        held,
+    )
+}
+
 async fn save(
     State(state): State<AppState>,
     Path(id): Path<String>,

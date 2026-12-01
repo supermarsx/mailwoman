@@ -110,6 +110,34 @@ impl Engine {
         let runtime = self
             .runtime(account_id)
             .ok_or_else(|| EngineError::Unsupported("account is not connected".into()))?;
+        let raw = self.render_draft_message(account_id, spec, identity_id).await?;
+        let view = self.mailbox_role_view(account_id).await?;
+        let mailbox = view
+            .mailboxes
+            .into_iter()
+            .find(|m| m.role.as_deref() == Some("drafts") && m.uidvalidity > 0)
+            .ok_or_else(|| {
+                EngineError::Unsupported("upstream Drafts folder is unavailable".into())
+            })?;
+        Ok(PreparedAccountDraft {
+            account_id: account_id.into(),
+            runtime,
+            mailbox,
+            raw,
+            received_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        })
+    }
+
+    /// Render RFC822 bytes for an unsent draft without requiring a Drafts folder.
+    pub async fn render_draft_message(
+        &self,
+        account_id: &str,
+        spec: &Value,
+        identity_id: Option<&str>,
+    ) -> Result<Vec<u8>> {
+        let runtime = self
+            .runtime(account_id)
+            .ok_or_else(|| EngineError::Unsupported("account is not connected".into()))?;
         let mut spec = spec.clone();
         if !spec.is_object() {
             return Err(EngineError::Protocol(
@@ -209,21 +237,7 @@ impl Engine {
                 "draft exceeds the 32 MiB limit".into(),
             ));
         }
-        let view = self.mailbox_role_view(account_id).await?;
-        let mailbox = view
-            .mailboxes
-            .into_iter()
-            .find(|m| m.role.as_deref() == Some("drafts") && m.uidvalidity > 0)
-            .ok_or_else(|| {
-                EngineError::Unsupported("upstream Drafts folder is unavailable".into())
-            })?;
-        Ok(PreparedAccountDraft {
-            account_id: account_id.into(),
-            runtime,
-            mailbox,
-            raw,
-            received_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        })
+        Ok(raw)
     }
     /// Any error after entering this method is conservatively uncertain. The
     /// caller must retain its durable claim and must not automatically retry.

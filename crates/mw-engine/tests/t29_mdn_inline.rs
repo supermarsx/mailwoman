@@ -732,6 +732,28 @@ async fn a_client_cannot_choose_the_receipt_address() {
 /// Content-ID, and `Email/get` on the stored draft lists it with a blob id that
 /// serves the uploaded bytes.
 #[tokio::test]
+async fn draft_export_renders_attachment_bytes_without_appending_or_sending() {
+    let h = setup().await;
+    let image = h.engine.store_upload(&h.account_id, "image/png", PNG).await.unwrap();
+    let file = h.engine.store_upload(&h.account_id, "text/plain", b"Draft attachment").await.unwrap();
+    let cid = "chart-1@inline.invalid";
+    let spec = with(html_with(&[cid]), json!({
+        "subject": "Draft export",
+        "attachments": [
+            {"blobId":image,"cid":cid,"disposition":"inline","type":"image/png","name":"chart.png"},
+            {"blobId":file,"disposition":"attachment","type":"text/plain","name":"notes.txt"}
+        ],
+    }));
+    let raw = h.engine.render_draft_message(&h.account_id, &spec, None).await.unwrap();
+    let message = mail_parser::MessageParser::default().parse(&raw).unwrap();
+    assert!(message.body_html(0).unwrap().contains(cid));
+    assert!(message.parts.iter().any(|part| part.contents() == PNG));
+    assert!(message.attachments().any(|part| part.contents() == b"Draft attachment"));
+    assert!(h.backend.appended.lock().unwrap().is_empty());
+    assert!(h.submitter.handed().is_empty());
+}
+
+#[tokio::test]
 async fn an_inline_image_becomes_a_related_part_the_draft_reports() {
     let h = setup().await;
     let blob = h
