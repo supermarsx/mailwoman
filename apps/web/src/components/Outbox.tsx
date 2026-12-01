@@ -105,7 +105,7 @@ export function Outbox(): JSX.Element {
     if (status.waiting) rows.push({ id: 'send-now', label: t(status.kind === 'held' ? 'mail-outbox-release' : 'mail-outbox-send-now'), icon: ACTION_ICONS.outboxSendNow, run: () => app.sendOutboxNow(sub.id) });
     if (status.canEditTime) rows.push({ id: 'edit-time', label: t('outbox-edit-time'), icon: ACTION_ICONS.outboxEditTime, run: () => { setEditTimeId(sub.id); } });
     if (status.waiting && status.kind !== 'held') {
-      rows.push({ id: 'recall', label: t('outbox-recall-to-drafts'), icon: ACTION_ICONS.outboxRecall, run: () => app.cancelOutbox(sub.id) });
+      rows.push({ id: 'recall', label: t(status.kind === 'scheduled' ? 'mail-outbox-cancel-scheduled' : 'outbox-recall-to-drafts'), icon: ACTION_ICONS.outboxRecall, run: () => app.cancelOutbox(sub.id) });
       rows.push({ id: 'edit-message', label: t('outbox-recall-edit'), icon: ACTION_ICONS.outboxEdit, run: () => app.recallOutbox(sub.id) });
     }
     if (status.canSendAgain) rows.push({ id: 'send-again', label: t('outbox-send-again'), icon: ACTION_ICONS.outboxSendAgain, run: async () => { await app.sendOutboxAgain(sub.id); } });
@@ -233,7 +233,7 @@ export function Outbox(): JSX.Element {
                         data-action="cancel"
                         onClick={() => void app.cancelOutbox(sub.id)}
                       >
-                        {t(held() ? 'mail-outbox-discard' : 'mail-outbox-cancel')}
+                        {t(held() ? 'mail-outbox-discard' : state() === 'scheduled' ? 'mail-outbox-cancel-scheduled' : 'mail-outbox-cancel')}
                       </button>
                     </span>
                   </Show>

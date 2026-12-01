@@ -90,7 +90,7 @@ export function OutboxDetail(props: OutboxDetailProps): JSX.Element {
           <button type="button" class={btn} data-action="edit-time" onClick={() => setEditing(true)}>{t('outbox-edit-time')}</button>
         </Show>
         <Show when={status().waiting && status().kind !== 'held'}>
-          <button type="button" class={btn} data-action="recall" onClick={() => void app.cancelOutbox(props.sub.id)}>{t('outbox-recall-to-drafts')}</button>
+          <button type="button" class={btn} data-action="recall" onClick={() => void app.cancelOutbox(props.sub.id)}>{t(status().kind === 'scheduled' ? 'mail-outbox-cancel-scheduled' : 'outbox-recall-to-drafts')}</button>
           <button type="button" class={btn} data-action="edit-message" onClick={() => void app.recallOutbox(props.sub.id)}>{t('outbox-recall-edit')}</button>
         </Show>
         <Show when={status().canSendAgain}>

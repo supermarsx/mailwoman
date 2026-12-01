@@ -218,6 +218,17 @@ describe('outbox slice', () => {
     });
   });
 
+  it('reloads after an interrupted cancellation and leaves a still-pending send visible', async () => {
+    await withOutbox([sub('a')], async (o, {jmap, toast}) => {
+      await o.refreshOutbox();
+      jmap.mockClear().mockRejectedValueOnce(new Error('Connection interrupted'));
+      await o.cancelOutbox('a');
+      expect(o.outbox()[0]!.undoStatus).toBe('pending');
+      expect(jmap.mock.calls[1]![0].methodCalls[0][0]).toBe('EmailSubmission/query');
+      expect(toast).toHaveBeenCalledWith('error', expect.stringContaining('Could not confirm cancellation'));
+    });
+  });
+
   it('a cancel the server refuses leaves the row alone and says why', async () => {
     await withOutbox(
       [sub('a')],

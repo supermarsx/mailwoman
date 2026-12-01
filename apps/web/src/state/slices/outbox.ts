@@ -237,19 +237,34 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     setOutbox((subs) => subs.map((s) => (s.id === id ? { ...s, ...changed } : s)));
   }
 
+  const pendingCancels = new Set<string>();
   async function cancelOutbox(id: Id): Promise<void> {
-    const acct = await resolveAccount();
-    if (acct === null) return;
-    const wasHeld = outbox().some((s) => s.id === id && outboxStateOf(s) === 'held');
-    const outcome = updateOutcome(await client.jmap(cancelSubmission(acct, id)), id);
-    if (!outcome.ok) {
-      showToast('error', t('mail-outbox-toast-not-canceled', { error: outcome.reason }));
-      // The row is not what the list shows (already sent, most likely).
-      await refreshOutbox();
+    let acct: Id | null;
+    try { acct = await resolveAccount(); }
+    catch {
+      showToast('error', t('mail-outbox-cancel-unconfirmed'));
       return;
     }
-    patchRow(id, { undoStatus: 'canceled', mailwomanHold: null, ...outcome.changed });
-    showToast('info', t(wasHeld ? 'mail-outbox-toast-discarded' : 'mail-outbox-toast-canceled'));
+    if (acct === null) return;
+    const key = JSON.stringify([acct, id]);
+    if (pendingCancels.has(key)) return;
+    pendingCancels.add(key);
+    const wasHeld = outbox().some((s) => s.id === id && outboxStateOf(s) === 'held');
+    const canceled = () => showToast('info', t(wasHeld ? 'mail-outbox-toast-discarded' : 'mail-outbox-toast-canceled'));
+    try {
+      const outcome = updateOutcome(await client.jmap(cancelSubmission(acct, id)), id);
+      if (!outcome.ok) {
+        showToast('error', t('mail-outbox-toast-not-canceled', { error: outcome.reason }));
+        await refreshOutbox().catch(() => undefined);
+        return;
+      }
+      patchRow(id, { undoStatus: 'canceled', mailwomanHold: null, ...outcome.changed });
+      canceled();
+    } catch {
+      await refreshOutbox().catch(() => undefined);
+      if (outbox().some((sub) => sub.id === id && outboxStateOf(sub) === 'canceled')) canceled();
+      else showToast('error', t('mail-outbox-cancel-unconfirmed'));
+    } finally { pendingCancels.delete(key); }
   }
 
   async function sendOutboxNow(id: Id): Promise<void> {

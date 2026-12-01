@@ -63,7 +63,7 @@ describe('Outbox reader', () => {
     }
     fireEvent.click(reader.querySelector('[data-action="send-now"]')!);
     expect(calls.sendOutboxNow).toHaveBeenCalledWith('s1');
-    fireEvent.click(reader.querySelector('[data-action="recall"]')!);
+    fireEvent.click(within(reader).getByRole('button',{name:'Cancel scheduled send'}));
     expect(calls.cancelOutbox).toHaveBeenCalledWith('s1');
     fireEvent.click(reader.querySelector('[data-action="edit-message"]')!);
     expect(calls.recallOutbox).toHaveBeenCalledWith('s1');
@@ -154,7 +154,7 @@ describe('Outbox reader', () => {
     const row = document.querySelector<HTMLElement>('.outbox__row[data-state="scheduled"]')!;
     fireEvent.contextMenu(row);
     const labels = (await screen.findAllByRole('menuitem')).map(text);
-    expect(labels).toEqual(expect.arrayContaining(['Send now', 'Edit send time', 'Recall to drafts', 'Recall and edit', 'Delete']));
+    expect(labels).toEqual(expect.arrayContaining(['Send now', 'Edit send time', 'Cancel scheduled send', 'Recall and edit', 'Delete']));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit send time' }));
     expect(await screen.findByTestId('outbox-edit-time')).toBeInTheDocument();
   });

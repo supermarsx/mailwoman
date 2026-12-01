@@ -96,7 +96,7 @@ describe('Outbox', () => {
     for (const state of ['scheduled', 'holding']) {
       const r = row(state);
       expect(within(r).getByRole('button', { name: 'Send now' })).toBeTruthy();
-      expect(within(r).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+      expect(within(r).getByRole('button', { name: state==='scheduled'?'Cancel scheduled send':'Cancel' })).toBeTruthy();
       expect(within(r).queryByRole('button', { name: 'Release' })).toBeNull();
       expect(text(r)).not.toContain('Not sent until released');
     }
