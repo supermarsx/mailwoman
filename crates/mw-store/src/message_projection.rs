@@ -163,6 +163,7 @@ impl<'a> ProjectionQuery<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProjectionOp {
     Page,
+    PageWithAccountCount,
     Count,
     /// A page whose every row also carries the total (`COUNT(*) OVER ()`):
     /// the page and `calculateTotal` in one statement (t50hp-e31).
@@ -347,7 +348,7 @@ fn build(
     };
     let account = b.arg(Arg::Text(query.account_id.to_owned()));
     b.sql.push_str(match op {
-        ProjectionOp::Page => "SELECT s.stable_id FROM ",
+        ProjectionOp::Page | ProjectionOp::PageWithAccountCount => "SELECT s.stable_id FROM ",
         ProjectionOp::Count => "SELECT CAST(COUNT(*) AS BIGINT) AS n FROM ",
         ProjectionOp::PageCounted => {
             "SELECT s.stable_id, CAST(COUNT(*) OVER () AS BIGINT) AS n FROM "
@@ -508,6 +509,13 @@ fn build(
         let offset = b.arg(Arg::Int(0));
         b.sql.push_str(&format!(" LIMIT {limit} OFFSET {offset}"));
     }
+    if op == ProjectionOp::PageWithAccountCount {
+        b.sql = format!(
+            "SELECT page.stable_id, CAST(NULL AS BIGINT) AS account_count FROM ({}) page
+             UNION ALL SELECT NULL, COUNT(*) FROM messages WHERE account_id={account}",
+            b.sql
+        );
+    }
     Ok((shape, b.sql, b.args))
 }
 
@@ -644,6 +652,37 @@ impl Store {
             statement = statement.bind(arg);
         }
         Ok(statement.fetch_all_scalar_string(&self.backend).await?)
+    }
+
+    /// The bounded id set for a search predicate and the exact message count
+    /// in its account, read from the same SQL snapshot. The set is unordered.
+    pub async fn projection_ids_with_account_count(
+        &self,
+        query: &ProjectionQuery<'_>,
+        limit: i64,
+    ) -> Result<(Vec<String>, u64), StoreError> {
+        let Some((sql, mut args)) =
+            projection_statement(query, ProjectionOp::PageWithAccountCount, self.backend.dialect())?
+        else {
+            return Ok((Vec::new(), self.count_account_messages(query.account_id).await?));
+        };
+        let n = args.len();
+        args[n - 2] = Arg::Int(limit.max(0));
+        args[n - 1] = Arg::Int(0);
+        let mut statement = q(sql);
+        for arg in args {
+            statement = statement.bind(arg);
+        }
+        let mut ids = Vec::new();
+        let mut account_count = None;
+        for row in statement.fetch_all(&self.backend).await? {
+            if let Some(id) = row.get_opt_string("stable_id") {
+                ids.push(id);
+            } else {
+                account_count = Some(row.get_i64("account_count").max(0) as u64);
+            }
+        }
+        Ok((ids, account_count.ok_or(StoreError::Invalid("message count missing"))?))
     }
 
     /// The account's session state counters (as

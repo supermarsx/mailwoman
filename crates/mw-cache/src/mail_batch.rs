@@ -5,11 +5,12 @@ use super::*;
 pub const MAX_MAIL_BATCH_KEYS: usize = 64;
 const MAX_MAIL_BATCH_KEY_BYTES: usize = 64 * 1024;
 const MAX_MAIL_BATCH_BYTES: usize = 8 * 1024 * 1024;
+const MAX_REDIS_PIPELINE_KEYS: usize = 8;
+const SEALED_VALUE_OVERHEAD: usize = 44;
 
 impl Cache {
     /// Probe already validated mail namespaces, positionally. Missing values
-    /// are not cached. Redis probes remain sequential: this does not multiply
-    /// the existing remote-response allocation with an unbounded MGET.
+    /// are not cached. Redis probes pipeline byte-limited reads for memory misses.
     pub async fn probe_mail_bytes_batch(
         &self,
         class: CacheClass,
@@ -25,43 +26,69 @@ impl Cache {
         {
             return Err(CacheError::Store("mail probe batch limit exceeded".into()));
         }
-        let mut output = Vec::with_capacity(keys.len());
+        let mut output = vec![None; keys.len()];
         let Some((memory, redis, ttl)) = self.mail_placement(class, account) else {
-            return Ok(PlaintextDerived(vec![None; keys.len()]));
+            return Ok(PlaintextDerived(output));
         };
         let mut bytes = 0usize;
-        for key in keys {
+        let mut redis_misses = Vec::new();
+        for (position, key) in keys.iter().enumerate() {
             let nk = namespaced(class, key);
-            let mut value = None;
-            if memory && let Some(entry) = self.inner.memory_get(crate::Layer::Mail, &nk).await {
-                if entry.bytes.len() <= max_value_bytes {
-                    if bytes + entry.bytes.len() > MAX_MAIL_BATCH_BYTES {
-                        return Err(CacheError::Store("mail probe byte budget exceeded".into()));
-                    }
-                    value = Some((*entry.bytes).clone());
-                }
-            }
-            if value.is_none()
-                && redis
-                && let Some(sealed) = self.redis_get(&nk).await
+            if memory
+                && let Some(entry) = self.inner.memory_get(crate::Layer::Mail, &nk).await
+                && entry.bytes.len() <= max_value_bytes
             {
-                if sealed.len() <= max_value_bytes + 44 {
-                    if bytes + sealed.len().saturating_sub(44) > MAX_MAIL_BATCH_BYTES {
+                bytes += entry.bytes.len();
+                if bytes > MAX_MAIL_BATCH_BYTES {
+                    return Err(CacheError::Store("mail probe byte budget exceeded".into()));
+                }
+                output[position] = Some((*entry.bytes).clone());
+            } else if redis {
+                redis_misses.push((position, nk));
+            }
+        }
+        if let Some(client) = self.inner.redis.as_ref() {
+            let max_sealed = max_value_bytes + SEALED_VALUE_OVERHEAD;
+            // GETRANGE includes its end offset. One extra byte distinguishes an
+            // oversized value from a complete, maximum-sized envelope.
+            let keys_per_pipeline = redis_pipeline_keys(max_sealed + 1);
+            for chunk in redis_misses.chunks(keys_per_pipeline) {
+                let result = async {
+                    let pipeline = client.pipeline();
+                    for (_, key) in chunk {
+                        pipeline.getrange::<(), _>(key.as_str(), 0, max_sealed).await?;
+                    }
+                    Ok::<_, FredError>(pipeline.try_all::<Bytes>().await)
+                }.await;
+                let replies = match result {
+                    Ok(replies) => replies,
+                    Err(error) => {
+                        self.note_redis_down(&error);
+                        continue;
+                    }
+                };
+                for ((position, key), reply) in chunk.iter().zip(replies) {
+                    let sealed = match reply {
+                        Ok(sealed) => sealed,
+                        Err(error) => {
+                            self.note_redis_down(&error);
+                            continue;
+                        }
+                    };
+                    if sealed.is_empty() || sealed.len() > max_sealed {
+                        continue;
+                    }
+                    let Some(opened) = self.open_mail_value(key, &sealed) else { continue };
+                    bytes += opened.len();
+                    if bytes > MAX_MAIL_BATCH_BYTES {
                         return Err(CacheError::Store("mail probe byte budget exceeded".into()));
                     }
-                    if let Some(opened) = self.open_mail_value(&nk, &sealed) {
-                        if memory {
-                            self.mail_put(&nk, opened.clone(), ttl).await;
-                        }
-                        value = Some(opened);
+                    if memory {
+                        self.mail_put(key, opened.clone(), ttl).await;
                     }
+                    output[*position] = Some(opened);
                 }
             }
-            bytes += value.as_ref().map_or(0, Vec::len);
-            if bytes > MAX_MAIL_BATCH_BYTES {
-                return Err(CacheError::Store("mail probe byte budget exceeded".into()));
-            }
-            output.push(value);
         }
         Ok(PlaintextDerived(output))
     }
@@ -77,21 +104,51 @@ impl Cache {
         value: PlaintextDerived<&[u8]>,
         max_value_bytes: usize,
     ) -> CacheResult<()> {
-        if key.len() > 4096 || max_value_bytes == 0 || max_value_bytes > MAIL_ENTRY_BYTES {
+        self.insert_mail_bytes_batch(class, account, &[(key, value)], max_value_bytes).await
+    }
+
+    /// Populate validated projections in bounded batches.
+    pub async fn insert_mail_bytes_batch(
+        &self,
+        class: CacheClass,
+        account: AccountPosture,
+        entries: &[(&str, PlaintextDerived<&[u8]>)],
+        max_value_bytes: usize,
+    ) -> CacheResult<()> {
+        if entries.len() > MAX_MAIL_BATCH_KEYS
+            || entries.iter().any(|(key, _)| key.len() > 4096)
+            || entries.iter().map(|(key, _)| key.len()).sum::<usize>() > MAX_MAIL_BATCH_KEY_BYTES
+            || max_value_bytes == 0 || max_value_bytes > MAIL_ENTRY_BYTES
+        {
             return Err(CacheError::Store("mail insertion limit exceeded".into()));
         }
         let Some((memory, redis, ttl)) = self.mail_placement(class, account) else {
             return Ok(());
         };
-        if value.0.len() > max_value_bytes {
-            return Ok(());
-        }
-        let nk = namespaced(class, key);
-        if memory {
-            self.mail_put(&nk, value.0.to_vec(), ttl).await;
-        }
-        if redis && let Some(sealed) = self.seal_mail_value(&nk, value.0) {
-            self.redis_put(&nk, &sealed, ttl).await;
+        let client = self.inner.redis.as_ref().filter(|_| redis);
+        for chunk in entries.chunks(redis_pipeline_keys(max_value_bytes + SEALED_VALUE_OVERHEAD)) {
+            let pipeline = client.map(|client| client.pipeline());
+            let mut queued = false;
+            for (key, value) in chunk {
+                if value.0.len() > max_value_bytes {
+                    continue;
+                }
+                let nk = namespaced(class, key);
+                if memory {
+                    self.mail_put(&nk, value.0.to_vec(), ttl).await;
+                }
+                if let Some(pipeline) = &pipeline && let Some(sealed) = self.seal_mail_value(&nk, value.0) {
+                    match pipeline.set::<(), _, _>(nk.as_str(), sealed, Some(Expiration::EX(ttl as i64)), None, false).await {
+                        Ok(()) => queued = true,
+                        Err(error) => self.note_redis_down(&error),
+                    }
+                }
+            }
+            if queued && let Some(pipeline) = pipeline {
+                for error in pipeline.try_all::<()>().await.into_iter().filter_map(Result::err) {
+                    self.note_redis_down(&error);
+                }
+            }
         }
         Ok(())
     }
@@ -116,6 +173,10 @@ impl Cache {
         };
         (memory || redis).then_some((memory, redis, ttl))
     }
+}
+
+fn redis_pipeline_keys(max_payload_bytes: usize) -> usize {
+    (MAX_MAIL_BATCH_BYTES / max_payload_bytes).clamp(1, MAX_REDIS_PIPELINE_KEYS)
 }
 
 #[cfg(test)]

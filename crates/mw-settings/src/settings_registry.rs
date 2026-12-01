@@ -2767,6 +2767,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "account draft save scheduling; manual disables automatic upstream writes"
     ),
     def!(
+        "mail.saveEmptyDrafts",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "automatically save drafts with no message content or only a signature"
+    ),
+    def!(
         "mail.draftDebounceMs",
         int(500, 10000),
         "1000",

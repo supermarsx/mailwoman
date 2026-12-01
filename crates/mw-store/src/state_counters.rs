@@ -83,18 +83,44 @@ impl Store {
         account_id: &str,
     ) -> Result<SessionStateCounters, StoreError> {
         let rows = q(session_states_sql()).bind(account_id).fetch_all(&self.backend).await?;
-        let mut result = SessionStateCounters {mail:HashMap::new(),pim:HashMap::new(),crypto:HashMap::new()};
-        for row in rows {
-            let map = match row.get_string("family").as_str() {
-                "mail" => &mut result.mail,
-                "pim" => &mut result.pim,
-                "crypto" => &mut result.crypto,
-                _ => unreachable!("closed compiled counter families"),
-            };
-            map.insert(row.get_string("type"), row.get_i64("state").max(0) as u64);
-        }
-        Ok(result)
+        Ok(read_session_states(rows))
     }
+
+    /// Read the response state and the exact source count in a single snapshot
+    /// before a folder content query compares the source with the search index.
+    pub async fn session_state_counters_with_message_count(
+        &self,
+        account_id: &str,
+    ) -> Result<(SessionStateCounters, u64), StoreError> {
+        static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let sql = SQL.get_or_init(|| format!(
+            "SELECT 'count' AS family,'' AS type,COUNT(*) AS state FROM messages WHERE account_id=?1
+             UNION ALL {}",
+            session_states_sql()
+        ));
+        let mut rows = q(sql).bind(account_id).fetch_all(&self.backend).await?;
+        let count_row = rows.iter().position(|row| row.get_string("family") == "count")
+            .ok_or(StoreError::Invalid("message count missing"))?;
+        let count = rows.swap_remove(count_row);
+        Ok((read_session_states(rows), count.get_i64("state").max(0) as u64))
+    }
+}
+
+pub(crate) fn read_session_states(rows: impl IntoIterator<Item = crate::backend::Row>) -> SessionStateCounters {
+    let mut result = SessionStateCounters {mail:HashMap::new(),pim:HashMap::new(),crypto:HashMap::new()};
+    for row in rows {
+        let map = match row.get_string("family").as_str() {
+            "mail" => &mut result.mail,
+            "pim" => &mut result.pim,
+            "crypto" => &mut result.crypto,
+            _ => unreachable!("closed compiled counter families"),
+        };
+        map.insert(row.get_string("type"), row.get_i64("state").max(0) as u64);
+    }
+    result
+}
+
+impl Store {
     /// The three mail counters consumed by JMAP session state and mail push.
     /// One statement gives one snapshot; indexed MAX probes avoid scanning an
     /// account's retained history. Untouched counters remain absent. Custom

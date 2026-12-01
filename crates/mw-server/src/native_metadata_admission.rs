@@ -81,22 +81,36 @@ pub(super) fn eligible_parsed_request(request: &Value, bytes: usize) -> Option<&
     Some(request)
 }
 
-fn warm_values(
-    state: &AppState,
-    subject: &SettingSubject<'_>,
-    revision: Option<&SettingsReadRevision>,
-    published: Option<&publication::Published>,
-    filter: impl Fn(&registry::SettingDef) -> bool,
-) -> Result<Vec<registry::Effective>, Unsupported> {
-    if let Some(published)=published {return published.values(subject,filter).ok_or(());}
-    let revision=revision.ok_or(())?;
-    let inputs = unsupported(
-        state
-            .store
-            .try_settings_resolution_inputs_at(subject, revision),
-    )?
-    .ok_or(())?;
-    Ok(registry::effective_all_from_inputs(inputs, filter, &[]))
+type RestartPolicy = std::collections::HashMap<String, Vec<registry::Effective>>;
+
+#[derive(Clone, Copy)]
+enum PolicyRead<'a> {
+    Warm(&'a mw_store::Store, &'a SettingsReadRevision),
+    Published(&'a publication::Published),
+    Restart(&'a RestartPolicy),
+}
+impl PolicyRead<'_> {
+    fn values(
+        self,
+        subject: &SettingSubject<'_>,
+        filter: impl Fn(&registry::SettingDef) -> bool,
+    ) -> Result<Vec<registry::Effective>, Unsupported> {
+        match self {
+            Self::Warm(store, revision) => {
+                let inputs = unsupported(store.try_settings_resolution_inputs_at(subject, revision))?
+                    .ok_or(())?;
+                Ok(registry::effective_all_from_inputs(inputs, filter, &[]))
+            }
+            Self::Published(published) => published.values(subject, filter).ok_or(()),
+            Self::Restart(rows) => Ok(rows
+                .get(&publication::subject_key(subject))
+                .ok_or(())?
+                .iter()
+                .filter(|row| registry::lookup(&row.key).is_some_and(&filter))
+                .cloned()
+                .collect()),
+        }
+    }
 }
 fn value<'a>(values: &'a [registry::Effective], key: &str) -> Option<&'a Value> {
     values
@@ -105,15 +119,11 @@ fn value<'a>(values: &'a [registry::Effective], key: &str) -> Option<&'a Value> 
         .map(|value| &value.value)
 }
 fn listed(
-    state: &AppState,
+    policy: PolicyRead<'_>,
     subject: &SettingSubject<'_>,
-    revision: Option<&SettingsReadRevision>,
-    published: Option<&publication::Published>,
 ) -> Result<bool, Unsupported> {
     Ok(value(
-        &warm_values(state, subject, revision, published, |def| {
-            def.key == "signin.domainMode"
-        })?,
+        &policy.values(subject, |def| def.key == "signin.domainMode")?,
         "signin.domainMode",
     )
     .is_some_and(|value| value == "listed"))
@@ -187,7 +197,7 @@ fn evaluate_inputs(
     published:Option<&publication::Published>,
     current:Option<&mw_store::authority_publication::NativeAuthorityFence>,
 ) -> Result<Loaded, Unsupported> {
-    evaluate_inputs_touch(state,snapshot,needs,published,current,false)
+    evaluate_inputs_touch(state,snapshot,needs,published,current,false,None)
 }
 /// The settlement arm runs every existing pure source/clock/policy check but
 /// cannot authorize dispatch: only its subsequent fresh observation can do so.
@@ -196,6 +206,7 @@ fn evaluate_inputs_touch(
     published:Option<&publication::Published>,
     current:Option<&mw_store::authority_publication::NativeAuthorityFence>,
     settling_due:bool,
+    restarted:Option<&RestartPolicy>,
 )->Result<Loaded,Unsupported> {
     if (published.is_none() && !snapshot.bounded_shape())
         || needs.native
@@ -234,6 +245,13 @@ fn evaluate_inputs_touch(
         if revision.number().is_none() {return Err(());}
         Some(revision)
     };
+    let policy = if let Some(restarted) = restarted {
+        PolicyRead::Restart(restarted)
+    } else if let Some(published) = published {
+        PolicyRead::Published(published)
+    } else {
+        PolicyRead::Warm(&state.store, revision.as_ref().ok_or(())?)
+    };
     // Require an active, native, same-owner principal before selecting any
     // personal namespace. No caller-supplied account selects that namespace.
     let subjects = unsupported(snapshot.native_subjects(&state.store))?.ok_or(())?;
@@ -266,7 +284,7 @@ fn evaluate_inputs_touch(
     // Recheck protocol even if the earlier presence optimization saw no policy.
     keys.push("access.protocols");
     keys.extend(needs.required.iter().copied());
-    let values = warm_values(state, &feature_subject, revision.as_ref(), published, |def| {
+    let values = policy.values(&feature_subject, |def| {
         keys.contains(&def.key)
     })?;
     unsupported(check_feature_values(&features, &values))?;
@@ -288,7 +306,7 @@ fn evaluate_inputs_touch(
         account_id: &session.account_id,
         address: &session.username,
     };
-    let clock_values = warm_values(state, &clock_subject, revision.as_ref(), published, |def| {
+    let clock_values = policy.values(&clock_subject, |def| {
         matches!(def.key, "session.idleSecs" | "session.absoluteSecs")
     })?;
     let clock = crate::security_center::clock_policy_from_values(
@@ -309,7 +327,7 @@ fn evaluate_inputs_touch(
     ) {
         return Err(());
     }
-    let global_listed = listed(state, &SettingSubject::default(), revision.as_ref(), published)?;
+    let global_listed = listed(policy, &SettingSubject::default())?;
     if let Some(published)=published {
         for rules in &published.gates {
             let gate=rules.evaluate(&published.directory,global_listed);
@@ -353,7 +371,7 @@ fn evaluate_inputs_touch(
         account_id: "",
         address: &identity.identity.address,
     };
-    let domain_listed = listed(state, &domain_subject, revision.as_ref(), published)?;
+    let domain_listed = listed(policy, &domain_subject)?;
     let (upstream, config) = match unsupported(crate::upstream_resolve::resolve_configured(
         &identity,
         true,
@@ -388,10 +406,10 @@ fn evaluate_inputs_touch(
         domain,
         ..Default::default()
     };
-    let rate_values = warm_values(state, &rate_subject, revision.as_ref(), published, |def| {
+    let rate_values = policy.values(&rate_subject, |def| {
         def.key.starts_with("ratelimit.")
     })?;
-    let prepared_values=warm_values(state,&SettingSubject::default(),revision.as_ref(),published,|def|def.key=="performance.preparedMail")?;
+    let prepared_values=policy.values(&SettingSubject::default(),|def|def.key=="performance.preparedMail")?;
     let prepared_mail=match value(&prepared_values,"performance.preparedMail") {
         Some(value)=>serde_json::from_value::<mw_engine::PreparedMailOptions>(value.clone()).map_err(|_|())?,
         None if registry::lookup("performance.preparedMail").is_none()=>mw_engine::PreparedMailOptions::default(),
@@ -413,10 +431,9 @@ async fn observe(
     id: &str,
     query: &NativeAdmissionRequest,
 ) -> Result<NativeAdmissionSnapshot, mw_store::StoreError> {
-    let result = state
-        .store
-        .native_cookie_admission_snapshot(id, query)
-        .await;
+    let result = super::auth_boundary::read_authority(
+        || state.store.native_cookie_admission_snapshot(id, query),
+    ).await;
     #[cfg(test)]
     if result.is_ok() {
         test_control::record_observation();
@@ -424,12 +441,12 @@ async fn observe(
     result
 }
 
-async fn late_refusal(state: &AppState, headers: &HeaderMap) -> Response {
+async fn late_refusal(state: &AppState, headers: &HeaderMap, stage: &'static str) -> Response {
     // Preserve ordinary revocation/expiry/error handling. A successful fresh
     // chain still cannot revive the earlier prepared dispatch after a race.
     match crate::authed(state, headers).await {
         Err(response) => response,
-        Ok(_) => super::auth_boundary::auth_fence_refusal(),
+        Ok(_) => super::auth_boundary::auth_fence_refusal(stage),
     }
 }
 
@@ -437,14 +454,54 @@ async fn restart_or_refuse(state:&AppState,headers:&HeaderMap,body:&[u8],deferre
     // Outer published guards are not rerun by the inner auth-only restart.
     // Failure-only ordinary authentication preserves terminal cleanup/status;
     // it must NEVER authorize an application dispatch using consumed inputs.
-    if crate::published_guard_context::consumed() {return Some(late_refusal(state,headers).await);}
+    if crate::published_guard_context::consumed() {
+        return Some(late_refusal(state, headers, "metadata-published-source-changed").await);
+    }
     #[cfg(test)]
-    if test_control::legacy_late_refusal() {return Some(late_refusal(state,headers).await);}
+    if test_control::legacy_late_refusal() {
+        return Some(late_refusal(state, headers, "metadata-test-restart-disabled").await);
+    }
     if deferred.restart_metadata_read(body) {
         #[cfg(test)] test_control::record_restart();
         return None;
     }
-    Some(late_refusal(state,headers).await)
+    Some(late_refusal(state, headers, "metadata-restart-unavailable").await)
+}
+
+// Keep resolved data on the restarted request so eviction between its policy
+// checks cannot refuse an otherwise valid read. Any cold storage collection
+// must be followed by a fresh full source observation at the same revision.
+async fn restart_policy(
+    store: &mw_store::Store,
+    snapshot: &NativeAdmissionSnapshot,
+    session: &Session,
+    revision: &SettingsReadRevision,
+    needs: &Needs,
+) -> Result<(RestartPolicy, bool), Unsupported> {
+    let selector = publication::selector(needs).ok_or(())?;
+    let mut resolved = RestartPolicy::new();
+    let mut read_storage = false;
+    for raw in unsupported(publication::policy_subjects(snapshot, session))? {
+        let subject = raw.as_subject();
+        let cached = unsupported(store.try_settings_resolution_inputs_at(&subject, revision))?;
+        #[cfg(test)]
+        let cached = if test_control::cold_restart_policy() { None } else { cached };
+        let inputs = match cached {
+            Some(inputs) => inputs,
+            None => {
+                read_storage = true;
+                let canonical = unsupported(store.settings_publication_canonical(&subject).await)?;
+                unsupported(store.settings_publication_inputs(&canonical).await)?
+            }
+        };
+        let rows = registry::effective_all_from_inputs(
+            inputs,
+            |def| publication::needed(def, &selector),
+            &[],
+        );
+        resolved.insert(publication::subject_key(&subject), rows);
+    }
+    Ok((resolved, read_storage))
 }
 
 /// Final source observation for the single restarted read. This remains the
@@ -454,34 +511,60 @@ pub(super) async fn finish_restarted_read(
     state:&AppState,headers:&HeaderMap,authenticated:&Session,body:&[u8],
     witness:&mw_store::primary_policy_snapshot::PrimaryPolicyWitness,admitted:rate_leeway::Knobs,
 )->Result<(),Response> {
-    let refusal=super::auth_boundary::auth_fence_refusal;
-    let request=eligible_request(body).ok_or_else(refusal)?;
-    let needs=super::metadata_read_restart_needs(body).ok_or_else(refusal)?;
-    let id=crate::cookie_value(headers).ok_or_else(refusal)?;
-    if id!=authenticated.id || request["methodCalls"][0][1]["accountId"].as_str()!=Some(authenticated.account_id.as_str()) {return Err(refusal());}
+    use super::auth_boundary::auth_fence_refusal;
+    let incorrect_request=|| auth_fence_refusal("metadata-restart-request");
+    let missing_source=|| auth_fence_refusal("metadata-restart-source");
+    let incorrect_scope=|| auth_fence_refusal("metadata-restart-scope");
+    let request=eligible_request(body).ok_or_else(incorrect_request)?;
+    let needs=super::metadata_read_restart_needs(body).ok_or_else(incorrect_request)?;
+    let id=crate::cookie_value(headers).ok_or_else(incorrect_request)?;
+    if id!=authenticated.id || request["methodCalls"][0][1]["accountId"].as_str()!=Some(authenticated.account_id.as_str()) {return Err(incorrect_request());}
     #[cfg(test)] test_control::wait(test_control::Stage::RestartBeforeFinal,&id).await;
     let names=vec![authenticated.username.clone(),authenticated.credentials.username.clone()];
-    let query=shaping(&authenticated.account_id,&names).map_err(|_|refusal())?;
-    let mut snapshot=observe(state,&id,&query).await.map_err(|_|refusal())?;
-    let source=snapshot.session(&state.store).map_err(|_|refusal())?.ok_or_else(refusal)?.session;
-    let names=names_for(&snapshot,state,&source).map_err(|_|refusal())?;
+    let query=shaping(&authenticated.account_id,&names).map_err(|_|incorrect_scope())?;
+    let mut snapshot=observe(state,&id,&query).await
+        .map_err(|_|auth_fence_refusal("metadata-restart-initial-read"))?;
+    let source=snapshot.session(&state.store).map_err(|_|missing_source())?.ok_or_else(missing_source)?.session;
+    let names=names_for(&snapshot,state,&source).map_err(|_|incorrect_scope())?;
     let names=names.0.into_iter().chain(names.1).collect::<Vec<_>>();
-    let complete=shaping(&source.account_id,&names).map_err(|_|refusal())?;
+    let complete=shaping(&source.account_id,&names).map_err(|_|incorrect_scope())?;
     if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {
-        snapshot=observe(state,&id,&complete).await.map_err(|_|refusal())?;
+        snapshot=observe(state,&id,&complete).await
+            .map_err(|_|auth_fence_refusal("metadata-restart-complete-read"))?;
+    }
+    let confirm_witness = |snapshot: &NativeAdmissionSnapshot| {
+        match snapshot.matches_primary_policy_witness(&state.store, witness) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(auth_fence_refusal("metadata-restart-policy-witness-changed")),
+            Err(_) => Err(auth_fence_refusal("metadata-restart-policy-witness-read")),
+        }
+    };
+    confirm_witness(&snapshot)?;
+    let revision=snapshot.revision(&state.store)
+        .map_err(|_|auth_fence_refusal("metadata-restart-clock-source"))?;
+    let (policy, read_storage) = restart_policy(&state.store, &snapshot, authenticated, &revision, &needs)
+        .await.map_err(|_|auth_fence_refusal("metadata-restart-policy-inputs"))?;
+    if read_storage {
+        #[cfg(test)]
+        test_control::wait(test_control::Stage::RestartAfterPolicyRead,&id).await;
+        snapshot=observe(state,&id,&complete).await
+            .map_err(|_|auth_fence_refusal("metadata-restart-final-read"))?;
+        confirm_witness(&snapshot)?;
     }
     // No successful path may await ANY further authority read after this point.
-    if !snapshot.matches_primary_policy_witness(&state.store,witness).map_err(|_|refusal())? {return Err(refusal());}
-    let source=snapshot.session(&state.store).map_err(|_|refusal())?.ok_or_else(refusal)?.session;
-    if !super::auth_boundary::same_session(authenticated,&source) {return Err(refusal());}
-    let (session_names,account_names)=names_for(&snapshot,state,&source).map_err(|_|refusal())?;
-    let complete=shaping(&source.account_id,&session_names.into_iter().chain(account_names).collect::<Vec<_>>()).map_err(|_|refusal())?;
-    if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {return Err(refusal());}
-    let revision=snapshot.revision(&state.store).map_err(|_|refusal())?;
+    let source=snapshot.session(&state.store).map_err(|_|missing_source())?.ok_or_else(missing_source)?.session;
+    if !super::auth_boundary::same_session(authenticated,&source) {
+        return Err(auth_fence_refusal("metadata-restart-session-changed"));
+    }
+    let (session_names,account_names)=names_for(&snapshot,state,&source).map_err(|_|incorrect_scope())?;
+    let complete=shaping(&source.account_id,&session_names.into_iter().chain(account_names).collect::<Vec<_>>()).map_err(|_|incorrect_scope())?;
+    if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {return Err(incorrect_scope());}
+    let clock_source=|| auth_fence_refusal("metadata-restart-clock-source");
     let subject=SettingSubject {personal_owner:None,domain:source.username.rsplit_once('@').map_or("",|(_,d)|d),account_id:&source.account_id,address:&source.username};
-    let values=warm_values(state,&subject,Some(&revision),None,|d|matches!(d.key,"session.idleSecs"|"session.absoluteSecs")).map_err(|_|refusal())?;
+    let values=PolicyRead::Restart(&policy).values(&subject,|d|matches!(d.key,"session.idleSecs"|"session.absoluteSecs"))
+        .map_err(|_|auth_fence_refusal("metadata-restart-clock-policy-inputs"))?;
     let clock=crate::security_center::clock_policy_from_values(&values,state.hardening.idle_timeout.as_secs(),state.hardening.absolute_timeout.as_secs());
-    let (created,activity)=snapshot.clocks().map_err(|_|refusal())?.ok_or_else(refusal)?;
+    let (created,activity)=snapshot.clocks().map_err(|_|clock_source())?.ok_or_else(clock_source)?;
     if crate::security_center::session_deadline_passed(&created,&activity,chrono::Utc::now(),clock.idle_secs,clock.absolute_secs) {
         // Failure-only cleanup may await writes; there is no subsequent dispatch.
         let _=state.store.delete_session(&id).await;
@@ -493,8 +576,11 @@ pub(super) async fn finish_restarted_read(
         let _=state.store.delete_session(&id).await;state.sessions.forget(&id);
         return Err(crate::session_expired());
     }
-    let current=evaluate(state,&snapshot,&needs).map_err(|_|refusal())?;
-    if !super::auth_boundary::same_session(authenticated,&current.session) || current.knobs!=admitted || !current.target_matches(headers) {return Err(refusal());}
+    let current=evaluate_inputs_touch(state,&snapshot,&needs,None,None,false,Some(&policy))
+        .map_err(|_|auth_fence_refusal("metadata-restart-policy-evaluation"))?;
+    if !super::auth_boundary::same_session(authenticated,&current.session) || current.knobs!=admitted || !current.target_matches(headers) {
+        return Err(auth_fence_refusal("metadata-restart-authority-changed"));
+    }
     Ok(())
 }
 #[cfg(test)]
@@ -524,7 +610,7 @@ async fn observe_published_guard(
         // guards already recorded the touch, so nothing is settled then.
         if state.store.session_touch_due(cookie,source.last_seen(),age,chrono::Utc::now()) {
             if !entry.matches(source) || !crate::published_guard_context::verify_source(source) {return Ok(None);}
-            let Ok(checked)=evaluate_inputs_touch(state,&entry.snapshot,needs,Some(entry),Some(source),true) else{return Ok(None);};
+            let Ok(checked)=evaluate_inputs_touch(state,&entry.snapshot,needs,Some(entry),Some(source),true,None) else{return Ok(None);};
             // Zero affected rows may be a concurrent same-actor touch. Never
             // infer acceptance from it; the final read and ordinary evaluator
             // require the current source and a no-longer-due timestamp.
@@ -833,11 +919,19 @@ mod test_control {
             )
             .await
     }
+    tokio::task_local! { static COLD_RESTART_POLICY: (); }
+    pub(super) fn cold_restart_policy() -> bool {
+        COLD_RESTART_POLICY.try_with(|_| ()).is_ok()
+    }
+    pub(super) async fn with_cold_restart_policy<F: std::future::Future>(future: F) -> F::Output {
+        COLD_RESTART_POLICY.scope((), future).await
+    }
     #[derive(Clone, Copy, PartialEq, Eq, Hash)]
     pub(super) enum Stage {
         AfterPrepared,
         BeforeConnector,
         RestartBeforeFinal,
+        RestartAfterPolicyRead,
         PublicationBeforeFinal,
         BeforePublishedLookup,
     }

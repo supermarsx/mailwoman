@@ -60,6 +60,62 @@ fn ids(engine: &Engine, expression: mw_search::Expr) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn metadata_publication_only_commits_when_index_fields_change() {
+    let f = fixture(Default::default()).await;
+    let request = [mw_store::index_publication::IndexPublicationRequest {
+        account_id: f.account.clone(), stable_ids: vec![f.id.clone()],
+    }];
+    let store = f.engine.store();
+    let full = store.index_publication_snapshot(&request, 0).await.unwrap();
+    let metadata = store.index_publication_metadata_snapshot(&request, 0).await.unwrap();
+    assert!(!full.matches(&metadata).unwrap());
+    assert!(full.matches_metadata(&metadata).unwrap());
+    let publish = || async {
+        f.engine.reserve_index_publication(&f.account, 1).await.unwrap()
+            .submit(vec![f.id.clone()], PublicationMode::Metadata).unwrap().await.unwrap()
+    };
+    let before = f.engine.search().fetch_doc(&f.id).unwrap().unwrap();
+    assert!(before.source_content_ref.is_some());
+    assert!(publish().await.publication.is_none());
+
+    store.relocate_message(&f.id, &f.archive, 2, 1).await.unwrap();
+    let moved = store.index_publication_metadata_snapshot(&request, 0).await.unwrap();
+    assert!(!full.matches_metadata(&moved).unwrap());
+    assert_eq!(publish().await.publication.unwrap().changes, 1);
+    let mut expected = before;
+    expected.mailbox_id = f.archive.clone();
+    assert_eq!(f.engine.search().fetch_doc(&f.id).unwrap(), Some(expected));
+    assert!(publish().await.publication.is_none());
+}
+
+#[tokio::test]
+async fn metadata_publication_can_read_missing_content_without_spending_a_revalidation() {
+    let f = fixture(PublicationOptions { revalidation_attempts: 1, ..Default::default() }).await;
+    let store = f.engine.store();
+    let original = store.get_message(&f.id).await.unwrap();
+    let id = store.upsert_message(&MessageUpsert {
+        account_id: &f.account,
+        mailbox_id: &f.archive,
+        uid: 3,
+        uidvalidity: 1,
+        message_id: None,
+        thread_id: None,
+        internaldate: original.internaldate.as_deref(),
+        size: original.size,
+        flags_json: "[]",
+        envelope: None,
+        blob_ref: original.blob_ref.as_deref(),
+    }).await.unwrap();
+    assert!(f.engine.search().fetch_doc(&id).unwrap().is_none());
+    let before = f.engine.index_publication_status().revalidations;
+    f.engine.publish_current_index(&f.account, vec![id.clone()], PublicationMode::Metadata).await.unwrap();
+    let document = f.engine.search().fetch_doc(&id).unwrap().unwrap();
+    assert_eq!(document.mailbox_id, f.archive);
+    assert!(document.body.contains("uniquepublicationbody"));
+    assert_eq!(f.engine.index_publication_status().revalidations, before);
+}
+
+#[tokio::test]
 async fn post_validation_source_change_is_repaired_before_query_visible_ack() {
     let f = fixture(Default::default()).await;
     let hold = gate(&f.engine, PublicationTestPhase::AfterValidation);
@@ -100,6 +156,37 @@ async fn post_validation_zero_access_removes_fulltext_before_ack() {
     assert!(receipt.suppressed);
     assert_eq!(f.engine.search().num_docs(), 0);
     assert!(f.engine.search().search(&mw_search::parse_query("body:uniquepublicationbody").unwrap(), 100).unwrap().is_empty());
+    drained(&f.engine).await;
+}
+
+#[tokio::test]
+async fn store_backed_posture_is_read_with_each_publication_snapshot() {
+    struct StorePosture([u8; 16]);
+    impl crate::v6::AccountPostureSource for StorePosture {
+        fn prepared_mail_posture(&self) -> crate::v6::PreparedMailPosture {
+            crate::v6::PreparedMailPosture::Store(self.0)
+        }
+        fn posture(&self, _: &str) -> crate::v6::AccountPosture {
+            panic!("publication should use the Store snapshot");
+        }
+    }
+
+    let f = fixture(Default::default()).await;
+    let store = f.engine.store();
+    f.engine.attach_v6(crate::v6::V6Hooks::new().with_posture_source(Arc::new(
+        StorePosture(*store.cache_scope().as_bytes()),
+    )));
+    let hold = gate(&f.engine, PublicationTestPhase::AfterValidation);
+    let waiter = f.engine.reserve_index_publication(&f.account, 1).await.unwrap()
+        .submit(vec![f.id.clone()], PublicationMode::Reconcile).unwrap();
+    entered(&hold).await;
+    store.upsert_zeroaccess(&mw_store::ZeroAccessRow {
+        account_id: f.account.clone(), enabled: true, wrapped_root_key: vec![0; 16],
+        kdf_params_json: "{}".into(), recovery_wrapped: None, paired_devices_json: "[]".into(),
+    }).await.unwrap();
+    hold.release.notify_one();
+    assert!(waiter.await.unwrap().suppressed);
+    assert_eq!(f.engine.search().num_docs(), 0);
     drained(&f.engine).await;
 }
 

@@ -970,11 +970,17 @@ async fn stable_id_moved_across_accounts_stays_with_its_new_account() {
         .unwrap();
     let mut filters: Vec<String> = singles().into_iter().map(str::to_owned).collect();
     filters.extend(text_forms().into_iter().map(text_filter));
-    for acct in [&w.a, &w.b] {
-        let rows = w.rows(acct).await;
-        assert_eq!(rows.iter().filter(|r| moved.contains(&r.id)).count(), if acct.id == w.b.id { 3 } else { 0 });
-        for f in &filters {
-            for legacy in [true, false] {
+    for legacy in [false, true] {
+        if legacy {
+            // The test-only legacy route requires the index to contain current
+            // follow-ups and flags. The planner run above uses live SQL.
+            w.rebuild_index(&w.a).await;
+            w.rebuild_index(&w.b).await;
+        }
+        for acct in [&w.a, &w.b] {
+            let rows = w.rows(acct).await;
+            assert_eq!(rows.iter().filter(|r| moved.contains(&r.id)).count(), if acct.id == w.b.id { 3 } else { 0 });
+            for f in &filters {
                 check_path(&w, acct, &rows, f, &plain_sort(), WINDOWS[0], "reassigned", legacy, false).await.unwrap();
             }
         }
@@ -1000,6 +1006,8 @@ async fn statements_with_hits(store: Store, backend: &str) {
             json!(["Email/query", {"accountId": acct.id, "filter": {"inMailbox": inbox, "notKeyword": "$seen"}, "limit": 1, "calculateTotal": true}, "u"]),
         ], usize::MAX),
         ("unread in folder", vec![q(json!({"inMailbox": inbox, "notKeyword": "$seen"}), 50)], 3),
+        ("all mail with total", vec![q(json!({}), 50)], 1),
+        ("all mail without total", vec![json!(["Email/query", {"accountId": acct.id, "limit": 50}, "q"])], 1),
         ("flagged account-wide", vec![q(json!({"hasKeyword": "$flagged"}), 50)], 2),
         ("label in folder", vec![q(json!({"inMailbox": inbox, "hasKeyword": "work"}), 50)], 3),
         ("text in folder", vec![q(json!({"inMailbox": inbox, "text": "alpha"}), 50)], 2),

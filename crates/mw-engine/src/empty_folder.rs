@@ -364,17 +364,14 @@ impl Engine {
         let owned_ids: Vec<String> = local.iter().map(|(id, _)| id.clone())
             .chain(upstream.iter().map(|(id, ..)| id.clone())).collect();
         if owned_ids.is_empty() { return (0, not_processed); }
-        let mut publication = match self.reserve_index_publication(account_id, owned_ids.len()).await {
+        let publication = match self.index_publisher.mail_mutation(account_id, owned_ids.clone()).await {
             Ok(ticket) => ticket,
             Err(error) => {
                 for id in owned_ids { not_processed.insert(id, set_error(&error)); }
                 return (0, not_processed);
             }
         };
-        if let Err(error) = publication.track_metadata_ids(owned_ids.clone()) {
-            for id in owned_ids { not_processed.insert(id, set_error(&error)); }
-            return (0, not_processed);
-        }
+        let defer_index = publication.deferred();
 
         let to = RawMailboxRef {
             name: trash.name.clone(),
@@ -418,7 +415,10 @@ impl Engine {
         for (id, uid, validity) in moved {
             match self
                 .store()
-                .relocate_message_if_current(observed.get(&id).expect("only observed source ids are moved"), &trash.id, uid, validity)
+                .relocate_message_if_current_with_index_debt(
+                    observed.get(&id).expect("only observed source ids are moved"),
+                    &trash.id, uid, validity, defer_index,
+                )
                 .await
             {
                 Ok(true) => {done.push(id);}
@@ -433,12 +433,7 @@ impl Engine {
                 }
             }
         }
-        // A cancellation before this point transfers tracked current-source
-        // work through the ticket's Drop; explicit handoff has no await.
-        match publication.submit(done.clone(), crate::index_publication::PublicationMode::Metadata) {
-            Ok(waiter) => { if let Err(error) = waiter.await { tracing::warn!("publishing Mailbox/empty moves failed: {error}"); } }
-            Err(error) => tracing::warn!("handing off Mailbox/empty moves failed: {error}"),
-        }
+        publication.complete(done.clone(), false).await;
         if !done.is_empty() {
             if let Err(error) = self
                 .store()

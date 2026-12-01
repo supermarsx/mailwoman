@@ -903,6 +903,8 @@ async fn probe_search(state: &AppState) -> Value {
         "persistent": status.persistent,
         "documents": status.documents,
         "indexableMessages": status.messages,
+        "partialDocuments": status.partial_documents,
+        "validatingMembership": status.validating_membership,
         "pending": pending,
         "zeroAccessDocuments": status.zero_access_documents,
         "bytes": bytes,
@@ -923,11 +925,15 @@ async fn probe_search(state: &AppState) -> Value {
         )
     } else if status.rebuilding {
         ("warn", "A rebuild is running.".to_string())
+    } else if status.validating_membership {
+        ("warn", "The saved search index is being validated. Search can use stored mail.".to_string())
     } else if pending > SEARCH_PENDING_WARN {
         (
             "warn",
             format!("{pending} stored message(s) are not in the index yet."),
         )
+    } else if status.partial_documents > 0 {
+        ("warn", format!("{} message(s) exceeded the index source budget. Search can use stored mail for those accounts.", status.partial_documents))
     } else if !status.persistent {
         ("ok", "Present, kept in memory: it is rebuilt from the store at every start. Set MW_SEARCH_DIR to a directory to keep it on disk.".to_string())
     } else {

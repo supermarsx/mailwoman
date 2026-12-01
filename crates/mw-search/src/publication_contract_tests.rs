@@ -124,6 +124,81 @@ fn bounded_document_reads_require_owner_and_reject_both_size_limits() {
 }
 
 #[test]
+fn partial_documents_preserve_size_and_still_obey_the_json_limit() {
+    let index = Index::open_in_ram().unwrap();
+    let mut partial = document("one", "owner");
+    partial.content_incomplete = true;
+    let mut regular = document("two", "other");
+    // A user label cannot masquerade as an internal completeness marker.
+    regular.keywords.push(INCOMPLETE_CONTENT_TERM.into());
+    index.publish_batch(&[upsert(partial.clone()), upsert(regular)]).unwrap();
+    assert_eq!(index.account_doc_count("owner").unwrap(), 1);
+    assert_eq!(index.account_content_doc_count("owner").unwrap(), 0);
+    assert_eq!(index.account_content_doc_count("other").unwrap(), 1);
+    assert_eq!(index.incomplete_content_doc_count().unwrap(), 1);
+    assert!(index.publication_document("owner", "one", 63, 1).is_err());
+    assert_eq!(index.publication_document("owner", "one", 63, 8192).unwrap(), Some(partial));
+}
+
+#[test]
+fn fallback_source_document_batches_are_account_scoped_and_byte_bounded() {
+    let index = Index::open_in_ram().unwrap();
+    let one = document("one", "owner");
+    let two = document("two", "other");
+    index.publish_batch(&[upsert(one.clone()), upsert(two)]).unwrap();
+    let ids = ["one".into(), "two".into(), "one".into(), "unknown".into()];
+    let docs = index.fetch_source_document_batch("owner", &ids, 8192).unwrap().unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!(docs.get("one"), Some(&one));
+    assert!(index.fetch_source_document_batch("owner", &ids, 1).unwrap().is_none());
+}
+
+#[test]
+fn membership_verification_requires_distinct_owned_ids_with_address_terms() {
+    let index = Index::open_in_ram().unwrap();
+    let mut one = document("one", "owner");
+    one.address_version = 1;
+    let mut two = document("two", "other");
+    two.address_version = 1;
+    index.publish_batch(&[upsert(one), upsert(two)]).unwrap();
+    assert!(index.account_membership_matches("empty", &[]).unwrap());
+    assert!(!index.account_membership_matches("owner", &[]).unwrap());
+    assert!(index.account_membership_matches("owner", &["one".into()]).unwrap());
+    assert!(!index.account_membership_matches("owner", &["two".into()]).unwrap());
+
+    let mut writer = index.lock_writer().unwrap();
+    let mut duplicate = tantivy::schema::TantivyDocument::default();
+    duplicate.add_text(index.fields.account_id, "owner");
+    duplicate.add_text(index.fields.stable_id, "one");
+    duplicate.add_text(index.fields.keywords, "$mw:address:v1");
+    writer.add_document(duplicate).unwrap();
+    writer.commit().unwrap();
+    index.reader.reload().unwrap();
+    assert_eq!(index.account_doc_count("owner").unwrap(), 2);
+    assert!(!index.account_membership_matches("owner", &["one".into(), "two".into()]).unwrap());
+    assert!(!index.account_membership_matches("owner", &["one".into(), "one".into()]).unwrap());
+}
+
+#[test]
+fn publication_lookup_rejects_duplicate_bindings_before_decoding() {
+    let index = Index::open_in_ram().unwrap();
+    let mut writer = index.lock_writer().unwrap();
+    for owner in ["owner", "owner", "other"] {
+        let mut row = tantivy::schema::TantivyDocument::default();
+        row.add_text(index.fields.account_id, owner);
+        row.add_text(index.fields.stable_id, "one");
+        writer.add_document(row).unwrap();
+    }
+    writer.commit().unwrap();
+    index.reader.reload().unwrap();
+    assert!(matches!(
+        index.publication_document("owner", "one", 1024, 8192),
+        Err(SearchError::Io(reason)) if reason == "ambiguous index publication binding"
+    ));
+    assert!(index.publication_document("foreign", "one", 1024, 8192).unwrap().is_none());
+}
+
+#[test]
 fn waiter_that_passed_initial_check_cannot_mutate_after_poison() {
     let index = Arc::new(Index::open_in_ram().unwrap());
     index.publish_batch(&[upsert(document("original", "owner"))]).unwrap();

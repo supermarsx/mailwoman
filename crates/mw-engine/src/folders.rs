@@ -934,18 +934,31 @@ impl Engine {
         let mut upstream: Vec<(mw_store::Message, MessageRef)> = Vec::new();
         let mut names: HashMap<String, String> = HashMap::new();
         let mut seen: HashSet<&str> = HashSet::new();
-        for id in ids {
-            if !seen.insert(id.as_str()) {
-                continue;
+        let ids: Vec<String> = ids.iter().filter(|id| seen.insert(id.as_str())).cloned().collect();
+        let mut batch = if ids.len() > 1 {
+            match self.store().get_account_messages(account_id, &ids).await {
+                Ok(rows) => Some(rows.into_iter()),
+                Err(error) => {
+                    tracing::debug!(%error, "batched Email/set destroy lookup failed; retrying individually");
+                    None
+                }
             }
-            let msg = match self.store().get_message(id).await {
-                Ok(msg) if msg.account_id == account_id => msg,
+        } else {
+            None
+        };
+        for id in ids {
+            let row = match batch.as_mut().and_then(Iterator::next) {
+                Some(row) => Ok(row),
+                None => self.store().get_message(&id).await.map(Some),
+            };
+            let msg = match row {
+                Ok(Some(msg)) if msg.account_id == account_id => msg,
                 Ok(_) | Err(mw_store::StoreError::NotFound) => {
-                    not_destroyed.insert(id.clone(), set_err("notFound", "no such Email"));
+                    not_destroyed.insert(id, set_err("notFound", "no such Email"));
                     continue;
                 }
                 Err(e) => {
-                    not_destroyed.insert(id.clone(), set_error(&EngineError::Store(e)));
+                    not_destroyed.insert(id, set_error(&EngineError::Store(e)));
                     continue;
                 }
             };
@@ -953,7 +966,7 @@ impl Engine {
                 Ok(Some(mref)) => upstream.push((msg, mref)),
                 Ok(None) => local.push(msg),
                 Err(e) => {
-                    not_destroyed.insert(id.clone(), set_error(&e));
+                    not_destroyed.insert(id, set_error(&e));
                 }
             }
         }

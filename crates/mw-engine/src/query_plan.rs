@@ -1011,12 +1011,19 @@ impl crate::Engine {
         account_id: &str,
         conj: &MetaConj,
         limit: usize,
+        source_count: Option<&mut Option<u64>>,
     ) -> Result<Option<Vec<String>>, PlanFail> {
         if conj.nothing {
             return Ok(Some(Vec::new()));
         }
         let q = conj.projection(account_id, ProjectionSort::ReceivedDesc);
-        let ids = self.store().projection_ids(&q, limit as i64 + 1, 0).await?;
+        let ids = if let Some(count) = source_count.filter(|count| count.is_none()) {
+            let (ids, messages) = self.store().projection_ids_with_account_count(&q, limit as i64 + 1).await?;
+            *count = Some(messages);
+            ids
+        } else {
+            self.store().projection_ids(&q, limit as i64 + 1, 0).await?
+        };
         note_materialised(ids.len());
         Ok((ids.len() <= limit).then_some(ids))
     }
@@ -1030,13 +1037,14 @@ impl crate::Engine {
         account_id: &str,
         conj: &MetaConj,
         budget: &mut usize,
+        mut source_count: Option<&mut Option<u64>>,
     ) -> Result<Expr, PlanFail> {
-        if let Some(ids) = self.meta_ids_within(account_id, conj, *budget).await? {
+        if let Some(ids) = self.meta_ids_within(account_id, conj, *budget, source_count.as_deref_mut()).await? {
             *budget -= ids.len();
             return Ok(id_set(ids));
         }
         if let Some(complement) = conj.complement()
-            && let Some(ids) = self.meta_ids_within(account_id, &complement, *budget).await?
+            && let Some(ids) = self.meta_ids_within(account_id, &complement, *budget, source_count).await?
         {
             *budget -= ids.len();
             return Ok(complement_expr(conj, ids));

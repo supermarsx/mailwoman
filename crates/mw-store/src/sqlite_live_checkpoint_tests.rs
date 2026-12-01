@@ -26,6 +26,30 @@ fn wal_len(path: &Path) -> u64 {
 fn db_len(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
+
+#[tokio::test]
+async fn pooled_connections_inherit_the_startup_wal_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = file_store(dir.path()).await;
+    let live = live(&store);
+    {
+        let mut writer = store.backend.begin().await.unwrap();
+        q("CREATE TABLE wal_probe(id INTEGER PRIMARY KEY)")
+            .execute_tx(&mut writer)
+            .await
+            .unwrap();
+        let mut reader = live.acquire().await.unwrap();
+        let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&mut *reader)
+            .await
+            .unwrap();
+        assert_eq!(mode, "wal");
+        drop(reader);
+        writer.commit().await.unwrap();
+    }
+    store.close().await;
+}
+
 /// Wait until the checkpointer has been quiet for a full settle period.
 async fn quiet(live: &LiveSqlite) -> u64 {
     let mut last = live.wal_checkpoint_stats().rounds;

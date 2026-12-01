@@ -107,6 +107,68 @@ fn ids(values: &[String], max: usize) -> bool {
     values.len() <= max && values.iter().all(|s| header(s, 512))
 }
 impl EditorState {
+    /// Convert the account-scoped reader response to editable draft state.
+    pub fn from_upstream(
+        email: &Value,
+        identity_id: &str,
+        from_override: Option<&str>,
+    ) -> Result<Self, &'static str> {
+        // The MIME reader may list a single plain or HTML part under both
+        // representations for display fallback. Honor the actual MIME type.
+        let body = |kind: &str, content_type: &str| -> Result<(bool, String), &'static str> {
+            let mut chunks = Vec::new();
+            let parts = email[kind].as_array().into_iter().flatten().filter(|part| {
+                part["type"].as_str().is_none_or(|value| value.eq_ignore_ascii_case(content_type))
+            });
+            for part in parts {
+                let part_id = part["partId"].as_str().ok_or("draftStateUnavailable")?;
+                let value = &email["bodyValues"][part_id];
+                if value["isTruncated"].as_bool() == Some(true) {
+                    return Err("invalidDraftState");
+                }
+                chunks.push(value["value"].as_str().ok_or("draftStateUnavailable")?);
+            }
+            Ok((!chunks.is_empty(), chunks.join("\n")))
+        };
+        let (html, body_html) = body("htmlBody", "text/html")?;
+        let (_, body_text) = body("textBody", "text/plain")?;
+        let inline = email["mailwomanInlineParts"].as_array().ok_or("draftStateUnavailable")?;
+        let attachments = email["attachments"].as_array().ok_or("draftStateUnavailable")?;
+        // The reader lists inline images among attachments too. Match those
+        // to the CID descriptors while keeping explicit downloadable files.
+        let downloadable: std::collections::HashSet<&str> = attachments.iter()
+            .filter(|part| part["disposition"].as_str() == Some("attachment")
+                || part["type"].as_str().is_none_or(|value| !value.starts_with("image/")))
+            .filter_map(|part| part["blobId"].as_str()).collect();
+        let inline = inline.iter().filter(|part| part["blobId"].as_str().is_none_or(|blob| !downloadable.contains(blob)))
+            .collect::<Vec<_>>();
+        let inline_blobs: std::collections::HashSet<&str> =
+            inline.iter().filter_map(|part| part["blobId"].as_str()).collect();
+        let attachments = attachments.iter().filter(|part| part["blobId"].as_str().is_none_or(|blob| !inline_blobs.contains(blob)))
+            .map(|part| json!({"blobId":part["blobId"],"name":part["name"].as_str().unwrap_or("Attachment"),
+                "size":part["size"],"contentType":part["type"]})).collect::<Vec<_>>();
+        let inline = inline.iter().map(|part| json!({"blobId":part["blobId"],"cid":part["cid"],
+            "name":part["name"].as_str().or_else(|| part["cid"].as_str()).unwrap_or("Image"),
+            "size":part["size"],"type":part["type"]})).collect::<Vec<_>>();
+        let reply_to = draft_addresses(&email["replyTo"]);
+        // Keep the existing message body when the composer resumes, including
+        // drafts that deliberately omit the current automatic signature.
+        let state: Self = serde_json::from_value(json!({
+            "version":1,"identityId":identity_id,"fromOverride":from_override,
+            "to":draft_addresses(&email["to"]),"cc":draft_addresses(&email["cc"]),
+            "bcc":draft_addresses(&email["bcc"]),"replyTo":(!reply_to.is_empty()).then_some(reply_to),
+            "subject":email["subject"].as_str().unwrap_or_default(),
+            "bodyFormat":if html {"html"} else {"plain"},"editorMode":html.then_some("html"),
+            "bodyHtml":body_html,"bodyText":body_text,
+            "inReplyTo":email["inReplyTo"].as_array().map(Vec::as_slice).unwrap_or_default(),
+            "references":email["references"].as_array().map(Vec::as_slice).unwrap_or_default(),
+            "importance":email["mailwomanPriority"].as_str().filter(|value| matches!(*value,"high"|"normal"|"low")),
+            "insertedSignatures":[identity_id],"noticeMode":"none","attachments":attachments,"inline":inline,
+        })).map_err(|_| "draftStateUnavailable")?;
+        state.validate()?;
+        Ok(state)
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.protected_content {
             return Err("protectedDraftUnsupported");
@@ -208,6 +270,19 @@ impl EditorState {
         spec
     }
 }
+fn draft_addresses(values: &Value) -> String {
+    values.as_array().into_iter().flatten().filter_map(|address| {
+        let email = address["email"].as_str()?;
+        let name: String = address["name"].as_str().unwrap_or_default()
+            .chars().filter(|character| !character.is_control()).collect();
+        if name.trim().is_empty() {
+            Some(email.to_owned())
+        } else {
+            let name = name.replace('\\', "\\\\").replace('"', "\\\"");
+            Some(format!("\"{name}\" <{email}>"))
+        }
+    }).collect::<Vec<_>>().join(", ")
+}
 /// Preserve partial recipient text in sealed editor state. Only complete valid
 /// mailbox tokens enter the unsent MIME projection; names are intentionally not
 /// guessed from an incomplete token. No raw text becomes a header value.
@@ -246,6 +321,45 @@ fn recipients(value: &str) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adopted_editor_keeps_both_body_formats_and_inline_identity() {
+        let email = json!({
+            "to":[{"name":"Doe, Jane","email":"jane@example.org"}],
+            "bcc":[{"email":"private@example.org"}],
+            "subject":"Existing upstream draft",
+            "htmlBody":[{"partId":"html"}],
+            "textBody":[{"partId":"text"}],
+            "bodyValues":{"html":{"value":"<p>Draft <img src=\"cid:picture@example.org\"></p>"},"text":{"value":"Draft"}},
+            "attachments":[{"blobId":"old.3","name":"notes.txt","type":"text/plain","size":9,"disposition":"attachment"},
+                {"blobId":"old.4","name":"pic.png","type":"image/png","size":20,"disposition":"inline"}],
+            "mailwomanInlineParts":[{"blobId":"old.3","cid":"file@example.org","type":"text/plain","size":9},
+                {"blobId":"old.4","cid":"picture@example.org","type":"image/png","size":20}],
+            "inReplyTo":["original@example.org"],
+        });
+        let state = EditorState::from_upstream(&email, "identity-id", None).unwrap();
+        assert_eq!(state.to, "\"Doe, Jane\" <jane@example.org>");
+        assert_eq!(state.bcc, "private@example.org");
+        assert_eq!(state.body_format, "html");
+        assert_eq!(state.body_text, "Draft");
+        assert_eq!(state.inserted_signatures, ["identity-id"]);
+        assert!(state.body_html.contains("cid:picture@example.org"));
+        assert_eq!(state.in_reply_to, ["original@example.org"]);
+        assert_eq!(state.attachments[0].blob_id, "old.3");
+        assert_eq!(state.inline[0].blob_id, "old.4");
+        assert_eq!(state.inline[0].cid, "picture@example.org");
+    }
+
+    #[test]
+    fn adopted_plain_editor_ignores_the_html_display_alias() {
+        let part = json!({"partId":"1","type":"text/plain"});
+        let email = json!({"htmlBody":[part],"textBody":[part],"attachments":[],
+            "bodyValues":{"1":{"value":"This is plain <text>"}}, "mailwomanInlineParts":[]});
+        let state = EditorState::from_upstream(&email, "", None).unwrap();
+        assert_eq!(state.body_format, "plain");
+        assert_eq!(state.body_text, "This is plain <text>");
+        assert!(state.body_html.is_empty());
+    }
+
     #[test]
     fn notices_choices_roundtrip_without_entering_draft_mime(){
       let mut state:EditorState=serde_json::from_value(json!({"version":1,"bodyFormat":"plain","bodyText":"Unsent","noticeMode":"manual","noticeIds":["legal"]})).unwrap();

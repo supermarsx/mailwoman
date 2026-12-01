@@ -12,6 +12,54 @@ pub struct PreparedAccountDraft {
 }
 
 impl Engine {
+    /// Fetch editor input for a still-owned upstream draft without modifying
+    /// the upstream mailbox. The returned source is checked again by the
+    /// editor record's insert.
+    pub async fn upstream_draft_editor_source(
+        &self,
+        account_id: &str,
+        email_id: &str,
+    ) -> Result<(mw_store::Message, Value)> {
+        self.account_draft_support(account_id).await?;
+        let view = self.mailbox_role_view(account_id).await?;
+        let drafts = view.mailboxes.iter().find(|mailbox| mailbox.role.as_deref() == Some("drafts"))
+            .ok_or_else(|| EngineError::Store(mw_store::StoreError::NotFound))?;
+        for _ in 0..2 {
+            let source = self.store().get_message(email_id).await?;
+            if source.account_id != account_id || source.mailbox_id != drafts.id
+                || source.uid == 0 || source.uidvalidity == 0 || source.uidvalidity != drafts.uidvalidity
+                || !flags_from_json(&source.flags_json).contains(&Flag::Draft)
+            {
+                return Err(EngineError::Store(mw_store::StoreError::NotFound));
+            }
+            if source.size > 32 * 1024 * 1024 {
+                return Err(EngineError::Unsupported("draft exceeds editor size limits".into()));
+            }
+            if source.blob_ref.is_none() {
+                self.message_raw(account_id, email_id).await?
+                    .ok_or_else(|| EngineError::Store(mw_store::StoreError::NotFound))?;
+            }
+            let result = self.email_get(account_id, &json!({
+                "ids": [email_id],
+                "properties": ["id","from","to","cc","bcc","replyTo","subject","inReplyTo","references",
+                    "htmlBody","textBody","bodyValues","attachments","mailwomanInlineParts","mailwomanPriority"],
+                "fetchAllBodyValues": true
+            })).await;
+            let after = self.store().get_message(email_id).await?;
+            if source != after {
+                // A cold read may have just hydrated the source. Fetch the
+                // editor data again against that new source revision.
+                continue;
+            }
+            let email = result.get("list").and_then(Value::as_array).and_then(|list| list.first())
+                .filter(|email| email["id"] == email_id && email["mailwomanInlineParts"].is_array())
+                .cloned()
+                .ok_or_else(|| EngineError::Protocol("draft editor source unavailable".into()))?;
+            return Ok((source, email));
+        }
+        Err(EngineError::Store(mw_store::StoreError::SourceChanged))
+    }
+
     pub async fn account_draft_support(&self, account_id: &str) -> Result<()> {
         if self
             .store()

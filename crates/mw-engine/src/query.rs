@@ -90,9 +90,11 @@ impl EmailFilter {
         let value: serde_json::Value =
             serde_json::from_str(raw).map_err(|_| "search filter must be valid JSON")?;
         let object = value.as_object().ok_or("search filter must be an object")?;
-        let known = serde_json::to_value(Self::default()).expect("filter serializes");
+        static KNOWN: std::sync::LazyLock<serde_json::Value> = std::sync::LazyLock::new(|| {
+            serde_json::to_value(EmailFilter::default()).expect("filter serializes")
+        });
         for (key, value) in object {
-            if known.get(key).is_none() {
+            if KNOWN.get(key).is_none() {
                 return Err("unsupported search filter field");
             }
             if value

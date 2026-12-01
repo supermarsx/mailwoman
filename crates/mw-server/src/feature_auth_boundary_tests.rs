@@ -13,6 +13,37 @@ use serde_json::{Value, json};
 use std::{future::Future, time::Duration};
 use tower::ServiceExt;
 
+#[tokio::test]
+async fn authority_read_retries_transient_storage_once_and_never_retries_missing_source() {
+    let attempts = std::cell::Cell::new(0);
+    let result = read_authority(|| {
+        attempts.set(attempts.get() + 1);
+        std::future::ready(if attempts.get() == 1 {
+            Err(StoreError::Db(sqlx::Error::PoolTimedOut))
+        } else {
+            Ok("fresh")
+        })
+    }).await;
+    assert_eq!(result.unwrap(), "fresh");
+    assert_eq!(attempts.get(), 2);
+
+    attempts.set(0);
+    let result = read_authority(|| {
+        attempts.set(attempts.get() + 1);
+        std::future::ready(Err::<(), _>(StoreError::NotFound))
+    }).await;
+    assert!(matches!(result, Err(StoreError::NotFound)));
+    assert_eq!(attempts.get(), 1);
+
+    attempts.set(0);
+    let result = read_authority(|| {
+        attempts.set(attempts.get() + 1);
+        std::future::ready(Err::<(), _>(StoreError::Db(sqlx::Error::PoolTimedOut)))
+    }).await;
+    assert!(matches!(result, Err(StoreError::Db(sqlx::Error::PoolTimedOut))));
+    assert_eq!(attempts.get(), 2);
+}
+
 struct Fixture {
     router: Router,
     writer: Store,

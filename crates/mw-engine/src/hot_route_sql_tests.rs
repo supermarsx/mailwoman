@@ -259,6 +259,7 @@ async fn seed_account(store: &Store, name: &str) -> (String, Vec<String>) {
     // A change-log history so state tokens are not all zero.
     store.record_change(&account, "Email", &ids[0], "created").await.unwrap();
     store.record_change(&account, "Mailbox", &boxes[0], "updated").await.unwrap();
+    store.save_cursor(&account, &boxes[0], "{}").await.unwrap();
     ids.reverse();
     (account, ids)
 }
@@ -268,6 +269,16 @@ impl Hot {
         let threads = db_threads(&store).await;
         let (a, a_ids) = seed_account(&store, "hot-a").await;
         let (b, b_ids) = seed_account(&store, "hot-b").await;
+        for (account, name, as_folder) in [(&a, "Unread", true), (&a, "Hidden", false), (&b, "Foreign", true)] {
+            let owner = store.native_personal_subject(account).await.unwrap().unwrap();
+            assert!(store.upsert_personal_saved_search(&mw_store::SavedSearchRow {
+                id: format!("{account}-{name}"),
+                user: owner,
+                name: name.into(),
+                query_json: r#"{"notKeyword":"$seen"}"#.into(),
+                as_folder,
+            }).await.unwrap());
+        }
         // One cached verdict per account, so `mailwomanAuth` has something to
         // show (and to hide under zero-access).
         for (account, id) in [(&a, &a_ids[0]), (&b, &b_ids[0])] {
@@ -386,6 +397,10 @@ fn routes(account: &str, ids: &[String], page: usize) -> Vec<(&'static str, Vec<
                 get_by_ref("headers2", "page2"),
             ],
         ),
+        (
+            "mailbox-sync-status",
+            vec![json!(["Mailbox/get", {"accountId":account,"properties":["id","role","mailwomanSynced"]}, "m"])],
+        ),
     ]
 }
 
@@ -413,26 +428,46 @@ fn families(stmts: &Stmts) -> Vec<String> {
 async fn measure(hot: &Hot, page: usize) -> Vec<(&'static str, usize, Stmts)> {
     let mut out = Vec::new();
     for (name, calls) in routes(&hot.a, &hot.a_ids, page) {
+        let control = (name == "mailbox-sync-status")
+            .then(|| hot.engine.runtime(&hot.a).unwrap().initial_sync.clone());
+        if let Some(control) = &control {
+            control.set_syncing_for_test(true);
+        }
         let (response, stmts) = hot.warm(&hot.a, calls).await;
         assert_answered(name, &response, page);
+        if let Some(control) = control {
+            control.set_syncing_for_test(false);
+            let list = response["methodResponses"][0][1]["list"].as_array().unwrap();
+            let synced = |role: &str| {
+                &list.iter().find(|mailbox| mailbox["role"] == role).unwrap()["mailwomanSynced"]
+            };
+            assert_eq!(synced("inbox"), true);
+            assert_eq!(synced("sent"), false);
+            let searches: Vec<_> = list.iter().filter(|row| row.get("mailwomanSearchQuery").is_some()).collect();
+            assert_eq!(searches.len(), 1);
+            assert_eq!(searches[0]["id"], format!("{}-Unread", hot.a));
+            assert_eq!(searches[0]["mailwomanSearchQuery"], r#"{"notKeyword":"$seen"}"#);
+            assert_eq!(searches[0]["mailwomanSynced"], false);
+        }
         out.push((name, stmts.len(), stmts));
     }
     out
 }
 
-/// Warm statements per route, engine level, measured with this fixture:
-/// before t34-e12 (HEAD e7a92203) 8 / 3 / 11 / 14 / 27, after 4 / 2 / 5 / 7 /
-/// 13. Exact, so a reduction or a regression both show up here first.
-const BUDGET: [(&str, usize); 5] = [
-    // account+mailboxes, settings revision, owner+saved searches, state frame
-    ("mailbox-get", 4),
-    // id page, state frame
-    ("email-query", 2),
-    // rows+meta+posture, Focus sent scan, Focus contacts, verdicts, state frame
-    ("email-get", 5),
-    // query page + total, get (4), one shared state frame
-    ("batch-2", 7),
-    ("batch-4", 13),
+/// Warm statements per route, engine level. Exact, so a reduction or
+/// a regression both show up here first.
+const BUDGET: [(&str, usize); 6] = [
+    // Account, folders, saved searches, state frame and settings revision.
+    ("mailbox-get", 1),
+    // id page and state frame
+    ("email-query", 1),
+    // rows+meta+posture, Focus inputs, verdicts, state frame
+    ("email-get", 4),
+    // The first page carries the shared state frame. Subsequent methods
+    // reuse it without a separate state query.
+    ("batch-2", 4),
+    ("batch-4", 8),
+    ("mailbox-sync-status", 1),
 ];
 
 async fn assert_page_independent_budgets(hot_small: &Hot, hot_large: &Hot, backend: &str) {
@@ -700,11 +735,9 @@ async fn refresh_pair(hot: &Hot, account: &str) -> Vec<Value> {
     ]
 }
 
-/// Warm statements of a refresh pair with nothing changed. Before t50hp-e7: 9
-/// (queryChanges: state, state, change log, mailbox, count; Email/changes:
-/// state, state, change log; closing sessionState). After: the shared state
-/// frame, the mailbox ownership read and the `calculateTotal` count.
-const REFRESH_PAIR_UNCHANGED: usize = 3;
+/// An unchanged refresh shares the owned mailbox total and the request-local
+/// state counters across Email/queryChanges, Email/changes and sessionState.
+const REFRESH_PAIR_UNCHANGED: usize = 1;
 
 async fn refresh_pair_budget(hot: &Hot, backend: &str) {
     let calls = refresh_pair(hot, &hot.a).await;
@@ -722,6 +755,10 @@ async fn refresh_pair_budget(hot: &Hot, backend: &str) {
     assert_eq!(methods[1][1]["oldState"], methods[1][1]["newState"], "{response}");
     assert_eq!(methods[1][1]["hasMoreChanges"], json!(false), "{response}");
     assert_eq!(stmts.len(), REFRESH_PAIR_UNCHANGED, "{backend}: {:#?}", families(&stmts));
+    let total_read = stmts.0.iter().find(|stmt| stmt.sql.contains("WITH owned AS"))
+        .expect("refresh reads the total from the owned mailbox");
+    assert!(total_read.sql.contains("CAST(total AS BIGINT)") && !total_read.sql.contains("COUNT("),
+        "{backend}: {}", total_read.sql);
 }
 
 #[tokio::test]
@@ -745,6 +782,14 @@ async fn refresh_pair_differential(hot: &Hot, backend: &str) {
     let a = &hot.a;
     let calls = refresh_pair(hot, a).await;
     assert_matches_oracle(hot, &format!("{backend} refresh unchanged"), a, calls.clone()).await;
+    let mut without_total = calls.clone();
+    without_total[0][1]["calculateTotal"] = json!(false);
+    let response = assert_matches_oracle(hot, &format!("{backend} refresh without total"), a, without_total).await;
+    assert!(method_responses(&response)[0][1].get("total").is_none(), "{response}");
+    let mut foreign_folder = calls.clone();
+    foreign_folder[0][1]["filter"] = refresh_pair(hot, &hot.b).await[0][1]["filter"].clone();
+    let response = assert_matches_oracle(hot, &format!("{backend} refresh foreign folder"), a, foreign_folder).await;
+    assert_eq!(method_responses(&response)[0][1]["total"], json!(0), "{response}");
     hot.store().record_change(&hot.b, "Email", "b-only", "created").await.unwrap();
     assert_matches_oracle(hot, &format!("{backend} refresh other account"), a, calls.clone()).await;
     hot.engine.record_change(a, ChangeType::Email, &hot.a_ids[3], ChangeOp::Updated).await.unwrap();
@@ -815,8 +860,9 @@ fn list_batch(account: &str, inbox: &str, page: usize) -> Vec<Value> {
 /// the shortcut's limit-1 id comes with its folder read (before: an index
 /// top-1). The index work both replaced is not SQL and does not show here.
 /// The planner's trigger check is reused for 5 s, so warm runs do not repeat it.
-const LIST_BATCH_GENERIC: usize = 10;
-const LIST_BATCH_SHORTCUT: usize = 9;
+// The listing fetches the page, total, and request state together.
+const LIST_BATCH_GENERIC: usize = 7;
+const LIST_BATCH_SHORTCUT: usize = 6;
 
 async fn list_batch_budget(hot: &Hot, backend: &str) {
     let inbox = hot
@@ -828,6 +874,8 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         .find(|m| m.role.as_deref() == Some("inbox"))
         .unwrap()
         .id;
+    let state = hot.store().record_change(&hot.a, "Email", &hot.a_ids[0], "updated").await.unwrap().to_string();
+    let session_state = hot.engine.session_state(&hot.a).await;
     let generic_only = |on: bool| crate::unread_count_shortcut::GENERIC_ONLY.with(|g| g.set(on));
     for page in [5, 50] {
         generic_only(true);
@@ -835,6 +883,9 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         generic_only(false);
         let (response, after) = hot.warm(&hot.a, list_batch(&hot.a, &inbox, page)).await;
         assert_answered("list-batch", &response, page);
+        assert_eq!(response["methodResponses"][0][1]["queryState"], state);
+        assert_eq!(response["methodResponses"][1][1]["state"], state);
+        assert_eq!(response["sessionState"], session_state);
         eprintln!("t50hp-e26 {backend} list-batch page{page}: generic={} shortcut={}", before.len(), after.len());
         for f in families(&after) {
             eprintln!("t50hp-e26 {backend} list-batch   {f}");
@@ -844,6 +895,13 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         // Every seeded inbox message is unread; the counter says so.
         assert_eq!(response["methodResponses"][2][1]["total"], json!(SEEDED), "{response}");
     }
+    let mut count_only = list_batch(&hot.a, &inbox, 25);
+    count_only[2][1]["limit"] = json!(0);
+    let (response, statements) = hot.warm(&hot.a, count_only).await;
+    let unread = &response["methodResponses"][2][1];
+    assert_eq!(unread["ids"], json!([]));
+    assert_eq!(unread["total"], json!(SEEDED));
+    assert!(statements.matching("AS first_unread").is_empty(), "{statements:#?}");
     // Zero-access: the same read sees the posture and the generic path answers.
     hot.set_zero_access(&hot.a, true).await;
     let response = hot.send(&hot.a, list_batch(&hot.a, &inbox, 5)).await;
@@ -852,6 +910,16 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
     generic_only(false);
     assert_eq!(response["methodResponses"][2], generic["methodResponses"][2], "zero-access keeps the generic answer");
     hot.set_zero_access(&hot.a, false).await;
+
+    let ordered = hot.store().list_account_message_ids(&hot.a, i64::MAX, 0).await.unwrap();
+    let (page, reads) = hot.warm(&hot.a, vec![json!(["Email/query", {
+        "accountId":hot.a,"anchor":ordered[4],"anchorOffset":-1,"limit":3,"calculateTotal":true
+    },"account-page"])]).await;
+    let page = &page["methodResponses"][0][1];
+    assert_eq!(page["ids"], json!(ordered[3..6]));
+    assert_eq!(page["position"], 3);
+    assert_eq!(page["total"], ordered.len());
+    assert_eq!(reads.matching("FROM messages").len(), 2, "{reads:#?}");
 }
 
 #[tokio::test]

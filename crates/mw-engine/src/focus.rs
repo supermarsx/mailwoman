@@ -362,10 +362,11 @@ impl Engine {
         // this request (`build_emails`), taken for the list projections this
         // Focus pass shares; a refused fence arrives here as `false`.
         let mut ctx = FocusContext::default();
-        // The Sent mailbox, its newest SENT_SCAN ids and their owned thread
-        // ids in one statement (t34-e12; previously the mailbox list, the id
-        // page and an account-scoped message read).
-        let sent = self.store().focus_sent_scan(account_id, SENT_SCAN).await?;
+        // The newest Sent IDs and owned threads share a snapshot with the
+        // bounded contact candidates for the senders on this page.
+        let inputs=senders.iter().cloned().collect::<Vec<_>>();
+        let mw_store::focus_contacts::FocusSources { sent, contacts } =
+            self.store().focus_sources(account_id, SENT_SCAN, &inputs).await?;
         if let Some((sent_id, page)) = &sent {
             for (id, thread) in page {
                 if let Some(t) = thread {
@@ -378,8 +379,7 @@ impl Engine {
         let sent = sent.map(|(id, _)| id);
         // One fresh bounded candidate query for the whole page. Each selected
         // vCard is parsed once, while per-sender ranking/cutoff stays unchanged.
-        let inputs=senders.iter().cloned().collect::<Vec<_>>();
-        match self.store().focus_contact_candidates(account_id,&inputs).await? {
+        match contacts {
             mw_store::focus_contacts::FocusContactLookup::Batched {cards,by_sender}=>{
                 let parsed=cards.iter().map(|card|vcard_emails(&card.vcard_raw)).collect::<Vec<_>>();
                 for (sender,candidates) in by_sender {

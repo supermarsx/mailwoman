@@ -97,6 +97,7 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-plugin-dir"></a>`MW_PLUGIN_DIR` | readOnly | path |  | boot | plugin directory | needed before the database opens or to reach the console |
 | <a id="mw-thirdparty-plugin-dir"></a>`MW_THIRDPARTY_PLUGIN_DIR` | readOnly | path |  | boot | third-party plugin directory | needed before the database opens or to reach the console |
 | <a id="mw-search-dir"></a>`MW_SEARCH_DIR` | readOnly | path | next to the database | boot | search index location (memory or a path) | needed before the database opens or to reach the console |
+| <a id="mw-search-index-workers"></a>`MW_SEARCH_INDEX_WORKERS` | readOnly | plain | automatic | boot | search indexing workers (1 to 3 with the default writer memory budget) | needed before the database opens or to reach the console |
 | <a id="mw-wkd-dir"></a>`MW_WKD_DIR` | readOnly | path |  | boot | WKD files directory | needed before the database opens or to reach the console |
 | <a id="mw-abuse-spool"></a>`MW_ABUSE_SPOOL` | readOnly | path |  | boot | abuse report (ARF) spool directory | needed before the database opens or to reach the console |
 | <a id="mw-geoip-db"></a>`MW_GEOIP_DB` | readOnly | path |  | boot | local country database file; when set it overrides the console-managed one | needed before the database opens or to reach the console |
@@ -676,6 +677,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="mail.replyfrom.headerpriority"></a>`mail.replyFrom.headerPriority` | mail | global+domain+user | ["Delivered-To","X-Original-To","To","Cc"] | plain |  | yes | which message headers name the address a reply is sent from, in order: Delivered-To, X-Original-To, Envelope-To, X-Forwarded-To, Resent-To, To, Cc |
 | <a id="mail.modifierselection"></a>`mail.modifierSelection` | mail | global+domain+user | true | plain |  | yes | select messages with Ctrl, Command, Shift and arrow keys |
 | <a id="mail.draftsavemode"></a>`mail.draftSaveMode` | mail | global+domain+user | "realtime" | plain |  | yes | account draft save scheduling; manual disables automatic upstream writes |
+| <a id="mail.saveemptydrafts"></a>`mail.saveEmptyDrafts` | mail | global+domain+user | false | plain |  | yes | automatically save drafts with no message content or only a signature |
 | <a id="mail.draftdebouncems"></a>`mail.draftDebounceMs` | mail | global+domain+user | 1000 | plain |  | yes | idle milliseconds before saving an edited account draft |
 | <a id="mail.draftintervalsecs"></a>`mail.draftIntervalSecs` | mail | global+domain+user | 30 | plain |  | yes | periodic account draft save interval in seconds |
 | <a id="mail.send.recalldelayseconds"></a>`mail.send.recallDelaySeconds` | mail | global+domain+user | 10 | plain |  | yes | Undo-send window in seconds: how long a sent message waits in the Outbox and can be recalled; 0 sends at once, capped by mail.send.recallDelayMaxSeconds |
@@ -970,6 +972,7 @@ the routes under `/settings`. Each key's details are in [settings.md](settings.m
 | <a id="offline.retentiondays"></a>`offline.retentionDays` | offline | global+domain+user | 30 | plain |  | yes | web device prefs offlineRetentionDays (client clamps) |
 | <a id="offline.budgetmb"></a>`offline.budgetMb` | offline | global+domain+user | 250 | plain |  | yes | web device prefs offlineBudgetMb (client clamps) |
 | <a id="assistant.enabled"></a>`assistant.enabled` | assistant | global+domain+user | true | plain |  | yes | below the assist_config deployment ceiling and kill switch |
+| <a id="assistant.showsettingswhendisabled"></a>`assistant.showSettingsWhenDisabled` | assistant | global+domain+admin_user | false | plain |  | yes | Show the Assistant section in user settings when the Assistant is disabled or unavailable. This does not grant access to the Assistant. |
 | <a id="assistant.instructions"></a>`assistant.instructions` | assistant | global+domain+user | "" | plain |  | yes | User assistant policy; administrator defaults and locks apply |
 | <a id="assistant.archiveinstructions"></a>`assistant.archiveInstructions` | assistant | global+domain+user | "" | plain |  | yes | User assistant policy; administrator defaults and locks apply |
 | <a id="assistant.includemessagecontext"></a>`assistant.includeMessageContext` | assistant | global+domain+user | true | plain |  | yes | User assistant policy; administrator defaults and locks apply |

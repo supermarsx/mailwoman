@@ -6,7 +6,47 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use mw_store::{Session, settings_policy::SettingsReadRevision};
+use mw_store::{Session, StoreError, settings_policy::SettingsReadRevision};
+
+/// Retry one failed read on a fresh checkout. A successful but mismatched
+/// authority witness still refuses dispatch through the normal checks.
+pub(super) async fn read_authority<T, F>(
+    mut read: impl FnMut() -> F,
+) -> Result<T, StoreError>
+where
+    F: std::future::Future<Output = Result<T, StoreError>>,
+{
+    let result = read().await;
+    if result.as_ref().is_err_and(transient_read_failure) {
+        return tokio::time::timeout(std::time::Duration::from_millis(100), read())
+            .await
+            .unwrap_or(result);
+    }
+    result
+}
+
+fn transient_read_failure(error: &StoreError) -> bool {
+    use std::io::ErrorKind;
+    match error {
+        StoreError::Db(sqlx::Error::PoolTimedOut) => true,
+        StoreError::Db(sqlx::Error::Io(error)) => matches!(
+            error.kind(),
+            ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
+                | ErrorKind::BrokenPipe | ErrorKind::UnexpectedEof | ErrorKind::TimedOut
+        ),
+        StoreError::Db(sqlx::Error::Database(error)) => {
+            if let Some(sqlite) = error.try_downcast_ref::<sqlx::sqlite::SqliteError>() {
+                use sqlx::error::DatabaseError;
+                return sqlite.code().and_then(|code| code.parse::<i32>().ok())
+                    .is_some_and(|code| matches!(code & 0xff, 5 | 6));
+            }
+            error.code().is_some_and(|code| {
+                matches!(code.as_ref(), "40001" | "40P01") || code.starts_with("08")
+            })
+        }
+        _ => false,
+    }
+}
 
 /// Only non-authoritative request requirements cross middleware/handler.
 #[derive(Clone)]
@@ -74,7 +114,7 @@ impl ReadRestartObserver {
     }
     pub(crate) fn record_knobs(&self, knobs: crate::rate_leeway::Knobs) -> Result<(), Response> {
         if self.active() {
-            self.0.knobs.set(knobs).map_err(|_| auth_fence_refusal())?;
+            self.0.knobs.set(knobs).map_err(|_| auth_fence_refusal("restart-knobs-already-recorded"))?;
         }
         Ok(())
     }
@@ -94,10 +134,10 @@ impl ReadRestartObserver {
             .swap(true, std::sync::atomic::Ordering::AcqRel)
             || self.0.body.get() != Some(&body_digest(body))
         {
-            return Err(auth_fence_refusal());
+            return Err(auth_fence_refusal("restart-body-or-reentry"));
         }
-        let witness = self.0.witness.get().ok_or_else(auth_fence_refusal)?;
-        let knobs = self.0.knobs.get().ok_or_else(auth_fence_refusal)?;
+        let witness = self.0.witness.get().ok_or_else(|| auth_fence_refusal("restart-missing-witness"))?;
+        let knobs = self.0.knobs.get().ok_or_else(|| auth_fence_refusal("restart-missing-knobs"))?;
         super::native_metadata_admission::finish_restarted_read(
             state, headers, session, body, witness, *knobs,
         )
@@ -174,7 +214,10 @@ const REFUSAL_TYPE: &str = "urn:mailwoman:problem:authorization-not-confirmed";
 const REFUSAL_CODE: &str = "authorizationNotConfirmedBeforeDispatch";
 /// Only this module's authenticated pre-dispatch source fence may mint this
 /// refusal. It says nothing about Engine/upstream/SMTP uncertainty or errors.
-pub(super) fn auth_fence_refusal() -> Response {
+pub(super) fn auth_fence_refusal(stage: &'static str) -> Response {
+    tracing::debug!(stage, code = REFUSAL_CODE, "authorization fence refused JMAP dispatch");
+    #[cfg(feature = "load-test-fixtures")]
+    eprintln!("load fixture authorization refused before dispatch: {stage}");
     (
         StatusCode::SERVICE_UNAVAILABLE,
         [
@@ -210,13 +253,13 @@ pub(crate) async fn authenticate_deferred(
                 || headers.contains_key(header::AUTHORIZATION)
                 || headers.contains_key(crate::linked_accounts::SELECTOR)
             {
-                return Err(BoundaryError::Features(auth_fence_refusal()));
+                return Err(BoundaryError::Features(auth_fence_refusal("restart-ineligible-transport")));
             }
             // Rebuild UNPRUNED requirements from the same actual validated body.
             // In particular an old absent-protocol optimization is not proof
             // that access.protocols is still absent at this new boundary.
             let Some(mut needs) = super::metadata_read_restart_needs(body) else {
-                return Err(BoundaryError::Features(auth_fence_refusal()));
+                return Err(BoundaryError::Features(auth_fence_refusal("restart-ineligible-request")));
             };
             let revision = match state.store.settings_read_revision().await {
                 Ok(revision) if revision.number().is_some() => revision,
@@ -224,7 +267,7 @@ pub(crate) async fn authenticate_deferred(
                     crate::authed(state, headers)
                         .await
                         .map_err(BoundaryError::Authentication)?;
-                    return Err(BoundaryError::Features(auth_fence_refusal()));
+                    return Err(BoundaryError::Features(auth_fence_refusal("restart-policy-revision-unavailable")));
                 }
             };
             if needs.protocol {
@@ -239,19 +282,19 @@ pub(crate) async fn authenticate_deferred(
             true
         }
         Ok(false) => false,
-        Err(()) => return Err(BoundaryError::Features(auth_fence_refusal())),
+        Err(()) => return Err(BoundaryError::Features(auth_fence_refusal("restart-marker-invalid"))),
     };
     #[cfg(test)]
     wait_pause(PauseAt::BeforeHint, &id).await;
     if let Some(inputs) = crate::request_inputs::current(&state.store).await {
         // Reuse SOURCE, not an authenticated result. The same original pure
         // feature and authentication chain runs below using these readers.
-        if restarting { return Err(BoundaryError::Features(auth_fence_refusal())); }
-        let source = inputs.source().ok_or_else(|| BoundaryError::Features(auth_fence_refusal()))?;
+        if restarting { return Err(BoundaryError::Features(auth_fence_refusal("restart-published-source-present"))); }
+        let source = inputs.source().ok_or_else(|| BoundaryError::Features(auth_fence_refusal("published-source-missing")))?;
         let revision = source.primary_policy_revision(&state.store).ok().flatten()
             .filter(|revision| revision.scope() == features.1.scope()
                 && revision.number().is_some() && revision.number() == features.1.number())
-            .ok_or_else(|| BoundaryError::Features(auth_fence_refusal()))?;
+            .ok_or_else(|| BoundaryError::Features(auth_fence_refusal("published-policy-revision-changed")))?;
         let _ = revision;
         let hint = inputs.session();
         let decision = check(state, hint, &features.0).await;
@@ -263,12 +306,12 @@ pub(crate) async fn authenticate_deferred(
         // and in `seal` before dispatch, so this observation is owed, not read.
         crate::request_inputs::defer_refresh();
         if !same_session(hint, &authenticated) {
-            return Err(BoundaryError::Features(auth_fence_refusal()));
+            return Err(BoundaryError::Features(auth_fence_refusal("published-session-changed")));
         }
         decision.map_err(BoundaryError::Features)?;
         return Ok(authenticated);
     }
-    let hinted = match state.store.primary_session_policy_snapshot(&id).await {
+    let hinted = match read_authority(|| state.store.primary_session_policy_snapshot(&id)).await {
         Ok(hinted) if hinted.witness.matches_revision(&features.1) => hinted,
         _ => {
             // A read failure cannot turn a stale feature decision into authority.
@@ -277,7 +320,7 @@ pub(crate) async fn authenticate_deferred(
             crate::authed(state, headers)
                 .await
                 .map_err(BoundaryError::Authentication)?;
-            return Err(BoundaryError::Features(auth_fence_refusal()));
+            return Err(BoundaryError::Features(auth_fence_refusal("initial-policy-witness-unavailable-or-changed")));
         }
     };
     let decision = check(state, &hinted.session, &features.0).await;
@@ -291,16 +334,18 @@ pub(crate) async fn authenticate_deferred(
     // This is the final authentication source fence, not another asynchronous
     // feature lookup. It observes policy/subject changes DURING domain/clock/
     // account guard awaits without reusing an earlier namespace proof.
-    let observed = state
-        .store
-        .primary_session_policy_witness(&id)
+    let observed = read_authority(|| state.store.primary_session_policy_witness(&id))
         .await
-        .map_err(|_| BoundaryError::Features(auth_fence_refusal()))?;
+        .map_err(|_| BoundaryError::Features(auth_fence_refusal("final-policy-witness-unavailable")))?;
     let matching_witness = hinted.witness.matches(&observed);
     // Domain upgrade can replace Session fields AFTER the cookie witness read.
     // No async lookup follows final auth; changed subject/source is retryable.
     if !matching_witness || !same_session(&hinted.session, &authenticated) {
-        return Err(BoundaryError::Features(auth_fence_refusal()));
+        return Err(BoundaryError::Features(auth_fence_refusal(if matching_witness {
+            "final-session-changed"
+        } else {
+            "final-policy-witness-changed"
+        })));
     }
     decision.map_err(BoundaryError::Features)?;
     if restarting {
@@ -308,7 +353,7 @@ pub(crate) async fn authenticate_deferred(
             .2
             .witness
             .set(observed)
-            .map_err(|_| BoundaryError::Features(auth_fence_refusal()))?;
+            .map_err(|_| BoundaryError::Features(auth_fence_refusal("restart-witness-already-recorded")))?;
     }
     Ok(authenticated)
 }

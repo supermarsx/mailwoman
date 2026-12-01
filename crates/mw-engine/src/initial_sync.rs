@@ -41,6 +41,11 @@ impl InitialSyncControl {
     pub(crate) fn cancelled(&self) -> bool {
         *self.cancel.borrow()
     }
+
+    #[cfg(test)]
+    pub(crate) fn set_syncing_for_test(&self, syncing: bool) {
+        self.state.store(u8::from(syncing), Ordering::Release);
+    }
 }
 
 impl Engine {

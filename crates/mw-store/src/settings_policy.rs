@@ -265,6 +265,13 @@ impl Store {
         SettingsReadRevision { scope:self.cache_scope(), revision:number }
     }
 
+    pub(crate) fn request_settings_revision(&self) -> Option<i64> {
+        REQUEST_REVISION
+            .try_with(|proof| (proof.scope == self.cache_scope()).then_some(proof.revision).flatten())
+            .ok()
+            .flatten()
+    }
+
     /// Identifies this store instance (and its clones) within the process, for
     /// in-memory caches of resolved settings that must not be shared between two
     /// stores, such as two test servers on different databases (t87).
@@ -275,9 +282,7 @@ impl Store {
     /// The settings revision (migration 0078), or `None` when its row is
     /// missing, which turns every memo off rather than serving stale values.
     pub async fn settings_revision(&self) -> Result<Option<i64>, StoreError> {
-        if let Ok(Some(number)) = REQUEST_REVISION.try_with(|proof| {
-            (proof.scope == self.cache_scope()).then_some(proof.revision).flatten()
-        }) {
+        if let Some(number) = self.request_settings_revision() {
             return Ok(Some(number));
         }
         Ok(q("SELECT n FROM settings_revision WHERE id=1")
@@ -897,6 +902,19 @@ impl Store {
         keys: &[&str],
     ) -> Result<(Vec<SettingValueRow>, Vec<SettingPolicyRow>), StoreError> {
         let revision = self.settings_read_revision().await?;
+        self.setting_values_and_policies_for_subject_at(subject, keys, &revision).await
+    }
+
+    /// Resolve under a revision already read at this request's storage boundary.
+    pub async fn setting_values_and_policies_for_subject_at(
+        &self,
+        subject: &SettingSubject<'_>,
+        keys: &[&str],
+        revision: &SettingsReadRevision,
+    ) -> Result<(Vec<SettingValueRow>, Vec<SettingPolicyRow>), StoreError> {
+        if revision.scope() != self.cache_scope() {
+            return Err(StoreError::Corrupt("settings revision belongs to another store".into()));
+        }
         let canonical = self
             .canonical_setting_subject_at(subject, revision.number())
             .await?;

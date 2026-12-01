@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -48,14 +48,14 @@ pub(crate) struct IndexPatch {
     pub(crate) pinned: Option<bool>,
     /// Active reminder presence, when an engine-local metadata patch wrote it.
     pub(crate) follow_up: Option<bool>,
-    /// Whether the same patch also relocated the message.
+    /// Email state committed by the relocation, if the patch moved the message.
     ///
     /// Such an id still needs its keywords patched into the index — `move_email`
     /// re-keys only the mailbox via [`mw_search::Index::relocate`], which
     /// reconstructs from the stored `doc_json` and therefore preserves whatever
     /// keywords the document already had. But it must **not** contribute the
     /// batch's change-log row, because `move_email` already recorded its own.
-    pub(crate) moved: bool,
+    pub(crate) move_state: Option<u64>,
 }
 
 impl IndexPatch {
@@ -83,17 +83,17 @@ mod followup_index_patch_tests {
     #[test]
     fn flag_updates_preserve_reminder_and_mentions_while_metadata_updates_can_clear_reminder() {
         let mut doc = mw_search::IndexDoc { keywords: vec![mw_search::KW_FOLLOWUP_ACTIVE.into(), "$mw-mention:alice@example.org".into(), "$seen".into()], ..Default::default() };
-        IndexPatch {stable_id:"id".into(),flags:Some(vec![]),pinned:None,follow_up:None,moved:false}.apply(&mut doc);
+        IndexPatch {stable_id:"id".into(),flags:Some(vec![]),pinned:None,follow_up:None,move_state:None}.apply(&mut doc);
         assert_eq!(doc.keywords, vec!["$mw-mention:alice@example.org", mw_search::KW_FOLLOWUP_ACTIVE]);
-        IndexPatch {stable_id:"id".into(),flags:None,pinned:None,follow_up:Some(false),moved:false}.apply(&mut doc);
+        IndexPatch {stable_id:"id".into(),flags:None,pinned:None,follow_up:Some(false),move_state:None}.apply(&mut doc);
         assert_eq!(doc.keywords, vec!["$mw-mention:alice@example.org"]);
-        IndexPatch {stable_id:"id".into(),flags:None,pinned:None,follow_up:Some(true),moved:false}.apply(&mut doc);
+        IndexPatch {stable_id:"id".into(),flags:None,pinned:None,follow_up:Some(true),move_state:None}.apply(&mut doc);
         assert!(doc.keywords.iter().any(|value| value == mw_search::KW_FOLLOWUP_ACTIVE));
     }
     #[test]
     fn flag_updates_preserve_priority_list_and_supersedes_index_only_keywords() {
         let mut doc = mw_search::IndexDoc {keywords:vec![mw_search::KW_PRIORITY_HIGH.into(),"$list:news.example".into(),"$supersedes:old@example.org".into(),"$seen".into()],..Default::default()};
-        IndexPatch {stable_id:"id".into(),flags:Some(vec![]),pinned:None,follow_up:None,moved:false}.apply(&mut doc);
+        IndexPatch {stable_id:"id".into(),flags:Some(vec![]),pinned:None,follow_up:None,move_state:None}.apply(&mut doc);
         assert_eq!(doc.keywords,vec![mw_search::KW_PRIORITY_HIGH,"$list:news.example","$supersedes:old@example.org"]);
     }
 }
@@ -172,6 +172,7 @@ pub struct Engine {
     accounts: Mutex<HashMap<String, AccountRuntime>>,
     reader_bodies: Mutex<HashMap<(String, String), std::sync::Weak<ReaderBodyWork>>>,
     pub(crate) search_fallback: crate::search_fallback::Flights,
+    pub(crate) attachment_repairs: crate::attachment_metadata::AttachmentRepairs,
     pub(crate) search_ram: Arc<crate::search_ram::SearchRam>,
     pim_controls: Mutex<HashMap<String, std::sync::Weak<crate::pim::schedule::SyncControl>>>,
     rejected_credential_revisions: Mutex<HashMap<String, Vec<u8>>>,
@@ -228,6 +229,7 @@ pub struct Engine {
 pub(crate) struct ReaderBodyWork {
     fetch: tokio::sync::Mutex<()>,
     pub(crate) hydrate: tokio::sync::Mutex<()>,
+    pub(crate) attachment_repair: std::sync::atomic::AtomicBool,
 }
 
 /// State of the one search-index rebuild that may run at a time
@@ -241,6 +243,39 @@ pub(crate) struct IndexRebuild {
     pub(crate) done: AtomicU64,
     /// Stored messages the running (or last) rebuild set out to process.
     pub(crate) total: AtomicU64,
+    /// Persistent indexes can reopen with stale IDs even at the right count.
+    membership_pending: AtomicBool,
+    verified_accounts: Mutex<std::collections::HashSet<String>>,
+}
+
+impl IndexRebuild {
+    pub(crate) fn membership_validation_pending(&self) -> bool {
+        self.membership_pending.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn membership_verified(&self, account: &str) -> bool {
+        !self.membership_validation_pending()
+            || self.verified_accounts.lock().is_ok_and(|verified| verified.contains(account))
+    }
+
+    pub(crate) fn record_membership(&self, account: &str, matches: bool) {
+        if self.membership_validation_pending()
+            && let Ok(mut verified) = self.verified_accounts.lock()
+        {
+            if matches {
+                verified.insert(account.to_owned());
+            } else {
+                verified.remove(account);
+            }
+        }
+    }
+
+    pub(crate) fn finish_membership_validation(&self) {
+        self.membership_pending.store(false, Ordering::Release);
+        if let Ok(mut verified) = self.verified_accounts.lock() {
+            verified.clear();
+        }
+    }
 }
 
 impl Engine {
@@ -268,10 +303,18 @@ impl Engine {
 
     /// [`Engine::new`] with explicit index publication options.
     pub fn new_with_publication_options(store: Store, publication: crate::PublicationOptions) -> Result<Self> {
-        let search = Arc::new(
-            mw_search::Index::open_in_ram().expect("in-RAM search index construction cannot fail"),
-        );
-        Self::with_search_and_publication_options(store, search, publication)
+        Self::new_with_search_and_publication_options(store, Default::default(), publication)
+    }
+
+    /// In-memory search with explicit writer and publication options.
+    pub fn new_with_search_and_publication_options(
+        store: Store,
+        writer: crate::SearchWriterOptions,
+        publication: crate::PublicationOptions,
+    ) -> Result<Self> {
+        let search = mw_search::Index::open_in_ram_with_writer_options(writer)
+            .map_err(|error| EngineError::Protocol(format!("open memory search index: {error}")))?;
+        Self::with_search_and_publication_options(store, Arc::new(search), publication)
     }
 
     /// [`Engine::open_with_search`] with explicit index publication options.
@@ -283,8 +326,10 @@ impl Engine {
     pub fn open_with_search_and_publication_options(store: Store, dir: &Path, options: mw_search::WriterOptions, publication: crate::PublicationOptions) -> Result<Self> {
         let search = mw_search::Index::open_sealed_with_writer_options(dir,store.search_file_key(),options)
             .map_err(|e| EngineError::Protocol(format!("open search index: {e}")))?;
+        let membership_pending = search.num_docs() != 0;
         let mut engine = Self::with_search_and_publication_options(store, Arc::new(search), publication)?;
         engine.search_dir = Some(dir.to_path_buf());
+        engine.index_rebuild.membership_pending.store(membership_pending, Ordering::Release);
         Ok(engine)
     }
 
@@ -303,6 +348,7 @@ impl Engine {
             accounts: Mutex::new(HashMap::new()),
             reader_bodies: Mutex::new(HashMap::new()),
             search_fallback: Default::default(),
+            attachment_repairs: Default::default(),
             search_ram: Default::default(),
             pim_controls: Mutex::new(HashMap::new()),
             rejected_credential_revisions: Mutex::new(HashMap::new()),
@@ -485,10 +531,9 @@ impl Engine {
     pub fn body_refetchable_accounts(&self)->Vec<String>{
         self.accounts.lock().expect("accounts lock").iter().filter(|(_,runtime)|runtime.backend.supports_cached_body_refetch()).map(|(account,_)|account.clone()).collect()
     }
-    pub(crate) async fn record_cached_body_use(&self,account:&str,id:&str)->Result<()>{
-        if self.runtime(account).is_some_and(|runtime|runtime.backend.supports_cached_body_refetch()){
-            self.store.register_refetchable_cached_body(account,id).await?;
-            self.store.renew_cached_body_use(account,id).await?;
+    pub(crate) async fn record_cached_body_uses(&self, account: &str, ids: &[&str]) -> Result<()> {
+        if self.runtime(account).is_some_and(|runtime| runtime.backend.supports_cached_body_refetch()) {
+            self.store.record_refetchable_cached_body_uses(account, ids).await?;
         }
         Ok(())
     }
@@ -1669,7 +1714,9 @@ impl Engine {
                 }))
             }
         };
-        if body_use && result.as_ref().is_ok_and(|value|value.is_some()) { self.record_cached_body_use(account_id,stable_id).await?; }
+        if body_use && result.as_ref().is_ok_and(|value|value.is_some()) {
+            self.record_cached_body_uses(account_id, &[stable_id]).await?;
+        }
         result
     }
 
@@ -1924,11 +1971,9 @@ impl Engine {
         crate::maintenance::account_search_index_status(self,account_id).await
     }
 
-    /// Rebuild the search index if it disagrees with the store: the document
-    /// count differs from the number of stored messages of standard accounts,
-    /// or a zero-access account has documents. Returns `None` when they agree
-    /// and nothing was done. `mw-server` runs this once at start-up, in the
-    /// background.
+    /// Reconcile stored message membership and address coverage. Returns
+    /// `None` when the index is already consistent. The server calls this in
+    /// the background at startup and when publication needs repair.
     pub async fn reconcile_search_index(
         &self,
     ) -> Result<Option<crate::maintenance::ReindexSummary>> {
@@ -1941,9 +1986,29 @@ impl Engine {
                 publication=self.index_publication_status();
             }
             let status=self.search_index_status().await?;
-            let mut addresses_complete=true;
-            for account in self.store().list_accounts().await? {let state=self.account_search_index_status(&account.id).await?;if state["indexAllowed"]==true&&state["addressDocuments"]!=state["messages"]{addresses_complete=false;break;}}
-            if addresses_complete&&status.documents==status.messages&&status.zero_access_documents==0&&!publication.poisoned&&!publication.requires_full_rebuild&&publication.pending_repair_messages==0 {return Ok(None);}
+            if status.documents == status.messages
+                && status.zero_access_documents == 0
+                && !publication.poisoned
+                && !publication.requires_full_rebuild
+                && publication.pending_repair_messages == 0
+            {
+                let accounts = crate::maintenance::all_account_ids(self).await?;
+                let mismatches = crate::maintenance::mismatched_index_accounts(self, &accounts).await?;
+                if mismatches.is_empty() {
+                    self.index_rebuild.finish_membership_validation();
+                    return Ok(None);
+                }
+                // Only the mismatching accounts need to reread MIME. Global
+                // recovery still uses its full barrier and repair epoch below.
+                let summary = crate::maintenance::rebuild_accounts(self, &mismatches, false).await?;
+                if self.index_rebuild.membership_validation_pending()
+                    && summary.failed == 0
+                    && crate::maintenance::mismatched_index_accounts(self, &mismatches).await?.is_empty()
+                {
+                    self.index_rebuild.finish_membership_validation();
+                }
+                return Ok(Some(summary));
+            }
             match self.rebuild_search_index_all().await {
                 Err(EngineError::Protocol(message)) if attempt<2&&{let reason=message.strip_prefix("backend protocol error: ").unwrap_or(&message);matches!(reason,"new index repair obligations arose during full rebuild; repeat reconciliation"|"full rebuild repair changed during completion")}=>{tracing::info!("search repair source changed during recovery; reconciling fresh owned source again");}
                 result=>return result.map(Some),

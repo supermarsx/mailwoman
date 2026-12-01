@@ -33,7 +33,7 @@ use crate::{
     backend::{EngineError, Result},
     v6::V6Hooks,
 };
-use mw_store::index_publication::{IndexPublicationMessage, IndexPublicationRequest};
+use mw_store::index_publication::{IndexPublicationMessage, IndexPublicationRequest, IndexPublicationSnapshot};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -154,8 +154,49 @@ pub(crate) fn exceeds_rebuild_budget(reason: &EngineError) -> bool {
 fn error(message: &str) -> EngineError {
     EngineError::Protocol(message.into())
 }
+
+const MAX_SOURCE_READ: u64 = 64 * 1024 * 1024;
+
+fn bounded_source_cost(observation: &IndexPublicationMessage, limit: u64) -> (u64, bool) {
+    let envelope = observation.envelope_bytes.unwrap_or(0);
+    let full = envelope.saturating_add(observation.raw_body_bytes.unwrap_or(0));
+    if full <= limit {
+        (full, false)
+    } else {
+        // A message larger than a single read can still contribute its headers.
+        (if envelope <= limit { envelope } else { 0 }, true)
+    }
+}
 fn search_error(error: mw_search::SearchError) -> EngineError {
     EngineError::Protocol(format!("index publication: {error}"))
+}
+
+struct PreparedDocumentBudget {
+    remaining: usize,
+    exhausted: bool,
+}
+
+impl PreparedDocumentBudget {
+    fn charge(&mut self, doc: &mw_search::IndexDoc) -> Result<()> {
+        serde_json::to_writer(&mut *self, doc).map_err(|_| {
+            error(if self.exhausted { PREPARED_BUDGET } else { "index document could not be sized" })
+        })
+    }
+}
+
+impl std::io::Write for PreparedDocumentBudget {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let Some(remaining) = self.remaining.checked_sub(bytes.len()) else {
+            self.exhausted = true;
+            return Err(std::io::Error::other(PREPARED_BUDGET));
+        };
+        self.remaining = remaining;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PublicationMode {
@@ -325,6 +366,11 @@ struct AccountGate {
     epoch: AtomicU64,
     closed: AtomicBool,
 }
+impl AccountGate {
+    fn is_current(&self, epoch: u64) -> bool {
+        !self.closed.load(Ordering::Acquire) && self.epoch.load(Ordering::Acquire) == epoch
+    }
+}
 struct Core {
     options: PublicationOptions,
     jobs: Arc<Semaphore>,
@@ -346,8 +392,8 @@ struct Context {
     claim: OnceLock<Arc<mw_search::PublicationOwnerClaim>>,
 }
 impl Context {
-    fn owner(&self) -> Result<&mw_search::PublicationOwnerClaim> {
-        self.claim.get().map(Arc::as_ref).ok_or_else(|| error("index publication owner unavailable"))
+    fn owner(&self) -> Result<&Arc<mw_search::PublicationOwnerClaim>> {
+        self.claim.get().ok_or_else(|| error("index publication owner unavailable"))
     }
 }
 #[derive(Clone)]
@@ -706,6 +752,14 @@ impl Publisher {
     pub(crate) async fn mail_mutation(&self, account: &str, ids: Vec<String>) -> Result<MailMutationPublication> {
         self.source_mutation(account, ids, PublicationMode::Metadata).await
     }
+    /// A request may make several authoritative moves before publication. Keep
+    /// their journal rows replayable even when it held a valid admission ticket.
+    pub(crate) async fn batched_mail_mutation(&self, account: &str, ids: Vec<String>) -> Result<MailMutationPublication> {
+        let publication = self.mail_mutation(account, ids).await?;
+        self.0.core.journal.active.store(true, Ordering::Release);
+        self.spawn_sweeper();
+        Ok(publication)
+    }
     /// Ingest reserves one slot before the store assigns its stable ID.
     pub(crate) async fn source_mutation(&self, account: &str, ids: Vec<String>, mode: PublicationMode) -> Result<MailMutationPublication> {
         match self.reserve(account, ids.len().max(1)).await {
@@ -888,6 +942,18 @@ impl Publisher {
         self.0.core.stats.poisoned.load(Ordering::Acquire)
             || self.0.context.search.publication_is_poisoned()
     }
+    pub(crate) fn max_batch_documents(&self) -> usize {
+        self.0.core.options.max_batch_documents
+    }
+
+    pub(crate) fn max_source_bytes(&self) -> usize {
+        self.0.core.options.max_source_bytes
+    }
+
+    pub(crate) fn account_projection_is_idle(&self, account: &str) -> bool {
+        self.0.core.projection_clock.is_idle(account)
+    }
+
     pub(crate) fn status(&self) -> PublicationStatus {
         let core = &self.0.core;
         let s = &core.stats;
@@ -1561,16 +1627,15 @@ impl Core {
             }
         }
     }
-    fn complete_dirty(&self, jobs: &[Job], full_source: bool) {
+    fn complete_dirty(&self, intents: &PublicationIntents<'_>, full_source: bool) {
         if let Ok(mut dirty) = self.dirty.lock() {
-            for job in jobs {
-                for id in job.ids() {
-                    let key = (job.account.clone(), id.clone());
-                    let completed = if full_source {
-                        PublicationMode::Rebuild
-                    } else {
-                        intent_mode(jobs, &job.account, id)
-                    };
+            if dirty.is_empty() {
+                return;
+            }
+            for (&account, messages) in intents {
+                for (&id, &mode) in messages {
+                    let key = (account.to_owned(), id.to_owned());
+                    let completed = if full_source { PublicationMode::Rebuild } else { mode };
                     if dirty
                         .get(&key)
                         .is_some_and(|pending| completed.covers(*pending))
@@ -1714,31 +1779,21 @@ async fn run_owner(context: Arc<Context>, core: Arc<Core>, mut receiver: mpsc::R
         }
     }
 }
-fn requests(jobs: &[Job]) -> Vec<IndexPublicationRequest> {
-    let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+type PublicationIntents<'a> = BTreeMap<&'a str, BTreeMap<&'a str, PublicationMode>>;
+
+fn publication_intents(jobs: &[Job]) -> PublicationIntents<'_> {
+    let mut intents = PublicationIntents::new();
     for job in jobs {
-        groups
-            .entry(job.account.clone())
-            .or_default()
-            .extend(job.ids().iter().cloned());
+        if let Kind::Reconcile { ids, mode } = &job.kind {
+            let messages = intents.entry(job.account.as_str()).or_default();
+            for id in ids {
+                messages.entry(id.as_str())
+                    .and_modify(|previous| *previous = previous.strongest(*mode))
+                    .or_insert(*mode);
+            }
+        }
     }
-    groups
-        .into_iter()
-        .map(|(account_id, ids)| IndexPublicationRequest {
-            account_id,
-            stable_ids: ids.into_iter().collect(),
-        })
-        .collect()
-}
-fn intent_mode(jobs: &[Job], account: &str, id: &str) -> PublicationMode {
-    jobs.iter()
-        .filter(|job| job.account == account && job.ids().iter().any(|value| value == id))
-        .filter_map(|job| match job.kind {
-            Kind::Reconcile { mode, .. } => Some(mode),
-            _ => None,
-        })
-        .reduce(PublicationMode::strongest)
-        .unwrap_or(PublicationMode::Rebuild)
+    intents
 }
 async fn source_snapshot(
     context: &Context,
@@ -1761,12 +1816,29 @@ async fn source_snapshot(
 async fn live_postures(
     context: &Context,
     requests: &[IndexPublicationRequest],
+    snapshot: &IndexPublicationSnapshot,
 ) -> BTreeMap<String, mw_cache::AccountPosture> {
+    use crate::v6::PreparedMailPosture;
+    use mw_cache::AccountPosture;
+
     let source = context
         .hooks
         .read()
         .expect("v6 hooks lock")
         .publication_posture_source();
+    // The batched source query already reads the zero-access flag of every
+    // account. Reuse it only when the hook names this exact Store.
+    if matches!(source.prepared_mail_posture(), PreparedMailPosture::Store(scope)
+        if scope == *context.store.cache_scope().as_bytes())
+    {
+        return requests.iter().map(|request| {
+            let posture = match snapshot.account(&request.account_id) {
+                Some(account) if account.exists && !account.zero_access => AccountPosture::Standard,
+                _ => AccountPosture::ZeroAccess,
+            };
+            (request.account_id.clone(), posture)
+        }).collect();
+    }
     let mut postures = BTreeMap::new();
     for request in requests {
         postures.insert(
@@ -1777,10 +1849,7 @@ async fn live_postures(
     postures
 }
 fn current_jobs(jobs: &[Job]) -> Result<()> {
-    if jobs.iter().any(|job| {
-        job.gate.closed.load(Ordering::Acquire)
-            || job.epoch != job.gate.epoch.load(Ordering::Acquire)
-    }) {
+    if jobs.iter().any(|job| !job.gate.is_current(job.epoch)) {
         return Err(error("publication invalidated by account erasure"));
     }
     Ok(())
@@ -1799,7 +1868,11 @@ async fn reconcile(
     let mut published = false;
     let outcome = async {
         current_jobs(jobs)?;
-        let requests = requests(jobs);
+        let intents = publication_intents(jobs);
+        let requests = intents.iter().map(|(&account, messages)| IndexPublicationRequest {
+            account_id: account.to_owned(),
+            stable_ids: messages.keys().map(|&id| id.to_owned()).collect(),
+        }).collect::<Vec<_>>();
         let mut force_rebuild = jobs.iter().any(|job| {
             matches!(
                 job.kind,
@@ -1809,18 +1882,18 @@ async fn reconcile(
                 }
             )
         });
-        for attempt in 0..core.options.revalidation_attempts {
+        let metadata_jobs = jobs.iter().all(|job| {
+            matches!(job.kind, Kind::Reconcile {
+                mode: PublicationMode::Metadata | PublicationMode::AttachmentMetadata
+                    | PublicationMode::MetadataAndAttachment,
+                ..
+            })
+        });
+        let mut require_raw_snapshot = false;
+        let mut revalidations = 0;
+        'observe: loop {
             current_jobs(jobs)?;
-            let metadata_snapshot = !force_rebuild
-                && jobs.iter().all(|job| {
-                    matches!(
-                        job.kind,
-                        Kind::Reconcile {
-                            mode: PublicationMode::AttachmentMetadata,
-                            ..
-                        }
-                    )
-                });
+            let metadata_snapshot = !force_rebuild && metadata_jobs && !require_raw_snapshot;
             // Journal protocol step 1: the bound is taken BEFORE the source read,
             // so any change committed later has a higher seq and survives the
             // acknowledgement below (SQLite: seq order is commit order).
@@ -1850,10 +1923,22 @@ async fn reconcile(
                 Vec::new()
             };
             let snapshot = source_snapshot(context, &requests, metadata_snapshot).await?;
-            let postures = live_postures(context, &requests).await;
+            let postures = live_postures(context, &requests, &snapshot).await;
+            let erase_account = |account: &str| {
+                snapshot.account(account).is_some_and(|row| !row.exists || row.zero_access)
+                    || postures.get(account) != Some(&mw_cache::AccountPosture::Standard)
+            };
+            // Start the full observation before a batch that might physically
+            // erase an account. A metadata preview can then be discarded
+            // without repeating a physical index operation.
+            if metadata_snapshot && requests.iter().any(|request| erase_account(&request.account_id)) {
+                require_raw_snapshot = true;
+                continue 'observe;
+            }
             // A rebuild reads the entire source for each owned message. Size
             // the batch from the snapshot before opening any encrypted blobs
             // so a split does not read and parse the first half twice.
+            let source_limit = (core.options.max_source_bytes as u64).min(MAX_SOURCE_READ);
             if force_rebuild {
                 let source_bytes = requests.iter().filter(|request| {
                     postures.get(&request.account_id) == Some(&mw_cache::AccountPosture::Standard)
@@ -1862,16 +1947,19 @@ async fn reconcile(
                 }).map(|request| request.stable_ids.iter()
                     .filter_map(|id| snapshot.message(&request.account_id, id))
                     .fold(0u64, |total, observation| total
-                        .saturating_add(observation.envelope_bytes.unwrap_or(0))
-                        .saturating_add(observation.raw_body_bytes.unwrap_or(0))))
+                        .saturating_add(bounded_source_cost(observation, source_limit).0)))
                     .fold(0u64, u64::saturating_add);
                 if source_bytes > core.options.max_source_bytes as u64 {
                     return Err(error(SOURCE_BUDGET));
                 }
             }
             let mut changes = Vec::new();
+            let mut used_raw_source = false;
             let mut source_bytes = 0usize;
-            let mut prepared_bytes = 0usize;
+            let mut prepared = PreparedDocumentBudget {
+                remaining: core.options.max_prepared_bytes,
+                exhausted: false,
+            };
             let mut considered = 0usize;
             let mut removed = 0u64;
             let mut suppressed = false;
@@ -1879,15 +1967,10 @@ async fn reconcile(
                 let account = snapshot
                     .account(&request.account_id)
                     .ok_or_else(|| error("missing publication account observation"))?;
-                if !account.exists
-                    || account.zero_access
-                    || postures.get(&request.account_id)
-                        != Some(&mw_cache::AccountPosture::Standard)
-                {
+                if erase_account(&request.account_id) {
                     core.projection_clock.focus_changed(&request.account_id);
                     published = true;
-                    removed += context
-                        .search
+                    removed += context.search
                         .delete_account_physical_owned(context.owner()?, &request.account_id)
                         .map_err(|reason| {
                             context.search.poison_publication();
@@ -1914,17 +1997,23 @@ async fn reconcile(
                         continue;
                     };
                     considered += 1;
-                    let current = context
+                    let (mut current, current_oversized) = match context
                         .search
                         .publication_document(
                             &request.account_id,
                             id,
-                            64 * 1024 * 1024,
+                            MAX_SOURCE_READ,
                             core.options.max_prepared_bytes,
                         )
-                        .map_err(search_error)?;
-                    let mode = intent_mode(jobs, &request.account_id, id);
-                    if mode == PublicationMode::AttachmentMetadata && !force_rebuild {
+                    {
+                        Ok(doc) => (doc, false),
+                        // Old full documents can exceed today's read limit.
+                        // Rebuild them from bounded current source.
+                        Err(mw_search::SearchError::OversizedPublicationSource) => (None, true),
+                        Err(reason) => return Err(search_error(reason)),
+                    };
+                    let mode = intents[request.account_id.as_str()][id.as_str()];
+                    if mode == PublicationMode::AttachmentMetadata && !force_rebuild && !current_oversized {
                         // Repair only this existing index field; do not create an index or
                         // read raw MIME merely because a display projection was upgraded.
                         if let Some(mut doc) = current {
@@ -1938,14 +2027,7 @@ async fn reconcile(
                             .await?;
                             if doc.has_attachment != attachment {
                                 doc.has_attachment = attachment;
-                                let bytes = serde_json::to_vec(&doc)
-                                    .map_err(|_| error("index document could not be sized"))?;
-                                prepared_bytes = prepared_bytes
-                                    .checked_add(bytes.len())
-                                    .ok_or_else(|| error("index document budget overflow"))?;
-                                if prepared_bytes > core.options.max_prepared_bytes {
-                                    return Err(error(PREPARED_BUDGET));
-                                }
+                                prepared.charge(&doc)?;
                                 changes.push(mw_search::PublicationChange::Upsert(Arc::new(doc)));
                             }
                         }
@@ -1962,55 +2044,71 @@ async fn reconcile(
                         && current
                             .as_ref()
                             .is_some_and(|doc| doc.source_content_ref.is_none());
-                    let mut doc = if legacy_metadata
+                    let reuse_document = legacy_metadata
                         || (!force_rebuild
                             && message.internaldate.is_some()
                             && current.as_ref().is_some_and(|doc| {
                                 doc.source_content_ref.as_deref() == Some(content.as_str())
-                            })) {
-                        current.as_ref().unwrap().clone()
+                            }));
+                    // This path changes only metadata. Keep the decoded body in
+                    // place and compare the affected fields instead of cloning it.
+                    let mut doc = if reuse_document {
+                        current.take().unwrap()
                     } else {
+                        if metadata_snapshot {
+                            // An absent or stale indexed body needs the full
+                            // source budget before we materialize any MIME.
+                            // Nothing has been published, so this is not a retry.
+                            require_raw_snapshot = true;
+                            continue 'observe;
+                        }
+                        used_raw_source = true;
+                        let (cost, oversized) = bounded_source_cost(observation, source_limit);
                         source_bytes = source_bytes
-                            .checked_add(observation.envelope_bytes.unwrap_or(0) as usize)
-                            .and_then(|bytes| {
-                                bytes.checked_add(observation.raw_body_bytes.unwrap_or(0) as usize)
-                            })
+                            .checked_add(cost as usize)
                             .ok_or_else(|| error("index source budget overflow"))?;
                         if source_bytes > core.options.max_source_bytes {
                             return Err(error(SOURCE_BUDGET));
                         }
-                        build_document(
-                            &context.store,
-                            observation,
-                            core.options.max_source_bytes as u64,
-                            current.as_ref(),
-                            &content,
-                            false,
-                        )
-                        .await?
-                        .0
+                        if oversized {
+                            oversized_document(&context.store, observation, source_limit, current.as_ref(), &content).await?
+                        } else {
+                            build_document(
+                                &context.store, observation, source_limit, current.as_ref(), &content, false,
+                            )
+                            .await?
+                            .0
+                        }
                     };
-                    patch_current(&mut doc, message, observation.meta.as_ref())?;
+                    let mailbox_changed = doc.mailbox_id != message.mailbox_id;
+                    let previous_attachment = doc.has_attachment;
+                    let metadata_changed = patch_current(&mut doc, message, observation.meta.as_ref())?;
                     if mode.needs_attachment() && !force_rebuild {
                         doc.has_attachment =
                             attachment_flag(context, core, message, observation, &mut source_bytes)
                                 .await?;
                     }
-                    if !legacy_metadata {
+                    if !reuse_document {
                         doc.source_content_ref = Some(content);
                     }
-                    let encoded = serde_json::to_vec(&doc)
-                        .map_err(|_| error("index document could not be sized"))?;
-                    prepared_bytes = prepared_bytes
-                        .checked_add(encoded.len())
-                        .ok_or_else(|| error("index document budget overflow"))?;
-                    if prepared_bytes > core.options.max_prepared_bytes {
-                        return Err(error(PREPARED_BUDGET));
-                    }
-                    if force_rebuild || current.as_ref() != Some(&doc) {
-                        if current.as_ref().is_none_or(|old|old.to!=doc.to || old.cc!=doc.cc
-                            || old.mailbox_id!=doc.mailbox_id || old.account_id!=doc.account_id)
-                        {core.projection_clock.focus_changed(&request.account_id);}
+                    prepared.charge(&doc)?;
+                    let changed = if reuse_document {
+                        metadata_changed || previous_attachment != doc.has_attachment
+                    } else {
+                        force_rebuild || current.as_ref() != Some(&doc)
+                    };
+                    if changed {
+                        let focus_changed = if reuse_document {
+                            mailbox_changed
+                        } else {
+                            current.as_ref().is_none_or(|old| {
+                                old.to != doc.to || old.cc != doc.cc
+                                    || old.mailbox_id != doc.mailbox_id || old.account_id != doc.account_id
+                            })
+                        };
+                        if focus_changed {
+                            core.projection_clock.focus_changed(&request.account_id);
+                        }
                         changes.push(mw_search::PublicationChange::Upsert(Arc::new(doc)));
                     }
                 }
@@ -2021,22 +2119,52 @@ async fn reconcile(
             let publication = if changes.is_empty() {
                 None
             } else {
-                let receipt = context.search.publish_batch_owned(context.owner()?, &changes).map_err(|reason| {
-                    if context.search.publication_is_poisoned() {
-                        core.stats.poisoned.store(true, Ordering::Release);
+                let change_count = changes.len() as u64;
+                let search = Arc::clone(&context.search);
+                let owner = Arc::clone(context.owner()?);
+                let fences: Vec<_> = jobs.iter().map(|job| (Arc::clone(&job.gate), job.epoch)).collect();
+                // Commit and reader reload do synchronous filesystem work.
+                // The owner waits for this single batch before it takes more
+                // work, so it remains the only writer on the blocking pool.
+                let result = tokio::task::spawn_blocking(move || {
+                    if fences.iter().any(|(gate, epoch)| !gate.is_current(*epoch)) {
+                        return Err(error("publication invalidated by account erasure"));
                     }
-                    search_error(reason)
-                })?;
+                    search.publish_batch_owned(&owner, &changes).map_err(search_error)
+                }).await;
+                let receipt = match result {
+                    Ok(Ok(receipt)) => receipt,
+                    Ok(Err(reason)) => {
+                        if context.search.publication_is_poisoned() {
+                            core.stats.poisoned.store(true, Ordering::Release);
+                        }
+                        return Err(reason);
+                    }
+                    Err(join_error) => {
+                        // The worker may have changed the writer before it
+                        // failed. Mark the publication for source repair.
+                        published = true;
+                        tracing::warn!(%join_error, "index publication worker failed");
+                        return Err(error("index publication worker requires source repair"));
+                    }
+                };
                 published = true;
                 core.stats.batches.fetch_add(1, Ordering::Relaxed);
-                core.stats
-                    .changes
-                    .fetch_add(changes.len() as u64, Ordering::Relaxed);
+                core.stats.changes.fetch_add(change_count, Ordering::Relaxed);
                 Some(receipt)
             };
-            let after = source_snapshot(context, &requests, metadata_snapshot).await?;
-            let after_postures = live_postures(context, &requests).await;
-            let unchanged = snapshot.matches(&after)? && postures == after_postures;
+            // Metadata updates reuse the indexed body. The second read needs
+            // only owner, revision and content identity in that case. SQLite
+            // journal acknowledgement still compares matching snapshot shapes.
+            let metadata_recheck = metadata_snapshot
+                || (!force_rebuild && !used_raw_source && journal_upto.is_none());
+            let after = source_snapshot(context, &requests, metadata_recheck).await?;
+            let after_postures = live_postures(context, &requests, &after).await;
+            let unchanged = if metadata_recheck {
+                snapshot.matches_metadata(&after)?
+            } else {
+                snapshot.matches(&after)?
+            } && postures == after_postures;
             // Journal mode: Email/set returns before this publication, so the
             // same client's next mutation of the same message routinely
             // commits between the two reads (mark read, then restore). Every
@@ -2077,7 +2205,7 @@ async fn reconcile(
                     let keys = journal_heads.iter().map(|(account,id,upto)| (account.as_str(),id.as_str(),*upto)).collect::<Vec<_>>();
                     acknowledge_journal(context, core, &keys).await;
                 }
-                core.complete_dirty(jobs, force_rebuild);
+                core.complete_dirty(&intents, force_rebuild);
                 return Ok(IndexPublicationReceipt {
                     publication,
                     considered_messages: considered,
@@ -2091,7 +2219,8 @@ async fn reconcile(
             // reconstruct it rather than treating the operation as metadata-only.
             core.remember_dirty_as(jobs, Some(PublicationMode::Rebuild));
             force_rebuild = true;
-            if attempt + 1 == core.options.revalidation_attempts {
+            revalidations += 1;
+            if revalidations == core.options.revalidation_attempts {
                 context.search.poison_publication();
                 core.stats.poisoned.store(true, Ordering::Release);
                 return Err(error(
@@ -2099,7 +2228,6 @@ async fn reconcile(
                 ));
             }
         }
-        Err(error("index publication did not converge"))
     }
     .await;
     if outcome.is_err() && published {
@@ -2159,7 +2287,7 @@ pub(crate) fn patch_current(
     doc: &mut mw_search::IndexDoc,
     message: &mw_store::Message,
     meta: Option<&mw_store::StoredMeta>,
-) -> Result<()> {
+) -> Result<bool> {
     let derived: Vec<String> = doc
         .keywords
         .iter()
@@ -2174,24 +2302,32 @@ pub(crate) fn patch_current(
         .collect();
     let flags = serde_json::from_str::<Vec<crate::backend::Flag>>(&message.flags_json)
         .map_err(|_| error("current source flags are malformed"))?;
-    doc.keywords = crate::mapping::flags_to_keywords(&flags)
+    let mut keywords: Vec<String> = crate::mapping::flags_to_keywords(&flags)
         .into_keys()
         .collect();
-    doc.keywords.extend(derived);
+    keywords.extend(derived);
     if meta.is_some_and(|meta| meta.follow_up_at.is_some()) {
-        doc.keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
+        keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
     }
-    doc.keywords.sort();
-    doc.keywords.dedup();
-    doc.pinned = meta.is_some_and(|meta| meta.pinned);
-    doc.mailbox_id = message.mailbox_id.clone();
-    doc.size = message.size;
-    if let Some(date) = message.internaldate.as_deref() {
-        doc.date = chrono::DateTime::parse_from_rfc3339(date)
+    keywords.sort();
+    keywords.dedup();
+    let pinned = meta.is_some_and(|meta| meta.pinned);
+    let date = message.internaldate.as_deref().map_or(doc.date, |date| {
+        chrono::DateTime::parse_from_rfc3339(date)
             .map(|date| date.timestamp())
-            .unwrap_or(0);
+            .unwrap_or(0)
+    });
+    let mailbox_changed = doc.mailbox_id != message.mailbox_id;
+    let changed = mailbox_changed || doc.keywords != keywords || doc.pinned != pinned
+        || doc.size != message.size || doc.date != date;
+    if mailbox_changed {
+        doc.mailbox_id.clone_from(&message.mailbox_id);
     }
-    Ok(())
+    doc.keywords = keywords;
+    doc.pinned = pinned;
+    doc.size = message.size;
+    doc.date = date;
+    Ok(changed)
 }
 pub(crate) async fn build_document(
     store: &mw_store::Store,
@@ -2205,10 +2341,11 @@ pub(crate) async fn build_document(
         .message
         .as_ref()
         .ok_or_else(|| error("source is no longer owned"))?;
-    let limit = limit.min(64 * 1024 * 1024);
+    let limit = limit.min(MAX_SOURCE_READ);
     let size = observation.envelope_bytes.unwrap_or(0)
         .saturating_add(observation.raw_body_bytes.unwrap_or(0));
-    let (raw, envelope) = if allow_envelope_only && size > limit {
+    let body_over_budget = allow_envelope_only && size > limit;
+    let (raw, envelope) = if body_over_budget {
         let envelope = if observation.envelope_bytes.is_some_and(|bytes| bytes <= limit) {
             store.index_publication_envelope(message, limit).await?
         } else {
@@ -2226,14 +2363,49 @@ pub(crate) async fn build_document(
         let current = current.cloned();
         let content = content.to_owned();
         let slot = crate::engine::mime_permit().await;
-        return tokio::task::spawn_blocking(move || {
+        let (doc, incomplete) = tokio::task::spawn_blocking(move || {
             let _slot = slot;
             document_from_source(&message, pinned, raw, envelope, current.as_ref(), &content, true)
         })
         .await
-        .map_err(|reason| error(&format!("search MIME worker failed: {reason}")))?;
+        .map_err(|reason| error(&format!("search MIME worker failed: {reason}")))??;
+        return Ok((doc, incomplete || body_over_budget));
     }
-    document_from_source(message, pinned, raw, envelope, current, content, allow_envelope_only)
+    let (doc, incomplete) =
+        document_from_source(message, pinned, raw, envelope, current, content, allow_envelope_only)?;
+    Ok((doc, incomplete || body_over_budget))
+}
+
+async fn oversized_document(
+    store: &mw_store::Store,
+    observation: &IndexPublicationMessage,
+    limit: u64,
+    current: Option<&mw_search::IndexDoc>,
+    content: &str,
+) -> Result<mw_search::IndexDoc> {
+    if let Some(doc) = current.filter(|doc| {
+        !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content)
+    }) {
+        return Ok(doc.clone());
+    }
+    let message = observation.message.as_ref().ok_or_else(|| error("source is no longer owned"))?;
+    let mut email = if observation.envelope_bytes.is_some_and(|bytes| bytes <= limit) {
+        store.index_publication_envelope(message, limit).await?
+            .and_then(|bytes| serde_json::from_slice::<mw_jmap::Email>(&bytes).ok())
+            .unwrap_or_default()
+    } else {
+        mw_jmap::Email::default()
+    };
+    email.body_values.clear();
+    email.received_at = message.internaldate.clone().or(email.received_at);
+    email.size = message.size;
+    let filenames = email.attachments.iter().filter_map(|part| part.name.clone()).collect();
+    let mut doc = crate::search_index::build_index_doc(
+        &message.stable_id, &message.account_id, &message.mailbox_id, &email,
+        Vec::new(), filenames, String::new(), false, None, None,
+    );
+    doc.content_incomplete = true;
+    Ok(doc)
 }
 
 fn document_from_source(
@@ -2267,7 +2439,9 @@ fn document_from_source(
     email.size = message.size;
     let envelope_only = raw.is_none() && email.body_values.is_empty();
     if envelope_only {
-        if let Some(doc) = current.filter(|doc| doc.source_content_ref.as_deref() == Some(content))
+        if let Some(doc) = current.filter(|doc| {
+            !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content)
+        })
         {
             let mut doc = doc.clone();
             doc.from_addresses=email.from.iter().flatten().map(|a|a.email.clone()).collect();
@@ -2538,6 +2712,25 @@ mod journal_tests;
 #[cfg(test)]
 mod intent_contract_tests {
     use super::PublicationMode as Mode;
+
+    #[test]
+    fn prepared_document_budget_counts_exact_serialized_bytes() {
+        let doc = mw_search::IndexDoc {
+            subject: "A quoted \"résumé\"\n".into(),
+            ..Default::default()
+        };
+        let size = serde_json::to_vec(&doc).unwrap().len();
+        let mut budget = super::PreparedDocumentBudget {
+            remaining: size * 2 - 1,
+            exhausted: false,
+        };
+        budget.charge(&doc).unwrap();
+        assert_eq!(budget.remaining, size - 1);
+        assert!(super::exceeds_rebuild_budget(&budget.charge(&doc).unwrap_err()));
+        let mut exact = super::PreparedDocumentBudget { remaining: size, exhausted: false };
+        exact.charge(&doc).unwrap();
+        assert_eq!(exact.remaining, 0);
+    }
 
     #[test]
     fn publication_intents_preserve_both_obligations_in_union_and_completion() {

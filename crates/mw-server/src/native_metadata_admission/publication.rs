@@ -862,7 +862,7 @@ fn policy_identity(
         selector: selector.to_vec(),
     })
 }
-fn selector(needs: &Needs) -> Option<Vec<String>> {
+pub(super) fn selector(needs: &Needs) -> Option<Vec<String>> {
     if needs.native
         || needs.link_limit
         || needs.upload_bytes.is_some()
@@ -894,7 +894,7 @@ fn key(cookie: &str, selector: &[String]) -> Key {
     h.finalize().into()
 }
 const REQUEST_INPUT_SELECTOR: &str = "@request-inputs-v1";
-fn needed(def: &registry::SettingDef, selector: &[String]) -> bool {
+pub(super) fn needed(def: &registry::SettingDef, selector: &[String]) -> bool {
     selector.iter().any(|s| s == def.key)
         || matches!(
             def.key,
@@ -902,7 +902,7 @@ fn needed(def: &registry::SettingDef, selector: &[String]) -> bool {
         )
         || def.key.starts_with("ratelimit.")
 }
-fn subject_key(s: &SettingSubject<'_>) -> String {
+pub(super) fn subject_key(s: &SettingSubject<'_>) -> String {
     format!("{}\u{1f}{}\u{1f}{}", s.domain, s.account_id, s.address)
 }
 fn domains(source: &NativeAdmissionSnapshot) -> Result<Vec<String>, StoreError> {
@@ -918,7 +918,7 @@ fn domains(source: &NativeAdmissionSnapshot) -> Result<Vec<String>, StoreError> 
     }
     Ok(domains)
 }
-fn policy_subjects(
+pub(super) fn policy_subjects(
     source: &NativeAdmissionSnapshot,
     session: &Session,
 ) -> Result<Vec<CanonicalSettingSubject>, StoreError> {

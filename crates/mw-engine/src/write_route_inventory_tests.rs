@@ -84,6 +84,17 @@ async fn mailbox(hot: &Hot, role: &str) -> String {
 async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Value {
     let (response, stmts) = counted(&hot.threads, hot.send(&hot.a, calls)).await;
     let all: Vec<String> = stmts.0.iter().map(|s| shape(&s.sql)).collect();
+    if route == "move" {
+        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,")).count(), 1);
+        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM")).count(), 1, "{all:#?}");
+        assert!(!all.iter().any(|sql| sql.starts_with("SELECT id, account_id, name, role, uidvalidity, uidnext, highestmodseq,")), "{all:#?}");
+    }
+    if route == "keywords" {
+        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM")).count(), 1, "{all:#?}");
+    }
+    if route == "goal-mix-write (2 set + 2 get)" {
+        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT 'member' AS family")).count(), 2, "{all:#?}");
+    }
     let commits = all.iter().filter(|s| s.eq_ignore_ascii_case("COMMIT")).count();
     let begins = all.iter().filter(|s| s.to_ascii_uppercase().starts_with("BEGIN")).count();
     println!(
@@ -130,8 +141,18 @@ async fn inventory(hot: Hot, backend: &str) {
     hot.send(&a, vec![json!(["Email/get", {"accountId": a, "ids": [k], "properties": ["keywords"]}, "w"])]).await;
     let r = report(&hot, backend, "keywords", vec![json!(["Email/set", {"accountId": a, "update": {k.clone(): {"keywords/$seen": true}}}, "s"])]).await;
     assert!(method_responses(&r)[0][1]["updated"].get(&k).is_some(), "{r}");
+    assert_eq!(
+        method_responses(&r)[0][1]["newState"],
+        hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(),
+        "{r}",
+    );
     let r = report(&hot, backend, "move", vec![json!(["Email/set", {"accountId": a, "update": {m.clone(): {"mailboxIds": {sent.clone(): true}}}}, "s"])]).await;
     assert!(method_responses(&r)[0][1]["updated"].get(&m).is_some(), "{r}");
+    assert_eq!(
+        method_responses(&r)[0][1]["newState"],
+        hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(),
+        "{r}",
+    );
     let r = report(&hot, backend, "destroy", vec![json!(["Email/set", {"accountId": a, "destroy": [d]}, "s"])]).await;
     assert!(method_responses(&r)[0][1]["destroyed"].as_array().is_some_and(|v| !v.is_empty()), "{r}");
     let r = report(&hot, backend, "draft-create", vec![json!(["Email/set", {"accountId": a, "create": {"c1": {
@@ -143,13 +164,18 @@ async fn inventory(hot: Hot, backend: &str) {
     // The goal-mix write request: two Email/set with an Email/get after each.
     let (x, y) = (hot.a_ids[3].clone(), hot.a_ids[4].clone());
     let get = |id: &str, call: &str| json!(["Email/get", {"accountId": a, "ids": [id], "properties": ["id", "keywords", "mailboxIds"]}, call]);
-    report(&hot, backend, "goal-mix-write (2 set + 2 get)", vec![
+    let response = report(&hot, backend, "goal-mix-write (2 set + 2 get)", vec![
         json!(["Email/set", {"accountId": a, "update": {x.clone(): {"keywords/$flagged": true}}}, "s1"]),
         get(&x, "g1"),
         json!(["Email/set", {"accountId": a, "update": {y.clone(): {"keywords/$seen": true}}}, "s2"]),
         get(&y, "g2"),
     ])
     .await;
+    let methods = method_responses(&response);
+    for (write, read, id) in [(0, 1, &x), (2, 3, &y)] {
+        assert_eq!(methods[read][1]["state"], methods[write][1]["newState"], "{response}");
+        assert_eq!(methods[read][1]["list"][0]["id"], json!(id), "{response}");
+    }
 
     // The move's pre-upstream read must fence the account and supply the
     // current source revision, including any keyword update made first.

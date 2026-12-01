@@ -150,6 +150,15 @@ mod tests {
             store.get_account_envelope(&account, &id).await.unwrap(),
             Some(b"repaired".to_vec())
         );
+        let (source, envelope) = store.get_account_message_with_envelope(&account, &id)
+            .await.unwrap();
+        assert_eq!(source.cache_revision, repaired.cache_revision);
+        assert_eq!(source.blob_ref, repaired.blob_ref);
+        assert_eq!(envelope.as_deref(), Some(b"repaired".as_slice()));
+        assert!(matches!(
+            store.get_account_message_with_envelope("other-account", &id).await,
+            Err(StoreError::NotFound)
+        ));
         assert!(
             store
                 .get_account_envelope("other-account", &id)

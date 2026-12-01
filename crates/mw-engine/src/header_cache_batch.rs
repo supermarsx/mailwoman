@@ -119,17 +119,19 @@ impl Engine {
             }
         }
         if let Some(cache) = cache {
-            for (index, key) in inserts {
+            // All source witnesses were checked before either cache tier is warmed.
+            for chunk in inserts.chunk_by(|(left, _), (right, _)| {
+                left / mw_cache::MAX_MAIL_BATCH_KEYS == right / mw_cache::MAX_MAIL_BATCH_KEYS
+            }) {
+                let entries = chunk.iter().map(|(index, key)| {
+                    (key.as_str(), PlaintextDerived::new(output[*index]
+                        .as_deref().expect("validated projected envelope")))
+                }).collect::<Vec<_>>();
                 cache
-                    .insert_mail_bytes(
+                    .insert_mail_bytes_batch(
                         CacheClass::HeaderWindows,
-                        &key,
                         posture,
-                        PlaintextDerived::new(
-                            output[index]
-                                .as_deref()
-                                .expect("validated projected envelope"),
-                        ),
+                        &entries,
                         mw_store::header_envelope::MAX_HEADER_ENVELOPE_BYTES,
                     )
                     .await

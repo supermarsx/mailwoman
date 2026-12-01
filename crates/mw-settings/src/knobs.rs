@@ -893,6 +893,14 @@ pub static CATALOGUE: &[Knob] = &[
         "search index location (memory or a path)",
     ),
     boot(
+        "MW_SEARCH_INDEX_WORKERS",
+        Gr::Storage,
+        Plain,
+        R::Boot,
+        "automatic",
+        "search indexing workers (1 to 3 with the default writer memory budget)",
+    ),
+    boot(
         "MW_WKD_DIR",
         Gr::Storage,
         Path,

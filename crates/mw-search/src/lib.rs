@@ -119,7 +119,12 @@ pub struct IndexDoc {
     /// have no witness and must be rebuilt from current owned source first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_content_ref: Option<String>,
+    /// The bounded publication retained headers but could not read full MIME.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_incomplete: bool,
 }
+
+const INCOMPLETE_CONTENT_TERM: &str = "$mw:content:partial";
 
 fn importance_rank(doc: &IndexDoc) -> u64 {
     if doc.keywords.iter().any(|key| key == KW_PRIORITY_HIGH) {
@@ -311,6 +316,8 @@ pub enum SearchError {
     Parse(String),
     #[error("io error: {0}")]
     Io(String),
+    #[error("index source working-set limit exceeded")]
+    OversizedPublicationSource,
 }
 
 impl From<tantivy::TantivyError> for SearchError {
@@ -767,6 +774,9 @@ impl Index {
         td.add_text(f.account_id, &doc.account_id);
         td.add_text(f.mailbox, &doc.mailbox_id);
         td.add_text(f.from, &doc.from);
+        if doc.content_incomplete {
+            td.add_text(f.keywords, INCOMPLETE_CONTENT_TERM);
+        }
         if doc.address_version>=1 {td.add_text(f.keywords,"$mw:address:v1");}
         for (prefix,addresses) in [("$mw:address:from:",&doc.from_addresses),("$mw:address:to:",&doc.to_addresses),("$mw:address:cc:",&doc.cc_addresses)] {
             for address in addresses {let address=address.trim();if !address.is_empty()&&address.len()<=1024&&!address.chars().any(char::is_control){td.add_text(f.keywords,format!("{prefix}{}",address.to_lowercase()));}}
@@ -792,7 +802,9 @@ impl Index {
             td.add_text(f.filename, name);
         }
         for kw in &doc.keywords {
-            if !kw.starts_with("$mw:address:"){td.add_text(f.keywords, kw);}
+            if !kw.starts_with("$mw:address:") && kw != INCOMPLETE_CONTENT_TERM {
+                td.add_text(f.keywords, kw);
+            }
         }
         td.add_text(f.from_sort, doc.from.to_lowercase());
         td.add_text(f.subject_sort, doc.subject.to_lowercase());
@@ -966,6 +978,26 @@ impl Index {
         Ok(n as u64)
     }
 
+    /// Count documents with complete content for the account. Older indexes
+    /// carry no partial-content term, so their documents remain readable.
+    pub fn account_content_doc_count(&self, account_id: &str) -> Result<u64> {
+        let searcher = self.reader.searcher();
+        let marker = Term::from_field_text(self.fields.keywords, INCOMPLETE_CONTENT_TERM);
+        if searcher.doc_freq(&marker)? == 0 {
+            return Ok(searcher.search(&self.account_query(account_id), &Count)? as u64);
+        }
+        let query = BooleanQuery::new(vec![
+            (Occur::Must, Box::new(self.account_query(account_id))),
+            (Occur::MustNot, term_query(self.fields.keywords, INCOMPLETE_CONTENT_TERM)),
+        ]);
+        Ok(searcher.search(&query, &Count)? as u64)
+    }
+
+    pub fn incomplete_content_doc_count(&self) -> Result<u64> {
+        let query = term_query(self.fields.keywords, INCOMPLETE_CONTENT_TERM);
+        Ok(self.reader.searcher().search(query.as_ref(), &Count)? as u64)
+    }
+
     /// Every account id that has at least one live document, sorted.
     ///
     /// Read from the `account_id` term dictionary of each segment. A dictionary
@@ -1004,6 +1036,64 @@ impl Index {
             }
         }
         Ok(ids)
+    }
+
+    /// Certify each owned message ID against one live searcher generation.
+    /// Postings give exact bindings without loading stored bodies or JSON.
+    pub fn account_membership_matches(&self, account_id: &str, stable_ids: &[String]) -> Result<bool> {
+        use std::collections::{HashMap, HashSet};
+        use tantivy::{DocSet, TERMINATED};
+
+        let searcher = self.reader.searcher();
+        let account = self.account_query(account_id);
+        if searcher.search(&account, &Count)? != stable_ids.len() {
+            return Ok(false);
+        }
+        if stable_ids.is_empty() {
+            return Ok(true);
+        }
+        let with_addresses = BooleanQuery::new(vec![
+            (Occur::Must, Box::new(account)),
+            (Occur::Must, term_query(self.fields.keywords, "$mw:address:v1")),
+        ]);
+        let addresses = searcher.search(&with_addresses, &DocSetCollector)?;
+        if addresses.len() != stable_ids.len() {
+            return Ok(false);
+        }
+        let mut by_segment = HashMap::<_, HashSet<_>>::new();
+        for address in addresses {
+            by_segment.entry(address.segment_ord).or_default().insert(address.doc_id);
+        }
+        let mut segments = Vec::with_capacity(by_segment.len());
+        for (ordinal, remaining) in by_segment {
+            let inverted = searcher.segment_reader(ordinal).inverted_index(self.fields.stable_id)?;
+            segments.push((inverted, remaining));
+        }
+        for id in stable_ids {
+            let term = Term::from_field_text(self.fields.stable_id, id);
+            let mut found = false;
+            for (inverted, remaining) in &mut segments {
+                if remaining.is_empty() {
+                    continue;
+                }
+                let Some(mut postings) = inverted.read_postings(&term, IndexRecordOption::Basic)? else {
+                    continue;
+                };
+                while postings.doc() != TERMINATED {
+                    if remaining.remove(&postings.doc()) {
+                        if found {
+                            return Ok(false);
+                        }
+                        found = true;
+                    }
+                    postings.advance();
+                }
+            }
+            if !found {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Re-key a document onto a new mailbox after a stable-id-preserving move

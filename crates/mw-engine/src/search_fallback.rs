@@ -5,12 +5,12 @@ use std::sync::{Arc, Mutex, Weak};
 use mw_store::index_publication::{IndexPublicationMessage, IndexPublicationRequest};
 use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
 
-use crate::{Engine, EngineError, Result};
+use crate::{Engine, EngineError, Result, attachment_metadata::AttachmentCorrection};
 
 type Flight = OnceCell<Option<Arc<Snapshot>>>;
 
 #[derive(Default)]
-pub(crate) struct Flights(Mutex<HashMap<String, Weak<Flight>>>);
+pub(crate) struct Flights(Mutex<HashMap<(String, u64, bool), Weak<Flight>>>);
 
 pub(crate) struct Snapshot {
     pub(crate) index: Arc<mw_search::Index>,
@@ -22,6 +22,7 @@ pub(crate) struct Snapshot {
 static SCANS: Semaphore = Semaphore::const_new(2);
 const BATCH: usize = 64;
 const SOURCE_LIMIT: u64 = 64 * 1024 * 1024;
+const INDEX_REUSE_BATCH_BYTES: usize = 16 * 1024 * 1024;
 
 fn search_error(error: impl std::fmt::Display) -> EngineError {
     EngineError::Protocol(format!("search fallback: {error}"))
@@ -35,22 +36,59 @@ impl Engine {
         account: &str,
         address: bool,
     ) -> Result<bool> {
+        self.content_index_ready(account, address, false).await
+    }
+
+    /// When SQL will confirm folder membership or supply the top-level
+    /// metadata set, fold the count into the response-state read. Bare
+    /// account searches can already share that read with hit ownership.
+    pub(crate) async fn content_index_ready(
+        &self,
+        account: &str,
+        address: bool,
+        share_response_state: bool,
+    ) -> Result<bool> {
+        if !self.fence_content_index(account).await {
+            return Ok(false);
+        }
+        let frame = share_response_state
+            .then(|| crate::request_scope::RequestFrame::current(account))
+            .flatten()
+            .filter(|frame| frame.get().is_none());
+        let messages = if let Some(frame) = frame {
+            match self.store().session_state_counters_with_message_count(account).await {
+                Ok((counters, messages)) => {
+                    frame.put(Arc::new(counters));
+                    messages
+                }
+                Err(_) => self.store().count_account_messages(account).await?,
+            }
+        } else {
+            self.store().count_account_messages(account).await?
+        };
+        Ok(self.content_index_covers(account, address, messages))
+    }
+
+    pub(crate) async fn fence_content_index(&self, account: &str) -> bool {
         if !self.index_allowed(account).await {
             self.search_ram.forget(account);
-            return Ok(false);
+            return false;
         }
-        if self.index_publication_poisoned() || self.index_read_fence(account).await.is_err() {
-            return Ok(false);
-        }
-        let messages = self.store().count_account_messages(account).await?;
+        self.index_rebuild.membership_verified(account)
+            && !self.index_publication_poisoned()
+            && self.index_read_fence(account).await.is_ok()
+    }
+
+    pub(crate) fn content_index_covers(&self, account: &str, address: bool, messages: u64) -> bool {
         let index = self.search();
-        Ok(index
-            .account_doc_count(account)
+        index
+            .account_content_doc_count(account)
             .is_ok_and(|count| count == messages)
             && (!address
                 || index
                     .account_address_doc_count(account)
-                    .is_ok_and(|count| count == messages)))
+                    .is_ok_and(|count| count == messages))
+            && self.index_publisher.account_projection_is_idle(account)
     }
 
     /// Overlapping readers share one scan. The weak entry never serves as a
@@ -58,7 +96,10 @@ impl Engine {
     pub(crate) async fn fallback_search_index(
         &self,
         account: &str,
+        verify_attachments: bool,
     ) -> Result<Option<Arc<Snapshot>>> {
+        let (generation, corrections) = self.attachment_repairs.snapshot(account);
+        let key = (account.to_owned(), generation, verify_attachments);
         let flight = {
             let mut flights = self
                 .search_fallback
@@ -66,16 +107,16 @@ impl Engine {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             flights.retain(|_, weak| weak.strong_count() != 0);
-            if let Some(existing) = flights.get(account).and_then(Weak::upgrade) {
+            if let Some(existing) = flights.get(&key).and_then(Weak::upgrade) {
                 existing
             } else {
                 let flight = Arc::new(Flight::new());
-                flights.insert(account.to_owned(), Arc::downgrade(&flight));
+                flights.insert(key, Arc::downgrade(&flight));
                 flight
             }
         };
         let snapshot = flight
-            .get_or_try_init(|| self.build_fallback_search_index(account))
+            .get_or_try_init(|| self.build_fallback_search_index(account, &corrections, verify_attachments))
             .await?;
         Ok(
             if self.index_allowed(account).await && !self.index_paused(account).await {
@@ -86,7 +127,12 @@ impl Engine {
         )
     }
 
-    async fn build_fallback_search_index(&self, account: &str) -> Result<Option<Arc<Snapshot>>> {
+    async fn build_fallback_search_index(
+        &self,
+        account: &str,
+        corrections: &HashMap<String, AttachmentCorrection>,
+        verify_attachments: bool,
+    ) -> Result<Option<Arc<Snapshot>>> {
         let permit = Arc::new(SCANS.acquire().await.map_err(search_error)?);
         if !self.index_allowed(account).await || self.index_paused(account).await {
             return Ok(None);
@@ -120,11 +166,29 @@ impl Engine {
             {
                 return Ok(None);
             }
+            let [request] = requests;
+            let search = Arc::clone(self.search_handle());
+            let mut candidates = tokio::task::spawn_blocking(move || {
+                search.fetch_source_document_batch(
+                    &request.account_id, &request.stable_ids, INDEX_REUSE_BATCH_BYTES,
+                )
+            })
+            .await
+            .ok()
+            .and_then(std::result::Result::ok)
+            .flatten();
             for id in ids {
                 let Some(observation) = snapshot.message(account, id) else {
                     continue;
                 };
-                match self.fallback_document(account, observation).await {
+                let current = match candidates.as_mut() {
+                    Some(docs) => docs.remove(id),
+                    None => self.search()
+                        .publication_document(account, id, u64::MAX, usize::MAX)
+                        .ok()
+                        .flatten(),
+                };
+                match self.fallback_document(account, observation, current, corrections.get(id), verify_attachments).await {
                     Ok(Some((doc, incomplete))) => {
                         if send.send(doc).await.is_err() {
                             let error = writer
@@ -162,6 +226,9 @@ impl Engine {
         &self,
         account: &str,
         observation: &IndexPublicationMessage,
+        current: Option<mw_search::IndexDoc>,
+        correction: Option<&AttachmentCorrection>,
+        verify_attachments: bool,
     ) -> Result<Option<(mw_search::IndexDoc, bool)>> {
         let Some(message) = observation.message.as_ref() else {
             return Ok(None);
@@ -170,17 +237,17 @@ impl Engine {
             .content_blob_ref
             .clone()
             .unwrap_or_else(|| format!("envelope:{}", message.cache_revision));
-        let current = self
-            .search()
-            .fetch_doc(&message.stable_id)
-            .ok()
-            .flatten()
-            .filter(|doc| {
-                doc.account_id == account
-                    && doc.source_content_ref.as_deref() == Some(content.as_str())
-            });
+        let correction = correction.filter(|value| {
+            observation.content_blob_ref.as_deref() == Some(value.blob.as_str())
+        });
+        let current = current.filter(|doc| {
+            doc.account_id == account
+                && doc.stable_id == message.stable_id
+                && doc.source_content_ref.as_deref() == Some(content.as_str())
+        });
         let (mut doc, incomplete) = match current {
-            Some(doc) if doc.address_version >= 1 && message.internaldate.is_some() => (doc, false),
+            Some(doc) if !doc.content_incomplete && doc.address_version >= 1 && message.internaldate.is_some()
+                && (!verify_attachments || correction.is_some()) => (doc, false),
             other => {
                 crate::index_publication::build_document(
                     self.store(),
@@ -194,6 +261,9 @@ impl Engine {
             }
         };
         crate::index_publication::patch_current(&mut doc, message, observation.meta.as_ref())?;
+        if let Some(correction) = correction {
+            doc.has_attachment = correction.has_attachment;
+        }
         Ok(Some((doc, incomplete)))
     }
 }

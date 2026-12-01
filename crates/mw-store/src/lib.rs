@@ -262,7 +262,7 @@ pub use v9_tail::{
 };
 
 pub use cache::{
-    Account, AccountKind, Mailbox, MailboxUpsert, Message, MessageLocation, MessageMoveCoordinates, MessageUpsert,
+    Account, AccountKind, AccountMailboxSnapshot, Mailbox, MailboxUpsert, Message, MessageLocation, MessageMoveCoordinates, MessageUpsert,
     NewAccount,
 };
 pub use redact::Redacted;
@@ -448,7 +448,6 @@ impl Store {
         };
         let mut opts = SqliteConnectOptions::from_str(&url)?
             .busy_timeout(Duration::from_secs(5))
-            .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .pragma("recursive_triggers", "ON");
         if let Some(file) = &db_file { opts = opts.filename(file); }
@@ -495,7 +494,10 @@ impl Store {
             return Self::finish_sqlite(existing.expect("pinned existing generation"), key).await;
         }
         if db_file.is_some() {
-            sqlite_startup::prepare(&opts).await.map_err(|e| match &db_file {
+            // WAL persists in the file. Only the generation owner sets it;
+            // pooled and validation connections inherit it on open.
+            let recovery = opts.clone().journal_mode(SqliteJournalMode::Wal);
+            sqlite_startup::prepare(&recovery).await.map_err(|e| match &db_file {
                 Some(f) => StoreError::Encryption(encryption::classify_open_error(f, e, keyed)),
                 None => StoreError::Db(e),
             })?;

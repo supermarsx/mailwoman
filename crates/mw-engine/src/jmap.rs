@@ -8,7 +8,7 @@
 //! cache the sync engine keeps fresh; sends fan out through the account's
 //! `MailSubmitter` and are filed back into `Sent`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -211,6 +211,23 @@ impl Engine {
             .and_then(Value::as_array)
             .unwrap_or(&empty);
 
+        let mut move_batch = None;
+        if rt.is_some() && !self.index_publisher.acknowledges_after_journal()
+            && let Some(ids) = batch_move_ids(account_id, calls, self.index_publisher.max_batch_documents())
+            && let Ok(rows) = self.store().account_message_memberships(account_id, &ids).await
+        {
+            let owned = ids.into_iter().filter(|id| rows.contains_key(id)).collect::<Vec<_>>();
+            if !owned.is_empty()
+                && let Ok(ticket) = self.index_publisher.batched_mail_mutation(account_id, owned.clone()).await
+            {
+                move_batch = Some(RequestMovePublication {
+                    ticket,
+                    covered: owned.into_iter().collect(),
+                    moved: Default::default(),
+                });
+            }
+        }
+
         let mut responses: Vec<Value> = Vec::new();
         // A write that succeeded in this request: other sessions of the account
         // hear of it below (t39 L8).
@@ -336,7 +353,7 @@ impl Engine {
             let mut implicit: Option<Value> = None;
             let resp = match &rt {
                 Some(rt) => {
-                    self.dispatch(account_id, rt, name, &args, &mut created_ids, &mut implicit)
+                    self.dispatch(account_id, rt, name, &args, &mut created_ids, &mut implicit, &mut move_batch)
                         .await
                 }
                 None => json!({
@@ -369,6 +386,9 @@ impl Engine {
                 responses.push(json!(["Email/set", email_set, call_id]));
             }
         }
+        if let Some(batch) = move_batch {
+            batch.finish().await;
+        }
         // The upstream's own change notification (IMAP IDLE) does not report
         // every write made through this engine (flags set on the same server,
         // for one), so a write here is pushed to the account's other sessions
@@ -389,6 +409,7 @@ impl Engine {
     }
 
     /// Dispatch a single resolved method call to its handler.
+    #[allow(clippy::too_many_arguments)]
     async fn dispatch(
         &self,
         account_id: &str,
@@ -397,6 +418,7 @@ impl Engine {
         args: &Value,
         created_ids: &mut HashMap<String, String>,
         implicit: &mut Option<Value>,
+        move_batch: &mut Option<RequestMovePublication>,
     ) -> Value {
         match name {
             "Mailbox/get" => self.mailbox_get(account_id, rt, args).await,
@@ -412,7 +434,7 @@ impl Engine {
             "Email/queryChanges" => self.email_query_changes(account_id, args).await,
             "Email/get" => self.email_get(account_id, args).await,
             "Email/changes" => self.type_changes(account_id, ChangeType::Email, args).await,
-            "Email/set" => self.email_set(account_id, rt, args, created_ids).await,
+            "Email/set" => self.email_set_with_move_batch(account_id, rt, args, created_ids, move_batch).await,
             "EmailSubmission/set" => {
                 self.submission_set(account_id, rt, args, created_ids, implicit)
                     .await
@@ -548,7 +570,13 @@ impl Engine {
     // ---- Mailbox/get ----------------------------------------------------
 
     async fn mailbox_get(&self, account_id: &str, rt: &AccountRuntime, args: &Value) -> Value {
-        let role_view = match self.mailbox_role_view(account_id).await {
+        let wants_synced = folders::wants_property(args, "mailwomanSynced");
+        let with_cursors = wants_synced && self.initial_sync_status(account_id) != "ready";
+        let crate::folder_roles::MailboxGetView {
+            roles: role_view,
+            synced,
+            saved_searches,
+        } = match self.mailbox_role_view_for_get(account_id, with_cursors).await {
             Ok(view) => view,
             Err(error) => return server_fail(&error),
         };
@@ -571,12 +599,14 @@ impl Engine {
         if args.get("mailwomanRetryInitialSync") == Some(&Value::Bool(true)) {
             self.retry_initial_sync(account_id);
         }
-        let wants_synced = folders::wants_property(args, "mailwomanSynced");
         let account_ready = self.initial_sync_status(account_id) == "ready";
-        // One cursor read for every mailbox, not one per mailbox (t34-e12). A
-        // failed read answers "not synced", as each failed per-mailbox read did.
+        // The usual read already has cursors. Keep the independent fallback
+        // if the snapshot failed or the account became pending during the read.
         let synced_ids = if wants_synced && !account_ready {
-            self.store().mailboxes_with_cursor(account_id).await.unwrap_or_default()
+            match synced {
+                Some(ids) => ids,
+                None => self.store().mailboxes_with_cursor(account_id).await.unwrap_or_default(),
+            }
         } else {
             std::collections::HashSet::new()
         };
@@ -621,14 +651,15 @@ impl Engine {
         }
         // Saved searches surface as virtual folders (role:null +
         // mailwomanSearchQuery). Querying one runs its stored filter (§2.1).
-        // The owner's existence check and its saved searches share one
-        // statement (t34-e12).
-        let saved = match self.store().native_personal_saved_searches(account_id).await {
-            Ok(Some((_owner, saved))) => saved,
-            Ok(None) => {
-                return json!({"type":"serverFail","description":"Personal owner unavailable"});
-            }
-            Err(error) => return server_fail(&error),
+        let saved = match saved_searches {
+            Some(saved) => saved,
+            None => match self.store().native_personal_saved_searches(account_id).await {
+                Ok(Some((_owner, saved))) => saved,
+                Ok(None) => {
+                    return json!({"type":"serverFail","description":"Personal owner unavailable"});
+                }
+                Err(error) => return server_fail(&error),
+            },
         };
         for s in &saved {
             if !s.as_folder {
@@ -782,6 +813,40 @@ impl Engine {
         let tie_breakers = sort_tie_breakers(args);
         let custom_sort = sort != mw_search::Sort::received_desc() || !tie_breakers.is_empty();
 
+        if want_total
+            && anchor.is_none()
+            && sql_limit != i64::MAX
+            && let QueryRoute::Sql(mailbox) = query_route(&filter, custom_sort)
+        {
+            let offset = position.min(i64::MAX as u64) as i64;
+            let frame = crate::request_scope::RequestFrame::current(account_id)
+                .filter(|frame| frame.get().is_none());
+            let page = if let Some(frame) = frame {
+                match self.store()
+                    .owned_mailbox_message_page_with_state(account_id, &mailbox, sql_limit, offset).await
+                {
+                    Ok(value) => value.map(|(ids, total, counters)| {
+                        frame.put(std::sync::Arc::new(counters));
+                        (ids, total)
+                    }),
+                    // A broken counter log must not turn a readable folder
+                    // into an error. Retain the independent fallbacks.
+                    Err(_) => self.store()
+                        .owned_mailbox_message_page(account_id, &mailbox, sql_limit, offset).await?,
+                }
+            } else {
+                self.store().owned_mailbox_message_page(account_id, &mailbox, sql_limit, offset).await?
+            };
+            if let Some((ids, total)) = page {
+                return Ok(QueryPage {
+                    ids,
+                    position,
+                    total: Some(total),
+                    total_truncated: false,
+                });
+            }
+        }
+
         let mut additional_filter = None;
         let mut shared_index_ready = None;
         // t50hp-e26 (S3-a): `{inMailbox, notKeyword: "$seen"}` with limit 0/1
@@ -809,14 +874,22 @@ impl Engine {
             {
                 return Ok(page);
             }
-            // t50hp-e31: the unread-count shape's folder read also carries the
-            // folder's first unread id, so the shortcut's limit-1 id costs no
-            // statement of its own.
+            // Only the limit-1 shortcut needs the first unread id. The
+            // count-only query can read the stored counter and posture alone.
             let resolved = if unread_shape {
-                self.store()
-                    .mailbox_with_zero_access_and_first_unread(&mailbox)
-                    .await
-                    .map(|(m, zero, first)| (m, Some((zero, first))))
+                if !crate::query_plan::legacy()
+                    && crate::unread_count_shortcut::window(args, custom_sort) == Ok(1)
+                {
+                    self.store()
+                        .mailbox_with_zero_access_and_first_unread(&mailbox)
+                        .await
+                        .map(|(m, zero, first)| (m, Some((zero, first))))
+                } else {
+                    self.store()
+                        .get_mailbox_with_zero_access(&mailbox)
+                        .await
+                        .map(|(m, zero)| (m, Some((zero, None))))
+                }
             } else {
                 self.store().get_mailbox(&mailbox).await.map(|m| (m, None))
             };
@@ -882,21 +955,31 @@ impl Engine {
                     .saturating_add_signed(anchor_offset),
                 None => position,
             };
+            let offset = start.min(i64::MAX as u64) as i64;
+            if let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
+                .filter(|frame| frame.get().is_none())
+                && let Ok((ids, total, counters)) = self.store()
+                    .account_message_page_with_state(account_id, sql_limit, offset, want_total)
+                    .await
+            {
+                frame.put(std::sync::Arc::new(counters));
+                return Ok(QueryPage {
+                    ids,
+                    position: start,
+                    total,
+                    total_truncated: false,
+                });
+            }
+            let (ids, total) = if want_total {
+                let (ids, total) = self.store().account_message_page(account_id, sql_limit, offset).await?;
+                (ids, Some(total))
+            } else {
+                (self.store().list_account_message_ids(account_id, sql_limit, offset).await?, None)
+            };
             return Ok(QueryPage {
-                ids: self
-                    .store()
-                    .list_account_message_ids(
-                        account_id,
-                        sql_limit,
-                        start.min(i64::MAX as u64) as i64,
-                    )
-                    .await?,
+                ids,
                 position: start,
-                total: if want_total {
-                    Some(self.store().count_account_messages(account_id).await?)
-                } else {
-                    None
-                },
+                total,
                 total_truncated: false,
             });
         }
@@ -1045,14 +1128,14 @@ impl Engine {
         {
             return Ok(None);
         }
-        let ready = self.shared_content_index_ready(account_id, search_index::has_address_glob(filter)).await?;
+        let ready = self.content_index_ready(account_id, search_index::has_address_glob(filter), true).await?;
         *shared_index_ready = Some(ready);
-        if !ready {
+        if !ready || (self.attachment_repairs.pending(account_id) && search_index::filters_on_attachments(filter)) {
             return Ok(None);
         }
         self.projection_ready().await?;
         let mut budget = crate::query_plan::combine_cap();
-        let clauses = self.resolve_nodes(account_id, &nodes, &mut budget).await?;
+        let clauses = self.resolve_nodes(account_id, &nodes, &mut budget, None).await?;
         let resident = self.resident_search_index(account_id).await;
         let mut hits = self
             .index_hits(resident.as_deref().unwrap_or_else(|| self.search()), account_id, search_index::from_clauses(clauses, sort), tie_breakers)
@@ -1342,6 +1425,7 @@ impl Engine {
         account_id: &str,
         nodes: &[crate::query_plan::Node],
         budget: &mut usize,
+        mut source_count: Option<&mut Option<u64>>,
     ) -> std::result::Result<Vec<mw_search::Expr>, QueryFail> {
         use crate::query_plan::{Taken, assemble, meta_nodes, taken};
         let mut metas = Vec::new();
@@ -1360,7 +1444,7 @@ impl Engine {
         }
         let mut resolved_distinct: Vec<mw_search::Expr> = Vec::with_capacity(distinct.len());
         for conj in &distinct {
-            resolved_distinct.push(self.resolve_meta(account_id, conj, budget).await?);
+            resolved_distinct.push(self.resolve_meta(account_id, conj, budget, source_count.as_deref_mut()).await?);
         }
         // One expression per occurrence; equal subtrees share the id set (an
         // Arc), so a duplicate costs no memory.
@@ -1388,40 +1472,46 @@ impl Engine {
     /// condition is injected as an id set, or, when it is only a folder
     /// condition or does not fit the budget, checked in SQL against the
     /// index's hits (filter).
+    #[allow(clippy::too_many_arguments)]
     async fn combined_hits(
         &self,
         index: &mw_search::Index,
         account_id: &str,
         top: Option<crate::query_plan::MetaConj>,
         nodes: Vec<crate::query_plan::Node>,
+        prepared_clauses: Option<Vec<mw_search::Expr>>,
         sort: mw_search::Sort,
         tie_breakers: &[mw_search::Sort],
     ) -> std::result::Result<mw_search::SearchHits, QueryFail> {
         use crate::query_plan::{FILTER_CHUNK, Taken, combine_cap, id_set, meta_nodes, taken};
-        self.projection_ready().await?;
-        let mut budget = combine_cap();
         // The top-level set: a folder-only condition is checked against the
         // index's hits (its ids would be the whole folder); otherwise injected
         // when it fits the budget.
-        let mut metas = Vec::new();
-        for node in &nodes {
-            meta_nodes(node, &mut metas);
-        }
-        if metas.len() > crate::query_plan::MAX_META_NODES {
-            taken(Taken::TooBroad);
-            return Err(QueryFail::Unsupported(crate::query_plan::TOO_MANY));
-        }
-        let top_ids = match &top {
-            Some(conj) if !conj.is_folder_only() => {
-                let ids = self.meta_ids_within(account_id, conj, budget).await?;
-                if let Some(ids) = &ids {
-                    budget -= ids.len();
-                }
-                ids
+        let (mut clauses, top_ids) = if let Some(clauses) = prepared_clauses {
+            (clauses, None)
+        } else {
+            self.projection_ready().await?;
+            let mut budget = combine_cap();
+            let mut metas = Vec::new();
+            for node in &nodes {
+                meta_nodes(node, &mut metas);
             }
-            _ => None,
+            if metas.len() > crate::query_plan::MAX_META_NODES {
+                taken(Taken::TooBroad);
+                return Err(QueryFail::Unsupported(crate::query_plan::TOO_MANY));
+            }
+            let top_ids = match &top {
+                Some(conj) if !conj.is_folder_only() => {
+                    let ids = self.meta_ids_within(account_id, conj, budget, None).await?;
+                    if let Some(ids) = &ids {
+                        budget -= ids.len();
+                    }
+                    ids
+                }
+                _ => None,
+            };
+            (self.resolve_nodes(account_id, &nodes, &mut budget, None).await?, top_ids)
         };
-        let mut clauses = self.resolve_nodes(account_id, &nodes, &mut budget).await?;
         let confirm_only = top.is_none();
         let filter = match (top, top_ids) {
             // No top-level set: the hits are confirmed in SQL as the
@@ -1453,8 +1543,6 @@ impl Engine {
                 keep.extend(self.store().projection_filter_ids(&query, chunk).await?);
             }
             hits.ids.retain(|id| keep.contains(id));
-        } else {
-            // Injected: every id already came from the account's SQL set.
         }
         Ok(hits)
     }
@@ -1480,13 +1568,40 @@ impl Engine {
         };
         let mut fallback = None;
         let mut resident = None;
+        let mut combined_clauses = None;
         if matches!(route, Route::Index | Route::Combined { .. }) {
             let address = search_index::has_address_glob(filter)
                 || extra.is_some_and(search_index::has_address_glob);
-            let ready = match shared_index_ready {
+            let shared_ready = match shared_index_ready {
                 Some(ready) => ready,
-                None => self.shared_content_index_ready(account_id, address).await?,
+                None if let Route::Combined { top: None, nodes } = &route => {
+                    if self.fence_content_index(account_id).await {
+                        // Nested account predicates already read SQL. Get the
+                        // coverage count there so the later hit ownership
+                        // check can still carry the response state.
+                        self.projection_ready().await?;
+                        let mut count = None;
+                        let mut budget = crate::query_plan::combine_cap();
+                        combined_clauses = Some(self.resolve_nodes(account_id, nodes, &mut budget, Some(&mut count)).await?);
+                        let count = match count {
+                            Some(count) => count,
+                            None => self.store().count_account_messages(account_id).await?,
+                        };
+                        self.content_index_covers(account_id, address, count)
+                    } else {
+                        false
+                    }
+                }
+                None => {
+                    let share_response_state = matches!(&route, Route::Combined { top: Some(_), .. });
+                    self.content_index_ready(account_id, address, share_response_state).await?
+                }
             };
+            let attachment_pending = self.attachment_repairs.pending(account_id);
+            let attachment_filter = (!shared_ready || attachment_pending)
+                && (search_index::filters_on_attachments(filter)
+                    || extra.is_some_and(search_index::filters_on_attachments));
+            let ready = shared_ready && !(attachment_pending && attachment_filter);
             if ready {
                 resident = self.resident_search_index(account_id).await;
             } else {
@@ -1497,7 +1612,7 @@ impl Engine {
                     // A restriction permits manual reads of already indexed content.
                     self.index_read_fence(account_id).await?;
                 } else {
-                    fallback = self.fallback_search_index(account_id).await?;
+                    fallback = self.fallback_search_index(account_id, !shared_ready && attachment_filter).await?;
                     if fallback.is_none() {
                         return Ok(mw_search::SearchHits::default());
                     }
@@ -1554,7 +1669,7 @@ impl Engine {
                 hits
             }
             Route::Combined { top, nodes } => {
-                self.combined_hits(index, account_id, top, nodes, sort, tie_breakers).await?
+                self.combined_hits(index, account_id, top, nodes, combined_clauses, sort, tie_breakers).await?
             }
         };
 
@@ -1614,6 +1729,8 @@ impl Engine {
     async fn query_delta_index_ready(&self, account_id: &str, filter: &EmailFilter) -> Result<bool> {
         let mut required = search_index::needs_content_index(filter);
         let mut address = search_index::has_address_glob(filter);
+        let pending_attachments = self.attachment_repairs.pending(account_id);
+        let mut attachment = pending_attachments && search_index::filters_on_attachments(filter);
         if let Some(mailbox) = &filter.in_mailbox
             && let Some(saved) = self.store().get_personal_saved_search(mailbox).await?
         {
@@ -1626,16 +1743,46 @@ impl Engine {
                         .map_err(|message| EngineError::Protocol(message.into()))?;
                     required |= search_index::needs_content_index(&stored);
                     address |= search_index::has_address_glob(&stored);
+                    attachment |= pending_attachments && search_index::filters_on_attachments(&stored);
                 }
                 Ok(_) | Err(mw_store::StoreError::NotFound) => {}
                 Err(error) => return Err(error.into()),
             }
         }
-        if required {
+        if attachment {
+            Ok(false)
+        } else if required {
             self.shared_content_index_ready(account_id, address).await
         } else {
             Ok(true)
         }
+    }
+
+    /// Share the owned folder total and change head from one snapshot. A
+    /// changed query still reads the log and calculates its final total fresh.
+    async fn mailbox_refresh_snapshot(
+        &self,
+        account_id: &str,
+        filter: &EmailFilter,
+        args: &Value,
+    ) -> Option<(u64, u64)> {
+        if args.get("calculateTotal").and_then(Value::as_bool) != Some(true)
+            || filter.in_mailbox.as_deref() == Some(crate::query::EVENTS_VIEW_ID)
+        {
+            return None;
+        }
+        let frame = crate::request_scope::RequestFrame::current(account_id)
+            .filter(|frame| frame.get().is_none())?;
+        let comparator = first_comparator(args);
+        let sort = search_index::sort_from_comparator(comparator.as_ref());
+        let custom_sort = sort != mw_search::Sort::received_desc() || !sort_tie_breakers(args).is_empty();
+        let QueryRoute::Sql(mailbox) = query_route(filter, custom_sort) else { return None };
+        self.ensure_cached_date_upgrade(account_id).await.ok()?;
+        let (_, total, counters) = self.store()
+            .owned_mailbox_message_page_with_state(account_id, &mailbox, 0, 0).await.ok()??;
+        let state = counters.mail.get("Email").copied().unwrap_or(0);
+        frame.put(std::sync::Arc::new(counters));
+        Some((state, total))
     }
 
     /// `Email/queryChanges` (RFC 8620 §5.6): what changed in this query since
@@ -1684,21 +1831,36 @@ impl Engine {
     /// whole materialised query, unconditionally.
     async fn email_query_changes(&self, account_id: &str, args: &Value) -> Value {
         // Never turn malformed filters into an unrestricted account query.
-        if let Some(filter) = args.get("filter").filter(|filter| !filter.is_null())
-            && let Err(message) = EmailFilter::parse_saved_json(&filter.to_string())
+        let filter = match args.get("filter").filter(|filter| !filter.is_null()) {
+            Some(raw) => match EmailFilter::parse_saved_json(&raw.to_string()) {
+                Ok(filter) => filter,
+                Err(message) => return json!({"type":"invalidArguments","description":message}),
+            },
+            None => EmailFilter::default(),
+        };
+        let since = args
+            .get("sinceQueryState")
+            .and_then(Value::as_str)
+            .unwrap_or("0");
+        if let Ok(since) = since.parse::<u64>()
+            && let Some((state, total)) = self.mailbox_refresh_snapshot(account_id, &filter, args).await
+            && since == state
         {
-            return json!({"type":"invalidArguments","description":message});
+            let state = state.to_string();
+            return json!({
+                "accountId": account_id,
+                "oldQueryState": state,
+                "newQueryState": state,
+                "removed": [],
+                "added": [],
+                "total": total
+            });
         }
-        let filter=EmailFilter::parse_saved_json(&args.get("filter").cloned().unwrap_or_else(||json!({})).to_string()).unwrap_or_default();
         match self.query_delta_index_ready(account_id, &filter).await {
             Ok(true) => {}
             Ok(false) => return cannot_calculate_changes("refetch the query while search is catching up"),
             Err(error) => return server_fail(&error),
         }
-        let since = args
-            .get("sinceQueryState")
-            .and_then(Value::as_str)
-            .unwrap_or("0");
         let max_changes = args
             .get("maxChanges")
             .and_then(Value::as_u64)
@@ -1998,10 +2160,7 @@ impl Engine {
             reader_attachments: body_use && args.get("properties").and_then(Value::as_array)
                 .is_none_or(|properties| properties.iter().any(|property| property == "attachments")),
             prepared_source:prepared_source.cloned(),
-            membership_only: !prepared_only && !body_use && !wants_body_values
-                && args.get("properties").and_then(Value::as_array).is_some_and(|props| {
-                    props.iter().all(|p| matches!(p.as_str(), Some("id" | "mailboxIds" | "keywords")))
-                }),
+            membership_only: !prepared_only && !body_use && !wants_body_values && membership_properties_only(args),
             metadata_only: metadata_envelope_only(args),
             threading: wants_threading,
             raw_derived: wants_raw_derived,
@@ -2031,8 +2190,9 @@ impl Engine {
         }
         let EmailAssembly { emails: mut assembled, list_projections, index_allowed, auth_sources, posture } = assembly;
         if body_use {
-            for id in auth_sources.keys() {
-                if let Err(e) = self.record_cached_body_use(account_id, id).await { return server_fail(&e); }
+            let ids = auth_sources.keys().map(String::as_str).collect::<Vec<_>>();
+            if let Err(e) = self.record_cached_body_uses(account_id, &ids).await {
+                return server_fail(&e);
             }
         }
         // Focus shares the same account-bound projection snapshot as mentions.
@@ -2132,7 +2292,16 @@ impl Engine {
         }
 
         if fill.membership_only {
-            let rows = self.store().account_message_memberships(account_id, &unique).await?;
+            let rows = if let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
+                .filter(|frame| frame.get().is_none())
+                && let Ok((rows, counters)) = self.store()
+                    .account_message_memberships_with_state(account_id, &unique).await
+            {
+                frame.put(std::sync::Arc::new(counters));
+                rows
+            } else {
+                self.store().account_message_memberships(account_id, &unique).await?
+            };
             let emails = rows.into_iter().map(|(id, (mailbox, flags))| {
                 let mut fields = Map::new();
                 patch_membership_fields(&mut fields, &id, &mailbox, &flags);
@@ -2298,10 +2467,14 @@ impl Engine {
                 }
                 if let Some(raw) = &repair_raw
                     && crate::attachment_metadata::repair(&mut email, raw)
-                    && let Some(blob) = &msg.blob_ref
                 {
-                    self.persist_attachment_metadata(&msg.account_id, id, blob, &email)
-                        .await;
+                    let posture = match row_posture.or_else(|| cache_postures.get(account_id).copied()) {
+                        Some(posture) => posture,
+                        None => self.account_posture_live(account_id).await,
+                    };
+                    if posture == crate::v6::AccountPosture::Standard {
+                        self.queue_attachment_repair(&msg, &email);
+                    }
                 }
             }
             if fill.threading
@@ -2393,12 +2566,24 @@ impl Engine {
 
     // ---- Email/set ------------------------------------------------------
 
+    #[cfg(test)]
     async fn email_set(
         &self,
         account_id: &str,
         rt: &AccountRuntime,
         args: &Value,
         created_ids: &mut HashMap<String, String>,
+    ) -> Value {
+        self.email_set_with_move_batch(account_id, rt, args, created_ids, &mut None).await
+    }
+
+    async fn email_set_with_move_batch(
+        &self,
+        account_id: &str,
+        rt: &AccountRuntime,
+        args: &Value,
+        created_ids: &mut HashMap<String, String>,
+        move_batch: &mut Option<RequestMovePublication>,
     ) -> Value {
         let old_state = match self.type_state(account_id, ChangeType::Email).await {
             Ok(state) => state,
@@ -2410,17 +2595,24 @@ impl Engine {
             Some(Value::String(_)) => return json!({"type":"stateMismatch"}),
             Some(_) => return json!({"type":"invalidArguments","arguments":["ifInState"]}),
         }
+        // Read the destroy IDs before the update loop, so IDs named by both
+        // sides receive a willDestroy error instead of being updated.
+        let destroys: Vec<String> = args
+            .get("destroy")
+            .and_then(Value::as_array)
+            .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default();
         if let Some(required) = args.get("mailwomanRequireMailboxRole") {
             if required != "trash" || args.get("create").is_some() || args.get("update").is_some() {
                 return json!({"type":"invalidArguments","arguments":["mailwomanRequireMailboxRole"]});
             }
-            let Some(ids) = args
+            if !args
                 .get("destroy")
                 .and_then(Value::as_array)
-                .filter(|ids| ids.iter().all(Value::is_string))
-            else {
+                .is_some_and(|ids| ids.iter().all(Value::is_string))
+            {
                 return json!({"type":"invalidArguments","arguments":["destroy"]});
-            };
+            }
             let view = match self.mailbox_role_view(account_id).await {
                 Ok(view) => view,
                 Err(error) => return server_fail(&error),
@@ -2430,19 +2622,14 @@ impl Engine {
             }) else {
                 return json!({"type":"forbidden","description":"Trash mapping is unavailable or conflicting"});
             };
-            for id in ids {
-                match self
-                    .store()
-                    .get_message(id.as_str().expect("validated id"))
-                    .await
-                {
-                    Ok(message)
-                        if message.account_id == account_id && message.mailbox_id == trash.id => {}
-                    Ok(_) | Err(mw_store::StoreError::NotFound) => {
-                        return json!({"type":"stateMismatch","description":"Trash membership changed; preview again"});
-                    }
-                    Err(error) => return server_fail(&error),
-                }
+            let memberships = match self.store().account_message_memberships(account_id, &destroys).await {
+                Ok(memberships) => memberships,
+                Err(error) => return server_fail(&error),
+            };
+            if destroys.iter().any(|id| {
+                memberships.get(id).is_none_or(|(mailbox_id, _)| mailbox_id != &trash.id)
+            }) {
+                return json!({"type":"stateMismatch","description":"Trash membership changed; preview again"});
             }
         }
         let mut created = Map::new();
@@ -2504,18 +2691,8 @@ impl Engine {
         let mut patches: Vec<IndexPatch> = Vec::new();
         // Ids whose Email change row was written with their flags (W11).
         let mut recorded_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-        // The ids `destroy` names (26.20 t28-e17, D-20). Read before the update
-        // loop so an id named by both is refused as `willDestroy` there.
-        let destroys: Vec<String> = args
-            .get("destroy")
-            .and_then(Value::as_array)
-            .map(|ids| {
-                ids.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut flag_commit_state = None;
+        let mut move_publications = Vec::new();
         // Mailbox rows resolved once per batch rather than once per id: 500 ids
         // in one folder used to mean 500 identical `get_mailbox` reads.
         let mut mailbox_names: HashMap<String, String> = HashMap::new();
@@ -2550,10 +2727,10 @@ impl Engine {
             // admission holds), while a call may name `maxObjectsInSet` ids.
             // The ids are therefore applied and published in chunks (t55):
             // each chunk reserves its own publication, writes its rows and
-            // publishes them before the next chunk starts when the index is
-            // available. Otherwise, successful moves commit their repair work
-            // alongside the authoritative change.
-            let chunk_size = self.index_publication_status().max_batch_documents.max(1);
+            // hands them off before starting the next chunk. Otherwise,
+            // successful moves commit their repair work alongside the
+            // authoritative change.
+            let chunk_size = self.index_publisher.max_batch_documents().max(1);
             let mut known_mailboxes: HashMap<String, bool> = HashMap::new();
             for chunk in update_ids.chunks(chunk_size) {
                 // Only moves still publish to the search index (t50hp-e32 slice 1):
@@ -2563,8 +2740,16 @@ impl Engine {
                 let chunk_publication_ids: Vec<String> = chunk.iter().filter(|id| !destroys.contains(*id)
                     && rows.get(*id).is_some_and(|row| row.account_id == account_id
                         && move_target(&updates[id.as_str()], &row.mailbox_id).is_some())).cloned().collect();
+                let shared_moves = move_batch.as_ref().is_some_and(|batch| {
+                    chunk_publication_ids.iter().all(|id| batch.covered.contains(id))
+                });
                 let mut publication = None;
-                if !chunk_publication_ids.is_empty() {
+                if !shared_moves && !chunk_publication_ids.is_empty() {
+                    // A concurrently created source was not in the original
+                    // ownership read. Release the group before a new admission.
+                    if let Some(batch) = move_batch.take() {
+                        batch.finish().await;
+                    }
                     let refused = match self.index_publisher.mail_mutation(account_id, chunk_publication_ids.clone()).await {
                         Ok(ticket) => { publication = Some(ticket); None }
                         Err(error) => Some(error),
@@ -2578,7 +2763,7 @@ impl Engine {
                         }
                     }
                 }
-                let refused_moves: std::collections::HashSet<&String> = if publication.is_none() {
+                let refused_moves: std::collections::HashSet<&String> = if !shared_moves && publication.is_none() {
                     chunk_publication_ids.iter().collect()
                 } else {
                     std::collections::HashSet::new()
@@ -2616,6 +2801,7 @@ impl Engine {
                     // The mailbox set the patch leaves the message in must be
                     // exactly one (26.20 t28-e17, t29 A4): this store keeps one
                     // mailbox per message.
+                    let mut move_coordinates = None;
                     if touches_mailboxes(patch) {
                         let current = match rows.get(id) {
                             Some(msg) => Some(msg.mailbox_id.clone()),
@@ -2635,9 +2821,16 @@ impl Engine {
                             // patch's fault (RFC 8621 §4.6: invalidProperties),
                             // checked before anything is written (t55).
                             if let Some(target) = move_target(patch, &current) {
-                                let known = match known_mailboxes.get(&target) {
-                                    Some(known) => *known,
-                                    None => {
+                                // The coordinate read also checks destination ownership.
+                                // Combined patches still read after writing their flags.
+                                if mailbox_only_patch(patch) {
+                                    move_coordinates = self.store()
+                                        .message_move_coordinates(account_id, id, &target).await.ok();
+                                }
+                                let known = match (move_coordinates.is_some(), known_mailboxes.get(&target)) {
+                                    (true, _) => true,
+                                    (false, Some(known)) => *known,
+                                    (false, None) => {
                                         let known = matches!(self.store().get_mailbox(&target).await, Ok(m) if m.account_id == account_id);
                                         known_mailboxes.insert(target.clone(), known);
                                         known
@@ -2661,9 +2854,10 @@ impl Engine {
                             id,
                             patch,
                             rows.remove(id),
+                            move_coordinates,
                             &mut mailbox_names,
                             &mut pending_flags,
-                            publication.as_ref().is_some_and(|ticket| ticket.deferred()),
+                            shared_moves || publication.as_ref().is_some_and(|ticket| ticket.deferred()),
                         )
                         .await
                     {
@@ -2687,20 +2881,23 @@ impl Engine {
                     // same transaction as the flags (one state for the batch).
                     let (failed, why): (Vec<&String>, Value) =
                         match self.store().set_flags_batch_recorded(account_id, &pending_flags, ChangeOp::Updated.as_str()).await {
-                            Ok((written, _state)) => (
-                                pending_flags
-                                    .iter()
-                                    .zip(written)
-                                    .filter(|(item, ok)| {
-                                        if *ok {
-                                            recorded_ids.insert(item.0.clone());
-                                        }
-                                        !ok
-                                    })
-                                    .map(|((id, _), _)| id)
-                                    .collect(),
-                                set_error(&EngineError::Store(mw_store::StoreError::NotFound)),
-                            ),
+                            Ok((written, state)) => {
+                                flag_commit_state = state.or(flag_commit_state);
+                                (
+                                    pending_flags
+                                        .iter()
+                                        .zip(written)
+                                        .filter(|(item, ok)| {
+                                            if *ok {
+                                                recorded_ids.insert(item.0.clone());
+                                            }
+                                            !ok
+                                        })
+                                        .map(|((id, _), _)| id)
+                                        .collect(),
+                                    set_error(&EngineError::Store(mw_store::StoreError::NotFound)),
+                                )
+                            }
                             // Nothing was written, so nothing may be indexed or reported
                             // as updated.
                             Err(e) => (
@@ -2724,19 +2921,32 @@ impl Engine {
                 // Retain Email/set's existing best-effort search semantics: source SQL
                 // successes remain updated if index repair fails. Only a successful
                 // owner receipt proves query visibility; diagnostics expose any debt.
-                if let Some(ticket) = publication {
-                    let moved = chunk_patches.iter().filter(|patch|patch.moved).map(|patch|patch.stable_id.clone()).collect();
-                    ticket.complete(moved, self.index_publisher.acknowledges_after_journal()).await;
+                if shared_moves {
+                    if let Some(batch) = move_batch.as_mut() {
+                        batch.moved.extend(chunk_patches.iter().filter(|patch| patch.move_state.is_some())
+                            .map(|patch| patch.stable_id.clone()));
+                    }
+                } else if let Some(ticket) = publication {
+                    let moved = chunk_patches.iter().filter(|patch|patch.move_state.is_some()).map(|patch|patch.stable_id.clone()).collect();
+                    let waiter = ticket.handoff(moved);
+                    if let Some(waiter) = waiter && !self.index_publisher.acknowledges_after_journal() {
+                        move_publications.push(waiter);
+                    }
                 }
                 patches.extend(chunk_patches);
             }
+        }
+        // Independent move chunks can run while earlier ones are indexed.
+        // Commit mode still waits for all receipts before completing the call.
+        for waiter in move_publications {
+            crate::index_publication::MailMutationPublication::wait_for_publication(Some(waiter)).await;
         }
 
         // Only non-move ids contribute the batch's change rows; a moved id was
         // already recorded by `move_email`.
         let changed: Vec<String> = patches
             .iter()
-            .filter(|p| !p.moved)
+            .filter(|p| p.move_state.is_none())
             .map(|p| p.stable_id.clone())
             .collect();
         // Ids already recorded with their flags; the rest (pin, snooze,
@@ -2775,7 +2985,7 @@ impl Engine {
         if !destroys.is_empty() {
             let mut seen = std::collections::HashSet::new();
             let unique: Vec<String> = destroys.iter().filter(|id| seen.insert(id.as_str())).cloned().collect();
-            let chunk_size = self.index_publication_status().max_batch_documents.max(1);
+            let chunk_size = self.index_publisher.max_batch_documents().max(1);
             for chunk in unique.chunks(chunk_size) {
                 let (done, refused) = self.destroy_emails(account_id, rt, chunk).await;
                 destroyed.extend(done);
@@ -2783,10 +2993,14 @@ impl Engine {
             }
         }
 
-        let new_state = self
-            .type_state(account_id, ChangeType::Email)
-            .await
-            .unwrap_or_default();
+        // Flag and move transactions return their exact Email states. The
+        // latest one covers this call unless another change writer followed.
+        let committed_state = flag_commit_state.into_iter()
+            .chain(patches.iter().filter_map(|patch| patch.move_state)).max();
+        let new_state = match committed_state {
+            Some(state) if destroys.is_empty() && unrecorded.is_empty() => state.to_string(),
+            _ => self.type_state(account_id, ChangeType::Email).await.unwrap_or_default(),
+        };
         let mut resp = json!({
             "accountId": account_id,
             "oldState": old_state,
@@ -3076,6 +3290,7 @@ impl Engine {
         id: &str,
         patch: &Value,
         row: Option<mw_store::Message>,
+        move_coordinates: Option<mw_store::MessageMoveCoordinates>,
         mailbox_names: &mut HashMap<String, String>,
         pending_flags: &mut Vec<(String, String)>,
         defer_index: bool,
@@ -3174,11 +3389,16 @@ impl Engine {
             }
         }
 
-        let mut moved = false;
-        if let Some(target) = move_target(patch, &msg.mailbox_id) {
-            self.move_email_inner(account_id, rt, id, &target, Some(defer_index)).await?;
-            moved = true;
-        }
+        let move_state = if let Some(target) = move_target(patch, &msg.mailbox_id) {
+            let state = if let Some(coordinates) = move_coordinates {
+                self.apply_move_coordinates(rt, id, &target, coordinates, defer_index, None).await?
+            } else {
+                self.move_email_inner(account_id, rt, id, &target, Some(defer_index)).await?
+            };
+            Some(state)
+        } else {
+            None
+        };
 
         // A moved id joins the re-index batch too. `move_email` re-keys the
         // index entry with `Index::relocate`, which rebuilds from the stored
@@ -3186,12 +3406,12 @@ impl Engine {
         // patch that archives AND marks read would otherwise leave the index
         // asserting the message is still unread. It does not contribute the
         // batch's change row, because `move_email` recorded its own.
-        Ok((touched || moved).then(|| IndexPatch {
+        Ok((touched || move_state.is_some()).then(|| IndexPatch {
             stable_id: id.to_string(),
             flags: new_flags,
             pinned: new_pinned,
             follow_up: new_follow_up,
-            moved,
+            move_state,
         }))
     }
 
@@ -3253,12 +3473,12 @@ impl Engine {
         id: &str,
         target_mailbox_id: &str,
     ) -> Result<()> {
-        self.move_email_inner(account_id, rt, id, target_mailbox_id, None).await
+        self.move_email_inner(account_id, rt, id, target_mailbox_id, None).await.map(|_| ())
     }
 
     async fn move_email_inner(
         &self, account_id: &str, rt: &AccountRuntime, id: &str, target_mailbox_id: &str, outer_deferred: Option<bool>,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         // A combined flag/move patch already persisted its flags. Read fresh
         // coordinates for both the upstream command and the local relocation CAS.
         let mut coordinates = self.store().message_move_coordinates(account_id, id, target_mailbox_id).await?;
@@ -3273,6 +3493,19 @@ impl Engine {
             coordinates = current;
             Some(ticket)
         };
+        let defer_index = outer_deferred.unwrap_or_else(|| publication.as_ref().is_some_and(|ticket|ticket.deferred()));
+        self.apply_move_coordinates(rt, id, target_mailbox_id, coordinates, defer_index, publication).await
+    }
+
+    async fn apply_move_coordinates(
+        &self,
+        rt: &AccountRuntime,
+        id: &str,
+        target_mailbox_id: &str,
+        coordinates: mw_store::MessageMoveCoordinates,
+        defer_index: bool,
+        publication: Option<crate::index_publication::MailMutationPublication>,
+    ) -> Result<u64> {
         let msg = coordinates.message;
 
         // Upstream move; UIDPLUS gives the destination coordinates, else derive a
@@ -3297,12 +3530,11 @@ impl Engine {
         }
 
         // W11: the Email row and both Mailbox rows commit with the relocation.
-        let defer_index = outer_deferred.unwrap_or_else(|| publication.as_ref().is_some_and(|ticket|ticket.deferred()));
-        if !self.store().relocate_message_with_index_debt(&msg, target_mailbox_id, new_uid, new_uidvalidity, defer_index).await? {
-            return Err(EngineError::Store(mw_store::StoreError::NotFound));
-        }
-        // Re-key the search index onto the destination mailbox (preserves every
-        // other indexed field via the stored doc).
+        let state = self.store()
+            .relocate_message_with_index_debt_state(&msg, target_mailbox_id, new_uid, new_uidvalidity, defer_index)
+            .await?.ok_or(EngineError::Store(mw_store::StoreError::NotFound))?;
+        // Re-key the search index onto the destination mailbox while preserving
+        // the other indexed fields.
         if let Some(ticket) = publication {
             ticket.complete(vec![id.to_owned()], false).await;
         }
@@ -3311,7 +3543,7 @@ impl Engine {
             &msg.account_id,
             &[id.to_string()],
         );
-        Ok(())
+        Ok(state)
     }
 
     // ---- EmailSubmission (queue: undo-send / send-later / hold / Outbox) --
@@ -4772,15 +5004,6 @@ impl Engine {
         check_mailbox_patch(patch, &msg.mailbox_id)
             .map_err(|e| EngineError::Protocol(e.to_string()))?;
         if msg.account_id != account_id { return Err(EngineError::Store(mw_store::StoreError::NotFound)); }
-        // Only a move publishes to the search index (t50hp-e32 slice 1).
-        let mut publication = match move_target(patch, &msg.mailbox_id) {
-            Some(_) => {
-                let mut ticket = self.reserve_index_publication(account_id, 1).await?;
-                ticket.track_metadata_ids(vec![email_id.to_string()])?;
-                Some(ticket)
-            }
-            None => None,
-        };
         let (source_mailbox, uid, local) = (msg.mailbox_id.clone(), msg.uid, msg.uidvalidity == 0);
         let dest = match move_target(patch, &msg.mailbox_id) {
             Some(id) => Some(
@@ -4793,6 +5016,14 @@ impl Engine {
             ),
             None => None,
         };
+        // Once SMTP accepted the message, an index pause must not redirect
+        // the sent copy away from the destination the user chose.
+        let publication = if dest.is_some() {
+            Some(self.index_publisher.mail_mutation(account_id, vec![email_id.to_owned()]).await?)
+        } else {
+            None
+        };
+        let defer_index = publication.as_ref().is_some_and(|publication| publication.deferred());
 
         // Everything but the move goes through the ordinary update path, and
         // its flags are on disk before the move: the unread counters are
@@ -4811,6 +5042,7 @@ impl Engine {
                     email_id,
                     &rest,
                     Some(msg),
+                    None,
                     &mut names,
                     &mut pending_flags,
                     false,
@@ -4822,45 +5054,27 @@ impl Engine {
             }
         }
 
-        let mut recorded = false;
         if let Some(dest) = &dest {
             if local {
                 let current = self.current_owned_message(account_id, email_id).await?;
                 if current.account_id != account_id || current.mailbox_id != source_mailbox || current.uid != uid || current.uidvalidity != 0 {
                     return Err(EngineError::Store(mw_store::StoreError::NotFound));
                 }
-                if !self.store().relocate_message_if_current(&current, &dest.id, uid, 0).await? {
+                if !self.store().relocate_message_with_index_debt(&current, &dest.id, uid, 0, defer_index).await? {
                     return Err(EngineError::Store(mw_store::StoreError::NotFound));
                 }
+                self.emit_event(crate::change::EventKind::MessageMoved, account_id, &[email_id.to_owned()]);
             } else {
                 // Records the Email and both Mailbox changes itself.
-                self.move_email_inner(account_id, rt, email_id, &dest.id, Some(false)).await?;
-                recorded = true;
+                self.move_email_inner(account_id, rt, email_id, &dest.id, Some(defer_index)).await?;
             }
-        }
-        if let Some(publication) = publication.take() {
-            publication.submit(vec![email_id.to_string()], crate::index_publication::PublicationMode::Metadata)?.await?;
-        }
-        if !recorded {
+            if let Some(publication) = publication {
+                publication.complete(vec![email_id.to_owned()], false).await;
+            }
+        } else {
             self.record_change(account_id, ChangeType::Email, email_id, ChangeOp::Updated)
                 .await?;
-            let kind = if dest.is_some() {
-                crate::change::EventKind::MessageMoved
-            } else {
-                crate::change::EventKind::MessageFlags
-            };
-            self.emit_event(kind, account_id, &[email_id.to_string()]);
-            if let Some(dest) = &dest {
-                for mailbox_id in [source_mailbox.as_str(), dest.id.as_str()] {
-                    self.record_change(
-                        account_id,
-                        ChangeType::Mailbox,
-                        mailbox_id,
-                        ChangeOp::Updated,
-                    )
-                    .await?;
-                }
-            }
+            self.emit_event(crate::change::EventKind::MessageFlags, account_id, &[email_id.to_owned()]);
         }
 
         let Some(dest) = dest.filter(|_| local && !self.is_plugin_backed(account_id)) else {
@@ -6317,6 +6531,64 @@ fn keyword_patch_paths(patch: &Value) -> Vec<(&str, bool)> {
             }
         })
         .collect()
+}
+
+struct RequestMovePublication {
+    ticket: crate::index_publication::MailMutationPublication,
+    covered: HashSet<String>,
+    moved: BTreeSet<String>,
+}
+
+impl RequestMovePublication {
+    async fn finish(self) {
+        self.ticket.complete(self.moved.into_iter().collect(), false).await;
+    }
+}
+
+fn membership_properties_only(args: &Value) -> bool {
+    args.get("properties").and_then(Value::as_array).is_some_and(|props| {
+        props.iter().all(|p| matches!(p.as_str(), Some("id" | "mailboxIds" | "keywords")))
+    })
+}
+
+fn mailbox_only_patch(patch: &Value) -> bool {
+    patch.as_object().is_some_and(|fields| {
+        !fields.is_empty() && fields.keys().all(|key| key == "mailboxIds" || key.starts_with("mailboxIds/"))
+    })
+}
+
+/// One reservation for a bounded request whose writes only change mailboxes
+/// and whose intervening reads only use authoritative SQL membership fields.
+fn batch_move_ids(account: &str, calls: &[Value], max_ids: usize) -> Option<Vec<String>> {
+    let mut ids = BTreeSet::new();
+    let mut setters = 0;
+    for call in calls {
+        let call = call.as_array()?;
+        let name = call.first()?.as_str()?;
+        let args = call.get(1)?.as_object()?;
+        if args.get("accountId").is_some_and(|id| id.as_str() != Some(account)) {
+            return None;
+        }
+        match name {
+            "Email/set" if args.keys().all(|key| matches!(key.as_str(), "accountId" | "update" | "ifInState")) => {
+                let updates = args.get("update")?.as_object()?;
+                if updates.is_empty() || updates.iter().any(|(id, patch)| {
+                    id.is_empty() || id.len() > 1024 || id.starts_with('#') || !mailbox_only_patch(patch)
+                }) {
+                    return None;
+                }
+                ids.extend(updates.keys().map(String::as_str));
+                if ids.len() > max_ids {
+                    return None;
+                }
+                setters += 1;
+            }
+            "Email/get" if args.keys().all(|key| matches!(key.as_str(), "accountId" | "ids" | "#ids" | "properties"))
+                && membership_properties_only(&call[1]) => {}
+            _ => return None,
+        }
+    }
+    (setters >= 2).then(|| ids.into_iter().map(str::to_owned).collect())
 }
 
 /// Whether [`Engine::update_email`] can apply every property of this patch.
@@ -8385,25 +8657,30 @@ mod query_paging_tests {
         for args in [json!({}), json!({"filter":null}), json!({"filter":{}})] {
             assert_eq!(ids_of(&f.query(args).await), f.ordered);
         }
-        let page = f
-            .query(json!({"position":4,"limit":3,"calculateTotal":true}))
+        let (page, reads) = f
+            .counted_query(json!({"position":4,"limit":3,"calculateTotal":true}))
             .await;
         assert_eq!(ids_of(&page), f.ordered[4..7]);
         assert_eq!(page["total"], 30);
         assert_eq!(page["position"], 4);
+        assert_eq!(reads.matching("FROM messages").len(), 1, "{reads:#?}");
         let empty = f.query(json!({"limit":0,"calculateTotal":true})).await;
         assert!(ids_of(&empty).is_empty());
         assert_eq!(empty["total"], 30);
-        let page = f
-            .query(json!({"anchor":f.ordered[5],"anchorOffset":-2,"limit":2}))
+        let (page, reads) = f
+            .counted_query(json!({"anchor":f.ordered[5],"anchorOffset":-2,"limit":2,"calculateTotal":true}))
             .await;
         assert_eq!(ids_of(&page), f.ordered[3..5]);
         assert_eq!(page["position"], 3);
+        assert_eq!(page["total"], 30);
+        assert_eq!(reads.matching("FROM messages").len(), 2, "{reads:#?}");
         assert_eq!(
             f.query(json!({"anchor":"foreign-or-missing"})).await["type"],
             "anchorNotFound"
         );
-        assert!(ids_of(&f.query(json!({"position":100,"limit":2})).await).is_empty());
+        let beyond_end = f.query(json!({"position":100,"limit":2,"calculateTotal":true})).await;
+        assert!(ids_of(&beyond_end).is_empty());
+        assert_eq!(beyond_end["total"], 30);
         for filter in [
             json!(false),
             json!({"inMailbox":""}),
@@ -8502,6 +8779,11 @@ mod query_paging_tests {
         let actual = f.query(json!({"calculateTotal":true})).await;
         assert_eq!(ids_of(&actual), expected);
         assert_eq!(actual["total"], 5);
+        let undated = f.query(json!({"anchor":extra[1],"limit":1,"calculateTotal":true})).await;
+        assert_eq!(ids_of(&undated), vec![extra[1].clone()]);
+        assert_eq!(undated["position"], 4);
+        assert_eq!(undated["total"], 5);
+        assert_eq!(f.query(json!({"anchor":extra[2],"limit":1})).await["type"], "anchorNotFound");
         assert_eq!(
             f.query(json!({"anchor":extra[2]})).await["type"],
             "anchorNotFound"
@@ -8937,6 +9219,15 @@ mod email_get_batch_tests {
         let stored:Value=serde_json::from_slice(&f.store().get_account_envelope(&f.account,&f.ids[0]).await.unwrap().unwrap()).unwrap();
         assert_eq!(stored,new_envelope,"old headers must never be persisted onto a replacement");
     }
+    async fn wait_for_attachment_repair(f: &Fixture) {
+        let work = f.engine.reader_body_work(&f.account, &f.ids[0]);
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while work.attachment_repair.load(std::sync::atomic::Ordering::Acquire) {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.expect("attachment repair should finish");
+    }
+
     #[tokio::test]
     async fn legacy_attachment_projection_is_repaired_once_and_never_leaks_its_version() {
         for cached in [false, true] {
@@ -8948,7 +9239,25 @@ mod email_get_batch_tests {
                     mw_cache::Cache::in_memory(mw_cache::ScopeMatrix::spec_defaults()),
                 ));
             }
-            let (first, reads) = f.get(1).await;
+            let entered = std::sync::Arc::new(tokio::sync::Notify::new());
+            let release = std::sync::Arc::new(tokio::sync::Notify::new());
+            f.engine.set_publication_test_hook(Some(std::sync::Arc::new({
+                let (entered, release) = (entered.clone(), release.clone());
+                move |phase| {
+                    let (entered, release) = (entered.clone(), release.clone());
+                    Box::pin(async move {
+                        if phase == crate::index_publication::PublicationTestPhase::BeforeExecution {
+                            entered.notify_one();
+                            release.notified().await;
+                        }
+                    })
+                }
+            })));
+            let limit = std::time::Duration::from_secs(10);
+            let (first, reads) = tokio::time::timeout(limit, f.get(1)).await
+                .expect("reader must return while attachment publication is held");
+            tokio::time::timeout(limit, entered.notified()).await.unwrap();
+            release.notify_one();
             let message = &first["list"][0];
             assert_eq!(message["hasAttachment"], true);
             assert_eq!(message["subject"], "Preserved subject");
@@ -8969,9 +9278,10 @@ mod email_get_batch_tests {
                 1,
                 "one body read for legacy attachment repair: {reads:#?}"
             );
-            let stored: Value =
-                serde_json::from_slice(&f.store().get_envelope(&f.ids[0]).await.unwrap().unwrap())
-                    .unwrap();
+            wait_for_attachment_repair(&f).await;
+            let stored: Value = serde_json::from_slice(
+                &f.store().get_envelope(&f.ids[0]).await.unwrap().unwrap()
+            ).unwrap();
             assert!(!crate::attachment_metadata::needs_repair(&stored));
             let (second, reads) = f.get(1).await;
             assert_eq!(second["list"][0], *message);
@@ -8986,6 +9296,80 @@ mod email_get_batch_tests {
             );
         }
     }
+    #[tokio::test]
+    async fn attachment_repair_does_not_replace_an_envelope_changed_during_publication() {
+        use crate::index_publication::PublicationTestPhase;
+        use std::{sync::Arc, time::Duration};
+        use tokio::{sync::Notify, time::timeout};
+
+        let f = Fixture::with(1).await;
+        let id = &f.ids[0];
+        seed_legacy_projection(&f, Some(LEGACY_PDF_RAW), br#"{"subject":"Old","hasAttachment":false,"attachments":[]}"#).await;
+        let mut indexed = f.engine.build_index_doc(id).await.unwrap();
+        indexed.source_content_ref = f.store().get_message(id).await.unwrap().blob_ref;
+        indexed.address_version = 1;
+        assert!(!indexed.has_attachment);
+        f.engine.search().upsert(&indexed).unwrap();
+        let entered = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        f.engine.set_publication_test_hook(Some(Arc::new({
+            let (entered, release) = (entered.clone(), release.clone());
+            move |phase| {
+                let (entered, release) = (entered.clone(), release.clone());
+                Box::pin(async move {
+                    if phase == PublicationTestPhase::BeforeExecution {
+                        entered.notify_one();
+                        release.notified().await;
+                    }
+                })
+            }
+        })));
+        let limit = Duration::from_secs(10);
+        let response = timeout(limit, f.engine.email_get(&f.account, &json!({
+            "ids":[id],"properties":["id","attachments","hasAttachment"]
+        }))).await.unwrap();
+        assert_eq!(response["list"][0]["hasAttachment"], true);
+        timeout(limit, entered.notified()).await.unwrap();
+        for (filter, expected) in [
+            (json!({"hasAttachment":true}), json!([id])),
+            (json!({"hasAttachment":false}), json!([])),
+            (json!({"text":"has:attachment"}), json!([id])),
+        ] {
+            let query = timeout(limit, f.engine.email_query(&f.account, &json!({"filter":filter}))).await.unwrap();
+            assert_eq!(query["ids"], expected, "{query}");
+        }
+        assert!(!f.engine.search().fetch_doc(id).unwrap().unwrap().has_attachment);
+        let staged = f.store().get_message(id).await.unwrap();
+        let mut newer: Value = serde_json::from_slice(
+            &f.store().get_envelope(id).await.unwrap().unwrap()
+        ).unwrap();
+        newer["subject"] = json!("Newer");
+        let newer = serde_json::to_vec(&newer).unwrap();
+        assert!(f.store().repair_message_envelope_revision(
+            &f.account, id, staged.blob_ref.as_deref().unwrap(), &staged.cache_revision, &newer,
+        ).await.unwrap());
+        release.notify_one();
+        wait_for_attachment_repair(&f).await;
+        assert_eq!(f.store().get_envelope(id).await.unwrap().unwrap(), newer);
+    }
+
+    #[tokio::test]
+    async fn attachment_search_uses_mime_when_publication_is_paused() {
+        let f = Fixture::with(1).await;
+        let id = &f.ids[0];
+        seed_legacy_projection(&f, Some(LEGACY_PDF_RAW), br#"{"subject":"Old","hasAttachment":false,"attachments":[]}"#).await;
+        let mut indexed = f.engine.build_index_doc(id).await.unwrap();
+        indexed.source_content_ref = f.store().get_message(id).await.unwrap().blob_ref;
+        indexed.address_version = 1;
+        assert!(!indexed.has_attachment);
+        f.engine.search().upsert(&indexed).unwrap();
+        f.engine.index_publisher.begin_full_rebuild(true);
+        let result = f.engine.email_query(&f.account, &json!({
+            "filter": {"hasAttachment": true}
+        })).await;
+        assert_eq!(result["ids"], json!([id]), "{result}");
+    }
+
     #[tokio::test]
     async fn reader_repairs_an_empty_attachment_list_even_with_a_current_schema() {
         let f = Fixture::with(1).await;
@@ -9056,6 +9440,7 @@ mod email_get_batch_tests {
         f.engine.search().upsert(&document).unwrap();
         let before = mw_search::commit_count();
         f.get(1).await;
+        wait_for_attachment_repair(&f).await;
         assert!(
             f.engine
                 .search()
@@ -9067,6 +9452,7 @@ mod email_get_batch_tests {
         assert_eq!(mw_search::commit_count() - before, 1);
         let before = mw_search::commit_count();
         f.get(1).await;
+        wait_for_attachment_repair(&f).await;
         assert_eq!(mw_search::commit_count() - before, 0);
     }
     #[tokio::test]
@@ -9082,6 +9468,7 @@ mod email_get_batch_tests {
             response["list"][0]["attachments"][0]["name"],
             "iban_Habito.pdf"
         );
+        wait_for_attachment_repair(&f).await;
         assert_eq!(mw_search::commit_count() - before, 0);
     }
 

@@ -793,7 +793,7 @@ async fn export(
 
 // ---- retention ------------------------------------------------------------
 
-/// Prune events and groups past their retention (called by the sweeper).
+/// Resolve inactive groups and prune reports past their retention.
 pub(crate) async fn prune(store: &Store, now: i64, dry_run: bool) -> Result<u64, mw_store::StoreError> {
     async fn days(store: &Store, key: &str, default: i64, max: i64) -> i64 {
         match store.get_setting_policy(key).await {
@@ -812,6 +812,8 @@ pub(crate) async fn prune(store: &Store, now: i64, dry_run: bool) -> Result<u64,
         return Ok(0);
     }
     let n = store.prune_client_errors(now - event_days * 86400, now - group_days * 86400).await?;
+    const INACTIVITY_SECONDS: i64 = 7 * 86400;
+    store.resolve_inactive_client_errors(now - INACTIVITY_SECONDS, now).await?;
     refresh_open_gauge(store).await;
     Ok(n)
 }

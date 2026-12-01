@@ -796,6 +796,10 @@ pub(crate) mod session_state_tests {
     /// Postgres answers with the polling thread.
     pub(crate) async fn db_threads(store: &Store) -> HashSet<ThreadId> {
         install();
+        let _lock = MEASURE_LOCK
+            .get_or_init(tokio::sync::Mutex::default)
+            .lock()
+            .await;
         seen().lock().unwrap().clear();
         MEASURING.store(true, Ordering::Relaxed);
         for _ in 0..8 {
@@ -809,6 +813,14 @@ pub(crate) mod session_state_tests {
         let me = std::thread::current().id();
         let found: HashSet<ThreadId> = std::mem::take(&mut *seen().lock().unwrap())
             .into_iter()
+            // Fixture setup on other pools can emit SQL during discovery. Only
+            // these three statement shapes identify the probes issued above.
+            .filter(|(_, statement)| {
+                let sql = statement.sql.trim_start();
+                sql.starts_with("SELECT COALESCE(MAX(state),0) FROM (SELECT MAX(state)")
+                    || sql.starts_with("SELECT COALESCE(MAX(state), 0) FROM pim_changes")
+                    || sql.starts_with("SELECT COALESCE(MAX(state), 0) FROM crypto_changes")
+            })
             .map(|(t, _)| t)
             .collect();
         assert!(

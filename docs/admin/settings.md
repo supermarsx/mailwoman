@@ -3367,8 +3367,11 @@ Message menus (list, thread row, reader More) offer Save sender as contact (one 
 No avatar or remote content is fetched when saving.
 
 <a id="mail.draftSaveMode"></a>
+<a id="mail.saveEmptyDrafts"></a>
 <a id="mail.draftDebounceMs"></a>
 <a id="mail.draftIntervalSecs"></a>
+
+By default, the composer skips automatic saves for new drafts that are empty or contain only a signature. Enable `mail.saveEmptyDrafts` to keep these drafts automatically. Users can also choose **Save to Drafts** to keep one explicitly.
 
 Account draft saving supports global, domain and user defaults and administrator locks. `mail.draftSaveMode` defaults to `realtime` (after a typing pause), with `periodic` and `manual` alternatives. `mail.draftDebounceMs` defaults to 1000 and accepts 500–10000 milliseconds; `mail.draftIntervalSecs` defaults to 30 and accepts 5–3600 seconds. Manual mode disables scheduled upstream writes. These settings do not grant backend capabilities: a mapped, writable native IMAP Drafts folder and confirmed APPENDUID are required. Unsupported backends remain explicit. Interrupted or unconfirmed saves retain a durable uncertain claim and are never automatically repeated.
 

@@ -113,6 +113,35 @@ fn due_touch_after_queued_preparation_reproduces_legacy503_and_fresh_restart200(
     });
 }
 #[test]
+fn read_restart_collects_cold_policy_before_its_final_source_observation() {
+    run_fixture(|| async {
+        let f = Fixture::new().await;
+        f.measured.disable_session_touch_buffer().await.unwrap();
+        let current = test_control::with_cold_restart_policy(queued_restart(&f, false, false, false)).await;
+        assert_eq!(current.0, StatusCode::OK);
+        assert_eq!(current.2.restarts, 1);
+        assert_eq!(current.2.restart_dispatches, 1);
+
+        let after_policy = test_control::pause(test_control::Stage::RestartAfterPolicyRead, &f.session);
+        let pending = test_control::with_cold_restart_policy(queued_restart(&f, false, false, false));
+        tokio::pin!(pending);
+        tokio::select! {
+            _ = after_policy.entered.notified() => {},
+            reply = &mut pending => panic!("did not reach the post-policy observation: {}", reply.0),
+        }
+        f.writer
+            .set_setting(&format!("v6:admin:flags:{}", f.account), r#"{"disabled":true}"#)
+            .await
+            .unwrap();
+        after_policy.release.notify_one();
+        let denied = pending.await;
+        assert_eq!(denied.0, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(denied.1["notDispatched"], true);
+        assert_eq!(denied.2.dispatches + denied.2.restart_dispatches, 0);
+    });
+}
+
+#[test]
 fn read_restart_recomputes_previously_absent_protocol_policy() {
     run_fixture(|| async {
         let f = Fixture::new().await;

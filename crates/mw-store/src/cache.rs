@@ -20,6 +20,12 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+const MESSAGE_MEMBERSHIP_SELECTS: [&str; 3] = [
+    "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE stable_id=?2 AND account_id=?1",
+    "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?1 AND stable_id IN (SELECT value FROM json_each(?2))",
+    "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?1 AND stable_id IN (SELECT value FROM json_array_elements_text(?2::json))",
+];
+
 #[cfg(test)]
 #[path = "message_delete_source_tests.rs"]
 mod message_delete_source_tests;
@@ -41,6 +47,16 @@ mod message_meta_projection_tests;
 mod message_body_batch;
 
 const MESSAGE_BODY_EXPIRED_SQL: &str = "SELECT m.stable_id FROM messages m JOIN message_body_cache_lease l ON l.stable_id=m.stable_id WHERE m.account_id=?1 AND m.mailbox_id=?2 AND m.uidvalidity=?3 AND m.uid=?4 AND m.blob_ref IS NULL AND l.blob_ref=?5 AND l.uidvalidity=m.uidvalidity AND l.uid=m.uid";
+const ACCOUNT_MAILBOXES_SQL: &str = "SELECT a.username AS account_username, CASE WHEN a.backend_kind='ews' THEN 'ews' ELSE a.kind END AS account_kind, m.id, m.account_id, m.name, m.role, m.uidvalidity, m.uidnext, m.highestmodseq, m.total, m.unread, m.parent_id
+    FROM accounts a LEFT JOIN mailboxes m ON m.account_id=a.id WHERE a.id=?1";
+pub(crate) const FOCUS_SENT_SQL: &str =
+    "WITH sent AS (SELECT id FROM mailboxes WHERE account_id=?1 AND role='sent' ORDER BY name LIMIT 1),
+     page AS (SELECT m.stable_id,m.thread_id,m.account_id,m.internaldate,m.uid FROM messages m
+              WHERE m.mailbox_id=(SELECT id FROM sent)
+              ORDER BY m.internaldate DESC NULLS LAST,m.uid DESC,m.stable_id LIMIT ?2)
+     SELECT s.id AS sent_id,p.stable_id,CASE WHEN p.account_id=?1 THEN p.thread_id END AS owned_thread_id,
+            p.internaldate,p.uid
+     FROM sent s LEFT JOIN page p ON 1=1";
 
 use chrono::Utc;
 
@@ -142,6 +158,15 @@ pub struct Mailbox {
     pub total: u32,
     pub unread: u32,
     pub parent_id: Option<String>,
+}
+
+pub struct AccountMailboxSnapshot {
+    pub username: String,
+    pub mailboxes: Vec<Mailbox>,
+    pub counters: Option<crate::SessionStateCounters>,
+    pub synced: HashSet<String>,
+    pub saved_searches: Vec<crate::SavedSearchRow>,
+    pub settings_revision: crate::settings_policy::SettingsReadRevision,
 }
 
 /// Upsert parameters for one cached message.
@@ -690,6 +715,29 @@ impl Store {
         Ok(rows.iter().map(Self::mailbox_from_row).collect())
     }
 
+    /// Names and roles for an account's selected mailbox IDs, in display order.
+    pub async fn selected_mailbox_names(
+        &self,
+        account_id: &str,
+        ids: &[&str],
+    ) -> Result<Vec<(String, String, Option<String>)>, StoreError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => "SELECT id, name, role FROM mailboxes
+                WHERE account_id=?1 AND id IN (SELECT value FROM json_each(?2)) ORDER BY name",
+            Dialect::Postgres => "SELECT id, name, role FROM mailboxes
+                WHERE account_id=?1 AND id IN (SELECT value FROM json_array_elements_text(?2::json)) ORDER BY name",
+        };
+        let rows = q(sql)
+            .bind(account_id)
+            .bind(serde_json::to_string(ids).expect("a slice of strings serializes"))
+            .fetch_all(&self.backend)
+            .await?;
+        Ok(rows.iter().map(|row| (row.get_string("id"), row.get_string("name"), row.get_opt_string("role"))).collect())
+    }
+
     /// The account's login username and its mailboxes ([`Store::list_mailboxes`]
     /// order) in **one** statement (t34-e12). Errors with `NotFound` when the
     /// account does not exist, exactly as [`Store::get_account`] does, so a
@@ -699,13 +747,98 @@ impl Store {
         &self,
         account_id: &str,
     ) -> Result<(String, Vec<Mailbox>), StoreError> {
-        let rows = q(
-            "SELECT a.username AS account_username, CASE WHEN a.backend_kind='ews' THEN 'ews' ELSE a.kind END AS account_kind, m.id, m.account_id, m.name, m.role, m.uidvalidity, m.uidnext, m.highestmodseq, m.total, m.unread, m.parent_id
-             FROM accounts a LEFT JOIN mailboxes m ON m.account_id = a.id WHERE a.id = ?1 ORDER BY m.name",
-        )
-        .bind(account_id)
-        .fetch_all(&self.backend)
-        .await?;
+        static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let rows = q(SQL.get_or_init(|| format!("{ACCOUNT_MAILBOXES_SQL} ORDER BY m.name")))
+            .bind(account_id)
+            .fetch_all(&self.backend)
+            .await?;
+        Self::decode_account_mailboxes(&rows)
+    }
+
+    /// Fetch folders, saved searches and the folder-role settings revision
+    /// with optional response state and sync cursors in one snapshot. As with
+    /// `native_personal_saved_searches`, only native engine callers with
+    /// authoritative account access may use this.
+    pub async fn account_mailbox_snapshot(
+        &self,
+        account_id: &str,
+        with_state: bool,
+        with_cursors: bool,
+    ) -> Result<AccountMailboxSnapshot, StoreError> {
+        let rows = q(Self::account_mailboxes_sql(with_state, with_cursors))
+            .bind(account_id)
+            .bind(crate::identity_principal::native_personal_owner(account_id))
+            .fetch_all(&self.backend)
+            .await?;
+        let mut folders = Vec::new();
+        let mut saved_searches = Vec::new();
+        let mut synced = HashSet::new();
+        let mut counters = Vec::new();
+        let mut settings_revision = None;
+        for row in rows {
+            match row.get_string("family").as_str() {
+                "folder" => folders.push(row),
+                "search" => saved_searches.push(crate::personal_records::saved_search(&row)),
+                "settings" => settings_revision = Some(row.get_i64("state")),
+                "cursor" => {
+                    synced.insert(row.get_string("type"));
+                }
+                _ => counters.push(row),
+            }
+        }
+        let (username, mailboxes) = Self::decode_account_mailboxes(&folders)?;
+        let counters = with_state.then(|| crate::state_counters::read_session_states(counters));
+        let settings_revision =
+            self.settings_revision_from_snapshot(self.request_settings_revision().or(settings_revision));
+        Ok(AccountMailboxSnapshot {
+            username,
+            mailboxes,
+            counters,
+            synced,
+            saved_searches,
+            settings_revision,
+        })
+    }
+
+    fn account_mailboxes_sql(with_state: bool, with_cursors: bool) -> &'static str {
+        static SQL: std::sync::OnceLock<[String; 4]> = std::sync::OnceLock::new();
+        let queries = SQL.get_or_init(|| {
+            let counters = crate::state_counters::session_states_sql();
+            const EMPTY_RECORD: &str = "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL";
+            let combined = |with_state: bool, with_cursors: bool| {
+                let mut sql = format!("WITH folders AS ({ACCOUNT_MAILBOXES_SQL})
+                    SELECT 'folder' AS family, '' AS type, CAST(0 AS BIGINT) AS state,
+                           folders.*, NULL AS owner_subject, NULL AS query_json, CAST(NULL AS BIGINT) AS as_folder
+                    FROM folders
+                    UNION ALL SELECT 'search', '', CAST(0 AS BIGINT),
+                           NULL,NULL,s.id,NULL,s.name,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+                           s.owner_subject,s.query_json,s.as_folder
+                    FROM personal_saved_search s WHERE s.owner_subject=?2 AND EXISTS (SELECT 1 FROM folders)
+                    UNION ALL SELECT 'settings', '', n, {EMPTY_RECORD}
+                    FROM settings_revision WHERE id=1 AND EXISTS (SELECT 1 FROM folders)");
+                if with_state {
+                    sql.push_str(&format!(" UNION ALL SELECT family,type,state,{EMPTY_RECORD}
+                        FROM ({counters}) counters WHERE EXISTS (SELECT 1 FROM folders)"));
+                }
+                if with_cursors {
+                    sql.push_str(&format!(" UNION ALL SELECT 'cursor', mailbox_id, CAST(0 AS BIGINT), {EMPTY_RECORD}
+                        FROM sync_state WHERE account_id=?1 AND cursor_json IS NOT NULL
+                        AND EXISTS (SELECT 1 FROM folders)"));
+                }
+                sql.push_str(" ORDER BY name,id");
+                sql
+            };
+            [
+                combined(false, false),
+                combined(false, true),
+                combined(true, false),
+                combined(true, true),
+            ]
+        });
+        &queries[2 * usize::from(with_state) + usize::from(with_cursors)]
+    }
+
+    fn decode_account_mailboxes(rows: &[Row]) -> Result<(String, Vec<Mailbox>), StoreError> {
         let first = rows.first().ok_or(StoreError::NotFound)?;
         // `get_account` refuses an account whose kind it cannot parse; so does this.
         AccountKind::parse(first.get_string("account_kind").as_str())?;
@@ -1149,6 +1282,29 @@ impl Store {
         Ok(Self::message_from_row(&row))
     }
 
+    /// Read the owned message revision and its full envelope in one snapshot
+    /// before repairing a missing reader projection.
+    pub async fn get_account_message_with_envelope(
+        &self,
+        account_id: &str,
+        stable_id: &str,
+    ) -> Result<(Message, Option<Vec<u8>>), StoreError> {
+        let row = q(
+            "SELECT stable_id, account_id, mailbox_id, uid, uidvalidity, message_id, thread_id,
+                    internaldate, size, flags_json, blob_ref, cache_revision, envelope_json
+             FROM messages WHERE account_id = ?1 AND stable_id = ?2",
+        )
+        .bind(account_id)
+        .bind(stable_id)
+        .fetch_optional(&self.backend)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+        let envelope = row.get_opt_blob("envelope_json")
+            .map(|sealed| self.key.open(&sealed))
+            .transpose()?;
+        Ok((Self::message_from_row(&row), envelope))
+    }
+
     pub async fn message_move_coordinates(
         &self,
         account_id: &str,
@@ -1274,26 +1430,59 @@ impl Store {
         account_id: &str,
         stable_ids: &[String],
     ) -> Result<HashMap<String, (String, String)>, StoreError> {
+        self.message_membership_snapshot(account_id, stable_ids, false).await.map(|(memberships, _)| memberships)
+    }
+
+    /// Fetch membership readback and its JMAP state in the same snapshot.
+    pub async fn account_message_memberships_with_state(
+        &self,
+        account_id: &str,
+        stable_ids: &[String],
+    ) -> Result<(HashMap<String, (String, String)>, crate::SessionStateCounters), StoreError> {
+        self.message_membership_snapshot(account_id, stable_ids, true).await
+    }
+
+    async fn message_membership_snapshot(
+        &self,
+        account_id: &str,
+        stable_ids: &[String],
+        with_state: bool,
+    ) -> Result<(HashMap<String, (String, String)>, crate::SessionStateCounters), StoreError> {
+        use std::borrow::Cow;
         if stable_ids.len() > 5000 {
             return Err(StoreError::Invalid("message projection batch exceeds 5000 IDs"));
         }
-        let query = match stable_ids {
-            [] => return Ok(HashMap::new()),
-            [id] => q("SELECT stable_id, mailbox_id, flags_json FROM messages WHERE stable_id=?1 AND account_id=?2")
-                .bind(id.as_str()),
-            _ => {
-                let sql = match self.backend.dialect() {
-                    Dialect::Sqlite => "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_each(?1))",
-                    Dialect::Postgres => "SELECT stable_id, mailbox_id, flags_json FROM messages WHERE account_id=?2 AND stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
-                };
-                q(sql).bind(id_list_json(stable_ids))
-            }
+        let selection = match stable_ids {
+            [] if !with_state => return Ok((HashMap::new(), crate::state_counters::read_session_states([]))),
+            [id] => (0, Cow::Borrowed(id.as_str())),
+            _ => (
+                if self.backend.dialect() == Dialect::Sqlite { 1 } else { 2 },
+                Cow::Owned(id_list_json(stable_ids)),
+            ),
         };
-        let rows = query.bind(account_id).fetch_all(&self.backend).await?;
-        Ok(rows.iter().map(|row| (
-            row.get_string("stable_id"),
-            (row.get_string("mailbox_id"), row.get_string("flags_json")),
-        )).collect())
+        let (variant, ids) = selection;
+        static WITH_STATE: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
+        let sql = if with_state {
+            &WITH_STATE.get_or_init(|| MESSAGE_MEMBERSHIP_SELECTS.map(|select| format!(
+                "SELECT 'member' AS family, '' AS type, CAST(NULL AS BIGINT) AS state,
+                        stable_id, mailbox_id, flags_json FROM ({select}) members
+                 UNION ALL SELECT family,type,state,NULL,NULL,NULL FROM ({}) counters",
+                crate::state_counters::session_states_sql(),
+            )))[variant]
+        } else {
+            MESSAGE_MEMBERSHIP_SELECTS[variant]
+        };
+        let rows = q(sql).bind(account_id).bind(ids.as_ref()).fetch_all(&self.backend).await?;
+        let mut members = HashMap::with_capacity(stable_ids.len());
+        let mut counters = Vec::new();
+        for row in rows {
+            if with_state && row.get_string("family") != "member" {
+                counters.push(row);
+            } else {
+                members.insert(row.get_string("stable_id"), (row.get_string("mailbox_id"), row.get_string("flags_json")));
+            }
+        }
+        Ok((members, crate::state_counters::read_session_states(counters)))
     }
 
     /// Fresh owned message coordinates and optional local metadata in one read.
@@ -1438,8 +1627,8 @@ impl Store {
         Ok(project_in_order(stable_ids, found))
     }
 
-    /// How many messages a mailbox holds (`Mailbox.totalEmails`, and the
-    /// `calculateTotal` half of `Email/query`).
+    /// Count cached message rows directly. Also used where callers need a
+    /// count independent of the maintained mailbox counter.
     ///
     /// An exact `COUNT(*)`, answered from an index without touching the table on
     /// both backends — and on both it is the **two-column**
@@ -1448,12 +1637,6 @@ impl Store {
     /// Measured with and without 0023 present: Postgres `Index Only Scan`,
     /// 4.2 ms at 20 000; SQLite `USING COVERING INDEX`, 17 ms at 20 000 and
     /// 143 ms at 200 000.
-    ///
-    /// Exact rather than estimated, and once per query rather than per page: at
-    /// those costs it is over budget for every page and comfortable for a
-    /// `calculateTotal` the client asks for (t22 OQ-5). The alternative — a
-    /// maintained total counter — is what `Mailbox.unread` was, and V8 is the
-    /// record of how that ends when only some write paths maintain it.
     pub async fn count_messages_in_mailbox(&self, mailbox_id: &str) -> Result<u64, StoreError> {
         let n = q("SELECT COUNT(*) FROM messages WHERE mailbox_id = ?1")
             .bind(mailbox_id)
@@ -1587,6 +1770,96 @@ impl Store {
         .await?)
     }
 
+    /// Fetch an offset page and its exact total from the same
+    /// snapshot. A missing or foreign mailbox returns no page, while an owned
+    /// mailbox with no messages (or an offset past the end) returns an empty page.
+    pub async fn owned_mailbox_message_page(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Option<(Vec<String>, u64)>, StoreError> {
+        Ok(self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, false)
+            .await?.map(|(ids, total, _)| (ids, total)))
+    }
+
+    /// Fetch the page, total, and request-local session counters in one SQL
+    /// snapshot, so the state cannot advance past the rows it accompanies.
+    pub async fn owned_mailbox_message_page_with_state(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Option<(Vec<String>, u64, crate::SessionStateCounters)>, StoreError> {
+        self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, true).await
+    }
+
+    async fn owned_mailbox_message_page_inner(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        limit: i64,
+        offset: i64,
+        with_state: bool,
+    ) -> Result<Option<(Vec<String>, u64, crate::SessionStateCounters)>, StoreError> {
+        static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+        let sql = SQL.get_or_init(|| {
+            // Message writes maintain total in the same transaction. Read it
+            // with the page so both describe the same cached mailbox snapshot.
+            let page = "WITH owned AS (
+                SELECT id, CAST(total AS BIGINT) AS state FROM mailboxes WHERE account_id=?1 AND id=?2
+            ), page AS (
+                SELECT stable_id, internaldate, uid FROM messages
+                WHERE mailbox_id=(SELECT id FROM owned)
+                ORDER BY internaldate DESC NULLS LAST, uid DESC, stable_id
+                LIMIT ?3 OFFSET ?4
+            )";
+            let source = "FROM owned LEFT JOIN page p ON 1=1";
+            let order = "ORDER BY internaldate DESC NULLS LAST, uid DESC, type";
+            [
+                format!("{page} SELECT p.stable_id AS type, owned.state {source} {order}"),
+                format!("{page} SELECT family,type,state FROM (
+                    SELECT 'page' AS family, p.stable_id AS type, owned.state, p.internaldate, p.uid {source}
+                    UNION ALL SELECT family,type,state,NULL,NULL FROM ({}) counters
+                    WHERE EXISTS (SELECT 1 FROM owned)
+                ) result {order}", crate::state_counters::session_states_sql()),
+            ]
+        });
+        let rows = q(&sql[usize::from(with_state)])
+            .bind(account_id).bind(mailbox_id).bind(limit.max(0)).bind(offset.max(0))
+            .fetch_all(&self.backend).await?;
+        let mut counters = crate::SessionStateCounters {
+            mail: HashMap::new(), pim: HashMap::new(), crypto: HashMap::new(),
+        };
+        if !with_state {
+            return Ok(rows.first().map(|first| (
+                rows.iter().filter_map(|row| row.get_opt_string("type")).collect(),
+                first.get_i64("state").max(0) as u64,
+                counters,
+            )));
+        }
+        let mut ids = Vec::new();
+        let mut total = None;
+        for row in rows {
+            let state = row.get_i64("state").max(0) as u64;
+            let map = match row.get_string("family").as_str() {
+                "page" => {
+                    total = Some(state);
+                    ids.extend(row.get_opt_string("type"));
+                    continue;
+                }
+                "mail" => &mut counters.mail,
+                "pim" => &mut counters.pim,
+                "crypto" => &mut counters.crypto,
+                _ => return Err(StoreError::Invalid("unknown counter family")),
+            };
+            map.insert(row.get_string("type"), state);
+        }
+        Ok(total.map(|total| (ids, total, counters)))
+    }
+
     /// The account's Sent mailbox (the first `role='sent'` mailbox in
     /// [`Store::list_mailboxes`] order) with the ids of its newest `limit`
     /// messages ([`Store::list_message_ids`] order) and, for each, its thread id
@@ -1599,21 +1872,17 @@ impl Store {
         account_id: &str,
         limit: i64,
     ) -> Result<Option<(String, Vec<(String, Option<String>)>)>, StoreError> {
-        let rows = q("WITH sent AS (SELECT id FROM mailboxes WHERE account_id = ?1 AND role = 'sent' ORDER BY name LIMIT 1),
-             page AS (SELECT m.stable_id, m.thread_id, m.account_id, m.internaldate, m.uid FROM messages m
-                      WHERE m.mailbox_id = (SELECT id FROM sent)
-                      ORDER BY m.internaldate DESC NULLS LAST, m.uid DESC, m.stable_id LIMIT ?2)
-             SELECT s.id AS sent_id, p.stable_id, CASE WHEN p.account_id = ?1 THEN p.thread_id ELSE NULL END AS owned_thread_id
-             FROM sent s LEFT JOIN page p ON 1 = 1
-             ORDER BY p.internaldate DESC NULLS LAST, p.uid DESC, p.stable_id")
+        static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let rows = q(SQL.get_or_init(|| format!("{FOCUS_SENT_SQL} ORDER BY internaldate DESC NULLS LAST,uid DESC,stable_id")))
             .bind(account_id)
             .bind(limit.max(0))
             .fetch_all(&self.backend)
             .await?;
-        let Some(first) = rows.first() else {
-            return Ok(None);
-        };
-        let sent = first.get_string("sent_id");
+        Ok(Self::decode_focus_sent(&rows))
+    }
+
+    pub(crate) fn decode_focus_sent(rows: &[Row]) -> Option<(String, Vec<(String, Option<String>)>)> {
+        let sent = rows.first()?.get_string("sent_id");
         let page = rows
             .iter()
             .filter_map(|row| {
@@ -1621,7 +1890,7 @@ impl Store {
                     .map(|id| (id, row.get_opt_string("owned_thread_id")))
             })
             .collect();
-        Ok(Some((sent, page)))
+        Some((sent, page))
     }
 
     /// The zero-based position of `stable_id` in the mailbox order

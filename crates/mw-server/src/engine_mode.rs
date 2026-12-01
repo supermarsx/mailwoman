@@ -150,6 +150,8 @@ pub(crate) fn build_engine(store: &mw_store::Store, db_path: &str) -> Arc<Engine
         Ok(options) => options,
         Err(e) => panic!("refusing to start: {e}"),
     };
+    let writer = search_writer_options(std::env::var("MW_SEARCH_INDEX_WORKERS").ok().as_deref())
+        .unwrap_or_else(|e| panic!("refusing to start: {e}"));
     match claim_journal_process_lock(db_path, publication.ack) {
         Ok(JournalLock::PeerOwnsJournal) => {
             JOURNAL_OWNED_BY_PEER.store(true, std::sync::atomic::Ordering::Release);
@@ -165,13 +167,13 @@ pub(crate) fn build_engine(store: &mw_store::Store, db_path: &str) -> Arc<Engine
     }
     let in_ram = |publication: mw_engine::PublicationOptions| {
         Arc::new(
-            Engine::new_with_publication_options(store.clone(), publication)
-                .expect("publication options were validated"),
+            Engine::new_with_search_and_publication_options(store.clone(), writer, publication)
+                .expect("in-memory search index construction failed"),
         )
     };
     let search_dir = std::env::var("MW_SEARCH_DIR").ok();
     match search_index_place(db_path, search_dir.as_deref()) {
-        SearchIndexPlace::Disk(dir) => match open_index_dir(store, &dir, publication.clone()) {
+        SearchIndexPlace::Disk(dir) => match open_index_dir(store, &dir, writer, publication.clone()) {
             Ok(engine) => {
                 tracing::info!("search index: authenticated encryption at rest at {}",dir.display());
                 Arc::new(engine)
@@ -191,6 +193,16 @@ pub(crate) fn build_engine(store: &mw_store::Store, db_path: &str) -> Arc<Engine
             in_ram(publication)
         }
     }
+}
+
+fn search_writer_options(value: Option<&str>) -> Result<mw_engine::SearchWriterOptions, String> {
+    let mut options = mw_engine::SearchWriterOptions::default();
+    if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
+        options.indexing_workers = Some(value.parse::<usize>()
+            .map_err(|_| "MW_SEARCH_INDEX_WORKERS must be an integer".to_owned())?);
+    }
+    options.validate().map_err(|error| format!("MW_SEARCH_INDEX_WORKERS: {error}"))?;
+    Ok(options)
 }
 
 /// Index publication options from the environment (t34 Workstream B):
@@ -368,10 +380,11 @@ fn claim_journal_process_lock(db_path: &str, ack: mw_engine::PublicationAck) -> 
 fn open_index_dir(
     store: &mw_store::Store,
     dir: &std::path::Path,
+    writer: mw_engine::SearchWriterOptions,
     publication: mw_engine::PublicationOptions,
 ) -> Result<Engine, String> {
     restrict_to_owner(dir).map_err(|e| format!("create or restrict the directory: {e}"))?;
-    Engine::open_with_search_and_publication(store.clone(), dir, publication)
+    Engine::open_with_search_and_publication_options(store.clone(), dir, writer, publication)
         .map_err(|e| e.to_string())
 }
 
@@ -1959,6 +1972,22 @@ pub(crate) async fn ensure_account_kind(engine: &Arc<Engine>, account_id: &str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn search_index_worker_override_reaches_both_index_constructors() {
+        assert_eq!(search_writer_options(None).unwrap().indexing_workers, None);
+        assert_eq!(search_writer_options(Some(" ")).unwrap().indexing_workers, None);
+        for invalid in ["0", "4", "-1", "1.5"] {
+            assert!(search_writer_options(Some(invalid)).unwrap_err().contains("MW_SEARCH_INDEX_WORKERS"));
+        }
+        let options = search_writer_options(Some(" 1 ")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let memory = Engine::new_with_search_and_publication_options(store.clone(), options, Default::default()).unwrap();
+        assert_eq!(memory.search().writer_configuration().indexing_workers, 1);
+        let disk = open_index_dir(&store, dir.path(), options, Default::default()).unwrap();
+        assert_eq!(disk.search().writer_configuration().indexing_workers, 1);
+    }
 
     fn publication(db: &str, vars: &[(&str, &str)]) -> Result<mw_engine::PublicationOptions, String> {
         let vars: HashMap<String, String> =

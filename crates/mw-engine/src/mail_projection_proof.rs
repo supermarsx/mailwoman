@@ -53,6 +53,18 @@ pub(crate) struct ProjectionProof {
 }
 
 impl ProjectionClock {
+    /// Check existing writers without allocating an account or a read proof.
+    pub(crate) fn is_idle(&self, account: &str) -> bool {
+        let Ok(inner) = self.0.lock() else { return false; };
+        if inner.exhausted {
+            return false;
+        }
+        let Some(account) = inner.accounts.get(account).and_then(Weak::upgrade) else {
+            return true;
+        };
+        account.version.lock().is_ok_and(|state| !state.exhausted && state.outstanding == 0)
+    }
+
     fn account(&self, account: &str) -> Option<(Arc<Account>, u64)> {
         if account.is_empty() || account.len() > 1024 { return None; }
         let mut inner = self.0.lock().ok()?;

@@ -5,12 +5,12 @@ use crate::{
     Engine,
     backend::{EngineError, Result},
 };
-use mw_store::Mailbox;
+use mw_store::{Mailbox, SavedSearchRow};
 use serde::Serialize;
 #[cfg(test)]
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use mw_store::folder_target::{ROLES, RoleTarget, parse_target};
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -25,6 +25,11 @@ pub struct RoleView {
     pub management_mailboxes: Vec<Mailbox>,
     pub problems: Vec<RoleProblem>,
     pub revision: Option<String>,
+}
+pub(super) struct MailboxGetView {
+    pub roles: RoleView,
+    pub synced: Option<HashSet<String>>,
+    pub saved_searches: Option<Vec<SavedSearchRow>>,
 }
 impl RoleView {
     pub fn state(&self, base: &str) -> String {
@@ -137,23 +142,68 @@ fn project(
 }
 impl Engine {
     pub async fn mailbox_role_view(&self, account: &str) -> Result<RoleView> {
-        use mw_store::settings_policy::{ResolveInput, SettingSubject, resolve};
-        // One statement for the account's identity and its mailboxes, and one
-        // revision read for the role values and policies (t34-e12); the same
-        // rows as `get_account` + `list_mailboxes` + the two settings reads.
         let (identity, mailboxes) = self.store().account_username_and_mailboxes(account).await?;
+        let revision = self.store().settings_read_revision().await?;
+        self.resolve_mailbox_role_view(account, &identity, mailboxes, &revision).await
+    }
+
+    pub(super) async fn mailbox_role_view_for_get(
+        &self,
+        account: &str,
+        with_cursors: bool,
+    ) -> Result<MailboxGetView> {
+        let frame =
+            crate::request_scope::RequestFrame::current(account).filter(|frame| frame.get().is_none());
+        if let Ok(snapshot) = self
+            .store()
+            .account_mailbox_snapshot(account, frame.is_some(), with_cursors)
+            .await
+        {
+            if let (Some(frame), Some(counters)) = (frame, snapshot.counters) {
+                frame.put(std::sync::Arc::new(counters));
+            }
+            let roles = self
+                .resolve_mailbox_role_view(
+                    account,
+                    &snapshot.username,
+                    snapshot.mailboxes,
+                    &snapshot.settings_revision,
+                )
+                .await?;
+            return Ok(MailboxGetView {
+                roles,
+                synced: with_cursors.then_some(snapshot.synced),
+                saved_searches: Some(snapshot.saved_searches),
+            });
+        }
+        Ok(MailboxGetView {
+            roles: self.mailbox_role_view(account).await?,
+            synced: None,
+            saved_searches: None,
+        })
+    }
+
+    async fn resolve_mailbox_role_view(
+        &self,
+        account: &str,
+        identity: &str,
+        mailboxes: Vec<Mailbox>,
+        settings_revision: &mw_store::settings_policy::SettingsReadRevision,
+    ) -> Result<RoleView> {
+        use mw_store::settings_policy::{ResolveInput, SettingSubject, resolve};
         let subject = SettingSubject {
             personal_owner: None,
             domain: identity.rsplit_once('@').map_or("", |(_, domain)| domain),
             account_id: account,
-            address: &identity,
+            address: identity,
         };
         let keys = ROLES.map(|role| format!("mail.folderRole.{role}"));
         let (rows, policies) = self
             .store()
-            .setting_values_and_policies_for_subject(
+            .setting_values_and_policies_for_subject_at(
                 &subject,
                 &keys.iter().map(String::as_str).collect::<Vec<_>>(),
+                settings_revision,
             )
             .await?;
         let mut targets = BTreeMap::new();

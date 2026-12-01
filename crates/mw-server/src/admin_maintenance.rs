@@ -268,6 +268,8 @@ fn engine_mode_only(what: &str) -> Response {
 fn search_status_json(s: &mw_engine::maintenance::SearchIndexStatus) -> Value {
     json!({
         "documents": s.documents,
+        "partialDocuments": s.partial_documents,
+        "validatingMembership": s.validating_membership,
         "messages": s.messages,
         "zeroAccessDocuments": s.zero_access_documents,
         "persistent": s.persistent,

@@ -69,12 +69,16 @@ fn personal_subject(parts: impl IntoIterator<Item = impl AsRef<str>>) -> String 
     format!("po1_{encoded}")
 }
 
+pub(crate) fn native_personal_owner(account: &str) -> String {
+    personal_subject(["native", account])
+}
+
 impl Store {
     pub(crate) fn native_subjects_for_verified_account(&self, account: &str) -> VerifiedSessionSubjects {
         let parts = ["native", account];
         VerifiedSessionSubjects {
             policy: VerifiedPolicySubject {
-                personal_subject: personal_subject(parts),
+                personal_subject: native_personal_owner(account),
                 native_account: Some(account.to_owned()),
             },
             storage_authority: self.storage_authority_for_parts(&parts.map(str::to_owned)),
@@ -243,7 +247,7 @@ impl Store {
         {
             return Ok(None);
         }
-        Ok(Some(personal_subject(["native", account])))
+        Ok(Some(native_personal_owner(account)))
     }
 
     /// [`Store::native_personal_subject`] and that owner's saved searches
@@ -256,7 +260,7 @@ impl Store {
         &self,
         account: &str,
     ) -> Result<Option<(String, Vec<crate::SavedSearchRow>)>, StoreError> {
-        let owner = personal_subject(["native", account]);
+        let owner = native_personal_owner(account);
         let rows = q("SELECT a.id AS owner_account,s.id,s.owner_subject,s.name,s.query_json,s.as_folder FROM accounts a LEFT JOIN personal_saved_search s ON s.owner_subject=?2 WHERE a.id=?1 ORDER BY s.name,s.id")
             .bind(account)
             .bind(&owner)

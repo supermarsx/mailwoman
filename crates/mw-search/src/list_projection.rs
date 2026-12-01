@@ -13,7 +13,7 @@ use tantivy::{
     schema::{IndexRecordOption, TantivyDocument, Value},
 };
 
-use crate::{CalendarHint, Index, Result, SearchError};
+use crate::{CalendarHint, Index, IndexDoc, Result, SearchError};
 
 /// Matches the mail API's maximum objects per get; larger internal callers are
 /// chunked while retaining one searcher generation for the complete operation.
@@ -199,6 +199,63 @@ impl Bound for RecipientProjection {
 }
 
 impl Index {
+    /// Fetch current index candidates for a bounded source-recovery batch.
+    /// The caller still checks each candidate's source witness against SQL.
+    /// A batch too large to retain is read individually by the caller instead.
+    pub fn fetch_source_document_batch(
+        &self,
+        account_id: &str,
+        stable_ids: &[String],
+        max_bytes: usize,
+    ) -> Result<Option<HashMap<String, IndexDoc>>> {
+        let mut found = HashMap::new();
+        if stable_ids.is_empty() || account_id.is_empty() {
+            return Ok(Some(found));
+        }
+        if stable_ids.len() > MAX_LIST_PROJECTION_IDS {
+            return Ok(None);
+        }
+        let ids = stable_ids.iter().map(String::as_str).collect::<HashSet<_>>();
+        let query = BooleanQuery::new(vec![
+            (Occur::Must, Box::new(self.account_query(account_id))),
+            (Occur::Must, projection_id_query(
+                self.fields.stable_id,
+                &ids.iter().copied().collect::<Vec<_>>(),
+            )),
+        ]);
+        let searcher = self.reader.searcher();
+        let addresses = TopDocs::with_limit(ids.len() + 1)
+            .order_by(|_: &tantivy::SegmentReader| |id: tantivy::DocId| id);
+        let hits = searcher.search(&query, &addresses)?;
+        if hits.len() > ids.len() {
+            return Ok(None);
+        }
+        let mut remaining = max_bytes;
+        let mut seen = HashSet::new();
+        for (_, address) in hits {
+            let document: TantivyDocument = searcher.doc(address)?;
+            let Some(stored_id) = document.get_first(self.fields.stable_id).and_then(|v| v.as_str()) else {
+                continue;
+            };
+            if !ids.contains(stored_id) || !seen.insert(stored_id.to_owned()) {
+                return Ok(None);
+            }
+            let Some(json) = document.get_first(self.fields.doc_json).and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let Some(next) = remaining.checked_sub(json.len()) else {
+                return Ok(None);
+            };
+            remaining = next;
+            if let Ok(doc) = serde_json::from_str::<IndexDoc>(json)
+                && doc.account_id == account_id && doc.stable_id == stored_id
+            {
+                found.insert(doc.stable_id.clone(), doc);
+            }
+        }
+        Ok(Some(found))
+    }
+
     /// One account-filtered index search per bounded chunk. Callers must supply
     /// only IDs from fresh account-owned SQL rows: the index is never an
     /// authorization source. Both indexed and decoded account/ID bindings are
@@ -256,10 +313,11 @@ impl Index {
             ]);
             self.list_projection_searches
                 .fetch_add(1, Ordering::Relaxed);
-            let hits = searcher.search(
-                &query,
-                &TopDocs::with_limit(chunk.len() + 1).order_by_score(),
-            )?;
+            // This lookup returns a map keyed by ID. One extra address
+            // detects ambiguity without scoring every matched document.
+            let addresses = TopDocs::with_limit(chunk.len() + 1)
+                .order_by(|_: &tantivy::SegmentReader| |id: tantivy::DocId| id);
+            let hits = searcher.search(&query, &addresses)?;
             if hits.len() > chunk.len() {
                 return Err(SearchError::Tantivy(
                     "ambiguous list projection index documents".into(),

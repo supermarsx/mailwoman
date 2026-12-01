@@ -62,6 +62,9 @@ async fn incomplete_content_index_searches_stored_source_until_reconciled() {
         json!({"body":"Body"}),
         json!({"text":"Plan"}),
         json!({"text":"from:*@*name* AND NOT subject:Other"}),
+        // The metadata arm has no hits. Its SQL still needs to return the
+        // account count so the missing indexed subject reaches source search.
+        json!({"text":"is:read OR subject:Plan"}),
     ] {
         let result = engine
             .email_query(&account, &json!({"filter":filter,"calculateTotal":true}))

@@ -1,9 +1,9 @@
 //! Serialized durable publication primitive. Engine owns admission/source checks.
-use crate::{Index, IndexDoc, Result, SearchError};
+use crate::{INCOMPLETE_CONTENT_TERM, Index, IndexDoc, Result, SearchError, term_query};
 use std::sync::{Arc, Weak, atomic::Ordering};
 use tantivy::{
     Term,
-    query::{BooleanQuery, Occur, TermQuery},
+    query::{BooleanQuery, EnableScoring, Occur, TermQuery},
     schema::IndexRecordOption,
 };
 
@@ -93,10 +93,11 @@ impl Index {
             ),
         ]);
         let searcher = self.reader.searcher();
-        let hits = searcher.search(
-            &query,
-            &tantivy::collector::TopDocs::with_limit(2).order_by_score(),
-        )?;
+        // Identity lookups need two addresses to detect ambiguity, with no
+        // relevance scoring or fast-field reads on segments without a hit.
+        let addresses = tantivy::collector::TopDocs::with_limit(2)
+            .order_by(|_: &tantivy::SegmentReader| |id: tantivy::DocId| id);
+        let hits = searcher.search(&query, &addresses)?;
         if hits.len() > 1 {
             return Err(SearchError::Io(
                 "ambiguous index publication binding".into(),
@@ -112,9 +113,14 @@ impl Index {
             .first(address.doc_id)
             .unwrap_or(0);
         if size > max_source_bytes {
-            return Err(SearchError::Io(
-                "index source working-set limit exceeded".into(),
-            ));
+            // A partial document carries a large source size but only stores
+            // bounded metadata. Verify its index marker before decoding it.
+            let marker = term_query(self.fields.keywords, INCOMPLETE_CONTENT_TERM);
+            let weight = marker.weight(EnableScoring::disabled_from_searcher(&searcher))?;
+            let mut scorer = weight.scorer(searcher.segment_reader(address.segment_ord), 1.0)?;
+            if scorer.doc() > address.doc_id || scorer.seek(address.doc_id) != address.doc_id {
+                return Err(SearchError::OversizedPublicationSource);
+            }
         }
         let stored: tantivy::schema::TantivyDocument = searcher.doc(*address)?;
         let Some(raw) = stored
@@ -130,6 +136,9 @@ impl Index {
         }
         let doc: IndexDoc = serde_json::from_str(raw)
             .map_err(|_| SearchError::Io("invalid stored publication document".into()))?;
+        if size > max_source_bytes && !doc.content_incomplete {
+            return Err(SearchError::OversizedPublicationSource);
+        }
         if doc.account_id != account_id || doc.stable_id != stable_id {
             return Err(SearchError::Io("stored publication binding differs".into()));
         }

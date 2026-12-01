@@ -1,6 +1,77 @@
 //! Version the persisted MIME attachment projection independently of raw mail.
 use crate::backend::{EngineError, Result};
 use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, atomic::Ordering},
+};
+
+const MAX_BACKGROUND_REPAIRS: usize = 4;
+const MAX_BACKGROUND_REPAIR_BYTES: usize = 32 * 1024 * 1024;
+static BACKGROUND_REPAIRS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(MAX_BACKGROUND_REPAIRS);
+static BACKGROUND_REPAIR_BYTES: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(MAX_BACKGROUND_REPAIR_BYTES);
+
+struct RepairGuard(Arc<crate::engine::ReaderBodyWork>);
+impl Drop for RepairGuard {
+    fn drop(&mut self) {
+        self.0.attachment_repair.store(false, Ordering::Release);
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct AttachmentCorrection {
+    pub(crate) blob: String,
+    pub(crate) has_attachment: bool,
+}
+
+#[derive(Default)]
+struct PendingRepairs {
+    generation: u64,
+    accounts: HashMap<String, HashMap<String, AttachmentCorrection>>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct AttachmentRepairs(Arc<Mutex<PendingRepairs>>);
+
+struct PendingCorrection {
+    repairs: AttachmentRepairs,
+    account: String,
+    id: String,
+}
+
+impl AttachmentRepairs {
+    fn begin(&self, source: &mw_store::Message, correction: AttachmentCorrection) -> PendingCorrection {
+        let mut pending = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        pending.generation = pending.generation.wrapping_add(1);
+        pending.accounts.entry(source.account_id.clone()).or_default()
+            .insert(source.stable_id.clone(), correction);
+        PendingCorrection { repairs: self.clone(), account: source.account_id.clone(), id: source.stable_id.clone() }
+    }
+
+    pub(crate) fn pending(&self, account: &str) -> bool {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).accounts.contains_key(account)
+    }
+
+    pub(crate) fn snapshot(&self, account: &str) -> (u64, HashMap<String, AttachmentCorrection>) {
+        let pending = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        (pending.generation, pending.accounts.get(account).cloned().unwrap_or_default())
+    }
+}
+
+impl Drop for PendingCorrection {
+    fn drop(&mut self) {
+        let mut pending = self.repairs.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        pending.generation = pending.generation.wrapping_add(1);
+        if let Some(account) = pending.accounts.get_mut(&self.account) {
+            account.remove(&self.id);
+            if account.is_empty() {
+                pending.accounts.remove(&self.account);
+            }
+        }
+    }
+}
 
 /// Part descriptors survive cache expiry, but their full values do not. This is
 /// inspected only for an actual reader request, never for header/prefetch work.
@@ -136,28 +207,20 @@ pub(crate) fn repair(email: &mut Value, raw: &[u8]) -> bool {
 }
 
 impl crate::engine::Engine {
-    async fn reader_envelope(&self, account: &str, id: &str) -> Result<Value> {
-        match self.store().get_account_envelope(account, id).await? {
-            Some(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|_| EngineError::Protocol("cached message envelope cannot be parsed".into())),
-            None => Ok(json!({})),
-        }
-    }
-
     /// Reader-only restoration after expiry. Fresh source and revision fences
     /// prevent a derived body projection from overwriting concurrent metadata.
     pub(crate) async fn hydrate_reader_body_values(&self, account: &str, id: &str) -> Result<()> {
-        if !missing_body_values(&self.reader_envelope(account, id).await?) {
-            return Ok(());
-        }
+        // The reader already saw a missing projection. Recheck after joining
+        // the repair lock so a concurrent reader can reuse the restored copy.
         let work = self.reader_body_work(account, id);
         let _hydration = work.hydrate.lock().await;
         for _ in 0..2 {
-            let message = self.store().get_message(id).await?;
-            if message.account_id != account {
-                return Err(EngineError::Store(mw_store::StoreError::NotFound));
-            }
-            let mut envelope = self.reader_envelope(account, id).await?;
+            let (message, envelope) = self.store().get_account_message_with_envelope(account, id).await?;
+            let mut envelope = match envelope {
+                Some(bytes) => serde_json::from_slice(&bytes)
+                    .map_err(|_| EngineError::Protocol("cached message envelope cannot be parsed".into()))?,
+                None => json!({}),
+            };
             if !missing_body_values(&envelope) {
                 return Ok(());
             }
@@ -207,74 +270,80 @@ impl crate::engine::Engine {
             "message changed during body restoration; retry the read".into(),
         ))
     }
-    /// Stage corrected fields without the version before updating the index.
-    /// An index or persistence failure leaves a retryable old version, while
-    /// this request still returns the correct metadata instead of failing mail.
-    pub(crate) async fn persist_attachment_metadata(
+    /// The reader has the corrected MIME metadata already. Persistence and
+    /// search publication run off the response path with bounded admission.
+    pub(crate) fn queue_attachment_repair(
         &self,
-        account: &str,
-        id: &str,
-        blob: &str,
+        message: &mw_store::Message,
         email: &Value,
     ) {
-        let mut ticket = match self.reserve_index_publication(account, 1).await {
-            Ok(ticket) => ticket,
-            Err(error) => {
-                tracing::warn!("attachment index admission deferred: {error}");
-                return;
-            }
-        };
-        if ticket.track_attachment_ids(vec![id.into()]).is_err() {
+        let (Some(blob), Some(has_attachment)) =
+            (&message.blob_ref, email.get("hasAttachment").and_then(Value::as_bool))
+        else { return };
+        let Ok(permit) = BACKGROUND_REPAIRS.try_acquire() else { return };
+        let work = self.reader_body_work(&message.account_id, &message.stable_id);
+        if work.attachment_repair.swap(true, Ordering::AcqRel) {
             return;
         }
-        let mut pending = email.clone();
-        pending.as_object_mut().unwrap().remove(SCHEMA_KEY);
-        let Ok(bytes) = serde_json::to_vec(&pending) else {
+        let guard = RepairGuard(work);
+        let Ok(encoded) = serde_json::to_vec(email) else { return };
+        if encoded.len() > self.index_publisher.max_source_bytes().min(MAX_BACKGROUND_REPAIR_BYTES) {
             return;
-        };
-        let publication = match self
-            .store()
-            .repair_message_envelope(account, id, blob, &bytes)
-            .await
-        {
-            Ok(true) => ticket.submit(
-                vec![id.into()],
-                crate::index_publication::PublicationMode::AttachmentMetadata,
-            ),
-            Ok(false) => return, // The raw source changed before this repair.
-            Err(error) => {
-                tracing::warn!("attachment metadata persistence deferred: {error}");
-                return;
-            }
-        };
-        self.invalidate_message_cache(id).await;
-        match publication {
-            Ok(waiter) => {
-                if let Err(error) = waiter.await {
-                    tracing::warn!("attachment index publication deferred: {error}");
-                    return;
-                }
-            }
-            Err(error) => {
-                tracing::warn!("attachment index handoff deferred: {error}");
-                return;
-            }
         }
-        let Ok(bytes) = serde_json::to_vec(email) else {
-            return;
-        };
-        match self
-            .store()
-            .repair_message_envelope(account, id, blob, &bytes)
-            .await
-        {
-            Ok(true) => self.invalidate_message_cache(id).await,
-            Ok(false) => {}
-            Err(error) => {
-                tracing::warn!("attachment metadata version persistence deferred: {error}")
+        let Ok(bytes) = BACKGROUND_REPAIR_BYTES.try_acquire_many(encoded.len() as u32) else { return };
+        let publisher = self.index_publisher.clone();
+        let store = self.store().clone();
+        let source = message.clone();
+        let pending = self.attachment_repairs.begin(message, AttachmentCorrection {
+            blob: blob.clone(), has_attachment,
+        });
+        tokio::spawn(async move {
+            let (_pending, _permit, _bytes, _guard) = (pending, permit, bytes, guard);
+            if let Err(error) = persist_attachment_repair(&publisher, &store, &source, &encoded).await {
+                tracing::debug!(%error, "attachment metadata repair deferred");
             }
-        }
+        });
     }
+}
+
+async fn persist_attachment_repair(
+    publisher: &crate::index_publication::Publisher,
+    store: &mw_store::Store,
+    source: &mw_store::Message,
+    encoded: &[u8],
+) -> Result<()> {
+    let account = &source.account_id;
+    let id = &source.stable_id;
+    let Some(blob) = source.blob_ref.as_deref() else { return Ok(()) };
+    let mut pending: Value = serde_json::from_slice(encoded)
+        .map_err(|error| EngineError::Protocol(error.to_string()))?;
+    let Some(fields) = pending.as_object_mut() else { return Ok(()) };
+    fields.remove(SCHEMA_KEY);
+    let pending = serde_json::to_vec(&pending)
+        .map_err(|error| EngineError::Protocol(error.to_string()))?;
+
+    // Keep an old version until the index acknowledges the new attachment flag.
+    let mut ticket = publisher.reserve(account, 1).await?;
+    ticket.track_attachment_ids(vec![id.clone()])?;
+    if !store.repair_message_envelope_revision(account, id, blob, &source.cache_revision, &pending).await? {
+        ticket.track_attachment_ids(Vec::new())?;
+        return Ok(());
+    }
+    ticket.submit(
+        vec![id.clone()],
+        crate::index_publication::PublicationMode::AttachmentMetadata,
+    )?.await?;
+    let current = store.get_message(id).await?;
+    if current.account_id == *account
+        && store.get_account_envelope(account, id).await?.as_deref() == Some(pending.as_slice())
+    {
+        // Another body or header repair may legitimately win during publication.
+        // Only stamp the staged bytes under their still-current source revision.
+        store.repair_message_envelope_revision(account, id, blob, &current.cache_revision, encoded).await?;
+    }
+    // Header and body cache keys include source revisions; obsolete entries
+    // now expire normally in their bounded tiers.
+    Ok(())
 }
 
 #[cfg(test)]

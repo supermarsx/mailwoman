@@ -210,7 +210,11 @@ async fn equivalence(d: &Data) {
         let keys = ["mail.folderRole.trash", "mail.folderRole.archive", "mail.folderRole.junk", "mail.folderRole.trash"];
         for _ in 0..2 {
             // First call fills the policy memo, the second is served from it.
-            let (values, policies) = s.setting_values_and_policies_for_subject(&subject, &keys).await.unwrap();
+            let snapshot = s.account_mailbox_snapshot(account, false, false).await.unwrap();
+            let (values, policies) = s
+                .setting_values_and_policies_for_subject_at(&subject, &keys, &snapshot.settings_revision)
+                .await
+                .unwrap();
             assert_eq!(values, s.setting_values_for_subject(&subject).await.unwrap());
             assert_eq!(policies, s.get_setting_policies_batch(&keys[..3]).await.unwrap());
         }
@@ -227,7 +231,11 @@ async fn equivalence(d: &Data) {
     .await
     .unwrap();
     let subject = SettingSubject { personal_owner: None, domain: "", account_id: &d.a, address: "" };
-    let (_, policies) = s.setting_values_and_policies_for_subject(&subject, &["mail.folderRole.junk"]).await.unwrap();
+    let snapshot = s.account_mailbox_snapshot(&d.a, false, false).await.unwrap();
+    let (_, policies) = s
+        .setting_values_and_policies_for_subject_at(&subject, &["mail.folderRole.junk"], &snapshot.settings_revision)
+        .await
+        .unwrap();
     assert_eq!(policies.len(), 1, "a new policy is visible on the next read");
 
     // Messages + metadata + posture: same rows, foreign ids absent.
@@ -266,6 +274,26 @@ async fn equivalence(d: &Data) {
         assert_eq!(with.contains(&m.id), s.load_cursor(&d.a, &m.id).await.unwrap().is_some());
     }
     assert!(s.mailboxes_with_cursor(&d.b).await.unwrap().is_empty());
+
+    // The unified page returns cached totals even when upstream status
+    // describes a much larger folder than has been synchronized locally.
+    let inbox = &boxes.iter().find(|mailbox| mailbox.role.as_deref() == Some("inbox")).unwrap().id;
+    let archive = &boxes.iter().find(|mailbox| mailbox.name == "Archive").unwrap().id;
+    s.update_mailbox_counts(inbox, 1_000, 0, 999, 987).await.unwrap();
+    let (page, total, counters) = s.owned_mailbox_message_page_with_state(&d.a, inbox, 3, 1)
+        .await.unwrap().unwrap();
+    assert_eq!(page, s.list_message_ids(inbox, 3, 1).await.unwrap());
+    assert_eq!(total, 6);
+    let expected = s.try_session_state_counters(&d.a).await.unwrap();
+    assert_eq!((counters.mail, counters.pim, counters.crypto), (expected.mail, expected.pim, expected.crypto));
+    assert_eq!(s.owned_mailbox_message_page(&d.a, inbox, 0, 0).await.unwrap(), Some((vec![], 6)));
+    assert_eq!(s.owned_mailbox_message_page(&d.a, inbox, 3, 100).await.unwrap(), Some((vec![], 6)));
+    assert!(s.owned_mailbox_message_page_with_state(&d.b, inbox, 3, 0).await.unwrap().is_none());
+    assert_eq!(s.owned_mailbox_message_page(&d.a, archive, 3, 0).await.unwrap(), Some((vec![], 0)));
+    s.relocate_message(&d.a_ids[0], archive, 1, 7).await.unwrap();
+    s.delete_message(&d.a_ids[1]).await.unwrap();
+    assert_eq!(s.owned_mailbox_message_page(&d.a, inbox, 0, 0).await.unwrap(), Some((vec![], 4)));
+    assert_eq!(s.owned_mailbox_message_page(&d.a, archive, 3, 0).await.unwrap(), Some((vec![d.a_ids[0].clone()], 1)));
 
     // A missing account: the same refusals as the statements replaced.
     assert!(matches!(s.account_username_and_mailboxes("missing").await, Err(crate::StoreError::NotFound)));

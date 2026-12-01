@@ -94,12 +94,33 @@ impl IndexPublicationSnapshot {
     }
     /// Optimistic equality, not a promise that no writer can run afterwards.
     pub fn matches(&self, other: &Self) -> Result<bool, StoreError> {
+        self.matches_with_body(other, true)
+    }
+
+    /// Validate publication that used message metadata and immutable content
+    /// references without opening raw bodies. The second observation can omit
+    /// body storage entirely while still checking ownership and revisions.
+    pub fn matches_metadata(&self, other: &Self) -> Result<bool, StoreError> {
+        self.matches_with_body(other, false)
+    }
+
+    fn matches_with_body(&self, other: &Self, include_body: bool) -> Result<bool, StoreError> {
         if self.scope != other.scope {
             return Err(corrupt("publication snapshots belong to different Stores"));
         }
         Ok(self.generation == other.generation
             && self.accounts == other.accounts
-            && self.messages == other.messages)
+            && if include_body {
+                self.messages == other.messages
+            } else {
+                self.messages.len() == other.messages.len()
+                    && self.messages.iter().zip(&other.messages).all(|((key, left), (other_key, right))| {
+                        key == other_key && left.current_owner == right.current_owner
+                            && left.message == right.message && left.meta == right.meta
+                            && left.envelope_bytes == right.envelope_bytes
+                            && left.content_blob_ref == right.content_blob_ref
+                    })
+            })
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

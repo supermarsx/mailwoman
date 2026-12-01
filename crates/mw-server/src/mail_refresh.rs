@@ -7,7 +7,7 @@ use axum::{
     routing::post,
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 struct Request {account_id:String,mailbox_id:Option<String>}
@@ -45,14 +45,12 @@ async fn notification_folders(
         .filter(|ids| !ids.is_empty()) else {
         return Ok(vec![]);
     };
-    let muted = muted.as_ref().and_then(|entry| entry.value.as_array());
-    Ok(state.store.list_mailboxes(&session.account_id).await?.into_iter()
-        .filter(|folder| {
-            let has_id = |id: &serde_json::Value| id.as_str() == Some(folder.id.as_str());
-            selected.iter().any(has_id) && !muted.is_some_and(|ids| ids.iter().any(has_id))
-                && !matches!(folder.role.as_deref(), Some("drafts" | "sent" | "trash"))
-        })
-        .map(|folder| json!({"id": folder.id, "name": folder.name}))
+    let muted = muted.as_ref().and_then(|entry| entry.value.as_array()).into_iter()
+        .flatten().filter_map(Value::as_str).collect::<std::collections::HashSet<_>>();
+    let ids = selected.iter().filter_map(Value::as_str).filter(|id| !muted.contains(id)).collect::<Vec<_>>();
+    Ok(state.store.selected_mailbox_names(&session.account_id, &ids).await?.into_iter()
+        .filter(|(_, _, role)| !matches!(role.as_deref(), Some("drafts" | "sent" | "trash")))
+        .map(|(id, name, _)| json!({"id": id, "name": name}))
         .collect())
 }
 
@@ -66,42 +64,49 @@ async fn status(
     if request.account_id != session.account_id {
         return Err((StatusCode::CONFLICT, Json(json!({"code": "accountChanged"}))).into_response());
     }
-    let mut body = match &state.engine {
-        Some(engine) => {
-            let result = tokio::time::timeout(
-                std::time::Duration::from_secs(15),
-                async {
-                    let kind = crate::engine_mode::ensure_account_kind(engine, &session.account_id).await
-                        .map_err(|error| if error == crate::engine_mode::REJECTED_CREDENTIALS {
-                            mw_engine::EngineError::Auth(error)
-                        } else {
-                            mw_engine::EngineError::Transport(error)
-                        })?;
-                    engine.mailbox_status(&session.account_id, kind).await
-                },
-            ).await;
-            let folders = match result {
-                Ok(Ok(folders)) => folders,
-                error => {
-                    let code = if matches!(error, Ok(Err(mw_engine::EngineError::Auth(_)))) {
-                        "mailStatusAuthFailed"
-                    } else {
-                        "mailStatusUnavailable"
-                    };
-                    return Err((StatusCode::BAD_GATEWAY, Json(json!({ "code": code }))).into_response());
-                }
-            };
-            json!({"accountId": session.account_id, "upstream": true, "folders": folders.as_ref()})
-        }
-        None => json!({"accountId": session.account_id, "upstream": false}),
-    };
-    match notification_folders(&state, &session).await {
+    let (mut body, selected) = tokio::try_join!(
+        upstream_status(&state, &session.account_id),
+        async { Ok(notification_folders(&state, &session).await) },
+    )?;
+    match selected {
         Ok(folders) if !folders.is_empty() => body["notificationFolders"] = json!(folders),
         Ok(_) => {}
         Err(error) => tracing::debug!(%error, "mailbox notification folders unavailable"),
     }
     Ok(([(CACHE_CONTROL, "private, no-store")], Json(body)).into_response())
 }
+
+async fn upstream_status(state: &AppState, account_id: &str) -> Result<Value, Response> {
+    let Some(engine) = &state.engine else {
+        return Ok(json!({"accountId": account_id, "upstream": false}));
+    };
+    let result = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        let kind = crate::engine_mode::ensure_account_kind(engine, account_id)
+            .await
+            .map_err(|error| {
+                if error == crate::engine_mode::REJECTED_CREDENTIALS {
+                    mw_engine::EngineError::Auth(error)
+                } else {
+                    mw_engine::EngineError::Transport(error)
+                }
+            })?;
+        engine.mailbox_status(account_id, kind).await
+    })
+    .await;
+    let folders = match result {
+        Ok(Ok(folders)) => folders,
+        error => {
+            let code = if matches!(error, Ok(Err(mw_engine::EngineError::Auth(_)))) {
+                "mailStatusAuthFailed"
+            } else {
+                "mailStatusUnavailable"
+            };
+            return Err((StatusCode::BAD_GATEWAY, Json(json!({"code": code}))).into_response());
+        }
+    };
+    Ok(json!({"accountId": account_id, "upstream": true, "folders": folders.as_ref()}))
+}
+
 async fn refresh(State(state):State<AppState>,headers:HeaderMap,Json(request):Json<Request>)->Response {
  let session=match crate::authed(&state,&headers).await{Ok(session)=>session,Err(response)=>return response};
  if request.account_id!=session.account_id{return (StatusCode::CONFLICT,Json(json!({"code":"accountChanged"}))).into_response();}

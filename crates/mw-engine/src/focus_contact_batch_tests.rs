@@ -4,7 +4,7 @@ use mw_store::{
     AccountKind, AddressBookRow, ContactRow, Credentials, NewAccount, ServerKey, Store,
 };
 #[tokio::test]
-async fn fifty_focus_senders_use_one_contact_statement_and_keep_reason_precedence() {
+async fn fifty_focus_senders_use_one_statement_and_keep_reason_precedence() {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
     let a = store
         .create_account(
@@ -84,8 +84,8 @@ async fn fifty_focus_senders_use_one_contact_statement_and_keep_reason_precedenc
     result.unwrap();
     assert_eq!(
         count.read.calls + count.other.calls,
-        2,
-        "one mailbox-context lookup plus one page-wide contact statement"
+        1,
+        "one read for the mailbox context and the page-wide contact candidates"
     );
     for email in emails.iter().flatten() {
         let decision = &email[FOCUS_PROPERTY];

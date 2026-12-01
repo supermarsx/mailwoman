@@ -171,6 +171,7 @@ pub(crate) fn build_index_doc(
         calendar,
         list_signal,
         source_content_ref: None,
+        content_incomplete: false,
     }
 }
 
@@ -524,6 +525,20 @@ mod tests {
 pub(crate) fn has_address_glob(filter:&EmailFilter)->bool {
  fn has(expr:&Expr)->bool{match expr{Expr::Clause(Clause::Wildcard{field,value})=>matches!(field,mw_search::TextField::From|mw_search::TextField::To|mw_search::TextField::Cc|mw_search::TextField::All)&&value.contains('@'),Expr::And(items)|Expr::Or(items)=>items.iter().any(has),Expr::Not(inner)=>has(inner),_=>false}}
  filter.text.as_deref().and_then(|text|mw_search::parse_query(text).ok()).is_some_and(|query|has(&query.expr))
+}
+
+pub(crate) fn filters_on_attachments(filter: &EmailFilter) -> bool {
+    fn contains_attachment(expr: &Expr) -> bool {
+        match expr {
+            Expr::Clause(Clause::HasAttachment(_)) => true,
+            Expr::And(items) | Expr::Or(items) => items.iter().any(contains_attachment),
+            Expr::Not(inner) => contains_attachment(inner),
+            _ => false,
+        }
+    }
+    filter.has_attachment.is_some()
+        || filter.text.as_deref().and_then(|text| mw_search::parse_query(text).ok())
+            .is_some_and(|query| contains_attachment(&query.expr))
 }
 
 /// A single sender-domain term and SQL metadata can be evaluated from headers.

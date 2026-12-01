@@ -60,6 +60,7 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/account/drafts", get(list))
         .route("/api/account/drafts/resolve", get(resolve))
+        .route("/api/account/drafts/adopt", post(adopt))
         .route(
             "/api/account/drafts/{id}",
             get(load).put(save).delete(discard),
@@ -143,6 +144,7 @@ async fn resolve(
         Ok(row) => {
             let draft = match row
                 .as_ref()
+                .filter(|r| r.account_id == session.account_id)
                 .map(|r| document(r, &authority, true))
                 .transpose()
             {
@@ -152,6 +154,80 @@ async fn resolve(
             Json(json!({"accountId":session.account_id,"storageAuthority":authority,"draft":draft}))
                 .into_response()
         }
+        Err(_) => failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
+    }
+}
+async fn adopt(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<Resolve>,
+) -> Response {
+    let (session, authority, owner) = match context(&state, &headers, true).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    if input.email_id.is_empty() || input.email_id.len() > 512 {
+        return failure(StatusCode::BAD_REQUEST, "invalidDraft");
+    }
+    match state.store.account_draft_for_email(&owner, &input.email_id).await {
+        Ok(Some(saved)) if saved.account_id == session.account_id => {
+            return match document(&saved, &authority, true) {
+                Ok(value) => Json(value).into_response(),
+                Err(e) => e,
+            };
+        }
+        Ok(Some(_)) => return failure(StatusCode::NOT_FOUND, "draftNotFound"),
+        Ok(None) => {}
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
+    }
+    let Some(engine) = &state.engine else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "upstreamDraftsUnavailable");
+    };
+    if crate::engine_mode::ensure_account(engine, &session.account_id).await.is_err() {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "upstreamDraftsUnavailable");
+    }
+    let (source, email) = match engine.upstream_draft_editor_source(&session.account_id, &input.email_id).await {
+        Ok(source) => source,
+        Err(mw_engine::EngineError::Store(mw_store::StoreError::NotFound)) =>
+            return failure(StatusCode::NOT_FOUND, "draftNotFound"),
+        Err(mw_engine::EngineError::Store(mw_store::StoreError::SourceChanged)) =>
+            return failure(StatusCode::CONFLICT, "draftSourceChanged"),
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
+    };
+    let identities = match state.store.list_native_personal_identities(&session.account_id).await {
+        Ok(identities) => identities,
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
+    };
+    let sender = email["from"][0]["email"].as_str().filter(|email| !email.is_empty());
+    let identity = sender.and_then(|sender| {
+        identities.iter().find(|identity| identity.email.eq_ignore_ascii_case(sender))
+    });
+    let state_input = match EditorState::from_upstream(
+        &email,
+        identity.map(|identity| identity.id.as_str()).unwrap_or_default(),
+        if identity.is_none() { sender } else { None },
+    ) {
+        Ok(value) => value,
+        Err(code) => return failure(StatusCode::UNPROCESSABLE_ENTITY, code),
+    };
+    let (Ok(editor_bytes), Ok(summary)) = (
+        serde_json::to_vec(&state_input),
+        serde_json::to_vec(&state_input.summary()),
+    ) else {
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable");
+    };
+    if !matches!(context(&state, &headers, true).await, Ok((current, a, o))
+        if current.account_id == session.account_id && a == authority && o == owner)
+    {
+        return failure(StatusCode::CONFLICT, "accountChanged");
+    }
+    match state.store.adopt_account_draft(&owner, &source, &editor_bytes, &summary, chrono::Utc::now().timestamp()).await {
+        Ok(saved) => match document(&saved, &authority, true) {
+            Ok(value) => Json(value).into_response(),
+            Err(e) => e,
+        },
+        Err(mw_store::StoreError::SourceChanged) => failure(StatusCode::CONFLICT, "draftSourceChanged"),
+        Err(mw_store::StoreError::Invalid(code)) => failure(StatusCode::UNPROCESSABLE_ENTITY, code),
         Err(_) => failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     }
 }
@@ -441,12 +517,46 @@ async fn discard(
         Ok(v) => v,
         Err(e) => return e,
     };
-    let row=match state.store.claim_account_draft_discard(&owner,&id,request.expected_revision.as_deref()).await{
-  Ok(DraftDiscard::Gone)=>return Json(json!({"accountId":session.account_id,"storageAuthority":authority,"id":id,"deleted":true})).into_response(),
-  Ok(DraftDiscard::Ready(row))=>row,
-  Ok(other)=>return failure(StatusCode::CONFLICT,match other{DraftDiscard::Uncertain=>"draftSaveUncertain",DraftDiscard::CleanupPending=>"draftCleanupPending",_=>"draftConflict"}),
-  Err(_)=>return failure(StatusCode::SERVICE_UNAVAILABLE,"draftStateUnavailable")
- };
+    let revision = request.expected_revision.as_deref();
+    let claim = || state.store.claim_account_draft_discard(&owner, &id, revision);
+    let mut result = claim().await;
+    if matches!(result, Ok(DraftDiscard::CleanupPending)) {
+        // A replacement may have saved successfully while expunging its old
+        // copy failed. Retry that cleanup before reserving the current copy.
+        // A concurrent save after cleanup still has to pass the original CAS.
+        let previous = match state.store.account_draft(&owner, &id).await {
+            Ok(Some(row)) if row.account_id == session.account_id && row.revision.as_deref() == revision => {
+                row.cleanup_email_id.filter(|old| Some(old) != row.email_id.as_ref())
+            }
+            Ok(Some(_)) => return failure(StatusCode::CONFLICT, "draftConflict"),
+            Ok(None) => None,
+            Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
+        };
+        if let Some(old) = previous {
+            let Some(engine) = &state.engine else {
+                return failure(StatusCode::NOT_IMPLEMENTED, "upstreamDraftsUnavailable");
+            };
+            if crate::engine_mode::ensure_account(engine, &session.account_id).await.is_err()
+                || engine.cleanup_account_draft(&session.account_id, &old).await.is_err()
+            {
+                return failure(StatusCode::CONFLICT, "draftCleanupPending");
+            }
+            if state.store.account_draft_cleanup_done(&owner, &id, &old).await.is_err() {
+                return failure(StatusCode::CONFLICT, "draftCleanupPending");
+            }
+        }
+        result = claim().await;
+    }
+    let row = match result {
+        Ok(DraftDiscard::Gone) => {
+            return Json(json!({"accountId":session.account_id,"storageAuthority":authority,"id":id,"deleted":true})).into_response();
+        }
+        Ok(DraftDiscard::Ready(row)) if row.account_id == session.account_id => row,
+        Ok(DraftDiscard::Uncertain) => return failure(StatusCode::CONFLICT, "draftSaveUncertain"),
+        Ok(DraftDiscard::CleanupPending) => return failure(StatusCode::CONFLICT, "draftCleanupPending"),
+        Ok(_) => return failure(StatusCode::CONFLICT, "draftConflict"),
+        Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
+    };
     let Some(engine) = &state.engine else {
         return failure(StatusCode::NOT_IMPLEMENTED, "upstreamDraftsUnavailable");
     };

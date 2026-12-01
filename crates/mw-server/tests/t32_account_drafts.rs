@@ -2,6 +2,7 @@
 mod common;
 use mw_server::{AppConfig, SecurityConfig, ServerMode, build_app};
 use serde_json::{Value, json};
+const KEY_HEX: &str = "5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b";
 #[tokio::test]
 async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content() {
     let mail =
@@ -15,9 +16,7 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     }
     let app = build_app(AppConfig {
         db_path: root.join("db.sqlite").to_string_lossy().into(),
-        server_key_hex: Some(
-            "5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b".into(),
-        ),
+        server_key_hex: Some(KEY_HEX.into()),
         web_dir: None,
         cookie_secure: false,
         mode: ServerMode::Engine,
@@ -352,4 +351,79 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
             "refused metadata must never append a draft"
         );
     }
+
+    // Drop only the editor record to model a draft saved by another client.
+    // Its authoritative cached and upstream messages both remain.
+    let response = client.put(format!("{base}/api/account/drafts/pre-existing"))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"operationId":"save-before-adoption","expectedRevision":null,"state":{
+            "version":1,"bodyFormat":"html","bodyHtml":"<p>Existing draft body</p>",
+            "bodyText":"Existing draft body","to":"older@example.org","subject":"Upstream draft",
+            "attachments":[{"blobId":blob,"name":"notes.txt","size":18,"contentType":"text/plain"}]
+        }})).send().await.unwrap();
+    let status = response.status();
+    let previous: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{previous}");
+    let store = mw_store::Store::open(root.join("db.sqlite").to_str().unwrap(), mw_store::ServerKey::from_hex(KEY_HEX).unwrap()).await.unwrap();
+    let owner = store.native_personal_subject(login["accountId"].as_str().unwrap()).await.unwrap().unwrap();
+    let revision = previous["revision"].as_str().unwrap();
+    let email_id = previous["emailId"].as_str().unwrap();
+    assert!(matches!(store.claim_account_draft_discard(&owner, "pre-existing", Some(revision)).await.unwrap(),
+        mw_store::account_drafts::DraftDiscard::Ready(_)));
+    assert!(store.complete_account_draft_discard(&owner, "pre-existing", revision, email_id).await.unwrap());
+    let resolve: Value = client.get(format!("{base}/api/account/drafts/resolve"))
+        .query(&[("emailId", email_id)]).send().await.unwrap().json().await.unwrap();
+    assert!(resolve["draft"].is_null());
+
+    let mut adopted_id = None;
+    for _ in 0..2 {
+        let response = client.post(format!("{base}/api/account/drafts/adopt"))
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"emailId":email_id})).send().await.unwrap();
+        let status = response.status();
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["emailId"], email_id);
+        assert_eq!(body["state"]["subject"], "Upstream draft");
+        assert_eq!(body["state"]["to"], "older@example.org");
+        assert!(body["state"]["bodyHtml"].as_str().unwrap().contains("Existing draft body"));
+        assert_eq!(body["state"]["attachments"][0]["name"], "notes.txt");
+        assert!(body["state"]["attachments"][0]["blobId"].as_str().unwrap().starts_with(&format!("{email_id}.")));
+        let current_id = body["id"].as_str().unwrap().to_owned();
+        assert_eq!(adopted_id.get_or_insert(current_id.clone()).as_str(), current_id.as_str());
+    }
+    assert_eq!(mail.messages.lock().await.len(), 1, "adoption never appends a copy");
+
+    // The old copy is already absent upstream, but its cleanup marker may
+    // survive an interrupted save. One Discard must finish both operations.
+    let id = "discard-after-interrupted-cleanup";
+    let account_id = login["accountId"].as_str().unwrap();
+    let old_email_id = "already-expunged-draft";
+    let state = br#"{"version":1,"bodyFormat":"plain","bodyText":"Draft"}"#;
+    let mut revision = None;
+    for (operation_id, email_id) in [("old", old_email_id), ("replacement", email_id)] {
+        use mw_store::account_drafts::{DraftClaim, DraftSave};
+        let claim = DraftSave {
+            owner: &owner, account_id, id, operation_id, expected_revision: revision.as_deref(),
+            state, summary: b"{}", now: 1,
+        };
+        assert!(matches!(store.claim_account_draft(&claim).await.unwrap(), DraftClaim::Claimed));
+        let row = store.complete_account_draft(&owner, id, operation_id, email_id, 1).await.unwrap().unwrap();
+        revision = row.revision;
+    }
+    let row = store.account_draft(&owner, id).await.unwrap().unwrap();
+    assert_eq!(row.cleanup_email_id.as_deref(), Some(old_email_id));
+    let response = client.delete(format!("{base}/api/account/drafts/{id}"))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"expectedRevision":"stale"})).send().await.unwrap();
+    assert_eq!(response.status(), 409);
+    assert_eq!(mail.messages.lock().await.len(), 1);
+    let response = client.delete(format!("{base}/api/account/drafts/{id}"))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"expectedRevision":revision})).send().await.unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["deleted"], true);
+    assert!(mail.messages.lock().await.is_empty());
 }
