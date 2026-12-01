@@ -470,6 +470,9 @@ fn body_cleaner(placeholders: bool, embedded: bool) -> BodyCleaner {
         builder.add_tag_attributes(tag, &["width", "valign"]);
     }
     builder.add_tag_attributes("img", &["border", "hspace", "vspace"]);
+    if embedded {
+        builder.add_tag_attributes("img", &["data-mw-filename"]);
+    }
 
     // Placeholder mode also keeps `srcset` and the legacy `background` attribute,
     // rewritten below; neither is a URL attribute to ammonia, so the filter checks
@@ -487,6 +490,12 @@ fn body_cleaner(placeholders: bool, embedded: bool) -> BodyCleaner {
     // declaration sanitizer.
     builder.attribute_filter(move |element, attribute, value| -> Option<Cow<str>> {
         let record = || sink.lock().expect("sanitize record lock");
+        if attribute == "data-mw-filename" {
+            let name = value.trim();
+            return (embedded && element == "img" && !name.is_empty() && name.len() <= 512
+                && !name.chars().any(|character| character.is_control() || matches!(character, '/' | '\\')))
+                .then_some(Cow::Borrowed(name));
+        }
         if embedded && is_data_url(value) {
             return (element == "img" && attribute == "src" && is_embedded_image(value))
                 .then_some(Cow::Borrowed(value));
@@ -1583,6 +1592,17 @@ mod tests {
         assert_eq!(super::sanitize_signature_html(&html), html);
         // The message sanitizer is unchanged: no data: image.
         assert!(!super::sanitize_email_html(&html).contains("data:"));
+    }
+
+    #[test]
+    fn signature_sanitizer_keeps_inert_image_filenames() {
+        let html = format!(r#"<p data-mw-filename="other"><img src="{PNG}" data-mw-filename="Logo &amp; brand.png" alt="company"></p>"#);
+        let signature = super::sanitize_signature_html(&html);
+        assert!(signature.contains(r#"data-mw-filename="Logo &amp; brand.png""#));
+        assert!(!signature.contains(r#"data-mw-filename="other""#));
+        assert!(!super::sanitize_email_html(&html).contains("data-mw-filename"));
+        let path = format!(r#"<img src="{PNG}" data-mw-filename="../brand.png">"#);
+        assert!(!super::sanitize_signature_html(&path).contains("data-mw-filename"));
     }
 
     #[test]
