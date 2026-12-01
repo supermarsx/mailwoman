@@ -15,16 +15,17 @@ it('uses the bundled AliveCor mark for the exact published domain and applies au
   expect(senderIconDecision(from, mark, { ...auth, dkim: { result: 'pass', domain: 'unrelated.test' } }, senderDomainIcon, 'always')).toBe('unverified');
 });
 
-it('reuses the Samsung mark for its mail domain and requires the same brand for strict DKIM', async () => {
+it.each(['samsungmail.com', 'samsung-mail.com'])('reuses the Samsung mark for %s and requires the same brand for strict DKIM', async domain => {
   await loadBrandRegistry();
   const auth = { dmarc: { result: 'pass', aligned: true }, dkim: { result: 'pass', domain: 'samsung.com' } };
   const canonical = brandAvatarDecision('support@samsung.com', auth, 'always').brand;
-  const alias = brandAvatarDecision('contact@samsungmail.com', auth, 'always');
+  const sender = 'contact@' + domain;
+  const alias = brandAvatarDecision(sender, auth, 'always');
   expect(alias.brand?.id).toBe('samsung');
   expect(alias.brand).toBe(canonical);
   expect(await loadBrandPath('samsung')).toBeTruthy();
-  expect(brandAvatarDecision('contact@samsungmail.com', { ...auth, dkim: {result: 'pass', domain: 'unrelated.test'} }, 'always').unverified).toBe(true);
-  for (const host of ['notsamsungmail.com', 'samsungmail.com.example.org']) {
+  expect(brandAvatarDecision(sender, { ...auth, dkim: {result: 'pass', domain: 'unrelated.test'} }, 'always').unverified).toBe(true);
+  for (const host of ['not' + domain, domain + '.example.org']) {
     expect(brandAvatarDecision('contact@' + host, auth).brand).toBeUndefined();
   }
 });

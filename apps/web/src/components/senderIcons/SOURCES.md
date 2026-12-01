@@ -346,6 +346,10 @@ Porkbun and IMT were already correctly mapped. https://porkbun.com/security limi
 | CEX.IO | The official square logomark is bundled from the kit at https://cex.io/logo-guidelines. A dark navy tile keeps its original turquoise artwork legible. https://support.cex.io/en/articles/4383383-cex-io-official-channels identifies `cex.io` as the sender domain. |
 | Autoridade Tributária e Aduaneira | https://www.portaldasfinancas.gov.pt/at/html/favicon.ico is linked by the official tax portal. https://aduaneiro.portaldasfinancas.gov.pt/ publishes a contact address at at.gov.pt. |
 | ITJobs | https://static.itjobs.pt/images/android-chrome-192x192.png is the icon linked by https://www.itjobs.pt/. |
+| Landing.Jobs | https://wp.landing.jobs/wp-content/uploads/2026/02/favicon-LJ.png is the icon linked by https://landing.jobs/. |
+| Michael Page Portugal | https://www.michaelpage.pt/themes/custom/mp_theme/favicon.ico is the official site favicon. [Contact domain](https://www.michaelpage.pt/contacte-nos/sul) |
+| Experis | https://www.experis.pt/dist/SL-Experis-Portugal/favicon-experis-96x96.png is the official Portuguese site favicon. [Portugal](https://www.experis.pt/pt) · [Global site](https://www.experis.com/) |
+| Cintramédica | https://www.cintramedica.pt/site/imagens/favicon_1.png?v=3 is the official site favicon. [Contact domain](https://portal.cintramedica.pt/portal/login/patient) |
 | Zurich Insurance | Circular mark extracted from https://commons.wikimedia.org/wiki/File:Zurich_Insurance_Group_logo.svg, which credits Zurich's brand library; https://www.zurich.com.pt/pt-pt/contactos lists Zurich contacts using zurich.com; https://www.zurich.co.uk/about-us/contact-us is the UK contact page. |
 | Viva Wallet | Existing Viva.com artwork; https://www.vivawallet.com/ redirects to https://www.viva.com/en-eu; https://developer.viva.com/webhooks-for-payments/ documents vivawallet.com service domain. |
 | Trust in News | https://www.trustinnews.pt/apple-touch-icon-144x144.png (official homepage touch icon); homepage publishes recursoshumanos@trustinnews.pt and https://www.trustinnews.pt/politica.html publishes dpo@trustinnews.pt. This is the publisher's mark, not a particular magazine. |
@@ -358,10 +362,12 @@ Porkbun and IMT were already correctly mapped. https://porkbun.com/security limi
 AliveCor's [corporate site](https://alivecor.com/) links the [bundled 16, 32 and 48 pixel favicon](https://alivecor.com/favicon.ico?favicon.3dbb740e.ico). The [UK contact page](https://alivecor.com/uk/resource-hub) publishes an @alivecor.com address. The mark applies to the exact domain.
 
 Samsung's existing mark also applies to samsungmail.com. The [authoritative registrar record](https://whois.co.kr/rdap/domain/SAMSUNGMAIL.COM) names Samsung Electronics Co., Ltd. as registrant. [Samsung's store list](https://images.samsung.com/is/content/samsung/p5/tr/supurgede-indirim-firsati/store-list.pdf) publishes an email address at this domain.
+Samsung also documents `samsung-mail.com` as its [account verification sender domain](https://docs.samsungknox.com/admin/fundamentals/kbas/kba-360032622774/).
 
 ## Dating communities (2026-11-29)
 
 Boo publishes `hello@boo.world` in its FAQ. Its homepage supplies the bundled 96-pixel ghost icon. [Boo FAQ](https://boo.world/faq) · [Official icon](https://boo.world/icon-96.png)
+The [Boo Community domain](https://boo.community/) redirects to Boo's official homepage and publishes a [BIMI certificate](https://vmc.digicert.com/53fdedc9-632d-41e2-a91a-99081638972a.pem) for Boo Enterprises.
 
 Tinder publishes contact addresses at `tinder.com` and `gotinder.com`. Its homepage supplies the bundled 180-pixel flame icon for sender avatars. [Tinder contact page](https://tinder.com/contact/intl/en-GB/) · [Official icon](https://tinder.com/static/apple-touch-icon.png)
 
@@ -373,6 +379,7 @@ Tinder publishes contact addresses at `tinder.com` and `gotinder.com`. Its homep
 | Duolingo | https://d35aaqx5ub95lt.cloudfront.net/images/duolingo-touch-icon2.png | Touch icon. [Sender domains](https://careers.duolingo.com/jobs/8747099002) |
 | MoonPay | https://www.moonpay.com/icon.svg?icon.1vqmg72pl9ias.svg | Site mark, fixed to the original purple variant for the white tile. [Sender domains](https://support.moonpay.com/en/articles/380731-what-is-moonpay) |
 | Polymarket | https://polymarket.com/_next/static/immutable/media/icon-blue.2hcozu0ow5v50.png | [Blue brand kit icon](https://polymarket.com/brand). [Sender domains](https://help.polymarket.com/en/articles/13364256-how-do-i-contact-support) |
+| Envato | https://elements.envato.com/aw-assets/favicon-CGdHLwiu.svg | Official favicon with its original green background. [Sender domain](https://help.elements.envato.com/hc/en-us/articles/63432796262681-Envato-s-Enterprise-Reseller-Program) |
 | BitMEX | https://www.bitmex.com/favicon.ico | Site icon. [Sender domain](https://support.bitmex.com/hc/en-gb/articles/6133103756829-Official-BitMEX-Communication-Channels) |
 | Dreamia | https://dreamia.pt/wp-content/uploads/2021/07/cropped-Dreamia_ico-192x192.png | Site icon. [Sender domain](https://dreamia.pt/dreamia/) |
 | DreamMedia | https://dreammedia.pt/media/cache/favicon/uploads/icons/favicon-192x192%20%281%29.png | Orange site icon on a dark tile. [Sender domains](https://dreammedia.pt/pt/contactos) |

@@ -934,7 +934,7 @@ Yahoo, Fastmail, Yandex, Linode, UnifiedPush, reCAPTCHA, hCaptcha, MSN, Globo, A
 | Twitch | `twitch` | real mark | twitch.tv |
 | VK | `vk` | real mark | vk.com, vk.ru |
 | Canva | `canva` | real mark | canva.com |
-| Samsung | `samsung` | real mark | samsung.com, samsungapps.com, samsungmail.com |
+| Samsung | `samsung` | real mark | samsung.com, samsungapps.com, samsungmail.com, samsung-mail.com |
 | Globo | `globo` | monogram | globo.com |
 | Quora | `quora` | real mark | quora.com |
 | LINE | `line` | real mark | line.me |

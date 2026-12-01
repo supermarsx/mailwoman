@@ -7,6 +7,7 @@ import { senderDomainIcon } from './match.ts';
 
 it.each([
   ['hello@boo.world', 'boo', 'boo.world'],
+  ['hello@boo.community', 'boo', 'boo.world'],
   ['press@gotinder.com', 'tinder', 'tinder.com'],
   ['account@tinder.com', 'tinder', 'gotinder.com'],
 ])('shows the official local artwork for %s in the message list and reader', (from, id, dkimDomain) => {
@@ -23,7 +24,7 @@ it.each([
 });
 
 it('rejects unrelated community domains and suffix lookalikes', () => {
-  for (const domain of ['boo.community', 'notboo.world', 'boo.world.example.org', 'nottinder.com', 'gotinder.com.example.org']) {
+  for (const domain of ['notboo.community', 'boo.community.example.org', 'notboo.world', 'boo.world.example.org', 'nottinder.com', 'gotinder.com.example.org']) {
     expect(senderDomainIcon('user@' + domain)).toBeUndefined();
   }
 });

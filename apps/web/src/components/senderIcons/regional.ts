@@ -20,6 +20,7 @@ import duolingoAsset from './assets/duolingo-site.png?url';
 import moonpayAsset from './assets/moonpay-site.svg?url';
 import polymarketAsset from './assets/polymarket-site.png?url';
 import bitmexAsset from './assets/bitmex-site.ico?url';
+import envatoAsset from './assets/envato-site.svg?url';
 import dreamiaAsset from './assets/dreamia-site.png?url';
 import dreammediaAsset from './assets/dreammedia-site.png?url';
 import generalElectricAsset from './assets/generalelectric-site.svg?url';
@@ -28,6 +29,10 @@ import jcdecauxAsset from './assets/jcdecaux-site.png?url';
 import girodMediasAsset from './assets/girod-medias-site.png?url';
 import taxAuthoritySiteAsset from './assets/at-site.ico?url';
 import itjobsSiteAsset from './assets/itjobs-site.png?url';
+import landingJobsAsset from './assets/landingjobs-site.png?url';
+import michaelPageAsset from './assets/michaelpage-site.ico?url';
+import experisAsset from './assets/experis-site.png?url';
+import cintramedicaAsset from './assets/cintramedica-site.png?url';
 import igestSiteAsset from './assets/igest-site.png?url';
 import mediantSiteAsset from './assets/mediant-site.ico?url';
 import boltSiteAsset from './assets/bolt-site.png?url';
@@ -120,6 +125,7 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {id:'moonpay',name:'MoonPay',category:'payments',domains:['moonpay.com','mail.moonpay.com'],includeSubdomains:false,paths:[],asset:moonpayAsset},
  {id:'polymarket',name:'Polymarket',category:'finance',domains:['polymarket.com','polymarket.us'],includeSubdomains:false,paths:[],asset:polymarketAsset},
  {id:'bitmex',name:'BitMEX',category:'broker',domains:['bitmex.com'],includeSubdomains:false,paths:[],asset:bitmexAsset},
+ {id:'envato',name:'Envato',category:'service',domains:['envato.com'],paths:[],asset:envatoAsset},
  {id:'dreamia',name:'Dreamia',category:'media',domains:['dreamia.pt'],includeSubdomains:false,paths:[],asset:dreamiaAsset},
  {id:'dreammedia',name:'DreamMedia',category:'advertising',domains:['dreammedia.pt','dreammedia.co.mz'],includeSubdomains:false,paths:[],asset:dreammediaAsset},
  {id:'generalelectric',name:'General Electric',category:'tech',domains:['ge.com'],paths:[],asset:generalElectricAsset},
@@ -128,6 +134,10 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {id:'girod-medias',name:'GirodMédias',category:'advertising',domains:['girodmedias.pt'],includeSubdomains:false,paths:[],asset:girodMediasAsset},
  {id:'at',name:'Autoridade Tributária e Aduaneira',category:'government',domains:['at.gov.pt','portaldasfinancas.gov.pt'],paths:[],asset:taxAuthoritySiteAsset},
  {id:"itjobs",name:"ITJobs",category:"service",domains:["itjobs.pt"],paths:[],asset:itjobsSiteAsset},
+ {id:'landingjobs',name:'Landing.Jobs',category:'service',domains:['landing.jobs'],paths:[],asset:landingJobsAsset},
+ {id:'michaelpage',name:'Michael Page',category:'service',domains:['michaelpage.pt'],paths:[],asset:michaelPageAsset},
+ {id:'experis',name:'Experis',category:'service',domains:['experis.pt','experis.com'],paths:[],asset:experisAsset},
+ {id:'cintramedica',name:'Cintramédica',category:'health',domains:['cintramedica.pt'],paths:[],asset:cintramedicaAsset},
  {id:"trustinnews",name:"Trust in News",category:"service",domains:["trustinnews.pt"],paths:[],asset:trustinnewsSiteAsset},
  {id:"imed",name:"iMED",category:"service",domains:["imed.pt"],paths:[],asset:imedSiteAsset},
  {id:"agap2it",name:"agap2IT",category:"service",domains:["agap2-it.pt", "agap2.pt"],paths:[],asset:agap2itSiteAsset},
@@ -200,6 +210,6 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {"id":"womensecret","name":"Women'secret","category":"service","domains":["womensecret.com"],"paths":[],asset:womensecretAsset},
  {"id":"linda-farrow","name":"Linda Farrow","category":"service","domains":["lindafarrow.com","lindafarrow.co.uk"],"paths":[],asset:lindafarrowAsset},
  {id:'alivecor',name:'AliveCor',category:'service',domains:['alivecor.com'],includeSubdomains:false,paths:[],asset:alivecorAsset},
- {id:'boo',name:'Boo',category:'dating',domains:['boo.world'],paths:[],asset:booAsset},
+ {id:'boo',name:'Boo',category:'dating',domains:['boo.world','boo.community'],paths:[],asset:booAsset},
  {id:'tinder',name:'Tinder',category:'dating',domains:['tinder.com','gotinder.com'],paths:[],asset:tinderAsset},
 ];
