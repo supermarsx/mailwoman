@@ -1680,11 +1680,13 @@ function ReaderBody(props: ReaderProps): JSX.Element {
               }</Show>
               <Show when={props.onEditDraft&&isDraftMessage(email(),app.mailboxes())}>
                 <div class={replyStateCss.notice} role="status" data-testid="reader-draft-notice">
-                  <span>{t('mail-draft-notice')}</span>
-                  <button type="button" class="btn" data-testid="reader-draft-notice-edit" onClick={()=>props.onEditDraft?.(email().id)}><Icon name="compose"/>{t('mail-draft-continue')}</button>
-                  <Show when={props.onDeleteDraft}>
-                    <button type="button" class="btn btn--ghost" data-testid="reader-draft-notice-delete" onClick={()=>props.onDeleteDraft?.(email().id)}><Icon name="delete"/>{t('mail-draft-delete')}</button>
-                  </Show>
+                  <span class={replyStateCss.noticeText}>{t('mail-draft-notice')}</span>
+                  <span class={replyStateCss.noticeActions}>
+                    <button type="button" class="btn" data-testid="reader-draft-notice-edit" aria-label={t('mail-draft-continue')} onClick={()=>props.onEditDraft?.(email().id)}><Icon name="compose"/>{t('common-edit')}</button>
+                    <Show when={props.onDeleteDraft}>
+                      <button type="button" class="btn btn--ghost" data-testid="reader-draft-notice-delete" aria-label={t('mail-draft-delete')} onClick={()=>props.onDeleteDraft?.(email().id)}><Icon name="delete"/>{t('common-delete')}</button>
+                    </Show>
+                  </span>
                 </div>
               </Show>
               <ReaderReplyState answered={email().keywords?.['$answered']===true} forwarded={email().keywords?.['$forwarded']===true} draft={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>

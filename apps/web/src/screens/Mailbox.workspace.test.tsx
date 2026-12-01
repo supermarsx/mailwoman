@@ -114,6 +114,12 @@ describe('retained mailbox workspace',()=>{
     show();
     await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('message:acct1:a'));
     const control=await screen.findByTestId(`reader-draft-notice-${action}`);
+    const notice=within(screen.getByTestId('reader-draft-notice'));
+    const edit=notice.getByRole('button',{name:'Continue editing'});
+    const remove=notice.getByRole('button',{name:'Delete draft'});
+    expect(edit).toHaveTextContent(/^Edit$/);
+    expect(remove).toHaveTextContent(/^Delete$/);
+    expect(edit.parentElement).toBe(remove.parentElement);
     expect(adopted).not.toHaveBeenCalled();
     fireEvent.click(control);
     expect(await screen.findByDisplayValue(subject)).toBeVisible();
