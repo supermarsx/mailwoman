@@ -54,3 +54,27 @@ test('local-scheme references in a draft or quoted original never reach the edit
   await page.waitForTimeout(1500);
   expect(errors.filter(text => /file:\/|may not load or link/i.test(text))).toEqual([]);
 });
+
+test('editing with an inline attachment keeps its CID in source without triggering image loads', async ({page}) => {
+  const violations: string[] = [];
+  page.on('console', message => {
+    if (/content.security.policy/i.test(message.text()) && /cid:/i.test(message.text())) violations.push(message.text());
+  });
+  const cid = 'inline-test@mailwoman';
+  const params = new URLSearchParams({cid, html: `<p>Text</p><img src="cid:${cid}" alt="Inline attachment">`});
+  await page.goto(`${origin}/e2e/fixtures/html-editor-harness.html?${params}`, {waitUntil:'domcontentloaded',timeout:60000});
+  const editor = page.frameLocator('iframe').locator('[contenteditable="true"]');
+  await expect(editor.locator('img')).toHaveAttribute('src', /^data:image\/gif;base64,/, {timeout:30000});
+  await editor.evaluate(element => {
+    (element as HTMLElement).focus();
+    const paragraph = element.querySelector('p')!;
+    element.ownerDocument.getSelection()!.collapse(paragraph, paragraph.childNodes.length);
+  });
+  await page.keyboard.type(' edited');
+  await page.getByRole('tab', {name: /source/i}).click();
+  const value = await page.locator('textarea').inputValue();
+  expect(value).toContain('edited');
+  expect(value).toContain(`src="cid:${cid}"`);
+  expect(value).not.toContain('data:image');
+  expect(violations).toEqual([]);
+});

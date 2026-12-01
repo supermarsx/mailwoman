@@ -258,8 +258,8 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     const dom = document.createElement('img');
     dom.className = 'compose-rt__img';
     dom.alt = node.attrs['alt'] as string;
-    const src = node.attrs['src'] as string | null;
-    dom.src = src ?? props.inline?.preview(node.attrs['cid'] as string) ?? '';
+    const src = (node.attrs['src'] as string | null) ?? props.inline?.preview(node.attrs['cid'] as string);
+    if (src) dom.src = src;
     dom.dataset['cid'] = node.attrs['cid'] as string;
     const look = cleanImageLook(node.attrs);
     // Through the CSSOM: a style attribute is refused by the production CSP.

@@ -62,7 +62,10 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  function restoreBookmark(value:NativeHtmlBookmark):void {if(!editor)return;const answer=value.answer?answerBlock():null;if(answer){const range=editor.ownerDocument.createRange();range.selectNodeContents(answer);range.collapse(true);commands.setRange(range);return;}const walker=editor.ownerDocument.createTreeWalker(editor,4),nodes:Text[]=[];let node:Node|null;while((node=walker.nextNode()))nodes.push(node as Text);const locate=(position:number,nextBoundary:boolean):[Node,number]=>{for(const node of nodes){if(position<node.length||(position===node.length&&!nextBoundary))return [node,position];position-=node.length;}return [editor!,editor!.childNodes.length];};const range=editor.ownerDocument.createRange();range.setStart(...locate(value.start,true));range.setEnd(...locate(value.end,value.start===value.end));commands.setRange(range);}
  function serialize():string {
   if(!editor)return props.html;
-  const clone=editor.cloneNode(true) as HTMLElement;
+  // Restoring a CID on a detached node still starts an image load when the
+  // node belongs to the live frame. Keep the serialization in template content.
+  const template=editor.ownerDocument.createElement('template');
+  const clone=template.content.ownerDocument.importNode(editor,true);
   const nodes=Array.from(editor.querySelectorAll('*')),copies=Array.from(clone.querySelectorAll('*'));
   nodes.forEach((node,index)=>{const copy=copies[index];if(!copy)return;for(const [name,value] of originals.get(node)??[]){if(name.startsWith('style:'))(copy as HTMLElement).style.setProperty(name.slice(6),value);else copy.setAttribute(name,value);}});
   for(const answer of clone.querySelectorAll('[data-mw-native-answer]'))answer.removeAttribute('data-mw-native-answer');
@@ -189,7 +192,7 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
    source.forEach(element=>element.removeAttribute('style'));
    const fragment=doc.createDocumentFragment();fragment.append(...Array.from(parsed.childNodes).map(node=>doc.importNode(node,true)));
    const targets=Array.from(fragment.querySelectorAll<HTMLElement>('*'));
-   targets.forEach((element,index)=>{const style=inlineStyles[index];if(style!==null&&style!==undefined)element.style.cssText=style;const original=source[index]?remembered.get(source[index]!):undefined;if(original)originals.set(element,original);});
+   targets.forEach((element,index)=>{const style=inlineStyles[index];if(style!==null&&style!==undefined)element.style.cssText=style.replace(/url\([^)]*\bcid:[^)]*\)/gi,'none');const original=source[index]?remembered.get(source[index]!):undefined;if(original)originals.set(element,original);});
    const last=fragment.lastChild;if(!last)return;
    const insertion=range&&editor.contains(range.commonAncestorContainer)?range:doc.createRange();
    if(insertion!==range){insertion.selectNodeContents(editor);insertion.collapse(false);}
