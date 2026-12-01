@@ -1340,6 +1340,7 @@ mail-delete-sender-help = Найдите сообщения этого отпр�
 mail-delete-sender-title = Удалить все сообщения от этого отправителя
 
 mail-draft-continue = Продолжить редактирование
+mail-draft-delete = Удалить черновик
 
 mail-draft-edit = Изменить черновик
 

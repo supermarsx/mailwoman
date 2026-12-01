@@ -14,7 +14,8 @@ import {ResponseTemplates} from './compose/ResponseTemplates.tsx';
 import {assignedSignature,signatureVariants} from './compose/signatureVariants.ts';
 import {SignatureGroup,type SignatureMenuGroup} from './compose/SignatureGroup.tsx';
 import {createSignatureController} from './compose/signatureControl.ts';
-import {applySignatureHtml,applySignaturePlain,ensureSignaturePlainSpacing,stripSignatureMarker,removeSignatureHtml,removeSignaturePlain,locate} from './compose/signatureRegion.ts';
+import {applySignatureHtml,applySignaturePlain,ensureSignaturePlainSpacing,stripSignatureMarker,removeSignatureHtml,removeSignaturePlain,plainSignatureText,locate} from './compose/signatureRegion.ts';
+import {draftBodyContent,draftPlainContent} from './compose/draftBodyContent.ts';
 import {inertBody,htmlToText} from './compose/richtext.ts';
 import {SignatureManager} from './compose/SignatureManager.tsx';
 import {registerLiveReplyDraft} from './compose/liveReplyDrafts.ts';
@@ -91,7 +92,6 @@ import {
 import {
   draftPersistenceState,
   flushDrafts,
-  draftHasContent,
   listDrafts,
   saveDraft,
   deleteDraft,
@@ -204,6 +204,8 @@ export function Compose(props: {
   onSubjectChange?: (subject:string)=>void;
   /** `handler(true)`: the user already chose to discard (a bulk tab close), so it does not ask. `dirty`: closing now would lose the message, asked without prompting. */
   registerBeforeClose?: (handler:(discard?:boolean)=>Promise<boolean>,dirty:()=>boolean)=>void;
+  registerDraftDiscard?: (request:()=>void)=>void;
+  onDraftDiscarded?: ()=>void;
   /** Reply / Reply all / Forward: what the composer starts with. Read once,
    *  when the composer mounts. */
   initial?: ComposeInitial;
@@ -241,6 +243,8 @@ export function Compose(props: {
   const [draftSource,setDraftSource]=createSignal(initial?.source);
   const [replyContext,setReplyContext]=createSignal(initial?.source?.keyword==='$answered'||initial?.mode==='reply'||initial?.mode==='reply-all');
   const [subject, setSubject] = createSignal(initial?.subject ?? '');
+  const [draftOptionsEdited, setDraftOptionsEdited] = createSignal(false);
+  const noteDraftOption = (): void => { setDraftOptionsEdited(true); };
   // `body` stays the PLAIN-TEXT source of truth (crypto/DLP/dictation read it).
   // `bodyHtml` carries the rich-text HTML, and is what the normal send path
   // sends ONLY while the rich editor is mounted (`editorApi() !== null`); the
@@ -462,20 +466,20 @@ export function Compose(props: {
   const [requestReceiptValue, setRequestReceiptValue] = createSignal(settings()['mail.requestReadReceipt']?.value===true);
   const requestReceipt=()=>settings()['mail.requestReadReceipt']?.locked?settings()['mail.requestReadReceipt']?.value===true:requestReceiptValue();
   let receiptInitialized=settings()['mail.requestReadReceipt']!==undefined;
-  const setRequestReceipt=(value:boolean):void=>{receiptInitialized=true;setRequestReceiptValue(value);};
+  const setRequestReceipt=(value:boolean):void=>{noteDraftOption();receiptInitialized=true;setRequestReceiptValue(value);};
   createEffect(()=>{const entry=settings()['mail.requestReadReceipt'];if(!receiptInitialized && entry){receiptInitialized=true;setRequestReceiptValue(entry.value===true);}});
   const [deliveryCapable,setDeliveryCapable]=createSignal(false);
   const deliveryAvailable=()=>deliveryCapable() && settings()['receipts.dsnAllowed']?.value===true;
   const [requestDeliveryValue,setRequestDeliveryValue]=createSignal(false);
   const requestDelivery=()=>settings()['mail.requestDeliveryReceipt']?.locked?settings()['mail.requestDeliveryReceipt']?.value===true:requestDeliveryValue();
   let deliveryEdited=false;let deliveryDisposed=false;
-  const setRequestDelivery=(value:boolean):void=>{deliveryEdited=true;setRequestDeliveryValue(value);};
+  const setRequestDelivery=(value:boolean):void=>{noteDraftOption();deliveryEdited=true;setRequestDeliveryValue(value);};
   createEffect(()=>{const entry=settings()['mail.requestDeliveryReceipt'];if(!deliveryEdited&&entry&&deliveryAvailable())setRequestDeliveryValue(entry.value===true);});
   const [trackOpensValue, setTrackOpensValue] = createSignal(false);
   let trackingEdited=false,trackingInitialized=false;
   const trackingAllowed=()=>clientPolicy().openTracking&&featureOn('compose.open_tracking')&&settings()['cap.compose.open_tracking']?.value!==false;
   const trackOpens=()=>trackingAllowed()&&(settings()['mail.openTracking']?.locked?settings()['mail.openTracking']?.value===true:trackOpensValue());
-  const setTrackOpens=(value:boolean):void=>{if(!trackingAllowed()||settings()['mail.openTracking']?.locked)return;trackingEdited=true;setTrackOpensValue(value);};
+  const setTrackOpens=(value:boolean):void=>{if(!trackingAllowed()||settings()['mail.openTracking']?.locked)return;noteDraftOption();trackingEdited=true;setTrackOpensValue(value);};
   createEffect(()=>{const entry=settings()['mail.openTracking'];if(entry&&!trackingInitialized){trackingInitialized=true;if(!trackingEdited)setTrackOpensValue(entry.value===true);}});
   // Crypto/DLP state reported up by <ComposeCrypto> (encrypt/sign toggles, the
   // E2EE/TLS/mixed capability, the DLP `canSend` gate, and the WASM-encrypted
@@ -905,7 +909,7 @@ export function Compose(props: {
     if (sig.html !== null && sig.html !== '') {
         const {normalizeHtmlSource} = await import('./compose/htmlSource.ts');
         // Embedded images become inline images of this draft (t49), sent as `cid:` parts.
-        const html = await embedSignatureImages(sig.html, uploadInline);
+        const html = await embedSignatureImages(sig.html, files=>uploadInline(files,true));
         if(embeddedImageSources(html).length)throw new Error('Signature image upload failed');
         return (await normalizeHtmlSource(html,ownedCids())).html;
     }
@@ -921,6 +925,9 @@ export function Compose(props: {
   }
 
   const [signatureManager,setSignatureManager]=createSignal(false);
+  const renderedSignatureBodies = new Set<string>();
+  const renderedPlainSignatures = new Set<string>();
+  const renderedSignatureCids = new Set<string>();
   let signatureReturnTo:HTMLElement|null=null;
   const signatureGroups=createMemo<SignatureMenuGroup[]>(()=>app.identities().map(id=>({identityId:id.id,name:id.name||id.email,current:id.id===identityId(),items:signatures().filter(sig=>sig.identityId===id.id).map(sig=>({sig,isDefault:assignedSignature(id,replyContext())?.id===sig.id}))})));
   const signatureController=createSignatureController({
@@ -941,10 +948,16 @@ export function Compose(props: {
     renderHtml:async sig=>{
       const html=await signatureBlock(sig);
       if(!ownsDraft())throw new Error('Draft authority changed');
+      renderedSignatureBodies.add(draftBodyContent(html));
+      renderedPlainSignatures.add(draftPlainContent(sig.plainText?.trim() ? sig.plainText : sig.text));
       if(sig.format==='html'&&!sourceMode())changeFormat('html');
       return html;
     },
-    renderPlain:signaturePlain,variants:signatures,
+    renderPlain:async sig=>{
+      const plain=await signaturePlain(sig);
+      renderedPlainSignatures.add(draftPlainContent(plain));
+      return plain;
+    },variants:signatures,
     defaultFor:id=>{if(customFrom())return null;const item=app.identities().find(value=>value.id===id);return item?assignedSignature(item,replyContext()):null;},
     identityId:()=>signatureIdentity()?.id??identityId(),quoteAnchor:()=>imageOffer?.anchor??(initial&&initial.mode!='new'?initial.bodyText.trim().split('\n')[0]:undefined),quoteKind:()=>imageOffer?.kind,
     defaultPosition:()=>settings()['mail.signaturePosition']?.value==='end'?'end':'above-quote',
@@ -963,6 +976,24 @@ export function Compose(props: {
     if(!richMode())return removeSignaturePlain(body(),imageOffer?.anchor).trim()!=='';
     const remainder=inertBody(removeSignatureHtml(bodyHtml(),applied.sig.text));
     return (remainder.textContent??'').trim()!==''||remainder.querySelector('img,table,hr,video,audio')!==null;
+  }
+
+  function draftHasMeaningfulContent():boolean {
+    if ([to(),cc(),bcc(),subject()].some(value=>value.trim()!=='') ||
+      attachments().length || inlineImages().some(image=>!renderedSignatureCids.has(image.cid)) ||
+      draftOptionsEdited() || replyToEdited() || draftSource() || sendAt() ||
+      cryptoState()?.sign || cryptoState()?.encrypt) return true;
+    if (richMode()) {
+      const hasPlainText=body().trim()!=='';
+      if(hasPlainText&&renderedSignatureBodies.size===0)return true;
+      const html=bodyHtml(),content=html ? draftBodyContent(html) : '';
+      return content==='' ? hasPlainText : !renderedSignatureBodies.has(content);
+    }
+    if (body().trim()==='') return false;
+    const anchor=imageOffer?.anchor;
+    const signature=plainSignatureText(body(),anchor);
+    return signature===null || !renderedPlainSignatures.has(draftPlainContent(signature)) ||
+      removeSignaturePlain(body(),anchor).trim()!=='';
   }
 
   function clearMessageBody():void {
@@ -986,6 +1017,7 @@ export function Compose(props: {
 
   /** Resume a locally auto-saved draft (W9) into this composer. */
   function resumeDraft(d: StoredDraft): void {
+    if(discardCurrentBusy()||sent)return;
     const owner=preferenceAccount();
     if (d.accountId !== app.accountId() || !owner || owner.id!==d.accountId || !preferenceAccountIsCurrent(owner) || !owner.storageAuthority || d.storageAuthority!==owner.storageAuthority) return;
     remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
@@ -1055,7 +1087,7 @@ export function Compose(props: {
 
   /** Upload image files for the body (button, paste or drop). Each refused or
    *  failed file is named; the others are placed. */
-  async function uploadInline(files: File[]): Promise<{ cid: string; alt: string }[]> {
+  async function uploadInline(files: File[], fromSignature=false): Promise<{ cid: string; alt: string }[]> {
     const url = uploadUrl();
     const acct = app.accountId();
     if (url === null || acct === null) {
@@ -1087,6 +1119,7 @@ export function Compose(props: {
         if (!ownsDraft() || app.accountId() !== acct) return [];
         const cid = newCid();
         const previewUrl = URL.createObjectURL(file);
+        if(fromSignature)renderedSignatureCids.add(cid);
         setInlineImages((cur) => [
           ...cur,
           { cid, blobId: up.blobId, type: file.type, name: file.name, size: up.size, previewUrl },
@@ -1100,9 +1133,18 @@ export function Compose(props: {
   }
 
   /** Discard a stored draft and refresh the list (W9). */
-  function discardDraft(id: string): void {
+  async function discardDraft(id: string): Promise<boolean> {
+    if(id===draftId)return discardCurrentDraft(false);
+    const stored=listDrafts(app.accountId(),localDraftAuthority()).find(draft=>draft.id===id);
+    if(stored?.serverRevision){
+      const deleted=await discardRemoteDraft({id,revision:stored.serverRevision});
+      if(deleted)setDrafts(listDrafts(app.accountId(),localDraftAuthority()));
+      return deleted;
+    }
+    if(stored?.serverStatus==='uncertain')throw new DraftSaveError('draftSaveUncertain');
     deleteDraft(id, app.accountId(),localDraftAuthority());
     setDrafts(listDrafts(app.accountId(),localDraftAuthority()));
+    return true;
   }
 
   /** Open the Drafts drawer, refreshing the list from storage first (W9). */
@@ -1124,9 +1166,15 @@ export function Compose(props: {
     void app.cancelOutbox(id).then(() => app.refreshOutbox()).catch(()=>{if(ownsDraft())setRecallError(true);}).finally(()=>{if(ownsDraft())setRecallBusy(false);});
   }
 
+  function draftFailureMessage(code:string):string {
+    return t(code==='draftSaveUncertain'?'mail-draft-uncertain':code==='draftConflict'?'mail-draft-conflict':code==='draftCleanupPending'?'mail-draft-cleanup-pending':code==='draftDiscardPending'?'mail-draft-discard-pending':code==='draftLimit'?'mail-draft-limit':'mail-draft-save-failed');
+  }
   function remoteFailure(code:string):void {
-    if(!ownsDraft())return;
-    toast.error(t(code==='draftSaveUncertain'?'mail-draft-uncertain':code==='draftConflict'?'mail-draft-conflict':code==='draftCleanupPending'?'mail-draft-cleanup-pending':code==='draftDiscardPending'?'mail-draft-discard-pending':code==='draftLimit'?'mail-draft-limit':'mail-draft-save-failed'));
+    if(ownsDraft())toast.error(draftFailureMessage(code));
+  }
+  function discardFailureMessage(error:unknown):string {
+    const code=error instanceof DraftSaveError?error.code:'';
+    return draftFailureMessage(['draftSaveUncertain','draftConflict','draftCleanupPending'].includes(code)?code:'draftDiscardPending');
   }
   async function refreshRemoteDrafts():Promise<void>{
     const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft())return;
@@ -1136,28 +1184,33 @@ export function Compose(props: {
     finally{if(ownsDraft())setRemoteLoading(false);}
   }
   async function resumeRemoteDraft(id:string):Promise<void>{
-    const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading())return;
+    const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading()||discardCurrentBusy())return;
     if(remoteWriter?.isBusy())return;
     if(remoteWriter?.hasPending()&&settings()['mail.draftSaveMode']?.value!=='manual'&&!await remoteWriter.flush())return;
-    if(pendingDraft&&ownsDraft())saveDraft(pendingDraft);
+    if(discardCurrentBusy()||sent||!ownsDraft())return;
+    if(pendingDraft)saveDraft(pendingDraft,{allowEmpty:true});
     setRemoteLoading(true);
-    try{const document=await accountDraftApi(owner,remoteAbort?.signal).load(id);if(!ownsDraft())return;
+    try{const document=await accountDraftApi(owner,remoteAbort?.signal).load(id);if(!ownsDraft()||discardCurrentBusy()||sent)return;
       const local=localAccountDraft(document);if(document.revision)local.serverRevision=document.revision;
       resumeDraft(local);ensureRemoteWriter();remoteWriter?.resume(document);
       setRemoteStatus(document.status==='uncertain'?'uncertain':'saved');
     }catch{remoteFailure('draftStateUnavailable');}finally{if(ownsDraft())setRemoteLoading(false);}
   }
-  async function discardRemoteDraft(document:AccountDraftDocument):Promise<boolean>{
+  async function discardRemoteDraft(document:Pick<AccountDraftDocument,'id'|'revision'>):Promise<boolean>{
     const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading())return false;
-    if(remoteWriterId===document.id){remoteWriter?.suspend(true);await remoteWriter?.settled();}
+    if(draftId===document.id)return discardCurrentDraft(false);
     setRemoteLoading(true);
-    try{await accountDraftApi(owner,remoteAbort?.signal).discard(document.id,document.revision);if(!ownsDraft())return false;deleteDraft(document.id,owner.id,owner.storageAuthority);setRemoteDrafts(rows=>rows.filter(row=>row.id!==document.id));void app.refreshFolders();
-      if(draftId===document.id){allowRecoveryClose=true;pendingDraft=undefined;sent=true;props.onClose();}
+    try{
+      if(!(await accountDraftApi(owner,remoteAbort?.signal).discard(document.id,document.revision)).deleted)throw new Error('draftDiscardPending');
+      if(!ownsDraft())return false;
+      deleteDraft(document.id,owner.id,owner.storageAuthority);
+      setRemoteDrafts(rows=>rows.filter(row=>row.id!==document.id));
+      void app.refreshFolders().catch(()=>undefined);
       return true;
     }catch{remoteFailure('draftDiscardPending');return false;}finally{if(ownsDraft())setRemoteLoading(false);}
   }
-  async function discardCurrentDraft(showProgress=true):Promise<void>{
-    if(!ownsDraft()||busy()||uploading()||discardCurrentBusy())return;
+  async function discardCurrentDraft(showProgress=false):Promise<boolean>{
+    if(!ownsDraft()||sent||busy()||uploading()||discardCurrentBusy())return false;
     const owner=composerAuthority();
     const id=draftId;
     const writer=remoteWriter;
@@ -1166,41 +1219,40 @@ export function Compose(props: {
     const notice=showProgress?toast.info(t('mail-draft-discarding'),{busy:true,duration:Infinity,testId:'draft-discard-progress'}):undefined;
     try{
       await writer?.settled();
-      if(!current())return;
-      if(remoteStatus()==='uncertain'||remoteStatus()==='conflict'){remoteFailure('draftConflict');return;}
-      // Include our own completed save, but never adopt a revision fetched from
-      // another editor. The DELETE retains the same server-side CAS boundary.
+      if(!current())return false;
+      // Include our own completed save. The server compares the revision and
+      // treats an already-removed draft as a successful deletion.
       const expectedRevision=remoteRevision();
+      if(!expectedRevision&&(remoteStatus()==='uncertain'||remoteStatus()==='conflict'||resumedUncertain)){
+        throw new DraftSaveError('draftSaveUncertain');
+      }
       if(expectedRevision){
-        if(!owner?.storageAuthority)return;
+        if(!owner?.storageAuthority)return false;
         const api=accountDraftApi(owner,remoteAbort?.signal);
-        const document=await api.load(id).catch((error:unknown)=>{
-          if(error instanceof DraftSaveError&&error.code==='draftNotFound')return undefined;
-          throw error;
-        });
-        if(!current())return;
-        if(remoteRevision()!==expectedRevision||(document&&(document.id!==id||document.revision!==expectedRevision))){
-          remoteFailure('draftConflict');return;
-        }
-        if(document&&!(await api.discard(id,expectedRevision)).deleted)throw new Error('draftDiscardPending');
-        if(!current()||remoteRevision()!==expectedRevision)return;
-        deleteDraft(id,owner.id,owner.storageAuthority);
-        setRemoteDrafts(rows=>rows.filter(row=>row.id!==id));
-        if(!busy())void app.refreshFolders().catch(()=>undefined);
-      }else{
-        deleteDraft(id,draftAccount,draftAuthority?.storageAuthority);
+        if(!(await api.discard(id,expectedRevision)).deleted)throw new Error('draftDiscardPending');
+        if(!current())return false;
       }
       pendingDraft=undefined;
-      sent=true;allowRecoveryClose=true;props.onClose();
-    }catch(error){if(current())remoteFailure(error instanceof DraftSaveError?error.code:'draftDiscardPending');}
+      sent=true;allowRecoveryClose=true;
+      deleteDraft(id,draftAccount,draftAuthority?.storageAuthority);
+      releaseLiveReply();
+      if(expectedRevision){
+        setRemoteDrafts(rows=>rows.filter(row=>row.id!==id));
+        void app.refreshFolders().catch(()=>undefined);
+      }
+      props.onDraftDiscarded?.();
+      props.onClose();
+      return true;
+    }
     finally{
       if(notice)toast.dismiss(notice);
-      setDiscardCurrentBusy(false);setDiscardCurrentOpen(false);
-      if(!sent&&current())writer?.suspend(protectedDraft());
+      setDiscardCurrentBusy(false);
+      if(sent)setDiscardCurrentOpen(false);
+      if(!sent&&current())writer?.suspend(busy()||sendOutcomeUnknown()||protectedDraft()||discardCurrentOpen()||isOffline());
     }
   }
   function ensureRemoteWriter():void{
-    const owner=composerAuthority();if(!remoteReady()||protectedDraft()||!owner?.storageAuthority||!ownsDraft())return;
+    const owner=composerAuthority();if(!remoteReady()||protectedDraft()||!owner?.storageAuthority||!ownsDraft()||sent||discardCurrentBusy())return;
     if(remoteWriter&&remoteWriterId===draftId)return;
     remoteWriter?.dispose();remoteWriterId=draftId;
     remoteWriter=createDraftAutosave({id:draftId,transport:accountDraftApi(owner,remoteAbort?.signal),current:()=>ownsDraft()&&preferenceAccountIsCurrent(owner)&&!sent,status:setRemoteStatus,failure:remoteFailure,saved:(before,document)=>{
@@ -1213,15 +1265,14 @@ export function Compose(props: {
       setAttachments(files=>files.map(file=>{const saved=rebound.get(file.blobId);return saved?{...file,blobId:saved.blobId,size:saved.size}:file;}));
       setInlineImages(files=>files.map(file=>{const saved=rebound.get(file.blobId);return saved?{...file,blobId:saved.blobId,size:saved.size}:file;}));
     }});
-    remoteWriter.suspend(busy()||sendOutcomeUnknown()||isOffline());
+    remoteWriter.suspend(busy()||sendOutcomeUnknown()||discardCurrentOpen()||isOffline());
     remoteWriter.seedRevision(remoteRevision());
     if(resumedUncertain)remoteWriter.seedUncertain();
   }
   let allowRecoveryClose=false;
   /** Why closing now would lose the message (it is never stored), or null when a draft keeps it. */
   function unsavedCloseReason():string|null{
-    const content=[to(),cc(),bcc(),subject(),body()].some(value=>value.trim()!=='')||attachments().length>0||inlineImages().length>0;
-    if(!content&&!remoteWriter?.hasPending())return null;
+    if(!pendingDraft&&!remoteRevision()&&!remoteWriter?.hasPending()&&!draftHasMeaningfulContent())return null;
     if(protectedDraft())return 'mail-draft-close-protected';
     if(!draftAuthority?.storageAuthority)return 'mail-draft-close-unstored';
     if(draftPersistenceState()==='unavailable'&&remoteStatus()!=='saved')return 'mail-compose-encrypted-storage-unavailable';
@@ -1235,9 +1286,10 @@ export function Compose(props: {
   onCleanup(()=>closePrompt()?.answer(false));
   async function beforeDraftClose(discard=false):Promise<boolean>{
     if(sent||allowRecoveryClose||!ownsDraft())return true;
-    if(closePrompt())return false;
+    if(closePrompt()||discardCurrentBusy())return false;
     try{await editorApi()?.whenReady?.();}catch{/* The last valid editor snapshot remains recoverable. */}
-    if(!ownsDraft())return true;
+    if(sent||allowRecoveryClose||!ownsDraft())return true;
+    if(discardCurrentBusy())return false;
     const final=currentDraftSnapshot();if(final&&!protectedDraft())pendingDraft=final;
     const reason=unsavedCloseReason();
     if(reason)return discard||confirmUnsavedClose(reason);
@@ -1247,8 +1299,10 @@ export function Compose(props: {
     // on resume rather than replaying it against a potentially stale revision.
     if(pendingDraft&&ownsDraft()){
       if(remoteWriter?.isBusy()||remoteStatus()==='uncertain'||remoteStatus()==='conflict')pendingDraft={...pendingDraft,serverStatus:'uncertain'};
-      saveDraft(pendingDraft);
+      saveDraft(pendingDraft,{allowEmpty:true});
       await flushDrafts();
+      if(sent||allowRecoveryClose||!ownsDraft())return true;
+      if(discardCurrentBusy())return false;
       if(draftPersistenceState()==='unavailable'&&remoteStatus()!=='saved')return discard||confirmUnsavedClose('mail-compose-encrypted-storage-unavailable');
     }
     remoteWriter?.dispose();remoteAbort?.abort();
@@ -1258,8 +1312,7 @@ export function Compose(props: {
   onMount(()=>props.registerBeforeClose?.(beforeDraftClose,()=>!sent&&!allowRecoveryClose&&ownsDraft()&&unsavedCloseReason()!==null));
   // W9 auto-save: persist every changed snapshot of the composition to local storage so a
   // closed / refreshed composer can be resumed. Empty compositions are skipped
-  // (see `draftHasContent`). A composition quoting decrypted text is never
-  // saved: local storage is plaintext, and the original was not.
+  // by default. Compositions quoting decrypted text stay out of draft recovery.
   onMount(() => setDrafts(listDrafts(app.accountId(),localDraftAuthority())));
   let pendingDraft:StoredDraft | undefined;
   let sent=false;
@@ -1270,7 +1323,7 @@ export function Compose(props: {
   createEffect(()=>{
     liveDraftVersion();const source=draftSource(),owner=composerAuthority(),account=app.accountId();
     if(sent||!owner||owner.id!==account||!ownsDraft())return;
-    const release=registerLiveReplyDraft(owner,draftId,source,()=>discardCurrentDraft(false));releaseLiveReply=release;onCleanup(release);
+    const release=registerLiveReplyDraft(owner,draftId,source,discardCurrentDraft);releaseLiveReply=release;onCleanup(release);
     onCleanup(registerDraftPreview(owner,draftId,currentDraftSnapshot));
   });
   let resumedWorkspaceDraft=false;
@@ -1283,6 +1336,7 @@ export function Compose(props: {
     if(saved)resumeDraft(saved);
     setSignatureDraftReady(true);
     props.onDraftIdChange?.(draftId);
+    props.registerDraftDiscard?.(()=>setDiscardCurrentOpen(true));
   });
   let automaticSignatureAttempt='';
   // The assigned signature is real, editable message content before Send.
@@ -1309,10 +1363,10 @@ export function Compose(props: {
       setInlineImages([]);setAttachments([]);setDrafts([]);props.onClose();
     }
   });
-  function currentDraftSnapshot():StoredDraft|null {
+  function currentDraftSnapshot(force=false):StoredDraft|null {
     const account=app.accountId();if(!account||sent||!ownsDraft())return null;
-    // An untouched assigned signature does not create an otherwise empty draft.
-    if(!to().trim()&&!cc().trim()&&!bcc().trim()&&!subject().trim()&&!attachments().length&&!hasAuthoredBody()&&!remoteRevision()&&!listDrafts(account,localDraftAuthority()).some(row=>row.id===draftId))return null;
+    if(!force&&pendingDraft?.id!==draftId&&!remoteRevision()&&settings()['mail.saveEmptyDrafts']?.value!==true&&
+      !listDrafts(account,localDraftAuthority()).some(row=>row.id===draftId)&&!draftHasMeaningfulContent())return null;
     return {
       id: draftId,
       accountId: account,
@@ -1346,20 +1400,34 @@ export function Compose(props: {
       ...(inlineImages().length > 0 ? { inline: inlineImages().map(storedImage) } : {}),
     };
   }
+  async function saveDraftNow():Promise<void>{
+    const id=draftId;
+    const canSave=()=>id===draftId&&!sent&&ownsDraft()&&!protectedDraft()&&!busy()&&!discardCurrentBusy()&&Boolean(draftAuthority?.storageAuthority);
+    if(!canSave())return;
+    if(signatureController.busy())await signatureController.whenReady().catch(()=>undefined);
+    try{await editorApi()?.whenReady?.();}catch{return;}
+    if(!canSave())return;
+    const snapshot=currentDraftSnapshot(true);if(!snapshot)return;
+    pendingDraft=snapshot;
+    saveDraft(snapshot,{allowEmpty:true});
+    ensureRemoteWriter();
+    remoteWriter?.update(draftEditorState(snapshot));
+    await remoteWriter?.flush();
+  }
   createEffect(() => {
     const account = app.accountId();
     composerAuthority();
-    if (protectedDraft() || account === null || account !== draftAccount || !draftAuthority?.storageAuthority) return;
+    if (sent || protectedDraft() || account === null || account !== draftAccount || !draftAuthority?.storageAuthority) return;
     const snapshot=currentDraftSnapshot();if(!snapshot)return;
 
     pendingDraft=snapshot;
     ensureRemoteWriter();
-    const keep=draftHasContent(snapshot)||listDrafts(account,draftAuthority.storageAuthority).some(row=>row.id===snapshot.id);
-    if(keep)remoteWriter?.update(draftEditorState(snapshot));
-    if(!sent&&ownsDraft()&&app.accountId()===snapshot.accountId&&app.me()!==null)saveDraft(snapshot);
+    remoteWriter?.update(draftEditorState(snapshot));
+    if(!sent&&ownsDraft()&&app.accountId()===snapshot.accountId&&app.me()!==null)saveDraft(snapshot,{allowEmpty:true});
   });
   createEffect(()=>{
-    const protectedNow=protectedDraft(),offline=isOffline();remoteWriter?.suspend(busy()||sendOutcomeUnknown()||protectedNow||offline);
+    const suspend=busy()||sendOutcomeUnknown()||discardCurrentOpen()||discardCurrentBusy()||isOffline();
+    const protectedNow=protectedDraft();remoteWriter?.suspend(suspend||protectedNow);
     if(protectedNow){pendingDraft=undefined;}
   });
   let remoteOwnerStarted=false;
@@ -1369,10 +1437,10 @@ export function Compose(props: {
     const values=settings();
     const mode=values['mail.draftSaveMode']?.value;
     remoteWriter?.configure({mode:(mode==='periodic'||mode==='manual'?mode:'realtime') as DraftSaveMode,debounceMs:Number(values['mail.draftDebounceMs']?.value??1000),intervalSecs:Number(values['mail.draftIntervalSecs']?.value??30)});
-    if(pendingDraft&&(draftHasContent(pendingDraft)||listDrafts(pendingDraft.accountId,pendingDraft.storageAuthority).some(row=>row.id===pendingDraft!.id)))remoteWriter?.update(draftEditorState(pendingDraft));
+    if(pendingDraft)remoteWriter?.update(draftEditorState(pendingDraft));
   });
   onCleanup(()=>{remoteWriter?.dispose();remoteAbort?.abort();});
-  onCleanup(() => {if(!sent && pendingDraft && ownsDraft() && app.me()!==null) saveDraft(pendingDraft);draftDisposed=true;});
+  onCleanup(() => {if(!sent && pendingDraft && ownsDraft() && app.me()!==null) saveDraft(pendingDraft,{allowEmpty:true});draftDisposed=true;});
 
   const recipientFields = {
     to: [to, setTo],
@@ -2047,16 +2115,16 @@ export function Compose(props: {
   });
 
   const NoticeOptions=(options:{ribbon?:boolean})=>(          <section class={options.ribbon?"compose-rib__form":"compose__signature"} aria-label={t('notices-title')}>
-            <label>{t('notices-title')} <select aria-label={t('notices-title')} value={noticeMode()} onChange={event=>setNoticeMode(event.currentTarget.value as NoticeChoice['mode'])}><option value="auto">{t('notices-auto')}</option><option value="none">{t('notices-none')}</option><option value="manual">{t('notices-manual')}</option></select></label>
-            <Show when={noticeMode()==='manual'}><For each={noticeTemplates().filter(row=>row.enabled)}>{row=><label class="compose__option"><input type="checkbox" checked={noticeIds().includes(row.id)} onChange={event=>setNoticeIds(ids=>event.currentTarget.checked?[...ids,row.id]:ids.filter(id=>id!==row.id))}/>{row.title}</label>}</For></Show>
+            <label>{t('notices-title')} <select aria-label={t('notices-title')} value={noticeMode()} onChange={event=>{noteDraftOption();setNoticeMode(event.currentTarget.value as NoticeChoice['mode']);}}><option value="auto">{t('notices-auto')}</option><option value="none">{t('notices-none')}</option><option value="manual">{t('notices-manual')}</option></select></label>
+            <Show when={noticeMode()==='manual'}><For each={noticeTemplates().filter(row=>row.enabled)}>{row=><label class="compose__option"><input type="checkbox" checked={noticeIds().includes(row.id)} onChange={event=>{noteDraftOption();setNoticeIds(ids=>event.currentTarget.checked?[...ids,row.id]:ids.filter(id=>id!==row.id));}}/>{row.title}</label>}</For></Show>
             <For each={applicableNotices()}>{row=><p data-testid="compose-notice-preview"><strong>{row.title}</strong> — {row.text}</p>}</For>
           </section>);
-  const SendAction=()=>(<button type="submit" form={composeId} class={`btn btn--primary ${a11y.focusable}`} disabled={!mailFeature('allowSend')||busy()||discardCurrentOpen()||discardCurrentBusy()} title={mailFeature('allowSend')?undefined:mailFeatureOffTitle()}>
-            <Icon name="sent"/> {busy() ? t('mail-compose-sending') : sendAt() !== '' ? t('mail-compose-schedule') : t('mail-compose-send')}
+  const SendAction=(action:{ribbon?:boolean})=>(<button type="submit" form={composeId} class={`btn btn--primary ${a11y.focusable}`} classList={{'compose-rib__large':action.ribbon===true}} disabled={!mailFeature('allowSend')||busy()||discardCurrentOpen()||discardCurrentBusy()} title={mailFeature('allowSend')?undefined:mailFeatureOffTitle()}>
+            <Icon name="sent"/><span class={action.ribbon?'compose-rib__text':undefined}>{busy() ? t('mail-compose-sending') : sendAt() !== '' ? t('mail-compose-schedule') : t('mail-compose-send')}</span>
           </button>);
   const ScheduleAction=()=>(<Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><SendLaterMenu disabled={busy()} onPick={value=>{setSendAt(value);queueMicrotask(()=>backdropEl?.querySelector<HTMLFormElement>('form.compose')?.requestSubmit());}}/></Show>);
-  const DiscardAction=()=>(<button type="button" class="btn btn--ghost compose-action--secondary" data-detached-local="" aria-haspopup="dialog" aria-label={t('mail-draft-discard-account')} disabled={busy()||uploading()||discardCurrentBusy()||remoteStatus()==='uncertain'||remoteStatus()==='conflict'} onClick={()=>setDiscardCurrentOpen(true)} data-tooltip={t('mail-draft-discard-confirm')}><Icon name="delete"/><span>{t('mail-draft-discard-account')}</span></button>);
-  const SaveDraftAction=()=>(<Show when={remoteReady()&&!protectedDraft()}><button type="button" class="btn btn--ghost" disabled={remoteStatus()==='saving'} onClick={()=>void remoteWriter?.flush()}><Icon name="file"/>{t('mail-draft-save-now')}</button></Show>);
+  const DiscardAction=()=>(<button type="button" class="btn btn--ghost compose-action--secondary" data-detached-local="" aria-haspopup="dialog" aria-label={t('mail-draft-discard-account')} disabled={busy()||uploading()||discardCurrentBusy()} onClick={()=>setDiscardCurrentOpen(true)} data-tooltip={t('mail-draft-discard-confirm')}><Icon name="delete"/><span>{t('mail-draft-discard-account')}</span></button>);
+  const SaveDraftAction=()=>(<Show when={remoteReady()&&!protectedDraft()}><button type="button" class="btn btn--ghost" disabled={remoteStatus()==='saving'} onClick={()=>void saveDraftNow()}><Icon name="file"/>{t('mail-draft-save-now')}</button></Show>);
   const DraftsAction=()=>(<button
               type="button"
               class={`btn btn--ghost ${a11y.focusable}`}
@@ -2119,7 +2187,10 @@ export function Compose(props: {
         <ConfirmDialog open={discardCurrentOpen()} testId="compose-discard-confirm" mount={dialogMount()}
           title={t('mail-draft-discard-title')} body={discardDetail(subject())}
           confirmLabel={t('mail-draft-discard-action')} cancelLabel={t('mail-draft-keep-editing')}
-          onCancel={()=>{if(!discardCurrentBusy())setDiscardCurrentOpen(false);}} onConfirm={discardCurrentDraft}/>
+          describeError={discardFailureMessage}
+          onCancel={()=>{if(!discardCurrentBusy())setDiscardCurrentOpen(false);}} onConfirm={async()=>{
+            if(!await discardCurrentDraft(true))throw new DraftSaveError('draftDiscardPending');
+          }}/>
         <ConfirmDialog open={discardConfirmation()!==null} testId="compose-discard-account-confirm" mount={dialogMount()}
           title={t('mail-draft-discard-title')} body={discardDetail(discardConfirmation()?.summary.subject)}
           confirmLabel={t('mail-draft-discard-action')} cancelLabel={t('mail-draft-keep-editing')}
@@ -2154,7 +2225,7 @@ export function Compose(props: {
           <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse}>
           <Show when={showFrom()}><Show when={app.identities().length===1&&!customFrom()&&!fromChipOpen()} fallback={<label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
-            <select value={customFrom() ? "__custom_from__" : identityId()} onChange={(e) => { const value=e.currentTarget.value; setCustomFrom(value === "__custom_from__"); if(value !== "__custom_from__") pickIdentity(value); }}>
+            <select value={customFrom() ? "__custom_from__" : identityId()} onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); setCustomFrom(value === "__custom_from__"); if(value !== "__custom_from__") pickIdentity(value); }}>
               <option value="">{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option>
               <option value="__custom_from__">{t('mail-compose-from-custom')}</option>
               <For each={app.identities()}>
@@ -2230,7 +2301,7 @@ export function Compose(props: {
 
         <label class="field compose__subject">
           <span>{t('mail-compose-subject')}</span>
-          <input type="text" ref={subjectInput} value={subject()} onInput={(e) => setSubject(e.currentTarget.value)} />
+          <input type="text" ref={subjectInput} spellcheck={true} value={subject()} onInput={(e) => setSubject(e.currentTarget.value)} />
         </label>
           </ComposeHeader>
         </Show>
@@ -2301,14 +2372,14 @@ export function Compose(props: {
           history={editorApi}
           showHistory={()=>richMode()}
           tabs={[
-            {id:'format',before:()=><Show when={centralizedCommands()}><RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message"><RibbonItem><SendAction/></RibbonItem><Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show><RibbonItem><DiscardAction/></RibbonItem><Show when={remoteReady()&&!protectedDraft()}><RibbonItem><SaveDraftAction/></RibbonItem></Show><RibbonItem><DraftsAction/></RibbonItem><RibbonItem><RecallAction/></RibbonItem><Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show></RibbonGroup></Show>,after:()=><>
+            {id:'format',before:()=><Show when={centralizedCommands()}><RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message"><RibbonItem size="large"><SendAction ribbon/></RibbonItem><Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show><RibbonItem><DiscardAction/></RibbonItem><Show when={remoteReady()&&!protectedDraft()}><RibbonItem><SaveDraftAction/></RibbonItem></Show><RibbonItem><DraftsAction/></RibbonItem><RibbonItem><RecallAction/></RibbonItem><Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show></RibbonGroup></Show>,after:()=><>
               <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
                 <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" aria-pressed={showFrom()} onClick={()=>setFromVisibleOverride(!showFrom())}><Icon name="mail"/><span class="compose-rib__text">{t('mail-compose-from')}</span></button></RibbonItem>
               </RibbonGroup>
               <RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>
-              <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={changeFormat}/></Show>
+              <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
             </>},
             {id:'insert',before:()=><><Show when={centralizedCommands()&&noticesEnabled()&&noticeTemplates().length>0}><RibbonGroup label={t('notices-title')} icon="file" priority={20}><RibbonItem><RibbonPopover label={t('notices-title')} icon="file" buttonClass="btn btn--ghost"><NoticeOptions ribbon/></RibbonPopover></RibbonItem></RibbonGroup></Show>
               <RibbonGroup label={t('response-templates-title')} priority={65} icon="book" testId="compose-response-templates"><RibbonItem><ResponseTemplates disabled={busy()} onInsert={insertResponseTemplate}/></RibbonItem></RibbonGroup>
@@ -2389,6 +2460,17 @@ export function Compose(props: {
                           onApply={setBody}
                           onDisclosure={(d) => app.assist.recordDisclosure('draft', d)}
                         />
+                        <ComposerTools
+                          target="subject"
+                          config={app.assist.config()}
+                          service={app.assist.service}
+                          text={subject()}
+                          account={app.accountId() ?? ''}
+                          folder={app.draftsMailboxId() ?? ''}
+                          containsDecrypted={protectedDraft()}
+                          onApply={setSubject}
+                          onDisclosure={(d) => app.assist.recordDisclosure('draft', d)}
+                        />
                       </div>
                     </RibbonPopover>
                   </RibbonItem>
@@ -2399,7 +2481,7 @@ export function Compose(props: {
             {id:'picture'},
             {id:'layout',after:()=><Show when={centralizedCommands()}>{props.ribbonLayout?.()}<RibbonGroup label={t('mail-ribbon-group-session')} icon="settings" priority={10}><Show when={props.onOpenSettings}><RibbonItem><button type="button" class="btn btn--ghost" onClick={()=>props.onOpenSettings?.()}><Icon name="settings"/><span>{t('mail-nav-settings')}</span></button></RibbonItem></Show><RibbonItem><button type="button" class="btn btn--ghost" onClick={()=>void app.logout()}><Icon name="signOut"/><span>{t('mail-ribbon-logout')}</span></button></RibbonItem></RibbonGroup></Show>,before:()=><LayoutGroups
               layout={layout}
-              update={(change)=>setLayout(change)}
+              update={change=>{noteDraftOption();setLayout(change);}}
               insertHtml={html=>{const api=editorApi();if(api===null)return;if(api.insertHtml)api.insertHtml(html,false);else api.appendHtml(html);}}
               currentHtml={()=>stripEditorMarkers(bodyHtml())}
               replaceHtml={html=>{const api=editorApi();if(api===null)return;if(api.replaceHtml)api.replaceHtml(html);else api.setHtml(html);}}
@@ -2491,7 +2573,7 @@ export function Compose(props: {
                 </RibbonItem></Show>
               </RibbonGroup></Show>
               <RibbonGroup label={t('mail-compose-group-priority')} priority={12} icon="flag" testId="compose-delivery-priority">
-                <Show when={settings()['mail.compose.priority.enabled']?.value!==false&&featImportance()}><RibbonItem><label class="compose-rib__field"><span class="compose-rib__text">{t('mail-compose-importance')}</span><select value={importance()} onChange={event=>setImportance(event.currentTarget.value as 'high'|'normal'|'low')}><For each={['high','normal','low'] as const}>{value=><option value={value}>{t(`mail-compose-importance-${value}`)}</option>}</For></select></label></RibbonItem></Show>
+                <Show when={settings()['mail.compose.priority.enabled']?.value!==false&&featImportance()}><RibbonItem><label class="compose-rib__field"><span class="compose-rib__text">{t('mail-compose-importance')}</span><select value={importance()} onChange={event=>{noteDraftOption();setImportance(event.currentTarget.value as 'high'|'normal'|'low');}}><For each={['high','normal','low'] as const}>{value=><option value={value}>{t(`mail-compose-importance-${value}`)}</option>}</For></select></label></RibbonItem></Show>
               </RibbonGroup>
               <RibbonGroup label={t('mail-compose-group-receipts')} priority={14} icon="mailCheck" testId="compose-delivery-receipts">
                 <SendOptions
@@ -2510,12 +2592,12 @@ export function Compose(props: {
                 />
               </RibbonGroup>
               <RibbonGroup label={t('mail-compose-group-keys-files')} priority={8} icon="key" testId="compose-delivery-keys">
-                <RibbonItem><label><input type="checkbox" checked={attachPublicKey()} disabled={busy()} onChange={e=>setAttachPublicKey(e.currentTarget.checked)}/>{t('mail-compose-attach-public-key')}</label></RibbonItem>
-                <RibbonItem><label><input type="checkbox" checked={includeFileHashes()} disabled={busy()} onChange={e=>setIncludeFileHashes(e.currentTarget.checked)}/>{t('mail-compose-include-hashes')}</label><Show when={includeFileHashes()&&!hashesReady()}><span role="status" data-testid="compose-hash-status">{t(hashResult()?.error?'mail-compose-hashes-failed':'mail-compose-hashes-pending')}</span></Show></RibbonItem>
+                <RibbonItem><label><input type="checkbox" checked={attachPublicKey()} disabled={busy()} onChange={e=>{noteDraftOption();setAttachPublicKey(e.currentTarget.checked);}}/>{t('mail-compose-attach-public-key')}</label></RibbonItem>
+                <RibbonItem><label><input type="checkbox" checked={includeFileHashes()} disabled={busy()} onChange={e=>{noteDraftOption();setIncludeFileHashes(e.currentTarget.checked);}}/>{t('mail-compose-include-hashes')}</label><Show when={includeFileHashes()&&!hashesReady()}><span role="status" data-testid="compose-hash-status">{t(hashResult()?.error?'mail-compose-hashes-failed':'mail-compose-hashes-pending')}</span></Show></RibbonItem>
               </RibbonGroup>
-              <MessageOptions options={msgOpts} update={change=>setMsgOpts(change)} gates={headerGates} threading={threading} startNewThread={()=>setThreading({inReplyTo:[],references:[]})} fromAddress={()=>identity()?.email??''} externalCount={()=>outside().length} sentMessages={query=>{const sent=app.mailboxes().find(box=>box.role==='sent')?.id,account=app.accountId();return sent&&account?findSentMessages(createConfiguredClient(),account,sent,query):Promise.resolve([]);}} remindAvailable={()=>!skipSentCopy()} />
+              <MessageOptions options={msgOpts} update={change=>{noteDraftOption();setMsgOpts(change);}} gates={headerGates} threading={threading} startNewThread={()=>{noteDraftOption();setThreading({inReplyTo:[],references:[]});}} fromAddress={()=>identity()?.email??''} externalCount={()=>outside().length} sentMessages={query=>{const sent=app.mailboxes().find(box=>box.role==='sent')?.id,account=app.accountId();return sent&&account?findSentMessages(createConfiguredClient(),account,sent,query):Promise.resolve([]);}} remindAvailable={()=>!skipSentCopy()} />
               <RibbonGroup label={t('mail-compose-group-sent-copy')} priority={6} icon="folder" testId="compose-delivery-saving">
-                <RibbonItem><label class="compose-rib__field"><span class="compose-rib__text">{t('mail-compose-sent-copy')}</span><select value={sentCopyFolder()} disabled={busy()} onChange={e=>setSentCopyFolder(e.currentTarget.value)}><option value="">{t('mail-compose-sent-copy-default')}</option><Show when={featSentFolder()}><option value={NO_SENT_COPY}>{t('mail-compose-sent-copy-none')}</option></Show><For each={app.mailboxes().filter(box=>box.myRights?.mayAddItems!==false)}>{box=><option value={box.id}>{box.name}</option>}</For></select></label></RibbonItem>
+                <RibbonItem><label class="compose-rib__field"><span class="compose-rib__text">{t('mail-compose-sent-copy')}</span><select value={sentCopyFolder()} disabled={busy()} onChange={e=>{noteDraftOption();setSentCopyFolder(e.currentTarget.value);}}><option value="">{t('mail-compose-sent-copy-default')}</option><Show when={featSentFolder()}><option value={NO_SENT_COPY}>{t('mail-compose-sent-copy-none')}</option></Show><For each={app.mailboxes().filter(box=>box.myRights?.mayAddItems!==false)}>{box=><option value={box.id}>{box.name}</option>}</For></select></label></RibbonItem>
                 <Show when={featSentFolder()}><RibbonItem><span class="compose-rib__hint" role="status" data-testid="compose-sent-copy-hint">{sentCopyHint()}</span></RibbonItem></Show>
               </RibbonGroup>
             </>},

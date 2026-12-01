@@ -1253,6 +1253,7 @@ mail-delete-sender-help = Suchen Sie die Nachrichten dieses Absenders in allen O
 mail-delete-sender-title = Alle Nachrichten von diesem Absender löschen
 
 mail-draft-continue = Bearbeiten Sie weiter
+mail-draft-delete = Entwurf löschen
 
 mail-draft-edit = Entwurf bearbeiten
 

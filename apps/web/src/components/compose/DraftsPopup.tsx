@@ -42,7 +42,7 @@ export interface DraftsPopupProps {
   onOpenLocal: (draft: StoredDraft) => void;
   /** Resolves true once the confirmed upstream copy is gone. */
   onDiscardAccount: (doc: AccountDraftDocument) => Promise<boolean>;
-  onDiscardLocal: (id: string) => void;
+  onDiscardLocal: (id: string) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -124,7 +124,7 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
     let ok = false;
     try {
       if (r.kind === 'account') ok = await props.onDiscardAccount(r.doc!);
-      else { props.onDiscardLocal(r.id); ok = true; }
+      else ok = await props.onDiscardLocal(r.id);
     } catch { ok = false; }
     setState(r.id, ok ? null : { phase: 'error' });
     return ok;
@@ -177,11 +177,13 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
     return active !== null && rows().some((x) => x.id === active) ? active === r.id : rows()[0]?.id === r.id;
   };
 
-  const confirmBody = (): string =>
-    [
-      confirmRows().some((r) => r.kind === 'account') ? t('mail-drafts-popup-confirm-account') : '',
-      confirmRows().some((r) => r.kind === 'local') ? t('mail-drafts-popup-confirm-local') : '',
+  const confirmBody = (): string => {
+    const accountBacked = confirmRows().map(r => r.kind === 'account' || Boolean(r.draft?.serverRevision));
+    return [
+      accountBacked.includes(true) ? t('mail-drafts-popup-confirm-account') : '',
+      accountBacked.includes(false) ? t('mail-drafts-popup-confirm-local') : '',
     ].filter(Boolean).join(' ');
+  };
   const showLoadError = (): boolean => tab() === 'account' && props.loadFailed && accountRows().length === 0;
   const showLoading = (): boolean => tab() === 'account' && props.loading && accountRows().length === 0 && !props.loadFailed;
 

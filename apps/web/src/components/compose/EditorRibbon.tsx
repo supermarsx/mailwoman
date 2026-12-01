@@ -14,7 +14,7 @@
 // `BodyModeGroup` is the one select that switches the body between plain text,
 // the rich editor and native HTML. Both hosts use it.
 
-import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
+import { createSignal, createUniqueId, For, onCleanup, Show, type JSX } from 'solid-js';
 import { Icon } from '../Icon.tsx';
 import {IconSelect} from '../IconSelect.tsx';
 import {
@@ -123,6 +123,9 @@ const tabLabel = <T extends string>(spec: EditorRibbonTab<T>): string => spec.la
 
 export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX.Element {
   const state = props.state;
+  const id = createUniqueId();
+  const tabId = (tab: EditorTab | T): string => `${id}-tab-${tab}`;
+  const panelId = (tab: EditorTab | T): string => `${id}-panel-${tab}`;
   const Capture = (): JSX.Element => {
     state.attachBar(useCollapsibleBar());
     return null;
@@ -145,6 +148,29 @@ export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX
       event.preventDefault();
       flip();
     };
+    const navigateTabs: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      const index = buttons.findIndex((button) => button === event.target);
+      if (index === -1) return;
+      let next: number;
+      switch (event.key) {
+        case 'Home': next = 0; break;
+        case 'End': next = buttons.length - 1; break;
+        case 'ArrowLeft':
+        case 'ArrowRight': {
+          const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+          const step = (event.key === 'ArrowRight') !== rtl ? 1 : -1;
+          next = (index + step + buttons.length) % buttons.length;
+          break;
+        }
+        default: return;
+      }
+      event.preventDefault();
+      const button = buttons[next];
+      button?.focus();
+      if (next !== index) button?.click();
+    };
     if (typeof document !== 'undefined') {
       document.addEventListener('keydown', onKey);
       onCleanup(() => document.removeEventListener('keydown', onKey));
@@ -154,15 +180,18 @@ export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX
         <Show when={props.showHistory()}>
           <ComposerHistory api={props.history()} />
         </Show>
-        <div class="compose-rt__tabs" role="tablist" aria-label={t('mail-compose-ribbon')}>
+        <div class="compose-rt__tabs" role="tablist" aria-label={t('mail-compose-ribbon')} onKeyDown={navigateTabs}>
           <For each={props.visible()}>
             {(tab) => (
               <button
                 type="button"
                 role="tab"
+                id={tabId(tab)}
+                tabIndex={state.tab() === tab ? 0 : -1}
                 aria-selected={state.tab() === tab}
                 aria-expanded={bar?.mode() === 'auto' ? (bar.expanded() && state.tab() === tab ? 'true' : 'false') : undefined}
-                aria-controls={bar?.panelId}
+                aria-controls={panelId(tab)}
+                data-contextual={tab === 'table' || tab === 'picture' ? '' : undefined}
                 onDblClick={() => {
                   // Office: a double click on a tab pins the ribbon open.
                   if (toggleOn() && bar?.mode() === 'auto' && !bar.locked()) void bar.setMode('pinned');
@@ -212,7 +241,7 @@ export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX
       <div class="compose-ribbon__content">
         <For each={props.tabs}>
           {(spec) => (
-            <div class="compose-ribbon__panel" data-ribbon-tab={spec.id} hidden={state.tab() !== spec.id} inert={state.tab() !== spec.id}>
+            <div class="compose-ribbon__panel" id={panelId(spec.id)} role="tabpanel" aria-labelledby={tabId(spec.id)} data-ribbon-tab={spec.id} hidden={state.tab() !== spec.id} inert={state.tab() !== spec.id}>
               <RibbonPanel label={tabLabel(spec)}>
                 {spec.before?.()}
                 <Show when={isEditorTab(spec.id) ? spec.id : undefined}>

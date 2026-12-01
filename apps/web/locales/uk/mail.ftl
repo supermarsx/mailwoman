@@ -1375,6 +1375,7 @@ mail-delete-sender-help = Знайдіть повідомлення цього �
 mail-delete-sender-title = Видалити всі повідомлення від цього відправника
 
 mail-draft-continue = Продовжити редагування
+mail-draft-delete = Видалити чернетку
 
 mail-draft-edit = Редагувати чернетку
 

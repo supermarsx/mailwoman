@@ -20,6 +20,8 @@ import {setAdminLeetspeak} from '../i18n/presentation.ts';
 import { isolate, stripIsolates, t } from '../i18n/index.ts';
 import type { Identity, JmapRequest } from '../api/jmap-types.ts';
 import { resetClientPolicy } from '../api/policy.ts';
+import { clearSessionCache } from '../api/sessionCache.ts';
+import { reportOffline } from '../offline/runtime.ts';
 import { clearSettings, loadSettings } from '../api/settings.ts';
 import {clearFeatures,loadFeatures} from '../state/features.ts';
 
@@ -385,6 +387,8 @@ describe('Compose', () => {
     fireEvent.click(assist);
     expect(assist).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Fix grammar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Proofread subject' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveAttribute('spellcheck', 'true');
   });
 
   // The composer passes the draft's provenance and the Drafts mailbox id, so the
@@ -1368,41 +1372,42 @@ describe('Compose', () => {
     const LOGO = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const LOGO_IDENTITY: Identity = {
       id: 'id4', name: 'Logo', email: 'logo@corp.example', replyTo: null,
-      signatureHtml: `<p>Regards</p><p><img src="data:image/png;base64,${LOGO}" alt="logo.png"></p>`,
+      signatureHtml: `<p>Regards</p><p><img src="data:image/png;base64,${LOGO}" alt="logo.png" data-mw-filename="Brand artwork.png"></p>`,
       signatureText: 'Regards', sentMailboxId: 'sent',
     };
     for (const how of ['picker', 'auto'] as const) {
       it(`sends a signature's embedded image as an inline part (${how})`, async () => {
-        vi.stubGlobal('fetch', serverFetch({ engine: true, openTracking: false }));
+        clearSessionCache();
+        reportOffline(false);
+        const fetcher = serverFetch({ engine: true, openTracking: false });
+        vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+          String(input).endsWith('/api/me') ? Promise.resolve(json({ accountId: 'acct1', username: 'me@example.org' })) : fetcher(input, init));
         Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:preview-sig'), revokeObjectURL: vi.fn() });
-        const { client, app } = await composeWithClient({ identities: [LOGO_IDENTITY] });
+        const { client, app } = await composeWithClient({ identities: [LOGO_IDENTITY] }, 'html');
         await app.loadIdentities();
-        await structuredComposeEditor();
-        await waitFor(() => expect(screen.queryByTestId('compose-request-receipt')).not.toBeNull());
+        await waitFor(() => expect(screen.getByLabelText('Attach a file', { selector: 'input' })).toBeEnabled());
         if (how === 'picker') {
           fireEvent.click(screen.getByRole('tab', { name: 'Insert' }));
           const picker = await screen.findByTestId('compose-signature');
           fireEvent.click(within(picker).getByTestId('signature-menu'));
           fireEvent.click(await screen.findByTestId('signature-choice-id4'));
-          const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
-          const view=frame.contentWindow as (Window&{CSSStyleSheet:typeof CSSStyleSheet})|null;
-          if(view&&!view.CSSStyleSheet.prototype.replaceSync)Object.defineProperty(view.CSSStyleSheet.prototype,'replaceSync',{value:()=>{},configurable:true});
-          frame.contentDocument!.documentElement.setAttribute('data-mw-native-document','true');fireEvent.load(frame);
-          await waitFor(()=>expect(frame.contentDocument?.querySelector('img')).not.toBeNull());
         } else {
           fireEvent.click(screen.getByRole('button', { name: 'From' }));
           { const chip = screen.queryByTestId('compose-from-chip'); if (chip) fireEvent.click(chip); }
           fireEvent.change(await screen.findByLabelText('From'), { target: { value: 'id4' } });
-          const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
-          await waitFor(()=>expect(frame.contentDocument?.querySelector('img')).not.toBeNull());
         }
+        const frame = await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+        await waitFor(() => expect(frame.contentDocument?.querySelector('#mw-native-editor img')).toBeTruthy());
         fillAndSend();
         await waitFor(() => expect(app.pendingUndo()?.actionLabel).toBe('Undo'));
         const draft = draftOf(client);
         const attachments = draft['attachments'] as { cid: string }[];
-        expect(attachments).toEqual([{ blobId: 'Gimg1', cid: attachments[0]!.cid, disposition: 'inline', type: 'image/png', name: 'signature-1.png' }]);
+        expect(attachments).toEqual([{ blobId: 'Gimg1', cid: attachments[0]!.cid, disposition: 'inline', type: 'image/png', name: 'Brand artwork.png' }]);
         const body = (draft['bodyValues'] as { body: { value: string } }).body.value;
-        expect(body).toContain(`<img src="cid:${attachments[0]!.cid}" alt="logo.png">`);
+        const image = new DOMParser().parseFromString(body, 'text/html').querySelector('img');
+        expect(image?.getAttribute('src')).toBe(`cid:${attachments[0]!.cid}`);
+        expect(image?.getAttribute('alt')).toBe('logo.png');
+        expect(image?.hasAttribute('data-mw-filename')).toBe(false);
         expect(body).not.toContain('data:');
       });
     }

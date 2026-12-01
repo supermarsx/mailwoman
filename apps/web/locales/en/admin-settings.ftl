@@ -1046,6 +1046,8 @@ admin-settings-help-mail-brand-avatars-require-auth = Choose domain match only, 
 
 admin-settings-key-mail-draft-save-mode = Account draft save mode
 admin-settings-help-mail-draft-save-mode = Save after a typing pause, periodically, or only on demand. Saves require a supported upstream Drafts folder; uncertain writes are never automatically retried.
+admin-settings-key-mail-save-empty-drafts = Save empty drafts
+admin-settings-help-mail-save-empty-drafts = Automatically keep blank drafts and drafts that contain only a signature.
 admin-settings-key-mail-draft-debounce-ms = Draft typing pause (milliseconds)
 admin-settings-help-mail-draft-debounce-ms = Wait 500 to 10000 milliseconds after editing before saving in realtime mode.
 admin-settings-key-mail-draft-interval-secs = Draft save interval (seconds)

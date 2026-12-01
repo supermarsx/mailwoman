@@ -482,6 +482,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   const [mailboxes, setMailboxes] = createSignal<Mailbox[]>([]);
   const [selectedMailboxId, setSelectedMailboxId] = createSignal<Id | null>(null);
   const [eventsCounts, setEventsCounts] = createSignal<{ total: number; unread: number } | null>(null);
+  let eventsCountRead: { controller: AbortController; promise: Promise<void> } | undefined;
   const [eventsUpcoming, setEventsUpcomingSignal] = createSignal(false);
   const [messages, setMessages] = createSignal<Email[]>([]);
   // Pending writes project into every list response. Once acknowledged, only
@@ -500,11 +501,17 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   const cacheOwner=()=>{const owner=preferenceAccount();return owner?.id===accountId()?owner:null;};
   const readCache=createMailReadCache<CachedMailRead>({policy:readMailCachePolicy,currentOwner:cacheOwner,persistent:persistentMailStore<CachedMailRead>(),persistenceResolved:()=>settingsLoadStatus()==='ready',
     canPrefetch:()=>!switchingMailbox()&&!isOffline()&&!listLoading()&&!loadingMore()});
-  const stopCacheAuthority=observePreferenceAccount(()=>{readCache.syncPolicy();relocations.clear();});
+  const stopCacheAuthority=observePreferenceAccount(()=>{
+    readCache.syncPolicy();
+    relocations.clear();
+    eventsCountRead?.controller.abort();
+    eventsCountRead=undefined;
+    setEventsCounts(null);
+  });
   createEffect(()=>{if(!readMailCachePolicy().enabled)clearLinkedMailboxCache();readCache.syncPolicy();});
   const purgeOfflineCache=()=>{clearLinkedMailboxCache();void readCache.purge();};
   if(typeof window!=='undefined')window.addEventListener('mw:offline-purge',purgeOfflineCache);
-  if(getOwner())onCleanup(()=>{stopCacheAuthority();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
+  if(getOwner())onCleanup(()=>{stopCacheAuthority();eventsCountRead?.controller.abort();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
   const messageCacheKey=(id:Id)=>JSON.stringify(['message',id]);
   function cachedMessage(id:Id):Extract<CachedMailRead,{kind:'message'}>|undefined {
     const owner=cacheOwner();if(!owner)return;
@@ -1981,8 +1988,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   });
 
   // ── V1 session + mail behaviour (unchanged) ───────────────────────────────
-  async function refreshFolders(): Promise<void> {
-    readCache.invalidate(undefined,{abort:false});
+  async function reloadFolders(refreshSelected: boolean): Promise<void> {
+    if (refreshSelected) readCache.invalidate(undefined,{abort:false});
     const acct = accountId();
     const current = captureMailAuthority();
     if (acct === null || !current()) return;
@@ -1997,7 +2004,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if (selected && selected !== EVENTS_VIEW_ID && !boxes.some(box => box.id === selected)) {
       const fallback = boxes.find(box => box.role === 'inbox') ?? boxes[0];
       if (fallback) await selectMailbox(fallback.id);
-    } else if (selected) await refreshCurrentList(false,true);
+    } else if (selected && refreshSelected) await refreshCurrentList(false,true);
+  }
+
+  function refreshFolders(): Promise<void> {
+    return reloadFolders(true);
   }
 
   let lastVerifiedSession:JmapSession|undefined;
@@ -2370,18 +2381,26 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   /** Read the Events view's total and unread counts: two `Email/query`s with no ids. */
-  async function refreshEventsCounts(): Promise<void> {
+  function refreshEventsCounts(): Promise<void> {
     const acct = accountId();
-    if (acct === null) return;
-    try {
-      const res = await jmapCall(eventsViewCounts(acct));
-      if (accountId() !== acct) return;
-      const all = responseFor<EmailQueryResponse>(res, 'all').total;
-      const unread = responseFor<EmailQueryResponse>(res, 'unread').total;
-      setEventsCounts(typeof all === 'number' && typeof unread === 'number' ? { total: all, unread } : null);
-    } catch {
-      // A count is decoration: keep the last one rather than fail anything.
-    }
+    const current = captureMailAuthority();
+    if (acct === null || !current()) return Promise.resolve();
+    if (eventsCountRead) return eventsCountRead.promise;
+    const controller = new AbortController();
+    const promise = jmapCall(eventsViewCounts(acct), {signal: controller.signal}).then(response => {
+      if (controller.signal.aborted || !current()) return;
+      const all = responseFor<EmailQueryResponse>(response, 'all');
+      const unread = responseFor<EmailQueryResponse>(response, 'unread');
+      if (all.accountId !== acct || unread.accountId !== acct) return;
+      setEventsCounts(typeof all.total === 'number' && typeof unread.total === 'number'
+        ? { total: all.total, unread: unread.total } : null);
+    }).catch(() => {
+      // Retain the current account's last counts during transient failures.
+    }).finally(() => {
+      if (eventsCountRead?.controller === controller) eventsCountRead = undefined;
+    });
+    eventsCountRead = { controller, promise };
+    return promise;
   }
 
   async function readFromCache(id: Id, current:()=>boolean): Promise<void> {
@@ -3073,16 +3092,19 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const owner=preferenceAccount(),root=primaryIdentity?.storageAuthority;if(!owner?.storageAuthority||root!==list.primary.storageAuthority)return;
     preloading=true;const request=new AbortController(),off=observePreferenceAccount(()=>{if(!preferenceAccountIsCurrent(owner))request.abort();});
     const allowed=()=>!request.signal.aborted&&preferenceAccountIsCurrent(owner)&&settings()['accounts.preloadLinked']?.value===true&&readMailCachePolicy().enabled;
-    try{
-      for(const account of list.accounts){
-        if(!allowed())break;
+    const accounts=list.accounts.values();
+    const preloadNext=async ():Promise<void>=>{
+      while(allowed()){
+        const next=accounts.next();
+        if(next.done)return;
+        const account=next.value;
         if(account.status!=='ready'||!account.storageAuthority||account.id===(activeLinkedMailbox()?.linkId??null)||hasLinkedMailbox(root,account.id,account.accountId,account.storageAuthority))continue;
         try{
           const {user,discovery}=await readLinkedMailboxIdentity(account.id,request.signal);
           const context={linkId:account.id,accountId:account.accountId,storageAuthority:account.storageAuthority};validateLinkedAccountContext(context,user,discovery);
           if(!allowed())break;
           const target:WorkspaceMailbox={...context,owner,label:account.displayName,current:false};
-          const folders=await readWorkspaceJmap(target,mailboxGet(account.accountId),request.signal);
+          const folders=await readWorkspaceJmap(target,mailboxGet(account.accountId),request.signal,false);
           if(!allowed())break;
           const call=folders.methodResponses.find(row=>row[2]==='c0');
           if(call?.[0]!=='Mailbox/get'||call[1]['accountId']!==account.accountId)continue;
@@ -3095,14 +3117,18 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           const inbox=boxes.find(box=>box.role==='inbox')??boxes[0];
           if(!inbox)continue;
           const page=pageRequest(account.accountId,{kind:'mailbox',mailboxId:inbox.id},0,pageSize(),true);
-          const response=await readWorkspaceJmap(target,page,request.signal);
+          const response=await readWorkspaceJmap(target,page,request.signal,false);
           if(allowed()){
             mailboxReadResponse(response,account.accountId);
             rememberLinkedMailbox(root,account.id,{...snapshot,page:{request:page,response}},linkedCacheLimits());
           }
         }catch{/* A failed preload never changes the selected mailbox or its UI. */}
       }
-    }finally{off();preloading=false;}
+    };
+    // Let another account warm up if one provider is slow, without issuing
+    // requests for the entire inventory at once.
+    try{await Promise.all([preloadNext(),preloadNext()]);}
+    finally{off();preloading=false;}
   }
 
   async function switchLinkedMailbox(linkId:string|null,label?:string):Promise<void> {
@@ -3141,8 +3167,13 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         activateAccountPreferences(user.accountId,user.storageAuthority);
       });
       rememberActiveMailbox(primaryIdentity.storageAuthority,linkId);
+      const destination=preferenceAccount();
       await loadMailboxes(discovery,warm);
-      if(warm)void refreshFolders().catch(()=>{/* Cached rows remain usable; normal refresh reports connection state. */});
+      // The first page already went through its cache and refresh policy.
+      // Revalidate the cached folder list and select a fallback if needed.
+      if(warm&&destination&&preferenceAccountIsCurrent(destination)){
+        void reloadFolders(false).catch(()=>{/* Cached folders remain usable. */});
+      }
     }finally{api.dispose();batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);});}
   }
 

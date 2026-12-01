@@ -1279,6 +1279,7 @@ mail-delete-sender-help = Encontre as mensagens deste remetente em todas as past
 mail-delete-sender-title = Exclua todas as mensagens deste remetente
 
 mail-draft-continue = Continuar editando
+mail-draft-delete = Excluir rascunho
 
 mail-draft-edit = Editar rascunho
 

@@ -1044,6 +1044,8 @@ admin-settings-help-mail-brand-avatars-require-auth = never: mostrar o logótipo
 
 admin-settings-key-mail-draft-save-mode = Modo de gravação de rascunhos da conta
 admin-settings-help-mail-draft-save-mode = Guardar após uma pausa na escrita, periodicamente ou apenas a pedido. A gravação exige uma pasta Rascunhos suportada no servidor de origem; as escritas incertas nunca são repetidas automaticamente.
+admin-settings-key-mail-save-empty-drafts = Guardar rascunhos vazios
+admin-settings-help-mail-save-empty-drafts = Guarda automaticamente rascunhos vazios ou que contenham apenas uma assinatura.
 admin-settings-key-mail-draft-debounce-ms = Pausa na escrita de rascunhos (milissegundos)
 admin-settings-help-mail-draft-debounce-ms = Aguardar 500 a 10000 milissegundos após a edição antes de guardar no modo em tempo real.
 admin-settings-key-mail-draft-interval-secs = Intervalo de gravação de rascunhos (segundos)

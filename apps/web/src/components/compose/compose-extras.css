@@ -193,13 +193,75 @@
    into dropdowns (RibbonPanel). The rules here only size the composer's own
    controls to one row; the grid itself is the primitive's. The same rules
    serve the editor's standalone ribbon (the signature editor). */
-.compose-ribbon { border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); }
-.compose-ribbon__heading { display:flex; align-items:center; min-inline-size:0; }
-.compose-ribbon__heading .compose-rt__history { flex:none; border:0; }
-.compose-ribbon__heading .compose-rt__tabs { flex:1; min-inline-size:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; border:0; }
-.compose-ribbon__heading [role=tab] { flex:none; white-space:nowrap; }
-.compose-ribbon__content { min-inline-size:0; }
+.compose-ribbon {
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  background:var(--surface);
+}
+.compose-ribbon__heading {
+  display:flex;
+  align-items:stretch;
+  min-inline-size:0;
+  min-block-size:2.25rem;
+  padding-inline:.25rem;
+  background:color-mix(in srgb, var(--accent) 7%, var(--bg-alt));
+  box-shadow:inset 0 -1px var(--border);
+}
+.compose-ribbon__heading .compose-rt__history {
+  flex:none;
+  flex-wrap:nowrap;
+  gap:.15rem;
+  align-self:center;
+  padding:.15rem .4rem;
+  border:0;
+  border-inline-end:1px solid var(--border);
+  background:transparent;
+}
+.compose-ribbon__heading .compose-rt__tabs {
+  flex:1;
+  align-items:stretch;
+  gap:.15rem;
+  min-inline-size:0;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+  padding:0 .35rem;
+  border:0;
+  background:transparent;
+}
+.compose-ribbon__heading [role=tab] {
+  flex:none;
+  position:relative;
+  margin:0;
+  padding:.35rem .7rem;
+  border:0;
+  border-radius:0;
+  white-space:nowrap;
+  background:transparent;
+  box-shadow:none;
+}
+.compose-ribbon__heading [role=tab]:hover {
+  color:var(--text);
+  background:color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.compose-ribbon__heading [role=tab][data-contextual] { color:var(--accent); }
+.compose-ribbon__heading [role=tab][aria-selected="true"] {
+  color:var(--text);
+  font-weight:600;
+  background:color-mix(in srgb, var(--accent) 11%, var(--surface));
+  box-shadow:inset 0 -3px var(--accent);
+}
+.compose-ribbon__heading [role=tab]:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:-3px;
+}
+.compose-ribbon__content { min-inline-size:0; background:var(--surface); }
 .compose-ribbon__panel[hidden] { display:none; }
+.compose-ribbon__panel [data-ribbon-group] { padding-inline:.35rem; }
+.compose-ribbon__panel [data-ribbon-caption] { font-weight:600; }
+.compose-ribbon__panel [data-ribbon-more]:hover {
+  background:color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
 
 :is(.compose-ribbon,.compose-rt__chrome) [data-ribbon-item] { gap:.2rem; font-size:.8rem; }
 .compose-rib__row { display:flex; align-items:center; gap:2px; min-inline-size:0; }
@@ -251,7 +313,7 @@
 /* Reply images prompt: one wrapping row with the same inset as the quick-summary box. */
 .compose__image-offer { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.5rem 0; padding:.5rem .75rem; border:var(--border-hair) solid var(--border); background:var(--bg-alt); }
 .compose__image-offer-text { flex:1 1 14rem; min-inline-size:0; overflow-wrap:anywhere; }
-.compose-ribbon__pin { display:inline-flex; align-items:center; justify-content:center; flex:none; inline-size:1.75rem; block-size:1.75rem; margin-inline:auto .25rem; padding:0; border:0; background:none; color:var(--text-dim); cursor:pointer; }
+.compose-ribbon__pin { display:inline-flex; align-items:center; align-self:center; justify-content:center; flex:none; inline-size:1.75rem; block-size:1.75rem; margin-inline:auto .25rem; padding:0; border:0; background:none; color:var(--text-dim); cursor:pointer; }
 .compose-ribbon__pin:hover { color:var(--text); background:color-mix(in srgb,var(--accent) 10%,transparent); }
 .compose-ribbon__pin:focus-visible { outline:var(--focus-ring-width,2px) solid var(--focus,var(--signal)); outline-offset:1px; }
 .compose-ribbon__pin[aria-pressed=true] { color:var(--accent); }

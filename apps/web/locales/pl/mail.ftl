@@ -1340,6 +1340,7 @@ mail-delete-sender-help = Znajdź wiadomości tego nadawcy we wszystkich foldera
 mail-delete-sender-title = Usuń wszystkie wiadomości od tego nadawcy
 
 mail-draft-continue = Kontynuuj edycję
+mail-draft-delete = Usuń wersję roboczą
 
 mail-draft-edit = Edytuj wersję roboczą
 

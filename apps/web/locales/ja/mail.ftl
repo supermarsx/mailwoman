@@ -1213,6 +1213,7 @@ mail-delete-sender-help = すべてのフォルダーからこの送信者のメ
 mail-delete-sender-title = この送信者からのすべてのメッセージを削除します
 
 mail-draft-continue = 編集を続ける
+mail-draft-delete = 下書きを削除
 
 mail-draft-edit = ドラフトの編集
 

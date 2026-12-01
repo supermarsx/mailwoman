@@ -37,7 +37,7 @@ function mount(bar: BarModeHandle, toggle = true) {
       showHistory={() => false}
       visible={() => ['format', 'insert']}
       modeToggle={() => toggle}
-      tabs={[{ id: 'format', after: () => <button type="button">cmd</button> }, { id: 'insert' }]}
+      tabs={[{ id: 'format', label: 'Format', after: () => <button type="button">cmd</button> }, { id: 'insert', label: 'Insert' }]}
     />
   ));
 }
@@ -46,6 +46,23 @@ const pin = (): HTMLElement => screen.getByTestId('compose-ribbon-pin');
 const root = (): HTMLElement => document.querySelector<HTMLElement>('[data-bar="composerRibbon"]')!;
 
 describe('composer ribbon corner toggle', () => {
+  it('moves and activates tabs from the keyboard with matching panel names', () => {
+    mount(fakeBar('pinned'));
+    const format = screen.getByRole('tab', { name: 'Format' });
+    const insert = screen.getByRole('tab', { name: 'Insert' });
+    format.focus();
+    expect(format).toHaveAttribute('tabindex', '0');
+    expect(insert).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(format, { key: 'ArrowRight' });
+    expect(insert).toHaveFocus();
+    expect(insert).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'Insert' })).toHaveAttribute('id', insert.getAttribute('aria-controls'));
+    fireEvent.keyDown(insert, { key: 'Home' });
+    expect(format).toHaveFocus();
+    expect(format).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'Format' })).toBeVisible();
+  });
+
   it('is in the heading, pressed while pinned, and switches to auto-hide on a click', () => {
     const bar = fakeBar('pinned');
     mount(bar);

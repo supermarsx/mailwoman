@@ -126,6 +126,26 @@ describe('send is never offered', () => {
 // Composer tools: transform → suggestion → explicit apply (never auto-applied).
 // ─────────────────────────────────────────────────────────────────────────────
 describe('composer tools', () => {
+  it('proofreads only the subject and applies a single line after review', async () => {
+    const { service, invoke } = fakeService({ ...noActions, text: 'Corrected subject\ncontinued' });
+    const onApply = vi.fn();
+    render(() => (
+      <ComposerTools target="subject" config={enabled(['grammar', 'draft'])} service={service}
+        text="Subjet line" account="acct-1" containsDecrypted={false} onApply={onApply} />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Proofread subject' }));
+    await screen.findByTestId('composer-suggestion');
+    expect(screen.queryByRole('button', { name: 'Fix grammar' })).toBeNull();
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      capability: 'grammar',
+      prompt: expect.stringContaining('email subject'),
+      context: [{ account: 'acct-1', folder: '', text: 'Subjet line', kind: 'plain' }],
+    }));
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to subject' }));
+    expect(onApply).toHaveBeenCalledWith('Corrected subject continued');
+  });
+
   it('offers a suggestion and applies it only on the user action', async () => {
     const result: InvokeResult = { text: 'Corrected text.', disclosure: noActions.disclosure, actions: [] };
     const { service, invoke } = fakeService(result);

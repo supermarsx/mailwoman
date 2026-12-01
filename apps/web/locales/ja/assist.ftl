@@ -18,6 +18,8 @@ assist-ask = 質問
 
 # -- Composer tools ---------------------------------------------------------
 assist-composer-label = 作成支援
+assist-proofread-subject = 件名を校正
+assist-apply-subject = 件名に適用
 assist-composer-toolbar = 作成ツール
 assist-tool-grammar = 文法を修正
 assist-tool-rewrite = 書き直す

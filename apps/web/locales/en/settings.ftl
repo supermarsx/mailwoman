@@ -427,6 +427,8 @@ settings-sig-image-type = { $name } is not a PNG, JPEG, GIF or WebP image.
 settings-sig-image-size = { $name } does not fit: a signature's HTML, images included, is limited to 2 MiB.
 settings-sig-too-large = This signature is over 2 MiB of HTML. Remove an image or some formatting.
 settings-sig-images-help = Images are stored in the signature and sent as inline images of each message.
+settings-sig-image-filenames = Embedded image filenames
+settings-sig-image-filename = Filename for image { $number }
 
 settings-folder-icon-inbox = Inbox
 settings-folder-icon-sent = Sent
@@ -535,6 +537,8 @@ settings-mail-feature-showCreateFolderButton-help = Adds an icon-only button in 
 settings-draft-save = Account drafts
 settings-draft-save-help = Save to your account’s Drafts folder for access on another device. Saving is quiet; only failures show a notification. Unsupported accounts and protected decrypted content are never silently uploaded.
 settings-draft-save-mode = Save automatically
+settings-draft-save-empty = Save empty drafts
+settings-draft-save-empty-help = Automatically keep blank drafts and drafts that contain only a signature.
 settings-draft-realtime = After a typing pause
 settings-draft-periodic = At regular intervals
 settings-draft-manual = Only when I choose Save

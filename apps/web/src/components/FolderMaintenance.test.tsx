@@ -6,6 +6,7 @@ import {makeClient, MAILBOXES, mkEmail} from './appHarness.tsx';
 import {AppContext} from '../state/context.ts';
 import {createAppState} from '../state/store.ts';
 import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
+import {visibleSidebarFolders} from './folderVisibility.ts';
 import type {Client} from '../api/client.ts';
 import type {JmapRequest, JmapResponse} from '../api/jmap-types.ts';
 const state=vi.hoisted(()=>({client:null as Client|null,abilityReads:vi.fn()}));
@@ -29,7 +30,14 @@ async function setup(){
  return {app,jmap};
 }
 it('creates a folder from the dialog and refreshes the folder list',async()=>{
- const {app,jmap}=await setup();const close=vi.fn(),refresh=vi.spyOn(app,'refreshFolders');
+ const {app,jmap}=await setup();const close=vi.fn(),originalRefresh=app.refreshFolders;
+ const folder={id:'new-folder',name:'Reports',totalEmails:0};
+ const visible=()=>visibleSidebarFolders([folder],{},()=>({value:true,source:'user',locked:false}));
+ expect(visible()).toEqual([]);
+ const refresh=vi.spyOn(app,'refreshFolders').mockImplementation(()=>{
+  expect(visible()).toEqual([folder]);
+  return originalRefresh();
+ });
  render(()=><AppContext.Provider value={app}><CreateFolderDialog onClose={close}/></AppContext.Provider>);
  fireEvent.input(screen.getByLabelText('Folder name'),{target:{value:'Reports'}});
  fireEvent.click(screen.getByRole('button',{name:'Create folder'}));

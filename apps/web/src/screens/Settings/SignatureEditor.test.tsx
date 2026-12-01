@@ -95,6 +95,19 @@ describe('dedicated signature formats',()=>{
 });
 
 describe('the composer editor in the signature editor (t49)',()=>{
+ it.each(['rich','html'] as const)('renames an embedded image in %s without changing its alternative text',async format=>{
+  const {save}=setup({name:'Work',body:'Regards',format,html:`<p><img src="data:image/png;base64,${PNG}" alt="Company logo"></p>`,text:'Regards',isDefault:false});
+  if(format==='html')await sourceField();
+  fireEvent.click(await screen.findByText('Embedded image filenames'));
+  const input=await screen.findByLabelText('Filename for image 1');
+  await waitFor(()=>expect(input).toBeEnabled());
+  expect(input).toHaveValue('signature-1.png');
+  fireEvent.change(input,{target:{value:'Company brand.png'}});
+  fireEvent.click(screen.getByTestId('signature-save'));
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0]?.[0].html).toContain('data-mw-filename="Company brand.png"');
+  expect(save.mock.calls[0]?.[0].html).toContain('alt="Company logo"');
+ });
  it('offers the composer ribbon with the signature groups only',async()=>{
   setup({name:'Work',body:'Regards',format:'rich',html:'<p>Regards</p>',text:'Regards',isDefault:false});
   await screen.findByRole('textbox',{name:'Rich signature'});
@@ -217,15 +230,33 @@ describe('the composer editor in the signature editor (t49)',()=>{
   expect(document.querySelector('td')?.style.borderTopStyle).toBe('solid');
   expect(document.querySelector('hr')).not.toBeNull();
  });
- it('embeds an image in the signature HTML and keeps it on reload',async()=>{
-  const {save}=setup({name:'Logo',body:'Regards',format:'rich',html:'<p>Regards</p>',text:'Regards',isDefault:false});
-  await screen.findByRole('textbox',{name:'Rich signature'});
+ it.each(['rich','html'] as const)('embeds an image with its original filename in %s',async format=>{
+  const {save}=setup({name:'Logo',body:'Regards',format,html:'<p>Regards</p>',text:'Regards',isDefault:false});
+  let editor:HTMLElement;
+  if(format==='rich')editor=await screen.findByRole('textbox',{name:'Rich signature'});
+  else {
+   const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+   loadNativeHtmlFrame(frame);
+   const doc=frame.contentDocument!;
+   editor=doc.getElementById('mw-native-editor')!;
+   await waitFor(()=>expect(editor.textContent).toBe('Regards'));
+   const range=doc.createRange();
+   range.selectNodeContents(editor);
+   range.collapse(false);
+   const selection=doc.getSelection()!;
+   selection.removeAllRanges();
+   selection.addRange(range);
+   fireEvent(doc,new Event('selectionchange'));
+  }
   fireEvent.click(screen.getByRole('tab',{name:'Insert'}));
   fireEvent.change(screen.getByLabelText('Insert an image'),{target:{files:[png()]}});
-  await waitFor(()=>expect(screen.getByRole('textbox',{name:'Rich signature'}).querySelector('img')).not.toBeNull());
+  await waitFor(()=>expect(editor.querySelector('img')).not.toBeNull());
   fireEvent.click(screen.getByTestId('signature-save'));await waitFor(()=>expect(save).toHaveBeenCalled());
   const html=save.mock.calls[0]?.[0].html??'';
-  expect(html).toContain(`<img src="data:image/png;base64,${PNG}" alt="logo.png">`);
+  const image=new DOMParser().parseFromString(html,'text/html').querySelector('img');
+  expect(image?.getAttribute('src')).toBe(`data:image/png;base64,${PNG}`);
+  expect(image?.getAttribute('alt')).toBe('logo.png');
+  expect(image?.getAttribute('data-mw-filename')).toBe('logo.png');
  });
  it('refuses an image that does not fit the 2 MiB signature limit, or is not raster',async()=>{
   setup({name:'Logo',body:'Regards',format:'rich',html:'<p>Regards</p>',text:'Regards',isDefault:false});

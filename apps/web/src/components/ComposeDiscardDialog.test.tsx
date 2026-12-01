@@ -14,6 +14,11 @@ import {clearDrafts,listDrafts,saveDraft} from './compose/drafts-store.ts';
 import {toast} from './toast/toast.ts';
 import type {Me} from '../api/client.ts';
 
+// jsdom has no IndexedDB. These cases exercise closing when recovery writes succeed.
+vi.mock('../offline/vault.ts',()=>({offlineVault:async()=>({
+  list:async()=>[],put:async()=>true,remove:async()=>true,clear:async()=>{},
+})}));
+
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
 beforeAll(async()=>{await import('./compose/RichTextEditor.tsx');},60000);
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();clearDrafts();toast.clear();document.body.innerHTML='';});
@@ -54,11 +59,32 @@ it('closes without asking when a draft keeps the message',async()=>{
   expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
-it('opens the discard modal in the document that holds the composer (detached window)',async()=>{
+it('deletes an in-progress browser draft and does not restore it when the editor closes',async()=>{
+  const app=await signedIn(true);
+  const closed=vi.fn();
+  const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed}/></AppContext.Provider>);
+  const subject='Only in this browser';
+  const drafts=()=>listDrafts('acct1','test-storage-authority-acct1');
+  fireEvent.input(await screen.findByLabelText('Subject'),{target:{value:subject}});
+  await waitFor(()=>expect(drafts().some(draft=>draft.subject===subject)).toBe(true));
+  const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+  fireEvent.click(actions.getByRole('button',{name:'Discard'}));
+  const dialog=await screen.findByRole('alertdialog',{name:'Discard this draft?'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Discard'}));
+  await waitFor(()=>expect(closed).toHaveBeenCalledOnce());
+  view.unmount();
+  expect(drafts().some(draft=>draft.subject===subject)).toBe(false);
+});
+
+it('confirms and deletes the draft from a detached composer',async()=>{
   const app=await signedIn(true);
   const frame=document.createElement('iframe');document.body.append(frame);const popup=frame.contentDocument!;delegateEvents(['click','keydown','input'],popup);
   const container=popup.createElement('main');popup.body.append(container);
-  render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>,{container});
+  const closed=vi.fn();
+  render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed}/></AppContext.Provider>,{container});
+  fireEvent.input(await within(container).findByLabelText('Subject'),{target:{value:'Detached draft'}});
+  const drafts=()=>listDrafts('acct1','test-storage-authority-acct1');
+  await waitFor(()=>expect(drafts().some(draft=>draft.subject==='Detached draft')).toBe(true));
   const discard=await within(container).findByRole('button',{name:'Discard'});
   // Cross-realm nodes: jest-dom matchers reject them, so read the DOM directly.
   expect(discard.hasAttribute('data-detached-local')).toBe(true);
@@ -69,6 +95,12 @@ it('opens the discard modal in the document that holds the composer (detached wi
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   fireEvent.click(within(dialog).getByRole('button',{name:'Keep editing'}));
   expect(popup.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(closed).not.toHaveBeenCalled();
+  fireEvent.click(discard);
+  const confirmation=await within(popup.body).findByRole('alertdialog',{name:'Discard this draft?'});
+  fireEvent.click(within(confirmation).getByRole('button',{name:'Discard'}));
+  await waitFor(()=>expect(closed).toHaveBeenCalledOnce());
+  expect(drafts().some(draft=>draft.subject==='Detached draft')).toBe(false);
 });
 
 it.each(['saving','uncertain','conflict','refused'] as const)('closes a resumed draft during %s and retains the latest local edits',async(status)=>{

@@ -61,6 +61,7 @@ describe('composer ribbon (t38)', () => {
       'rt-group-editing',
       'rt-group-view',
       'compose-group-recipients',
+      'compose-group-clear',
       'compose-group-message-type',
     ]);
     expect(groupIds('insert')).toEqual(['compose-response-templates', 'compose-attach', 'insert-group-illustrations', 'insert-group-links', 'insert-group-cards', 'insert-group-symbols', 'rt-group-table-insert', 'compose-group-signature']);
@@ -108,7 +109,7 @@ describe('composer ribbon (t38)', () => {
     await chooseComposeFormat('plain');
     await waitFor(() => expect(screen.queryByTestId('rt-bold')).toBeNull());
     expect(screen.queryByRole('tab', { name: 'Table' })).toBeNull();
-    expect(groupIds('format')).toEqual(['compose-group-recipients', 'compose-group-message-type']);
+    expect(groupIds('format')).toEqual(['compose-group-recipients', 'compose-group-clear', 'compose-group-message-type']);
     await chooseComposeFormat('rich');
     await structuredComposeEditor();
     await screen.findByTestId('rt-bold');
@@ -132,7 +133,7 @@ describe('composer ribbon (t38)', () => {
     expect(bar()).toHaveAttribute('data-expanded', 'true');
     expect(insert).toHaveAttribute('aria-selected', 'true');
     expect(insert).toHaveAttribute('aria-expanded', 'true');
-    expect(insert).toHaveAttribute('aria-controls', 'mw-bar-composerRibbon');
+    expect(insert).toHaveAttribute('aria-controls', tabPanel('insert').id);
     expect(document.getElementById('mw-bar-composerRibbon')).not.toHaveAttribute('inert');
 
     fireEvent.keyDown(within(tabPanel('insert')).getByLabelText('Attach a file'), { key: 'Escape' });

@@ -1255,6 +1255,7 @@ mail-delete-sender-help = Busque los mensajes de este remitente en todas las car
 mail-delete-sender-title = Eliminar todos los mensajes de este remitente
 
 mail-draft-continue = Continuar editando
+mail-draft-delete = Eliminar borrador
 
 mail-draft-edit = Editar borrador
 

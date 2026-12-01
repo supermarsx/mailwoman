@@ -1255,6 +1255,7 @@ mail-delete-sender-help = Trova i messaggi di questo mittente in tutte le cartel
 mail-delete-sender-title = Elimina tutti i messaggi da questo mittente
 
 mail-draft-continue = Continua a modificare
+mail-draft-delete = Elimina bozza
 
 mail-draft-edit = Modifica bozza
 

@@ -6,7 +6,7 @@ import {Compose} from './Compose.tsx';
 import {makeClient} from './appHarness.tsx';
 import {AppContext} from '../state/context.ts';
 import {createAppState} from '../state/store.ts';
-import {saveDraft} from './compose/drafts-store.ts';
+import {clearDrafts,flushDrafts,listDrafts,saveDraft} from './compose/drafts-store.ts';
 import type {Identity,JmapRequest,JmapResponse} from '../api/jmap-types.ts';
 import type {ComposeInitial} from './compose/reply.ts';
 import {t} from '../i18n/index.ts';
@@ -15,14 +15,51 @@ import {setImmediate as yieldToNode} from 'node:timers/promises';
 const disposers:(()=>void)[]=[];
 const primary=(over:Partial<Identity>={}):Identity=>({id:'primary',name:'Primary',email:'me@example.org',replyTo:null,sentMailboxId:null,signatureHtml:'<p>NEW BRAND</p>',signatureText:'NEW BRAND',signatureFormat:'html',replySignatureHtml:'<table cellpadding="13"><tr><td>REPLY BRAND</td></tr></table>',replySignatureText:'REPLY BRAND',replySignatureFormat:'html',...over});
 const initial=(mode:ComposeInitial['mode']='reply'):ComposeInitial=>({mode,to:'alice@example.org',cc:'',subject:'Re: Topic',bodyHtml:'<p>Answer</p>',bodyText:'Answer',inReplyTo:[],references:[],attachments:[],quotesDecrypted:false,...(mode==='reply'||mode==='reply-all'?{source:{emailId:'original',keyword:'$answered' as const}}:{})});
-beforeEach(async()=>{localStorage.clear();await allowSendChecks();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:404})));});
+beforeEach(async()=>{localStorage.clear();clearDrafts();await flushDrafts();await allowSendChecks();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:404})));});
 afterEach(async()=>{for(const dispose of disposers.splice(0))dispose();vi.unstubAllGlobals();await yieldToNode();});
-async function open(identities:Identity[],seed?:ComposeInitial,resumeDraftId?:string,format:'plain'|'html'='plain'){
+async function open(identities:Identity[],seed?:ComposeInitial,resumeDraftId?:string,format:'plain'|'html'='plain',prepareRecipient=true){
  const client=makeClient({identities}),app=createRoot(dispose=>{disposers.push(dispose);return createAppState(client);}),close=vi.fn();await app.login({username:'me@example.org',password:'p'});await app.loadIdentities();
  render(()=><AppContext.Provider value={app}><Compose onClose={close} {...(seed?{initial:seed}:{})} {...(resumeDraftId?{resumeDraftId}:{})}/></AppContext.Provider>);
- await chooseComposeFormat(format);if(!seed&&!resumeDraftId)fireEvent.input(screen.getByLabelText('To'),{target:{value:'alice@example.org'}});
+ await chooseComposeFormat(format);if(prepareRecipient&&!seed&&!resumeDraftId)fireEvent.input(screen.getByLabelText('To'),{target:{value:'alice@example.org'}});
  return {client,close};
 }
+it('keeps an automatic signature and its inline image out of recovery until the user composes a message',async()=>{
+ const logo='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+ const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL)=>{
+  const url=String(input);
+  if(url.endsWith('/jmap/session'))return json(await makeClient().session());
+  if(url.endsWith('/u'))return json({accountId:'acct1',blobId:'signature-upload',type:'image/png',size:68});
+  return new Response('{}',{status:404});
+ }));
+ Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:signature-preview'),revokeObjectURL:vi.fn()});
+ await open([primary({signatureHtml:`<p>NEW BRAND<img src="data:image/png;base64,${logo}"></p>`})],undefined,undefined,'html',false);
+ const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+ const drafts=()=>listDrafts('acct1','test-storage-authority-acct1');
+ await waitFor(()=>expect(frame.contentDocument?.querySelector('#mw-native-editor img')).toBeTruthy());
+ expect(drafts()).toEqual([]);
+ fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'My message'}});
+ await waitFor(()=>expect(drafts()[0]?.subject).toBe('My message'));
+ expect(drafts()[0]?.inline).toEqual([expect.objectContaining({blobId:'signature-upload'})]);
+});
+it('retains the signature-only draft when the user opted into saving empty drafts',async()=>{
+ await allowSendChecks({'mail.saveEmptyDrafts':{value:true,source:'user',locked:false}});
+ await open([primary()],undefined,undefined,'html',false);
+ await waitFor(()=>expect(listDrafts('acct1','test-storage-authority-acct1')[0]?.bodyHtml).toContain('NEW BRAND'));
+});
+it('skips a manually inserted signature and keeps an explicitly selected sending identity',async()=>{
+ await allowSendChecks({'mail.showFrom':{value:true,source:'user',locked:false}});
+ await open([primary({signatureHtml:null,signatureText:null}),primary({id:'other',email:'other@example.org'})],undefined,undefined,'html',false);
+ const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+ const drafts=()=>listDrafts('acct1','test-storage-authority-acct1');
+ fireEvent.click(screen.getByRole('tab',{name:'Insert'}));
+ fireEvent.click(await screen.findByTestId('signature-menu'));
+ fireEvent.click(screen.getByTestId('signature-at-cursor'));
+ await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).toHaveTextContent(/REPLY BRAND|NEW BRAND/));
+ expect(drafts()).toEqual([]);
+ fireEvent.change(await screen.findByLabelText('From'),{target:{value:'other'}});
+ await waitFor(()=>expect(drafts()[0]?.identityId).toBe('other'));
+});
 async function send(state:Awaited<ReturnType<typeof open>>):Promise<string>{fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(state.close).toHaveBeenCalledOnce());const request=vi.mocked(state.client.jmap).mock.calls.map(call=>call[0]).find(item=>item.methodCalls.some(call=>call[0]==='EmailSubmission/set'))!;const create=request.methodCalls.find(call=>call[0]==='Email/set')![1]['create'] as Record<string,{bodyValues:{body:{value:string}}}>;return create['draft']!.bodyValues.body.value;}
 it.each(['reply','reply-all'] as const)('uses the reply assignment for %s with the default sending identity',async mode=>{const state=await open([primary()],initial(mode));await waitFor(()=>expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('REPLY BRAND'));const body=await send(state);expect(body).toContain('REPLY BRAND');expect(body).not.toContain('NEW BRAND');});
 it.each([undefined,'forward'] as const)('uses the new-message assignment outside reply context: %s',async mode=>{const state=await open([primary()],mode?initial(mode):undefined);const body=await send(state);expect(body).toContain('NEW BRAND');expect(body).not.toContain('REPLY BRAND');});

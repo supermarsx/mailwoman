@@ -1,8 +1,9 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {createRoot,createMemo,createSignal} from 'solid-js';
 import type {SettingEntry} from '../api/settings.ts';
 import type {AccountUiPreferences} from '../api/accountPreferences.ts';
-import {visibleSidebarFolders} from './folderVisibility.ts';
+import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
+import {keepNewFolderVisible,visibleSidebarFolders} from './folderVisibility.ts';
 const box=(id:string,totalEmails?:number,parentId:string|null=null,role:string|null=null)=>({id,name:id,parentId,role,...(totalEmails===undefined?{}:{totalEmails})});
 const read=(value:boolean,locked=false)=>(key:string):SettingEntry|undefined=>key==='folders.hideEmpty'?{value,locked,source:locked?'global':'user'}:undefined;
 type TestFolder=ReturnType<typeof box>&{unreadEmails?:number;mailwomanSearchQuery?:string};
@@ -40,6 +41,26 @@ describe('empty folder navigation',()=>{
  });
  it('retains virtual searches whose placeholder count is not authoritative',()=>{
   expect(ids([{...box('search',0),mailwomanSearchQuery:'from:me'}])).toEqual(['search']);
+ });
+ it('gives each newly created folder its own grace period and clears it on account changes',()=>{
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+  activateAccountPreferences('first');
+  try {
+   createRoot(dispose=>{
+    try {
+     const boxes=[box('parent',0),box('new-child',0,'parent'),box('another',0),box('old',0)];
+     const visible=createMemo(()=>ids(boxes));
+     keepNewFolderVisible('new-child');
+     expect(visible()).toEqual(['parent','new-child']);
+     vi.advanceTimersByTime(25_000);
+     keepNewFolderVisible('another');
+     vi.advanceTimersByTime(5_000);
+     expect(visible()).toEqual(['another']);
+     activateAccountPreferences('second');
+     expect(visible()).toEqual([]);
+    } finally { dispose(); }
+   });
+  } finally { suspendAccountPreferences();vi.useRealTimers(); }
  });
  it('reacts when counts change in either direction, retaining original objects/order',()=>{
   createRoot(dispose=>{

@@ -49,7 +49,7 @@ export function createReplyDraftIndex(account:Accessor<string|null>):Accessor<Re
 export async function discardReplyDraft(owner:PreferenceAccount,draft:ReplyDraft):Promise<void>{
  if(!preferenceAccountIsCurrent(owner)||!owner.storageAuthority)throw new Error('accountChanged');
  const live=liveReplyDrafts(owner).find(value=>value.id===draft.id&&value.emailId===draft.emailId);
- if(live){if(!live.discard)throw new Error('draftBusy');await live.discard();return;}
+ if(live){if(!await live.discard?.())throw new DraftSaveError('draftDiscardPending');return;}
  if(draft.serverStatus==='uncertain'||draft.serverStatus==='refused')throw new Error('draftConflict');
  const local=listDrafts(owner.id,owner.storageAuthority).find(value=>value.id===draft.id);
  if(local&&(local.serverRevision!==draft.serverRevision||local.savedAt!==draft.savedAt||local.source?.emailId!==draft.emailId||local.source.keyword!=='$answered'))throw new Error('draftConflict');

@@ -1,6 +1,6 @@
 import {EditorCounts} from '../../components/compose/EditorCounts.tsx';
 import { preferenceAccount, preferenceAccountIsCurrent } from '../../api/accountPreferenceLifecycle.ts';
-import { createSignal, lazy, Match, onCleanup, Show, Suspense, Switch, type JSX } from 'solid-js';
+import { createMemo, createSignal, Index, lazy, Match, onCleanup, Show, Suspense, Switch, type JSX } from 'solid-js';
 import type { Signature } from './types.ts';
 import { SettingsError, type SettingsService } from './service.ts';
 import { isTransientFailure, showFailure } from '../../components/recoverableAction.ts';
@@ -11,6 +11,7 @@ import { useEditorGuard } from './entityEditor.tsx';
 import { escapeHtml } from '../../viewers/sandbox.ts';
 import { BodyModeGroup, EditorRibbon, createEditorRibbon, type BodyMode, type EditorTab } from '../../components/compose/EditorRibbon.tsx';
 import type { RichTextApi } from '../../components/compose/RichTextEditor.tsx';
+import { cleanEmbeddedImageFilename, EMBEDDED_IMAGE_FILENAME_LIMIT, embeddedImageNames, renameEmbeddedImage } from '../../components/compose/inlineImages.ts';
 import * as css from './styles.css.ts';
 import * as layout from './editor.css.ts';
 import * as sig from './signatureEditor.css.ts';
@@ -51,6 +52,8 @@ export function SignatureEditor(props: { initial?: Signature; seed?: Signature; 
   const guard = useEditorGuard(() => snapshot() !== baseline(), busy);
   const ribbon = createEditorRibbon();
   const [editorApi, setEditorApi] = createSignal<RichTextApi | null>(null);
+  const images = createMemo(() => mode() === 'plain' ? [] : embeddedImageNames(draft().html ?? ''));
+  let pendingImageEdit: Promise<void> | undefined;
   // The editor reports its first serialisation as it mounts. That is the stored
   // HTML read through the editor's schema, not an edit, so while nothing has
   // been changed it moves the baseline with it (opening is never "unsaved").
@@ -60,9 +63,9 @@ export function SignatureEditor(props: { initial?: Signature; seed?: Signature; 
     if (busy() || next === mode()) return;
     const editor = editorApi();
     settling = false;
-    if (editor?.whenReady) {
+    if (editor?.whenReady || pendingImageEdit) {
       setBusy(true);
-      try { await editor.whenReady(); }
+      try { await pendingImageEdit; await editor?.whenReady?.(); }
       catch { if (current()) toast.error(t('settings-sig-error-generic')); return; }
       finally { setBusy(false); }
       if (!current() || editorApi() !== editor) return;
@@ -93,6 +96,28 @@ export function SignatureEditor(props: { initial?: Signature; seed?: Signature; 
     setDraft((cur) => ({ ...cur, body: value, text: value, textEdited: true }));
   }
 
+  function changeImageName(index: number, src: string, value: string): void {
+    const editor = editorApi();
+    if (!editor || busy()) return;
+    settling = false;
+    const task = (pendingImageEdit ?? Promise.resolve()).then(async () => {
+      await editor.whenReady?.();
+      if (!current() || editorApi() !== editor) return;
+      const html = draft().html ?? '';
+      const renamed = renameEmbeddedImage(html, index, src, value);
+      if (renamed === html) return;
+      if (editor.replaceHtml) editor.replaceHtml(renamed, true, false);
+      else editor.setHtml(renamed);
+      await editor.whenReady?.();
+    }).catch(() => {
+      if (current()) setImageError(t('settings-sig-error-generic'));
+    });
+    pendingImageEdit = task;
+    void task.then(() => {
+      if (pendingImageEdit === task) pendingImageEdit = undefined;
+    });
+  }
+
   async function save(): Promise<void> {
     if (busy()) return;
     if (!current()) {
@@ -110,6 +135,7 @@ export function SignatureEditor(props: { initial?: Signature; seed?: Signature; 
     try {
       // HTML source normalization is asynchronous; saving must use the latest
       // typed source, never the previous editor publication.
+      if (pendingImageEdit) await pendingImageEdit;
       const editor = editorApi();
       if (editor?.whenReady) await editor.whenReady();
       if (!current()) {
@@ -221,6 +247,31 @@ export function SignatureEditor(props: { initial?: Signature; seed?: Signature; 
             </div>
           </div>
           <Show when={imageError()}><p class={css.error} role="alert">{imageError()}</p></Show>
+          <Show when={images().length > 0}>
+            <details class={sig.images}>
+              <summary>{t('settings-sig-image-filenames')}</summary>
+              <Index each={images()}>{(entry, index) => (
+                <label class={sig.image}>
+                  <img class={sig.imageThumb} src={entry().src} alt="" />
+                  <span class={css.field}>
+                    <span class={css.label}>{t('settings-sig-image-filename', { number: index + 1 })}</span>
+                    <input class={css.input} value={entry().name} maxlength={EMBEDDED_IMAGE_FILENAME_LIMIT} disabled={editorApi() === null}
+                      onChange={(event) => {
+                        const name = cleanEmbeddedImageFilename(event.currentTarget.value);
+                        event.currentTarget.value = name || entry().name;
+                        changeImageName(index, entry().src, name);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.isComposing) {
+                          event.preventDefault();
+                          event.currentTarget.blur();
+                        }
+                      }} />
+                  </span>
+                </label>
+              )}</Index>
+            </details>
+          </Show>
           <Show when={mode() !== 'plain'}>
             <p class={css.prose}>{t('settings-sig-html-help')} {t('settings-sig-images-help')}</p>
             <label class={css.field}>

@@ -7,6 +7,7 @@ import {materializeLists,dematerializeLists,CHECKED_ATTRIBUTE} from './listMarke
 import {COMPOSER_FONTS,normalizeComposerFont} from './fontCatalog.ts';
 import { imageLookAttrs, imageStyleText, readImageLook, cleanImageLook } from './imageAttrs.ts';
 import { parseShapeAttr, shapeAttrValue } from './insert/shapes.ts';
+import { cleanEmbeddedImageFilename, EMBEDDED_IMAGE, EMBEDDED_IMAGE_FILENAME } from './inlineImages.ts';
 // Rich-text (ProseMirror) schema + serialization for the composer (W1).
 //
 // This module is DOM-serializer-based (ProseMirror `DOMSerializer`/`DOMParser`),
@@ -72,7 +73,7 @@ const image: NodeSpec = {
   inline: true,
   group: 'inline',
   draggable: true,
-  attrs: { cid: { default: '' }, alt: { default: '' }, src: { default: null }, shape: { default: null }, ...imageLookAttrs },
+  attrs: { cid: { default: '' }, alt: { default: '' }, src: { default: null }, shape: { default: null }, filename: { default: '' }, ...imageLookAttrs },
   toDOM(node) {
     const embedded = node.attrs['src'] as string | null;
     const look = cleanImageLook(node.attrs);
@@ -80,6 +81,7 @@ const image: NodeSpec = {
     return ['img', {
       src: embedded ?? `cid:${node.attrs['cid'] as string}`,
       alt: node.attrs['alt'] as string,
+      ...(embedded !== null && node.attrs['filename'] ? { [EMBEDDED_IMAGE_FILENAME]: node.attrs['filename'] as string } : {}),
       ...(typeof node.attrs['shape'] === 'string' ? { 'data-mw-shape': node.attrs['shape'] as string } : {}),
       ...(look.title !== '' ? { title: look.title } : {}),
       ...(look.width !== null ? { width: String(look.width) } : {}),
@@ -202,8 +204,6 @@ function ownedImageRule(owned: ReadonlySet<string>): TagParseRule {
 /** A `data:` URL of a raster image type, base64-encoded: the one embedded image
  *  form a signature keeps. SVG is not raster and can carry script. Mirrors
  *  `mw_sanitize::sanitize_signature_html`. */
-export const EMBEDDED_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-
 /** The parse rule that keeps an `<img src="data:image/...;base64,...">`. */
 const embeddedImageRule: TagParseRule = {
   tag: 'img[src]',
@@ -211,7 +211,7 @@ const embeddedImageRule: TagParseRule = {
   getAttrs(dom: HTMLElement) {
     const src = (dom.getAttribute('src') ?? '').trim();
     if (!EMBEDDED_IMAGE.test(src)) return false;
-    return { src, alt: dom.getAttribute('alt') ?? '', ...readImageLook(dom) };
+    return { src, alt: dom.getAttribute('alt') ?? '', filename: cleanEmbeddedImageFilename(dom.getAttribute(EMBEDDED_IMAGE_FILENAME) ?? ''), ...readImageLook(dom) };
   },
 };
 

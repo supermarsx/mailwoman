@@ -1235,6 +1235,7 @@ mail-delete-sender-help = 在所有文件夹中查找该发件人的邮件，并
 mail-delete-sender-title = 删除该发件人的所有邮件
 
 mail-draft-continue = 继续编辑
+mail-draft-delete = 删除草稿
 
 mail-draft-edit = 编辑草稿
 

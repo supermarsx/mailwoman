@@ -22,7 +22,7 @@ export interface WorkspaceMailbox extends MailboxTarget {
 export async function readLinkedMailboxIdentity(linkId:string,signal:AbortSignal):Promise<{user:Me;discovery:JmapSession}>{
  const owner=preferenceAccount();if(!owner?.storageAuthority)throw new Error('Mailbox authority unavailable');
  const read=async<T>(path:string):Promise<T>=>{
-  const result=await json<T>(await apiFetch(withBase(path),{mailboxContext:linkId,signal,cache:'no-store',credentials:'same-origin',redirect:'error',pace:'background'}));
+  const result=await json<T>(await apiFetch(withBase(path),{mailboxContext:linkId,signal,cache:'no-store',credentials:'same-origin',redirect:'error',pace:'background',promptStepUp:false}));
   if(signal.aborted||!preferenceAccountIsCurrent(owner))throw new DOMException('Mailbox changed','AbortError');return result;
  };
  const [user,discovery]=await Promise.all([read<Me>('/api/me'),read<JmapSession>('/jmap/session')]);return {user,discovery};

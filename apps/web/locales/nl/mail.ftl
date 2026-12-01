@@ -1272,6 +1272,7 @@ mail-delete-sender-help = Zoek de berichten van deze afzender in alle mappen en 
 mail-delete-sender-title = Verwijder alle berichten van deze afzender
 
 mail-draft-continue = Ga door met bewerken
+mail-draft-delete = Concept verwijderen
 
 mail-draft-edit = Concept bewerken
 

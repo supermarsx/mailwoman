@@ -6,6 +6,7 @@ import type {ComposeBackground} from '../../theme/appearance.ts';
 import {cssColorHex,readableColor,surfaceTone,toggledBackground,UNREADABLE_BELOW,contrastRatio} from './messageBackground.ts';
 import {t} from '../../i18n/index.ts';
 import {editorBodyBytes} from './editorCounts.ts';
+import {cleanEmbeddedImageFilename, EMBEDDED_IMAGE_FILENAME} from './inlineImages.ts';
 import {ensureManropePreview} from './nativeFontPreview.ts';
 import {nativeHtmlBody,normalizeHtmlSource} from './htmlSource.ts';
 import {HTML_MESSAGE_FONT} from './htmlMessage.ts';
@@ -158,7 +159,15 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
    if(!clipboardHtml&&!plain&&files.length){
     if(files.some(file=>!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)))throw new Error('Unsupported image');
     if(props.upload){const images=await props.upload(files);if(!images.length)throw new Error('Image upload failed');raw=images.map(image=>`<img src="cid:${escape(image.cid)}" alt="${escape(image.alt)}">`).join('');}
-    else if(props.embedded){if(props.htmlLimit&&files.reduce((bytes,file)=>bytes+Math.ceil(file.size/3)*4+editorBodyBytes(`<img src="data:${file.type};base64," alt="${escape(file.name)}">`),editorBodyBytes(serialize()))>props.htmlLimit)throw new Error('Image too large');const images=await Promise.all(files.map(file=>new Promise<string>((resolve,reject)=>{if(file.size>(props.htmlLimit??1024*1024)){reject(new Error('Image too large'));return;}const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);})));raw=images.map((src,index)=>`<img src="${escape(src)}" alt="${escape(files[index]!.name)}">`).join('');}
+    else if(props.embedded){
+     const imageTag=(src:string,file:File):string=>{
+      const name=cleanEmbeddedImageFilename(file.name);
+      return `<img src="${escape(src)}" alt="${escape(file.name)}"${name ? ` ${EMBEDDED_IMAGE_FILENAME}="${escape(name)}"` : ''}>`;
+     };
+     if(props.htmlLimit&&files.reduce((bytes,file)=>bytes+Math.ceil(file.size/3)*4+editorBodyBytes(imageTag(`data:${file.type};base64,`,file)),editorBodyBytes(serialize()))>props.htmlLimit)throw new Error('Image too large');
+     const images=await Promise.all(files.map(file=>new Promise<string>((resolve,reject)=>{if(file.size>(props.htmlLimit??1024*1024)){reject(new Error('Image too large'));return;}const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);})));
+     raw=images.map((src,index)=>imageTag(src,files[index]!)).join('');
+    }
     else throw new Error('Image upload unavailable');
    }
    const safe=await normalizeHtmlSource(raw,props.owned(),props.embedded===true);

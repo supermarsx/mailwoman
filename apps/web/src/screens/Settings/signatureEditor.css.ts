@@ -23,3 +23,17 @@ globalStyle(`${body} .compose-source > textarea`, { flex: '1 1 0', minBlockSize:
 globalStyle(`${body} > textarea`, { flex: '1 1 0', minBlockSize: 0, resize: 'none', border: 0, borderRadius: 0 });
 
 export const pending = style({ margin: vars.space[3] });
+
+export const images = style({
+  padding: vars.space[3],
+  border: `${vars.border.rule} solid ${vars.color.border}`,
+  borderRadius: vars.radius.sm,
+});
+export const image = style({
+  display: 'grid',
+  gridTemplateColumns: '2.5rem minmax(0, 1fr)',
+  gap: vars.space[3],
+  alignItems: 'end',
+  marginBlockStart: vars.space[3],
+});
+export const imageThumb = style({ inlineSize: '2.5rem', blockSize: '2.5rem', objectFit: 'contain' });

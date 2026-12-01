@@ -744,6 +744,7 @@ interface ReaderProps {
   onOpenReplyDraft?: (draftId:string)=>void;
   /** Continue editing this message when it is itself a draft (opens the composer with the saved draft). */
   onEditDraft?: (messageId:string)=>void;
+  onDeleteDraft?: (messageId:string)=>void;
   onExport?: (messageId: string) => void;
   onOpenAttachment?: (item: StripItem,split?:boolean) => void; onForwardAttachment?: (item:StripItem)=>void|Promise<void>;
   onCompose?: (initial: ComposeInitial) => void;
@@ -1677,7 +1678,15 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   </Suspense>
                 </div>
               }</Show>
-              <Show when={props.onEditDraft&&isDraftMessage(email(),app.mailboxes())}><div class={replyStateCss.notice} role="status" data-testid="reader-draft-notice"><span>{t('mail-draft-notice')}</span><button type="button" class="btn" data-testid="reader-draft-notice-edit" onClick={()=>props.onEditDraft?.(email().id)}><Icon name="compose"/>{t('mail-draft-continue')}</button></div></Show>
+              <Show when={props.onEditDraft&&isDraftMessage(email(),app.mailboxes())}>
+                <div class={replyStateCss.notice} role="status" data-testid="reader-draft-notice">
+                  <span>{t('mail-draft-notice')}</span>
+                  <button type="button" class="btn" data-testid="reader-draft-notice-edit" onClick={()=>props.onEditDraft?.(email().id)}><Icon name="compose"/>{t('mail-draft-continue')}</button>
+                  <Show when={props.onDeleteDraft}>
+                    <button type="button" class="btn btn--ghost" data-testid="reader-draft-notice-delete" onClick={()=>props.onDeleteDraft?.(email().id)}><Icon name="delete"/>{t('mail-draft-delete')}</button>
+                  </Show>
+                </div>
+              </Show>
               <ReaderReplyState answered={email().keywords?.['$answered']===true} forwarded={email().keywords?.['$forwarded']===true} draft={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
               <Show when={!switching()}><AutoTagSection email={email()} /></Show>
             </header>

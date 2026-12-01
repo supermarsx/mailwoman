@@ -11,21 +11,29 @@ import {toast} from './toast/toast.ts';
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
 beforeAll(async()=>{await import('./compose/RichTextEditor.tsx');},60000);
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();toast.clear();});
-it.each(['revision-one','revision-two','switch-draft'])('saves with captured authority and refuses discard of a changed remote revision (%s)',async(loadedRevision)=>{
- const closed=vi.fn();const removals:unknown[]=[];let releaseLoad:(()=>void)|undefined;
+it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes the current account draft with its saved revision (%s)',async(scenario)=>{
+ const closed=vi.fn();const removals:unknown[]=[];let releaseDelete:(()=>void)|undefined;
+ let beforeClose:(()=>Promise<boolean>)|undefined;
  const writes:Record<string,unknown>[]=[];let state:Record<string,unknown>|undefined;
  const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const path=String(input);
   if(path.endsWith('/api/session'))return json({csrfToken:'csrf'});
-  if(path.endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:loadedRevision==='switch-draft'?[{id:'other-draft',revision:'other-revision',status:'saved',summary:{subject:'Other draft'}}]:[]});
-  if(path.includes('/api/account/drafts/')&&init?.method==='DELETE'){removals.push(JSON.parse(String(init.body)));return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',deleted:true});}
+  if(path.endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:scenario==='in-progress'?[{id:'other-draft',revision:'other-revision',status:'saved',summary:{subject:'Other draft'}}]:[]});
+  if(path.includes('/api/account/drafts/')&&init?.method==='DELETE'){
+   removals.push(JSON.parse(String(init.body)));
+   if(scenario==='conflict')return Response.json({code:'draftConflict'},{status:409});
+   if(scenario==='retry'&&removals.length===1)return Response.json({code:'draftDiscardPending'},{status:409});
+   if(scenario==='in-progress')await new Promise<void>(resolve=>{releaseDelete=resolve;});
+   return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',deleted:true});
+  }
   if(path.includes('/api/account/drafts/')&&init?.method==='GET'){
    const other=path.endsWith('/other-draft');
-   if(loadedRevision==='switch-draft'&&!other)await new Promise<void>(resolve=>{releaseLoad=resolve;});
-   return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:path.split('/').at(-1),revision:other?'other-revision':loadedRevision==='switch-draft'?'revision-one':loadedRevision,emailId:'upstream-message',savedAt:1,status:'saved',cleanupPending:false,summary:{subject:other?'Other draft':state?.subject},state:other?{...state,subject:'Other draft'}:state});
+   if(!other)return Response.json({code:'draftStateUnavailable'},{status:503});
+   return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:'other-draft',revision:'other-revision',emailId:'upstream-message',savedAt:1,status:'saved',cleanupPending:false,summary:{subject:'Other draft'},state:{...state,subject:'Other draft'}});
   }
   if(path.includes('/api/account/drafts/')&&init?.method==='PUT'){
    const request=JSON.parse(String(init.body)) as {state:Record<string,unknown>};writes.push(request);state=request.state;
+   if(scenario==='uncertain-save'&&writes.length===2)return Response.json({code:'draftSaveUncertain'},{status:409});
    return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:path.split('/').at(-1),revision:'revision-one',emailId:'upstream-message',savedAt:1,status:'saved',cleanupPending:false,summary:{subject:state.subject},state});
   }
   return json({});
@@ -33,7 +41,7 @@ it.each(['revision-one','revision-two','switch-draft'])('saves with captured aut
  vi.stubGlobal('fetch',fetcher);
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
  await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
- const success=vi.spyOn(toast,'success');const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed}/></AppContext.Provider>);
+ const success=vi.spyOn(toast,'success');const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed} registerBeforeClose={handler=>{beforeClose=handler;}}/></AppContext.Provider>);
  // Scope action queries to the small header: scanning the entire ribbon for
  // every button repeatedly spends seconds in jsdom's visibility/style checks.
  const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
@@ -45,43 +53,120 @@ it.each(['revision-one','revision-two','switch-draft'])('saves with captured aut
  expect(writes).toHaveLength(1);expect(state?.to).toBe('unfinished');expect(state?.subject).toBe('Remote editable');expect(success).not.toHaveBeenCalled();
  const saveCall=fetcher.mock.calls.find(call=>String(call[0]).includes('/api/account/drafts/')&&call[1]?.method==='PUT');
  expect(new Headers(saveCall?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');success.mockRestore();
+ if(scenario==='uncertain-save'){
+  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'More edits'}});
+  const error=vi.spyOn(toast,'error');
+  fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
+  await waitFor(()=>expect(error).toHaveBeenCalled());
+  expect(writes).toHaveLength(2);
+  error.mockRestore();
+ }
  fireEvent.click(actions.getByRole('button',{name:'Discard'}));
  expect(removals).toHaveLength(0);expect(closed).not.toHaveBeenCalled();expect(actions.getByRole('button',{name:'Send'})).toBeDisabled();
  // A themed modal (t42): labelled alertdialog, the safe choice focused, Esc cancels.
  const dialog=await screen.findByRole('alertdialog',{name:'Discard this draft?'});
- expect(dialog).toHaveAttribute('aria-modal','true');expect(dialog).toHaveAccessibleDescription(/Remote editable/);
+ expect(dialog).toHaveAttribute('aria-modal','true');expect(dialog).toHaveAccessibleDescription(scenario==='uncertain-save'?/More edits/:/Remote editable/);
  await waitFor(()=>expect(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Keep editing'})).toHaveFocus());
  fireEvent.keyDown(dialog,{key:'Escape'});expect(screen.queryByRole('alertdialog')).toBeNull();expect(closed).not.toHaveBeenCalled();
  fireEvent.click(actions.getByRole('button',{name:'Discard'}));
  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Keep editing'}));expect(closed).not.toHaveBeenCalled();
  fireEvent.click(actions.getByRole('button',{name:'Discard'}));
- const failure=vi.spyOn(toast,'error');
+ const progress=vi.spyOn(toast,'info');
+ const dismiss=vi.spyOn(toast,'dismiss');
  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Discard'}));
- if(loadedRevision==='switch-draft'){
-  await waitFor(()=>expect(releaseLoad).toBeDefined());
+ if(scenario==='in-progress'){
+  await waitFor(()=>expect(releaseDelete).toBeDefined());
+  expect(progress).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({busy:true,testId:'draft-discard-progress'}));
+  await expect(beforeClose!()).resolves.toBe(false);
   fireEvent.click(actions.getByRole('button',{name:/^Drafts$/}));
-  await waitFor(()=>expect(within(screen.getByTestId('compose-drafts')).getByRole('button',{name:/^[^A-Za-z]*Other draft/})).toBeEnabled());fireEvent.click(within(screen.getByTestId('compose-drafts')).getByRole('button',{name:/^[^A-Za-z]*Other draft/}));
-  await waitFor(()=>expect(screen.getByLabelText('Subject')).toHaveValue('Other draft'));
-  releaseLoad!();
-  await waitFor(()=>expect(actions.getByRole('button',{name:'Send'})).toBeEnabled());
-  expect(removals).toHaveLength(0);expect(closed).not.toHaveBeenCalled();
-  expect(screen.getByLabelText('Subject')).toHaveValue('Other draft');failure.mockRestore();return;
- }
- if(loadedRevision!=='revision-one'){
-  await waitFor(()=>expect(failure).toHaveBeenCalled());
-  expect(removals).toHaveLength(0);expect(closed).not.toHaveBeenCalled();
+  fireEvent.click(await within(screen.getByTestId('compose-drafts')).findByRole('button',{name:/^[^A-Za-z]*Other draft/}));
   expect(screen.getByLabelText('Subject')).toHaveValue('Remote editable');
-  expect(actions.getByRole('button',{name:'Send'})).toBeEnabled();
-  failure.mockRestore();return;
+  expect(closed).not.toHaveBeenCalled();
+  releaseDelete!();
  }
- failure.mockRestore();
+ if(scenario==='conflict'){
+  const kept=within(screen.getByRole('alertdialog'));
+  expect(await kept.findByRole('alert')).toHaveTextContent('Another device changed this draft');
+  expect(removals).toEqual([{expectedRevision:'revision-one'}]);expect(closed).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Subject')).toHaveValue('Remote editable');
+  fireEvent.click(kept.getByRole('button',{name:'Keep editing'}));
+  expect(actions.getByRole('button',{name:'Send'})).toBeEnabled();
+  progress.mockRestore();dismiss.mockRestore();return;
+ }
+ if(scenario==='retry'){
+  const kept=within(screen.getByRole('alertdialog'));
+  expect(await kept.findByRole('alert')).toHaveTextContent('Draft removal could not be confirmed');
+  expect(closed).not.toHaveBeenCalled();
+  fireEvent.click(kept.getByRole('button',{name:'Discard'}));
+ }
  await waitFor(()=>expect(closed).toHaveBeenCalledTimes(1));
- expect(removals).toEqual([{expectedRevision:'revision-one'}]);
+ expect(dismiss).toHaveBeenCalledWith(progress.mock.results[0]?.value);
+ progress.mockRestore();dismiss.mockRestore();
+ expect(removals).toEqual(Array.from({length:scenario==='retry'?2:1},()=>({expectedRevision:'revision-one'})));
  const removal=fetcher.mock.calls.find(call=>call[1]?.method==='DELETE');
  expect(new Headers(removal?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');
+ const deletedId=String(removal?.[0]).split('/').at(-1);
+ expect(listDrafts('acct1','test-storage-authority-acct1').some(draft=>draft.id===deletedId)).toBe(false);
+ expect(fetcher.mock.calls.some(call=>String(call[0])===String(removal?.[0])&&call[1]?.method==='GET')).toBe(false);
 
 });
-import {listDrafts} from './compose/drafts-store.ts';
+import {clearDrafts,flushDrafts,listDrafts,saveDraft} from './compose/drafts-store.ts';
+it('deletes the account copy of a recovery draft when the account list fails',async()=>{
+ const authority={accountId:'acct1',storageAuthority:'test-storage-authority-acct1'};
+ const removed=vi.fn();
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input);
+  if(path.endsWith('/api/session'))return json({csrfToken:'csrf'});
+  if(path.endsWith('/api/account/drafts'))return Response.json({code:'draftStateUnavailable'},{status:503});
+  if(path.endsWith('/api/account/drafts/recovered-draft')&&init?.method==='DELETE'){
+   removed(JSON.parse(String(init.body)));
+   return json({...authority,deleted:true});
+  }
+  return json({});
+ }));
+ const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
+ const subject='Account draft in browser recovery';
+ saveDraft({...authority,id:'recovered-draft',serverRevision:'recovery-revision',subject,to:'',bodyText:'',bodyHtml:'',bodyFormat:'plain',savedAt:1});
+ const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
+ const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ fireEvent.click(await actions.findByRole('button',{name:'Drafts'}));
+ const drawer=within(await screen.findByTestId('compose-drafts'));
+ fireEvent.click(await drawer.findByRole('tab',{name:/Account drafts/i}));
+ await drawer.findByText('Account drafts could not be loaded.');
+ fireEvent.click(await drawer.findByRole('tab',{name:/Local drafts/}));
+ fireEvent.click(await drawer.findByRole('button',{name:/More actions for .*Account draft in browser recovery/}));
+ fireEvent.click(drawer.getByRole('menuitem',{name:'Discard'}));
+ const confirm=within(await screen.findByTestId('drafts-popup-confirm'));
+ expect(confirm.getByText(/removed from your account Drafts folder/)).toBeVisible();
+ expect(removed).not.toHaveBeenCalled();
+ fireEvent.click(confirm.getByRole('button',{name:'Discard'}));
+ await waitFor(()=>expect(removed).toHaveBeenCalledExactlyOnceWith({expectedRevision:'recovery-revision'}));
+ await waitFor(()=>expect(listDrafts(authority.accountId,authority.storageAuthority).some(row=>row.id==='recovered-draft')).toBe(false));
+},15_000);
+it('allows an explicit Save to Drafts for an empty composer while automatic saving skips it',async()=>{
+ clearDrafts();await flushDrafts();
+ const writes:unknown[]=[];
+ const authority={accountId:'acct1',storageAuthority:'test-storage-authority-acct1'};
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input);
+  if(path.endsWith('/api/session'))return json({csrfToken:'csrf'});
+  if(path.endsWith('/api/account/drafts'))return json({...authority,supported:true,items:[]});
+  if(path.includes('/api/account/drafts/')&&init?.method==='PUT'){
+   const {state}=JSON.parse(String(init.body));writes.push(state);
+   return json({...authority,id:path.split('/').at(-1),revision:'explicit-save',emailId:'upstream-message',savedAt:1,status:'saved',cleanupPending:false,summary:{},state});
+  }
+  return json({});
+ }));
+ const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
+ await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
+ const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
+ const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ const save=await actions.findByRole('button',{name:'Save to Drafts'});
+ expect(listDrafts(authority.accountId,authority.storageAuthority)).toEqual([]);
+ fireEvent.click(save);
+ await waitFor(()=>expect(writes).toEqual([expect.objectContaining({to:'',subject:'',bodyText:''})]));
+});
+
 it('captures each input character in browser recovery without waiting for the server debounce',async()=>{
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL)=>String(input).endsWith('/api/account/drafts')?json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:[]}):json({})));
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});

@@ -1435,6 +1435,7 @@ mail-delete-sender-help = ابحث عن رسائل هذا المرسل في جم
 mail-delete-sender-title = حذف كافة الرسائل من هذا المرسل
 
 mail-draft-continue = مواصلة التحرير
+mail-draft-delete = حذف المسودة
 
 mail-draft-edit = تحرير المسودة
 

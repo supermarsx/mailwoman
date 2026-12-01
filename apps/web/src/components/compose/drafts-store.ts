@@ -220,11 +220,11 @@ export function draftHasContent(d: Pick<StoredDraft, 'to' | 'cc' | 'bcc' | 'subj
   return [d.to, d.cc ?? '', d.bcc ?? '', d.subject, d.bodyText].some((v) => v.trim() !== '') || (d.attachments?.length ?? 0) > 0 || (d.inline?.length ?? 0) > 0;
 }
 
-/** Insert or update a draft by id (no-op when it has no content yet). */
-export function saveDraft(draft: StoredDraft): void {
+/** Insert or update a draft by id; the composer can explicitly retain an empty draft. */
+export function saveDraft(draft: StoredDraft, options?: { allowEmpty?: boolean }): void {
   if (!draft.accountId || !isDraft(draft)) return;
   const existing=read();
-  if(!draftHasContent(draft)&&!existing.some(row=>row.id===draft.id&&row.accountId===draft.accountId&&row.storageAuthority===draft.storageAuthority))return;
+  if(!options?.allowEmpty&&!draft.serverRevision&&!draftHasContent(draft)&&!existing.some(row=>row.id===draft.id&&row.accountId===draft.accountId&&row.storageAuthority===draft.storageAuthority))return;
   const rest = existing.filter((d) => d.id !== draft.id || d.accountId !== draft.accountId || d.storageAuthority!==draft.storageAuthority);
   write([draft, ...rest],{kind:'save',id:draft.id,accountId:draft.accountId,storageAuthority:draft.storageAuthority});
 }

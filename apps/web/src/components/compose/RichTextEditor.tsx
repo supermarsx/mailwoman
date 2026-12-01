@@ -51,8 +51,8 @@ import { keymap } from 'prosemirror-keymap';
 import { history, undo, redo, undoDepth, redoDepth, closeHistory } from 'prosemirror-history';
 import { wrapInList, splitListItem } from 'prosemirror-schema-list';
 import type { NodeType } from 'prosemirror-model';
-import { richSchema, docFromHtml, docFromText, htmlFromDoc, textFromDoc, COMPOSE_FONT_SIZES, EMBEDDED_IMAGE } from './richtext.ts';
-import { imageFiles, INLINE_IMAGE_TYPES } from './inlineImages.ts';
+import { richSchema, docFromHtml, docFromText, htmlFromDoc, textFromDoc, COMPOSE_FONT_SIZES } from './richtext.ts';
+import { cleanEmbeddedImageFilename, EMBEDDED_IMAGE, imageFiles, INLINE_IMAGE_TYPES } from './inlineImages.ts';
 import { t } from '../../i18n/index.ts';
 import * as a11y from '../mailA11y.css.ts';
 import './richtext.css';
@@ -143,7 +143,7 @@ export interface RichTextApi {
   /** Replace the whole document with parsed HTML. */
   setHtml: (html: string) => void;
   /** Explicit user replacement that remains undoable. */
-  replaceHtml?: (html:string, keepSelection?:boolean)=>void;
+  replaceHtml?: (html:string, keepSelection?:boolean, focus?:boolean)=>void;
   focus: () => void;
   /** Re-read every image's preview (the composer made new ones). */
   refreshImages: () => void;
@@ -272,13 +272,13 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   /** Upload image files and place them at `pos` (default: the selection). */
   async function placeImages(files: File[], pos?: number): Promise<void> {
     if (files.length === 0) return;
-    const placed: { cid?: string; src?: string; alt: string }[] = props.embedded !== undefined
+    const placed: { cid?: string; src?: string; alt: string; filename?: string }[] = props.embedded !== undefined
       ? await embedImages(props.embedded, files)
       : props.inline !== undefined ? await props.inline.upload(files) : [];
     if (view === undefined || placed.length === 0) return;
     let tr = view.state.tr;
     for (const p of placed) {
-      const node = nImage.create(p.src !== undefined ? { src: p.src, alt: p.alt } : { cid: p.cid, alt: p.alt });
+      const node = nImage.create(p.src !== undefined ? { src: p.src, alt: p.alt, filename: p.filename } : { cid: p.cid, alt: p.alt });
       tr = pos !== undefined ? tr.insert(Math.min(pos, tr.doc.content.size), node) : tr.replaceSelectionWith(node);
       if (pos !== undefined) pos += node.nodeSize;
     }
@@ -287,8 +287,8 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   }
 
   /** Read each raster file as a `data:` URL, while the host still has room for it. */
-  async function embedImages(support: EmbeddedImageSupport, files: File[]): Promise<{ src: string; alt: string }[]> {
-    const out: { src: string; alt: string }[] = [];
+  async function embedImages(support: EmbeddedImageSupport, files: File[]): Promise<{ src: string; alt: string; filename: string }[]> {
+    const out: { src: string; alt: string; filename: string }[] = [];
     let used = 0;
     for (const file of files) {
       if (!INLINE_IMAGE_TYPES.has(file.type)) { support.refused('type', file.name); continue; }
@@ -301,7 +301,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
       if (!EMBEDDED_IMAGE.test(src)) { support.refused('type', file.name); continue; }
       if (!support.fits(used + src.length)) { support.refused('size', file.name); continue; }
       used += src.length;
-      out.push({ src, alt: file.name });
+      out.push({ src, alt: file.name, filename: cleanEmbeddedImageFilename(file.name) });
     }
     return out;
   }
@@ -464,7 +464,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         const spec = parseShapeAttr(typeof raw === 'string' ? raw : null);
         return found && spec ? { spec, alt: String(found.node.attrs['alt'] ?? '') } : null;
       },
-      replaceHtml(html:string, keepSelection=false):void {
+      replaceHtml(html:string, keepSelection=false, focus=true):void {
         if(view===undefined)return;
         const transaction=view.state.tr.replaceWith(0,view.state.doc.content.size,docFromHtml(html,owned(),embedded()).content);
         if(keepSelection){
@@ -473,7 +473,8 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
           transaction.setSelection(TextSelection.between(at(anchor),at(head)));
         }
         const next=view.state.apply(transaction);
-        view.updateState(next);emit(next);view.focus();
+        view.updateState(next);emit(next);
+        if(focus)view.focus();
       },
       setHtml(html: string): void {
         if (view === undefined) return;

@@ -50,9 +50,16 @@ it('discards a local reply without a network request',async()=>{
  saveDraft(draft('local'));await discardReplyDraft(preferenceAccount()!,{id:'local',emailId:'message',savedAt:1});
  expect(listDrafts('a',authority)).toEqual([]);expect(fetch).not.toHaveBeenCalled();
 });
-it('delegates a live reply to its composer instead of racing the writer',async()=>{
- const discard=vi.fn(async()=>{}),release=registerLiveReplyDraft(preferenceAccount()!,'live',{emailId:'message',keyword:'$answered'},discard);
- try{await discardReplyDraft(preferenceAccount()!,{id:'live',emailId:'message',savedAt:1});expect(discard).toHaveBeenCalledOnce();expect(fetch).not.toHaveBeenCalled();}finally{release();}
+it('delegates a live reply to its composer and reports when it could not discard',async()=>{
+ const discard=vi.fn<()=>Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+ const release=registerLiveReplyDraft(preferenceAccount()!,'live',{emailId:'message',keyword:'$answered'},discard);
+ const remove=()=>discardReplyDraft(preferenceAccount()!,{id:'live',emailId:'message',savedAt:1});
+ try{
+  await expect(remove()).rejects.toThrow('draftDiscardPending');
+  await expect(remove()).resolves.toBeUndefined();
+  expect(discard).toHaveBeenCalledTimes(2);
+  expect(fetch).not.toHaveBeenCalled();
+ }finally{release();}
 });
 it('uses the captured remote revision and refuses a newer copy',async()=>{
  const request=vi.fn(async(_input:unknown,init?:RequestInit)=>new Response(JSON.stringify(init?.method==='DELETE'?{accountId:'a',storageAuthority:authority,deleted:true}:remote('remote'))));vi.stubGlobal('fetch',request);

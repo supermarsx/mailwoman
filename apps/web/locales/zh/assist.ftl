@@ -18,6 +18,8 @@ assist-ask = 提问
 
 # -- Composer tools ---------------------------------------------------------
 assist-composer-label = 写作帮助
+assist-proofread-subject = 校对主题
+assist-apply-subject = 应用到主题
 assist-composer-toolbar = 撰写工具
 assist-tool-grammar = 修正语法
 assist-tool-rewrite = 改写

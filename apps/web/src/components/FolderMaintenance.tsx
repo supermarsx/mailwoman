@@ -11,6 +11,7 @@ import {ConfirmDialog} from '../screens/Admin/shell/ConfirmDialog.tsx';
 import {createContextMenu} from './ContextMenu.tsx';
 import {folderSortAction} from './folderSortAction.ts';
 import {loadFolderActivity} from './folderActivity.ts';
+import {keepNewFolderVisible} from './folderVisibility.ts';
 import {loadCatalog,t} from '../i18n';
 import * as css from '../screens/Settings/styles.css.ts';
 export function CreateFolderDialog(props:{parentId?:string;onClose:()=>void}):JSX.Element {
@@ -24,7 +25,9 @@ export function CreateFolderDialog(props:{parentId?:string;onClose:()=>void}):JS
   const problem=nameProblem(name(),{id:'',parentId:parent()||null} as Mailbox,app.mailboxes(),ability.delimiter,ability.maxLength);if(problem)throw new Error(t('folder-create-invalid'));
   const response=await client.jmap({using:[CAP_CORE,CAP_MAIL],methodCalls:[['Mailbox/set',{accountId:owner!.id,create:{folder:{name:name(),parentId:parent()||null,isSubscribed:true}}},'create']]},{signal:controller.signal});if(!current())return;
   const tuple=response.methodResponses.find(row=>row[2]==='create');const reply=tuple?.[1] as {accountId?:string;created?:Record<string,{id?:string}>}|undefined;
-  if(tuple?.[0]!=='Mailbox/set'||reply?.accountId!==owner!.id||!reply.created?.['folder']?.id)throw new Error(t('folder-create-failed'));
+  const createdId=reply?.created?.['folder']?.id;
+  if(tuple?.[0]!=='Mailbox/set'||reply?.accountId!==owner!.id||!createdId)throw new Error(t('folder-create-failed'));
+  keepNewFolderVisible(createdId);
   await app.refreshFolders();if(current()){app.showToast('success',t('folder-created'));props.onClose();}
  }
  return <ConfirmDialog open title={t('folder-create')} confirmLabel={t('folder-create')} danger={false} onConfirm={save} onCancel={props.onClose}>

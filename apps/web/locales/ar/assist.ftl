@@ -18,6 +18,8 @@ assist-ask = اسأل
 
 # -- Composer tools ---------------------------------------------------------
 assist-composer-label = مساعدة في الكتابة
+assist-proofread-subject = تدقيق الموضوع
+assist-apply-subject = تطبيق على الموضوع
 assist-composer-toolbar = أدوات المحرّر
 assist-tool-grammar = تصحيح القواعد
 assist-tool-rewrite = إعادة الصياغة

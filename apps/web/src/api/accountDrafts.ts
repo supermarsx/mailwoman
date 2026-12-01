@@ -63,7 +63,7 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   },error=>{if(draftListCache===entry){entry.error=error;entry.until=Date.now()+(error instanceof DraftSaveError?error.retryAfterMs:30_000);}throw error;}).finally(()=>{clearTimeout(timeout);delete entry.pending;});
   return listForCaller(entry.pending,signal);
  }
- return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
+ return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
   let outgoing=state;
   if(JSON.stringify(state).includes('mw-local:')){
    const [{prepareLocalFiles},{createConfiguredClient},{uploadBlob},{offlineServerBase}]=await Promise.all([import('../offline/localFiles.ts'),import('./transport.ts'),import('./jmap.ts'),import('../offline/cacheScope.ts')]);

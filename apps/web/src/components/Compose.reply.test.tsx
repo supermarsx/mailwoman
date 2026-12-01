@@ -9,7 +9,7 @@ import { Compose } from './Compose.tsx';
 import { makeClient } from './appHarness.tsx';
 import { createAppState } from '../state/store.ts';
 import { AppContext } from '../state/context.ts';
-import { listDrafts,saveDraft } from './compose/drafts-store.ts';
+import { clearDrafts,listDrafts,saveDraft } from './compose/drafts-store.ts';
 import {createReplyDraftIndex} from './compose/replyDrafts.ts';
 import {ReaderReplyState} from './ReplyState.tsx';
 import {liveReplyDrafts} from './compose/liveReplyDrafts.ts';
@@ -17,6 +17,8 @@ import {preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import type { ComposeInitial } from './compose/reply.ts';
 import type { ComposeCryptoState } from './compose-crypto.tsx';
 import type { JmapRequest } from '../api/jmap-types.ts';
+
+beforeEach(()=>clearDrafts());
 
 // The crypto panel is replaced by a stand-in that reports whatever state the
 // test put in `cryptoState`, once, when it mounts. The real panel needs key

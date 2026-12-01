@@ -40,11 +40,12 @@ describe('native HTML source with the shipped Rust WASM policy', () => {
 
   it('admits validated embedded raster images only for signatures', async () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlS8AAAAASUVORK5CYII=';
-    const source = `<img src="${png}"><img src="data:image/svg+xml;base64,PHN2Zy8+"><img src="data:text/html;base64,PHNjcmlwdD4=">`;
+    const source = `<img src="${png}" data-mw-filename="Company logo.png"><img src="data:image/svg+xml;base64,PHN2Zy8+"><img src="data:text/html;base64,PHNjcmlwdD4=">`;
     expect(sanitizeSignatureHtml(source)).toContain(png);
     expect((await normalizeHtmlSource(source)).html).not.toContain('data:');
     const signature = await normalizeHtmlSource(source, undefined, true);
     expect(signature.html).toContain(png);
+    expect(signature.html).toContain('data-mw-filename="Company logo.png"');
     expect(signature.html).not.toMatch(/svg\+xml|text\/html/);
   });
 

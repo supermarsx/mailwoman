@@ -18,6 +18,8 @@ assist-ask = Demander
 
 # -- Composer tools ---------------------------------------------------------
 assist-composer-label = Aide à la rédaction
+assist-proofread-subject = Relire l’objet
+assist-apply-subject = Appliquer à l’objet
 assist-composer-toolbar = Outils de rédaction
 assist-tool-grammar = Corriger la grammaire
 assist-tool-rewrite = Reformuler

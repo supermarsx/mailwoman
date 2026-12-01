@@ -18,6 +18,8 @@ assist-ask = Vragen
 
 # -- Composer tools ---------------------------------------------------------
 assist-composer-label = Schrijfhulp
+assist-proofread-subject = Onderwerp nakijken
+assist-apply-subject = Op onderwerp toepassen
 assist-composer-toolbar = Schrijftools
 assist-tool-grammar = Grammatica verbeteren
 assist-tool-rewrite = Herschrijven

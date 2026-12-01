@@ -17,6 +17,7 @@ test.describe('compose and settings workspace',()=>{
   await page.goto(origin+'?compose-workspace');
   const compose=page.locator('form.compose');await expect(compose).toBeVisible();
   const to=compose.getByRole('combobox',{name:'To',exact:true}),subject=compose.getByLabel('Subject',{exact:true});
+  await expect(subject).toHaveAttribute('spellcheck', 'true');
   expect((await subject.boundingBox())!.height).toBeLessThanOrEqual(30);
   expect((await to.locator('..').boundingBox())!.height).toBeLessThanOrEqual(32);
   for(const button of await compose.locator('.compose__header .btn').all())expect((await button.boundingBox())!.height).toBeLessThanOrEqual(30);
@@ -34,7 +35,13 @@ test.describe('compose and settings workspace',()=>{
   await compose.locator('.compose__from-row select').selectOption('identity');await expect(editor).toContainText('Mailwoman Team');
   await expect(compose.getByTestId('compose-auto-signature')).toHaveCount(0);
   await editor.press('Control+Home');await editor.pressSequentially('A message before the signature. ');
-  await compose.getByRole('tab',{name:'Format text',exact:true}).click();
+  const formatTab=compose.getByRole('tab',{name:'Format text',exact:true});
+  const insertTab=compose.getByRole('tab',{name:'Insert',exact:true});
+  await formatTab.press('ArrowRight');
+  await expect(insertTab).toBeFocused();
+  await expect(compose.getByRole('tabpanel', {name:'Insert',exact:true})).toBeVisible();
+  await insertTab.press('Home');
+  await expect(formatTab).toBeFocused();
   const clear=compose.getByTestId('compose-clear-body');
   if(!await clear.isVisible())await compose.getByTestId('compose-group-clear').getByRole('button',{name:'More Editing commands'}).click();
   await expect(clear).toBeVisible();await clear.click();

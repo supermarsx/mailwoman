@@ -192,7 +192,7 @@ export function RibbonGroup(props: RibbonGroupProps): JSX.Element {
           </div>
         </Show>
       </div>
-      <div class={[css.caption, folded() ? css.captionFolded : ''].join(' ').trim()} aria-hidden="true">
+      <div class={[css.caption, folded() ? css.captionFolded : ''].join(' ').trim()} data-ribbon-caption="" aria-hidden="true">
         {props.label}
       </div>
     </div>

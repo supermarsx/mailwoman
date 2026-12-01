@@ -24,6 +24,8 @@ assist-ask = Ask
 
 # -- Composer tools ---------------------------------------------------------
 assist-composer-label = Writing help
+assist-proofread-subject = Proofread subject
+assist-apply-subject = Apply to subject
 assist-composer-toolbar = Composer tools
 assist-tool-grammar = Fix grammar
 assist-tool-rewrite = Rewrite

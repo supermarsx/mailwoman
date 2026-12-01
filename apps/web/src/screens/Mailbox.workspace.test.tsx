@@ -23,6 +23,7 @@ import { createRealtimeController } from '../realtime/controller.ts';
 import type { EmailGetResponse, JmapRequest } from '../api/jmap-types.ts';
 import { setReadingPane } from '../components/readingPane.ts';
 import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
+import {draftEditorState} from '../api/accountDrafts.ts';
 
 // Workspace cases exercise retained real panes, not cold module delivery. Move
 // their Vite transform cost into setup, like Compose.test.tsx; the separate
@@ -46,8 +47,9 @@ afterEach(async()=>{
   await yieldToNode();
 });
 
-function setup(attachment=false) {
+function setup(attachment=false,draft=false) {
   const first=mkEmail('a');
+  if(draft)first.keywords={'$draft':true};
   if(attachment)Object.assign(first,{
     hasAttachment:true,
     textBody:[{partId:'body',type:'text/plain'}],
@@ -77,6 +79,56 @@ function supplyLinkedAccount():void {
 }
 
 describe('retained mailbox workspace',()=>{
+  it.each(['edit','delete'] as const)('can %s an unmanaged draft opened in its own restored tab',async(action)=>{
+    const storageAuthority='test-storage-authority-acct1';
+    const draftId='adopted-a';
+    const subject='Editable upstream draft';
+    const state=draftEditorState({id:draftId,accountId:'acct1',storageAuthority,to:'recipient@example.org',subject,bodyText:'Saved message',bodyHtml:'<p>Saved message</p>',savedAt:1,bodyFormat:'plain'});
+    const record={accountId:'acct1',storageAuthority,id:draftId,emailId:'a',revision:'r1',savedAt:1,status:'saved',cleanupPending:false,summary:{subject},state};
+    const adopted=vi.fn(),deleted=vi.fn();
+    vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const url=new URL(input instanceof Request?input.url:String(input),location.href);
+      if(url.pathname==='/api/account/drafts/resolve'){
+        expect(url.searchParams.get('emailId')).toBe('a');
+        return Response.json({accountId:'acct1',storageAuthority,draft:null});
+      }
+      if(url.pathname==='/api/account/drafts/adopt'){
+        adopted(init?.method,JSON.parse(String(init?.body)));
+        return Response.json(record);
+      }
+      if(url.pathname===`/api/account/drafts/${draftId}`){
+        if(init?.method==='DELETE'){
+          deleted(JSON.parse(String(init.body)));
+          return Response.json({accountId:'acct1',storageAuthority,deleted:true});
+        }
+        return Response.json(record);
+      }
+      if(url.pathname==='/api/session')return Response.json({csrfToken:'test-token'});
+      return Response.json({}, {status:404});
+    }));
+    localStorage.setItem(WORKSPACE_STORAGE_KEY,JSON.stringify({version:2,accountId:'acct1',storageAuthority,tabs:[{id:'mail',kind:'messages',pinned:true},{id:'message:acct1:a',kind:'messages',reference:'a',pinned:false}],activeId:'message:acct1:a',layout:'tabs'}));
+    const {app,realtime,show}=setup(false,true);
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{}})});
+    onTestFinished(()=>clearSettings());
+    await app.login({username:'me@example.org',password:'p'});
+    show();
+    await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('message:acct1:a'));
+    const control=await screen.findByTestId(`reader-draft-notice-${action}`);
+    expect(adopted).not.toHaveBeenCalled();
+    fireEvent.click(control);
+    expect(await screen.findByDisplayValue(subject)).toBeVisible();
+    expect(adopted).toHaveBeenCalledExactlyOnceWith('POST',{emailId:'a'});
+    if(action==='delete'){
+      const dialog=await screen.findByRole('alertdialog',{name:'Discard this draft?'});
+      expect(dialog).toHaveAccessibleDescription(/Editable upstream draft/);
+      expect(deleted).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button',{name:'Discard'}));
+      await waitFor(()=>expect(deleted).toHaveBeenCalledExactlyOnceWith({expectedRevision:'r1'}));
+      await waitFor(()=>expect(screen.queryByDisplayValue(subject)).toBeNull());
+      await waitFor(()=>expect(realtime.subTabs.tabs().some(tab=>tab.id==='message:acct1:a')).toBe(false));
+    }
+  });
+
   it('keeps the Unified view separate from virtual-account folders and places Notifications above Calendar',async()=>{
     supplyLinkedAccount();const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
     await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'mail.unifiedInbox':{value:true,source:'user',locked:false},'mail.unifiedAccount':{value:true,source:'user',locked:false}}})});

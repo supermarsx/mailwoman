@@ -33,7 +33,9 @@ const optionLabel = (id: ComposerTool, value: string): string =>
 export interface ComposerToolsProps {
   config: AssistConfig;
   service: AssistService;
-  /** The current draft body. */
+  /** The draft field that these tools edit. The subject only offers proofreading. */
+  target?: 'body' | 'subject';
+  /** The current value of that field. */
   text: string;
   /** The account the draft belongs to (tags the context for redaction). */
   account: string;
@@ -55,6 +57,7 @@ export interface ComposerToolsProps {
 interface Pending {
   readonly tool: ComposerTool;
   readonly text: string;
+  readonly source: string;
 }
 
 export function ComposerTools(props: ComposerToolsProps): JSX.Element {
@@ -63,14 +66,21 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
   const [pending, setPending] = createSignal<Pending | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [arg, setArg] = createSignal<Record<string, string>>({});
+  const subject = (): boolean => props.target === 'subject';
+  const label = (id: ComposerTool): string => subject() ? t('assist-proofread-subject') : toolLabel(id);
+  const suggestion = (): Pending | null => {
+    const edit = pending();
+    return subject() && edit?.source !== props.text ? null : edit;
+  };
 
   const visibleTools = (): ComposerToolSpec[] =>
-    COMPOSER_TOOLS.filter((t) => hasCapability(props.config, t.capability));
+    COMPOSER_TOOLS.filter((tool) => (!subject() || tool.id === 'grammar') && hasCapability(props.config, tool.capability));
 
   function promptFor(spec: ComposerToolSpec): string {
     const a = spec.arg ? (arg()[spec.id] ?? spec.arg.options[0] ?? '') : '';
     switch (spec.id) {
       case 'grammar':
+        if (subject()) return 'Proofread this email subject for spelling and grammar. Return only the corrected subject on one line.';
         return 'Correct spelling and grammar. Return only the corrected text.';
       case 'rewrite':
         return 'Rewrite this message to be clearer. Return only the rewritten text.';
@@ -85,7 +95,8 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
   async function run(spec: ComposerToolSpec): Promise<void> {
     setError(null);
     setPending(null);
-    if (props.text.trim().length === 0) {
+    const source = props.text;
+    if (source.trim().length === 0) {
       setError(t('assist-composer-empty-error'));
       return;
     }
@@ -101,11 +112,16 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
       const req: InvokeRequest = {
         capability: spec.capability,
         prompt: promptFor(spec),
-        context: [{ account: props.account, folder: props.folder ?? '', text: props.text, kind }],
+        context: [{ account: props.account, folder: props.folder ?? '', text: source, kind }],
       };
       const result = await props.service.invoke(req);
-      setPending({ tool: spec.id, text: result.text });
       props.onDisclosure?.(result.disclosure);
+      if (subject()) {
+        const text = result.text.replace(/[\r\n\u0085\u2028\u2029]+/gu, ' ').trim();
+        if (text !== '' && props.text === source) setPending({ tool: spec.id, text, source });
+      } else {
+        setPending({ tool: spec.id, text: result.text, source });
+      }
     } catch {
       setError(t('assist-composer-error'));
     } finally {
@@ -115,8 +131,8 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
 
   return (
     <Show when={visibleTools().length > 0}>
-      <div class={css.field} data-module="assist-composer" aria-label={t('assist-composer-label')}>
-        <div class={css.toolbar} role="group" aria-label={t('assist-composer-toolbar')}>
+      <div class={css.field} data-module="assist-composer" aria-label={subject() ? label('grammar') : t('assist-composer-label')}>
+        <div class={css.toolbar} role="group" aria-label={subject() ? label('grammar') : t('assist-composer-toolbar')}>
           <For each={visibleTools()}>
             {(spec) => (
               <div class={css.row}>
@@ -124,12 +140,12 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
                   type="button"
                   class={css.ghost}
                   disabled={busy() !== null}
-                  data-tooltip={toolLabel(spec.id)}
+                  data-tooltip={label(spec.id)}
                   onClick={() => void run(spec)}
                 >
                   <Icon name="assistant"/>{busy() === spec.id
-                    ? t('assist-busy', { label: toolLabel(spec.id) })
-                    : toolLabel(spec.id)}
+                    ? t('assist-busy', { label: label(spec.id) })
+                    : label(spec.id)}
                 </button>
                 <Show when={spec.arg !== undefined}>
                   <label class={css.check}>
@@ -157,7 +173,7 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
           </p>
         </Show>
 
-        <Show when={pending()}>
+        <Show when={suggestion()}>
           {(p) => (
             <div class={css.field}>
               <span class={css.subHeading}>{t('assist-suggested-edit')}</span>
@@ -170,11 +186,11 @@ export function ComposerTools(props: ComposerToolsProps): JSX.Element {
                   type="button"
                   class={css.button}
                   onClick={() => {
-                    props.onApply(p().text);
+                    if (!subject() || p().source === props.text) props.onApply(p().text);
                     setPending(null);
                   }}
                 >
-                  <Icon name="check"/>{t('assist-apply-draft')}
+                  <Icon name="check"/>{t(subject() ? 'assist-apply-subject' : 'assist-apply-draft')}
                 </button>
                 <button type="button" class={css.ghost} onClick={() => setPending(null)}>
                   <Icon name="delete"/>{t('assist-discard')}

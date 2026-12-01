@@ -203,7 +203,7 @@ export function MailboxScreen(): JSX.Element {
     subTabs.move('mail', 0);
   }
   seedMailTab();
-  interface Pane { focusOnly?:boolean; draftPreview?:StoredDraft; sourceMailboxId?:string; autoDetach?:boolean; opener?:string; refresh?:()=>void; detach?:DetachedPaneHandle; beforeClose?:(discard?:boolean)=>Promise<boolean>; dirty?:()=>boolean; id:string; kind:'messages'|'composer'|'settings'|'attachment'|'module'|'outbox'|'attachments'|'sharing'|'folder'; title:string; surface?:ShellSurface; reference?:string; draftId?:string; accountId?:string; view?:MessageView; initial?:ComposeInitial; navigation?:SettingsNavigation; attachment?:AttachmentTabItem }
+  interface Pane { focusOnly?:boolean; draftPreview?:StoredDraft; sourceMailboxId?:string; autoDetach?:boolean; opener?:string; refresh?:()=>void; detach?:DetachedPaneHandle; beforeClose?:(discard?:boolean)=>Promise<boolean>; dirty?:()=>boolean; requestDraftDiscard?:()=>void; discardDraftOnOpen?:boolean; draftMessageId?:string; id:string; kind:'messages'|'composer'|'settings'|'attachment'|'module'|'outbox'|'attachments'|'sharing'|'folder'; title:string; surface?:ShellSurface; reference?:string; draftId?:string; accountId?:string; view?:MessageView; initial?:ComposeInitial; navigation?:SettingsNavigation; attachment?:AttachmentTabItem }
   const [panes,setPanes]=createSignal<Pane[]>([]);
   const activePane=createMemo(()=>panes().find(pane=>pane.id===subTabs.activeId()));
   const [workspaceReady,setWorkspaceReady]=createSignal(false);
@@ -338,14 +338,35 @@ export function MailboxScreen(): JSX.Element {
   let restoreIntent=0,draftPreviewIntent=0;
   function noteWorkspaceIntent():void {restoreIntent+=1;draftPreviewIntent+=1;}
   function canOpenPane(id?:string):boolean {if(id&&panes().some(pane=>pane.id===id))return true;if(panes().length<MAX_WORKSPACE_TABS-1)return true;app.showToast('info',t('mail-workspace-limit'));return false;}
-  function openComposer(initial?:ComposeInitial,resumeDraftId?:string,restoredId?:string):void {
+  function openComposer(initial?:ComposeInitial,resumeDraftId?:string,restoredId?:string,draftAction?:{messageId:string;discard:boolean}):void {
     if(!restoredId)noteWorkspaceIntent();
-    if(resumeDraftId){const existing=panes().find(pane=>pane.kind==='composer'&&pane.draftId===resumeDraftId);if(existing){existing.detach?.reattach();router.navigate('mail');subTabs.activate(existing.id);return;}}
+    if(resumeDraftId){
+      const existing=panes().find(pane=>pane.kind==='composer'&&pane.draftId===resumeDraftId);
+      if(existing){
+        existing.detach?.reattach();router.navigate('mail');subTabs.activate(existing.id);
+        if(draftAction)existing.draftMessageId=draftAction.messageId;
+        if(draftAction?.discard){
+          if(existing.requestDraftDiscard)existing.requestDraftDiscard();
+          else existing.discardDraftOnOpen=true;
+        }
+        return;
+      }
+    }
     if(!canOpenPane(restoredId))return;
     router.navigate('mail');
     const title=initial?.subject || rawT('mail-compose');
     const id=subTabs.open({kind:'composer',title,...(restoredId?{id:restoredId}:{})});
-    setPanes(old=>[...old,{id,kind:'composer',title,autoDetach:!restoredId&&settings()['mail.composeWindow']?.value==='window',...(resumeDraftId?{draftId:resumeDraftId}:{}),...(initial ? {initial} : {})}]);
+    setPanes(old=>[...old,{id,kind:'composer',title,...(draftAction?{draftMessageId:draftAction.messageId,discardDraftOnOpen:draftAction.discard}:{}),autoDetach:!restoredId&&settings()['mail.composeWindow']?.value==='window',...(resumeDraftId?{draftId:resumeDraftId}:{}),...(initial ? {initial} : {})}]);
+  }
+  function registerDraftDiscard(pane:Pane,request:()=>void):void{
+    pane.requestDraftDiscard=request;
+    if(pane.discardDraftOnOpen){pane.discardDraftOnOpen=false;request();}
+  }
+  function closeDiscardedDraftPreview(messageId:string|undefined):void{
+    if(!messageId)return;
+    if(previewId===messageId)closePreview();
+    const reader=panes().find(pane=>pane.kind==='messages'&&pane.reference===messageId);
+    if(reader)void closePane(reader.id);
   }
   function openNewMessage():void {openComposer();}
   // A recalled send (toast Undo, Outbox "Recall and edit") returns as a draft.
@@ -494,20 +515,41 @@ export function MailboxScreen(): JSX.Element {
     const tabbed=panes().some(pane=>pane.id===`message:${app.accountId() ?? ''}:${messageId}`);
     return openDraftOrMessage(messageId,undefined,tabbed?'tab':messageOpenTarget(gesture,{readingPane:readingPane(),narrow:narrow()}));
   }
-  /** Continue editing the open draft message: the same account-draft resolve as opening it from the list. */
-  async function editDraft(messageId:string):Promise<void>{
+  /** Resolve a managed draft, or adopt the existing message on explicit edit. */
+  async function resumeMessageDraft(messageId:string,adopt:boolean,discard=false):Promise<'opened'|'unavailable'|'account-changed'>{
     const owner=preferenceAccount();
-    if(!owner?.storageAuthority)return;
-    try{const result=await accountDraftApi(owner).resolve(messageId);if(!preferenceAccountIsCurrent(owner))return;if(result.draft?.state){const draft=localAccountDraft(result.draft);saveDraft(draft);openComposer(undefined,draft.id);return;}}
-    catch{if(!preferenceAccountIsCurrent(owner))return;}
-    toast.error(t('mail-draft-edit-failed'));
+    if(!owner?.storageAuthority||owner.id!==app.accountId())return 'unavailable';
+    try {
+      const api=accountDraftApi(owner);
+      const resolved=await api.resolve(messageId);
+      if(!preferenceAccountIsCurrent(owner))return 'account-changed';
+      const record=resolved.draft??(adopt?await api.adopt(messageId):null);
+      if(!preferenceAccountIsCurrent(owner))return 'account-changed';
+      if(record?.state){
+        const cached=listDrafts(owner.id,owner.storageAuthority).find(draft=>draft.id===record.id);
+        const active=panes().some(pane=>pane.kind==='composer'&&pane.draftId===record.id);
+        // Refresh a cached server copy while preserving unconfirmed local edits.
+        const newerServerCopy=cached?.serverStatus==='saved'&&record.status==='saved'&&
+          cached.serverRevision!==record.revision&&cached.savedAt<record.savedAt*1000;
+        if(!active&&(!cached||newerServerCopy)){
+          saveDraft(localAccountDraft(record),{allowEmpty:true});
+        }
+        openComposer(undefined,record.id,undefined,{messageId,discard});
+        return 'opened';
+      }
+    } catch {
+      if(!preferenceAccountIsCurrent(owner))return 'account-changed';
+    }
+    return 'unavailable';
+  }
+  async function editDraft(messageId:string,discard=false):Promise<void>{
+    if(await resumeMessageDraft(messageId,true,discard)==='unavailable'){
+      toast.error(t(discard?'mail-draft-discard-pending':'mail-draft-edit-failed'));
+    }
   }
   async function openDraftOrMessage(messageId:string,opener?:string,target:'pane'|'tab'='tab',focusOnly=false):Promise<void>{
-    const owner=preferenceAccount(),message=app.messages().find(item=>item.id===messageId);
-    if(owner?.storageAuthority&&message?.keywords?.['$draft']){
-      try{const result=await accountDraftApi(owner).resolve(messageId);if(!preferenceAccountIsCurrent(owner))return;if(result.draft?.state){const draft=localAccountDraft(result.draft);saveDraft(draft);openComposer(undefined,draft.id);return;}}
-      catch{if(!preferenceAccountIsCurrent(owner))return;}
-    }
+    const message=app.messages().find(item=>item.id===messageId);
+    if(message?.keywords?.['$draft']&&await resumeMessageDraft(messageId,false)!=='unavailable')return;
     if(target==='pane')openPreview(messageId);else openMessageTab(messageId,false,opener,focusOnly);
   }
   function openPreview(messageId:string):void {
@@ -1493,9 +1535,9 @@ export function MailboxScreen(): JSX.Element {
               onFocusIn={()=>{if(companion()!==pane.id)subTabs.activate(pane.id);}} onPointerDown={()=>{if(companion()!==pane.id)subTabs.activate(pane.id);}}>
               <CommandRibbonScope active={subTabs.activeId()===pane.id&&!pane.detach?.isDetached()}><DetachedWorkspacePane title={()=>subTabs.tabs().find(tab=>tab.id===pane.id)?.title??pane.title} account={()=>mailboxNickname(app.linkedMailboxId())??app.me()?.username} register={handle=>{pane.detach=handle;if(pane.autoDetach){pane.autoDetach=false;queueMicrotask(()=>handle.detach());}setPaneWindowRevision(value=>value+1);}}>{()=> <>
               <Show when={pane.draftPreview}>{draft=><DraftPreview draft={draft()} active={subTabs.activeId()===pane.id} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={()=>void closePane(pane.id)}/>}</Show>
-              <Show when={pane.kind==='messages' && pane.view}>{view=><><Show when={view().error()}><p role="alert">{t('mail-workspace-load-error')}</p></Show><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} view={view()} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} onCompose={initial=>openReply(initial,pane.sourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/></>}</Show>
+              <Show when={pane.kind==='messages' && pane.view}>{view=><><Show when={view().error()}><p role="alert">{t('mail-workspace-load-error')}</p></Show><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} onDeleteDraft={id=>void editDraft(id,true)} view={view()} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} onCompose={initial=>openReply(initial,pane.sourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/></>}</Show>
               <Show when={pane.kind==='attachment' && pane.attachment}>{item=><AttachmentTab item={item()}/>}</Show>
-              <Show when={pane.kind==='composer'}><Compose embedded ribbonMount={app.layout()==='ribbon'&&!pane.detach?.isDetached()?composerRibbonMount():undefined} ribbonLayout={ribbonLayoutActions} onOpenSettings={openSettings} registerBeforeClose={(handler,dirty)=>{pane.beforeClose=handler;pane.dirty=dirty;}} onSubjectChange={subject=>subTabs.rename(pane.id,subject.trim()||rawT('mail-compose'))} onDraftIdChange={id=>{if(pane.draftId!==id){pane.draftId=id;setDraftRevision(value=>value+1);}}} {...(pane.draftId?{resumeDraftId:pane.draftId}:{})} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} {...(pane.initial ? {initial:pane.initial} : {})}/></Show>
+              <Show when={pane.kind==='composer'}><Compose embedded ribbonMount={app.layout()==='ribbon'&&!pane.detach?.isDetached()?composerRibbonMount():undefined} ribbonLayout={ribbonLayoutActions} onOpenSettings={openSettings} registerBeforeClose={(handler,dirty)=>{pane.beforeClose=handler;pane.dirty=dirty;}} registerDraftDiscard={request=>registerDraftDiscard(pane,request)} onDraftDiscarded={()=>closeDiscardedDraftPreview(pane.draftMessageId)} onSubjectChange={subject=>subTabs.rename(pane.id,subject.trim()||rawT('mail-compose'))} onDraftIdChange={id=>{if(pane.draftId!==id){pane.draftId=id;delete pane.draftMessageId;setDraftRevision(value=>value+1);}}} {...(pane.draftId?{resumeDraftId:pane.draftId}:{})} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} {...(pane.initial ? {initial:pane.initial} : {})}/></Show>
               <Show when={pane.kind==='folder'&&pane.reference}><FolderPane onOpenReplyDraft={id=>void openReplyDraft(id)} onSelectionModeChange={enabled=>setFolderSelecting(modes=>({...modes,[pane.id]:enabled}))} selecting={folderSelecting()[pane.id]===true} mailboxId={pane.reference!} beforeGlobalAction={()=>pane.detach?.reattach()} registerRefresh={refresh=>{pane.refresh=refresh;}} active={subTabs.activeId()===pane.id} companion={companion()===pane.id} onOpen={id=>void openDraftOrMessage(id,pane.id)}/></Show>
               <Show when={pane.kind==='outbox'}><AsyncBoundary name="Mailbox/Outbox"><Suspense fallback={<AsyncPending message={t('mail-loading')}/>}><Outbox/></Suspense></AsyncBoundary></Show>
               <Show when={pane.kind==='attachments'}><Attachments accountId={app.accountId()} mailboxes={app.mailboxes()} loadPage={position=>app.listAttachmentsPage(position)} onOpen={openAttachmentTab} onOpenSplit={item=>openAttachmentFromReader(item,true)} onDownload={downloadAttachmentItem} onLocateMessage={locateAttachmentMessage} onForwardFiles={forwardAttachmentFiles} onForwardMessages={forwardAttachmentMessages} onDownloadZip={zipAttachmentItems} onDeleteMessages={deleteAttachmentMessages} onOpenMessage={item=>openMessageTab(item.emailId)}/></Show>
@@ -1518,7 +1560,7 @@ export function MailboxScreen(): JSX.Element {
             </Show>
           </div>
           <section class="workspace-pane workspace-reading-pane" aria-label={t('mail-reading-pane')} data-testid="reading-pane" hidden={!previewVisible()} inert={!previewVisible()}>
-            <CommandRibbonScope active={previewVisible()}><Show when={app.selectedIds().size>0} fallback={<Show when={previewDraft()} fallback={<Show when={preview()} fallback={<p class="reader__empty">{t('mail-reader-empty')}</p>}>{view=><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} view={view()} active={previewVisible()} onClose={closePreview} onCompose={initial=>openReply(initial,previewSourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/>}</Show>}>{draft=><DraftPreview draft={draft()} active={previewVisible()} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={closePreview}/>}</Show>}><BulkSelectionSummary onCancel={()=>setSelectionReset(value=>value+1)}/></Show></CommandRibbonScope>
+            <CommandRibbonScope active={previewVisible()}><Show when={app.selectedIds().size>0} fallback={<Show when={previewDraft()} fallback={<Show when={preview()} fallback={<p class="reader__empty">{t('mail-reader-empty')}</p>}>{view=><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} onDeleteDraft={id=>void editDraft(id,true)} view={view()} active={previewVisible()} onClose={closePreview} onCompose={initial=>openReply(initial,previewSourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/>}</Show>}>{draft=><DraftPreview draft={draft()} active={previewVisible()} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={closePreview}/>}</Show>}><BulkSelectionSummary onCancel={()=>setSelectionReset(value=>value+1)}/></Show></CommandRibbonScope>
           </section>
         </div>
         <Show when={transfer()} keyed>{request=>

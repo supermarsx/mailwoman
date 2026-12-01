@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { embedSignatureImages, embeddedImageFile, embeddedImageSources, inlineAttachments, inlineRefusal, newCid, referencedCids } from './inlineImages.ts';
+import { embedSignatureImages, embeddedImageFile, embeddedImageSources, inlineAttachments, inlineRefusal, newCid, referencedCids, renameEmbeddedImage } from './inlineImages.ts';
 
 const img = (cid: string): { cid: string; blobId: string; type: string; name: string; size: number } => ({
   cid,
@@ -65,6 +65,17 @@ describe('embedded signature images (t49)', () => {
     const html = `<p><img src="${PNG}" alt="a"></p><p><img src="${PNG}" alt="b"></p>`;
     expect(await embedSignatureImages(html, async () => [{ cid: 'c1@mailwoman' }])).toBe('<p><img src="cid:c1@mailwoman" alt="a"></p><p><img src="cid:c1@mailwoman" alt="b"></p>');
     expect(await embedSignatureImages(html, async () => [])).toBe(html);
+  });
+  it('passes renamed files to the upload and keeps identical images with different filenames distinct', async () => {
+    const original = `<p><img src="${PNG}" alt="a"><img src="${PNG}" alt="b"></p>`;
+    const renamed = renameEmbeddedImage(original, 1, PNG, 'Team & brand.png');
+    const names: string[] = [];
+    const outgoing = await embedSignatureImages(renamed, async ([file]) => {
+      names.push(file!.name);
+      return [{ cid: `${names.length}@mailwoman` }];
+    });
+    expect(names).toEqual(['signature-1.png', 'Team & brand.png']);
+    expect(outgoing).toBe('<p><img src="cid:1@mailwoman" alt="a"><img src="cid:2@mailwoman" alt="b"></p>');
   });
 });
 

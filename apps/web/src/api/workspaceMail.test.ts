@@ -53,7 +53,7 @@ it('keeps Smart Archive settings and membership replay bound to the source and r
 it('keeps inactive identity probes scoped, abortable and out of durable offline clients',async()=>{
  activateAccountPreferences('account','primary_authority_1234');
  const signal=new AbortController().signal;
- mock.mockImplementation(async(path,init)=>{expect(init).toMatchObject({mailboxContext:'linked-b',cache:'no-store',redirect:'error',signal});return Response.json(path.endsWith('/api/me')?{accountId:'b',storageAuthority:'linked_authority_12345'}:{state:'session'});});
+ mock.mockImplementation(async(path,init)=>{expect(init).toMatchObject({mailboxContext:'linked-b',cache:'no-store',redirect:'error',pace:'background',promptStepUp:false,signal});return Response.json(path.endsWith('/api/me')?{accountId:'b',storageAuthority:'linked_authority_12345'}:{state:'session'});});
  expect(await readLinkedMailboxIdentity('linked-b',signal)).toMatchObject({user:{accountId:'b'},discovery:{state:'session'}});expect(mock).toHaveBeenCalledTimes(2);
  mock.mockImplementation(async()=>{const response=Response.json({state:'foreign'});vi.spyOn(response,'json').mockImplementation(async()=>{activateAccountPreferences('other','foreign_authority_1234');return {state:'foreign'};});return response;});
  await expect(readLinkedMailboxIdentity('linked-b',signal)).rejects.toMatchObject({name:'AbortError'});

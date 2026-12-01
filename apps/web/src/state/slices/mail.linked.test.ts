@@ -77,6 +77,42 @@ describe('mailbox switching publication',()=>{
       expect(mail.me()).toBeNull();expect(mail.messages()).toEqual([]);expect(activeLinkedMailbox()).toBeNull();
     }finally{dispose();}});
   });
+
+  it('coalesces overlapping Events badge reads and discards counts from the previous mailbox',async()=>{
+    const client=transport();
+    const original=vi.mocked(client.jmap).getMockImplementation()!;
+    const counts=(total:number,unread:number):JmapResponse=>({sessionState:'s',methodResponses:[
+      ['Email/query',{accountId:'same',ids:[],position:0,total},'all'],
+      ['Email/query',{accountId:'same',ids:[],position:0,total:unread},'unread'],
+    ]});
+    let defer=false,signal:AbortSignal|undefined,release!:(value:JmapResponse)=>void;
+    vi.mocked(client.jmap).mockImplementation(async(body,options)=>{
+      if(body.methodCalls[0]?.[2]!=='all')return original(body,options);
+      if(activeLinkedMailbox())return counts(4,2);
+      if(!defer)return counts(2,1);
+      signal=options?.signal;
+      return new Promise(resolve=>{release=resolve;});
+    });
+    await createRoot(async dispose=>{try{
+      const mail=createMailSlice({client,showToast:vi.fn()});
+      await mail.login({username:'parent',password:'p'});
+      await mail.refreshEventsCounts();
+      expect(mail.eventsCounts()).toEqual({total:2,unread:1});
+
+      defer=true;
+      const delayed=mail.refreshEventsCounts();
+      expect(mail.refreshEventsCounts()).toBe(delayed);
+      expect(vi.mocked(client.jmap).mock.calls.filter(([body])=>body.methodCalls[0]?.[2]==='all')).toHaveLength(2);
+      await mail.switchLinkedMailbox('child-link');
+      expect(signal?.aborted).toBe(true);
+      expect(mail.eventsCounts()).toBeNull();
+      await mail.refreshEventsCounts();
+      expect(mail.eventsCounts()).toEqual({total:4,unread:2});
+      release(counts(99,99));
+      await delayed;
+      expect(mail.eventsCounts()).toEqual({total:4,unread:2});
+    }finally{dispose();}});
+  });
 });
 
 it('uses a warm verified identity only after fresh linked authorization and refreshes cached rows',async()=>{
@@ -101,8 +137,45 @@ it('preloads scoped linked headers without publishing them and respects a disabl
  vi.mocked(readLinkedMailboxIdentity).mockResolvedValue({user:identity(true),discovery:discovery(true)});
  vi.mocked(readWorkspaceJmap).mockImplementation(async(target,body)=>{expect(target.linkId).toBe('child-link');expect(activeLinkedMailbox()).toBeNull();return {sessionState:'s',methodResponses:body.methodCalls.map(call=>call[0]==='Mailbox/get'?[call[0],{accountId:'same',state:'s',list:[{id:'child-inbox',role:'inbox'}]},call[2]]:call[0]==='Email/query'?[call[0],{accountId:'same',ids:[],position:0,total:0},call[2]]:[call[0],{accountId:'same',list:[]},call[2]])};});
  const list:LinkedMailboxList={primary:{accountId:'same',address:'parent@example.org',storageAuthority:'msa1_parent_verified'},accounts:[{id:'child-link',accountId:'same',displayName:'Child',storageAuthority:'msa1_child_verified',status:'ready',revision:'1'}],policy:{enabled:true,maxAccounts:4,supportedAuthentication:['password']}};
- await mail.preloadLinkedMailboxes(list);expect(readWorkspaceJmap).toHaveBeenCalledTimes(2);expect(mail.me()?.username).toBe('parent@example.org');expect(mail.messages()[0]?.subject).toBe('parent');
+ await mail.preloadLinkedMailboxes(list);expect(readWorkspaceJmap).toHaveBeenCalledTimes(2);
+ expect(vi.mocked(readWorkspaceJmap).mock.calls.map(call=>call[3])).toEqual([false,false]);
+ expect(mail.me()?.username).toBe('parent@example.org');expect(mail.messages()[0]?.subject).toBe('parent');
  clearLinkedMailboxCache();vi.mocked(readWorkspaceJmap).mockClear();await policy(false);await mail.preloadLinkedMailboxes(list);expect(readWorkspaceJmap).not.toHaveBeenCalled();
+ }finally{dispose();}});
+});
+
+it('preloads two linked mailboxes concurrently and lets a slow mailbox hold only its own slot',async()=>{
+ const client=transport();
+ await createRoot(async dispose=>{try{
+  const mail=createMailSlice({client,showToast:vi.fn()});
+  await mail.login({username:'parent',password:'p'});clearLinkedMailboxCache();
+  await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'accounts.preloadLinked':{value:true,source:'user',locked:false}}})});
+  const list:LinkedMailboxList={
+   primary:{accountId:'same',address:'parent@example.org',storageAuthority:'msa1_parent_verified'},
+   accounts:['a','b','c'].map(id=>({id,accountId:id,displayName:id,storageAuthority:`msa1_${id}`,status:'ready',revision:'1'})),
+   policy:{enabled:true,maxAccounts:4,supportedAuthentication:['password']},
+  };
+  const release=new Map<string,()=>void>();
+  let finishing=false;
+  const load=vi.mocked(readLinkedMailboxIdentity);
+  load.mockImplementation(async id=>{
+   if(!finishing)await new Promise<void>(resolve=>{release.set(id,resolve);});
+   throw new Error('Mailbox temporarily unavailable');
+  });
+  const preloading=mail.preloadLinkedMailboxes(list);
+  try{
+   await vi.waitFor(()=>expect([...release.keys()]).toEqual(['a','b']));
+   await mail.preloadLinkedMailboxes(list);
+   expect(load).toHaveBeenCalledTimes(2);
+   release.get('b')?.();
+   await vi.waitFor(()=>expect([...release.keys()]).toEqual(['a','b','c']));
+   expect(mail.messages()[0]?.subject).toBe('parent');
+   expect(activeLinkedMailbox()).toBeNull();
+  }finally{
+   finishing=true;
+   for(const finish of release.values())finish();
+   await preloading;
+  }
  }finally{dispose();}});
 });
 
@@ -126,7 +199,7 @@ it('opens verified folders during preload and obtains the first page under fresh
   const original=vi.mocked(client.jmap).getMockImplementation()!;
   let releasePage!:()=>void;
   vi.mocked(client.jmap).mockClear().mockImplementation(async(body,opts)=>{
-    if(body.methodCalls.some(([method])=>method==='Email/query'))await new Promise<void>(resolve=>{releasePage=resolve;});
+    if(!releasePage&&body.methodCalls.some(([method])=>method==='Email/query'))await new Promise<void>(resolve=>{releasePage=resolve;});
     return original(body,opts);
   });
   vi.mocked(client.me).mockClear();vi.mocked(client.session).mockClear();
@@ -139,5 +212,9 @@ it('opens verified folders during preload and obtains the first page under fresh
   expect(speculativeSignal!.aborted).toBe(true);
   releaseSpeculative({sessionState:'s',methodResponses:[]});await preloading;
   releasePage();await switching;expect(mail.messages()[0]?.subject).toBe('child');
+  await vi.waitFor(()=>expect(mail.mailboxes()[0]?.name).toBe('Inbox'));
+  const methods=vi.mocked(client.jmap).mock.calls.flatMap(([body])=>body.methodCalls.map(([method])=>method));
+  expect(methods.filter(method=>method==='Email/query')).toHaveLength(1);
+  expect(methods.filter(method=>method==='Mailbox/get')).toHaveLength(1);
  }finally{dispose();}});
 });

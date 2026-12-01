@@ -1278,6 +1278,7 @@ mail-delete-sender-help = Recherchez les messages de cet expéditeur dans tous l
 mail-delete-sender-title = Supprimer tous les messages de cet expéditeur
 
 mail-draft-continue = Continuer la modification
+mail-draft-delete = Supprimer le brouillon
 
 mail-draft-edit = Modifier le brouillon
 

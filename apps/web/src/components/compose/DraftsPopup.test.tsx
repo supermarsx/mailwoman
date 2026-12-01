@@ -18,7 +18,7 @@ function setup(over: Partial<DraftsPopupProps> = {}, accounts = [account('a1', '
     open: true, accountDrafts: list, localDrafts: () => [local('l1', 'Local one', 50)], accountSupported: true, loading: false,
     loadFailed: false, currentId: 'a1', onRetryLoad: vi.fn(), onOpenAccount: vi.fn(), onOpenLocal: vi.fn(),
     onDiscardAccount: vi.fn(async (d: AccountDraftDocument) => { setList((l) => l.filter((x) => x.id !== d.id)); return true; }),
-    onDiscardLocal: vi.fn(), onClose: vi.fn(), ...over,
+    onDiscardLocal: vi.fn(async () => true), onClose: vi.fn(), ...over,
   };
   render(() => <DraftsPopup {...props} />);
   return props;

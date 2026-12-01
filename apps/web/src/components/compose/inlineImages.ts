@@ -143,16 +143,51 @@ export function storedImage(img: InlineImage): StoredInlineImage {
   return { cid: img.cid, blobId: img.blobId, type: img.type, name: img.name, size: img.size };
 }
 
-/** The `src="data:image/...;base64,..."` references of a serialised signature
- *  (t49: a signature keeps its images embedded, `richtext.ts` EMBEDDED_IMAGE),
- *  each once, in order of first use. */
+export const EMBEDDED_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+export const EMBEDDED_IMAGE_FILENAME = 'data-mw-filename';
+export const EMBEDDED_IMAGE_FILENAME_LIMIT = 128;
+
+export function cleanEmbeddedImageFilename(value: string): string {
+  return value.replace(/\p{Cc}/gu, '').replace(/[/\\]/g, '_').trim().slice(0, EMBEDDED_IMAGE_FILENAME_LIMIT);
+}
+
+function embeddedImages(html: string): { template: HTMLTemplateElement; images: { node: HTMLImageElement; src: string; name: string }[] } {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const defaultNames = new Map<string, string>();
+  const images = Array.from(template.content.querySelectorAll<HTMLImageElement>('img[src]')).flatMap((node) => {
+    const src = (node.getAttribute('src') ?? '').trim();
+    if (!EMBEDDED_IMAGE.test(src)) return [];
+    let defaultName = defaultNames.get(src);
+    if (defaultName === undefined) {
+      const type = src.slice('data:image/'.length, src.indexOf(';'));
+      defaultName = `signature-${defaultNames.size + 1}.${type === 'jpeg' ? 'jpg' : type}`;
+      defaultNames.set(src, defaultName);
+    }
+    const name = cleanEmbeddedImageFilename(node.getAttribute(EMBEDDED_IMAGE_FILENAME) ?? '') || defaultName;
+    return [{ node, src, name }];
+  });
+  return { template, images };
+}
+
+export function embeddedImageNames(html: string): { src: string; name: string }[] {
+  if (!html.includes('data:image/')) return [];
+  return embeddedImages(html).images.map(({ src, name }) => ({ src, name }));
+}
+
 export function embeddedImageSources(html: string): string[] {
-  const out: string[] = [];
-  for (const m of html.matchAll(/src="(data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})"/g)) {
-    const src = m[1]!;
-    if (!out.includes(src)) out.push(src);
-  }
-  return out;
+  return [...new Set(embeddedImageNames(html).map((image) => image.src))];
+}
+
+export function renameEmbeddedImage(html: string, index: number, src: string, filename: string): string {
+  const { template, images } = embeddedImages(html);
+  const image = images[index];
+  if (image === undefined || image.src !== src) return html;
+  const name = cleanEmbeddedImageFilename(filename);
+  if (name === image.name || (name === '' && !image.node.hasAttribute(EMBEDDED_IMAGE_FILENAME))) return html;
+  if (name === '') image.node.removeAttribute(EMBEDDED_IMAGE_FILENAME);
+  else image.node.setAttribute(EMBEDDED_IMAGE_FILENAME, name);
+  return template.innerHTML;
 }
 
 /** An embedded image as a file the composer can upload, or `null` when it is
@@ -179,15 +214,21 @@ export async function embedSignatureImages(
   html: string,
   upload: (files: File[]) => Promise<{ cid: string }[]>,
 ): Promise<string> {
-  let out = html;
-  let index = 0;
-  for (const src of embeddedImageSources(html)) {
-    const type = /^data:image\/([a-z]+);/.exec(src)?.[1] ?? 'png';
-    const file = embeddedImageFile(src, `signature-${++index}.${type === 'jpeg' ? 'jpg' : type}`);
-    if (file === null) continue;
-    const placed = await upload([file]);
-    const cid = placed[0]?.cid;
-    if (cid !== undefined) out = out.split(`src="${src}"`).join(`src="cid:${cid}"`);
+  if (!html.includes('data:image/')) return html;
+  const { template, images } = embeddedImages(html);
+  const uploaded = new Map<string, string | undefined>();
+  let changed = false;
+  for (const { node, src, name } of images) {
+    const key = `${src}\n${name}`;
+    if (!uploaded.has(key)) {
+      const file = embeddedImageFile(src, name);
+      uploaded.set(key, file ? (await upload([file]))[0]?.cid : undefined);
+    }
+    const cid = uploaded.get(key);
+    if (cid === undefined) continue;
+    node.setAttribute('src', `cid:${cid}`);
+    node.removeAttribute(EMBEDDED_IMAGE_FILENAME);
+    changed = true;
   }
-  return out;
+  return changed ? template.innerHTML : html;
 }
