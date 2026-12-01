@@ -14,13 +14,18 @@ const journalBooleans=['earlyAck','journalReplayPending','draining'];
 function journalFields(value){
  if(value.ackMode===undefined)return {};
  if(!['commit','journal'].includes(value.ackMode)||journalCounters.some(key=>!Number.isSafeInteger(value[key])||value[key]<0)||journalBooleans.some(key=>typeof value[key]!=='boolean')||!(value.journalRows===null||value.journalRows===undefined||Number.isSafeInteger(value.journalRows)&&value.journalRows>=0))throw new Error('Invalid index publication journal evidence');
- return {ackMode:value.ackMode,journalRows:value.journalRows??null,...Object.fromEntries([...journalCounters,...journalBooleans].map(key=>[key,value[key]]))};
+ if(value.journalRowsAtSample!==undefined&&(!Number.isSafeInteger(value.journalRowsAtSample)||value.journalRowsAtSample<0))throw new Error('Invalid live index publication journal count');
+ return {ackMode:value.ackMode,journalRows:value.journalRows??null,
+  ...(value.journalRowsAtSample===undefined?{}:{journalRowsAtSample:value.journalRowsAtSample}),
+  ...Object.fromEntries([...journalCounters,...journalBooleans].map(key=>[key,value[key]]))};
 }
 export function qualifiesIndexPublication(diagnostics) {
  let before,after;
  try {before=indexPublicationReport(diagnostics?.before?.searchIndex?.publication);after=indexPublicationReport(diagnostics?.after?.searchIndex?.publication);}catch{return false;}
  if(!before||!after)return false;
  if(![before,after].every(value=>value.running&&!value.poisoned&&!value.requiresFullRebuild&&value.pendingJobs===0&&value.pendingBytes===0&&value.queuedJobs===0&&value.pendingRepairMessages===0&&value.erasingAccounts===0))return false;
+ if([before,after].some(value=>(value.journalRowsAtSample??0)!==0||value.journalReplayPending))return false;
+ if(before.journalAckFailures!==after.journalAckFailures)return false;
  if(['submittedJobs','completedJobs','failedJobs','publishedBatches','publishedChanges','revalidations'].some(key=>after[key]<before[key]))return false;
  return after.failedJobs===before.failedJobs&&after.submittedJobs-before.submittedJobs===after.completedJobs-before.completedJobs;
 }

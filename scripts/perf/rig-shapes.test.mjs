@@ -58,6 +58,18 @@ test('stage counters: process-wide deltas, or request-scoped when the request pr
  assert.equal(stageCounters({requests:1}).available,false);
 });
 
+test('database timings use stage-local totals and leave unavailable timings blank',()=>{
+ const stage={requests:10,diagnostics:diag(
+  {...ops(0,0,0,0,0),acquire:{calls:10,totalMicros:22000,failures:1}},
+  {...ops(40,0,0,0,0),acquire:{calls:30,totalMicros:52000,failures:3}})};
+ const timing=stageCounters(stage).timing;
+ assert.deepEqual(timing.acquire,{calls:20,failures:2,meanMs:1.5,msPerRequest:3});
+ assert.equal(timing.read,null);
+ const profiled={...ops(0,0,0,0,0),acquire:{calls:5,totalMicros:12500,failures:0}};
+ assert.deepEqual(stageCounters({...stage,diagnostics:diag(ops(0,0,0,0,0),ops(0,0,0,0,0),profiled)}).timing.acquire,
+  {calls:5,failures:0,meanMs:2.5,msPerRequest:1.25});
+});
+
 test('rows, weighted mix and the summary table carry the plan columns and the labels',()=>{
  assert.deepEqual(shapeOf('goal-shape-list-batch'),{name:'list-batch',kind:'read',weight:15});
  assert.equal(shapeOf('transport-healthz').kind,'transport');assert.equal(shapeOf('goal-65-35').kind,'mix');
@@ -77,6 +89,9 @@ test('rows, weighted mix and the summary table carry the plan columns and the la
  assert.match(md,/\| Leg \| Shape \| Kind \| W \| C \| Requests \| Reads\/req \| Writes\/req \| Other\/req \| Commits\/req \(tx \+ autocommit\) \| Upstream cmds\/req \| Server µs CPU\/req/);
  assert.match(md,/\| release-shapes \| list-batch \| read \| 15 \| 32 \| 1000 \| 5 \| 1 \| 0.5 \| 0.4 \(0.3 \+ 0.1\) \| 0.2 \| 10000 \| 5000 \| 200 \| 50 \| 2.00 \| 6.00 \| 0 \| – \| – \| – \| quiet \|/);
  assert.match(md,/Weighted server µs CPU per request from the shapes: 10000/);
+ assert.match(md,/### CPU by service/);
+ assert.match(md,/\| release-shapes \| list-batch \| 32 \| app \| 2 \/ 4 \| 10000 \| 0 \/ 0 \|/);
+ assert.match(md,/\| release-shapes \| list-batch \| 32 \| generator \| 1 \/ 2 \| 5000 \| 0 \/ 0 \|/);
  const transport=legRows({stages:[stageFor('transport-healthz',1)]},{leg:{id:'transport',instrumented:false},samples,hostSamples:[],plan,labels:{app:'app'}});
  assert.match(transport[0].label,/transport control only/);
  const instrumented=legRows({stages:[stageFor('goal-shape-changes',1)]},{leg:{id:'diagnostics-shapes',instrumented:true},samples,hostSamples:[],plan,labels:{app:'app'}});

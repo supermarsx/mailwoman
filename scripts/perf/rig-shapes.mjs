@@ -46,7 +46,8 @@ export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurre
    note:`${TRANSPORT_LABEL}. /healthz has its own admission pool of 8 permits with no wait (t57-e1), so concurrency above 8 measures refusals; the default list stays at or below 8.`}]};
  }
  if(name==='r1'){
-  // Write-behind accounting is SQLite-only (PostgreSQL stays synchronous, t50hp-e8).
+  // Keep the historical PostgreSQL control synchronous. The rig can select
+  // PostgreSQL write-behind explicitly for a comparable arm.
   const modes={...R1_MODES,...(backend==='postgres'?{MW_REQUEST_PROTECTION_ACCOUNTING:'synchronous'}:{})};
   parseT34Selection(modes);
   const base={principals:principals??1000,messages:50,workload:GOAL_MIX_NAME,workers,backend};
@@ -87,6 +88,13 @@ export function stageCounters(stage){
  const txSqlite=d(['commits','sqlite','calls']),txPostgres=d(['commits','postgres','calls']),autocommit=d(['autocommitWrites']);
  const commitsKnown=txSqlite!==null&&txPostgres!==null&&autocommit!==null;
  const per=value=>value===null?null:Number((value/requests).toFixed(3));
+ const timing=(path)=>{
+  const calls=d([...path,'calls']);
+  const usec=d([...path,'totalMicros']);
+  if(calls===null||usec===null)return null;
+  return {calls,failures:d([...path,'failures']),
+   meanMs:calls?Number((usec/calls/1000).toFixed(3)):null,msPerRequest:per(usec/1000)};
+ };
  const upstream=upstreamReport(before?.upstreamCommands,after?.upstreamCommands,{seconds:stage.scheduledSeconds??1,writeRequests:requests});
  return {available:true,source,requests,
   basis:profiled?'request-scoped q() counters of the stage\'s HTTP requests (request profile on)':'process-wide q() counters between the stage\'s before/after diagnostics; include background work and the drain after the window',
@@ -94,6 +102,8 @@ export function stageCounters(stage){
   perRequest:{reads:per(reads),writes:per(writes),other:per(other),statements:reads!==null&&writes!==null&&other!==null?per(reads+writes+other):null,
    transactionCommits:commitsKnown?per(txSqlite+txPostgres):null,autocommitWrites:per(autocommit),databaseCommits:commitsKnown?per(txSqlite+txPostgres+autocommit):null,
    upstreamCommands:upstream.available?per(upstream.commands):null,upstreamWriteCommands:upstream.available?per(upstream.writeCommands):null},
+  timing:{acquire:timing(['acquire']),read:timing(['read']),write:timing(['write']),
+   sqliteCommit:timing(['commits','sqlite']),postgresCommit:timing(['commits','postgres'])},
   commitsAvailable:commitsKnown,commitsNote:commitsKnown?undefined:'the fixture build predates the commit counter (t62-n12)'};
 }
 
@@ -121,7 +131,9 @@ export function legRows(report,{leg,samples,hostSamples,plan,labels,runContainer
    memory:stageMemory(stage,samples,{labels,window}),
    quiet,contaminated:quiet.contaminated,
    ...(shape.kind==='transport'?{label:TRANSPORT_LABEL}:{}),
-   ...(leg.instrumented?{label:'instrumented (sql-shape-diagnostics, request profile on): counts only; CPU and latency are not throughput numbers'}:{})};
+   ...(leg.instrumented?{label:leg.image==='diagnostics'
+    ? 'instrumented (sql-shape-diagnostics, request profile on): counts only; CPU and latency are not throughput numbers'
+    : 'instrumented (request profile on): diagnostic timings and counts only'}:{})};
  });
 }
 
@@ -146,6 +158,7 @@ export function markdownSummary(summary){
  const lines=[`# ${summary.run.toUpperCase()} summary (${summary.backend})`,'',summary.description,'',
   `Host: ${summary.host.vmVcpus} VM vCPUs; cpusets ${Object.entries(summary.cpusets).map(([role,set])=>`${role} ${set}`).join(', ')}. VM vCPUs are not pinned to physical cores.`,
   `Fixture image runtime: ${summary.imageRuntime?`${summary.imageRuntime.libc}; allocator ${summary.imageRuntime.allocator}`:'not recorded'}.`,''];
+ if(summary.databaseProfile)lines.push(`PostgreSQL profile: ${summary.databaseProfile.name}. Full settings are in summary.json.`,'');
  lines.push('| Leg | Shape | Kind | W | C | Requests | Reads/req | Writes/req | Other/req | Commits/req (tx + autocommit) | Upstream cmds/req | Server µs CPU/req | Generator µs CPU/req | rps | rps/allotted server CPU | p50 ms | p99 ms | Errors | App MiB end (max) | App bytes/user | OOM/max events | Quiet |');
  lines.push('| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |');
  for(const row of summary.rows){
@@ -158,6 +171,30 @@ export function markdownSummary(summary){
  if(summary.mix)lines.push(`Weighted server µs CPU per request from the shapes: ${cell(summary.mix.weightedServerUsecPerRequest)}${summary.mix.missingShapes.length?` (missing: ${summary.mix.missingShapes.join(', ')})`:''}; measured mix: ${cell(summary.mix.measuredMix?.usecCpuPerRequest)} µs at ${cell(summary.mix.measuredMix?.acceptedRps)} rps.`,'');
  lines.push('Columns: statements per HTTP request by class (reads = SELECT; writes = INSERT/UPDATE/DELETE/REPLACE; other = BEGIN, PRAGMA and the rest); commits = transaction commits plus autocommit write statements; upstream = commands the in-process upstream fake received; µs CPU from cgroup cpu.stat over the scheduled window divided by requests accepted in it; rps per allotted server CPU = accepted rps / logical CPUs in the server cpusets; p50/p99 from the generator.');
  lines.push('Counts in plain-release legs are process-wide (background work included); counts in the instrumented leg are request-scoped. Instrumented rows are counts only.');
+ const cpuRows=summary.rows.flatMap(row=>row.instrumented?[]:
+  Object.values(row.cpu?.containers??{}).filter(cpu=>cpu.available).map(cpu=>({row,cpu})));
+ if(cpuRows.length){
+  lines.push('', '### CPU by service', '',
+   '| Leg | Shape | C | Service | Average cores used / allocated | CPU µs/request | Throttled periods / periods |',
+   '| --- | --- | ---: | --- | ---: | ---: | ---: |');
+  for(const {row,cpu} of cpuRows){
+   const throttled=cpu.throttle;
+   lines.push(`| ${row.leg} | ${row.shape} | ${cell(row.concurrency)} | ${cpu.role} | ${cell(cpu.coresUsed)} / ${cell(cpu.allottedCpus)} | ${cell(cpu.usecCpuPerRequest)} | ${cell(throttled?.throttledPeriods)} / ${cell(throttled?.periods)} |`);
+  }
+  lines.push('', 'CPU use and throttling cover the scheduled measurement window. CPU per request uses the accepted requests in that window.');
+ }
+ const timed=summary.rows.filter(row=>Object.values(row.database?.timing??{}).some(timing=>timing?.calls>0));
+ if(timed.length){
+  lines.push('', '### Database timings', '',
+   '| Leg | Shape | C | Acquire mean ms | Acquire ms/request | Read mean ms | Write mean ms | Tx commit mean ms |',
+   '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+  for(const row of timed){
+   const {acquire,read,write,sqliteCommit,postgresCommit}=row.database.timing;
+   const commit=summary.backend==='postgres'?postgresCommit:sqliteCommit;
+   lines.push(`| ${row.leg} | ${row.shape} | ${cell(row.concurrency)} | ${cell(acquire?.meanMs)} | ${cell(acquire?.msPerRequest)} | ${cell(read?.meanMs)} | ${cell(write?.meanMs)} | ${cell(commit?.meanMs)} |`);
+  }
+  lines.push('', 'Statement timings include acquisition where applicable. These elapsed-time counters overlap, and process-wide totals also include background work.');
+ }
  for(const note of summary.notes??[])lines.push('',note);
  return lines.join('\n')+'\n';
 }

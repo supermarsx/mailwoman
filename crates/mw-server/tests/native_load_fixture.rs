@@ -41,6 +41,8 @@ fn index_ready(status: &mw_engine::maintenance::SearchIndexStatus, expected: u64
     !status.rebuilding
         && status.documents == expected
         && status.messages == expected
+        && status.partial_documents == 0
+        && !status.validating_membership
         && status.zero_access_documents == 0
         // t34: a journal-mode start must have replayed every leftover row.
         && status.journal_rows == 0
@@ -114,6 +116,13 @@ fn readiness_never_accepts_incomplete_running_or_unexpected_index_documents() {
     assert!(!index_ready(
         &SearchIndexStatus {
             zero_access_documents: 1,
+            ..ready.clone()
+        },
+        200
+    ));
+    assert!(!index_ready(
+        &SearchIndexStatus {
+            partial_documents: 1,
             ..ready.clone()
         },
         200
@@ -1330,6 +1339,15 @@ async fn run(workers: usize) {
                 snapshot["processMemory"] = process_memory::process_memory().unwrap_or(Value::Null);
                 snapshot["sessionTouchBuffer"] = serde_json::to_value(store.session_touch_buffer_stats()).unwrap_or(Value::Null);
                 snapshot["upstreamCommands"] = representative::upstream_commands();
+                let journal_rows_at_sample = match engine.index_publication_journal_rows().await {
+                    Ok(rows) => rows,
+                    Err(_) => return (
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        axum::Json(json!({"error":"index publication journal count unavailable"})),
+                    ),
+                };
+                let mut publication = serde_json::to_value(engine.index_publication_status()).unwrap();
+                publication["journalRowsAtSample"] = json!(journal_rows_at_sample);
                 snapshot["searchIndex"] = json!({
                     "storage":fixture_storage_proof(&engine,index_mode),
                     "writerConfiguration":engine.search().writer_configuration(),
@@ -1339,7 +1357,7 @@ async fn run(workers: usize) {
                     "listProjectionSearches":engine.search().list_projection_search_count(),
                     "listProjectionDocumentReads":engine.search().list_projection_doc_read_count(),
                     "timings":mw_search::timing::snapshot(),
-                    "publication":engine.index_publication_status(),
+                    "publication":publication,
                 });
                 (
                     axum::http::StatusCode::OK,

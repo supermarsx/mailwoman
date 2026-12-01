@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
-import {join} from 'node:path';
+import {basename,join} from 'node:path';
 import os from 'node:os';
 import {discover,sampleOnce,parseArgs,run} from './rig-sampler.mjs';
 import {parseSamples} from './rig-cgroup.mjs';
@@ -44,4 +44,29 @@ test('the loop writes parseable JSON lines and stops; arguments are strict',asyn
  }finally{await rm(root,{recursive:true,force:true});}
  assert.deepEqual(parseArgs(['--root=/r','--out=/o',`--label=app=${ID(1)}`]).labels,{app:ID(1)});
  for(const bad of [['--root=/r','--out=/o'],['--root=/r','--out=/o','--label=app=xyz'],['--root=/r','--out=/o',`--label=app=${ID(1)}`,'--interval-ms=10'],['--bogus=1']])assert.throws(()=>parseArgs(bad));
+});
+
+test('slow memory reads do not delay the stage CPU witnesses',async()=>{
+ const labels={app:ID(1),generator:ID(2),database:ID(3)};
+ const roots=new Map(Object.entries(labels).map(([label,id])=>[id,join('fake',label)]));
+ const cpuPaths=new Set([...roots.values()].map(dir=>join(dir,'cpu.stat')));
+ const started=[];
+ let markMemory,releaseMemory;
+ const memoryStarted=new Promise(resolve=>{markMemory=resolve;});
+ const delayedMemory=new Promise(resolve=>{releaseMemory=resolve;});
+ const reading=sampleOnce({labels,discovered:roots,procStatPath:'proc-stat',read:async path=>{
+  started.push(path);
+  if(cpuPaths.has(path))return stat(123);
+  if(path==='proc-stat')return 'cpu0 1 0 1 10 0 0 0 0 0 0';
+  if(basename(path)==='memory.current'){markMemory();return delayedMemory;}
+  throw new Error('optional metric unavailable');
+ }});
+ await memoryStarted;
+ try{
+  assert.ok(started.includes('proc-stat'));
+  for(const path of cpuPaths)assert.ok(started.includes(path),path);
+ }finally{releaseMemory('456');}
+ const sample=await reading;
+ assert.equal(sample.containers.database.cpu.usage_usec,123);
+ assert.equal(sample.containers.database.mem.current,456);
 });

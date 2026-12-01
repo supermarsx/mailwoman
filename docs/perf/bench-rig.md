@@ -71,8 +71,12 @@ node scripts/perf/bench-rig.mjs run --run=r1 --run-id=r1-1 --image=rig-fixture:<
   --vcpus=26 --app=4 --generator=4 --rig=1 --host-sampler --confirm-bench-slot
 ```
 
-R1 on PostgreSQL 16 (own cpuset of 4; write-behind accounting is SQLite-only, so that leg uses synchronous
-accounting): add `--backend=postgres --database=4`.
+For an R1 PostgreSQL 16 control run with synchronous accounting, add
+`--backend=postgres --database=4`. Add `--request-protection-accounting=write-behind`
+for a comparison on the same CPUs and fixture image.
+Use `--postgres-profile=dedicated` to compare the production tuning profile
+against the rig's default settings on the same CPU allocation and 4 GiB
+database limit. The run plan and summary record the selected settings.
 
 Generator: `--generator-impl=node` (default; one Node worker process per generator CPU) or
 `--generator-impl=native --native-generator-bin=<host path of a Linux mw-loadgen>` (t62-n10,

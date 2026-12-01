@@ -35,10 +35,13 @@ import {parseSamples} from './rig-cgroup.mjs';
 import {containerMemory,memoryAt} from './rig-memory.mjs';
 import {DEFAULT_THRESHOLDS} from './rig-quiet.mjs';
 import {runDefinition,legRows,weightedMix,markdownSummary} from './rig-shapes.mjs';
+import {postgresArgs,postgresProfile} from './postgres-profile.mjs';
 import {compare,markdownComparison,metricsOfSummary,readBaseline,writeBaseline,bless,DEFAULT_THRESHOLD} from './rig-compare.mjs';
 
 const HERE=dirname(fileURLToPath(import.meta.url));
 const PG_FIXTURE_DATABASE='mw_fixture_rig';
+const PG_MEMORY_GIB=4;
+const PG_DEFAULT_SETTINGS=Object.freeze({max_connections:'300'});
 export const SAMPLE_INTERVAL_MS=250,HOST_INTERVAL_MS=2000;
 
 export function parseArgs(argv){
@@ -48,7 +51,7 @@ export function parseArgs(argv){
  for(const arg of rest){
   if(!arg.startsWith('--'))throw new Error('Use --name=value');
   const at=arg.indexOf('=');const key=at<0?arg.slice(2):arg.slice(2,at),value=at<0?true:arg.slice(at+1);
-  if(!['run','run-id','image','diagnostics-image','report-root','private-root','confirm-bench-slot','backend','vcpus','app','database','generator','upstream','rig','cpuset-app','cpuset-database','cpuset-generator','cpuset-upstream','cpuset-rig','app-memory','transport-concurrency','principals','smoke','host-sampler','host-logical-cpus','legs','dir','generator-impl','native-generator-bin','parent-image','candidate-image','parent-diagnostics-image','candidate-diagnostics-image','candidate','reference','baseline','threshold','bless','reason','out','arm-image-glibc','arm-image-musl','arm-image-jemalloc','arm-image-mimalloc','arena-max','repeat'].includes(key))throw new Error('Unknown option --'+key);
+  if(!['run','run-id','image','diagnostics-image','report-root','private-root','confirm-bench-slot','backend','vcpus','app','database','generator','upstream','rig','cpuset-app','cpuset-database','cpuset-generator','cpuset-upstream','cpuset-rig','app-memory','transport-concurrency','principals','smoke','host-sampler','host-logical-cpus','legs','dir','generator-impl','native-generator-bin','parent-image','candidate-image','parent-diagnostics-image','candidate-diagnostics-image','candidate','reference','baseline','threshold','bless','reason','out','arm-image-glibc','arm-image-musl','arm-image-jemalloc','arm-image-mimalloc','arena-max','repeat','request-protection-accounting','postgres-profile'].includes(key))throw new Error('Unknown option --'+key);
   args[key]=value;
  }
  return {command,args};
@@ -64,6 +67,11 @@ export function buildPlan(args){
  const cpus=explicit?validatePlan(Object.fromEntries(ROLES.map(role=>[role,args['cpuset-'+role]])),{vcpus})
   :allocate({app:int(args.app,4,1,512,'app'),database:backend==='postgres'?int(args.database,4,1,512,'database'):0,generator:int(args.generator,4,1,512,'generator'),upstream:int(args.upstream,0,0,512,'upstream'),rig:int(args.rig,1,1,16,'rig')},{vcpus});
  if(backend==='postgres'&&!cpus.roles.database)throw new Error('A PostgreSQL run needs a database cpuset');
+ const pgProfile=args['postgres-profile']??'default';
+ if(!['default','dedicated'].includes(pgProfile))throw new Error('Invalid --postgres-profile');
+ if(backend!=='postgres'&&args['postgres-profile']!==undefined)throw new Error('--postgres-profile needs --backend=postgres');
+ const databaseProfile=backend==='postgres'?{name:pgProfile,settings:pgProfile==='default'?PG_DEFAULT_SETTINGS:
+  postgresProfile({cpus:cpus.roles.database.cpus,memoryBytes:PG_MEMORY_GIB*1024**3,profile:'dedicated'})}:undefined;
  if(!cpus.roles.rig)throw new Error('The sampler needs a rig cpuset');
  const transportConcurrency=String(args['transport-concurrency']??'4,8');
  if(!/^[0-9]{1,5}(,[0-9]{1,5}){0,9}$/.test(transportConcurrency))throw new Error('Invalid --transport-concurrency');
@@ -71,6 +79,12 @@ export function buildPlan(args){
  const wanted=args.legs===undefined?null:String(args.legs).split(',');
  const legs=wanted?run.legs.filter(leg=>wanted.includes(leg.id)):run.legs;
  if(!legs.length||wanted&&legs.length!==wanted.length)throw new Error('Invalid --legs');
+ const accounting=args['request-protection-accounting'];
+ if(accounting!==undefined){
+  if(!['synchronous','write-behind'].includes(accounting))throw new Error('Invalid --request-protection-accounting');
+  if(legs.some(leg=>!leg.env.MW_REQUEST_PROTECTION_ACCOUNTING))throw new Error('The selected legs do not measure request protection');
+  for(const leg of legs)leg.env.MW_REQUEST_PROTECTION_ACCOUNTING=accounting;
+ }
  const minConcurrency=legs=>Math.min(...legs.flatMap(leg=>leg.env.MW_LOAD_FIXTURE_CONCURRENCY.split(',').map(Number)));
  const generatorImpl=String(args['generator-impl']??'node');
  if(!['node','native'].includes(generatorImpl))throw new Error('Invalid --generator-impl');
@@ -83,6 +97,7 @@ export function buildPlan(args){
  const appMemory=String(args['app-memory']??'8g');
  if(!/^[0-9]{1,4}[mg]$/.test(appMemory))throw new Error('Invalid --app-memory');
  return {schema:1,run:run.name,description:run.description,backend,cpus,legs,generatorWorkers,generator,appMemory,host:hostEnv(cpus),
+  ...(databaseProfile?{databaseProfile}:{}),
   sampler:{intervalMs:SAMPLE_INTERVAL_MS,hostIntervalMs:HOST_INTERVAL_MS,hostSampler:args['host-sampler']===true},
   thresholds:DEFAULT_THRESHOLDS,hostLogicalCpus:int(args['host-logical-cpus'],os.availableParallelism?.()??os.cpus().length,1,4096,'host-logical-cpus')};
 }
@@ -101,8 +116,8 @@ export function legCommands(plan,leg,{prefix,image,envFile,pgEnvFile}){
   network:pg?['network','create','--internal',...owner,net]:null,
   setup:['run','--rm','--name',`${prefix}-setup`,...owner,'--network','none','--mount',`type=volume,source=${scratch},target=/scratch`,'--entrypoint','node',image,'-e',
    "const fs=require('fs');for(const p of ['/scratch/control','/scratch/reports','/scratch/rig']){fs.mkdirSync(p,{recursive:true,mode:0o700});fs.chmodSync(p,0o700);}"],
-  database:pg?['run','-d','--name',database,...owner,'--network',net,'--network-alias','mw-load-pg',...dockerCpuArgs(plan.cpus,'database'),'--memory','4g','--memory-swap','4g',
-   '--env-file',pgEnvFile,'postgres:16','-c','max_connections=300']:null,
+  database:pg?['run','-d','--name',database,...owner,'--network',net,'--network-alias','mw-load-pg',...dockerCpuArgs(plan.cpus,'database'),'--memory',`${PG_MEMORY_GIB}g`,'--memory-swap',`${PG_MEMORY_GIB}g`,
+   '--env-file',pgEnvFile,'postgres:16',...postgresArgs(plan.databaseProfile?.settings??PG_DEFAULT_SETTINGS)]:null,
   app:['run','-d','--name',app,...owner,'--network',pg?net:'none',...dockerCpuArgs(plan.cpus,'app'),'--memory',plan.appMemory,'--memory-swap',plan.appMemory,'--ulimit','nofile=65536:65536',
    '--mount',`type=volume,source=${scratch},target=/scratch`,'--mount',`type=volume,source=${data},target=/tmp`,'--env-file',envFile,image],
   generator:['run','-d','--name',generator,...owner,'--network',`container:${app}`,...dockerCpuArgs(plan.cpus,'generator'),'--memory','2g','--memory-swap','2g','--ulimit','nofile=65536:65536',
@@ -281,6 +296,13 @@ export async function analyseLeg(plan,leg,legDir){
  if(report.coordinationValid===false||report.failedAfterLoad===true)return excluded(report.failureMessage||'Generator coordination failed');
  if(report.t34Modes?.valid===false)return excluded(`Invalid server mode evidence: ${report.t34Modes.invalidReasons?.join(', ')||'no reason provided'}`);
  if(leg.env?.MW_LOAD_FIXTURE_REQUEST_INPUTS_EXPECT&&report.t34Modes?.valid!==true)return excluded('Requested server mode evidence was not verified');
+ const expectedAccounting=leg.env?.MW_REQUEST_PROTECTION_ACCOUNTING;
+ if(expectedAccounting){
+  const actualAccounting=report.t34Modes?.requested?.requestProtection?.accounting;
+  if(report.t34Modes?.valid!==true||actualAccounting!==expectedAccounting){
+   return excluded(`Request-protection accounting expected ${expectedAccounting}, verified ${report.t34Modes?.valid===true?(actualAccounting??'no mode'):'no mode'}`);
+  }
+ }
  const labels={app:'app',generator:'generator',...(plan.backend==='postgres'?{database:'database'}:{})};
  const runContainerIds=Object.values(infrastructure.containerIds??{}).concat(infrastructure.prefix?Object.entries(names).filter(([,n])=>n.startsWith(infrastructure.prefix)).map(([id])=>id):[]);
  const rows=legRows(report,{leg,samples,hostSamples,plan:plan.cpus,labels,runContainerIds,hostLogicalCpus:plan.hostLogicalCpus,excludePids,thresholds:plan.thresholds,intervalMs:plan.sampler.intervalMs,hostIntervalMs:plan.sampler.hostIntervalMs,hostSamplingRequested:plan.sampler.hostSampler});
@@ -296,6 +318,7 @@ export async function writeSummary(plan,dir,legResults){
   host:{vmVcpus:plan.cpus.vcpus,hostLogicalCpus:plan.hostLogicalCpus,note:'VM vCPUs float over host cores; cpusets pin containers to vCPUs, not to physical cores'},
   cpusets:Object.fromEntries(Object.entries(plan.cpus.roles).map(([role,v])=>[role,v.cpuset])),thresholds:plan.thresholds,
   imageRuntime:legResults.find(result=>result.imageRuntime)?.imageRuntime??null,
+  ...(plan.databaseProfile?{databaseProfile:plan.databaseProfile}:{}),
   idleWindows:legResults.flatMap(result=>result.idleWindows??[]),
   ...(plan.arm?{arm:plan.arm}:{}),
   rows,...(plan.run==='r1'?{mix:weightedMix(rows)}:{}),notes:legResults.flatMap(result=>result.notes),

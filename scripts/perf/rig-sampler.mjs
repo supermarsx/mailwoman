@@ -33,10 +33,15 @@ export async function discover(root,{maxDepth=4,list=readdir}={}){
 export async function readMemory(dir,read=path=>readFile(path,'utf8')){
  const out={};
  const int=async name=>{try{const v=Number((await read(join(dir,name))).trim());return Number.isSafeInteger(v)?v:null;}catch{return null;}};
- const current=await int('memory.current'),peak=await int('memory.peak'),pids=await int('pids.current');
+ const fields=async(name,keys)=>{try{return parseKeyValues(await read(join(dir,name)),keys);}catch{return null;}};
+ const [current,peak,pids,events,stat]=await Promise.all([
+  int('memory.current'),int('memory.peak'),int('pids.current'),
+  fields('memory.events',['low','high','max','oom','oom_kill']),
+  fields('memory.stat',['anon','file','kernel','kernel_stack','sock','shmem','slab']),
+ ]);
  if(current!==null)out.current=current;if(peak!==null)out.peak=peak;if(pids!==null)out.pids=pids;
- try{out.events=parseKeyValues(await read(join(dir,'memory.events')),['low','high','max','oom','oom_kill']);}catch{}
- try{out.stat=parseKeyValues(await read(join(dir,'memory.stat')),['anon','file','kernel','kernel_stack','sock','shmem','slab']);}catch{}
+ if(events!==null)out.events=events;
+ if(stat!==null)out.stat=stat;
  return Object.keys(out).length?out:null;
 }
 export function parseKeyValues(text,keys){
@@ -45,21 +50,35 @@ export function parseKeyValues(text,keys){
  return out;
 }
 export async function sampleOnce({labels,discovered,procStatPath='/proc/stat',read=path=>readFile(path,'utf8'),now=Date.now}){
- const tMs=now(),containers={},others={};
- for(const [label,id] of Object.entries(labels)){
+ const tMs=now();
+ // Start the stage's CPU witnesses together. A delayed memory or unrelated
+ // container read cannot move a subsequent CPU read away from this timestamp.
+ const vm=(async()=>{try{return parseProcStat(await read(procStatPath));}catch{return null;}})();
+ const ownReads=Object.entries(labels).map(async([label,id])=>{
   const dir=discovered.get(id);
-  if(!dir){containers[label]={id:id.slice(0,12),error:'cgroup not found'};continue;}
-  try{containers[label]={id:id.slice(0,12),cpu:parseCpuStat(await read(join(dir,'cpu.stat')))};}
-  catch{containers[label]={id:id.slice(0,12),error:'cpu.stat unreadable'};continue;}
-  const mem=await readMemory(dir,read);if(mem)containers[label].mem=mem;
- }
+  const shortId=id.slice(0,12);
+  if(!dir)return [label,{id:shortId,error:'cgroup not found'}];
+  try{return [label,{id:shortId,cpu:parseCpuStat(await read(join(dir,'cpu.stat')))}];}
+  catch{return [label,{id:shortId,error:'cpu.stat unreadable'}];}
+ });
+ const [procStat,observed]=await Promise.all([vm,Promise.all(ownReads)]);
+ const memoryReads=observed.map(async([label,entry])=>{
+  if(entry.cpu){
+   const mem=await readMemory(discovered.get(labels[label]),read);
+   if(mem)entry.mem=mem;
+  }
+ });
  const own=new Set(Object.values(labels));
- for(const [id,dir] of discovered){
-  if(own.has(id))continue;
-  try{others[id.slice(0,12)]={usage_usec:parseCpuStat(await read(join(dir,'cpu.stat'))).usage_usec};}catch{/* exited */}
+ const outside=[...discovered].filter(([id])=>!own.has(id));
+ const others={};
+ for(let offset=0;offset<outside.length;offset+=16){
+  await Promise.all(outside.slice(offset,offset+16).map(async([id,dir])=>{
+   try{others[id.slice(0,12)]={usage_usec:parseCpuStat(await read(join(dir,'cpu.stat'))).usage_usec};}
+   catch{/* exited */}
+  }));
  }
- let procStat=null;try{procStat=parseProcStat(await read(procStatPath));}catch{procStat=null;}
- return {schema:SAMPLE_SCHEMA,tMs,containers,others,procStat};
+ await Promise.all(memoryReads);
+ return {schema:SAMPLE_SCHEMA,tMs,containers:Object.fromEntries(observed),others,procStat};
 }
 
 export function parseArgs(argv){
@@ -78,10 +97,16 @@ export function parseArgs(argv){
 }
 
 export async function run(options,{stopped=()=>false}={}){
- const started=Date.now();let discovered=await discover(options.root),lastDiscovery=started,lines=0;
+ const started=Date.now();let discovered=await discover(options.root),lastDiscovery=started,lines=0,refreshing=false;
  while(!stopped()&&Date.now()-started<options.maxSeconds*1000){
   const due=Date.now()+options.intervalMs;
-  if(Date.now()-lastDiscovery>=options.rediscoverMs){discovered=await discover(options.root);lastDiscovery=Date.now();}
+  if(!refreshing&&Date.now()-lastDiscovery>=options.rediscoverMs){
+   refreshing=true;
+   void discover(options.root).then(found=>{discovered=found;}).finally(()=>{
+    lastDiscovery=Date.now();
+    refreshing=false;
+   });
+  }
   await appendFile(options.out,JSON.stringify(await sampleOnce({labels:options.labels,discovered,procStatPath:options.procStatPath}))+'\n');lines++;
   await sleep(Math.max(1,due-Date.now()));
  }

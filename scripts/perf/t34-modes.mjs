@@ -160,17 +160,27 @@ function journalVerdict(expected,rows){
   if(pubs.some(p=>p.before.ackMode!=='journal'||p.after.ackMode!=='journal'))reasons.push('server reports acknowledgement mode other than journal');
   if(pubs.some(p=>!p.before.earlyAck||!p.after.earlyAck))reasons.push('early acknowledgement is not active (trigger capture not enabled)');
   if(pubs.some(p=>p.before.journalReplayPending||p.after.journalReplayPending))reasons.push('startup journal replay still pending');
-  if(first.journalRows!==0)reasons.push(`journal rows at the readiness gate is ${first.journalRows}, not 0`);
+  const startupRows=first.journalRowsAtSample??first.journalRows;
+  if(startupRows!==0)reasons.push(`journal rows at the readiness gate is ${startupRows}, not 0`);
   if(deltas.ackFailures>0)reasons.push(`journal acknowledgement failures (${deltas.ackFailures})`);
   if(deltas.readFenceTimeouts>0)reasons.push(`read fence timeouts (${deltas.readFenceTimeouts})`);
   if(!mutating.length)reasons.push('workload has no mutating endpoint: journal activity cannot be shown');
   else if(deltas.acknowledgedRows<=0||deltas.submittedJobs<=0)reasons.push('mutating phases ran but zero journal rows were applied');
  }else{
   if(pubs.some(p=>p.before.ackMode!=='commit'||p.after.ackMode!=='commit'||p.before.earlyAck||p.after.earlyAck))reasons.push('server reports journal acknowledgement although the arm is commit');
-  for(const k of ['acknowledgedRows','readFenceWaits','readFenceTimeouts'])if(deltas[k]>0)reasons.push(`commit arm recorded journal work (${k}=${deltas[k]})`);
+  // Commit-mode moves keep durable recovery rows and wait for publication.
+  // Accept that activity only with live proof that the journal is drained
+  // at both boundaries. Old reports carry a cached count from the sweeper.
+  if(deltas.acknowledgedRows>0&&pubs.some(p=>p.before.journalRowsAtSample!==0||p.after.journalRowsAtSample!==0))
+   reasons.push('commit arm applied journal rows without verified empty boundaries');
+  if(pubs.some(p=>p.before.journalReplayPending||p.after.journalReplayPending||
+    (p.before.journalRowsAtSample??0)>0||(p.after.journalRowsAtSample??0)>0))
+   reasons.push('commit arm has pending journal work at a boundary');
+  for(const k of ['ackFailures','replayedKeys','readFenceWaits','readFenceTimeouts','readFenceRefusals'])
+   if(deltas[k]>0)reasons.push(`commit arm recorded journal recovery work (${k}=${deltas[k]})`);
  }
  return {expected,status:reasons.length?'invalid':expected==='journal'?'active':'off-verified',reasons,deltas,
-  rowsPending:last?.journalRows??null,rowsAtReadinessGate:first?.journalRows??null,rowsWritten:deltas?deltas.acknowledgedRows+(last?.journalRows??0):null,mutatingStages:mutating.length};
+  rowsPending:last?.journalRowsAtSample??last?.journalRows??null,rowsAtReadinessGate:first?.journalRowsAtSample??first?.journalRows??null,rowsWritten:deltas?deltas.acknowledgedRows+(last?.journalRowsAtSample??last?.journalRows??0):null,mutatingStages:mutating.length};
 }
 
 function protectionVerdict(expected,rows){

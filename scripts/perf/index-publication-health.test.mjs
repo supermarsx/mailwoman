@@ -15,3 +15,16 @@ test('capacity proof requires a quiescent healthy owner and completed work at bo
  const dirtyBefore=proof();dirtyBefore.before.searchIndex.publication={...healthyPublication,pendingRepairMessages:1};
  assert.equal(qualifiesIndexPublication(dirtyBefore),false);
 });
+test('live journal evidence must show drained, successful publication',()=>{
+ const journal={ackMode:'commit',earlyAck:false,journalReplayPending:false,journalRows:3,
+  journalRowsAtSample:0,journalAcknowledgedRows:22,journalAckFailures:0,journalReplayedKeys:0,
+  readFenceWaits:0,readFenceTimeouts:0,readFenceRefusals:0,draining:false};
+ const sample=proof(journal);
+ Object.assign(sample.before.searchIndex,{publication:{...healthyPublication,...journal}});
+ assert.equal(qualifiesIndexPublication(sample),true);
+ assert.throws(()=>indexPublicationReport({...sample.after.searchIndex.publication,journalRowsAtSample:-1}));
+ for(const change of [{journalRowsAtSample:1},{journalAckFailures:1},{journalReplayPending:true}]){
+  const after={...sample.after.searchIndex.publication,...change};
+  assert.equal(qualifiesIndexPublication({...sample,after:{searchIndex:{publication:after}}}),false);
+ }
+});

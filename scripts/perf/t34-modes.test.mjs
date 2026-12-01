@@ -83,6 +83,16 @@ test('an off arm that shows activity is invalid',()=>{
  const wrong=t34ModesEvidence(handoff('baseline'),[stage('identity',snap({g:guard({mode:'bounded'})}),snap({g:guard({mode:'bounded'})}))]);
  assert.equal(wrong.valid,false);assert.match(wrong.invalidReasons.join(),/guard snapshot on although/);
 });
+test('commit mode can apply durable move rows with live proof that no debt remains',()=>{
+ const check=(before,after)=>t34ModesEvidence(handoff('baseline'),[stage('goal-shape-move-and-restore',snap({p:pub(before)}),snap({p:pub(after)}))]);
+ const before={journalRowsAtSample:0};
+ const after={journalAcknowledgedRows:20,journalRows:3,journalRowsAtSample:0};
+ assert.equal(check(before,after).valid,true);
+ assert.equal(check(before,after).modes.indexPublication.rowsPending,0);
+ assert.match(check({}, {...after,journalRowsAtSample:undefined}).invalidReasons.join(),/without verified empty boundaries/);
+ assert.match(check(before,{...after,journalRowsAtSample:1}).invalidReasons.join(),/pending journal work/);
+ assert.match(check(before,{...after,journalReplayedKeys:1}).invalidReasons.join(),/recovery work/);
+});
 
 // ---- evidence: guard snapshot ----
 test('guard snapshot arm is valid only with polls, reuses and lookups in every stage',()=>{

@@ -28,6 +28,33 @@ test('arguments are strict and the plan pins every role to disjoint CPUs recorde
  assert.throws(()=>buildPlan(parseArgs(['plan','--run=r0a','--cpuset-app=1-4','--cpuset-generator=4-6','--cpuset-rig=9']).args),/both app and generator/);
 });
 
+test('PostgreSQL write-behind can be benchmarked without changing the synchronous control',()=>{
+ const args=['plan','--run=r1','--backend=postgres','--legs=release-mix'];
+ assert.equal(buildPlan(parseArgs(args).args).legs[0].env.MW_REQUEST_PROTECTION_ACCOUNTING,'synchronous');
+ const selected=buildPlan(parseArgs([...args,'--request-protection-accounting=write-behind']).args);
+ assert.equal(selected.legs[0].env.MW_REQUEST_PROTECTION_ACCOUNTING,'write-behind');
+ assert.equal(selected.legs[0].env.MW_INDEX_PUBLICATION_ACK,'commit');
+ assert.throws(()=>buildPlan(parseArgs([...args,'--request-protection-accounting=invalid']).args),/Invalid --request-protection-accounting/);
+ assert.throws(()=>buildPlan(parseArgs(['plan','--run=r0a','--request-protection-accounting=write-behind']).args),/do not measure request protection/);
+});
+
+test('PostgreSQL can run the dedicated profile on the same CPUs and memory as the default',()=>{
+ const args=['plan','--run=r1','--backend=postgres','--app=12','--database=8','--legs=release-mix'];
+ const baseline=buildPlan(parseArgs(args).args);
+ const tuned=buildPlan(parseArgs([...args,'--postgres-profile=dedicated']).args);
+ assert.deepEqual(tuned.cpus,baseline.cpus);
+ assert.deepEqual(tuned.legs,baseline.legs);
+ const dbArgs=plan=>legCommands(plan,plan.legs[0],{prefix:'p',image:'img',envFile:'e',pgEnvFile:'g'}).database;
+ assert.deepEqual(dbArgs(baseline).slice(-3),['postgres:16','-c','max_connections=300']);
+ assert.equal(flag(dbArgs(tuned),'--memory'),'4g');
+ for(const setting of ['shared_buffers=1024MB','max_wal_size=2048MB','fsync=on','full_page_writes=on','synchronous_commit=on']){
+  assert.ok(dbArgs(tuned).includes(setting),setting);
+ }
+ assert.equal(tuned.databaseProfile.name,'dedicated');
+ assert.throws(()=>buildPlan(parseArgs([...args,'--postgres-profile=bad']).args),/Invalid --postgres-profile/);
+ assert.throws(()=>buildPlan(parseArgs(['plan','--run=r1','--postgres-profile=dedicated']).args),/needs --backend=postgres/);
+});
+
 test('docker commands: cpusets on every container, no network for SQLite, an internal network for PostgreSQL, secrets only in env files',()=>{
  const plan=buildPlan(parseArgs(['plan','--run=r0a']).args);
  const c=legCommands(plan,plan.legs[0],{prefix:'mw-rig-x-transport',image:'img',envFile:'/p/app.env',pgEnvFile:'/p/pg.env'});
@@ -162,7 +189,8 @@ test('offline analysis excludes failed, invalid or unverifiable legs and disting
   const plan=buildPlan(parseArgs(['plan','--run=r1','--legs=release-mix','--host-sampler']).args);
   const leg=plan.legs[0],analyse=()=>analyseLeg(plan,leg,root);
   const infrastructure={generatorExit:0,appExit:0,clock:{offsetMs:0}};
-  const report={kind:'coordinated-native-http-fixture',t34Modes:{valid:true},stages:[{endpoint:'goal-65-35',coordination:{scheduledStartAtMs:1000,scheduledEndAtMs:6000}}]};
+  const verifiedMode=accounting=>({valid:true,requested:{requestProtection:{accounting}}});
+  const report={kind:'coordinated-native-http-fixture',t34Modes:verifiedMode('write-behind'),stages:[{endpoint:'goal-65-35',coordination:{scheduledStartAtMs:1000,scheduledEndAtMs:6000}}]};
   const reports=join(root,'reports'),file=join(reports,'native-100.json'),infra=join(root,'infrastructure.json');
   await mkdir(reports);await writeFile(file,JSON.stringify(report));
   assert.match((await analyse()).notes.join(),/No infrastructure record/);
@@ -171,7 +199,7 @@ test('offline analysis excludes failed, invalid or unverifiable legs and disting
    const result=await analyse();assert.deepEqual(result.rows,[]);assert.match(result.notes.join(),reason);
   }
   await writeFile(infra,JSON.stringify(infrastructure));
-  for(const [fields,reason] of [[{t34Modes:{valid:false,invalidReasons:['no mirror polls']}},/no mirror polls/],[{t34Modes:null},/not verified/],[{coordinationValid:false},/coordination failed/],[{kind:'legacy'},/Unrecognized report kind/]]){
+  for(const [fields,reason] of [[{t34Modes:{valid:false,invalidReasons:['no mirror polls']}},/no mirror polls/],[{t34Modes:null},/not verified/],[{t34Modes:{valid:true}},/expected write-behind, verified no mode/],[{t34Modes:verifiedMode('synchronous')},/expected write-behind, verified synchronous/],[{coordinationValid:false},/coordination failed/],[{kind:'legacy'},/Unrecognized report kind/]]){
    await writeFile(file,JSON.stringify({...report,...fields}));
    const result=await analyse();assert.deepEqual(result.rows,[]);assert.match(result.notes.join(),reason);
   }
