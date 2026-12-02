@@ -168,6 +168,8 @@ function configure(event) {
   const settings = {
     defaultUrl: '', disablePreferences: true, disableHistory: true, pdfBugEnabled: false,
     enableScripting: false, isEvalSupported: false, enableXfa: false,
+    // Keep the isolated viewer on the canvas path without probing optional GPU APIs.
+    enableWebGPU: false,
     enableAltText: false, enableGuessAltText: false, enableAltTextModelDownload: false,
     enableNewAltTextWhenAddingImage: false, enableSignatureEditor: false,
     enableUpdatedAddImage: false, enablePermissions: true, workerSrc: worker, workerPort,

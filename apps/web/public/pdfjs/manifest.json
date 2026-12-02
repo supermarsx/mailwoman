@@ -5,10 +5,10 @@
   "license": "Apache-2.0 (additional font/CMap/codec notices retained)",
   "files": {
     "LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
-    "build/pdf.mjs": "506017c72d304788a1139393988a74c6c23c2f077a3558ac5f67555aee966950",
+    "build/pdf.mjs": "0adc49789aec6c4eb9791ad37bb17533030d03029baab8f65e85ae77a5be9ba0",
     "web/viewer.css": "278ec484cfd81f2bc440cb3bad58db04aeba5d352ab7848c43cdd6f648f49eee",
     "web/viewer.html": "b81716acf3653f38ded0696768a91e2b1bd1a3208786b008120cc553f1d5ac05",
-    "web/viewer.mjs": "c201a7606d4e013069bdd43c06323e3018361f3075c734b9e4afed944a268b46",
+    "web/viewer.mjs": "7fc7d593ebffd8bb714e64437c70ea196a83bc421be8e3b79736804454f39a7c",
     "web/cmaps/78-EUC-H.bcmap": "d92a261336dc18b8c03a46eb4d462382d33f4338fa195d303256b2031434c874",
     "web/cmaps/78-EUC-V.bcmap": "61670bebc4e4827b67230c054fd0d820d6e30c3584d02e386804e62bbedc032a",
     "web/cmaps/78-H.bcmap": "ece6415b853d61e1b2560165151407d35cf16e6556932b85a13ea75276b77402",

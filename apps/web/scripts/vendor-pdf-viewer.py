@@ -3,7 +3,8 @@
 
 Run from any directory: python apps/web/scripts/vendor-pdf-viewer.py [--check].
 The archive is authenticated by its pinned SHA-256 before any file is extracted.
-Our bootstrap/theme are separate files, never patches to upstream JavaScript.
+Our bootstrap and theme are separate files. The deployed modules omit
+source-map directives because the archive's maps are not shipped.
 """
 import hashlib
 import io
@@ -20,6 +21,8 @@ WORKER_SHA256 = "2ab9e09667296dab1a618868b3ce6e6c23d5b8f48120ae7c5b34e7e335ed01f
 URL = f"https://github.com/mozilla/pdf.js/releases/download/v{VERSION}/pdfjs-{VERSION}-dist.zip"
 ROOT = Path(__file__).resolve().parents[1] / "public" / "pdfjs"
 MANIFEST = ROOT / "manifest.json"
+VIEWER_MODULES = {"build/pdf.mjs", "web/viewer.mjs"}
+SOURCE_MAP = re.compile(rb"(?m)^//# sourceMappingURL=[^\r\n]+(?:\r?\n)?\Z")
 FRAME_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; media-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types default"
 
 
@@ -49,7 +52,10 @@ def main():
         assert manifest["version"] == VERSION and manifest["archiveSha256"] == SHA256
         assert digest((ROOT.parent / "pdf.worker.mjs").read_bytes()) == WORKER_SHA256, "Self-hosted PDF worker must match the pinned viewer version"
         for name, expected in manifest["files"].items():
-            assert digest((ROOT / name).read_bytes()) == expected, f"PDF.js asset changed: {name}"
+            data = (ROOT / name).read_bytes()
+            assert digest(data) == expected, f"PDF.js asset changed: {name}"
+            if name in VIEWER_MODULES:
+                assert SOURCE_MAP.search(data) is None, f"Unshipped PDF.js source map: {name}"
         assert (ROOT / "web/mailwoman.html").read_text() == frame_document(), "PDF viewer entry must match reproducible transformation"
         print(f"PDF.js {VERSION}: {len(manifest['files'])} pinned upstream assets verified")
         return
@@ -66,6 +72,8 @@ def main():
                 continue
             assert ".." not in Path(name).parts and not name.startswith("/")
             data = source.read(name)
+            if name in VIEWER_MODULES:
+                data = SOURCE_MAP.sub(b"", data)
             target = ROOT / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
