@@ -12,6 +12,7 @@ contacts-address-card = Contact details
 contacts-address-recipients = Show recipients
 contacts-address-save = Save contact
 contacts-address-compose = Send email
+contacts-visit-domain = Visit { $domain } in a new tab
 contacts-address-unsaved = This address is not saved in your contacts.
 contacts-address-book = Address book
 contacts-address-lookup-failed = Contact information could not be loaded. Try again.

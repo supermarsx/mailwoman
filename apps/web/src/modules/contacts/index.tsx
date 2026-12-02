@@ -17,6 +17,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { createContextMenu, type ContextAction } from '../../components/ContextMenu.tsx';
 import { contactComposeInitial } from '../../components/AddressContactCard.tsx';
+import { ContactDomainLink } from './ContactDomainLink.tsx';
 import { requestCompose } from '../../state/pendingCompose.ts';
 import { ContactShareMenu, createShareActions } from './ContactShare.tsx';
 import { ContactEditor } from './ContactEditor.tsx';
@@ -416,7 +417,7 @@ function BusinessCard(props: { card: ContactCard; onEdit: () => void; onManageMe
         <div class={css.fieldGroup}>
           <span class={css.fieldLabel}>{t('contacts-email')}</span>
           <For each={card().emails}>
-            {(e) => <div class={css.fieldRow}><a href={`mailto:${e.value}`} onClick={event=>{const initial=contactComposeInitial(e.value,card().name.full);if(initial){event.preventDefault();requestCompose(initial);}}}><bdi>{e.value}</bdi></a> <Show when={e.context}><span class={css.chip}><bdi>{e.context}</bdi></span></Show></div>}
+            {(e) => <div class={css.fieldRow}><a href={`mailto:${e.value}`} onClick={event=>{const initial=contactComposeInitial(e.value,card().name.full);if(initial){event.preventDefault();requestCompose(initial);}}}><bdi>{e.value}</bdi></a><ContactDomainLink address={e.value}/> <Show when={e.context}><span class={css.chip}><bdi>{e.context}</bdi></span></Show></div>}
           </For>
         </div>
       </Show>

@@ -31,6 +31,18 @@ async function openSave(root: { findByRole: typeof screen.findByRole } = screen)
 }
 
 describe('address contact card', () => {
+  it('links to the exact email domain in a separate tab', async () => {
+    setup({ address: '"Sales@Team"@Mail.Example.org' }).open();
+    const link = await screen.findByRole('link', { name: /Visit .*mail\.example\.org.* in a new tab/ });
+    expect(link).toHaveAttribute('href', 'https://mail.example.org/');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+  it('skips the website action for an address literal', async () => {
+    setup({ address: 'person@[IPv6:2001:DB8::1]' }).open();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('link', { name: /Visit/ })).toBeNull();
+  });
   it('loads saved information from another book without changing contact list filters', async () => {
     const seed = defaultSeed();
     seed.contacts![0] = { ...seed.contacts![0]!, addressBookId: 'another-book', organizations: ['Saved Organization'], phones: [{ value: '+351123456789', context: 'work' }], notes: 'Saved notes' };

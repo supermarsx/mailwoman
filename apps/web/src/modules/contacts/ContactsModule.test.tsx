@@ -30,6 +30,7 @@ describe('ContactsModule', () => {
     fireEvent.click(await screen.findByText('Alan Turing'));
     const card = await screen.findByRole('article', { name: 'Contact Alan Turing' });
     expect(within(card).getByText('alan@example.org')).toBeInTheDocument();
+    expect(await within(card).findByRole('link', { name: /Visit .*example\.org.* in a new tab/ })).toHaveAttribute('href', 'https://example.org/');
   });
 
   it('toggles a contact favorite from the list row', async () => {
