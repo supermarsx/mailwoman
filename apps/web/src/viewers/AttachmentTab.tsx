@@ -13,6 +13,9 @@ import { t } from '../i18n';
 import { mailFeature } from '../state/mailFeatures.ts';
 import './attachment-tab.css';
 import {attachmentActionStyle} from './previewPreferences.ts';
+import {readLocalAttachment} from './attachments.ts';
+import {saveBlob} from '../components/properties/folderExport.ts';
+import {toast} from '../components/toast/toast.ts';
 
 export interface AttachmentTabItem extends StripItem { downloadUrl: string }
 export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
@@ -20,14 +23,26 @@ export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
   const [acknowledged,setAcknowledged]=createSignal(false);
   const decision=()=>policy.state==='ready'?attachmentDecision(policy()!,props.item):undefined;
   const permitted=()=>decision()?.allowed && (!decision()?.warning || acknowledged());
-  const download=()=>attachmentPolicyUrl(props.item.downloadUrl,props.item.emailId,false,acknowledged(),true);
+  const local=()=>props.item.blobId.startsWith('mw-local:');
+  const download=()=>local()?props.item.blobId:attachmentPolicyUrl(props.item.downloadUrl,props.item.emailId,false,acknowledged(),true);
   const abort = new AbortController();
   let objectUrl: string | undefined;
   onCleanup(() => { abort.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); });
+  async function fetchPreview():Promise<Blob>{
+    if(local())return readLocalAttachment(props.item.blobId,abort.signal);
+    const response=await apiFetch(attachmentPolicyUrl(props.item.downloadUrl,props.item.emailId,true,acknowledged()),{signal:abort.signal});
+    if(!response.ok)throw new Error(t('mail-attachment-failed'));
+    return response.blob();
+  }
+  async function downloadLocal():Promise<void>{
+    if(!permitted()||!mailFeature('allowDownload'))return;
+    try {
+      const blob=await readLocalAttachment(props.item.blobId,abort.signal);
+      if(permitted()&&mailFeature('allowDownload'))saveBlob(blob,props.item.name.replace(/[\\/]/g,'_'));
+    } catch { if(!abort.signal.aborted)toast.error(t('mail-attachment-download-failed')); }
+  }
   const [file, { refetch }] = createResource(() => permitted() && decision()?.preview, async () => {
-    const response = await apiFetch(attachmentPolicyUrl(props.item.downloadUrl,props.item.emailId,true,acknowledged()), { signal: abort.signal });
-    if (!response.ok) throw new Error(t('mail-attachment-failed'));
-    const blob = await response.blob();
+    const blob = await fetchPreview();
     const header = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
     const info = inspectFile(props.item.name, props.item.mime, header);
     // WebCrypto hashes in memory; retain a fixed cap rather than doubling an
@@ -46,7 +61,7 @@ export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
   const [extra, setExtra] = createSignal<ViewerDetails>();
   return <section class="attachment-tab" aria-label={props.item.name}>
     <header class="attachment-tab__header" hidden={centralized()}><Icon name={declared().icon}/><h2 title={props.item.name}>{props.item.name}</h2>
-      <div class="attachment-tab__actions" data-action-style={attachmentActionStyle()}><AttachmentPreviewActions url={ready()?.url??download()} name={props.item.name} canDownload={!!permitted()&&mailFeature('allowDownload')} details={ready()?{name:props.item.name,mime:props.item.mime||'application/octet-stream',size:ready()!.size,digest:ready()!.digest,type:ready()!.info.description,extension:ready()!.info.extension,detected:ready()!.info.detected,extra:extra()}:undefined}/></div>
+      <div class="attachment-tab__actions" data-action-style={attachmentActionStyle()}><AttachmentPreviewActions url={ready()?.url??download()} name={props.item.name} canDownload={!!permitted()&&mailFeature('allowDownload')} runDownload={local()&&!ready()?()=>void downloadLocal():undefined} details={ready()?{name:props.item.name,mime:props.item.mime||'application/octet-stream',size:ready()!.size,digest:ready()!.digest,type:ready()!.info.description,extension:ready()!.info.extension,detected:ready()!.info.detected,extra:extra()}:undefined}/></div>
     </header>
     <Show when={policy.loading}><MessageLoading/></Show>
     <Show when={policy.error}><p role="alert">{t('mail-attachment-policy-unavailable')}</p></Show>

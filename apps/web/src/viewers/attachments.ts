@@ -223,14 +223,19 @@ export function buildDownloadUrl(template: string, ref: BlobRef): string {
 /** Fetch a blob (cookie-authed, same-origin) and wrap it in an object URL. */
 export async function fetchObjectUrl(url: string,signal?:AbortSignal): Promise<string> {
   const local=/mw-local(?::|%3A)[a-z0-9-]+/i.exec(url)?.[0];
-  if(local){
-    const owner=preferenceAccount();if(!owner?.storageAuthority)throw new Error('Attachment account is unavailable');
-    const file=await readLocalFile({accountId:owner.id,storageAuthority:owner.storageAuthority,base:offlineServerBase()},decodeURIComponent(local));
-    signal?.throwIfAborted();if(!file||!preferenceAccountIsCurrent(owner))throw new Error('Local attachment is unavailable');return URL.createObjectURL(file);
-  }
+  if(local)return URL.createObjectURL(await readLocalAttachment(decodeURIComponent(local),signal));
   const res = await apiFetch(url, { credentials: 'same-origin',...(signal?{signal}:{}) });
   if (!res.ok) throw new Error(`attachment download failed: ${res.status}`);
   const blob=await res.blob();signal?.throwIfAborted();return URL.createObjectURL(blob);
+}
+
+export async function readLocalAttachment(blobId:string,signal?:AbortSignal):Promise<Blob>{
+  const owner=preferenceAccount();
+  if(!owner?.storageAuthority)throw new Error('Attachment account is unavailable');
+  const file=await readLocalFile({accountId:owner.id,storageAuthority:owner.storageAuthority,base:offlineServerBase()},blobId);
+  signal?.throwIfAborted();
+  if(!file||!preferenceAccountIsCurrent(owner))throw new Error('Local attachment is unavailable');
+  return file;
 }
 
 // ── Filtering + operator search ─────────────────────────────────────────────

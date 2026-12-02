@@ -99,7 +99,8 @@ import { createSettingsNavigation, type SettingsNavigation } from './Settings/na
 import '../styles/workspace.css.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AttachmentTab, type AttachmentTabItem } from '../viewers/AttachmentTab.tsx';
-import { buildDownloadUrl } from '../viewers/attachments.ts';
+import { buildDownloadUrl,readLocalAttachment } from '../viewers/attachments.ts';
+import {saveBlob} from '../components/properties/folderExport.ts';
 import type { StripItem } from '../viewers/ThumbnailStrip.tsx';
 import { useBranding, brandAssetUrl } from '../branding.ts';
 import { batch, createEffect, createMemo, createSignal, lazy, on, untrack, For, Show, Suspense, onMount, onCleanup, type JSX } from 'solid-js';
@@ -421,14 +422,15 @@ export function MailboxScreen(): JSX.Element {
   // folder and sharing tabs take the new name.
   createEffect(()=>{const boxes=app.mailboxes();for(const pane of panes()){if((pane.kind!=='folder'&&pane.kind!=='sharing')||!pane.reference)continue;const box=boxes.find(item=>item.id===pane.reference);if(box&&box.name!==pane.title){pane.title=box.name;subTabs.rename(pane.id,box.name);}}});
   function openAttachmentTab(item:StripItem,restoring=false,split=false):void {
-    if(!restoring)noteWorkspaceIntent();
     const accountId=app.accountId();const template=app.downloadUrl();
-    if(!accountId || !template)return;
+    const local=item.blobId.startsWith('mw-local:');
+    if(!accountId||(!template&&!local))return;
+    if(!restoring)noteWorkspaceIntent();
     router.navigate('mail');
     const id=`attachment:${accountId}:${item.blobId}`;if(!canOpenPane(id))return;
     batch(()=>{
       const existing=panes().find(pane=>pane.id===id);
-      if(!existing)setPanes(old=>[...old,{id,kind:'attachment',focusOnly:!split,title:item.name,attachment:{...item,downloadUrl:buildDownloadUrl(template,{accountId,blobId:item.blobId,name:item.name,mime:item.mime})}}]);
+      if(!existing)setPanes(old=>[...old,{id,kind:'attachment',focusOnly:!split,title:item.name,attachment:{...item,downloadUrl:local?item.blobId:buildDownloadUrl(template!,{accountId,blobId:item.blobId,name:item.name,mime:item.mime})}}]);
       else if(!restoring&&existing.focusOnly!==!split){
         existing.focusOnly=!split;
         setPaneWindowRevision(value=>value+1);
@@ -443,11 +445,21 @@ export function MailboxScreen(): JSX.Element {
   const forwardReaderAttachment=(item:StripItem)=>forwardAttachmentFiles([{...item,emailId:item.emailId??'',subject:'',from:'',receivedAt:''}]);
   async function downloadAttachmentItem(item:StripItem):Promise<void>{
     const owner=preferenceAccount(),accountId=app.accountId(),template=app.downloadUrl();
-    if(!owner||!accountId||!template||!mailFeature('allowDownload'))return;
-    const decision=attachmentDecision(await loadAttachmentPolicy(),item);
-    if(!preferenceAccountIsCurrent(owner)||app.accountId()!==accountId)return;
-    if(!decision.allowed||decision.warning){openAttachmentTab(item);return;}
-    const a=document.createElement('a');a.href=attachmentPolicyUrl(buildDownloadUrl(template,{accountId,blobId:item.blobId,name:item.name,mime:item.mime}),item.emailId,false,false,true);a.download=item.name.replace(/[\\/]/g,'_');a.rel='noopener';a.click();
+    const local=item.blobId.startsWith('mw-local:');
+    const current=()=>owner&&preferenceAccountIsCurrent(owner)&&app.accountId()===accountId&&mailFeature('allowDownload');
+    if(!accountId||(!template&&!local)||!current())return;
+    try {
+      const decision=attachmentDecision(await loadAttachmentPolicy(),item);
+      if(!current())return;
+      if(!decision.allowed||decision.warning){openAttachmentTab(item);return;}
+      const name=item.name.replace(/[\\/]/g,'_');
+      if(local){
+        const blob=await readLocalAttachment(item.blobId);
+        if(current())saveBlob(blob,name);
+        return;
+      }
+      const a=document.createElement('a');a.href=attachmentPolicyUrl(buildDownloadUrl(template!,{accountId,blobId:item.blobId,name:item.name,mime:item.mime}),item.emailId,false,false,true);a.download=name;a.rel='noopener';a.click();
+    }catch{if(current())toast.error(t('mail-attachment-download-failed'));}
   }
   async function attachmentMessages(items:AttachmentItem[]):Promise<Email[]> {
     const owner=preferenceAccount(),account=app.accountId(),ids=[...new Set(items.map(item=>item.emailId))];
@@ -1534,10 +1546,10 @@ export function MailboxScreen(): JSX.Element {
               onContextMenu={event=>openPaneCloseMenu(event,pane.id)} onKeyDown={event=>openPaneCloseMenu(event,pane.id)}
               onFocusIn={()=>{if(companion()!==pane.id)subTabs.activate(pane.id);}} onPointerDown={()=>{if(companion()!==pane.id)subTabs.activate(pane.id);}}>
               <CommandRibbonScope active={subTabs.activeId()===pane.id&&!pane.detach?.isDetached()}><DetachedWorkspacePane title={()=>subTabs.tabs().find(tab=>tab.id===pane.id)?.title??pane.title} account={()=>mailboxNickname(app.linkedMailboxId())??app.me()?.username} register={handle=>{pane.detach=handle;if(pane.autoDetach){pane.autoDetach=false;queueMicrotask(()=>handle.detach());}setPaneWindowRevision(value=>value+1);}}>{()=> <>
-              <Show when={pane.draftPreview}>{draft=><DraftPreview draft={draft()} active={subTabs.activeId()===pane.id} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={()=>void closePane(pane.id)}/>}</Show>
+              <Show when={pane.draftPreview}>{draft=><DraftPreview onOpenAttachment={openAttachmentFromReader} onDownloadAttachment={downloadAttachmentItem} draft={draft()} active={subTabs.activeId()===pane.id} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={()=>void closePane(pane.id)}/>}</Show>
               <Show when={pane.kind==='messages' && pane.view}>{view=><><Show when={view().error()}><p role="alert">{t('mail-workspace-load-error')}</p></Show><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} onDeleteDraft={id=>void editDraft(id,true)} view={view()} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} onCompose={initial=>openReply(initial,pane.sourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/></>}</Show>
               <Show when={pane.kind==='attachment' && pane.attachment}>{item=><AttachmentTab item={item()}/>}</Show>
-              <Show when={pane.kind==='composer'}><Compose embedded ribbonMount={app.layout()==='ribbon'&&!pane.detach?.isDetached()?composerRibbonMount():undefined} ribbonLayout={ribbonLayoutActions} onOpenSettings={openSettings} registerBeforeClose={(handler,dirty)=>{pane.beforeClose=handler;pane.dirty=dirty;}} registerDraftDiscard={request=>registerDraftDiscard(pane,request)} onDraftDiscarded={()=>closeDiscardedDraftPreview(pane.draftMessageId)} onSubjectChange={subject=>subTabs.rename(pane.id,subject.trim()||rawT('mail-compose'))} onDraftIdChange={id=>{if(pane.draftId!==id){pane.draftId=id;delete pane.draftMessageId;setDraftRevision(value=>value+1);}}} {...(pane.draftId?{resumeDraftId:pane.draftId}:{})} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} {...(pane.initial ? {initial:pane.initial} : {})}/></Show>
+              <Show when={pane.kind==='composer'}><Compose embedded onOpenAttachment={openAttachmentFromReader} onDownloadAttachment={downloadAttachmentItem} ribbonMount={app.layout()==='ribbon'&&!pane.detach?.isDetached()?composerRibbonMount():undefined} ribbonLayout={ribbonLayoutActions} onOpenSettings={openSettings} registerBeforeClose={(handler,dirty)=>{pane.beforeClose=handler;pane.dirty=dirty;}} registerDraftDiscard={request=>registerDraftDiscard(pane,request)} onDraftDiscarded={()=>closeDiscardedDraftPreview(pane.draftMessageId)} onSubjectChange={subject=>subTabs.rename(pane.id,subject.trim()||rawT('mail-compose'))} onDraftIdChange={id=>{if(pane.draftId!==id){pane.draftId=id;delete pane.draftMessageId;setDraftRevision(value=>value+1);}}} {...(pane.draftId?{resumeDraftId:pane.draftId}:{})} active={subTabs.activeId()===pane.id} onClose={()=>void closePane(pane.id)} {...(pane.initial ? {initial:pane.initial} : {})}/></Show>
               <Show when={pane.kind==='folder'&&pane.reference}><FolderPane onOpenReplyDraft={id=>void openReplyDraft(id)} onSelectionModeChange={enabled=>setFolderSelecting(modes=>({...modes,[pane.id]:enabled}))} selecting={folderSelecting()[pane.id]===true} mailboxId={pane.reference!} beforeGlobalAction={()=>pane.detach?.reattach()} registerRefresh={refresh=>{pane.refresh=refresh;}} active={subTabs.activeId()===pane.id} companion={companion()===pane.id} onOpen={id=>void openDraftOrMessage(id,pane.id)}/></Show>
               <Show when={pane.kind==='outbox'}><AsyncBoundary name="Mailbox/Outbox"><Suspense fallback={<AsyncPending message={t('mail-loading')}/>}><Outbox/></Suspense></AsyncBoundary></Show>
               <Show when={pane.kind==='attachments'}><Attachments accountId={app.accountId()} mailboxes={app.mailboxes()} loadPage={position=>app.listAttachmentsPage(position)} onOpen={openAttachmentTab} onOpenSplit={item=>openAttachmentFromReader(item,true)} onDownload={downloadAttachmentItem} onLocateMessage={locateAttachmentMessage} onForwardFiles={forwardAttachmentFiles} onForwardMessages={forwardAttachmentMessages} onDownloadZip={zipAttachmentItems} onDeleteMessages={deleteAttachmentMessages} onOpenMessage={item=>openMessageTab(item.emailId)}/></Show>
@@ -1560,7 +1572,7 @@ export function MailboxScreen(): JSX.Element {
             </Show>
           </div>
           <section class="workspace-pane workspace-reading-pane" aria-label={t('mail-reading-pane')} data-testid="reading-pane" hidden={!previewVisible()} inert={!previewVisible()}>
-            <CommandRibbonScope active={previewVisible()}><Show when={app.selectedIds().size>0} fallback={<Show when={previewDraft()} fallback={<Show when={preview()} fallback={<p class="reader__empty">{t('mail-reader-empty')}</p>}>{view=><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} onDeleteDraft={id=>void editDraft(id,true)} view={view()} active={previewVisible()} onClose={closePreview} onCompose={initial=>openReply(initial,previewSourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/>}</Show>}>{draft=><DraftPreview draft={draft()} active={previewVisible()} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={closePreview}/>}</Show>}><BulkSelectionSummary onCancel={()=>setSelectionReset(value=>value+1)}/></Show></CommandRibbonScope>
+            <CommandRibbonScope active={previewVisible()}><Show when={app.selectedIds().size>0} fallback={<Show when={previewDraft()} fallback={<Show when={preview()} fallback={<p class="reader__empty">{t('mail-reader-empty')}</p>}>{view=><Reader onOpenReplyDraft={id=>void openReplyDraft(id)} onEditDraft={id=>void editDraft(id)} onDeleteDraft={id=>void editDraft(id,true)} view={view()} active={previewVisible()} onClose={closePreview} onCompose={initial=>openReply(initial,previewSourceMailboxId)} onOpenAttachment={openAttachmentFromReader} onForwardAttachment={forwardReaderAttachment} onExport={messageId=>void openExport(messageId)} onOpenSettings={section=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section});}}/>}</Show>}>{draft=><DraftPreview onOpenAttachment={openAttachmentFromReader} onDownloadAttachment={downloadAttachmentItem} draft={draft()} active={previewVisible()} onEdit={()=>void openReplyDraft(draft().id)} onRefresh={()=>void viewReplyDraft(draft().id)} onClose={closePreview}/>}</Show>}><BulkSelectionSummary onCancel={()=>setSelectionReset(value=>value+1)}/></Show></CommandRibbonScope>
           </section>
         </div>
         <Show when={transfer()} keyed>{request=>

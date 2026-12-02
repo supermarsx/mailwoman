@@ -79,11 +79,11 @@ function supplyLinkedAccount():void {
 }
 
 describe('retained mailbox workspace',()=>{
-  it.each(['edit','delete'] as const)('can %s an unmanaged draft opened in its own restored tab',async(action)=>{
+  async function openUnmanagedDraft(action:'edit'|'delete',withAttachment=false){
     const storageAuthority='test-storage-authority-acct1';
     const draftId='adopted-a';
     const subject='Editable upstream draft';
-    const state=draftEditorState({id:draftId,accountId:'acct1',storageAuthority,to:'recipient@example.org',subject,bodyText:'Saved message',bodyHtml:'<p>Saved message</p>',savedAt:1,bodyFormat:'plain'});
+    const state=draftEditorState({id:draftId,accountId:'acct1',storageAuthority,to:'recipient@example.org',subject,bodyText:'Saved message',bodyHtml:'<p>Saved message</p>',savedAt:1,bodyFormat:'plain',...(withAttachment?{attachments:[{blobId:'file-a',name:'report.txt',size:4,contentType:'text/plain'}]}:{})});
     const record={accountId:'acct1',storageAuthority,id:draftId,emailId:'a',revision:'r1',savedAt:1,status:'saved',cleanupPending:false,summary:{subject},state};
     const adopted=vi.fn(),deleted=vi.fn();
     vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
@@ -96,6 +96,7 @@ describe('retained mailbox workspace',()=>{
         adopted(init?.method,JSON.parse(String(init?.body)));
         return Response.json(record);
       }
+      if(withAttachment&&url.pathname==='/api/attachments/policy')return Response.json({previewAllowed:false,downloadAllowed:true,maxBytes:1024,allowedExtensions:[],blockedExtensions:[],warnExtensions:[],allowedMimeTypes:[],blockedMimeTypes:[],warnMimeTypes:[]});
       if(url.pathname===`/api/account/drafts/${draftId}`){
         if(init?.method==='DELETE'){
           deleted(JSON.parse(String(init.body)));
@@ -111,7 +112,7 @@ describe('retained mailbox workspace',()=>{
     await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{}})});
     onTestFinished(()=>clearSettings());
     await app.login({username:'me@example.org',password:'p'});
-    show();
+    const {container}=show();
     await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('message:acct1:a'));
     const control=await screen.findByTestId(`reader-draft-notice-${action}`);
     const notice=within(screen.getByTestId('reader-draft-notice'));
@@ -124,6 +125,10 @@ describe('retained mailbox workspace',()=>{
     fireEvent.click(control);
     expect(await screen.findByDisplayValue(subject)).toBeVisible();
     expect(adopted).toHaveBeenCalledExactlyOnceWith('POST',{emailId:'a'});
+    return {realtime,container,subject,deleted};
+  }
+  it.each(['edit','delete'] as const)('can %s an unmanaged draft opened in its own restored tab',async(action)=>{
+    const {realtime,subject,deleted}=await openUnmanagedDraft(action);
     if(action==='delete'){
       const dialog=await screen.findByRole('alertdialog',{name:'Discard this draft?'});
       expect(dialog).toHaveAccessibleDescription(/Editable upstream draft/);
@@ -806,4 +811,20 @@ describe('retained mailbox workspace',()=>{
     expect(realtime.subTabs.tabs()[0]?.id).toBe('mail');
     await waitFor(()=>expect(container.querySelector('.workspace-pane .reader__subject')?.textContent).toBe('Subject a'));
   });
+  it('opens a draft attachment in a full workspace tab and keeps the composer',async()=>{
+    const {realtime,container}=await openUnmanagedDraft('edit',true);
+    const composerId=realtime.subTabs.activeId()!;
+    const previousLayout=accountUiPreferences().workspaceLayout;
+    setAccountUiPreferences({workspaceLayout:'side-by-side'});
+    try{
+      const preview=await screen.findByRole('button',{name:/Preview.*report\.txt.*in a new tab/});
+      expect(preview.textContent).toBe('');
+      fireEvent.click(preview);
+      await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('attachment:acct1:file-a'));
+      expect(screen.getByRole('tabpanel',{name:'report.txt'})).toBeVisible();
+      expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
+      expect(realtime.subTabs.tabs().some(tab=>tab.id===composerId)).toBe(true);
+      expect(accountUiPreferences().workspaceLayout).toBe('side-by-side');
+    }finally{setAccountUiPreferences({workspaceLayout:previousLayout??'tabs'});}
+  },15000);
 });

@@ -46,7 +46,7 @@ import {DraftsPopup} from './compose/DraftsPopup.tsx';
 import {SendLaterMenu} from './compose/SendLaterMenu.tsx';
 import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
-import {DraftAttachmentOpen} from './compose/DraftAttachmentOpen.tsx';
+import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
 import {toast} from './toast/toast.ts';
 import {observePreferenceAccount,preferenceAccount, preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
@@ -193,7 +193,7 @@ const TITLE_KEY = {
   forward: 'mail-compose-title-forward',
 } as const;
 
-export function Compose(props: {
+export function Compose(props: DraftAttachmentHandlers & {
   onClose: () => void;
   embedded?: boolean;
   active?: boolean;
@@ -2339,7 +2339,7 @@ export function Compose(props: {
                   }}
                 >
                   <span title={a.name}>{a.name}</span>
-                  <Show when={!protectedDraft()}><DraftAttachmentOpen owner={composerAuthority()} downloadUrl={downloadUrl()} file={a}/></Show>
+                  <Show when={!protectedDraft()}><DraftAttachmentOpen owner={composerAuthority()} downloadUrl={app.downloadUrl()} file={a} onOpenAttachment={props.onOpenAttachment} onDownloadAttachment={props.onDownloadAttachment}/></Show>
                   <button
                     type="button"
                     class={`btn btn--ghost ${a11y.iconButton}`}

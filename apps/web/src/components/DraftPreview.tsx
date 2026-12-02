@@ -1,4 +1,4 @@
-import {attachmentDecision,attachmentPolicyUrl,loadAttachmentPolicy} from '../api/attachmentPolicy.ts';
+import {attachmentDecision,loadAttachmentPolicy} from '../api/attachmentPolicy.ts';
 import {createResource,For,onCleanup,onMount,Show,type JSX} from 'solid-js';
 import {useApp} from '../state/context.ts';
 import {settings} from '../api/settings.ts';
@@ -12,8 +12,7 @@ import {isReaderColorChoice,resolveReaderColorMode} from '../viewers/readerColor
 import {themeCssVars} from '../theme/themeCssVars.ts';
 import {buildDownloadUrl} from '../viewers/attachments.ts';
 import {createMaxSecurityStore,allowsOriginalBytes} from '../viewers/max-security.ts';
-import {mailFeature} from '../state/mailFeatures.ts';
-import {DraftAttachmentOpen} from './compose/DraftAttachmentOpen.tsx';
+import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {DownloadDraftAction} from './compose/DownloadDraftAction.tsx';
 import type {StoredDraft} from './compose/drafts-store.ts';
 import {ReaderZoomBox} from './ReaderZoomBox.tsx';
@@ -22,12 +21,11 @@ import {MessageLoading} from './MessageLoading.tsx';
 import * as css from './draftPreview.css.ts';
 
 /** The usual reader frame and typography, without sent-message actions or receipts. */
-export function DraftPreview(props:{draft:StoredDraft;onEdit:()=>void;onClose:()=>void;onRefresh:()=>void;active?:boolean}):JSX.Element{
+export function DraftPreview(props:DraftAttachmentHandlers&{draft:StoredDraft;onEdit:()=>void;onClose:()=>void;onRefresh:()=>void;active?:boolean}):JSX.Element{
  const app=useApp(),owner=preferenceAccount(),security=createMaxSecurityStore();
  const current=()=>!!owner&&preferenceAccountIsCurrent(owner)&&owner.id===props.draft.accountId&&app.accountId()===owner.id;
  const mode=()=>security.effectiveMode(props.draft.fromOverride??app.identities().find(row=>row.id===props.draft.identityId)?.email??'');
- const [filePolicy]=createResource(()=>current()&&!!((props.draft.attachments?.length??0)+(props.draft.inline?.length??0)),async()=>{try{return await loadAttachmentPolicy();}catch{return null;}});
- const decision=(file:NonNullable<StoredDraft['attachments']>[number])=>{const policy=filePolicy();return policy?attachmentDecision(policy,{name:file.name,mime:file.contentType??'application/octet-stream',size:file.size}):null;};
+ const [filePolicy]=createResource(()=>current()&&!!props.draft.inline?.length,async()=>{try{return await loadAttachmentPolicy();}catch{return null;}});
  let controller:AbortController|undefined;
  onCleanup(()=>controller?.abort());
  onMount(()=>{void loadCatalog('mail');void loadCatalog('reader');});
@@ -79,13 +77,7 @@ export function DraftPreview(props:{draft:StoredDraft;onEdit:()=>void;onClose:()
       <span>{formatBytes(file.size)}</span>
       <Show when={current()&&allowsOriginalBytes(mode())}>
        <div class={css.fileActions}>
-        <DraftAttachmentOpen owner={owner} downloadUrl={app.downloadUrl()} file={file}/>
-        <Show when={!file.blobId.startsWith('mw-local:')&&app.downloadUrl()&&mailFeature('allowDownload')&&decision(file)?.allowed&&!decision(file)?.warning}>
-         <a class="btn btn--ghost" href={attachmentPolicyUrl(buildDownloadUrl(app.downloadUrl()!,{
-          accountId:props.draft.accountId,blobId:file.blobId,name:file.name,mime:file.contentType??'application/octet-stream',
-         }),undefined,false,false,true)} download={file.name.replace(/[\\/]/g,'_')} onClick={event=>{if(!current())event.preventDefault();}}
-          aria-label={`${t('common-message-preview-download')}: ${file.name}`}><Icon name="download"/></a>
-        </Show>
+        <DraftAttachmentOpen owner={owner} downloadUrl={app.downloadUrl()} file={file} onOpenAttachment={props.onOpenAttachment} onDownloadAttachment={props.onDownloadAttachment}/>
        </div>
       </Show>
      </div>}
