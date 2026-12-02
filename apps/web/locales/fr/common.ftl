@@ -143,11 +143,23 @@ common-reload-app = Recharger l’application
 common-new-version-reloading = Une nouvelle version est disponible, rechargement…
 common-attach-account-changed = Le compte a changé pendant le chargement des pièces jointes. Rouvrez les pièces jointes pour le compte actuel.
 common-attach-search-account = Rechercher dans tout le compte
-common-attach-scanning = Recherche en cours… { $pages } pages de messages vérifiées · { $count } fichiers trouvés
-common-attach-scan-cancelled = Recherche annulée · { $count } fichiers trouvés sur { $pages } pages. Les résultats sont incomplets.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 fichier trouvé
+       *[other] { $count } Fichiers trouvés
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 fichier trouvé. les résultats sont incomplets.
+       *[other] { $count } Les résultats sont incomplets.
+    }
 common-attach-scan-incomplete = Recherche interrompue · { $count } fichiers trouvés. Relancez la recherche pour parcourir tout le compte.
 common-attach-scan-limited = Affichage des 1 000 premiers fichiers correspondants. Affinez vos filtres pour trouver des fichiers plus précis.
-common-attach-scan-complete = Recherche terminée · { $count } fichiers trouvés sur { $pages } pages de messages
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 fichier trouvé
+       *[other] { $count } Fichiers trouvés
+    }
 common-attach-browse-pages = Parcourir les pages
 common-attach-cancel-search = Annuler la recherche
 multiselect-selected = Sélectionné : { $label }
@@ -271,3 +283,15 @@ ce-send = Envoyer le rapport
 ce-send-retry = Réessayer l’envoi
 ce-report-help = Les administrateurs peuvent retrouver les rapports envoyés dans Observabilité → Erreurs du client à l’aide de cette référence.
 common-signed-out = Déconnexion réussie
+
+common-toast-expand = Expansion de la notification
+
+common-toast-collapse = Notification de défaillance
+
+common-toast-count = { $count } Notifications
+
+common-toast-dismiss-all = Tout ignorer
+
+common-toast-dismiss-all-label = Démission de toutes les notifications
+
+common-module-assistant = Assistant IA

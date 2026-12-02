@@ -259,9 +259,11 @@ admin-breach-group-channels = 通知チャネル
 admin-breach-group-channels-note = リマインダーとメッセージの送信先です：監査ログ、Webhook アドレス、ローカルメールボックス、本人のアカウントとメールボックス。
 admin-breach-group-automation = 自動化
 admin-breach-group-automation-note = 検出結果から下書きのインシデントを作成するルールです。しきい値が 0 の場合、そのルールはオフです。下書きは、あなたが選択しない限り時計を開始しません。
-admin-breach-lang-en = English
+admin-breach-lang-en = 英語
 admin-breach-lang-pt = Português (Portugal)
 admin-breach-fmt-csv = CSV
 admin-breach-fmt-json = JSON
 admin-breach-fmt-html = HTML
 admin-breach-check-now = 今すぐ期限を確認
+
+admin-nav-breaches = 侵害レジスター

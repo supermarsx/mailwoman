@@ -101,7 +101,7 @@ common-attach-column-sender = Remetente
 common-attach-column-subject = Assunto
 common-attach-column-date = Receção
 common-attach-search = Pesquisar anexos
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = filename:report tipo:pdf maior:1mb de:alice
 common-attach-filter-type = Filtrar por tipo
 common-attach-loading = A carregar anexos…
 common-attach-empty = Nenhum anexo corresponde.
@@ -286,3 +286,15 @@ ce-send = Enviar relatório
 ce-send-retry = Tentar enviar novamente
 ce-report-help = Os administradores podem encontrar os relatórios enviados em Observabilidade → Erros do cliente através desta referência.
 common-signed-out = Sessão terminada com sucesso
+
+common-toast-expand = Expansão de notificação
+
+common-toast-collapse = Notificação de falha
+
+common-toast-count = { $count } Notificações
+
+common-toast-dismiss-all = Dispensar tudo
+
+common-toast-dismiss-all-label = Desligue todas as notificações
+
+common-module-assistant = Assistente de IA

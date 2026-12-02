@@ -92,3 +92,13 @@ search-chip-unfinished = 未完成
 search-chip-unforwarded = 未转发
 
 search-field-mentions = 提及
+
+search-query-too-long = 搜索仅限于 { $limit } 比特: 缩短查询,再试一次。
+
+search-index-warming = 搜索指数仍在加热,再试一下这个搜索。
+
+search-request-failed = 搜索结果没完成,再试一次。
+
+search-retry = 回归搜索
+
+search-results-unavailable = 此搜索结果尚未获取。

@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ja · Source: ../en/file-previews.ftl
+
 preview-title = ファイルプレビュー
 preview-enabled = ファイルプレビューを有効にする
 preview-max-size = プレビューの最大サイズ（MiB）
@@ -42,15 +45,15 @@ preview-textExtensions-help = テキストやコードの拡張子をドット�
 preview-tools-help = ツールバーはプレビューの横に表示し、その他メニューは三点メニューへ移し、非表示はツールを隠します。PDFのグループは変更するまで元の配置を維持します。ダウンロードと印刷の権限が優先されます。
 preview-image-unsupported = プレビューの上限内でこの画像をデコードできませんでした。元ファイルをダウンロードし、対応アプリで開いてください。
 preview-invalid = この値は使用できません。別の値を選んでください。
-preview-supported-image = JPEG, PNG/APNG, GIF, WebP, AVIF, SVG, BMP, ICO/CUR, TIFF, PNM, TGA, DDS, QOI, HDR, OpenEXR
+preview-supported-image = JPEG、PNG/APNG、GIF、WebP、AVIF、SVG、BMP、ICO/CUR、TIFF、PNM、TGA、DDS、QOI、HDR、OpenEXR
 preview-supported-pdf = PDF
-preview-supported-office = Word (DOCX), Excel (XLSX), PowerPoint (PPTX)
-preview-supported-text = TXT, LOG, Markdown, CSV, TSV, text/*
+preview-supported-office = Word(DOCX)、Excel(XLSX)、PowerPoint(PPTX)
+preview-supported-text = TXT、LOG、Markdown、CSV、TSV、テキスト/*
 preview-supported-html = HTML, HTM, XHTML
-preview-supported-code = JS/TS, Python, Rust, C/C++, C#, Java, Go, JSON, XML, YAML, TOML, SQL, Shell
-preview-supported-audio = MP3, WAV, OGG, FLAC, AAC, M4A
-preview-supported-video = MP4, WebM, OGG, MOV
-preview-supported-message = EML, RFC 822, TNEF / winmail.dat
+preview-supported-code = JS/TS、Python、Rust、C/C++、C#、Java、Go、JSON、XML、YAML、TOML、SQL、Shell
+preview-supported-audio = MP3、WAV、OGG、FLAC、AAC、M4A
+preview-supported-video = MP4、WebM、OGG、MOV
+preview-supported-message = EML, RFC 822, TNEF / ウィンマイル.dat
 preview-supported-calendar = ICS, ICAL, IFB
 
 preview-formats-title = ファイルの種類

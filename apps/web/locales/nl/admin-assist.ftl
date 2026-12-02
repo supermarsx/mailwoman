@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: nl · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = AI-assistent
 assist-admin-intro = De AI-assistent stuurt mailinhoud naar het hier ingestelde AI-eindpunt wanneer een gebruiker een van de hulpmiddelen gebruikt: het concept bij de schrijfhulpmiddelen, het onderwerp en de voorvertoning van het geopende bericht bij de chat, en bij semantisch zoeken de zoektekst en het onderwerp en de tekst van enkele resultaten. Zolang automatisch labelen is toegestaan, worden het onderwerp en de voorvertoning van elk bericht dat een gebruiker opent bij elke opening verzonden, zonder dat de gebruiker erom vraagt. Hij kan geen mail verzenden, verwijderen of accepteren. End-to-end-versleutelde inhoud en bijlagen worden achtergehouden, tenzij u ze hieronder toestaat.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = de provider meldde een fout
 assist-profiles-error-bad-response = het antwoord had niet het verwachte formaat
 assist-profiles-error-declined = de provider weigerde te antwoorden
 assist-profiles-error-unsupported = dit profiel kan dat niet
+
+assist-profiles-tab-profiles = Providerprofielen
+
+assist-profiles-tab-assignments = Gebruiker en domeinnaam
+
+assist-profiles-tab-limits = Gebruikersbeleid en grenzen
+
+assist-profiles-tab-egress = Lokale endpoints
+
+assist-user-profiles-title = Gebruikers associeren met leverancierprofielen
+
+assist-user-profiles-help = Kies een gebruiker en een aangeduid provider profiel. Deployment en domein locks blijven van toepassing. Verwijder een opdracht om de deployment of domein keuze te erven.
+
+assist-user-limits-title = Per-gebruiker verzoek en token beperkingen
+
+assist-user-limits-help = Stel een individuele gebruiksbeleid voor een gebruiker. Beide deze grenzen en de gedeelde provider profielgrens gelden. De implementatie en domeinlocks blijven autoritair.
+
+assist-user-directory-unavailable = De gebruikersdirectie is niet beschikbaar met uw huidige toestemmingen. Voer het exacte account-ID in als u bevoegd bent om de instellingen te beheren.
+
+assist-policy-user = Gebruikersaccount
+
+assist-policy-profile = Providers profiel
+
+assist-policy-locked = Een deployment of domeinlocker controleert dit gebruikers beleid. Verander dat beleid voordat een gebruiker overlapping wordt opgeslagen.
+
+assist-profile-missing = Ontoegankelijk profiel ({ $id })
+
+assist-profile-selection-invalid = Kies een beschikbare profiel of het eindpunt van de implementatie.
+
+assist-user-policy-saved = Het beleid is gered voor { $user }.
+
+assist-user-policy-removed = Verwijder de override voor { $user }.
+
+assist-user-policy-save = Gebruikersbeleid Save
+
+assist-user-policy-remove = Verwijder override
+
+assist-user-policy-remove-title = Verwijder de override voor { $user }?
+
+assist-user-policy-remove-help = De gebruiker zal de implementatie- of domeinbeleid erven. hun mailboxgegevens zijn onveranderd.
+
+assist-user-policy-empty = Geen individuele gebruikersoverrides worden opgeslagen.
+
+assist-user-limits-summary = Individual verzoek en tokenbeleid
+
+assist-profile-include-usage = Streaming token gebruik
+
+assist-profile-include-usage-help = Alleen wanneer deze provider ondersteunt OpenAI stream_options.include_usage. Provider-rapporteerde rekeningen vervangen geschatte reserveringen na een volledige reactie.
+
+assist-profile-discover-models = Ontdek modellen
+
+assist-profile-discover-models-help = Lees de model-ID's met behulp van deze bewaard profiel eindpunt en bewaard sleutel. bewaard eindpunt veranderingen eerst. u kunt altijd een model handmatig invoeren.
+
+assist-profile-capabilities = Preset capaciteiten : { $capabilities }
+
+assist-profile-documentation = Documentatie van de leverancier
+
+assist-profile-transcription-model = De diktatie (optional)
+
+assist-profile-transcription-help = Set alleen als de provider ondersteunt OpenAI-compatible audio/transcripties.De Anthropic Messages API biedt geen dictatie.
+
+assist-profile-api-version = Azure API versie (optional)
+
+assist-profile-anthropic-version = Antropische API versie (optional)
+
+assist-profile-auth-mode = Authentificatie en facturering
+
+assist-profile-auth-api = API-toets / lokale eindpunt
+
+assist-profile-subscription-help = Gebruik een onmodifieerde officiële client goedgekeurd door de administrator. elk profiel is verbonden met één account met geïsoleerde credentials; dat gebruiker verbindt zijn eigen abonnement in AI-instellingen.
+
+assist-profile-subscription-program = Gecertificeerde client executable (absolute route)
+
+assist-profile-subscription-home = Privé-credentiële basisdirectie (absolute route)
+
+assist-profile-subscription-owner = Aankondiging eigenaar account ID
+
+assist-profiles-tab-statistics = Statistieken

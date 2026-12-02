@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 res-incidents = 运行事件
 res-title = 标题
 res-category = 类别

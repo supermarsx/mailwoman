@@ -92,3 +92,13 @@ search-chip-unfinished = Niet klaar
 search-chip-unforwarded = Niet doorgestuurd
 
 search-field-mentions = Vermeldingen
+
+search-query-too-long = Zoek is beperkt tot { $limit } Bytes. verkort de vraag en probeer het weer.
+
+search-index-warming = De zoekindex is nog steeds verwarmd. probeer deze zoekopdracht nog een keer.
+
+search-request-failed = De zoekopdracht kon niet voltooien, probeer het nog eens.
+
+search-retry = Retry zoekopdracht
+
+search-results-unavailable = De resultaten voor deze zoekopdracht zijn nog niet beschikbaar.

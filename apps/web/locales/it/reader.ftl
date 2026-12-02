@@ -133,3 +133,41 @@ reader-autoHideHeader = Nascondi automaticamente le intestazioni dei messaggi
 reader-autoHideHeader-help = Apri ogni messaggio con i dettagli di mittente, destinatari e metadati compressi. Oggetto e azioni restano visibili. Usa Mostra intestazione per vedere i dettagli. Disattivato per impostazione predefinita.
 reader-header-show = Mostra intestazione
 reader-header-hide = Nascondi intestazione
+
+reader-option-list = Elenco compatto
+
+reader-attachment-tooltip-size = di dimensioni: { $size }
+
+reader-attachment-tooltip-type = Tipo di file: { $type }
+
+reader-attachmentsTooltipName = Nome del file in additivi tooltips
+
+reader-attachmentsTooltipName-help = Mostra il nome del file completo quando si muove o si concentra su un allegato.
+
+reader-attachmentsTooltipSize = Dimensioni di file in additivi tooltips
+
+reader-attachmentsTooltipSize-help = Mostra la dimensione di ciascun allegato nel suo tooltip.
+
+reader-attachmentsTooltipType = Tipo di file in additivi tooltips
+
+reader-attachmentsTooltipType-help = Mostra il tipo di file specificato in ogni allegato tooltip.
+
+reader-card-scroll = mentre scorrono
+
+reader-card-scroll-help = Scegli ciò che compatta mentre scorrete e ritorna mentre scorrete.
+
+reader-scrollHideHeader = Titolo messaggio compatto
+
+reader-scrollHideHeader-help = Collapso dei dettagli del messaggero, del destinatario e del messaggio mentre scorrono.
+
+reader-scrollHideAttachments = nascondere il bar di allegato
+
+reader-scrollHideAttachments-help = Nasconde la barra di allegato mentre scorrono.
+
+reader-scrollHideRemoteImages = Nasconde la barra delle immagini remote
+
+reader-scrollHideRemoteImages-help = Nasconde i controlli di immagine remota mentre scorrono.
+
+reader-scrollHideLinkedFiles = nascondere il file collegato bar
+
+reader-scrollHideLinkedFiles-help = Nasconde il link esterno del messaggio e i controlli dei file collegati mentre scorrono.

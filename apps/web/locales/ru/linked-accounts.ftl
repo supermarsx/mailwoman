@@ -178,3 +178,19 @@ linked-accounts-connection-indicator-help = Показывать небольш�
 linked-accounts-connection-unknown = Ещё не проверено
 
 linked-accounts-preferences-title = Настройки почтовых ящиков
+
+linked-accounts-selector-visible = шоу { $address } В счет селектора
+
+linked-accounts-show-selector = Показать в счете селектор
+
+linked-accounts-hide-selector = Скрытие от счета селектора
+
+linked-accounts-hover-folder-counts = Показать папку считался на mailbox hover
+
+linked-accounts-hover-folder-counts-help = Перерыв через почтовую ящику в пикере счета, чтобы увидеть нечитаемые и общие счета для Inbox, Spam и уведомления папки.
+
+linked-accounts-folder-inbox = Входящие
+
+linked-accounts-folder-spam = Спам
+
+linked-accounts-folder-count-line = { $folder } — { $unread } Не читаем { $total } Общая

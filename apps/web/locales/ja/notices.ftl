@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = メッセージの注意書き
 notices-new = 新しい注意書き
 notices-name = 注意書きの名前

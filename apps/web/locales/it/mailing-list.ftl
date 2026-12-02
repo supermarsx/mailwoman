@@ -38,7 +38,7 @@ mailing-list-action-unsubscribe-clean = Annulla l'iscrizione e pulisci
 
 mailing-list-address = Inviato da
 
-mailing-list-badge-named = Mailing list · { $name }
+mailing-list-badge-named = Elenco di posta · { $name }
 
 mailing-list-badge-tooltip = Mailing list: { $name } · Gestisci l'iscrizione
 
@@ -133,3 +133,5 @@ mailing-list-toast-reported = Segnalato come spam.
 mailing-list-toast-unkept = Questo mittente non è più mantenuto.
 
 mailing-list-write = Scrivi
+
+mailing-list-action-search-sender = Cerca tutti i messaggi di questo messaggero

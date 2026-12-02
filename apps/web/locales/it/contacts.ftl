@@ -298,3 +298,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Annulla
+
+contacts-visit-domain = Apri { $domain } in una nuova scheda

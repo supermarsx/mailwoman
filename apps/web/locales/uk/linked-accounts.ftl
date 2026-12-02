@@ -178,3 +178,19 @@ linked-accounts-connection-indicator-help = Показувати невелик�
 linked-accounts-connection-unknown = Ще не перевірено
 
 linked-accounts-preferences-title = Налаштування поштових скриньок
+
+linked-accounts-selector-visible = показ { $address } У рахунку вибірка
+
+linked-accounts-show-selector = Показати в обліковому записі
+
+linked-accounts-hide-selector = Сховання від облікового вибірника
+
+linked-accounts-hover-folder-counts = Показати папку рахують на mailbox hover
+
+linked-accounts-hover-folder-counts-help = Перерва через поштову скриньку в акаунті пікер, щоб побачити нечитані і загальні рахунки для Inbox, Spam, і повідомлення папки.
+
+linked-accounts-folder-inbox = Вхідні
+
+linked-accounts-folder-spam = Спам
+
+linked-accounts-folder-count-line = { $folder } — { $unread } Не читати { $total } Всього

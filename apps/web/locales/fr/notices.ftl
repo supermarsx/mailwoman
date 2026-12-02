@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = Mentions des messages
 notices-new = Nouvelle mention
 notices-name = Nom de la mention

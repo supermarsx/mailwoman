@@ -256,3 +256,33 @@ privacy-feedback-link-sender-on = Linki będą dozwolone w wiadomościach od { $
 privacy-feedback-links-off = Linki dla tej wiadomości są wyłączone.
 
 privacy-feedback-links-on = Włączono linki dla tej wiadomości.
+
+privacy-body-image-cache = Cache wiadomości ciała obrazy w tym przeglądarce
+
+privacy-body-image-cache-help = Wstępnie. ponownie pobrane zdalnie i włączone obrazy podczas ponownego otwierania wiadomości. Odłączenie to dotyczy nowo pobranych obrazów; nie zmienia cache obrazu serwera.
+
+privacy-body-image-cache-ttl = Cache obrazu ciała przez całe życie
+
+privacy-body-image-cache-ttl-help = Wybierz od jednej minuty do trzech lat (default 10 minut). rok to 365 dni. wygaśnięte kopie są ponownie zatwierdzone. zamki administratora są uprzednio. przeglądarka może wyłączyć ukryte obrazy wcześniej, gdy potrzebuje miejsca.
+
+privacy-body-image-cache-unit = Cache jednostka cache
+
+privacy-body-image-cache-unit-minutes = minuty
+
+privacy-body-image-cache-unit-hours = godziny
+
+privacy-body-image-cache-unit-days = Dni
+
+privacy-body-image-cache-unit-years = Lata
+
+privacy-tab-content = Treść wiadomości
+
+privacy-tab-consent = Cookies i zgoda
+
+privacy-tab-diagnostics = Diagnostyka
+
+privacy-tab-data = Twoje dane
+
+privacy-tab-requests = Wnioski o dane
+
+privacy-tabs-label = Ustawienia prywatności

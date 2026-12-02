@@ -163,3 +163,49 @@ compliance-dpia-export-json = 导出 JSON
 compliance-card-breaches = 记录个人数据泄露,跟踪通知期限,并准备向主管机构发出的通知和发给受影响人员的消息。
 admin-nav-breaches = 泄露登记册
 compliance-card-encryption = 静态数据中哪些已加密、如何核查、数据库密钥,以及你可以运行的检查。
+
+compliance-record-guide-step-0 = 描述记录
+
+compliance-record-guide-step-1 = 文件 细节
+
+compliance-record-guide-step-2 = 查看和保存
+
+compliance-record-guide-activity-0 = 描述一个处理活动,以及您的组织为什么进行。
+
+compliance-record-guide-activity-1 = 记录您处理的数据,它去哪里以及您保留它的时间。 使用您的组织的实际政策。
+
+compliance-record-guide-activity-2 = 在将其添加到注册表之前,检查活动. 白色字段显示为字符串。
+
+compliance-record-guide-processor-0 = 确定提供商及其为您的组织提供的服务。
+
+compliance-record-guide-processor-1 = 记录保证,并链接到供应商的相关条款或隐私文件。
+
+compliance-record-guide-processor-2 = 在将其添加到注册表之前,请检查供应商的详细信息. 白色字段显示为字符串。
+
+compliance-record-guide-name-activity = 使用一个特定的标题,如报纸交付。
+
+compliance-record-guide-name-processor = 请输入供应商的法定或注册姓名。
+
+compliance-record-guide-field-purpose = 解释为什么需要处理或供应商所做的事情。
+
+compliance-record-guide-field-legalBasis = 记录您的组织为此活动设立的法律基础。
+
+compliance-record-guide-field-subjects = 列出受影响的人群,如员工或订阅者。
+
+compliance-record-guide-field-categories = 列出涉及的个人数据类型,如电子邮件地址或帐户识别器。
+
+compliance-record-guide-field-recipients = 识别收到的团队或外部组织。
+
+compliance-record-guide-field-transfers = 描述任何国际转让和适用的保证。
+
+compliance-record-guide-field-retention = 提供保留期或引发删除的事件。
+
+compliance-record-guide-field-security = 描述措施,如访问控制,加密和审计登记。
+
+compliance-record-guide-field-location = 列出提供商处理或存储数据的地点。
+
+compliance-record-guide-field-safeguards = 记录您已验证的合同和技术保证。
+
+compliance-record-guide-field-url = 提供有关提供商文件或条款的链接。
+
+compliance-record-guide-field-notes = 添加背景到未来的评论,如所有者或评论日期。

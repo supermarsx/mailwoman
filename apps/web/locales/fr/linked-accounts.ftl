@@ -176,3 +176,19 @@ linked-accounts-connection-indicator-help = Afficher une petite icône d’état
 linked-accounts-connection-unknown = Pas encore vérifié
 
 linked-accounts-preferences-title = Préférences des boîtes aux lettres
+
+linked-accounts-selector-visible = Show à { $address } Dans le compte de sélection
+
+linked-accounts-show-selector = Afficher le compte Selector
+
+linked-accounts-hide-selector = Écrivez-vous à partir du sélectionneur de compte
+
+linked-accounts-hover-folder-counts = Afficher les comptes de la boîte à mailbox hover
+
+linked-accounts-hover-folder-counts-help = Partez sur une boîte mail dans le picteur de compte pour voir les comptes non lus et total pour les dossiers de la boîte d'entrée, de spam et de notification.
+
+linked-accounts-folder-inbox = Boîte de réception
+
+linked-accounts-folder-spam = Spam
+
+linked-accounts-folder-count-line = { $folder } — { $unread } Non lire { $total } Total

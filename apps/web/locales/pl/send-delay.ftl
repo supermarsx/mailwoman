@@ -142,3 +142,27 @@ outbox-status-sends-at-in = Wysyła { $when } (w { $time })
 outbox-status-sent = Wysłane
 
 outbox-status-uncertain = Dostawa nieznana
+
+send-later-settings-title = Planowanie wysyłki
+
+send-later-settings-help = Konfiguruj skróty w sekcji Wyślij później i w sekcji Wyślij czas dialog w sekcji Wyślij czas. Możesz również wybrać dowolną datę i godzinę w granicach harmonogramu.
+
+send-later-offline-help = Po potwierdzeniu przez serwer wiadomość zostanie wysłana w wybranym terminie, nawet gdy zamkniesz przeglądarkę lub utracisz połączenie. Wysyłka zaplanowana offline czeka na potwierdzenie serwera.
+
+send-later-horizon-now = Obecny limit planowania pozwala na planowanie tak daleko, jak { $when }.
+
+send-later-open-outbox = Zarządzaj zaplanowanymi wiadomościami w skrzynce nadawczej
+
+send-later-presets-label = Ustawienia wstępne wysyłki
+
+send-later-save-presets = Zapisz ustawienia wstępne
+
+send-later-next-time = Następny termin wysyłki
+
+send-later-calendar-help = Zaczyna się liczyć minuty i godziny. reguły kalendarza używają strefy czasowej tego urządzenia. Menu wysłania później pokazuje wybory w granicach harmonogramu.
+
+outbox-filter-all = Cała aktywność
+
+outbox-filter-scheduled = Zaplanowane ({ $count })
+
+outbox-scheduled-empty = Serwer nie potwierdził żadnej zaplanowanej wysyłki.

@@ -82,7 +82,7 @@ outbox-open = 開く
 
 outbox-reader-actions = キューに入れられたメッセージのアクション
 
-outbox-reader-cc = Cc: { $recipients }
+outbox-reader-cc = CC: { $recipients }
 
 outbox-reader-label = キューに入れられたメッセージ
 
@@ -133,3 +133,27 @@ outbox-status-sends-at-in = { $when } を送信します ({ $time } 内)
 outbox-status-sent = 送信済み
 
 outbox-status-uncertain = 配送不明
+
+send-later-settings-title = 予約送信
+
+send-later-settings-help = 後日送信と Outbox の編集で送信時間対話の短縮を設定します. 予定制限の範囲内で日付と時間を選択することもできます。
+
+send-later-offline-help = サーバーが予約を確認すると、ブラウザーを閉じたりオフラインになったりしても、指定時刻にメールが送られます。オフラインで作成した予約はサーバーの確認を待ちます。
+
+send-later-horizon-now = 予定の限界は、前程まで予定を可能にします。 { $when }.
+
+send-later-open-outbox = 送信トレイで予約済みのメールを管理
+
+send-later-presets-label = 予約送信のプリセット
+
+send-later-save-presets = プリセットを保存
+
+send-later-next-time = 次回の送信時刻
+
+send-later-calendar-help = 時刻と時間は今から数えられます. 日程のルールはこのデバイスのタイムゾーンを使用します. 後期メニューの送信は、スケジュール制限の範囲内の選択肢を表示します。
+
+outbox-filter-all = すべての操作
+
+outbox-filter-scheduled = 送信予約済み（{ $count }）
+
+outbox-scheduled-empty = サーバーで確認済みの送信予約はありません。

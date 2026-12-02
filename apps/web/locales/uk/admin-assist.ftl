@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: uk · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = ШІ-помічник
 assist-admin-intro = ШІ-асистент надсилає вміст пошти на налаштовану тут кінцеву точку ШІ, коли користувач використовує один з його інструментів: чернетку — для інструментів письма, тему й попередній перегляд відкритого повідомлення — для чату, а для семантичного пошуку — текст запиту та тему й текст деяких результатів. Поки автоматичні мітки надано, тема й попередній перегляд кожного повідомлення, яке відкриває користувач, надсилаються під час кожного відкриття без запиту користувача. Він не може надсилати, видаляти чи приймати пошту. Наскрізно зашифрований вміст і вкладення не передаються, якщо ви не дозволите це нижче.
@@ -19,7 +22,7 @@ assist-admin-endpoint-note = До цієї кінцевої точки звер�
 assist-admin-kind = Тип кінцевої точки
 assist-admin-kind-none = Немає
 assist-admin-kind-open-ai-compatible = Сумісна з OpenAI
-assist-admin-kind-anthropic = Anthropic
+assist-admin-kind-anthropic = Антропний
 assist-admin-kind-local-process = Локальна програма
 assist-admin-local-program-enable = Щоб ШІ-помічник запускав програму на цьому сервері, задайте в MW_ASSIST_LOCAL_PROGRAMS абсолютний шлях до програми там, де запускається сервер (кілька шляхів розділяйте комами), потім перезапустіть сервер.
 assist-admin-local-program-note = Сервер запускає цю програму для кожного запиту до ШІ-помічника і передає їй запит через стандартний вхід, зокрема текст повідомлення, вибраний користувачем. Відповідь він читає зі стандартного виходу програми. Можна вибрати лише програми, перелічені в MW_ASSIST_LOCAL_PROGRAMS на сервері.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = постачальник повідомив п�
 assist-profiles-error-bad-response = відповідь не відповідає очікуваному формату
 assist-profiles-error-declined = постачальник відмовився відповідати
 assist-profiles-error-unsupported = цей профіль не може цього зробити
+
+assist-profiles-tab-profiles = Профілі постачальників
+
+assist-profiles-tab-assignments = Користувачі та доменні завдання
+
+assist-profiles-tab-limits = Політика користувачів та обмеження
+
+assist-profiles-tab-egress = Локальні кінцеві точки
+
+assist-user-profiles-title = Співвідношення користувачів з профілями постачальника
+
+assist-user-profiles-help = Виберіть користувач і профіль провайдера. Розпорядження і доменні замки все ще застосовуються. Видалити завдання, щоб успадкувати вибір розпорядження або домену.
+
+assist-user-limits-title = Запит на користувача та обмеження токенів
+
+assist-user-limits-help = Визначте індивідуальні політики використання для користувача. ці обмеження і обмеження профілю спільного провайдера застосовуються. Розпорядження і доменні блоки залишаються авторитетними.
+
+assist-user-directory-unavailable = Користувач-директор не доступний з вашим поточним дозволом. Введіть точний ідентифікатор облікового запису, якщо вам дозволено керувати його налаштуваннями.
+
+assist-policy-user = Користувач облікового запису
+
+assist-policy-profile = Провайдер профіль
+
+assist-policy-locked = Розпорядження або доменний замок контролює цю політику користувача. змінюйте цю політику, перш ніж зберегти користувача.
+
+assist-profile-missing = Профіль не вистачає ({ $id })
+
+assist-profile-selection-invalid = Виберіть доступний профіль або кінцеву точку розширення.
+
+assist-user-policy-saved = Забезпечити політику для { $user }.
+
+assist-user-policy-removed = Видалення перевищення для { $user }.
+
+assist-user-policy-save = Забезпечити політика користувача
+
+assist-user-policy-remove = Зняти надлишок
+
+assist-user-policy-remove-title = Видаляється надлишок для { $user }?
+
+assist-user-policy-remove-help = Користувач успадковує політика розміщення або доменної політики. їхні дані поштової скриньки не змінюються.
+
+assist-user-policy-empty = Індивідуальних перебільшень користувача не зберігаються.
+
+assist-user-limits-summary = Індивідуальні запити та політика токену
+
+assist-profile-include-usage = Заява про використання поточного токену
+
+assist-profile-include-usage-help = Увімкніть тільки тоді, коли цей провайдер підтримує OpenAI stream_options.include_usage. Провайдер-репортаж рахунки замінюють оцінені бронювання після повного відповіді.
+
+assist-profile-discover-models = Визначення моделей
+
+assist-profile-discover-models-help = Читайте ідентифікатори моделі за допомогою кінцевої точки цього збереженого профілю та збереженого ключа. Зберегти зміни кінцевої точки спочатку. Ви завжди можете ввести модель вручну.
+
+assist-profile-capabilities = Прес-тести з можливості: { $capabilities }
+
+assist-profile-documentation = Документація провайдера
+
+assist-profile-transcription-model = Модель диктації (опціональна)
+
+assist-profile-transcription-help = Налаштуйте тільки тоді, коли провайдер підтримує аудіо/транскрипції, які сумісні з OpenAI. API Anthropic Messages не надає диктації.
+
+assist-profile-api-version = Актуальна версія Azure API (опціональна)
+
+assist-profile-anthropic-version = Антропна версія API (опціональна)
+
+assist-profile-auth-mode = аутентифікація та розрахунки
+
+assist-profile-auth-api = Ключ API / місцевий кінцевий пункт
+
+assist-profile-subscription-help = Використовує не змінений офіційний клієнт, затверджений адміністратором. Кожен профіль пов'язаний з одним обліковим записом з ізольованими акредитаціями; що користувач підключає свою власну підписку в налаштуваннях AI. Не використовується падіння рахунків API.
+
+assist-profile-subscription-program = Дозволено клієнт виконавчий (абсолютний шлях)
+
+assist-profile-subscription-home = Приватний резиденційний база каталог (абсолютний шлях)
+
+assist-profile-subscription-owner = Підписання власника облікового запису ID
+
+assist-profiles-tab-statistics = Статистика

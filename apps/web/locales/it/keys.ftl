@@ -43,7 +43,7 @@ keys-associate-button = Associa
 keys-backup-label = Backup
 keys-backup-help = Esportare un Autocrypt Setup Message per trasferire questa chiave su un altro dispositivo.
 keys-export-backup = Esporta backup
-keys-asm-label = Autocrypt Setup Message
+keys-asm-label = Autocrypt Setup Messaggio
 keys-no-private-backup = Nessuna chiave privata su questo dispositivo di cui fare il backup
 
 # -- Own S/MIME key: certificate, export, request, issued certificate ---------
@@ -66,7 +66,7 @@ keys-smime-attach-failed = Il certificato non è stato importato. Controllare la
 keys-lookup-form = Cerca la chiave di un contatto
 keys-lookup-heading = Cerca una chiave
 keys-lookup-address = Indirizzo da cercare
-keys-lookup-placeholder = name@example.org
+keys-lookup-placeholder = Il nome@example.org
 keys-lookup-sources = Fonti di ricerca
 keys-source = Fonte { $source }
 keys-consent-label = Consenso alla ricerca esterna
@@ -100,7 +100,7 @@ keys-import-type = Tipo di importazione
 keys-tab-armored = Armored (PGP)
 keys-tab-pkcs12 = PKCS#12 (S/MIME)
 keys-armored-key = Chiave armored
-keys-armored-placeholder = -----BEGIN PGP PUBLIC KEY BLOCK-----
+keys-armored-placeholder = -----BEGIN PGP Pubblico Key Block-----
 keys-armored-passphrase-label = Passphrase (se la chiave è privata)
 keys-import-passphrase = Passphrase di importazione
 keys-pkcs12-file-label = File PKCS#12 (.p12 / .pfx)

@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pt-BR · Source: ../en/regional.ftl
+
 regional-title = Região e formatos de data e hora
 regional-help = Os padrões automáticos seguem o idioma e a região. Os formatos não alteram as datas salvas.
 regional-region = Região
@@ -17,3 +20,19 @@ regional-preview = Prévia do formato (UTC)
 regional-invalid = Use auto, uma região válida ou um padrão aceito. Feche as aspas.
 regional-discard = Descartar alterações de formato não salvas?
 regional-clock-auto = { regional-auto }
+
+regional-messageYear = Ano em mensagem datas
+
+regional-messageYear-help = Aplicar-se a datas automáticas na lista de mensagens. um formato de data selecionado ou padrão personalizado toma precedencia. o ano atual segue a sua zona de tempo de exibição.
+
+regional-year-auto = Mostrar quando diferente do ano atual
+
+regional-year-always = Sempre mostrando o ano
+
+regional-year-never = Nunca mostre o ano
+
+regional-messageShowTime = Mostrar tempo em mensagens datas
+
+regional-messageShowTime-help = Inclua a hora do dia junto com as datas na lista de mensagens.
+
+regional-custom = Formato personalizado...

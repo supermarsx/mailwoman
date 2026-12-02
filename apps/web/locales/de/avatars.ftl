@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = Nur wenn eine Prüfung fehlgeschlagen ist
 avatars-require-auth-never = Nie (nur Übereinstimmung mit der Domäne)
 
 avatars-unverified-sender = Nicht bestätigter Absender · Es wird kein Markensymbol angezeigt, da diese Nachricht die Authentifizierungsprüfung nicht bestanden hat
+
+avatars-require-auth-dmarc-or-dkim = Anforderung von angepassten DMARC oder matching DKIM
+
+avatars-require-auth-dmarc = Anforderungen an die DMARC

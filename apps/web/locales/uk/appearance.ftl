@@ -86,7 +86,7 @@ appearance-theme-hc-dark-desc = Біле на чорному з білими р�
 ## Gallery groups (theme/registry.ts)
 
 appearance-family-core = Типові
-appearance-family-bauhaus = Bauhaus
+appearance-family-bauhaus = Баухаус
 appearance-family-slate = Сланець
 appearance-family-amoled = AMOLED
 appearance-family-contrast = Висока контрастність

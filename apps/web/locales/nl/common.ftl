@@ -65,7 +65,7 @@ common-nav-close = Mappen en apps sluiten
 #    account-wide attachments screen needs no extra catalog fetch) ------------
 common-attach-title = Bijlagen
 common-attach-search = Bijlagen zoeken
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = filename:rapport type:pdf groter:1mb van:alice
 common-attach-filter-type = Filteren op type
 common-attach-loading = Bijlagen laden…
 common-attach-empty = Geen bijlagen gevonden.
@@ -153,11 +153,23 @@ common-reload-app = Applicatie opnieuw laden
 common-new-version-reloading = Er is een nieuwe versie beschikbaar, opnieuw laden…
 common-attach-account-changed = Het account is gewijzigd tijdens het laden van bijlagen. Open Bijlagen opnieuw voor het huidige account.
 common-attach-search-account = Hele account doorzoeken
-common-attach-scanning = Zoeken… { $pages } berichtpagina's gecontroleerd · { $count } bestanden gevonden
-common-attach-scan-cancelled = Zoekopdracht geannuleerd · { $count } bestanden gevonden in { $pages } pagina's. De resultaten zijn onvolledig.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 bestand gevonden
+       *[other] { $count } bestanden gevonden
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 bestand gevonden. de resultaten zijn onvolledig.
+       *[other] { $count } De resultaten zijn onvolledig. de resultaten zijn onvolledig.
+    }
 common-attach-scan-incomplete = Zoekopdracht onderbroken · { $count } bestanden gevonden. Probeer opnieuw om het hele account te doorzoeken.
 common-attach-scan-limited = De eerste 1.000 overeenkomende bestanden worden getoond. Verfijn uw filters om specifiekere bestanden te vinden.
-common-attach-scan-complete = Zoekopdracht voltooid · { $count } bestanden gevonden in { $pages } berichtpagina's
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 bestand gevonden
+       *[other] { $count } bestanden gevonden
+    }
 common-attach-browse-pages = Pagina's doorbladeren
 common-attach-cancel-search = Zoekopdracht annuleren
 multiselect-selected = Geselecteerd: { $label }
@@ -281,3 +293,15 @@ ce-send = Rapport verzenden
 ce-send-retry = Opnieuw verzenden
 ce-report-help = Beheerders kunnen verzonden rapporten met deze referentie vinden onder Waarneembaarheid → Clientfouten.
 common-signed-out = Succesvol afgemeld
+
+common-toast-expand = Uitbreiding van de kennisgeving
+
+common-toast-collapse = Vervalsingsbericht
+
+common-toast-count = { $count } Notificatie
+
+common-toast-dismiss-all = Alles sluiten
+
+common-toast-dismiss-all-label = Verwijder alle meldingen
+
+common-module-assistant = AI-assistent

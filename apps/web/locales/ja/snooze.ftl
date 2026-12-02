@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ja · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = スヌーズの設定
 snooze-help = プリセットの追加、名前変更、並べ替え、編集、非表示ができます。メニューでは常に日時を指定できます。
@@ -55,3 +58,15 @@ follow-up-help = フォローアップ通知はスヌーズとは別に設定で
 follow-up-title = フォローアップのフラグ
 follow-up-save = 保存
 follow-up-next-time = 次回のリマインダー日時
+
+snooze-kind-minutes =
+    { $count ->
+        [one] で { $count } ミニ
+       *[other] で { $count } 数分
+    }
+
+snooze-kind-today = 今日の後ほど
+
+snooze-rule-minutes = 今から数分
+
+snooze-rule-today = 今日の後ほど

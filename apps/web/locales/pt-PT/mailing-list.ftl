@@ -72,3 +72,5 @@ mailing-list-toast-blocked = Remetente bloqueado.
 mailing-list-toast-reported = Denunciado como spam.
 mailing-list-toast-kept = Este remetente é mantido.
 mailing-list-toast-unkept = Este remetente já não é mantido.
+
+mailing-list-action-search-sender = Busque todas as mensagens deste remetente

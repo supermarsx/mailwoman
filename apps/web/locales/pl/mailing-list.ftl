@@ -135,3 +135,5 @@ mailing-list-toast-reported = Zgłoszone jako spam.
 mailing-list-toast-unkept = Ten nadawca nie jest już przechowywany.
 
 mailing-list-write = Napisz
+
+mailing-list-action-search-sender = Znajdź wszystkie wiadomości z tego nadawcy

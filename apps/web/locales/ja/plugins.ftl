@@ -8,7 +8,7 @@ plugins-unsigned-text = これらのプラグインは、検証済みの署名�
 
 # -- Plugin frames: the region around each sandboxed frame and the frame title -
 plugins-frame-label = プラグイン: { $name }
-plugins-frame-title = plugin:{ $id }
+plugins-frame-title = プラグイン:{ $id }
 
 # -- Admin: engine plugins (src/screens/Admin/Plugins) ------------------------
 plugins-admin-intro = エンジンプラグインは WebAssembly サンドボックス内で動作します。プラグインは、登録・承認され、1 つ以上の機能が付与され、有効にされた後にのみ実行されます。使用できるのは、ここで付与された機能だけです。
@@ -122,7 +122,7 @@ plugins-admin-hosts-empty = なし
 plugins-admin-limit-memory = メモリ
 plugins-admin-limit-memory-value = { $mb } MiB
 plugins-admin-limit-deadline = 呼び出しごとの時間
-plugins-admin-limit-deadline-value = { $ms } ms
+plugins-admin-limit-deadline-value = { $ms } ☆M
 plugins-admin-limit-fuel = 呼び出しごとの燃料
 plugins-admin-network-note = ホストの一覧はプラグインの登録時に設定されます。変更するには、アンインストールして再度登録してください。
 plugins-admin-panel-classifier = スパム分類器

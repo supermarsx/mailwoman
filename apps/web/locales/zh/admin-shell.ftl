@@ -11,7 +11,7 @@ admin-shell-group-operations = 运维
 admin-shell-menu = 菜单
 admin-shell-close-menu = 关闭菜单
 admin-shell-search = 搜索
-admin-shell-search-key = Ctrl+K
+admin-shell-search-key = Ctrl + K
 admin-shell-signed-in-as = 已登录为 { $name }
 admin-shell-language-label = 语言
 admin-shell-breadcrumb = 导航路径
@@ -334,3 +334,11 @@ admin-session-bar-note = 在控制台中的操作会重置空闲超时。会话�
 admin-session-bar-announce-warning = 你的管理会话将在不到 5 分钟后结束。
 admin-session-bar-announce-critical = 你的管理会话将在不到 1 分钟后结束。
 admin-session-bar-announce-expired = 你的管理会话已过期。
+
+admin-app-logs-copy = 复制可见的日志
+
+admin-app-logs-copied = 可见的记录复制。
+
+admin-app-logs-copy-failed = 无法复制日志 选择可见的输入,以手动复制。
+
+admin-analytics-title = 使用情况分析

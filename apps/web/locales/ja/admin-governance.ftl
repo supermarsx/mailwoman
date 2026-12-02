@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = 契約
 governance-transfer = データ移転
 governance-control = 管理策の対応表

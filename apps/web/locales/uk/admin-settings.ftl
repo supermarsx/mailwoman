@@ -2646,7 +2646,7 @@ admin-settings-key-mail-unified-account-open-first = Відкривати пер
 admin-settings-help-mail-unified-account-open-first = Виберіть облікові записи та папки віртуальної скриньки. Обмеження адміністратора діють завжди.
 admin-settings-key-mail-unified-account-name = Відображуване ім’я
 admin-settings-help-mail-unified-account-name = Виберіть облікові записи та папки віртуальної скриньки. Обмеження адміністратора діють завжди.
-admin-settings-key-mail-unified-account-avatar = Avatar
+admin-settings-key-mail-unified-account-avatar = Аватар
 admin-settings-help-mail-unified-account-avatar = Виберіть облікові записи та папки віртуальної скриньки. Обмеження адміністратора діють завжди.
 
 admin-settings-key-mail-attachment-warnings = Попередження щодо безпеки вкладень
@@ -2897,3 +2897,575 @@ admin-settings-key-folders-user-section-collapsible = Дозволити зго�
 admin-settings-help-folders-user-section-collapsible = Коли вимкнено, розділ залишається розгорнутим, а кнопку приховано.
 admin-settings-key-mail-message-list-filter-query = Фільтр
 admin-settings-help-mail-message-list-filter-query = Успадковувати налаштування облікового запису. Зміни стосуються лише цієї папки та враховують блокування адміністратора.
+
+admin-settings-key-assistant-show-settings-when-disabled = Показати налаштування помічника, коли він вимкнений
+
+admin-settings-help-assistant-show-settings-when-disabled = Зберігайте розділ Помічник в налаштуваннях користувача, коли функція вимкнена або недоступна.Це налаштування контролює тільки видимість.
+
+admin-settings-key-mail-send-presets = Потім відправляйте прецеденти
+
+admin-settings-help-mail-send-presets = Налаштуйте скорочення, що відображаються в композиції та аут-коробці. Додайте, перейміть, перераховуйте, редагуйте або приховуйте перезавантаження. Закрийте політику, щоб перезавантаження зберігалися в відповідності до вибраного діапазону.
+
+admin-settings-key-retention-image-handles-grace-days = Затримка зображення з вичерпаною
+
+admin-settings-help-retention-image-handles-grace-days = Дни закінчені зображення рушниці зберігаються до очищення. нуль видаляє їх після закінчення.
+
+admin-settings-key-mail-templates-show-in-sidebar = Показати шаблони в боковій панелі
+
+admin-settings-help-mail-templates-show-in-sidebar = Показати робочий простір шаблонів в боковій смузі поштового ящика, поки шаблони включені. Адміністратори можуть встановити і заблокувати переваги.
+
+admin-settings-key-folders-colour = За замовчуванням колір папки
+
+admin-settings-help-folders-colour = Налаштуйте колір #RRGGBB для ікон папки та імен. Виберіть вартість, щоб слідувати темі. Закрийте її, щоб запобігти індивідуальним перебільшенням.
+
+admin-settings-key-reader-actions-create-task = Створення завдань дій
+
+admin-settings-help-reader-actions-create-task = Виберіть панель інструментів, Більше меню або прихований для створення завдання з повідомлення.
+
+admin-settings-key-receipts-schedule-allowed = Прочитані доходи
+
+admin-settings-help-receipts-schedule-allowed = Дозволяти користувачам планувати запитувані читальні записи для повідомлення або відправника.
+
+admin-settings-key-mail-unified-inbox = Єдиний пошта
+
+admin-settings-help-mail-unified-inbox = Переглядайте і шукайте основні та пов'язані поштові коробки разом.
+
+admin-settings-key-mail-cross-account-transfer = Копіювати або переходити на інший обліковий запис
+
+admin-settings-help-mail-cross-account-transfer = Передача повідомлень між пов'язаними поштовими коробками, які підтримують експорт і імпорт.
+
+admin-settings-key-reader-scroll-hide-header = Заголовок повідомлення на скрулі
+
+admin-settings-help-reader-scroll-hide-header = Приховати відправника, відправителя та повідомлення деталі на нижній скрулі.
+
+admin-settings-key-reader-scroll-hide-attachments = Закрийте бар прикріплення на скрулі
+
+admin-settings-help-reader-scroll-hide-attachments = Закрийте смугу прикріплення на нижній скрулі. Відновлюйте її на верхній скрулі.
+
+admin-settings-key-reader-scroll-hide-remote-images = Закрийте віддалену смугу зображень на скрулі
+
+admin-settings-help-reader-scroll-hide-remote-images = Приховати дистанційні контролери зображення на нижній скруті. відновити їх на верхній скруті.
+
+admin-settings-key-reader-scroll-hide-linked-files = Закрийте зв'язані файли на смузі
+
+admin-settings-help-reader-scroll-hide-linked-files = Приховати зовнішній зв'язок і зв'язані файлові контролери на нижній скрулі. Відновити їх на верхній скрулі.
+
+admin-settings-key-accounts-show-folder-counts-on-hover = Показати папку рахують на mailbox hover
+
+admin-settings-help-accounts-show-folder-counts-on-hover = Показати нечитані та загальні розрахунки для папки вхідної коробки, спаму та повідомлення після перехоплення над поштовою коробкою в акаунті пікер.
+
+admin-settings-key-notifications-incoming-toast = Новий пошта Toast
+
+admin-settings-help-notifications-incoming-toast = Показати в-аппле попередження, коли прибуває відповідний лист.
+
+admin-settings-key-notifications-incoming-native = Новітність нової пошти
+
+admin-settings-help-notifications-incoming-native = Використовуйте браузер або операційну систему повідомлення. браузер дозволу вимагається.
+
+admin-settings-key-notifications-incoming-tab = Блимання вкладки браузера
+
+admin-settings-help-notifications-incoming-tab = Заголовок вкладки змінюється, доки ви не перейдете до неї або не спливе час показу сповіщення. У режимі зменшеного руху індикатор залишається нерухомим.
+
+admin-settings-key-notifications-incoming-highlight = Повідомлення про прибуття
+
+admin-settings-help-notifications-incoming-highlight = Коротко підкреслити новоприйняті рядки без зміни вибору.
+
+admin-settings-key-notifications-incoming-foreground = Народильні повідомлення, коли зосереджені
+
+admin-settings-help-notifications-incoming-foreground = Також показує інтимні попередження, коли використовується це вікно.
+
+admin-settings-key-notifications-incoming-include-junk = Завантажити спам-фолдер
+
+admin-settings-help-notifications-incoming-include-junk = Спам змінюється, якщо це не дозволено. правила об'єму папки і зміну все ще застосовуються.
+
+admin-settings-key-notifications-incoming-duration-seconds = Тривалість уваги нової пошти
+
+admin-settings-help-notifications-incoming-duration-seconds = За секунду до відключення та відключення підкреслюються підкреслювачі (2-120).
+
+admin-settings-key-notifications-incoming-scope = Новий обсяг папки
+
+admin-settings-help-notifications-incoming-scope = Виберіть тільки вхідний ящик, всі отримані папки або вибрані папки. Дизайни, відправлення та відправлення ніколи не викликають нові повідомлення по електронній пошті.
+
+admin-settings-key-notifications-events-queued = Повідомлення, що встановлено або заплановано
+
+admin-settings-help-notifications-events-queued = Виберіть попередження після того, як повідомлення успішно завершено або заплановано.
+
+admin-settings-key-notifications-events-sent = Повідомлення, прийняте поштовим сервером
+
+admin-settings-help-notifications-events-sent = Виберіть попередження після успішної доставки.Це не підтверджує доставку від одержувача.
+
+admin-settings-key-notifications-events-failed = Повідомлення провалилося або невідомо
+
+admin-settings-help-notifications-events-failed = Виберіть попередження для відправлення невдач і невизначених результатів; Outbox зберігає статус.
+
+admin-settings-key-notifications-events-security = Нові повідомлення про безпеку
+
+admin-settings-help-notifications-events-security = Виберіть попередження для нових записів центрів безпеки. записи залишаються доступними, коли попередження змінюються.
+
+admin-settings-key-notifications-events-update = Нова версія додатку
+
+admin-settings-help-notifications-events-update = Виберіть попередження, коли доступна нова версія додатку.
+
+admin-settings-key-notifications-toasts-enabled = Показувати спливні сповіщення
+
+admin-settings-help-notifications-toasts-enabled = Показувати тимчасові сповіщення в застосунку. Індикатори перебігу та кнопки скасування залишаються доступними.
+
+admin-settings-key-notifications-toasts-success = Підтвердження
+
+admin-settings-help-notifications-toasts-success = Показувати підтвердження успішних дій.
+
+admin-settings-key-notifications-toasts-info = Інформація
+
+admin-settings-help-notifications-toasts-info = Показувати інформаційні сповіщення.
+
+admin-settings-key-notifications-toasts-warning = Попередження
+
+admin-settings-help-notifications-toasts-warning = Показувати тимчасові попередження.
+
+admin-settings-key-notifications-toasts-error = Помилки
+
+admin-settings-help-notifications-toasts-error = Показувати тимчасові сповіщення про помилки. Помилки залишаються видимими у відповідних розділах.
+
+admin-settings-key-notifications-toasts-duration-seconds = Тривалість показу
+
+admin-settings-help-notifications-toasts-duration-seconds = Типова тривалість показу звичайних сповіщень у секундах. Дії з обмеженням часу зберігають власні строки.
+
+admin-settings-key-notifications-toasts-limit = Максимум видимих сповіщень
+
+admin-settings-help-notifications-toasts-limit = Максимальна кількість звичайних сповіщень, видимих одночасно (1–8).
+
+admin-settings-key-notifications-toasts-swipe = Свіпель для відставки
+
+admin-settings-help-notifications-toasts-swipe = Закривати сповіщення горизонтальним рухом пальця або стилуса.
+
+admin-settings-key-offline-request-persistence = Пропонуємо постійне зберігання браузера
+
+admin-settings-help-offline-request-persistence = Коли зашифрована офлайн-пошта вводиться в експлуатацію, пропонується запит на перебільшення браузера, щоб захистити кеш від автоматичного вилучення.
+
+admin-settings-key-notifications-incoming-folders = Вибрані аларми
+
+admin-settings-help-notifications-incoming-folders = Ідентифікатори папки включаються, коли використовується вибраний діапазон папки.
+
+admin-settings-key-notifications-incoming-muted-folders = Мутаційні папки
+
+admin-settings-help-notifications-incoming-muted-folders = Ніколи не попереджайте про повідомлення в цих папках, в тому числі, коли правила повідомлення відповідає.
+
+admin-settings-key-realtime-actions-enabled = Дозволити WebSocket дії
+
+admin-settings-help-realtime-actions-enabled = Дозволяйте аутентифіковані дії JSON через WebSocket. ті ж самі HTTP-безпечні та політичні перевірки застосовуються; завантаження та аутентифікація залишаються на HTTP.
+
+admin-settings-key-realtime-actions-prefer-web-socket = Попередня статтяПопулярні дії WebSocket
+
+admin-settings-help-realtime-actions-prefer-web-socket = Переваги WebSocket для підтримуваних пошти, календаря та дій налаштувань. повернутися в HTTP тільки до відправлення. втрачене визнання ніколи не автоматично відновлює мутацію.
+
+admin-settings-key-notifications-incoming-only-matching-rules = Повідомлення про відповідні правила
+
+admin-settings-help-notifications-incoming-only-matching-rules = Повідомляйте тільки пошту, що відповідає правилу Notify; відповідність м'яких правил, тихого часу і м'яких паперів все ще приділяє пріоритет.
+
+admin-settings-key-maintenance-database-enabled = Фонове обслуговування бази даних
+
+admin-settings-help-maintenance-database-enabled = Забезпечити обмежену базу баз даних.
+
+admin-settings-key-maintenance-database-orphan-bodies = Збирати невідповідальні кашельні тіла
+
+admin-settings-help-maintenance-database-orphan-bodies = Усунути тільки тіла без посилання на повідомлення, після встановленого періоду благодаті.
+
+admin-settings-key-maintenance-database-incremental-vacuum = Збільшення SQLite претензії
+
+admin-settings-help-maintenance-database-incremental-vacuum = Заява на вільні сторінки в невеликих кроках; існуючі бази даних потребують однієї офлайн конверсії.
+
+admin-settings-key-maintenance-database-interval-seconds = Відмінність в термінах (в секунди)
+
+admin-settings-help-maintenance-database-interval-seconds = Ідлі час між фоновими боями, від 15 до 86400 секунд.
+
+admin-settings-key-maintenance-database-batch-rows = Тіла за батальйон
+
+admin-settings-help-maintenance-database-batch-rows = Максимальні тіла, скановані та зібрані в одній транзакції, від 1 до 512.
+
+admin-settings-key-maintenance-database-batch-mi-b = Міжорганізм обмеження видалення тіла (MiB)
+
+admin-settings-help-maintenance-database-batch-mi-b = Максимальна кількість запечатаних ботів тіла видаляється за пакет. Більші індивідуальні тіла потребують офлайн-чищення.
+
+admin-settings-key-maintenance-database-grace-hours = Органний період милосердя (гори)
+
+admin-settings-help-maintenance-database-grace-hours = Мінімальний час між спостереженням за невідповідним тілом і його видаленням.
+
+admin-settings-key-maintenance-database-batch-pages = Сквіт сторінки за батом
+
+admin-settings-help-maintenance-database-batch-pages = Максимальна кількість сторінки, перерахованих у 8 сторінках.
+
+admin-settings-key-maintenance-database-max-run-ms = Бюджет роботи Бетч (мільйонні секунди)
+
+admin-settings-help-maintenance-database-max-run-ms = Короткі очікування замку і обмежені пасивні пункти перевірки розмірів можуть додати час.
+
+admin-settings-key-maintenance-database-min-free-mi-b = Мінімальний відшкодовуючий простір (міб)
+
+admin-settings-help-maintenance-database-min-free-mi-b = Перевернути сторінку претензії нижче цього прага.
+
+admin-settings-key-maintenance-database-max-wal-mi-b = Максимальний вхід фонові точки (MiB)
+
+admin-settings-help-maintenance-database-max-wal-mi-b = Забороняється збір, скасування та перевірки, поки файл WAL перевищує цей прапор.
+
+admin-settings-key-mail-signature-position = Позиція підпису
+
+admin-settings-help-mail-signature-position = Покладіть підписи після тексту перед цитованими повідомленнями або в кінці всього повідомлення.
+
+admin-settings-key-retention-source-failures-grace-days = Завершилися записи джерела
+
+admin-settings-help-retention-source-failures-grace-days = Дни для зберігання вичерпаних записів про невдачу підпису на джерело для розслідування.
+
+admin-settings-key-retention-remembered-devices-grace-days = Вичерпні пам'ятні пристрої
+
+admin-settings-help-retention-remembered-devices-grace-days = Дни зберігання записів пам'яті-пристроїв після закінчення терміну.
+
+admin-settings-key-incidents-auto-recovery-samples = Здорові проби перед відновленням
+
+admin-settings-help-incidents-auto-recovery-samples = Постійні здорові спостереження необхідні перед записом відновлення.
+
+admin-settings-key-incidents-auto-transient-minutes = Транзитна аварійна вікно
+
+admin-settings-help-incidents-auto-transient-minutes = Тривалість в хвилини використовується для класифікації короткочасних інцидентів служби.
+
+admin-settings-key-incidents-auto-resolve-transient = Автоматично вирішувати перехідні інциденти
+
+admin-settings-help-incidents-auto-resolve-transient = Автоматично вирішується допустимі короткі інциденти після конфігураційних відновлювальних спостережень.
+
+admin-settings-key-incidents-auto-failure-samples = Невдачі до інциденту
+
+admin-settings-help-incidents-auto-failure-samples = Повторні невдачі медичних спостережень були необхідні до відкриття операційного інциденту.
+
+admin-settings-key-incidents-nis2-trust-service = Контекст доповіді на довіру
+
+admin-settings-help-incidents-nis2-trust-service = Нанесіть конфігураційний контекст довіри до підготовки інциденту NIS2.
+
+admin-settings-key-incidents-notify-operator-addresses = Повідомлення про інцидент
+
+admin-settings-help-incidents-notify-operator-addresses = Оператор електронних адресів, які отримують конфігуровані повідомлення про інцидент.
+
+admin-settings-key-compliance-mail-allow-private = Приватні дотримання релеї
+
+admin-settings-help-compliance-mail-allow-private = Дозволяти виражено затверджені приватні мережеві напрямки для повідомлення про відповідність поштою.
+
+admin-settings-key-compliance-mail-require-proxy = Потрібна прокси для поштового дотримання
+
+admin-settings-help-compliance-mail-require-proxy = Відмовляйтеся повідомляти про відповідність, коли встановлений маршрут прокси недоступний.
+
+admin-settings-key-retention-compliance-mail-days = Затримання повідомлення про відповідність
+
+admin-settings-help-retention-compliance-mail-days = Дни для зберігання записів про доставку повідомлення про дотримання.
+
+admin-settings-key-dsr-notify-email-admins = Повідомлення адміністраторів про запити на дані
+
+admin-settings-help-dsr-notify-email-admins = Надіслати повідомлення адміністратору про діючі події, які мають право на отримання даних.
+
+admin-settings-key-dsr-notify-operator-addresses = Заявка на інформацію для користувачів
+
+admin-settings-help-dsr-notify-operator-addresses = Оператор електронної пошти адреси для конфігурованих повідомлень про запит на дані.
+
+admin-settings-key-dsr-notify-email-requester = Електронна пошта запиту даних оновлення
+
+admin-settings-help-dsr-notify-email-requester = Надіслати конфігуровані дані запиту оновлення до запитувача.
+
+admin-settings-key-compliance-mail-protocol = Протокол подання повідомлення
+
+admin-settings-help-compliance-mail-protocol = Виберіть SMTP або JMAP для повідомлень про дотримання системи. Обидва використовують маршрут system_mail egress і зберігають недовіру відгуки про доставку.
+
+admin-settings-key-compliance-mail-jmap-session-url = Системний поштовий URL сесії JMAP
+
+admin-settings-help-compliance-mail-jmap-session-url = Завантажити HTTPS URL. Подайте пароль через MW_COMPLIANCE_JMAP_PASSWORD або MW_COMpLIANCE-JMAP-PASSWORD_FILE; відправником повинен бути дозволена ідентичність.
+
+admin-settings-key-retention-request-metrics-detail-days = Запит на деталі зберігання
+
+admin-settings-help-retention-request-metrics-detail-days = Дни для зберігання нормалізованих деталей шляху, а зберігання загального запиту розраховується окремо.
+
+admin-settings-key-observability-database-growth-alerts = Повідомлення про зростання баз даних
+
+admin-settings-help-observability-database-growth-alerts = Повідомлення про тривалий зростання розподілу баз даних; тільки великий файл не викликає попередження.
+
+admin-settings-key-observability-database-growth-mi-bper-minute = Попередній прапор зростання баз даних (міб/мінута)
+
+admin-settings-help-observability-database-growth-mi-bper-minute = Зберігається темп зростання баз даних, який повинен викликати попередження оператора.
+
+admin-settings-key-search-ram-cache-total-mi-b = Бюджет пошуку RAM (MiB)
+
+admin-settings-help-search-ram-cache-total-mi-b = Повний бюджет за процесом сервера для збережених файлів пошукової індексу. встановлено до нуля для вимкнення копій RAM.
+
+admin-settings-key-search-ram-cache-account-mi-b = Заборона RAM на рахунок (MiB)
+
+admin-settings-help-search-ram-cache-account-mi-b = Увімкніть копію RAM для часто шуканих поштових ящиків. Налаштуйте до нуля, щоб відключити її для облікового запису. 1 ГБ обмеження облікового запису також вимагає загального бюджету не менше 1024 МБ.
+
+admin-settings-key-search-ram-cache-idle-seconds = Пошук RAM idle timeout (sekonds)
+
+admin-settings-help-search-ram-cache-idle-seconds = Видаляйте копію RAM облікового запису після цього довго без індексуваного пошуку.
+
+admin-settings-key-search-ram-cache-min-queries = Індекс пошуку перед потеплінням RAM
+
+admin-settings-help-search-ram-cache-min-queries = Кількість останніх індексуваних пошуків, які повинні прибути, перш ніж сервер починає створювати копію RAM на фоні.
+
+admin-settings-key-privacy-body-image-cache-enabled = Кашеві зображення тіла в браузері
+
+admin-settings-help-privacy-body-image-cache-enabled = За замовчуванням. дозволяється приватний браузер HTTP кеш завантажених дистанційних і вхідних зображень повідомлення. Користувачі можуть перевернути це, якщо не заблоковано. Це не змінює кеш зображення сервера.
+
+admin-settings-key-privacy-body-image-cache-ttl-secs = Браузер зображення тіла кеш життя
+
+admin-settings-help-privacy-body-image-cache-ttl-secs = Максимальна приватна термін життя браузера в секунди. Ранг 60–94608000 (три 365-денні роки); стандарт 600. Користувачі можуть перевершити це, якщо не заблоковано. Встановити зміни використовують нові URL-адреси зображення на наступному завантаженні повідомлення.
+
+admin-settings-key-assistant-instructions = Інструкція асистентів
+
+admin-settings-help-assistant-instructions = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-archive-instructions = Архівувати інструкції
+
+admin-settings-help-assistant-archive-instructions = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-include-message-context = Вибір контексту повідомлення
+
+admin-settings-help-assistant-include-message-context = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-context-limit = Максимальна кількість контекстних повідомлень
+
+admin-settings-help-assistant-context-limit = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-history-limit = Помічник розмови історія перетворюється
+
+admin-settings-help-assistant-history-limit = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-allow-search = Дозволяти асистенту пошуку та читання
+
+admin-settings-help-assistant-allow-search = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-allow-archive = Дозволяється допоміжний архівування
+
+admin-settings-help-assistant-allow-archive = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-allow-settings = Дозволяється зміна переваг помічника
+
+admin-settings-help-assistant-allow-settings = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-allow-indexing = Дозволяється відновлення індексу
+
+admin-settings-help-assistant-allow-indexing = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-allow-triggers = Дозволяйте помічнику швидко вибухнути
+
+admin-settings-help-assistant-allow-triggers = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-archive-rules = Архівуйте правила швидко
+
+admin-settings-help-assistant-archive-rules = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-assistant-triggers = Помічник швидкого вибуху
+
+admin-settings-help-assistant-triggers = Полити користувача-асистента. дефекти і замки застосовуються до розміщення, домену та обсягу користувача. Дії вимагають людського огляду.
+
+admin-settings-key-views-assistant-visibility = Помічник бокової видимості
+
+admin-settings-help-views-assistant-visibility = Покажіть, приховати або покажіть помічника, коли це помітно.Політика постачальника та можливостей все ще застосовується.
+
+admin-settings-key-views-assistant-name = Назва асистентів
+
+admin-settings-help-views-assistant-name = Назвіть налаштування для помічника; порожній використовує перекладений стандарт.
+
+admin-settings-key-views-assistant-show-count = Показати кількість помічників
+
+admin-settings-help-views-assistant-show-count = Показати помічник помітне-томічне число поряд з його ім'ям.
+
+admin-settings-key-assistant-limits = Пошук помічника та бюджетний токен
+
+admin-settings-help-assistant-limits = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-streaming = Помічник потоку відповіді
+
+admin-settings-help-assistant-streaming = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-chat-history = Застосування асистент чат історії
+
+admin-settings-help-assistant-chat-history = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-chat-history-days = Помічник чату історія зберігання
+
+admin-settings-help-assistant-chat-history-days = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-max-chat-tabs = Максимальний асистент чат таб
+
+admin-settings-help-assistant-max-chat-tabs = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-dictation = Дозволяється диктаторська диктація
+
+admin-settings-help-assistant-allow-dictation = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-floating = Дозволяється плавати асистент вікна
+
+admin-settings-help-assistant-allow-floating = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-agent-mode = Модуль асистент-агент
+
+admin-settings-help-assistant-agent-mode = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-skip-confirmations = Повідомлення про дозволені дії
+
+admin-settings-help-assistant-skip-confirmations = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-bypass = Дозволяється підтвердження асистенту bypass
+
+admin-settings-help-assistant-allow-bypass = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-destructive = Дозволяється деструктивні асистентні дії
+
+admin-settings-help-assistant-allow-destructive = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-delete = Дозволяється видалення асистентів
+
+admin-settings-help-assistant-allow-delete = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-organize = Дозволяється організація асистентів
+
+admin-settings-help-assistant-allow-organize = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-unsubscribe = Дозволяти асистенту відмовитися від акцій
+
+admin-settings-help-assistant-allow-unsubscribe = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-agent-max-steps = Максимальні кроки агента за запитом
+
+admin-settings-help-assistant-agent-max-steps = Політика адміністратора та права поштової скриньки залишаються в виконанні.Автоматизація агентів та деструктивні дії не виключаються.
+
+admin-settings-key-assistant-allow-draft = Дозволяється допоміжний проект
+
+admin-settings-help-assistant-allow-draft = Дозвіл інструментів в межах адміністраторської здатності та поштового пристрою доступу даху.
+
+admin-settings-key-assistant-allow-outbox = Дозволяється аут-бокс інспекція
+
+admin-settings-help-assistant-allow-outbox = Дозвіл інструментів в межах адміністраторської здатності та поштового пристрою доступу даху.
+
+admin-settings-key-assistant-allow-read-body = Дозволяється допоміжний контекст тіла повідомлення
+
+admin-settings-help-assistant-allow-read-body = Дозвіл інструментів в межах адміністраторської здатності та поштового пристрою доступу даху.
+
+admin-settings-key-ui-context-menus = Контекстний меню порядок і видимість
+
+admin-settings-help-ui-context-menus = Заощаджуйте замовлені записи, такі як показ:повідомлення/відповідь та приховуйте:повідомлення/видалення. застосовується тільки до в даний час уповноважених дій. Заощаджені елементи зберігають свою оригінальну видимість і замовлення. Глобальні та доменні дефекти можуть бути заблоковані; Користувачі можуть відновити спадщину.
+
+admin-settings-key-mail-bulk-actions = Розклад дій масового вибору
+
+admin-settings-help-mail-bulk-actions = Замовлені швидко: або більше: вхід для вибраних повідомлень і команд цілого папки. Занедбані дії приховані. Попередні розділи цілого папки вимкнені за замовленням. Функціональні перемикачі та дозволи поштової скриньки залишаються авторитетними.
+
+admin-settings-key-mail-select-all-mode = Вибір всіх клавіатурних поведінк
+
+admin-settings-help-mail-select-all-mode = контекст слідує за активною посиланням-лістом або посиланням-тілом поверхні; список вибирає повідомлення; повідомлення вибирає текст тіла; нацист зберігає поведінку браузера.
+
+admin-settings-key-mail-select-all-prefer-hovered = Поверхня поштової пошти для Вибір всіх
+
+admin-settings-help-mail-select-all-prefer-hovered = У контекстному режимі використовуйте поверхню під показником, коли фокус не знаходиться в редагувальному полі. Користувачі можуть перевершити цю дефолтну, якщо політика не заблокована.
+
+admin-settings-key-mail-smart-archive-enabled = Створення Smart Archive
+
+admin-settings-help-mail-smart-archive-enabled = Показати дії Smart Archive. фасцикла спеціального використання ніколи не є вказаними напрямками.
+
+admin-settings-key-mail-smart-archive-replace-archive = Замінити звичайний архів на Smart Archive
+
+admin-settings-help-mail-smart-archive-replace-archive = Використовуйте Smart Archive для основного архіву дії, коли він включений. Архів залишається доступним в контекстному меню повідомлення.
+
+admin-settings-key-mail-smart-archive-strategy = Стратегія Smart Archive
+
+admin-settings-help-mail-smart-archive-strategy = Виберіть відправник, домен, розмова, частота відправника або чітко дозволено контекстний контекст відповідності.
+
+admin-settings-key-mail-smart-archive-multiple-folders = Інтелектуальні архіви для багатьох місць
+
+admin-settings-help-mail-smart-archive-multiple-folders = Запитайте, виберіть найновішу папку або виберіть найчастіше використовувану папку, коли історія містить кілька вигідних місць.
+
+admin-settings-key-mail-smart-archive-confirmation = Повідомлення про гарний архів
+
+admin-settings-help-mail-smart-archive-confirmation = Завжди переглядати, переглядати при необхідності або архівувати без факультативної підтвердження. Відсутні місця досі вимагають вибору.
+
+admin-settings-key-mail-smart-archive-fallback = Архів: Smart Archive Fallback
+
+admin-settings-help-mail-smart-archive-fallback = Використовуйте експлицитну папку Архів, запитуйте про місце призначення або скасуйте, коли не знайдено відповідного місця призначення.
+
+admin-settings-key-mail-smart-archive-history-limit = Смарт-архіви історія сканування ліміт
+
+admin-settings-help-mail-smart-archive-history-limit = Максимальна відповідність метаданих записів, які розглядаються за допустимою папкою. Повідомлення тіла не завантажуються для відповідності історії.
+
+admin-settings-key-mail-smart-archive-include-subdomains = Включити субдомені в доменний поєдинок
+
+admin-settings-help-mail-smart-archive-include-subdomains = Розглянемо піддоменів відправника при збігу історії домену. точне місцеве фільтрування домену залишається авторитетним.
+
+admin-settings-key-mail-smart-archive-excluded-folders = Виключено папки Smart Archive
+
+admin-settings-help-mail-smart-archive-excluded-folders = Роль або ідентифікатори папки виключені з вказаних місць. папки спеціального використання завжди виключені навіть тоді, коли тут не виключено.
+
+admin-settings-key-reader-actions-smart-archive = Smart Archive Reader - це робота
+
+admin-settings-help-reader-actions-smart-archive = Виберіть панель інструментів читача, більше меню або приховане розташування. Smart Archive також повинен бути включений за посиланням.
+
+admin-settings-key-time-message-year = Повідомлення дата року показ
+
+admin-settings-help-time-message-year = Виберіть, коли даний етикетка повідомлення показує рік, включаючи дати з іншого поточного року.
+
+admin-settings-key-time-message-show-time = Показати повідомлення дата часу
+
+admin-settings-help-time-message-show-time = Включити час в даний етикетки повідомлення.
+
+admin-settings-key-mail-smart-archive-history-days = Архів історії віку
+
+admin-settings-help-mail-smart-archive-history-days = Перевірте тільки цей багатоденний історію метаданів в кожному вигідному папці. 0 включає всі дати; максимальний 36,500 Днів
+
+admin-settings-key-mail-smart-archive-history-per-folder = Smart Archive History Records за папкою
+
+admin-settings-help-mail-smart-archive-history-per-folder = інспекція 10–100,000 Нещодавні метаданні записуються самостійно в кожному вигідному папці. дефолт 1,000. Фільтр дати контролюється окремо. Закрита або невідома історія визначається для перегляду.
+
+admin-settings-key-mail-cache-persist-lists = Перехідні переписи браузера
+
+admin-settings-help-mail-cache-persist-lists = Зберігати зашифровані заголовки списку повідомлень в цьому браузері за замовчуванням. це не дозволяє постійного кашіння повідомлення-тіл; зберігання тіла залишається окремим opt-in.
+
+admin-settings-key-mail-cache-list-retention-seconds = Завантажити Browser Message List
+
+admin-settings-help-mail-cache-list-retention-seconds = Завантажити зашифровані ключі для 3,600 до 94,608,000 2 секунди (до 3 років) За замовчуванням: 2,592,000 Всього (30 День )
+
+admin-settings-key-mail-cache-delta-updates = Відновлення списків повідомлень з дельтами
+
+admin-settings-help-mail-cache-delta-updates = Зібрати списки, що перекриваються, використовуючи зміни, що відбуваються після відновлення підпорядкованого запиту. повернутися до повного запиту, коли сервер або стан запиту не можуть забезпечити безпечні дельта.
+
+admin-settings-key-mail-smart-archive-rules = Правила збереження розумних архівів
+
+admin-settings-help-mail-smart-archive-rules = Замовлені буквальні правила відправлення, домен, суб'єкт і повний корпус, розкриті до точної пошти та органу зберігання. Перший матч перемагає; переглянуті вибори згадуються тільки чітко.
+
+admin-settings-key-assistant-agent-goals = Знайти цілі лоптів
+
+admin-settings-help-assistant-agent-goals = Продовжуйте активні цілі до завершення, блокування, зупинки або досягнення встановленого межі.
+
+admin-settings-key-assistant-agent-persistence = Забезпечити цілі приватно
+
+admin-settings-help-assistant-agent-persistence = Зберігайте обмежені цілі та стан завдань в шифрованому браузері. відновлені цілі завжди вимагають чіткого резюме.
+
+admin-settings-key-assistant-activity-summaries = Показати резюме діяльності
+
+admin-settings-help-assistant-activity-summaries = Показати хостинг-зареєстровані дії та результати, без приватного модельного роздумів.
+
+admin-settings-key-assistant-allow-task-tools = Дозволити цільові завдання інструменти
+
+admin-settings-help-assistant-allow-task-tools = Дозволяйте переглянути плани завдань, ланцюги залежності, оновлення завдань та запити про прогрес. Це не надає дозволів поштової скриньки.
+
+admin-settings-key-assistant-agent-goal-max-turns = Максимальна кількість обертів за мету
+
+admin-settings-help-assistant-agent-goal-max-turns = Дозволяйте 1 до 100 Модельні запити за ціллю, в тому числі невдалі запити. За замовчуванням: 20.
+
+admin-settings-key-assistant-agent-goal-max-retries = Максимальна відступність за мету
+
+admin-settings-help-assistant-agent-goal-max-retries = Дозволяйте від 0 до 3 відкликання недійсних запитів моделі. Мутації пошти ніколи не відкликаються автоматично.
+
+admin-settings-key-assistant-agent-goal-retention-days = Забезпечення збереження мети
+
+admin-settings-help-assistant-agent-goal-retention-days = Закриті цілі для 1 до 3650 Днів За замовчуванням: 30.
+
+admin-settings-key-assistant-configurations = Помічник конфігурації
+
+admin-settings-help-assistant-configurations = Створіть названі режими, особистості, інструкції та запитувані підсети інструментів. Постачальні адміністраторські гранти залишаються дахом.
+
+admin-settings-key-assistant-active-configuration = Активна конфігурація асистентів
+
+admin-settings-help-assistant-active-configuration = Виберіть попереднє або налаштуване конфігурацію. Посилання провайдера не змінюють призначений профіль провайдера резервного потоку.
+
+admin-settings-key-assistant-agent-enabled-default = Модуль асистент-агент
+
+admin-settings-help-assistant-agent-enabled-default = Постачальні дозволи поштового ящика залишаються введені в силу. Постачальні підтвердження і деструктивні можливості залишаються введені в силу.

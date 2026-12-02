@@ -163,3 +163,49 @@ compliance-dpia-export-json = تصدير JSON
 compliance-card-breaches = سجّل خروقات البيانات الشخصية، وتتبّع مهلة الإخطار، وأعدّ إشعار السلطة والرسالة الموجهة إلى المتضررين.
 admin-nav-breaches = سجل الخروقات
 compliance-card-encryption = ما هو مشفَّر أثناء التخزين، وكيف جرى التحقق من ذلك، ومفتاح قاعدة البيانات، وفحص يمكنك تشغيله.
+
+compliance-record-guide-step-0 = وصف السجل
+
+compliance-record-guide-step-1 = وثيقة التفاصيل
+
+compliance-record-guide-step-2 = مراجعة و حفظ
+
+compliance-record-guide-activity-0 = وصف نشاط معالجة واحدة ولماذا تقوم مؤسستك بذلك.
+
+compliance-record-guide-activity-1 = تسجيل البيانات التي تقوم بمعالجتها، إلى أين تذهب، وكم من الوقت تخزينه. استخدم السياسات الحقيقية لمنظمتك.
+
+compliance-record-guide-activity-2 = تحقق من النشاط قبل إضافةها إلى السجل.يتم عرض الحقول البيضاء على أنها ألواح.
+
+compliance-record-guide-processor-0 = تحديد المورد والخدمة التي يقوم بها لمنظمةك.
+
+compliance-record-guide-processor-1 = وثيقة الضمانات والروابط إلى الشروط ذات الصلة أو وثيقة الخصوصية التي يقدمها.
+
+compliance-record-guide-processor-2 = تحقق من تفاصيل المورد قبل إضافةها إلى السجل.يتم عرض الحقول البيضاء على أنها ألواح.
+
+compliance-record-guide-name-activity = استخدم عنوانًا محددًا ، مثل تسليم الرسائل الإخبارية.
+
+compliance-record-guide-name-processor = أدخل الاسم القانوني أو المسجل للمورد.
+
+compliance-record-guide-field-purpose = شرح لماذا يتم إجراء المعالجة أو ما يفعله المورد.
+
+compliance-record-guide-field-legalBasis = اكتب ما هي الأساس القانوني الذي أنشأته مؤسستك لهذا النشاط.
+
+compliance-record-guide-field-subjects = قائمة المجموعات من الأشخاص المتضررين، مثل الموظفين أو المشتركين.
+
+compliance-record-guide-field-categories = اكتب أنواع البيانات الشخصية المعنية، مثل عناوين البريد الإلكتروني أو علامات تحديد الحساب.
+
+compliance-record-guide-field-recipients = تحديد الفرق أو المنظمات الخارجية التي تتلقى البيانات.
+
+compliance-record-guide-field-transfers = وصف أي نقل دولي والضمانات المطبقة.
+
+compliance-record-guide-field-retention = إعطاء فترة الاحتفاظ أو الحدث الذي يثير حذف.
+
+compliance-record-guide-field-security = وصف الإجراءات مثل مراقبة الوصول، وتشفير، ومراجعة تسجيل الدخول.
+
+compliance-record-guide-field-location = قائمة حيث يقوم المورد بمعالجة البيانات أو تخزينها.
+
+compliance-record-guide-field-safeguards = تسجيل الضمانات التعاقدية والتقنية التي قمت بتحقق منها.
+
+compliance-record-guide-field-url = توفير رابط إلى وثائق أو شروط المورد ذات الصلة.
+
+compliance-record-guide-field-notes = إضافة سياق للمراجعات المستقبلية، مثل المالك أو تاريخ المراجعة.

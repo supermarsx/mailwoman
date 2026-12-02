@@ -124,3 +124,41 @@ reader-autoHideHeader = メッセージのヘッダーを自動的に隠す
 reader-autoHideHeader-help = 各メッセージを開く際、差出人、宛先、メタデータの詳細を折りたたみます。件名と操作は表示したままです。ヘッダーを表示で詳細を確認できます。既定では無効です。
 reader-header-show = ヘッダーを表示
 reader-header-hide = ヘッダーを隠す
+
+reader-option-list = コンパクトリスト
+
+reader-attachment-tooltip-size = サイズ: { $size }
+
+reader-attachment-tooltip-type = ファイルタイプ: { $type }
+
+reader-attachmentsTooltipName = ファイル名 タブレット タブレット タブレット
+
+reader-attachmentsTooltipName-help = ファイル名を表示する場合、ファイルを振り回したり、付属を焦点を当てたりします。
+
+reader-attachmentsTooltipSize = ファイルサイズ タブレット タブレット タブレット
+
+reader-attachmentsTooltipSize-help = 各タブのサイズをそのツールタイプに表示します。
+
+reader-attachmentsTooltipType = ファイルタイプ 関連ツール タップ
+
+reader-attachmentsTooltipType-help = 各付属ツールタイプに指定されたファイルタイプを表示します。
+
+reader-card-scroll = スクリプトする間
+
+reader-card-scroll-help = あなたがスクリプトするにつれてコンパクトするものを選択し、スクリプトするにつれて戻ります。
+
+reader-scrollHideHeader = コンパクトメッセージヘッダー
+
+reader-scrollHideHeader-help = 送信、受信、メッセージの詳細が崩壊し、スローリングを下げる。
+
+reader-scrollHideAttachments = 添付バーを隠す
+
+reader-scrollHideAttachments-help = スクリプトを下回る間に付属バーを隠す。
+
+reader-scrollHideRemoteImages = 遠隔画像バーを隠す
+
+reader-scrollHideRemoteImages-help = スローリング中に遠隔画像コントロールを隠す。
+
+reader-scrollHideLinkedFiles = リンクされたファイルバーを隠す
+
+reader-scrollHideLinkedFiles-help = スクリプトする際にメッセージの外部リンクとリンクされたファイルコントロールを隠します。

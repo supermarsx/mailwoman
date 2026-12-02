@@ -31,3 +31,7 @@ undo-setting-size = عدد الإجراءات المحفوظة
 undo-setting-size-count = { $count } إجراء
 undo-setting-capped = يحدّ المسؤول السجل بـ { $max } إجراء.
 undo-setting-off = متوقف
+
+undo-working = دون تغيير ..
+
+redo-working = انخفاض التغيير ...

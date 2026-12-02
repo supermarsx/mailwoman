@@ -33,7 +33,7 @@ export-format = Формат
 
 export-format-csv = Короткий опис CSV (дата, від, до, тема, розмір)
 
-export-format-docx = DOCX (Word)
+export-format-docx = Доккс ( слово )
 
 export-format-eml = EML (оригінальне повідомлення)
 
@@ -43,7 +43,7 @@ export-format-mbox = MBOX (файл поштової скриньки)
 
 export-format-md = Уцінка
 
-export-format-msg = MSG (Outlook)
+export-format-msg = МЗС (Outlook)
 
 export-format-pdf = PDF
 

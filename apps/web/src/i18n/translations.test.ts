@@ -18,6 +18,7 @@ const catalogs = import.meta.glob<string>('../../locales/*/*.ftl', {
 });
 
 const MT_HEADER = '# Machine translation (t32, 2026-10). Not reviewed by a native speaker.';
+const REVIEW_PENDING_HEADER = '# Translation is awaiting native review.';
 
 /** Top-level message ids, read line by line as check-catalog.mjs does. */
 function lineIds(source: string): string[] {
@@ -27,38 +28,54 @@ function lineIds(source: string): string[] {
     .filter((id): id is string => id !== undefined);
 }
 
-/** The `$variables` a message source mentions. */
-function variables(source: string): string[] {
-  return [...new Set([...source.matchAll(/\{\s*\$([a-zA-Z][a-zA-Z0-9_-]*)/g)].map((m) => m[1] as string))];
-}
-
 function byLocale(locale: string): Array<[string, string]> {
   return Object.entries(catalogs)
     .filter(([path]) => path.split('/').at(-2) === locale)
     .map(([path, source]) => [path.split('/').at(-1) as string, source]);
 }
 
+function patternVariables(pattern: unknown): string[] {
+  const found = new Set<string>();
+  function visit(value: unknown): void {
+    if (!value || typeof value !== 'object') return;
+    if ('type' in value && value.type === 'var' && 'name' in value && typeof value.name === 'string') {
+      found.add(value.name);
+      return;
+    }
+    for (const child of Object.values(value)) visit(child);
+  }
+  visit(pattern);
+  return [...found].sort();
+}
+
 describe('shipped catalogs', () => {
+  const sourceEntries = new Map(byLocale(SOURCE_LOCALE).map(([file, source]) => [
+    file, new Map(new FluentResource(source).body.map(entry => [entry.id, entry])),
+  ]));
   for (const locale of LOCALES) {
     it(`${locale}: every message parses and formats`, () => {
       const problems: string[] = [];
-      for (const [file, source] of byLocale(locale)) {
-        const bundle = new FluentBundle(locale, { useIsolating: false });
-        const errors = bundle.addResource(new FluentResource(source));
+      const bundle = new FluentBundle(locale, { useIsolating: false });
+      const files = byLocale(locale).map(([file, source]) => ({ file, source, resource: new FluentResource(source) }));
+      for (const { file, resource } of files) {
+        const errors = new FluentBundle(locale).addResource(resource);
         problems.push(...errors.map((e) => `${file}: ${String(e)}`));
-        const ids = lineIds(source);
-        const args = Object.fromEntries(variables(source).map((v) => [v, 2]));
-        for (const id of ids) {
-          const message = bundle.getMessage(id);
-          if (message?.value == null) {
-            problems.push(`${file}: ${id} does not parse`);
-            continue;
-          }
-          for (const n of [0, 1, 2, 5, 21]) {
-            const formatErrors: Error[] = [];
-            const values = Object.fromEntries(Object.keys(args).map((k) => [k, n]));
-            bundle.formatPattern(message.value, values, formatErrors);
-            if (formatErrors.length > 0) problems.push(`${file}: ${id}: ${formatErrors.map(String).join('; ')}`);
+        bundle.addResource(resource, { allowOverrides: true });
+      }
+      for (const { file, source, resource } of files) {
+        const ids = new Set(resource.body.map(entry => entry.id));
+        for (const id of lineIds(source)) {
+          if (!ids.has(id)) problems.push(`${file}: ${id} does not parse`);
+        }
+        for (const entry of resource.body) {
+          for (const pattern of [entry.value, ...Object.values(entry.attributes)]) {
+            if (pattern === null) continue;
+            const args = patternVariables(pattern);
+            for (const n of args.length ? [0, 1, 2, 5, 21] : [0]) {
+              const formatErrors: Error[] = [];
+              bundle.formatPattern(pattern, Object.fromEntries(args.map((key) => [key, n])), formatErrors);
+              if (formatErrors.length > 0) problems.push(`${file}: ${entry.id}: ${formatErrors.map(String).join('; ')}`);
+            }
           }
         }
       }
@@ -66,13 +83,38 @@ describe('shipped catalogs', () => {
     });
   }
 
-  it('machine-translated files say so on their first line', () => {
+  it('provides every source message and preserves its variables and attributes', () => {
+    const problems: string[] = [];
+    for (const locale of LOCALES) {
+      if (locale === SOURCE_LOCALE) continue;
+      const localizedFiles = new Map(byLocale(locale));
+      for (const [file, expected] of sourceEntries) {
+        const resource = new FluentResource(localizedFiles.get(file) ?? '');
+        const entries = new Map(resource.body.map(entry => [entry.id, entry]));
+        for (const [id, english] of expected) {
+          const entry = entries.get(id);
+          if (!entry) {
+            problems.push(`${locale}/${file}: missing ${id}`);
+            continue;
+          }
+          const signature = (message: typeof english) => JSON.stringify([
+            patternVariables(message.value),
+            Object.keys(message.attributes).sort().map(key => [key, patternVariables(message.attributes[key])]),
+          ]);
+          if (signature(entry) !== signature(english)) problems.push(`${locale}/${file}: variables or attributes differ for ${id}`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('labels the review status of translated files', () => {
     const unmarked: string[] = [];
     for (const locale of LOCALES) {
       if (locale === SOURCE_LOCALE) continue;
       for (const [file, source] of byLocale(locale)) {
         if (lineIds(source).length === 0) continue; // an empty placeholder stub
-        if (source.split(/\r?\n/)[0] !== MT_HEADER) unmarked.push(`${locale}/${file}`);
+        if (![MT_HEADER, REVIEW_PENDING_HEADER].includes(source.split(/\r?\n/)[0] ?? '')) unmarked.push(`${locale}/${file}`);
       }
     }
     expect(unmarked).toEqual([]);

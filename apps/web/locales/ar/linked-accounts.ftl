@@ -180,3 +180,19 @@ linked-accounts-connection-indicator-help = إظهار رمز حالة صغير 
 linked-accounts-connection-unknown = لم يتم التحقق بعد
 
 linked-accounts-preferences-title = تفضيلات صناديق البريد
+
+linked-accounts-selector-visible = عرض { $address } في حساب المختار
+
+linked-accounts-show-selector = عرض في حساب اختيار
+
+linked-accounts-hide-selector = إخفاء من حساب اختيار
+
+linked-accounts-hover-folder-counts = عرض المجلدات في mailbox hover
+
+linked-accounts-hover-folder-counts-help = استراحة عبر صندوق البريد في حساب التوقيف لمعرفة غير قراءة ومجموع الحسابات لملفات البريد الإلكتروني، البريد المزعج، وإشعار المجلدات.
+
+linked-accounts-folder-inbox = الوارد
+
+linked-accounts-folder-spam = بريد عشوائي
+
+linked-accounts-folder-count-line = { $folder } — { $unread } غير قراءة { $total } الكل

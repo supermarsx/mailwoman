@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = Solo se un controllo fallisce
 avatars-require-auth-never = Mai (corrisponde solo al dominio)
 
 avatars-unverified-sender = Mittente non verificato · non viene mostrata alcuna icona del marchio perché questo messaggio non ha superato il controllo di autenticazione
+
+avatars-require-auth-dmarc-or-dkim = Requisiti di DMARC alineati o DKIM corrispondenti
+
+avatars-require-auth-dmarc = Requisiti di DMARC

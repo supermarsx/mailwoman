@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = Berichtmededelingen
 notices-new = Nieuwe mededeling
 notices-name = Naam mededeling

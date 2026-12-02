@@ -349,3 +349,9 @@ admin-session-bar-note = A atividade na consola repõe o tempo de inatividade. O
 admin-session-bar-announce-warning = A sua sessão de administrador termina em menos de 5 minutos.
 admin-session-bar-announce-critical = A sua sessão de administrador termina em menos de 1 minuto.
 admin-session-bar-announce-expired = A sua sessão de administrador expirou.
+
+admin-app-logs-copy = Copia os logs visíveis
+
+admin-app-logs-copied = Os logs visíveis são copiados.
+
+admin-app-logs-copy-failed = Não pode copiar os logs. Selecione as entradas visíveis para copiá-las manualmente.

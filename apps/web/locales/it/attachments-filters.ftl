@@ -83,3 +83,9 @@ attach-filters-size-small = Fino a 1 MB
 attach-filters-subject = Oggetto del messaggio
 
 attach-filters-title = Filtri allegati
+
+attach-pins-only = Appendicazioni Pinned
+
+attach-pin = Pin di appendicazione
+
+attach-pins-error = I piatti di pianta non possono essere caricati.

@@ -8,10 +8,11 @@ send-delay-help = Après avoir appuyé sur Envoyer, le message attend dans votre
 send-delay-label = Retenir les messages envoyés pendant
 send-delay-off = Désactivé (envoi immédiat)
 send-delay-seconds = { $n } secondes
-send-delay-minutes = { $n ->
-    [one] 1 minute
-   *[other] { $n } minutes
-}
+send-delay-minutes =
+    { $n ->
+        [one] 1 minute
+       *[other] { $n } minutes
+    }
 send-delay-custom = Personnalisé…
 send-delay-custom-label = Délai personnalisé en secondes
 send-delay-custom-help = Secondes entières, de 0 à { $max }.
@@ -138,3 +139,27 @@ outbox-status-sends-at-in = Envoie { $when } (en { $time })
 outbox-status-sent = Envoyé
 
 outbox-status-uncertain = Livraison inconnue
+
+send-later-settings-title = Envoi programmé
+
+send-later-settings-help = Configurez les raccourcis dans Envoyer plus tard et dans le dialogue de l'heure d'envoi dans l'édition de l'outbox. Vous pouvez également choisir toute date et heure dans le délai de programmation.
+
+send-later-offline-help = Une fois la programmation confirmée, le serveur envoie le message à l’heure choisie même si le navigateur est fermé ou si vous êtes hors ligne. Toute programmation créée hors ligne attend la confirmation du serveur.
+
+send-later-horizon-now = Le calendrier actuel vous permet de planifier aussi loin que { $when }.
+
+send-later-open-outbox = Gérer les messages programmés dans la boîte d’envoi
+
+send-later-presets-label = Raccourcis d’envoi différé
+
+send-later-save-presets = Enregistrer les raccourcis
+
+send-later-next-time = Prochaine heure d’envoi
+
+send-later-calendar-help = Les minutes et les heures comptent à partir de maintenant.Les règles du calendrier utilisent la zone de temps de ce appareil.Le menu Envoyer ultérieure montre les choix dans le délai de programmation.
+
+outbox-filter-all = Toute l’activité
+
+outbox-filter-scheduled = Programmés ({ $count })
+
+outbox-scheduled-empty = Aucun envoi programmé n’a été confirmé par le serveur.

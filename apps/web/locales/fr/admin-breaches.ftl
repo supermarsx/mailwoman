@@ -265,3 +265,5 @@ admin-breach-fmt-csv = CSV
 admin-breach-fmt-json = JSON
 admin-breach-fmt-html = HTML
 admin-breach-check-now = Vérifier les échéances maintenant
+
+admin-nav-breaches = Registre des violations

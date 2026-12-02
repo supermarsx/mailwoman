@@ -138,3 +138,41 @@ reader-autoHideHeader = Автоматично приховувати загол
 reader-autoHideHeader-help = Відкривати повідомлення зі згорнутими даними відправника, одержувачів і метаданими. Тема й дії залишаються видимими. Натисніть Показати заголовок для перегляду подробиць. Типово вимкнено.
 reader-header-show = Показати заголовок
 reader-header-hide = Приховати заголовок
+
+reader-option-list = Компактова списка
+
+reader-attachment-tooltip-size = Розмір : { $size }
+
+reader-attachment-tooltip-type = Тип файлу : { $type }
+
+reader-attachmentsTooltipName = Назва файлу в прикріпленні інструментів
+
+reader-attachmentsTooltipName-help = Показати повне ім'я файлу при перехопленні або зосередженні на прикріпленні.
+
+reader-attachmentsTooltipSize = Розмір файлу в прикріпленнях інструментів
+
+reader-attachmentsTooltipSize-help = Показати розмір кожного прикріплення в його інструментах.
+
+reader-attachmentsTooltipType = Тип файлу в прикріпленні інструментів
+
+reader-attachmentsTooltipType-help = Показати зазначений тип файлу в кожному прикріпленому інструменті.
+
+reader-card-scroll = Коли скручується
+
+reader-card-scroll-help = Виберіть, що компресується, коли ви скручуєтеся і повертається, коли ви скручуєтеся.
+
+reader-scrollHideHeader = Комплектний заголовок повідомлення
+
+reader-scrollHideHeader-help = Розриває дані відправника, одержувача та повідомлення під час перегляду.
+
+reader-scrollHideAttachments = Закрийте бар прикріплення
+
+reader-scrollHideAttachments-help = Закрийте бар прикріплення під час скручування вниз.
+
+reader-scrollHideRemoteImages = Закрийте віддалену смугу зображень
+
+reader-scrollHideRemoteImages-help = Прикрийте дистанційні контролери зображення під час перехоплення.
+
+reader-scrollHideLinkedFiles = Закрийте зв'язані файли бар
+
+reader-scrollHideLinkedFiles-help = Приховати зовнішній зв'язок повідомлення і зв'язані файлові контролери під час скалювання вниз.

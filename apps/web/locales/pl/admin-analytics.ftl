@@ -95,3 +95,5 @@ admin-analytics-tag-test-unsaved = Wygenerowany plik miałby postać { $path } (
 admin-analytics-tag-test-ok = Osiągalny: { $url } ({ $bytes } bajtów, { $type })
 admin-analytics-tag-test-failed = Nieosiągalny z serwera: { $url } ({ $reason })
 admin-analytics-tag-preset-warning = Skrypt dostawcy działa z pełnym dostępem do stron poczty użytkowników, tak jak znacznik własny: może czytać to, co pokazuje aplikacja, i działać jako zalogowany użytkownik. Jeśli dostawca lub jego serwer zostanie przejęty, zagrożona jest poczta każdego użytkownika, który wyraził zgodę. Używaj wyłącznie zaufanego dostawcy.
+
+admin-analytics-title = Analityka użycia

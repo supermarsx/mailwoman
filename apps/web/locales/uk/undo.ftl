@@ -31,3 +31,7 @@ undo-setting-size = Дій у пам’яті
 undo-setting-size-count = Дій: { $count }
 undo-setting-capped = Адміністратор обмежує історію до { $max } дій.
 undo-setting-off = Вимкнено
+
+undo-working = Не змінюючи...
+
+redo-working = Зменшення змін...

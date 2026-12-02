@@ -23,8 +23,8 @@ settings-font-serif = С засечками
 settings-font-mono = Моноширинный
 
 # Layout options
-settings-layout-default = Focus
-settings-layout-ribbon = Command Ribbon
+settings-layout-default = Фокус
+settings-layout-ribbon = Командовый риб
 
 ## Account settings surface (t16 e15) — 2FA, sessions, signatures, identities,
 ## notification rules, saved searches, device preferences. Shared action labels
@@ -145,7 +145,7 @@ settings-kbd-intro = Выберите набор сочетаний клавиш
 settings-kbd-default = Mailwoman
 settings-kbd-gmail = Gmail
 settings-kbd-outlook = Outlook
-settings-kbd-vim = Vim
+settings-kbd-vim = ВВ
 settings-kbd-off = Выкл. (без сочетаний клавиш)
 settings-kbd-action-compose = Написать
 settings-kbd-action-archive = Архивировать
@@ -295,11 +295,11 @@ settings-sessions-location-unavailable = Страна недоступна
 settings-sessions-activity = Активность
 settings-sessions-actions = Действия
 settings-sessions-revoke-device = Завершить сеанс: { $device }
-settings-font-inter = Inter
-settings-font-manrope = Manrope
-settings-font-roboto = Roboto
-settings-font-open-sans = Open Sans
-settings-font-jost = Jost
+settings-font-inter = Интер
+settings-font-manrope = Мануэль
+settings-font-roboto = Робот
+settings-font-open-sans = Открыто без
+settings-font-jost = Иост
 settings-compose-title = Написание писем и ответы
 settings-quote-style = Стиль заголовка ответа и пересылки
 settings-quote-classic = Классический ответ с цитатой
@@ -1018,7 +1018,7 @@ settings-folder-icon-apple = Apple
 settings-folder-icon-linux = Linux
 settings-folder-icon-windows = Windows
 settings-folder-icon-android = Android
-settings-folder-icon-docker = Docker
+settings-folder-icon-docker = Доккер
 settings-folder-icon-github = GitHub
 settings-folder-icon-group-projects = Проекты и цели
 settings-folder-icon-group-partners = Партнёры и контакты
@@ -1064,3 +1064,345 @@ settings-folders-user-section-collapsible-help = При отключении р�
 settings-storage-pressure-request = Хранилище почти заполнено. Запросите защиту от автоматического удаления и проверьте кэш. Дополнительное место не гарантируется.
 settings-storage-pressure-cleanup = Хранилище почти заполнено. Проверьте и очистите кэш; инструменты сохраняют неотправленные изменения.
 settings-storage-review = Проверить хранилище
+
+settings-sig-image-filenames = Встроенные изображения Филаномы
+
+settings-sig-image-filename = Фильмовое имя для изображения { $number }
+
+smart-archive-title = Умный архив
+
+smart-archive-help = Файловые сообщения, где связанная почта уже хранится. деактивирован по умолчанию. Обычный архив остается доступным в контекстном меню. Smart moves поддержка Undo; не создаются запланированные правила.
+
+smart-archive-enabled = Умение Smart Archive
+
+smart-archive-enabled-help = Показать Smart Archive в контекстных менюх и быстрых действиях. его подмейн содержит только соответствующие стратегии.
+
+smart-archive-replaceArchive = Замена основного архива
+
+smart-archive-replaceArchive-help = Используйте Smart Archive для архивов, инструментальных лент и массовых действий. Отключить по умолчанию. меню контекста все еще предлагает обычный архив. Умение этого не действует до тех пор, пока не будет включен Smart Archive.
+
+smart-archive-strategy = Преференциальная стратегия совпадания
+
+smart-archive-strategy-help = Выберите, как быстрый шаг Smart Archive найдет связанные сообщения. меню контекста также предлагает каждую стратегию индивидуально.
+
+smart-archive-option-strategy-sender = Папка последних электронных сообщений из этого отправителя
+
+smart-archive-option-strategy-domain = Фолклор последних электронных сообщений из этого домена отправителя
+
+smart-archive-option-strategy-conversation = Папка последних электронных сообщений в этом разговоре
+
+smart-archive-option-strategy-sender-frequency = Папки, которые чаще всего используются для этого отправителя
+
+smart-archive-multipleFolders = Когда несколько папсов совпадают
+
+smart-archive-multipleFolders-help = Попросите, какую папку использовать, или автоматически выберите последнюю или наиболее часто используемую папку.
+
+smart-archive-option-multipleFolders-ask = Попросите меня выбрать
+
+smart-archive-option-multipleFolders-latest = Используйте последнюю папку
+
+smart-archive-option-multipleFolders-most-used = Используйте наиболее часто используемый папку
+
+smart-archive-confirmation = Потвърждение поп-уп
+
+smart-archive-confirmation-help = Контроль назначения прогнозы. Необходимые фасцикла выбора всегда спрашивать, даже когда подтверждения отключены. отмены ничего не перемещает.
+
+smart-archive-option-confirmation-always = Всегда прогнозируйте дестинации
+
+smart-archive-option-confirmation-when-needed = Предыдущая статьяПредвижения и многочисленные группы назначений
+
+smart-archive-option-confirmation-never = Нет дополнительных подтверждений
+
+smart-archive-fallback = Когда не найдено связанных записей
+
+smart-archive-fallback-help = Используйте обычную папку «Архив», выберите другую подходящую папку или пропустите сообщение. Пропущенные сообщения останутся на месте.
+
+smart-archive-option-fallback-archive = Используйте архивную папку
+
+smart-archive-option-fallback-choose = Попросите меня выбрать папку
+
+smart-archive-option-fallback-cancel = Скачать сообщение
+
+smart-archive-historyLimit = Максимальная история сообщений по папке
+
+smart-archive-historyLimit-help = Проверьте в 10–100,000 Последние записи истории в каждой допустимой папке, независимо. В дефолте : 1,000 по папке . Только метаданные зафиксированы; четко идентифицируются неполные сканировки.
+
+smart-archive-includeSubdomains = Включите в себя поддомены
+
+smart-archive-includeSubdomains-help = Для доменного совпадения, example.com также может совпадать с отправителями team.example.comОтключение по умолчанию; не связанные домены никогда не совпадают.
+
+smart-archive-excludedFolders = Файлы, исключенные из предложений
+
+smart-archive-excludedFolders-help = Добавляйте исключения в виде id:folder-id или role:name, по одному на строку. Из поиска совпадений и предложений исключаются все стандартные папки, включая архив, а также текущие папки сообщения, папки поиска и папки без права записи. Обычный архив доступен только как отдельно настроенный запасной вариант. role:archive отключает и этот вариант.
+
+settings-folder-colour = Фолдер цвет
+
+settings-folders-colour = По умолчанию цвет папки
+
+settings-folders-colour-help = Цветные папки иконы и имена.Редактировать папку, чтобы дать ей свой собственный цвет.
+
+settings-alert-notifications-incoming-toast = Новый почтовый тост
+
+settings-alert-help-notifications-incoming-toast = Покажите в приложении предупреждение, когда приходит соответствующая почта.
+
+settings-alert-notifications-incoming-native = Официальное новое сообщение по электронной почте
+
+settings-alert-help-notifications-incoming-native = Используйте браузер или уведомления операционной системы. браузерное разрешение требуется.
+
+settings-alert-notifications-incoming-tab = Мигание вкладки браузера
+
+settings-alert-help-notifications-incoming-tab = Заголовок вкладки меняется, пока вы не перейдёте на вкладку или не истечёт время показа уведомления. При уменьшении движения индикатор остаётся неподвижным.
+
+settings-alert-notifications-incoming-highlight = Подчеркивать прибывающие сообщения
+
+settings-alert-help-notifications-incoming-highlight = Кратко подчеркивать новопринятые ряды без изменения подбора.
+
+settings-alert-notifications-incoming-foreground = Официальные сообщения, когда фокусируются
+
+settings-alert-help-notifications-incoming-foreground = Также показывает индийские предупреждения во время использования этого окна.
+
+settings-alert-notifications-incoming-include-junk = Позволяет спам-файлы предупреждения
+
+settings-alert-help-notifications-incoming-include-junk = Спам мутируется, если это не включено. правила обширности папки и муты все еще применяются.
+
+settings-alert-notifications-incoming-duration-seconds = Длительность внимания новое письмо
+
+settings-alert-help-notifications-incoming-duration-seconds = За секунду до заметки внимания и последовательности выдвигаются подсказки остановки (2–120).
+
+settings-alert-notifications-incoming-scope = Новый папский обхват
+
+settings-alert-help-notifications-incoming-scope = Выберите только входную коробку, все полученные папки или выбранные папки. Дизайны, отправки и отправку никогда не вызывают новые уведомления по электронной почте.
+
+settings-alert-notifications-events-queued = Сообщение, запланированное или заложенное
+
+settings-alert-help-notifications-events-queued = Выберите уведомления после того, как сообщение успешно отвергнуто или запланировано. Вы все еще можете отменить отвергнутую почту из Outbox, когда уведомления скрыты.
+
+settings-alert-notifications-events-sent = Послание, принятое почтовым сервером
+
+settings-alert-help-notifications-events-sent = Выберите предупреждения после успешного представления. это не доказывает доставки получателя.
+
+settings-alert-notifications-events-failed = Посылает неудачно или неопределенно
+
+settings-alert-help-notifications-events-failed = Выберите уведомления о передаче неисправности и неопределенных результатов; Outbox сохраняет статус.
+
+settings-alert-notifications-events-security = Новые уведомления о безопасности
+
+settings-alert-help-notifications-events-security = Выберите предупреждения для новых записей центров безопасности. записы остаются доступными, когда предупреждения мутируются.
+
+settings-alert-notifications-events-update = Новая версия приложения
+
+settings-alert-help-notifications-events-update = Выберите уведомления, когда появится новая версия приложения.
+
+settings-alert-notifications-toasts-enabled = Показывать всплывающие уведомления
+
+settings-alert-help-notifications-toasts-enabled = Показывать временные уведомления в приложении. Индикаторы выполнения и кнопки отмены остаются доступны.
+
+settings-alert-notifications-toasts-success = Подтверждения
+
+settings-alert-help-notifications-toasts-success = Показывать подтверждения успешных действий.
+
+settings-alert-notifications-toasts-info = Информация
+
+settings-alert-help-notifications-toasts-info = Показывать информационные уведомления.
+
+settings-alert-notifications-toasts-warning = Предупреждения
+
+settings-alert-help-notifications-toasts-warning = Показывать временные предупреждения.
+
+settings-alert-notifications-toasts-error = Ошибки
+
+settings-alert-help-notifications-toasts-error = Показывать временные уведомления об ошибках. Ошибки остаются видны в соответствующих разделах.
+
+settings-alert-notifications-toasts-duration-seconds = Время показа уведомления
+
+settings-alert-help-notifications-toasts-duration-seconds = Длительность показа обычных уведомлений в секундах по умолчанию. У действий с ограничением по времени сохраняются свои сроки.
+
+settings-alert-notifications-toasts-limit = Максимум видимых уведомлений
+
+settings-alert-help-notifications-toasts-limit = Максимальное количество обычных уведомлений, видимых одновременно (1–8).
+
+settings-alert-notifications-toasts-swipe = Сверхзаветный к увольненному
+
+settings-alert-help-notifications-toasts-swipe = Закрывать уведомления горизонтальным движением пальца или стилуса.
+
+settings-alert-offline-request-persistence = Постоянное хранение браузера
+
+settings-alert-help-offline-request-persistence = Когда включен криптовалютный офлайн-пошта, предлагается запрос на постоянство браузера для защиты кеш от автоматического удаления.
+
+settings-alert-notifications-incoming-folders = Выбранные папки предупреждения
+
+settings-alert-help-notifications-incoming-folders = Идентификаторы папки включены, когда используется выборный диапазон папки.
+
+settings-alert-notifications-incoming-muted-folders = Мутированные папки
+
+settings-alert-help-notifications-incoming-muted-folders = Никогда не предупреждайте о сообщениях в этих папках, в том числе, когда правила уведомления совпадают.
+
+settings-alert-channels-title = Новый канал по электронной почте
+
+settings-alert-events-title = Другие события уведомления
+
+settings-alert-toasts-title = Опухолевое внешние проявления и поведение
+
+settings-alert-folder-help = Мутированные папки принимают приоритет. соответствие мутированных правил подавляет все новые почтовые каналы. Посылают, рассылают и трашивают всегда исключены.
+
+settings-alert-scope-received = Все полученные папки
+
+settings-alert-scope-inbox = Вход только
+
+settings-alert-scope-selected = Выбранные папки
+
+settings-alert-mode-none = Никакого предупреждения
+
+settings-alert-mode-toast = Внутри приложения Toast
+
+settings-alert-mode-native = Родительское уведомление
+
+settings-alert-mode-both = Тост и индианская уведомление
+
+settings-alert-folders-title = Послание на папку
+
+settings-storage-offer = Защитите офлайн-пошлинную кешную запись этого устройства от автоматического удаления браузера?
+
+settings-storage-request = Запросить постоянное хранилище
+
+settings-storage-granted = Постоянное хранение, предоставленное для этого сайта.
+
+settings-storage-refused = Браузер не предоставил упорность. скрытый почта может быть удален; вы можете отступить в настройках.
+
+settings-storage-quota = Браузерное хранение: { $used } Используется { $quota } доступны на этом сайте.
+
+settings-storage-quota-help = Браузер контролирует квоту и может предоставить упорство без показания диалога. упорство не резервирует дополнительное пространство на диске. каш-бюджет применяется к этому устройству; связанные почтовые ящики делятся хранилищем сайта.
+
+settings-storage-budget-warning = Конфигурированный бюджет кеш превышает оцененную квоту браузера. браузер может отказаться от дополнительных кешных данных.
+
+settings-alert-new-update = На данный момент доступна новая версия приложения.
+
+settings-alert-new-security = Новое уведомление о безопасности требует вашего внимания.
+
+settings-alert-tab-mail = Новый mail
+
+settings-alert-tab-events = События и тосты
+
+settings-alert-tab-browser = Браузер & хранилище
+
+settings-alert-tab-quiet = Тихие часы и правила
+
+settings-alert-manage-rules = Управление правилами уведомления
+
+settings-alert-back = Вернуться к уведомлениям
+
+settings-alert-rule-intro = Соответствующий текст в имени отправителя, предмета или папки. Соответствующие мутные правила принимают приоритет. Правила сохраняются только после валидации.
+
+settings-alert-rule-empty = Правил уведомлений пока нет. Добавьте правило, чтобы отключить или явно разрешить уведомления о подходящих сообщениях в выбранных папках.
+
+settings-alert-rule-editor = Правила уведомления
+
+settings-alert-rule-name = Название правила (опциональное)
+
+settings-alert-rule-invalid = Введите соответствующий текст (до 256 символов) и имя до 128 символов.
+
+settings-alert-rule-deleted = Правила уведомления удалены.
+
+settings-alert-background-scope = Постельные или мутированные постельные предупреждения оцениваются, пока Mailwoman открыт. Постельные предупреждения системы без контента подаются для этих цепочек, поэтому они не могут прорваться по вашим предпочтениям.
+
+settings-alert-notifications-incoming-only-matching-rules = Только сообщать о соответствии правил
+
+settings-alert-help-notifications-incoming-only-matching-rules = Объясните только почту, соответствующую правилу Notify. Соответствие мёртвым правилам, тихим часам и мёртвым папкам все еще имеет приоритет.
+
+smart-archive-option-strategy-ai-context = ИИ с контекстом сообщения (требует разрешения помощника; всегда пересмотрено)
+
+smart-archive-historyDays = История в дни
+
+smart-archive-historyDays-help = Поиск только этого многодневного источника в каждом допустимом папке. нулевые поиски всех дат. Максимальный: 36,500 дней.
+
+smart-archive-history-per-folder = Максимальная история сообщений по папке
+
+smart-archive-history-per-folder-help = Проверьте в 10–100,000 Последний исторический запис записывается независимо в каждом допустимом папке. В дефолте : 1,000 по папке . Только метаданные зафиксированы; сканирование похваченных или недоступных папках требует пересмотра.
+
+cache-persistLists = Сохраните списки сообщений в этом браузере
+
+cache-persistLists-help = Установлено по умолчанию. Сохранение шифрованных папки и перечень поисковых метаданных между посещениями, в пределах размеров кеш. Организмы сообщений используют свои отдельные настройки хранения. Отключение этого очищает сбереженные списки для текущего счета.
+
+cache-listRetentionSeconds = Задержка списка сообщений (вторая секунда)
+
+cache-listRetentionSeconds-help = Сохраняйте забереженные списки в течение 30 дней по умолчанию. Выберите от часа до трех лет. Списки обновляются, когда они открыты; истекающие сноуборды отключаются.
+
+cache-deltaUpdates = Рефрагментировать списки с помощью изменений
+
+cache-deltaUpdates-help = По умолчанию включен. переиспользование сохранившихся запросов и сообщений изменений статей и переименования переименования. не поддерживаемые или истекающие изменения статей вызовет полный обновление.
+
+smart-archive-rules = Правила архивов спасены
+
+smart-archive-rules-help = Правила проверяются в порядке. все критерии должны соответствовать, игнорируя писемный случай. Правила применяются только к указанному почтовому ящику и источнику хранения. Критерия тела использует полный орган, никогда его предварительный просмотр, и может потребоваться пересмотр.
+
+smart-archive-rules-invalid = Введите почтовую коробку, источник хранения и по крайней мере один валидный критерий соответствия. Правила ски-приводки не могут иметь назначение. В большинстве 100 Уникальные правила допускаются.
+
+smart-archive-rule-enabled = Включена
+
+smart-archive-rule-edit = Изменить правило
+
+smart-archive-rule-up = Подвигайте правила
+
+smart-archive-rule-down = Подвигайте правило вниз
+
+smart-archive-rule-remove = Удаление правила
+
+smart-archive-rule-add = Добавить правило
+
+smart-archive-rule-accountId = Идентификация счета Mailbox
+
+smart-archive-rule-storageAuthority = Власти источника хранения
+
+smart-archive-rule-sender = Точный адрес отправителя
+
+smart-archive-rule-senderDomain = Точный доменный передатчик
+
+smart-archive-rule-subjectContains = Тема содержит
+
+smart-archive-rule-bodyContains = Комплекс сообщений содержит
+
+smart-archive-rule-folderId = ID папки назначения (лише архивов)
+
+smart-archive-rule-action = Действие
+
+smart-archive-rule-archive = Архив для папки
+
+smart-archive-rule-skip = Скачать архивы
+
+smart-archive-rule-save-help = Новые правила введены в первую очередь. редактирование сохраняет текущий приоритет. пустые критерии игнорируются. соответствие использует буквальный текст, без регулярных выражений. почтовая ящик и источник хранения остаются явными при редактировании.
+
+smart-archive-rule-save = Спасти правило в первую очередь
+
+smart-archive-rule-cancel = Отменить редактирование
+
+settings-mailing-lists-title = Помните списки почты
+
+settings-mailing-lists-help = Пересмотреть спасенные команди, предоставляемые отправщиком, перед тем, как предпринять действия; это не живая подписка каталог.
+
+settings-mailing-lists-private = Сохранить в конфиденциальном хранилище этого браузера, когда он доступен; не синхронизировать с другими устройствами.
+
+settings-mailing-lists-session = При этом, в настоящее время, частное хранение браузера недоступно.
+
+settings-mailing-lists-search = Поиск запоминаемых списков
+
+settings-mailing-lists-empty = Не помню списки матчей.
+
+settings-mailing-lists-manage = Управление
+
+settings-mailing-lists-forget = Забыть
+
+settings-mailing-lists-requested = Отказ от подписки; статус доставки неизвестен
+
+settings-mailing-lists-still-receiving = Почтовое сообщение, полученное после аннулирования запроса
+
+settings-mailing-lists-observed = Смотреть в вашем электронном письме; статус подписки неизвестен
+
+settings-mailing-lists-kept = Кэпт Послание
+
+settings-mailing-lists-subscribe = Subscribe (посылает предоставляемый ссылок)
+
+cache-help-browser-storage = Защитите посещенные папки и поиски готовы к открытию. Перечень сообщений шифрована и хранится в этом браузере в течение 30 дней по умолчанию, в пределах ввода и байта. Открытые тела остаются в сессионной памяти, если не включено неограниченное хранение. Презагрузка никогда не отмечает сообщения читать или загружать удаленные изображения.
+
+cache-retention-indefinite-help = Отключите по умолчанию. Сохраните открытые тела сообщения в шифрованном браузере хранения без возрастного ограничения. Сбереженные списки также игнорируют свой временный час хранения, в то время как их отдельный переключатель хранения включен. Отключение этого удаляет сохранившиеся тела и восстанавливает лимит хранения списка. Чистый зашифрованный почта удаляет оба. Приключения не загружаются для офлайн использования.
+
+smart-archive-rule-save-existing = Сохранить правило

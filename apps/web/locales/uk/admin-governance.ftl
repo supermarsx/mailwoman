@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = Договори
 governance-transfer = Передавання даних
 governance-control = Зіставлення заходів контролю

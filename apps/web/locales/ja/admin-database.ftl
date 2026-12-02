@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ja · Source: ../en/admin-database.ftl
+
 admin-db-title = データベース
 admin-db-refresh = 更新
 admin-db-observed = 更新日時: { $time }
@@ -211,3 +214,5 @@ admin-db-cache-default = ドライバー既定値
 
 admin-resources-cpu-highest-kernel = 利用可能な最上位の処理
 admin-resources-cpu-kernel-help-sse = ASCII の小文字変換に適用します。対応している場合、SSE は { $sse } バイト以上、AVX2 は { $avx2 } バイト以上、AVX-512 は { $avx512 } バイト以上で使用します。短い入力はポータブル処理を使用します。選択される処理は利用可能な最上位バージョンと異なる場合があります。
+
+admin-db-online-purpose = データが削除された後、小さな背景ステップで未使用のスペースをディスクに返すために古いSQLiteデータベースを準備します. データが削除された後、データを削除した後に使用します. データベースの維持レポートが変換が必要である場合に使用します. これは、データベースファイルを削除した後に以前のサイズに残す代わりに、継続的なスペース回復を可能にします。

@@ -259,9 +259,11 @@ admin-breach-group-channels = 通知渠道
 admin-breach-group-channels-note = 提醒和消息的发送位置：审计日志、webhook 地址、本地邮箱，以及用户自己的账户和邮箱。
 admin-breach-group-automation = 自动化
 admin-breach-group-automation-note = 根据检测结果创建草稿事件的规则。阈值为 0 表示关闭该规则。除非你选择，否则草稿不会启动时钟。
-admin-breach-lang-en = English
+admin-breach-lang-en = 英语
 admin-breach-lang-pt = Português (Portugal)
 admin-breach-fmt-csv = CSV
 admin-breach-fmt-json = JSON
 admin-breach-fmt-html = HTML
 admin-breach-check-now = 立即检查期限
+
+admin-nav-breaches = 泄露登记册

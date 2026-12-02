@@ -31,3 +31,7 @@ undo-setting-size = 记住的操作数
 undo-setting-size-count = { $count } 项操作
 undo-setting-capped = 管理员将历史记录限制为 { $max } 项操作。
 undo-setting-off = 关闭
+
+undo-working = 未改變...
+
+redo-working = 减少变革......

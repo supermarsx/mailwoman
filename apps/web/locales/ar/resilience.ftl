@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 res-incidents = الحوادث التشغيلية
 res-title = العنوان
 res-category = الفئة

@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = إشعارات الرسائل
 notices-new = إشعار جديد
 notices-name = اسم الإشعار

@@ -180,3 +180,13 @@ linked-accounts-connection-indicator-help = Mostrar um pequeno ícone de estado 
 linked-accounts-connection-unknown = Ainda não verificado
 
 linked-accounts-preferences-title = Preferências das caixas de correio
+
+linked-accounts-hover-folder-counts = Mostrar o número de folhas no mailbox hover
+
+linked-accounts-hover-folder-counts-help = Parar sobre uma caixa de correio no piqueador da conta para ver contas não leidas e totalizadas para Inbox, Spam e anúncios.
+
+linked-accounts-folder-inbox = Caixa de entrada
+
+linked-accounts-folder-spam = Spam
+
+linked-accounts-folder-count-line = { $folder } — { $unread } Não ler { $total } Total

@@ -3,7 +3,7 @@
 
 
 # -- Machine translation (2026-11): added to match en ---------------------
-admin-webhooks-title = Webhooks
+admin-webhooks-title = Webhook
 admin-webhooks-intro = يرسل webhook الصادر إشعارًا موقَّعًا إلى عنوان URL عند حدوث شيء في حساب واحد. ويتيح webhook الوارد لنظام آخر تشغيل إجراء قاعدة بريد في حساب واحد.
 admin-webhooks-empty = لا توجد webhooks بعد.
 admin-webhooks-unavailable = لا يوفّر هذا الخادم إدارة webhooks.

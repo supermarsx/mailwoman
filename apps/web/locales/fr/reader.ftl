@@ -136,3 +136,41 @@ reader-autoHideHeader = Masquer automatiquement les en-têtes des messages
 reader-autoHideHeader-help = Ouvrir chaque message avec les détails de l’expéditeur, des destinataires et les métadonnées repliés. L’objet et les actions restent visibles. Utilisez Afficher l’en-tête pour voir les détails. Désactivé par défaut.
 reader-header-show = Afficher l’en-tête
 reader-header-hide = Masquer l’en-tête
+
+reader-option-list = Liste compacte
+
+reader-attachment-tooltip-size = taille : { $size }
+
+reader-attachment-tooltip-type = Type de fichier : { $type }
+
+reader-attachmentsTooltipName = Nom de fichier dans les outils d'ajout
+
+reader-attachmentsTooltipName-help = Afficher le nom complet du fichier lors de l'excursion ou de l'accent sur un attachement.
+
+reader-attachmentsTooltipSize = Taille de fichier dans les outils de l'annexe
+
+reader-attachmentsTooltipSize-help = Afficher la taille de chaque annexe dans son outil.
+
+reader-attachmentsTooltipType = Type de fichier dans les outils d'adhésion
+
+reader-attachmentsTooltipType-help = Afficher le type de fichier indiqué dans chaque type d'outil d'annexe.
+
+reader-card-scroll = Pendant le scrolling
+
+reader-card-scroll-help = Choisissez ce qui se compacte lorsque vous scrollez et revient lorsque vous scrollez.
+
+reader-scrollHideHeader = Le message de l'encadrement compact
+
+reader-scrollHideHeader-help = Collapse les détails de l'envoi, le destinataire et le message tout en scrollant.
+
+reader-scrollHideAttachments = Mettre en garde la barre d'adhésion
+
+reader-scrollHideAttachments-help = Cache la barre d'adhésion pendant le scrolling.
+
+reader-scrollHideRemoteImages = Mettre en scène la barre d'images à distance
+
+reader-scrollHideRemoteImages-help = Cache les contrôles d'image à distance pendant le scrolling.
+
+reader-scrollHideLinkedFiles = Mettre en place la barre des fichiers liés
+
+reader-scrollHideLinkedFiles-help = Cache le lien extérieur du message et les contrôles de fichiers liés pendant le scrolling.

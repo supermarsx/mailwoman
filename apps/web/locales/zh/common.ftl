@@ -65,7 +65,7 @@ common-nav-close = 关闭文件夹和应用
 #    account-wide attachments screen needs no extra catalog fetch) ------------
 common-attach-title = 附件
 common-attach-search = 搜索附件
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = 文件名:报告类型:pdf 大:1mb 来自:alice
 common-attach-filter-type = 按类型筛选
 common-attach-loading = 正在加载附件…
 common-attach-empty = 没有匹配的附件。
@@ -153,11 +153,23 @@ common-reload-app = 重新加载应用
 common-new-version-reloading = 有新版本可用，正在重新加载…
 common-attach-account-changed = 加载附件期间账户已更改。请为当前账户重新打开附件。
 common-attach-search-account = 搜索整个账户
-common-attach-scanning = 正在搜索… 已检查 { $pages } 页邮件 · 找到 { $count } 个文件
-common-attach-scan-cancelled = 搜索已取消 · 在 { $pages } 页中找到 { $count } 个文件。结果不完整。
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 文件 已找到
+       *[other] { $count } 文件发现
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 已找到 1 个文件 结果不完整
+       *[other] { $count } 文件已找到,结果不完整。
+    }
 common-attach-scan-incomplete = 搜索被中断 · 找到 { $count } 个文件。请重试以搜索整个账户。
 common-attach-scan-limited = 仅显示前 1,000 个匹配的文件。请缩小筛选范围以找到更具体的文件。
-common-attach-scan-complete = 搜索完成 · 在 { $pages } 页邮件中找到 { $count } 个文件
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 文件 已找到
+       *[other] { $count } 文件发现
+    }
 common-attach-browse-pages = 浏览分页
 common-attach-cancel-search = 取消搜索
 multiselect-selected = 已选：{ $label }
@@ -280,3 +292,15 @@ ce-send = 发送报告
 ce-send-retry = 重试发送
 ce-report-help = 管理员可使用此参考编号，在“可观测性 → 客户端错误”中查找已发送的报告。
 common-signed-out = 已成功退出登录
+
+common-toast-expand = 扩展通知
+
+common-toast-collapse = 破坏通知
+
+common-toast-count = { $count } 通知
+
+common-toast-dismiss-all = 全部忽略
+
+common-toast-dismiss-all-label = 删除所有通知
+
+common-module-assistant = AI 助手

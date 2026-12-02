@@ -165,3 +165,49 @@ compliance-dpia-export-html = Eksportuj HTML
 compliance-dpia-export-json = Eksportuj JSON
 compliance-card-breaches = Rejestruj naruszenia ochrony danych osobowych, śledź termin zgłoszenia oraz przygotuj zgłoszenie do organu i wiadomość do osób, których dotyczy naruszenie.
 compliance-card-encryption = Co jest szyfrowane w spoczynku, jak to sprawdzono, klucz bazy danych i kontrola, którą możesz uruchomić.
+
+compliance-record-guide-step-0 = Opisz rekord
+
+compliance-record-guide-step-1 = Dokumenty szczegółowe
+
+compliance-record-guide-step-2 = Przegląd i oszczędzanie
+
+compliance-record-guide-activity-0 = Opisz jedną czynność przetwarzania i dlaczego Twoja organizacja ją prowadzi.
+
+compliance-record-guide-activity-1 = Zapisz, których danych przetwarzasz, gdzie idzie i jak długo go przechowujesz. Wykorzystaj rzeczywiste zasady swojej organizacji.
+
+compliance-record-guide-activity-2 = Sprawdź aktywność przed dodaniem do rejestru. pola Blank są wyświetlane jako paski.
+
+compliance-record-guide-processor-0 = Zidentyfikuj dostawcę i usługę, którą świadczy dla Twojej organizacji.
+
+compliance-record-guide-processor-1 = Dokumentowanie zabezpieczeń i link do odpowiednich warunków lub dokumentacji prywatności dostawcy.
+
+compliance-record-guide-processor-2 = Sprawdź szczegóły dostawcy przed dodaniem do rejestru. pola w kolorze są wyświetlane jako podkładki.
+
+compliance-record-guide-name-activity = Użyj określonego tytułu, na przykład dostawy newslettera.
+
+compliance-record-guide-name-processor = Wprowadź nazwę prawną lub zarejestrowaną dostawcy.
+
+compliance-record-guide-field-purpose = Wyjaśnij, dlaczego przetwarzanie jest potrzebne lub co dostawca robi.
+
+compliance-record-guide-field-legalBasis = Zapisz podstawy prawne, które Twoja organizacja ustaliła dla tej działalności.
+
+compliance-record-guide-field-subjects = Wykaz grup osób dotkniętych, takich jak pracownicy lub subskrybentów.
+
+compliance-record-guide-field-categories = Wykaz typów danych osobowych, w których zaangażowano, takich jak adresy e-mail lub identyfikatory konta.
+
+compliance-record-guide-field-recipients = Zidentyfikuj zespoły lub organizacje zewnętrzne, które otrzymują dane.
+
+compliance-record-guide-field-transfers = Opis wszelkich transferów międzynarodowych i obowiązujących zabezpieczeń.
+
+compliance-record-guide-field-retention = Daj okres retencji lub zdarzenie, które powoduje usunięcie.
+
+compliance-record-guide-field-security = Opisuje środki takie jak kontrolki dostępu, szyfrowanie i rejestrowanie audytu.
+
+compliance-record-guide-field-location = Lista, w której dostawca przetwarza lub przechowuje dane.
+
+compliance-record-guide-field-safeguards = Zapisz gwarancje umowne i techniczne, które potwierdziliście.
+
+compliance-record-guide-field-url = Zapewnij link do odpowiednich dokumentów lub warunków dostawcy.
+
+compliance-record-guide-field-notes = Dodaj kontekst dla przyszłych recenzji, takich jak właściciel lub data przeglądu.

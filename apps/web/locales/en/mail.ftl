@@ -249,6 +249,33 @@ mail-send-bad-recipient = { $count ->
 mail-send-later-past = The send time is not in the future. Nothing was sent.
 mail-send-schedule-unconfirmed = The server did not confirm the schedule. Check the Outbox before trying again.
 mail-send-tracking-failed = Opens cannot be recorded right now, so nothing was sent. Clear "Record when this message is opened" to send without it.
+
+# Attachment details
+mail-file-type-document = { $format } document
+mail-file-type-text = { $format } text
+mail-file-type-workbook = { $format } workbook
+mail-file-type-spreadsheet = { $format } spreadsheet
+mail-file-type-presentation = { $format } presentation
+mail-file-type-archive = { $format } archive
+mail-file-type-image = { $format } image
+mail-file-type-audio = { $format } audio
+mail-file-type-video = { $format } video
+mail-file-type-plain = Plain text
+mail-file-type-csv = CSV table
+mail-file-type-tsv = Tab-separated table
+mail-file-type-json = JSON data
+mail-file-type-log = Log text
+mail-file-type-email = Email message
+mail-file-type-outlook = Outlook message
+mail-file-type-data = Data file
+mail-file-type-calendar = Calendar event
+mail-file-type-contact = Contact card
+mail-file-type-rich = Rich text
+mail-file-type-icon = Icon
+mail-file-type-bitmap = Bitmap image
+mail-file-type-ogg = Ogg media
+mail-file-type-executable = Executable or system file
+mail-file-type-macro = Macro-enabled document
 mail-send-draft-refused = The server refused this message: { $reason }. Nothing was sent.
 mail-send-submission-refused = The server refused to send this message: { $reason }. Nothing was sent.
 # Signing-key unlock (sign-on-send)

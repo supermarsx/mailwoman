@@ -43,7 +43,7 @@ keys-associate-button = Associer
 keys-backup-label = Sauvegarde
 keys-backup-help = Exportez un Autocrypt Setup Message pour transférer cette clé vers un autre appareil.
 keys-export-backup = Exporter la sauvegarde
-keys-asm-label = Autocrypt Setup Message
+keys-asm-label = Autocrypt Message de configuration
 keys-no-private-backup = Aucune clé privée détenue sur cet appareil à sauvegarder
 
 # -- Own S/MIME key: certificate, export, request, issued certificate ---------
@@ -66,7 +66,7 @@ keys-smime-attach-failed = Le certificat n’a pas été importé. Vérifiez la 
 keys-lookup-form = Rechercher la clé d’un contact
 keys-lookup-heading = Rechercher une clé
 keys-lookup-address = Adresse à rechercher
-keys-lookup-placeholder = name@example.org
+keys-lookup-placeholder = Nom@example.org
 keys-lookup-sources = Sources de recherche
 keys-source = Source { $source }
 keys-consent-label = Consentement à la recherche externe

@@ -30,7 +30,7 @@ attach-filters-date-year = Cette année
 
 attach-filters-extensions = Extensions de fichiers
 
-attach-filters-extensions-placeholder = pdf, docx, xlsx…
+attach-filters-extensions-placeholder = PDF, docx, xlsx et autres
 
 attach-filters-filename = Nom du fichier
 
@@ -84,3 +84,9 @@ attach-filters-size-small = Jusqu'à 1 Mo
 attach-filters-subject = Objet du message
 
 attach-filters-title = Filtres de pièces jointes
+
+attach-pins-only = Les attachements pins
+
+attach-pin = Pin de l'attachement
+
+attach-pins-error = Les annexes en pente ne pouvaient pas être chargées.

@@ -42,3 +42,25 @@ receipts-delivery-current-on = Nieuwe berichten vragen om bezorgmeldingen.
 receipts-delivery-current-off = Nieuwe berichten vragen niet om bezorgmeldingen.
 receipts-delivery-default = Bezorgmeldingen voor nieuwe berichten aanvragen wanneer ondersteund
 receipts-delivery-description = Kies de beginwaarde van de optie voor bezorgmelding bij nieuwe berichten. Elk bericht kan een andere keuze maken. Uw beheerder kan deze standaard vergrendelen of bezorgmeldingen helemaal verbieden. Een bezorgrapport van de server bewijst niet dat iemand uw bericht heeft gelezen.
+
+receipts-schedule = Schema ontvangst
+
+receipts-schedule-time = Stuur datum en tijd
+
+receipts-schedule-scope = Aanvragen aan
+
+receipts-schedule-message = Dit bericht
+
+receipts-schedule-sender = Deze zenders
+
+receipts-schedule-sender-help = Ook kooi kwalificerende verzoeken van deze zender dat u opent in een volledige berichtbeelden vóór de geplande tijd.
+
+receipts-save-schedule = Save de schema
+
+receipts-scheduled = De ontvangst gepland voor { $time }.
+
+receipts-cancel-schedule = Afschakelen van geplande ontvangst
+
+receipts-stop-sender-schedule = Stop met het schrijven van deze zenders
+
+receipts-schedule-error = Je kunt de tijd niet veranderen. kies een tijd in de komende 30 dagen en probeer het nogmaals.

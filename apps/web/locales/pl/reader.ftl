@@ -138,3 +138,41 @@ reader-autoHideHeader = Automatycznie ukrywaj nagłówki wiadomości
 reader-autoHideHeader-help = Otwieraj każdą wiadomość ze zwiniętymi danymi nadawcy, odbiorców i metadanymi. Temat i działania pozostają widoczne. Użyj Pokaż nagłówek, aby zobaczyć szczegóły. Domyślnie wyłączone.
 reader-header-show = Pokaż nagłówek
 reader-header-hide = Ukryj nagłówek
+
+reader-option-list = Kompaktna lista
+
+reader-attachment-tooltip-size = Rozmiar : { $size }
+
+reader-attachment-tooltip-type = Typ pliku : { $type }
+
+reader-attachmentsTooltipName = Nazwa pliku w przyłączniku narzędzia
+
+reader-attachmentsTooltipName-help = Wyświetlanie pełnego nazwy pliku podczas przepływu lub skupienia załącznika.
+
+reader-attachmentsTooltipSize = Rozmiar pliku w przyłączniku narzędzia
+
+reader-attachmentsTooltipSize-help = Pokaż rozmiar każdego załącznika w jego narzędzie.
+
+reader-attachmentsTooltipType = Typ pliku w przyłączniku narzędzia
+
+reader-attachmentsTooltipType-help = Wyświetl typ pliku w każdym przyłączniku.
+
+reader-card-scroll = Podczas skręcania
+
+reader-card-scroll-help = Wybierz, co kompaktować, gdy skrócisz i wraca, gdy skrócisz.
+
+reader-scrollHideHeader = Kompaktny nagłówek wiadomości
+
+reader-scrollHideHeader-help = Złamanie wysłannika, odbiorcy i szczegółów wiadomości podczas skanowania.
+
+reader-scrollHideAttachments = Ukryj bar przywiązania
+
+reader-scrollHideAttachments-help = Ukryj pasek przyczepności podczas skręcania w dół.
+
+reader-scrollHideRemoteImages = Ukryj bar zdalnego obrazu
+
+reader-scrollHideRemoteImages-help = Ukradnij zdalne sterowania obrazu podczas skręcania w dół.
+
+reader-scrollHideLinkedFiles = Ukryj powiązane pliki bar
+
+reader-scrollHideLinkedFiles-help = Ukryj zewnętrzny link wiadomości i powiązane kontrolki plików podczas przeglądania.

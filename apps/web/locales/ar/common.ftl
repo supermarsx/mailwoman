@@ -60,7 +60,7 @@ common-nav-close = إغلاق المجلدات والتطبيقات
 #    account-wide attachments screen needs no extra catalog fetch) ------------
 common-attach-title = المرفقات
 common-attach-search = البحث في المرفقات
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = اسم الملف:مقالات النوع:pdf أكبر:1mb من:الإيمان
 common-attach-filter-type = التصفية حسب النوع
 common-attach-loading = جارٍ تحميل المرفقات…
 common-attach-empty = لا توجد مرفقات مطابقة.
@@ -143,11 +143,23 @@ common-reload-app = إعادة تحميل التطبيق
 common-new-version-reloading = يتوفر إصدار جديد، جارٍ إعادة التحميل…
 common-attach-account-changed = تغيّر الحساب أثناء تحميل المرفقات. أعد فتح المرفقات للحساب الحالي.
 common-attach-search-account = البحث في الحساب بأكمله
-common-attach-scanning = جارٍ البحث… تم فحص { $pages } من صفحات الرسائل · عُثر على { $count } من الملفات
-common-attach-scan-cancelled = أُلغي البحث · عُثر على { $count } من الملفات في { $pages } من الصفحات. النتائج غير مكتملة.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 ملف تم العثور عليه
+       *[other] { $count } ملفات تم العثور عليها
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 ملف تم العثور عليه.النتائج غير كاملة.
+       *[other] { $count } الملفات المكتوبة، النتائج غير كاملة.
+    }
 common-attach-scan-incomplete = انقطع البحث · عُثر على { $count } من الملفات. أعد المحاولة للبحث في الحساب بأكمله.
 common-attach-scan-limited = تُعرض أول 1,000 ملف مطابق. ضيّق عوامل التصفية للعثور على ملفات أكثر تحديدًا.
-common-attach-scan-complete = اكتمل البحث · عُثر على { $count } من الملفات عبر { $pages } من صفحات الرسائل
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 ملف تم العثور عليه
+       *[other] { $count } ملفات تم العثور عليها
+    }
 common-attach-browse-pages = تصفح الصفحات
 common-attach-cancel-search = إلغاء البحث
 multiselect-selected = المحدد: { $label }
@@ -275,3 +287,15 @@ ce-send = إرسال التقرير
 ce-send-retry = إعادة محاولة الإرسال
 ce-report-help = يمكن للمسؤولين العثور على التقارير المرسلة في قابلية المراقبة ← أخطاء العميل باستخدام هذا المرجع.
 common-signed-out = تم تسجيل الخروج بنجاح
+
+common-toast-expand = توسيع إشعار
+
+common-toast-collapse = إخفاء الإشعار
+
+common-toast-count = { $count } إشعارات
+
+common-toast-dismiss-all = تجاهل الكل
+
+common-toast-dismiss-all-label = إلغاء جميع الإشعارات
+
+common-module-assistant = مساعد الذكاء الاصطناعي

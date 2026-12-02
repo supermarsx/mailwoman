@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pt-BR · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = Opções de adiamento
 snooze-help = Adicione, renomeie, reordene, edite ou oculte opções. O menu sempre permite escolher uma data e hora.
@@ -61,3 +64,15 @@ follow-up-help = Escolha horários de acompanhamento separados do adiamento. O a
 follow-up-title = Marcar para acompanhamento
 follow-up-save = Salvar
 follow-up-next-time = Próximo horário do lembrete
+
+snooze-kind-minutes =
+    { $count ->
+        [one] Em { $count } Minutos
+       *[other] Em { $count } minutos
+    }
+
+snooze-kind-today = Mais tarde hoje
+
+snooze-rule-minutes = minutos a partir de agora
+
+snooze-rule-today = Mais tarde hoje

@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: zh · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = 稍后提醒选项
 snooze-help = 添加、重命名、排序、编辑或隐藏预设。菜单始终支持自定义日期和时间。
@@ -55,3 +58,15 @@ follow-up-help = 后续跟进提醒与稍后处理可分别设置。跟进标记
 follow-up-title = 标记为待跟进
 follow-up-save = 保存
 follow-up-next-time = 下次提醒时间
+
+snooze-kind-minutes =
+    { $count ->
+        [one] 到 { $count } 分钟
+       *[other] 到 { $count } 分钟
+    }
+
+snooze-kind-today = 今天晚些时候
+
+snooze-rule-minutes = 现在的几分钟
+
+snooze-rule-today = 今天晚些时候

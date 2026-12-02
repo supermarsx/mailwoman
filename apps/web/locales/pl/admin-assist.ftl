@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pl · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = Asystent AI
 assist-admin-intro = Asystent AI wysyła treść poczty do skonfigurowanego tutaj punktu końcowego AI, gdy użytkownik korzysta z jednego z jego narzędzi: wersję roboczą przy narzędziach do pisania, temat i podgląd otwartej wiadomości w czacie, a przy wyszukiwaniu semantycznym tekst wyszukiwania oraz temat i treść niektórych wyników. Dopóki automatyczne tagowanie jest przyznane, temat i podgląd każdej wiadomości otwieranej przez użytkownika są wysyłane przy każdym otwarciu, bez prośby użytkownika. Nie może wysyłać, usuwać ani przyjmować poczty. Treści szyfrowane end-to-end i załączniki są wstrzymywane, chyba że zezwolisz na nie poniżej.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = dostawca zgłosił błąd
 assist-profiles-error-bad-response = odpowiedź nie miała oczekiwanego formatu
 assist-profiles-error-declined = dostawca odmówił odpowiedzi
 assist-profiles-error-unsupported = ten profil nie może tego zrobić
+
+assist-profiles-tab-profiles = Profile dostawców
+
+assist-profiles-tab-assignments = Użytkownik i domena
+
+assist-profiles-tab-limits = Polityka użytkownika i ograniczenia
+
+assist-profiles-tab-egress = Punkty końcowe lokalne
+
+assist-user-profiles-title = Użytkownicy powiązani z profili dostawcy
+
+assist-user-profiles-help = Wybierz użytkownika i profil dostawcy. rozmieszczenie i blokady domen nadal obowiązują. usunąć zadania, aby odziedziczyć wybór rozmieszczenia lub domeny.
+
+assist-user-limits-title = Wymagania użytkownika i limity tokenów
+
+assist-user-limits-help = Ustaw indywidualne zasady użytkowania dla użytkownika. Oba te limity i limity profilu udostępnionego dostawcy mają zastosowanie. Rozmieszczenie i blokady domen pozostają autoryzowane.
+
+assist-user-directory-unavailable = Dyskusja użytkownika nie jest dostępna z bieżącym zezwoleniem.Wprowadź dokładny identyfikator konta, jeśli masz uprawnienia do zarządzania jego ustawieniami.
+
+assist-policy-user = Konto użytkownika
+
+assist-policy-profile = Profil dostawcy
+
+assist-policy-locked = Zakrycie lub zamknięcie domeny kontroluje politykę tego użytkownika. zmienić tę politykę przed przechowywaniem użytkownika.
+
+assist-profile-missing = Niezgodne z informacjami ({ $id })
+
+assist-profile-selection-invalid = Wybierz dostępny profil lub punkt końcowy wdrożenia.
+
+assist-user-policy-saved = Zostawił politykę dla { $user }.
+
+assist-user-policy-removed = Usuń przewód dla { $user }.
+
+assist-user-policy-save = Zasady oszczędzania użytkowników
+
+assist-user-policy-remove = Usuń nadmiar
+
+assist-user-policy-remove-title = Usuń nadmiar dla { $user }?
+
+assist-user-policy-remove-help = Użytkownik będzie dziedziczył politykę rozmieszczenia lub domen. ich dane pocztowe są niezmienione.
+
+assist-user-policy-empty = Nie przechowywane są indywidualne przesyłki użytkownika.
+
+assist-user-limits-summary = Indywidualne żądanie i polityka tokenów
+
+assist-profile-include-usage = Wymagania dotyczące używania tokenów
+
+assist-profile-include-usage-help = Umożliwia tylko wtedy, gdy ten dostawca obsługuje OpenAI stream_options.include_usage. dostawca zgłasza liczbę zastępuje szacowane rezerwacje po pełnej odpowiedzi.
+
+assist-profile-discover-models = Odkryj modele
+
+assist-profile-discover-models-help = Przeczytaj identyfikatory modeli za pomocą tego zapisanej punktu końcowego profilu i przechowywanej kluczy. Przeczytaj zmiany punktu końcowego najpierw.
+
+assist-profile-capabilities = Przedstawione możliwości: { $capabilities }
+
+assist-profile-documentation = Dokumentacja dostawcy
+
+assist-profile-transcription-model = Model dyktacji (opcjonalny)
+
+assist-profile-transcription-help = Ustaw tylko wtedy, gdy dostawca obsługuje audio/transcriptions zgodne z OpenAI. API Antropic Messages nie zapewnia dyktacji.
+
+assist-profile-api-version = Wersja Azure API (opcjonalna)
+
+assist-profile-anthropic-version = Antropic API wersja (opcjonalna)
+
+assist-profile-auth-mode = Autentyzacja i fakturowanie
+
+assist-profile-auth-api = Klucz API / lokalne punkty końcowe
+
+assist-profile-subscription-help = Używa nieodmienionego oficjalnego klienta zatwierdzonego przez administratora. Każdy profil jest połączony z jednym kontem z izolowanymi zaufaniami; użytkownik łączy swoją subskrypcję w ustawieniach AI. Nie stosuje się zwrotu rachunkowego API.
+
+assist-profile-subscription-program = Autorizowany klient wykonawczy (absolutny ścieżka)
+
+assist-profile-subscription-home = Prywatny katalog bazy kredytowej (absolutny ścieżka)
+
+assist-profile-subscription-owner = Podpisy z konto właściciela ID
+
+assist-profiles-tab-statistics = Statystyki

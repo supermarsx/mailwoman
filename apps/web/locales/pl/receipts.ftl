@@ -42,3 +42,25 @@ receipts-delivery-current-on = Nowe wiadomości żądają powiadomień o dostarc
 receipts-delivery-current-off = Nowe wiadomości nie żądają powiadomień o dostarczeniu.
 receipts-delivery-default = Żądaj powiadomień o dostarczeniu nowych wiadomości, gdy jest to obsługiwane
 receipts-delivery-description = Wybierz początkową opcję powiadomienia o dostarczeniu dla nowych wiadomości. Każda wiadomość może mieć inne ustawienie. Administrator może zablokować tę wartość domyślną lub całkowicie zakazać powiadomień o dostarczeniu. Raport dostarczenia z serwera nie dowodzi, że ktokolwiek przeczytał wiadomość.
+
+receipts-schedule = Kalendarz przyjęcia
+
+receipts-schedule-time = Wyślij datę i czas
+
+receipts-schedule-scope = Aplikuj do
+
+receipts-schedule-message = Ta wiadomość
+
+receipts-schedule-sender = Ten wysłannik
+
+receipts-schedule-sender-help = Ponadto kwalifikowalne żądania od tego nadawcy są również wyświetlane w pełnym widoku wiadomości przed zaplanowanym czasem.
+
+receipts-save-schedule = Zapisz harmonogram
+
+receipts-scheduled = Przyjęcie zaplanowane na { $time }.
+
+receipts-cancel-schedule = Anuluje zaplanowane odbiór
+
+receipts-stop-sender-schedule = Przestań planować ten nadawca
+
+receipts-schedule-error = Nie możesz zmienić harmonogramu. wybierz czas w ciągu następnych 30 dni i spróbuj ponownie.

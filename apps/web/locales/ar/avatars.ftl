@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = فقط في حالة فشل الشيك
 avatars-require-auth-never = أبدًا (مطابقة على النطاق فقط)
 
 avatars-unverified-sender = مرسل لم يتم التحقق منه · لا يتم عرض رمز العلامة التجارية لأن هذه الرسالة لم تجتاز فحص المصادقة
+
+avatars-require-auth-dmarc-or-dkim = مطلوب DMARC أو DKIM المطابقة
+
+avatars-require-auth-dmarc = مطلوب متكامل DMARC

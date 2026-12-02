@@ -154,7 +154,7 @@ mail-compose-close = 关闭
 mail-compose-from = 发件人
 mail-compose-from-default = 默认
 mail-compose-to = 收件人
-mail-compose-to-placeholder = someone@example.org
+mail-compose-to-placeholder = 此分類上一篇: 個人@example.org
 mail-compose-contact-suggestions = 联系人建议
 mail-compose-cc = 抄送
 mail-compose-bcc = 密送
@@ -1446,3 +1446,305 @@ mail-folder-check-complete = 已检查文件夹中的新邮件。
 mail-reader-close-message = 关闭邮件
 
 mail-draft-local-saved = 已保存在此浏览器中
+
+mail-send-schedule-unconfirmed = 服务器未确认定时发送。请先检查发件箱，再重试。
+
+mail-outbox-cancel-scheduled = 取消预订发送
+
+mail-outbox-cancel-unconfirmed = 无法确认取消 请在重新尝试之前在 Outbox 中查看消息。
+
+mail-outbox-send-now-unconfirmed = 无法确认 发送现在 检查 或 发送之前再尝试。
+
+mail-queue-scheduled-title = 在此设备上安排的定时发送
+
+mail-queue-schedule-waiting = 等待连接来安排这个消息。
+
+mail-queue-schedule-awaiting-confirmation = 等待服务器确认此时间表。
+
+mail-queue-schedule-expired = 此设备未能在指定时间前完成发送安排。请选择新的发送时间。
+
+mail-queue-schedule-unconfirmed = 指定的发送时间已过，且无法确认邮件是否送达。请先检查发件箱和已发送文件夹，再安排发送另一份。
+
+mail-queue-schedule-time = 定于 { $when } 发送
+
+mail-queue-schedule-edit = 编辑发送时间
+
+mail-queue-schedule-cancel = 取消地点时间表
+
+mail-queue-schedule-dismiss = 关闭
+
+mail-queue-schedule-dismiss-item = 迪斯米斯 通知 { $what }
+
+mail-queue-schedule-dismissed = 當地通知被拒絕. 檢查外箱或發送到發送狀態。
+
+mail-queue-schedule-changed = 编辑时,这个时间表改变了,检查其当前状态并尝试一次。
+
+mail-toast-already-in-folder =
+    { $count ->
+        [one] 这个消息已经在 { $folder }.
+       *[other] { $count } 消息已经在 { $folder }.
+    }
+
+mail-draft-download = 下载 .eml
+
+mail-draft-downloading = 准备 .eml...
+
+mail-draft-download-failed = 无法下载此草案作为消息. 检查连接并尝试一次。
+
+mail-draft-import = 导入 .eml 文件
+
+mail-draft-importing = 正在打开 .eml 文件…
+
+mail-draft-import-failed = 无法将此 .eml 文件作为草稿打开。
+
+mail-draft-import-too-large = 此 .eml 文件超越了输入信息的大小限制。
+
+mail-draft-attachment-open = 在新标签页中预览 { $name }
+
+mail-draft-discarding = 放弃草案......
+
+mail-compose-clear-body = 清晰的信件身体
+
+mail-compose-body-cleared = 清理的信件
+
+mail-compose-body-clear-undo-changed = 该编辑器的 Undo 使用,以保存您最新编辑。
+
+mail-selecting-range = 选择消息...
+
+mail-select-range-failed = 您无法选择完整范围. 消息或订单可能已改变. 尝试重新选择范围。
+
+mail-toast-deleting =
+    { $count ->
+        [one] 删除 1 条消息
+       *[other] 删除 { $count } 消息...
+    }
+
+mail-toast-archiving =
+    { $count ->
+        [one] 存档 1 条消息
+       *[other] 档案 { $count } 消息...
+    }
+
+mail-toast-marking-spam =
+    { $count ->
+        [one] 标记1个邮件作为垃圾邮件
+       *[other] 标记 { $count } 消息如Spam
+    }
+
+mail-undo-work-progress =
+    { $total ->
+        [one] 未交换到 1 条消息
+       *[other] 以改变为 { $total } 消息... { $done }/{ $total } 恢复
+    }
+
+mail-undo-working = 未改變...
+
+mail-undo-work-done =
+    { $count ->
+        [one] 已修改到 1 条消息
+       *[other] 未经修改的 { $count } 消息
+    }
+
+mail-undo-work-partial = 未经修改的 { $count } 由 { $total } 消息; { $failed } 不能被忽略
+
+mail-undo-work-failed =
+    { $count ->
+        [one] 不能放弃这个消息
+       *[other] 不能放下这些 { $count } 消息
+    }
+
+mail-mark-not-finished = 标志不完
+
+mail-smart-archive = 智能档案
+
+mail-reader-loading = 充电消息...
+
+mail-smart-archive-strategy-sender = 此发送者最新电子邮件的文件夹
+
+mail-smart-archive-strategy-domain = 此发送域的最新电子邮件文件夹
+
+mail-smart-archive-strategy-conversation = 此聊天中最新电子邮件的文件夹
+
+mail-smart-archive-strategy-sender-frequency = 最常用的文件夹为此发送
+
+mail-smart-archive-default = 使用偏好匹配策略
+
+mail-smart-archive-review = 查看目的地文件夹之前提交这些消息. 文件夹选择需要当多个目的地匹配时. 您可以随后取消移动。
+
+mail-smart-archive-group =
+    { $count ->
+        [one] { $sender } · 1 消息
+       *[other] { $sender } · { $count } 消息
+    }
+
+mail-smart-archive-choose = 选择目的地文件夹
+
+mail-smart-archive-history =
+    { $count ->
+        [one] 1 相匹配的消息,最新 { $date }
+       *[other] { $count } 相匹配的消息,最新 { $date }
+    }
+
+mail-smart-archive-no-history = 未在配置历史限制内找到相匹配的发送消息。 这是你的落后目的地。
+
+mail-smart-archive-settings = 智能档案设置
+
+mail-smart-archive-enable = 启用智能档案设置
+
+mail-smart-archive-disabled = Smart Archive 已被禁用. 在 Settings 中,允许使用基于发送的存档。
+
+mail-smart-archive-no-destination = 没有合格的 Smart Archive 目的地被发现. 没有消息被移动。
+
+mail-smart-archive-folder-changed = 智能档案目的地不再可用 查看文件夹并尝试一次。
+
+mail-smart-archive-done =
+    { $count ->
+        [one] 智慧存档 1 消息 { $folder }
+       *[other] 智慧档案 { $count } 消息到 { $folder }
+    }
+
+mail-smart-archive-count =
+    { $count ->
+        [one] 智慧存档 1 条信息
+       *[other] 智慧档案 { $count } 消息
+    }
+
+mail-smart-archive-skipped =
+    { $count ->
+        [one] 已被删除 1 个消息,没有合格的 Smart Archive 目的地。
+       *[other] 滑雪 { $count } 没有合格的智能档案目的地的消息。
+    }
+
+mail-smart-archive-strategy-ai-context = 使用AI和信息背景的建议
+
+mail-smart-archive-ai-review = AI 背景策略:在存档之前检查建议的文件夹. 您的常规存档确认偏好不会超过此评论。
+
+mail-smart-archive-ai-failed = AI档案建议无法完成。 在“设置”中查看助理可用性、存档许可和消息文本共享,然后再试一次。
+
+settings-bulk-actions-title = 快速行动大小
+
+settings-bulk-actions-help = 在文件夹和搜索结果中选择选定的邮件的订单和行动位置。 所有相匹配的邮件的预订按默认方式关闭。 它们适用于每个结果,包括在可见页面之外的消息。 Mailbox 许可和管理员锁仍然适用。
+
+settings-bulk-action-read = 马克 阅读 / 未阅读
+
+mail-bulk-all-archive = 所有相匹配的邮件档案
+
+mail-bulk-all-smart-archive = 智能档案所有匹配消息
+
+mail-bulk-all-delete = 删除所有相匹配的邮件
+
+mail-bulk-all-download = 下载所有相匹配的邮件
+
+mail-bulk-all-read = 标记所有相匹配的邮件阅读
+
+mail-bulk-all-unread = 标记所有匹配的未阅读消息
+
+mail-bulk-all-spam = 标记所有相匹配的邮件作为垃圾邮件
+
+mail-bulk-matching-search = 所有结果为“{ $query }”
+
+mail-bulk-matching-folder = 所有信息在 { $folder }
+
+mail-bulk-all-prepare = 准备合并消息... { $count } 找到了
+
+mail-bulk-all-confirm-title = 适用于每个相匹配的消息?
+
+mail-bulk-all-confirm-body = { $action } 将影响所有 { $count } 信在 { $scope }您的当前选择不会限制此行动。
+
+mail-bulk-all-confirm = 應用於所有 { $count } 消息
+
+mail-bulk-all-running = { $action }: { $done } 由 { $total } 处理的邮件
+
+mail-bulk-all-cancel = 取消剩余工作
+
+mail-bulk-all-cancelled = { $action } 停止后 { $done } 由 { $total } 完成的变化保持正常的 Undo 行动。
+
+mail-bulk-all-result = { $action }: { $done } 完成; { $failed } 被拒绝或被拒绝。
+
+mail-bulk-all-changed = 文件夹、搜索或匹配消息已改变. 没有行动开始. 再试一次。
+
+mail-bulk-all-no-results = 没有相匹配的消息。
+
+mail-bulk-all-unavailable = 无法捕获每个相匹配的消息,没有行动开始。
+
+mail-bulk-all-download-started = 您的下载所有 { $count } 相匹配的消息已经开始了。
+
+mail-bulk-all-download-failed = 完整的相匹配消息下载无法准备,没有部分下载开始。
+
+mail-bulk-select-matching = 选择所有匹配结果
+
+mail-selecting-all = 选择所有相匹配的邮件 { $count } 找到了
+
+mail-select-all-failed = 无法选择每个匹配消息,您的前选项已被保存。
+
+settings-mail-select-all-title = 选择所有行为
+
+settings-mail-select-all-help = 在邮件中选择什么 Ctrl+A 或 Command+A. 输入和编辑器保持其正常的文本选择行为。
+
+settings-mail-select-all-mode = 选择所有目标
+
+settings-mail-select-all-mode-help = 背景警告选择符合列表消息或完整的开放消息文本,根据活跃面板。
+
+settings-mail-select-all-context = 背景意识
+
+settings-mail-select-all-list = 列表中的相匹配消息
+
+settings-mail-select-all-message = 开放信 文本
+
+settings-mail-select-all-native = 浏览器默认
+
+settings-mail-select-all-hovered = 喜欢在指示器下方的面板
+
+settings-mail-select-all-hovered-help = 在背景警觉模式中,您更喜欢在指示器下方的可见列表或消息。 否则,使用焦点板,然后打开消息或列表。
+
+mail-bulk-all-download-native = 下载所有相匹配的消息尚未在这个桌面或移动应用程序中可用。 打开此邮箱在您的浏览器中。
+
+mail-smart-archive-do-not-archive = 不要档案
+
+mail-smart-archive-keep = 保持消息
+
+mail-smart-archive-include-messages = 此组中的存档信息
+
+mail-smart-archive-message-number = 消息 { $number }
+
+mail-smart-archive-scan-limited = 历史扫描已经达到其限界 { $count } 文件夹. 可能有更多相匹配的历史. 查看此选项之前存档。
+
+mail-smart-archive-scan-unavailable = 无法验证 { $count } 个文件夹中的历史记录，因此无法确认没有匹配项。请选择目标文件夹，或将这些邮件保留在原处。
+
+mail-smart-archive-scan-days = 此搜索被认为是最后一 { $days } 历史的日子。
+
+mail-smart-archive-rule-body-unavailable = 一个保存的身体内容规则无法评估,因为整个信息体是不可用的。 选择一个目的地明确或保持这个消息。
+
+mail-smart-archive-rule-destination-unavailable = 一个被拯救的规则的目的地不再适用。 选择另一个目的地明确或保持这个消息。
+
+mail-smart-archive-remember-sender = 记住发送者这个选择 { $sender }
+
+mail-smart-archive-remember-sender-help = 只保存此准确发送者的启用规则,在此邮箱中。 将在旧规则之前进行检查。 这是可选的;除非你选择它,否则没有规则被学习。
+
+mail-smart-archive-remember-failed = 规则无法保存. 没有消息存档. 退出, 或清晰 记住这个选择继续, 没有保存规则。
+
+mail-file-type-document = { $format } 文档
+mail-file-type-text = { $format } 文本
+mail-file-type-workbook = { $format } 工作簿
+mail-file-type-spreadsheet = { $format } 电子表格
+mail-file-type-presentation = { $format } 演示文稿
+mail-file-type-archive = { $format } 归档文件
+mail-file-type-image = { $format } 图像
+mail-file-type-audio = { $format } 音频
+mail-file-type-video = { $format } 视频
+mail-file-type-plain = 纯文本
+mail-file-type-csv = CSV 表格
+mail-file-type-tsv = 制表符分隔表格
+mail-file-type-json = JSON 数据
+mail-file-type-log = 日志文本
+mail-file-type-email = 电子邮件
+mail-file-type-outlook = Outlook 邮件
+mail-file-type-data = 数据文件
+mail-file-type-calendar = 日历事件
+mail-file-type-contact = 联系人名片
+mail-file-type-rich = 富文本
+mail-file-type-icon = 图标
+mail-file-type-bitmap = 位图图像
+mail-file-type-ogg = Ogg 媒体
+mail-file-type-executable = 可执行文件或系统文件
+mail-file-type-macro = 启用宏的文档

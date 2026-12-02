@@ -175,3 +175,19 @@ linked-accounts-connection-indicator-help = 在邮箱名称旁显示小型状态
 linked-accounts-connection-unknown = 尚未检查
 
 linked-accounts-preferences-title = 邮箱偏好设置
+
+linked-accounts-selector-visible = 展示 { $address } 帐户选择器
+
+linked-accounts-show-selector = 查看帐户选择器
+
+linked-accounts-hide-selector = 隐藏在帐户选择器
+
+linked-accounts-hover-folder-counts = 显示文件夹在 mailbox hover 上计算
+
+linked-accounts-hover-folder-counts-help = 休息在帐户图标中的邮箱,以查看未阅读和总计算的输入箱,垃圾邮件和通知文件夹。
+
+linked-accounts-folder-inbox = 收件箱
+
+linked-accounts-folder-spam = 垃圾邮件
+
+linked-accounts-folder-count-line = { $folder } — { $unread } 未读 · { $total } 总体

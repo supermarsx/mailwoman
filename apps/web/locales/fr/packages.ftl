@@ -6,7 +6,7 @@
 packages-title = Suivi des colis
 packages-admin-title = Fournisseur de suivi des colis
 packages-admin-help = Désactivé par défaut. Les administrateurs configurent le fournisseur ici ; chaque compte de messagerie doit y consentir séparément. Utilisez packages.allowed dans les paramètres pour restreindre la disponibilité par domaine ou par compte.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = Tracking de la poursuite
 packages-admin-provider-help = Utilise l’API HTTPS fixe AfterShip Tracking 2026-07. Les requêtes suivent la route sortante du suivi des colis et ne suivent jamais les redirections. Seuls les numéros de suivi et les codes de transporteur quittent Mailwoman. L’accès au fournisseur et la facturation se gèrent dans votre compte AfterShip.
 packages-admin-enabled = Autoriser les comptes consentants à contacter ce fournisseur
 packages-admin-key = Clé d’API du fournisseur

@@ -31,3 +31,19 @@ response-templates-discard = ¿Descartar los cambios de plantillas sin guardar?
 response-templates-saving = Guardando plantillas…
 response-templates-saved = Plantillas guardadas
 response-templates-invalid = Revise los nombres de las plantillas, el texto de los mensajes y el tamaño de la biblioteca. Cada plantilla necesita un identificador único, un nombre y un texto de mensaje.
+
+response-templates-workspace = Plantillas
+
+response-templates-workspace-help = Crea los templates de mensaje completo, las respuestas de canada o los snippets. Deja el tema y los destinatarios blancos para el texto que desea reutilizar desde la ribera de la composición.
+
+response-templates-compose = Composición de templado
+
+response-templates-sidebar = Mostrar templates en el bar lateral
+
+response-templates-header-subject = Subjeto ( Opcional)
+
+response-templates-header-to = Para (opcional)
+
+response-templates-header-cc = Cc ( Opcional)
+
+response-templates-header-bcc = BCC (opcional)

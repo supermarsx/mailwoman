@@ -13,7 +13,7 @@ auth-unreachable = Impossibile raggiungere il server
 auth-address-not-configured = Questo indirizzo non è configurato su questo server. Contattare l'amministratore.
 
 # -- Single sign-on (t9) -----------------------------------------------------
-auth-sso-heading = Single sign-on
+auth-sso-heading = Unico Sign-on
 auth-sso-divider = oppure continua con
 auth-sso-button = Accedi con { $name }
 auth-sso-error = Il single sign-on non è stato completato. Riprovare o accedere con la password.

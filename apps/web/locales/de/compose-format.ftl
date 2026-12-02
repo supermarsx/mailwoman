@@ -96,7 +96,7 @@ cfmt-font-spacing-normal = Normal
 
 cfmt-font-underline = Unterstreichungsstil
 
-cfmt-group-painter = Format Painter
+cfmt-group-painter = Formatierter Maler
 
 cfmt-group-styles = Stile
 

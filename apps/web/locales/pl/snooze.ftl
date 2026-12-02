@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pl · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = Opcje odraczania
 snooze-help = Dodawaj, zmieniaj nazwy i kolejność, edytuj lub ukrywaj opcje. W menu zawsze można wybrać własną datę i godzinę.
@@ -55,3 +58,15 @@ follow-up-help = Wybierz przypomnienia niezależnie od odraczania. Flagi zachowu
 follow-up-title = Oznacz do wykonania
 follow-up-save = Zapisz
 follow-up-next-time = Następny termin przypomnienia
+
+snooze-kind-minutes =
+    { $count ->
+        [one] w { $count } Minuta
+       *[other] w { $count } minuty
+    }
+
+snooze-kind-today = Później dzisiaj
+
+snooze-rule-minutes = Minuta od teraz
+
+snooze-rule-today = Później dzisiaj

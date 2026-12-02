@@ -106,6 +106,7 @@ ins-shape-callout = Callout
 ins-shape-fill = Fill
 ins-shape-outline = Outline
 ins-shape-none = No colour
+ins-shape-custom-colour = Custom colour for { $field }
 ins-shape-outline-width = Outline width
 ins-shape-width = Width
 ins-shape-height = Height

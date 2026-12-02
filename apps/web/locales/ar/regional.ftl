@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ar · Source: ../en/regional.ftl
+
 regional-title = المنطقة وتنسيقات التاريخ والوقت
 regional-help = تتبع الإعدادات التلقائية اللغة والمنطقة. لا تغيّر التنسيقات التواريخ المحفوظة.
 regional-region = المنطقة
@@ -17,3 +20,19 @@ regional-preview = معاينة التنسيق (UTC)
 regional-invalid = استخدم auto أو منطقة صحيحة أو نمطًا مدعومًا. أغلق علامات الاقتباس.
 regional-discard = هل تريد تجاهل تغييرات التنسيق غير المحفوظة؟
 regional-clock-auto = { regional-auto }
+
+regional-messageYear = السنة في الرسالة التاريخ
+
+regional-messageYear-help = تنطبق على التواريخ التلقائية في قائمة الرسائل.يأخذ تنسيق التاريخ المحدد أو نموذج مخصص مسبقا.تتتبع السنة الحالية المنطقة الزمنية لعرضك.
+
+regional-year-auto = إظهار متى يختلف عن العام الحالي
+
+regional-year-always = إظهار السنة دائما
+
+regional-year-never = لا تظهر السنوات أبداً
+
+regional-messageShowTime = عرض الوقت في تاريخ الرسالة
+
+regional-messageShowTime-help = إدراج وقت اليوم بجانب التواريخ في قائمة الرسائل.
+
+regional-custom = تنسيق مخصص ...

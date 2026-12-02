@@ -1151,7 +1151,7 @@ admin-settings-key-privacy-image-sweep-batch = スイープのバッチサイズ
 admin-settings-help-privacy-image-sweep-batch = 1 回のメンテナンススイープで期限切れ処理、再スコア、追い出しができるエントリ数です。キャッシュロック中に行う作業量の上限になります。範囲は 16~8192、デフォルトは 256 です。
 admin-http-limits-title = 適用中の HTTP 上限
 admin-http-limits-row = { $name }: { $value } ({ $source })
-admin-http-limits-source-auto = Auto
+admin-http-limits-source-auto = 自動
 admin-http-limits-source-console = ここで設定
 admin-http-limits-source-environment = 環境で設定 (ここでは変更不可)
 admin-http-limits-source-default = 既定値
@@ -2620,7 +2620,7 @@ admin-settings-key-mail-unified-account-open-first = 最初に開く
 admin-settings-help-mail-unified-account-open-first = この仮想メールボックスに含めるアカウントとフォルダーを選択します。管理者の制限は常に適用されます。
 admin-settings-key-mail-unified-account-name = 表示名
 admin-settings-help-mail-unified-account-name = この仮想メールボックスに含めるアカウントとフォルダーを選択します。管理者の制限は常に適用されます。
-admin-settings-key-mail-unified-account-avatar = Avatar
+admin-settings-key-mail-unified-account-avatar = アバター
 admin-settings-help-mail-unified-account-avatar = この仮想メールボックスに含めるアカウントとフォルダーを選択します。管理者の制限は常に適用されます。
 
 admin-settings-key-mail-attachment-warnings = 添付ファイルのセキュリティ警告
@@ -2871,3 +2871,575 @@ admin-settings-key-folders-user-section-collapsible = ユーザーフォルダ�
 admin-settings-help-folders-user-section-collapsible = 無効にすると、セクションは展開されたままとなり、ボタンは非表示になります。
 admin-settings-key-mail-message-list-filter-query = フィルター
 admin-settings-help-mail-message-list-filter-query = アカウント設定を継承します。変更はこのフォルダーだけに適用され、管理者のロックに従います。
+
+admin-settings-key-assistant-show-settings-when-disabled = オフになったときにアシスタント設定を表示する
+
+admin-settings-help-assistant-show-settings-when-disabled = 機能がオフまたは利用できない場合、ユーザー設定のアシスタントセクションを保持します. この設定は、視覚性を制御するだけです。
+
+admin-settings-key-mail-send-presets = 後期のプレスティックを送る
+
+admin-settings-help-mail-send-presets = コンポーズとオートボックスに表示される短縮を設定します. プレセットを追加、改名、再編、編集または隠す。 ポリシーを閉じ、プレセットを選択した範囲に一致させる。
+
+admin-settings-key-retention-image-handles-grace-days = 画像の保存処理の終了
+
+admin-settings-help-retention-image-handles-grace-days = 数日間の終了した画像の手袋は、掃除前に保存されます. Zero は終了後にそれらを削除します。
+
+admin-settings-key-mail-templates-show-in-sidebar = サイドバーでテンプレートを表示する
+
+admin-settings-help-mail-templates-show-in-sidebar = テンプレートが有効である間にメールボックスのサイドバーでテンプレートワークスペースを表示します. 管理者は、設定とオフの好みを設定することができます。
+
+admin-settings-key-folders-colour = デフォルトフォルダー色
+
+admin-settings-help-folders-colour = フォルダーアイコンや名前のための #RRGGBB 色を設定します. テーマに従うために値を明確にします. 個々の過剰を防ぐためにそれを閉じます。
+
+admin-settings-key-reader-actions-create-task = タスクアクションを作成
+
+admin-settings-help-reader-actions-create-task = ツールバー、メニューを追加するか、メッセージからタスクを作成するために隠されているを選択します。
+
+admin-settings-key-receipts-schedule-allowed = 予定通り読書レシピ
+
+admin-settings-help-receipts-schedule-allowed = ユーザーがメッセージまたは送信者に要求された読み込みのレシピをスケジュールすることを許可します。
+
+admin-settings-key-mail-unified-inbox = 統一メール
+
+admin-settings-help-mail-unified-inbox = ブラウジングと、主なとリンクされたメールボックスを一緒に検索します。
+
+admin-settings-key-mail-cross-account-transfer = コピーまたは別のアカウントに移動
+
+admin-settings-help-mail-cross-account-transfer = 輸出と輸入をサポートするリンクされたメールボックス間のメッセージを転送します。
+
+admin-settings-key-reader-scroll-hide-header = コンパクトメッセージヘッダー スクリル
+
+admin-settings-help-reader-scroll-hide-header = 送信者、受信者、メッセージの詳細を下回転に隠し、上回転に戻します。
+
+admin-settings-key-reader-scroll-hide-attachments = スクリプトのアフィリエイトバーを隠す
+
+admin-settings-help-reader-scroll-hide-attachments = ダウンロードスクリプトに付属バーを隠し、上回スクリプトに戻します。
+
+admin-settings-key-reader-scroll-hide-remote-images = 遠隔画像バーをスクリルに隠す
+
+admin-settings-help-reader-scroll-hide-remote-images = 遠隔画像コントロールを下回転に隠し、上回転に戻します。
+
+admin-settings-key-reader-scroll-hide-linked-files = リンクされたファイルバーをスクリルに隠す
+
+admin-settings-help-reader-scroll-hide-linked-files = 外部リンクとリンクされたファイルコントロールを下回転に隠し、上回転に復元します。
+
+admin-settings-key-accounts-show-folder-counts-on-hover = マイルボックスホーバーでフォルダーを数える
+
+admin-settings-help-accounts-show-folder-counts-on-hover = 読み取れず、Inbox、Spam、および通知フォルダーの総数を表示し、アカウントピッカーのメールボックスを振り回した後。
+
+admin-settings-key-notifications-incoming-toast = 新メールトースト
+
+admin-settings-help-notifications-incoming-toast = 適合メールが到着したときにアプリ内の警告を表示します。
+
+admin-settings-key-notifications-incoming-native = 原産地新メール通知
+
+admin-settings-help-notifications-incoming-native = ブラウザまたはオペレーティングシステム通知を使用するブラウザの許可が必要です。
+
+admin-settings-key-notifications-incoming-tab = ブラウザーのタブを点滅させる
+
+admin-settings-help-notifications-incoming-tab = タブにフォーカスが移るか、通知の表示時間が過ぎるまで、タブのタイトルを交互に表示します。動きを減らす設定では固定の表示になります。
+
+admin-settings-key-notifications-incoming-highlight = 到着メッセージを強調
+
+admin-settings-help-notifications-incoming-highlight = 短く、選択を変更せずに新しく受け取った行を強調します。
+
+admin-settings-key-notifications-incoming-foreground = 集中する際の先住民の通知
+
+admin-settings-help-notifications-incoming-foreground = また、このウィンドウが使用されている間に先住民の警告を表示します。
+
+admin-settings-key-notifications-incoming-include-junk = スパムフォルダーの警告を許可する
+
+admin-settings-help-notifications-incoming-include-junk = スパムが有効でない限り、スパムが変換されます フォルダー範囲および変換ルールはまだ適用されます。
+
+admin-settings-key-notifications-incoming-duration-seconds = 新メール注意期間
+
+admin-settings-help-notifications-incoming-duration-seconds = 注意をタブに置く前に数秒、順番のハイキングが止まります(2−120)。
+
+admin-settings-key-notifications-incoming-scope = 新しいメールフォルダーの範囲
+
+admin-settings-help-notifications-incoming-scope = インボックスを選択するだけで、すべての受信フォルダー、または選択されたフォルダーを選択します デザイン、送信、トラッシュは決して新しいメールの通知を引き起こすことはありません。
+
+admin-settings-key-notifications-events-queued = 予定または予定のメッセージ
+
+admin-settings-help-notifications-events-queued = メッセージが成功してクエイドまたはスケジュールされた後に警告を選択します。
+
+admin-settings-key-notifications-events-sent = メールサーバーによるメッセージを受け入れる
+
+admin-settings-help-notifications-events-sent = 成功した配達後、警告を選択します.これは受信者の配達を証明しません。
+
+admin-settings-key-notifications-events-failed = 失敗または不確実な送信
+
+admin-settings-help-notifications-events-failed = 失敗と不確実な結果を送信するための警告を選択し、Outbox はその状態を維持します。
+
+admin-settings-key-notifications-events-security = 新しいセキュリティ通知
+
+admin-settings-help-notifications-events-security = 新しいセキュリティセンターレコードのための警告を選択します. 警告が変動されたときにレコードが利用可能になります。
+
+admin-settings-key-notifications-events-update = 新しいアプリケーション版
+
+admin-settings-help-notifications-events-update = 新しいアプリケーションバージョンが利用可能になるときに警告を選択します。
+
+admin-settings-key-notifications-toasts-enabled = 一時通知を表示
+
+admin-settings-help-notifications-toasts-enabled = アプリ内に一時通知を表示します。進行状況の表示や操作の取り消しは引き続き利用できます。
+
+admin-settings-key-notifications-toasts-success = 成功通知
+
+admin-settings-help-notifications-toasts-success = 操作が成功したことを知らせます。
+
+admin-settings-key-notifications-toasts-info = 情報通知
+
+admin-settings-help-notifications-toasts-info = 情報通知を表示します。
+
+admin-settings-key-notifications-toasts-warning = 警告通知
+
+admin-settings-help-notifications-toasts-warning = 一時的な警告を表示します。
+
+admin-settings-key-notifications-toasts-error = エラー通知
+
+admin-settings-help-notifications-toasts-error = 一時的なエラー通知を表示します。エラーは該当する画面にも残ります。
+
+admin-settings-key-notifications-toasts-duration-seconds = 表示時間
+
+admin-settings-help-notifications-toasts-duration-seconds = 通常の通知を表示する秒数の既定値です。制限時間のある操作にはそれぞれの期限が適用されます。
+
+admin-settings-key-notifications-toasts-limit = 同時表示の上限
+
+admin-settings-help-notifications-toasts-limit = 通常の通知を同時に表示できる最大数です（1～8件）。
+
+admin-settings-key-notifications-toasts-swipe = スイッチ 辞任
+
+admin-settings-help-notifications-toasts-swipe = 指やペンで左右にスワイプして通知を閉じます。
+
+admin-settings-key-offline-request-persistence = 持続可能なブラウザストレージを提供
+
+admin-settings-help-offline-request-persistence = 暗号化されたオフラインメールが有効になると、自動排除からキャッシュを保護するためのブラウザの持続可能性の要請を提供します。
+
+admin-settings-key-notifications-incoming-folders = 選ばれた警告ファイル
+
+admin-settings-help-notifications-incoming-folders = フォルダーIDは、選択されたフォルダー範囲が使用されるときに含まれています。
+
+admin-settings-key-notifications-incoming-muted-folders = ムーティンフォルダー
+
+admin-settings-help-notifications-incoming-muted-folders = これらのフォルダーに含まれるメッセージについては、通知ルールが一致する場合を含む、決して警告しないでください。
+
+admin-settings-key-realtime-actions-enabled = WebSocket アクションを許可する
+
+admin-settings-help-realtime-actions-enabled = WebSocket で認証された JSON アクションを許可します. 同じ HTTP セキュリティおよびポリシーチェックが適用されます. アップロードおよび認証は HTTP に残ります。
+
+admin-settings-key-realtime-actions-prefer-web-socket = WebSocket アクションの好み
+
+admin-settings-help-realtime-actions-prefer-web-socket = WebSocket をサポートされたメールボックス、カレンダー、設定のアクションに好みます. 送信前に HTTP に戻ります. 失われた認証は、変異を自動的に再現することはありません。
+
+admin-settings-key-notifications-incoming-only-matching-rules = 規則に合致するだけを通知する
+
+admin-settings-help-notifications-incoming-only-matching-rules = Notify ルールに合致するメールのみを通知し、ムートルール、静かな時間、ムートフォルダーを一致させることは、まだ優先順位を占めています。
+
+admin-settings-key-maintenance-database-enabled = バックグラウンドのデータベース保守
+
+admin-settings-help-maintenance-database-enabled = ホームベースのバックアップを制限する。
+
+admin-settings-key-maintenance-database-orphan-bodies = 未引用のカッケー体を収集
+
+admin-settings-help-maintenance-database-orphan-bodies = メッセージの参照なしの体だけを削除し、設定された恵みの期間を経て。
+
+admin-settings-key-maintenance-database-incremental-vacuum = 増加するSQLite 請求
+
+admin-settings-help-maintenance-database-incremental-vacuum = 適切な無料ページを小さなステップでリクエストする; 既存のデータベースは1つのオフライン変換が必要です。
+
+admin-settings-key-maintenance-database-interval-seconds = メンテナンス インターバンク(秒)
+
+admin-settings-help-maintenance-database-interval-seconds = バックグラフの間で、時間は 15 に 86400 秒。
+
+admin-settings-key-maintenance-database-batch-rows = ボディ バッチ
+
+admin-settings-help-maintenance-database-batch-rows = 1 取引でスキャンされ、収集された最大体、1 から 512 まで。
+
+admin-settings-key-maintenance-database-batch-mi-b = 体の削除制限(MiB)
+
+admin-settings-help-maintenance-database-batch-mi-b = 最大封印されたボディバイトはバッチごとに削除されます. より大きな個々のボディはオフラインの掃除が必要です。
+
+admin-settings-key-maintenance-database-grace-hours = 子宮の遺産(時間)
+
+admin-settings-help-maintenance-database-grace-hours = 参照されていない体を観察し、削除する間の最小時間。
+
+admin-settings-key-maintenance-database-batch-pages = バッチによるページのスケール
+
+admin-settings-help-maintenance-database-batch-pages = 最大8ページの増加で再収集されたページ。
+
+admin-settings-key-maintenance-database-max-run-ms = バッチワーク予算(ミリセクター)
+
+admin-settings-help-maintenance-database-max-run-ms = 短いロック待機とサイズ制限の被動チェックポイントは時間を追加することができます。
+
+admin-settings-key-maintenance-database-min-free-mi-b = 最低回収スペース(MiB)
+
+admin-settings-help-maintenance-database-min-free-mi-b = ページの請求をこの限界以下に移動します。
+
+admin-settings-key-maintenance-database-max-wal-mi-b = 最大背景チェックポイント入力(MiB)
+
+admin-settings-help-maintenance-database-max-wal-mi-b = ボディ収集、申告、チェックポイントを表示し、WALファイルがこの制限を超える。
+
+admin-settings-key-mail-signature-position = 署名の位置
+
+admin-settings-help-mail-signature-position = 引用されたメッセージの前に、またはメッセージ全体の終わりに、テキストの後にサインを置く。
+
+admin-settings-key-retention-source-failures-grace-days = 終了したサインインソース記録
+
+admin-settings-help-retention-source-failures-grace-days = 調査のための終了したサインイン失敗記録を保存するための日。
+
+admin-settings-key-retention-remembered-devices-grace-days = 忘れられた装置
+
+admin-settings-help-retention-remembered-devices-grace-days = 終了後、記憶に残されたデバイス記録を保存する日。
+
+admin-settings-key-incidents-auto-recovery-samples = 回復前の健康サンプル
+
+admin-settings-help-incidents-auto-recovery-samples = 回復を記録する前に継続的な健康的な観察が必要です。
+
+admin-settings-key-incidents-auto-transient-minutes = トランスジェンダー イベント ウィンドウ
+
+admin-settings-help-incidents-auto-transient-minutes = 短期サービス事故を分類するために使用された数分の期間。
+
+admin-settings-key-incidents-auto-resolve-transient = 自動的に過渡事故を解決する
+
+admin-settings-help-incidents-auto-resolve-transient = 自動的に、構成された回復観測の後に適切な短い事故を解決します。
+
+admin-settings-key-incidents-auto-failure-samples = 事故前の失敗サンプル
+
+admin-settings-help-incidents-auto-failure-samples = 手術事故が始まる前に、繰り返し失敗した健康観察が必要です。
+
+admin-settings-key-incidents-nis2-trust-service = 信頼サービス報告の文脈
+
+admin-settings-help-incidents-nis2-trust-service = NIS2 インスピレーションの準備に設定された信頼サービスの文脈を適用します。
+
+admin-settings-key-incidents-notify-operator-addresses = 事故通知受信者
+
+admin-settings-help-incidents-notify-operator-addresses = インスピレーション通知を受け取るオペレーターの電子メールアドレス。
+
+admin-settings-key-compliance-mail-allow-private = プライベート・コンプライアンス・レレレイ・デリタイトル
+
+admin-settings-help-compliance-mail-allow-private = 適合通知メールのための明示的に承認されたプライベートネットワーク目的地を許可します。
+
+admin-settings-key-compliance-mail-require-proxy = プロキシを必要とするメールの遵守
+
+admin-settings-help-compliance-mail-require-proxy = 設定されたプロキシルートが利用できない場合に遵守通知を拒否します。
+
+admin-settings-key-retention-compliance-mail-days = 遵守通知の保留
+
+admin-settings-help-retention-compliance-mail-days = 遵守通知の配達記録を保持する日。
+
+admin-settings-key-dsr-notify-email-admins = 管理者にデータリクエストについて通知する
+
+admin-settings-help-dsr-notify-email-admins = 適切なデータ要求イベントに関する管理者通知を送信します。
+
+admin-settings-key-dsr-notify-operator-addresses = データ申請通知受信者
+
+admin-settings-help-dsr-notify-operator-addresses = オペレーターは、データ要求通知の設定のための電子メールアドレスを提供します。
+
+admin-settings-key-dsr-notify-email-requester = メールデータリクエスト更新
+
+admin-settings-help-dsr-notify-email-requester = データリクエストの更新プログラムをリクエストに送信します。
+
+admin-settings-key-compliance-mail-protocol = 通知プロトコル
+
+admin-settings-help-compliance-mail-protocol = システムの遵守通知のためのSMTPまたはJMAPを選択します. 両方システム_メールの進歩ルートを使用し、不確実な配達レビューを保存します。
+
+admin-settings-key-compliance-mail-jmap-session-url = メール セッション JMAP URL
+
+admin-settings-help-compliance-mail-jmap-session-url = パスワードをMW_COMPLIANCE_JMAP_PASSWORDまたはMW_COMPLIANCE_JMAP_PASSWORD_FILEを通じて提供し、送信者は許可されたアップストリームアイデンティティでなければなりません。
+
+admin-settings-key-retention-request-metrics-detail-days = リクエスト コース 詳細の保管
+
+admin-settings-help-retention-request-metrics-detail-days = 標準化されたルートの詳細を保持する日々は、総合的なリクエストを保持する際に別々に計算されます。
+
+admin-settings-key-observability-database-growth-alerts = データベース成長警告
+
+admin-settings-help-observability-database-growth-alerts = データベースの分配の成長を警告する; 大ファイルだけでは警告を引き起こさない。
+
+admin-settings-key-observability-database-growth-mi-bper-minute = データベース成長警告限(MiB/分)
+
+admin-settings-help-observability-database-growth-mi-bper-minute = 持続可能なデータベースの成長率で、オペレーターの警告を引き起こすべきである。
+
+admin-settings-key-search-ram-cache-total-mi-b = 検索 RAM 予算(MiB)
+
+admin-settings-help-search-ram-cache-total-mi-b = サーバーごとに保存された検索インデックスファイルのプロセスごとに総予算を設定します。
+
+admin-settings-key-search-ram-cache-account-mi-b = 検索 ラマ レベル アカウントごとに (MiB)
+
+admin-settings-help-search-ram-cache-account-mi-b = 頻繁に検索されるメールボックスのRAMコピーを有効にします. アカウントの無効化のためにゼロに設定します. 1 GiB アカウントの制限には、少なくとも 1024 MiB の総予算が必要です。
+
+admin-settings-key-search-ram-cache-idle-seconds = 検索 RAM idle timeout (秒)
+
+admin-settings-help-search-ram-cache-idle-seconds = この長い間、インデックス検索なしでアカウントのRAMコピーを削除します。
+
+admin-settings-key-search-ram-cache-min-queries = インデックス検索 RAM 加熱前
+
+admin-settings-help-search-ram-cache-min-queries = 最近のインデックス検索の数は、サーバーが背景にRAMコピーを構築する前に到着する必要があります。
+
+admin-settings-key-privacy-body-image-cache-enabled = ブラウザのキャッシュボディ画像
+
+admin-settings-help-privacy-body-image-cache-enabled = デフォルトで起動します. プライベートブラウザ HTTP キャッシュをダウンロードしたリモートおよびインラインメッセージ画像を許可します. ユーザーは、ロックされていない限り、これを超えることができます. これはサーバー画像キャッシュを変更しません。
+
+admin-settings-key-privacy-body-image-cache-ttl-secs = ブラウザ ボディ イメージ キャッシュ 寿命
+
+admin-settings-help-privacy-body-image-cache-ttl-secs = ブラウザーのプライベートキャッシュで画像を保持する最長時間（秒）です。範囲は60～94608000秒（1年を365日とする3年分）で、既定値は600秒です。ロックされていない場合はユーザーが変更できます。設定変更後、次にメッセージを開くと新しい画像URLが使われます。サーバー側の画像リンクの許可は短時間で失効します。
+
+admin-settings-key-assistant-instructions = アシスタント指示
+
+admin-settings-help-assistant-instructions = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-archive-instructions = アルカイブ指示
+
+admin-settings-help-assistant-archive-instructions = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-include-message-context = 選択したメッセージコンテキストを共有する
+
+admin-settings-help-assistant-include-message-context = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-context-limit = 最大のコンテキストメッセージ
+
+admin-settings-help-assistant-context-limit = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-history-limit = 会話の歴史が変わる
+
+admin-settings-help-assistant-history-limit = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-allow-search = 助手の検索・読書を許可
+
+admin-settings-help-assistant-allow-search = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-allow-archive = アシスタントアーカイブ
+
+admin-settings-help-assistant-allow-archive = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-allow-settings = 助手の好みの変更を許可
+
+admin-settings-help-assistant-allow-settings = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-allow-indexing = インデックスアシスタントの再構築を許可
+
+admin-settings-help-assistant-allow-indexing = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-allow-triggers = 助手の急速なトリガーを許可する
+
+admin-settings-help-assistant-allow-triggers = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-archive-rules = 早速ルールを記録する
+
+admin-settings-help-assistant-archive-rules = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-assistant-triggers = 助手 急速 トリガー
+
+admin-settings-help-assistant-triggers = ユーザーアシスタントポリシー デフォルトやロックは、デポレーション、ドメイン、およびユーザー範囲に適用されます。 行動には人間の審査が必要です。
+
+admin-settings-key-views-assistant-visibility = サイドバーの視力アシスタント
+
+admin-settings-help-views-assistant-visibility = 表示、隠し、またはアシスタントを表示する場合、サプライヤーと能力ポリシーは依然として適用されます。
+
+admin-settings-key-views-assistant-name = サイドバーアシスタント名
+
+admin-settings-help-views-assistant-name = アドバイザーの名称をカスタマイズし、空きは翻訳されたデフォルトを使用します。
+
+admin-settings-key-views-assistant-show-count = アシスタント数を表示
+
+admin-settings-help-views-assistant-show-count = 名前の隣にアシスタントの注目点数を表示します。
+
+admin-settings-key-assistant-limits = 助手の要求とトークン予算
+
+admin-settings-help-assistant-limits = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-streaming = ストリームアシスタントの回答
+
+admin-settings-help-assistant-streaming = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-chat-history = アシスタントチャットの歴史を保存
+
+admin-settings-help-assistant-chat-history = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-chat-history-days = チャット 歴史の保留アシスタント
+
+admin-settings-help-assistant-chat-history-days = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-max-chat-tabs = 最大アシスタントチャットタブ
+
+admin-settings-help-assistant-max-chat-tabs = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-dictation = 助言の独裁を許可する
+
+admin-settings-help-assistant-allow-dictation = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-floating = 助手の窓を吹き飛ばす
+
+admin-settings-help-assistant-allow-floating = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-agent-mode = エージェントアシスタントモード
+
+admin-settings-help-assistant-agent-mode = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-skip-confirmations = スカイ 許可されたアクション確認
+
+admin-settings-help-assistant-skip-confirmations = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-bypass = 助手の確認バイパス
+
+admin-settings-help-assistant-allow-bypass = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-destructive = 破壊的なアシスタント行動を許可する
+
+admin-settings-help-assistant-allow-destructive = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-delete = 助手削除の許可
+
+admin-settings-help-assistant-allow-delete = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-organize = 協力組織の許可
+
+admin-settings-help-assistant-allow-organize = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-unsubscribe = 助手がサブスクリプションを無効にする
+
+admin-settings-help-assistant-allow-unsubscribe = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-agent-max-steps = 要求に応じて最大エージェントステップ
+
+admin-settings-help-assistant-agent-max-steps = 管理者ポリシーとメールボックスの権利は依然として実行されます。 エージェント自動化と破壊的な行動は、デフォルトをオフにする。
+
+admin-settings-key-assistant-allow-draft = 助手の提案を許可
+
+admin-settings-help-assistant-allow-draft = 管理者能力およびメールボックスアクセステーブル内のツール許可。
+
+admin-settings-key-assistant-allow-outbox = オートボックス検査のアシスタント
+
+admin-settings-help-assistant-allow-outbox = 管理者能力およびメールボックスアクセステーブル内のツール許可。
+
+admin-settings-key-assistant-allow-read-body = サポートメッセージの身体の文脈を許可する
+
+admin-settings-help-assistant-allow-read-body = 管理者能力およびメールボックスアクセステーブル内のツール許可。
+
+admin-settings-key-ui-context-menus = コンテキストメニューの順序と視覚性
+
+admin-settings-help-ui-context-menus = 注文の投稿を節約する 例えば表示:メッセージ/返信と隠す:メッセージ/削除. 現在の権限を有する行動にのみ適用されます. 無効なアイテムは、そのオリジナルの可視性と注文を維持します. グローバルおよびドメインの欠陥は閉鎖することができます. ユーザーは遺産を復元することができます。
+
+admin-settings-key-mail-bulk-actions = マルク選択アクションレイアウト
+
+admin-settings-help-mail-bulk-actions = 注文は速い:またはそれ以上: 選択されたメッセージと全フォルダーコマンドの入力. 無効なアクションが隠されている. 全フォルダーのプレセットがデフォルトでオフになります. 機能スイッチとメールボックスの許可は、権限を留めます。
+
+admin-settings-key-mail-select-all-mode = すべてのキーボードの選択
+
+admin-settings-help-mail-select-all-mode = コンテキストは、メッセージリストまたはメッセージボディのアクティブな表面に従い、リストはメッセージを選択し、メッセイはボディテキストを選択し。 編集入力は通常のテキスト選択を維持します。
+
+admin-settings-key-mail-select-all-prefer-hovered = 優先順位 メール 表面 すべてを選択する
+
+admin-settings-help-mail-select-all-prefer-hovered = コンテキストモードでは、焦点が編集可能なフィールドにないときに指標の下の表面を使用します。 ユーザーは、このポリシーが閉鎖されていない限り、このデフォルトを過剰にすることができます。
+
+admin-settings-key-mail-smart-archive-enabled = スマートアーカイブの設定
+
+admin-settings-help-mail-smart-archive-enabled = スマートアーカイブのアクションを表示します. 特別な使用のフォルダーは決して目的地に指定されていません。
+
+admin-settings-key-mail-smart-archive-replace-archive = 通常のアーカイブをスマートアーカイブで置き換える
+
+admin-settings-help-mail-smart-archive-replace-archive = アクティブになったときに主なアーカイブアクションにスマートアーカイブを使用します. 通常のアーカイブはメッセージコンテキストメニューで利用できます。
+
+admin-settings-key-mail-smart-archive-strategy = デフォルトスマートアーカイブ戦略
+
+admin-settings-help-mail-smart-archive-strategy = 送信、ドメイン、会話、送信周波数、または明示的に許可されたAIコンテキストの合致を選択します。
+
+admin-settings-key-mail-smart-archive-multiple-folders = 複数のスマートアーカイブの目的地
+
+admin-settings-help-mail-smart-archive-multiple-folders = 質問、最新のフォルダーを選択するか、歴史が複数の有効な目的地を含む場合、最も頻繁に使用されるフォルダーを選択します。
+
+admin-settings-key-mail-smart-archive-confirmation = スマートアーカイブ確認
+
+admin-settings-help-mail-smart-archive-confirmation = 常に、必要に応じて、レビュー、またはオプション確認なしでアーカイブを検討します。 失われた目的地は、まだ選択が必要です。
+
+admin-settings-key-mail-smart-archive-fallback = スマートアーカイブ Fallback
+
+admin-settings-help-mail-smart-archive-fallback = 明確なアーカイブフォルダーを使用して、目的地を要求するか、適合する目的地が見つからない場合をキャンセルします。
+
+admin-settings-key-mail-smart-archive-history-limit = スマートアーカイブ史スキャン制限
+
+admin-settings-help-mail-smart-archive-history-limit = 適用可能なフォルダーごとに検査された最大合致メタデータ記録。 メッセージボディは、歴史に合致するためにダウンロードされません。
+
+admin-settings-key-mail-smart-archive-include-subdomains = ドメインの合成にサブドメインを含む
+
+admin-settings-help-mail-smart-archive-include-subdomains = ドメインの歴史を調和する際に送信サブドメインを検討します 正確なローカルドメインフィルタリングは、権限を有するままです。
+
+admin-settings-key-mail-smart-archive-excluded-folders = スマートアーカイブのファイルを削除
+
+admin-settings-help-mail-smart-archive-excluded-folders = 役割またはフォルダーIDは、指定された目的地から排除されます. 特別使用のフォルダーは、ここで無視された場合でも常に排除されます。
+
+admin-settings-key-reader-actions-smart-archive = スマートアーカイブリーダーアクションの配置
+
+admin-settings-help-reader-actions-smart-archive = 読者ツールバー、メニューの追加、または隠された位置を選択します. スマートアーカイブは、ポリシーによって有効になる必要があります。
+
+admin-settings-key-time-message-year = メッセージ 日付 年 表示
+
+admin-settings-help-time-message-year = メッセージの日付ラベルが年を表示するときを選択し、別の現在の年からの日付を含む。
+
+admin-settings-key-time-message-show-time = メッセージ タイム 表示
+
+admin-settings-help-time-message-show-time = メッセージの日付ラベルに時間を含む。
+
+admin-settings-key-mail-smart-archive-history-days = スマートアーカイブ歴史年齢
+
+admin-settings-help-mail-smart-archive-history-days = 対象フォルダーごとに参照するメタデータ履歴の日数です。0にすると全期間が対象になります。上限は36,500日です。
+
+admin-settings-key-mail-smart-archive-history-per-folder = スマートアーカイブ フォルダーによる歴史記録
+
+admin-settings-help-mail-smart-archive-history-per-folder = 検査 10–100,000 最近のメタデータは、各有効なフォルダーに独立して記録されます。 デフォルト 1,000. 日付フィルタリングは別々に制御されます。 隠されたまたは未確認の歴史は、レビューのために特定されます。
+
+admin-settings-key-mail-cache-persist-lists = 継続的なブラウザメッセージリスト
+
+admin-settings-help-mail-cache-persist-lists = このブラウザでは、デフォルトで暗号化されたメッセージリストのヘッドウェアを保持します. これは、メッセージボディキャッシングを継続的に許可しません; ボディストレージは別々のオプティインとして残ります。
+
+admin-settings-key-mail-cache-list-retention-seconds = ブラウザメッセージリストの保存
+
+admin-settings-help-mail-cache-list-retention-seconds = 暗号化されたキャッシュヘッドを保存する 3,600 に 94,608,000 数秒(3年まで) デフォルト: 2,592,000 二秒(30 日々)
+
+admin-settings-key-mail-cache-delta-updates = デルタのメッセージリストを更新する
+
+admin-settings-help-mail-cache-delta-updates = サポートされたときに再開する変更を使用してカッシュリストを調整します. サーバーまたはカウンター状態がセキュアなデルタを提供できない場合、完全なリクエストに戻ります。
+
+admin-settings-key-mail-smart-archive-rules = スムートアーカイブのルール
+
+admin-settings-help-mail-smart-archive-rules = 文字通りの送信、ドメイン、対象および完全体のルールを注文し、正確な郵便箱および保管当局に配布します。 最初の試合は勝ち、レビューの選択肢は明示的にのみ覚えています。
+
+admin-settings-key-assistant-agent-goals = ゴールロップを可能にする
+
+admin-settings-help-assistant-agent-goals = 目標が完了、ブロック、停止、または設定制限が達成されるまで、積極的に目標を維持します。
+
+admin-settings-key-assistant-agent-persistence = プライベートで目標を守る
+
+admin-settings-help-assistant-agent-persistence = 目標とタスクの状態を暗号化されたブラウザストレージで保持します。 復元された目標は、常に明確な概要を必要とします。
+
+admin-settings-key-assistant-activity-summaries = 活動概要を表示
+
+admin-settings-help-assistant-activity-summaries = ホスト記録された行動と結果を、プライベートモデル論理なしで表示します。
+
+admin-settings-key-assistant-allow-task-tools = 目標タスクツールの許可
+
+admin-settings-help-assistant-allow-task-tools = レビューされたタスクプラン、依存チェーン、タスクアップデート、進歩の要望を許可します。これはメールボックスの許可を提供しません。
+
+admin-settings-key-assistant-agent-goal-max-turns = 最大モデルはゴールごとに回転する
+
+admin-settings-help-assistant-agent-goal-max-turns = 許可 1 に 100 目標ごとにモデル要請、失敗した要請を含む。 デフォルト: 20.
+
+admin-settings-key-assistant-agent-goal-max-retries = 目標ごとに最大モデル退職
+
+admin-settings-help-assistant-agent-goal-max-retries = 失敗したモデルリクエストの 0 から 3 リクエストを許可します. メールボックスの変異は自動的にリクエストされません. デフォルト: 1.
+
+admin-settings-key-assistant-agent-goal-retention-days = 目標保留
+
+admin-settings-help-assistant-agent-goal-retention-days = 暗号化された目標を維持する 1 に 3650 日々 デフォルト: 30.
+
+admin-settings-key-assistant-configurations = アシスタント構成
+
+admin-settings-help-assistant-configurations = 名付けされたモード、個性、指示、および要求されたツールサブセットを作成します。 既存の管理者補助金は天井に残ります。
+
+admin-settings-key-assistant-active-configuration = アクティブアシスタント構成
+
+admin-settings-help-assistant-active-configuration = プレセットまたはカスタマイズ設定を選択します. プロバイダーの参照は、割り当てられたバックエンドプロバイダーのプロフィールを変更しません。
+
+admin-settings-key-assistant-agent-enabled-default = エージェントアシスタントモード
+
+admin-settings-help-assistant-agent-enabled-default = 既定で有効です。既存のメールボックス権限は引き続き適用されます。確認の省略と削除を伴う機能は既定で無効です。

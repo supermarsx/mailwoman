@@ -2885,3 +2885,575 @@ admin-settings-key-folders-user-section-collapsible = Permitir contraer Carpetas
 admin-settings-help-folders-user-section-collapsible = Si se desactiva, la sección permanece expandida y se oculta el botón.
 admin-settings-key-mail-message-list-filter-query = Filtro
 admin-settings-help-mail-message-list-filter-query = Heredar opciones de la cuenta. Los cambios afectan solo a esta carpeta y respetan los bloqueos del administrador.
+
+admin-settings-key-assistant-show-settings-when-disabled = Mostrar las configuraciones de asistente cuando se deshasta
+
+admin-settings-help-assistant-show-settings-when-disabled = Mantenga la sección de asistente en las configuraciones de usuario cuando la función está apagada o no disponible. Esta configuración sólo controla la visibilidad.
+
+admin-settings-key-mail-send-presets = Envío de presetas posteriores
+
+admin-settings-help-mail-send-presets = Configura los cortes que se muestran en Compose y en la caja de salida.Añadir, renomear, reordenar, editar o ocultar los presetos.Lucar la política para mantener los presetos consistentes para el alcance seleccionado.
+
+admin-settings-key-retention-image-handles-grace-days = La retención de la imagen es la retención
+
+admin-settings-help-retention-image-handles-grace-days = Los cuadros de imagen expirados se mantienen antes de la limpieza.Zero los elimina después de expirar.
+
+admin-settings-key-mail-templates-show-in-sidebar = Mostrar templates en el bar lateral
+
+admin-settings-help-mail-templates-show-in-sidebar = Mostrar el espacio de trabajo de los templates en la barra lateral de la cartera de correo mientras se activan los templates. los administradores pueden configurar y cerrar la preferencia.
+
+admin-settings-key-folders-colour = Coloración de la carpeta
+
+admin-settings-help-folders-colour = Configure un color #RRGGBB para los iconos y nombres de la cartera. Descargue el valor para seguir el tema. Cerra para evitar los sobrerides individuales.
+
+admin-settings-key-reader-actions-create-task = Creación de Task Action
+
+admin-settings-help-reader-actions-create-task = Seleccione la barra de herramientas, Menú más o oculto para crear una tarea de un mensaje.
+
+admin-settings-key-receipts-schedule-allowed = Lecturas de los recibos programados
+
+admin-settings-help-receipts-schedule-allowed = Permite a los usuarios planificar los recibos de lectura solicitados para un mensaje o enviador.
+
+admin-settings-key-mail-unified-inbox = Correo unificado
+
+admin-settings-help-mail-unified-inbox = Navega y busca las cuentas de correo primarias y vinculadas juntos.
+
+admin-settings-key-mail-cross-account-transfer = Copiar o mover a otra cuenta
+
+admin-settings-help-mail-cross-account-transfer = Transferencia de mensajes entre cuentas de correo vinculadas que apoyan la exportación y la importación.
+
+admin-settings-key-reader-scroll-hide-header = El encabezado de mensajes compacto en el escroll
+
+admin-settings-help-reader-scroll-hide-header = Esconde los detalles del remitente, del reciente y del mensaje en el escurrir hacia abajo.
+
+admin-settings-key-reader-scroll-hide-attachments = Esconde la barra de adjuntos en el escroll
+
+admin-settings-help-reader-scroll-hide-attachments = Esconde la barra de adhesivos en el escurrir hacia abajo. restablece en el escurrir hacia arriba.
+
+admin-settings-key-reader-scroll-hide-remote-images = Esconde la barra de imágenes remotas en el escroll
+
+admin-settings-help-reader-scroll-hide-remote-images = Esconde los controles de imagen remotos en el escurrir hacia abajo.
+
+admin-settings-key-reader-scroll-hide-linked-files = Esconde la barra de archivos en el escroll
+
+admin-settings-help-reader-scroll-hide-linked-files = Esconde los controles de archivo externos y enlazados en el escurrir hacia abajo.
+
+admin-settings-key-accounts-show-folder-counts-on-hover = Mostrar las cartera contando en mailbox hover
+
+admin-settings-help-accounts-show-folder-counts-on-hover = Mostrar las cuentas no leídas y totales para las carpetas de entrada, spam y notificaciones después de ver sobre una carpeta de correo en el picker de la cuenta.
+
+admin-settings-key-notifications-incoming-toast = El nuevo mail toast
+
+admin-settings-help-notifications-incoming-toast = Mostrar un alerta en la aplicación cuando llega el correo correspondente.
+
+admin-settings-key-notifications-incoming-native = Notificación de correo nuevo nativo
+
+admin-settings-help-notifications-incoming-native = Utilice las notificaciones del navegador o del sistema operativo.Se requiere permiso del navegador.
+
+admin-settings-key-notifications-incoming-tab = Hacer parpadear la pestaña del navegador
+
+admin-settings-help-notifications-incoming-tab = El título de la pestaña alterna hasta que la activas o vence el aviso. Con el movimiento reducido, se muestra un indicador fijo.
+
+admin-settings-key-notifications-incoming-highlight = El mensaje que llega
+
+admin-settings-help-notifications-incoming-highlight = Bruscamente destacar las líneas recién recibidas sin cambiar la selección.
+
+admin-settings-key-notifications-incoming-foreground = Notificaciones nativas mientras se centra
+
+admin-settings-help-notifications-incoming-foreground = También muestra alertas nativas mientras esta ventana está siendo utilizada.
+
+admin-settings-key-notifications-incoming-include-junk = Alertas de spam-folder
+
+admin-settings-help-notifications-incoming-include-junk = El spam se mute a menos que esto sea activado.Las reglas de alcance de los folletos y mute siguen aplicando.
+
+admin-settings-key-notifications-incoming-duration-seconds = Duración de la atención de Newmail
+
+admin-settings-help-notifications-incoming-duration-seconds = 2 segundos antes de la tab atención y los enlaces de la línea se detienen (2–120).
+
+admin-settings-key-notifications-incoming-scope = El nuevo mapa de correo
+
+admin-settings-help-notifications-incoming-scope = Seleccione la Caixa de entrada solo, todas las cartas recibidas, o las cartas seleccionadas. Drafts, Send and Trash nunca desencadenan nuevas alertas de correo electrónico.
+
+admin-settings-key-notifications-events-queued = mensaje que se ha desplandido o programado
+
+admin-settings-help-notifications-events-queued = Seleccione alertas después de que un mensaje sea reemplazado o programado con éxito.
+
+admin-settings-key-notifications-events-sent = mensaje aceptado por el servidor de correo
+
+admin-settings-help-notifications-events-sent = Seleccione alertas después de la presentación exitosa. Esto no demuestra la entrega del destinatario.
+
+admin-settings-key-notifications-events-failed = Envío fallido o incerto
+
+admin-settings-help-notifications-events-failed = Seleccione alertas para enviar fallos y resultados incertos; el Outbox mantiene el estado.
+
+admin-settings-key-notifications-events-security = Nuevas notificaciones de seguridad
+
+admin-settings-help-notifications-events-security = Seleccione alertas para nuevos registros de centros de seguridad. los registros permanecen disponibles cuando los alertas son mutados.
+
+admin-settings-key-notifications-events-update = Nueva versión de la aplicación
+
+admin-settings-help-notifications-events-update = Seleccione alertas cuando se vuelva disponible una nueva versión de la aplicación.
+
+admin-settings-key-notifications-toasts-enabled = Mostrar avisos emergentes
+
+admin-settings-help-notifications-toasts-enabled = Muestra avisos temporales en la aplicación. Los indicadores de progreso y los controles para deshacer siguen disponibles.
+
+admin-settings-key-notifications-toasts-success = Confirmaciones
+
+admin-settings-help-notifications-toasts-success = Muestra confirmaciones de éxito.
+
+admin-settings-key-notifications-toasts-info = Información
+
+admin-settings-help-notifications-toasts-info = Muestra avisos informativos.
+
+admin-settings-key-notifications-toasts-warning = Advertencias
+
+admin-settings-help-notifications-toasts-warning = Muestra advertencias temporales.
+
+admin-settings-key-notifications-toasts-error = Errores
+
+admin-settings-help-notifications-toasts-error = Muestra avisos de error temporales. Los errores siguen visibles en sus vistas correspondientes.
+
+admin-settings-key-notifications-toasts-duration-seconds = Duración del aviso
+
+admin-settings-help-notifications-toasts-duration-seconds = Duración predeterminada de los avisos normales, en segundos. Las acciones con límite de tiempo conservan sus propios plazos.
+
+admin-settings-key-notifications-toasts-limit = Máximo de avisos visibles
+
+admin-settings-help-notifications-toasts-limit = Número máximo de avisos normales visibles a la vez (1–8).
+
+admin-settings-key-notifications-toasts-swipe = SiguienteSiguienteSeguida a desistir
+
+admin-settings-help-notifications-toasts-swipe = Descarta los avisos con un deslizamiento horizontal del dedo o del lápiz.
+
+admin-settings-key-offline-request-persistence = Ofrece almacenamiento persistente de navegador
+
+admin-settings-help-offline-request-persistence = Cuando se habilita el correo electrónico encriptado offline, ofrece una solicitud de persistencia del navegador para proteger el cache de la evacuación automática.
+
+admin-settings-key-notifications-incoming-folders = Los avisos seleccionados
+
+admin-settings-help-notifications-incoming-folders = Identificaciones de folla incluidas cuando se utiliza el alcance seleccionado de la folla.
+
+admin-settings-key-notifications-incoming-muted-folders = Mutaciones de Folders
+
+admin-settings-help-notifications-incoming-muted-folders = Nunca alerte por mensajes en estas carpetas, incluso cuando una regla de notificación coincide.
+
+admin-settings-key-realtime-actions-enabled = Permite acciones WebSocket
+
+admin-settings-help-realtime-actions-enabled = Permite las acciones de JSON autenticadas a través de WebSocket. se aplican las mismas verificaciones de seguridad y políticas de HTTP; las cargas y la autenticación permanecen en HTTP.
+
+admin-settings-key-realtime-actions-prefer-web-socket = Preferir las acciones de WebSocket
+
+admin-settings-help-realtime-actions-prefer-web-socket = Preferir WebSocket para acciones de correo, calendario y configuración apoyadas. Volver a HTTP sólo antes de la entrega. Un reconocimiento perdido nunca repite automáticamente una mutación.
+
+admin-settings-key-notifications-incoming-only-matching-rules = Sólo notifica las reglas de conformidad
+
+admin-settings-help-notifications-incoming-only-matching-rules = Notifica solo el correo que corresponde a una regla de Notify; la regla mute, los horarios silenciosos y las cartas muertes aún toman prioridad.
+
+admin-settings-key-maintenance-database-enabled = Mantenimiento de la base de datos en segundo plano
+
+admin-settings-help-maintenance-database-enabled = Facilitar la gestión de bases de datos de fondo limitadas.
+
+admin-settings-key-maintenance-database-orphan-bodies = Recoger cuerpos no referenciados
+
+admin-settings-help-maintenance-database-orphan-bodies = Removemos sólo los cuerpos sin referencias de mensaje, después del período de gracia configurado.
+
+admin-settings-key-maintenance-database-incremental-vacuum = Incrementar la reclamación de SQLite
+
+admin-settings-help-maintenance-database-incremental-vacuum = Reclama páginas libres elegibles en pequeños pasos; las bases de datos existentes necesitan una conversión offline.
+
+admin-settings-key-maintenance-database-interval-seconds = Intervalo de mantenimiento (secundos)
+
+admin-settings-help-maintenance-database-interval-seconds = El tiempo de idle entre las batallas de fondo, de 15 a 86400 segundos.
+
+admin-settings-key-maintenance-database-batch-rows = Cuerpos por batch
+
+admin-settings-help-maintenance-database-batch-rows = El máximo de cuerpos escaneados y recogidos en una transacción, de 1 a 512.
+
+admin-settings-key-maintenance-database-batch-mi-b = Limitación de eliminación corporal (MiB)
+
+admin-settings-help-maintenance-database-batch-mi-b = El máximo de bajos de cuerpo segados se eliminan por cada grupo. Los cuerpos individuales más grandes requieren limpieza offline.
+
+admin-settings-key-maintenance-database-grace-hours = Orfanos Corpo de la gracia (horas)
+
+admin-settings-help-maintenance-database-grace-hours = El tiempo mínimo entre observar un cuerpo no referido y eliminarlo.
+
+admin-settings-key-maintenance-database-batch-pages = Páginas por batch
+
+admin-settings-help-maintenance-database-batch-pages = Páginas reclassificadas en 8 páginas.
+
+admin-settings-key-maintenance-database-max-run-ms = El presupuesto de trabajo de Batch (millisecondes)
+
+admin-settings-help-maintenance-database-max-run-ms = Los cortos cerradores de espera y los puntos de control pasivos limitados de tamaño pueden agregar tiempo.
+
+admin-settings-key-maintenance-database-min-free-mi-b = Espacio mínimo reclaimable (MiB)
+
+admin-settings-help-maintenance-database-min-free-mi-b = Descargar la reclamación de página por debajo de este límite.
+
+admin-settings-key-maintenance-database-max-wal-mi-b = Input de punto de verificación de fondo máximo (MiB)
+
+admin-settings-help-maintenance-database-max-wal-mi-b = Defer la recogida de cuerpos, reclamación y puntos de control mientras el archivo WAL supera este límite.
+
+admin-settings-key-mail-signature-position = Posición de la firma
+
+admin-settings-help-mail-signature-position = Póngase firmas después de su texto antes de los mensajes citados, o al final de todo el mensaje.
+
+admin-settings-key-retention-source-failures-grace-days = Excedido registro de fuentes de registro
+
+admin-settings-help-retention-source-failures-grace-days = Días para mantener los registros de fracaso de registro per-source expirados para la investigación.
+
+admin-settings-key-retention-remembered-devices-grace-days = Disminución de los dispositivos recordados
+
+admin-settings-help-retention-remembered-devices-grace-days = Días para mantener los registros de dispositivos memorizados después de la expiración.
+
+admin-settings-key-incidents-auto-recovery-samples = Muestras saludables antes de la recuperación
+
+admin-settings-help-incidents-auto-recovery-samples = Las observaciones saludables consecutivas necesarias antes de registrar la recuperación.
+
+admin-settings-key-incidents-auto-transient-minutes = Fenómeno de incidente transitorio
+
+admin-settings-help-incidents-auto-transient-minutes = Duración en minutos usados para clasificar los incidentes de servicio de corta vida.
+
+admin-settings-key-incidents-auto-resolve-transient = Resuelve los incidentes de transición automáticamente
+
+admin-settings-help-incidents-auto-resolve-transient = Resuelve automáticamente los incidentes breves elegibles después de las observaciones de recuperación configuradas.
+
+admin-settings-key-incidents-auto-failure-samples = Muestras fallidas antes de un incidente
+
+admin-settings-help-incidents-auto-failure-samples = Repetidas observaciones de salud falladas necesarias antes de abrir un incidente operativo.
+
+admin-settings-key-incidents-nis2-trust-service = Contexto de informes de servicios de confianza
+
+admin-settings-help-incidents-nis2-trust-service = Aplique el contexto de servicio de confianza configurado a la preparación de incidentes de NIS2.
+
+admin-settings-key-incidents-notify-operator-addresses = Los recientes de la notificación de incidentes
+
+admin-settings-help-incidents-notify-operator-addresses = Los direcciones de correo electrónico de los operadores que reciben notificaciones de incidente configuradas.
+
+admin-settings-key-compliance-mail-allow-private = Destinos de cumplimiento privado
+
+admin-settings-help-compliance-mail-allow-private = Permitir explícitamente aprobados destinos de red privada para la notificación de conformidad por correo.
+
+admin-settings-key-compliance-mail-require-proxy = Requiere un proxy para la correspondencia de cumplimiento
+
+admin-settings-help-compliance-mail-require-proxy = Rejee notificaciones de cumplimiento cuando la ruta de proxy configurada no esté disponible.
+
+admin-settings-key-retention-compliance-mail-days = Retención de la notificación de conformidad
+
+admin-settings-help-retention-compliance-mail-days = Días para mantener los registros de entrega de notificaciones de cumplimiento.
+
+admin-settings-key-dsr-notify-email-admins = Notifica a los administradores las solicitudes de datos
+
+admin-settings-help-dsr-notify-email-admins = Enviar notificaciones al administrador para eventos de solicitud de datos elegibles.
+
+admin-settings-key-dsr-notify-operator-addresses = Recientes de la solicitud de datos de notificación
+
+admin-settings-help-dsr-notify-operator-addresses = Los direcciones de correo electrónico de los operadores para las notificaciones de solicitud de datos configuradas.
+
+admin-settings-key-dsr-notify-email-requester = E-mail solicitud de datos actualizaciones
+
+admin-settings-help-dsr-notify-email-requester = Envíe actualizaciones de solicitud de datos configuradas al solicitante.
+
+admin-settings-key-compliance-mail-protocol = Protocolo de notificación de presentación
+
+admin-settings-help-compliance-mail-protocol = Seleccione SMTP o JMAP para las notificaciones de conformidad del sistema. Ambas utilizan el sistema_mail egress ruta y conservar la revisión de entrega incerta.
+
+admin-settings-key-compliance-mail-jmap-session-url = URL de sesión de correo electrónico JMAP
+
+admin-settings-help-compliance-mail-jmap-session-url = Envíe su contraseña a través de MW_COMPLIANCE_JMAP_PASSWORD o MW_COMPLIANCE_JMAP_PASSWORD_FILE; el remitente debe ser una identidad de corriente superior permitida.
+
+admin-settings-key-retention-request-metrics-detail-days = Solicitar el recorrido de retención de detalles
+
+admin-settings-help-retention-request-metrics-detail-days = Los días para mantener los detalles de la ruta normalizados mientras que el mantenimiento de la solicitud agregada se cuentan por separado.
+
+admin-settings-key-observability-database-growth-alerts = Alertas de crecimiento de la base de datos
+
+admin-settings-help-observability-database-growth-alerts = Alerta sobre el crecimiento de la asignación de bases de datos sostenidas; un solo archivo grande no desencadenará un alerta.
+
+admin-settings-key-observability-database-growth-mi-bper-minute = Pérdida de alerta de crecimiento de la base de datos (MiB/minuto)
+
+admin-settings-help-observability-database-growth-mi-bper-minute = Rata de crecimiento sostenible de la base de datos que debería desencadenar un alerta de operador.
+
+admin-settings-key-search-ram-cache-total-mi-b = Búsqueda de RAM (MiB)
+
+admin-settings-help-search-ram-cache-total-mi-b = El presupuesto total por proceso del servidor para los archivos de índice de búsqueda conservados.Set a cero para desactivar copias de RAM.
+
+admin-settings-key-search-ram-cache-account-mi-b = Limita de búsqueda RAM por cuenta (MiB)
+
+admin-settings-help-search-ram-cache-account-mi-b = Aplicar una copia de RAM para las cuentas de correo que se buscan con frecuencia.Set a zero para desactivar la cuenta.Un límite de cuenta de 1 GiB también requiere un presupuesto total de al menos 1024 MiB.
+
+admin-settings-key-search-ram-cache-idle-seconds = Busca RAM idle timeout (segundos)
+
+admin-settings-help-search-ram-cache-idle-seconds = Evitar copia RAM de una cuenta después de este largo tiempo sin una búsqueda indexada.
+
+admin-settings-key-search-ram-cache-min-queries = Buscas indexadas antes de que la RAM se caliente
+
+admin-settings-help-search-ram-cache-min-queries = El número de búsquedas indexadas recientemente que deben llegar antes de que el servidor comience a construir una copia de RAM en el fondo.
+
+admin-settings-key-privacy-body-image-cache-enabled = Cache imágenes del cuerpo en el navegador
+
+admin-settings-help-privacy-body-image-cache-enabled = Envío por defecto. permita que el navegador privado HTTP caching de imágenes de mensaje remoto y en línea descargados. Los usuarios pueden sobrecordar esto a menos que se cierre. Esto no cambia la cache de imagen del servidor.
+
+admin-settings-key-privacy-body-image-cache-ttl-secs = Cache de imagen del cuerpo de navegador por vida
+
+admin-settings-help-privacy-body-image-cache-ttl-secs = Máximo vida útil de cache del navegador privado en segundos. Range 60–94608000 (tres 365-días años); default 600. Los usuarios pueden sobrecargar esto a menos que se cierre. En el momento de establecer cambios se utilizan nuevas URL de imagen en la próxima carga de mensaje.
+
+admin-settings-key-assistant-instructions = Instrucciones de asesor
+
+admin-settings-help-assistant-instructions = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-archive-instructions = Archivo de instrucciones
+
+admin-settings-help-assistant-archive-instructions = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-include-message-context = Compartir el contexto de mensajes seleccionados
+
+admin-settings-help-assistant-include-message-context = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-context-limit = Mensaje de contexto máximo
+
+admin-settings-help-assistant-context-limit = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-history-limit = La historia de la conversación de asistente se convierte
+
+admin-settings-help-assistant-history-limit = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-allow-search = Permite que el asistente busque y lea
+
+admin-settings-help-assistant-allow-search = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-allow-archive = Permite archivado de asistente
+
+admin-settings-help-assistant-allow-archive = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-allow-settings = Permite que los asistentes modifiquen preferencias
+
+admin-settings-help-assistant-allow-settings = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-allow-indexing = Permite la reconstrucción del índice de asistencia
+
+admin-settings-help-assistant-allow-indexing = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-allow-triggers = Permite que el asistente desencadenara rápidamente
+
+admin-settings-help-assistant-allow-triggers = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-archive-rules = Archivo de las reglas de Pronto
+
+admin-settings-help-assistant-archive-rules = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-assistant-triggers = Asistente Pronto triggers
+
+admin-settings-help-assistant-triggers = Política de asistencia del usuario. Los defectos y bloqueos se aplican en el despliegue, el dominio y el alcance del usuario. Las acciones requieren una revisión humana.
+
+admin-settings-key-views-assistant-visibility = Visibilidad de la barra lateral
+
+admin-settings-help-views-assistant-visibility = Mostrar, ocultar o mostrar al asistente cuando sea notable.El proveedor y la política de capacidad todavía se aplican.
+
+admin-settings-key-views-assistant-name = Nombre de la barra lateral
+
+admin-settings-help-views-assistant-name = Nombre personalizado para el asistente; vacío utiliza el default traducido.
+
+admin-settings-key-views-assistant-show-count = Mostrar asistido contado
+
+admin-settings-help-views-assistant-show-count = Mostrar el número de elementos notables de la asistente junto a su nombre.
+
+admin-settings-key-assistant-limits = Solicitud de asistente y presupuestos de token
+
+admin-settings-help-assistant-limits = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-streaming = Respuestas de asistente de flujo
+
+admin-settings-help-assistant-streaming = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-chat-history = Mantener la historia del chat de asistente
+
+admin-settings-help-assistant-chat-history = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-chat-history-days = Asistente de la historia de chat
+
+admin-settings-help-assistant-chat-history-days = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-max-chat-tabs = Título de chat de asistente máximo
+
+admin-settings-help-assistant-max-chat-tabs = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-dictation = Permite la dictadura de los asistentes
+
+admin-settings-help-assistant-allow-dictation = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-floating = Permite que las ventanas de asistente flotantes
+
+admin-settings-help-assistant-allow-floating = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-agent-mode = Modo de agente de asistencia
+
+admin-settings-help-assistant-agent-mode = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-skip-confirmations = Escape las confirmaciones de acción permitidas
+
+admin-settings-help-assistant-skip-confirmations = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-bypass = Permite el asesor de confirmación bypass
+
+admin-settings-help-assistant-allow-bypass = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-destructive = Permitir acciones de asistencia destructivas
+
+admin-settings-help-assistant-allow-destructive = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-delete = Permite el supresión de asistente
+
+admin-settings-help-assistant-allow-delete = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-organize = Permite la organización asistente
+
+admin-settings-help-assistant-allow-organize = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-unsubscribe = Permite que el asistente desabonara acciones
+
+admin-settings-help-assistant-allow-unsubscribe = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-agent-max-steps = Máximo paso de agente por solicitud
+
+admin-settings-help-assistant-agent-max-steps = La política de administrador y los derechos de la cartera de correo permanecen aplicados. la automatización de agentes y las acciones destructivas se desactivan.
+
+admin-settings-key-assistant-allow-draft = Permitir los proyectos de asistente
+
+admin-settings-help-assistant-allow-draft = Permiso de herramientas dentro de la capacidad de administrador y los techos de acceso de la cartera de correo.
+
+admin-settings-key-assistant-allow-outbox = Asistente de la inspección de la outbox
+
+admin-settings-help-assistant-allow-outbox = Permiso de herramientas dentro de la capacidad de administrador y los techos de acceso de la cartera de correo.
+
+admin-settings-key-assistant-allow-read-body = Permite el contexto del cuerpo de mensajes de asistencia
+
+admin-settings-help-assistant-allow-read-body = Permiso de herramientas dentro de la capacidad de administrador y los techos de acceso de la cartera de correo.
+
+admin-settings-key-ui-context-menus = Menú de contexto y visibilidad
+
+admin-settings-help-ui-context-menus = Ahorra entradas ordenadas como mostrar: mensaje/reponder y ocultar: mensaje/delete. Sólo se aplica a acciones actualmente autorizadas. Los artículos omitidos conservan su visibilidad original y orden. Los defectos de dominio y global pueden ser bloqueados; los usuarios pueden restaurar la herencia.
+
+admin-settings-key-mail-bulk-actions = Layout de acción de selección en gran medida
+
+admin-settings-help-mail-bulk-actions = Ordenado rápido: o más: entradas para los comandos de mensaje seleccionado y de hoja completa. acciones omitidas están ocultas. presetas de hoja completa están desactivadas por defecto. los switches de características y las permisiones de la cartera de correo permanecen autorizadas.
+
+admin-settings-key-mail-select-all-mode = Seleccion-todo el comportamiento de la tecla
+
+admin-settings-help-mail-select-all-mode = contexto sigue la superficie de mensaje-lista o mensaje-título activa; lista selecciona mensajes; mensaje selecciona texto del cuerpo; nativo mantiene el comportamiento del navegador.
+
+admin-settings-key-mail-select-all-prefer-hovered = Preferir la superficie de correo de la mesa para Seleccionar todos
+
+admin-settings-help-mail-select-all-prefer-hovered = En el modo de contexto, use la superficie debajo del indicador cuando el foco no está en un campo editable. Los usuarios pueden sobrecargar este default a menos que la política se cierre.
+
+admin-settings-key-mail-smart-archive-enabled = Creación de archivos inteligentes
+
+admin-settings-help-mail-smart-archive-enabled = Mostrar acciones de archivo inteligente. las cartas de uso especial nunca son destinos definidos.
+
+admin-settings-key-mail-smart-archive-replace-archive = Substituir archivos ordinarios con archivos inteligentes
+
+admin-settings-help-mail-smart-archive-replace-archive = Utilice el Archivo inteligente para la acción principal de archivo cuando se habilite. Archivo ordinario permanece disponible en el menú de contexto de mensaje.
+
+admin-settings-key-mail-smart-archive-strategy = Estrategia de archivo inteligente
+
+admin-settings-help-mail-smart-archive-strategy = Elige el remitente, el dominio, la conversación, la frecuencia del remitente o el contexto de la IA expresamente permitido.
+
+admin-settings-key-mail-smart-archive-multiple-folders = Archivo inteligente de múltiples destinos
+
+admin-settings-help-mail-smart-archive-multiple-folders = Pregúntate, seleccione la última carpeta o seleccione la carpeta más frecuentemente utilizada cuando la historia contiene múltiples destinos elegibles.
+
+admin-settings-key-mail-smart-archive-confirmation = Archivo Inteligente Confirmado
+
+admin-settings-help-mail-smart-archive-confirmation = Siempre revisar, revisar cuando sea necesario, o archivar sin confirmación opcional. destinos perdidos todavía requieren una elección.
+
+admin-settings-key-mail-smart-archive-fallback = Archivo de la historia Fallback
+
+admin-settings-help-mail-smart-archive-fallback = Utilice la carpeta de archivo explícito, solicite un destino o cancelue cuando no se encuentra ningún destino que se ajuste.
+
+admin-settings-key-mail-smart-archive-history-limit = Smart Archive historia de escaneamiento límite
+
+admin-settings-help-mail-smart-archive-history-limit = Los registros de metadatos de máxima coincidencia examinados por una cartera elegible. los cuerpos de mensaje no se descargan para la coincidencia de la historia.
+
+admin-settings-key-mail-smart-archive-include-subdomains = Incluir subdomenos en dominio de acuerdo
+
+admin-settings-help-mail-smart-archive-include-subdomains = Considere los subdomenos enviados cuando se ajusta a la historia del dominio. filtración de dominio local exacta sigue siendo autorizada.
+
+admin-settings-key-mail-smart-archive-excluded-folders = Excluso los archivos inteligentes
+
+admin-settings-help-mail-smart-archive-excluded-folders = Los identificadores de rol o de cartel están excluidos de los destinos inferidos. los carteles de uso especial siempre están excluidos incluso cuando se omitan aquí.
+
+admin-settings-key-reader-actions-smart-archive = Inteligente Arquivo de la acción de los lectores
+
+admin-settings-help-reader-actions-smart-archive = Seleccione la barra de herramientas del lector, Menú más o ubicación oculta. Archivo inteligente también debe ser activado por la política.
+
+admin-settings-key-time-message-year = mensaje fecha año muestra
+
+admin-settings-help-time-message-year = Seleccione cuando las etiquetas de fecha de mensaje muestran el año, incluyendo las fechas de un año actual diferente.
+
+admin-settings-key-time-message-show-time = Mostrar mensaje fecha tiempo
+
+admin-settings-help-time-message-show-time = Incluye el tiempo en las etiquetas de fecha de mensaje.
+
+admin-settings-key-mail-smart-archive-history-days = Archivo de la historia de la edad
+
+admin-settings-help-mail-smart-archive-history-days = Sólo inspecciona este historial de metadatos de muchos días en cada carpeta elegible.Zero incluye todas las fechas; máximo 36,500 días.
+
+admin-settings-key-mail-smart-archive-history-per-folder = Archivo de historias inteligentes en archivos por cartera
+
+admin-settings-help-mail-smart-archive-history-per-folder = Inspeccion 10–100,000 Los metadatos recientes se registran independientemente en cada pasta elegible. Definición 1,000. El filtro de fecha se controla por separado. Se identifica el historial oculto o no identificado para la revisión.
+
+admin-settings-key-mail-cache-persist-lists = Lista de mensajes persistentes del navegador
+
+admin-settings-help-mail-cache-persist-lists = Mantener encriptados los títulos de lista de mensajes en este navegador por defecto. Esto no permite el caching de mensajes-body persistente; el almacenamiento del cuerpo permanece un opt-in separado.
+
+admin-settings-key-mail-cache-list-retention-seconds = Recuerda la lista de mensajes de navegador
+
+admin-settings-help-mail-cache-list-retention-seconds = Retenir encrypciones de cabezas en cajas para 3,600 para 94,608,000 2 segundos (hasta 3 años) Defaultidad : 2,592,000 En el segundo (30 días )
+
+admin-settings-key-mail-cache-delta-updates = Descargar listas de mensajes con deltas
+
+admin-settings-help-mail-cache-delta-updates = Reconcilia las listas encajadas utilizando los cambios en reabierto cuando se apoya. Volver a una consulta completa cuando el servidor o estado de consulta no puede proporcionar deltas seguras.
+
+admin-settings-key-mail-smart-archive-rules = Reglas de archivo inteligente
+
+admin-settings-help-mail-smart-archive-rules = Ordenado reglas del envío literal, dominio, sujeto y cuerpo completo, descifrado a una caja de correo exacta y autoridad de almacenamiento. Primera partida ganan; las elecciones de revisión se recuerdan sólo explícitamente.
+
+admin-settings-key-assistant-agent-goals = Permite goles
+
+admin-settings-help-assistant-agent-goals = Continuar con los objetivos activos hasta que se alcance un límite completo, bloqueado, parado o configurado.
+
+admin-settings-key-assistant-agent-persistence = Salvando los objetivos en privado
+
+admin-settings-help-assistant-agent-persistence = Mantener el objetivo limitado y el estado de tareas en el almacenamiento de navegador cifrado. Objetivos restaurados siempre requieren resumen explícito.
+
+admin-settings-key-assistant-activity-summaries = Mostrar resumen de actividades
+
+admin-settings-help-assistant-activity-summaries = Mostrar acciones y resultados registrados por el anfitrión, sin racionamiento de modelo privado.
+
+admin-settings-key-assistant-allow-task-tools = Permitir las herramientas de tareas de meta
+
+admin-settings-help-assistant-allow-task-tools = Permite los planes de tareas revisados, las cadenas de dependencia, las actualizaciones de tareas y las consultas de progreso. Esto no concede permiso de correo.
+
+admin-settings-key-assistant-agent-goal-max-turns = El máximo de los modelos se vuelve por meta
+
+admin-settings-help-assistant-agent-goal-max-turns = permiten 1 para 100 solicitudes de modelo por objetivo, incluidas las solicitudes falladas. Defaultidad : 20.
+
+admin-settings-key-assistant-agent-goal-max-retries = Máximo de retrasos por objetivo
+
+admin-settings-help-assistant-agent-goal-max-retries = permiten 0 para 3 Requisitos de modelo fallido. Las mutaciones de Mailbox nunca se retiran automáticamente. Defaultidad : 1.
+
+admin-settings-key-assistant-agent-goal-retention-days = Retención de objetivos salvados
+
+admin-settings-help-assistant-agent-goal-retention-days = Mantener objetivos cifrados para 1 para 3650 días de . Defaultidad : 30.
+
+admin-settings-key-assistant-configurations = Configuraciones de asistente
+
+admin-settings-help-assistant-configurations = Crea modos nombrados, personalidades, instrucciones y subsetes de herramientas solicitadas. las subvenciones de administrador existentes permanecen el techo.
+
+admin-settings-key-assistant-active-configuration = Configuración de asistente activo
+
+admin-settings-help-assistant-active-configuration = Seleccione una configuración predefinida o personalizada. las referencias de proveedor no cambian el perfil de proveedor de backend asignado.
+
+admin-settings-key-assistant-agent-enabled-default = Modo de agente de asistencia
+
+admin-settings-help-assistant-agent-enabled-default = Se pueden activar por defecto. las permisiciones de la cartera de correo existentes permanecen en vigor. las confirmaciones de escape y las capacidades destructivas permanecen en la disolución por defecto.

@@ -176,3 +176,19 @@ linked-accounts-connection-indicator-help = Mostrar un pequeño icono de estado 
 linked-accounts-connection-unknown = Aún sin comprobar
 
 linked-accounts-preferences-title = Preferencias de los buzones
+
+linked-accounts-selector-visible = Show { $address } En el cuadro selector
+
+linked-accounts-show-selector = Mostrar en el cuentas selector
+
+linked-accounts-hide-selector = Escondido de la cuenta selector
+
+linked-accounts-hover-folder-counts = Mostrar las cartera contando en mailbox hover
+
+linked-accounts-hover-folder-counts-help = Pausa sobre una caja de correo en el picker de la cuenta para ver las cuentas no leídas y totales para las carpetas de entrada, spam y notificaciones.
+
+linked-accounts-folder-inbox = Bandeja de entrada
+
+linked-accounts-folder-spam = Spam
+
+linked-accounts-folder-count-line = { $folder } — { $unread } No se lee { $total } Total

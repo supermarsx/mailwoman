@@ -43,7 +43,7 @@ keys-associate-button = Koppelen
 keys-backup-label = Back-up
 keys-backup-help = Exporteer een Autocrypt Setup Message om deze sleutel naar een ander apparaat over te zetten.
 keys-export-backup = Back-up exporteren
-keys-asm-label = Autocrypt Setup Message
+keys-asm-label = Autocrypt Setup boodschap
 keys-no-private-backup = Er staat op dit apparaat geen privésleutel om een back-up van te maken
 
 # -- Own S/MIME key: certificate, export, request, issued certificate ---------
@@ -68,7 +68,7 @@ keys-smime-attach-failed = Het certificaat is niet geïmporteerd. Controleer de 
 keys-lookup-form = Sleutel van een contact opzoeken
 keys-lookup-heading = Sleutel opzoeken
 keys-lookup-address = Adres om op te zoeken
-keys-lookup-placeholder = name@example.org
+keys-lookup-placeholder = De naam@example.org
 keys-lookup-sources = Bronnen om te doorzoeken
 keys-source = Bron { $source }
 keys-consent-label = Toestemming voor extern opzoeken

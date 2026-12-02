@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Cache-Wartung
 admin-cache-help = Zwischengespeicherte E-Mail-Inhalte verfallen standardmäßig nach 60 Tagen ohne Nutzung. Beim Öffnen einer abgelaufenen Nachricht wird ihr Inhalt erneut heruntergeladen. Originalnachrichten, Entwürfe und geschützte lokale Inhalte bleiben erhalten.
 admin-cache-expiry = Lebensdauer zwischengespeicherter Nachrichten

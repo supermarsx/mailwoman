@@ -6,7 +6,7 @@
 packages-title = Pakketten volgen
 packages-admin-title = Provider voor pakketten volgen
 packages-admin-help = Standaard uitgeschakeld. Beheerders stellen hier de provider in; elk mailboxaccount moet daarnaast zelf aanmelden. Gebruik packages.allowed in Instellingen om de beschikbaarheid per domein of account te beperken.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = Naar schip tracking
 packages-admin-provider-help = Gebruikt de vaste HTTPS-API AfterShip Tracking 2026-07. Verzoeken volgen de uitgaande route voor pakketten volgen en volgen nooit omleidingen. Alleen trackingnummers en vervoerderscodes verlaten Mailwoman. Providertoegang en facturering worden beheerd in uw AfterShip-account.
 packages-admin-enabled = Aangemelde accounts toestaan deze provider te benaderen
 packages-admin-key = API-sleutel van de provider

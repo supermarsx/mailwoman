@@ -29,7 +29,7 @@ import * as barCss from './selectionBar.css.ts';
 import type {ComposeInitial} from './compose/reply.ts';
 import { createMemo, createSignal, createEffect, on, For, onCleanup, Show, type JSX } from 'solid-js';
 import { useApp } from '../state/context.ts';
-import { t, isolate } from '../i18n/index.ts';
+import { t, isolate, formatNumber } from '../i18n/index.ts';
 import {displayText} from '../i18n/presentation.ts';
 import { formatMessageDate } from './messageDate.ts';
 import { messageTimeZone } from './TimeHelpers.tsx';
@@ -263,7 +263,7 @@ function MessageTableContent(props:{email:Email;folderId?:string|undefined;selec
    case 'sender':return <><SelectedMark selected={props.selected}/><PersonAvatar name={email.from?.[0]?.name??undefined} address={email.from?.[0]?.email} messageSender auth={email.mailwomanAuth}/>{displayText(senderLabel(email.from))}</>;
    case 'to':return displayText(senderLabel(email.to));case 'subject':return displayText(email.subject??t('mail-no-subject'));
    case 'received':return formatDate(email.receivedAt);case 'sent':return email.sentAt?formatDate(email.sentAt):'—';
-   case 'size':return email.size===undefined?'—':new Intl.NumberFormat(undefined,{style:'unit',unit:'kilobyte',maximumFractionDigits:1}).format(email.size/1024);
+   case 'size':return email.size===undefined?'—':formatNumber(email.size/1024,{style:'unit',unit:'kilobyte',maximumFractionDigits:1});
    case 'importance':return <PriorityMark priority={priorityOf(email)}/>;
   }
  };

@@ -129,3 +129,5 @@ mailing-list-toast-reported = 已报告为垃圾邮件。
 mailing-list-toast-unkept = 该发件人不再保留。
 
 mailing-list-write = 写
+
+mailing-list-action-search-sender = 查找此发送者所有消息

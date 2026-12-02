@@ -254,3 +254,33 @@ privacy-feedback-link-sender-on = Links sind in Nachrichten von { $address } erl
 privacy-feedback-links-off = Links für diese Nachricht deaktiviert.
 
 privacy-feedback-links-on = Für diese Nachricht aktivierte Links.
+
+privacy-body-image-cache = Cache-Bericht Körper Bilder in diesem Browser
+
+privacy-body-image-cache-help = Auf die Standard-Datei. Wiederverwendung von heruntergeladenen entfernten und inline-Bilder beim Wiederöffnen von Nachrichten. Abschalten gilt für neu geladenen Bilder; es ändert nicht die Server-Bild-Cache.
+
+privacy-body-image-cache-ttl = Körperbild Cache Lebensdauer
+
+privacy-body-image-cache-ttl-help = Wählen Sie von einer Minute bis drei Jahren (default 10 Minuten). Ein Jahr ist 365 Tage. verlängerte Kopien werden neu validiert. Administrator Lock nehmen Vorrang. Ihr Browser kann cached Bilder früher, wenn es Raum braucht.
+
+privacy-body-image-cache-unit = Körperbild Cache Einheit
+
+privacy-body-image-cache-unit-minutes = Minuten
+
+privacy-body-image-cache-unit-hours = Stunden
+
+privacy-body-image-cache-unit-days = Tage
+
+privacy-body-image-cache-unit-years = Jahre
+
+privacy-tab-content = Nachricht Inhalt
+
+privacy-tab-consent = Cookies und Zustimmung
+
+privacy-tab-diagnostics = Diagnose
+
+privacy-tab-data = Ihre Daten
+
+privacy-tab-requests = Datenanfragen
+
+privacy-tabs-label = Datenschutzeinstellungen

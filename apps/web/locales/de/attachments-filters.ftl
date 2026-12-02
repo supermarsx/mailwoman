@@ -30,7 +30,7 @@ attach-filters-date-year = Dieses Jahr
 
 attach-filters-extensions = Dateierweiterungen
 
-attach-filters-extensions-placeholder = pdf, docx, xlsx…
+attach-filters-extensions-placeholder = PDF, Docx und Xlsx
 
 attach-filters-filename = Dateiname
 
@@ -82,3 +82,9 @@ attach-filters-size-small = Bis zu 1 MB
 attach-filters-subject = Betreff der Nachricht
 
 attach-filters-title = Anhangsfilter
+
+attach-pins-only = Pinned Anlagen
+
+attach-pin = Pin Anschluss
+
+attach-pins-error = Flachte Anlagen konnten nicht geladen werden.

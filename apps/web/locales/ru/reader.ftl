@@ -138,3 +138,41 @@ reader-autoHideHeader = Автоматически скрывать заголо
 reader-autoHideHeader-help = Открывать сообщения со свёрнутыми данными отправителя, получателей и метаданными. Тема и действия остаются видимыми. Нажмите Показать заголовок для просмотра подробностей. По умолчанию отключено.
 reader-header-show = Показать заголовок
 reader-header-hide = Скрыть заголовок
+
+reader-option-list = компактный список
+
+reader-attachment-tooltip-size = Размер : { $size }
+
+reader-attachment-tooltip-type = Тип файла : { $type }
+
+reader-attachmentsTooltipName = Название файла в приложении инструментальные советы
+
+reader-attachmentsTooltipName-help = Покажите полное имя файла при перемещении или фокусировании приложений.
+
+reader-attachmentsTooltipSize = Размер файла в приложении инструментальные советы
+
+reader-attachmentsTooltipSize-help = Покажите размер каждого приложения в его инструментальном типе.
+
+reader-attachmentsTooltipType = Тип файла в приложении инструментальные советы
+
+reader-attachmentsTooltipType-help = Покажите указанный тип файла в каждом приложении инструментальный тип.
+
+reader-card-scroll = В то время как скальвер
+
+reader-card-scroll-help = Выберите, что компрессирует, когда вы сканируете и возвращается, когда вы сканируете.
+
+reader-scrollHideHeader = Компактные заголовки сообщений
+
+reader-scrollHideHeader-help = Распадает данные отправителя, получателя и сообщения при сканировании.
+
+reader-scrollHideAttachments = Скрыть бар прикрепления
+
+reader-scrollHideAttachments-help = Закрыть пачку привязки во время скалирования.
+
+reader-scrollHideRemoteImages = Скрыть дистанционную ленту изображений
+
+reader-scrollHideRemoteImages-help = Скрывайте удаленные контрольные системы изображения при сканировании.
+
+reader-scrollHideLinkedFiles = Скрыть связанные файлы бар
+
+reader-scrollHideLinkedFiles-help = Скрыть внешний ссылок сообщения и связанные файловые контрольные системы при сканировании.

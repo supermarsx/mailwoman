@@ -49,7 +49,7 @@ rules-act-suppress = Benachrichtigung unterdrücken
 rules-act-stop = Verarbeitung beenden
 
 # Where it runs
-rules-runs-server = Server (Sieve)
+rules-runs-server = Server (Sieven)
 rules-runs-server-detail = Wird auf den Mailserver hochgeladen und dort angewendet.
 rules-runs-engine = Engine
 rules-runs-engine-detail = Wird beim Synchronisieren neuer Posteingangsnachrichten angewendet; Antworten und Verschiebungen warten auf die nächste Synchronisierung.

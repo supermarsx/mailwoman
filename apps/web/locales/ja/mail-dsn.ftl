@@ -65,7 +65,7 @@ dsn-provider-barracuda = カマス
 
 dsn-provider-detected = サーバー診断またはホスト名に基づく解釈:
 
-dsn-provider-exchange = Microsoft Exchange / Microsoft 365
+dsn-provider-exchange = マイクロソフト Exchange / Microsoft 365
 
 dsn-provider-fortimail = フォーティメール
 

@@ -8,7 +8,7 @@ plugins-unsigned-text = قُبلت هذه الإضافات دون توقيع ت�
 
 # -- Plugin frames: the region around each sandboxed frame and the frame title -
 plugins-frame-label = إضافة: { $name }
-plugins-frame-title = plugin:{ $id }
+plugins-frame-title = المكونات :{ $id }
 
 # -- Admin: engine plugins (src/screens/Admin/Plugins) ------------------------
 plugins-admin-intro = تعمل إضافات المحرك في بيئة WebAssembly معزولة. لا تعمل الإضافة إلا بعد تسجيلها والموافقة عليها ومنحها قدرة واحدة على الأقل وتفعيلها. ولا يمكنها استخدام إلا القدرات الممنوحة هنا.

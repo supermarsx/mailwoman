@@ -144,3 +144,41 @@ reader-autoHideHeader = إخفاء رؤوس الرسائل تلقائيًا
 reader-autoHideHeader-help = افتح كل رسالة مع طي تفاصيل المرسل والمستلمين والبيانات الوصفية. يبقى الموضوع والإجراءات ظاهرين. استخدم إظهار الرأس لعرض التفاصيل. معطّل افتراضيًا.
 reader-header-show = إظهار الرأس
 reader-header-hide = إخفاء الرأس
+
+reader-option-list = قائمة Compact
+
+reader-attachment-tooltip-size = حجم : { $size }
+
+reader-attachment-tooltip-type = نوع الملفات : { $type }
+
+reader-attachmentsTooltipName = اسم الملف في ملصقات أدوات
+
+reader-attachmentsTooltipName-help = عرض اسم الملف الكامل عند التمرير أو التركيز على ملحق.
+
+reader-attachmentsTooltipSize = حجم الملفات في أدوات المرفقات
+
+reader-attachmentsTooltipSize-help = عرض حجم كل ملحق في نصيحة الأدوات.
+
+reader-attachmentsTooltipType = نوع الملفات في ملصقات أدوات
+
+reader-attachmentsTooltipType-help = عرض نوع الملف المحدد في كل نصيحة أداة ملحق.
+
+reader-card-scroll = بينما يلعب
+
+reader-card-scroll-help = اختر ما يضغط عليه أثناء تسجيل الدخول ويعود أثناء تسجيل الدخول.
+
+reader-scrollHideHeader = الرسالة الكمبيوتر الرئيسي
+
+reader-scrollHideHeader-help = تساقط إرسال، موضع، ورسائل التفاصيل أثناء التزلج.
+
+reader-scrollHideAttachments = إخفاء شريط الرفع
+
+reader-scrollHideAttachments-help = إخفاء شريط الارتباط أثناء التزلج.
+
+reader-scrollHideRemoteImages = إخفاء شريط الصور عن بعد
+
+reader-scrollHideRemoteImages-help = إخفاء التحكم في الصورة عن بعد أثناء التمرير.
+
+reader-scrollHideLinkedFiles = إخفاء شريط الملفات المرتبطة
+
+reader-scrollHideLinkedFiles-help = إخفاء الرابط الخارجي للرسالة والسيطرة على الملفات المرتبطة أثناء التمرير.

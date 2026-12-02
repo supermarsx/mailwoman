@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 res-incidents = Incydenty operacyjne
 res-title = Tytuł
 res-category = Kategoria

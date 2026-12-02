@@ -6,7 +6,7 @@
 packages-title = 包裹追踪
 packages-admin-title = 包裹追踪服务商
 packages-admin-help = 默认关闭。管理员在此配置服务商；每个邮箱账户还须单独选择启用。使用设置中的 packages.allowed 可按域名或账户限制可用范围。
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = 船后追踪
 packages-admin-provider-help = 使用固定的 HTTPS AfterShip Tracking 2026-07 API。请求遵循包裹追踪的出站路由，且从不跟随重定向。只有运单号和承运商代码会离开 Mailwoman。服务商访问权限和计费在你的 AfterShip 账户中管理。
 packages-admin-enabled = 允许已选择启用的账户联系此服务商
 packages-admin-key = 服务商 API 密钥

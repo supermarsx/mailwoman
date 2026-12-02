@@ -337,3 +337,9 @@ admin-session-bar-note = Aktivität in der Konsole setzt das Inaktivitäts-Timeo
 admin-session-bar-announce-warning = Ihre Admin-Sitzung endet in weniger als 5 Minuten.
 admin-session-bar-announce-critical = Ihre Admin-Sitzung endet in weniger als 1 Minute.
 admin-session-bar-announce-expired = Ihre Admin-Sitzung ist abgelaufen.
+
+admin-app-logs-copy = Kopieren sichtbarer Logs
+
+admin-app-logs-copied = sichtbare Logs kopiert.
+
+admin-app-logs-copy-failed = Sie können die Logs nicht kopieren. Wählen Sie die sichtbaren Eingänge aus, um sie manuell zu kopieren.

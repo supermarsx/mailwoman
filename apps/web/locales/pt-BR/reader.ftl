@@ -136,3 +136,41 @@ reader-autoHideHeader = Ocultar automaticamente os cabeçalhos das mensagens
 reader-autoHideHeader-help = Abrir cada mensagem com os detalhes do remetente, destinatários e metadados recolhidos. O assunto e as ações permanecem visíveis. Use Mostrar cabeçalho para ver os detalhes. Desativado por padrão.
 reader-header-show = Mostrar cabeçalho
 reader-header-hide = Ocultar cabeçalho
+
+reader-option-list = Lista de Compact
+
+reader-attachment-tooltip-size = tamanho : { $size }
+
+reader-attachment-tooltip-type = Tipo de arquivo: { $type }
+
+reader-attachmentsTooltipName = Nome de arquivo em adesão de ferramentas
+
+reader-attachmentsTooltipName-help = Mostrar o nome de arquivo completo quando você se move ou se concentra em um anexo.
+
+reader-attachmentsTooltipSize = Tamanho do arquivo em adesão de ferramentas
+
+reader-attachmentsTooltipSize-help = Mostre o tamanho de cada anexo em seu tip de ferramentas.
+
+reader-attachmentsTooltipType = Tipo de arquivo em adesão de ferramentas
+
+reader-attachmentsTooltipType-help = Mostrar o tipo de arquivo especificado em cada adesão de ferramenta.
+
+reader-card-scroll = Ao escorregar
+
+reader-card-scroll-help = Escolha o que compacta enquanto você escorre para baixo e volta enquanto você escorre para cima.
+
+reader-scrollHideHeader = Capítulo de mensagem compacto
+
+reader-scrollHideHeader-help = Colapsa os detalhes do remetente, receptor e mensagem enquanto escorre para baixo.
+
+reader-scrollHideAttachments = Esconde a barra de adesão
+
+reader-scrollHideAttachments-help = Esconde a barra de adesão enquanto desloca.
+
+reader-scrollHideRemoteImages = Esconde a barra de imagens remotas
+
+reader-scrollHideRemoteImages-help = Esconde os controles de imagem remotos enquanto escorre para baixo.
+
+reader-scrollHideLinkedFiles = Esconde o arquivo ligado
+
+reader-scrollHideLinkedFiles-help = Esconde o link externo da mensagem e os controles de arquivo ligados ao escalar.

@@ -2879,3 +2879,575 @@ admin-settings-key-folders-user-section-collapsible = Inklappen van gebruikersma
 admin-settings-help-folders-user-section-collapsible = Als dit uitstaat, blijft de sectie geopend en wordt de knop verborgen.
 admin-settings-key-mail-message-list-filter-query = Filter
 admin-settings-help-mail-message-list-filter-query = Accountinstellingen overnemen. Wijzigingen gelden alleen voor deze map en respecteren beheerdersvergrendelingen.
+
+admin-settings-key-assistant-show-settings-when-disabled = Toon Assistant-instellingen wanneer het uit is
+
+admin-settings-help-assistant-show-settings-when-disabled = Houd de Assistant-afdeling in gebruikersinstellingen wanneer de functie uit is of niet beschikbaar is. deze instelling controleert alleen de zichtbaarheid.
+
+admin-settings-key-mail-send-presets = Stuur later voorbeelden
+
+admin-settings-help-mail-send-presets = Stel de kortschappen in Compose en de Outbox. Voeg, hernaam, herbevel, bewerken of verbergen voorwaarden. Loof het beleid om de voorwaarden consistent te houden voor het geselecteerde bereik.
+
+admin-settings-key-retention-image-handles-grace-days = Afgerond beeldbeheersing
+
+admin-settings-help-retention-image-handles-grace-days = Dagen verloren beeldhandels worden bewaard voordat ze worden gereinigd. Zero verwijdert ze na de verstrijking.
+
+admin-settings-key-mail-templates-show-in-sidebar = Toon templates in de zijbalk
+
+admin-settings-help-mail-templates-show-in-sidebar = Het werkruimte Templates in de mailbox wordt weergegeven terwijl de templates zijn ingeschakeld.Administratoren kunnen de voorkeuren instellen en sluiten.
+
+admin-settings-key-folders-colour = De standaard kleur map
+
+admin-settings-help-folders-colour = Stel een #RRGGBB kleur voor map iconen en namen. Verwijder de waarde om het thema te volgen. Vergrendelen om individuele overrides te voorkomen.
+
+admin-settings-key-reader-actions-create-task = Creëer taak actie
+
+admin-settings-help-reader-actions-create-task = Selecteer de toolbar, Meer menu of verborgen om een taak uit een bericht te maken.
+
+admin-settings-key-receipts-schedule-allowed = Schema voor het lezen van de ontvangsten
+
+admin-settings-help-receipts-schedule-allowed = Toegeeft gebruikers om te schrijven van de gevraagd leesopnamen voor een bericht of verzender.
+
+admin-settings-key-mail-unified-inbox = Unified mail
+
+admin-settings-help-mail-unified-inbox = Zoek en zoek de primaire en gerelateerde mailboxes samen.
+
+admin-settings-key-mail-cross-account-transfer = Kopieer of overdraag naar een ander account
+
+admin-settings-help-mail-cross-account-transfer = Overdracht van berichten tussen gekoppelde mailboxes die export en import ondersteunen.
+
+admin-settings-key-reader-scroll-hide-header = Compact berichtheader op scroll
+
+admin-settings-help-reader-scroll-hide-header = Verbergen de verzenders, ontvangers en berichten details op de downward scroll. herstellen ze op de upward scroll.
+
+admin-settings-key-reader-scroll-hide-attachments = Verbergen van de aanhangslijn op scroll
+
+admin-settings-help-reader-scroll-hide-attachments = Verbergen de aanhangslijn op de downward scroll. herstellen op de upward scroll.
+
+admin-settings-key-reader-scroll-hide-remote-images = Verbergen van de afstandsbediening op scroll
+
+admin-settings-help-reader-scroll-hide-remote-images = Verbergen van de afstandsbedieningen op de downward scroll. herstellen ze op de upward scroll.
+
+admin-settings-key-reader-scroll-hide-linked-files = Verbergen van de linkte bestanden bar op scroll
+
+admin-settings-help-reader-scroll-hide-linked-files = Verbergen externe link en gekoppelde bestandcontroles op de downward scroll. herstellen ze op de upward scroll.
+
+admin-settings-key-accounts-show-folder-counts-on-hover = Show folder count op mailbox hover
+
+admin-settings-help-accounts-show-folder-counts-on-hover = Zie onlees en totale rekeningen voor Inbox, Spam en meldingsmappen na het overwinnen van een mailbox in de account picker.
+
+admin-settings-key-notifications-incoming-toast = Nieuw mail toast
+
+admin-settings-help-notifications-incoming-toast = Zie een in-app waarschuwing wanneer de matching mail aankomt.
+
+admin-settings-key-notifications-incoming-native = Native Nieuw-Mails Notificatie
+
+admin-settings-help-notifications-incoming-native = Gebruik browser of operating-systeem-notificaties. browser toestemming is vereist.
+
+admin-settings-key-notifications-incoming-tab = Browsertabblad laten knipperen
+
+admin-settings-help-notifications-incoming-tab = De titel van het tabblad wisselt totdat je het tabblad activeert of de melding afloopt. Bij minder beweging blijft de indicator stilstaan.
+
+admin-settings-key-notifications-incoming-highlight = De aankomst van berichten
+
+admin-settings-help-notifications-incoming-highlight = Kort benadrukt de nieuw ontvangen rijen zonder wijziging van selectie.
+
+admin-settings-key-notifications-incoming-foreground = Native notifications terwijl gericht
+
+admin-settings-help-notifications-incoming-foreground = Ook tonen de inheemse waarschuwingen terwijl dit venster wordt gebruikt.
+
+admin-settings-key-notifications-incoming-include-junk = Spam-folder waarschuwingen laten
+
+admin-settings-help-notifications-incoming-include-junk = Spam is gemuttigd tenzij dit is ingeschakeld. Folder scope en mute regels blijven van toepassing.
+
+admin-settings-key-notifications-incoming-duration-seconds = Nieuw-mail aandacht duur
+
+admin-settings-help-notifications-incoming-duration-seconds = Seconds voor de tab aandacht en volg de hoogtepunten stop (2-120).
+
+admin-settings-key-notifications-incoming-scope = Nieuw mail maps scope
+
+admin-settings-help-notifications-incoming-scope = Kies alleen de Inbox, alle ontvangen mappen, of geselecteerde mappen. ontwerpen, verzenden en verwijderen triggeren nooit nieuwe e-mail waarschuwingen.
+
+admin-settings-key-notifications-events-queued = Een bericht dat is gepland of gepland
+
+admin-settings-help-notifications-events-queued = Kies waarschuwingen nadat een bericht met succes is uitgeschakeld of gepland.
+
+admin-settings-key-notifications-events-sent = Een bericht die wordt geaccepteerd door de mail server
+
+admin-settings-help-notifications-events-sent = Kies waarschuwingen na een succesvolle indiening. dit bewijst niet de ontvangende levering.
+
+admin-settings-key-notifications-events-failed = Versand mislukte of onzeker
+
+admin-settings-help-notifications-events-failed = Kies waarschuwingen voor het verzenden van fouten en onzeker resultaten; de Outbox behoudt de status.
+
+admin-settings-key-notifications-events-security = Nieuwe veiligheidsbewijzen
+
+admin-settings-help-notifications-events-security = Kies waarschuwingen voor nieuwe beveiligingscentra-records. records blijven beschikbaar wanneer de waarschuwingen worden gemut.
+
+admin-settings-key-notifications-events-update = Nieuwe applicatieversie
+
+admin-settings-help-notifications-events-update = Kies waarschuwingen wanneer een nieuwe applicatieversie beschikbaar wordt.
+
+admin-settings-key-notifications-toasts-enabled = Tijdelijke meldingen weergeven
+
+admin-settings-help-notifications-toasts-enabled = Toon tijdelijke meldingen in de app. Voortgangsindicatoren en opties om acties ongedaan te maken blijven beschikbaar.
+
+admin-settings-key-notifications-toasts-success = Bevestigingen
+
+admin-settings-help-notifications-toasts-success = Bevestig geslaagde acties.
+
+admin-settings-key-notifications-toasts-info = Informatie
+
+admin-settings-help-notifications-toasts-info = Toon informatieve meldingen.
+
+admin-settings-key-notifications-toasts-warning = Waarschuwingen
+
+admin-settings-help-notifications-toasts-warning = Toon tijdelijke waarschuwingen.
+
+admin-settings-key-notifications-toasts-error = Fouten
+
+admin-settings-help-notifications-toasts-error = Toon tijdelijke foutmeldingen. Fouten blijven zichtbaar in de bijbehorende schermen.
+
+admin-settings-key-notifications-toasts-duration-seconds = Weergaveduur
+
+admin-settings-help-notifications-toasts-duration-seconds = Standaardduur van gewone meldingen in seconden. Acties met een tijdslimiet behouden hun eigen termijn.
+
+admin-settings-key-notifications-toasts-limit = Maximum aantal zichtbare meldingen
+
+admin-settings-help-notifications-toasts-limit = Maximum aantal gewone meldingen dat tegelijk zichtbaar is (1–8).
+
+admin-settings-key-notifications-toasts-swipe = Sweep naar afscheid
+
+admin-settings-help-notifications-toasts-swipe = Sluit meldingen met een horizontale veegbeweging van vinger of pen.
+
+admin-settings-key-offline-request-persistence = Aanbieden van persistente browser opslag
+
+admin-settings-help-offline-request-persistence = Wanneer een versleutelde offline mail is ingeschakeld, biedt u een browser persistentie aanvraag om de cache te beschermen tegen automatische verwijdering.
+
+admin-settings-key-notifications-incoming-folders = Selecteerde waarschuwingsmappen
+
+admin-settings-help-notifications-incoming-folders = Folder-ID's zijn opgenomen wanneer de geselecteerde folder-gebied wordt gebruikt.
+
+admin-settings-key-notifications-incoming-muted-folders = Mutatie van de folder
+
+admin-settings-help-notifications-incoming-muted-folders = Vergeet nooit op de hoogte van berichten in deze mappen, ook wanneer een melding regels overeenkomen.
+
+admin-settings-key-realtime-actions-enabled = WebSocket acties toegestaan
+
+admin-settings-help-realtime-actions-enabled = Toegeeft geauthenticated JSON acties over WebSocket. dezelfde HTTP beveiliging en beleid controles gelden; uploads en authenticatie blijven op HTTP.
+
+admin-settings-key-realtime-actions-prefer-web-socket = WebSocket acties voorkeur
+
+admin-settings-help-realtime-actions-prefer-web-socket = Prefereren WebSocket voor ondersteunde mailbox, kalender en instellingen acties. Vallen terug naar HTTP alleen voor verzending. Een verloren erkenning herstelt nooit automatisch een mutatie.
+
+admin-settings-key-notifications-incoming-only-matching-rules = Alleen melding van overeenkomstige regels
+
+admin-settings-help-notifications-incoming-only-matching-rules = Meld alleen mail dat overeenkomt met een Notify-regel; het overeenkomt met de mute-regels, stilteuren en mute mappen is nog steeds de prioriteit.
+
+admin-settings-key-maintenance-database-enabled = Databaseonderhoud op de achtergrond
+
+admin-settings-help-maintenance-database-enabled = Het mogelijk maken van een gebonden achtergronddatabase huishoudens.
+
+admin-settings-key-maintenance-database-orphan-bodies = Verzamelen van onreferenties cached bodem
+
+admin-settings-help-maintenance-database-orphan-bodies = Verwijder alleen lichamen zonder boodschappelijke verwijzingen, na de geconfigureerde genadeperiode.
+
+admin-settings-key-maintenance-database-incremental-vacuum = Incrementele SQLite reclame
+
+admin-settings-help-maintenance-database-incremental-vacuum = Aanvraag in kleine stappen toegankelijke gratis pagina's; bestaande databases hebben een offline conversie nodig.
+
+admin-settings-key-maintenance-database-interval-seconds = onderhoudsinterval (seconden)
+
+admin-settings-help-maintenance-database-interval-seconds = Idle tijd tussen achtergrondbatches, van 15 tot 86400 seconden.
+
+admin-settings-key-maintenance-database-batch-rows = Lichaams per batch
+
+admin-settings-help-maintenance-database-batch-rows = Maximale lichamen gescanneld en verzameld in één transactie, van 1 tot 512.
+
+admin-settings-key-maintenance-database-batch-mi-b = De beperking van lichaamsverwijdering (MiB)
+
+admin-settings-help-maintenance-database-batch-mi-b = Maximale geselecteerde lichaamsbyten worden per set verwijderd. Grotere individuele lichamen vereisen offline schoonmaak.
+
+admin-settings-key-maintenance-database-grace-hours = Orphan lichaam gracie periode (hours)
+
+admin-settings-help-maintenance-database-grace-hours = Minimum tijd tussen het observeren van een niet-referentiegebied en het verwijderen ervan.
+
+admin-settings-key-maintenance-database-batch-pages = SQLite pagina's per batch
+
+admin-settings-help-maintenance-database-batch-pages = Maximale pagina's gereclaimerd in acht pagina's.
+
+admin-settings-key-maintenance-database-max-run-ms = Batch werkbudget (milliseconds)
+
+admin-settings-help-maintenance-database-max-run-ms = Korte lock wachten en grootte beperkte passieve checkpoints kunnen tijd toevoegen.
+
+admin-settings-key-maintenance-database-min-free-mi-b = Minimum terugkerbaar ruimte (MiB)
+
+admin-settings-help-maintenance-database-min-free-mi-b = Snip pagina reclame onder dit limiet.
+
+admin-settings-key-maintenance-database-max-wal-mi-b = Maximale achtergrond checkpoint input (MiB)
+
+admin-settings-help-maintenance-database-max-wal-mi-b = Defer body collectie, reclame en checkpoints terwijl het WAL-bestand dit limiet overschrijdt.
+
+admin-settings-key-mail-signature-position = Handtekening positie
+
+admin-settings-help-mail-signature-position = Plaats de ondertekeningen na je tekst voordat de gesproken berichten worden voorgelegd, of aan het einde van het hele bericht.
+
+admin-settings-key-retention-source-failures-grace-days = Afgesloten sign-in-kern records
+
+admin-settings-help-retention-source-failures-grace-days = Dagen om verlengde per-source sign-in mislukte records voor onderzoek te behouden.
+
+admin-settings-key-retention-remembered-devices-grace-days = Verloren herinnerde apparaten
+
+admin-settings-help-retention-remembered-devices-grace-days = Dagen om herinnerde-tools records na uiterste termijn te behouden.
+
+admin-settings-key-incidents-auto-recovery-samples = Gezonde proeven voor herstel
+
+admin-settings-help-incidents-auto-recovery-samples = Consecutive gezonde waarnemingen nodig voordat de herstel wordt opgenomen.
+
+admin-settings-key-incidents-auto-transient-minutes = Transient incident venster
+
+admin-settings-help-incidents-auto-transient-minutes = Duur in minuten gebruikt om kortleeftijd dienstincidenten te classificeren.
+
+admin-settings-key-incidents-auto-resolve-transient = Transitievenementen automatisch oplossen
+
+admin-settings-help-incidents-auto-resolve-transient = Automatisch oplossen van de in aanmerking komende korte incidenten na de geconfigureerde herstelbewakingen.
+
+admin-settings-key-incidents-auto-failure-samples = Falen voor een incident
+
+admin-settings-help-incidents-auto-failure-samples = Herhaalde mislukte gezondheidsbeoordelingen werden nodig voordat een operatie-incident werd geopend.
+
+admin-settings-key-incidents-nis2-trust-service = Vertrouwensdiensten rapportage context
+
+admin-settings-help-incidents-nis2-trust-service = Geef de geconfigureerde trust-service context toe aan incidentvoorbereiding van NIS2.
+
+admin-settings-key-incidents-notify-operator-addresses = incidenten melding ontvangers
+
+admin-settings-help-incidents-notify-operator-addresses = De e-mailadres van de exploitant die geconfigureerde incidenten meldingen ontvangt.
+
+admin-settings-key-compliance-mail-allow-private = Privé naleving relay bestemmingen
+
+admin-settings-help-compliance-mail-allow-private = Toegeeft uitdrukkelijk goedgekeurde particuliere netwerkbestemmingen voor naleving kennisgeving mail.
+
+admin-settings-key-compliance-mail-require-proxy = Proxy nodig voor compliance mail
+
+admin-settings-help-compliance-mail-require-proxy = Verwijder naleving van kennisgevingen wanneer de geconfigureerde proxy route niet beschikbaar is.
+
+admin-settings-key-retention-compliance-mail-days = Compliance Notificatie behoud
+
+admin-settings-help-retention-compliance-mail-days = Dagen om de naleving van de kennisgeving van de levering van records te behouden.
+
+admin-settings-key-dsr-notify-email-admins = Informeren van administratoren over gegevensverzoeken
+
+admin-settings-help-dsr-notify-email-admins = Stuur administrator-informeringen voor kwalificerende gegevensverzoeken evenementen.
+
+admin-settings-key-dsr-notify-operator-addresses = Data request notification ontvangers
+
+admin-settings-help-dsr-notify-operator-addresses = De exploitant e-mailadressen voor geconfigureerde gegevensverzoeksinformaties.
+
+admin-settings-key-dsr-notify-email-requester = E-mail gegevensverzoek updates
+
+admin-settings-help-dsr-notify-email-requester = Stuur configureerde gegevensverzoeken bijwerken naar de aanvrager.
+
+admin-settings-key-compliance-mail-protocol = Notificatie Protocol
+
+admin-settings-help-compliance-mail-protocol = Kies SMTP of JMAP voor systeemcompliance-annootingen. Bovendien gebruik je de system_mail-egress route en behoud je onzekerheid over de levering.
+
+admin-settings-key-compliance-mail-jmap-session-url = System-mail JMAP-sessie URL
+
+admin-settings-help-compliance-mail-jmap-session-url = HTTPS-opvinding URL. Zorg voor het wachtwoord via MW_COMPLIANCE_JMAP_PASSWORD of MW_COMPLIANCE_JMAP_PASSWORD_FILE; de zenders moeten een toegestane upstream identiteit zijn.
+
+admin-settings-key-retention-request-metrics-detail-days = Vraag weg detail behoud
+
+admin-settings-help-retention-request-metrics-detail-days = Dagen om de normalisatie van de route details te houden terwijl het behoud van de aggregate aanvraag afzonderlijk wordt berekend.
+
+admin-settings-key-observability-database-growth-alerts = Database Growth Alerts
+
+admin-settings-help-observability-database-growth-alerts = Waarschuwing over een duurzame groeiende toewijzing van de database; alleen een groot bestand triggerert geen waarschuwing.
+
+admin-settings-key-observability-database-growth-mi-bper-minute = Database Growth Warning Limit (MiB/min)
+
+admin-settings-help-observability-database-growth-mi-bper-minute = Duurzame groeipercentage dat een operator waarschuwt.
+
+admin-settings-key-search-ram-cache-total-mi-b = Zoeken naar RAM budget (MiB)
+
+admin-settings-help-search-ram-cache-total-mi-b = Total budget per serverproces voor bewaardde zoekindexbestanden. Set to zero om RAM-kopies te ontgrendelen.
+
+admin-settings-key-search-ram-cache-account-mi-b = Search RAM limit per account (MiB)
+
+admin-settings-help-search-ram-cache-account-mi-b = Een RAM-copie voor vaak gesucht mailboxes mogelijk maken. Set to zero om het voor het account te ontgrendelen. Een 1 GiB account limit vereist ook een totale budget van ten minste 1024 MiB.
+
+admin-settings-key-search-ram-cache-idle-seconds = Zoek RAM idle timeout (seconden)
+
+admin-settings-help-search-ram-cache-idle-seconds = Verwijder een RAM-copie van een account na deze lange tijd zonder een geïndiceerde zoekopdracht.
+
+admin-settings-key-search-ram-cache-min-queries = Indicatie voor RAM verwarming
+
+admin-settings-help-search-ram-cache-min-queries = Het aantal recente geïndiceerde zoekopdrachten dat moet komen voordat de server begint een RAM-copie in de achtergrond te bouwen.
+
+admin-settings-key-privacy-body-image-cache-enabled = Cache lichaamsbeelden in de browser
+
+admin-settings-help-privacy-body-image-cache-enabled = Op door standaard. Toegeven privé browser HTTP caching van gedownload remote en inline boodschap afbeeldingen. Gebruikers kunnen dit overlinden tenzij gesloten. Dit verandert niet de server beeld cache.
+
+admin-settings-key-privacy-body-image-cache-ttl-secs = Browser lichaamsbeeld cache levensduur
+
+admin-settings-help-privacy-body-image-cache-ttl-secs = Maximale privé browser cache levensduur in seconden. Range 60–94608000 (treen 365-daagse jaren); standaard 600. Gebruikers kunnen dit overlijden tenzij gesloten. wijzigingen stellen gebruik van nieuwe beeld URL's op de volgende berichtloading.
+
+admin-settings-key-assistant-instructions = Assistente instructies
+
+admin-settings-help-assistant-instructions = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-archive-instructions = A. Archief instructies
+
+admin-settings-help-assistant-archive-instructions = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-include-message-context = Deel geselecteerde berichten context
+
+admin-settings-help-assistant-include-message-context = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-context-limit = Maximale contextberichten
+
+admin-settings-help-assistant-context-limit = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-history-limit = Assistant conversatie geschiedenis wordt
+
+admin-settings-help-assistant-history-limit = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-allow-search = Helpende zoek- en lezingsverlening
+
+admin-settings-help-assistant-allow-search = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-allow-archive = Helpdesk archief
+
+admin-settings-help-assistant-allow-archive = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-allow-settings = Toegeeft assistent voorkeurswijzigingen
+
+admin-settings-help-assistant-allow-settings = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-allow-indexing = De assistent-index herbouw
+
+admin-settings-help-assistant-allow-indexing = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-allow-triggers = Help om snel triggers te laten
+
+admin-settings-help-assistant-allow-triggers = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-archive-rules = De regels van het archief
+
+admin-settings-help-assistant-archive-rules = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-assistant-triggers = De assistent prompt triggers
+
+admin-settings-help-assistant-triggers = Gebruikersassistentiepolitie. defecten en locks gelden voor de implementatie, domein en gebruikersgebied. acties vereisen menselijke beoordeling.
+
+admin-settings-key-views-assistant-visibility = Assistant Side Bar zichtbaarheid
+
+admin-settings-help-views-assistant-visibility = Toon, verbergen of de assistent laten zien wanneer het merkbaar is. Leverancier en capaciteitsbeleid blijven van toepassing.
+
+admin-settings-key-views-assistant-name = De naam van de assistent
+
+admin-settings-help-views-assistant-name = Kennisnaam voor de assistent; leeg gebruikt de vertaalde standaard.
+
+admin-settings-key-views-assistant-show-count = Toon assistent count
+
+admin-settings-help-views-assistant-show-count = Toon de assistent notable-item count naast zijn naam.
+
+admin-settings-key-assistant-limits = Assistant aanvraag en token budgetten
+
+admin-settings-help-assistant-limits = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-streaming = Stream assistent reacties
+
+admin-settings-help-assistant-streaming = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-chat-history = Houd de assistent chat geschiedenis
+
+admin-settings-help-assistant-chat-history = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-chat-history-days = Assistant chat geschiedenis behoud
+
+admin-settings-help-assistant-chat-history-days = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-max-chat-tabs = Maximale assistent chat tabs
+
+admin-settings-help-assistant-max-chat-tabs = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-dictation = De assistent-dictatie is toegestaan
+
+admin-settings-help-assistant-allow-dictation = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-floating = Toegeeft Floating Assistant Window
+
+admin-settings-help-assistant-allow-floating = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-agent-mode = De assistent agenten modus
+
+admin-settings-help-assistant-agent-mode = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-skip-confirmations = Skip toegestane actie bevestiging
+
+admin-settings-help-assistant-skip-confirmations = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-bypass = Toegeeft assistent bevestiging bypass
+
+admin-settings-help-assistant-allow-bypass = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-destructive = Vermindering destructieve assistente acties
+
+admin-settings-help-assistant-allow-destructive = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-delete = Toegeeft assistent verwijdering
+
+admin-settings-help-assistant-allow-delete = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-organize = Toegeeft assistentorganisatie
+
+admin-settings-help-assistant-allow-organize = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-unsubscribe = Toegeeft assistent zich niet aan te melden
+
+admin-settings-help-assistant-allow-unsubscribe = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-agent-max-steps = Maximale agentenstappen per verzoek
+
+admin-settings-help-assistant-agent-max-steps = Administratorbeleid en mailboxrechten blijven van kracht. Agent automatisering en destructieve acties ontbreken.
+
+admin-settings-key-assistant-allow-draft = Toegeeft assistent ontwerpen
+
+admin-settings-help-assistant-allow-draft = Toolsvergunning binnen administratorcapaciteit en mailbox toegang daken.
+
+admin-settings-key-assistant-allow-outbox = Helpdesk Outbox Inspectie
+
+admin-settings-help-assistant-allow-outbox = Toolsvergunning binnen administratorcapaciteit en mailbox toegang daken.
+
+admin-settings-key-assistant-allow-read-body = Toegeeft assistent bericht body context
+
+admin-settings-help-assistant-allow-read-body = Toolsvergunning binnen administratorcapaciteit en mailbox toegang daken.
+
+admin-settings-key-ui-context-menus = Context menu order en zichtbaarheid
+
+admin-settings-help-ui-context-menus = Sparse bestelde inzichten zoals show:message/reply en hide:message/delete. geldt alleen voor momenteel geautoriseerde acties. Verwaarloosde items behoudt hun oorspronkelijke zichtbaarheid en order. Global en domeinnafwijkingen kunnen worden gesloten; gebruikers kunnen erfgoed herstellen.
+
+admin-settings-key-mail-bulk-actions = Bulk selectie actie layout
+
+admin-settings-help-mail-bulk-actions = Besteld snel: of meer: inloggen voor geselecteerde berichten en volledige bestanden. Vergeet acties worden verborgen. volledige bestanden voorinstellingen worden op standaard geopend. Feature switches en mailbox-vergunningen blijven autoritair.
+
+admin-settings-key-mail-select-all-mode = Selecteer alle keyboard gedrag
+
+admin-settings-help-mail-select-all-mode = context volgt de actieve boodschapslijst of boodschapslijst-body-oppervlak; lijst selecteert berichten; boodschap selecteert body text; native houdt het gedrag van de browser.
+
+admin-settings-key-mail-select-all-prefer-hovered = Prefereren gehaald mail oppervlak voor Selecteer alle
+
+admin-settings-help-mail-select-all-prefer-hovered = In context modus, gebruik de oppervlakte onder de indicator wanneer de focus niet in een bewerkbare veld. Gebruikers kunnen deze standaardlijn overslaan tenzij de beleid is gesloten.
+
+admin-settings-key-mail-smart-archive-enabled = Smart archief mogelijk maken
+
+admin-settings-help-mail-smart-archive-enabled = Zie Smart Archive acties. Speciale mappen zijn nooit ingedeelde bestemmingen.
+
+admin-settings-key-mail-smart-archive-replace-archive = Vervang de gewone archief met Smart Archive
+
+admin-settings-help-mail-smart-archive-replace-archive = Gebruik Smart Archive voor de belangrijkste archiefactie wanneer het is ingeschakeld. Ordinary Archive blijft beschikbaar in het berichtcontextmenu.
+
+admin-settings-key-mail-smart-archive-strategy = De standaard Smart Archive strategie
+
+admin-settings-help-mail-smart-archive-strategy = Kies een zenders, domeinen, gesprekken, zendersfrequentie of uitdrukkelijk toegestaan AI context matching.
+
+admin-settings-key-mail-smart-archive-multiple-folders = Multiple Smart Archive bestemmingen
+
+admin-settings-help-mail-smart-archive-multiple-folders = Vraag, kies de nieuwste map of kies de meest gebruikte map wanneer de geschiedenis meerdere geschikt bestemmingen bevat.
+
+admin-settings-key-mail-smart-archive-confirmation = Smart Archive bevestiging
+
+admin-settings-help-mail-smart-archive-confirmation = Altijd beoordelen, herzien wanneer nodig, of archief zonder optionele bevestiging. De missende bestemmingen hebben nog steeds een keuze nodig.
+
+admin-settings-key-mail-smart-archive-fallback = Smart Archive voor Fallback
+
+admin-settings-help-mail-smart-archive-fallback = Gebruik de uitdrukkelijke archiefmap, vraag een bestemming of annuleer wanneer geen overeenkomstige bestemming is gevonden.
+
+admin-settings-key-mail-smart-archive-history-limit = Smart Archive geschiedenis scan limit
+
+admin-settings-help-mail-smart-archive-history-limit = Maximale metadata-records die worden onderzocht per kwalificerende map. boodschappelijke bodes worden niet gedownload voor geschiedenis-enquireeringen.
+
+admin-settings-key-mail-smart-archive-include-subdomains = Inclusie van subdomains in domein matching
+
+admin-settings-help-mail-smart-archive-include-subdomains = Overweeg de verzend subdomains wanneer het gaat om de domeinnaal geschiedenis. exacte lokale domeinnaal filteren blijft autoritair.
+
+admin-settings-key-mail-smart-archive-excluded-folders = Uitgesloten Smart Archive mappen
+
+admin-settings-help-mail-smart-archive-excluded-folders = Rollen of map-identificatoren die zijn uitgesloten van ingedeelde bestemmingen. Speciale mappen zijn altijd uitgesloten, zelfs als hier verwaarloosd.
+
+admin-settings-key-reader-actions-smart-archive = Smart Archive Reader Actie Plaats
+
+admin-settings-help-reader-actions-smart-archive = Selecteer de toolbar, Meer menu of verborgen locatie.Smart Archive moet ook worden ingeschakeld door de beleidsregeling.
+
+admin-settings-key-time-message-year = Datum van het jaar weergeven
+
+admin-settings-help-time-message-year = Kies wanneer de datum-etiketten van de boodschap het jaar toont, inclusief de datum van een ander lopend jaar.
+
+admin-settings-key-time-message-show-time = Geef bericht datum tijd
+
+admin-settings-help-time-message-show-time = Inclusie van de tijd in de datum-label van de boodschap.
+
+admin-settings-key-mail-smart-archive-history-days = Smart Archive geschiedenis leeftijd
+
+admin-settings-help-mail-smart-archive-history-days = Controleer alleen deze vele dagen metadata-historie in elke kwalificerende map. Zero bevat alle data; maximaal 36,500 dagen.
+
+admin-settings-key-mail-smart-archive-history-per-folder = Smart Archive geschiedenis records per map
+
+admin-settings-help-mail-smart-archive-history-per-folder = Inspectie 10–100,000 De recente metadata worden onafhankelijk opgenomen in elke kwalificerende map. Default 1,000. Date filtering wordt afzonderlijk gecontroleerd. Verborgen of onbeperkte geschiedenis wordt geïdentificeerd voor herziening.
+
+admin-settings-key-mail-cache-persist-lists = Persistente browser boodschappen lijsten
+
+admin-settings-help-mail-cache-persist-lists = Bewaar geencrypteerde boodschappenlijsthoofden in deze browser door standaard. dit maakt niet mogelijk dat persistente boodschappen-body caching; body storage blijft een afzonderlijke opt-in.
+
+admin-settings-key-mail-cache-list-retention-seconds = Browser Message-List behoud
+
+admin-settings-help-mail-cache-list-retention-seconds = Verwijder gecodeerde cached headers voor 3,600 om 94,608,000 2 seconden (tot 3 jaar) De standaard: 2,592,000 De tweede (30 dagen )
+
+admin-settings-key-mail-cache-delta-updates = Vernieuw de boodschappelijsten met deeltjes
+
+admin-settings-help-mail-cache-delta-updates = Reconsileer cached lijsten met behulp van wijzigingen op opnieuw geopend wanneer ondersteund. terug naar een volledige query wanneer de server of query-status niet kan voorzien van veilige deltas.
+
+admin-settings-key-mail-smart-archive-rules = De regels van Smart Archive
+
+admin-settings-help-mail-smart-archive-rules = Bestelde letterlijke zenders, domeinen, onderwerpen en complete-body regels, verspreid naar een exacte mailbox en opslagautoriteit. eerste match wint; beoordelingsopties worden alleen uitdrukkelijk herinnerd.
+
+admin-settings-key-assistant-agent-goals = Doelloops mogelijk maken
+
+admin-settings-help-assistant-agent-goals = Blijf actief totdat de doelstellingen zijn voltooid, geblokkeerd, gestopt of een geconfigureerde limiet is bereikt.
+
+admin-settings-key-assistant-agent-persistence = Goedkeuren privé opslaan
+
+admin-settings-help-assistant-agent-persistence = Houd een beperkte doel en taak status in een versleutelde browseropslag. hersteldoelen vereisen altijd uitdrukkelijke Resume.
+
+admin-settings-key-assistant-activity-summaries = Toon activiteiten samenvattingen
+
+admin-settings-help-assistant-activity-summaries = Toon host-recorded acties en resultaten, zonder privé model redenering.
+
+admin-settings-key-assistant-allow-task-tools = Toegeeft doel taak tools
+
+admin-settings-help-assistant-allow-task-tools = Toegeeft beoordeelde taakplannen, afhankelijkheidsketens, taak updates en vooruitgang vragen. Dit geeft geen mailbox-vergunningen.
+
+admin-settings-key-assistant-agent-goal-max-turns = Maximum model draait per doel
+
+admin-settings-help-assistant-agent-goal-max-turns = Toegeeft 1 om 100 modelverzoeken per doel, inclusief mislukte verzoeken. De standaard: 20.
+
+admin-settings-key-assistant-agent-goal-max-retries = Maximale retries per doel
+
+admin-settings-help-assistant-agent-goal-max-retries = Laat 0 tot 3 retries van mislukt modelverzoeken. Mailbox mutaties worden nooit automatisch retreated.
+
+admin-settings-key-assistant-agent-goal-retention-days = Bevrijding van doelbehoud
+
+admin-settings-help-assistant-agent-goal-retention-days = Houd geencrypteerde doelen gedurende 1 tot 3650 dagen. standaard: 30.
+
+admin-settings-key-assistant-configurations = Assistente configuratie
+
+admin-settings-help-assistant-configurations = Creëer aangeduide modes, persoonlijkheden, instructies en verzochte tool subset. bestaande administrator-aanbiedingen blijven de plafond.
+
+admin-settings-key-assistant-active-configuration = Actieve assistent configuratie
+
+admin-settings-help-assistant-active-configuration = Selecteer een vooraf ingestelde of aangepaste configuratie. leverancier-referenties veranderen niet het toegewezen backend-leverancier-profiel.
+
+admin-settings-key-assistant-agent-enabled-default = De assistent agenten modus
+
+admin-settings-help-assistant-agent-enabled-default = De bestaande mailbox-vergunningen blijven van kracht. Skipping-confirmations en destructieve capaciteiten blijven van kracht.

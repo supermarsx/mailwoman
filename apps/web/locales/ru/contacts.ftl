@@ -305,3 +305,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Отменить
+
+contacts-visit-domain = Открыть { $domain } в новой вкладке

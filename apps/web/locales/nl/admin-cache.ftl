@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: nl · Source: ../en/admin-cache.ftl
+
 admin-cache-title = Cacheonderhoud
 admin-cache-help = E-mailinhoud in de cache verloopt standaard na 60 dagen zonder gebruik. Bij het openen van een verlopen bericht wordt de inhoud opnieuw gedownload. Oorspronkelijke berichten, concepten en beschermde lokale inhoud blijven behouden.
 admin-cache-expiry = Levensduur van berichten in de cache
@@ -51,7 +54,7 @@ admin-cache-prepared-help = Alleen metadata; elk antwoord vereist actuele bron- 
 admin-cache-prepared-enabled = Voorbereide metadata inschakelen
 admin-cache-prepared-budgetMiB = RAM-budget (MiB)
 admin-cache-prepared-maxEntries = Maximum pagina’s in cache
-admin-cache-prepared-maxAccounts = Maximum accounts
+admin-cache-prepared-maxAccounts = Maximale rekeningen
 admin-cache-prepared-idleSeconds = Bewaren bij inactiviteit (seconden)
 admin-cache-prepared-limits = Vastgehouden en verwijderde resultaten blijven meetellen. Parser-, SQL- en RSS-geheugen staan apart. De standaardwaarden zijn niet afgestemd op 10.000 gebruikers.
 admin-cache-prepared-refresh = Na publicatie geldt het opgeslagen beleid vóór de volgende geschikte voorbereiding. Uitschakelen maakt oude kandidaten ongeldig; vernieuw de status van dit proces.

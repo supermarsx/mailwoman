@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = Alleen als een controle mislukt
 avatars-require-auth-never = Nooit (alleen match op domein)
 
 avatars-unverified-sender = Ongeverifieerde afzender · Er wordt geen merkpictogram weergegeven omdat dit bericht de authenticatiecontrole niet heeft doorstaan
+
+avatars-require-auth-dmarc-or-dkim = Verplichte DMARC of matching DKIM
+
+avatars-require-auth-dmarc = De vereiste DMARC

@@ -124,3 +124,41 @@ reader-autoHideHeader = 自动隐藏邮件标头
 reader-autoHideHeader-help = 打开每封邮件时折叠发件人、收件人和元数据详情。主题和操作保持可见。使用显示标头可查看详情。默认关闭。
 reader-header-show = 显示标头
 reader-header-hide = 隐藏标头
+
+reader-option-list = 共用列表
+
+reader-attachment-tooltip-size = 尺寸: { $size }
+
+reader-attachment-tooltip-type = 文件类型: { $type }
+
+reader-attachmentsTooltipName = 文件名称在附件工具提示
+
+reader-attachmentsTooltipName-help = 显示在转移或集中附件时的完整文件名。
+
+reader-attachmentsTooltipSize = 文件大小在附件工具提示
+
+reader-attachmentsTooltipSize-help = 显示每个附件的尺寸在其工具提示中。
+
+reader-attachmentsTooltipType = 文件类型在附件工具提示
+
+reader-attachmentsTooltipType-help = 显示每个附件工具提示中的所指定的文件类型。
+
+reader-card-scroll = 當斯克拉
+
+reader-card-scroll-help = 选择什么是压缩,当你滑动下方,并在你滑动上方返回。
+
+reader-scrollHideHeader = 微型消息头
+
+reader-scrollHideHeader-help = 破坏发送者、接收者和消息信息,而在下滑时。
+
+reader-scrollHideAttachments = 隐藏附件栏
+
+reader-scrollHideAttachments-help = 隐藏附件栏,在滑动下方。
+
+reader-scrollHideRemoteImages = 隐藏远程图像栏
+
+reader-scrollHideRemoteImages-help = 隐藏远程图像控制器,在滑动下方。
+
+reader-scrollHideLinkedFiles = 隐藏链接文件栏
+
+reader-scrollHideLinkedFiles-help = 隐藏消息的外部链接和链接文件控制器,而在扫描下方。

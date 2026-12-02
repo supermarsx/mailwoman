@@ -31,3 +31,19 @@ response-templates-discard = Отменить несохранённые изм�
 response-templates-saving = Сохранение шаблонов…
 response-templates-saved = Шаблоны сохранены
 response-templates-invalid = Проверьте названия шаблонов, текст сообщений и размер библиотеки. Каждому шаблону нужны уникальный идентификатор, название и текст сообщения.
+
+response-templates-workspace = Шаблоны
+
+response-templates-workspace-help = Создайте полные шаблоны сообщения, канечные ответы или снайпеты. Оставьте предмет и получатели белыми для текста, который вы хотите повторно использовать с композитного ребра.
+
+response-templates-compose = Состав из шаблона
+
+response-templates-sidebar = Показать шаблоны в боковой панели
+
+response-templates-header-subject = Субъекты (опциональный)
+
+response-templates-header-to = Для (опциональный)
+
+response-templates-header-cc = Cc (выборная)
+
+response-templates-header-bcc = Bcc (выборная форма)

@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ru · Source: ../en/regional.ftl
+
 regional-title = Регион и форматы даты и времени
 regional-help = Автоматические значения зависят от языка и региона. Форматы не меняют сохранённые даты.
 regional-region = Регион
@@ -17,3 +20,19 @@ regional-preview = Пример формата (UTC)
 regional-invalid = Используйте auto, допустимый регион или поддерживаемый шаблон. Закройте кавычки.
 regional-discard = Отменить несохранённые изменения формата?
 regional-clock-auto = { regional-auto }
+
+regional-messageYear = Год в сообщении Даты
+
+regional-messageYear-help = Применяется к автоматическим датам в списке сообщений. Выбранный формат даты или персонализированный шаблон имеет прецедент. текущий год следует часовой зоне отображения.
+
+regional-year-auto = Покажите, когда это отличается от текущего года
+
+regional-year-always = Всегда показываем год
+
+regional-year-never = Никогда не показывайте год
+
+regional-messageShowTime = Показать время в датах сообщения
+
+regional-messageShowTime-help = Включите время дня рядом с датами в список сообщений.
+
+regional-custom = Свои персонализированные...

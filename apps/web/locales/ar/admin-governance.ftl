@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = العقود
 governance-transfer = عمليات نقل البيانات
 governance-control = ربط الضوابط

@@ -40,8 +40,8 @@ backend-editor-username-format = Format nazwy użytkownika do uwierzytelniania
 backend-editor-username-help = Zmienia się tylko nazwa użytkownika wysyłana do tego backendu. Identyfikatory kont, tożsamości e-mail, aliasy i podmioty zasad pozostają bez zmian. JMAP używa obecnie pełnej tożsamości e-mail.
 backend-editor-format-fullEmail = Pełny adres e-mail
 backend-editor-format-localUser = Lokalna nazwa użytkownika
-backend-editor-format-domainUser = DOMAIN\username
-backend-editor-format-userRealm = username@realm
+backend-editor-format-domainUser = Nazwa domeny / Username
+backend-editor-format-userRealm = Nazwa użytkownika@realm
 backend-editor-format-custom = Szablon niestandardowy
 backend-editor-auth-domain = Domena uwierzytelniania
 backend-editor-auth-domain-help = Domena katalogu lub Windows umieszczana przed ukośnikiem odwrotnym, na przykład CORP. Nie zmienia domeny e-mail.
@@ -127,4 +127,3 @@ backend-ews-workstation = Stacja robocza (opcjonalna)
 backend-ews-workstation-help = Opcjonalna nazwa wysyłana podczas negocjacji NTLM. Pozostaw puste, aby użyć domyślnej.
 backend-ews-domain = Domena Windows (NTLM)
 backend-ews-domain-help = Wymagana domena NTLM, niezależna od formatu nazwy użytkownika. Do 128 liter ASCII, cyfr, kropek, podkreśleń lub łączników.
-

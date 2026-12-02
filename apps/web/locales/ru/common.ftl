@@ -65,7 +65,7 @@ common-nav-close = Закрыть папки и приложения
 #    account-wide attachments screen needs no extra catalog fetch) ------------
 common-attach-title = Вложения
 common-attach-search = Поиск вложений
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = фамилия:репортаж тип:pdf больше:1mb от:алице
 common-attach-filter-type = Фильтр по типу
 common-attach-loading = Загрузка вложений…
 common-attach-empty = Нет подходящих вложений.
@@ -158,11 +158,23 @@ common-reload-app = Перезагрузить приложение
 common-new-version-reloading = Доступна новая версия, выполняется перезагрузка…
 common-attach-account-changed = Учётная запись изменилась во время загрузки вложений. Откройте «Вложения» снова для текущей учётной записи.
 common-attach-search-account = Искать во всей учётной записи
-common-attach-scanning = Поиск… Проверено страниц сообщений: { $pages } · найдено файлов: { $count }
-common-attach-scan-cancelled = Поиск отменён · найдено файлов: { $count } на страницах: { $pages }. Результаты неполные.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 Файл найден
+       *[other] { $count } Файлы найдены
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 файл найден. результаты неполны.
+       *[other] { $count } Файлы найдены. результаты неполны.
+    }
 common-attach-scan-incomplete = Поиск прерван · найдено файлов: { $count }. Повторите, чтобы искать во всей учётной записи.
 common-attach-scan-limited = Показаны первые 1000 подходящих файлов. Уточните фильтры, чтобы найти нужные файлы.
-common-attach-scan-complete = Поиск завершён · найдено файлов: { $count } на страницах сообщений: { $pages }
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 Файл найден
+       *[other] { $count } Файлы найдены
+    }
 common-attach-browse-pages = Просмотр по страницам
 common-attach-cancel-search = Отменить поиск
 multiselect-selected = Выбрано: { $label }
@@ -286,3 +298,15 @@ ce-send = Отправить отчёт
 ce-send-retry = Повторить отправку
 ce-report-help = Администраторы могут найти отправленные отчёты в разделе «Наблюдаемость → Ошибки клиента» по этому коду.
 common-signed-out = Вы успешно вышли из системы
+
+common-toast-expand = Расширение уведомления
+
+common-toast-collapse = Упадка уведомления
+
+common-toast-count = { $count } уведомления
+
+common-toast-dismiss-all = Скрыть все
+
+common-toast-dismiss-all-label = Отменить все уведомления
+
+common-module-assistant = ИИ-ассистент

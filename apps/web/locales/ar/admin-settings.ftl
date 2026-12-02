@@ -212,7 +212,7 @@ admin-settings-help-limit-send-per-hour = سياسة الإرسال في الس�
 admin-settings-key-limit-recipients-per-message = المستلمون في الرسالة
 admin-settings-help-limit-recipients-per-message = سياسة عدد المستلمين؛ الصفر يعني بلا حد. ما زال الإنفاذ وقت التشغيل معلقًا.
 admin-settings-cat-import = الاستيراد
-admin-settings-cat-webhooks = Webhooks
+admin-settings-cat-webhooks = Webhook
 admin-settings-cat-realtime = التحديثات الفورية
 admin-settings-cat-privacy = الخصوصية
 admin-settings-cat-observability = المراقبة
@@ -2650,7 +2650,7 @@ admin-settings-key-mail-unified-account-open-first = الفتح أولًا
 admin-settings-help-mail-unified-account-open-first = اختر حسابات ومجلدات صندوق البريد الافتراضي. تُطبق قيود المسؤول دائمًا.
 admin-settings-key-mail-unified-account-name = اسم العرض
 admin-settings-help-mail-unified-account-name = اختر حسابات ومجلدات صندوق البريد الافتراضي. تُطبق قيود المسؤول دائمًا.
-admin-settings-key-mail-unified-account-avatar = Avatar
+admin-settings-key-mail-unified-account-avatar = الصورة الرمزية
 admin-settings-help-mail-unified-account-avatar = اختر حسابات ومجلدات صندوق البريد الافتراضي. تُطبق قيود المسؤول دائمًا.
 
 admin-settings-key-mail-attachment-warnings = تحذيرات أمان المرفقات
@@ -2901,3 +2901,575 @@ admin-settings-key-folders-user-section-collapsible = السماح بطي مجل
 admin-settings-help-folders-user-section-collapsible = عند التعطيل يبقى القسم موسعًا ويختفي الزر.
 admin-settings-key-mail-message-list-filter-query = التصفية
 admin-settings-help-mail-message-list-filter-query = توريث إعدادات الحساب. تسري التغييرات على هذا المجلد فقط وتحترم قيود المسؤول.
+
+admin-settings-key-assistant-show-settings-when-disabled = عرض إعدادات مساعد عند انقطاع
+
+admin-settings-help-assistant-show-settings-when-disabled = الحفاظ على قسم المساعد في إعدادات المستخدم عندما تكون الميزة مفتوحة أو غير متوفرة.هذا الإعداد يسيطر فقط على المرور.
+
+admin-settings-key-mail-send-presets = إرسال رسائل متأخرة
+
+admin-settings-help-mail-send-presets = إعداد القصص القصيرة المعروضة في المكون والخروج. إضافة، إعادة تسمية، إعادة ترتيب، تحرير أو إخفاء القصص القصيرة. إغلاق السياسة للحفاظ على القصص القصيرة متسقة في نطاق المختار.
+
+admin-settings-key-retention-image-handles-grace-days = الصورة المتأخرة معالجة الاحتفاظ
+
+admin-settings-help-retention-image-handles-grace-days = يتم الاحتفاظ بأدوات الصورة التي انتهت أيامها قبل التنظيف.صفر يزيلها بعد انتهاء الصلاحية.
+
+admin-settings-key-mail-templates-show-in-sidebar = عرض النماذج في الربع الجانبي
+
+admin-settings-help-mail-templates-show-in-sidebar = عرض مساحة عمل القوالب في شريط الجانب في مربع البريد بينما يتم تشغيل القوالب.يمكن للمسؤولين إعداد وإغلاق الاقتراح.
+
+admin-settings-key-folders-colour = ملعقة ملعقة ملعقة ملعقة
+
+admin-settings-help-folders-colour = إعداد لون #RRGGBB لأيقونات المجلد والأسماء. إزالة القيمة لتتبع الموضوع. إغلاقها لمنع الإفراط الفردي.
+
+admin-settings-key-reader-actions-create-task = إنشاء عمل مهمة
+
+admin-settings-help-reader-actions-create-task = اختر شريط الأدوات، المزيد من القائمة أو الخفية لإنشاء مهمة من رسالة.
+
+admin-settings-key-receipts-schedule-allowed = قراءة المواعيد المقررة
+
+admin-settings-help-receipts-schedule-allowed = السماح للمستخدمين بتحديد مستويات القراءة المطلوبة للرسالة أو المرسل.
+
+admin-settings-key-mail-unified-inbox = البريد المشترك
+
+admin-settings-help-mail-unified-inbox = قم بتصفح وتبحث عن مربع البريد الرئيسي والربط معًا.
+
+admin-settings-key-mail-cross-account-transfer = نسخ أو انتقل إلى حساب آخر
+
+admin-settings-help-mail-cross-account-transfer = نقل الرسائل بين صناديق البريد المرتبطة التي تدعم التصدير والاستيراد.
+
+admin-settings-key-reader-scroll-hide-header = الرسالة الرئيسي الرئيسي على scroll
+
+admin-settings-help-reader-scroll-hide-header = إخفاء إرسال، المستلم، وإرسال رسالة التفاصيل على الانحناء إلى أسفل.
+
+admin-settings-key-reader-scroll-hide-attachments = إخفاء شريط الإرفاق على سكريل
+
+admin-settings-help-reader-scroll-hide-attachments = إخفاء شريط المرفقات على التمرير إلى أسفل. استعادة ذلك على التمرير إلى الأعلى.
+
+admin-settings-key-reader-scroll-hide-remote-images = إخفاء شريط الصور عن بعد على سكري
+
+admin-settings-help-reader-scroll-hide-remote-images = إخفاء التحكم في الصورة عن بعد على التمرير إلى أسفل.
+
+admin-settings-key-reader-scroll-hide-linked-files = إخفاء صفحة الملفات المرتبطة على سكريل
+
+admin-settings-help-reader-scroll-hide-linked-files = إخفاء الروابط الخارجية والسيطرة على الملفات المرتبطة على التمرير إلى أسفل.
+
+admin-settings-key-accounts-show-folder-counts-on-hover = عرض المجلدات في mailbox hover
+
+admin-settings-help-accounts-show-folder-counts-on-hover = عرض غير قراءة ومجموع الحسابات لملفات الدخول، البريد المزعج، وإشعار بعد التمرير عبر صندوق البريد في حساب التمرير.
+
+admin-settings-key-notifications-incoming-toast = البريد الإلكتروني توست
+
+admin-settings-help-notifications-incoming-toast = إظهار تحذير في التطبيق عند وصول البريد المطابق.
+
+admin-settings-key-notifications-incoming-native = إشعار البريد الإلكتروني الجديد
+
+admin-settings-help-notifications-incoming-native = استخدام إشعارات المتصفح أو نظام التشغيل.يتطلب إذن المتصفح.
+
+admin-settings-key-notifications-incoming-tab = وميض علامة تبويب المتصفح
+
+admin-settings-help-notifications-incoming-tab = يبدّل عنوان علامة التبويب حتى تنتقل إليها أو تنتهي مهلة التنبيه. عند تفعيل تقليل الحركة، يظهر مؤشر ثابت.
+
+admin-settings-key-notifications-incoming-highlight = إرسال رسائل متوفرة
+
+admin-settings-help-notifications-incoming-highlight = تبرز قصيرة الصفوف التي تم الحصول عليها حديثا دون تغيير في الاختيار.
+
+admin-settings-key-notifications-incoming-foreground = إشعارات الأصلية أثناء التركيز
+
+admin-settings-help-notifications-incoming-foreground = كما يظهر التحذيرات الأصلية أثناء استخدام هذا النافذة.
+
+admin-settings-key-notifications-incoming-include-junk = إمكانية إرسال هدايا ملف البريد المزعج
+
+admin-settings-help-notifications-incoming-include-junk = يتم تحويل البريد المزعج ما لم يتم تمكين ذلك. لا تزال قواعد نطاق المجلد والملفات المزعجة سارية المفعول.
+
+admin-settings-key-notifications-incoming-duration-seconds = مدة انتباه البريد الإلكتروني
+
+admin-settings-help-notifications-incoming-duration-seconds = ثانية قبل علامة التبويب الاهتمام و توقف ترتيب الارتباطات (2–120).
+
+admin-settings-key-notifications-incoming-scope = مجلد البريد الإلكتروني الجديد
+
+admin-settings-help-notifications-incoming-scope = اختر مربع الإدخال فقط، جميع المجلدات التي تتلقاها، أو المجلدات المختارة.الخطط، إرسال و إزالة لا يطلق أبدا تحذيرات البريد الإلكتروني الجديدة.
+
+admin-settings-key-notifications-events-queued = رسالة متوقعة أو مدرجة
+
+admin-settings-help-notifications-events-queued = اختر التحذيرات بعد أن يتم إعادة توجيه رسالة بنجاح أو التخطيط.
+
+admin-settings-key-notifications-events-sent = الرسالة التي يقبلها خادم البريد
+
+admin-settings-help-notifications-events-sent = اختيار التحذيرات بعد تقديم ناجح.هذا لا يثبت تسليم المستلم.
+
+admin-settings-key-notifications-events-failed = إرسال غير مؤكد أو غير مؤكد
+
+admin-settings-help-notifications-events-failed = اختر تحذيرات لإرسال الفشل والنتائج غير المؤكدة؛ يحتفظ Outbox بالظروف.
+
+admin-settings-key-notifications-events-security = إشعارات أمنية جديدة
+
+admin-settings-help-notifications-events-security = اختر تحذيرات تسجيلات مركز أمن جديد.تظل السجلات متاحة عندما يتم تحريك التحذيرات.
+
+admin-settings-key-notifications-events-update = نسخة تطبيق جديدة
+
+admin-settings-help-notifications-events-update = اختر التحذيرات عند إدخال نسخة جديدة من التطبيق.
+
+admin-settings-key-notifications-toasts-enabled = إظهار الإشعارات المنبثقة
+
+admin-settings-help-notifications-toasts-enabled = إظهار إشعارات مؤقتة داخل التطبيق. تظل مؤشرات التقدّم وأزرار التراجع متاحة.
+
+admin-settings-key-notifications-toasts-success = إشعارات النجاح
+
+admin-settings-help-notifications-toasts-success = إظهار تأكيدات النجاح.
+
+admin-settings-key-notifications-toasts-info = إشعارات المعلومات
+
+admin-settings-help-notifications-toasts-info = إظهار الإشعارات المعلوماتية.
+
+admin-settings-key-notifications-toasts-warning = إشعارات التحذير
+
+admin-settings-help-notifications-toasts-warning = إظهار تحذيرات مؤقتة.
+
+admin-settings-key-notifications-toasts-error = إشعارات الخطأ
+
+admin-settings-help-notifications-toasts-error = إظهار إشعارات خطأ مؤقتة. تظل الأخطاء ظاهرة في مواضعها في التطبيق.
+
+admin-settings-key-notifications-toasts-duration-seconds = مدة عرض الإشعار
+
+admin-settings-help-notifications-toasts-duration-seconds = المدة الافتراضية للإشعارات العادية بالثواني. تظل المهل الخاصة بالإجراءات المؤقتة سارية.
+
+admin-settings-key-notifications-toasts-limit = الحد الأقصى للإشعارات المرئية
+
+admin-settings-help-notifications-toasts-limit = الحد الأقصى للإشعارات العادية التي تظهر في وقت واحد (1–8).
+
+admin-settings-key-notifications-toasts-swipe = سباق إلى الإقالة
+
+admin-settings-help-notifications-toasts-swipe = إخفاء الإشعارات المنبثقة بالسحب الأفقي بالإصبع أو القلم.
+
+admin-settings-key-offline-request-persistence = توفير التخزين المستمر للمتصفح
+
+admin-settings-help-offline-request-persistence = عندما يتم تشغيل البريد المشفّع عبر الإنترنت، يقدم طلب استمرارية المتصفح لحماية الكاش من التخلص التلقائي.
+
+admin-settings-key-notifications-incoming-folders = المجلدات التحذيرية المختارة
+
+admin-settings-help-notifications-incoming-folders = يتم تضمين معرفات المجلد عند استخدام نطاق المجلد المحدد.
+
+admin-settings-key-notifications-incoming-muted-folders = المجلدات المتحولة
+
+admin-settings-help-notifications-incoming-muted-folders = لا تنبيه أبدا عن الرسائل في هذه المجلدات، بما في ذلك عندما يتطابق قاعدة الإشعار.
+
+admin-settings-key-realtime-actions-enabled = إمكانية إجراء WebSocket
+
+admin-settings-help-realtime-actions-enabled = يسمح إجراءات JSON المصادقة عبر WebSocket. تنطبق نفس التحقق الأمني والسياسات HTTP ؛ تحميل وتأكيد البقاء على HTTP.
+
+admin-settings-key-realtime-actions-prefer-web-socket = تفضيلات WebSocket
+
+admin-settings-help-realtime-actions-prefer-web-socket = يفضل WebSocket لعملية البريد المدعومة والجدول الزمني والإعدادات. العودة إلى HTTP قبل إرسالها فقط. لا يعود الاعتراف المفقود أبدًا تلقائيًا إلى تغيير.
+
+admin-settings-key-notifications-incoming-only-matching-rules = إشعار فقط بالقواعد المتوافقة
+
+admin-settings-help-notifications-incoming-only-matching-rules = إبلاغ البريد فقط يتماشى مع قاعدة إبلاغ؛ لا يزال يلبي الأولوية مطابقة القواعد الصامتة، ساعات الصمت والملفات الصامتة.
+
+admin-settings-key-maintenance-database-enabled = صيانة قاعدة البيانات في الخلفية
+
+admin-settings-help-maintenance-database-enabled = إمكانية إمكانية إعداد قاعدة بيانات خلفية محدودة.
+
+admin-settings-key-maintenance-database-orphan-bodies = جمع الأجسام غير المذكورة
+
+admin-settings-help-maintenance-database-orphan-bodies = إزالة فقط الجثث دون إشارات الرسالة، بعد فترة الخير المحددة.
+
+admin-settings-key-maintenance-database-incremental-vacuum = زيادة الادعاءات SQLite
+
+admin-settings-help-maintenance-database-incremental-vacuum = استئناف الصفحات المجانية المؤهلة في خطوات صغيرة؛ قواعد البيانات الحالية تحتاج إلى تحويل واحد خارج الإنترنت.
+
+admin-settings-key-maintenance-database-interval-seconds = فترة الحفاظ ( ثواني )
+
+admin-settings-help-maintenance-database-interval-seconds = الوقت بين المجموعات الخلفية، من 15 إلى 86400 ثانية.
+
+admin-settings-key-maintenance-database-batch-rows = الجسد لكل شريط
+
+admin-settings-help-maintenance-database-batch-rows = الحد الأقصى للجثث التي تم فحصها وجمعها في صفقة واحدة، من 1 إلى 512.
+
+admin-settings-key-maintenance-database-batch-mi-b = الحد الأقصى لحذف الجسم (MiB)
+
+admin-settings-help-maintenance-database-batch-mi-b = الحد الأقصى للبايتات المغلقة التي يتم حذفها لكل مجموعة.الأجسام الفردية الكبيرة تتطلب التنظيف خارج الإنترنت.
+
+admin-settings-key-maintenance-database-grace-hours = فترة الرحمة الجسدية (ساعات)
+
+admin-settings-help-maintenance-database-grace-hours = الحد الأدنى من الوقت بين مراقبة جسم غير مرجعي وإزالتها.
+
+admin-settings-key-maintenance-database-batch-pages = صفحة SQLite لكل شريط
+
+admin-settings-help-maintenance-database-batch-pages = الحد الأقصى للصفحات التي تم استردادها في زيادة ثمانية صفحات.
+
+admin-settings-key-maintenance-database-max-run-ms = ميزانية عمل بوتش (milliseconds)
+
+admin-settings-help-maintenance-database-max-run-ms = يمكن أن تضاف الانتظار القصير والرقابة السلبية الحد الأقصى الحجم إلى الوقت.
+
+admin-settings-key-maintenance-database-min-free-mi-b = الحد الأدنى من المساحة القابلة للاسترداد (MIB)
+
+admin-settings-help-maintenance-database-min-free-mi-b = قم بتسجيل صفحة الادعاء أقل من هذا الحد الأدنى.
+
+admin-settings-key-maintenance-database-max-wal-mi-b = أقصى مدخل نقطة التحقق الخلفية (MiB)
+
+admin-settings-help-maintenance-database-max-wal-mi-b = يرفع جمع الجسم والرد والنقاط التي يتم التحقق منها بينما يتجاوز ملف WAL هذا الحد الأقصى.
+
+admin-settings-key-mail-signature-position = موقف التوقيع
+
+admin-settings-help-mail-signature-position = وضع التوقيعات بعد النص قبل الرسائل المذكورة، أو في نهاية الرسالة بأكملها.
+
+admin-settings-key-retention-source-failures-grace-days = سجلات مصدر تسجيل مدتها
+
+admin-settings-help-retention-source-failures-grace-days = أيام للحفاظ على سجلات فشل تسجيل الدخول الممتدة حسب المصدر للتحقيق.
+
+admin-settings-key-retention-remembered-devices-grace-days = أجهزة تذكر قد انتهت
+
+admin-settings-help-retention-remembered-devices-grace-days = أيام للحفاظ على سجلات الأدوات المذكورة بعد انتهاء الصلاحية.
+
+admin-settings-key-incidents-auto-recovery-samples = عينات صحية قبل الانتعاش
+
+admin-settings-help-incidents-auto-recovery-samples = الملاحظات الصحية المستمرة مطلوبة قبل تسجيل الانتعاش.
+
+admin-settings-key-incidents-auto-transient-minutes = نافذة الحوادث المتناقضة
+
+admin-settings-help-incidents-auto-transient-minutes = مدة في دقائق تستخدم لتصنيف الحوادث الخدمية قصيرة الأمد.
+
+admin-settings-key-incidents-auto-resolve-transient = حل الحوادث المتأخرة تلقائياً
+
+admin-settings-help-incidents-auto-resolve-transient = حل تلقائيًا الحوادث القصيرة المؤهلة بعد ملاحظات الانتعاش المعدلة.
+
+admin-settings-key-incidents-auto-failure-samples = عينات فاشلة قبل حادث
+
+admin-settings-help-incidents-auto-failure-samples = تكرار الملاحظات الصحية الفشلية مطلوبة قبل فتح حادث عملية.
+
+admin-settings-key-incidents-nis2-trust-service = مؤتمر خدمة الإبلاغ
+
+admin-settings-help-incidents-nis2-trust-service = تطبيق السياق المحدد لخدمة الثقة على إعداد الحوادث NIS2.
+
+admin-settings-key-incidents-notify-operator-addresses = إشعار الحوادث للمستلمين
+
+admin-settings-help-incidents-notify-operator-addresses = عناوين البريد الإلكتروني للمشغلين الذين يتلقون إشعارات الحوادث المعدلة.
+
+admin-settings-key-compliance-mail-allow-private = الالتزام الخاص الوجهة
+
+admin-settings-help-compliance-mail-allow-private = السماح بوضوح الموافقة على مواقع الشبكة الخاصة للرسائل الإشعارية الامتثال.
+
+admin-settings-key-compliance-mail-require-proxy = مطلوب بروكسي للاتفاق على البريد
+
+admin-settings-help-compliance-mail-require-proxy = رفض إشعارات الامتثال عندما يكون مسار البروكسي المحدد غير متاح.
+
+admin-settings-key-retention-compliance-mail-days = - احتياطيات إشعار الامتثال
+
+admin-settings-help-retention-compliance-mail-days = أيام للحفاظ على سجلات تسليم إشعار الامتثال.
+
+admin-settings-key-dsr-notify-email-admins = إبلاغ المسؤولين عن طلبات البيانات
+
+admin-settings-help-dsr-notify-email-admins = إرسال إشعارات إلى المسؤول عن الأحداث التي يطلبها بيانات مؤهلة.
+
+admin-settings-key-dsr-notify-operator-addresses = طلب البيانات المقبولين إشعار
+
+admin-settings-help-dsr-notify-operator-addresses = العناوين الإلكترونية للمشغل للحصول على إشعارات طلب البيانات المعدلة.
+
+admin-settings-key-dsr-notify-email-requester = تحديث طلب البيانات عبر البريد الإلكتروني
+
+admin-settings-help-dsr-notify-email-requester = إرسال تحديثات طلب البيانات المعدلة إلى مقدم الطلب.
+
+admin-settings-key-compliance-mail-protocol = بروتوكول تقديم الإشعار
+
+admin-settings-help-compliance-mail-protocol = اختر SMTP أو JMAP لإشعارات الامتثال للنظام.استخدم كلا الطريق system_mail egress وحفظ مراجعة عدم اليقين في التسليم.
+
+admin-settings-key-compliance-mail-jmap-session-url = نظام البريد الإلكتروني JMAP session URL
+
+admin-settings-help-compliance-mail-jmap-session-url = HTTPS اكتشاف URL. إرسال كلمة المرور الخاصة بك عبر MW_COMPLIANCE_JMAP_PASSWORD أو MW_COMMLIANCE-JMAP/PASSWORD_FILE؛ يجب أن يكون المرسل هوية متصلة مسموح بها.
+
+admin-settings-key-retention-request-metrics-detail-days = طلب مسار التفاصيل الاحتفاظ
+
+admin-settings-help-retention-request-metrics-detail-days = وتتراوح الأيام التي يتم فيها الحفاظ على تفاصيل المسار المعتادة في حين أن الحفاظ على طلب التكامل يُعد بشكل منفصل.
+
+admin-settings-key-observability-database-growth-alerts = تحذير النمو في قاعدة البيانات
+
+admin-settings-help-observability-database-growth-alerts = تحذير من نمو التوزيع المستمر للبيانات؛ ملف كبير وحده لا يطلق تحذير.
+
+admin-settings-key-observability-database-growth-mi-bper-minute = الحد الأقصى لتنبيه النمو في قاعدة البيانات (ميب / دقيقة)
+
+admin-settings-help-observability-database-growth-mi-bper-minute = معدل نمو قاعدة البيانات المستدام الذي ينبغي أن يثير تحذير المشغل.
+
+admin-settings-key-search-ram-cache-total-mi-b = ميزانية البحث RAM (MiB)
+
+admin-settings-help-search-ram-cache-total-mi-b = إجمالي الميزانية لكل عملية خادم لملفات مؤشر البحث المحفوظة.إعداد إلى الصفر لإيقاف تشغيل نسخ RAM.
+
+admin-settings-key-search-ram-cache-account-mi-b = الحد الأقصى لـ RAM لكل حساب (MiB)
+
+admin-settings-help-search-ram-cache-account-mi-b = إمكانية نسخة RAM للصناديق البريدية التي يتم البحث عنها في كثير من الأحيان.إعداد إلى الصفر لإيقاف تشغيلها للحساب.حد الحساب 1 جيب يتطلب أيضًا ميزانية إجمالية لا تقل عن 1024 ميغابايت.
+
+admin-settings-key-search-ram-cache-idle-seconds = البحث RAM idle timeout (ثواني)
+
+admin-settings-help-search-ram-cache-idle-seconds = إزالة نسخة RAM من الحساب بعد هذا الوقت دون البحث المحدد.
+
+admin-settings-key-search-ram-cache-min-queries = البحث المحدد قبل تسخين RAM
+
+admin-settings-help-search-ram-cache-min-queries = عدد البحث الذي تم تصنيفه مؤخرا يجب أن يأتي قبل أن يبدأ الخادم في بناء نسخة من ذاكرة الوصول العشوائي في الخلفية.
+
+admin-settings-key-privacy-body-image-cache-enabled = كاش صور الجسم في المتصفح
+
+admin-settings-help-privacy-body-image-cache-enabled = على الافتراض . يسمح المتصفح الخاص HTTP التخزين من الصور الرسائل عن بعد وإدخالها. يمكن للمستخدمين أن يفرضوا هذا ما لم يتم إغلاقه. هذا لا يغير خادم الصورة التخزين.
+
+admin-settings-key-privacy-body-image-cache-ttl-secs = البريد الإلكتروني كاش صورة الجسم مدة الحياة
+
+admin-settings-help-privacy-body-image-cache-ttl-secs = الحد الأقصى لفترة الحياة الخاصة للمتصفح في ثوان. نطاق 60–94608000 (ثلاثة 365- سنوات يومية) ، الافتراض 600. يمكن للمستخدمين أن يفرضوا هذا ما لم يتم إغلاقه. تعديلات استخدام عناوين URL الصورة الجديدة على تحميل الرسالة التالي. لا يزال تصريح رابط الصورة الخادم قصير العمر.
+
+admin-settings-key-assistant-instructions = تعليمات مساعد
+
+admin-settings-help-assistant-instructions = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-archive-instructions = أرشيف التعليمات
+
+admin-settings-help-assistant-archive-instructions = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-include-message-context = مشاركة السياق المختار للرسالة
+
+admin-settings-help-assistant-include-message-context = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-context-limit = أقصى قدر من الرسائل السياحية
+
+admin-settings-help-assistant-context-limit = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-history-limit = مساعد محادثة التاريخ يتحول
+
+admin-settings-help-assistant-history-limit = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-allow-search = مساعدة البحث والقراءة
+
+admin-settings-help-assistant-allow-search = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-allow-archive = مساعدة في أرشيف
+
+admin-settings-help-assistant-allow-archive = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-allow-settings = يسمح للمساعد بتغيير تفضيلات
+
+admin-settings-help-assistant-allow-settings = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-allow-indexing = إعادة بناء مؤشر مساعد
+
+admin-settings-help-assistant-allow-indexing = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-allow-triggers = مساعدة سريعة المساعدة
+
+admin-settings-help-assistant-allow-triggers = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-archive-rules = أرشيف قواعد سريعة
+
+admin-settings-help-assistant-archive-rules = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-assistant-triggers = مساعد سريع التحرك
+
+admin-settings-help-assistant-triggers = سياسة مساعدة المستخدم.تطبق عيوب وأغلقات على التخطيط والنطاق ومستوى المستخدم.تتطلب الإجراءات مراجعة إنسانية.
+
+admin-settings-key-views-assistant-visibility = مساعدة الضوء الجانبي
+
+admin-settings-help-views-assistant-visibility = عرض أو إخفاء أو عرض المساعد عند الاهتمام. لا يزال سياسة المورد والقدرة سارية المفعول.
+
+admin-settings-key-views-assistant-name = اسم المساعد الجانبي
+
+admin-settings-help-views-assistant-name = اسم مخصص للمساعد؛ الفراغ يستخدم الافتراض المترجم.
+
+admin-settings-key-views-assistant-show-count = عرض مساعد حساب
+
+admin-settings-help-views-assistant-show-count = عرض مساعد عدد العناصر المميزة بجانب اسمه.
+
+admin-settings-key-assistant-limits = طلب مساعد و ميزانية الرموز
+
+admin-settings-help-assistant-limits = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-streaming = ردود الفعل المساعدة
+
+admin-settings-help-assistant-streaming = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-chat-history = حفظ مساعد تاريخ الدردشة
+
+admin-settings-help-assistant-chat-history = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-chat-history-days = مساعد تاريخ الدردشة
+
+admin-settings-help-assistant-chat-history-days = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-max-chat-tabs = أقصى مساعد الدردشة
+
+admin-settings-help-assistant-max-chat-tabs = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-dictation = مساعدة الديكتاتورية
+
+admin-settings-help-assistant-allow-dictation = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-floating = يسمح لنوافذ مساعد
+
+admin-settings-help-assistant-allow-floating = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-agent-mode = إمكانية وضع المساعد
+
+admin-settings-help-assistant-agent-mode = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-skip-confirmations = إرسال إشعار إمكانية الإجراء
+
+admin-settings-help-assistant-skip-confirmations = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-bypass = مساعدة تأكيد بيباس
+
+admin-settings-help-assistant-allow-bypass = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-destructive = إمكانية إجراء مساعد مدمر
+
+admin-settings-help-assistant-allow-destructive = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-delete = مساعدة في حذف
+
+admin-settings-help-assistant-allow-delete = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-organize = مساعدة المنظمة المساعدة
+
+admin-settings-help-assistant-allow-organize = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-unsubscribe = يسمح للمساعدين بإلغاء الاشتراك
+
+admin-settings-help-assistant-allow-unsubscribe = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-agent-max-steps = الحد الأقصى للخطوات العاملة حسب الطلب
+
+admin-settings-help-assistant-agent-max-steps = سياسة المدير وحقوق البريد الإلكتروني لا تزال سارية المفعول. أوتوماتيك العامل والعمليات المدمرة غير متوقعة.
+
+admin-settings-key-assistant-allow-draft = مساعدة المساعدين في إعداد
+
+admin-settings-help-assistant-allow-draft = إمكانية الأدوات داخل القدرة الإدارية وسقف الوصول إلى صندوق البريد.
+
+admin-settings-key-assistant-allow-outbox = مساعدة المراقبة Outbox
+
+admin-settings-help-assistant-allow-outbox = إمكانية الأدوات داخل القدرة الإدارية وسقف الوصول إلى صندوق البريد.
+
+admin-settings-key-assistant-allow-read-body = إمكانية إرسال رسالة مساعدة في سياق الجسم
+
+admin-settings-help-assistant-allow-read-body = إمكانية الأدوات داخل القدرة الإدارية وسقف الوصول إلى صندوق البريد.
+
+admin-settings-key-ui-context-menus = قائمة السياق ترتيب ورؤية
+
+admin-settings-help-ui-context-menus = توفير الإدخالات المطلوبة مثل عرض:رسالة/رد وإخفاء:رسالة/حذف. لا ينطبق إلا على الإجراءات المعتمدة حاليا. البنود المفقودة تحافظ على رؤيتها الأصلية والطلب. يمكن إغلاق الاضطرابات العالمية والنطاق؛ يمكن للمستخدمين استعادة التراث.
+
+admin-settings-key-mail-bulk-actions = مجموعة الاختيار العمليات
+
+admin-settings-help-mail-bulk-actions = أسرع أو أكثر: إدخال رسائل المختارة وأوامر المجلد الكامل. يتم إخفاء الإجراءات المفقودة. يتم إغلاق المجلد الكامل بشكل افتراضي. تبقى إمكانية إعادة تشغيل الميزات وإمكانية إرسال المجلد الكامل.
+
+admin-settings-key-mail-select-all-mode = اختيار كل سلوك لوحة المفاتيح
+
+admin-settings-help-mail-select-all-mode = يتابع السياق قائمة الرسائل النشطة أو سطح الجسم؛ يختار القائمة الرسوم؛ يختر الرسالة نص الجسم؛ يحافظ الأصلي على سلوك المتصفح. يحتفظ الإدخالات التحريرية باختيار النص العادي.
+
+admin-settings-key-mail-select-all-prefer-hovered = ترغب في إزالة البريد الإلكتروني من خيار كل
+
+admin-settings-help-mail-select-all-prefer-hovered = في وضع السياق، استخدم السطح تحت المؤشر عندما لا يكون التركيز في حقل قابل للتعديل.يمكن للمستخدمين تجاوز هذا الافتراض ما لم يتم إغلاق السياسة.
+
+admin-settings-key-mail-smart-archive-enabled = إمكانية إدخال الأرشيف الذكي
+
+admin-settings-help-mail-smart-archive-enabled = عرض إجراءات الأرشيف الذكي.المجلدات ذات الاستخدام الخاص ليست وجهات مستهدفة.
+
+admin-settings-key-mail-smart-archive-replace-archive = استبدال الأرشيف العادي بأرشيف ذكي
+
+admin-settings-help-mail-smart-archive-replace-archive = استخدم الأرشيف الذكي للعمل الرئيسي الأرشيف عند تمكينه.الأرشيف العادي لا يزال متاحا في قائمة السياق الرسالة.
+
+admin-settings-key-mail-smart-archive-strategy = استراتيجية الأرشيف الذكي الافتراضي
+
+admin-settings-help-mail-smart-archive-strategy = اختيار المرسل، نطاق، المحادثة، فرصة المرسل، أو تصحيح مصطلح الذكاء الاصطناعي المسموح به صراحة.
+
+admin-settings-key-mail-smart-archive-multiple-folders = أرشيفات متعددة الأهداف الذكية
+
+admin-settings-help-mail-smart-archive-multiple-folders = اسأل، واختر أحدث مجلد، أو اختر المجلد الأكثر شيوعا عندما التاريخ يحتوي على العديد من الوجهات المؤهلة.
+
+admin-settings-key-mail-smart-archive-confirmation = أرشيف الذكي التحقق
+
+admin-settings-help-mail-smart-archive-confirmation = دائما مراجعة، مراجعة عند الحاجة، أو أرشيف دون تأكيد اختياري. لا تزال الوجهات المفقودة تتطلب خيارا.
+
+admin-settings-key-mail-smart-archive-fallback = أرشيف الوسم : Fallback
+
+admin-settings-help-mail-smart-archive-fallback = استخدم المجلد المحدد أرشيف، أو طلب وجهة، أو إلغاء عندما لا يوجد وجهة مطابقة.
+
+admin-settings-key-mail-smart-archive-history-limit = سجل تاريخ الأرشيف الذكي الحد
+
+admin-settings-help-mail-smart-archive-history-limit = الحد الأقصى للمطابقة سجلات البيانات الميتا التي يتم فحصها حسب المجلد المسموح به. لا يتم تنزيل كيانات الرسائل لتطابق التاريخ.
+
+admin-settings-key-mail-smart-archive-include-subdomains = إدراج النطاقات الفرعية في نطاق مطابقة
+
+admin-settings-help-mail-smart-archive-include-subdomains = فكر في النطاقات الفرعية التي يرسلها عند مطابقة تاريخ النطاق.لا يزال تصفية النطاق المحلي الدقيق مؤهلا.
+
+admin-settings-key-mail-smart-archive-excluded-folders = إلغاء المجلدات الذكية
+
+admin-settings-help-mail-smart-archive-excluded-folders = يتم استبعاد علامات اليد أو المجلدات من الوجهات المحددة.المجلدات ذات الاستخدام الخاص يتم استبعادها دائمًا حتى عندما يتم تجاهلها هنا.
+
+admin-settings-key-reader-actions-smart-archive = أرشيف قارئ الذكاء
+
+admin-settings-help-reader-actions-smart-archive = اختر شريط أدوات القارئ، المزيد من القائمة، أو وضع مخفي.يجب أن يكون Smart Archive مسؤولاً عن السياسة.
+
+admin-settings-key-time-message-year = عرض تاريخ السنة
+
+admin-settings-help-time-message-year = اختر عندما تظهر علامات تاريخ الرسالة السنة، بما في ذلك التواريخ من سنة سابقة مختلفة.
+
+admin-settings-key-time-message-show-time = عرض الرسالة تاريخ الوقت
+
+admin-settings-help-time-message-show-time = إدراج الوقت في علامات تاريخ الرسالة.
+
+admin-settings-key-mail-smart-archive-history-days = أرشيف التاريخ العمر
+
+admin-settings-help-mail-smart-archive-history-days = فحص فقط هذه الأيام الكثيرة من تاريخ البيانات الميتا في كل مجلد مؤهل. صفر يشمل جميع التواريخ؛ ما يصل إلى 36,500 يوما.
+
+admin-settings-key-mail-smart-archive-history-per-folder = سجلات تاريخ الأرشيف الذكي لكل مجلد
+
+admin-settings-help-mail-smart-archive-history-per-folder = المفتش 10–100,000 تسجل البيانات الميتا الأخيرة بشكل مستقل في كل مجلد مؤهل. الافتراض 1,000. يتم التحكم في تصفية التاريخ بشكل منفصل. يتم تحديد التاريخ المختلط أو غير المحدد للمراجعة.
+
+admin-settings-key-mail-cache-persist-lists = قائمة رسائل المتصفح المستمرة
+
+admin-settings-help-mail-cache-persist-lists = الحفاظ على عناوين قائمة الرسائل المشفرة في هذا المتصفح بشكل افتراضي.هذا لا يسمح باستمرار الرسائل-الجسم التخزين؛ لا يزال تخزين الجسم منفصلة opt-in.
+
+admin-settings-key-mail-cache-list-retention-seconds = قائمة الرسائل المتصفح
+
+admin-settings-help-mail-cache-list-retention-seconds = إعادة تدوير الأقراص المزهرة ل 3,600 إلى 94,608,000 ثانية (حتى 3 سنوات ) الافتراض : 2,592,000 ثانية (30 أيام )
+
+admin-settings-key-mail-cache-delta-updates = إعادة تدوير قائمة الرسائل مع الديلتا
+
+admin-settings-help-mail-cache-delta-updates = تسوية القوائم المنسوجة باستخدام التغييرات على إعادة فتح عند دعم.العودة إلى استعلام كامل عندما لا يمكن للخادم أو حالة الاستعلام توفير ديلتا آمنة.
+
+admin-settings-key-mail-smart-archive-rules = قواعد الأرشيف الذكي
+
+admin-settings-help-mail-smart-archive-rules = أمر إرسال حرفي، نطاق، موضوع و قواعد الكل، موصلة إلى مربع البريد الدقيق والسلطة التخزين. الفوز في المباراة الأولى؛ لا يتم تذكير خيارات المراجعة إلا صراحة.
+
+admin-settings-key-assistant-agent-goals = إمكانية الهدف الرافعة
+
+admin-settings-help-assistant-agent-goals = استمر في تحقيق أهداف نشطة حتى يتم الانتهاء منها أو إغلاقها أو إيقافها أو تحقيق حدود محددة.
+
+admin-settings-key-assistant-agent-persistence = حفظ الأهداف بشكل خاص
+
+admin-settings-help-assistant-agent-persistence = الحفاظ على الهدف المحدود والعمل في تخزين المتصفح المشفرة.الهدف المستعيد يتطلب دائما استعادة صريحة.
+
+admin-settings-key-assistant-activity-summaries = عرض ملخصات النشاط
+
+admin-settings-help-assistant-activity-summaries = عرض الإجراءات والنتائج المسجلة المضيفة، دون التفكير النموذجي الخاص.
+
+admin-settings-key-assistant-allow-task-tools = أدوات الهدف المهمة
+
+admin-settings-help-assistant-allow-task-tools = السماح بخطط المهام المراجعة، وسلاسل الاعتماد، وتحديثات المهام، واستفسارات التقدم. هذا لا يمنح تصاريح البريد الإلكتروني.
+
+admin-settings-key-assistant-agent-goal-max-turns = الحد الأقصى للنموذج يتحول حسب الهدف
+
+admin-settings-help-assistant-agent-goal-max-turns = السماح 1 إلى 100 طلب نموذج لكل هدف، بما في ذلك طلبات فاشلة. الافتراض : 20.
+
+admin-settings-key-assistant-agent-goal-max-retries = الحد الأقصى للخروج من النموذج لكل هدف
+
+admin-settings-help-assistant-agent-goal-max-retries = السماح 0 إلى 3 استرداد طلبات النموذج الفشل. لا يتم إزالة طفرات البريد الإلكتروني أبدًا تلقائيًا. الافتراض : 1.
+
+admin-settings-key-assistant-agent-goal-retention-days = الهدف المحافظ
+
+admin-settings-help-assistant-agent-goal-retention-days = الحفاظ على أهداف مشفرة 1 إلى 3650 أيام . الافتراض : 30.
+
+admin-settings-key-assistant-configurations = مساعدات التحكم
+
+admin-settings-help-assistant-configurations = إنشاء وضع الاسم والشخصيات والتوجيهات وملفات الأدوات المطلوبة. لا تزال المنح الإدارية الحالية سقفها.
+
+admin-settings-key-assistant-active-configuration = تكوين مساعد نشط
+
+admin-settings-help-assistant-active-configuration = اختر إعدادًا مسبقًا أو مخصصًا. لا تغير إشارات المورد ملف تعريف المورد المخصص.
+
+admin-settings-key-assistant-agent-enabled-default = إمكانية وضع المساعد
+
+admin-settings-help-assistant-agent-enabled-default = يتم تشغيلها بشكل افتراضي. لا تزال إمكانيات صندوق البريد الحالي سارية المفعول. لا تزال إمكانيات التخفيف والتأكيدات المدمرة غير قابلة للتشغيل بشكل افتراضي.

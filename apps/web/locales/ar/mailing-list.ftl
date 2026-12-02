@@ -139,3 +139,5 @@ mailing-list-toast-reported = تم الإبلاغ عنها كرسالة غير �
 mailing-list-toast-unkept = لم يعد يتم الاحتفاظ بهذا المرسل.
 
 mailing-list-write = اكتب
+
+mailing-list-action-search-sender = البحث عن جميع الرسائل من هذا المرسل

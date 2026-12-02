@@ -6,7 +6,7 @@
 packages-title = 荷物追跡
 packages-admin-title = 荷物追跡プロバイダー
 packages-admin-help = 既定ではオフです。管理者がここでプロバイダーを設定します。各メールボックスアカウントは別途オプトインが必要です。設定の packages.allowed で、ドメインまたはアカウント単位の利用可否を制限できます。
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = 船の追跡
 packages-admin-provider-help = 固定の HTTPS AfterShip Tracking 2026-07 API を使用します。リクエストは荷物追跡用の送信経路に従い、リダイレクトには従いません。Mailwoman の外に出るのは追跡番号と運送会社コードだけです。プロバイダーのアクセスと請求は AfterShip アカウントで管理します。
 packages-admin-enabled = オプトインしたアカウントがこのプロバイダーに接続することを許可
 packages-admin-key = プロバイダーの API キー

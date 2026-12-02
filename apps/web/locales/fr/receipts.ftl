@@ -42,3 +42,25 @@ receipts-delivery-current-on = Les nouveaux messages demandent des notifications
 receipts-delivery-current-off = Les nouveaux messages ne demandent pas de notifications de distribution.
 receipts-delivery-default = Demander des notifications de distribution pour les nouveaux messages lorsque c’est pris en charge
 receipts-delivery-description = Choisissez l’option initiale de notification de distribution pour les nouveaux messages. Chaque message peut choisir autrement. Votre administrateur peut verrouiller cette valeur par défaut ou interdire complètement les notifications de distribution. Un rapport de distribution du serveur ne prouve pas que quelqu’un a lu votre message.
+
+receipts-schedule = Calendrier de réception
+
+receipts-schedule-time = Envoyer la date et le temps
+
+receipts-schedule-scope = Applicez à
+
+receipts-schedule-message = Ce message
+
+receipts-schedule-sender = Ce messager
+
+receipts-schedule-sender-help = Il y a aussi des demandes éligibles de ce messager que vous ouvrez dans une vue de message complète avant l'heure prévue.
+
+receipts-save-schedule = Sauver le calendrier
+
+receipts-scheduled = Réception prévue pour { $time }.
+
+receipts-cancel-schedule = Annuler la réception prévue
+
+receipts-stop-sender-schedule = Arrêtez de planifier pour ce courrier
+
+receipts-schedule-error = Vous ne pouvez pas changer le calendrier. Choisissez un temps dans les 30 prochains jours et essayez de nouveau.

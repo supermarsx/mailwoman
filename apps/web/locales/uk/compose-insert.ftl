@@ -411,3 +411,5 @@ ins-shapes = Фігури
 ins-symbols = Символи
 
 ins-timezone = Часовий пояс
+
+ins-shape-custom-colour = Власний колір для поля «{ $field }»

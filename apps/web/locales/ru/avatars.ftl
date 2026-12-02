@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = Только если проверка не
 avatars-require-auth-never = Никогда (совпадение только по домену)
 
 avatars-unverified-sender = Непроверенный отправитель · значок бренда не отображается, поскольку это сообщение не прошло проверку подлинности
+
+avatars-require-auth-dmarc-or-dkim = Требуется корректированный DMARC или соответствующий DKIM
+
+avatars-require-auth-dmarc = Требования к корректируемому DMARC

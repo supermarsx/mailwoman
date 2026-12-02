@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 res-incidents = Операційні інциденти
 res-title = Назва
 res-category = Категорія

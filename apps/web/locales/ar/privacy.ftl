@@ -258,3 +258,33 @@ privacy-feedback-link-sender-on = سيتم السماح بالروابط في ا
 privacy-feedback-links-off = تم تعطيل الروابط لهذه الرسالة.
 
 privacy-feedback-links-on = تم تمكين الروابط لهذه الرسالة.
+
+privacy-body-image-cache = كاش رسالة الجسم الصور في هذا المتصفح
+
+privacy-body-image-cache-help = على الافتراض . إعادة استخدام الصور التي تم تنزيلها عن بعد وإدخالها عند إعادة فتح الرسائل. إلغاء هذا ينطبق على الصور التي تم تحميلها حديثا؛ فإنه لا يغير خزانة الصورة الخادم.
+
+privacy-body-image-cache-ttl = صورة الجسم كاش الحياة
+
+privacy-body-image-cache-ttl-help = اختيار من دقيقة إلى ثلاث سنوات (المعيار الافتراضي 10 دقائق).سنة واحدة هي 365 يوما.يتم إعادة تأكيد النسخ المتأخرة.تأخذ قفلات المدير مسبقا.يمكن للمتصفح إزالة الصور المخفية في وقت مبكر عندما يحتاج إلى مساحة.
+
+privacy-body-image-cache-unit = الوحدة الكاشية للصورة
+
+privacy-body-image-cache-unit-minutes = دقائق
+
+privacy-body-image-cache-unit-hours = ساعات
+
+privacy-body-image-cache-unit-days = الأيام
+
+privacy-body-image-cache-unit-years = سنوات
+
+privacy-tab-content = رسالة محتوى
+
+privacy-tab-consent = الكوكيز والموافقة
+
+privacy-tab-diagnostics = التشخيص
+
+privacy-tab-data = بياناتك
+
+privacy-tab-requests = طلبات البيانات
+
+privacy-tabs-label = إعدادات الخصوصية

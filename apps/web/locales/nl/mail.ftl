@@ -157,7 +157,7 @@ mail-compose-close = Sluiten
 mail-compose-from = Van
 mail-compose-from-default = Standaard
 mail-compose-to = Aan
-mail-compose-to-placeholder = someone@example.org
+mail-compose-to-placeholder = Een van de voorbeelden van someone@example.org
 mail-compose-contact-suggestions = Contactsuggesties
 mail-compose-cc = Cc
 mail-compose-bcc = Bcc
@@ -1489,3 +1489,305 @@ mail-folder-check-complete = Map gecontroleerd op nieuwe berichten.
 mail-reader-close-message = Bericht sluiten
 
 mail-draft-local-saved = Opgeslagen in deze browser
+
+mail-send-schedule-unconfirmed = De server heeft de geplande verzending niet bevestigd. Controleer het Postvak UIT voordat je het opnieuw probeert.
+
+mail-outbox-cancel-scheduled = Annuleer geplande verzending
+
+mail-outbox-cancel-unconfirmed = Kan niet bevestigen annulering. Check de boodschap in Outbox voordat u het opnieuw probeert.
+
+mail-outbox-send-now-unconfirmed = Check outbox of Send voordat je het opnieuw probeert.
+
+mail-queue-scheduled-title = Gepland op dit apparaat
+
+mail-queue-schedule-waiting = Wacht op een verbinding om deze boodschap te schrijven.
+
+mail-queue-schedule-awaiting-confirmation = Wacht op de server om dit schema te bevestigen.
+
+mail-queue-schedule-expired = De verzendtijd is verstreken voordat dit apparaat het bericht kon inplannen. Kies een nieuwe tijd.
+
+mail-queue-schedule-unconfirmed = De verzendtijd is verstreken en de bezorging kon niet worden bevestigd. Controleer het Postvak UIT en Verzonden voordat je nog een kopie inplant.
+
+mail-queue-schedule-time = Ingepland voor { $when }
+
+mail-queue-schedule-edit = Verzendtijd bewerken
+
+mail-queue-schedule-cancel = - Lokale schema annuleren
+
+mail-queue-schedule-dismiss = Sluiten
+
+mail-queue-schedule-dismiss-item = Dismiss opmerking voor { $what }
+
+mail-queue-schedule-dismissed = Lokale kennisgeving ontkenning. Check de Outbox of Send voor levering status.
+
+mail-queue-schedule-changed = Dit schema is veranderd terwijl u bewerkt. controleer de huidige status en probeer het opnieuw.
+
+mail-toast-already-in-folder =
+    { $count ->
+        [one] Deze boodschap is al in { $folder }.
+       *[other] { $count } De berichten zijn al in { $folder }.
+    }
+
+mail-draft-download = Download van .eml
+
+mail-draft-downloading = Voorbereiding .eml...
+
+mail-draft-download-failed = U kunt dit ontwerp niet downloaden als een bericht. Check de verbinding en probeer het nogmaals.
+
+mail-draft-import = .eml-bestand importeren
+
+mail-draft-importing = .eml-bestand wordt geopend…
+
+mail-draft-import-failed = Dit .eml-bestand kon niet als concept worden geopend.
+
+mail-draft-import-too-large = Dit .eml-bestand overschrijdt de groottegrens voor de boodschap importeren.
+
+mail-draft-attachment-open = Voorbeeld van { $name } openen in een nieuw tabblad
+
+mail-draft-discarding = Een ontwerp ontzeggen...
+
+mail-compose-clear-body = Een duidelijke boodschap lichaam
+
+mail-compose-body-cleared = Boodschap verduidelijkt
+
+mail-compose-body-clear-undo-changed = Het lichaam is veranderd sinds het is verwijderd. Gebruik de Undo van de redacteur om uw nieuwste bewerken te behouden.
+
+mail-selecting-range = Selecteer berichten...
+
+mail-select-range-failed = U kunt het volledige bereik niet selecteren. de berichten of hun bestelling kunnen veranderd zijn. probeer het bereik opnieuw te selecteren.
+
+mail-toast-deleting =
+    { $count ->
+        [one] 1 bericht verwijderen...
+       *[other] verwijderen { $count } boodschappen...
+    }
+
+mail-toast-archiving =
+    { $count ->
+        [one] 1 bericht archief ...
+       *[other] Archief { $count } boodschappen...
+    }
+
+mail-toast-marking-spam =
+    { $count ->
+        [one] 1 bericht als spam...
+       *[other] Markeren { $count } De boodschappen als spam...
+    }
+
+mail-undo-work-progress =
+    { $total ->
+        [one] Een verandering in 1 bericht...
+       *[other] Onder de wijzigingen van { $total } boodschappen... { $done }/{ $total } hersteld
+    }
+
+mail-undo-working = Onder de verandering...
+
+mail-undo-work-done =
+    { $count ->
+        [one] Verandering van 1 bericht
+       *[other] Verandering van de { $count } boodschappen
+    }
+
+mail-undo-work-partial = Verandering van de { $count } van { $total } boodschappen te maken; { $failed } Kan niet onbeperkt worden
+
+mail-undo-work-failed =
+    { $count ->
+        [one] Ik kan deze boodschap niet afnemen
+       *[other] Je kunt deze niet weg { $count } boodschappen
+    }
+
+mail-mark-not-finished = Mark als niet klaar
+
+mail-smart-archive = Smart archief
+
+mail-reader-loading = De loading boodschap...
+
+mail-smart-archive-strategy-sender = Folder van de nieuwste e-mail van deze zender
+
+mail-smart-archive-strategy-domain = Folder van de nieuwste e-mails van deze verzender domein
+
+mail-smart-archive-strategy-conversation = Folder van de nieuwste e-mail in deze gesprek
+
+mail-smart-archive-strategy-sender-frequency = Folder die het meest gebruikt wordt voor deze zenders
+
+mail-smart-archive-default = Gebruik de voorkeursstrategie
+
+mail-smart-archive-review = Bekijk de bestemmingsmappen voordat u deze berichten indient. Een mapkeuze is vereist wanneer meerdere bestemmingen overeenkomen. U kunt de stap na.
+
+mail-smart-archive-group =
+    { $count ->
+        [one] { $sender } · 1 bericht
+       *[other] { $sender } · { $count } boodschappen
+    }
+
+mail-smart-archive-choose = Kies een bestemming map
+
+mail-smart-archive-history =
+    { $count ->
+        [one] 1 matching bericht, laatste { $date }
+       *[other] { $count } De laatste berichten, de laatste { $date }
+    }
+
+mail-smart-archive-no-history = Er zijn geen matching ingediende berichten gevonden binnen de geconfigureerde geschiedenisgrens. dit zijn uw terugkeerbestemmingen.
+
+mail-smart-archive-settings = Smart archief instellingen
+
+mail-smart-archive-enable = Smart Archive in instellingen in staat stellen
+
+mail-smart-archive-disabled = Smart Archive is uitgeschakeld. in Settings kunt u het gebruik van een verzendgebaseerde bestelling inzetten.
+
+mail-smart-archive-no-destination = Er is geen kwalificerende Smart Archive bestemming gevonden. geen berichten zijn verplaatst.
+
+mail-smart-archive-folder-changed = Een Smart Archive bestemming is niet meer beschikbaar. bekijk de mappen en probeer het nogmaals.
+
+mail-smart-archive-done =
+    { $count ->
+        [one] Smart archived 1 bericht naar { $folder }
+       *[other] Smart archief { $count } boodschappen naar { $folder }
+    }
+
+mail-smart-archive-count =
+    { $count ->
+        [one] Smart archived 1 bericht
+       *[other] Smart archief { $count } boodschappen
+    }
+
+mail-smart-archive-skipped =
+    { $count ->
+        [one] 1 bericht zonder een kwalificatie-Smart Archive bestemming.
+       *[other] Skippen { $count } Een bericht zonder een kwalificerende Smart Archive bestemming.
+    }
+
+mail-smart-archive-strategy-ai-context = Het gebruik van AI en boodschap context ...
+
+mail-smart-archive-ai-review = AI context strategie: controleer de voorgestelde map voordat u archiveert. uw gewone archief bevestiging voorkeuren niet overschrijden deze beoordeling.
+
+mail-smart-archive-ai-failed = Het AI-archiefvoorstel kon niet worden voltooid. Controleer de beschikbaarheid van assistent, archiefvergunning en bericht-context sharing in Settings, probeer dan weer.
+
+settings-bulk-actions-title = Snelle acties in massa
+
+settings-bulk-actions-help = Kies de bestelling en de plaatsing van de acties voor geselecteerde berichten in maps en zoekresultaten. Presets voor alle overeenkomstige berichten zijn standaard geopend. Ze zijn van toepassing op elk resultaat, met inbegrip van berichten buiten de zichtbare pagina. Mailbox-vergunningen en administratorlocks zijn nog steeds van toepassing.
+
+settings-bulk-action-read = Mark lezen / niet lezen
+
+mail-bulk-all-archive = Archief alle matching berichten
+
+mail-bulk-all-smart-archive = Smart Archive alle matching berichten
+
+mail-bulk-all-delete = Verwijder alle matching berichten
+
+mail-bulk-all-download = Download alle matching berichten
+
+mail-bulk-all-read = Mark alle matching berichten lezen
+
+mail-bulk-all-unread = Markeren alle matching berichten niet gelezen
+
+mail-bulk-all-spam = Markeren van alle matching berichten als spam
+
+mail-bulk-matching-search = Alle resultaten voor »{ $query }”
+
+mail-bulk-matching-folder = Alle berichten in { $folder }
+
+mail-bulk-all-prepare = Het maken van matching messages... { $count } gevonden
+
+mail-bulk-all-confirm-title = Aanvragen aan elke matching boodschap?
+
+mail-bulk-all-confirm-body = { $action } zal alle { $count } boodschappen in { $scope }Uw huidige selectie beperkt deze actie niet.
+
+mail-bulk-all-confirm = Toepassing aan alle { $count } boodschappen
+
+mail-bulk-all-running = { $action }: { $done } van { $total } Verwerkte berichten
+
+mail-bulk-all-cancel = Afschakelen van de resterende werkzaamheden
+
+mail-bulk-all-cancelled = { $action } Stoppen na { $done } van { $total } De compleete veranderingen behouden hun normale Undo-actie.
+
+mail-bulk-all-result = { $action }: { $done } voltooid is; { $failed } Verlaten of weigerd.
+
+mail-bulk-all-changed = De map, zoek- of matching berichten zijn gewijzigd. geen actie is gestart. probeer het nogmaals.
+
+mail-bulk-all-no-results = Er zijn geen matchende berichten.
+
+mail-bulk-all-unavailable = Ik kon niet elke matching boodschap vasthouden. geen actie werd gestart.
+
+mail-bulk-all-download-started = Download van alle { $count } De matching van berichten is begonnen.
+
+mail-bulk-all-download-failed = De volledige matching-message download kon niet worden voorbereid. geen gedeeltelijke download werd gestart.
+
+mail-bulk-select-matching = Selecteer alle matching resultaten
+
+mail-selecting-all = Selecteer alle matching berichten... { $count } gevonden
+
+mail-select-all-failed = Niet elke matching boodschap kan worden geselecteerd. uw eerdere selectie is bewaard.
+
+settings-mail-select-all-title = Selecteer alle gedrag
+
+settings-mail-select-all-help = Kies wat Ctrl+A of Command+A selecteert in de mail. Input en editors houden hun normale tekst selectiebedrag.
+
+settings-mail-select-all-mode = Selecteer alle doelstellingen
+
+settings-mail-select-all-mode-help = Context-aware selecteert de overeenkomstige lijstberichten of de volledige open berichttekst, volgens het actieve paneel.
+
+settings-mail-select-all-context = Context bewustzijn
+
+settings-mail-select-all-list = De correspondentie van berichten in de lijst
+
+settings-mail-select-all-message = Open bericht tekst
+
+settings-mail-select-all-native = De browser is default
+
+settings-mail-select-all-hovered = De pane onder de indicator
+
+settings-mail-select-all-hovered-help = In context-bewaking modus, voorkeur de zichtbare lijst of bericht onder de indicator. anders gebruik de gericht paneel, dan de open bericht of lijst.
+
+mail-bulk-all-download-native = Download alle matching berichten is niet beschikbaar in deze desktop of mobiele app nog. Open deze mailbox in uw browser.
+
+mail-smart-archive-do-not-archive = Niet archief
+
+mail-smart-archive-keep = Behoud berichten
+
+mail-smart-archive-include-messages = Berichten om te archiveren in deze groep
+
+mail-smart-archive-message-number = boodschap { $number }
+
+mail-smart-archive-scan-limited = De geschiedenis scan bereikt zijn limiet in { $count } mappen. meer matching geschiedenis kan bestaan. Bekijk deze optie voordat u archiveert.
+
+mail-smart-archive-scan-unavailable = De geschiedenis kan niet worden gecontroleerd in { $count } geen complete non-match conclusie kan worden getrokken; kies een bestemming of bewaar deze berichten.
+
+mail-smart-archive-scan-days = Deze zoekopdracht wordt als laatste beschouwd { $days } dagen van de geschiedenis.
+
+mail-smart-archive-rule-body-unavailable = Een gered body-content regel kon niet worden beoordeeld omdat het volledige boodschap lichaam was ontoegankelijk. Kies een bestemming uitdrukkelijk of houd deze boodschap vast.
+
+mail-smart-archive-rule-destination-unavailable = Een bewaard regels bestemming is niet meer geschikt. kies een andere bestemming uitdrukkelijk of houd deze boodschap.
+
+mail-smart-archive-remember-sender = Vergeet deze keuze voor de zenders { $sender }
+
+mail-smart-archive-remember-sender-help = Speel een geactiveerde regel voor deze exacte zenders in deze mailbox alleen. Het zal worden gecontroleerd voordat de oudere regels. Dit is optioneel; geen regel wordt geleerd tenzij u het selecteert.
+
+mail-smart-archive-remember-failed = De regel kan niet worden gered. geen berichten zijn gearchiveerd. Retry, of clear Vergeet deze keuze om verder te gaan zonder een regel te redden.
+
+mail-file-type-document = { $format }-document
+mail-file-type-text = { $format }-tekst
+mail-file-type-workbook = { $format }-werkmap
+mail-file-type-spreadsheet = { $format }-spreadsheet
+mail-file-type-presentation = { $format }-presentatie
+mail-file-type-archive = { $format }-archief
+mail-file-type-image = { $format }-afbeelding
+mail-file-type-audio = { $format }-audio
+mail-file-type-video = { $format }-video
+mail-file-type-plain = Platte tekst
+mail-file-type-csv = CSV-tabel
+mail-file-type-tsv = Tabgescheiden tabel
+mail-file-type-json = JSON-gegevens
+mail-file-type-log = Logboektekst
+mail-file-type-email = E-mailbericht
+mail-file-type-outlook = Outlook-bericht
+mail-file-type-data = Gegevensbestand
+mail-file-type-calendar = Agenda-afspraak
+mail-file-type-contact = Contactkaart
+mail-file-type-rich = Opgemaakte tekst
+mail-file-type-icon = Pictogram
+mail-file-type-bitmap = Bitmapafbeelding
+mail-file-type-ogg = Ogg-media
+mail-file-type-executable = Uitvoerbaar bestand of systeembestand
+mail-file-type-macro = Document met macro’s

@@ -235,9 +235,9 @@ contacts-save-recipients = すべての受信者を保存する
 
 contacts-save-removed = 保存された連絡先が削除されました。
 
-contacts-save-role-bcc = Bcc
+contacts-save-role-bcc = バッグ
 
-contacts-save-role-cc = Cc
+contacts-save-role-cc = ココ
 
 contacts-save-role-from = から
 
@@ -295,3 +295,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = 元に戻す
+
+contacts-visit-domain = { $domain } を新しいタブで開く

@@ -40,7 +40,7 @@ export function ShapeDialog(props: { returnTo: HTMLElement | null; initial?: Sha
         <For each={SWATCHES}>{(c) => (
           <button type="button" aria-label={c === 'none' ? t('ins-shape-none') : c} aria-pressed={value() === c} data-testid={`${testId}-${c}`} style={{ background: c === 'none' ? 'transparent' : c, border: value() === c ? '2px solid currentColor' : '1px solid #888' }} onClick={() => set(c)}>{c === 'none' ? '∅' : ''}</button>
         )}</For>
-        <input type="color" aria-label={`${label} (custom)`} class="mw-insert-custom" value={/^#[0-9a-f]{6}$/i.test(value()) ? value() : '#000000'} onInput={(e) => set(e.currentTarget.value)} />
+        <input type="color" aria-label={t('ins-shape-custom-colour', { field: label })} class="mw-insert-custom" value={/^#[0-9a-f]{6}$/i.test(value()) ? value() : '#000000'} onInput={(e) => set(e.currentTarget.value)} />
       </div>
     </fieldset>
   );

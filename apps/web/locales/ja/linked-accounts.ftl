@@ -175,3 +175,19 @@ linked-accounts-connection-indicator-help = メールボックス名の横に小
 linked-accounts-connection-unknown = 未確認
 
 linked-accounts-preferences-title = メールボックスの設定
+
+linked-accounts-selector-visible = ショー { $address } 会計の選択
+
+linked-accounts-show-selector = 会計選択者を表示する
+
+linked-accounts-hide-selector = 会計選択者から隠す
+
+linked-accounts-hover-folder-counts = マイルボックスホーバーでフォルダーを数える
+
+linked-accounts-hover-folder-counts-help = アカウントピクターのメールボックスを休憩して、読み取れていないと、インボックス、スパム、および通知フォルダーの総数を見る。
+
+linked-accounts-folder-inbox = 受信トレイ
+
+linked-accounts-folder-spam = スパム
+
+linked-accounts-folder-count-line = { $folder } — { $unread } 未読 { $total } 総合

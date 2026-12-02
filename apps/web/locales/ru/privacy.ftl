@@ -256,3 +256,33 @@ privacy-feedback-link-sender-on = Ссылки будут разрешены в 
 privacy-feedback-links-off = Ссылки отключены для этого сообщения.
 
 privacy-feedback-links-on = Ссылки включены для этого сообщения.
+
+privacy-body-image-cache = Cache message body images в этом браузере
+
+privacy-body-image-cache-help = Настройка по умолчанию. повторно использовать загруженные удаленные и встроенные изображения при переоткрытии сообщений. Отключение этого относится к ново загруженным изображениям; это не меняет кеш изображения сервера.
+
+privacy-body-image-cache-ttl = Каш-каш образ жизни
+
+privacy-body-image-cache-ttl-help = Выберите от одной минуты до трех лет (обычно 10 минут).Один год 365 дней.По истечении срока копии подтверждаются.Администратор блокируют прецеденты.Ваш браузер может удалить скрытые изображения раньше, когда ему нужно пространство.
+
+privacy-body-image-cache-unit = Кашельная единица изображения тела
+
+privacy-body-image-cache-unit-minutes = минуты
+
+privacy-body-image-cache-unit-hours = Часы
+
+privacy-body-image-cache-unit-days = Дни
+
+privacy-body-image-cache-unit-years = Годы
+
+privacy-tab-content = Содержание сообщений
+
+privacy-tab-consent = Cookies и согласие
+
+privacy-tab-diagnostics = Диагностика
+
+privacy-tab-data = Ваши данные
+
+privacy-tab-requests = Запросы на данные
+
+privacy-tabs-label = Настройки конфиденциальности

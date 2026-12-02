@@ -95,3 +95,5 @@ admin-analytics-tag-test-unsaved = Le fichier généré serait { $path } ({ $byt
 admin-analytics-tag-test-ok = Joignable : { $url } ({ $bytes } octets, { $type })
 admin-analytics-tag-test-failed = Non joignable depuis le serveur : { $url } ({ $reason })
 admin-analytics-tag-preset-warning = Le script du fournisseur s'exécute avec un accès complet aux pages de messagerie web des utilisateurs, comme une balise personnalisée : il peut lire ce que l'application affiche et agir en tant que l'utilisateur connecté. Si le fournisseur ou son serveur est compromis, la messagerie de chaque utilisateur ayant consenti l'est aussi. N'utilisez qu'un fournisseur de confiance.
+
+admin-analytics-title = Statistiques d'utilisation

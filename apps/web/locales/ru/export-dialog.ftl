@@ -33,7 +33,7 @@ export-format = Формат
 
 export-format-csv = CSV резюме (дата, от, до, тема, размер)
 
-export-format-docx = DOCX (Word)
+export-format-docx = DOCX (Слово)
 
 export-format-eml = EML (исходное сообщение)
 

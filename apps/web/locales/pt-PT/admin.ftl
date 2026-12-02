@@ -336,7 +336,7 @@ admin-sso-domain-invalid = Introduza um nome de domínio como example.org.
 admin-sso-first-login-help = O que acontece quando alguém inicia sessão pela primeira vez: é recusado, a menos que a sua conta exista, ou é criada uma conta para essa pessoa.
 admin-sso-enabled-help = Desativado mantém as definições, mas retira o botão da página de início de sessão.
 
-admin-sso-group-oidc = OpenID Connect
+admin-sso-group-oidc = Acesso OpenID
 admin-sso-issuer-help = O endereço do emissor do fornecedor; este servidor lê daí o documento de descoberta.
 admin-sso-client-id-help = O id de cliente com que este servidor foi registado no fornecedor.
 admin-sso-client-secret-help = O segredo do cliente fornecido pelo fornecedor; é guardado selado e nunca volta a ser apresentado.

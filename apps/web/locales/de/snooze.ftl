@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: de · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = Schlummeroptionen
 snooze-help = Vorgaben hinzufügen, umbenennen, sortieren, bearbeiten oder ausblenden. Ein eigenes Datum mit Uhrzeit bleibt im Menü verfügbar.
@@ -34,7 +37,7 @@ snooze-enabled = Im Menü anzeigen
 snooze-up = Nach oben
 snooze-down = Nach unten
 snooze-edit = Vorgabe bearbeiten
-snooze-name = Name (optional)
+snooze-name = Name (Optionell)
 snooze-rule = Zeitregel
 snooze-amount = Anzahl
 snooze-time = Uhrzeit
@@ -61,3 +64,15 @@ follow-up-help = Wählen Sie Nachverfolgungserinnerungen unabhängig vom Zurück
 follow-up-title = Zur Nachverfolgung markieren
 follow-up-save = Speichern
 follow-up-next-time = Nächster Erinnerungszeitpunkt
+
+snooze-kind-minutes =
+    { $count ->
+        [one] In { $count } Minute
+       *[other] In { $count } Minuten
+    }
+
+snooze-kind-today = Später heute
+
+snooze-rule-minutes = Minuten von jetzt
+
+snooze-rule-today = Später heute

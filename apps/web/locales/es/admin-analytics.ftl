@@ -95,3 +95,5 @@ admin-analytics-tag-test-unsaved = El archivo generado sería { $path } ({ $byte
 admin-analytics-tag-test-ok = Accesible: { $url } ({ $bytes } bytes, { $type })
 admin-analytics-tag-test-failed = No accesible desde el servidor: { $url } ({ $reason })
 admin-analytics-tag-preset-warning = El script del proveedor se ejecuta con acceso total a las páginas de webmail de los usuarios, igual que una etiqueta personalizada: puede leer lo que muestra la aplicación y actuar como el usuario con sesión iniciada. Si el proveedor o su servidor se ven comprometidos, también lo está el correo de cada usuario que dio su consentimiento. Use solo un proveedor de confianza.
+
+admin-analytics-title = Analíticas de uso

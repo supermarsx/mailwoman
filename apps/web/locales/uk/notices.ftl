@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = Примітки до повідомлень
 notices-new = Нова примітка
 notices-name = Назва примітки

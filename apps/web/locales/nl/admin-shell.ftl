@@ -337,3 +337,9 @@ admin-session-bar-note = Activiteit in de console zet de time-out bij inactivite
 admin-session-bar-announce-warning = Uw beheersessie eindigt over minder dan 5 minuten.
 admin-session-bar-announce-critical = Uw beheersessie eindigt over minder dan 1 minuut.
 admin-session-bar-announce-expired = Uw beheersessie is verlopen.
+
+admin-app-logs-copy = Kopieer zichtbare logs
+
+admin-app-logs-copied = zichtbare logs gecopiëren.
+
+admin-app-logs-copy-failed = Niet kunnen de logs kopiëren.Kies de zichtbare inzichten om ze handmatig te kopiëren.

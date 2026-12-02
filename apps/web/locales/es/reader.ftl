@@ -133,3 +133,41 @@ reader-autoHideHeader = Ocultar automáticamente las cabeceras de los mensajes
 reader-autoHideHeader-help = Abrir cada mensaje con los detalles del remitente, destinatarios y metadatos contraídos. El asunto y las acciones siguen visibles. Usa Mostrar cabecera para ver los detalles. Desactivado de forma predeterminada.
 reader-header-show = Mostrar cabecera
 reader-header-hide = Ocultar cabecera
+
+reader-option-list = Lista compacta
+
+reader-attachment-tooltip-size = El tamaño: { $size }
+
+reader-attachment-tooltip-type = Tipo de archivo: { $type }
+
+reader-attachmentsTooltipName = Nombre de archivo en las herramientas de adjuntos
+
+reader-attachmentsTooltipName-help = Mostrar el nombre de archivo completo cuando se desplaza o se centra en un anexo.
+
+reader-attachmentsTooltipSize = tamaño de archivo en las herramientas de adjuntos
+
+reader-attachmentsTooltipSize-help = Mostrar el tamaño de cada anexo en su tip de herramientas.
+
+reader-attachmentsTooltipType = Tipo de archivo en las herramientas de adjuntos
+
+reader-attachmentsTooltipType-help = Mostrar el tipo de archivo especificado en cada apéndice de herramientas.
+
+reader-card-scroll = mientras escaneando
+
+reader-card-scroll-help = Seleccione lo que compacta mientras escaneas y regresa mientras escaneas.
+
+reader-scrollHideHeader = Capítulo de mensaje compacto
+
+reader-scrollHideHeader-help = Colapsar los detalles del remitente, receptor y mensaje mientras se desciende.
+
+reader-scrollHideAttachments = Esconde el bar de adhesivos
+
+reader-scrollHideAttachments-help = Esconde la barra de adhesivos mientras se deslizan.
+
+reader-scrollHideRemoteImages = Esconde la barra de imágenes remotas
+
+reader-scrollHideRemoteImages-help = Esconde los controles de imagen remotos mientras se desciende.
+
+reader-scrollHideLinkedFiles = Esconde la barra de archivos vinculados
+
+reader-scrollHideLinkedFiles-help = Esconde el enlace externo del mensaje y los controles de archivos vinculados mientras se desciende.

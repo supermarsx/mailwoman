@@ -31,3 +31,7 @@ undo-setting-size = Запоминаемых действий
 undo-setting-size-count = Действий: { $count }
 undo-setting-capped = Администратор ограничивает историю до { $max } действий.
 undo-setting-off = Выключено
+
+undo-working = Без изменений...
+
+redo-working = Снижение изменений...

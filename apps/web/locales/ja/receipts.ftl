@@ -42,3 +42,25 @@ receipts-delivery-current-on = 新しいメッセージで配信通知を要求�
 receipts-delivery-current-off = 新しいメッセージで配信通知を要求しません。
 receipts-delivery-default = 対応している場合、新しいメッセージで配信通知を要求する
 receipts-delivery-description = 新しいメッセージの配信通知の初期オプションを選択します。メッセージごとに別の設定を選べます。管理者はこの既定値を固定したり、配信通知を完全に禁止したりできます。サーバーの配信レポートは、誰かがメッセージを読んだことの証明にはなりません。
+
+receipts-schedule = 受付予定
+
+receipts-schedule-time = 日付と時間を送信
+
+receipts-schedule-scope = 応用する
+
+receipts-schedule-message = このメッセージ
+
+receipts-schedule-sender = この送信
+
+receipts-schedule-sender-help = また、この送信者からの適切なリクエストは、予定時間の前に完全なメッセージビューで開きます。
+
+receipts-save-schedule = スケジュール保存
+
+receipts-scheduled = 受付予定 { $time }.
+
+receipts-cancel-schedule = 予定の受付キャンセル
+
+receipts-stop-sender-schedule = この送信者への予定を止める
+
+receipts-schedule-error = スケジュールを変えることはできません。 次の時間を選ぶ 30 数日、また試してみる。

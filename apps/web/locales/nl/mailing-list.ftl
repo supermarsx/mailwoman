@@ -131,3 +131,5 @@ mailing-list-toast-reported = Gerapporteerd als spam.
 mailing-list-toast-unkept = Deze afzender wordt niet langer bewaard.
 
 mailing-list-write = Schrijf
+
+mailing-list-action-search-sender = Zoek alle berichten van deze zender

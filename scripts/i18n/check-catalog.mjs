@@ -25,9 +25,8 @@
 // returns the id itself when a key is missing, so an unresolved id is silent at
 // runtime — this gate makes it loud at build time.
 //
-// Usage: `node scripts/i18n/check-catalog.mjs [--strict]` (exit non-zero on an
-// unresolved id, a locale-set mismatch, a bad status file, or — strict — a
-// coverage gap).
+// Usage: `node scripts/i18n/check-catalog.mjs [--strict | --complete]`.
+// Complete also requires every source message in its matching locale module.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -35,6 +34,7 @@ import {
   SOURCE,
   idsForLocale,
   localesDir,
+  parseFtlIds,
   readStatus,
   repoRoot,
   shippedLocales,
@@ -43,7 +43,8 @@ import {
   walk,
 } from './lib/catalog.mjs';
 
-const STRICT = process.argv.includes('--strict') || process.env.MW_I18N_STRICT === '1';
+const COMPLETE = process.argv.includes('--complete');
+const STRICT = COMPLETE || process.argv.includes('--strict') || process.env.MW_I18N_STRICT === '1';
 
 /**
  * Collect every STATIC-LITERAL `t('id' | "id")` used in the app source, with the
@@ -145,6 +146,25 @@ const coverageProblems = coverage.filter(
   (c) => c.noEntry || c.missing.length > 0 || c.extra.length > 0 || c.stalePending.length > 0,
 );
 const coverageOk = coverageProblems.length === 0 && statusExtra.length === 0;
+const incompleteModules = [];
+if (COMPLETE) {
+  const sourceDir = join(localesDir, SOURCE);
+  const files = await walk(sourceDir, name => name.endsWith('.ftl'));
+  for (const file of files) {
+    const module = relative(sourceDir, file);
+    const required = parseFtlIds(await readFile(file, 'utf8'));
+    for (const locale of LOCALES) {
+      if (locale === SOURCE) continue;
+      const localized = await readFile(join(localesDir, locale, module), 'utf8').catch(error => {
+        if (error.code === 'ENOENT') return '';
+        throw error;
+      });
+      const present = parseFtlIds(localized);
+      const missing = [...required].filter(id => !present.has(id));
+      if (missing.length) incompleteModules.push(`${locale}/${module}: ${missing.length} missing (${missing.slice(0, 3).join(', ')})`);
+    }
+  }
+}
 
 // --- verdict ---------------------------------------------------------------
 if (withoutDir.length > 0 || unregistered.length > 0) {
@@ -184,9 +204,15 @@ if (unresolved.length > 0) {
   console.error('\nAdd the id to the appropriate locales/en/<module>.ftl, or fix the call site.');
   process.exit(1);
 }
+if (incompleteModules.length) {
+  console.error(`check-catalog: FAIL — ${incompleteModules.length} locale modules are incomplete.`);
+  for (const issue of incompleteModules.slice(0, 20)) console.error(`  • ${issue}`);
+  process.exit(1);
+}
 
+const coverageSummary = COMPLETE ? '; every source module is complete in every locale.'
+  : coverageOk ? '; every en id is translated or pending in every locale.' : '; coverage warnings above.';
 console.log(
   `\ncheck-catalog: OK — every static t() id resolves in the en source catalog; ` +
-    `all ${LOCALES.length} registered locales have a catalog directory` +
-    (coverageOk ? '; every en id is translated or pending in every locale.' : '; coverage warnings above.'),
+    `all ${LOCALES.length} registered locales have a catalog directory${coverageSummary}`,
 );

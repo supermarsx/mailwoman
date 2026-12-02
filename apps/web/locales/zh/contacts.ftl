@@ -295,3 +295,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = 撤消
+
+contacts-visit-domain = 在新标签页中打开 { $domain }

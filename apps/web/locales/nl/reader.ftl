@@ -130,3 +130,41 @@ reader-autoHideHeader = Berichtkoppen automatisch verbergen
 reader-autoHideHeader-help = Open elk bericht met ingeklapte afzender-, ontvanger- en metagegevens. Het onderwerp en de acties blijven zichtbaar. Gebruik Kop tonen om de details te zien. Standaard uitgeschakeld.
 reader-header-show = Kop tonen
 reader-header-hide = Kop verbergen
+
+reader-option-list = Compact lijst
+
+reader-attachment-tooltip-size = Grootte : { $size }
+
+reader-attachment-tooltip-type = Bestand type : { $type }
+
+reader-attachmentsTooltipName = Bestandnaam in de bijlage tooltips
+
+reader-attachmentsTooltipName-help = Zie de volledige bestandnaam wanneer u over of een bijlage richt.
+
+reader-attachmentsTooltipSize = Bestandgrootte in de bijlage tooltips
+
+reader-attachmentsTooltipSize-help = Zie de grootte van elke bijlage in zijn tooltip.
+
+reader-attachmentsTooltipType = Bestandtype in attachment tooltips
+
+reader-attachmentsTooltipType-help = Zie de aangegeven bestandstype in elke bijlage tooltip.
+
+reader-card-scroll = terwijl het scroll
+
+reader-card-scroll-help = Kies wat compact is als je naar beneden scroll en terugkomt als je naar beneden scroll.
+
+reader-scrollHideHeader = Compact boodschap header
+
+reader-scrollHideHeader-help = Collapse sender, ontvanger en berichtgegevens tijdens het scrollen naar beneden.
+
+reader-scrollHideAttachments = Verbergen de aanhangsbar
+
+reader-scrollHideAttachments-help = Verbergen de aanhangslijn terwijl u naar beneden scrollt.
+
+reader-scrollHideRemoteImages = Verbergen van de afstandsbediening van de afbeeldingen bar
+
+reader-scrollHideRemoteImages-help = Verbergen de afstandsbediening van de afbeelding tijdens het scrollen.
+
+reader-scrollHideLinkedFiles = Verbergen van de linkte bestanden bar
+
+reader-scrollHideLinkedFiles-help = Verbergen de externe link van de boodschap en de gekoppelde bestandcontroles tijdens het scrollen.

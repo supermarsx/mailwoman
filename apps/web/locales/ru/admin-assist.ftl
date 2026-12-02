@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ru · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = ИИ-ассистент
 assist-admin-intro = ИИ-ассистент отправляет содержимое почты на настроенную здесь конечную точку ИИ, когда пользователь пользуется одним из его инструментов: черновик — для инструментов письма, тему и превью открытого сообщения — для чата, а для семантического поиска — текст запроса и тему и текст некоторых результатов. Пока предоставлены автоматические метки, тема и превью каждого сообщения, которое открывает пользователь, отправляются при каждом открытии без запроса пользователя. Он не может отправлять, удалять или принимать почту. Содержимое со сквозным шифрованием и вложения не передаются, если вы не разрешите это ниже.
@@ -19,7 +22,7 @@ assist-admin-endpoint-note = К этой конечной точке обращ�
 assist-admin-kind = Тип конечной точки
 assist-admin-kind-none = Нет
 assist-admin-kind-open-ai-compatible = Совместимая с OpenAI
-assist-admin-kind-anthropic = Anthropic
+assist-admin-kind-anthropic = Антропический
 assist-admin-kind-local-process = Локальная программа
 assist-admin-local-program-enable = Чтобы ИИ-ассистент запускал программу на этом сервере, задайте в MW_ASSIST_LOCAL_PROGRAMS абсолютный путь к программе там, где запускается сервер (несколько путей разделяйте запятыми), затем перезапустите сервер.
 assist-admin-local-program-note = Сервер запускает эту программу для каждого запроса к ИИ-ассистенту и передаёт ей запрос через стандартный ввод, включая выбранный пользователем текст сообщения. Ответ считывается из стандартного вывода программы. Можно выбрать только программы, указанные в MW_ASSIST_LOCAL_PROGRAMS на сервере.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = поставщик сообщил об ошиб
 assist-profiles-error-bad-response = ответ не соответствует ожидаемому формату
 assist-profiles-error-declined = поставщик отказался отвечать
 assist-profiles-error-unsupported = этот профиль не может этого сделать
+
+assist-profiles-tab-profiles = Профили поставщиков
+
+assist-profiles-tab-assignments = Пользовательские и доменные задания
+
+assist-profiles-tab-limits = Пользовательские политики и ограничения
+
+assist-profiles-tab-egress = Локальные конечные точки
+
+assist-user-profiles-title = Соблюдение пользователей с профилями поставщиков
+
+assist-user-profiles-help = Выберите пользователя и профиль известного поставщика. Развертывание и доменные блокировки все еще применяются. Удалите задание, чтобы наследовать выбор развертывания или домена.
+
+assist-user-limits-title = По запросу пользователя и ограничения токена
+
+assist-user-limits-help = Настройка индивидуальных политик использования для пользователя. И эти ограничения и общие ограничения профиля провайдера применяются. Разработки и доменные блоки остаются авторитарными.
+
+assist-user-directory-unavailable = Пользовательский каталог недоступен с вашими текущими разрешениями. Введите точный идентификатор учетной записи, если вам разрешено управлять его настройками.
+
+assist-policy-user = Пользовательский счет
+
+assist-policy-profile = Провайдер профиль
+
+assist-policy-locked = Закрытие или закрытие домена контролирует эту политику пользователя. Изменить эту политику, прежде чем пользователь сбережет пересеченный.
+
+assist-profile-missing = Недоступный профиль ({ $id })
+
+assist-profile-selection-invalid = Выберите доступный профиль или конечный пункт размещения.
+
+assist-user-policy-saved = Спасает политику для { $user }.
+
+assist-user-policy-removed = Удаление перегрузки для { $user }.
+
+assist-user-policy-save = Защита Пользовательской политики
+
+assist-user-policy-remove = Удаление перегрузки
+
+assist-user-policy-remove-title = Удаление перегрузки для { $user }?
+
+assist-user-policy-remove-help = Пользователь будет наследовать политику размещения или домена. данные почтовой почты неизменны.
+
+assist-user-policy-empty = Не хранится личный перенос пользователя.
+
+assist-user-limits-summary = Индивидуальная заявка и политика токенов
+
+assist-profile-include-usage = Заявление о использовании потока токенов
+
+assist-profile-include-usage-help = Удаляется только тогда, когда этот поставщик поддерживает OpenAI stream_options.include_usage. Провайдер-репортажные счеты заменяют ожидаемые резервации после полной ответа.
+
+assist-profile-discover-models = Открыть модели
+
+assist-profile-discover-models-help = Читайте идентификаторы модели с помощью конечного пункта этого сохранившегося профиля и хранившегося ключа. Сберечь конечные изменения сначала. Вы всегда можете ввести модель вручную.
+
+assist-profile-capabilities = Презентация возможностей: { $capabilities }
+
+assist-profile-documentation = Документация поставщика
+
+assist-profile-transcription-model = Диктационный образ (опциональный)
+
+assist-profile-transcription-help = Настройка только в том случае, если поставщик поддерживает аудио/транскрипции, совместимые с OpenAI. API Anthropic Messages не предоставляет диктации.
+
+assist-profile-api-version = Azure API версия (опциональная)
+
+assist-profile-anthropic-version = Антропная версия API (опциональная)
+
+assist-profile-auth-mode = аутентификация и счета
+
+assist-profile-auth-api = Ключ API / локальный конец
+
+assist-profile-subscription-help = Использует неизмененный официальный клиент, утвержденный администратором. Каждый профиль связан с одним аккаунтом с изолированными аккредитациями; пользователь соединяет свою собственную подписку в настройках ИИ. Нет API-фактурирования.
+
+assist-profile-subscription-program = Утвержденный клиент исполнительный (абсолютный путь)
+
+assist-profile-subscription-home = Приватный реестр базы аккредитации (абсолютный путь)
+
+assist-profile-subscription-owner = Идентификация аккаунта владельца
+
+assist-profiles-tab-statistics = Статистика

@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = Tylko w przypadku niepowodzenia kontroli
 avatars-require-auth-never = Nigdy (dopasuj tylko w domenie)
 
 avatars-unverified-sender = Niezweryfikowany nadawca · nie jest wyświetlana żadna ikona marki, ponieważ ta wiadomość nie przeszła kontroli uwierzytelnienia
+
+avatars-require-auth-dmarc-or-dkim = Wymagane jest dopasowanie DMARC lub dopasowanie DKIM
+
+avatars-require-auth-dmarc = Wymagania zharmonizowane DMARC

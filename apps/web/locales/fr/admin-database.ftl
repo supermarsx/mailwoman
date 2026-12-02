@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: fr · Source: ../en/admin-database.ftl
+
 admin-db-title = Base de données
 admin-db-refresh = Actualiser
 admin-db-observed = Mis à jour : { $time }
@@ -211,3 +214,5 @@ admin-db-cache-default = Valeur du pilote
 
 admin-resources-cpu-highest-kernel = Routine la plus avancée disponible
 admin-resources-cpu-kernel-help-sse = Concerne la conversion ASCII en minuscules. SSE à partir de { $sse } octets, AVX2 à partir de { $avx2 } octets et AVX-512 à partir de { $avx512 } octets, si pris en charge. Les entrées courtes utilisent la routine portable. La routine sélectionnée peut différer de la version la plus avancée disponible.
+
+admin-db-online-purpose = Préparez une base de données SQLite plus ancienne pour retourner l'espace inutilisé au disque dans de petits pas de fond après que les données sont supprimées. Utilisez-le lorsque les rapports de maintenance de base de données de fond que la conversion est requise. Cela permet la récupération d'espace en cours au lieu de laisser le fichier de base à sa taille antérieure après les supprimations.

@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = チェックが失敗した場合のみ
 avatars-require-auth-never = なし (ドメインのみで一致)
 
 avatars-unverified-sender = 未確認の送信者 · このメッセージは認証チェックに合格しなかったため、ブランド アイコンは表示されません
+
+avatars-require-auth-dmarc-or-dkim = 調整 DMARC または DKIM に合致する必要があります。
+
+avatars-require-auth-dmarc = 調整 DMARC を必要とする

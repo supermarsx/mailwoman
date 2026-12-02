@@ -31,3 +31,19 @@ response-templates-discard = Descartar as alterações não salvas dos modelos?
 response-templates-saving = Salvando modelos…
 response-templates-saved = Modelos salvos
 response-templates-invalid = Verifique os nomes dos modelos, o texto das mensagens e o tamanho da biblioteca. Cada modelo precisa de um identificador exclusivo, um nome e o texto da mensagem.
+
+response-templates-workspace = Modelos
+
+response-templates-workspace-help = Crie modelos de mensagem completa, respostas canadas ou snippets. Deixe o assunto e os destinatários brancos para o texto que você deseja reutilizar da barra de composição.
+
+response-templates-compose = Composta por template
+
+response-templates-sidebar = Mostrar Templates na barra lateral
+
+response-templates-header-subject = Subjeto ( Opcional )
+
+response-templates-header-to = Para (Opcional)
+
+response-templates-header-cc = Cc (Opcional)
+
+response-templates-header-bcc = BCC (Opcional)

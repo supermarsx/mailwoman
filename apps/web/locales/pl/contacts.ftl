@@ -305,3 +305,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Cofnij
+
+contacts-visit-domain = Otwórz { $domain } w nowej karcie

@@ -135,3 +135,5 @@ mailing-list-toast-reported = Сообщено как спам.
 mailing-list-toast-unkept = Этот отправитель больше не хранится.
 
 mailing-list-write = Написать
+
+mailing-list-action-search-sender = Поиск всех сообщений из этого отправителя

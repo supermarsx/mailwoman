@@ -31,3 +31,19 @@ response-templates-discard = 放弃未保存的模板更改？
 response-templates-saving = 正在保存模板…
 response-templates-saved = 模板已保存
 response-templates-invalid = 请检查模板名称、邮件文字和模板库大小。每个模板都需要唯一的标识符、名称和邮件文字。
+
+response-templates-workspace = 模板
+
+response-templates-workspace-help = 创建完整的消息模板,可用回复或剪辑。 让主题和接收者为您想要从复制带中重新使用的文本空白。
+
+response-templates-compose = 由模板组成
+
+response-templates-sidebar = 显示侧面栏中的模板
+
+response-templates-header-subject = 主題(可選)
+
+response-templates-header-to = 可选(可选)
+
+response-templates-header-cc = 可选(Cc)
+
+response-templates-header-bcc = 公元(可选)

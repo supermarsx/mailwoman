@@ -65,7 +65,7 @@ common-nav-close = Закрити теки та застосунки
 #    account-wide attachments screen needs no extra catalog fetch) ------------
 common-attach-title = Вкладення
 common-attach-search = Пошук вкладень
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = Filename:report тип:pdf більший:1mb від:аліс
 common-attach-filter-type = Фільтр за типом
 common-attach-loading = Завантаження вкладень…
 common-attach-empty = Немає відповідних вкладень.
@@ -158,11 +158,23 @@ common-reload-app = Перезавантажити застосунок
 common-new-version-reloading = Доступна нова версія, виконується перезавантаження…
 common-attach-account-changed = Обліковий запис змінився під час завантаження вкладень. Відкрийте «Вкладення» знову для поточного облікового запису.
 common-attach-search-account = Шукати в усьому обліковому записі
-common-attach-scanning = Пошук… Перевірено сторінок повідомлень: { $pages } · знайдено файлів: { $count }
-common-attach-scan-cancelled = Пошук скасовано · знайдено файлів: { $count } на сторінках: { $pages }. Результати неповні.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 Файл знайдений
+       *[other] { $count } Файли знайдені
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 виявлено. результати недійсні.
+       *[other] { $count } Знайдено файли. результати не повні.
+    }
 common-attach-scan-incomplete = Пошук перервано · знайдено файлів: { $count }. Повторіть, щоб шукати в усьому обліковому записі.
 common-attach-scan-limited = Показано перші 1000 відповідних файлів. Уточніть фільтри, щоб знайти потрібні файли.
-common-attach-scan-complete = Пошук завершено · знайдено файлів: { $count } на сторінках повідомлень: { $pages }
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 Файл знайдений
+       *[other] { $count } Файли знайдені
+    }
 common-attach-browse-pages = Перегляд за сторінками
 common-attach-cancel-search = Скасувати пошук
 multiselect-selected = Вибрано: { $label }
@@ -286,3 +298,15 @@ ce-send = Надіслати звіт
 ce-send-retry = Повторити надсилання
 ce-report-help = Адміністратори можуть знайти надіслані звіти в розділі «Спостережуваність → Помилки клієнта» за цим кодом.
 common-signed-out = Ви успішно вийшли із системи
+
+common-toast-expand = Розширення повідомлення
+
+common-toast-collapse = Повідомлення про розрив
+
+common-toast-count = { $count } Повідомлення
+
+common-toast-dismiss-all = Закрити всі
+
+common-toast-dismiss-all-label = Відмінити всі повідомлення
+
+common-module-assistant = ШІ-помічник

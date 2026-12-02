@@ -299,3 +299,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Annuler
+
+contacts-visit-domain = Ouvrir { $domain } dans un nouvel onglet

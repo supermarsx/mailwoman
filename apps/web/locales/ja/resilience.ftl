@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 res-incidents = 運用インシデント
 res-title = タイトル
 res-category = カテゴリ

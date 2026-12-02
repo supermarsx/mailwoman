@@ -2620,7 +2620,7 @@ admin-settings-key-mail-unified-account-open-first = 优先打开
 admin-settings-help-mail-unified-account-open-first = 选择此虚拟邮箱包含的账户和文件夹。管理员限制始终适用。
 admin-settings-key-mail-unified-account-name = 显示名称
 admin-settings-help-mail-unified-account-name = 选择此虚拟邮箱包含的账户和文件夹。管理员限制始终适用。
-admin-settings-key-mail-unified-account-avatar = Avatar
+admin-settings-key-mail-unified-account-avatar = 头像
 admin-settings-help-mail-unified-account-avatar = 选择此虚拟邮箱包含的账户和文件夹。管理员限制始终适用。
 
 admin-settings-key-mail-attachment-warnings = 附件安全警告
@@ -2871,3 +2871,575 @@ admin-settings-key-folders-user-section-collapsible = 允许折叠用户文件�
 admin-settings-help-folders-user-section-collapsible = 禁用后，此区域始终展开并隐藏按钮。
 admin-settings-key-mail-message-list-filter-query = 筛选
 admin-settings-help-mail-message-list-filter-query = 继承账户设置。更改仅适用于此文件夹，并遵守管理员锁定。
+
+admin-settings-key-assistant-show-settings-when-disabled = 显示助理设置,当它关闭时
+
+admin-settings-help-assistant-show-settings-when-disabled = 保持助理部分在用户设置中,当功能关闭或不可用时。 这个设置只控制可见性。
+
+admin-settings-key-mail-send-presets = 发送后期预告片
+
+admin-settings-help-mail-send-presets = 设置在 Compose 和 Outbox 中显示的短片。 添加、改名、重新订单、编辑或隐藏前提。 关闭政策,以保持预定一致的选择范围。
+
+admin-settings-key-retention-image-handles-grace-days = 已完成的图像处理保留
+
+admin-settings-help-retention-image-handles-grace-days = 已耗尽的图像手套在清洁之前保持,零在耗尽后删除。
+
+admin-settings-key-mail-templates-show-in-sidebar = 显示侧面栏中的模板
+
+admin-settings-help-mail-templates-show-in-sidebar = 在邮箱侧栏中显示模板工作空间,而模板被启用。 管理员可以设置和锁定偏好。
+
+admin-settings-key-folders-colour = 默认文件夹颜色
+
+admin-settings-help-folders-colour = 设置文件夹图标和名称的 #RRGGBB 颜色. 清除值以跟随主题. 锁定它以防止个人过度。
+
+admin-settings-key-reader-actions-create-task = 创建任务行动
+
+admin-settings-help-reader-actions-create-task = 选择工具栏, 更多菜单或隐藏,以便从一个消息中创建一个任务。
+
+admin-settings-key-receipts-schedule-allowed = 阅读日程 收件
+
+admin-settings-help-receipts-schedule-allowed = 允许用户为消息或发送者安排所需的阅读接收。
+
+admin-settings-key-mail-unified-inbox = 统一邮件
+
+admin-settings-help-mail-unified-inbox = 浏览并搜索主要和链接的邮箱。
+
+admin-settings-key-mail-cross-account-transfer = 复制或转到另一个帐户
+
+admin-settings-help-mail-cross-account-transfer = 将邮件传输到支持出口和进口的链接邮箱之间。
+
+admin-settings-key-reader-scroll-hide-header = 微型邮件标题在 scroll 上
+
+admin-settings-help-reader-scroll-hide-header = 隐藏发送者、接收者和下滑的信息,恢复上滑的信息。
+
+admin-settings-key-reader-scroll-hide-attachments = 隐藏附件栏在 scroll 上
+
+admin-settings-help-reader-scroll-hide-attachments = 隐藏附件栏在下滑滚。 把它重新放在上滑板上。
+
+admin-settings-key-reader-scroll-hide-remote-images = 隐藏远程图像栏在滚动
+
+admin-settings-help-reader-scroll-hide-remote-images = 隐藏远程图像控制器在下滑。 恢复它们在上滑。
+
+admin-settings-key-reader-scroll-hide-linked-files = 隐藏链接文件栏在 scroll 上
+
+admin-settings-help-reader-scroll-hide-linked-files = 隐藏外部链接和链接文件控制器在下滑。
+
+admin-settings-key-accounts-show-folder-counts-on-hover = 显示文件夹在 mailbox hover 上计算
+
+admin-settings-help-accounts-show-folder-counts-on-hover = 显示未阅读和总计数的输入箱,垃圾邮件,通知文件夹后转移到邮箱在帐户的图标。
+
+admin-settings-key-notifications-incoming-toast = 新邮件TOST
+
+admin-settings-help-notifications-incoming-toast = 显示在应用程序中的警报,当匹配邮件到达时。
+
+admin-settings-key-notifications-incoming-native = 原生新邮件通知
+
+admin-settings-help-notifications-incoming-native = 使用浏览器或操作系统通知,需要浏览器许可。
+
+admin-settings-key-notifications-incoming-tab = 让浏览器标签页闪烁
+
+admin-settings-help-notifications-incoming-tab = 标签页标题会交替显示，直到标签页获得焦点或提醒超时。启用减少动态效果时，指示器保持静止。
+
+admin-settings-key-notifications-incoming-highlight = 突出到达消息
+
+admin-settings-help-notifications-incoming-highlight = 简要突出新收到的行,没有改变选择。
+
+admin-settings-key-notifications-incoming-foreground = 原生通知 集中时
+
+admin-settings-help-notifications-incoming-foreground = 此外,在使用此窗口时也显示原住民警报。
+
+admin-settings-key-notifications-incoming-include-junk = 允许垃圾邮件文件夹警报
+
+admin-settings-help-notifications-incoming-include-junk = 垃圾邮件被删除,除非此项启用。 文件夹范围和模特规则仍然适用。
+
+admin-settings-key-notifications-incoming-duration-seconds = 新邮件注意力时间
+
+admin-settings-help-notifications-incoming-duration-seconds = 注意点和序列突出点停止前几秒钟(2-120)。
+
+admin-settings-key-notifications-incoming-scope = 新邮件文件夹范围
+
+admin-settings-help-notifications-incoming-scope = 只选择输入箱,所有收到的文件夹,或选择的文件夹. 图案,发送和切割从来不会发出新的邮件通知。
+
+admin-settings-key-notifications-events-queued = 预订或预订的信息
+
+admin-settings-help-notifications-events-queued = 选择消息成功发送或预订后警告。
+
+admin-settings-key-notifications-events-sent = 邮件服务器接受的邮件
+
+admin-settings-help-notifications-events-sent = 成功提交后选择警告,这并不证明接收者交付。
+
+admin-settings-key-notifications-events-failed = 发送失败或不确定
+
+admin-settings-help-notifications-events-failed = 选择发送故障和不确定的结果的警告; Outbox 保持状态。
+
+admin-settings-key-notifications-events-security = 新安全通知
+
+admin-settings-help-notifications-events-security = 选择警报新安全中心记录 警报被模拟时记录仍然可用。
+
+admin-settings-key-notifications-events-update = 新应用版
+
+admin-settings-help-notifications-events-update = 选择警告,当新应用程序版本可用时。
+
+admin-settings-key-notifications-toasts-enabled = 显示临时通知
+
+admin-settings-help-notifications-toasts-enabled = 在应用内显示临时通知。进度指示和撤销控件仍可使用。
+
+admin-settings-key-notifications-toasts-success = 成功通知
+
+admin-settings-help-notifications-toasts-success = 显示操作成功的确认通知。
+
+admin-settings-key-notifications-toasts-info = 信息通知
+
+admin-settings-help-notifications-toasts-info = 显示信息通知。
+
+admin-settings-key-notifications-toasts-warning = 警告通知
+
+admin-settings-help-notifications-toasts-warning = 显示临时警告。
+
+admin-settings-key-notifications-toasts-error = 错误通知
+
+admin-settings-help-notifications-toasts-error = 显示临时错误通知。错误仍会保留在相应页面中。
+
+admin-settings-key-notifications-toasts-duration-seconds = 通知显示时长
+
+admin-settings-help-notifications-toasts-duration-seconds = 普通通知的默认显示时长，以秒为单位。限时操作仍使用各自的截止时间。
+
+admin-settings-key-notifications-toasts-limit = 同时显示的通知上限
+
+admin-settings-help-notifications-toasts-limit = 可同时显示的普通通知数量上限（1–8 条）。
+
+admin-settings-key-notifications-toasts-swipe = 交换 放弃
+
+admin-settings-help-notifications-toasts-swipe = 用手指或触控笔横向滑动即可关闭通知。
+
+admin-settings-key-offline-request-persistence = 提供持久的浏览器存储
+
+admin-settings-help-offline-request-persistence = 当加密的非线邮件被启用时,提供一个浏览器持久请求,以保护存储器免受自动排泄。
+
+admin-settings-key-notifications-incoming-folders = 选择警报文件
+
+admin-settings-help-notifications-incoming-folders = 文件夹 ID 包含当选文件夹范围使用时。
+
+admin-settings-key-notifications-incoming-muted-folders = 混合文件
+
+admin-settings-help-notifications-incoming-muted-folders = 永远不要警告这些文件夹中的消息,包括当通知规则相匹配时。
+
+admin-settings-key-realtime-actions-enabled = 允许 WebSocket 行动
+
+admin-settings-help-realtime-actions-enabled = 允许通过 WebSocket 进行验证 JSON 操作. 相同的 HTTP 安全和政策检查适用; 上传和验证保持在 HTTP 上。
+
+admin-settings-key-realtime-actions-prefer-web-socket = 优先 WebSocket 活动
+
+admin-settings-help-realtime-actions-prefer-web-socket = 优先选择 WebSocket 支持邮箱、日历和设置操作. 仅在发送前返回 HTTP. 失去的认可永远不会自动重复突变。
+
+admin-settings-key-notifications-incoming-only-matching-rules = 只通知符合规则
+
+admin-settings-help-notifications-incoming-only-matching-rules = 只通知邮件符合通知规则;符合沉默规则、沉默时间和沉默文件夹仍然优先考虑。
+
+admin-settings-key-maintenance-database-enabled = 后台数据库维护
+
+admin-settings-help-maintenance-database-enabled = 可限制背景数据库家庭维护。
+
+admin-settings-key-maintenance-database-orphan-bodies = 收集未提及的隐藏体
+
+admin-settings-help-maintenance-database-orphan-bodies = 除去只有没有消息参考的身体,在设置的恩典期后。
+
+admin-settings-key-maintenance-database-incremental-vacuum = 增加的SQLite投诉
+
+admin-settings-help-maintenance-database-incremental-vacuum = 请求可用的免费页面在小步骤;现有数据库需要一个离线转换。
+
+admin-settings-key-maintenance-database-interval-seconds = 维持时间(秒)
+
+admin-settings-help-maintenance-database-interval-seconds = 背景战斗之间的时间,从 15 到 86400 秒钟。
+
+admin-settings-key-maintenance-database-batch-rows = 各行器
+
+admin-settings-help-maintenance-database-batch-rows = 最多在一个交易中扫描和收集的物体,从 1 到 512.
+
+admin-settings-key-maintenance-database-batch-mi-b = 体清除限制(MiB)
+
+admin-settings-help-maintenance-database-batch-mi-b = 最大封闭的身体比特每包删除,较大的个体需要离线清洁。
+
+admin-settings-key-maintenance-database-grace-hours = 孤儿身体恩典期(小时)
+
+admin-settings-help-maintenance-database-grace-hours = 观察未引用的身体和删除它之间的最小时间。
+
+admin-settings-key-maintenance-database-batch-pages = 各行分布式页面
+
+admin-settings-help-maintenance-database-batch-pages = 最多8页增值的页面。
+
+admin-settings-key-maintenance-database-max-run-ms = 巴特工作预算(千秒)
+
+admin-settings-help-maintenance-database-max-run-ms = 短锁等待和大小限制的被动检查点可以添加时间。
+
+admin-settings-key-maintenance-database-min-free-mi-b = 可重新收取的最低空间(MiB)
+
+admin-settings-help-maintenance-database-min-free-mi-b = 将页面索赔降至此限度之下。
+
+admin-settings-key-maintenance-database-max-wal-mi-b = 最大背景检查点输入(MiB)
+
+admin-settings-help-maintenance-database-max-wal-mi-b = 将体积、投诉和检查点进行,而WAL文件超过此限度。
+
+admin-settings-key-mail-signature-position = 签名位置
+
+admin-settings-help-mail-signature-position = 将签名放在引用邮件之前,或整个邮件结束后。
+
+admin-settings-key-retention-source-failures-grace-days = 已登记的源记录
+
+admin-settings-help-retention-source-failures-grace-days = 保存为调查的日期,以源为签名失败记录。
+
+admin-settings-key-retention-remembered-devices-grace-days = 已记住的设备
+
+admin-settings-help-retention-remembered-devices-grace-days = 记住设备记录的日期,终止后。
+
+admin-settings-key-incidents-auto-recovery-samples = 恢复前健康样本
+
+admin-settings-help-incidents-auto-recovery-samples = 连续健康观察需要在记录恢复之前。
+
+admin-settings-key-incidents-auto-transient-minutes = 过渡事件窗口
+
+admin-settings-help-incidents-auto-transient-minutes = 使用时间为几分钟,以分类短寿服务事故。
+
+admin-settings-key-incidents-auto-resolve-transient = 自动解决过渡事故
+
+admin-settings-help-incidents-auto-resolve-transient = 自动解决可用的短暂事件后配置恢复观察。
+
+admin-settings-key-incidents-auto-failure-samples = 事故前失败的样本
+
+admin-settings-help-incidents-auto-failure-samples = 重复的失败的健康观察在开启手术事故之前需要。
+
+admin-settings-key-incidents-nis2-trust-service = 信任服务报告背景
+
+admin-settings-help-incidents-nis2-trust-service = 将配置的信任服务背景应用到 NIS2 事件准备。
+
+admin-settings-key-incidents-notify-operator-addresses = 事故通知受访者
+
+admin-settings-help-incidents-notify-operator-addresses = 运营商的电子邮件地址,收到配置的事件通知。
+
+admin-settings-key-compliance-mail-allow-private = 个人符合目的地
+
+admin-settings-help-compliance-mail-allow-private = 允许明确批准的私人网络目的地,以便通过符合性通知邮件。
+
+admin-settings-key-compliance-mail-require-proxy = 需要一个邮件符合要求的代理
+
+admin-settings-help-compliance-mail-require-proxy = 拒绝遵守通知,当配置的通道不可用时。
+
+admin-settings-key-retention-compliance-mail-days = 符合通知保留
+
+admin-settings-help-retention-compliance-mail-days = 保存符合通知交付记录的日期。
+
+admin-settings-key-dsr-notify-email-admins = 通知管理员关于数据请求
+
+admin-settings-help-dsr-notify-email-admins = 向管理员发送适当数据请求事件的通知。
+
+admin-settings-key-dsr-notify-operator-addresses = 数据请求通知受访者
+
+admin-settings-help-dsr-notify-operator-addresses = 运营商电子邮件地址为配置数据请求通知。
+
+admin-settings-key-dsr-notify-email-requester = 电子邮件数据请求更新
+
+admin-settings-help-dsr-notify-email-requester = 向请求者发送配置数据请求更新。
+
+admin-settings-key-compliance-mail-protocol = 通知提交协议
+
+admin-settings-help-compliance-mail-protocol = 选择 SMTP 或 JMAP 为系统符合通知。 使用 system_mail 进展路线,并保持不确定交付评论。
+
+admin-settings-key-compliance-mail-jmap-session-url = 系统邮件 JMAP 会议 URL
+
+admin-settings-help-compliance-mail-jmap-session-url = 查找 HTTPS URL。 通过 MW_COMPLIANCE_JMAP_PASSWORD 或 MW_COMpLIANCE-JMAP-PASSWORD_FILE 提供密码;发送者必须是允许的上流身份。
+
+admin-settings-key-retention-request-metrics-detail-days = 请求路线详细保留
+
+admin-settings-help-retention-request-metrics-detail-days = 保持正常的路线细节的日期,同时保持集体请求,分别计算。
+
+admin-settings-key-observability-database-growth-alerts = 数据库增长警报
+
+admin-settings-help-observability-database-growth-alerts = 警告数据库分配持续增长;仅仅大文件不会发出警告。
+
+admin-settings-key-observability-database-growth-mi-bper-minute = 数据库增长警报限制(MiB/分钟)
+
+admin-settings-help-observability-database-growth-mi-bper-minute = 可持续的数据库增长率,应该引发运营商的警告。
+
+admin-settings-key-search-ram-cache-total-mi-b = 搜索 RAM 预算(MiB)
+
+admin-settings-help-search-ram-cache-total-mi-b = 每个服务器处理的总预算为保存的搜索指数文件设置为零,以禁用RAM复制。
+
+admin-settings-key-search-ram-cache-account-mi-b = 搜索 RAM 每帐户(MiB)
+
+admin-settings-help-search-ram-cache-account-mi-b = 为经常搜索的邮箱在内存中保留索引副本。设为 0 可为此账户关闭缓存。若将账户上限设为 1 GiB，总预算至少需要 1024 MiB。
+
+admin-settings-key-search-ram-cache-idle-seconds = 搜索 RAM idle timeout (秒)
+
+admin-settings-help-search-ram-cache-idle-seconds = 此后,在没有索引搜索的情况下,将帐户的RAM复制。
+
+admin-settings-key-search-ram-cache-min-queries = 搜索预告 加热 RAM 之前的索引
+
+admin-settings-help-search-ram-cache-min-queries = 该服务器开始在背景中构建 RAM 副本之前必须到达的最近索引搜索的数量。
+
+admin-settings-key-privacy-body-image-cache-enabled = 隐藏在浏览器中的身体图像
+
+admin-settings-help-privacy-body-image-cache-enabled = 以默认方式。 允许私人浏览器 HTTP 查询下载的远程和线性消息图像。 用户可以过度使用,除非锁定。 此不改变服务器图像存储。
+
+admin-settings-key-privacy-body-image-cache-ttl-secs = 浏览器体图像存储终身
+
+admin-settings-help-privacy-body-image-cache-ttl-secs = 浏览器私有缓存的最长保留时间，以秒为单位。范围为 60–94608000 秒（3 年，每年按 365 天计算），默认值为 600 秒。除非管理员锁定设置，否则用户可以调整。更改设置后，下次加载邮件时将使用新的图片 URL。服务器授权的图片链接仍会在短时间内失效。
+
+admin-settings-key-assistant-instructions = 助理指示
+
+admin-settings-help-assistant-instructions = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-archive-instructions = 编辑指示
+
+admin-settings-help-assistant-archive-instructions = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-include-message-context = 分享所选择的信息背景
+
+admin-settings-help-assistant-include-message-context = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-context-limit = 最大 AI 背景信息
+
+admin-settings-help-assistant-context-limit = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-history-limit = 助理会谈历史转变
+
+admin-settings-help-assistant-history-limit = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-allow-search = 允许助理搜索和阅读
+
+admin-settings-help-assistant-allow-search = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-allow-archive = 助理存档
+
+admin-settings-help-assistant-allow-archive = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-allow-settings = 允许助理偏好变更
+
+admin-settings-help-assistant-allow-settings = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-allow-indexing = 允许助理指数重建
+
+admin-settings-help-assistant-allow-indexing = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-allow-triggers = 助理快速启动
+
+admin-settings-help-assistant-allow-triggers = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-archive-rules = 快速存档规则
+
+admin-settings-help-assistant-archive-rules = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-assistant-triggers = 助理快速发射器
+
+admin-settings-help-assistant-triggers = 用户助理政策. 缺陷和锁定适用于部署、域和用户范围. 行动需要人体审查。
+
+admin-settings-key-views-assistant-visibility = 助理侧线可见性
+
+admin-settings-help-views-assistant-visibility = 显示、隐藏或显示助理,当显而易见时,供应商和能力政策仍然适用。
+
+admin-settings-key-views-assistant-name = 助理侧面名称
+
+admin-settings-help-views-assistant-name = 助理的定义名称;空使用翻译的默认。
+
+admin-settings-key-views-assistant-show-count = 助理数 显示
+
+admin-settings-help-views-assistant-show-count = 显示助理在其名称旁边的可见项目数。
+
+admin-settings-key-assistant-limits = 助理请求和代币预算
+
+admin-settings-help-assistant-limits = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-streaming = 流助理回复
+
+admin-settings-help-assistant-streaming = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-chat-history = 保持助理聊天历史
+
+admin-settings-help-assistant-chat-history = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-chat-history-days = 助理聊天历史保存
+
+admin-settings-help-assistant-chat-history-days = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-max-chat-tabs = 最大助理聊天选项卡
+
+admin-settings-help-assistant-max-chat-tabs = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-dictation = 允许助理独裁
+
+admin-settings-help-assistant-allow-dictation = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-floating = 允许浮动助理窗口
+
+admin-settings-help-assistant-allow-floating = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-agent-mode = 助理代理模式
+
+admin-settings-help-assistant-agent-mode = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-skip-confirmations = 滑动允许的行动确认
+
+admin-settings-help-assistant-skip-confirmations = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-bypass = 允许助理确认 bypass
+
+admin-settings-help-assistant-allow-bypass = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-destructive = 允许破坏性助理行动
+
+admin-settings-help-assistant-allow-destructive = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-delete = 助理解除
+
+admin-settings-help-assistant-allow-delete = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-organize = 允许助理组织
+
+admin-settings-help-assistant-allow-organize = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-unsubscribe = 允许助理解除订阅行动
+
+admin-settings-help-assistant-allow-unsubscribe = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-agent-max-steps = 最大代理步骤 请求
+
+admin-settings-help-assistant-agent-max-steps = 管理员政策和邮箱权利仍然适用. 代理自动化和破坏性行动不适用。
+
+admin-settings-key-assistant-allow-draft = 允许助理草案
+
+admin-settings-help-assistant-allow-draft = 工具允许在管理员能力和邮箱访问天花板内。
+
+admin-settings-key-assistant-allow-outbox = 允许助理 Outbox 检查
+
+admin-settings-help-assistant-allow-outbox = 工具允许在管理员能力和邮箱访问天花板内。
+
+admin-settings-key-assistant-allow-read-body = 允许助理信息身体背景
+
+admin-settings-help-assistant-allow-read-body = 工具允许在管理员能力和邮箱访问天花板内。
+
+admin-settings-key-ui-context-menus = 背景菜单顺序和可见性
+
+admin-settings-help-ui-context-menus = 节省订购的输入,如显示:消息/回复和隐藏:消息/删除. 仅适用于目前授权的行动. 遗弃的项目保持其原始可见性和订单. 全球和域名缺陷可以被锁定; 用户可以恢复遗产。
+
+admin-settings-key-mail-bulk-actions = 集体选择行动布局
+
+admin-settings-help-mail-bulk-actions = 快速订单:或更多:输入选定的邮件和全文件夹命令. 错过的操作隐藏. 全文件夹预设置默认关闭. 功能交换和邮箱许可仍然有权威。
+
+admin-settings-key-mail-select-all-mode = 选择所有键盘行为
+
+admin-settings-help-mail-select-all-mode = 背景跟随活跃的消息列表或信息体表面;列表选择消息;消息选择身体文本;原生保持浏览器行为。 编辑输入保持其正常文本选择。
+
+admin-settings-key-mail-select-all-prefer-hovered = 偏好  ⁇  邮件表面 为 选择所有
+
+admin-settings-help-mail-select-all-prefer-hovered = 在背景模式下,使用指标下的表面,当焦点不在编辑可能的字段。 用户可以超越这个默认情况,除非该政策被锁定。
+
+admin-settings-key-mail-smart-archive-enabled = 启用智能档案
+
+admin-settings-help-mail-smart-archive-enabled = 显示智能档案行动. 特殊使用文件夹永远不会被列入目的地。
+
+admin-settings-key-mail-smart-archive-replace-archive = 用智能档案替换常规档案
+
+admin-settings-help-mail-smart-archive-replace-archive = 使用 Smart Archive 主档案操作,当启用时. 常规档案仍然可在消息背景菜单中使用。
+
+admin-settings-key-mail-smart-archive-strategy = 默认智能档案策略
+
+admin-settings-help-mail-smart-archive-strategy = 选择发送,域,对话,发送频率,或明确允许的AI背景匹配。
+
+admin-settings-key-mail-smart-archive-multiple-folders = 多元智能档案目的地
+
+admin-settings-help-mail-smart-archive-multiple-folders = 请问,选择最新的文件夹,或者选择最常用的文件夹,当历史包含多个可选目的地时。
+
+admin-settings-key-mail-smart-archive-confirmation = 智能档案验证
+
+admin-settings-help-mail-smart-archive-confirmation = 随时检查、检查或存档,无需选项确认。 缺失的目的地仍然需要选择。
+
+admin-settings-key-mail-smart-archive-fallback = 智慧档案 Fallback
+
+admin-settings-help-mail-smart-archive-fallback = 使用明确的档案文件夹,请求目的地,或取消,当没有找到匹配目的地。
+
+admin-settings-key-mail-smart-archive-history-limit = 智能档案历史扫描限制
+
+admin-settings-help-mail-smart-archive-history-limit = 最多匹配的甲数据记录按可选文件夹进行审查. 消息体不下载以匹配历史。
+
+admin-settings-key-mail-smart-archive-include-subdomains = 包含域名中的域名匹配
+
+admin-settings-help-mail-smart-archive-include-subdomains = 考虑发送子域,当匹配域名历史时. 准确的本地域名过滤仍然有权威。
+
+admin-settings-key-mail-smart-archive-excluded-folders = 删除智能档案文件夹
+
+admin-settings-help-mail-smart-archive-excluded-folders = 角色或文件夹识别器从目的地中排除。 特殊使用文件夹,即使在这里被忽略,也总是排除。
+
+admin-settings-key-reader-actions-smart-archive = 智能档案阅读器行动配置
+
+admin-settings-help-reader-actions-smart-archive = 选择阅读器工具栏、更多菜单或隐藏位置. 智能档案也必须根据政策启用。
+
+admin-settings-key-time-message-year = 消息日期 年份 显示
+
+admin-settings-help-time-message-year = 选择什么时候消息日期标签显示年份,包括不同当前年份的日期。
+
+admin-settings-key-time-message-show-time = 显示消息日期时间
+
+admin-settings-help-time-message-show-time = 将时间列入消息日期标签中。
+
+admin-settings-key-mail-smart-archive-history-days = 智慧档案史史年
+
+admin-settings-help-mail-smart-archive-history-days = 只检查这些数天的数据历史在每个可选文件夹。 零包含所有日期;最高 36,500 日子。
+
+admin-settings-key-mail-smart-archive-history-per-folder = 智慧档案史记录 文件夹
+
+admin-settings-help-mail-smart-archive-history-per-folder = 检查 10–100,000 最近的甲数据记录在每个可选文件夹中独立。 默认 1,000. 日期过滤是单独控制的。 被删除或未经记录的历史,可用于审查。
+
+admin-settings-key-mail-cache-persist-lists = 连续浏览器邮件列表
+
+admin-settings-help-mail-cache-persist-lists = 默认情况下,在此浏览器中保留加密的邮件列表标题。 此不允许持久的消息体存储;身体存储仍然是一个单独的投入。
+
+admin-settings-key-mail-cache-list-retention-seconds = 浏览器 留言列表
+
+admin-settings-help-mail-cache-list-retention-seconds = 存储加密的Cached Headers 3,600 到 94,608,000 二秒(至三年) 默认: 2,592,000 二秒(30 日 )
+
+admin-settings-key-mail-cache-delta-updates = 更新与海岸的邮件列表
+
+admin-settings-help-mail-cache-delta-updates = 通过重新打开时使用改进的可存储列表进行调整。 回到完整的查询,当服务器或查询状态无法提供安全的分支。
+
+admin-settings-key-mail-smart-archive-rules = 保存智能档案规则
+
+admin-settings-help-mail-smart-archive-rules = 订购字面发送、域、主题和完整的身体规则,向准确的邮箱和存储机关交付。 第一场比赛赢得;评论选项只记住明确。
+
+admin-settings-key-assistant-agent-goals = 允许目标跳跃
+
+admin-settings-help-assistant-agent-goals = 继续活跃的目标,直到完成,阻止,停止或设置限制达到。
+
+admin-settings-key-assistant-agent-persistence = 个人目标保存
+
+admin-settings-help-assistant-agent-persistence = 保持限制目标和任务状态在加密的浏览器存储中. 恢复目标总是需要明确的简介。
+
+admin-settings-key-assistant-activity-summaries = 展示活动总结
+
+admin-settings-help-assistant-activity-summaries = 显示主机记录的行动和结果,没有私人模型合理化。
+
+admin-settings-key-assistant-allow-task-tools = 允许目标任务工具
+
+admin-settings-help-assistant-allow-task-tools = 允许审查任务计划、依赖链、任务更新和进展查询。 此不允许邮箱许可。
+
+admin-settings-key-assistant-agent-goal-max-turns = 最大模型按目标转
+
+admin-settings-help-assistant-agent-goal-max-turns = 允许 1 到 100 模型要求,包括失败的请求。 默认: 20.
+
+admin-settings-key-assistant-agent-goal-max-retries = 目标最高模式退款
+
+admin-settings-help-assistant-agent-goal-max-retries = 允许 0 到 3 失败的模型要求退款。 Mailbox 突变永远不会自动退出。 默认: 1.
+
+admin-settings-key-assistant-agent-goal-retention-days = 保存目标保留
+
+admin-settings-help-assistant-agent-goal-retention-days = 保持暗号目标 1 至 3650 天. 默认: 30 日。
+
+admin-settings-key-assistant-configurations = 助理配置
+
+admin-settings-help-assistant-configurations = 创建命名模式、个性、指示和所要求的工具子套。 现有管理员补贴仍然是天花板。
+
+admin-settings-key-assistant-active-configuration = 活跃助理配置
+
+admin-settings-help-assistant-active-configuration = 选择预设置或自定义配置. 供应商参考不会改变所分配的备份供应商配置文件。
+
+admin-settings-key-assistant-agent-enabled-default = 助理代理模式
+
+admin-settings-help-assistant-agent-enabled-default = 默认启用. 现有邮箱许可证仍然被执行. 滑动确认和破坏性功能仍然被默认启用。

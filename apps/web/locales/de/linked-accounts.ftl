@@ -176,3 +176,19 @@ linked-accounts-connection-indicator-help = Ein kleines Statussymbol neben Postf
 linked-accounts-connection-unknown = Noch nicht geprüft
 
 linked-accounts-preferences-title = Postfacheinstellungen
+
+linked-accounts-selector-visible = Show zu { $address } im Konto Selektor
+
+linked-accounts-show-selector = Angezeigt in Account Selector
+
+linked-accounts-hide-selector = Verstopfen von Account Selector
+
+linked-accounts-hover-folder-counts = Show folder count auf mailbox hover
+
+linked-accounts-hover-folder-counts-help = Pause über eine Mailbox im Account-Pikern, um unlesene und Gesamtzahlen für Inbox, Spam und Notification-Folders zu sehen.
+
+linked-accounts-folder-inbox = Posteingang
+
+linked-accounts-folder-spam = Spam
+
+linked-accounts-folder-count-line = { $folder } — { $unread } Ungelesen { $total } Gesamt

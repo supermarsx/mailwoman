@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pl · Source: ../en/file-previews.ftl
+
 preview-title = Podgląd plików
 preview-enabled = Włącz podgląd plików
 preview-max-size = Maksymalny rozmiar podglądu (MiB)
@@ -44,12 +47,12 @@ preview-image-unsupported = Nie udało się zdekodować obrazu w granicach podgl
 preview-invalid = Ta wartość nie jest akceptowana. Wybierz inną.
 preview-supported-image = JPEG, PNG/APNG, GIF, WebP, AVIF, SVG, BMP, ICO/CUR, TIFF, PNM, TGA, DDS, QOI, HDR, OpenEXR
 preview-supported-pdf = PDF
-preview-supported-office = Word (DOCX), Excel (XLSX), PowerPoint (PPTX)
-preview-supported-text = TXT, LOG, Markdown, CSV, TSV, text/*
+preview-supported-office = Word (DOCX), Excel (XLSX) i PowerPoint (PPTX)
+preview-supported-text = TXT, LOG, Markdown, CSV, TSV, tekst/*
 preview-supported-html = HTML, HTM, XHTML
 preview-supported-code = JS/TS, Python, Rust, C/C++, C#, Java, Go, JSON, XML, YAML, TOML, SQL, Shell
 preview-supported-audio = MP3, WAV, OGG, FLAC, AAC, M4A
-preview-supported-video = MP4, WebM, OGG, MOV
+preview-supported-video = MP4, WebM, OGG i MOV
 preview-supported-message = EML, RFC 822, TNEF / winmail.dat
 preview-supported-calendar = ICS, ICAL, IFB
 

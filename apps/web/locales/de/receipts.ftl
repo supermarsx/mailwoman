@@ -42,3 +42,25 @@ receipts-delivery-current-on = Für neue Nachrichten werden Zustellbenachrichtig
 receipts-delivery-current-off = Für neue Nachrichten werden keine Zustellbenachrichtigungen angefordert.
 receipts-delivery-default = Zustellbenachrichtigungen für neue Nachrichten anfordern, sofern unterstützt
 receipts-delivery-description = Legen Sie die anfängliche Option für Zustellbenachrichtigungen bei neuen Nachrichten fest. Jede Nachricht kann abweichend entscheiden. Ihre Administration kann diesen Standard sperren oder Zustellbenachrichtigungen ganz untersagen. Ein Zustellbericht des Servers beweist nicht, dass jemand Ihre Nachricht gelesen hat.
+
+receipts-schedule = Zeitplan der Empfang
+
+receipts-schedule-time = Senden Sie Datum und Zeit
+
+receipts-schedule-scope = Anwendung zu
+
+receipts-schedule-message = Diese Nachricht
+
+receipts-schedule-sender = Dieser Sender
+
+receipts-schedule-sender-help = Auch die zugelassenen Anfragen von diesem Sender, die Sie in einem vollständigen Nachricht-View vor der geplanten Zeit öffnen, abschreiben.
+
+receipts-save-schedule = Sparen Sie die Zeitplanung
+
+receipts-scheduled = Empfangsplanung für { $time }.
+
+receipts-cancel-schedule = Abrufen der geplanten Empfang
+
+receipts-stop-sender-schedule = Stoppen Sie mit der Planung für diesen Sender
+
+receipts-schedule-error = Sie können den Zeitplan nicht ändern. Wählen Sie eine Zeit innerhalb der nächsten 30 Tage und versuchen Sie es erneut.

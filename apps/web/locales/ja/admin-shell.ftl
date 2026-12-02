@@ -11,7 +11,7 @@ admin-shell-group-operations = 運用
 admin-shell-menu = メニュー
 admin-shell-close-menu = メニューを閉じる
 admin-shell-search = 検索
-admin-shell-search-key = Ctrl+K
+admin-shell-search-key = Ctrl+K を
 admin-shell-signed-in-as = { $name } としてサインイン中
 admin-shell-language-label = 言語
 admin-shell-breadcrumb = パンくずリスト
@@ -334,3 +334,11 @@ admin-session-bar-note = コンソールでの操作により、アイドルタ�
 admin-session-bar-announce-warning = 管理セッションは 5 分以内に終了します。
 admin-session-bar-announce-critical = 管理セッションは 1 分以内に終了します。
 admin-session-bar-announce-expired = 管理セッションの有効期限が切れました。
+
+admin-app-logs-copy = 見た目のコピー
+
+admin-app-logs-copied = 見た目のコピー
+
+admin-app-logs-copy-failed = ログをコピーできないので、手動でコピーするために、見えるエントリーを選択します。
+
+admin-analytics-title = 利用状況アナリティクス

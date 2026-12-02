@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: it · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = Opzioni di rinvio
 snooze-help = Aggiungi, rinomina, riordina, modifica o nascondi le opzioni. Il menu consente sempre di scegliere data e ora.
@@ -61,3 +64,15 @@ follow-up-help = Scegli i promemoria di completamento indipendentemente dal rinv
 follow-up-title = Contrassegna per completamento
 follow-up-save = Salva
 follow-up-next-time = Prossimo promemoria
+
+snooze-kind-minutes =
+    { $count ->
+        [one] In { $count } Il minuto
+       *[other] In { $count } minuti
+    }
+
+snooze-kind-today = Più tardi oggi
+
+snooze-rule-minutes = minuti da ora in poi
+
+snooze-rule-today = Più tardi oggi

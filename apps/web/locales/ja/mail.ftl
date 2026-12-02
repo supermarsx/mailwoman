@@ -148,10 +148,10 @@ mail-compose-close = 閉じる
 mail-compose-from = 差出人
 mail-compose-from-default = 既定
 mail-compose-to = 宛先
-mail-compose-to-placeholder = someone@example.org
+mail-compose-to-placeholder = トップページ > 例@example.org
 mail-compose-contact-suggestions = 連絡先の候補
-mail-compose-cc = Cc
-mail-compose-bcc = Bcc
+mail-compose-cc = ココ
+mail-compose-bcc = バッグ
 mail-compose-show-cc-bcc = Cc または Bcc を追加
 mail-compose-bcc-encrypted = 暗号化されたメッセージにはすべての受信者の鍵が記載されるため、Bcc の受信者が他の受信者に見えてしまいます。Bcc の受信者を削除するか、暗号化をオフにしてください。
 mail-compose-plaintext-confirm-title = 復号したテキストを暗号化せずに送信しますか？
@@ -1424,3 +1424,305 @@ mail-folder-check-complete = フォルダーの新着メールを確認しまし
 mail-reader-close-message = メッセージを閉じる
 
 mail-draft-local-saved = このブラウザーに保存済み
+
+mail-send-schedule-unconfirmed = サーバーが送信予約を確認できませんでした。再試行する前に送信トレイを確認してください。
+
+mail-outbox-cancel-scheduled = キャンセル予定送信
+
+mail-outbox-cancel-unconfirmed = キャンセルを確認できないので、再度試してみる前に、Outbox でメッセージをチェックします。
+
+mail-outbox-send-now-unconfirmed = 再度試してみる前に、OutboxまたはSendをチェックする。
+
+mail-queue-scheduled-title = この端末で予約済み
+
+mail-queue-schedule-waiting = このメッセージを予定するためのリンクを待つ。
+
+mail-queue-schedule-awaiting-confirmation = サーバーがこのスケジュールを確認するのを待つ。
+
+mail-queue-schedule-expired = この端末で送信を予約する前に、指定時刻を過ぎました。新しい時刻を選択してください。
+
+mail-queue-schedule-unconfirmed = 指定の送信時刻を過ぎましたが、配信を確認できませんでした。別のコピーを予約する前に、送信トレイと送信済みフォルダーを確認してください。
+
+mail-queue-schedule-time = { $when } に予約済み
+
+mail-queue-schedule-edit = 送信時刻を編集する
+
+mail-queue-schedule-cancel = 地元のスケジュールをキャンセル
+
+mail-queue-schedule-dismiss = 閉じる
+
+mail-queue-schedule-dismiss-item = ディスミス 通知 { $what }
+
+mail-queue-schedule-dismissed = 現地通知が拒否されました. 出荷ボックスまたは配達状態のために送信をチェックします。
+
+mail-queue-schedule-changed = このスケジュールは編集中変更されました. 現在の状態をチェックして再度試してみてください。
+
+mail-toast-already-in-folder =
+    { $count ->
+        [one] このメッセージはすでに { $folder }.
+       *[other] { $count } メッセージはすでに { $folder }.
+    }
+
+mail-draft-download = ダウンロード .eml
+
+mail-draft-downloading = 準備する EML...
+
+mail-draft-download-failed = このプロジェクトをメッセージとしてダウンロードできません. 接続をチェックして再度試してみてください。
+
+mail-draft-import = .eml ファイルをインポート
+
+mail-draft-importing = .eml ファイルを開いています…
+
+mail-draft-import-failed = この .eml ファイルを下書きとして開けませんでした。
+
+mail-draft-import-too-large = この .eml ファイルは、メッセージの輸入サイズ制限を超えています。
+
+mail-draft-attachment-open = { $name } を新しいタブでプレビュー
+
+mail-draft-discarding = 解散計画...
+
+mail-compose-clear-body = 明確なメッセージボディ
+
+mail-compose-body-cleared = メッセージ 清潔
+
+mail-compose-body-clear-undo-changed = 編集者の Undo を使用して最新の編集を保存します。
+
+mail-selecting-range = メッセージの選択...
+
+mail-select-range-failed = 全範囲を選択できません。 メッセージや注文が変更される可能性があります。 また範囲を選択してみてください。
+
+mail-toast-deleting =
+    { $count ->
+        [one] 1 メッセージを削除する
+       *[other] 削除 { $count } メッセージ...
+    }
+
+mail-toast-archiving =
+    { $count ->
+        [one] メッセージ1 をアーカイブ...
+       *[other] アルカイブ { $count } メッセージ...
+    }
+
+mail-toast-marking-spam =
+    { $count ->
+        [one] スパムとして1 メッセージをマークする
+       *[other] マーク { $count } スパムのようなメッセージ
+    }
+
+mail-undo-work-progress =
+    { $total ->
+        [one] 1 メッセージに変更を下す...
+       *[other] 変更を下すことによって、 { $total } メッセージ... { $done }/{ $total } 復活
+    }
+
+mail-undo-working = 変化を...
+
+mail-undo-work-done =
+    { $count ->
+        [one] 変更 1 メッセージ
+       *[other] 変更は、 { $count } メッセージ
+    }
+
+mail-undo-work-partial = 変更は、 { $count } から { $total } メッセージ; { $failed } 無駄になれない
+
+mail-undo-work-failed =
+    { $count ->
+        [one] このメッセージを無視できない
+       *[other] これらを無くできない { $count } メッセージ
+    }
+
+mail-mark-not-finished = マークが終わらないように
+
+mail-smart-archive = スマートアーカイブ
+
+mail-reader-loading = 充電メッセージ...
+
+mail-smart-archive-strategy-sender = この送信者からの最新のメールのフォルダー
+
+mail-smart-archive-strategy-domain = この送信ドメインから最新のメールのフォルダー
+
+mail-smart-archive-strategy-conversation = この会話における最新のメールのフォルダー
+
+mail-smart-archive-strategy-sender-frequency = この送信に最も頻繁に使用されるフォルダー
+
+mail-smart-archive-default = 優先順位の戦略を活用
+
+mail-smart-archive-review = これらのメッセージを提出する前に目的地フォルダーをチェックします. 複数の目的地が一致する場合にフォルダーの選択が必要です. 次に移動を無効にすることができます。
+
+mail-smart-archive-group =
+    { $count ->
+        [one] { $sender } ●1 メッセージ
+       *[other] { $sender } · { $count } メッセージ
+    }
+
+mail-smart-archive-choose = 目的地フォルダーを選択
+
+mail-smart-archive-history =
+    { $count ->
+        [one] 1 メッセージ 最新情報 { $date }
+       *[other] { $count } メッセージ 最新情報 { $date }
+    }
+
+mail-smart-archive-no-history = 設定された歴史制限内で合致したメッセージが見つかりません. これらはあなたの落下目的地です。
+
+mail-smart-archive-settings = スマートアーカイブ設定
+
+mail-smart-archive-enable = 設定でスマートアーカイブを有効にする
+
+mail-smart-archive-disabled = Smart Archive が無効です 設定で送信に基づくファイルを使用することを可能にします。
+
+mail-smart-archive-no-destination = 適切なスマートアーカイブの目的地が見つかりません. メッセージが移動されていません。
+
+mail-smart-archive-folder-changed = スマートアーカイブの目的地はもはや利用できません. フォルダーをチェックして再度試してみてください。
+
+mail-smart-archive-done =
+    { $count ->
+        [one] スマートアーカイブ 1 メッセージ { $folder }
+       *[other] スマートアーカイブ { $count } メッセージ へ { $folder }
+    }
+
+mail-smart-archive-count =
+    { $count ->
+        [one] スマートアーカイブ 1 メッセージ
+       *[other] スマートアーカイブ { $count } メッセージ
+    }
+
+mail-smart-archive-skipped =
+    { $count ->
+        [one] スマートアーカイブ先が見つからなかった1件のメッセージをスキップしました。
+       *[other] スマートアーカイブ先が見つからなかった{ $count }件のメッセージをスキップしました。
+    }
+
+mail-smart-archive-strategy-ai-context = AIとメッセージのコンテキストを使用するための提案...
+
+mail-smart-archive-ai-review = AIコンテキストラジオ:アーカイブする前に提案されたフォルダーを確認します. 通常のアーカイブ確認の好みは、このレビューを超えてはならない。
+
+mail-smart-archive-ai-failed = AIアーカイブの提案は完了できませんでした。アシスタントの利用可能性、アーカイブの許可、メッセージコンテキストの共有を設定で確認し、再度試してみてください。
+
+settings-bulk-actions-title = 急速な大規模行動
+
+settings-bulk-actions-help = フォルダーや検索結果に選択されたメッセージの注文とアクションの配置を選択します. すべての合致メッセージのプレセットはデフォルトでオフになります. すべての結果に適用されます. 表示ページを超えるメッセージを含む. メールボックスの許可と管理者ロックはまだ適用されます。
+
+settings-bulk-action-read = マーク 読む / 読まない
+
+mail-bulk-all-archive = すべてのメッセージを一致します。
+
+mail-bulk-all-smart-archive = スマートアーカイブ すべてのメッセージを一致させる
+
+mail-bulk-all-delete = すべての合致メッセージを削除する
+
+mail-bulk-all-download = すべてのメッセージをダウンロード
+
+mail-bulk-all-read = すべてのメッセージをマークする 読み方
+
+mail-bulk-all-unread = すべてのメッセージを表示 未読
+
+mail-bulk-all-spam = すべての合致メッセージをスパムとしてマークします。
+
+mail-bulk-matching-search = すべての結果 »{ $query }”
+
+mail-bulk-matching-folder = すべてのメッセージ { $folder }
+
+mail-bulk-all-prepare = メッセージを合わせる準備... { $count } 発見
+
+mail-bulk-all-confirm-title = すべてのメッセージに適用する?
+
+mail-bulk-all-confirm-body = { $action } 全てに影響する { $count } メッセージ in { $scope }あなたの現在の選択は、この行動を制限しません。
+
+mail-bulk-all-confirm = すべての人に応用 { $count } メッセージ
+
+mail-bulk-all-running = { $action }: { $done } から { $total } メッセージ処理
+
+mail-bulk-all-cancel = 残りの作業をキャンセル
+
+mail-bulk-all-cancelled = { $action } 止まった後 { $done } から { $total } 完成した変更は、正常な非行動を維持します。
+
+mail-bulk-all-result = { $action }: { $done } 完成した; { $failed } 拒否または拒否。
+
+mail-bulk-all-changed = フォルダー、検索、または関連するメッセージが変更されました. アクションが開始されていません. 再度試してみてください。
+
+mail-bulk-all-no-results = 合致メッセージはありません。
+
+mail-bulk-all-unavailable = すべてのメッセージを記録することはできませんでした 行動は始まっていませんでした。
+
+mail-bulk-all-download-started = すべてのダウンロード { $count } メッセージの配信が始まりました。
+
+mail-bulk-all-download-failed = 完全なダウンロードが完了したが、部分ダウンロードは開始されなかった。
+
+mail-bulk-select-matching = すべての結果を一致する
+
+mail-selecting-all = すべてのメッセージを適合することを選択する... { $count } 発見
+
+mail-select-all-failed = すべてのメッセージが一致することを選択することはできません. あなたの以前の選択は保存されました。
+
+settings-mail-select-all-title = すべての行動を選択
+
+settings-mail-select-all-help = Ctrl+A や Command+A を選択します。 入力者や編集者は、通常のテキスト選択行動を維持します。
+
+settings-mail-select-all-mode = すべてのターゲットを選択
+
+settings-mail-select-all-mode-help = コンテキスト メッセージ リスト メッセージまたは 完全なオープン メッセージ テキスト を選択する アクティブ パネルに従って。
+
+settings-mail-select-all-context = コンテキスト意識
+
+settings-mail-select-all-list = リストに合ったメッセージ
+
+settings-mail-select-all-message = メッセージ オープンメッセージ
+
+settings-mail-select-all-native = ブラウザデフォルト
+
+settings-mail-select-all-hovered = パネルを指標の下で好む
+
+settings-mail-select-all-hovered-help = コンテキスト・アウトモードでは、指標の下に表示されるリストまたはメッセージを好みます。そうでなければ、焦点パネル、その後、オープンメッセージまたはリストを使用します。
+
+mail-bulk-all-download-native = すべての合致メッセージをダウンロードすることは、このデスクトップまたはモバイルアプリではまだ利用できません。 このメールボックスをブラウザで開きます。
+
+mail-smart-archive-do-not-archive = ファイルしないで
+
+mail-smart-archive-keep = メッセージを保持
+
+mail-smart-archive-include-messages = このグループでアーカイブするメッセージ
+
+mail-smart-archive-message-number = メッセージ { $number }
+
+mail-smart-archive-scan-limited = 歴史スキャンはその限界に達した。 { $count } フォルダー. より複数の相応の歴史が存在する可能性があります. この選択を確認する前にアーカイブします。
+
+mail-smart-archive-scan-unavailable = 歴史は確認できない。 { $count } 完全な非試合結論は引き出せません; 目的地を選択したり、これらのメッセージを保持したりします。
+
+mail-smart-archive-scan-days = この検索は、最後の検索とみなされます。 { $days } 歴史の日々
+
+mail-smart-archive-rule-body-unavailable = 保存された体のコンテンツルールは、完全なメッセージボディが利用できなかったため評価されませんでした。 目的地を選択するか、このメッセージを保持します。
+
+mail-smart-archive-rule-destination-unavailable = 保存されたルールの目的地は、もはや有効ではありません. 別の目的地を選択するか、またはこのメッセージを保持します。
+
+mail-smart-archive-remember-sender = 送信者への選択を覚えておく { $sender }
+
+mail-smart-archive-remember-sender-help = この正確な送信者に有効なルールを保存するこのメールボックスだけです. 古いルールの前にチェックされます. これはオプションです. あなたがそれを選択しない限り、ルールは学ばない。
+
+mail-smart-archive-remember-failed = ルールは救えなかった。 メッセージはアーカイブされていません。 退職、または明確 この選択を継続することを覚えておいて、ルールを保存せずに。
+
+mail-file-type-document = { $format } 文書
+mail-file-type-text = { $format } テキスト
+mail-file-type-workbook = { $format } ブック
+mail-file-type-spreadsheet = { $format } スプレッドシート
+mail-file-type-presentation = { $format } プレゼンテーション
+mail-file-type-archive = { $format } アーカイブ
+mail-file-type-image = { $format } 画像
+mail-file-type-audio = { $format } 音声
+mail-file-type-video = { $format } 動画
+mail-file-type-plain = プレーンテキスト
+mail-file-type-csv = CSV テーブル
+mail-file-type-tsv = タブ区切りテーブル
+mail-file-type-json = JSON データ
+mail-file-type-log = ログテキスト
+mail-file-type-email = 電子メール
+mail-file-type-outlook = Outlook メッセージ
+mail-file-type-data = データファイル
+mail-file-type-calendar = カレンダーの予定
+mail-file-type-contact = 連絡先カード
+mail-file-type-rich = リッチテキスト
+mail-file-type-icon = アイコン
+mail-file-type-bitmap = ビットマップ画像
+mail-file-type-ogg = Ogg メディア
+mail-file-type-executable = 実行ファイルまたはシステムファイル
+mail-file-type-macro = マクロ有効文書

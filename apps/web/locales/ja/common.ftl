@@ -56,7 +56,7 @@ common-nav-close = フォルダーとアプリを閉じる
 # -- Attachments (global, cross-account view; rides the entry bundle so the
 common-attach-title = 添付ファイル
 common-attach-search = 添付ファイルを検索
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = ファイル名:レポート タイプ:pdf より大きい:1mb から:alice
 common-attach-filter-type = 種類で絞り込み
 common-attach-loading = 添付ファイルを読み込んでいます…
 common-attach-empty = 一致する添付ファイルはありません。
@@ -139,11 +139,23 @@ common-reload-app = アプリケーションを再読み込み
 common-new-version-reloading = 新しいバージョンがあります。再読み込みしています…
 common-attach-account-changed = 添付ファイルの読み込み中にアカウントが変更されました。現在のアカウントで添付ファイルを開き直してください。
 common-attach-search-account = アカウント全体を検索
-common-attach-scanning = 検索しています… メッセージ { $pages } ページを確認済み · { $count } 件のファイルが見つかりました
-common-attach-scan-cancelled = 検索をキャンセルしました · { $pages } ページで { $count } 件のファイルが見つかりました。結果は不完全です。
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 ファイル見つかりました
+       *[other] { $count } ファイル見つかり
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 ファイルが見つかり、結果は不完全です。
+       *[other] { $count } ファイルが表示され、結果は不完全です。
+    }
 common-attach-scan-incomplete = 検索が中断されました · { $count } 件のファイルが見つかりました。アカウント全体を検索するには再試行してください。
 common-attach-scan-limited = 一致する最初の 1,000 件のファイルを表示しています。フィルターを絞り込むと、目的のファイルを見つけやすくなります。
-common-attach-scan-complete = 検索が完了しました · メッセージ { $pages } ページで { $count } 件のファイルが見つかりました
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 ファイル見つかりました
+       *[other] { $count } ファイル見つかり
+    }
 common-attach-browse-pages = ページを閲覧
 common-attach-cancel-search = 検索をキャンセル
 multiselect-selected = 選択済み: { $label }
@@ -266,3 +278,15 @@ ce-send = レポートを送信
 ce-send-retry = 送信を再試行
 ce-report-help = 管理者はこの参照番号を使い、「オブザーバビリティ → クライアントエラー」で送信済みレポートを検索できます。
 common-signed-out = ログアウトしました
+
+common-toast-expand = 拡張通知
+
+common-toast-collapse = 破損通知
+
+common-toast-count = { $count } 通知
+
+common-toast-dismiss-all = すべて閉じる
+
+common-toast-dismiss-all-label = すべての通知を解除する
+
+common-module-assistant = AI アシスタント

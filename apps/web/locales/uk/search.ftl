@@ -92,3 +92,13 @@ search-chip-unfinished = Не закінчено
 search-chip-unforwarded = Не пересилається
 
 search-field-mentions = Згадки
+
+search-query-too-long = Пошук обмежений { $limit } Запитайте запит і спробуйте знову.
+
+search-index-warming = Пошуковий індекс все ще нагрівається. спробуйте цю пошук знову незабаром.
+
+search-request-failed = Пошук не закінчився, спробуйте знову.
+
+search-retry = Пошук відновлення
+
+search-results-unavailable = Результати цього пошуку поки що не доступні.

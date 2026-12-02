@@ -31,3 +31,19 @@ response-templates-discard = Ungespeicherte Vorlagenänderungen verwerfen?
 response-templates-saving = Vorlagen werden gespeichert …
 response-templates-saved = Vorlagen gespeichert
 response-templates-invalid = Prüfen Sie Vorlagennamen, Nachrichtentext und Bibliotheksgröße. Jede Vorlage benötigt eine eindeutige Kennung, einen Namen und einen Nachrichtentext.
+
+response-templates-workspace = Vorlagen
+
+response-templates-workspace-help = Erstellen Sie vollständige Nachricht-Template, geschützte Antworten oder Snippets. Lassen Sie das Thema und Empfänger für den Text, den Sie aus der Composte-Rebbone wieder verwenden möchten, frei.
+
+response-templates-compose = Aus Template besteht
+
+response-templates-sidebar = Zeigen Sie Templates im Seitenband
+
+response-templates-header-subject = Thema (Optional)
+
+response-templates-header-to = für (optional )
+
+response-templates-header-cc = Cc (Optionell)
+
+response-templates-header-bcc = BCC (Optionell)

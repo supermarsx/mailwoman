@@ -244,7 +244,7 @@ contacts-save-removed = Збережені контакти видалено.
 
 contacts-save-role-bcc = Прихована копія
 
-contacts-save-role-cc = Cc
+contacts-save-role-cc = Копія
 
 contacts-save-role-from = Від
 
@@ -305,3 +305,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Скасувати
+
+contacts-visit-domain = Відкрити { $domain } у новій вкладці

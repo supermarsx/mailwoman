@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = 缓存维护
 admin-cache-help = 默认情况下，缓存的邮件内容在60天未使用后过期。打开已过期邮件会重新下载其内容。原始邮件、草稿和受保护的本地内容均会保留。
 admin-cache-expiry = 缓存邮件保留期限

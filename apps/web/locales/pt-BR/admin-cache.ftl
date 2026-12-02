@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Manutenção do cache
 admin-cache-help = Por padrão, o conteúdo de e-mail em cache expira após 60 dias sem uso. Abrir uma mensagem expirada baixa seu conteúdo novamente. As mensagens originais, os rascunhos e o conteúdo local protegido são preservados.
 admin-cache-expiry = Tempo de vida das mensagens em cache

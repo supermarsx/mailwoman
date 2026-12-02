@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Maintenance du cache
 admin-cache-help = Par défaut, le contenu des courriels en cache expire après 60 jours sans utilisation. Ouvrir un message expiré télécharge à nouveau son contenu. Les messages originaux, brouillons et contenus locaux protégés sont conservés.
 admin-cache-expiry = Durée de vie des messages en cache

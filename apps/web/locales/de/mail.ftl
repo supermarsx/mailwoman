@@ -151,7 +151,7 @@ mail-compose-close = Schließen
 mail-compose-from = Von
 mail-compose-from-default = Standard
 mail-compose-to = An
-mail-compose-to-placeholder = someone@example.org
+mail-compose-to-placeholder = Einfach auf Example.org
 mail-compose-contact-suggestions = Kontaktvorschläge
 mail-compose-cc = Cc
 mail-compose-bcc = Bcc
@@ -1470,3 +1470,305 @@ mail-folder-check-complete = Ordner auf neue Nachrichten geprüft.
 mail-reader-close-message = Nachricht schließen
 
 mail-draft-local-saved = In diesem Browser gespeichert
+
+mail-send-schedule-unconfirmed = Der Server hat den geplanten Versand nicht bestätigt. Prüfen Sie den Postausgang, bevor Sie es erneut versuchen.
+
+mail-outbox-cancel-scheduled = Abrufen der geplanten Sendung
+
+mail-outbox-cancel-unconfirmed = Sie können die Stornierung nicht bestätigen. Überprüfen Sie die Nachricht in Outbox, bevor Sie es erneut versuchen.
+
+mail-outbox-send-now-unconfirmed = Sie können nicht bestätigen Send jetzt. Check Outbox oder Send, bevor Sie es noch einmal versuchen.
+
+mail-queue-scheduled-title = Auf diesem Gerät geplant
+
+mail-queue-schedule-waiting = Warten Sie auf eine Verbindung, um diese Nachricht zu planen.
+
+mail-queue-schedule-awaiting-confirmation = Warten Sie auf den Server, um diesen Zeitplan zu bestätigen.
+
+mail-queue-schedule-expired = Die Sendezeit ist verstrichen, bevor dieses Gerät die Nachricht einplanen konnte. Wählen Sie eine neue Zeit.
+
+mail-queue-schedule-unconfirmed = Die Sendezeit ist verstrichen und der Versand konnte nicht bestätigt werden. Prüfen Sie den Postausgang und den Ordner „Gesendet“, bevor Sie eine weitere Kopie einplanen.
+
+mail-queue-schedule-time = Geplant für { $when }
+
+mail-queue-schedule-edit = Sendezeit bearbeiten
+
+mail-queue-schedule-cancel = - Lokale Zeitplan abgeschafft
+
+mail-queue-schedule-dismiss = Schließen
+
+mail-queue-schedule-dismiss-item = Dismiss Hinweis für { $what }
+
+mail-queue-schedule-dismissed = Lokale Mitteilung entlassen. Überprüfen Sie die Outbox oder Send für den Lieferstatus.
+
+mail-queue-schedule-changed = Dieser Zeitplan wurde während der Bearbeitung geändert. Überprüfen Sie seinen aktuellen Status und versuchen Sie erneut.
+
+mail-toast-already-in-folder =
+    { $count ->
+        [one] Diese Botschaft ist bereits in { $folder }.
+       *[other] { $count } Nachrichten sind bereits in { $folder }.
+    }
+
+mail-draft-download = Download von .eml
+
+mail-draft-downloading = Die Vorbereitung .eml...
+
+mail-draft-download-failed = Kann dieses Entwurf nicht als Nachricht herunterladen. überprüfen Sie die Verbindung und versuchen Sie es erneut.
+
+mail-draft-import = .eml importieren
+
+mail-draft-importing = .eml-Datei wird geöffnet …
+
+mail-draft-import-failed = Diese .eml-Datei konnte nicht als Entwurf geöffnet werden.
+
+mail-draft-import-too-large = Diese .eml-Datei übersteigt die Message-Import-Grenze.
+
+mail-draft-attachment-open = Vorschau von { $name } in einem neuen Tab öffnen
+
+mail-draft-discarding = Entfernung des Entwurfs...
+
+mail-compose-clear-body = Klares Message Körper
+
+mail-compose-body-cleared = Message Körper klar
+
+mail-compose-body-clear-undo-changed = Der Körper hat sich seit der Entfernung geändert. Verwenden Sie die Undo des Redaktors, um Ihre neuesten Bearbeitungen zu bewahren.
+
+mail-selecting-range = Die Auswahl von Nachrichten...
+
+mail-select-range-failed = Sie können nicht das vollständige Range auswählen. Die Nachrichten oder ihre Bestellung haben sich geändert. Versuchen Sie, das Range wieder auszuwählen.
+
+mail-toast-deleting =
+    { $count ->
+        [one] 1 Nachricht zu löschen...
+       *[other] Löschen { $count } Nachrichten...
+    }
+
+mail-toast-archiving =
+    { $count ->
+        [one] 1 Nachricht archivieren...
+       *[other] Archiver { $count } Nachrichten...
+    }
+
+mail-toast-marking-spam =
+    { $count ->
+        [one] 1 Nachricht als Spam markieren
+       *[other] Marken { $count } Nachrichten als Spam...
+    }
+
+mail-undo-work-progress =
+    { $total ->
+        [one] Veränderungen in 1 Nachricht...
+       *[other] Unter Veränderungen zu { $total } Nachrichten... { $done }/{ $total } Wiederherstellung
+    }
+
+mail-undo-working = Und ohne Veränderung...
+
+mail-undo-work-done =
+    { $count ->
+        [one] Undid Änderungen zu 1 Nachricht
+       *[other] Undid Änderungen zu { $count } Nachrichten
+    }
+
+mail-undo-work-partial = Undid Änderungen zu { $count } von { $total } Nachrichten zu { $failed } kann nicht unbeachtet werden
+
+mail-undo-work-failed =
+    { $count ->
+        [one] kann diese Nachricht nicht abgeben
+       *[other] Man kann diese nicht entgehen { $count } Nachrichten
+    }
+
+mail-mark-not-finished = Mark wie nicht fertig
+
+mail-smart-archive = Smart Archive
+
+mail-reader-loading = Laden Nachricht...
+
+mail-smart-archive-strategy-sender = Folder der neuesten E-Mails von diesem Sender
+
+mail-smart-archive-strategy-domain = Folder der neuesten E-Mails aus diesem Sender-Domain
+
+mail-smart-archive-strategy-conversation = Folder der neuesten E-Mails in diesem Gespräch
+
+mail-smart-archive-strategy-sender-frequency = Folder, die am häufigsten für diesen Sender verwendet wird
+
+mail-smart-archive-default = Verwenden Sie die bevorzugte Matching-Strategie
+
+mail-smart-archive-review = Überprüfen Sie die Zielschaffer, bevor Sie diese Nachrichten eingeben. Eine Folderwahl ist erforderlich, wenn mehrere Zielschaffer miteinander passen. Sie können den Schritt nachfolgend abschließen.
+
+mail-smart-archive-group =
+    { $count ->
+        [one] { $sender } · 1 Nachricht
+       *[other] { $sender } · { $count } Nachrichten
+    }
+
+mail-smart-archive-choose = Wählen Sie eine Zielschifffolder
+
+mail-smart-archive-history =
+    { $count ->
+        [one] 1 Matching Nachricht, neueste { $date }
+       *[other] { $count } Nachrichten, neueste Nachrichten { $date }
+    }
+
+mail-smart-archive-no-history = Keine matching eingereichten Nachrichten wurden innerhalb der konfigurierten Geschichte Grenze gefunden.
+
+mail-smart-archive-settings = Smart Archive Einrichtung
+
+mail-smart-archive-enable = Smart Archive in Einstellungen aktivieren
+
+mail-smart-archive-disabled = Smart Archive ist deaktiviert. Erlauben Sie es in Settings, die Send-basierte Datei zu verwenden.
+
+mail-smart-archive-no-destination = Keine qualifizierte Smart Archive-Destination gefunden wurde. Keine Nachrichten wurden bewegt.
+
+mail-smart-archive-folder-changed = Ein Smart Archive-Destination ist nicht mehr verfügbar. Überprüfen Sie die Ordner und versuchen Sie es erneut.
+
+mail-smart-archive-done =
+    { $count ->
+        [one] Smart archived 1 Nachricht zu { $folder }
+       *[other] Smart Archiviert { $count } Nachrichten zu { $folder }
+    }
+
+mail-smart-archive-count =
+    { $count ->
+        [one] Smart archived 1 Nachricht
+       *[other] Smart Archiviert { $count } Nachrichten
+    }
+
+mail-smart-archive-skipped =
+    { $count ->
+        [one] 1 Nachricht ohne qualifiziertes Smart Archive-Destination geschoben.
+       *[other] Schiff { $count } Nachrichten ohne qualifiziertes Smart Archive-Destination.
+    }
+
+mail-smart-archive-strategy-ai-context = Anwendung von AI und Messaging Kontext ...
+
+mail-smart-archive-ai-review = AI-Kontextstrategie: Prüfen Sie die vorgeschlagene Ordnung vor der Archivierung. Ihre gewöhnliche Archivbekräfungsvorwahl übertrifft diese Bewertung nicht.
+
+mail-smart-archive-ai-failed = Überprüfen Sie die Verfügbarkeit von Assistenten, Archivierung Erlaubnis und Message-Kontext-Sprechung in Settings, dann versuchen Sie erneut.
+
+settings-bulk-actions-title = Massive schnelle Aktionen
+
+settings-bulk-actions-help = Wählen Sie die Bestellung und die Einstellung von Aktionen für ausgewählte Nachrichten in Ordner und Suchergebnisse. Vorträge für alle entsprechenden Nachrichten sind standardmäßig geöffnet. Sie gelten für jedes Ergebnis, einschließlich Nachrichten über die sichtbare Seite. Mailbox-Erlaubnisse und Administrator-Lock gelten immer noch.
+
+settings-bulk-action-read = Mark lesen / nicht lesen
+
+mail-bulk-all-archive = Archivieren Sie alle matching messages
+
+mail-bulk-all-smart-archive = Smart Archive alle entsprechenden Nachrichten
+
+mail-bulk-all-delete = Alle matching Nachrichten löschen
+
+mail-bulk-all-download = Download alle matching Nachrichten
+
+mail-bulk-all-read = Markieren Sie alle matching messages read
+
+mail-bulk-all-unread = Markieren Sie alle matching messages unread
+
+mail-bulk-all-spam = Markieren Sie alle entsprechenden Nachrichten als Spam
+
+mail-bulk-matching-search = Alle Ergebnisse für »{ $query }”
+
+mail-bulk-matching-folder = Alle Nachrichten in { $folder }
+
+mail-bulk-all-prepare = Die Vorbereitung von entsprechenden Nachrichten... { $count } gefunden
+
+mail-bulk-all-confirm-title = Anwendung auf jede entsprechende Nachricht?
+
+mail-bulk-all-confirm-body = { $action } wird alle beeinflussen { $count } Nachrichten in { $scope }Ihre aktuelle Auswahl begrenzt diese Aktion nicht.
+
+mail-bulk-all-confirm = Anwendung an alle { $count } Nachrichten
+
+mail-bulk-all-running = { $action }: { $done } von { $total } Verarbeiterte Nachrichten
+
+mail-bulk-all-cancel = Ablehnung der restlichen Arbeit
+
+mail-bulk-all-cancelled = { $action } nach dem stoppen { $done } von { $total } Die vollständigen Änderungen behalten ihre normalen Undo-Aktion.
+
+mail-bulk-all-result = { $action }: { $done } abgeschlossen ist; { $failed } Verzichtet oder abgelehnt.
+
+mail-bulk-all-changed = Die Folder, Suche oder entsprechende Nachrichten ändert sich. keine Aktion begonnen wurde. versuchen Sie erneut.
+
+mail-bulk-all-no-results = Es gibt keine matching Nachrichten.
+
+mail-bulk-all-unavailable = Ich konnte nicht jede entsprechende Nachricht erfassen. keine Aktion begann.
+
+mail-bulk-all-download-started = Download von allen { $count } Die Messungen mit Matching haben begonnen.
+
+mail-bulk-all-download-failed = Die vollständige Matching-Message-Download konnte nicht vorbereitet werden. keine teilweise Download begann.
+
+mail-bulk-select-matching = Wählen Sie alle matching Ergebnisse
+
+mail-selecting-all = Die Auswahl aller entsprechenden Nachrichten ... { $count } gefunden
+
+mail-select-all-failed = Sie können nicht jede entsprechende Nachricht auswählen. Ihre vorherige Auswahl wurde behalten.
+
+settings-mail-select-all-title = Wählen Sie alle Verhaltensweisen
+
+settings-mail-select-all-help = Wählen Sie aus, was Ctrl+A oder Command+A in der Mail ausgewählt. Einträge und Redakteure halten ihre normale Text-Serie-Verhalten.
+
+settings-mail-select-all-mode = Wählen Sie alle Ziele
+
+settings-mail-select-all-mode-help = Kontext-Auare wählt entsprechende Liste-Nachrichten oder den vollständigen offenen Nachrichtentext, je nach dem aktiven Panel.
+
+settings-mail-select-all-context = Kontext Bewusstsein
+
+settings-mail-select-all-list = Nachrichten in der Liste zu entsprechen
+
+settings-mail-select-all-message = Öffnete Nachricht Text
+
+settings-mail-select-all-native = Browser Default
+
+settings-mail-select-all-hovered = Vorzugsweise die Panne unter dem Ausweis
+
+settings-mail-select-all-hovered-help = In Kontext-Warn-Modus bevorzugen Sie die sichtbare Liste oder Nachricht unter dem Indikator. Andernfalls verwenden Sie das fokussierte Panel, dann die offene Nachricht oder Liste.
+
+mail-bulk-all-download-native = Download alle matching messages ist nicht verfügbar in dieser desktop oder mobile app noch. Öffnen Sie diese mailbox in Ihrem browser.
+
+mail-smart-archive-do-not-archive = nicht archivieren
+
+mail-smart-archive-keep = Nachrichten halten
+
+mail-smart-archive-include-messages = Nachrichten zu archivieren in dieser Gruppe
+
+mail-smart-archive-message-number = Nachricht { $number }
+
+mail-smart-archive-scan-limited = Die Geschichte-Scanner erreichten ihren Grenzwert in { $count } Folder. mehr matching history kann existieren. Überprüfen Sie diese option vor archivieren.
+
+mail-smart-archive-scan-unavailable = Die Geschichte kann nicht überprüft werden { $count } Folders. keine vollständige No-match-Schluss kann geschrieben werden; wählen Sie einen Ziel oder halten Sie diese Nachrichten.
+
+mail-smart-archive-scan-days = Diese Suche gilt als letzte { $days } Tage der Geschichte.
+
+mail-smart-archive-rule-body-unavailable = Eine gesparte Regeln des Körper-Inhaltes konnte nicht beurteilt werden, weil der komplette Message-Inhalt nicht verfügbar war. Wählen Sie eine Ziele ausdrücklich oder halten Sie diese Nachricht.
+
+mail-smart-archive-rule-destination-unavailable = Eine gesparte Regel ist nicht mehr berechtigt. Wählen Sie eine andere Zielstelle ausdrücklich oder halten Sie diese Nachricht.
+
+mail-smart-archive-remember-sender = Denken Sie daran, diese Wahl für den Sender { $sender }
+
+mail-smart-archive-remember-sender-help = Speichern Sie eine aktivierte Regel für diesen genauen Sender in diesem Mailbox nur. Es wird vor älteren Regeln überprüft. Dies ist optionale; keine Regel wird gelernt, es sei denn, Sie wählen es.
+
+mail-smart-archive-remember-failed = Die Regel konnte nicht gespeichert werden. Keine Nachrichten wurden archiviert. Retry, oder clear Erinnern Sie sich an diese Wahl, ohne eine Regel zu speichern.
+
+mail-file-type-document = { $format }-Dokument
+mail-file-type-text = { $format }-Text
+mail-file-type-workbook = { $format }-Arbeitsmappe
+mail-file-type-spreadsheet = { $format }-Tabellendokument
+mail-file-type-presentation = { $format }-Präsentation
+mail-file-type-archive = { $format }-Archiv
+mail-file-type-image = { $format }-Bild
+mail-file-type-audio = { $format }-Audio
+mail-file-type-video = { $format }-Video
+mail-file-type-plain = Nur-Text
+mail-file-type-csv = CSV-Tabelle
+mail-file-type-tsv = Tabulatorgetrennte Tabelle
+mail-file-type-json = JSON-Daten
+mail-file-type-log = Protokolltext
+mail-file-type-email = E-Mail-Nachricht
+mail-file-type-outlook = Outlook-Nachricht
+mail-file-type-data = Datendatei
+mail-file-type-calendar = Kalendertermin
+mail-file-type-contact = Kontaktkarte
+mail-file-type-rich = Formatierter Text
+mail-file-type-icon = Symbol
+mail-file-type-bitmap = Bitmap-Bild
+mail-file-type-ogg = Ogg-Medien
+mail-file-type-executable = Ausführbare Datei oder Systemdatei
+mail-file-type-macro = Dokument mit Makros

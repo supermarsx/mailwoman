@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: zh · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = AI 助手
 assist-admin-intro = 当用户使用 AI 助手的工具时，AI 助手会将邮件内容发送到此处配置的 AI 端点：写作工具发送草稿，聊天发送已打开邮件的主题和预览，语义搜索发送搜索文本以及部分结果的主题和正文。在授予自动标记期间，用户打开的每封邮件的主题和预览都会在每次打开时发送，无需用户请求。它不能发送、删除或接受邮件。端到端加密的内容和附件会被保留，除非你在下方允许。
@@ -19,7 +22,7 @@ assist-admin-endpoint-note = 由服务器连接此端点，浏览器从不连接
 assist-admin-kind = 端点类型
 assist-admin-kind-none = 无
 assist-admin-kind-open-ai-compatible = 兼容 OpenAI
-assist-admin-kind-anthropic = Anthropic
+assist-admin-kind-anthropic = 天文学
 assist-admin-kind-local-process = 本地程序
 assist-admin-local-program-enable = 若要让 AI 助手在此服务器上运行程序，请在启动服务器的环境中将 MW_ASSIST_LOCAL_PROGRAMS 设置为该程序的绝对路径（多个路径用逗号分隔），然后重启服务器。
 assist-admin-local-program-note = 服务器会为每个 AI 助手请求启动此程序，并通过标准输入将请求传给它，其中包括用户选定的邮件文本。服务器从程序的标准输出读取回复。只能选择服务器上 MW_ASSIST_LOCAL_PROGRAMS 中列出的程序。
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = 服务商报告了错误
 assist-profiles-error-bad-response = 答复不是预期的格式
 assist-profiles-error-declined = 服务商拒绝作答
 assist-profiles-error-unsupported = 此配置无法执行该操作
+
+assist-profiles-tab-profiles = 服务商配置
+
+assist-profiles-tab-assignments = 用户和域名任务
+
+assist-profiles-tab-limits = 用户政策及限制
+
+assist-profiles-tab-egress = 本地端点
+
+assist-user-profiles-title = 与供应商个人资料相关的用户
+
+assist-user-profiles-help = 选择一个用户和一个名为提供商的个人资料. 部署和域锁仍然适用. 删除任务以继承部署或域选项。
+
+assist-user-limits-title = 用户要求和标志限制
+
+assist-user-limits-help = 设置用户的个别使用政策. 这些限制和共享提供商个人资料限制都适用. 部署和域锁仍然有权威。
+
+assist-user-directory-unavailable = 用户目录与您当前许可不适用. 输入准确的帐户 ID 如果您有权管理其设置。
+
+assist-policy-user = 用户账户
+
+assist-policy-profile = 供应商个人资料
+
+assist-policy-locked = 部署或域锁控制了本用户的政策。 更改此政策,在保存用户过度。
+
+assist-profile-missing = 未经编写的({ $id })
+
+assist-profile-selection-invalid = 选择可用的个人资料或部署终点。
+
+assist-user-policy-saved = 拯救政策 { $user }.
+
+assist-user-policy-removed = 取消超级 { $user }.
+
+assist-user-policy-save = 保存用户政策
+
+assist-user-policy-remove = 取消超级
+
+assist-user-policy-remove-title = 取消过度的 { $user }?
+
+assist-user-policy-remove-help = 用户将继承部署或域政策. 他们的邮箱数据是无变的。
+
+assist-user-policy-empty = 没有个人用户过度存储。
+
+assist-user-limits-summary = 个人要求和标志政策
+
+assist-profile-include-usage = 要求使用流动代币
+
+assist-profile-include-usage-help = 仅在此提供商支持 OpenAI stream_options.include_usage 时启用。 供应商报告的计算在完整回复后取代估计预订。
+
+assist-profile-discover-models = 发现模型
+
+assist-profile-discover-models-help = 阅读模型 ID 使用此保存的个人资料的终点和存储的密钥. 首先保存终点变更. 您可以随时手动输入模型。
+
+assist-profile-capabilities = 预定能力: { $capabilities }
+
+assist-profile-documentation = 提供商文档
+
+assist-profile-transcription-model = 定义模式(可选)
+
+assist-profile-transcription-help = 设置仅限于提供商支持 OpenAI 兼容的音频/翻译。 人类信息API不提供指令。
+
+assist-profile-api-version = Azure API 版本(可选)
+
+assist-profile-anthropic-version = 安东尼亚 API 版本(可选)
+
+assist-profile-auth-mode = 身份证和发票
+
+assist-profile-auth-api = API 密钥 / 地点终点
+
+assist-profile-subscription-help = 使用未修改的官方客户端由管理员批准. 每个个人资料都连接到一个单一的帐户与隔离的认证; 用户连接自己的订阅在人工智能设置. 没有 API 计算退款使用。
+
+assist-profile-subscription-program = 批准的客户执行(绝对路径)
+
+assist-profile-subscription-home = 个人认证基础目录(绝对路径)
+
+assist-profile-subscription-owner = 订阅所有者帐户 ID
+
+assist-profiles-tab-statistics = 统计

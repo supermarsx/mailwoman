@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: zh · Source: ../en/regional.ftl
+
 regional-title = 地区及日期时间格式
 regional-help = 自动设置遵循语言和地区。显示格式不会更改已保存的日期。
 regional-region = 地区
@@ -17,3 +20,19 @@ regional-preview = 格式预览（UTC）
 regional-invalid = 请使用 auto、有效地区或支持的模式。请闭合引号。
 regional-discard = 放弃尚未保存的格式更改？
 regional-clock-auto = { regional-auto }
+
+regional-messageYear = 年份 消息日期
+
+regional-messageYear-help = 适用于信息列表中的自动日期. 选择日期格式或自定义模式需要先行. 当前年份跟随您的显示时间区。
+
+regional-year-auto = 显示当与当前年不同
+
+regional-year-always = 总是展示年份
+
+regional-year-never = 永远不要展示年份
+
+regional-messageShowTime = 显示时间在消息日期
+
+regional-messageShowTime-help = 将日期与日期相结合的时间列入邮件列表中。
+
+regional-custom = 定制格式...

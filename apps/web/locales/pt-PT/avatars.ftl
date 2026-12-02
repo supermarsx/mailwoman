@@ -25,3 +25,7 @@ avatars-require-auth-default = Repor preferência herdada de autenticação
 avatars-favorites-first = Mostrar primeiro os contactos favoritos nas sugestões de destinatários
 avatars-favorites-first-help = Os contactos marcados com estrela aparecem antes das restantes correspondências ao escrever um destinatário. Só a ordem muda; nenhuma sugestão é ocultada.
 avatars-favorites-first-default = Repor preferência de favoritos herdada
+
+avatars-require-auth-dmarc-or-dkim = Requer DMARC alinhado ou DKIM correspondente
+
+avatars-require-auth-dmarc = Requisitos de DMARC alinhados

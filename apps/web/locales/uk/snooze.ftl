@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: uk · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = Налаштування відкладання
 snooze-help = Додавайте, перейменовуйте, упорядковуйте, редагуйте або приховуйте варіанти. У меню завжди можна вибрати дату й час.
@@ -55,3 +58,15 @@ follow-up-help = Налаштуйте нагадування незалежно 
 follow-up-title = Позначити для подальших дій
 follow-up-save = Зберегти
 follow-up-next-time = Наступний час нагадування
+
+snooze-kind-minutes =
+    { $count ->
+        [one] В { $count } хвилини
+       *[other] В { $count } хвилин
+    }
+
+snooze-kind-today = Пізніше сьогодні
+
+snooze-rule-minutes = Мінота відтепер
+
+snooze-rule-today = Пізніше сьогодні

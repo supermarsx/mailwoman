@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: zh · Source: ../en/file-previews.ftl
+
 preview-title = 文件预览
 preview-enabled = 启用文件预览
 preview-max-size = 最大预览大小（MiB）
@@ -42,15 +45,15 @@ preview-textExtensions-help = 以逗号分隔文本或代码扩展名，不带�
 preview-tools-help = 工具栏会在预览旁显示工具；更多菜单会将其移到三点菜单；隐藏会移除工具。PDF工具组在被覆盖前保留原有布局。下载和打印权限优先。
 preview-image-unsupported = 无法在预览限制内解码此图像。请下载原文件并在兼容的应用中打开。
 preview-invalid = 此值不被接受，请选择其他值。
-preview-supported-image = JPEG, PNG/APNG, GIF, WebP, AVIF, SVG, BMP, ICO/CUR, TIFF, PNM, TGA, DDS, QOI, HDR, OpenEXR
+preview-supported-image = JPEG、PNG/APNG、GIF、WebP、AVIF、SVG、BMP、ICO/CUR、TIFF、PNM、TGA、DDS、QOI、HDR、OpenEXR
 preview-supported-pdf = PDF
-preview-supported-office = Word (DOCX), Excel (XLSX), PowerPoint (PPTX)
-preview-supported-text = TXT, LOG, Markdown, CSV, TSV, text/*
+preview-supported-office = 使用 Word(DOCX)、Excel(XLSX)、PowerPoint(PPTX)
+preview-supported-text = TXT、LOG、Markdown、CSV、TSV、文本/*
 preview-supported-html = HTML, HTM, XHTML
 preview-supported-code = JS/TS, Python, Rust, C/C++, C#, Java, Go, JSON, XML, YAML, TOML, SQL, Shell
 preview-supported-audio = MP3, WAV, OGG, FLAC, AAC, M4A
-preview-supported-video = MP4, WebM, OGG, MOV
-preview-supported-message = EML, RFC 822, TNEF / winmail.dat
+preview-supported-video = MP4, WebM, OGG, MOV 和 其他
+preview-supported-message = 艾米尔,RFC 822, TNEF / winmail.dat
 preview-supported-calendar = ICS, ICAL, IFB
 
 preview-formats-title = 文件类型

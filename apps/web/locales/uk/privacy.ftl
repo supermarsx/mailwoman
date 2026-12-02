@@ -256,3 +256,33 @@ privacy-feedback-link-sender-on = Посилання будуть дозволе
 privacy-feedback-links-off = Посилання вимкнено для цього повідомлення.
 
 privacy-feedback-links-on = Посилання ввімкнено для цього повідомлення.
+
+privacy-body-image-cache = Каше повідомлення тіла зображення в цьому браузері
+
+privacy-body-image-cache-help = За замовчуванням. перезавантажені дистанційні і вхідні зображення при перезавантаженні повідомлень. Відкриття цього стосується новозавантажених зображень; це не змінює кеш зображення сервера.
+
+privacy-body-image-cache-ttl = Кайф зображення тіла протягом усього життя
+
+privacy-body-image-cache-ttl-help = Виберіть від однієї хвилини до трьох років (за замовчуванням 10 хвилин). рік 365 днів. вичерпні копії перезавантажуються. адміністраторські замки приймають пріоритет. Ваш браузер може позбутися зашифрованих зображень раніше, коли він потребує місця.
+
+privacy-body-image-cache-unit = Керівництво корпусу зображення
+
+privacy-body-image-cache-unit-minutes = хвилин
+
+privacy-body-image-cache-unit-hours = Час
+
+privacy-body-image-cache-unit-days = Дні
+
+privacy-body-image-cache-unit-years = Роки
+
+privacy-tab-content = Повідомлення вміст
+
+privacy-tab-consent = Cookies та згода
+
+privacy-tab-diagnostics = Діагностика
+
+privacy-tab-data = Ваші дані
+
+privacy-tab-requests = Запити щодо даних
+
+privacy-tabs-label = Налаштування конфіденційності

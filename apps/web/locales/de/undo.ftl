@@ -31,3 +31,7 @@ undo-setting-size = Gemerkte Aktionen
 undo-setting-size-count = { $count } Aktionen
 undo-setting-capped = Ihre Administration begrenzt den Verlauf auf { $max } Aktionen.
 undo-setting-off = Aus
+
+undo-working = Und ohne Veränderung...
+
+redo-working = Veränderungen zu reduzieren...

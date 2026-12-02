@@ -56,7 +56,7 @@ common-nav-close = Chiudi cartelle e app
 # -- Attachments (global, cross-account view; rides the entry bundle so the
 common-attach-title = Allegati
 common-attach-search = Cerca allegati
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = nome del file:tipo di rapporto:pdf più grande:1mb da:alice
 common-attach-filter-type = Filtra per tipo
 common-attach-loading = Caricamento degli allegati…
 common-attach-empty = Nessun allegato corrispondente.
@@ -139,11 +139,23 @@ common-reload-app = Ricarica applicazione
 common-new-version-reloading = È disponibile una nuova versione, ricaricamento in corso…
 common-attach-account-changed = L'account è cambiato durante il caricamento degli allegati. Riapri Allegati per l'account corrente.
 common-attach-search-account = Cerca in tutto l'account
-common-attach-scanning = Ricerca in corso… { $pages } pagine di messaggi controllate · { $count } file trovati
-common-attach-scan-cancelled = Ricerca annullata · { $count } file trovati in { $pages } pagine. I risultati sono incompleti.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 file trovati
+       *[other] { $count } file trovati
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 file trovato. i risultati sono incompleti.
+       *[other] { $count } I file sono stati trovati. i risultati sono incompleti.
+    }
 common-attach-scan-incomplete = Ricerca interrotta · { $count } file trovati. Riprova per cercare in tutto l'account.
 common-attach-scan-limited = Vengono mostrati i primi 1.000 file corrispondenti. Restringi i filtri per trovare file più specifici.
-common-attach-scan-complete = Ricerca completata · { $count } file trovati in { $pages } pagine di messaggi
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 file trovati
+       *[other] { $count } file trovati
+    }
 common-attach-browse-pages = Sfoglia pagine
 common-attach-cancel-search = Annulla ricerca
 multiselect-selected = Selezionato: { $label }
@@ -267,3 +279,15 @@ ce-send = Invia rapporto
 ce-send-retry = Riprova invio
 ce-report-help = Gli amministratori possono trovare i rapporti inviati in Osservabilità → Errori del client usando questo riferimento.
 common-signed-out = Disconnessione riuscita
+
+common-toast-expand = Ampliamento della notifica
+
+common-toast-collapse = Avviso di fallimento
+
+common-toast-count = { $count } notifiche
+
+common-toast-dismiss-all = Ignora tutto
+
+common-toast-dismiss-all-label = Rimuovere tutte le notifiche
+
+common-module-assistant = Assistente IA

@@ -4,7 +4,7 @@
 packages-title = Seguimento de encomendas
 packages-admin-title = Fornecedor de seguimento de encomendas
 packages-admin-help = Desativado por predefinição. Os administradores configuram o fornecedor aqui; cada conta de caixa de correio tem de aderir separadamente. Utilize packages.allowed nas Definições para restringir a disponibilidade por domínio ou conta.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = Acompanhamento de navio
 packages-admin-provider-help = Utiliza a API fixa HTTPS AfterShip Tracking 2026-07. Os pedidos seguem a rota de saída de seguimento de encomendas e nunca seguem redirecionamentos. Apenas os números de seguimento e os códigos de transportadora saem do Mailwoman. O acesso ao fornecedor e a faturação são geridos na sua conta AfterShip.
 packages-admin-enabled = Permitir que as contas aderentes contactem este fornecedor
 packages-admin-key = Chave de API do fornecedor

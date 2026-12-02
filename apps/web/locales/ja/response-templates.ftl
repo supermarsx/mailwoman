@@ -31,3 +31,19 @@ response-templates-discard = 保存されていないテンプレートの変更
 response-templates-saving = テンプレートを保存中…
 response-templates-saved = テンプレートを保存しました
 response-templates-invalid = テンプレート名、メッセージ本文、ライブラリのサイズを確認してください。各テンプレートには、一意の識別子、名前、メッセージ本文が必要です。
+
+response-templates-workspace = テンプレート
+
+response-templates-workspace-help = 完全なメッセージテンプレート、キャニード回答、またはスナイプを作成します。 テーマと受信者を、コンポーネントのリボンから再利用したいテキストに白くしておきます。
+
+response-templates-compose = テンプレートから構成
+
+response-templates-sidebar = サイドバーでテンプレートを表示する
+
+response-templates-header-subject = 主題(オプション)
+
+response-templates-header-to = オプション(オプション)
+
+response-templates-header-cc = オプション(C)
+
+response-templates-header-bcc = BCC(オプション)

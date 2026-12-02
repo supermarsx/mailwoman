@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = Contracten
 governance-transfer = Gegevensoverdrachten
 governance-control = Controlekoppelingen

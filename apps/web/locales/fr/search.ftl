@@ -92,3 +92,13 @@ search-chip-unfinished = Pas fini
 search-chip-unforwarded = Non transféré
 
 search-field-mentions = Mentionné
+
+search-query-too-long = La recherche est limitée à { $limit } Bytes.Réfinissez la requête et essayez à nouveau.
+
+search-index-warming = L'indice de recherche est toujours en hausse. essayez cette recherche à nouveau bientôt.
+
+search-request-failed = La recherche ne s'est pas terminée, essayez-en encore.
+
+search-retry = Recherche de retrait
+
+search-results-unavailable = Les résultats de cette recherche ne sont pas encore disponibles.

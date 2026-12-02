@@ -407,3 +407,5 @@ ins-shapes = formas
 ins-symbols = Símbolos
 
 ins-timezone = Zona horaria
+
+ins-shape-custom-colour = Color personalizado para { $field }

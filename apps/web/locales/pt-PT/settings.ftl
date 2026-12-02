@@ -40,7 +40,7 @@ settings-font-mono = Monoespaçado
 
 # Layout options
 settings-layout-default = Focus
-settings-layout-ribbon = Command Ribbon
+settings-layout-ribbon = Comando de Ribbon
 
 ## Account settings surface (t16 e15) — 2FA, sessions, signatures, identities,
 ## notification rules, saved searches, device preferences. Shared action labels
@@ -1037,3 +1037,339 @@ settings-folders-user-section-collapsible-help = Quando desativado, a secção m
 settings-storage-pressure-request = O armazenamento está quase cheio. Peça proteção contra eliminação e reveja a cache. Isto não garante mais espaço.
 settings-storage-pressure-cleanup = O armazenamento está quase cheio. Reveja e limpe a cache de correio; os controlos preservam alterações por enviar.
 settings-storage-review = Rever armazenamento
+
+settings-sig-image-filenames = Imagem de Filenâmio
+
+settings-sig-image-filename = Filaname para imagem { $number }
+
+smart-archive-title = Arquivos inteligentes
+
+smart-archive-help = Mensagens de arquivo onde o e-mail relacionado já é armazenado. Desativado por padrão. Arquivo comum permanece disponível no menu de contexto. Smart moves suporte Undo; não são criadas regras programadas.
+
+smart-archive-enabled = Faça o Smart Archive
+
+smart-archive-enabled-help = Mostrar Smart Archive em menus de contexto e ações rápidas. seu submenu contém apenas estratégias que correspondem.
+
+smart-archive-replaceArchive = Substituição da principal ação de arquivo
+
+smart-archive-replaceArchive-help = Use o Smart Archive para a ação de abreviatura do arquivo, barra de ferramentas e volume. Desligar por padrão. Menus de contexto ainda oferecem arquivo comum. Ativar isso não tem efeito até que o Smart Archive seja ativado.
+
+smart-archive-strategy = Preferindo a estratégia de matching
+
+smart-archive-strategy-help = Escolha como o Smart Archive rápida ação encontra mensagens relacionadas. menu de contexto também oferece cada estratégia individualmente.
+
+smart-archive-option-strategy-sender = Folha do último e-mail deste remetente
+
+smart-archive-option-strategy-domain = Folha do último e-mail deste domínio de envio
+
+smart-archive-option-strategy-conversation = Folha do último e-mail nesta conversa
+
+smart-archive-option-strategy-sender-frequency = Folha mais frequentemente utilizada para este remetente
+
+smart-archive-multipleFolders = Quando vários arquivos se ajuntam
+
+smart-archive-multipleFolders-help = Pergunte qual pasta usar ou escolha automaticamente a pasta mais recente ou mais frequentemente utilizada.
+
+smart-archive-option-multipleFolders-ask = Peça para escolher
+
+smart-archive-option-multipleFolders-latest = Use o mais recente folheto
+
+smart-archive-option-multipleFolders-most-used = Use a pasta mais frequentemente utilizada
+
+smart-archive-confirmation = Confirmando Popups
+
+smart-archive-confirmation-help = Previsões de destino de controle. Escolhas de folha necessárias sempre perguntam, mesmo quando as confirmações estão apagadas.
+
+smart-archive-option-confirmation-always = Sempre prevê destinos
+
+smart-archive-option-confirmation-when-needed = Previsão de Fallbacks e vários grupos de destino
+
+smart-archive-option-confirmation-never = Não há confirmação adicional
+
+smart-archive-fallback = Quando não se encontram mensagens registradas relacionadas
+
+smart-archive-fallback-help = Use a pasta de arquivo comum, escolha outra pasta elegível ou deslize a mensagem. As mensagens escapadas permanecem onde estão.
+
+smart-archive-option-fallback-archive = Use o arquivo de folha
+
+smart-archive-option-fallback-choose = Peça para escolher um folheto
+
+smart-archive-option-fallback-cancel = Desligue a mensagem
+
+smart-archive-historyLimit = Mensagens de História Máxima por Folha
+
+smart-archive-historyLimit-help = Inspecção para 10–100,000 registros de história recentes em cada pasta elegível, independentemente. Default em: 1,000 por folha. Somente metadados são capturados; escaneamentos incompletos são claramente identificados.
+
+smart-archive-includeSubdomains = Incluindo subdomínio de envio
+
+smart-archive-includeSubdomains-help = Para o domínio de correspondência, example.com também pode corresponder aos envio em team.example.comDesligado por padrão; domínios não relacionados nunca correspondem.
+
+smart-archive-excludedFolders = Fáreas excluídas das sugestões
+
+smart-archive-excludedFolders-help = Adicione exclusões como id:folder-id ou role:name, um por linha. Todos os folhetos padrão, incluindo o Arquivo, são sempre excluídos de sugestões de correspondência e folhetos, juntamente com as folhetas atuais da mensagem, folhetas de busca e folhetas não escritas. Arquivo ordinário está disponível apenas como o fallback separadamente configurado; role:archive também exclui esse fallback.
+
+settings-alert-notifications-incoming-toast = Novo e-mail de toast
+
+settings-alert-help-notifications-incoming-toast = Mostre um alerta no aplicativo quando o e-mail correspondente chega.
+
+settings-alert-notifications-incoming-native = Notificação de novo e-mail
+
+settings-alert-help-notifications-incoming-native = Use notificações do navegador ou do sistema operacional. permissão do navegador é necessária.
+
+settings-alert-notifications-incoming-tab = Piscar o separador do navegador
+
+settings-alert-help-notifications-incoming-tab = O título do separador alterna até o selecionar ou o aviso expirar. Com a redução de movimento, o indicador fica estático.
+
+settings-alert-notifications-incoming-highlight = Avaliação de mensagens chegadas
+
+settings-alert-help-notifications-incoming-highlight = Breve enfatizar as linhas recém-receptadas sem mudar a seleção.
+
+settings-alert-notifications-incoming-foreground = Notificações nativas enquanto focadas
+
+settings-alert-help-notifications-incoming-foreground = Também exibe alertas nativas enquanto esta janela é usada.
+
+settings-alert-notifications-incoming-include-junk = Permitir alertas de spam
+
+settings-alert-help-notifications-incoming-include-junk = O spam é mutado a menos que isso seja ativado. as regras de alcance e de mudança de folhas ainda se aplicam.
+
+settings-alert-notifications-incoming-duration-seconds = Duração de atenção de newmail
+
+settings-alert-help-notifications-incoming-duration-seconds = segundos antes da tab atenção e a linha de destaque parar (2-120).
+
+settings-alert-notifications-incoming-scope = Novo espaço de email
+
+settings-alert-help-notifications-incoming-scope = Escolha apenas a caixa de entrada, todas as folhas recebidas, ou folhas selecionadas. desenhos, Enviar e Desligar nunca desencadear novas alertas de e-mail.
+
+settings-alert-notifications-events-queued = Mensagem que foi ou programada
+
+settings-alert-help-notifications-events-queued = Escolha alertas depois que uma mensagem é bem sucedida ou programada. Você ainda pode cancelar o correio de alertas da caixa de entrada quando os alertas estão escondidos.
+
+settings-alert-notifications-events-sent = Mensagem aceita pelo servidor de correio
+
+settings-alert-help-notifications-events-sent = Escolha alertas após a apresentação bem sucedida. isto não prova a entrega do destinatário.
+
+settings-alert-notifications-events-failed = Envio falhado ou incerto
+
+settings-alert-help-notifications-events-failed = Escolha alertas para enviar falhas e resultados incertos; o Outbox mantém o status.
+
+settings-alert-notifications-events-security = Novos avisos de segurança
+
+settings-alert-help-notifications-events-security = Escolha alertas para novos registros de centros de segurança. registros permanecem disponíveis quando os alertas são mutados.
+
+settings-alert-notifications-events-update = Nova versão de aplicação
+
+settings-alert-help-notifications-events-update = Escolha alertas quando uma nova versão do aplicativo for disponibilizada.
+
+settings-alert-notifications-toasts-enabled = Mostrar notificações temporárias
+
+settings-alert-help-notifications-toasts-enabled = Mostra notificações temporárias na aplicação. Os indicadores de progresso e as opções para anular continuam disponíveis.
+
+settings-alert-notifications-toasts-success = Confirmações
+
+settings-alert-help-notifications-toasts-success = Mostra confirmações de sucesso.
+
+settings-alert-notifications-toasts-info = Informações
+
+settings-alert-help-notifications-toasts-info = Mostra notificações informativas.
+
+settings-alert-notifications-toasts-warning = Avisos
+
+settings-alert-help-notifications-toasts-warning = Mostra avisos temporários.
+
+settings-alert-notifications-toasts-error = Erros
+
+settings-alert-help-notifications-toasts-error = Mostra notificações de erro temporárias. Os erros continuam visíveis nos ecrãs correspondentes.
+
+settings-alert-notifications-toasts-duration-seconds = Duração da notificação
+
+settings-alert-help-notifications-toasts-duration-seconds = Duração predefinida das notificações normais, em segundos. As ações temporizadas mantêm os seus próprios prazos.
+
+settings-alert-notifications-toasts-limit = Limite de notificações visíveis
+
+settings-alert-help-notifications-toasts-limit = Número máximo de notificações normais visíveis em simultâneo (1–8).
+
+settings-alert-notifications-toasts-swipe = SUBE para desistir
+
+settings-alert-help-notifications-toasts-swipe = Permite dispensar notificações com um gesto horizontal do dedo ou da caneta.
+
+settings-alert-offline-request-persistence = Oferece armazenamento persistente do navegador
+
+settings-alert-help-offline-request-persistence = Quando o e-mail offline criptografado é ativado, oferece uma solicitação de persistência do navegador para proteger o cache da evacuação automática.
+
+settings-alert-notifications-incoming-folders = Folhas de alerta selecionadas
+
+settings-alert-help-notifications-incoming-folders = IDs de folha incluídos quando o alcance seletivo de folha é usado.
+
+settings-alert-notifications-incoming-muted-folders = Folhas Mutadas
+
+settings-alert-help-notifications-incoming-muted-folders = Nunca avise para mensagens nessas pastas, incluindo quando uma regra de notificação se encaixa.
+
+settings-alert-channels-title = Canais de e-mail
+
+settings-alert-events-title = Outros eventos de notificação
+
+settings-alert-toasts-title = Aparência e comportamento do toast
+
+settings-alert-folder-help = As folhas mutadas tomam prioridade. A conformidade com as regras mutas suprimem todos os novos canais de e-mail. Enviar, Drafts e Trash são sempre excluídos.
+
+settings-alert-scope-received = Todos os folhetos recebidos
+
+settings-alert-scope-inbox = Inbox apenas
+
+settings-alert-scope-selected = Folhas selecionadas
+
+settings-alert-mode-none = Não há alerta
+
+settings-alert-mode-toast = In-app de toast
+
+settings-alert-mode-native = Notificação nativa
+
+settings-alert-mode-both = Avaliação e notificação nativa
+
+settings-alert-folders-title = Folhas de Notificações
+
+settings-storage-offer = Proteja o cache de correio offline deste dispositivo contra a evacuação automática do navegador?
+
+settings-storage-request = Pedir armazenamento persistente
+
+settings-storage-granted = armazenamento persistente concedido para este site.
+
+settings-storage-refused = O navegador não concedeu persistência. e-mail oculto pode ser desligado; você pode retrair em configurações.
+
+settings-storage-quota = Armazém do navegador: { $used } Usados de { $quota } disponível neste site.
+
+settings-storage-quota-help = O navegador controla a quota e pode conceder persistência sem mostrar um diálogo. persistência não reserva espaço extra no disco. orçamentos de cache aplicam-se a este dispositivo; caixas de correio ligadas compartilham o armazenamento do site.
+
+settings-storage-budget-warning = O orçamento de cache configurado excede a quota estimada do navegador. o navegador pode recusar dados cache adicionais.
+
+settings-alert-new-update = Uma nova versão de aplicativo está disponível.
+
+settings-alert-new-security = Um novo aviso de segurança precisa da sua atenção.
+
+settings-alert-tab-mail = Novo mail
+
+settings-alert-tab-events = Eventos e toastes
+
+settings-alert-tab-browser = Browser e armazenamento
+
+settings-alert-tab-quiet = Horário de silêncio e regras
+
+settings-alert-manage-rules = Regras de Notificação de Gestão
+
+settings-alert-back = Voltar às notificações
+
+settings-alert-rule-intro = Texto de correspondência em um nome de envio, tópico ou pasta. As regras de correspondência de mute são priorizadas. As regras são salvas apenas após a validação.
+
+settings-alert-rule-empty = Adicione uma regra para alterar o e-mail correspondente ou permita explicitamente dentro de suas pasta selecionadas.
+
+settings-alert-rule-editor = Regra de notificação
+
+settings-alert-rule-name = Nome de regra (opcional)
+
+settings-alert-rule-invalid = Entre texto correspondente (até 256 caracteres) e um nome de até 128 caracteres.
+
+settings-alert-rule-deleted = Regra de notificação é cancelada.
+
+settings-alert-background-scope = Alerta de folha-escopada ou mutada-folha são avaliadas enquanto Mailwoman está aberto. Alerta de sistema de fundo livre de conteúdo são suprimidas para esses espinhos, de modo que eles não podem desviar suas preferências.
+
+settings-alert-notifications-incoming-only-matching-rules = Apenas notifica as regras de correspondência
+
+settings-alert-help-notifications-incoming-only-matching-rules = Notificação apenas por e-mail que corresponda a uma regra notificação. A conformidade com as regras mute, horas silenciosas e folhas mute ainda tomam prioridade.
+
+smart-archive-option-strategy-ai-context = AI com contexto de mensagem (require permissão de assistente; sempre revisado)
+
+smart-archive-historyDays = História de idade em dias
+
+smart-archive-historyDays-help = Busque apenas este muitos dias de história em cada pasta elegível. Zero busca todas as datas. Máximo: 36,500 dias.
+
+smart-archive-history-per-folder = Mensagens de História Máxima por Folha
+
+smart-archive-history-per-folder-help = Inspeccionar até 10-100.000 registros de história recentes de forma independente em cada pasta elegível. defeito: 1.000 por pasta. apenas metadados são capturados; escaneamento captado ou inacessível de pasta requer revisão.
+
+cache-persistLists = Mantenha as listas de mensagens neste navegador
+
+cache-persistLists-help = Ativado por padrão.Mantenha metadados de folha e lista de pesquisa criptografados entre visitas, dentro dos limites do tamanho do cache.Os organismos de mensagens usam suas configurações de armazenamento separadas.Desativando isso, você pode salvar listas salvas para a conta atual.
+
+cache-listRetentionSeconds = Retenção de mensagens (secundos)
+
+cache-listRetentionSeconds-help = Manter listas salvas por 30 dias por padrão. Escolha de uma hora até três anos. As listas se refrescaram quando abertas; os snapshots expirados são descartados.
+
+cache-deltaUpdates = Refrigerar listas usando mudanças
+
+cache-deltaUpdates-help = Reutilizar o status de mudança de query e mensagem salvo e fetch mudou os cabeçalhos. Estados de mudança não suportados ou expirados desencadeam uma renovação completa.
+
+smart-archive-rules = Regras de arquivo salvo
+
+smart-archive-rules-help = As regras são verificadas em ordem. Todos os critérios devem corresponder, ignorando o caso da carta. As regras só se aplicam à caixa de correio especificada e fonte de armazenamento. Os critérios do corpo utilizam o corpo completo, nunca a sua previsão, e podem exigir revisão.
+
+smart-archive-rules-invalid = Insira uma caixa de correio, fonte de armazenamento e pelo menos um critério válido de correspondência. As regras de escape não podem ter um destino. Na maioria 100 Regras únicas são permitidas.
+
+smart-archive-rule-enabled = Ativada
+
+smart-archive-rule-edit = Editar regra
+
+smart-archive-rule-up = Move regra em cima
+
+smart-archive-rule-down = Move regra para baixo
+
+smart-archive-rule-remove = Remover a regra
+
+smart-archive-rule-add = Adicionar regra
+
+smart-archive-rule-accountId = ID de conta do Mailbox
+
+smart-archive-rule-storageAuthority = Autoridade de fonte de armazenamento
+
+smart-archive-rule-sender = Endereço de Envio Exato
+
+smart-archive-rule-senderDomain = Dómen de Envio Exato
+
+smart-archive-rule-subjectContains = O assunto contém
+
+smart-archive-rule-bodyContains = O corpo de mensagem completa contém
+
+smart-archive-rule-folderId = ID de folha de destino (apenas arquivos)
+
+smart-archive-rule-action = Ação
+
+smart-archive-rule-archive = Arquivo para folder
+
+smart-archive-rule-skip = Escape arquivo
+
+smart-archive-rule-save-help = Novas regras são colocadas primeiro. Editar mantém a prioridade atual. Critérios vazos são ignorados. Matching usa texto literal, sem expressões regulares. Correios de correio e fonte de armazenamento permanecem explícitos quando editado.
+
+smart-archive-rule-save = Salve a regra primeiro
+
+smart-archive-rule-cancel = Cancelar a edição
+
+settings-mailing-lists-title = Listas de correio lembradas
+
+settings-mailing-lists-help = Lista de mensagens encontradas em mensagens que você abriu. Revise os comandos salvos fornecidos pelo remetente antes de tomar ação; este não é um diretório de assinatura ao vivo.
+
+settings-mailing-lists-private = Salvo em privado no armazenamento criptografado deste navegador quando disponível; não sincronizado para outros dispositivos.
+
+settings-mailing-lists-session = Lembre-se para esta sessão. armazenamento de navegador privado não está disponível atualmente.
+
+settings-mailing-lists-search = Busca de listas lembradas
+
+settings-mailing-lists-empty = Não se lembrar lista de jogos.
+
+settings-mailing-lists-manage = Gerir
+
+settings-mailing-lists-forget = Esquecer
+
+settings-mailing-lists-requested = Desabonamento solicitado; o status de entrega não é verificado
+
+settings-mailing-lists-still-receiving = Postado após a solicitação de desabonamento
+
+settings-mailing-lists-observed = Veja no seu e-mail; o status da assinatura é inédito
+
+settings-mailing-lists-kept = Cabeça enviado
+
+settings-mailing-lists-subscribe = Subscribe (link fornecido pelo enviador)
+
+cache-help-browser-storage = Mantenha as folhas visitadas e as pesquisas prontas para abrir.Listas de mensagens são criptografadas e mantidas neste navegador por 30 dias por padrão, dentro dos limites de entrada e byte.Os corpos abertos permanecem na memória de sessão, a menos que o armazenamento indefinido seja ativado.O precarregamento nunca marca mensagens leitura ou carrega imagens remotas.
+
+cache-retention-indefinite-help = Desligue por padrão. Mantenha os corpos de mensagem abertos em armazenamento de navegador criptografado sem um limite de idade. As listas salvas também ignorar seu timer de retenção enquanto seu interruptor de armazenamento separado é ativado. Desligue isso remove os corpos salvos e restaura o limite de retenção da lista. Clear cached mail remove ambos.
+
+smart-archive-rule-save-existing = Guardar regra

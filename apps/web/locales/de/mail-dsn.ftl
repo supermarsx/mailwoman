@@ -69,7 +69,7 @@ dsn-provider-exchange = Microsoft Exchange / Microsoft 365
 
 dsn-provider-fortimail = FortiMail
 
-dsn-provider-gmail = Gmail / Google Workspace
+dsn-provider-gmail = Google / Google Workspace
 
 dsn-provider-help = Dokumentation des Anbieters
 

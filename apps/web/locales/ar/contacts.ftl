@@ -315,3 +315,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = تراجع
+
+contacts-visit-domain = فتح { $domain } في علامة تبويب جديدة

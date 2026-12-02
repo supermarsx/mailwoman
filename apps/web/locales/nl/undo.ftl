@@ -31,3 +31,7 @@ undo-setting-size = Onthouden acties
 undo-setting-size-count = { $count } acties
 undo-setting-capped = Uw beheerder beperkt de geschiedenis tot { $max } acties.
 undo-setting-off = Uit
+
+undo-working = Onder de verandering...
+
+redo-working = Vermindering van verandering...

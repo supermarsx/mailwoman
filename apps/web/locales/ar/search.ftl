@@ -92,3 +92,13 @@ search-chip-unfinished = لم ينته
 search-chip-unforwarded = لم تتم إعادة توجيهها
 
 search-field-mentions = يذكر
+
+search-query-too-long = البحث يقتصر على { $limit } بيوت: قم بتقليص الاستعلام ومحاولة مرة أخرى.
+
+search-index-warming = لا يزال مؤشر البحث يدفئ.حاول هذا البحث مرة أخرى قريبا.
+
+search-request-failed = لم يتم الانتهاء من البحث، حاول مرة أخرى.
+
+search-retry = رد البحث
+
+search-results-unavailable = نتائج هذا البحث غير متوفرة حتى الآن.

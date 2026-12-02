@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: es · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = Asistente de IA
 assist-admin-intro = El asistente de IA envía contenido del correo al punto de conexión de IA configurado aquí cuando un usuario usa una de sus herramientas: el borrador en las herramientas de escritura, el asunto y la vista previa del mensaje abierto en el chat y, en la búsqueda semántica, el texto buscado y el asunto y el cuerpo de algunos resultados. Mientras el etiquetado automático esté concedido, el asunto y la vista previa de cada mensaje que abre un usuario se envían cada vez que se abre, sin que el usuario lo pida. No puede enviar, eliminar ni aceptar correo. El contenido cifrado de extremo a extremo y los adjuntos se retienen salvo que los permita abajo.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = el proveedor informó de un error
 assist-profiles-error-bad-response = la respuesta no tenía el formato esperado
 assist-profiles-error-declined = el proveedor se negó a responder
 assist-profiles-error-unsupported = este perfil no puede hacer eso
+
+assist-profiles-tab-profiles = Perfiles de proveedor
+
+assist-profiles-tab-assignments = Usuaria y dominio
+
+assist-profiles-tab-limits = Política de usuario y límites
+
+assist-profiles-tab-egress = Puntos de conexión locales
+
+assist-user-profiles-title = Asociar a los usuarios con los perfiles de proveedor
+
+assist-user-profiles-help = Seleccione un usuario y un perfil de proveedor nombrado.Las lock y los bloqueos de dominio siguen aplicando.Remove una tarea para heredar la elección de la implementación o dominio.
+
+assist-user-limits-title = Solicitud por usuario y límites de token
+
+assist-user-limits-help = Establecer políticas de uso individuales para un usuario.Tanto estos límites como los límites del perfil de proveedor compartido se aplican.Las claves de implementación y dominio permanecen autorizadas.
+
+assist-user-directory-unavailable = El directorio de usuario no está disponible con sus permisiciones actuales.Entra el ID de cuenta exacto si está autorizado a gestionar sus configuraciones.
+
+assist-policy-user = Cuenta de usuario
+
+assist-policy-profile = Proveedor de perfil
+
+assist-policy-locked = Un bloqueo de implementación o dominio controla la política de este usuario. cambia esa política antes de salvar a un usuario sobre la línea.
+
+assist-profile-missing = El perfil no está disponible ({ $id })
+
+assist-profile-selection-invalid = Seleccione un perfil disponible o el punto final de implementación.
+
+assist-user-policy-saved = salvando la política para { $user }.
+
+assist-user-policy-removed = Eliminar el sobrecargado para { $user }.
+
+assist-user-policy-save = Salvando la política de usuario
+
+assist-user-policy-remove = Remover el sobrecambio
+
+assist-user-policy-remove-title = Eliminar el sobrecargado para { $user }?
+
+assist-user-policy-remove-help = El usuario heredará la política de implementación o dominio. sus datos de la cartera de correo no se cambian.
+
+assist-user-policy-empty = No se almacenan sobrecargas individuales de usuario.
+
+assist-user-limits-summary = Solicitud individual y política de token
+
+assist-profile-include-usage = Requerir el uso de token streaming
+
+assist-profile-include-usage-help = Solo se permite cuando este proveedor apoya OpenAI stream_options.include_usage. Los números reportados por el proveedor sustituyen las reservas estimadas después de una respuesta completa.
+
+assist-profile-discover-models = Descubrir modelos
+
+assist-profile-discover-models-help = Leer los IDs de modelo utilizando el punto final del perfil salvado y la clave almacenada. Salva los cambios de punto final primero. Siempre puedes introducir un modelo manualmente.
+
+assist-profile-capabilities = Capacidades de Preset: { $capabilities }
+
+assist-profile-documentation = Documentación del proveedor
+
+assist-profile-transcription-model = Modelo de dictadura (opcional)
+
+assist-profile-transcription-help = Solo se establece si el proveedor soporta audio/transcripciones compatibles con OpenAI. La API de mensajes antropóxicos no proporciona dictadura.
+
+assist-profile-api-version = Versión de Azure API (opcional)
+
+assist-profile-anthropic-version = Versión de API Antropic (opcional)
+
+assist-profile-auth-mode = Autenticación y facturación
+
+assist-profile-auth-api = Título: Título de fin / local endpoint
+
+assist-profile-subscription-help = Uso de un cliente oficial no modificado aprobado por el administrador. Cada perfil está vinculado a una cuenta con credenciales aisladas; que el usuario conecta su propia suscripción en las configuraciones de la inteligencia artificial. No se utiliza ningún fallback de facturación de API.
+
+assist-profile-subscription-program = El cliente aprobado es ejecutable (caminado absoluto)
+
+assist-profile-subscription-home = Directorios de base de credencia privada (caminas absolutas)
+
+assist-profile-subscription-owner = SiguienteSiguienteSignificado ID de cuenta del propietario
+
+assist-profiles-tab-statistics = Estadísticas

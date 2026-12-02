@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: nl · Source: ../en/regional.ftl
+
 regional-title = Regio, datum- en tijdnotatie
 regional-help = Automatische waarden volgen je taal en regio. Notaties veranderen opgeslagen datums niet.
 regional-region = Regio
@@ -17,3 +20,19 @@ regional-preview = Notatievoorbeeld (UTC)
 regional-invalid = Gebruik auto, een geldige regio of een ondersteund patroon. Sluit aanhalingstekens.
 regional-discard = Niet-opgeslagen notatiewijzigingen verwerpen?
 regional-clock-auto = { regional-auto }
+
+regional-messageYear = Jaar in berichtdatums
+
+regional-messageYear-help = Het geldt voor automatische data in de boodschappelijst.Een geselecteerde datumformaat of aangepaste patroon neemt voorrang.Het huidige jaar volgt uw displaytijdzone.
+
+regional-year-auto = Toon wanneer anders dan dit jaar
+
+regional-year-always = Altijd het jaar laten zien
+
+regional-year-never = nooit het jaar laten zien
+
+regional-messageShowTime = Toon tijd in berichtendatums
+
+regional-messageShowTime-help = Inclusie van de tijd van de dag naast de datum in de boodschappelijst.
+
+regional-custom = Custom Format...

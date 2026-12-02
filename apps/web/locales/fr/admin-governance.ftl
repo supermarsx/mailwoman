@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = Contrats
 governance-transfer = Transferts de données
 governance-control = Correspondance des contrôles

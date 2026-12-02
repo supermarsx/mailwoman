@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Konserwacja pamięci podręcznej
 admin-cache-help = Domyślnie treść poczty w pamięci podręcznej wygasa po 60 dniach bez użycia. Otwarcie wygasłej wiadomości pobiera jej treść ponownie. Oryginalne wiadomości, wersje robocze i chronione treści lokalne zostają zachowane.
 admin-cache-expiry = Czas przechowywania wiadomości w pamięci podręcznej

@@ -246,3 +246,5 @@ contacts-save-settings-reply-to = Usar Responder para em remetentes de listas e 
 contacts-save-settings-reply-to-help = Guarda o endereço Responder para em vez de De para esses remetentes.
 contacts-save-settings-book = Livro de endereços
 contacts-save-settings-book-default = Livro de endereços predefinido
+
+contacts-visit-domain = Abrir { $domain } num novo separador

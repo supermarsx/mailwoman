@@ -1,5 +1,20 @@
 import { expect, it } from 'vitest';
 import { inspectFile } from './fileInfo.ts';
+import { loadCatalog } from '../i18n/catalog.ts';
+import { setActiveLocale } from '../i18n/registry.ts';
+
+it('formats attachment types in the active language, including after a locale switch', async () => {
+  const file = inspectFile('invoice.pdf', 'application/pdf');
+  await loadCatalog('mail');
+  expect(file.description).toBe('PDF document');
+  try {
+    setActiveLocale('fr');
+    await loadCatalog('mail');
+    expect(file.description).toBe('Document PDF');
+  } finally {
+    setActiveLocale('en');
+  }
+});
 
 it('identifies disguised executable content independently of the filename and MIME', () => {
   const file = inspectFile('invoice.pdf', 'application/pdf', new Uint8Array([0x4d, 0x5a, 0, 0]));

@@ -185,7 +185,7 @@ calendar-filter-category-placeholder = Anzuzeigende Kategorie
 # -- Attachments (P5) --------------------------------------------------------
 calendar-attachments = Anhänge
 calendar-attachment-title = Name des Anhangs
-calendar-attachment-title-placeholder = Name (optional)
+calendar-attachment-title-placeholder = Name (Optionell)
 calendar-attachment-uri = Link zum Anhang
 calendar-attachment-add = Anhang hinzufügen
 calendar-remove-attachment = Anhang { $name } entfernen

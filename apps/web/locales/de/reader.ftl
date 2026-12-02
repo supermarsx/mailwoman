@@ -130,3 +130,41 @@ reader-autoHideHeader = Nachrichtenköpfe automatisch ausblenden
 reader-autoHideHeader-help = Jede Nachricht mit eingeklappten Absender-, Empfänger- und Metadaten öffnen. Betreff und Aktionen bleiben sichtbar. Mit Kopf anzeigen lassen sich die Details einblenden. Standardmäßig deaktiviert.
 reader-header-show = Kopf anzeigen
 reader-header-hide = Kopf ausblenden
+
+reader-option-list = Compakt Liste
+
+reader-attachment-tooltip-size = Größe : { $size }
+
+reader-attachment-tooltip-type = Datei Typ : { $type }
+
+reader-attachmentsTooltipName = Dateinamen in Anlagentoolstips
+
+reader-attachmentsTooltipName-help = Zeigen Sie den vollständigen Dateinamen, wenn Sie über oder ein Anhang konzentrieren.
+
+reader-attachmentsTooltipSize = Dateigröße in Anlagentoolstips
+
+reader-attachmentsTooltipSize-help = Zeigen Sie die Größe jedes Anschlags in seinem Tooltip.
+
+reader-attachmentsTooltipType = Datei-Typ in Anlagen-Tooltips
+
+reader-attachmentsTooltipType-help = Zeigen Sie den angegebenen Dateityp in jedem Anschluss-Tooltip an.
+
+reader-card-scroll = Während der Scroll
+
+reader-card-scroll-help = Wählen Sie aus, was kompakt, wenn Sie abschalten und zurückkehrt, wenn Sie abschalten.
+
+reader-scrollHideHeader = Compact Message Header
+
+reader-scrollHideHeader-help = Zusammenstöße Sender, Empfänger und Nachrichtendetails während der Abschreckung.
+
+reader-scrollHideAttachments = Die Anlage Bar verstecken
+
+reader-scrollHideAttachments-help = Holen Sie die Anlage Bar während des Schraubens unten.
+
+reader-scrollHideRemoteImages = Die Remote Bilder Bar verstecken
+
+reader-scrollHideRemoteImages-help = Holen Sie die Fernbildkontrollen während des Schraubens unten.
+
+reader-scrollHideLinkedFiles = Die verbundenen Dateien Bar verstecken
+
+reader-scrollHideLinkedFiles-help = Holen Sie die äußeren Links der Nachricht und die verbundenen Datei-Controller während der Abschreckung.

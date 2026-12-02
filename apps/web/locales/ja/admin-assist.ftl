@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ja · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = AI アシスタント
 assist-admin-intro = AI アシスタントは、ユーザーがそのツールを使うと、ここで設定した AI エンドポイントにメールの内容を送信します。文章ツールでは下書き、チャットでは開いているメッセージの件名とプレビュー、セマンティック検索では検索テキストと一部の結果の件名と本文です。自動タグ付けが許可されている間は、ユーザーが開いた各メッセージの件名とプレビューが、ユーザーが求めなくても開くたびに送信されます。メールの送信、削除、受け入れはできません。エンドツーエンド暗号化された内容と添付ファイルは、下で許可しない限り送信されません。
@@ -19,7 +22,7 @@ assist-admin-endpoint-note = このエンドポイントに接続するのはサ
 assist-admin-kind = エンドポイントの種類
 assist-admin-kind-none = なし
 assist-admin-kind-open-ai-compatible = OpenAI 互換
-assist-admin-kind-anthropic = Anthropic
+assist-admin-kind-anthropic = 天文学
 assist-admin-kind-local-process = ローカルプログラム
 assist-admin-local-program-enable = AI アシスタントにこのサーバー上のプログラムを実行させるには、サーバーを起動する環境で MW_ASSIST_LOCAL_PROGRAMS にプログラムの絶対パスを設定し（複数のパスはカンマで区切ります）、サーバーを再起動してください。
 assist-admin-local-program-note = サーバーは AI アシスタントへのリクエストごとにこのプログラムを起動し、ユーザーが選択したメッセージのテキストを含むリクエストを標準入力で渡します。応答はプログラムの標準出力から読み取ります。選択できるのは、サーバーの MW_ASSIST_LOCAL_PROGRAMS に含まれるプログラムだけです。
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = プロバイダーがエラーを報告しま�
 assist-profiles-error-bad-response = 応答が想定した形式ではありませんでした
 assist-profiles-error-declined = プロバイダーが回答を辞退しました
 assist-profiles-error-unsupported = このプロファイルではそれはできません
+
+assist-profiles-tab-profiles = プロバイダープロファイル
+
+assist-profiles-tab-assignments = ユーザーとドメインの任務
+
+assist-profiles-tab-limits = ユーザーポリシーと制限
+
+assist-profiles-tab-egress = ローカルエンドポイント
+
+assist-user-profiles-title = ユーザーとプロフィールを結びつける
+
+assist-user-profiles-help = ユーザーとプロバイダーの名前を指定するプロフィールを選択します。 デポジションとドメインロックはまだ適用されます。 任務を削除して、デポレーションまたはドメインの選択を継承します。
+
+assist-user-limits-title = ユーザーごとに要求とトークン制限
+
+assist-user-limits-help = ユーザーの個々の利用方針を設定します. これらの制限と共有プロフィールの制限の両方が適用されます. デポジションとドメインロックは権限を有するままです。
+
+assist-user-directory-unavailable = ユーザーディレクトリは現在の許可を含め利用できません. 設定を管理する権限があれば、正確なアカウントIDを入力します。
+
+assist-policy-user = ユーザーアカウント
+
+assist-policy-profile = プロバイダープロフィール
+
+assist-policy-locked = デポレーションまたはドメインロックは、このユーザーのポリシーをコントロールします. ユーザーを超越する前にそのポリシーを変更します。
+
+assist-profile-missing = 未定のプロフィール({ $id })
+
+assist-profile-selection-invalid = 利用可能なプロフィールまたは実装ターゲットを選択します。
+
+assist-user-policy-saved = 政策を守るために { $user }.
+
+assist-user-policy-removed = 過剰なスイッチを削除する { $user }.
+
+assist-user-policy-save = ユーザーポリシー保存
+
+assist-user-policy-remove = 過剰を削除
+
+assist-user-policy-remove-title = 過剰なスイッチを削除する { $user }?
+
+assist-user-policy-remove-help = ユーザーは、デポレーションまたはドメインポリシーを相続します. メールボックスデータは変更されません。
+
+assist-user-policy-empty = 個々のユーザーの過剰なレポートは保存されません。
+
+assist-user-limits-summary = 個別要求とトークン政策
+
+assist-profile-include-usage = ストリーミングトークンの使用を要求する
+
+assist-profile-include-usage-help = このプロバイダーが OpenAI stream_options.include_usage をサポートしている場合のみ有効です。 プロバイダーが報告した計算は、完全な回答の後、推定予約を置き換える。
+
+assist-profile-discover-models = モデル発見
+
+assist-profile-discover-models-help = モデルID を保存したプロフィールのエンドポイントと保存されたキーを使用して読み取る エンドポイントの変更を保存する まず、モデルを入力することも常に手動でできます。
+
+assist-profile-capabilities = 能力を予測する: { $capabilities }
+
+assist-profile-documentation = プロバイダーのドキュメント
+
+assist-profile-transcription-model = 独裁モデル(オプション)
+
+assist-profile-transcription-help = プロバイダーが OpenAI 互換性のあるオーディオ/トランスクリプションをサポートしている場合にのみ設定します. エントロピック メッセージ API は、ディクトリを提供しません。
+
+assist-profile-api-version = Azure API バージョン(オプション)
+
+assist-profile-anthropic-version = エントロピック API バージョン(オプション)
+
+assist-profile-auth-mode = 認証と請求
+
+assist-profile-auth-api = エンドポイント / エンドポイント
+
+assist-profile-subscription-help = 管理者によって承認されていない公式クライアントを使用します. 各プロフィールは、単一のアカウントに接続され、それらのユーザーはAI設定で自分のサブスクリプションを接続します. APIの請求回収は使用されません。
+
+assist-profile-subscription-program = 認定クライアント実行可能(絶対パス)
+
+assist-profile-subscription-home = プライベート認証ベースディレクトリ(絶対パス)
+
+assist-profile-subscription-owner = サブスクリプション オーナーアカウント ID
+
+assist-profiles-tab-statistics = 統計

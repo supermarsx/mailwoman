@@ -1062,3 +1062,345 @@ settings-folders-user-section-collapsible-help = Als dit uitstaat, blijft de sec
 settings-storage-pressure-request = De opslag is bijna vol. Vraag bescherming tegen automatische verwijdering en controleer de cache. Dit garandeert geen extra ruimte.
 settings-storage-pressure-cleanup = De opslag is bijna vol. Controleer en wis de cache; de cachebediening bewaart niet-verzonden wijzigingen.
 settings-storage-review = Opslag controleren
+
+settings-sig-image-filenames = Inbedded beeld filenamen
+
+settings-sig-image-filename = Filennaam voor beeld { $number }
+
+smart-archive-title = Smart archief
+
+smart-archive-help = Bestand berichten waar gerelateerde mail al is opgeslagen. gedeschakeld door standaard. Ordinary Archive blijft beschikbaar in contextmenu. Smart moves ondersteuning Undo; geen geplande regels worden gemaakt.
+
+smart-archive-enabled = Smart archief mogelijk maken
+
+smart-archive-enabled-help = Zie Smart Archive in contextmenussen en snelle acties. zijn submenu bevat alleen overeenkomende strategieën.
+
+smart-archive-replaceArchive = Vervang de belangrijkste archiefactie
+
+smart-archive-replaceArchive-help = Gebruik Smart Archive voor de archief shortcut, toolbar en bulk actie. Afschakelen door standaard. Context menu biedt nog steeds gewone archief. Dit toe te staan heeft geen effect totdat Smart Archive is ingeschakeld.
+
+smart-archive-strategy = De voorkeur aan matching strategie
+
+smart-archive-strategy-help = Kies hoe de Smart Archive snelle actie gerelateerde berichten vindt. Context menu biedt ook elke strategie individueel.
+
+smart-archive-option-strategy-sender = Folder van de nieuwste e-mail van deze zender
+
+smart-archive-option-strategy-domain = Folder van de nieuwste e-mails van deze verzender domein
+
+smart-archive-option-strategy-conversation = Folder van de nieuwste e-mail in deze gesprek
+
+smart-archive-option-strategy-sender-frequency = Folder die het meest gebruikt wordt voor deze zenders
+
+smart-archive-multipleFolders = Wanneer meerdere mappen overeenkomen
+
+smart-archive-multipleFolders-help = Vraag welke map te gebruiken, of selecteer automatisch de meest recente of meest gebruikte map.
+
+smart-archive-option-multipleFolders-ask = Vraag me om te kiezen
+
+smart-archive-option-multipleFolders-latest = Gebruik de nieuwste map
+
+smart-archive-option-multipleFolders-most-used = Gebruik de meest gebruikte map
+
+smart-archive-confirmation = Bevestigde popups
+
+smart-archive-confirmation-help = Controle bestemming voorbeelden. vereiste mapkeuze vragen altijd, zelfs wanneer de bevestiging is uitgeschakeld. annuleren verplaatst niets.
+
+smart-archive-option-confirmation-always = Altijd voorbeeldbestemmingen
+
+smart-archive-option-confirmation-when-needed = Voorbeeld Fallbacks en meerdere bestemmingsgroepen
+
+smart-archive-option-confirmation-never = Geen extra bevestiging
+
+smart-archive-fallback = Wanneer geen gerelateerde ingediende berichten worden gevonden
+
+smart-archive-fallback-help = Gebruik de gewone archiefmap, kies een andere kwalificerende map of ga het bericht over. De gescheiden berichten blijven waar ze zijn.
+
+smart-archive-option-fallback-archive = Gebruik de archiefmap
+
+smart-archive-option-fallback-choose = Vraag me om een map te kiezen
+
+smart-archive-option-fallback-cancel = Sluit het bericht
+
+smart-archive-historyLimit = Maximale geschiedenisberichten per map
+
+smart-archive-historyLimit-help = Inspecteer tot 10-100.000 recente geschiedenis records in elke kwalificerende map, onafhankelijk. standaard: 1000 per map. Alleen metadata worden vastgehouden; onvolledige scans worden duidelijk geïdentificeerd.
+
+smart-archive-includeSubdomains = Inclusief subdomains verzenden
+
+smart-archive-includeSubdomains-help = Voor domeinnaam matching kan example.com ook matchers op team.example.com. Off door standaard; ongerelateerde domeinen nooit overeenkomen.
+
+smart-archive-excludedFolders = Folders uitgesloten van suggesties
+
+smart-archive-excludedFolders-help = Voeg uitsluiting toe als id:folder-id of role:name, één per lijn. Alle standaard mappen, inclusief Archive, zijn altijd uitgesloten van matching en map suggesties, samen met de huidige mappen van het bericht, zoekmappen en niet-schrijfbare mappen. Ordinary Archive is alleen beschikbaar als de afzonderlijk geconfigureerde fallback; role:archive sluit ook die fallback uit.
+
+settings-folder-colour = Folder kleur
+
+settings-folders-colour = De standaard kleur map
+
+settings-folders-colour-help = Colors map iconen en namen. Edit een map om het eigen kleur te geven.
+
+settings-alert-notifications-incoming-toast = Nieuw mail toast
+
+settings-alert-help-notifications-incoming-toast = Zie een in-app waarschuwing wanneer de matching mail aankomt.
+
+settings-alert-notifications-incoming-native = Native Nieuw-Mails Notificatie
+
+settings-alert-help-notifications-incoming-native = Gebruik browser of operating-systeem-notificaties. browser toestemming is vereist.
+
+settings-alert-notifications-incoming-tab = Browsertabblad laten knipperen
+
+settings-alert-help-notifications-incoming-tab = De titel van het tabblad wisselt totdat je het tabblad activeert of de melding afloopt. Bij minder beweging blijft de indicator stilstaan.
+
+settings-alert-notifications-incoming-highlight = De aankomst van berichten
+
+settings-alert-help-notifications-incoming-highlight = Kort benadrukt de nieuw ontvangen rijen zonder wijziging van selectie.
+
+settings-alert-notifications-incoming-foreground = Native notifications terwijl gericht
+
+settings-alert-help-notifications-incoming-foreground = Ook tonen de inheemse waarschuwingen terwijl dit venster wordt gebruikt.
+
+settings-alert-notifications-incoming-include-junk = Spam-folder waarschuwingen laten
+
+settings-alert-help-notifications-incoming-include-junk = Spam is gemuttigd tenzij dit is ingeschakeld. Folder scope en mute regels blijven van toepassing.
+
+settings-alert-notifications-incoming-duration-seconds = Nieuw-mail aandacht duur
+
+settings-alert-help-notifications-incoming-duration-seconds = Seconds voor de tab aandacht en volg de hoogtepunten stop (2-120).
+
+settings-alert-notifications-incoming-scope = Nieuw mail maps scope
+
+settings-alert-help-notifications-incoming-scope = Kies alleen de Inbox, alle ontvangen mappen, of geselecteerde mappen. ontwerpen, verzenden en verwijderen triggeren nooit nieuwe e-mail waarschuwingen.
+
+settings-alert-notifications-events-queued = Een bericht dat is gepland of gepland
+
+settings-alert-help-notifications-events-queued = Kies waarschuwingen nadat een bericht met succes is geconfronteerd of gepland. u kunt nog steeds geconfronteerde e-mail uit de Outbox annuleren wanneer de waarschuwingen verborgen zijn.
+
+settings-alert-notifications-events-sent = Een bericht die wordt geaccepteerd door de mail server
+
+settings-alert-help-notifications-events-sent = Kies waarschuwingen na een succesvolle indiening. dit bewijst niet de ontvangende levering.
+
+settings-alert-notifications-events-failed = Versand mislukte of onzeker
+
+settings-alert-help-notifications-events-failed = Kies waarschuwingen voor het verzenden van fouten en onzeker resultaten; de Outbox behoudt de status.
+
+settings-alert-notifications-events-security = Nieuwe veiligheidsbewijzen
+
+settings-alert-help-notifications-events-security = Kies waarschuwingen voor nieuwe beveiligingscentra-records. records blijven beschikbaar wanneer de waarschuwingen worden gemut.
+
+settings-alert-notifications-events-update = Nieuwe applicatieversie
+
+settings-alert-help-notifications-events-update = Kies waarschuwingen wanneer een nieuwe applicatieversie beschikbaar wordt.
+
+settings-alert-notifications-toasts-enabled = Tijdelijke meldingen weergeven
+
+settings-alert-help-notifications-toasts-enabled = Toon tijdelijke meldingen in de app. Voortgangsindicatoren en opties om acties ongedaan te maken blijven beschikbaar.
+
+settings-alert-notifications-toasts-success = Bevestigingen
+
+settings-alert-help-notifications-toasts-success = Bevestig geslaagde acties.
+
+settings-alert-notifications-toasts-info = Informatie
+
+settings-alert-help-notifications-toasts-info = Toon informatieve meldingen.
+
+settings-alert-notifications-toasts-warning = Waarschuwingen
+
+settings-alert-help-notifications-toasts-warning = Toon tijdelijke waarschuwingen.
+
+settings-alert-notifications-toasts-error = Fouten
+
+settings-alert-help-notifications-toasts-error = Toon tijdelijke foutmeldingen. Fouten blijven zichtbaar in de bijbehorende schermen.
+
+settings-alert-notifications-toasts-duration-seconds = Weergaveduur
+
+settings-alert-help-notifications-toasts-duration-seconds = Standaardduur van gewone meldingen in seconden. Acties met een tijdslimiet behouden hun eigen termijn.
+
+settings-alert-notifications-toasts-limit = Maximum aantal zichtbare meldingen
+
+settings-alert-help-notifications-toasts-limit = Maximum aantal gewone meldingen dat tegelijk zichtbaar is (1–8).
+
+settings-alert-notifications-toasts-swipe = Sweep naar afscheid
+
+settings-alert-help-notifications-toasts-swipe = Sluit meldingen met een horizontale veegbeweging van vinger of pen.
+
+settings-alert-offline-request-persistence = Aanbieden van persistente browser opslag
+
+settings-alert-help-offline-request-persistence = Wanneer een versleutelde offline mail is ingeschakeld, biedt u een browser persistentie aanvraag om de cache te beschermen tegen automatische verwijdering.
+
+settings-alert-notifications-incoming-folders = Selecteerde waarschuwingsmappen
+
+settings-alert-help-notifications-incoming-folders = Folder-ID's zijn opgenomen wanneer de geselecteerde folder-gebied wordt gebruikt.
+
+settings-alert-notifications-incoming-muted-folders = Mutatie van de folder
+
+settings-alert-help-notifications-incoming-muted-folders = Vergeet nooit op de hoogte van berichten in deze mappen, ook wanneer een melding regels overeenkomen.
+
+settings-alert-channels-title = Nieuw-mail kanalen
+
+settings-alert-events-title = Andere melding gebeurtenissen
+
+settings-alert-toasts-title = Toast verschijning en gedrag
+
+settings-alert-folder-help = Mote mappen nemen prioriteit. voldoen aan mote regels onderdrukken alle nieuwe e-mailkanalen. Send, Drafts en Trash zijn altijd uitgesloten.
+
+settings-alert-scope-received = Alle ontvangen mappen
+
+settings-alert-scope-inbox = Inbox alleen
+
+settings-alert-scope-selected = Kiesde mappen
+
+settings-alert-mode-none = Geen waarschuwing
+
+settings-alert-mode-toast = In-app toast
+
+settings-alert-mode-native = Native kennisgeving
+
+settings-alert-mode-both = Toast en inheemse kennisgeving
+
+settings-alert-folders-title = Folder meldingen
+
+settings-storage-offer = Bescherm de offline mailcache van deze apparaat tegen automatische browser-evictie?
+
+settings-storage-request = Permanente opslag aanvragen
+
+settings-storage-granted = Permanente opslag toegekend voor deze site.
+
+settings-storage-refused = De browser heeft geen duurzaamheid toegekend. verborgen mail kan worden verwijderd; u kunt terugtrekken in instellingen.
+
+settings-storage-quota = Browser opslag: { $used } Gebruikt van { $quota } beschikbaar op deze site.
+
+settings-storage-quota-help = De browser beheert de quota en kan persistentie geven zonder een dialoog te tonen. persistentie reserveert geen extra schijfruimte. cache-budgeten gelden voor dit apparaat; aangesloten mailboxes delen de opslag van de site.
+
+settings-storage-budget-warning = De geconfigureerde cache budget overschrijdt de geschatte quota van de browser. de browser kan extra cache-gegevens weigeren.
+
+settings-alert-new-update = Er is een nieuwe applicatieversie beschikbaar.
+
+settings-alert-new-security = Een nieuwe veiligheidsbeoordeling heeft uw aandacht nodig.
+
+settings-alert-tab-mail = Nieuwe mail
+
+settings-alert-tab-events = Evenementen & Toast
+
+settings-alert-tab-browser = Browsers & opslag
+
+settings-alert-tab-quiet = Ruime uren en regels
+
+settings-alert-manage-rules = Bestuuring van de kennisgevingsregels
+
+settings-alert-back = Terug naar de meldingen
+
+settings-alert-rule-intro = Match tekst in een verzender, onderwerp of mapnaam. Matching mute regels nemen prioriteit. Regels worden alleen na validatie opgeslagen.
+
+settings-alert-rule-empty = Geen melding regels nog. Voeg een regel toe om de correspondentie mail te verwijzen of uitdrukkelijk toestaan binnen uw geselecteerde mappen.
+
+settings-alert-rule-editor = Notificatie regels
+
+settings-alert-rule-name = Regelsnaam (optional)
+
+settings-alert-rule-invalid = Voer een overeenkomstige tekst (tot 256 tekens) en een naam van tot 128 tekens in.
+
+settings-alert-rule-deleted = De meldingsregel is verwijderd.
+
+settings-alert-background-scope = Folder-scoped of muted-folder-alarm worden geëvalueerd terwijl Mailwoman is geopend. Content-free background-systems-alarm worden gedrukt voor deze scops zodat ze uw voorkeuren niet kunnen overschrijden.
+
+settings-alert-notifications-incoming-only-matching-rules = Alleen melding van overeenkomstige regels
+
+settings-alert-help-notifications-incoming-only-matching-rules = Notificeer alleen mail die overeenkomt met een Notificeer regel. voldoen aan de mute regels, stilteuren en mute mappen nemen nog steeds de prioriteit.
+
+smart-archive-option-strategy-ai-context = AI met boodschapcontext (verplicht assistentvergunning; altijd herzien)
+
+smart-archive-historyDays = Geschiedenis in dagen
+
+smart-archive-historyDays-help = Zoek alleen deze vele dagen van geschiedenis in elke geschikte map. Zero zoekt alle data. Maximum: 36,500 dagen.
+
+smart-archive-history-per-folder = Maximale geschiedenisberichten per map
+
+smart-archive-history-per-folder-help = Inspecteer tot 10-100.000 recente historische records onafhankelijk in elke kwalificerende map. De standaard: 1000 per map. Alleen metadata worden vastgehouden; kapideerde of niet-toegankelijke maps scans vereisen een beoordeling.
+
+cache-persistLists = Behoud berichten lijsten in deze browser
+
+cache-persistLists-help = Geactiveerd door standaard. Houd geencrypt map en zoeklijst metadata tussen bezoeken, binnen de cache-grootgrens. boodschappelijke organisaties gebruiken hun afzonderlijke opslaginstellingen. Het ontgrendelen van deze clears bewaard lijsten voor het huidige account.
+
+cache-listRetentionSeconds = Verwijderingslijst (seconden)
+
+cache-listRetentionSeconds-help = Bewaar gemonteerde lijsten voor 30 dagen op standaard. kies van een uur tot drie jaar. lijsten worden verfrissend wanneer ze worden geopend; uitgestelde snappjes worden verwijderd.
+
+cache-deltaUpdates = Vernieuw lijsten met behulp van wijzigingen
+
+cache-deltaUpdates-help = Opnieuw gebruik van bewaard vraag en bericht verandering staten en fetch veranderd header. Onbeheerde of uitgestelde verandering staten triggeren een volledige vernieuwing.
+
+smart-archive-rules = De bewaard archiefregels
+
+smart-archive-rules-help = Regels worden gecontroleerd in volgorde. Alle criteria moeten overeenkomen, het geval van de brief negeren. Regels gelden alleen voor de aangegeven mailbox en opslagbron. Body criteria gebruiken het volledige lichaam, nooit zijn voorbeeld, en kan een beoordeling vereisen.
+
+smart-archive-rules-invalid = Voer een mailbox, opslagbron en ten minste één geldig matchingscriterium in. Skip regels kunnen geen bestemming hebben. Bij de meeste 100 Unieke regels zijn toegestaan.
+
+smart-archive-rule-enabled = Ingeschakeld
+
+smart-archive-rule-edit = Regel bewerken
+
+smart-archive-rule-up = Verplaats de regels op
+
+smart-archive-rule-down = Verplaats de regels naar beneden
+
+smart-archive-rule-remove = Verwijder de regel
+
+smart-archive-rule-add = Regel toevoegen
+
+smart-archive-rule-accountId = Mailbox account ID
+
+smart-archive-rule-storageAuthority = De opslagbron autoriteit
+
+smart-archive-rule-sender = Exacte adres van de zenders
+
+smart-archive-rule-senderDomain = Exacte verzenddominiën
+
+smart-archive-rule-subjectContains = Onderwerp bevat
+
+smart-archive-rule-bodyContains = De volledige boodschap bevat
+
+smart-archive-rule-folderId = Destination folder ID (alleen archief)
+
+smart-archive-rule-action = Actie
+
+smart-archive-rule-archive = Archief naar folder
+
+smart-archive-rule-skip = Skip archief
+
+smart-archive-rule-save-help = Nieuwe regels worden eerst geplaatst. bewerken houdt de huidige prioriteit. lege criteria worden geïngreëerd. matching gebruikt letterlijk tekst, zonder regelmatige uitdrukkingen. mailbox en opslagbron blijven uitdrukkelijk bij bewerken.
+
+smart-archive-rule-save = De regels eerst redden
+
+smart-archive-rule-cancel = Annuleren van de editing
+
+settings-mailing-lists-title = Vergeet mailing lijsten
+
+settings-mailing-lists-help = Listen die worden gevonden in berichten die u hebt geopend. Bekijk de gespaarde stuurde commands voordat u actie neemt; dit is geen live abonnement directory.
+
+settings-mailing-lists-private = Speel privaat in deze browser gecodeerde opslag wanneer beschikbaar; niet synchroniseerd met andere apparaten.
+
+settings-mailing-lists-session = Voor deze sessie herinnerd. Privé browser opslag is momenteel niet beschikbaar.
+
+settings-mailing-lists-search = Zoek naar herinnerde lijsten
+
+settings-mailing-lists-empty = Geen herinnerde lijsten match.
+
+settings-mailing-lists-manage = Beheren
+
+settings-mailing-lists-forget = Vergeten
+
+settings-mailing-lists-requested = Onabonnement verzocht; levering is onbeperkte
+
+settings-mailing-lists-still-receiving = Mail ontvangen na de ontzegging verzoek
+
+settings-mailing-lists-observed = Zie in uw mail; de abonnementssituatie is onbeschermd
+
+settings-mailing-lists-kept = Koppels stuurde
+
+settings-mailing-lists-subscribe = Subscribe (verzend door de verzender verstrekt link)
+
+cache-help-browser-storage = Bewaar bezochte mappen en zoekopdrachten klaar om te openen. boodschappelijsten worden gecodeerd en bewaard in deze browser gedurende 30 dagen door standaard, binnen de in- en bytegrens. Open bodes blijven in seisseminner, tenzij onbepaalde opslag is ingeschakeld.
+
+cache-retention-indefinite-help = Afgesloten door standaard. Houd open berichten bodes in een versleutelde browser opslag zonder een leeftijdsgrens. Save lists ook negeren hun retention timer terwijl hun afzonderlijke opslag switch is ingeschakeld. Door dit af te zetten verwijdert bewaarde bodes en herstelt de list retention limit. Clear cached mail removes both. Additives zijn niet gedownload voor offline gebruik.
+
+smart-archive-rule-save-existing = Regel opslaan

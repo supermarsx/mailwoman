@@ -60,7 +60,7 @@ common-nav-close = Cerrar carpetas y aplicaciones
 #    account-wide attachments screen needs no extra catalog fetch) ------------
 common-attach-title = Adjuntos
 common-attach-search = Buscar adjuntos
-common-attach-search-placeholder = filename:report type:pdf larger:1mb from:alice
+common-attach-search-placeholder = filename:reporte tipo:pdf mayor:1mb de:alice
 common-attach-filter-type = Filtrar por tipo
 common-attach-loading = Cargando adjuntos…
 common-attach-empty = Ningún adjunto coincide.
@@ -143,11 +143,23 @@ common-reload-app = Recargar la aplicación
 common-new-version-reloading = Hay una nueva versión disponible, recargando…
 common-attach-account-changed = La cuenta cambió mientras se cargaban los adjuntos. Vuelva a abrir Adjuntos para la cuenta actual.
 common-attach-search-account = Buscar en toda la cuenta
-common-attach-scanning = Buscando… { $pages } páginas de mensajes revisadas · { $count } archivos encontrados
-common-attach-scan-cancelled = Búsqueda cancelada · { $count } archivos encontrados en { $pages } páginas. Los resultados están incompletos.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 archivo encontrado
+       *[other] { $count } Archivos encontrados
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 archivo encontrado. los resultados son incompletos.
+       *[other] { $count } Los resultados son incompletos. los resultados son incompletos.
+    }
 common-attach-scan-incomplete = Búsqueda interrumpida · { $count } archivos encontrados. Reintente para buscar en toda la cuenta.
 common-attach-scan-limited = Se muestran los primeros 1000 archivos coincidentes. Acote los filtros para encontrar archivos más concretos.
-common-attach-scan-complete = Búsqueda completada · { $count } archivos encontrados en { $pages } páginas de mensajes
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 archivo encontrado
+       *[other] { $count } Archivos encontrados
+    }
 common-attach-browse-pages = Explorar páginas
 common-attach-cancel-search = Cancelar búsqueda
 multiselect-selected = Seleccionado: { $label }
@@ -271,3 +283,15 @@ ce-send = Enviar informe
 ce-send-retry = Reintentar envío
 ce-report-help = Los administradores pueden encontrar los informes enviados en Observabilidad → Errores del cliente mediante esta referencia.
 common-signed-out = Sesión cerrada correctamente
+
+common-toast-expand = Expansión de la Notificación
+
+common-toast-collapse = Notificación de colapso
+
+common-toast-count = { $count } Notificaciones
+
+common-toast-dismiss-all = Descartar todo
+
+common-toast-dismiss-all-label = Desmarca todas las notificaciones
+
+common-module-assistant = Asistente de IA

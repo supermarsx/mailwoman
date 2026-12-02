@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pt-BR · Source: ../en/file-previews.ftl
+
 preview-title = Visualizações de arquivos
 preview-enabled = Ativar visualizações de arquivos
 preview-max-size = Tamanho máximo da visualização (MiB)
@@ -44,12 +47,12 @@ preview-image-unsupported = Não foi possível decodificar esta imagem dentro do
 preview-invalid = Este valor não é aceito. Escolha outro.
 preview-supported-image = JPEG, PNG/APNG, GIF, WebP, AVIF, SVG, BMP, ICO/CUR, TIFF, PNM, TGA, DDS, QOI, HDR, OpenEXR
 preview-supported-pdf = PDF
-preview-supported-office = Word (DOCX), Excel (XLSX), PowerPoint (PPTX)
-preview-supported-text = TXT, LOG, Markdown, CSV, TSV, text/*
+preview-supported-office = Excel (XLSX), Word (DOCX) e PowerPoint (PPTX)
+preview-supported-text = TXT, LOG, Markdown, CSV, TSV, texto/*
 preview-supported-html = HTML, HTM, XHTML
 preview-supported-code = JS/TS, Python, Rust, C/C++, C#, Java, Go, JSON, XML, YAML, TOML, SQL, Shell
 preview-supported-audio = MP3, WAV, OGG, FLAC, AAC, M4A
-preview-supported-video = MP4, WebM, OGG, MOV
+preview-supported-video = MP4, WebM, OGG e MOV
 preview-supported-message = EML, RFC 822, TNEF / winmail.dat
 preview-supported-calendar = ICS, ICAL, IFB
 

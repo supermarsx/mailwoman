@@ -255,3 +255,33 @@ privacy-feedback-link-sender-on = { $address } からのメッセージではリ
 privacy-feedback-links-off = このメッセージに対するリンクは無効になっています。
 
 privacy-feedback-links-on = このメッセージに対してリンクが有効になっています。
+
+privacy-body-image-cache = このブラウザのキャッシュメッセージボディ画像
+
+privacy-body-image-cache-help = デフォルトで メッセージを再開する際に、ダウンロードされたリモートおよびインライン画像を再利用します。 これを削除することは、新しくアップロードされた画像に適用されます; サーバーイメージキャッシュは変更されません。
+
+privacy-body-image-cache-ttl = 体のイメージキャッシュ 寿命
+
+privacy-body-image-cache-ttl-help = 1分から3年まで設定できます（既定値は10分）。1年は365日として計算します。有効期限の切れた画像は再検証されます。管理者が設定をロックしている場合はその設定が優先されます。空き容量が必要な場合、ブラウザーが期限前にキャッシュ画像を削除することがあります。
+
+privacy-body-image-cache-unit = ボディイメージキャッシュユニット
+
+privacy-body-image-cache-unit-minutes = ミニ
+
+privacy-body-image-cache-unit-hours = 時間
+
+privacy-body-image-cache-unit-days = 日数
+
+privacy-body-image-cache-unit-years = 年
+
+privacy-tab-content = メッセージコンテンツ
+
+privacy-tab-consent = クッキーと同意
+
+privacy-tab-diagnostics = 診断
+
+privacy-tab-data = あなたのデータ
+
+privacy-tab-requests = データリクエスト
+
+privacy-tabs-label = プライバシー設定

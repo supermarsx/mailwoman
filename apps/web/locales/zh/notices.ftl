@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = 邮件声明
 notices-new = 新建声明
 notices-name = 声明名称

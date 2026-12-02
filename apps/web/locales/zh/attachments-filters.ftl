@@ -81,3 +81,9 @@ attach-filters-size-small = 最大 1 MB
 attach-filters-subject = 留言主题
 
 attach-filters-title = 附件过滤器
+
+attach-pins-only = ⁇   ⁇  附属
+
+attach-pin = 皮恩附件
+
+attach-pins-error = 可加载的附件不能加载。

@@ -15,7 +15,7 @@ about-tp-empty = 没有符合此搜索和许可证的条目。
 about-tp-clear = 清除搜索和筛选
 about-tp-more = 显示更多（剩余 { $n } 个）
 
-about-tp-kind-crate = Rust crate
+about-tp-kind-crate = 安静的克拉特
 about-tp-kind-npm = npm 包
 about-tp-kind-font = 字体
 about-tp-kind-icons = 图标

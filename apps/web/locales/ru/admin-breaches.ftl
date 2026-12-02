@@ -261,9 +261,11 @@ admin-breach-group-channels = Каналы уведомлений
 admin-breach-group-channels-note = Куда идут напоминания и сообщения: журнал аудита, адреса вебхуков, локальные ящики, а также собственный аккаунт и ящик человека.
 admin-breach-group-automation = Автоматизации
 admin-breach-group-automation-note = Правила, открывающие черновик инцидента по обнаружениям. Порог 0 отключает правило. Черновик никогда не запускает отсчёт, если вы не решите иначе.
-admin-breach-lang-en = English
+admin-breach-lang-en = Английский
 admin-breach-lang-pt = Português (Portugal)
 admin-breach-fmt-csv = CSV
 admin-breach-fmt-json = JSON
 admin-breach-fmt-html = HTML
 admin-breach-check-now = Проверить сроки сейчас
+
+admin-nav-breaches = Реестр нарушений

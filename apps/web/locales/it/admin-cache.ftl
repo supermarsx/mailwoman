@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Manutenzione della cache
 admin-cache-help = Per impostazione predefinita, il contenuto delle email in cache scade dopo 60 giorni di inutilizzo. Aprire un messaggio scaduto ne scarica nuovamente il contenuto. Messaggi originali, bozze e contenuti locali protetti vengono conservati.
 admin-cache-expiry = Durata dei messaggi in cache

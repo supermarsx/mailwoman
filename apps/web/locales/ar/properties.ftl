@@ -741,6 +741,6 @@ props-view-option-table = { appearance-preference-option-table }
 props-view-option-right = { mail-reading-pane-right }
 props-view-option-bottom = { mail-reading-pane-bottom }
 props-view-option-off = { mail-reading-pane-off }
-props-view-column-width = { $column } (px)
+props-view-column-width = { $column } ( 1 × )
 props-archive-rule = { props-tab-archive } · { $folder }
 props-view-filterQuery = { props-view-filter } · { mail-search }

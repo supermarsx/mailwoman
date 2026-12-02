@@ -176,3 +176,19 @@ linked-accounts-connection-indicator-help = Toon een klein statuspictogram naast
 linked-accounts-connection-unknown = Nog niet gecontroleerd
 
 linked-accounts-preferences-title = Postvakvoorkeuren
+
+linked-accounts-selector-visible = Show uit { $address } In de account selector
+
+linked-accounts-show-selector = Toon in account selector
+
+linked-accounts-hide-selector = Verbergen van account selector
+
+linked-accounts-hover-folder-counts = Show folder count op mailbox hover
+
+linked-accounts-hover-folder-counts-help = Pauze over een mailbox in de account picker om onlees en totale rekeningen voor Inbox, Spam en meldingsmappen te zien.
+
+linked-accounts-folder-inbox = Postvak IN
+
+linked-accounts-folder-spam = Spam
+
+linked-accounts-folder-count-line = { $folder } — { $unread } niet gelezen { $total } Totale

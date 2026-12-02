@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ar · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = خيارات التأجيل
 snooze-help = أضف الخيارات أو أعد تسميتها وترتيبها وتحريرها أو أخفها. يظل اختيار تاريخ ووقت مخصص متاحًا في القائمة.
@@ -55,3 +58,15 @@ follow-up-help = اختر تذكيرات المتابعة مستقلة عن ال
 follow-up-title = وضع علامة للمتابعة
 follow-up-save = حفظ
 follow-up-next-time = وقت التذكير التالي
+
+snooze-kind-minutes =
+    { $count ->
+        [one] في { $count } دقيقة
+       *[other] في { $count } دقائق
+    }
+
+snooze-kind-today = لاحقًا اليوم
+
+snooze-rule-minutes = دقائق من الآن
+
+snooze-rule-today = لاحقًا اليوم

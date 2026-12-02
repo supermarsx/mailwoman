@@ -335,3 +335,9 @@ admin-session-bar-note = Aktywność w konsoli zeruje limit bezczynności. Limit
 admin-session-bar-announce-warning = Twoja sesja administratora kończy się za mniej niż 5 minut.
 admin-session-bar-announce-critical = Twoja sesja administratora kończy się za mniej niż 1 minutę.
 admin-session-bar-announce-expired = Twoja sesja administratora wygasła.
+
+admin-app-logs-copy = Kopiowanie widocznych logów
+
+admin-app-logs-copied = Widoczne pliki kopowane.
+
+admin-app-logs-copy-failed = Nie można kopiować dzienników. Wybierz widoczne wpisy, aby je kopiować ręcznie.

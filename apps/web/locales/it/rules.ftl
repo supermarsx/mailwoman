@@ -45,7 +45,7 @@ rules-act-archive = Archivia
 rules-act-suppress = Disattiva notifica
 rules-act-stop = Interrompi l'elaborazione
 
-rules-runs-server = Server (Sieve)
+rules-runs-server = Il server (Sieve)
 rules-runs-server-detail = Caricata sul server di posta e applicata lì.
 rules-runs-engine = Motore
 rules-runs-engine-detail = Applicato durante la sincronizzazione dei nuovi messaggi; risposte e spostamenti attendono la sincronizzazione successiva.

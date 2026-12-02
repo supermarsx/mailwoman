@@ -137,3 +137,27 @@ outbox-status-sends-at-in = Invia { $when } (in { $time })
 outbox-status-sent = Inviato
 
 outbox-status-uncertain = Consegna sconosciuta
+
+send-later-settings-title = Invio programmato
+
+send-later-settings-help = Configurare i singoli tag in Invia più tardi e nel dialogo di tempo di Invia in Edit in Outbox. Puoi anche scegliere qualsiasi data e ora entro il limite di calendario.
+
+send-later-offline-help = Dopo la conferma, il server invia il messaggio all’orario scelto anche se chiudi il browser o vai offline. Gli invii programmati offline restano in attesa di conferma da parte del server.
+
+send-later-horizon-now = Il limite di calendario attuale ti consente di programmare il più avanti possibile come { $when }.
+
+send-later-open-outbox = Gestisci i messaggi programmati nella posta in uscita
+
+send-later-presets-label = Preimpostazioni di invio programmato
+
+send-later-save-presets = Salva le preimpostazioni
+
+send-later-next-time = Prossimo orario di invio
+
+send-later-calendar-help = I minuti e le ore contano da ora in poi.Le regole del calendario utilizzano la zona oraria di questo dispositivo.Il menu di Invio successivo mostra le scelte all'interno del limite di calendario.
+
+outbox-filter-all = Tutte le attività
+
+outbox-filter-scheduled = Programmati ({ $count })
+
+outbox-scheduled-empty = Il server non ha confermato alcun invio programmato.

@@ -31,3 +31,19 @@ response-templates-discard = Odrzucić niezapisane zmiany szablonów?
 response-templates-saving = Zapisywanie szablonów…
 response-templates-saved = Zapisano szablony
 response-templates-invalid = Sprawdź nazwy szablonów, treść wiadomości i rozmiar biblioteki. Każdy szablon wymaga unikalnego identyfikatora, nazwy i treści wiadomości.
+
+response-templates-workspace = Szablony
+
+response-templates-workspace-help = Tworzenie pełnych szablonów wiadomości, odpowiedzi na kanale lub śruby. Pozostaw temat i odbiorcy na wolny dla tekstu, który chcesz ponownie używać z kompozytowej paska.
+
+response-templates-compose = Składa się z templatu
+
+response-templates-sidebar = Wyświetlanie szablonów w pasku bocznego
+
+response-templates-header-subject = Podmiot (opcjonalny )
+
+response-templates-header-to = W przypadku (opcjonalnie)
+
+response-templates-header-cc = Cc (opcjonalne)
+
+response-templates-header-bcc = BCC (opcjonalne)

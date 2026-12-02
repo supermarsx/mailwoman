@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = Powiadomienia w treści wiadomości
 notices-new = Nowa klauzula
 notices-name = Nazwa klauzuli

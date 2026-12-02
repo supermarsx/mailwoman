@@ -17,7 +17,7 @@ search-chip-remove = フィルターを削除: { $label }
 search-chip-negated = { $value } を除く
 search-field-from = 差出人
 search-field-to = 宛先
-search-field-cc = Cc
+search-field-cc = ココ
 search-field-subject = 件名
 search-field-body = 本文
 search-field-text = テキスト
@@ -92,3 +92,13 @@ search-chip-unfinished = 未完了
 search-chip-unforwarded = 転送されません
 
 search-field-mentions = 言及
+
+search-query-too-long = 検索は限定 { $limit } リクエストを短縮して再度試してみてください。
+
+search-index-warming = 検索インデックスはまだ暖かくなっていますが、この検索をもう一度試してみてください。
+
+search-request-failed = 検索結果が終わり、再度試してみる。
+
+search-retry = リトリック検索
+
+search-results-unavailable = この検索結果はまだ利用できません。

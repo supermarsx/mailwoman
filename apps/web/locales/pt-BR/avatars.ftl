@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = Somente se uma verificação falhar
 avatars-require-auth-never = Nunca (correspondência apenas no domínio)
 
 avatars-unverified-sender = Remetente não verificado · nenhum ícone de marca é mostrado porque esta mensagem não passou na verificação de autenticação
+
+avatars-require-auth-dmarc-or-dkim = Requer DMARC alinhado ou DKIM correspondente
+
+avatars-require-auth-dmarc = Requisitos de DMARC alinhados

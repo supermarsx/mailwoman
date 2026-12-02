@@ -95,3 +95,5 @@ admin-analytics-tag-test-unsaved = Het gegenereerde bestand zou { $path } zijn (
 admin-analytics-tag-test-ok = Bereikbaar: { $url } ({ $bytes } bytes, { $type })
 admin-analytics-tag-test-failed = Niet bereikbaar vanaf de server: { $url } ({ $reason })
 admin-analytics-tag-preset-warning = Het script van de aanbieder draait met volledige toegang tot de webmailpagina's van gebruikers, net als een eigen tag: het kan lezen wat de app toont en handelen als de aangemelde gebruiker. Als de aanbieder of diens server wordt gecompromitteerd, geldt dat ook voor de mail van elke gebruiker die toestemming heeft gegeven. Gebruik alleen een aanbieder die u vertrouwt.
+
+admin-analytics-title = Gebruiksanalyse

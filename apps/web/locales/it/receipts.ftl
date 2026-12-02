@@ -42,3 +42,25 @@ receipts-delivery-current-on = I nuovi messaggi richiedono notifiche di consegna
 receipts-delivery-current-off = I nuovi messaggi non richiedono notifiche di consegna.
 receipts-delivery-default = Richiedi notifiche di consegna per i nuovi messaggi quando supportato
 receipts-delivery-description = Scegli l'opzione iniziale di notifica di consegna per i nuovi messaggi. Ogni messaggio può scegliere diversamente. L'amministratore può bloccare questa impostazione o vietare del tutto le notifiche di consegna. Un rapporto di consegna del server non dimostra che qualcuno abbia letto il messaggio.
+
+receipts-schedule = Programma di ricezione
+
+receipts-schedule-time = Invia data e ora
+
+receipts-schedule-scope = Applicare a
+
+receipts-schedule-message = Questo messaggio
+
+receipts-schedule-sender = Questo messaggero
+
+receipts-schedule-sender-help = Inoltre, le richieste idonee da questo messaggero che si apre in una visualizzazione del messaggio completo prima del tempo previsto.
+
+receipts-save-schedule = Salva il calendario
+
+receipts-scheduled = Il ricevimento previsto per { $time }.
+
+receipts-cancel-schedule = Annullamento del ricevimento previsto
+
+receipts-stop-sender-schedule = Smettere di programmare per questo messaggero
+
+receipts-schedule-error = Non è possibile cambiare il calendario. Scegli un tempo entro i prossimi 30 giorni e provare di nuovo.

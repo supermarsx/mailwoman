@@ -419,3 +419,5 @@ ins-shapes = الأشكال
 ins-symbols = الرموز
 
 ins-timezone = المنطقة الزمنية
+
+ins-shape-custom-colour = لون مخصص لحقل { $field }

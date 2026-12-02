@@ -118,7 +118,7 @@ admin-dash-h-plugins = Plug-in-runtime
 # -- Storage ---------------------------------------------------------------------------
 admin-dash-storage = Opslag
 admin-dash-db-size = Databasebestand
-admin-dash-wal-size = Write-ahead log
+admin-dash-wal-size = Write-ahead-log
 admin-dash-index-size = Zoekindex
 admin-dash-volume-free = Vrije ruimte op het datavolume
 admin-dash-volume-of = van { $total }

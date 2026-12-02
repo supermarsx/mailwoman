@@ -118,7 +118,7 @@ admin-dash-h-plugins = Runtime dei plugin
 # -- Storage ---------------------------------------------------------------------------
 admin-dash-storage = Archiviazione
 admin-dash-db-size = File del database
-admin-dash-wal-size = Write-ahead log
+admin-dash-wal-size = Registro di scrittura anticipata
 admin-dash-index-size = Indice di ricerca
 admin-dash-volume-free = Spazio libero sul volume dei dati
 admin-dash-volume-of = di { $total }
@@ -176,7 +176,7 @@ admin-dash-h-m-pool-value = { $inUse } in uso, { $idle } inattive ({ $size } ape
 admin-dash-h-m-engine = Server di database
 admin-dash-h-m-location = Posizione
 admin-dash-h-m-db-size = Dimensione del database
-admin-dash-h-m-wal-size = Write-ahead log
+admin-dash-h-m-wal-size = Registro di scrittura anticipata
 admin-dash-h-m-journal = Modalità journal
 admin-dash-h-m-slow = Query lente (ultima ora)
 admin-dash-h-m-applied = Applicate

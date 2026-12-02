@@ -297,3 +297,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Ongedaan maken
+
+contacts-visit-domain = { $domain } openen in een nieuw tabblad

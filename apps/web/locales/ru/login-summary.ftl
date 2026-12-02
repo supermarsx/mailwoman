@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 mail-login-summary = { $account }: { $counts } с последней проверки
 mail-login-summary-inbox = { $count } во Входящих
 mail-login-summary-spam = { $count } в Спаме

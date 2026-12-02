@@ -136,3 +136,27 @@ outbox-status-sends-at-in = Sendet { $when } (in { $time })
 outbox-status-sent = Gesendet
 
 outbox-status-uncertain = Lieferung unbekannt
+
+send-later-settings-title = Geplanter Versand
+
+send-later-settings-help = Konfigurieren Sie die Schaltflächen in Send später und im Outbox's Edit Send Time Dialog. Sie können auch jede Datum und Zeit innerhalb der Zeitgrenze wählen.
+
+send-later-offline-help = Sobald der Server den geplanten Versand bestätigt hat, sendet er die Nachricht zum gewählten Zeitpunkt auch bei geschlossenem Browser oder ohne Internetverbindung. Offline erstellte Zeitpläne warten auf die Bestätigung des Servers.
+
+send-later-horizon-now = Die aktuelle Zeitplanungsgrenze ermöglicht es Ihnen, so weit wie vor zu planen, wie { $when }.
+
+send-later-open-outbox = Geplante Nachrichten im Postausgang verwalten
+
+send-later-presets-label = Voreinstellungen für späteren Versand
+
+send-later-save-presets = Voreinstellungen speichern
+
+send-later-next-time = Nächste Sendezeit
+
+send-later-calendar-help = Minuten und Stunden zählen von jetzt ab. Kalenderregeln verwenden die Zeitzone dieses Geräts. Das Send später Menü zeigt Optionen innerhalb der Zeitgrenze.
+
+outbox-filter-all = Alle Aktivitäten
+
+outbox-filter-scheduled = Geplant ({ $count })
+
+outbox-scheduled-empty = Der Server hat keine geplanten Sendungen bestätigt.

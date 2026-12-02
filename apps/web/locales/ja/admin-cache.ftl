@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = キャッシュのメンテナンス
 admin-cache-help = 既定では、60日間使用されていないメール内容のキャッシュは期限切れになります。期限切れのメッセージを開くと、内容が再ダウンロードされます。元のメッセージ、下書き、保護されたローカル内容は保持されます。
 admin-cache-expiry = キャッシュされたメッセージの有効期間

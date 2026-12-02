@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Manutenção da cache
 admin-cache-help = Por predefinição, o conteúdo de correio em cache expira após 60 dias sem utilização. Ao abrir uma mensagem expirada, o conteúdo é transferido novamente. As mensagens originais, os rascunhos e o conteúdo local protegido são preservados.
 admin-cache-expiry = Duração das mensagens em cache

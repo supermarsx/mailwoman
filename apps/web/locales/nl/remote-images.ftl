@@ -58,3 +58,5 @@ image-hosts-failed = De instelling voor de afbeeldingsbron kon niet worden opges
 image-tip-blocked = Afbeelding geblokkeerd. Kies Afbeeldingen tonen om hem te laden.
 image-tip-loading = Afbeelding laden…
 image-tip-error = Afbeelding niet beschikbaar
+
+image-tip-not-loaded = Foto niet geladen. Bekijk de privacy-instellingen van de foto of de regels van de host.

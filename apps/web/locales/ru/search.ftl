@@ -92,3 +92,13 @@ search-chip-unfinished = Не закончено
 search-chip-unforwarded = Не пересылается
 
 search-field-mentions = Упоминания
+
+search-query-too-long = Поиск ограничен { $limit } Бит. сократить запрос и попробовать снова.
+
+search-index-warming = Индекс поиска все еще нагревается. попробуйте этот поиск снова вскоре.
+
+search-request-failed = Поиск не закончился, попробуйте снова.
+
+search-retry = Поиск Retry
+
+search-results-unavailable = Результаты этого поиска пока не доступны.

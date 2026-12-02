@@ -6,7 +6,7 @@
 packages-title = تتبع الطرود
 packages-admin-title = مزوّد تتبع الطرود
 packages-admin-help = معطّل افتراضيًا. يضبط المسؤولون المزوّد هنا؛ ويجب أن يشترك كل حساب بريد على حدة. استخدم packages.allowed في الإعدادات لتقييد التوفر حسب النطاق أو الحساب.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = بعد السفينة التتبع
 packages-admin-provider-help = يستخدم واجهة HTTPS AfterShip Tracking 2026-07 الثابتة. تتبع الطلبات مسار الصادر الخاص بتتبع الطرود ولا تتبع عمليات إعادة التوجيه أبدًا. لا يغادر Mailwoman سوى أرقام التتبع ورموز شركات الشحن. تُدار صلاحيات المزوّد والفوترة من حساب AfterShip الخاص بك.
 packages-admin-enabled = السماح للحسابات المشتركة بالاتصال بهذا المزوّد
 packages-admin-key = مفتاح API للمزوّد

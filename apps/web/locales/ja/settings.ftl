@@ -20,8 +20,8 @@ settings-font-system = システム
 settings-font-serif = セリフ
 settings-font-mono = 等幅
 
-settings-layout-default = Focus
-settings-layout-ribbon = Command Ribbon
+settings-layout-default = 焦点
+settings-layout-ribbon = コマンドリボン
 
 settings-cancel = キャンセル
 settings-edit = 編集
@@ -122,9 +122,9 @@ settings-search-error = 保存した検索を変更できませんでした。
 settings-kbd-title = キーボードショートカット
 settings-kbd-intro = ショートカットのセットを選択します。変更はこのデバイスに適用されます。
 settings-kbd-default = Mailwoman
-settings-kbd-gmail = Gmail
-settings-kbd-outlook = Outlook
-settings-kbd-vim = Vim
+settings-kbd-gmail = Gmail で
+settings-kbd-outlook = 見通し
+settings-kbd-vim = ワイム
 settings-kbd-off = オフ（ショートカットなし）
 settings-kbd-action-compose = 作成
 settings-kbd-action-archive = アーカイブ
@@ -272,11 +272,11 @@ settings-sessions-location-unavailable = 国を取得できません
 settings-sessions-activity = アクティビティ
 settings-sessions-actions = 操作
 settings-sessions-revoke-device = { $device }からログアウト
-settings-font-inter = Inter
-settings-font-manrope = Manrope
-settings-font-roboto = Roboto
-settings-font-open-sans = Open Sans
-settings-font-jost = Jost
+settings-font-inter = インター
+settings-font-manrope = マノー
+settings-font-roboto = ロボット
+settings-font-open-sans = オープンなし
+settings-font-jost = ジャスティン
 settings-compose-title = 作成と返信
 settings-quote-style = 返信と転送のヘッダー形式
 settings-quote-classic = 従来の引用返信
@@ -983,11 +983,11 @@ settings-folder-icon-serverMetadata = サーバー
 settings-folder-icon-diagnostics = 診断
 settings-folder-icon-bolt = エネルギー
 settings-folder-icon-smile = 娯楽
-settings-folder-icon-apple = Apple
-settings-folder-icon-linux = Linux
-settings-folder-icon-windows = Windows
-settings-folder-icon-android = Android
-settings-folder-icon-docker = Docker
+settings-folder-icon-apple = アップル
+settings-folder-icon-linux = Linux について
+settings-folder-icon-windows = ウィンドウ
+settings-folder-icon-android = Android で
+settings-folder-icon-docker = ドッカー
 settings-folder-icon-github = GitHub
 settings-folder-icon-group-projects = プロジェクトと目標
 settings-folder-icon-group-partners = パートナーと連絡先
@@ -1033,3 +1033,345 @@ settings-folders-user-section-collapsible-help = 無効にすると、セクシ�
 settings-storage-pressure-request = ストレージがほぼ満杯です。自動削除からの保護をリクエストし、キャッシュを確認してください。容量の追加は保証されません。
 settings-storage-pressure-cleanup = ストレージがほぼ満杯です。キャッシュを確認して削除してください。キャッシュ操作では未送信の変更を保持します。
 settings-storage-review = ストレージを確認
+
+settings-sig-image-filenames = 内蔵画像フィルネーム
+
+settings-sig-image-filename = フィルネーム イメージ { $number }
+
+smart-archive-title = スマートアーカイブ
+
+smart-archive-help = 関連するメールがすでに保存されているファイルメッセージ. デフォルトで無効. 通常のアーカイブはコンテキストメニューで利用可能です. スマートな動きはサポート Undo; 予定規則が作成されていません。
+
+smart-archive-enabled = スマートアーカイブの設定
+
+smart-archive-enabled-help = コンテキストメニューとスピードアクションでスマートアーカイブを表示します.そのサブメニューには、適合する戦略のみが含まれています. デフォルトでオフ。
+
+smart-archive-replaceArchive = 主なアーカイブの変更
+
+smart-archive-replaceArchive-help = ファイルの短縮、ツールバー、および大規模なアクションのためにスマートアーカイブを使用します. デフォルトでオフ. コンテキストメニューは常識アーカイブを提供しています. スマートアーカイブが有効になるまで、このアクティベーションは有効ではありません。
+
+smart-archive-strategy = 優先戦略 合成戦略
+
+smart-archive-strategy-help = スマートアーカイブの迅速な行動が関連するメッセージを見つける方法を選択します コンテキストメニューはそれぞれの戦略を個別に提供します。
+
+smart-archive-option-strategy-sender = この送信者からの最新のメールのフォルダー
+
+smart-archive-option-strategy-domain = この送信ドメインから最新のメールのフォルダー
+
+smart-archive-option-strategy-conversation = この会話における最新のメールのフォルダー
+
+smart-archive-option-strategy-sender-frequency = この送信に最も頻繁に使用されるフォルダー
+
+smart-archive-multipleFolders = 複数のフォルダーが合うとき
+
+smart-archive-multipleFolders-help = どのフォルダーを使用するかを尋ねるか、または自動的に最新または最も頻繁に使用されるフォルダーを選択します。
+
+smart-archive-option-multipleFolders-ask = 選べるようにお願いします。
+
+smart-archive-option-multipleFolders-latest = 最新のフォルダーを活用
+
+smart-archive-option-multipleFolders-most-used = 最も頻繁に使用されるフォルダーを使用する
+
+smart-archive-confirmation = 確認ポップ
+
+smart-archive-confirmation-help = 目的地の予測をチェックします. 必要なフォルダーの選択は、確認がオフになった場合でも常に尋ねます. キャンセルは何も動かない。
+
+smart-archive-option-confirmation-always = 常に目的地を予測
+
+smart-archive-option-confirmation-when-needed = フラッシュバックと複数の目的地グループの予測
+
+smart-archive-option-confirmation-never = 追加確認なし
+
+smart-archive-fallback = 関連するメッセージが発見されていない場合
+
+smart-archive-fallback-help = 通常のアーカイブフォルダーを使用して、別の有効なフォルダーを選択するか、メッセージを無視します。 メッセージは、どこにいても残ります。
+
+smart-archive-option-fallback-archive = ファイルフォルダーを使用する
+
+smart-archive-option-fallback-choose = フォルダーを選択するようにお願いします。
+
+smart-archive-option-fallback-cancel = メッセージを削除
+
+smart-archive-historyLimit = フォルダーごとに最大の歴史メッセージ
+
+smart-archive-historyLimit-help = チェックアップ 10–100,000 各有効なフォルダーに最新の歴史記録を、独立して記録します。 デフォルト: 1,000 フォルダーで メタデータのみが捕獲され、不完全なスキャンは明確に特定されます。
+
+smart-archive-includeSubdomains = サブドメインを送信する
+
+smart-archive-includeSubdomains-help = ドメインの合致のために、example.com はまた、配信者と合致することができます。 team.example.comデフォルトでオフ: 関連していないドメインは決して合わない。
+
+smart-archive-excludedFolders = 提案から除外されたフォルダー
+
+smart-archive-excludedFolders-help = ID:フォルダーIDまたはRole:name、1 つ一行としての排除を追加します. ファイルを含むすべてのデフォルトフォルダーは、メッセージの現在のフォルダー、検索フォルダー、未書きのフォルダーとともに、常にフィードバックとフォルダーの提案から排除されます. 通常のアーカイブは、別々に設定されたフィードバックとしてのみ利用できます. ファイル:archiveはまた、フィードバックを排除します。
+
+settings-folder-colour = フォルダー色
+
+settings-folders-colour = デフォルトフォルダー色
+
+settings-folders-colour-help = 色フォルダーアイコンと名前を編集し、それに自分の色を与えるフォルダーを編集します。
+
+settings-alert-notifications-incoming-toast = 新メールトースト
+
+settings-alert-help-notifications-incoming-toast = 適合メールが到着したときにアプリ内の警告を表示します。
+
+settings-alert-notifications-incoming-native = 原産地新メール通知
+
+settings-alert-help-notifications-incoming-native = ブラウザまたはオペレーティングシステム通知を使用するブラウザの許可が必要です。
+
+settings-alert-notifications-incoming-tab = ブラウザーのタブを点滅させる
+
+settings-alert-help-notifications-incoming-tab = タブにフォーカスが移るか、通知の表示時間が過ぎるまで、タブのタイトルを交互に表示します。動きを減らす設定では固定の表示になります。
+
+settings-alert-notifications-incoming-highlight = 到着メッセージを強調
+
+settings-alert-help-notifications-incoming-highlight = 短く、選択を変更せずに新しく受け取った行を強調します。
+
+settings-alert-notifications-incoming-foreground = 集中する際の先住民の通知
+
+settings-alert-help-notifications-incoming-foreground = また、このウィンドウが使用されている間に先住民の警告を表示します。
+
+settings-alert-notifications-incoming-include-junk = スパムフォルダーの警告を許可する
+
+settings-alert-help-notifications-incoming-include-junk = スパムが有効でない限り、スパムが変換されます フォルダー範囲および変換ルールはまだ適用されます。
+
+settings-alert-notifications-incoming-duration-seconds = 新メール注意期間
+
+settings-alert-help-notifications-incoming-duration-seconds = 注意をタブに置く前に数秒、順番のハイキングが止まります(2−120)。
+
+settings-alert-notifications-incoming-scope = 新しいメールフォルダーの範囲
+
+settings-alert-help-notifications-incoming-scope = インボックスを選択するだけで、すべての受信フォルダー、または選択されたフォルダーを選択します デザイン、送信、トラッシュは決して新しいメールの通知を引き起こすことはありません。
+
+settings-alert-notifications-events-queued = 予定または予定のメッセージ
+
+settings-alert-help-notifications-events-queued = メッセージが成功してクエイドまたはスケジュールされた後に警告を選択します. 警告が隠されている場合、オートボックスからクエイドメールをキャンセルすることができます。
+
+settings-alert-notifications-events-sent = メールサーバーによるメッセージを受け入れる
+
+settings-alert-help-notifications-events-sent = 成功した配達後、警告を選択します.これは受信者の配達を証明しません。
+
+settings-alert-notifications-events-failed = 失敗または不確実な送信
+
+settings-alert-help-notifications-events-failed = 失敗と不確実な結果を送信するための警告を選択し、Outbox はその状態を維持します。
+
+settings-alert-notifications-events-security = 新しいセキュリティ通知
+
+settings-alert-help-notifications-events-security = 新しいセキュリティセンターレコードのための警告を選択します. 警告が変動されたときにレコードが利用可能になります。
+
+settings-alert-notifications-events-update = 新しいアプリケーション版
+
+settings-alert-help-notifications-events-update = 新しいアプリケーションバージョンが利用可能になるときに警告を選択します。
+
+settings-alert-notifications-toasts-enabled = 一時通知を表示
+
+settings-alert-help-notifications-toasts-enabled = アプリ内に一時通知を表示します。進行状況の表示や操作の取り消しは引き続き利用できます。
+
+settings-alert-notifications-toasts-success = 成功通知
+
+settings-alert-help-notifications-toasts-success = 操作が成功したことを知らせます。
+
+settings-alert-notifications-toasts-info = 情報通知
+
+settings-alert-help-notifications-toasts-info = 情報通知を表示します。
+
+settings-alert-notifications-toasts-warning = 警告通知
+
+settings-alert-help-notifications-toasts-warning = 一時的な警告を表示します。
+
+settings-alert-notifications-toasts-error = エラー通知
+
+settings-alert-help-notifications-toasts-error = 一時的なエラー通知を表示します。エラーは該当する画面にも残ります。
+
+settings-alert-notifications-toasts-duration-seconds = 表示時間
+
+settings-alert-help-notifications-toasts-duration-seconds = 通常の通知を表示する秒数の既定値です。制限時間のある操作にはそれぞれの期限が適用されます。
+
+settings-alert-notifications-toasts-limit = 同時表示の上限
+
+settings-alert-help-notifications-toasts-limit = 通常の通知を同時に表示できる最大数です（1～8件）。
+
+settings-alert-notifications-toasts-swipe = スイッチ 辞任
+
+settings-alert-help-notifications-toasts-swipe = 指やペンで左右にスワイプして通知を閉じます。
+
+settings-alert-offline-request-persistence = 持続可能なブラウザストレージを提供
+
+settings-alert-help-offline-request-persistence = 暗号化されたオフラインメールが有効になると、自動排除からキャッシュを保護するためのブラウザの持続可能性の要請を提供します。
+
+settings-alert-notifications-incoming-folders = 選ばれた警告ファイル
+
+settings-alert-help-notifications-incoming-folders = フォルダーIDは、選択されたフォルダー範囲が使用されるときに含まれています。
+
+settings-alert-notifications-incoming-muted-folders = ムーティンフォルダー
+
+settings-alert-help-notifications-incoming-muted-folders = これらのフォルダーに含まれるメッセージについては、通知ルールが一致する場合を含む、決して警告しないでください。
+
+settings-alert-channels-title = 新しいメールチャンネル
+
+settings-alert-events-title = 他の通知イベント
+
+settings-alert-toasts-title = トウストの外観と行動
+
+settings-alert-folder-help = ムーテルフォルダーが優先されます. ムーテルルールに合致するすべての新しいメールチャンネルを抑制します. 送信、ドラフト、トラッシュは常に排除されます。
+
+settings-alert-scope-received = すべての受信ファイル
+
+settings-alert-scope-inbox = 入力ボックスのみ
+
+settings-alert-scope-selected = 選ばれたフォルダー
+
+settings-alert-mode-none = 警告なし
+
+settings-alert-mode-toast = イン・アプリ・トースト
+
+settings-alert-mode-native = 原産地通知
+
+settings-alert-mode-both = トーストと先住民の通知
+
+settings-alert-folders-title = フォルダー通知
+
+settings-storage-offer = このデバイスのオフラインメールキャッシュを自動ブラウザの排除から保護する?
+
+settings-storage-request = 永続ストレージを要求
+
+settings-storage-granted = このサイトに与えられた持続可能な保管
+
+settings-storage-refused = ブラウザは持続性を認めていません. 隠されたメールは削除される可能性があります; 設定でリリースすることができます。
+
+settings-storage-quota = ブラウザの保存: { $used } 使用する { $quota } このサイトで利用可能。
+
+settings-storage-quota-help = ブラウザは割合を制御し、対話を示さずに持続性を提供することができます. 持続性は追加のディスクスペースを予約しません. キャッシュ予算はこのデバイスに適用されます. リンクされたメールボックスはサイトのストレージを共有します。
+
+settings-storage-budget-warning = 設定されたキャッシュ予算は、ブラウザの推定割合を超えています。 ブラウザは追加のカッシュデータを拒否することができます。
+
+settings-alert-new-update = 新しいアプリケーション版が利用可能。
+
+settings-alert-new-security = 新しいセキュリティ通知は、あなたの注意を必要とします。
+
+settings-alert-tab-mail = 新しいメール
+
+settings-alert-tab-events = イベント&トースト
+
+settings-alert-tab-browser = ブラウザ&ストレージ
+
+settings-alert-tab-quiet = 静かな時間とルール
+
+settings-alert-manage-rules = 管理通知規則
+
+settings-alert-back = 通知に戻る
+
+settings-alert-rule-intro = 送信者、主題またはフォルダー名でテキストをマッチします。 ムーティルルールに合致することは優先事項です。 ルールは、有効化後にのみ保存されます。
+
+settings-alert-rule-empty = 通知規則はまだありません. メールを変換するためのルールを追加するか、選択したフォルダー内でそれを明示的に許可します。
+
+settings-alert-rule-editor = 通知ルール
+
+settings-alert-rule-name = ルール名(オプション)
+
+settings-alert-rule-invalid = テキストを入力する(Up to 256 名称(名称)と名称(名前)の 128 キャラクター
+
+settings-alert-rule-deleted = 通知ルールが削除されました。
+
+settings-alert-background-scope = フォルダースコープまたはミュートフォルダーの警告は、 Mailwoman が開いている間に評価されます. コンテンツフリーの背景システムの警告は、これらのスコープのために抑制されますので、それらはあなたの好みを超えることはできません。
+
+settings-alert-notifications-incoming-only-matching-rules = 規則に合致するだけを通知する
+
+settings-alert-help-notifications-incoming-only-matching-rules = Notify ルールに合致するメールのみを通知します. ムートルール、静かな時間、ムートフォルダーを満たすことは、まだ優先順位です。
+
+smart-archive-option-strategy-ai-context = メッセージコンテキストを持つAI(アシスタントの許可が必要です;常に検討)
+
+smart-archive-historyDays = 歴史の時代は日々
+
+smart-archive-historyDays-help = 各有効なフォルダーでこの数日間の歴史を検索するだけです. ゼロはすべての日付を検索します. 最大: 36,500 日間。
+
+smart-archive-history-per-folder = フォルダーごとに最大の歴史メッセージ
+
+smart-archive-history-per-folder-help = チェックアップ 10–100,000 最近の歴史は、各有効なフォルダーに独立して記録されます。 デフォルト: 1,000 フォルダーで メタデータのみが収集されます;キャプテッドまたは不利用フォルダースキャンはレビューが必要です。
+
+cache-persistLists = このブラウザでメッセージリストを保持する
+
+cache-persistLists-help = デフォルトで有効です. 訪問の間で暗号化されたフォルダーと検索リストのメタデータを保存し、キャッシュサイズの範囲内です. メッセージ ボディはそれらの別々のストレージ設定を使用します. これを無効にすることは、現在のアカウントの保存リストを削除します。
+
+cache-listRetentionSeconds = メッセージリストの保持(秒)
+
+cache-listRetentionSeconds-help = 保存リストを 30 日間保管する デフォルトで 1 時間から 3 年間を選択します リストが開いたときに更新されます 終了したスナップショットが削除されます。
+
+cache-deltaUpdates = 変更を用いてリストを更新する
+
+cache-deltaUpdates-help = 既定で有効です. 保存された問い合わせとメッセージの変更状態を再利用し、ヘッドヘッドを変更しました. サポートされていないまたは終了した変更状態は完全な更新を引き起こします。
+
+smart-archive-rules = 保存アーカイブ規則
+
+smart-archive-rules-help = ルールは順序でチェックされます. すべての基準は、手紙のケースを無視して、一致しなければなりません. ルールは、指定されたメールボックスとストレージソースにのみ適用されます. 体の基準は、完全な体を使用し、決してその予測を必要とし、検査を必要とする場合があります。
+
+smart-archive-rules-invalid = メールボックス、ストレージソース、および少なくとも1つの有効な合致基準を入力します。 スキールールには目的地がありません。 ほとんどの場合 100 独特のルールが許可されています。
+
+smart-archive-rule-enabled = 有効
+
+smart-archive-rule-edit = ルールを編集
+
+smart-archive-rule-up = ルールを上げる
+
+smart-archive-rule-down = ルールを下げる
+
+smart-archive-rule-remove = ルールを取り除く
+
+smart-archive-rule-add = ルールを追加
+
+smart-archive-rule-accountId = メールボックス ID
+
+smart-archive-rule-storageAuthority = 保管源当局
+
+smart-archive-rule-sender = 正確な送信アドレス
+
+smart-archive-rule-senderDomain = 正確なドメイン送信
+
+smart-archive-rule-subjectContains = 件名に含まれる文字列
+
+smart-archive-rule-bodyContains = 全メッセージ ボディが含まれる
+
+smart-archive-rule-folderId = 目的地フォルダーID(アーカイブのみ)
+
+smart-archive-rule-action = 操作
+
+smart-archive-rule-archive = フォルダーへのアーカイブ
+
+smart-archive-rule-skip = スキーアーカイブ
+
+smart-archive-rule-save-help = 新規則が最初に置かれます. 編集は現在の優先順位を維持します. 空き基準は無視されます. 適合は文字通りのテキストを使用し、通常の表現はありません. メールボックスとストレージソースは編集時に明確に残ります。
+
+smart-archive-rule-save = ルールを守る第一
+
+smart-archive-rule-cancel = 編集キャンセル
+
+settings-mailing-lists-title = メッセージリストを覚えています。
+
+settings-mailing-lists-help = 開いたメッセージで見つかったメーリングリストです。操作前に、送信者が指定した保存済みのコマンドを確認してください。現在の購読状況を示す一覧ではありません。
+
+settings-mailing-lists-private = このブラウザの暗号化されたストレージにプライベートに保存され、利用可能なときに保存され、他のデバイスに同期されません。
+
+settings-mailing-lists-session = このセッションを思い出しました. プライベートブラウザストレージは現在利用できません。
+
+settings-mailing-lists-search = 記憶に残るリストを検索
+
+settings-mailing-lists-empty = 記憶に残る試合リスト
+
+settings-mailing-lists-manage = 管理
+
+settings-mailing-lists-forget = 登録解除
+
+settings-mailing-lists-requested = 無登録要求; 配達状態は未確認
+
+settings-mailing-lists-still-receiving = メールは、無登録申請の後、受け取りました。
+
+settings-mailing-lists-observed = メールでご覧ください; サブスクリプションの状態は未確認です。
+
+settings-mailing-lists-kept = メッセンジャー
+
+settings-mailing-lists-subscribe = Subscribe(送信者提供リンク)
+
+cache-help-browser-storage = 訪問したフォルダーや検索をオープンする準備が整っています。 メッセージリストは暗号化され、このブラウザで保存されます。 30 入力とバイテの制限の範囲内で、デフォルトで日々。 オープンボディは、無期限のストレージが有効でない限りセッションメモリに留まる。 プレロードは、メッセージを読み取ることも、遠隔画像をアップロードすることもありません。
+
+cache-retention-indefinite-help = デフォルトでオフ。 開いたメッセージボディを年齢制限なしに暗号化されたブラウザストレージで保管します。 保存されたリストは、それらの別々のストレージスイッチが有効である間に、その保管タイマーを無視します。 これを削除すると、保存された体を取り除きリストの保持制限を回復します。 明確なキャッシュメールは両方削除します。 関連付属はオフライン使用にはダウンロードされません。
+
+smart-archive-rule-save-existing = ルールを保存

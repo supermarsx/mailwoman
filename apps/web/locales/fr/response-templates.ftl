@@ -31,3 +31,19 @@ response-templates-discard = Abandonner les modifications non enregistrées des 
 response-templates-saving = Enregistrement des modèles…
 response-templates-saved = Modèles enregistrés
 response-templates-invalid = Vérifiez les noms des modèles, le texte des messages et la taille de la bibliothèque. Chaque modèle nécessite un identifiant unique, un nom et un texte de message.
+
+response-templates-workspace = Modèles
+
+response-templates-workspace-help = Créez des modèles de message complet, des réponses canées ou des snippets. Laissez le sujet et les destinataires blancs pour le texte que vous voulez réutiliser de la barre composée.
+
+response-templates-compose = Composé de la template
+
+response-templates-sidebar = Afficher les modèles dans le bar
+
+response-templates-header-subject = Le sujet (optionnel)
+
+response-templates-header-to = Pour (optionnel)
+
+response-templates-header-cc = Cc (optionnel)
+
+response-templates-header-bcc = BCC (optionnel)

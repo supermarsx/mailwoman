@@ -178,3 +178,19 @@ linked-accounts-connection-indicator-help = Pokazuj małą ikonę stanu obok naz
 linked-accounts-connection-unknown = Jeszcze nie sprawdzono
 
 linked-accounts-preferences-title = Preferencje skrzynek pocztowych
+
+linked-accounts-selector-visible = pokazy { $address } w rachunku selektor
+
+linked-accounts-show-selector = Wyświetlanie w koncie Selektor
+
+linked-accounts-hide-selector = Ukrycie się od konta selektora
+
+linked-accounts-hover-folder-counts = Wyświetlanie folderów liczy na mailbox hover
+
+linked-accounts-hover-folder-counts-help = Przerwanie przez skrzynkę pocztową w pikselu konta, aby zobaczyć nieprzeczytane i całkowite liczby dla skrzynki pocztowej, spam i folderów powiadomienia.
+
+linked-accounts-folder-inbox = Skrzynka odbiorcza
+
+linked-accounts-folder-spam = Spam
+
+linked-accounts-folder-count-line = { $folder } — { $unread } Nie czyta { $total } całkowity

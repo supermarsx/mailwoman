@@ -55,7 +55,7 @@ admin-analytics-tag-site-fathom = Site-ID
 admin-analytics-tag-site-fathom-help = Die Fathom-Site-ID: 4 bis 16 Großbuchstaben und Ziffern.
 admin-analytics-tag-site-posthog = API-Schlüssel des Projekts
 admin-analytics-tag-site-posthog-help = Der API-Schlüssel des PostHog-Projekts, beginnend mit phc_. Die Sitzungsaufzeichnung ist im erzeugten Tag ausgeschaltet.
-admin-analytics-tag-site-simple-analytics = Hostname (optional)
+admin-analytics-tag-site-simple-analytics = Hostname (Optionell)
 admin-analytics-tag-site-simple-analytics-help = Der bei Simple Analytics registrierte Hostname, falls er sich von dem dieses Servers unterscheidet.
 admin-analytics-tag-site-cloudflare = Site-Token
 admin-analytics-tag-site-cloudflare-help = Das 32-stellige Token aus den Site-Einstellungen von Cloudflare Web Analytics.
@@ -95,3 +95,5 @@ admin-analytics-tag-test-unsaved = Die erzeugte Datei wäre { $path } ({ $bytes 
 admin-analytics-tag-test-ok = Erreichbar: { $url } ({ $bytes } Bytes, { $type })
 admin-analytics-tag-test-failed = Vom Server aus nicht erreichbar: { $url } ({ $reason })
 admin-analytics-tag-preset-warning = Das Skript des Anbieters läuft wie ein eigenes Tag mit vollem Zugriff auf die Webmail-Seiten der Nutzer: Es kann lesen, was die App anzeigt, und als angemeldeter Nutzer handeln. Wenn der Anbieter oder sein Server kompromittiert ist, ist es auch die Mail jedes Nutzers mit Einwilligung. Verwenden Sie nur einen Anbieter, dem Sie vertrauen.
+
+admin-analytics-title = Nutzungsanalyse

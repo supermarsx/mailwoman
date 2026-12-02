@@ -254,3 +254,33 @@ privacy-feedback-link-sender-on = Se permitirán enlaces en mensajes a partir de
 privacy-feedback-links-off = Enlaces deshabilitados para este mensaje.
 
 privacy-feedback-links-on = Enlaces habilitados para este mensaje.
+
+privacy-body-image-cache = Cache mensajes de cuerpo imágenes en este navegador
+
+privacy-body-image-cache-help = Reutilizar las imágenes descargadas remotas y en línea cuando se reabren mensajes. Desactivar esto se aplica a las imágenes recientemente cargadas; no cambia el cache de imagen del servidor.
+
+privacy-body-image-cache-ttl = Imagen de cuerpo Cache Vida
+
+privacy-body-image-cache-ttl-help = Elige entre un minuto y tres años (default 10 minutos).Un año es de 365 días.Se revalidan copias expiradas.Las llaves de administrador toman precedencia.Su navegador puede evitar imágenes cachadas antes cuando necesita espacio.
+
+privacy-body-image-cache-unit = Unidad de cache de imagen corporal
+
+privacy-body-image-cache-unit-minutes = Minutos
+
+privacy-body-image-cache-unit-hours = Hores
+
+privacy-body-image-cache-unit-days = Días
+
+privacy-body-image-cache-unit-years = Años
+
+privacy-tab-content = mensaje contenido
+
+privacy-tab-consent = Cookies y consentimiento
+
+privacy-tab-diagnostics = Diagnóstico
+
+privacy-tab-data = Sus datos
+
+privacy-tab-requests = Solicitudes de datos
+
+privacy-tabs-label = Ajustes de privacidad

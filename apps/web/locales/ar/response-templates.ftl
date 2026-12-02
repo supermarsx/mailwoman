@@ -31,3 +31,19 @@ response-templates-discard = تجاهل تغييرات القوالب غير ا�
 response-templates-saving = جارٍ حفظ القوالب…
 response-templates-saved = تم حفظ القوالب
 response-templates-invalid = تحقق من أسماء القوالب ونص الرسالة وحجم المكتبة. يحتاج كل قالب إلى معرّف فريد واسم ونص رسالة.
+
+response-templates-workspace = القوالب
+
+response-templates-workspace-help = إنشاء قوالب الرسالة الكاملة، والردود المضغوطة، أو القطع. اترك الموضوع والمستلمين فارغة للنص الذي تريد إعادة استخدامها من الستار المركب.
+
+response-templates-compose = يتكون من قالب
+
+response-templates-sidebar = عرض النماذج في الربع الجانبي
+
+response-templates-header-subject = الموضوع (اختياري )
+
+response-templates-header-to = ( إلخ ) اختياري
+
+response-templates-header-cc = Cc (اختياري )
+
+response-templates-header-bcc = Bcc (اختياري )

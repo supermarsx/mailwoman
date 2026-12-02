@@ -136,3 +136,27 @@ outbox-status-sends-at-in = Verzendt { $when } (in { $time })
 outbox-status-sent = Verzonden
 
 outbox-status-uncertain = Levering onbekend
+
+send-later-settings-title = Gepland verzenden
+
+send-later-settings-help = Stel de kortingen in Stuur later en in de Edit-uitbox Stuur tijddialogus op. U kunt ook elke datum en tijd binnen de schema-limit kiezen.
+
+send-later-offline-help = Na bevestiging door de server wordt het bericht op het gekozen tijdstip verzonden, ook als je de browser sluit of offline bent. Een offline geplande verzending wacht op bevestiging door de server.
+
+send-later-horizon-now = De huidige schema-limit laat u zo ver vooruit als { $when }.
+
+send-later-open-outbox = Geplande berichten beheren in het Postvak UIT
+
+send-later-presets-label = Voorinstellingen voor later verzenden
+
+send-later-save-presets = Voorinstellingen opslaan
+
+send-later-next-time = Volgende verzendtijd
+
+send-later-calendar-help = Minutes en uren tellen vanaf nu. Calendar regels gebruiken de tijdzone van dit apparaat. Het Send later menu toont keuzes binnen de planning limiet.
+
+outbox-filter-all = Alle activiteit
+
+outbox-filter-scheduled = Gepland ({ $count })
+
+outbox-scheduled-empty = De server heeft geen geplande verzendingen bevestigd.

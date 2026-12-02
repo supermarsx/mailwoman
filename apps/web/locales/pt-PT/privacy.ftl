@@ -259,3 +259,21 @@ privacy-tab-diagnostics = Diagnóstico
 privacy-tab-data = Os seus dados
 privacy-tab-requests = Pedidos de dados
 privacy-tabs-label = Definições de privacidade
+
+privacy-body-image-cache = Cache mensagem corpo imagens neste navegador
+
+privacy-body-image-cache-help = Reutilizar imagens remotas e inline baixadas quando reabre mensagens. Desligar isso aplica-se a imagens recém-carregadas; não muda o cache da imagem do servidor.
+
+privacy-body-image-cache-ttl = Cache de imagem do corpo para a vida
+
+privacy-body-image-cache-ttl-help = Escolha de um minuto a três anos (default 10 minutos). um ano é 365 dias. cópias expiradas são revalidadas. bloqueio de administrador toma precedencia. seu navegador pode evitar imagens cache antes quando ele precisa de espaço.
+
+privacy-body-image-cache-unit = Cache de imagem de corpo
+
+privacy-body-image-cache-unit-minutes = Minutos
+
+privacy-body-image-cache-unit-hours = Horações
+
+privacy-body-image-cache-unit-days = Dias
+
+privacy-body-image-cache-unit-years = Anos

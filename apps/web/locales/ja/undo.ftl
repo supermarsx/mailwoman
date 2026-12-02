@@ -31,3 +31,7 @@ undo-setting-size = 記憶する操作数
 undo-setting-size-count = { $count } 件の操作
 undo-setting-capped = 管理者が履歴を { $max } 件の操作までに制限しています。
 undo-setting-off = オフ
+
+undo-working = 変化を...
+
+redo-working = 変化を減らす...

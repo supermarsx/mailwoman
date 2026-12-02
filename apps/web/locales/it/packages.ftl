@@ -6,7 +6,7 @@
 packages-title = Tracciamento pacchi
 packages-admin-title = Provider per il tracciamento dei pacchi
 packages-admin-help = Disattivato per impostazione predefinita. Gli amministratori configurano qui il provider; ogni account di posta deve inoltre aderire separatamente. Usa packages.allowed in Impostazioni per limitare la disponibilità per dominio o account.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = Trasporto di navigazione
 packages-admin-provider-help = Usa l'API HTTPS fissa AfterShip Tracking 2026-07. Le richieste seguono il percorso in uscita del tracciamento dei pacchi e non seguono mai i reindirizzamenti. Da Mailwoman escono solo numeri di tracciamento e codici dei corrieri. L'accesso al provider e la fatturazione si gestiscono nel suo account AfterShip.
 packages-admin-enabled = Consenti agli account aderenti di contattare questo provider
 packages-admin-key = Chiave API del provider

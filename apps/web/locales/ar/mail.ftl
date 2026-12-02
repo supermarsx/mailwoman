@@ -163,7 +163,7 @@ mail-compose-close = إغلاق
 mail-compose-from = من
 mail-compose-from-default = الافتراضي
 mail-compose-to = إلى
-mail-compose-to-placeholder = someone@example.org
+mail-compose-to-placeholder = شخصية@example.org
 mail-compose-contact-suggestions = اقتراحات جهات الاتصال
 mail-compose-cc = نسخة
 mail-compose-bcc = نسخة مخفية
@@ -1676,3 +1676,305 @@ mail-folder-check-complete = تم التحقق من وجود رسائل جديد
 mail-reader-close-message = إغلاق الرسالة
 
 mail-draft-local-saved = تم الحفظ في هذا المتصفح
+
+mail-send-schedule-unconfirmed = لم يؤكد الخادم جدولة الإرسال. تحقق من صندوق الصادر قبل إعادة المحاولة.
+
+mail-outbox-cancel-scheduled = إلغاء التخطيط لإرسال
+
+mail-outbox-cancel-unconfirmed = لا يمكن تأكيد إلغاء.تحقق من الرسالة في Outbox قبل محاولة مرة أخرى.
+
+mail-outbox-send-now-unconfirmed = لا يمكن تأكيد إرسال الآن.تحقق من Outbox أو إرسال قبل محاولة مرة أخرى.
+
+mail-queue-scheduled-title = المجدولة على هذا الجهاز
+
+mail-queue-schedule-waiting = الانتظار لربط لتخطيط هذه الرسالة.
+
+mail-queue-schedule-awaiting-confirmation = انتظر الخادم لتأكيد هذا الجدول الزمني.
+
+mail-queue-schedule-expired = انقضى وقت الإرسال قبل أن يتمكن هذا الجهاز من جدولة الرسالة. اختر وقتًا جديدًا.
+
+mail-queue-schedule-unconfirmed = انقضى وقت الإرسال وتعذر تأكيد التسليم. تحقق من صندوق الصادر ومجلد الرسائل المرسلة قبل جدولة نسخة أخرى.
+
+mail-queue-schedule-time = مجدولة في { $when }
+
+mail-queue-schedule-edit = تعديل وقت الإرسال
+
+mail-queue-schedule-cancel = إلغاء الجدول الزمني المحلي
+
+mail-queue-schedule-dismiss = إغلاق
+
+mail-queue-schedule-dismiss-item = إشعار ديميس { $what }
+
+mail-queue-schedule-dismissed = إشعار محلي مرفوع.تحقق من مربع الخروج أو إرسال للحصول على حالة التسليم.
+
+mail-queue-schedule-changed = هذا الجدول الزمني قد تغير أثناء تحريرها.تحقق من حالته الحالية ومحاولة مرة أخرى.
+
+mail-toast-already-in-folder =
+    { $count ->
+        [one] هذه الرسالة موجودة بالفعل { $folder }.
+       *[other] { $count } الرسائل التي تم إرسالها بالفعل { $folder }.
+    }
+
+mail-draft-download = تحميل .eml
+
+mail-draft-downloading = إعداد .eml ...
+
+mail-draft-download-failed = لا يمكن تنزيل هذا المشروع كرسالة.تحقق من الاتصال ومحاولة مرة أخرى.
+
+mail-draft-import = استيراد ملف .eml
+
+mail-draft-importing = جارٍ فتح ملف .eml…
+
+mail-draft-import-failed = تعذر فتح ملف .eml هذا كمسودة.
+
+mail-draft-import-too-large = هذا الملف .eml يتجاوز الحد الأقصى لحجم استيراد الرسالة.
+
+mail-draft-attachment-open = معاينة { $name } في علامة تبويب جديدة
+
+mail-draft-discarding = إلغاء مشروع...
+
+mail-compose-clear-body = رسالة واضحة الجسم
+
+mail-compose-body-cleared = رسالة كنيسة تُنظف
+
+mail-compose-body-clear-undo-changed = لقد تغيرت الجسم منذ أن تم إزالتها.استخدم Undo من المحرر للحفاظ على أحدث التحرير الخاص بك.
+
+mail-selecting-range = اختيار الرسائل ...
+
+mail-select-range-failed = لا يمكنك اختيار النطاق الكامل. قد تغيرت الرسائل أو طلبها. حاول اختيار النطاق مرة أخرى.
+
+mail-toast-deleting =
+    { $count ->
+        [one] إلغاء 1 رسالة ..
+       *[other] حذف { $count } رسائل ...
+    }
+
+mail-toast-archiving =
+    { $count ->
+        [one] أرشيف 1 رسالة ..
+       *[other] أرشيف { $count } رسائل ...
+    }
+
+mail-toast-marking-spam =
+    { $count ->
+        [one] علامة 1 رسالة كالرسائل الرمزية...
+       *[other] علامة { $count } رسائل مثل البريد المزعج...
+    }
+
+mail-undo-work-progress =
+    { $total ->
+        [one] إعادة التغيير إلى 1 رسالة ...
+       *[other] بعد تغيير في { $total } رسائل ... { $done }/{ $total } استعادة
+    }
+
+mail-undo-working = دون تغيير ..
+
+mail-undo-work-done =
+    { $count ->
+        [one] تغيير في 1 رسالة
+       *[other] وبدون تغيير في { $count } رسائل
+    }
+
+mail-undo-work-partial = وبدون تغيير في { $count } من { $total } رسائل { $failed } لا يمكن أن يكون غير مألوف
+
+mail-undo-work-failed =
+    { $count ->
+        [one] لا أستطيع أن أرفع هذه الرسالة
+       *[other] لا يمكن أن يغيب عن هذه { $count } رسائل
+    }
+
+mail-mark-not-finished = مارك كأنها لم تنته
+
+mail-smart-archive = أرشيف ذكي
+
+mail-reader-loading = رسالة تحميل...
+
+mail-smart-archive-strategy-sender = ملف آخر رسائل البريد الإلكتروني من هذا المرسل
+
+mail-smart-archive-strategy-domain = ملف آخر رسائل البريد الإلكتروني من هذا النطاق
+
+mail-smart-archive-strategy-conversation = ملف آخر رسائل البريد الإلكتروني في هذا المحادثة
+
+mail-smart-archive-strategy-sender-frequency = المجلد المستخدم في معظم الأحيان لهذا المرسل
+
+mail-smart-archive-default = الاستفادة من استراتيجية التوافق المفضلة
+
+mail-smart-archive-review = تحقق من مجلدات الوجهة قبل إرسال هذه الرسائل. يتم اختيار مجلد عند تساوي عدة وجهات. يمكنك التخلص من الحركة بعد ذلك.
+
+mail-smart-archive-group =
+    { $count ->
+        [one] { $sender } · 1 رسالة
+       *[other] { $sender } · { $count } رسائل
+    }
+
+mail-smart-archive-choose = اختيار المجلد الوجهة
+
+mail-smart-archive-history =
+    { $count ->
+        [one] 1 رسالة متطابقة, أحدث { $date }
+       *[other] { $count } رسائل متوافقة، أحدث { $date }
+    }
+
+mail-smart-archive-no-history = لم يتم العثور على أي رسائل مرفقة تتوافق داخل الحد الأقصى للتاريخ المحدد. هذه هي وجهاتك الخلفية.
+
+mail-smart-archive-settings = أرشيف الذكي
+
+mail-smart-archive-enable = إمكانية إمكانية إدخال الأرشيف الذكي في الإعدادات
+
+mail-smart-archive-disabled = Smart Archive هو محظور، ويسمح له في الإعدادات باستخدام تسجيلات المرسل.
+
+mail-smart-archive-no-destination = لم يتم العثور على أي وجهة مصدر ذكي مؤهلة.لم يتم نقل أي رسائل.
+
+mail-smart-archive-folder-changed = لم يعد هناك وجهة أرشيف ذكية متاحة.مراجعة المجلدات ومحاولة مرة أخرى.
+
+mail-smart-archive-done =
+    { $count ->
+        [one] أرشيف الرسالة 1 رسالة إلى { $folder }
+       *[other] أرشيف ذكي { $count } رسائل إلى { $folder }
+    }
+
+mail-smart-archive-count =
+    { $count ->
+        [one] أرشيف 1 رسالة
+       *[other] أرشيف ذكي { $count } رسائل
+    }
+
+mail-smart-archive-skipped =
+    { $count ->
+        [one] سكب 1 رسالة بدون وجهة أرشيف ذكية مؤهلة.
+       *[other] سكب { $count } رسائل بدون وجهة أرشيف ذكية مؤهلة.
+    }
+
+mail-smart-archive-strategy-ai-context = اقتراح باستخدام AI و الرسالة السياق ...
+
+mail-smart-archive-ai-review = استراتيجية السياق الذكي: تحقق من المجلد المقترح قبل أرشيفه. لا يغيب تفضيل تأكيد الأرشيف العادي عن هذا المراجعة.
+
+mail-smart-archive-ai-failed = لم يتم الانتهاء من اقتراح الأرشيف AI. تحقق من توافر مساعد، وإذن الأرشيف وتبادل الرسائل في إعدادات، ثم حاول مرة أخرى.
+
+settings-bulk-actions-title = إجراءات سريعة كمية
+
+settings-bulk-actions-help = اختر ترتيب وإدخال الإجراءات للرسائل المختارة في المجلدات ونتائج البحث. يتم إغلاق المجلدات لجميع الرسائل التي تتطابق بشكل افتراضي. تنطبق على كل نتيجة، بما في ذلك الرسائل التي تتجاوز الصفحة المرئية. لا تزال تصرفات صندوق البريد و قفلات المسؤول تنطبق.
+
+settings-bulk-action-read = مريم / لا تقرأ
+
+mail-bulk-all-archive = أرشيف جميع الرسائل المطابقة
+
+mail-bulk-all-smart-archive = أرشيف جميع الرسائل المتطابقة
+
+mail-bulk-all-delete = حذف جميع الرسائل المطابقة
+
+mail-bulk-all-download = تحميل جميع الرسائل المطابقة
+
+mail-bulk-all-read = علامة جميع الرسائل المطابقة قراءة
+
+mail-bulk-all-unread = علامة جميع الرسائل التي تتطابق غير قراءة
+
+mail-bulk-all-spam = علامة جميع الرسائل التي تتطابق كرسائل البريد المزعج
+
+mail-bulk-matching-search = جميع النتائج لـ"{ $query }”
+
+mail-bulk-matching-folder = جميع الرسائل في { $folder }
+
+mail-bulk-all-prepare = إعداد الرسائل المطابقة ... { $count } وجدت
+
+mail-bulk-all-confirm-title = هل تريد أن تصل إلى كل رسالة متطابقة؟
+
+mail-bulk-all-confirm-body = { $action } سوف يؤثر على كل { $count } الرسائل في { $scope }لا يحد من اختيارك الحالي هذا الإجراء.
+
+mail-bulk-all-confirm = تطبيق على الجميع { $count } رسائل
+
+mail-bulk-all-running = { $action }: { $done } من { $total } رسائل معالجة
+
+mail-bulk-all-cancel = إلغاء العمل المتبقي
+
+mail-bulk-all-cancelled = { $action } توقف بعد { $done } من { $total } التغييرات الكاملة تحافظ على عملها الطبيعي Undo.
+
+mail-bulk-all-result = { $action }: { $done } كاملة ؛ { $failed } ورفضت أو رفضت.
+
+mail-bulk-all-changed = تم تغيير المجلد أو البحث أو الرسائل التي تتطابق.لم يتم بدء أي عمل.حاول مرة أخرى.
+
+mail-bulk-all-no-results = لا توجد رسائل متطابقة.
+
+mail-bulk-all-unavailable = لم يتمكن من التقاط كل رسالة تتطابق.لم يبدأ أي عمل.
+
+mail-bulk-all-download-started = تحميل كل من { $count } بدأت رسائل التوافق.
+
+mail-bulk-all-download-failed = لم يتم إعداد تنزيل الرسالة الكاملة المطابقة.لم يتم إطلاق أي تنزيل جزئي.
+
+mail-bulk-select-matching = اختيار جميع النتائج المطابقة
+
+mail-selecting-all = اختيار جميع الرسائل المطابقة ... { $count } وجدت
+
+mail-select-all-failed = لا يمكن اختيار كل رسالة تتطابق. تم الحفاظ على اختيارك السابق.
+
+settings-mail-select-all-title = اختيار كل السلوك
+
+settings-mail-select-all-help = اختر ما يختاره Ctrl+A أو Command+A في البريد الإلكتروني.المستندات والمحررين يحافظون على سلوك اختيار النص المعتاد.
+
+settings-mail-select-all-mode = اختيار كل الهدف
+
+settings-mail-select-all-mode-help = يختار إشارة السياق رسائل القائمة أو النص المفتوح الكامل، وفقا لللوحة النشطة.
+
+settings-mail-select-all-context = الوعي السياحي
+
+settings-mail-select-all-list = إرسال رسائل في القائمة
+
+settings-mail-select-all-message = رسالة مفتوحة
+
+settings-mail-select-all-native = متصفح الافتراض
+
+settings-mail-select-all-hovered = يفضلون اللوحة تحت اللوحة
+
+settings-mail-select-all-hovered-help = في وضع إدراك السياق، تفضل القائمة الواضحة أو الرسالة تحت المؤشر، وإلا استخدم اللوحة المركزية، ثم الرسالة المفتوحة أو القائمة.
+
+mail-bulk-all-download-native = تحميل جميع الرسائل التي تتطابق لا يمكن الوصول إليها في هذا التطبيق سطح المكتب أو الهاتف المحمول حتى الآن. افتح هذا المربع في متصفحك.
+
+mail-smart-archive-do-not-archive = لا تكتب الأرشيف
+
+mail-smart-archive-keep = حفظ الرسائل
+
+mail-smart-archive-include-messages = الرسائل التي يجب أرشفتها في هذه المجموعة
+
+mail-smart-archive-message-number = رسالة { $number }
+
+mail-smart-archive-scan-limited = وقد وصلت السيناريو التاريخي إلى حدها في { $count } مجلدات.المزيد من التاريخ مطابقة قد تكون موجودة.مراجعة هذا الخيار قبل أرشيف.
+
+mail-smart-archive-scan-unavailable = لا يمكن التحقق من التاريخ في { $count } مجلدات لا يمكن التقاط أي استنتاج كامل من عدم المقابلة؛ اختر وجهة أو حفظ هذه الرسائل.
+
+mail-smart-archive-scan-days = هذا البحث يعتبر الأخير { $days } أيام التاريخ .
+
+mail-smart-archive-rule-body-unavailable = لا يمكن تقييم قاعدة محتوى الجسم المحفوظة لأن جسم الرسالة الكامل لم يكن متاحًا. اختر وجهة واضحة أو حفظ هذه الرسالة.
+
+mail-smart-archive-rule-destination-unavailable = لم يعد هدف القاعدة المحفوظة مؤهلاً. اختر وجهة أخرى صراحة أو حفظ هذه الرسالة.
+
+mail-smart-archive-remember-sender = تذكر هذا الخيار للرسالة { $sender }
+
+mail-smart-archive-remember-sender-help = حفظ قاعدة تمكين هذا المرسل الدقيق في هذه الصندوق فقط. سيتم فحصها قبل قواعد قديمة. هذا اختياري؛ لا يتم تعلم أي قاعدة ما لم تختارها.
+
+mail-smart-archive-remember-failed = لا يمكن حفظ القاعدة. لم يتم ترتيب الرسائل. إلغاء أو واضح تذكر هذا الخيار لمواصلة دون حفظ قاعدة.
+
+mail-file-type-document = مستند { $format }
+mail-file-type-text = نص { $format }
+mail-file-type-workbook = مصنف { $format }
+mail-file-type-spreadsheet = جدول بيانات { $format }
+mail-file-type-presentation = عرض تقديمي { $format }
+mail-file-type-archive = أرشيف { $format }
+mail-file-type-image = صورة { $format }
+mail-file-type-audio = صوت { $format }
+mail-file-type-video = فيديو { $format }
+mail-file-type-plain = نص عادي
+mail-file-type-csv = جدول CSV
+mail-file-type-tsv = جدول مفصول بعلامات جدولة
+mail-file-type-json = بيانات JSON
+mail-file-type-log = نص السجل
+mail-file-type-email = رسالة بريد إلكتروني
+mail-file-type-outlook = رسالة Outlook
+mail-file-type-data = ملف بيانات
+mail-file-type-calendar = حدث في التقويم
+mail-file-type-contact = بطاقة جهة اتصال
+mail-file-type-rich = نص منسق
+mail-file-type-icon = أيقونة
+mail-file-type-bitmap = صورة نقطية
+mail-file-type-ogg = وسائط Ogg
+mail-file-type-executable = ملف تنفيذي أو ملف نظام
+mail-file-type-macro = مستند يدعم وحدات الماكرو

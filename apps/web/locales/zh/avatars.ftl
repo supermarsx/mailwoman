@@ -35,3 +35,7 @@ avatars-require-auth-known-failure = 仅当检查失败时
 avatars-require-auth-never = 从不（仅匹配域）
 
 avatars-unverified-sender = 未经验证的发件人 · 没有显示品牌图标，因为此邮件未通过身份验证检查
+
+avatars-require-auth-dmarc-or-dkim = 要求合并 DMARC 或匹配 DKIM
+
+avatars-require-auth-dmarc = 需要调整DMARC

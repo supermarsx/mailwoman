@@ -23,8 +23,8 @@ settings-font-serif = 衬线
 settings-font-mono = 等宽
 
 # Layout options
-settings-layout-default = Focus
-settings-layout-ribbon = Command Ribbon
+settings-layout-default = 焦点
+settings-layout-ribbon = 指挥 里布
 
 ## Account settings surface (t16 e15) — 2FA, sessions, signatures, identities,
 ## notification rules, saved searches, device preferences. Shared action labels
@@ -138,8 +138,8 @@ settings-kbd-title = 键盘快捷键
 settings-kbd-intro = 选择一套快捷键。更改仅应用于此设备。
 settings-kbd-default = Mailwoman
 settings-kbd-gmail = Gmail
-settings-kbd-outlook = Outlook
-settings-kbd-vim = Vim
+settings-kbd-outlook = 展望
+settings-kbd-vim = 维姆
 settings-kbd-off = 关闭（无快捷键）
 settings-kbd-action-compose = 撰写
 settings-kbd-action-archive = 归档
@@ -289,11 +289,11 @@ settings-sessions-location-unavailable = 国家/地区不可用
 settings-sessions-activity = 活动
 settings-sessions-actions = 操作
 settings-sessions-revoke-device = 退出 { $device }
-settings-font-inter = Inter
-settings-font-manrope = Manrope
-settings-font-roboto = Roboto
-settings-font-open-sans = Open Sans
-settings-font-jost = Jost
+settings-font-inter = 内
+settings-font-manrope = 曼德拉
+settings-font-roboto = 机器人
+settings-font-open-sans = 开放无
+settings-font-jost = 正好
 settings-compose-title = 撰写与回复
 settings-quote-style = 回复与转发的头部样式
 settings-quote-classic = 经典引用回复
@@ -1002,11 +1002,11 @@ settings-folder-icon-serverMetadata = 服务器
 settings-folder-icon-diagnostics = 诊断
 settings-folder-icon-bolt = 能源
 settings-folder-icon-smile = 趣味
-settings-folder-icon-apple = Apple
-settings-folder-icon-linux = Linux
-settings-folder-icon-windows = Windows
+settings-folder-icon-apple = 苹果
+settings-folder-icon-linux = 林肯
+settings-folder-icon-windows = 窗口
 settings-folder-icon-android = Android
-settings-folder-icon-docker = Docker
+settings-folder-icon-docker = 杜克
 settings-folder-icon-github = GitHub
 settings-folder-icon-group-projects = 项目与目标
 settings-folder-icon-group-partners = 合作伙伴与联系人
@@ -1052,3 +1052,345 @@ settings-folders-user-section-collapsible-help = 禁用后，此区域始终展�
 settings-storage-pressure-request = 存储空间即将用尽。请请求防止自动清理的保护并检查缓存。这不保证提供更多空间。
 settings-storage-pressure-cleanup = 存储空间即将用尽。请检查并清理缓存；缓存管理会保留未发送的更改。
 settings-storage-review = 查看存储
+
+settings-sig-image-filenames = 嵌入式图像文件名
+
+settings-sig-image-filename = 图片名称 { $number }
+
+smart-archive-title = 智能档案
+
+smart-archive-help = 文件邮件已存储的相关邮件. 默认情况下禁用. 常规档案仍然可在背景菜单中使用. 智能移动支持 Undo; 没有规定的规则创建。
+
+smart-archive-enabled = 启用智能档案
+
+smart-archive-enabled-help = 显示智能档案在背景菜单和快速行动。 其子菜单仅包含相匹配的策略。 按默认方式关闭。
+
+smart-archive-replaceArchive = 替换主档案活动
+
+smart-archive-replaceArchive-help = 使用 Smart Archive 用于 Archive 短片、工具栏和大规模操作. 默认情况下关闭. 背景菜单仍然提供普通 Archive. 允许此项工作,直到 Smart Archive 被启用为止,就没有效力。
+
+smart-archive-strategy = 优先匹配策略
+
+smart-archive-strategy-help = 选择如何快速行动的智能档案会找到相关消息。 背景菜单也提供每个策略单独。
+
+smart-archive-option-strategy-sender = 此发送者最新电子邮件的文件夹
+
+smart-archive-option-strategy-domain = 此发送域的最新电子邮件文件夹
+
+smart-archive-option-strategy-conversation = 此聊天中最新电子邮件的文件夹
+
+smart-archive-option-strategy-sender-frequency = 最常用的文件夹为此发送
+
+smart-archive-multipleFolders = 當多個文件相匹配時
+
+smart-archive-multipleFolders-help = 请问哪个文件夹要使用,或者自动选择最新的或最常用的文件夹。
+
+smart-archive-option-multipleFolders-ask = 请我选择
+
+smart-archive-option-multipleFolders-latest = 使用最新的文件夹
+
+smart-archive-option-multipleFolders-most-used = 使用最常用的文件夹
+
+smart-archive-confirmation = 确认POPUP
+
+smart-archive-confirmation-help = 控制是否预览目标文件夹。即使关闭确认，必须选择文件夹时也会询问。取消操作不会移动任何邮件。
+
+smart-archive-option-confirmation-always = 常见预测目的地
+
+smart-archive-option-confirmation-when-needed = 预览落后和多目的地群体
+
+smart-archive-option-confirmation-never = 没有额外的确认
+
+smart-archive-fallback = 当没有相关的发送邮件被发现时
+
+smart-archive-fallback-help = 使用常规档案文件夹,选择另一个可选文件夹或错过消息。 被打破的消息留在他们所在的地方。
+
+smart-archive-option-fallback-archive = 使用档案文件夹
+
+smart-archive-option-fallback-choose = 请我选择一个文件夹
+
+smart-archive-option-fallback-cancel = 放下消息
+
+smart-archive-historyLimit = 文件夹中的最大历史消息
+
+smart-archive-historyLimit-help = 检查到 10–100,000 最新历史记录在每个可选文件夹中,独立。 默认: 1,000 按文件夹。 只有甲数据被捕获;不完整的扫描是明确确定的。
+
+smart-archive-includeSubdomains = 包含发送子域
+
+smart-archive-includeSubdomains-help = 对于域匹配,example.com 也可以匹配发送者 team.example.com. 默认关闭;未相关域永远不会匹配。
+
+smart-archive-excludedFolders = 文件夹 提议中排除
+
+smart-archive-excludedFolders-help = 添加排除,如 id:folder-id 或 role:name,一行。 所有默认文件夹,包括档案,始终被排除在匹配和文件夹提示,以及消息的当前文件夹,搜索文件夹和不可写的文件夹。 常规档案仅作为单独配置的落后可用;角色:档案也排除此落后。
+
+settings-folder-colour = 彩色 文件夹
+
+settings-folders-colour = 默认文件夹颜色
+
+settings-folders-colour-help = 颜色文件夹图标和名称 编辑文件夹以给它自己的颜色。
+
+settings-alert-notifications-incoming-toast = 新邮件TOST
+
+settings-alert-help-notifications-incoming-toast = 显示在应用程序中的警报,当匹配邮件到达时。
+
+settings-alert-notifications-incoming-native = 原生新邮件通知
+
+settings-alert-help-notifications-incoming-native = 使用浏览器或操作系统通知,需要浏览器许可。
+
+settings-alert-notifications-incoming-tab = 让浏览器标签页闪烁
+
+settings-alert-help-notifications-incoming-tab = 标签页标题会交替显示，直到标签页获得焦点或提醒超时。启用减少动态效果时，指示器保持静止。
+
+settings-alert-notifications-incoming-highlight = 突出到达消息
+
+settings-alert-help-notifications-incoming-highlight = 简要突出新收到的行,没有改变选择。
+
+settings-alert-notifications-incoming-foreground = 原生通知 集中时
+
+settings-alert-help-notifications-incoming-foreground = 此外,在使用此窗口时也显示原住民警报。
+
+settings-alert-notifications-incoming-include-junk = 允许垃圾邮件文件夹警报
+
+settings-alert-help-notifications-incoming-include-junk = 垃圾邮件被删除,除非此项启用。 文件夹范围和模特规则仍然适用。
+
+settings-alert-notifications-incoming-duration-seconds = 新邮件注意力时间
+
+settings-alert-help-notifications-incoming-duration-seconds = 注意点和序列突出点停止前几秒钟(2-120)。
+
+settings-alert-notifications-incoming-scope = 新邮件文件夹范围
+
+settings-alert-help-notifications-incoming-scope = 只选择输入箱,所有收到的文件夹,或选择的文件夹. 图案,发送和切割从来不会发出新的邮件通知。
+
+settings-alert-notifications-events-queued = 预订或预订的信息
+
+settings-alert-help-notifications-events-queued = 选择消息成功发送或预订后警告。 您仍然可以在警告隐藏时从外套中取消发送的邮件。
+
+settings-alert-notifications-events-sent = 邮件服务器接受的邮件
+
+settings-alert-help-notifications-events-sent = 成功提交后选择警告,这并不证明接收者交付。
+
+settings-alert-notifications-events-failed = 发送失败或不确定
+
+settings-alert-help-notifications-events-failed = 选择发送故障和不确定的结果的警告; Outbox 保持状态。
+
+settings-alert-notifications-events-security = 新安全通知
+
+settings-alert-help-notifications-events-security = 选择警报新安全中心记录 警报被模拟时记录仍然可用。
+
+settings-alert-notifications-events-update = 新应用版
+
+settings-alert-help-notifications-events-update = 选择警告,当新应用程序版本可用时。
+
+settings-alert-notifications-toasts-enabled = 显示临时通知
+
+settings-alert-help-notifications-toasts-enabled = 在应用内显示临时通知。进度指示和撤销控件仍可使用。
+
+settings-alert-notifications-toasts-success = 成功通知
+
+settings-alert-help-notifications-toasts-success = 显示操作成功的确认通知。
+
+settings-alert-notifications-toasts-info = 信息通知
+
+settings-alert-help-notifications-toasts-info = 显示信息通知。
+
+settings-alert-notifications-toasts-warning = 警告通知
+
+settings-alert-help-notifications-toasts-warning = 显示临时警告。
+
+settings-alert-notifications-toasts-error = 错误通知
+
+settings-alert-help-notifications-toasts-error = 显示临时错误通知。错误仍会保留在相应页面中。
+
+settings-alert-notifications-toasts-duration-seconds = 通知显示时长
+
+settings-alert-help-notifications-toasts-duration-seconds = 普通通知的默认显示时长，以秒为单位。限时操作仍使用各自的截止时间。
+
+settings-alert-notifications-toasts-limit = 同时显示的通知上限
+
+settings-alert-help-notifications-toasts-limit = 可同时显示的普通通知数量上限（1–8 条）。
+
+settings-alert-notifications-toasts-swipe = 交换 放弃
+
+settings-alert-help-notifications-toasts-swipe = 用手指或触控笔横向滑动即可关闭通知。
+
+settings-alert-offline-request-persistence = 提供持久的浏览器存储
+
+settings-alert-help-offline-request-persistence = 当加密的非线邮件被启用时,提供一个浏览器持久请求,以保护存储器免受自动排泄。
+
+settings-alert-notifications-incoming-folders = 选择警报文件
+
+settings-alert-help-notifications-incoming-folders = 文件夹 ID 包含当选文件夹范围使用时。
+
+settings-alert-notifications-incoming-muted-folders = 混合文件
+
+settings-alert-help-notifications-incoming-muted-folders = 永远不要警告这些文件夹中的消息,包括当通知规则相匹配时。
+
+settings-alert-channels-title = 新邮件频道
+
+settings-alert-events-title = 其他通知事件
+
+settings-alert-toasts-title = 毛茸茸的外观和行为
+
+settings-alert-folder-help = 模糊文件夹优先考虑. 符合模糊规则,抑制所有新邮件频道. 发送、草案和折叠总是被排除。
+
+settings-alert-scope-received = 收到的所有文件
+
+settings-alert-scope-inbox = 只输入箱
+
+settings-alert-scope-selected = 选择的文件夹
+
+settings-alert-mode-none = 没有警报
+
+settings-alert-mode-toast = 应用中毒
+
+settings-alert-mode-native = 原生通知
+
+settings-alert-mode-both = ⁇ 和原住民通知
+
+settings-alert-folders-title = 文件夹通知
+
+settings-storage-offer = 保护该设备的离线邮件存储免受自动浏览器排泄?
+
+settings-storage-request = 请求持久存储
+
+settings-storage-granted = 可持续存储本网站。
+
+settings-storage-refused = 浏览器没有提供耐用性. 隐藏的邮件可能会被删除; 您可以在设置中退出。
+
+settings-storage-quota = 浏览器存储: { $used } 使用的 { $quota } 可在本网站上
+
+settings-storage-quota-help = 浏览器控制了该配额,并且可以提供持久性,而不显示对话。 持久性不保留额外的磁盘空间. 存储预算适用于此设备; 链接的邮箱共享网站的存储。
+
+settings-storage-budget-warning = 配置的缓存预算超过浏览器估计的定额。 浏览器可能会拒绝额外的隐藏数据。
+
+settings-alert-new-update = 可用的应用程序版本。
+
+settings-alert-new-security = 新的安全通知需要您的注意力。
+
+settings-alert-tab-mail = 新邮件
+
+settings-alert-tab-events = 活动与托斯特
+
+settings-alert-tab-browser = 浏览器 & 存储
+
+settings-alert-tab-quiet = 安静时间与规则
+
+settings-alert-manage-rules = 管理通知规则
+
+settings-alert-back = 回到通知
+
+settings-alert-rule-intro = 符合发送者、主题或文件夹名称的文本. 符合模特规则的优先事项. 规则仅在验证后保存。
+
+settings-alert-rule-empty = 目前尚未有通知规则。 添加一个规则,以便在您选择的文件夹中删除相匹配的邮件或明确允许它。
+
+settings-alert-rule-editor = 通知规则
+
+settings-alert-rule-name = 规则名称(可选)
+
+settings-alert-rule-invalid = 输入相匹配文本(Up to 256 字符(和一个名字的到 128 人物。
+
+settings-alert-rule-deleted = 通知规则已被删除。
+
+settings-alert-background-scope = 文件夹编辑或模拟文件夹警报在 Mailwoman 打开时进行评估. 内容免费背景系统警报被压制为这些点,因此它们无法超越您的偏好。
+
+settings-alert-notifications-incoming-only-matching-rules = 只通知符合规则
+
+settings-alert-help-notifications-incoming-only-matching-rules = 只通知邮件符合通知规则。 符合模糊规则、沉默时间和模糊文件仍然优先考虑。
+
+smart-archive-option-strategy-ai-context = 具有信息背景的AI(需要助理许可;始终审查)
+
+smart-archive-historyDays = 历史时代的日子
+
+smart-archive-historyDays-help = 只在每个可选文件夹中搜索此数日历史。 零搜索所有日期. 最大: 36,500 天。
+
+smart-archive-history-per-folder = 文件夹中的最大历史消息
+
+smart-archive-history-per-folder-help = 检查到 10–100,000 最近的历史记录在每个可选文件夹中独立。 默认: 1,000 按文件夹。 只有甲数据被捕获;查询或不可用的文件夹扫描需要审查。
+
+cache-persistLists = 保持此浏览器中的邮件列表
+
+cache-persistLists-help = 默认启用. 将密码文件夹和搜索列表的代码数据在访问之间保持,在存储库大小限制范围内. 消息机构使用其单独的存储设置. 禁用此清除存储列表为当前帐户。
+
+cache-listRetentionSeconds = 留言列表(秒)
+
+cache-listRetentionSeconds-help = 保存存储列表 30 假期日程。 选择一个小时至三年。 列表在打开时更新;已耗尽的截图被删除。
+
+cache-deltaUpdates = 使用更改更新列表
+
+cache-deltaUpdates-help = 默认启用. 重新使用保存的查询和消息变更状态和 fetch 变更标题. 未支持或终止的变更状态引发了完整的更新。
+
+smart-archive-rules = 保存档案规则
+
+smart-archive-rules-help = 规则按顺序进行检查. 所有标准必须匹配,忽略信件案例. 规则仅适用于指定的邮箱和存储来源. 身体标准使用完整的身体,从未预见,并且可能需要审查。
+
+smart-archive-rules-invalid = 输入邮箱、存储源和至少一个有效的匹配标准. Skip 规则不能有目的地. 最多 100 个独特规则允许。
+
+smart-archive-rule-enabled = 已启用
+
+smart-archive-rule-edit = 编辑规则
+
+smart-archive-rule-up = 移动规则
+
+smart-archive-rule-down = 推下规则
+
+smart-archive-rule-remove = 取消规则
+
+smart-archive-rule-add = 添加规则
+
+smart-archive-rule-accountId = Mailbox 帳戶 ID
+
+smart-archive-rule-storageAuthority = 存储源权威
+
+smart-archive-rule-sender = 发送地址
+
+smart-archive-rule-senderDomain = 准确的域名
+
+smart-archive-rule-subjectContains = 主题包含
+
+smart-archive-rule-bodyContains = 全集 包含
+
+smart-archive-rule-folderId = 目的地文件夹 ID (仅存档)
+
+smart-archive-rule-action = 操作
+
+smart-archive-rule-archive = 档案到文件夹
+
+smart-archive-rule-skip = 滑雪档案
+
+smart-archive-rule-save-help = 首先,新规则。 编辑保持当前的优先事项。 空虚的标准被忽略了。 匹配使用字面文本,没有常规表达。 邮箱和存储源在编辑时保持明确。
+
+smart-archive-rule-save = 首先,保存规则
+
+smart-archive-rule-cancel = 取消编辑
+
+settings-mailing-lists-title = 记住邮件列表
+
+settings-mailing-lists-help = 您在打开的邮件中遇到的列表。 在采取行动之前,查看保存的发送提供命令;这不是一个现场订阅目录。
+
+settings-mailing-lists-private = 隐私存储在此浏览器的加密存储,当可用;不同步到其他设备。
+
+settings-mailing-lists-session = 此时此刻,私人浏览器存储目前不适用。
+
+settings-mailing-lists-search = 搜索记住的列表
+
+settings-mailing-lists-empty = 没有记住的比赛列表。
+
+settings-mailing-lists-manage = 管理
+
+settings-mailing-lists-forget = 忘记
+
+settings-mailing-lists-requested = 未订阅请求;交付状态未经验证
+
+settings-mailing-lists-still-receiving = 收到订阅后的邮件
+
+settings-mailing-lists-observed = 查看您的邮件;订阅状态未经验证
+
+settings-mailing-lists-kept = 发送者
+
+settings-mailing-lists-subscribe = 订阅(发送提供的链接)
+
+cache-help-browser-storage = 保持已访问的文件夹和搜索准备开放。 消息列表被加密并保留在此浏览器中 30 按默认日期,在入口和比特限制范围内。 开放的体在会议内存储,除非无限存储被启用。 重新加载永远不会标记阅读或上传远程图像的消息。
+
+cache-retention-indefinite-help = 默认情况下关闭. 保持开放的消息体在加密的浏览器存储中没有年龄限制. 保存列表也忽略了他们的存储时间表,而他们的单独存储交换器是启用的. 关闭此将删除保存的体和恢复列表存储限制. 清晰的隐藏的邮件将删除两者. 附件不下载用于离线使用。
+
+smart-archive-rule-save-existing = 保存规则

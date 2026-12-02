@@ -255,3 +255,33 @@ privacy-feedback-link-sender-on = 来自{ $address }的消息中允许存在链�
 privacy-feedback-links-off = 此消息的链接已禁用。
 
 privacy-feedback-links-on = 为此消息启用链接。
+
+privacy-body-image-cache = 此浏览器中的Cache 信息 身体图像
+
+privacy-body-image-cache-help = 以默认方式。 重新使用下载的远程和内线图像,当重新打开消息。 此关闭适用于新加载的图像;它不会改变服务器图像存储。
+
+privacy-body-image-cache-ttl = 体内图像存储寿命
+
+privacy-body-image-cache-ttl-help = 可选择保留 1 分钟至 3 年，默认 10 分钟。1 年按 365 天计算。图片过期后会重新验证。管理员锁定的设置优先。浏览器需要释放空间时，可能会提前清除缓存中的图片。
+
+privacy-body-image-cache-unit = 体图像卡奇单位
+
+privacy-body-image-cache-unit-minutes = 分钟
+
+privacy-body-image-cache-unit-hours = 时间
+
+privacy-body-image-cache-unit-days = 天数
+
+privacy-body-image-cache-unit-years = 年
+
+privacy-tab-content = 内容 留言
+
+privacy-tab-consent = Cookie 和同意
+
+privacy-tab-diagnostics = 诊断
+
+privacy-tab-data = 你的数据
+
+privacy-tab-requests = 数据请求
+
+privacy-tabs-label = 隐私设置

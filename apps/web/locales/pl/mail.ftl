@@ -163,7 +163,7 @@ mail-compose-close = Zamknij
 mail-compose-from = Od
 mail-compose-from-default = Domyślna
 mail-compose-to = Do
-mail-compose-to-placeholder = someone@example.org
+mail-compose-to-placeholder = wstęp@example.org
 mail-compose-contact-suggestions = Sugestie kontaktów
 mail-compose-cc = DW
 mail-compose-bcc = UDW
@@ -1569,3 +1569,305 @@ mail-folder-check-complete = Sprawdzono folder pod kątem nowych wiadomości.
 mail-reader-close-message = Zamknij wiadomość
 
 mail-draft-local-saved = Zapisano w tej przeglądarce
+
+mail-send-schedule-unconfirmed = Serwer nie potwierdził zaplanowanej wysyłki. Sprawdź skrzynkę nadawczą i spróbuj ponownie.
+
+mail-outbox-cancel-scheduled = Odwołanie zaplanowanej wysyłki
+
+mail-outbox-cancel-unconfirmed = Nie potwierdzam anulowania. sprawdź wiadomość w Outbox przed ponownym próbą.
+
+mail-outbox-send-now-unconfirmed = Nie potwierdzam wysyłki teraz. sprawdź Outbox lub wysyłanie przed ponownym próbą.
+
+mail-queue-scheduled-title = Zaplanowane na tym urządzeniu
+
+mail-queue-schedule-waiting = Czekamy na połączenie, aby zaplanować tę wiadomość.
+
+mail-queue-schedule-awaiting-confirmation = Serwer musi potwierdzić ten harmonogram.
+
+mail-queue-schedule-expired = Czas wysyłki upłynął, zanim urządzenie zdążyło zaplanować wiadomość. Wybierz inny termin.
+
+mail-queue-schedule-unconfirmed = Czas wysyłki upłynął i nie udało się potwierdzić dostarczenia. Sprawdź skrzynkę nadawczą i folder Wysłane przed zaplanowaniem kolejnej kopii.
+
+mail-queue-schedule-time = Zaplanowano na { $when }
+
+mail-queue-schedule-edit = Edytuj czas wysłania
+
+mail-queue-schedule-cancel = Zniesienie lokalnego harmonogramu
+
+mail-queue-schedule-dismiss = Zamknij
+
+mail-queue-schedule-dismiss-item = Dismiss powiadomienia dla { $what }
+
+mail-queue-schedule-dismissed = Lokalne powiadomienie odrzucone. sprawdź Outbox lub wysłane do stanu dostawy.
+
+mail-queue-schedule-changed = Ten harmonogram zmienił się podczas edycji. sprawdź jego aktualny status i spróbuj ponownie.
+
+mail-toast-already-in-folder =
+    { $count ->
+        [one] Ten post jest już w { $folder }.
+       *[other] { $count } Pismo już w { $folder }.
+    }
+
+mail-draft-download = Pobierz .eml
+
+mail-draft-downloading = Przygotowanie .eml...
+
+mail-draft-download-failed = Nie można pobrać tego projektu jako wiadomości. sprawdź połączenie i spróbuj ponownie.
+
+mail-draft-import = Importuj plik .eml
+
+mail-draft-importing = Otwieranie pliku .eml…
+
+mail-draft-import-failed = Nie udało się otworzyć tego pliku .eml jako wersji roboczej.
+
+mail-draft-import-too-large = Ten plik .eml przekracza limit wielkości importowania wiadomości.
+
+mail-draft-attachment-open = Otwórz podgląd { $name } w nowej karcie
+
+mail-draft-discarding = Wniosek o odrzucenie...
+
+mail-compose-clear-body = Jasne ciało wiadomości
+
+mail-compose-body-cleared = Przesłanie ciała wyczyszczone
+
+mail-compose-body-clear-undo-changed = Korpus zmienił się od czasu jego usunięcia. użyj edytora Undo, aby zachować najnowsze edycje.
+
+mail-selecting-range = Wybór wiadomości...
+
+mail-select-range-failed = Nie można wybrać pełnego zakresu. wiadomości lub ich zamówienie może ulec zmianie. spróbuj ponownie wybrać zakres.
+
+mail-toast-deleting =
+    { $count ->
+        [one] Wyłączanie 1 wiadomości...
+       *[other] usunięcie { $count } Pismo...
+    }
+
+mail-toast-archiving =
+    { $count ->
+        [one] Archiwum 1 wiadomości...
+       *[other] Archiwum { $count } Pismo...
+    }
+
+mail-toast-marking-spam =
+    { $count ->
+        [one] 1 wiadomość jako spam
+       *[other] Marki { $count } Wiadomości jako spam...
+    }
+
+mail-undo-work-progress =
+    { $total ->
+        [one] Zmiany w jednym z wiadomości...
+       *[other] Zmiany w { $total } Pismo... { $done }/{ $total } odbudowany
+    }
+
+mail-undo-working = Bez zmian...
+
+mail-undo-work-done =
+    { $count ->
+        [one] Zmiany w 1 wiadomości
+       *[other] Zmiany w { $count } Pismo
+    }
+
+mail-undo-work-partial = Zmiany w { $count } z { $total } wiadomości ; { $failed } Nie mogło być bez
+
+mail-undo-work-failed =
+    { $count ->
+        [one] Nie można odtwarzać tej wiadomości
+       *[other] Nie można zniechęcać tych { $count } Pismo
+    }
+
+mail-mark-not-finished = Mark jak nie skończył
+
+mail-smart-archive = Smart Archiwum
+
+mail-reader-loading = Wiadomość ładowania...
+
+mail-smart-archive-strategy-sender = folder najnowszych wiadomości e-mail z tego nadawcy
+
+mail-smart-archive-strategy-domain = folder najnowszych wiadomości e-mail z tego domeny wysyłkowej
+
+mail-smart-archive-strategy-conversation = Folder najnowszych wiadomości e-mail w tym rozmowie
+
+mail-smart-archive-strategy-sender-frequency = Najczęściej używane foldery do tego nadawcy
+
+mail-smart-archive-default = Użyj preferowanej strategii dopasowania
+
+mail-smart-archive-review = Przeglądaj foldery docelowe przed złożeniem tych wiadomości. Wybór folderu jest wymagany, gdy kilka celów spotyka się. Możesz odwrócić ruch później.
+
+mail-smart-archive-group =
+    { $count ->
+        [one] { $sender } · 1 wiadomość
+       *[other] { $sender } · { $count } Pismo
+    }
+
+mail-smart-archive-choose = Wybierz folder docelowy
+
+mail-smart-archive-history =
+    { $count ->
+        [one] 1 wiadomość, najnowsza { $date }
+       *[other] { $count } Poczta z wiadomościami, najnowsze { $date }
+    }
+
+mail-smart-archive-no-history = Nie znaleziono żadnych powiadomień dopasowanych w ramach skonfigurowanego limitu historii. To są Twoje miejsca docelowe.
+
+mail-smart-archive-settings = Smart Archiwum ustawień
+
+mail-smart-archive-enable = Umożliwia Smart Archive w ustawieniach
+
+mail-smart-archive-disabled = Smart Archive jest wyłączony. umożliwia to w ustawieniach do korzystania z przesyłania opartego na wysłaniu.
+
+mail-smart-archive-no-destination = Nie znaleziono kwalifikowalnego miejsca docelowego Smart Archive. nie przeniesiono wiadomości.
+
+mail-smart-archive-folder-changed = Smart Archive już nie jest dostępny. przeglądaj foldery i spróbuj ponownie.
+
+mail-smart-archive-done =
+    { $count ->
+        [one] Archiwum inteligentne 1 wiadomość do { $folder }
+       *[other] Inteligentne archiwum { $count } Pismo do { $folder }
+    }
+
+mail-smart-archive-count =
+    { $count ->
+        [one] Archiwum inteligentne 1 wiadomość
+       *[other] Inteligentne archiwum { $count } Pismo
+    }
+
+mail-smart-archive-skipped =
+    { $count ->
+        [one] Został przesłany 1 wiadomość bez kwalifikującego się Smart Archive docelowego.
+       *[other] Skoczył { $count } wiadomości bez kwalifikującego się Smart Archive docelowego.
+    }
+
+mail-smart-archive-strategy-ai-context = Wystarczy użyć AI i kontekstu wiadomości.
+
+mail-smart-archive-ai-review = Strategia kontekstu AI: sprawdź proponowany folder przed archiwum. Twoja zwykła preferencja potwierdzenia archiwum nie przechodzi tej recenzji.
+
+mail-smart-archive-ai-failed = Sprawdź dostępność asystenta, pozwolenie na archiwizację i udostępnianie wiadomości kontekstu w ustawieniach, a następnie spróbuj ponownie.
+
+settings-bulk-actions-title = Wielkość szybkich działań
+
+settings-bulk-actions-help = Wybierz polecenie i umieszczenie działań dla wybranych wiadomości w folderach i wynikach wyszukiwania. Prezesy dla wszystkich powiadomienia odpowiadających są wyłączone pod domyślnym uszczerbkiem. Są one stosowane do każdego wyniku, w tym wiadomości poza widoczną stroną. Pozwolenia pocztowe i blokady administratora nadal obowiązują.
+
+settings-bulk-action-read = Mark czyta / nie czyta
+
+mail-bulk-all-archive = Archiwum wszystkich powiadomienia zgodnych
+
+mail-bulk-all-smart-archive = Smart Archive wszystkie powiadomienia odpowiadające
+
+mail-bulk-all-delete = Usuń wszystkie powiadomienia zgodne
+
+mail-bulk-all-download = Pobierz wszystkie powiadomienia zgodne
+
+mail-bulk-all-read = Zaznacz wszystkie powiadomienia dopasowane do czytania
+
+mail-bulk-all-unread = Zaznacz wszystkie powiadomienia nieprzeczytane
+
+mail-bulk-all-spam = Zaznacz wszystkie powiadomienia zgodne z spamem
+
+mail-bulk-matching-search = Wszystkie wyniki dla »{ $query }”
+
+mail-bulk-matching-folder = Wszystkie wiadomości w { $folder }
+
+mail-bulk-all-prepare = Przygotowanie odpowiednich wiadomości... { $count } znaleziono
+
+mail-bulk-all-confirm-title = Czy można zgłaszać każdą wiadomość?
+
+mail-bulk-all-confirm-body = { $action } Wpływa na wszystkich { $count } Pismo w { $scope }Twój aktualny wybór nie ogranicza tej akcji.
+
+mail-bulk-all-confirm = Aplikuj do wszystkich { $count } Pismo
+
+mail-bulk-all-running = { $action }: { $done } z { $total } Przetwarzane wiadomości
+
+mail-bulk-all-cancel = Zniesienie pozostałej pracy
+
+mail-bulk-all-cancelled = { $action } Zatrzymano po { $done } z { $total } Zmiany zakończone utrzymują swoje normalne działania Undo.
+
+mail-bulk-all-result = { $action }: { $done } zakończone jest; { $failed } Został odrzucony lub odrzucony.
+
+mail-bulk-all-changed = folder, wyszukiwanie lub powiadomienia dopasowane zmieniły się. nie rozpoczęto żadnych działań. spróbuj ponownie.
+
+mail-bulk-all-no-results = Nie ma odpowiednich wiadomości.
+
+mail-bulk-all-unavailable = Nie mogła złapać każdego odpowiedniego wiadomości. nie rozpoczęto żadnej akcji.
+
+mail-bulk-all-download-started = Pobierz wszystkie { $count } Rozpoczęły się wiadomości zgodne z
+
+mail-bulk-all-download-failed = Całkowita pobieranie wiadomości nie mogło być przygotowane. nie rozpoczęto częściowego pobierania.
+
+mail-bulk-select-matching = Wybierz wszystkie wyniki dopasowane
+
+mail-selecting-all = Wybierając wszystkie odpowiednie wiadomości... { $count } znaleziono
+
+mail-select-all-failed = Nie można wybrać każdego z odpowiednich wiadomości. Twoja poprzednia selekcja została utrzymana.
+
+settings-mail-select-all-title = Wybierz wszystkie zachowania
+
+settings-mail-select-all-help = Wybierz to, co Ctrl+A lub Command+A wybiera w wiadomości e-mail. Wprowadzanie i edytorzy zachowują swoje normalne zachowanie wyboru tekstu.
+
+settings-mail-select-all-mode = Wybierz wszystkie cele
+
+settings-mail-select-all-mode-help = Wskaźnik kontekstu wybiera dopasowane listy wiadomości lub pełny tekst wiadomości otwartej, zgodnie z panelem aktywnym.
+
+settings-mail-select-all-context = Kontekstowe świadomość
+
+settings-mail-select-all-list = Powiązanie wiadomości na liście
+
+settings-mail-select-all-message = Otwarte wiadomości tekst
+
+settings-mail-select-all-native = Browserska default
+
+settings-mail-select-all-hovered = Preferuje się podkładkę pod pokazem
+
+settings-mail-select-all-hovered-help = W trybie kontekstowym preferuj widoczną listę lub wiadomość pod wskazującym. w przeciwnym razie użyj skoncentrowanego panelu, a następnie otwartej wiadomości lub listy.
+
+mail-bulk-all-download-native = Pobierz wszystkie powiadomienia, które odpowiadają nie jest dostępny w tym pulpicie lub aplikacji mobilnej jeszcze. Otwórz tę skrzynkę pocztową w przeglądarce.
+
+mail-smart-archive-do-not-archive = Nie archivuj
+
+mail-smart-archive-keep = Utrzymuj wiadomości
+
+mail-smart-archive-include-messages = Archiwum wiadomości w tej grupie
+
+mail-smart-archive-message-number = Pismo { $number }
+
+mail-smart-archive-scan-limited = Skanowanie historii osiągnęło granicę w { $count } foldery. więcej zgodności historycznej może istnieć. Przeglądaj ten wybór przed archiwizacją.
+
+mail-smart-archive-scan-unavailable = Historia nie może być potwierdzona w { $count } Nie można wyciągnąć kompletnego wniosku bez meczu; wybierz cel lub przechowywać te wiadomości.
+
+mail-smart-archive-scan-days = W poszukiwaniu uznał ostatni { $days } Dni z historii.
+
+mail-smart-archive-rule-body-unavailable = Zasada zawartości ciała nie może być oceniana, ponieważ całe ciało wiadomości nie było dostępne. Wybierz cel wyraźnie lub zachowaj tę wiadomość.
+
+mail-smart-archive-rule-destination-unavailable = Zakres przeznaczony dla zasady nie jest już kwalifikujący. Wybierz inny cel wyraźnie lub przechowywać ten komunikat.
+
+mail-smart-archive-remember-sender = Pamiętaj o tym wyborze dla wysłannika { $sender }
+
+mail-smart-archive-remember-sender-help = Zapisz zasady dołączone do tego dokładnego nadawcy tylko w tym skrzynce pocztowej. zostanie sprawdzone przed starszymi zasadami. jest to opcjonalne; nie ma zasady dowiedziane, chyba że go wybierzesz.
+
+mail-smart-archive-remember-failed = Zasada nie może być uratowana. żadne wiadomości nie zostały archiwizowane. wycofanie lub jasne Pamiętaj o tym wyborze, aby kontynuować bez uratowania zasady.
+
+mail-file-type-document = Dokument { $format }
+mail-file-type-text = Tekst { $format }
+mail-file-type-workbook = Skoroszyt { $format }
+mail-file-type-spreadsheet = Arkusz kalkulacyjny { $format }
+mail-file-type-presentation = Prezentacja { $format }
+mail-file-type-archive = Archiwum { $format }
+mail-file-type-image = Obraz { $format }
+mail-file-type-audio = Dźwięk { $format }
+mail-file-type-video = Wideo { $format }
+mail-file-type-plain = Zwykły tekst
+mail-file-type-csv = Tabela CSV
+mail-file-type-tsv = Tabela z wartościami oddzielonymi tabulatorami
+mail-file-type-json = Dane JSON
+mail-file-type-log = Tekst dziennika
+mail-file-type-email = Wiadomość e-mail
+mail-file-type-outlook = Wiadomość programu Outlook
+mail-file-type-data = Plik danych
+mail-file-type-calendar = Wydarzenie kalendarza
+mail-file-type-contact = Wizytówka kontaktu
+mail-file-type-rich = Tekst sformatowany
+mail-file-type-icon = Ikona
+mail-file-type-bitmap = Obraz bitmapowy
+mail-file-type-ogg = Multimedia Ogg
+mail-file-type-executable = Plik wykonywalny lub systemowy
+mail-file-type-macro = Dokument z obsługą makr

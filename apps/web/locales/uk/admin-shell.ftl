@@ -11,7 +11,7 @@ admin-shell-group-operations = Експлуатація
 admin-shell-menu = Меню
 admin-shell-close-menu = Закрити меню
 admin-shell-search = Пошук
-admin-shell-search-key = Ctrl+K
+admin-shell-search-key = Ctrl + K
 admin-shell-signed-in-as = Ви ввійшли як { $name }
 admin-shell-language-label = Мова
 admin-shell-breadcrumb = Навігаційний ланцюжок
@@ -335,3 +335,9 @@ admin-session-bar-note = Активність у консолі скидає т�
 admin-session-bar-announce-warning = Ваш сеанс адміністратора завершиться менш ніж через 5 хвилин.
 admin-session-bar-announce-critical = Ваш сеанс адміністратора завершиться менш ніж через 1 хвилину.
 admin-session-bar-announce-expired = Ваш сеанс адміністратора сплив.
+
+admin-app-logs-copy = Копіювати видимі логіки
+
+admin-app-logs-copied = Зображені копії копіюються.
+
+admin-app-logs-copy-failed = Виберіть видимі записи, щоб їх копіювати вручну.

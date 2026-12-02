@@ -81,3 +81,9 @@ attach-filters-size-small = 最大1MB
 attach-filters-subject = メッセージの件名
 
 attach-filters-title = 添付ファイルフィルター
+
+attach-pins-only = ピンクの関連
+
+attach-pin = ピン 関連
+
+attach-pins-error = ピンクの添付物は充電できません。

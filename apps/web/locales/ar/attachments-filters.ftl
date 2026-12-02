@@ -86,3 +86,9 @@ attach-filters-size-small = ما يصل إلى 1 ميغابايت
 attach-filters-subject = موضوع الرسالة
 
 attach-filters-title = مرشحات المرفقات
+
+attach-pins-only = الارتباطات المضغوطة
+
+attach-pin = Pin المرفق
+
+attach-pins-error = لا يمكن تحميل المرفقات المطاطية.

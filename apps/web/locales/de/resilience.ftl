@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 res-incidents = Betriebsvorfälle
 res-title = Titel
 res-category = Kategorie

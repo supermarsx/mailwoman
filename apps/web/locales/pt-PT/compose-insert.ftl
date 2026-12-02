@@ -211,3 +211,5 @@ ins-drop-reason-account = pertence a outra conta
 ins-shape-edit-title = Editar forma
 cf-insert-onlinePicture = Imagem de endereço web
 cf-insert-onlinePicture-desc = Obter uma imagem de um endereço web através do proxy de imagens.
+
+ins-shape-custom-colour = Cor personalizada para { $field }

@@ -32,7 +32,7 @@ cfmt-copy-format = Копіювати форматування
 
 cfmt-copy-format-help = Скопіюйте форматування виділеного тексту (шрифт, розмір, колір, жирний шрифт, вигляд абзацу). Двічі клацніть, щоб застосувати його до кількох виділень, доки не натисне Esc.
 
-cfmt-custom-spacing = Custom
+cfmt-custom-spacing = Власне
 
 cfmt-direction = Напрямок тексту
 
@@ -120,7 +120,7 @@ cfmt-list-legal = 1, 1.1, 1.1.1
 
 cfmt-list-lower-alpha = a. b. в.
 
-cfmt-list-lower-roman = i. ii. iii.
+cfmt-list-lower-roman = І. І. І І. І
 
 cfmt-list-outline = 1. а. i.
 

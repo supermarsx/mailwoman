@@ -411,3 +411,5 @@ ins-shapes = Kształty
 ins-symbols = Symbole
 
 ins-timezone = Strefa czasowa
+
+ins-shape-custom-colour = Niestandardowy kolor dla pola { $field }

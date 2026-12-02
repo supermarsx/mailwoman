@@ -158,11 +158,23 @@ common-reload-app = Załaduj aplikację ponownie
 common-new-version-reloading = Dostępna jest nowa wersja, trwa ponowne ładowanie…
 common-attach-account-changed = Konto zmieniło się podczas wczytywania załączników. Otwórz Załączniki ponownie dla bieżącego konta.
 common-attach-search-account = Przeszukaj całe konto
-common-attach-scanning = Wyszukiwanie… Sprawdzone strony wiadomości: { $pages } · znalezione pliki: { $count }
-common-attach-scan-cancelled = Wyszukiwanie anulowane · znalezione pliki: { $count } na stronach: { $pages }. Wyniki są niepełne.
+common-attach-scanning =
+    Searching all attachments… { $count ->
+        [one] 1 znaleziono plik
+       *[other] { $count } Archiwum znaleziono
+    }
+common-attach-scan-cancelled =
+    Search cancelled · { $count ->
+        [one] 1 znaleziono plik. wyniki są niekompletne.
+       *[other] { $count } Znaleziono pliki. wyniki są niekompletne.
+    }
 common-attach-scan-incomplete = Wyszukiwanie przerwane · znalezione pliki: { $count }. Ponów, aby przeszukać całe konto.
 common-attach-scan-limited = Wyświetlono pierwsze 1000 pasujących plików. Zawęź filtry, aby znaleźć bardziej konkretne pliki.
-common-attach-scan-complete = Wyszukiwanie zakończone · znalezione pliki: { $count } na stronach wiadomości: { $pages }
+common-attach-scan-complete =
+    Search complete · { $count ->
+        [one] 1 znaleziono plik
+       *[other] { $count } Archiwum znaleziono
+    }
 common-attach-browse-pages = Przeglądaj strony
 common-attach-cancel-search = Anuluj wyszukiwanie
 multiselect-selected = Wybrano: { $label }
@@ -286,3 +298,15 @@ ce-send = Wyślij raport
 ce-send-retry = Ponów wysyłanie
 ce-report-help = Administratorzy mogą znaleźć wysłane raporty w sekcji Obserwowalność → Błędy klienta, używając tego identyfikatora.
 common-signed-out = Wylogowano pomyślnie
+
+common-toast-expand = Rozszerzenie powiadomienia
+
+common-toast-collapse = Niewykorzystane powiadomienie
+
+common-toast-count = { $count } powiadomienia
+
+common-toast-dismiss-all = Odrzuć wszystkie
+
+common-toast-dismiss-all-label = Wyłącz wszystkie powiadomienia
+
+common-module-assistant = Asystent AI

@@ -261,9 +261,11 @@ admin-breach-group-channels = Канали сповіщень
 admin-breach-group-channels-note = Куди йдуть нагадування та повідомлення: журнал аудиту, адреси вебхуків, локальні скриньки, а також власний обліковий запис і скринька особи.
 admin-breach-group-automation = Автоматизації
 admin-breach-group-automation-note = Правила, що відкривають чернетку інциденту за виявленнями. Поріг 0 вимикає правило. Чернетка ніколи не запускає відлік, якщо ви не вирішите інакше.
-admin-breach-lang-en = English
+admin-breach-lang-en = англійська
 admin-breach-lang-pt = Português (Portugal)
 admin-breach-fmt-csv = CSV
 admin-breach-fmt-json = JSON
 admin-breach-fmt-html = HTML
 admin-breach-check-now = Перевірити строки зараз
+
+admin-nav-breaches = Реєстр порушень

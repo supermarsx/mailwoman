@@ -268,7 +268,7 @@ ins-link-save = Speichern
 
 ins-link-title = Link einfügen
 
-ins-link-tooltip = Tooltip (optional)
+ins-link-tooltip = Tooltip (Optionell)
 
 ins-link-warn-credentials = Die Adresse enthält einen Benutzernamen oder ein Passwort.
 
@@ -403,3 +403,5 @@ ins-shapes = Formen
 ins-symbols = Symbole
 
 ins-timezone = Zeitzone
+
+ins-shape-custom-colour = Benutzerdefinierte Farbe für { $field }

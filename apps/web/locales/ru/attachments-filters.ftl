@@ -30,7 +30,7 @@ attach-filters-date-year = В этом году
 
 attach-filters-extensions = Расширения файлов
 
-attach-filters-extensions-placeholder = pdf, docx, xlsx…
+attach-filters-extensions-placeholder = PDF, docx и xlsx
 
 attach-filters-filename = Имя файла
 
@@ -84,3 +84,9 @@ attach-filters-size-small = До 1 МБ
 attach-filters-subject = Тема сообщения
 
 attach-filters-title = Фильтры вложений
+
+attach-pins-only = Пинные приспособления
+
+attach-pin = Пинт привязан
+
+attach-pins-error = Огромные приборы не могут быть заряжены.

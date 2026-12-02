@@ -148,3 +148,27 @@ outbox-status-sends-at-in = يرسل { $when } (في { $time })
 outbox-status-sent = تم الإرسال
 
 outbox-status-uncertain = التسليم غير معروف
+
+send-later-settings-title = الإرسال المجدول
+
+send-later-settings-help = قم بتعيين اختصارات في إرسال في وقت لاحق وفي إرسال الوقت في محادثة إرسال في الصندوق في إعداد الصندوق.يمكنك أيضًا اختيار أي تاريخ ووقت داخل حدود التخطيط.
+
+send-later-offline-help = بعد تأكيد الجدولة، يرسل الخادم الرسالة في الوقت المحدد حتى لو أغلقت المتصفح أو انقطع اتصالك. تنتظر الجدولة التي تنشئها دون اتصال تأكيد الخادم.
+
+send-later-horizon-now = يتيح لك الحد الأقصى للجدول الزمني الحالي أن تقرر ما قبل { $when }.
+
+send-later-open-outbox = إدارة الرسائل المجدولة في صندوق الصادر
+
+send-later-presets-label = خيارات الإرسال لاحقًا
+
+send-later-save-presets = حفظ الخيارات المسبقة
+
+send-later-next-time = وقت الإرسال التالي
+
+send-later-calendar-help = دقائق و ساعات تعتمد من الآن فصاعدا. قواعد التقويم تستخدم المنطقة الزمنية لهذا الجهاز. يظهر القائمة التالية إرسال الخيارات داخل حدود التخطيط.
+
+outbox-filter-all = كل الأنشطة
+
+outbox-filter-scheduled = المجدولة ({ $count })
+
+outbox-scheduled-empty = لم يؤكد الخادم أي إرسال مجدول.

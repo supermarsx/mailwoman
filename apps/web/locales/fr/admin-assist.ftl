@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: fr · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = Assistant IA
 assist-admin-intro = L’assistant IA envoie du contenu de courrier au point de terminaison IA configuré ici lorsqu’un utilisateur utilise l’un de ses outils : le brouillon pour les outils d’écriture, l’objet et l’aperçu du message ouvert pour le chat et, pour la recherche sémantique, le texte recherché ainsi que l’objet et le corps de certains résultats. Tant que l’étiquetage automatique est accordé, l’objet et l’aperçu de chaque message qu’un utilisateur ouvre sont envoyés à chaque ouverture, sans que l’utilisateur le demande. Il ne peut ni envoyer, ni supprimer, ni accepter de courrier. Le contenu chiffré de bout en bout et les pièces jointes sont retenus sauf si vous les autorisez ci-dessous.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = le fournisseur a signalé une erreur
 assist-profiles-error-bad-response = la réponse n'était pas au format attendu
 assist-profiles-error-declined = le fournisseur a refusé de répondre
 assist-profiles-error-unsupported = ce profil ne peut pas faire cela
+
+assist-profiles-tab-profiles = Profils de fournisseur
+
+assist-profiles-tab-assignments = Utilisateur et Domain
+
+assist-profiles-tab-limits = Politiques et limites d’utilisateurs
+
+assist-profiles-tab-egress = Points de terminaison locaux
+
+assist-user-profiles-title = Associer les utilisateurs avec les profils de fournisseur
+
+assist-user-profiles-help = Choisissez un utilisateur et un profil de fournisseur nommé. Déploiement et blocs de domaine sont toujours applicables. Supprimer une tâche pour hériter de la déploiement ou de la sélection de domaine.
+
+assist-user-limits-title = Demande par utilisateur et limites de token
+
+assist-user-limits-help = Définissez des politiques d'utilisation individuelles pour un utilisateur. Ces limites et les limites du profil du fournisseur partagé s'appliquent. Les locks de déploiement et de domaine restent autorisés.
+
+assist-user-directory-unavailable = Le catalogue d'utilisateurs n'est pas disponible avec vos autorisations actuelles.Encrivez l'ID de compte exact si vous êtes autorisé à gérer ses paramètres.
+
+assist-policy-user = compte utilisateur
+
+assist-policy-profile = Profil de fournisseur
+
+assist-policy-locked = Un déploiement ou un blocage de domaine contrôle la politique de cet utilisateur. modifier cette politique avant de sauvegarder un utilisateur surride.
+
+assist-profile-missing = Un profil non disponible ({ $id })
+
+assist-profile-selection-invalid = Choisissez un profil disponible ou le point de déploiement.
+
+assist-user-policy-saved = Il a sauvé la politique pour { $user }.
+
+assist-user-policy-removed = Supprimer la surrange pour { $user }.
+
+assist-user-policy-save = Réserver la politique d'utilisateur
+
+assist-user-policy-remove = Supprimer la surride
+
+assist-user-policy-remove-title = Supprimer la surrange pour { $user }?
+
+assist-user-policy-remove-help = L'utilisateur hérite de la politique de déploiement ou de domaine. leurs données de boîte mail sont inchangées.
+
+assist-user-policy-empty = Aucun surplus d’utilisateur individuel n’est stocké.
+
+assist-user-limits-summary = Politique de demande individuelle et de token
+
+assist-profile-include-usage = Utilisation de token streaming
+
+assist-profile-include-usage-help = Seulement lorsque ce fournisseur prend en charge OpenAI stream_options.include_usage. Les comptes rapportés par le fournisseur remplacent les réservations estimées après une réponse complète.
+
+assist-profile-discover-models = Découvrir les modèles
+
+assist-profile-discover-models-help = Lire les identifiants de modèle en utilisant le point de fin de ce profil sauvé et la clé stockée. Sauver les changements de point de fin d'abord. Vous pouvez toujours entrer un modèle manuellement.
+
+assist-profile-capabilities = Les capacités de prévision : { $capabilities }
+
+assist-profile-documentation = Documentation du fournisseur
+
+assist-profile-transcription-model = Modèle de dictation (optionnel)
+
+assist-profile-transcription-help = Seulement si le fournisseur prend en charge les audio/transcriptions compatibles avec OpenAI. L'API Anthropic Messages ne fournit pas de dictation.
+
+assist-profile-api-version = Version de l’API Azure (optionnelle)
+
+assist-profile-anthropic-version = Version API Anthropic (optionnelle)
+
+assist-profile-auth-mode = Authentication et facturation
+
+assist-profile-auth-api = Clé / Point de fin local
+
+assist-profile-subscription-help = Utilisez un client officiel non modifié approuvé par l'administrateur. Chaque profil est lié à un compte avec des créances isolées; que l'utilisateur connecte sa propre souscription dans les paramètres de l'IA.
+
+assist-profile-subscription-program = Client approuvé exécutable (path absolu)
+
+assist-profile-subscription-home = Directoire de base de crédit privée (path absolu)
+
+assist-profile-subscription-owner = L’identité du compte de propriétaire
+
+assist-profiles-tab-statistics = Statistiques

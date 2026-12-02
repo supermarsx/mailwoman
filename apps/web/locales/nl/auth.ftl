@@ -21,7 +21,7 @@ auth-address-not-configured = Dit adres is niet ingesteld op deze server. Neem c
 # -- Single sign-on (t9) -----------------------------------------------------
 # The "or continue with" divider + one button per configured IdP. Only shown
 # when the deployment has enabled SSO backends; otherwise the login is unchanged.
-auth-sso-heading = Single sign-on
+auth-sso-heading = Eenvoudig sign-on
 auth-sso-divider = of ga verder met
 # `name` is the IdP's admin-set (trusted-operator) display name.
 auth-sso-button = Inloggen met { $name }

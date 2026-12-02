@@ -82,3 +82,9 @@ attach-filters-size-small = Maximaal 1MB
 attach-filters-subject = Onderwerp van bericht
 
 attach-filters-title = Bijlagefilters
+
+attach-pins-only = Pijnde aanhangingen
+
+attach-pin = Pin aanhang
+
+attach-pins-error = De verfde bijlagen kunnen niet worden geladen.

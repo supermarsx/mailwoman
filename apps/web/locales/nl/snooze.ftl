@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: nl · Source: ../en/snooze.ftl
+
 # Message snooze presets and custom scheduling.
 snooze-title = Sluimeropties
 snooze-help = Voeg opties toe, hernoem, sorteer, bewerk of verberg ze. Een eigen datum en tijd blijven altijd beschikbaar in het menu.
@@ -55,3 +58,15 @@ follow-up-help = Kies opvolgherinneringen onafhankelijk van sluimeren. Opvolgen 
 follow-up-title = Markeren voor opvolging
 follow-up-save = Opslaan
 follow-up-next-time = Volgend herinneringstijdstip
+
+snooze-kind-minutes =
+    { $count ->
+        [one] In { $count } Minutaal
+       *[other] In { $count } minuten
+    }
+
+snooze-kind-today = Later vandaag
+
+snooze-rule-minutes = Minuten vanaf nu
+
+snooze-rule-today = Later vandaag

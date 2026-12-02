@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 notices-title = Avvisi dei messaggi
 notices-new = Nuovo avviso
 notices-name = Nome avviso

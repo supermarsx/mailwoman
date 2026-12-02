@@ -42,3 +42,25 @@ receipts-delivery-current-on = تطلب الرسائل الجديدة إشعار
 receipts-delivery-current-off = لا تطلب الرسائل الجديدة إشعارات التسليم.
 receipts-delivery-default = طلب إشعارات التسليم للرسائل الجديدة عند الدعم
 receipts-delivery-description = اختر الخيار الأولي لإشعار التسليم للرسائل الجديدة. يمكن لكل رسالة أن تختار بشكل مختلف. يمكن للمسؤول تثبيت هذا الإعداد الافتراضي أو منع إشعارات التسليم تمامًا. لا يثبت تقرير التسليم من الخادم أن أحدًا قرأ رسالتك.
+
+receipts-schedule = جدول الاستقبال
+
+receipts-schedule-time = إرسال التاريخ والوقت
+
+receipts-schedule-scope = تطلب إلى
+
+receipts-schedule-message = هذه الرسالة
+
+receipts-schedule-sender = هذا المرسل
+
+receipts-schedule-sender-help = كما يلفت الطلبات المؤهلة من هذا المرسل الذي تفتح في عرض الرسالة الكاملة قبل الوقت المقرر.
+
+receipts-save-schedule = حفظ الجدول الزمني
+
+receipts-scheduled = استلام المقرر ل { $time }.
+
+receipts-cancel-schedule = إلغاء الاستقبال المقرر
+
+receipts-stop-sender-schedule = توقف عن التخطيط لهذا المرسل
+
+receipts-schedule-error = لا يمكنك تغيير الجدول الزمني.اختر وقتًا في غضون 30 يومًا القادمة ومحاولة مرة أخرى.

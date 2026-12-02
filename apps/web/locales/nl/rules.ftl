@@ -49,7 +49,7 @@ rules-act-suppress = Melding onderdrukken
 rules-act-stop = Verwerking stoppen
 
 # Where it runs
-rules-runs-server = Server (Sieve)
+rules-runs-server = De server (Sieve)
 rules-runs-server-detail = Geüpload naar de mailserver en daar toegepast.
 rules-runs-engine = Engine
 rules-runs-engine-detail = Toegepast bij het synchroniseren van nieuwe inboxberichten; antwoorden en verplaatsingen wachten op de volgende synchronisatie.

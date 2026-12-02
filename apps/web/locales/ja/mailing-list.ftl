@@ -129,3 +129,5 @@ mailing-list-toast-reported = スパムとして報告されました。
 mailing-list-toast-unkept = この送信者はもう保管されていません。
 
 mailing-list-write = 書く
+
+mailing-list-action-search-sender = この送信者からのすべてのメッセージを検索する

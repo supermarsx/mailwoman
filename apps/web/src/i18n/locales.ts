@@ -4,8 +4,7 @@
 // one reads. The set is the 1.0 gate's twelve plus `ar` and `pt-PT`; only `ar` is RTL, and
 // the `dir` resolver is written against a general RTL language set so
 // `he`/`fa`/`ur` also become first-class the moment their catalog dirs are added
-// — no code change, just a new `locales/<lang>/` tree. `ar` ships a stub catalog
-// (settings only); missing keys fall back to `en` via the fallback chain.
+// — no direction change needed. Missing keys fall back to `en` via the fallback chain.
 
 import { negotiateLanguages } from '@fluent/langneg';
 

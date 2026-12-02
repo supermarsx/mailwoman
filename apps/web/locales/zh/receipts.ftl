@@ -42,3 +42,25 @@ receipts-delivery-current-on = 新邮件会请求送达通知。
 receipts-delivery-current-off = 新邮件不会请求送达通知。
 receipts-delivery-default = 在支持时为新邮件请求送达通知
 receipts-delivery-description = 选择新邮件的初始送达通知选项。每封邮件可以单独选择。管理员可以锁定此默认设置，或完全禁止送达通知。服务器的送达报告并不能证明有人阅读了你的邮件。
+
+receipts-schedule = 接收日程
+
+receipts-schedule-time = 发送日期及时间
+
+receipts-schedule-scope = 應用於
+
+receipts-schedule-message = 这条消息
+
+receipts-schedule-sender = 此发送
+
+receipts-schedule-sender-help = 此外,您在预定时间之前在完整的消息视图中打开的此发送器的可选请求。
+
+receipts-save-schedule = 保存日程
+
+receipts-scheduled = 接收计划为 { $time }.
+
+receipts-cancel-schedule = 取消预订接收
+
+receipts-stop-sender-schedule = 停止为此发送的预订
+
+receipts-schedule-error = 不能改变时间表。 选择下一个时间 30 几天,再试一次。

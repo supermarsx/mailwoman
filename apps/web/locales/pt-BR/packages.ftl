@@ -6,7 +6,7 @@
 packages-title = Rastreamento de encomendas
 packages-admin-title = Provedor de rastreamento de encomendas
 packages-admin-help = Desativado por padrão. Os administradores configuram o provedor aqui; cada conta de e-mail também precisa aderir separadamente. Use packages.allowed em Configurações para restringir a disponibilidade por domínio ou conta.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = Acompanhamento de navio
 packages-admin-provider-help = Usa a API HTTPS fixa AfterShip Tracking 2026-07. As solicitações seguem a rota de saída do rastreamento de encomendas e nunca seguem redirecionamentos. Somente números de rastreamento e códigos de transportadoras saem do Mailwoman. O acesso ao provedor e a cobrança são gerenciados na sua conta AfterShip.
 packages-admin-enabled = Permitir que contas que aderiram contatem este provedor
 packages-admin-key = Chave de API do provedor

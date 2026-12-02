@@ -28,3 +28,7 @@ undo-setting-size = Ações memorizadas
 undo-setting-size-count = { $count } ações
 undo-setting-capped = O administrador limita o histórico a { $max } ações.
 undo-setting-off = Desligado
+
+undo-working = Sem mudança...
+
+redo-working = Reduzindo a mudança...

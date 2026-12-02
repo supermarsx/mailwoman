@@ -69,17 +69,17 @@ dsn-provider-exchange = Microsoft Exchange / Microsoft 365
 
 dsn-provider-fortimail = FortiMail
 
-dsn-provider-gmail = Gmail / Google Workspace
+dsn-provider-gmail = Google / Google Workspace
 
 dsn-provider-help = Документація провайдера
 
-dsn-provider-mimecast = Mimecast
+dsn-provider-mimecast = Мімека
 
-dsn-provider-proofpoint = Proofpoint
+dsn-provider-proofpoint = Докази
 
 dsn-provider-relay = Реле SMTP
 
-dsn-provider-yahoo = Yahoo / AOL
+dsn-provider-yahoo = Yahoo / АОЛ
 
 dsn-server-diagnostic = Діагностика сервера
 

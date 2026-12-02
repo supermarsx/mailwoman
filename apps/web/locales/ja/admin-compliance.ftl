@@ -163,3 +163,49 @@ compliance-dpia-export-json = JSON をエクスポート
 compliance-card-breaches = 個人データ侵害を記録し、通知期限を追跡し、監督機関への通知と影響を受けた人々へのメッセージを準備します。
 admin-nav-breaches = 侵害レジスター
 compliance-card-encryption = 保存時に暗号化されているもの、その確認方法、データベースキー、実行できるチェック。
+
+compliance-record-guide-step-0 = 記録を記述する
+
+compliance-record-guide-step-1 = 詳細を記録する
+
+compliance-record-guide-step-2 = レビュー&保存
+
+compliance-record-guide-activity-0 = 処理活動を説明し、組織がなぜそれを実行しているのかを説明します。
+
+compliance-record-guide-activity-1 = 誰のデータを処理するか、どこに送るか、どれくらいの期間保存するかを記録してください。組織で実際に適用されている方針に従ってください。
+
+compliance-record-guide-activity-2 = 登録に追加する前に活動をチェックします. 白いフィールドはダッシュとして表示されます。
+
+compliance-record-guide-processor-0 = プロバイダーとその組織のために提供するサービスを特定します。
+
+compliance-record-guide-processor-1 = 保証書を記録し、プロバイダーの関連する条件またはプライバシー文書にリンクします。
+
+compliance-record-guide-processor-2 = プロバイダーの詳細をチェックする前に、それを登録に追加します. ブラックフィールドは、ダッシュとして表示されます。
+
+compliance-record-guide-name-activity = 特定のタイトル、例えばニュースレターの配信を使用します。
+
+compliance-record-guide-name-processor = プロバイダーの法的または登録名を入力します。
+
+compliance-record-guide-field-purpose = 処理が必要な理由、またはプロバイダーが何をしているかを説明します。
+
+compliance-record-guide-field-legalBasis = あなたの組織がこの活動のために設立した法的根拠を記録します。
+
+compliance-record-guide-field-subjects = 従業員やサブスクリプションなどの影響を受けた人々のグループをリストします。
+
+compliance-record-guide-field-categories = 関与する個人データの種類、例えば電子メールアドレスやアカウント識別子を記載します。
+
+compliance-record-guide-field-recipients = データを受け取るチームや外部組織を特定します。
+
+compliance-record-guide-field-transfers = 国際移転及び適用される保証を記述する。
+
+compliance-record-guide-field-retention = 保存期間または削除を引き起こすイベントを指定します。
+
+compliance-record-guide-field-security = アクセスコントロール、暗号化、監査ログなどの措置を説明します。
+
+compliance-record-guide-field-location = プロバイダーがデータを処理または保存する場所のリスト。
+
+compliance-record-guide-field-safeguards = 確認した契約および技術的保証を記録します。
+
+compliance-record-guide-field-url = 関連するプロバイダーの文書または条件へのリンクを提供します。
+
+compliance-record-guide-field-notes = 将来のレビュー、例えばオーナーまたはレビューの日付のためのコンテキストを追加します。

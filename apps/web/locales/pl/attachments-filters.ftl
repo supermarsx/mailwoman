@@ -30,7 +30,7 @@ attach-filters-date-year = W tym roku
 
 attach-filters-extensions = Rozszerzenia plików
 
-attach-filters-extensions-placeholder = pdf, docx, xlsx…
+attach-filters-extensions-placeholder = PDF, docx, xlsx i więcej
 
 attach-filters-filename = Nazwa pliku
 
@@ -84,3 +84,9 @@ attach-filters-size-small = Do 1 MB
 attach-filters-subject = Temat wiadomości
 
 attach-filters-title = Filtry załączników
+
+attach-pins-only = Pieniądze załączone
+
+attach-pin = Pin przyczep
+
+attach-pins-error = Nie można załadowywać zawieszonych dodatków.

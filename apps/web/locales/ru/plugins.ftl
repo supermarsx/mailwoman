@@ -8,7 +8,7 @@ plugins-unsigned-text = Эти плагины допущены без прове
 
 # -- Plugin frames: the region around each sandboxed frame and the frame title -
 plugins-frame-label = Плагин: { $name }
-plugins-frame-title = plugin:{ $id }
+plugins-frame-title = Плуггин →{ $id }
 
 # -- Admin: engine plugins (src/screens/Admin/Plugins) ------------------------
 plugins-admin-intro = Плагины движка работают в изолированной среде WebAssembly. Плагин запускается только после того, как он зарегистрирован, одобрен, получил хотя бы одну возможность и включён. Он может использовать только возможности, предоставленные здесь.

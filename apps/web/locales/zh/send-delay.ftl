@@ -133,3 +133,27 @@ outbox-status-sends-at-in = 发送{ $when }（在{ $time }中）
 outbox-status-sent = 已发送
 
 outbox-status-uncertain = 交货未知
+
+send-later-settings-title = 定时发送
+
+send-later-settings-help = 设置在发送后和在 Outbox 的编辑中发送时间对话中的缩写。 您也可以在日程限制范围内选择任何日期和时间。
+
+send-later-offline-help = 服务器确认后，即使关闭浏览器或断开网络，邮件也会在选定的时间发送。离线创建的定时发送需要等待服务器确认。
+
+send-later-horizon-now = 目前的日程限制允许您尽可能远程预订 { $when }.
+
+send-later-open-outbox = 在发件箱中管理定时发送的邮件
+
+send-later-presets-label = 定时发送预设
+
+send-later-save-presets = 保存预设
+
+send-later-next-time = 下一次发送时间
+
+send-later-calendar-help = 按时和时间计算从现在开始. 日历规则使用该设备的时间区. 发送后菜单显示时间限制内的选项。
+
+outbox-filter-all = 所有活动
+
+outbox-filter-scheduled = 定时发送（{ $count }）
+
+outbox-scheduled-empty = 服务器尚未确认任何定时发送。

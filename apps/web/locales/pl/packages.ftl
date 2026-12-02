@@ -6,7 +6,7 @@
 packages-title = Śledzenie przesyłek
 packages-admin-title = Dostawca śledzenia przesyłek
 packages-admin-help = Domyślnie wyłączone. Administratorzy konfigurują tutaj dostawcę; każde konto pocztowe musi osobno wyrazić zgodę. Użyj packages.allowed w Ustawieniach, aby ograniczyć dostępność według domeny lub konta.
-packages-admin-provider = AfterShip Tracking
+packages-admin-provider = śledzenie pociągów
 packages-admin-provider-help = Używa stałego interfejsu HTTPS API AfterShip Tracking 2026-07. Żądania korzystają z trasy wychodzącej śledzenia przesyłek i nigdy nie podążają za przekierowaniami. Mailwoman opuszczają tylko numery przesyłek i kody przewoźników. Dostęp do dostawcy i rozliczenia są zarządzane na Twoim koncie AfterShip.
 packages-admin-enabled = Zezwól kontom, które wyraziły zgodę, na kontakt z tym dostawcą
 packages-admin-key = Klucz API dostawcy

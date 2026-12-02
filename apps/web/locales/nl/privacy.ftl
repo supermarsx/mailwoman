@@ -256,3 +256,33 @@ privacy-feedback-link-sender-on = Links zijn toegestaan in berichten van { $addr
 privacy-feedback-links-off = Links uitgeschakeld voor dit bericht.
 
 privacy-feedback-links-on = Links ingeschakeld voor dit bericht.
+
+privacy-body-image-cache = Cache boodschap body images in deze browser
+
+privacy-body-image-cache-help = Op voorhand. hergebruikte verwijderde en inline-beelden bij het openen van berichten. deze af te zetten geldt voor nieuw opgeladen beelden; het verandert niet de cache van de server-beelden.
+
+privacy-body-image-cache-ttl = Cache foto levensduur
+
+privacy-body-image-cache-ttl-help = Kies van 1 minuut tot 3 jaar (default 10 minuten).Een jaar is 365 dagen.Get verloren kopieën worden hervaliderd.Administrator locks nemen voorrang.De browser kan cached beelden eerder verwijderen wanneer het ruimte nodig heeft.
+
+privacy-body-image-cache-unit = Cache-eenheid voor lichaam
+
+privacy-body-image-cache-unit-minutes = Minuten
+
+privacy-body-image-cache-unit-hours = uur
+
+privacy-body-image-cache-unit-days = Dagen
+
+privacy-body-image-cache-unit-years = Jaren
+
+privacy-tab-content = Content bericht
+
+privacy-tab-consent = Cookies en toestemming
+
+privacy-tab-diagnostics = Diagnostiek
+
+privacy-tab-data = Uw gegevens
+
+privacy-tab-requests = Gegevensverzoeken
+
+privacy-tabs-label = Privacy-instellingen

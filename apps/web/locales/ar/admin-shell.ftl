@@ -11,7 +11,7 @@ admin-shell-group-operations = العمليات
 admin-shell-menu = القائمة
 admin-shell-close-menu = إغلاق القائمة
 admin-shell-search = بحث
-admin-shell-search-key = Ctrl+K
+admin-shell-search-key = Ctrl + K
 admin-shell-signed-in-as = تم تسجيل الدخول باسم { $name }
 admin-shell-language-label = اللغة
 admin-shell-breadcrumb = مسار التنقل
@@ -334,3 +334,11 @@ admin-session-bar-note = يعيد النشاط في وحدة التحكم ضبط
 admin-session-bar-announce-warning = تنتهي جلسة المسؤول لديك خلال أقل من 5 دقائق.
 admin-session-bar-announce-critical = تنتهي جلسة المسؤول لديك خلال أقل من دقيقة واحدة.
 admin-session-bar-announce-expired = انتهت جلسة المسؤول لديك.
+
+admin-app-logs-copy = نسخ من السجلات المرئية
+
+admin-app-logs-copied = الكتب المشهورة المنسوبة.
+
+admin-app-logs-copy-failed = لا يمكنك نسخ السجلات.اختر الإدخالات المرئية نسخها يدويا.
+
+admin-analytics-title = تحليلات الاستخدام

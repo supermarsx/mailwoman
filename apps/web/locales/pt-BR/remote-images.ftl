@@ -58,3 +58,5 @@ image-hosts-failed = Não foi possível salvar a configuração da origem das im
 image-tip-blocked = Imagem bloqueada. Escolha Mostrar imagens para carregá-la.
 image-tip-loading = Carregando imagem…
 image-tip-error = Imagem indisponível
+
+image-tip-not-loaded = Imagem não carregada. Verifique as configurações de privacidade da imagem ou as regras de hospedagem.

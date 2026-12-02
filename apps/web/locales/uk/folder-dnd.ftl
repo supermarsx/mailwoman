@@ -83,7 +83,7 @@ folder-bar-label = Дії для вибраних папок
 
 folder-bar-mark-read = Позначити все прочитане
 
-folder-bar-pin = Pin
+folder-bar-pin = Закріпити
 
 folder-bar-star = зірка
 

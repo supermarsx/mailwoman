@@ -399,3 +399,5 @@ ins-shapes = 形状
 ins-symbols = 符号
 
 ins-timezone = 时区
+
+ins-shape-custom-colour = 自定义{ $field }颜色

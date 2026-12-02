@@ -1,17 +1,39 @@
 import {viewerKindFor} from '../contracts/viewer.ts';
 import {officeFormatFor} from '../contracts/office.ts';
 import type { IconName } from '../components/Icon.tsx';
+import { loadCatalog, t } from '../i18n';
+
+void loadCatalog('mail');
 
 const EXECUTABLE = new Set('exe dll com scr msi msp bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta lnk url desktop app dmg pkg deb rpm sh bash jar apk iso img reg chm cpl pif gadget msc msix msixbundle appx appxbundle vb sct ocx sys drv inf scf iqy slk xll'.split(' '));
 const MACRO = new Set('docm dotm xlsm xltm xlam xlsb pptm potm ppam ppsm sldm'.split(' '));
-const EXTENSIONS: Record<string, string> = {
-  pdf: 'PDF document', txt: 'Plain text', csv: 'CSV table', tsv: 'Tab-separated table', json: 'JSON data', xml: 'XML document', html: 'HTML document', htm: 'HTML document', md: 'Markdown text', log: 'Log text',
-  eml: 'Email message', msg: 'Outlook message', dat: 'Data file', ics: 'Calendar event', vcf: 'Contact card',
-  doc: 'Word document', docx: 'Word document', odt: 'OpenDocument text', rtf: 'Rich text', xls: 'Excel workbook', xlsx: 'Excel workbook', ods: 'OpenDocument spreadsheet', ppt: 'PowerPoint presentation', pptx: 'PowerPoint presentation', odp: 'OpenDocument presentation',
-  zip: 'ZIP archive', '7z': '7-Zip archive', rar: 'RAR archive', tar: 'TAR archive', gz: 'Gzip archive', bz2: 'Bzip2 archive', xz: 'XZ archive',
-  png: 'PNG image', jpg: 'JPEG image', jpeg: 'JPEG image', gif: 'GIF image', webp: 'WebP image', avif: 'AVIF image', heic: 'HEIC image', svg: 'SVG image', tif: 'TIFF image', tiff: 'TIFF image', bmp: 'Bitmap image', ico: 'Icon',
-  mp3: 'MP3 audio', wav: 'WAVE audio', ogg: 'Ogg media', opus: 'Opus audio', flac: 'FLAC audio', m4a: 'MPEG-4 audio', aac: 'AAC audio', mp4: 'MPEG-4 video', webm: 'WebM video', mov: 'QuickTime video', avi: 'AVI video', mkv: 'Matroska video',
+const FORMATS = {
+  document: { pdf: 'PDF', xml: 'XML', html: 'HTML', htm: 'HTML', doc: 'Word', docx: 'Word' },
+  text: { md: 'Markdown', odt: 'OpenDocument' },
+  workbook: { xls: 'Excel', xlsx: 'Excel' },
+  spreadsheet: { ods: 'OpenDocument' },
+  presentation: { ppt: 'PowerPoint', pptx: 'PowerPoint', odp: 'OpenDocument' },
+  archive: { zip: 'ZIP', '7z': '7-Zip', rar: 'RAR', tar: 'TAR', gz: 'Gzip', bz2: 'Bzip2', xz: 'XZ' },
+  image: { png: 'PNG', jpg: 'JPEG', jpeg: 'JPEG', gif: 'GIF', webp: 'WebP', avif: 'AVIF', heic: 'HEIC', svg: 'SVG', tif: 'TIFF', tiff: 'TIFF' },
+  audio: { mp3: 'MP3', wav: 'WAVE', opus: 'Opus', flac: 'FLAC', m4a: 'MPEG-4', aac: 'AAC' },
+  video: { mp4: 'MPEG-4', webm: 'WebM', mov: 'QuickTime', avi: 'AVI', mkv: 'Matroska' },
 };
+const formats = new Map(Object.entries(FORMATS).flatMap(([kind, entries]) =>
+  Object.entries(entries).map(([extension, format]) => [extension, { kind, format }] as const)));
+const FILE_TYPES = new Map([
+  ['txt', 'mail-file-type-plain'], ['csv', 'mail-file-type-csv'], ['tsv', 'mail-file-type-tsv'],
+  ['json', 'mail-file-type-json'], ['log', 'mail-file-type-log'], ['eml', 'mail-file-type-email'],
+  ['msg', 'mail-file-type-outlook'], ['dat', 'mail-file-type-data'], ['ics', 'mail-file-type-calendar'],
+  ['vcf', 'mail-file-type-contact'], ['rtf', 'mail-file-type-rich'], ['ico', 'mail-file-type-icon'],
+  ['ogg', 'mail-file-type-ogg'], ['bmp', 'mail-file-type-bitmap'],
+]);
+
+function describeFile(extension: string): string {
+  const entry = formats.get(extension);
+  if (entry) return t(`mail-file-type-${entry.kind}`, { format: entry.format });
+  return t(FILE_TYPES.get(extension) ?? (EXECUTABLE.has(extension) ? 'mail-file-type-executable'
+    : MACRO.has(extension) ? 'mail-file-type-macro' : 'common-attach-column-name'));
+}
 export type FileWarning = 'executable' | 'macro' | 'disguisedName' | 'typeMismatch' | 'activeDocument';
 export function inspectFile(name: string, mime: string, header = new Uint8Array()): { extension: string; description: string; detected: string | null; icon: IconName; warnings: FileWarning[]; blockPreview: boolean } {
   const extension = name.trim().split('.').length > 1 ? name.trim().split('.').pop()!.toLowerCase() : '';
@@ -32,5 +54,5 @@ export function inspectFile(name: string, mime: string, header = new Uint8Array(
   if (detected && normalized && normalized !== 'application/octet-stream' && detected !== normalized && !(detected === 'application/zip' && zipDocument)) warnings.push('typeMismatch');
   if (['html', 'htm', 'svg'].includes(extension)) warnings.push('activeDocument');
   const icon: IconName = normalized.startsWith('image/') ? 'image' : normalized.startsWith('audio/') ? 'fileAudio' : normalized.startsWith('video/') ? 'fileVideo' : extension === 'pdf' ? 'filePdf' : /^(?:zip|7z|rar|tar|gz|bz2|xz)$/.test(extension) ? 'archive' : /^(?:json|xml|html|htm|md|js|css|yaml|yml)$/.test(extension) ? 'fileCode' : ['eml', 'msg'].includes(extension) ? 'mail' : 'file';
-  return { extension, description: EXTENSIONS[extension] ?? (EXECUTABLE.has(extension) ? 'Executable or system file' : MACRO.has(extension) ? 'Macro-enabled document' : 'File'), detected, icon, warnings, blockPreview: (warnings.includes('executable')&&viewerKindFor(mime,name)!=='code'||detected==='application/x-executable') || warnings.includes('typeMismatch') };
+  return { extension, get description() { return describeFile(extension); }, detected, icon, warnings, blockPreview: (warnings.includes('executable')&&viewerKindFor(mime,name)!=='code'||detected==='application/x-executable') || warnings.includes('typeMismatch') };
 }

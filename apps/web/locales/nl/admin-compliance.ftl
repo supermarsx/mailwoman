@@ -163,3 +163,49 @@ compliance-dpia-export-json = JSON exporteren
 compliance-card-breaches = Leg datalekken vast, volg de meldtermijn en bereid de melding aan de toezichthouder en het bericht aan de getroffenen voor.
 admin-nav-breaches = Datalekregister
 compliance-card-encryption = Wat in rust is versleuteld, hoe dat is gecontroleerd, de databasesleutel en een controle die u zelf kunt uitvoeren.
+
+compliance-record-guide-step-0 = Beschrijf het record
+
+compliance-record-guide-step-1 = Documenteren de details
+
+compliance-record-guide-step-2 = Review en Save
+
+compliance-record-guide-activity-0 = Beschrijf een verwerkingsactiviteit en waarom uw organisatie het uitvoert.
+
+compliance-record-guide-activity-1 = Record welke gegevens u verwerkt, waar het gaat en hoe lang u het behoudt. Gebruik de werkelijke beleidsmaatregelen van uw organisatie.
+
+compliance-record-guide-activity-2 = Controleer de activiteit voordat u deze toevoegt aan het register. Blank-veldjes worden weergegeven als dashes.
+
+compliance-record-guide-processor-0 = Identificeer de aanbieder en de dienst die hij voor uw organisatie verricht.
+
+compliance-record-guide-processor-1 = Documenteren de beveiligingen en koppelen naar de relevante voorwaarden of privacy documentatie van de aanbieder.
+
+compliance-record-guide-processor-2 = Controleer de details van de provider voordat u deze toevoegt aan het register. Blank-veldjes worden weergegeven als schijven.
+
+compliance-record-guide-name-activity = Gebruik een specifieke titel, zoals de levering van nieuwsbrieven.
+
+compliance-record-guide-name-processor = Voer de juridische of geregistreerde naam van de aanbieder in.
+
+compliance-record-guide-field-purpose = Verduidelijk waarom de verwerking nodig is of wat de provider doet.
+
+compliance-record-guide-field-legalBasis = De juridische basis die uw organisatie heeft opgericht voor deze activiteit.
+
+compliance-record-guide-field-subjects = Lijst de groepen van mensen die getroffen zijn, zoals werknemers of abonnees.
+
+compliance-record-guide-field-categories = Verwijder de typen van persoonsgegevens die betrokken zijn, zoals e-mailadressen of account-identificatoren.
+
+compliance-record-guide-field-recipients = Identificeer de teams of externe organisaties die de gegevens ontvangen.
+
+compliance-record-guide-field-transfers = Beschrijft alle internationale overdrachten en de toepasselijke waarborgen.
+
+compliance-record-guide-field-retention = Geef een retentieperiode of het evenement dat verwijdering veroorzaakt.
+
+compliance-record-guide-field-security = Beschrijf maatregelen zoals toegangscontrole, encryptie en auditlogging.
+
+compliance-record-guide-field-location = Lijst waar de aanbieder de gegevens verwerkt of opslaat.
+
+compliance-record-guide-field-safeguards = Verwijder de contractuele en technische beveiligingen die u hebt gecontroleerd.
+
+compliance-record-guide-field-url = Een link naar de relevante documentatie of voorwaarden van de aanbieder te verstrekken.
+
+compliance-record-guide-field-notes = Voeg context toe voor toekomstige beoordelingen, zoals de eigenaar of beoordelingsdatum.

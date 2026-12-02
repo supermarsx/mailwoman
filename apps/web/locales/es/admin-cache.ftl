@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 admin-cache-title = Mantenimiento de caché
 admin-cache-help = De forma predeterminada, el contenido de correo en caché caduca tras 60 días sin uso. Abrir un mensaje caducado descarga su contenido de nuevo. Se conservan los mensajes originales, los borradores y el contenido local protegido.
 admin-cache-expiry = Duración de los mensajes en caché

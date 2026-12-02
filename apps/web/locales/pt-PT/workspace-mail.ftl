@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 unified-mail-title = Correio unificado
 unified-mail-setting-help = Consulte e pesquise a caixa de correio principal e as caixas associadas em conjunto.
 unified-mail-folder = Pasta

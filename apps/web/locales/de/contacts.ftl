@@ -297,3 +297,5 @@ contacts-save-submit = { $count ->
     }
 
 contacts-save-undo = Rückgängig machen
+
+contacts-visit-domain = { $domain } in einem neuen Tab öffnen

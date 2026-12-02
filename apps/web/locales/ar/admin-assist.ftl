@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ar · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = مساعد الذكاء الاصطناعي
 assist-admin-intro = يرسل مساعد الذكاء الاصطناعي محتوى البريد إلى نقطة نهاية الذكاء الاصطناعي المضبوطة هنا عندما يستخدم المستخدم إحدى أدواته: المسودة لأدوات الكتابة، وموضوع الرسالة المفتوحة ومعاينتها للدردشة، ونص البحث وموضوع بعض النتائج ونصها للبحث الدلالي. وما دام الوسم التلقائي ممنوحًا، يُرسَل موضوع كل رسالة يفتحها المستخدم ومعاينتها في كل مرة تُفتح فيها، دون أن يطلب المستخدم ذلك. ولا يمكنه إرسال البريد أو حذفه أو قبوله. ويُحجب المحتوى المشفّر من طرف إلى طرف والمرفقات ما لم تسمح بها أدناه.
@@ -19,7 +22,7 @@ assist-admin-endpoint-note = يتصل الخادم بنقطة النهاية ه�
 assist-admin-kind = نوع نقطة النهاية
 assist-admin-kind-none = لا شيء
 assist-admin-kind-open-ai-compatible = متوافقة مع OpenAI
-assist-admin-kind-anthropic = Anthropic
+assist-admin-kind-anthropic = الأنثروبولوجيا
 assist-admin-kind-local-process = برنامج محلي
 assist-admin-local-program-enable = لكي يشغّل مساعد الذكاء الاصطناعي برنامجًا على هذا الخادم، عيّن MW_ASSIST_LOCAL_PROGRAMS إلى المسار المطلق للبرنامج حيث يُشغَّل الخادم (افصل بين المسارات المتعددة بفواصل)، ثم أعد تشغيل الخادم.
 assist-admin-local-program-note = يشغّل الخادم هذا البرنامج لكل طلب إلى مساعد الذكاء الاصطناعي ويمرّر إليه الطلب عبر الإدخال القياسي، بما في ذلك نص الرسالة الذي حدده المستخدم. ويقرأ الرد من الإخراج القياسي للبرنامج. لا يمكن اختيار إلا البرامج المدرجة في MW_ASSIST_LOCAL_PROGRAMS على الخادم.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = أبلغ المزوّد عن خطأ
 assist-profiles-error-bad-response = لم تكن الإجابة بالصيغة المتوقعة
 assist-profiles-error-declined = رفض المزوّد الإجابة
 assist-profiles-error-unsupported = لا يستطيع ملف التعريف هذا فعل ذلك
+
+assist-profiles-tab-profiles = ملفات تعريف المزوّد
+
+assist-profiles-tab-assignments = المستخدم والموضوعات
+
+assist-profiles-tab-limits = سياسات المستخدمين والحدود
+
+assist-profiles-tab-egress = نقاط النهاية المحلية
+
+assist-user-profiles-title = ربط المستخدمين مع ملفات تعريف المورد
+
+assist-user-profiles-help = اختر مستخدم وملف الشخصية المورد المسمى. لا تزال قفلات التخطيط والنطاق تنطبق. إزالة التعيين لتراث اختيار التخطيط أو النطاق.
+
+assist-user-limits-title = طلب المستخدم و حدود الرموز
+
+assist-user-limits-help = وضع سياسات الاستخدام الفردية للمستخدم. وتطبق كل من هذه القيود والحدود المشتركة للمنتج. لا تزال قفلات التخزين والمناطق ذات السلطة.
+
+assist-user-directory-unavailable = لا يتوفر دليل المستخدم مع إمكانياتك الحالية. أدخل معرف الحساب الدقيق إذا كنت مسؤولا عن إدارة إعداداته.
+
+assist-policy-user = حساب المستخدم
+
+assist-policy-profile = الملف الشخصي للمورد
+
+assist-policy-locked = يسيطر إغلاق التخطيط أو النطاق على سياسة هذا المستخدم.تغيير هذه السياسة قبل أن ينقذ المستخدم.
+
+assist-profile-missing = الملفات غير المتاحة ({ $id })
+
+assist-profile-selection-invalid = اختر ملف تعريف متاح أو نقطة نهاية التخطيط.
+
+assist-user-policy-saved = إنقاذ السياسة من { $user }.
+
+assist-user-policy-removed = إزالة الارتفاع عن { $user }.
+
+assist-user-policy-save = حفظ سياسة المستخدم
+
+assist-user-policy-remove = إزالة المبالغة
+
+assist-user-policy-remove-title = إزالة الارتفاع عن { $user }?
+
+assist-user-policy-remove-help = سيستأثر المستخدم سياسة التوزيع أو النطاق.تتغير بيانات صندوق البريد الخاص بهم.
+
+assist-user-policy-empty = لا يتم تخزين أي مبالغ فائقة المستخدم الفردية.
+
+assist-user-limits-summary = طلب فردي وسياسة الرموز
+
+assist-profile-include-usage = طلب استخدام الرموز المتصلة
+
+assist-profile-include-usage-help = لا يتم تمكينها إلا عندما يدعم هذا المورد OpenAI stream_options.include_usage. يتم استبدال الحسابات التي يبلغها المورد بالحجوزات المتوقعة بعد استجابة كاملة.
+
+assist-profile-discover-models = اكتشاف النماذج
+
+assist-profile-discover-models-help = اقرأ الهوية النموذجية باستخدام نقطة النهاية لهذا الملف المضيف ومفتاح التخزين. حفظ نقطة النهاية التغييرات أولا. يمكنك دائما إدخال نموذج يدويا.
+
+assist-profile-capabilities = إمكانية التقديم : { $capabilities }
+
+assist-profile-documentation = وثائق المزود
+
+assist-profile-transcription-model = نموذج القراءة (اختياري)
+
+assist-profile-transcription-help = إعداد فقط إذا كان المورد يدعم الصوت / الترجمة متوافقة مع OpenAI. لا توفر API الرسائل الأنثروبية التصريح.
+
+assist-profile-api-version = نسخة Azure API (اختياري)
+
+assist-profile-anthropic-version = نسخة API الأنثروبية (اختياري)
+
+assist-profile-auth-mode = التحقق والتحصيل
+
+assist-profile-auth-api = مفتاح API / نقطة النهاية المحلية
+
+assist-profile-subscription-help = يستخدم عميل رسمي غير محدد ووافق عليه المسؤول. كل ملف تعريف يربط حساب واحد مع مصداقية معزولة؛ أن المستخدم يربط الاشتراك الخاص بهم في إعدادات الذكاء الاصطناعي. لا يتم استخدام أي إعادة حساب API.
+
+assist-profile-subscription-program = المستخدم المعتمد (المسار المطلق)
+
+assist-profile-subscription-home = دليل أساس الاعتماد الخاص (طريق مطلق)
+
+assist-profile-subscription-owner = الاشتراك في حساب المالك ID
+
+assist-profiles-tab-statistics = الإحصاءات

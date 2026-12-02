@@ -138,3 +138,27 @@ outbox-status-sends-at-in = Envia { $when } (em { $time })
 outbox-status-sent = Enviado
 
 outbox-status-uncertain = Entrega desconhecida
+
+send-later-settings-title = Envio agendado
+
+send-later-settings-help = Configura as abreviaturas no Enviar mais tarde e no Diálogo de hora de envio no Edit do Outbox. Você também pode selecionar qualquer data e hora dentro do limite de programação.
+
+send-later-offline-help = Assim que o servidor confirma o agendamento, ele envia a mensagem no horário escolhido, mesmo que você feche o navegador ou fique offline. Agendamentos criados offline aguardam confirmação do servidor.
+
+send-later-horizon-now = O limite de programação atual permite que você planeje tão longe quanto { $when }.
+
+send-later-open-outbox = Gerenciar mensagens agendadas na caixa de saída
+
+send-later-presets-label = Opções predefinidas de envio
+
+send-later-save-presets = Salvar opções predefinidas
+
+send-later-next-time = Próximo horário de envio
+
+send-later-calendar-help = Minutos e horas contam a partir de agora. regras de calendário usam a zona de tempo deste dispositivo. o menu de Envio posterior mostra opções dentro do limite de programação.
+
+outbox-filter-all = Toda a atividade
+
+outbox-filter-scheduled = Agendados ({ $count })
+
+outbox-scheduled-empty = O servidor não confirmou nenhum envio agendado.

@@ -31,3 +31,19 @@ response-templates-discard = Niet-opgeslagen sjabloonwijzigingen negeren?
 response-templates-saving = Sjablonen opslaan…
 response-templates-saved = Sjablonen opgeslagen
 response-templates-invalid = Controleer de sjabloonnamen, berichttekst en grootte van de bibliotheek. Elk sjabloon heeft een unieke identificatie, een naam en berichttekst nodig.
+
+response-templates-workspace = Sjablonen
+
+response-templates-workspace-help = Creëer volledige berichten templates, canned reacties, of snippets. Laat het onderwerp en ontvangers leeg voor tekst dat u wilt hergebruiken van de compose ribbon.
+
+response-templates-compose = Gebaseerd op template
+
+response-templates-sidebar = Toon templates in de zijbalk
+
+response-templates-header-subject = Onderwerp (optional )
+
+response-templates-header-to = Optie ( optie voor optie )
+
+response-templates-header-cc = Cc (optional) optie voor
+
+response-templates-header-bcc = BCC (optional) op een optie

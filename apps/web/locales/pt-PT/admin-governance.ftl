@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = Contratos
 governance-transfer = Transferências de dados
 governance-control = Mapeamento de controlos

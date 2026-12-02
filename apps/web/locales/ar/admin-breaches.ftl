@@ -259,9 +259,11 @@ admin-breach-group-channels = قنوات الإشعار
 admin-breach-group-channels-note = وجهة التذكيرات والرسائل: سجل التدقيق وعناوين webhook وصناديق البريد المحلية وحساب الشخص وصندوق بريده.
 admin-breach-group-automation = الأتمتة
 admin-breach-group-automation-note = قواعد تفتح حادثة بصيغة مسودة من عمليات الاكتشاف. تعطّل القيمة 0 للحد القاعدة. لا تبدأ المسودة الساعة ما لم تختر ذلك.
-admin-breach-lang-en = English
+admin-breach-lang-en = الإنجليزية
 admin-breach-lang-pt = Português (Portugal)
 admin-breach-fmt-csv = CSV
 admin-breach-fmt-json = JSON
 admin-breach-fmt-html = HTML
 admin-breach-check-now = فحص المهل الآن
+
+admin-nav-breaches = سجل الخروقات

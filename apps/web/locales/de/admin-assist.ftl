@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: de · Source: ../en/admin-assist.ftl
+
 # AI assistant administration. Loaded only by the admin console.
 assist-admin-title = KI-Assistent
 assist-admin-intro = Der KI-Assistent sendet E-Mail-Inhalte an den hier konfigurierten KI-Endpunkt, wenn ein Benutzer eines seiner Werkzeuge verwendet: den Entwurf bei den Schreibwerkzeugen, Betreff und Vorschau der geöffneten Nachricht beim Chat und bei der semantischen Suche den Suchtext sowie Betreff und Text einiger Ergebnisse. Solange Auto-Tagging gewährt ist, werden Betreff und Vorschau jeder Nachricht, die ein Benutzer öffnet, bei jedem Öffnen gesendet, ohne dass der Benutzer darum bittet. Er kann keine E-Mails senden, löschen oder annehmen. Ende-zu-Ende-verschlüsselte Inhalte und Anhänge werden zurückgehalten, sofern Sie sie unten nicht zulassen.
@@ -170,3 +173,81 @@ assist-profiles-error-upstream = der Anbieter hat einen Fehler gemeldet
 assist-profiles-error-bad-response = die Antwort hatte nicht das erwartete Format
 assist-profiles-error-declined = der Anbieter hat die Antwort verweigert
 assist-profiles-error-unsupported = dieses Profil kann das nicht
+
+assist-profiles-tab-profiles = Anbieterprofile
+
+assist-profiles-tab-assignments = Benutzer- und Domain-Aufgaben
+
+assist-profiles-tab-limits = Benutzerrichtlinien und Grenzen
+
+assist-profiles-tab-egress = Lokale Endpunkte
+
+assist-user-profiles-title = Verbinden Sie Benutzer mit Providers Profilen
+
+assist-user-profiles-help = Wählen Sie ein Benutzer und ein benanntes Provider-Profil. Deployment und Domain Lock gelten immer noch. Entfernen Sie eine Aufgabe, um die Deployment oder Domain-Wahl zu erben.
+
+assist-user-limits-title = Anfrage pro Benutzer und Tokengrenze
+
+assist-user-limits-help = Setze individuelle Nutzungsbedingungen für einen Benutzer. Beide diese Grenzen und die gemeinsamen Provider-Profilgrenze gelten. Deployment und Domain Lock bleiben autorisativ.
+
+assist-user-directory-unavailable = Das Benutzerdirektiv ist mit Ihren aktuellen Erlaubnissen nicht verfügbar. Geben Sie die genaue Konto-ID ein, wenn Sie die Befugnisse verwalten können.
+
+assist-policy-user = Benutzerkonto
+
+assist-policy-profile = Providers Profil
+
+assist-policy-locked = Ein Entfernung oder Domain-Lock kontrolliert diese Benutzerrichtlinie. Änderung dieser Richtlinie, bevor ein Benutzer überlängt.
+
+assist-profile-missing = Unerreichbares Profil ({ $id })
+
+assist-profile-selection-invalid = Wählen Sie ein verfügbare Profil oder das Ausführungsendpunkt aus.
+
+assist-user-policy-saved = Die Politik wurde für { $user }.
+
+assist-user-policy-removed = Entfernen Sie die Überrunde für { $user }.
+
+assist-user-policy-save = Nutzerpolitik zu speichern
+
+assist-user-policy-remove = Überride entfernen
+
+assist-user-policy-remove-title = Entfernen Sie die Überrunde für { $user }?
+
+assist-user-policy-remove-help = Der Benutzer wird die Verlegung oder Domain-Politik vererbt. Ihre Mailbox-Daten sind unverändert.
+
+assist-user-policy-empty = Keine individuelle Benutzerüberträge werden gespeichert.
+
+assist-user-limits-summary = Individuelle Anfrage und Tokenpolitik
+
+assist-profile-include-usage = Streaming Token Gebrauch
+
+assist-profile-include-usage-help = Erlaubt nur, wenn dieser Anbieter OpenAI stream_options.include_usage unterstützt. Anbieter-berichte Zahlen ersetzen geschätzte Reservierungen nach einer vollständigen Antwort.
+
+assist-profile-discover-models = Entdecken Sie Modelle
+
+assist-profile-discover-models-help = Lesen Sie die Modell-IDs mit diesem gespeicherten Profil endpoint und gespeicherten Schlüssel. Speichern Sie Endpoint-Veränderungen zuerst. Sie können immer ein Modell manuell eingeben.
+
+assist-profile-capabilities = Vorbereitung der Kapazitäten: { $capabilities }
+
+assist-profile-documentation = Dokumentation des Anbieters
+
+assist-profile-transcription-model = Diktationsmodell (optional)
+
+assist-profile-transcription-help = Setzen Sie nur, wenn der Anbieter OpenAI-kompatible Audio/Transcriptions unterstützt. Die Anthropic Messages API bietet keine Diktation.
+
+assist-profile-api-version = Azure API Version (optional)
+
+assist-profile-anthropic-version = Anthropic API Version (optional)
+
+assist-profile-auth-mode = Authentifizierung und Rechnung
+
+assist-profile-auth-api = API-Schlüssel / lokales Endpoint
+
+assist-profile-subscription-help = Benutzt einen unänderten offiziellen Client, der vom Administrator genehmigt wird. Jeder Profil ist an ein Konto mit isolierten Bestätigungen gebunden; dass der Benutzer seine eigene Abonnement in AI-Einstellungen verbindet. Keine API-Buchungsabgabe wird verwendet.
+
+assist-profile-subscription-program = Autorisierter Client executable (absolute Path)
+
+assist-profile-subscription-home = Private Credential Base Directory (Absolute Path)
+
+assist-profile-subscription-owner = Abonnement Eigentümer-Konto ID
+
+assist-profiles-tab-statistics = Statistiken

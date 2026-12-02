@@ -1,3 +1,6 @@
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ar · Source: ../en/admin-database.ftl
+
 admin-db-title = قاعدة البيانات
 admin-db-refresh = تحديث
 admin-db-observed = آخر تحديث: { $time }
@@ -211,3 +214,5 @@ admin-db-cache-default = القيمة الافتراضية لبرنامج الت
 
 admin-resources-cpu-highest-kernel = أحدث مسار متاح
 admin-resources-cpu-kernel-help-sse = ينطبق على تحويل أحرف ASCII إلى أحرف صغيرة. يبدأ SSE من { $sse } بايت، وAVX2 من { $avx2 } بايت، وAVX-512 من { $avx512 } بايت عند دعمها. تستخدم المدخلات القصيرة المسار المحمول. قد يختلف المسار المختار عن أحدث إصدار متاح.
+
+admin-db-online-purpose = إعداد قاعدة بيانات SQLite القديمة لإرجاع المساحة غير المستخدمة إلى القرص في خطوات خلفية صغيرة بعد حذف البيانات.استخدمها عند إبلاغ قاعدة بيانات خلفية صيانة أن التحويل مطلوب.وهذا يسمح استرداد المساحة المستمرة بدلا من ترك ملف قاعدة البيانات في حجمها السابق بعد حذف.

@@ -165,3 +165,49 @@ compliance-dpia-export-html = Экспорт в HTML
 compliance-dpia-export-json = Экспорт в JSON
 compliance-card-breaches = Регистрируйте нарушения защиты персональных данных, отслеживайте срок уведомления и готовьте уведомление для надзорного органа и сообщение для затронутых лиц.
 compliance-card-encryption = Что шифруется при хранении, как это проверялось, ключ базы данных и проверка, которую можно запустить.
+
+compliance-record-guide-step-0 = Описать рекорд
+
+compliance-record-guide-step-1 = Документируйте детали
+
+compliance-record-guide-step-2 = Обзор и спасение
+
+compliance-record-guide-activity-0 = Опишите одну обработную деятельность и почему ваша организация проводит ее.
+
+compliance-record-guide-activity-1 = Укажите, чьи данные вы обрабатываете, куда их передаёте и сколько времени храните. Сверяйтесь с действующими правилами вашей организации.
+
+compliance-record-guide-activity-2 = Проверьте деятельность, прежде чем добавить ее в регистр. Поле белого цвета отображаются как драйверы.
+
+compliance-record-guide-processor-0 = Идентифицируйте поставщика и услуги, которые он предоставляет для вашей организации.
+
+compliance-record-guide-processor-1 = Документировать гарантии и ссылки на соответствующие условия или документацию о конфиденциальности поставщика.
+
+compliance-record-guide-processor-2 = Проверьте подробности поставщика, прежде чем добавить его в регистр. Поле белого цвета отображаются как пакеты.
+
+compliance-record-guide-name-activity = Используйте определенный заголовок, например, доставку бюллетеней.
+
+compliance-record-guide-name-processor = Введите юридическое или зарегистрированное имя поставщика.
+
+compliance-record-guide-field-purpose = Расскажите, почему требуется обработка или что делает поставщик.
+
+compliance-record-guide-field-legalBasis = Запишите правовую основу, которую ваша организация установила для этой деятельности.
+
+compliance-record-guide-field-subjects = Список групп пострадавших, таких как сотрудники или абоненты.
+
+compliance-record-guide-field-categories = Список типов персональных данных, включающих, например, электронные адреса или идентификаторы учетной записи.
+
+compliance-record-guide-field-recipients = Идентифицировать команды или внешние организации, которые получают данные.
+
+compliance-record-guide-field-transfers = Описание любых международных переходов и применяемых гарантий.
+
+compliance-record-guide-field-retention = Назначайте период содержания или событие, вызывающее удаление.
+
+compliance-record-guide-field-security = Опишите такие меры, как контроль доступа, шифрование и аудиторский учет.
+
+compliance-record-guide-field-location = Список, где провайдер обрабатывает или хранит данные.
+
+compliance-record-guide-field-safeguards = Запишите договорные и технические гарантии, которые вы проверили.
+
+compliance-record-guide-field-url = Надо предоставить ссылку на соответствующую документацию или условия поставщика.
+
+compliance-record-guide-field-notes = Добавить контекст для будущих отзывов, например, владельца или дата обзора.

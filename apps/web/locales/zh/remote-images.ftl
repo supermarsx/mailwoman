@@ -56,3 +56,5 @@ image-hosts-failed = 无法保存图片来源设置。
 image-tip-blocked = 图片已被阻止。选择“显示图片”即可加载。
 image-tip-loading = 正在加载图片…
 image-tip-error = 图片不可用
+
+image-tip-not-loaded = 图像不加载 查看图像隐私设置或托管规则。

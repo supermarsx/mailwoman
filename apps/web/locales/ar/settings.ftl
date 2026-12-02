@@ -20,8 +20,8 @@ settings-font-system = النظام
 settings-font-serif = مذيّل
 settings-font-mono = أحادي المسافة
 
-settings-layout-default = Focus
-settings-layout-ribbon = Command Ribbon
+settings-layout-default = التركيز
+settings-layout-ribbon = القيادة ريبون
 
 settings-cancel = إلغاء
 settings-edit = تحرير
@@ -134,7 +134,7 @@ settings-kbd-intro = اختر مجموعة اختصارات. تُطبَّق ال
 settings-kbd-default = Mailwoman
 settings-kbd-gmail = Gmail
 settings-kbd-outlook = Outlook
-settings-kbd-vim = Vim
+settings-kbd-vim = فيم
 settings-kbd-off = إيقاف (بلا اختصارات)
 settings-kbd-action-compose = إنشاء
 settings-kbd-action-archive = أرشفة
@@ -282,11 +282,11 @@ settings-sessions-location-unavailable = البلد غير متاح
 settings-sessions-activity = النشاط
 settings-sessions-actions = الإجراءات
 settings-sessions-revoke-device = تسجيل الخروج من { $device }
-settings-font-inter = Inter
-settings-font-manrope = Manrope
-settings-font-roboto = Roboto
-settings-font-open-sans = Open Sans
-settings-font-jost = Jost
+settings-font-inter = الـ Inter
+settings-font-manrope = مانرو
+settings-font-roboto = روبوت
+settings-font-open-sans = مفتوحة بدون
+settings-font-jost = يوسا
 settings-compose-title = الكتابة والردود
 settings-quote-style = نمط ترويسة الرد وإعادة التوجيه
 settings-quote-classic = رد كلاسيكي مع اقتباس
@@ -1015,11 +1015,11 @@ settings-folder-icon-serverMetadata = الخوادم
 settings-folder-icon-diagnostics = التشخيص
 settings-folder-icon-bolt = الطاقة
 settings-folder-icon-smile = المرح
-settings-folder-icon-apple = Apple
-settings-folder-icon-linux = Linux
-settings-folder-icon-windows = Windows
+settings-folder-icon-apple = أبل
+settings-folder-icon-linux = لينكس
+settings-folder-icon-windows = ويندوز
 settings-folder-icon-android = Android
-settings-folder-icon-docker = Docker
+settings-folder-icon-docker = دكور
 settings-folder-icon-github = GitHub
 settings-folder-icon-group-projects = المشاريع والأهداف
 settings-folder-icon-group-partners = الشركاء وجهات الاتصال
@@ -1065,3 +1065,345 @@ settings-folders-user-section-collapsible-help = عند التعطيل يبقى 
 settings-storage-pressure-request = مساحة التخزين شبه ممتلئة. اطلب الحماية من الحذف التلقائي وراجع الذاكرة المؤقتة. هذا لا يضمن مساحة إضافية.
 settings-storage-pressure-cleanup = مساحة التخزين شبه ممتلئة. راجع البريد المخزن مؤقتًا وامسحه؛ تحافظ أدوات الذاكرة المؤقتة على التغييرات غير المرسلة.
 settings-storage-review = مراجعة التخزين
+
+settings-sig-image-filenames = صور فيلماة
+
+settings-sig-image-filename = اسم الفيل للصورة { $number }
+
+smart-archive-title = أرشيف ذكي
+
+smart-archive-help = رسائل الملف حيث يتم تخزين البريد المرتبط بالفعل.مخالفة بشكل افتراضي.لا يزال الملف العادي متاحا في قائمة السياق.تدفق الذكي دعم Undo؛ لا يتم إنشاء قواعد متوقعة.
+
+smart-archive-enabled = إمكانية إدخال الأرشيف الذكي
+
+smart-archive-enabled-help = عرض الأرشيف الذكي في قائمة السياق والعمل السريع. تحت القائمة يحتوي فقط على استراتيجيات متطابقة. إلغاء الافتراض
+
+smart-archive-replaceArchive = استبدال الأرشيف الرئيسي
+
+smart-archive-replaceArchive-help = استخدم Smart Archive لقطع الأرشيف، شريط الأدوات، والعمل الكلي.إيقاف بشكل افتراضي.لا يزال قائمة السياق يقدم الأرشيف العادي.إمكانية هذا لا تأتي حتى يتم تمكين Smart Archive.
+
+smart-archive-strategy = استراتيجية المطابقة المفضلة
+
+smart-archive-strategy-help = اختر كيف يجد الأرشيف الذكي إجراءات سريعة الرسائل ذات الصلة.وقد يقدم قائمة السياق أيضًا كل استراتيجية بشكل فردي.
+
+smart-archive-option-strategy-sender = ملف آخر رسائل البريد الإلكتروني من هذا المرسل
+
+smart-archive-option-strategy-domain = ملف آخر رسائل البريد الإلكتروني من هذا النطاق
+
+smart-archive-option-strategy-conversation = ملف آخر رسائل البريد الإلكتروني في هذا المحادثة
+
+smart-archive-option-strategy-sender-frequency = المجلد المستخدم في معظم الأحيان لهذا المرسل
+
+smart-archive-multipleFolders = عندما يلتقي العديد من المجلدات
+
+smart-archive-multipleFolders-help = اسأل أي مجلد لاستخدامها، أو اختر تلقائيًا مجلدًا أحدث أو الأكثر شيوعًا.
+
+smart-archive-option-multipleFolders-ask = سألتني أن أختار
+
+smart-archive-option-multipleFolders-latest = استخدم أحدث المجلدات
+
+smart-archive-option-multipleFolders-most-used = استخدم المجلد الأكثر شيوعاً
+
+smart-archive-confirmation = تأكيد البوب
+
+smart-archive-confirmation-help = التحكم في مقصود التوقعات.الخيارات المطلوبة مجلد دائما تسأل، حتى عندما يتم إلغاء التحقق.إلغاء لا يحرك شيئا.
+
+smart-archive-option-confirmation-always = دائما عرض الوجهات
+
+smart-archive-option-confirmation-when-needed = إغلاق الملايين ومجموعات الوجه المتعددة
+
+smart-archive-option-confirmation-never = لا تأكيد إضافي
+
+smart-archive-fallback = عندما لا يتم العثور على رسائل متصلة
+
+smart-archive-fallback-help = استخدم المجلد الأرشيف العادي، واختر مجلدًا آخر مؤهلًا، أو قم بتفريغ الرسالة. الرسائل المزعجة تبقى حيث هي.
+
+smart-archive-option-fallback-archive = استخدم المجلد الأرشيف
+
+smart-archive-option-fallback-choose = سألتني عن اختيار مجلد
+
+smart-archive-option-fallback-cancel = إلغاء الرسالة
+
+smart-archive-historyLimit = الحد الأقصى للرسائل التاريخية لكل مجلد
+
+smart-archive-historyLimit-help = فحص إلى 10–100,000 سجلات التاريخ الأخيرة في كل مجلد مؤهل، بشكل مستقل. الافتراض : 1,000 بواسطة المجلد يتم التقاط البيانات الميتا فقط ؛ يتم تحديد الفحص غير الكامل بوضوح.
+
+smart-archive-includeSubdomains = إدراج النطاقات الفرعية
+
+smart-archive-includeSubdomains-help = بالنسبة لتطابق النطاق ، يمكن لـ example.com أيضًا مطابقة المرسلين في team.example.comإلغاء الافتراض: لا تتطابق المجالات غير ذات الصلة أبداً.
+
+smart-archive-excludedFolders = المجلدات المستبعدة من الاقتراحات
+
+smart-archive-excludedFolders-help = إضافة الإعفاءات كID:folder-id أو role:name، واحد لكل خط. يتم إبعاد جميع المجلدات الافتراضية، بما في ذلك الأرشيف، دائما من المقترحات المتطابقة والمجلدات، جنبا إلى جنب مع المجلدين الحاليين للرسالة، ومجلدات البحث والمجلدين غير القابلة للكتابة. لا يتوفر الأرشيف العادي إلا كإعادة التدوير المحدد بشكل منفصل؛ يُستبعد أيضًا دور:أرشيف هذا الإعادة التدويره.
+
+settings-folder-colour = ملصق الألوان
+
+settings-folders-colour = ملعقة ملعقة ملعقة ملعقة
+
+settings-folders-colour-help = الألوان المجلد أيقونات وأسماء. تحرير المجلد لإعطائه لونها الخاص.
+
+settings-alert-notifications-incoming-toast = البريد الإلكتروني توست
+
+settings-alert-help-notifications-incoming-toast = إظهار تحذير في التطبيق عند وصول البريد المطابق.
+
+settings-alert-notifications-incoming-native = إشعار البريد الإلكتروني الجديد
+
+settings-alert-help-notifications-incoming-native = استخدام إشعارات المتصفح أو نظام التشغيل.يتطلب إذن المتصفح.
+
+settings-alert-notifications-incoming-tab = وميض علامة تبويب المتصفح
+
+settings-alert-help-notifications-incoming-tab = يبدّل عنوان علامة التبويب حتى تنتقل إليها أو تنتهي مهلة التنبيه. عند تفعيل تقليل الحركة، يظهر مؤشر ثابت.
+
+settings-alert-notifications-incoming-highlight = إرسال رسائل متوفرة
+
+settings-alert-help-notifications-incoming-highlight = تبرز قصيرة الصفوف التي تم الحصول عليها حديثا دون تغيير في الاختيار.
+
+settings-alert-notifications-incoming-foreground = إشعارات الأصلية أثناء التركيز
+
+settings-alert-help-notifications-incoming-foreground = كما يظهر التحذيرات الأصلية أثناء استخدام هذا النافذة.
+
+settings-alert-notifications-incoming-include-junk = إمكانية إرسال هدايا ملف البريد المزعج
+
+settings-alert-help-notifications-incoming-include-junk = يتم تحويل البريد المزعج ما لم يتم تمكين ذلك. لا تزال قواعد نطاق المجلد والملفات المزعجة سارية المفعول.
+
+settings-alert-notifications-incoming-duration-seconds = مدة انتباه البريد الإلكتروني
+
+settings-alert-help-notifications-incoming-duration-seconds = ثانية قبل علامة التبويب الاهتمام و توقف ترتيب الارتباطات (2–120).
+
+settings-alert-notifications-incoming-scope = مجلد البريد الإلكتروني الجديد
+
+settings-alert-help-notifications-incoming-scope = اختر مربع الإدخال فقط، جميع المجلدات التي تتلقاها، أو المجلدات المختارة.الخطط، إرسال و إزالة لا يطلق أبدا تحذيرات البريد الإلكتروني الجديدة.
+
+settings-alert-notifications-events-queued = رسالة متوقعة أو مدرجة
+
+settings-alert-help-notifications-events-queued = اختر التحذيرات بعد أن يتم إرسال رسالة بنجاح أو التخطيط لها.يمكنك إلغاء إرسال رسالة إرسالها من مربع الخروج عندما تكون التحذيرات مخفية.
+
+settings-alert-notifications-events-sent = الرسالة التي يقبلها خادم البريد
+
+settings-alert-help-notifications-events-sent = اختيار التحذيرات بعد تقديم ناجح.هذا لا يثبت تسليم المستلم.
+
+settings-alert-notifications-events-failed = إرسال غير مؤكد أو غير مؤكد
+
+settings-alert-help-notifications-events-failed = اختر تحذيرات لإرسال الفشل والنتائج غير المؤكدة؛ يحتفظ Outbox بالظروف.
+
+settings-alert-notifications-events-security = إشعارات أمنية جديدة
+
+settings-alert-help-notifications-events-security = اختر تحذيرات تسجيلات مركز أمن جديد.تظل السجلات متاحة عندما يتم تحريك التحذيرات.
+
+settings-alert-notifications-events-update = نسخة تطبيق جديدة
+
+settings-alert-help-notifications-events-update = اختر التحذيرات عند إدخال نسخة جديدة من التطبيق.
+
+settings-alert-notifications-toasts-enabled = إظهار الإشعارات المنبثقة
+
+settings-alert-help-notifications-toasts-enabled = إظهار إشعارات مؤقتة داخل التطبيق. تظل مؤشرات التقدّم وأزرار التراجع متاحة.
+
+settings-alert-notifications-toasts-success = إشعارات النجاح
+
+settings-alert-help-notifications-toasts-success = إظهار تأكيدات النجاح.
+
+settings-alert-notifications-toasts-info = إشعارات المعلومات
+
+settings-alert-help-notifications-toasts-info = إظهار الإشعارات المعلوماتية.
+
+settings-alert-notifications-toasts-warning = إشعارات التحذير
+
+settings-alert-help-notifications-toasts-warning = إظهار تحذيرات مؤقتة.
+
+settings-alert-notifications-toasts-error = إشعارات الخطأ
+
+settings-alert-help-notifications-toasts-error = إظهار إشعارات خطأ مؤقتة. تظل الأخطاء ظاهرة في مواضعها في التطبيق.
+
+settings-alert-notifications-toasts-duration-seconds = مدة عرض الإشعار
+
+settings-alert-help-notifications-toasts-duration-seconds = المدة الافتراضية للإشعارات العادية بالثواني. تظل المهل الخاصة بالإجراءات المؤقتة سارية.
+
+settings-alert-notifications-toasts-limit = الحد الأقصى للإشعارات المرئية
+
+settings-alert-help-notifications-toasts-limit = الحد الأقصى للإشعارات العادية التي تظهر في وقت واحد (1–8).
+
+settings-alert-notifications-toasts-swipe = سباق إلى الإقالة
+
+settings-alert-help-notifications-toasts-swipe = إخفاء الإشعارات المنبثقة بالسحب الأفقي بالإصبع أو القلم.
+
+settings-alert-offline-request-persistence = توفير التخزين المستمر للمتصفح
+
+settings-alert-help-offline-request-persistence = عندما يتم تشغيل البريد المشفّع عبر الإنترنت، يقدم طلب استمرارية المتصفح لحماية الكاش من التخلص التلقائي.
+
+settings-alert-notifications-incoming-folders = المجلدات التحذيرية المختارة
+
+settings-alert-help-notifications-incoming-folders = يتم تضمين معرفات المجلد عند استخدام نطاق المجلد المحدد.
+
+settings-alert-notifications-incoming-muted-folders = المجلدات المتحولة
+
+settings-alert-help-notifications-incoming-muted-folders = لا تنبيه أبدا عن الرسائل في هذه المجلدات، بما في ذلك عندما يتطابق قاعدة الإشعار.
+
+settings-alert-channels-title = قنوات البريد الإلكتروني
+
+settings-alert-events-title = أحداث إشعار أخرى
+
+settings-alert-toasts-title = ظاهرة التوت والسلوك
+
+settings-alert-folder-help = المجلدات المختلطة تأخذ الأولوية.التوافق مع القواعد المختلطة يمنع جميع قنوات البريد الإلكتروني الجديدة.الرسالة، والخطط، والخسائر دائما محظورة.
+
+settings-alert-scope-received = جميع المجلدات المقبولة
+
+settings-alert-scope-inbox = إدخال فقط
+
+settings-alert-scope-selected = المجلدات المختارة
+
+settings-alert-mode-none = لا تحذير
+
+settings-alert-mode-toast = تطبيق توست
+
+settings-alert-mode-native = إشعار الأصلي
+
+settings-alert-mode-both = التهاب المفاصل والتحذير الأصلي
+
+settings-alert-folders-title = إشعارات المجلدات
+
+settings-storage-offer = حماية كاش البريد غير المباشر لهذا الجهاز من التخلص التلقائي من المتصفح؟
+
+settings-storage-request = طلب تخزين دائم
+
+settings-storage-granted = التخزين المستمر الممنوح لهذا الموقع.
+
+settings-storage-refused = لا يمنح المتصفح استمرارية.الرسائل المختبئة قد يتم إزالتها؛ يمكنك الانسحاب في الإعدادات.
+
+settings-storage-quota = تخزين البريد الالكتروني : { $used } المستخدمة من { $quota } متوفرة على هذا الموقع.
+
+settings-storage-quota-help = يتحكم المتصفح في حصة ويمكن أن يمنح الاستمرارية دون عرض حوار. لا يحتفظ الاستمرارية بمساحة إضافية على القرص. تنطبق ميزانية التخزين على هذا الجهاز؛ تشارك صناديق البريد المرتبطة بتخزين الموقع.
+
+settings-storage-budget-warning = الميزانية المعدلة للكاش تتجاوز حصة المتصفح المتوقعة. قد يرفض المتصفح بيانات إضافية مخفية.
+
+settings-alert-new-update = نسخة جديدة من التطبيق متاحة.
+
+settings-alert-new-security = إعلان أمن جديد يحتاج إلى انتباهك.
+
+settings-alert-tab-mail = البريد الجديد
+
+settings-alert-tab-events = الأحداث & توست
+
+settings-alert-tab-browser = البريد الإلكتروني & storage
+
+settings-alert-tab-quiet = ساعات الهدوء والقواعد
+
+settings-alert-manage-rules = إدارة قواعد الإخطار
+
+settings-alert-back = العودة إلى الإشعارات
+
+settings-alert-rule-intro = يلائم النص في اسم المرسل أو الموضوع أو المجلد. يلائم قواعد الصمت يولي الأولوية. يتم حفظ القواعد فقط بعد التحقق.
+
+settings-alert-rule-empty = لا توجد قواعد إخطار حتى الآن. إضافة قاعدة لتغيير المطابقة البريد الإلكتروني أو السماح صراحة في مجلداتك المختارة.
+
+settings-alert-rule-editor = قاعدة الإشعار
+
+settings-alert-rule-name = اسم القاعدة (اختياري)
+
+settings-alert-rule-invalid = أدخل النص المقابل (حتى 256 حرفًا) واسم يصل إلى 128 حرفًا.
+
+settings-alert-rule-deleted = قاعدة الإخطار محذوفة.
+
+settings-alert-background-scope = يتم تقييم تحذيرات المجلدات أو المجلدات المختلطة بينما يفتح Mailwoman. يتم قمع تحذيرات نظام الخلفية المجانية للمحتوى لهذه النقاط بحيث لا يمكنها أن تتجاوز تفضيلاتك.
+
+settings-alert-notifications-incoming-only-matching-rules = إشعار فقط بالقواعد المتوافقة
+
+settings-alert-help-notifications-incoming-only-matching-rules = إبلاغ البريد فقط يتوافق مع قاعدة إبلاغ. لا يزال الامتثال لقواعد الصمت والساعات الصمتية والملفات الصمتية يولي الأولوية.
+
+smart-archive-option-strategy-ai-context = الذكاء الاصطناعي مع سياق الرسالة (يتطلب إذن مساعد؛ دائما مراجعة)
+
+smart-archive-historyDays = تاريخ العصر في الأيام
+
+smart-archive-historyDays-help = البحث فقط هذا العديد من الأيام التاريخية في كل مجلد مؤهل. 0 البحث عن جميع المواعدة الحد الأقصى : 36,500 أيام .
+
+smart-archive-history-per-folder = الحد الأقصى للرسائل التاريخية لكل مجلد
+
+smart-archive-history-per-folder-help = فحص إلى 10–100,000 تسجيل التاريخ الأخير بشكل مستقل في كل مجلد مؤهل. الافتراض : 1,000 بواسطة المجلد يتم التقاط البيانات الميتا فقط ؛ تتطلب فحص المجلدات المقبولة أو غير متوفر مراجعة.
+
+cache-persistLists = حفظ قائمة الرسائل في هذا المتصفح
+
+cache-persistLists-help = تمكينها بشكل افتراضي.حفظ المجلدات المشفرة وقائمة البحث البيانات الميتا بين الزيارات، ضمن حدود حجم الخزانة.الرسائل الهيئات تستخدم إعدادات التخزين منفصلة.إلغاء هذا يزيل القوائم المحفوظة للحساب الحالي.
+
+cache-listRetentionSeconds = قائمة الرسائل ( ثواني )
+
+cache-listRetentionSeconds-help = الحفاظ على القوائم المحفوظة لمدة 30 يومًا بشكل افتراضي.اختر من ساعة إلى ثلاث سنوات.تجدد القوائم عند فتحها.يتم إلغاء التقاط الصور النادرة المتأخرة.
+
+cache-deltaUpdates = تجديد القوائم باستخدام التغييرات
+
+cache-deltaUpdates-help = إعادة استخدام استرداد استعلام وتغيير الرسالة حالات وتغيير العناوين. غير مدعومة أو انتهاء الصلاحية حالات تغيير يثير التجديد الكامل.
+
+smart-archive-rules = قواعد الأرشيف المضمون
+
+smart-archive-rules-help = يتم فحص القواعد في ترتيب. يجب أن تتوافق جميع المعايير، وتجاهل حالة الرسالة. تنطبق القواعد فقط على صندوق البريد المحدد ومصدر التخزين. تستخدم معايير الجسم الكاملة، لا تحددها أبدا، وربما تتطلب مراجعة.
+
+smart-archive-rules-invalid = أدخل مربع البريد ومصدر التخزين ومعيار واحد على الأقل صالح للتطابق. قواعد السباحة لا يمكن أن يكون لها وجهة. في معظم 100 قواعد فريدة من نوعها مسموح بها.
+
+smart-archive-rule-enabled = مفعّل
+
+smart-archive-rule-edit = تحرير القاعدة
+
+smart-archive-rule-up = تحرك القواعد
+
+smart-archive-rule-down = تحريك القاعدة إلى أسفل
+
+smart-archive-rule-remove = إلغاء القاعدة
+
+smart-archive-rule-add = إضافة قاعدة
+
+smart-archive-rule-accountId = Mailbox حساب ID
+
+smart-archive-rule-storageAuthority = سلطة مصدر التخزين
+
+smart-archive-rule-sender = العنوان المباشر للرسالة
+
+smart-archive-rule-senderDomain = إرسال ديمون دقيق
+
+smart-archive-rule-subjectContains = الموضوع يحتوي على
+
+smart-archive-rule-bodyContains = كاملة الرسالة الجسم يحتوي على
+
+smart-archive-rule-folderId = ID المجلد الوجهة (أرشيف فقط)
+
+smart-archive-rule-action = الإجراء
+
+smart-archive-rule-archive = أرشيف إلى folder
+
+smart-archive-rule-skip = سكاي أرشيف
+
+smart-archive-rule-save-help = يتم وضع قواعد جديدة أولاً. يحافظ التحرير على الأولوية الحالية. يتم تجاهل المعايير الفارغة. يستخدم التوافق النص الحرفي، دون تعبيرات منتظمة. يبقى صندوق البريد ومصدر التخزين صريحًا عند التحرير.
+
+smart-archive-rule-save = حفظ القاعدة أولاً
+
+smart-archive-rule-cancel = إلغاء التحرير
+
+settings-mailing-lists-title = تذكر قائمة البريد
+
+settings-mailing-lists-help = قوائم تم العثور عليها في الرسائل التي فتحتها.مراجعة الأوامر التي تم توفيرها من قبل المرسلين قبل اتخاذ الإجراءات؛ هذا ليس دليل الاشتراك الحي.
+
+settings-mailing-lists-private = يتم تخزينها بشكل خاص في التخزين المشفر لهذا المتصفح عند توفره؛ لا يتم مزامنتها مع أجهزة أخرى.
+
+settings-mailing-lists-session = تذكر هذه الجلسة.مخزن المتصفح الخاص غير متوفر حاليا.
+
+settings-mailing-lists-search = البحث عن القوائم المذكورة
+
+settings-mailing-lists-empty = لا تذكر قائمة المباريات.
+
+settings-mailing-lists-manage = إدارة
+
+settings-mailing-lists-forget = نسيان
+
+settings-mailing-lists-requested = عدم الاشتراك المطلوب؛ حالة التسليم غير مسجلة
+
+settings-mailing-lists-still-receiving = البريد الإلكتروني الذي تم استلامه بعد طلب الإلغاء
+
+settings-mailing-lists-observed = انظر في البريد الإلكتروني الخاص بك؛ حالة الاشتراك غير مسجلة
+
+settings-mailing-lists-kept = كيب المرسلة
+
+settings-mailing-lists-subscribe = Subscribe (الروابط المقدمة من الناقل)
+
+cache-help-browser-storage = الحفاظ على المجلدات التي زرتها والبحث جاهز للانفتاح. يتم تشفير قائمة الرسائل وتخزينها في هذا المتصفح لمدة 30 يوما بشكل افتراضي، ضمن حدود الإدخال والبايت. يبقى الكيانات المفتوحة في ذاكرة الجلسة ما لم يتم تمكين التخزين غير المحدود. لا يظهر تحميل الرسائل قراءة أو تحميل الصور عن بعد.
+
+cache-retention-indefinite-help = إلغاء الافتراض. الحفاظ على أجهزة الرسائل المفتوحة في تخزين المتصفح المشفر دون حد عمر. القوائم المحفوظة أيضا تجاهل وقت الاحتفاظ الخاصة بهم بينما يتم تشغيل محول التخزين منفصل. إلغاء هذا يزيل الأجهزة المحفوظة ويعيد حدود الاحتفاظ القائمة. إزالة البريد المنسد المفتوح كلاهما. لا يتم تنزيل الارتباطات للاستخدام غير المباشر.
+
+smart-archive-rule-save-existing = حفظ القاعدة

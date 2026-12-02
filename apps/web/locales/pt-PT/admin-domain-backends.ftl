@@ -38,8 +38,8 @@ backend-editor-username-format = Formato do nome de utilizador de autenticação
 backend-editor-username-help = Só muda o nome de utilizador enviado para este back-end. Os IDs de conta, as identidades de e-mail, os aliases e os sujeitos de políticas mantêm-se inalterados. O JMAP utiliza atualmente a identidade de e-mail completa.
 backend-editor-format-fullEmail = Endereço de e-mail completo
 backend-editor-format-localUser = Nome de utilizador local
-backend-editor-format-domainUser = DOMAIN\username
-backend-editor-format-userRealm = username@realm
+backend-editor-format-domainUser = Domínio / Nome de usuário
+backend-editor-format-userRealm = Nome do usuário@realm
 backend-editor-format-custom = Modelo personalizado
 backend-editor-auth-domain = Domínio de autenticação
 backend-editor-auth-domain-help = O diretório ou domínio Windows colocado antes da barra invertida, por exemplo CORP. Isto não altera o domínio de e-mail.
@@ -126,4 +126,3 @@ backend-ews-workstation = Estação de trabalho (opcional)
 backend-ews-workstation-help = Nome opcional enviado na negociação NTLM. Deixe vazio para usar o valor predefinido.
 backend-ews-domain = Domínio Windows (NTLM)
 backend-ews-domain-help = Domínio NTLM obrigatório, independente do formato do nome de utilizador. Até 128 letras ASCII, algarismos, pontos, sublinhados ou hífenes.
-

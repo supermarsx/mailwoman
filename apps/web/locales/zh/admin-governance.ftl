@@ -1,3 +1,5 @@
+# Translation is awaiting native review.
+
 governance-contract = 合同
 governance-transfer = 数据传输
 governance-control = 控制措施映射
