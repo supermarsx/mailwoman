@@ -48,6 +48,31 @@ it('cancels rejected response bodies instead of leaving uncounted downloads runn
  const result=await embedReplyImages(`<p>Keep text</p><img src="mw-rc:0">${image()}`,o);
  expect(cancel).toHaveBeenCalledOnce();expect(result.omitted).toBe(1);expect(o.upload).not.toHaveBeenCalled();expect(result.html).toContain('Keep text');
 });
+it.each([429,503])('honors Retry-After and embeds an image after a transient %i',async status=>{
+ vi.useFakeTimers();
+ const cancelled=vi.fn();
+ const response=new Response(new ReadableStream({cancel:cancelled}),{status,headers:{'retry-after':'5'}});
+ const o=options({fetcher:vi.fn<typeof apiFetch>().mockResolvedValueOnce(response).mockImplementation(async()=>png())});
+ const work=embedReplyImages(`<img src="mw-rc:0">${image()}`,o);
+ await vi.advanceTimersByTimeAsync(4999);
+ expect(o.fetcher).toHaveBeenCalledOnce();
+ expect(cancelled).toHaveBeenCalledOnce();
+ await vi.advanceTimersByTimeAsync(1);
+ const result=await work;
+ expect(o.fetcher).toHaveBeenCalledTimes(2);
+ expect(o.upload).toHaveBeenCalledOnce();
+ expect(result.omitted).toBe(0);
+});
+it('keeps the reply and stops retrying when Retry-After exceeds the image deadline',async()=>{
+ vi.useFakeTimers();
+ const o=options({imageLoadBudgetMs:1000,fetcher:vi.fn<typeof apiFetch>().mockResolvedValue(new Response(null,{status:429,headers:{'retry-after':'5'}}))});
+ const work=embedReplyImages(`<p>Text remains</p><img src="mw-rc:0">${image()}`,o);
+ await vi.advanceTimersByTimeAsync(1000);
+ const result=await work;
+ expect(result.omitted).toBe(1);
+ expect(result.html).toContain('Text remains');
+ expect(o.fetcher).toHaveBeenCalledOnce();
+});
 it('never uploads or publishes into a changed account after a late image response',async()=>{
  let current=true,release!:(response:Response)=>void;const o=options({current:()=>current,fetcher:vi.fn<typeof apiFetch>().mockImplementation(()=>new Promise(resolve=>{release=resolve;}))});const work=embedReplyImages(`<img src="mw-rc:0">${image()}`,o);await vi.waitFor(()=>expect(o.fetcher).toHaveBeenCalledOnce());current=false;release(png());await expect(work).rejects.toMatchObject({name:'AbortError'});expect(o.upload).not.toHaveBeenCalled();
 });

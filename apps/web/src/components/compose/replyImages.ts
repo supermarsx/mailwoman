@@ -14,6 +14,25 @@ function bounded<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
  if(signal.aborted)return Promise.reject(abort());
  return new Promise((resolve,reject)=>{const cancelled=()=>reject(abort());signal.addEventListener('abort',cancelled,{once:true});work.then(resolve,reject).finally(()=>signal.removeEventListener('abort',cancelled));});
 }
+async function fetchReplyImage(fetcher:typeof apiFetch,src:string,accountId:string,signal:AbortSignal):Promise<Response>{
+ for(let attempt=0;;attempt++){
+  if(signal.aborted)throw abort();
+  const response=await bounded(fetcher(src,{signal,redirect:'error',headers:{'X-Mailwoman-Account':accountId}}),signal);
+  const retryable=response.status===429||response.status===503||
+   (response.status>=500&&response.headers.get('x-mw-remote-retryable')==='1');
+  if(!retryable||attempt>=2)return response;
+  void response.body?.cancel().catch(()=>undefined);
+  const retryAfter=response.headers.get('retry-after');
+  const delay=retryAfter===null?0:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+   const backoff=500*2**attempt;
+   await bounded(new Promise<void>(resolve=>{
+    timer=setTimeout(resolve,Math.min(2_147_483_647,Math.max(backoff,Number.isNaN(delay)?0:delay)));
+   }),signal);
+  }finally{clearTimeout(timer);}
+ }
+}
 function cssUrls(source:string,replace:(value:string)=>string):string {
  const tokens=tokenize({css:source});let result='';
  for(let index=0;index<tokens.length;index++){
@@ -91,7 +110,7 @@ export async function embedReplyImages(html:string,options:ReplyImageOptions):Pr
       const path=image.kind==='remote'?signed.images.find(item=>item.url===image.value)?.src:signed.parts.find(item=>item.blobId===image.value)?.src;
       const src=path?signedSource(path,image.kind==='remote'?'i':'p',remoteServerBase()):null;
       if(!src)continue;
-      const response=await bounded((options.fetcher??apiFetch)(src,{signal:imageSignal,redirect:'error',headers:{'X-Mailwoman-Account':options.accountId}}),imageSignal);
+      const response=await fetchReplyImage(options.fetcher??apiFetch,src,options.accountId,imageSignal);
       if(!current()||budgetExhausted){void response.body?.cancel().catch(()=>undefined);break;}
       if(!response.ok||response.headers.get('x-mw-remote-content')==='tracker'||response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='image/png'||Number(response.headers.get('content-length'))>MAX_BYTES){void response.body?.cancel().catch(()=>undefined);continue;}
       const reader=response.body?.getReader();if(!reader)continue;const chunks:Uint8Array[]=[];let length=0;
