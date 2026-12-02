@@ -29,6 +29,15 @@ send-later-err-invalid = Enter a valid date and time.
 send-later-err-past = Choose a time in the future.
 send-later-err-horizon = That is too far ahead. Messages can be scheduled up to { $days } days in advance.
 send-later-err-off = Scheduled sending is turned off by your administrator.
+send-later-settings-title = Scheduled sending
+send-later-settings-help = Configure the shortcuts in Send later and in the Outbox’s Edit send time dialog. You can also choose any date and time within the scheduling limit.
+send-later-offline-help = Once the server confirms the schedule, it sends at the scheduled time even if you close the browser or go offline. A schedule created offline waits for server confirmation.
+send-later-horizon-now = The current scheduling limit lets you schedule as far ahead as { $when }.
+send-later-open-outbox = Manage scheduled messages in the Outbox
+send-later-presets-label = Send later presets
+send-later-save-presets = Save presets
+send-later-next-time = Next send time
+send-later-calendar-help = Minutes and hours count from now. Calendar rules use this device’s time zone. The Send later menu shows choices within the scheduling limit.
 
 send-queued = Message queued — sends in
 send-queued-undo = Undo

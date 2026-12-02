@@ -41,6 +41,9 @@ export function OutboxEditTime(props: OutboxEditTimeProps): JSX.Element {
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [now] = createSignal(new Date());
+  const displayTime = (at: Date | string) => formatDateTime(at, {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: localTimeZone(),
+  });
   let panel: HTMLDivElement | undefined;
   onMount(() => {
     void loadCatalog('send-delay');
@@ -71,13 +74,13 @@ export function OutboxEditTime(props: OutboxEditTimeProps): JSX.Element {
       <div class="outbox-edit-time" role="dialog" aria-modal="true" aria-label={t('outbox-edit-time')} ref={panel} data-testid="outbox-edit-time">
         <h3 class="outbox-edit-time__title">{t('outbox-edit-time')}</h3>
         <Show when={props.current !== null}>
-          <p class="send-later__zone">{t('outbox-edit-time-current', { when: formatDateTime(props.current ?? '') })}</p>
+          <p class="send-later__zone">{t('outbox-edit-time-current', { when: displayTime(props.current ?? '') })}</p>
         </Show>
         <For each={sendLaterPresets(now())}>
           {(preset) => (
             <button type="button" class="send-later__item" data-preset={preset.id} disabled={busy()} onClick={() => void apply(preset.at)}>
-              <span>{t(`send-later-preset-${preset.id}`)}</span>
-              <span class="send-later__when">{formatDateTime(preset.at.toISOString())}</span>
+              <span>{preset.label ?? t(`send-later-preset-${preset.id}`)}</span>
+              <span class="send-later__when">{displayTime(preset.at)}</span>
             </button>
           )}
         </For>
@@ -93,7 +96,7 @@ export function OutboxEditTime(props: OutboxEditTimeProps): JSX.Element {
         </Show>
         <div class="outbox-edit-time__actions">
           <button type="button" class="btn btn--ghost" onClick={() => props.onClose()}>{t('send-later-cancel')}</button>
-          <button type="button" class="btn btn--primary" data-testid="outbox-edit-time-save" disabled={busy()} onClick={() => void apply(new Date(value()))}>{t('outbox-edit-time-save')}</button>
+          <button type="button" class="btn btn--primary" data-testid="outbox-edit-time-save" disabled={busy()} onClick={() => void apply(value() === toLocalInput(start) ? start : new Date(value()))}>{t('outbox-edit-time-save')}</button>
         </div>
       </div>
     </div>

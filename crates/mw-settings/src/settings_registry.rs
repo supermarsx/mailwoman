@@ -89,6 +89,16 @@ impl Scopes {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn scheduled_send_limits_accept_admin_user_settings_only() {
+    for key in ["mail.send.maxDelayedSeconds", "mail.send.maxQueued"] {
+        let scopes = lookup(key).unwrap().scopes;
+        assert!(scopes.allows(SettingScope::AdminUser));
+        assert!(!scopes.allows(SettingScope::User));
+    }
+}
+
 /// How an environment variable relates to the stored value (DC2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Precedence {
@@ -167,6 +177,8 @@ pub enum Kind {
     AssistantTriggers,
     /// Editable, bounded message snooze rules.
     SnoozePresets,
+    /// Editable, bounded send-time choices.
+    SendLaterPresets,
     FilePreviews,
     Bool,
     Int {
@@ -255,6 +267,7 @@ impl Kind {
             Kind::DatabasePool => json!({"type":"databasePool","restartRequired":true}),
             Kind::FilePreviews => json!({"type":"filePreviews"}),
             Kind::SnoozePresets => json!({"type":"snoozePresets","maxItems":32}),
+            Kind::SendLaterPresets => json!({"type":"sendLaterPresets","maxItems":32}),
             Kind::MessageNotices => json!({"type":"messageNotices","maxItems":20}),
             Kind::MessageTemplates => {
                 json!({"type":"messageTemplates","maxItems":20,"maxTitleLength":80,"maxBodyLength":8000,"maxHtmlLength":32000,"maxBytes":65536})
@@ -2815,10 +2828,18 @@ pub static REGISTRY: &[SettingDef] = &[
         "Allow recalling a message during the undo-send window; off sends immediately (scheduled sends are unaffected)"
     ),
     def!(
+        "mail.send.presets",
+        Kind::SendLaterPresets,
+        snooze_presets::SEND_LATER_DEFAULT,
+        GDU,
+        "mail",
+        "Editable scheduled-send shortcuts; custom date and time remains available"
+    ),
+    def!(
         "mail.send.maxDelayedSeconds",
         int(0, 31536000),
         "7776000",
-        GD,
+        GDA,
         "mail",
         "How far ahead a message may be scheduled, in seconds (default 90 days, maximum 1 year; 0 turns scheduling off)"
     ),
@@ -2826,7 +2847,7 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail.send.maxQueued",
         int(1, 5000),
         "200",
-        GD,
+        GDA,
         "mail",
         "Queued or scheduled messages allowed per mailbox"
     ),
@@ -9481,6 +9502,12 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
         Kind::SnoozePresets => {
             if !snooze_presets::valid(value) {
                 return bad("expected up to 32 unique snooze presets with a bounded interval or calendar rule and HH:MM time".into());
+            }
+            Ok(value.clone())
+        }
+        Kind::SendLaterPresets => {
+            if !snooze_presets::valid_send_later(value) {
+                return bad("expected up to 32 unique send-time presets with a bounded interval or calendar rule and HH:MM time".into());
             }
             Ok(value.clone())
         }

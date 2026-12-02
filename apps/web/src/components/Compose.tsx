@@ -44,6 +44,7 @@ import {transportBase} from '../api/transport.ts';
 import {apiFetch} from '../api/http.ts';
 import {DraftsPopup} from './compose/DraftsPopup.tsx';
 import {SendLaterMenu} from './compose/SendLaterMenu.tsx';
+import {toLocalInput} from '../state/sendDelay.ts';
 import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
 import {ImportDraftAction} from './compose/ImportDraftAction.tsx';
@@ -1888,7 +1889,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     // field left as typed. It is never turned into an immediate send.
     let sendAtIso: string | null = null;
     if (sendAt() !== '') {
-      // datetime-local yields a local wall-clock string; convert to a UTC ISO.
+      // The ribbon field holds a wall time and the quick menu supplies an instant.
       const at = new Date(sendAt());
       if (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()) {
         setError(t('mail-compose-send-later-past'));
@@ -2578,8 +2579,8 @@ export function Compose(props: DraftAttachmentHandlers & {
                     <span class="compose-rib__text">{t('mail-compose-send-later')}</span>
                     <input
                       type="datetime-local"
-                      min={minSendAt()}
-                      value={sendAt()}
+                      min={sendAt().endsWith('Z') ? undefined : minSendAt()}
+                      value={sendAt().endsWith('Z') ? toLocalInput(new Date(sendAt())) : sendAt()}
                       onFocus={() => setMinSendAt(nextLocalMinute(new Date()))}
                       onInput={(e) => setSendAt(e.currentTarget.value)}
                       // The browser blocks the submit itself for a value under `min`;

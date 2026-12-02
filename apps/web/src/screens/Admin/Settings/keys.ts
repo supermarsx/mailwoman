@@ -114,6 +114,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'mail.send.recallDelaySeconds',
   'mail.send.recallDelayMaxSeconds',
   'mail.send.allowRecall',
+  'mail.send.presets',
   'mail.send.maxDelayedSeconds',
   'mail.send.maxQueued',
   'mail.rowActionsMode',

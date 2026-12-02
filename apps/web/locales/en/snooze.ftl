@@ -20,6 +20,13 @@ snooze-kind-end-week = End of the week
 snooze-kind-end-month = End of the month
 snooze-kind-next-month = Next month
 snooze-rule-hours = Hours from now
+snooze-kind-minutes = { $count ->
+    [one] In { $count } minute
+   *[other] In { $count } minutes
+    }
+snooze-kind-today = Later today
+snooze-rule-minutes = Minutes from now
+snooze-rule-today = Later today
 snooze-rule-days = Calendar days from now
 snooze-rule-tomorrow = Tomorrow
 snooze-rule-next-week = Next week

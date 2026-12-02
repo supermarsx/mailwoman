@@ -6,6 +6,9 @@
   inset-inline-start: 0;
   z-index: 30;
   min-width: 16rem;
+  max-inline-size: min(24rem, 80vw);
+  max-block-size: min(24rem, 55vh);
+  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -27,6 +30,7 @@
 }
 .send-later__item:hover,
 .send-later__item:focus-visible { background: var(--bg); }
+.send-later__item > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .send-later__when,
 .send-later__zone { color: var(--text-dim); font-size: 0.8rem; margin: 0; }
 .send-later__picker { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.4rem 0.55rem; }

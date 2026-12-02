@@ -1,6 +1,6 @@
 // "Send later" split-button next to Send: quick presets and a date-time picker
-// showing the viewer's time zone. Picking a time calls `onPick` with the local
-// `datetime-local` value; the composer schedules it through its normal send
+// showing the viewer's time zone. Picking a time calls `onPick` with its exact
+// instant; the composer schedules it through its normal send
 // path, so pre-send checks run before the message is queued.
 
 import { For, Show, createSignal, onMount, type JSX } from 'solid-js';
@@ -17,7 +17,7 @@ import {
 
 export interface SendLaterMenuProps {
   disabled?: boolean;
-  onPick: (localValue: string) => void;
+  onPick: (isoUtc: string) => void;
 }
 
 function problem(check: SendAtCheck): string {
@@ -51,7 +51,7 @@ export function SendLaterMenu(props: SendLaterMenuProps): JSX.Element {
       return;
     }
     setOpen(false);
-    props.onPick(toLocalInput(at));
+    props.onPick(at.toISOString());
   }
   function submitCustom(): void {
     choose(new Date(value()));
@@ -76,8 +76,8 @@ export function SendLaterMenu(props: SendLaterMenuProps): JSX.Element {
           <For each={sendLaterPresets(now())}>
             {(preset) => (
               <button type="button" role="menuitem" class="send-later__item" data-preset={preset.id} onClick={() => choose(preset.at)}>
-                <span>{t(`send-later-preset-${preset.id}`)}</span>
-                <span class="send-later__when">{formatDateTime(preset.at.toISOString())}</span>
+                <span>{preset.label ?? t(`send-later-preset-${preset.id}`)}</span>
+                <span class="send-later__when">{formatDateTime(preset.at, { dateStyle: 'medium', timeStyle: 'short', timeZone: localTimeZone() })}</span>
               </button>
             )}
           </For>

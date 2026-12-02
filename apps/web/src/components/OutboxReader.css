@@ -1,6 +1,6 @@
 /* Outbox reader, edit-time dialog and the queued-count chip. Design tokens only. */
 .outbox-edit-time__scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--scrim); }
-.outbox-edit-time { display: flex; flex-direction: column; gap: 0.25rem; width: min(24rem, calc(calc(100vw / var(--mw-ui-zoom, 1)) - 2rem)); padding: 0.9rem; border: var(--border-hair) solid var(--border); border-radius: var(--radius-md); background: var(--bg-alt); color: var(--text); }
+.outbox-edit-time { display: flex; flex-direction: column; gap: 0.25rem; width: min(24rem, calc(calc(100vw / var(--mw-ui-zoom, 1)) - 2rem)); max-block-size: calc(100dvh / var(--mw-ui-zoom, 1) - 2rem); overflow-y: auto; padding: 0.9rem; border: var(--border-hair) solid var(--border); border-radius: var(--radius-md); background: var(--bg-alt); color: var(--text); }
 .outbox-edit-time__title { margin: 0 0 0.25rem; font-size: 1rem; }
 .outbox-edit-time__actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
 

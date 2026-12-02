@@ -100,6 +100,21 @@ pub const DEFAULT: &str = r#"[
 ]"#;
 
 pub fn valid(value: &Value) -> bool {
+    valid_calendar_presets(value, false)
+}
+
+pub const SEND_LATER_DEFAULT: &str = r#"[
+  {"id":"hour","kind":"hours","amount":1,"enabled":true},
+  {"id":"today","kind":"today","time":"17:00","enabled":true},
+  {"id":"tomorrow","kind":"tomorrow","time":"09:00","enabled":true},
+  {"id":"monday","kind":"weekday","weekday":1,"time":"09:00","enabled":true}
+]"#;
+
+pub fn valid_send_later(value: &Value) -> bool {
+    valid_calendar_presets(value, true)
+}
+
+fn valid_calendar_presets(value: &Value, send_later: bool) -> bool {
     let Some(items) = value.as_array() else {
         return false;
     };
@@ -118,6 +133,16 @@ pub fn valid(value: &Value) -> bool {
         }
         let Some(kind) = row.get("kind").and_then(Value::as_str) else { return false; };
         match kind {
+            "minutes" if send_later => {
+                if !row.get("amount").and_then(Value::as_i64).is_some_and(|n| (1..=525_600).contains(&n)) {
+                    return false;
+                }
+            }
+            "today" if send_later => {
+                if row.contains_key("amount") {
+                    return false;
+                }
+            }
             "hours" | "days" => {
                 let max = if kind == "hours" { 87600 } else { 3650 };
                 if !row.get("amount").and_then(Value::as_i64).is_some_and(|n| (1..=max).contains(&n)) { return false; }
@@ -130,7 +155,7 @@ pub fn valid(value: &Value) -> bool {
             if needed { if !row.get(key).and_then(Value::as_i64).is_some_and(|n|(min..=max).contains(&n)){return false;} }else if row.contains_key(key){return false;}
         }
         if kind=="nth-weekday" {if !row.get("ordinal").and_then(Value::as_i64).is_some_and(|n|n==-1||(1..=5).contains(&n)){return false;}}else if row.contains_key("ordinal"){return false;}
-        if kind == "hours" { return !row.contains_key("time"); }
+        if matches!(kind, "hours" | "minutes") { return !row.contains_key("time"); }
         let Some(time) = row.get("time").and_then(Value::as_str) else { return false; };
         let b = time.as_bytes();
         b.len() == 5 && b[2] == b':' && [b[0], b[1], b[3], b[4]].iter().all(u8::is_ascii_digit) && &time[..2] < "24" && &time[3..] < "60"
@@ -141,6 +166,20 @@ pub fn valid(value: &Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn send_later_presets_accept_elapsed_minutes_and_same_day_without_changing_snooze() {
+        let defaults: Value = serde_json::from_str(SEND_LATER_DEFAULT).unwrap();
+        assert!(valid_send_later(&defaults));
+        let elapsed = json!([{"id":"short","kind":"minutes","amount":25,"enabled":true}]);
+        assert!(valid_send_later(&elapsed));
+        assert!(!valid(&elapsed));
+        assert!(!valid_send_later(&json!([
+            {"id":"short","kind":"minutes","amount":25,"time":"10:00","enabled":true}
+        ])));
+        assert!(!valid_send_later(&json!([
+            {"id":"end","kind":"today","time":"25:00","enabled":true}
+        ])));
+    }
     #[test]
     fn snooze_presets_validate_defaults_and_reject_ambiguous_or_unbounded_rules() {
         let defaults:Value=serde_json::from_str(DEFAULT).unwrap();

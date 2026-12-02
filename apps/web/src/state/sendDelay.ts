@@ -9,11 +9,20 @@
 // mail.send.recallDelayMaxSeconds, mail.send.allowRecall, mail.send.maxDelayedSeconds.
 
 import { settings } from '../api/settings.ts';
+import { resolveSnooze, snoozePresetLabel, validSendLaterPresets, type SnoozePreset } from './snooze.ts';
 
 export const RECALL_DELAY_KEY = 'mail.send.recallDelaySeconds';
 export const RECALL_MAX_KEY = 'mail.send.recallDelayMaxSeconds';
 export const ALLOW_RECALL_KEY = 'mail.send.allowRecall';
 export const HORIZON_KEY = 'mail.send.maxDelayedSeconds';
+export const SEND_LATER_PRESETS_KEY = 'mail.send.presets';
+
+export const DEFAULT_SEND_LATER_PRESETS: SnoozePreset[] = [
+  { id: 'hour', kind: 'hours', amount: 1, enabled: true },
+  { id: 'today', kind: 'today', time: '17:00', enabled: true },
+  { id: 'tomorrow', kind: 'tomorrow', time: '09:00', enabled: true },
+  { id: 'monday', kind: 'weekday', weekday: 1, time: '09:00', enabled: true },
+];
 
 export const DEFAULT_RECALL_SECONDS = 10;
 export const MAX_RECALL_SECONDS = 1800;
@@ -64,27 +73,44 @@ export function formatCountdown(totalSeconds: number): string {
 }
 
 export interface SendLaterPreset {
-  /** Fluent id suffix under `send-later-preset-`. */
-  id: 'hour' | 'today' | 'tomorrow' | 'monday';
+  id: string;
+  /** Omitted for the built-in Fluent labels. */
+  label?: string;
   at: Date;
 }
 
-function atHour(base: Date, dayOffset: number, hour: number): Date {
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset, hour, 0, 0, 0);
-  return d;
+function matchesBuiltIn(rule: SnoozePreset): boolean {
+  const builtIn = DEFAULT_SEND_LATER_PRESETS.find((p) => p.id === rule.id);
+  return builtIn !== undefined && builtIn.kind === rule.kind && builtIn.amount === rule.amount &&
+    builtIn.time === rule.time && builtIn.weekday === rule.weekday;
+}
+
+export function resolveSendLater(rule: SnoozePreset, now: Date, zone = localTimeZone()): string | null {
+  const at = resolveSnooze(rule, now, zone);
+  // Keep the stock 17:00 suggestion out of the menu when the evening is near.
+  if (at && rule.id === 'today' && matchesBuiltIn(rule) && Date.parse(at) - now.getTime() < 7_200_000) {
+    return null;
+  }
+  return at;
 }
 
 /** The quick choices at `now`, in the viewer's local time, within the horizon. */
 export function sendLaterPresets(now: Date, horizon = horizonSeconds()): SendLaterPreset[] {
-  const out: SendLaterPreset[] = [{ id: 'hour', at: new Date(now.getTime() + 3_600_000) }];
-  const evening = atHour(now, 0, 17);
-  if (evening.getTime() - now.getTime() >= 2 * 3_600_000) out.push({ id: 'today', at: evening });
-  const tomorrow = atHour(now, 1, 9);
-  out.push({ id: 'tomorrow', at: tomorrow });
-  const toMonday = ((8 - now.getDay()) % 7) || 7;
-  const monday = atHour(now, toMonday, 9);
-  if (monday.getTime() !== tomorrow.getTime()) out.push({ id: 'monday', at: monday });
-  return out.filter((p) => (p.at.getTime() - now.getTime()) / 1000 <= horizon);
+  const configured = settings()[SEND_LATER_PRESETS_KEY]?.value;
+  const rules = validSendLaterPresets(configured) ? configured : DEFAULT_SEND_LATER_PRESETS;
+  const zone = localTimeZone();
+  const out: SendLaterPreset[] = [];
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+    const iso = resolveSendLater(rule, now, zone);
+    if (!iso) continue;
+    const at = new Date(iso);
+    if (checkSendAt(at, now, horizon) !== 'ok') continue;
+    const stock = matchesBuiltIn(rule) && !rule.label;
+    if (stock && rule.id === 'monday' && out.some((p) => p.id === 'tomorrow' && p.at.getTime() === at.getTime())) continue;
+    out.push(stock ? { id: rule.id, at } : { id: rule.id, at, label: snoozePresetLabel(rule) });
+  }
+  return out;
 }
 
 export type SendAtCheck = 'ok' | 'invalid' | 'past' | 'horizon' | 'off';

@@ -149,7 +149,7 @@ export function ComposePreferences(props:{drafts?:JSX.Element}): JSX.Element {
       </>}</SettingRow>
     </SettingsCard>},
       {id:'editor',label:'cf-card-title',cards:['compose-card-defaults','compose-card-features'],content:<><ComposeDefaults/><ComposerFeatures/></>},
-      {id:'delivery',label:'cd-title',cards:['compose-card-delivery','compose-card-send-delay','compose-card-drafts'],content:<><ComposeDelivery/>{props.drafts}</>},
+      {id:'delivery',label:'cd-title',cards:['compose-card-delivery','compose-card-send-delay','compose-card-scheduled-send','compose-card-drafts'],content:<><ComposeDelivery/>{props.drafts}</>},
       {id:'notices',label:'notices-title',cards:['compose-card-notices'],content:<MessageNotices/>},
       {id:'templates',label:'response-templates-title',cards:['compose-card-templates'],content:<ResponseTemplatePreferences/>},
     ]}/>

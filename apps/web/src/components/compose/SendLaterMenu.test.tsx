@@ -5,7 +5,7 @@ import { SendLaterMenu } from './SendLaterMenu.tsx';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('SendLaterMenu', () => {
-  it('lists presets and passes the picked local time through', () => {
+  it('lists presets and passes the chosen instant through', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 0, 7, 9, 30));
     const onPick = vi.fn();
@@ -13,7 +13,7 @@ describe('SendLaterMenu', () => {
     fireEvent.click(document.querySelector('[aria-haspopup="menu"]')!);
     expect(document.querySelectorAll('[data-preset]').length).toBeGreaterThanOrEqual(4);
     fireEvent.click(document.querySelector('[data-preset="tomorrow"]')!);
-    expect(onPick).toHaveBeenCalledWith('2026-01-08T09:00');
+    expect(onPick).toHaveBeenCalledWith(new Date(2026, 0, 8, 9).toISOString());
   });
 
   it('refuses a custom time in the past and shows why', () => {
@@ -39,6 +39,6 @@ describe('SendLaterMenu', () => {
     const value = `${future.getFullYear()}-${p(future.getMonth() + 1)}-${p(future.getDate())}T${p(future.getHours())}:00`;
     fireEvent.input(document.querySelector('input[type="datetime-local"]')!, { target: { value } });
     fireEvent.click(screen.getByTestId('send-later-schedule'));
-    expect(onPick).toHaveBeenCalledWith(value);
+    expect(onPick).toHaveBeenCalledWith(new Date(value).toISOString());
   });
 });

@@ -129,8 +129,8 @@ export function ValueInput(props: ValueInputProps): JSX.Element {
         <Switch><Match when={props.kind.type==='assistantRules'}><ArchiveRulesEditor value={(()=>{try{const rows:unknown=JSON.parse(text());return Array.isArray(rows)?rows as ArchiveRule[]:[];}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))} disabled={props.disabled===true}/></Match>
         <Match when={props.kind.type==='assistantTriggers'}><TriggerEditor value={(()=>{try{const rows:unknown=JSON.parse(text());return Array.isArray(rows)?rows as AssistTrigger[]:[];}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))} disabled={props.disabled===true}/></Match></Switch></div>
       </Match>
-      <Match when={props.kind.type==='snoozePresets'}>
-        <SnoozePresetEditor value={(()=>{try{const rows:unknown=JSON.parse(text());return Array.isArray(rows)?rows as SnoozePreset[]:[];}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))} disabled={props.disabled} id={props.wiring.id} describedBy={props.wiring.describedBy}/>
+      <Match when={props.kind.type==='snoozePresets'||props.kind.type==='sendLaterPresets'}>
+        <SnoozePresetEditor sendLater={props.kind.type==='sendLaterPresets'} value={(()=>{try{const rows:unknown=JSON.parse(text());return Array.isArray(rows)?rows as SnoozePreset[]:[];}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))} disabled={props.disabled} id={props.wiring.id} describedBy={props.wiring.describedBy}/>
       </Match>
       <Match when={props.kind.type==='messageNotices'}><NoticeTemplateEditor value={(()=>{try{const value:unknown=JSON.parse(text());return Array.isArray(value)?value as MessageNotice[]:[];}catch{return [];}})()} onChange={rows=>props.onDraft(JSON.stringify(rows))} disabled={props.disabled} id={props.wiring.id} describedBy={props.wiring.describedBy}/></Match>
       <Match when={props.kind.type==='messageTemplates'}>

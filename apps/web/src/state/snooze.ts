@@ -7,7 +7,8 @@ void loadCatalog('snooze');
 export const SNOOZE_PRESETS_KEY='mail.snooze.presets';
 export const FOLLOW_UP_PRESETS_KEY='mail.followUp.presets';
 export const SNOOZE_KINDS=['hours','days','tomorrow','next-week','end-week','end-month','next-month','weekday','nth-weekday','day-of-month','next-year'] as const;
-export type SnoozeKind=typeof SNOOZE_KINDS[number];
+export const SEND_LATER_KINDS=['minutes','today',...SNOOZE_KINDS] as const;
+export type SnoozeKind=typeof SEND_LATER_KINDS[number];
 export interface SnoozePreset {id:string;kind:SnoozeKind;amount?:number;time?:string;label?:string;weekday?:number;ordinal?:number;day?:number;enabled:boolean}
 export const DEFAULT_SNOOZE_PRESETS:SnoozePreset[]=[
  {id:'later',kind:'hours',amount:3,enabled:true},
@@ -27,22 +28,31 @@ export const DEFAULT_SNOOZE_PRESETS:SnoozePreset[]=[
  {id:'next-year',kind:'next-year',time:'09:00',enabled:false},
 ];
 export function validSnoozePresets(value:unknown):value is SnoozePreset[]{
+ return validCalendarPresets(value,SNOOZE_KINDS);
+}
+export function validSendLaterPresets(value:unknown):value is SnoozePreset[]{
+ return validCalendarPresets(value,SEND_LATER_KINDS);
+}
+function validCalendarPresets(value:unknown,kinds:readonly SnoozeKind[]):value is SnoozePreset[]{
  if(!Array.isArray(value)||value.length>32)return false;
  const ids=new Set<string>();
  return value.every(item=>{
   if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).some(key=>!['id','kind','amount','time','label','enabled','weekday','ordinal','day'].includes(key)))return false;
   const p=item as SnoozePreset;
-  if(typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(p.id)||ids.has(p.id)||!SNOOZE_KINDS.includes(p.kind)||typeof p.enabled!=='boolean')return false;
+  if(typeof p.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(p.id)||ids.has(p.id)||!kinds.includes(p.kind)||typeof p.enabled!=='boolean')return false;
   ids.add(p.id);
   if(p.label!==undefined&&(typeof p.label!=='string'||![...p.label.trim()].length||[...p.label].length>80||/[\p{Cc}\p{Cf}]/u.test(p.label)))return false;
-  if(p.kind==='hours'||p.kind==='days'){
-   if(!Number.isInteger(p.amount)||p.amount!<1||p.amount!>(p.kind==='hours'?87600:3650))return false;
+  if(p.kind==='minutes'||p.kind==='hours'||p.kind==='days'){
+   if(!Number.isInteger(p.amount)||p.amount!<1||p.amount!>presetAmountMax(p.kind))return false;
   }else if(p.amount!==undefined)return false;
   if(p.kind==='weekday'||p.kind==='nth-weekday'){if(!Number.isInteger(p.weekday)||p.weekday!<0||p.weekday!>6)return false;}else if(p.weekday!==undefined)return false;
   if(p.kind==='nth-weekday'){if(!Number.isInteger(p.ordinal)||![1,2,3,4,5,-1].includes(p.ordinal!))return false;}else if(p.ordinal!==undefined)return false;
   if(p.kind==='day-of-month'){if(!Number.isInteger(p.day)||p.day!<1||p.day!>31)return false;}else if(p.day!==undefined)return false;
-  return p.kind==='hours'?p.time===undefined:typeof p.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time);
+  return p.kind==='minutes'||p.kind==='hours'?p.time===undefined:typeof p.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time);
  });
+}
+export function presetAmountMax(kind:SnoozeKind):number{
+ return kind==='minutes'?525600:kind==='hours'?87600:3650;
 }
 export function snoozeZone():string{return displayTimeZone(settings()['time.displayZone']?.value);}
 export function snoozeWeekStart():number{
@@ -57,13 +67,13 @@ export function snoozePresetLabel(p:SnoozePreset):string{
  if(p.kind==='nth-weekday')return t(p.ordinal===-1?'snooze-kind-last-weekday':'snooze-kind-nth-weekday',{weekday:scheduleWeekday(p.weekday!),ordinal:p.ordinal!});
  if(p.kind==='day-of-month')return t('snooze-kind-day-of-month',{day:p.day!});
  if(p.id==='later'&&p.kind==='hours'&&p.amount===3)return t('mail-snooze-later');
- return p.kind==='hours'||p.kind==='days'?t(`snooze-kind-${p.kind}`,{count:p.amount!}):t(`snooze-kind-${p.kind}`);
+ return p.kind==='minutes'||p.kind==='hours'||p.kind==='days'?t(`snooze-kind-${p.kind}`,{count:p.amount!}):t(`snooze-kind-${p.kind}`);
 }
 /** Calendar presets use wall time in the display zone; hours mean elapsed hours. */
 export function resolveSnooze(p:SnoozePreset,now=new Date(),zone=snoozeZone(),weekStart=snoozeWeekStart()):string|null{
  const rule={id:p.id,kind:p.kind,enabled:p.enabled,...(p.weekday!==undefined?{weekday:p.weekday}:{}),...(p.ordinal!==undefined?{ordinal:p.ordinal}:{}),...(p.day!==undefined?{day:p.day}:{}),...(p.amount!==undefined?{amount:p.amount}:{}),...(p.time!==undefined?{time:p.time}:{}),...(p.label!==undefined?{label:p.label}:{})};
- if(!validSnoozePresets([rule])||!Number.isFinite(now.getTime()))return null;
- if(p.kind==='hours')return new Date(now.getTime()+p.amount!*3600000).toISOString();
+ if(!validSendLaterPresets([rule])||!Number.isFinite(now.getTime()))return null;
+ if(p.kind==='minutes'||p.kind==='hours')return new Date(now.getTime()+p.amount!*(p.kind==='minutes'?60_000:3_600_000)).toISOString();
  const date=new Date(`${calendarDateInZone(now,zone)}T12:00:00Z`);
  if(p.kind==='days'||p.kind==='tomorrow')date.setUTCDate(date.getUTCDate()+(p.kind==='days'?p.amount!:1));
  if(p.kind==='next-week')date.setUTCDate(date.getUTCDate()+((weekStart-date.getUTCDay()+7)%7||7));

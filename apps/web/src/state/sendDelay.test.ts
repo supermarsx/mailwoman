@@ -8,6 +8,8 @@ import {
   recallAllowed,
   recallCapSeconds,
   recallChoices,
+  resolveSendLater,
+  SEND_LATER_PRESETS_KEY,
   sendLaterPresets,
   toLocalInput,
 } from './sendDelay.ts';
@@ -74,5 +76,26 @@ describe('send later', () => {
   it('drops presets beyond a short horizon', () => {
     const wed = new Date(2026, 0, 7, 9, 30);
     expect(sendLaterPresets(wed, 7200).map((p) => p.id)).toEqual(['hour']);
+  });
+  it('honors renamed, enabled and ordered rules within the scheduling limit', async () => {
+    const now = new Date(2026, 0, 7, 9, 30, 43);
+    const presets = [
+      { id: 'friday', kind: 'weekday', weekday: 5, time: '10:15', enabled: true, label: 'Before Friday stand-up' },
+      { id: 'short', kind: 'minutes', amount: 25, enabled: true, label: 'In 25 minutes' },
+      { id: 'hidden', kind: 'hours', amount: 1, enabled: false },
+    ];
+    await load({ [SEND_LATER_PRESETS_KEY]: presets });
+    expect(sendLaterPresets(now, horizon)).toEqual([
+      { id: 'friday', label: 'Before Friday stand-up', at: new Date(2026, 0, 9, 10, 15) },
+      { id: 'short', label: 'In 25 minutes', at: new Date(2026, 0, 7, 9, 55, 43) },
+    ]);
+    expect(sendLaterPresets(now, 30 * 60).map((p) => p.id)).toEqual(['short']);
+    await load({ [SEND_LATER_PRESETS_KEY]: [] });
+    expect(sendLaterPresets(now, horizon)).toEqual([]);
+  });
+  it('uses the next actual instant in a repeated clock hour and skips a missing hour', () => {
+    const rule = { id: 'shift', kind: 'today' as const, time: '01:30', enabled: true };
+    expect(resolveSendLater(rule, new Date('2026-10-25T00:45:00Z'), 'Europe/London')).toBe('2026-10-25T01:30:00.000Z');
+    expect(resolveSendLater(rule, new Date('2026-03-29T00:00:00Z'), 'Europe/London')).toBeNull();
   });
 });

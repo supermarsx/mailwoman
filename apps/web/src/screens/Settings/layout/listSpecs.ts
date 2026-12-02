@@ -81,6 +81,7 @@ export const PRIVACY_CARDS: readonly CardSpec[] = [
 /** Compose cards added after the first kit pass (undo-send window, response templates). */
 export const COMPOSE_EXTRA_CARDS: readonly CardSpec[] = [
   { id: 'compose-card-send-delay', section: 'compose', title: 'send-delay-title', help: 'send-delay-help', rows: [{ id: 'send-delay-select', label: 'send-delay-label' }] },
+  { id: 'compose-card-scheduled-send', section: 'compose', title: 'send-later-settings-title', help: 'send-later-settings-help', rows: [{ id: 'scheduled-send-presets', label: 'send-later-presets-label', keywords: 'schedule send later outbox preset rule weekday date time' }] },
   { id: 'compose-card-templates', section: 'compose', title: 'response-templates-title', rows: [{ id: 'response-templates-enabled', label: 'response-templates-enable' }, { id: 'response-templates-sidebar', label: 'response-templates-sidebar' }] },
 ];
 

@@ -26,7 +26,7 @@ import {
 /** A value's type and bounds, as the registry declares it. */
 export interface SettingKind {
   restartRequired?: boolean;
-  type: 'assistantConfigurations' | 'smartArchiveRules' | 'assistantLimits' | 'assistantRules' | 'assistantTriggers' | 'preparedMail' | 'folderRole' | 'bool' | 'int' | 'float' | 'enum' | 'text' | 'locale' | 'localeMap' | 'intList' | 'stringList' | 'quietHours' | 'links' | 'messageNotices' | 'messageTemplates' | 'snoozePresets' | 'filePreviews' | 'databasePool';
+  type: 'assistantConfigurations' | 'smartArchiveRules' | 'assistantLimits' | 'assistantRules' | 'assistantTriggers' | 'preparedMail' | 'folderRole' | 'bool' | 'int' | 'float' | 'enum' | 'text' | 'locale' | 'localeMap' | 'intList' | 'stringList' | 'quietHours' | 'links' | 'messageNotices' | 'messageTemplates' | 'snoozePresets' | 'sendLaterPresets' | 'filePreviews' | 'databasePool';
   min?: number;
   max?: number;
   values?: string[];
