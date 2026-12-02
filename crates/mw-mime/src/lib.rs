@@ -47,7 +47,7 @@ pub use mdn::{
 };
 pub use mdn_standard::{MdnDocument, parse_mdn_document};
 pub use parse::{
-    Parsed, ParsedEnvelope, PartBlob, ReceiptHeaders, decode_charset, parse, part_blob,
+    Parsed, ParsedEnvelope, PartBlob, ReceiptHeaders, decode_charset, parse, parse_draft_import, part_blob,
 };
 
 // Re-export the frozen JMAP types callers map to/from, so downstream crates

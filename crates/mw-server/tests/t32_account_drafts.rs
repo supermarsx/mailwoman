@@ -54,6 +54,53 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     let login: Value = response.json().await.unwrap();
     assert_eq!(status, 200, "{login}");
     let authority = login["storageAuthority"].as_str().unwrap();
+    let eml = concat!(
+        "From: outsider@example.org\r\nTo: recipient@example.org\r\nCc: copy@example.org\r\n",
+        "Bcc: blind@example.org\r\nSubject: Imported draft\r\nMIME-Version: 1.0\r\n",
+        "Content-Type: multipart/mixed; boundary=outer\r\n\r\n",
+        "--outer\r\nContent-Type: multipart/related; boundary=inner\r\n\r\n",
+        "--inner\r\nContent-Type: text/html\r\n\r\n<p>Body</p><img src=\"cid:chart@test\">\r\n",
+        "--inner\r\nContent-Type: image/png\r\nContent-ID: <chart@test>\r\n",
+        "Content-Transfer-Encoding: base64\r\n\r\nAQID\r\n--inner--\r\n",
+        "--outer\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=notes.txt\r\n\r\nNotes\r\n",
+        "--outer--\r\n"
+    );
+    let import = format!("{base}/api/account/drafts/import");
+    let response = client.post(&import).header("content-type", "message/rfc822").body(eml).send().await.unwrap();
+    assert_eq!(response.status(), 428);
+    let response = client.post(&import).header("content-type", "message/rfc822")
+        .header("x-mailwoman-storage-authority", authority).body(eml).send().await.unwrap();
+    let status = response.status();
+    let imported: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{imported}");
+    let draft = &imported["state"];
+    assert_eq!(draft["subject"], "Imported draft");
+    assert_eq!(draft["to"], "recipient@example.org");
+    assert_eq!(draft["cc"], "copy@example.org");
+    assert_eq!(draft["bcc"], "blind@example.org");
+    assert!(draft.get("fromOverride").is_none());
+    assert!(draft["bodyHtml"].as_str().unwrap().contains("cid:chart@test"));
+    assert_eq!(draft["inline"][0]["cid"], "chart@test");
+    assert_eq!(draft["attachments"][0]["name"], "notes.txt");
+    let image_blob = draft["inline"][0]["blobId"].as_str().unwrap();
+    let image = client.get(format!("{base}/jmap/download/{}/{image_blob}/chart.png", login["accountId"].as_str().unwrap()))
+        .send().await.unwrap().error_for_status().unwrap().bytes().await.unwrap();
+    assert_eq!(image.as_ref(), &[1, 2, 3]);
+    assert!(mail.messages.lock().await.is_empty(), "opening an EML must not APPEND");
+    let roundtrip = format!("{base}/api/account/drafts/import-roundtrip");
+    let response = client.put(&roundtrip).header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"operationId":"save-imported-copy","expectedRevision":null,"state":draft}))
+        .send().await.unwrap();
+    let status = response.status();
+    let saved_import: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{saved_import}");
+    assert_eq!(saved_import["status"], "saved");
+    assert_eq!(saved_import["state"]["attachments"][0]["name"], "notes.txt");
+    assert_eq!(saved_import["state"]["inline"][0]["cid"], "chart@test");
+    let response = client.delete(&roundtrip).header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"expectedRevision":saved_import["revision"]})).send().await.unwrap();
+    assert_eq!(response.status(), 200);
+    assert!(mail.messages.lock().await.is_empty());
     let upload: Value = client
         .post(format!(
             "{base}/jmap/upload/{}",

@@ -1,5 +1,6 @@
 //! Account drafts use confirmed upstream persistence and durable save claims.
 mod model;
+mod import;
 use crate::AppState;
 use axum::{
     Json, Router,
@@ -62,6 +63,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/api/account/drafts/resolve", get(resolve))
         .route("/api/account/drafts/adopt", post(adopt))
         .route("/api/account/drafts/export", post(export))
+        .route("/api/account/drafts/import", post(import::import))
         .route(
             "/api/account/drafts/{id}",
             get(load).put(save).delete(discard),

@@ -81,6 +81,26 @@ pub fn parse(raw: &[u8]) -> Result<Parsed, MimeError> {
     })
 }
 
+/// Decode the editable message and its attachment bytes in one MIME pass.
+/// The returned parts follow the same order as the attachment metadata.
+pub fn parse_draft_import(raw: &[u8]) -> Result<(Email, Vec<Vec<u8>>), MimeError> {
+    let message = MessageParser::default()
+        .parse(raw)
+        .ok_or_else(|| MimeError::Parse("input is not a recognisable RFC5322 message".into()))?;
+    let email = map_email(&message, raw);
+    if email.attachments.len() > 132 {
+        return Err(MimeError::Parse("too many draft attachments".into()));
+    }
+    let parts = email.attachments.iter().map(|part| {
+        let part = part.part_id.as_deref().and_then(|id| id.parse().ok())
+            .and_then(|id| message.part(id))
+            .and_then(decoded_part)
+            .ok_or_else(|| MimeError::Parse("invalid draft attachment".into()))?;
+        Ok(part.to_vec())
+    }).collect::<Result<Vec<_>, MimeError>>()?;
+    Ok((email, parts))
+}
+
 /// Decode `bytes` using the charset `label` (via `encoding_rs`), falling back to
 /// UTF-8 with lossy replacement for an unknown or absent label.
 ///
@@ -259,17 +279,21 @@ pub fn part_blob(raw: &[u8], part_id: u32) -> Option<PartBlob> {
     let message = MessageParser::default().parse(raw)?;
     let part = message.part(part_id)?;
     let (content_type, _charset) = content_type_of(part);
-    let bytes = match &part.body {
-        PartType::Text(t) | PartType::Html(t) => t.as_bytes().to_vec(),
-        PartType::Binary(b) | PartType::InlineBinary(b) => b.as_ref().to_vec(),
-        PartType::Message(_) => part.contents().to_vec(),
-        PartType::Multipart(_) => return None,
-    };
+    let bytes = decoded_part(part)?.to_vec();
     Some(PartBlob {
         content_type,
         filename: part.attachment_name().map(str::to_string),
         bytes,
     })
+}
+
+fn decoded_part<'a>(part: &'a MessagePart<'_>) -> Option<&'a [u8]> {
+    match &part.body {
+        PartType::Text(t) | PartType::Html(t) => Some(t.as_bytes()),
+        PartType::Binary(b) | PartType::InlineBinary(b) => Some(b.as_ref()),
+        PartType::Message(_) => Some(part.contents()),
+        PartType::Multipart(_) => None,
+    }
 }
 
 fn map_envelope(message: &Message<'_>) -> ParsedEnvelope {

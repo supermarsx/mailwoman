@@ -46,6 +46,7 @@ import {DraftsPopup} from './compose/DraftsPopup.tsx';
 import {SendLaterMenu} from './compose/SendLaterMenu.tsx';
 import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
+import {ImportDraftAction} from './compose/ImportDraftAction.tsx';
 import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
 import {toast} from './toast/toast.ts';
@@ -200,6 +201,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   ribbonMount?: HTMLElement | undefined;
   ribbonLayout?: () => JSX.Element;
   onOpenSettings?: () => void;
+  onImportDraft?: (draft:StoredDraft)=>void;
   /** Workspace metadata contains only this account-owned local draft ID. */
   resumeDraftId?: string;
   onDraftIdChange?: (id:string)=>void;
@@ -2135,6 +2137,8 @@ export function Compose(props: DraftAttachmentHandlers & {
   const SaveDraftAction=()=>(<Show when={remoteReady()&&!protectedDraft()}><button type="button" class="btn btn--ghost" disabled={remoteStatus()==='saving'} onClick={()=>void saveDraftNow()}><Icon name="file"/>{t('mail-draft-save-now')}</button></Show>);
   const canDownloadDraft=()=>!!composerAuthority()?.storageAuthority&&!protectedDraft()&&!busy()&&!discardCurrentBusy()&&draftDownloadAllowed();
   const DownloadAction=()=><DownloadDraftAction owner={composerAuthority()} getDraft={draftForDownload}/>;
+  const canImportDraft=()=>!!props.onImportDraft&&!!composerAuthority()?.storageAuthority&&featureOn('import');
+  const ImportAction=()=><ImportDraftAction owner={composerAuthority()} onImport={draft=>props.onImportDraft?.(draft)}/>;
   const DraftsAction=()=>(<button
               type="button"
               class={`btn btn--ghost ${a11y.focusable}`}
@@ -2179,6 +2183,7 @@ export function Compose(props: DraftAttachmentHandlers & {
             <DiscardAction/>
         <SaveDraftAction/>
         <Show when={canDownloadDraft()}><DownloadAction/></Show>
+        <Show when={canImportDraft()}><ImportAction/></Show>
             <DraftsAction/>
             <RecallAction/>
             <CloseAction/>
@@ -2384,7 +2389,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           history={editorApi}
           showHistory={()=>richMode()}
           tabs={[
-            {id:'format',before:()=><Show when={centralizedCommands()}><RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message"><RibbonItem size="large"><SendAction ribbon/></RibbonItem><Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show><RibbonItem><DiscardAction/></RibbonItem><Show when={remoteReady()&&!protectedDraft()}><RibbonItem><SaveDraftAction/></RibbonItem></Show><Show when={canDownloadDraft()}><RibbonItem><DownloadAction/></RibbonItem></Show><RibbonItem><DraftsAction/></RibbonItem><RibbonItem><RecallAction/></RibbonItem><Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show></RibbonGroup></Show>,after:()=><>
+            {id:'format',before:()=><Show when={centralizedCommands()}><RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message"><RibbonItem size="large"><SendAction ribbon/></RibbonItem><Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show><RibbonItem><DiscardAction/></RibbonItem><Show when={remoteReady()&&!protectedDraft()}><RibbonItem><SaveDraftAction/></RibbonItem></Show><Show when={canDownloadDraft()}><RibbonItem><DownloadAction/></RibbonItem></Show><Show when={canImportDraft()}><RibbonItem><ImportAction/></RibbonItem></Show><RibbonItem><DraftsAction/></RibbonItem><RibbonItem><RecallAction/></RibbonItem><Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show></RibbonGroup></Show>,after:()=><>
               <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
                 <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>

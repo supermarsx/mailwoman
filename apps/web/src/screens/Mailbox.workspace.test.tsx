@@ -811,6 +811,40 @@ describe('retained mailbox workspace',()=>{
     expect(realtime.subTabs.tabs()[0]?.id).toBe('mail');
     await waitFor(()=>expect(container.querySelector('.workspace-pane .reader__subject')?.textContent).toBe('Subject a'));
   });
+  it('imports an EML as an editable draft in another composer tab',async()=>{
+    const storageAuthority='test-storage-authority-acct1';
+    const imported=draftEditorState({id:'ignored',accountId:'acct1',storageAuthority,to:'recipient@example.org',subject:'Imported subject',bodyText:'Message from the file',bodyHtml:'',bodyFormat:'plain',savedAt:1,attachments:[{blobId:'Uattachment',name:'notes.txt',contentType:'text/plain',size:5}]});
+    const upload=vi.fn();
+    vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const path=new URL(input instanceof Request?input.url:String(input),location.href).pathname;
+      if(path==='/api/account/drafts/import'){
+        upload(init?.method,new Headers(init?.headers).get('content-type'),init?.body);
+        return Response.json({accountId:'acct1',storageAuthority,state:imported});
+      }
+      if(path==='/api/session')return Response.json({csrfToken:'test-token'});
+      return Response.json({}, {status:404});
+    }));
+    const {app,realtime,show}=setup();
+    await app.login({username:'me@example.org',password:'p'});
+    show();
+    fireEvent.click(await screen.findByRole('button',{name:'Compose'}));
+    const original=realtime.subTabs.activeId();
+    const composer=await screen.findByRole('tabpanel',{name:'Compose'});
+    fireEvent.input(await within(composer).findByLabelText('Subject'),{target:{value:'My in-progress draft'}});
+    const action=await within(composer).findByRole('button',{name:'Import .eml'});
+    const picker=action.previousElementSibling as HTMLInputElement;
+    const select=vi.spyOn(picker,'click');
+    fireEvent.click(action);
+    expect(select).toHaveBeenCalledOnce();
+    const file=new File(['Subject: Imported subject\r\n\r\nMessage from the file'],'saved.eml',{type:'message/rfc822'});
+    fireEvent.change(picker,{target:{files:[file]}});
+    expect(await screen.findByDisplayValue('Imported subject')).toBeVisible();
+    expect(await screen.findByText('notes.txt')).toBeVisible();
+    expect(upload).toHaveBeenCalledExactlyOnceWith('POST','message/rfc822',file);
+    expect(realtime.subTabs.activeId()).not.toBe(original);
+    fireEvent.click(screen.getByRole('tab',{name:'My in-progress draft'}));
+    expect(screen.getByDisplayValue('My in-progress draft')).toBeVisible();
+  },15000);
   it('opens a draft attachment in a full workspace tab and keeps the composer',async()=>{
     const {realtime,container}=await openUnmanagedDraft('edit',true);
     const composerId=realtime.subTabs.activeId()!;

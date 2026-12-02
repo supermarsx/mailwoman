@@ -35,21 +35,25 @@ export function localAccountDraft(document:AccountDraftDocument):StoredDraft{
  return {...document.state,serverStatus:document.status,...(document.revision?{serverRevision:document.revision}:{}),id:document.id,accountId:document.accountId,storageAuthority:document.storageAuthority,savedAt:document.savedAt*1000};
 }
 export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
- async function fetchDraft(path:string,method:string,body:unknown,requestSignal=signal):Promise<Response>{
+ async function fetchDraft(path:string,method:string,body:BodyInit|undefined,requestSignal=signal,contentType='application/json'):Promise<Response>{
   if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   const storageAuthority=owner.storageAuthority;
-  const response=await untrack(()=>apiFetch(withBase(`/api/account/drafts${path}`),{method,headers:{'content-type':'application/json','x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':storageAuthority},...(requestSignal?{signal:requestSignal}:{}),...(body===undefined?{}:{body:JSON.stringify(body)})}));
+  const response=await untrack(()=>apiFetch(withBase(`/api/account/drafts${path}`),{method,headers:{'content-type':contentType,'x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':storageAuthority},...(requestSignal?{signal:requestSignal}:{}),...(body===undefined?{}:{body})}));
   if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   return response;
  }
- async function request<T>(path:string,method='GET',body?:unknown,requestSignal=signal):Promise<T>{
-  const response=await fetchDraft(path,method,body,requestSignal);
+ async function readDraft<T>(response:Response):Promise<T>{
   const value=await response.json().catch(()=>({})) as Record<string,unknown>;
   if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   if(!response.ok){const retry=response.headers.get('retry-after'),seconds=retry?Number(retry):NaN;const delay=Number.isFinite(seconds)?seconds*1000:retry?Date.parse(retry)-Date.now():30_000;throw new DraftSaveError(typeof value.code==='string'?value.code:'draftSaveFailed',Math.max(30_000,Number.isFinite(delay)?delay:30_000));}
   if(value.accountId!==owner.id||value.storageAuthority!==owner.storageAuthority)throw new DraftSaveError('accountChanged');
-  if(method!=='GET')draftListCache=undefined;
   return value as T;
+ }
+ async function request<T>(path:string,method='GET',body?:unknown,requestSignal=signal):Promise<T>{
+  const response=await fetchDraft(path,method,body===undefined?undefined:JSON.stringify(body),requestSignal);
+  const value=await readDraft<T>(response);
+  if(method!=='GET')draftListCache=undefined;
+  return value;
  }
  function list():Promise<AccountDraftList>{
   if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))return Promise.reject(new DraftSaveError('accountChanged'));
@@ -80,10 +84,15 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
  return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
   return request<AccountDraftDocument>(`/${encodeURIComponent(id)}`,'PUT',{operationId,expectedRevision,state:await prepareParts(state)});
  },exportMessage:async(state:DraftEditorState)=>{
-  const response=await fetchDraft('/export','POST',await prepareParts(state));
+  const response=await fetchDraft('/export','POST',JSON.stringify(await prepareParts(state)));
   if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='message/rfc822')throw new DraftSaveError('draftExportFailed');
   const blob=await response.blob();
   if(!preferenceAccountIsCurrent(owner))throw new DraftSaveError('accountChanged');
   return blob;
+ },importMessage:async(file:File)=>{
+  const response=await fetchDraft('/import','POST',file,signal,'message/rfc822');
+  const imported=await readDraft<{state:DraftEditorState}>(response);
+  if(imported.state?.version!==1||!Array.isArray(imported.state.attachments)||!Array.isArray(imported.state.inline))throw new DraftSaveError('invalidDraft');
+  return imported.state;
  },cleanup:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}/cleanup`,'POST')};
 }
