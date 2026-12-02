@@ -237,16 +237,19 @@ async fn load(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let (_, authority, owner) = match context(&state, &headers, false).await {
+    let (session, authority, owner) = match context(&state, &headers, false).await {
         Ok(v) => v,
         Err(e) => return e,
     };
     match state.store.account_draft(&owner, &id).await {
-        Ok(Some(row)) => match document(&row, &authority, true) {
-            Ok(v) => Json(v).into_response(),
-            Err(e) => e,
-        },
-        Ok(None) => failure(StatusCode::NOT_FOUND, "draftNotFound"),
+        Ok(Some(row)) if row.account_id == session.account_id => {
+            let recovered = recover_draft_save(&state, &owner, &row).await;
+            match document(recovered.as_ref().unwrap_or(&row), &authority, true) {
+                Ok(v) => Json(v).into_response(),
+                Err(e) => e,
+            }
+        }
+        Ok(_) => failure(StatusCode::NOT_FOUND, "draftNotFound"),
         Err(_) => failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     }
 }
@@ -347,7 +350,7 @@ async fn save(
         Ok(v) => v,
         Err(e) => return e,
     };
-    let mut request: Save = match serde_json::from_slice(&bytes) {
+    let request: Save = match serde_json::from_slice(&bytes) {
         Ok(v) => v,
         Err(_) => return failure(StatusCode::BAD_REQUEST, "invalidDraft"),
     };
@@ -436,6 +439,13 @@ async fn save(
             .await;
         return failure(StatusCode::CONFLICT, "accountChanged");
     }
+    if !matches!(
+        state.store.record_account_draft_append_id(&owner, &id, &request.operation_id, prepared.message_id()).await,
+        Ok(true)
+    ) {
+        let _ = state.store.refuse_account_draft_before_append(&owner, &id, &request.operation_id).await;
+        return failure(StatusCode::SERVICE_UNAVAILABLE, "draftPreparationRefused");
+    }
     let email = match engine.persist_account_draft(prepared).await {
         Ok(v) => v,
         Err(_) => {
@@ -446,43 +456,10 @@ async fn save(
             return failure(StatusCode::CONFLICT, "draftSaveUncertain");
         }
     };
-    // From this point even local failures retain the claim: APPEND may be accepted.
-    let parts = match engine
-        .account_draft_parts(&session.account_id, &email)
-        .await
-    {
-        Ok(v) => v,
-        Err(_) => return failure(StatusCode::CONFLICT, "draftSaveUncertain"),
-    };
-    if rebind(&mut request.state, &parts).is_err() {
+    let Some(mut row) = finish_draft_save(
+        &state, &owner, &session.account_id, &id, &request.operation_id, &email, request.state,
+    ).await else {
         return failure(StatusCode::CONFLICT, "draftSaveUncertain");
-    }
-    let rebound = match serde_json::to_vec(&request.state) {
-        Ok(v) => v,
-        Err(_) => return failure(StatusCode::CONFLICT, "draftSaveUncertain"),
-    };
-    if !matches!(
-        state
-            .store
-            .rebind_account_draft_state(&owner, &id, &request.operation_id, &rebound)
-            .await,
-        Ok(true)
-    ) {
-        return failure(StatusCode::CONFLICT, "draftSaveUncertain");
-    }
-    let mut row = match state
-        .store
-        .complete_account_draft(
-            &owner,
-            &id,
-            &request.operation_id,
-            &email,
-            chrono::Utc::now().timestamp(),
-        )
-        .await
-    {
-        Ok(Some(v)) => v,
-        _ => return failure(StatusCode::CONFLICT, "draftSaveUncertain"),
     };
     if let Some(old) = row.cleanup_email_id.clone()
         && engine
@@ -504,24 +481,42 @@ async fn save(
         Err(e) => e,
     }
 }
+async fn recover_draft_save(state: &AppState, owner: &str, row: &AccountDraft) -> Option<AccountDraft> {
+    let marker = row.operation_message_id.as_deref().filter(|_| row.status == "uncertain")?;
+    let engine = state.engine.as_ref()?;
+    let email = engine.confirmed_account_draft_append(&row.account_id, marker).await.ok()??;
+    let draft = serde_json::from_slice(&row.state).ok()?;
+    finish_draft_save(state, owner, &row.account_id, &row.id, &row.operation_id, &email, draft).await
+}
+
+async fn finish_draft_save(
+    state: &AppState,
+    owner: &str,
+    account: &str,
+    id: &str,
+    operation: &str,
+    email: &str,
+    mut draft: EditorState,
+) -> Option<AccountDraft> {
+    let parts = state.engine.as_ref()?.account_draft_parts(account, email).await.ok()?;
+    rebind(&mut draft, &parts).ok()?;
+    let rebound = serde_json::to_vec(&draft).ok()?;
+    if state.store.rebind_account_draft_state(owner, id, operation, &rebound).await.ok()? {
+        if let Some(row) = state.store.complete_account_draft(owner, id, operation, email, chrono::Utc::now().timestamp()).await.ok()? {
+            return Some(row);
+        }
+    }
+    // The PUT and a confirmation read can observe the same accepted copy.
+    state.store.account_draft(owner, id).await.ok()?.filter(|row| row.status == "saved" && row.operation_id == operation && row.email_id.as_deref() == Some(email))
+}
+
 fn rebind(state: &mut EditorState, parts: &Value) -> Result<(), ()> {
-    let files = parts
-        .get("attachments")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    if files.len() != state.attachments.len() {
-        return Err(());
-    }
-    for (file, part) in state.attachments.iter_mut().zip(files) {
-        file.blob_id = part["blobId"].as_str().ok_or(())?.into();
-        file.size = part["size"].as_u64().ok_or(())?;
-    }
     let inline = parts
         .get("mailwomanInlineParts")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default();
+    let mut inline_blobs = std::collections::HashSet::with_capacity(state.inline.len());
     for file in &mut state.inline {
         let mut matching = inline
             .iter()
@@ -530,6 +525,20 @@ fn rebind(state: &mut EditorState, parts: &Value) -> Result<(), ()> {
         if matching.next().is_some() {
             return Err(());
         }
+        let blob = part["blobId"].as_str().ok_or(())?;
+        inline_blobs.insert(blob);
+        file.blob_id = blob.into();
+        file.size = part["size"].as_u64().ok_or(())?;
+    }
+    // The JMAP attachment list includes inline MIME parts. Rebind regular
+    // attachments against only the remaining parts, in MIME order.
+    let files: Vec<_> = parts["attachments"].as_array().into_iter().flatten()
+        .filter(|part| !part["blobId"].as_str().is_some_and(|id| inline_blobs.contains(id)))
+        .collect();
+    if files.len() != state.attachments.len() {
+        return Err(());
+    }
+    for (file, part) in state.attachments.iter_mut().zip(files) {
         file.blob_id = part["blobId"].as_str().ok_or(())?.into();
         file.size = part["size"].as_u64().ok_or(())?;
     }

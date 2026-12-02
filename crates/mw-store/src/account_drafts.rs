@@ -28,6 +28,8 @@ pub struct AccountDraft {
     pub state: Vec<u8>,
     pub summary: Vec<u8>,
     pub updated_at: i64,
+    pub operation_id: String,
+    pub operation_message_id: Option<String>,
     pub status: String,
     pub cleanup_email_id: Option<String>,
 }
@@ -127,6 +129,8 @@ impl Store {
             state,
             summary,
             updated_at: row.get_i64("updated_at"),
+            operation_id: operation,
+            operation_message_id: row.get_opt_string("operation_message_id"),
             status: if pending { "uncertain".into() } else { status },
             cleanup_email_id: row.get_opt_string("cleanup_email_id"),
         })
@@ -216,7 +220,7 @@ impl Store {
     }
     pub async fn account_drafts(&self, owner: &str) -> Result<Vec<AccountDraft>, StoreError> {
         // Do not read megabytes of editor bodies for the list projection.
-        let rows=q("SELECT id,account_id,revision,email_id,sealed_summary,updated_at,operation_id,operation_state,sealed_pending_summary,cleanup_email_id FROM account_draft WHERE owner=?1 AND request_hash<>'' ORDER BY updated_at DESC,id LIMIT 100").bind(owner).fetch_all(&self.backend).await?;
+        let rows=q("SELECT id,account_id,revision,email_id,sealed_summary,updated_at,operation_id,operation_message_id,operation_state,sealed_pending_summary,cleanup_email_id FROM account_draft WHERE owner=?1 AND request_hash<>'' ORDER BY updated_at DESC,id LIMIT 100").bind(owner).fetch_all(&self.backend).await?;
         rows.iter()
             .map(|row| self.decode_account_draft(owner, row, false))
             .collect()
@@ -309,10 +313,32 @@ impl Store {
             "account-draft-pending",
             &[input.owner, input.id, input.operation_id, "summary"],
         )?;
-        q("INSERT INTO account_draft(owner,id,account_id,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary) VALUES(?1,?2,?3,?4,?5,?6,'claimed',?7,?8) ON CONFLICT(owner,id) DO UPDATE SET updated_at=excluded.updated_at,operation_id=excluded.operation_id,request_hash=excluded.request_hash,operation_state='claimed',sealed_pending_state=excluded.sealed_pending_state,sealed_pending_summary=excluded.sealed_pending_summary")
+        q("INSERT INTO account_draft(owner,id,account_id,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary) VALUES(?1,?2,?3,?4,?5,?6,'claimed',?7,?8) ON CONFLICT(owner,id) DO UPDATE SET updated_at=excluded.updated_at,operation_id=excluded.operation_id,request_hash=excluded.request_hash,operation_state='claimed',operation_message_id=NULL,sealed_pending_state=excluded.sealed_pending_state,sealed_pending_summary=excluded.sealed_pending_summary")
             .bind(input.owner).bind(input.id).bind(input.account_id).bind(input.now).bind(input.operation_id).bind(hash).bind(state).bind(summary).execute_tx(&mut tx).await?;
         tx.commit().await?;
         Ok(DraftClaim::Claimed)
+    }
+    /// Record the generated Message-ID before any upstream write.
+    pub async fn record_account_draft_append_id(
+        &self,
+        owner: &str,
+        id: &str,
+        operation: &str,
+        message_id: &str,
+    ) -> Result<bool, StoreError> {
+        Ok(q("UPDATE account_draft SET operation_message_id=?1 WHERE owner=?2 AND id=?3 AND operation_id=?4 AND operation_state='claimed' AND operation_message_id IS NULL")
+            .bind(message_id).bind(owner).bind(id).bind(operation).execute(&self.backend).await? > 0)
+    }
+
+    pub async fn draft_append_candidates(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        message_id: &str,
+    ) -> Result<Vec<String>, StoreError> {
+        let rows = q("SELECT stable_id FROM messages WHERE account_id=?1 AND mailbox_id=?2 AND message_id=?3 LIMIT 2")
+            .bind(account_id).bind(mailbox_id).bind(message_id).fetch_all(&self.backend).await?;
+        Ok(rows.iter().map(|row| row.get_string("stable_id")).collect())
     }
     /// Rebind temporary upload references to the confirmed message's owned parts.
     pub async fn rebind_account_draft_state(
@@ -330,7 +356,7 @@ impl Store {
             "account-draft-pending",
             &[owner, id, operation, "state"],
         )?;
-        Ok(q("UPDATE account_draft SET sealed_pending_state=?1 WHERE owner=?2 AND id=?3 AND operation_id=?4 AND operation_state='claimed'").bind(sealed).bind(owner).bind(id).bind(operation).execute(&self.backend).await?>0)
+        Ok(q("UPDATE account_draft SET sealed_pending_state=?1 WHERE owner=?2 AND id=?3 AND operation_id=?4 AND operation_state IN ('claimed','uncertain')").bind(sealed).bind(owner).bind(id).bind(operation).execute(&self.backend).await?>0)
     }
     /// Called only after confirmed upstream persistence and local message indexing.
     pub async fn complete_account_draft(
@@ -347,7 +373,7 @@ impl Store {
             .bind(id)
             .execute_tx(&mut tx)
             .await?;
-        let Some(row)=q("SELECT * FROM account_draft WHERE owner=?1 AND id=?2 AND operation_id=?3 AND operation_state='claimed'").bind(owner).bind(id).bind(operation).fetch_all_tx(&mut tx).await?.into_iter().next()else{return Ok(None)};
+        let Some(row)=q("SELECT * FROM account_draft WHERE owner=?1 AND id=?2 AND operation_id=?3 AND operation_state IN ('claimed','uncertain')").bind(owner).bind(id).bind(operation).fetch_all_tx(&mut tx).await?.into_iter().next()else{return Ok(None)};
         let pending = self.decode_account_draft(owner, &row, true)?;
         let revision = seal::random_token();
         let state = self.key.seal_bound(
@@ -360,7 +386,7 @@ impl Store {
             "account-draft",
             &[owner, id, &revision, "summary"],
         )?;
-        q("UPDATE account_draft SET revision=?1,cleanup_email_id=email_id,email_id=?2,sealed_state=?3,sealed_summary=?4,updated_at=?5,operation_state='saved',sealed_pending_state=NULL,sealed_pending_summary=NULL WHERE owner=?6 AND id=?7 AND operation_id=?8 AND operation_state='claimed'")
+        q("UPDATE account_draft SET revision=?1,cleanup_email_id=email_id,email_id=?2,sealed_state=?3,sealed_summary=?4,updated_at=?5,operation_state='saved',operation_message_id=NULL,sealed_pending_state=NULL,sealed_pending_summary=NULL WHERE owner=?6 AND id=?7 AND operation_id=?8 AND operation_state IN ('claimed','uncertain')")
             .bind(&revision).bind(email_id).bind(state).bind(summary).bind(now).bind(owner).bind(id).bind(operation).execute_tx(&mut tx).await?;
         let saved = q("SELECT * FROM account_draft WHERE owner=?1 AND id=?2")
             .bind(owner)

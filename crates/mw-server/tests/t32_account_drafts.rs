@@ -375,6 +375,32 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         .query(&[("emailId", email_id)]).send().await.unwrap().json().await.unwrap();
     assert!(resolve["draft"].is_null());
 
+    // Emulate an APPEND observed by sync after the request lost confirmation.
+    // The polling GET must finish the exact operation without adding a copy.
+    {
+        use mw_store::account_drafts::{DraftClaim, DraftSave};
+        let account_id = login["accountId"].as_str().unwrap();
+        let id = "unconfirmed-saved-copy";
+        let operation = "confirmed-after-poll";
+        let pending = serde_json::to_vec(&previous["state"]).unwrap();
+        let claim = DraftSave { owner: &owner, account_id, id, operation_id: operation,
+            expected_revision: None, state: &pending, summary: b"{}", now: 1 };
+        assert!(matches!(store.claim_account_draft(&claim).await.unwrap(), DraftClaim::Claimed));
+        let marker = store.get_message(email_id).await.unwrap().message_id.unwrap();
+        assert!(store.record_account_draft_append_id(&owner, id, operation, &marker).await.unwrap());
+        assert!(store.uncertain_account_draft(&owner, id, operation).await.unwrap());
+        let recovered: Value = client.get(format!("{base}/api/account/drafts/{id}")).send().await.unwrap()
+            .error_for_status().unwrap().json().await.unwrap();
+        assert_eq!(recovered["status"], "saved");
+        assert_eq!(recovered["emailId"], email_id);
+        assert_eq!(recovered["state"]["attachments"][0]["name"], "notes.txt");
+        assert_eq!(mail.messages.lock().await.len(), 1);
+        let revision = recovered["revision"].as_str().unwrap();
+        assert!(matches!(store.claim_account_draft_discard(&owner, id, Some(revision)).await.unwrap(),
+            mw_store::account_drafts::DraftDiscard::Ready(_)));
+        assert!(store.complete_account_draft_discard(&owner, id, revision, email_id).await.unwrap());
+    }
+
     let mut adopted_id = None;
     for _ in 0..2 {
         let response = client.post(format!("{base}/api/account/drafts/adopt"))

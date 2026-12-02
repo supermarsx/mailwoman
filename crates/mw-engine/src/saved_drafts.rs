@@ -8,7 +8,14 @@ pub struct PreparedAccountDraft {
     runtime: AccountRuntime,
     mailbox: mw_store::Mailbox,
     raw: Vec<u8>,
+    message_id: String,
     received_at: String,
+}
+
+impl PreparedAccountDraft {
+    pub fn message_id(&self) -> &str {
+        self.message_id.trim_matches(['<', '>'])
+    }
 }
 
 impl Engine {
@@ -110,7 +117,8 @@ impl Engine {
         let runtime = self
             .runtime(account_id)
             .ok_or_else(|| EngineError::Unsupported("account is not connected".into()))?;
-        let raw = self.render_draft_message(account_id, spec, identity_id).await?;
+        let message_id = gen_message_id();
+        let raw = self.render_draft_mime(account_id, spec, identity_id, &message_id).await?;
         let view = self.mailbox_role_view(account_id).await?;
         let mailbox = view
             .mailboxes
@@ -124,6 +132,7 @@ impl Engine {
             runtime,
             mailbox,
             raw,
+            message_id,
             received_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         })
     }
@@ -134,6 +143,16 @@ impl Engine {
         account_id: &str,
         spec: &Value,
         identity_id: Option<&str>,
+    ) -> Result<Vec<u8>> {
+        self.render_draft_mime(account_id, spec, identity_id, &gen_message_id()).await
+    }
+
+    async fn render_draft_mime(
+        &self,
+        account_id: &str,
+        spec: &Value,
+        identity_id: Option<&str>,
+        message_id: &str,
     ) -> Result<Vec<u8>> {
         let runtime = self
             .runtime(account_id)
@@ -216,7 +235,7 @@ impl Engine {
                 }
             })?;
         let request = self
-            .compose_from_spec(account_id, &spec, &runtime.identity, &gen_message_id())
+            .compose_from_spec(account_id, &spec, &runtime.identity, message_id)
             .await?;
         let raw = if request
             .from
@@ -400,6 +419,26 @@ impl Engine {
             .filter(|email| email["id"] == email_id)
             .cloned()
             .ok_or_else(|| EngineError::Protocol("saved draft parts could not be confirmed".into()))
+    }
+    /// Find a single upstream Drafts copy already observed by normal mailbox sync.
+    pub async fn confirmed_account_draft_append(
+        &self,
+        account_id: &str,
+        message_id: &str,
+    ) -> Result<Option<String>> {
+        let view = self.mailbox_role_view(account_id).await?;
+        let Some(mailbox) = view.mailboxes.iter().find(|mailbox| mailbox.role.as_deref() == Some("drafts")) else {
+            return Ok(None);
+        };
+        let ids = self.store().draft_append_candidates(account_id, &mailbox.id, message_id).await?;
+        let [id] = ids.as_slice() else { return Ok(None); };
+        let row = self.store().get_message(id).await?;
+        if row.account_id != account_id || row.mailbox_id != mailbox.id || row.uidvalidity != mailbox.uidvalidity
+            || row.uid == 0 || !flags_from_json(&row.flags_json).contains(&Flag::Draft)
+        {
+            return Ok(None);
+        }
+        Ok(Some(id.clone()))
     }
     /// Delete only the old, still-owned Drafts copy after replacement committed.
     /// Moving or editing its flags elsewhere refuses cleanup instead of deleting
