@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {createWebSocketActions,websocketAction,clearWebSocketActions,resetActionBackoff,actionSocketsNotBefore,webmailActionSocketGeneration} from './websocketActions.ts';
+import {createWebSocketActions,websocketAction,clearWebSocketActions,resetActionBackoff,actionSocketsNotBefore} from './websocketActions.ts';
 class Socket{
  static latest:Socket;onmessage:((event:{data:string})=>void)|null=null;onclose:((event?:{code?:number})=>void)|null=null;onerror:(()=>void)|null=null;
  closed=false;sent:string[]=[];constructor(){Socket.latest=this;}send(value:string){this.sent.push(value);}close(){this.closed=true;}receive(value:unknown){this.onmessage?.({data:JSON.stringify(value)});}
@@ -59,14 +59,22 @@ it('bounds simultaneous actions even when they all wait for the same handshake',
 });
 
 it('opens a fresh authenticated socket when the CSRF proof rotates',async()=>{
- const initialGeneration=webmailActionSocketGeneration();
  vi.stubGlobal('WebSocket',socketType);
  const request=(proof:string)=>websocketAction('/jmap/api',{method:'POST',headers:{'content-type':'application/json','x-csrf-token':proof},body:'{}'},location.origin);
  const first=request('first');Socket.latest.receive({type:'ready',protocol:'mailwoman-actions-v1'});await Promise.resolve();await Promise.resolve();await Promise.resolve();
  const before=Socket.latest;before.receive({id:JSON.parse(before.sent[0]!).id,status:200,body:'{}'});await first;
- const firstGeneration=webmailActionSocketGeneration();expect(firstGeneration).toBeGreaterThan(initialGeneration);
  const next=request('renewed');expect(Socket.latest).not.toBe(before);Socket.latest.receive({type:'ready',protocol:'mailwoman-actions-v1'});await Promise.resolve();await Promise.resolve();await Promise.resolve();Socket.latest.receive({id:JSON.parse(Socket.latest.sent[0]!).id,status:200,body:'{}'});expect((await next)?.status).toBe(200);
- expect(webmailActionSocketGeneration()).toBeGreaterThan(firstGeneration);
+});
+
+it('keeps an unrelated mutation in flight when one request requires HTTP',async()=>{
+ const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',WebSocketImpl:socketType});
+ const unsupported=client.send('/api/example',{method:'GET'});
+ const write=client.send('/jmap/api',{method:'POST',body:writeBody});
+ const socket=await ready();expect(socket.sent).toHaveLength(2);
+ socket.receive({id:JSON.parse(socket.sent[0]!).id,status:415,actionOutcome:'notDispatched',httpRequired:true,body:''});
+ await expect(unsupported).resolves.toBeUndefined();expect(socket.closed).toBe(false);
+ socket.receive({id:JSON.parse(socket.sent[1]!).id,status:200,actionOutcome:'completed',body:'{}'});
+ await expect(write).resolves.toHaveProperty('status',200);client.close();
 });
 
 it('carries account JSON reads over the action socket',async()=>{

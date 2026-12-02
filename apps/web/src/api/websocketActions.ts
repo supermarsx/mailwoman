@@ -44,7 +44,7 @@ function frameFits(frame:EncodedFrame):boolean{return frame.bytes+32<=actionCont
 const MAX_QUEUED=16,MAX_QUEUED_BYTES=8*1024*1024;
 function unknown():ApiError{return new ApiError(409,'The action outcome is unknown. Check its result before retrying.',{code:'outcomeUnknown'});}
 function busy():ApiError{return new ApiError(429,'The action channel is busy; no action was sent.',{code:'actionNotDispatchedBusy'});}
-const READ_METHODS=new Set(['Core/echo','Email/get','Email/query','Email/queryChanges','Email/changes','Mailbox/get','Mailbox/query','Mailbox/queryChanges','Mailbox/changes','Thread/get','Thread/changes','Identity/get','Identity/changes','EmailSubmission/get','EmailSubmission/changes','SearchSnippet/get','SecurityVerdict/get','Quota/get']);
+const READ_METHODS=new Set(['Core/echo','Email/get','Email/query','Email/queryChanges','Email/changes','Mailbox/get','Mailbox/query','Mailbox/queryChanges','Mailbox/changes','Thread/get','Thread/changes','Identity/get','Identity/changes','EmailSubmission/get','EmailSubmission/query','EmailSubmission/changes','SearchSnippet/get','SecurityVerdict/get','Quota/get']);
 function readOnlyRequest(path:string,init:RequestInit):boolean{
  const method=(init.method??'GET').toUpperCase();if(method==='GET'||method==='HEAD')return true;
  if(method!=='POST'||path.split('?')[0]!=='/jmap/api'||typeof init.body!=='string')return false;
@@ -95,7 +95,15 @@ export function createWebSocketActions(options:{endpoint:string;WebSocketImpl?:t
   if(value.type==='ready'&&value.protocol===actionContract.protocol){ready=true;failures=0;options.onConnection?.(true);finishOpening?.(true);pump();return;}
   if(typeof value.id!=='string')return;const job=pending.get(value.id);if(!job||job.completed)return;
   if(!Number.isInteger(value.status)||value.status!<200||value.status!>599||typeof value.body!=='string'||new TextEncoder().encode(value.body).length>actionContract.limits.responseBytes){settle(job,unknown());pending.delete(value.id);close();return;}
-  if(value.actionOutcome==='notDispatched'){pending.delete(value.id);if(value.httpRequired===true)settle(job);else settle(job,new ApiError(value.status!,'The server refused the action before dispatch.',{code:'actionNotDispatched'}));close();return;}
+  if(value.actionOutcome==='notDispatched'){
+   pending.delete(value.id);
+   if(value.httpRequired===true){
+    settle(job);
+    // An unsupported route or media type is a property of this request.
+    if(value.status===415)drain();else close();
+   }else{settle(job,new ApiError(value.status!,'The server refused the action before dispatch.',{code:'actionNotDispatched'}));close();}
+   return;
+  }
   // Old servers omit the additive outcome field. Their supported normal ACK
   // remains usable, but never grants post-send HTTP fallback.
   if(value.actionOutcome!==undefined&&value.actionOutcome!=='completed'){pending.delete(value.id);settle(job,unknown());close();return;}
@@ -172,12 +180,10 @@ export function createWebSocketActions(options:{endpoint:string;WebSocketImpl?:t
 type Channel=ReturnType<typeof createWebSocketActions>;
 interface Actor {client:Channel;endpoint:string;proof:string;epoch:number;generation:number}
 const actors=new Map<ActionActor,Actor>(),retiring=new Set<Channel>(),adminUnsent=new Set<()=>void>();
-let generation=0,webmailSocketGeneration=0,adminPending=0,adminBytes=0,adminTail:Promise<void>=Promise.resolve();
-/** A cookie lease belongs to this authentication/channel generation, never a timer. */
-export function webmailActionSocketGeneration():number{return webmailSocketGeneration;}
+let generation=0,adminPending=0,adminBytes=0,adminTail:Promise<void>=Promise.resolve();
 let blockedAdmin:{generation:number;epoch:number;proof:string}|undefined;
 function cookieProof():string{return typeof document==='undefined'?'':document.cookie.split(';').map(p=>p.trim()).find(p=>p.startsWith('mw_csrf='))?.slice(8)??'';}
-export function clearWebSocketActions():void{generation++;webmailSocketGeneration++;for(const cancel of adminUnsent)cancel();actionConnectionStability.reset();for(const actor of actors.values())actor.client.close();for(const old of retiring)old.close();retiring.clear();actors.clear();blockedAdmin=undefined;}
+export function clearWebSocketActions():void{generation++;for(const cancel of adminUnsent)cancel();actionConnectionStability.reset();for(const actor of actors.values())actor.client.close();for(const old of retiring)old.close();retiring.clear();actors.clear();blockedAdmin=undefined;}
 async function delivered(response:Response):Promise<boolean>{
  const reader=response.body?.getReader();if(!reader)return false;let text='',bytes=0;const decoder=new TextDecoder('utf-8',{fatal:true});
  try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>4096){await reader.cancel();return false;}text+=decoder.decode(part.value,{stream:true});}text+=decoder.decode();return (JSON.parse(text) as {delivered?:unknown}).delivered===true;}catch{return false;}finally{reader.releaseLock();}
@@ -215,7 +221,7 @@ export async function websocketAction(input:string,init:RequestInit|undefined,ba
   if(route.actor==='admin'&&blockedAdmin&&blockedAdmin.generation===generation&&blockedAdmin.epoch===adminEpoch&&blockedAdmin.proof===currentProof)throw new ApiError(409,'Sign in again before sending another administrator action.',{code:'actionNotDispatched'});
   if(!actor||actor.endpoint!==route.endpoint||actor.proof!==proof||actor.generation!==admitted||route.actor==='admin'&&actor.epoch!==adminEpoch){
    if(actor){if(retiring.size>=8)throw busy();const old=actor.client;retiring.add(old);old.retire(()=>retiring.delete(old));}
-   const client:Channel=createWebSocketActions({endpoint:route.endpoint,maxInFlight:route.actor==='admin'?1:actionContract.webmail.maxInFlight,onConnection:connected=>{if(connected&&route.actor==='webmail')webmailSocketGeneration++;actionConnectionStability.observe(connected);},...(route.cookieEndpoint?{onCookieDelivery:async(receipt:CookieDelivery,_response:Response,request:RequestInit,requestCheck:()=>void)=>{const deliveryGeneration=generation,deliveryEpoch=adminSessionGeneration();try{await deliverCookie(route.cookieEndpoint!,receipt,request,requestCheck);if(deliveryGeneration===generation&&deliveryEpoch===adminSessionGeneration())blockedAdmin=undefined;}catch(error){if(deliveryGeneration===generation&&deliveryEpoch===adminSessionGeneration())blockedAdmin={generation,epoch:deliveryEpoch,proof:cookieProof()};throw error;}finally{if(actors.get('admin')?.client===client)actors.delete('admin');}}}:{})});
+   const client:Channel=createWebSocketActions({endpoint:route.endpoint,maxInFlight:route.actor==='admin'?1:actionContract.webmail.maxInFlight,onConnection:connected=>actionConnectionStability.observe(connected),...(route.cookieEndpoint?{onCookieDelivery:async(receipt:CookieDelivery,_response:Response,request:RequestInit,requestCheck:()=>void)=>{const deliveryGeneration=generation,deliveryEpoch=adminSessionGeneration();try{await deliverCookie(route.cookieEndpoint!,receipt,request,requestCheck);if(deliveryGeneration===generation&&deliveryEpoch===adminSessionGeneration())blockedAdmin=undefined;}catch(error){if(deliveryGeneration===generation&&deliveryEpoch===adminSessionGeneration())blockedAdmin={generation,epoch:deliveryEpoch,proof:cookieProof()};throw error;}finally{if(actors.get('admin')?.client===client)actors.delete('admin');}}}:{})});
    actor={client,endpoint:route.endpoint,proof,epoch:adminEpoch,generation:admitted};actors.set(route.actor,actor);
   }
   // Each admin turn reads browser CSRF after the prior cookie handoff. Caller

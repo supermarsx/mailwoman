@@ -6,17 +6,19 @@ const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,
 const signal=()=>new AbortController().signal;
 it('initializes a cookie lease once and refreshes only on foreground sends near its deadline',async()=>{
  let now=0;const send=vi.fn(async(path:string)=>path.endsWith('/cookies')?json({ok:true,cookieMaxAgeSecs:3600}):json({ok:true,cookieRefreshRequired:true}));
- const transport=createSessionActivityTransport({send,now:()=>now,socketGeneration:()=>1});
+ const transport=createSessionActivityTransport({send,now:()=>now});
  await transport.send(signal());expect(send.mock.calls.map(call=>call[0])).toEqual(['/api/account/session/activity','/api/account/session/cookies']);
  now=30_000;await transport.send(signal());expect(send).toHaveBeenCalledTimes(3);
  now=3_540_000;await transport.send(signal());expect(send.mock.calls.filter(call=>call[0].endsWith('/cookies'))).toHaveLength(2);
  now+=86400_000;await Promise.resolve();expect(send).toHaveBeenCalledTimes(5); // no timer renews an unattended tab
 });
-it('initializes again for a new socket or authenticated account generation',async()=>{
- let generation=1;const send=vi.fn(async(path:string)=>path.endsWith('/cookies')?json({cookieMaxAgeSecs:3600}):json({cookieRefreshRequired:true}));
- const transport=createSessionActivityTransport({send,now:()=>0,socketGeneration:()=>generation});
- await transport.send(signal());generation++;await transport.send(signal());transport.reset();await transport.send(signal());
- expect(send.mock.calls.filter(call=>call[0].endsWith('/cookies'))).toHaveLength(3);
+it('reuses the browser lease until the authenticated account lifecycle resets it',async()=>{
+ const send=vi.fn(async(path:string)=>path.endsWith('/cookies')?json({cookieMaxAgeSecs:3600}):json({cookieRefreshRequired:true}));
+ const transport=createSessionActivityTransport({send,now:()=>0});
+ await transport.send(signal());await transport.send(signal());
+ expect(send.mock.calls.filter(call=>call[0].endsWith('/cookies'))).toHaveLength(1);
+ transport.reset();await transport.send(signal());
+ expect(send.mock.calls.filter(call=>call[0].endsWith('/cookies'))).toHaveLength(2);
 });
 it('keeps HTTP fallback and older servers to the original single activity request',async()=>{
  for(const body of [{ok:true,cookieMaxAgeSecs:600},{ok:true},null]){
