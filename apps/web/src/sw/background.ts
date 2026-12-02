@@ -27,6 +27,7 @@ async function replayOnce():Promise<void>{
  const store=encryptedOutboxStore(idbOutboxStore());
  const pending=(await store.all()) as QueuedItem[];
  const contexts=new Map<string,QueuedItem>();
+ let scheduledAccepted=false;
  for(const row of pending)if(row.state==='queued'&&row.storageAuthority&&row.serverBase===base&&row.linkId!==undefined)contexts.set(JSON.stringify([row.storageAuthority,outboundAccount(row),row.linkId]),row);
  for(const row of contexts.values()){
   try{
@@ -58,10 +59,11 @@ async function replayOnce():Promise<void>{
   }} as Client;
   const owned=accountOutbox(store,live.accountId!,live.storageAuthority!);
   const selected={...owned,all:async()=>(await owned.all()).filter(item=>(item as QueuedItem).serverBase===base&&(item as QueuedItem).linkId===row.linkId)};
-  await drainOutbox(selected,client,{
+  const result=await drainOutbox(selected,client,{
    mint:async(subject,to)=>{const result=await (await send(`${base}/api/track/open`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({subject,to})})).json() as {token:string;url:string};if(typeof result.token!=='string'||typeof result.url!=='string'||!/^https?:\/\//i.test(result.url))throw new Error('Invalid tracking response');return result;},
    bind:async(token,emailId)=>(await send(`${base}/api/track/open/${encodeURIComponent(token)}`,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({emailId})})).ok,
   });
+  scheduledAccepted||=result.scheduledAccepted===true;
   if((await selected.all()).some(item=>item.state==='queued'))throw new NetworkError('Background replay is incomplete');
   }catch(error){
    // A refused link is suspended until reauthentication. Keep its rows, but
@@ -70,7 +72,7 @@ async function replayOnce():Promise<void>{
    throw error;
   }
  }
- for(const client of await scope.clients.matchAll())client.postMessage({type:'mw-outbox-updated'});
+ for(const client of await scope.clients.matchAll())client.postMessage({type:'mw-outbox-updated',...(scheduledAccepted?{scheduledAccepted:true}:{})});
 }
 scope.addEventListener('sync',event=>{if(event.tag===TAG)event.waitUntil(replayBackground());});
 // The public worker checks the controlled mail-shell source before invoking this.

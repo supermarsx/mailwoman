@@ -91,7 +91,8 @@ export async function startNativeBackgroundReplay():Promise<void>{
     });
     return await (await send(api,{method:'POST',headers:{'content-type':'application/json',...(typeof options?.idempotencyKey==='string'?{'Idempotency-Key':options.idempotencyKey}:{})},body:JSON.stringify(outgoing),...(options?.signal?{signal:options.signal}:{})})).json() as JmapResponse;
    }} as Client;
-   await drainOutbox(store,client,{mint:(subject,to)=>mintTrackingToken(subject,to,send),bind:(token,id)=>bindTrackingToken(token,id,send)});
+   const result=await drainOutbox(store,client,{mint:(subject,to)=>mintTrackingToken(subject,to,send),bind:(token,id)=>bindTrackingToken(token,id,send)});
+   if(result.scheduledAccepted)publishOfflineChange('submission');
   }});
  }finally{
   suspendAccountPreferences();installLinkedMailbox(null);

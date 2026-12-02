@@ -555,6 +555,71 @@ impl Store {
         Ok(rows.iter().map(submission_from_row).collect())
     }
 
+    /// Fetch account-owned submission details in newest-first order. An
+    /// explicit id list restricts all columns to those rows in one snapshot.
+    pub async fn submission_details(
+        &self,
+        account_id: &str,
+        ids: Option<&[String]>,
+    ) -> Result<Vec<(SubmissionRow, SubmissionAttempts, SubmissionHold)>, StoreError> {
+        macro_rules! detail_query {
+            ($predicate:literal) => {
+                concat!(
+                    "SELECT id, account_id, email_id, identity_id, send_at, undo_status, hold_seconds, created_at,
+                            attempts, last_error, next_attempt_at, hold, origin, on_success
+                     FROM submissions WHERE account_id = ?1",
+                    $predicate,
+                    " ORDER BY created_at DESC, id DESC"
+                )
+            };
+        }
+        let rows = if let Some(ids) = ids {
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            let sql = match self.backend.dialect() {
+                Dialect::Sqlite => detail_query!(" AND id IN (SELECT value FROM json_each(?2))"),
+                Dialect::Postgres => detail_query!(
+                    " AND id IN (SELECT value FROM json_array_elements_text(?2::json) AS requested(value))"
+                ),
+            };
+            q(sql)
+                .bind(account_id)
+                .bind(id_list_json(ids))
+                .fetch_all(&self.backend)
+                .await?
+        } else {
+            q(detail_query!(""))
+                .bind(account_id)
+                .fetch_all(&self.backend)
+                .await?
+        };
+        Ok(rows
+            .iter()
+            .map(|r| (submission_from_row(r), attempts_from_row(r), hold_from_row(r)))
+            .collect())
+    }
+
+    /// List just the submission ids and stored statuses required by the
+    /// query. The live Outbox can use the pending index and skip history.
+    pub async fn list_submission_ids(
+        &self,
+        account_id: &str,
+        pending_only: bool,
+    ) -> Result<Vec<(String, String)>, StoreError> {
+        let sql = if pending_only {
+            "SELECT id, undo_status FROM submissions WHERE account_id = ?1 AND undo_status = 'pending'
+             ORDER BY created_at DESC, id DESC"
+        } else {
+            "SELECT id, undo_status FROM submissions WHERE account_id = ?1 ORDER BY created_at DESC, id DESC"
+        };
+        let rows = q(sql).bind(account_id).fetch_all(&self.backend).await?;
+        Ok(rows
+            .iter()
+            .map(|r| (r.get_string("id"), r.get_string("undo_status")))
+            .collect())
+    }
+
     /// Move a submission from `from` to `to`, and only from `from`
     /// (compare-and-set). Returns `true` iff this call made the change, so a
     /// caller holding a stale read — a cancel that lost to a send, a failure

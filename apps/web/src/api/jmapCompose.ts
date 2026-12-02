@@ -35,6 +35,8 @@ export interface DraftInput {
   identityId?: Id;
   /** V2 send-later: scheduled send time (ISO 8601 UTC); omitted = send now. */
   sendAt?: string;
+  /** Request a strict deadline when the server advertises support for it. */
+  requireFutureSendAt?: boolean;
   /** V7 (§18.4): blob attachments materialised server-side (e.g. from Nextcloud),
    *  referenced by blob id on the draft. Omitted for an ordinary send. */
   attachments?: { blobId: Id; name: string; type: string; size?: number }[];
@@ -158,7 +160,10 @@ export function sendEnvelope(accountId: Id, input: DraftInput): JmapRequest {
   };
   if(input.accountDraft)sendCreate['mailwomanAccountDraft']=input.accountDraft;
   if (input.identityId !== undefined) sendCreate['identityId'] = input.identityId;
-  if (input.sendAt !== undefined) sendCreate['sendAt'] = input.sendAt;
+  if (input.sendAt !== undefined) {
+    sendCreate['sendAt'] = input.sendAt;
+    if (input.requireFutureSendAt === true) sendCreate['mailwomanRequireFutureSendAt'] = true;
+  }
   if (input.holdSeconds !== undefined) sendCreate['mailwomanHoldSeconds'] = input.holdSeconds;
 
   const submissionSet: Invocation = [

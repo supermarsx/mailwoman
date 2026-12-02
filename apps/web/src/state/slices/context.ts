@@ -36,4 +36,6 @@ export interface SliceContext {
   searchOffline?(query: OfflineQuery): Email[];
   /** Notify peer tabs a mutation happened so they refetch (multi-window sync). */
   broadcastChange?(): void;
+  /** Refresh the send queue after the server acknowledges a submission. */
+  submissionAccepted?(): void;
 }

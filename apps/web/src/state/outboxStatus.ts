@@ -24,6 +24,11 @@ export interface OutboxStatus {
   canSendAgain: boolean;
 }
 
+export function isPendingSchedule(sub: OutboxSubmission): sub is OutboxSubmission & { sendAt: string } {
+  return sub.undoStatus === 'pending' && typeof sub.sendAt === 'string'
+    && sub.mailwomanHold !== 'manual' && sub.mailwomanDeliveryUncertain !== true;
+}
+
 export function outboxStatus(sub: OutboxSubmission, now = Date.now()): OutboxStatus {
   const state = outboxStateOf(sub, now);
   const dueAt = sub.mailwomanDueAt ?? sub.sendAt ?? null;
@@ -48,7 +53,7 @@ export function outboxStatus(sub: OutboxSubmission, now = Date.now()): OutboxSta
     attempts,
     lastError: sub.mailwomanLastError ?? '',
     nextAttemptAt: sub.mailwomanNextAttemptAt ?? null,
-    canEditTime: state === 'scheduled',
+    canEditTime: isPendingSchedule(sub),
     waiting,
     canSendAgain: state === 'failed',
   };

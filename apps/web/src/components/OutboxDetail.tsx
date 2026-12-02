@@ -11,13 +11,13 @@ import { formatCountdown } from '../state/sendDelay.ts';
 import { outboxStatus, type OutboxStatus } from '../state/outboxStatus.ts';
 import type { OutboxSubmission } from '../state/slices/outbox.ts';
 import { useApp } from '../state/context.ts';
-import { OutboxEditTime } from './OutboxEditTime.tsx';
 import * as a11y from './mailA11y.css.ts';
 
 export interface OutboxDetailProps {
   sub: OutboxSubmission;
   now: number;
   onClose?: () => void;
+  onEditTime: (sub: OutboxSubmission) => void;
 }
 
 const LONG_COUNTDOWN_SECONDS = 3600;
@@ -50,7 +50,6 @@ export function OutboxDetail(props: OutboxDetailProps): JSX.Element {
   const app = useApp();
   const status = (): OutboxStatus => outboxStatus(props.sub, props.now);
   const [body] = createResource(() => props.sub.emailId, (id) => app.outboxBody(id));
-  const [editing, setEditing] = createSignal(false);
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const sentCopyLine = (): string => sentCopyText(props.sub.mailwomanSentCopy, () => app.mailboxes(), status().waiting);
   const btn = `btn btn--ghost ${a11y.focusable}`;
@@ -87,10 +86,10 @@ export function OutboxDetail(props: OutboxDetailProps): JSX.Element {
           </button>
         </Show>
         <Show when={status().canEditTime}>
-          <button type="button" class={btn} data-action="edit-time" onClick={() => setEditing(true)}>{t('outbox-edit-time')}</button>
+          <button type="button" class={btn} data-action="edit-time" onClick={() => props.onEditTime(props.sub)}>{t('outbox-edit-time')}</button>
         </Show>
         <Show when={status().waiting && status().kind !== 'held'}>
-          <button type="button" class={btn} data-action="recall" onClick={() => void app.cancelOutbox(props.sub.id)}>{t(status().kind === 'scheduled' ? 'mail-outbox-cancel-scheduled' : 'outbox-recall-to-drafts')}</button>
+          <button type="button" class={btn} data-action="recall" onClick={() => void app.cancelOutbox(props.sub.id)}>{t(status().canEditTime ? 'mail-outbox-cancel-scheduled' : 'outbox-recall-to-drafts')}</button>
           <button type="button" class={btn} data-action="edit-message" onClick={() => void app.recallOutbox(props.sub.id)}>{t('outbox-recall-edit')}</button>
         </Show>
         <Show when={status().canSendAgain}>
@@ -124,9 +123,6 @@ export function OutboxDetail(props: OutboxDetailProps): JSX.Element {
         )}
       </Show>
 
-      <Show when={editing()}>
-        <OutboxEditTime current={props.sub.sendAt} save={(iso) => app.rescheduleOutbox(props.sub.id, iso)} onClose={() => setEditing(false)} />
-      </Show>
     </article>
   );
 }

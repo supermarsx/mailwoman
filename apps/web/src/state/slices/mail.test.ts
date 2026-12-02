@@ -753,11 +753,13 @@ describe('mail slice — send later', () => {
 
   it('a future sendAt rides the submission with the undo hold zeroed', async () => {
     const at = new Date(Date.now() + 3_600_000).toISOString();
-    await withInbox([email('a')], async (mail, { jmap }) => {
+    const submissionAccepted = vi.fn();
+    await withDeps([email('a')], { submissionAccepted }, async (mail, { jmap }) => {
       jmap.mockClear();
       await mail.sendMessage({ to: 'you@example.org', subject: 'Hi', htmlBody: '<p>x</p>', sendAt: at });
       const sends = sendRequests(jmap);
       expect(sends).toHaveLength(1);
+      expect(submissionAccepted).toHaveBeenCalledOnce();
       expect(sends[0]!.methodCalls).toEqual(
         expectedSend({
           to: [{ name: null, email: 'you@example.org' }],
@@ -765,6 +767,25 @@ describe('mail slice — send later', () => {
           send: { sendAt: at, mailwomanHoldSeconds: 0 },
         }),
       );
+    });
+  });
+
+  it('requires a submission ID before reporting a schedule as confirmed', async () => {
+    const submissionAccepted = vi.fn();
+    await withDeps([email('a')], { submissionAccepted }, async (mail, { jmap }) => {
+      const original = jmap.getMockImplementation()!;
+      jmap.mockImplementation(async (request: JmapRequest) => {
+        const reply = await original(request) as JmapResponse;
+        reply.methodResponses = reply.methodResponses.map(call =>
+          call[2] === 'submit' ? ['EmailSubmission/set', { created: null }, 'submit'] : call,
+        );
+        return reply;
+      });
+      await expect(mail.sendMessage({
+        to: 'you@example.org', subject: 'Hi', htmlBody: '<p>x</p>',
+        sendAt: new Date(Date.now() + 3_600_000).toISOString(),
+      })).rejects.toThrow('The server did not confirm the schedule.');
+      expect(submissionAccepted).not.toHaveBeenCalled();
     });
   });
 

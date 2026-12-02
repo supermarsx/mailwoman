@@ -1,7 +1,7 @@
 import {createRangeSelection} from './rangeSelection.ts';
 import {RangeSelectionBar,RangeSelectionToggle} from './RangeSelectionBar.tsx';
 import { InlineLoading } from './InlineLoading.tsx';
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent,type PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import { useApp } from '../state/context.ts';
 import { formatDateTime, isolate, loadCatalog, t } from '../i18n/index.ts';
@@ -11,9 +11,10 @@ import * as css from './outbox.css.ts';
 import './OutboxReader.css';
 import { OutboxDetail } from './OutboxDetail.tsx';
 import { OutboxEditTime } from './OutboxEditTime.tsx';
+import { OfflineQueueNotice } from './OfflineQueueNotice.tsx';
 import { createContextMenu, type ContextAction } from './ContextMenu.tsx';
 import {ACTION_ICONS} from '../actionIcons.ts';
-import { outboxStatus } from '../state/outboxStatus.ts';
+import { isPendingSchedule, outboxStatus } from '../state/outboxStatus.ts';
 import {
   outboxStateOf,
   type OutboxState,
@@ -79,7 +80,7 @@ function errorText(sub: OutboxSubmission): string {
   return count > 1 ? t('mail-outbox-attempts', { count, error }) : t('mail-outbox-error', { error });
 }
 
-export function Outbox(): JSX.Element {
+export function Outbox(props: { scheduled?: boolean } = {}): JSX.Element {
   const app = useApp();
   const [failed,setFailed]=createSignal(false);
   let disposed=false;
@@ -89,23 +90,34 @@ export function Outbox(): JSX.Element {
   const ticker=setInterval(()=>setNow(Date.now()),1000);
   onCleanup(()=>clearInterval(ticker));
   void loadCatalog('send-delay');
-  // The row whose message is open in the reader, and the row whose send time is being edited.
-  const bulk=createRangeSelection({ids:()=>app.outbox().map(sub=>sub.id),scope:()=>app.accountId?.(),onError:()=>app.showToast('error',t('common-error'))});
+  const [scheduledOnly, setScheduledOnly] = createSignal(props.scheduled === true);
+  createEffect(() => { if (props.scheduled) setScheduledOnly(true); });
+  const scheduled = createMemo(() => app.outbox().filter(isPendingSchedule)
+    .sort((a, b) => Date.parse(a.sendAt) - Date.parse(b.sendAt)));
+  const rows = () => scheduledOnly() ? scheduled() : app.outbox();
+  const bulk = createRangeSelection({
+    ids: () => rows().map(sub => sub.id),
+    scope: () => JSON.stringify([app.accountId(), scheduledOnly()]),
+    onError: () => app.showToast('error', t('common-error')),
+  });
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
-  const [editTimeId, setEditTimeId] = createSignal<string | null>(null);
+  const [editTime, setEditTime] = createSignal<{ sub: OutboxSubmission; owner: PreferenceAccount | null; accountId: string | null }>();
   const [menuId, setMenuId] = createSignal<string | null>(null);
   const [menuOwner,setMenuOwner]=createSignal(preferenceAccount());
   onCleanup(observePreferenceAccount(setMenuOwner));
-  const selected = () => app.outbox().find((s) => s.id === selectedId());
+  const selected = () => rows().find((s) => s.id === selectedId());
+  function openEditTime(sub: OutboxSubmission): void {
+    setEditTime({ sub, owner: preferenceAccount(), accountId: app.accountId() });
+  }
   const menuActions = (): ContextAction[] => {
     const sub = app.outbox().find((s) => s.id === menuId());
     if (sub === undefined) return [];
     const status = outboxStatus(sub, now());
     const rows: ContextAction[] = [{ id: 'open', label: t('outbox-open'), icon: ACTION_ICONS.outboxOpen, run: () => { setSelectedId(sub.id); } }];
     if (status.waiting) rows.push({ id: 'send-now', label: t(status.kind === 'held' ? 'mail-outbox-release' : 'mail-outbox-send-now'), icon: ACTION_ICONS.outboxSendNow, run: () => app.sendOutboxNow(sub.id) });
-    if (status.canEditTime) rows.push({ id: 'edit-time', label: t('outbox-edit-time'), icon: ACTION_ICONS.outboxEditTime, run: () => { setEditTimeId(sub.id); } });
+    if (status.canEditTime) rows.push({ id: 'edit-time', label: t('outbox-edit-time'), icon: ACTION_ICONS.outboxEditTime, run: () => openEditTime(sub) });
     if (status.waiting && status.kind !== 'held') {
-      rows.push({ id: 'recall', label: t(status.kind === 'scheduled' ? 'mail-outbox-cancel-scheduled' : 'outbox-recall-to-drafts'), icon: ACTION_ICONS.outboxRecall, run: () => app.cancelOutbox(sub.id) });
+      rows.push({ id: 'recall', label: t(status.canEditTime ? 'mail-outbox-cancel-scheduled' : 'outbox-recall-to-drafts'), icon: ACTION_ICONS.outboxRecall, run: () => app.cancelOutbox(sub.id) });
       rows.push({ id: 'edit-message', label: t('outbox-recall-edit'), icon: ACTION_ICONS.outboxEdit, run: () => app.recallOutbox(sub.id) });
     }
     if (status.canSendAgain) rows.push({ id: 'send-again', label: t('outbox-send-again'), icon: ACTION_ICONS.outboxSendAgain, run: async () => { await app.sendOutboxAgain(sub.id); } });
@@ -134,10 +146,19 @@ export function Outbox(): JSX.Element {
           {t('mail-outbox-refresh')}
         </button>
       </header>
+      <div class={css.filters}>
+        <button type="button" class={`btn btn--ghost ${css.filter}`} aria-pressed={!scheduledOnly()} onClick={() => setScheduledOnly(false)}>
+          {t('outbox-filter-all')}
+        </button>
+        <button type="button" class={`btn btn--ghost ${css.filter}`} aria-pressed={scheduledOnly()} onClick={() => setScheduledOnly(true)}>
+          {t('outbox-filter-scheduled', { count: scheduled().length })}
+        </button>
+      </div>
+      <OfflineQueueNotice scheduled />
       <div class="outbox__split">
-      <Show when={app.outbox().length > 0} fallback={<Show when={app.outboxLoading()} fallback={<p class={`outbox__empty ${css.empty}`}>{t(failed()?'mail-outbox-unavailable':'mail-outbox-empty')}</p>}><InlineLoading /></Show>}>
+      <Show when={rows().length > 0} fallback={<Show when={app.outboxLoading()} fallback={<p class={`outbox__empty ${css.empty}`}>{t(failed() ? 'mail-outbox-unavailable' : scheduledOnly() ? 'outbox-scheduled-empty' : 'mail-outbox-empty')}</p>}><InlineLoading /></Show>}>
         <ul class={`outbox__items ${css.items}`}>
-          <For each={app.outbox()}>
+          <For each={rows()}>
             {(sub) => {
               const state = () => outboxStateOf(sub, now());
               const held = () => state() === 'held';
@@ -207,12 +228,12 @@ export function Outbox(): JSX.Element {
                       >
                         {t(held() ? 'mail-outbox-release' : 'mail-outbox-send-now')}
                       </button>
-                      <Show when={state() === 'scheduled'}>
+                      <Show when={isPendingSchedule(sub)}>
                         <button
                           type="button"
                           class={`btn btn--ghost ${a11y.focusable} ${css.action}`}
                           data-action="edit-time"
-                          onClick={() => setEditTimeId(sub.id)}
+                          onClick={() => openEditTime(sub)}
                         >
                           {t('outbox-edit-time')}
                         </button>
@@ -233,7 +254,7 @@ export function Outbox(): JSX.Element {
                         data-action="cancel"
                         onClick={() => void app.cancelOutbox(sub.id)}
                       >
-                        {t(held() ? 'mail-outbox-discard' : state() === 'scheduled' ? 'mail-outbox-cancel-scheduled' : 'mail-outbox-cancel')}
+                        {t(held() ? 'mail-outbox-discard' : isPendingSchedule(sub) ? 'mail-outbox-cancel-scheduled' : 'mail-outbox-cancel')}
                       </button>
                     </span>
                   </Show>
@@ -243,15 +264,16 @@ export function Outbox(): JSX.Element {
           </For>
         </ul>
       </Show>
-      <Show when={selected()}>{(sub) => <aside class="outbox__reader"><OutboxDetail sub={sub()} now={now()} onClose={() => setSelectedId(null)} /></aside>}</Show>
+      <Show when={selected()}>{(sub) => <aside class="outbox__reader"><OutboxDetail sub={sub()} now={now()} onEditTime={openEditTime} onClose={() => setSelectedId(null)} /></aside>}</Show>
       </div>
-      <RangeSelectionBar selection={bulk} total={app.outbox().length} actions={[
+      <RangeSelectionBar selection={bulk} total={rows().length} actions={[
+       {id:'send-now',label:t('mail-outbox-send-now'),icon:ACTION_ICONS.outboxSendNow,disabled:!scheduledOnly(),run:()=>bulk.run(async id=>{if(scheduled().some(sub=>sub.id===id))await app.sendOutboxNow(id);})},
        {id:'recall',label:t('outbox-recall-to-drafts'),icon:'edit',run:()=>bulk.run(async id=>{const sub=app.outbox().find(row=>row.id===id);if(sub){const state=outboxStatus(sub,now());if(state.waiting&&state.kind!=='held')await app.cancelOutbox(id);}})},
        {id:'delete',label:t('outbox-delete'),icon:'delete',run:()=>bulk.run(async id=>{const sub=app.outbox().find(row=>row.id===id);if(sub){const state=outboxStatus(sub,now());if(state.waiting||state.kind==='failed')await app.deleteOutbox(id);}})},
       ]}/>
       {rowMenu.menu()}
-      <Show when={editTimeId()}>
-        {(id) => <OutboxEditTime current={app.outbox().find((s) => s.id === id())?.sendAt ?? null} save={(iso) => app.rescheduleOutbox(id(), iso)} onClose={() => setEditTimeId(null)} />}
+      <Show when={editTime() && editTime()?.owner === menuOwner() && editTime()?.accountId === app.accountId() ? editTime() : undefined} keyed>
+        {(edit) => <OutboxEditTime current={edit.sub.sendAt} save={(iso) => app.rescheduleOutbox(edit.sub.id, iso, edit.sub.sendAt)} onClose={() => setEditTime(undefined)} />}
       </Show>
     </section>
   );

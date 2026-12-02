@@ -1,8 +1,8 @@
-type Change='queue'|'drafts'|'logout';
+type Change='queue'|'drafts'|'logout'|'submission';
 const listeners=new Set<(kind:Change)=>void>();
 let channel:BroadcastChannel|undefined;
 function receive(value:unknown):void{
- if(value==='queue'||value==='drafts'||value==='logout')for(const listener of listeners)listener(value);
+ if(value==='queue'||value==='drafts'||value==='logout'||value==='submission')for(const listener of listeners)listener(value);
 }
 function open():void{
  if(channel||typeof window==='undefined'||typeof BroadcastChannel==='undefined')return;

@@ -67,6 +67,9 @@ export interface QueuedItem extends OutboundItem {
   replayVersion?:number;
   cacheBase?:string;
   idempotencyKey?:string;
+  /** Undefined for legacy schedules whose delivery history is unknown. */
+  scheduleDispatchStarted?: boolean;
+  scheduleExpired?: 'unsent' | 'unconfirmed';
 }
 
 // ── Per-type payloads. `payload` is `unknown` in the frozen contract; these are
@@ -98,6 +101,18 @@ export interface SendPayload {
 export interface DraftPayload {
   accountId: Id;
   draft: DraftInput;
+}
+
+export function outboundSendAt(item: OutboundItem): string | undefined {
+  return item.type === 'send' ? (item.payload as Partial<SendPayload> | null)?.draft?.sendAt : undefined;
+}
+
+export function canRescheduleOutbound(item: QueuedItem): boolean {
+  return outboundSendAt(item) !== undefined && item.scheduleDispatchStarted === false;
+}
+
+function expiredSchedule(sendAt: string): boolean {
+  return !(Date.parse(sendAt) > Date.now());
 }
 /** A PIM mutation captured offline (plan §1.8): the built JMAP request is stored
  *  verbatim and replayed on reconnect; `callId` names the mutation response whose
@@ -141,14 +156,15 @@ export async function enqueueOutbound(
   store: OutboxStore,
   input: { type: OutboundType; payload: unknown;context?:{linkId:string|null;serverBase:string;cacheBase:string;idempotencyKey?:string} },
 ): Promise<OutboundItem> {
-  const item: OutboundItem = {
+  const item: QueuedItem = {
     id: newId(),
     type: input.type,
     payload: input.payload,
     createdAt: Date.now(),
     state: 'queued',
     ...input.context,
-  } as QueuedItem;
+  };
+  if (outboundSendAt(item) !== undefined) item.scheduleDispatchStarted = false;
   await store.add(item);
   return item;
 }
@@ -266,7 +282,9 @@ export function outboundApplied(item: OutboundItem, res: JmapResponse): boolean 
     }
     case 'send': {
       const r = responseFor<EmailSubmissionSetResponse>(res, 'submit');
-      return r.created !== null && 'send' in r.created && !(r.notCreated !== null && 'send' in r.notCreated);
+      const created = r.created?.['send'];
+      return created != null && !r.notCreated?.['send'] &&
+        (outboundSendAt(item) === undefined || (typeof created.id === 'string' && created.id.length > 0));
     }
     case 'pim': {
       const p = item.payload as PimPayload;
@@ -290,6 +308,8 @@ export interface DrainResult {
   sent: number;
   /** Given up on in this drain (now state `failed`; kept until retried or discarded). */
   failed: number;
+  /** A replayed schedule was accepted with a server submission ID. */
+  scheduledAccepted?: true;
 }
 
 /**
@@ -320,13 +340,16 @@ export function drainOutbox(
 ): Promise<DrainResult> {
   const running = draining.get(store);
   if (running !== undefined) return running;
-  const run = withQueueLock(() => drainOnce(store, client, tracking, active, signal)).finally(() => draining.delete(store));
+  if (editingSchedules.has(store)) return Promise.resolve({ sent: 0, failed: 0 });
+  const run = withQueueLock(() => drainOnce(store, client, tracking, active, signal), { sent: 0, failed: 0 })
+    .finally(() => draining.delete(store));
   draining.set(store, run);
   return run;
 }
 
 /** The drain in flight for each store, if any. */
 const draining = new WeakMap<OutboxStore, Promise<DrainResult>>();
+const editingSchedules = new WeakSet<OutboxStore>();
 
 /** Name of the cross-tab lock held for the length of a drain. */
 const DRAIN_LOCK = 'mw-outbox-drain';
@@ -336,12 +359,12 @@ interface LockManagerLike {
   request<T>(name: string, options: { ifAvailable: boolean }, callback: (lock: unknown) => Promise<T>): Promise<T>;
 }
 
-async function withQueueLock(drain: () => Promise<DrainResult>): Promise<DrainResult> {
+async function withQueueLock<T>(task: () => Promise<T>, unavailable: T): Promise<T> {
   const locks =
     typeof navigator !== 'undefined' ? (navigator as { locks?: LockManagerLike }).locks : undefined;
-  if (locks === undefined) return drain();
+  if (locks === undefined) return task();
   return locks.request(DRAIN_LOCK, { ifAvailable: true }, (lock) =>
-    lock === null ? Promise.resolve({ sent: 0, failed: 0 }) : drain(),
+    lock === null ? Promise.resolve(unavailable) : task(),
   );
 }
 
@@ -357,9 +380,17 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
   const pending = ((await store.all()) as QueuedItem[]).filter((i) => i.state === 'queued');
   let sent = 0;
   let failed = 0;
+  let scheduledAccepted = false;
   for (const item of pending) {
     if (!active()) break;
     try {
+      const sendAt = outboundSendAt(item);
+      if (sendAt !== undefined && expiredSchedule(sendAt)) {
+        await markExpiredSchedule(store, item);
+        failed += 1;
+        continue;
+      }
+
       // A tracked send mints its token now. If none can be minted the item is
       // refused (below), never sent untracked; no network stops the drain.
       let request: JmapRequest;
@@ -391,6 +422,28 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
       }
       if(!active())break;
       request=await resolvePendingIds(item,request);
+      if (!active()) break;
+      if (sendAt !== undefined) {
+        // The schedule may have expired while preparing the request. Record
+        // dispatch intent before calling the server so a lost response never
+        // enables automatic rescheduling with a new idempotency key.
+        if (expiredSchedule(sendAt)) {
+          await markExpiredSchedule(store, item);
+          failed += 1;
+          continue;
+        }
+        if (item.scheduleDispatchStarted !== true) {
+          const dispatching: QueuedItem = { ...item, scheduleDispatchStarted: true };
+          await store.put(dispatching);
+          if (!active()) break;
+          if (expiredSchedule(sendAt)) {
+            await markExpiredSchedule(store, item);
+            failed += 1;
+            continue;
+          }
+          item.scheduleDispatchStarted = true;
+        }
+      }
       const res = await client.jmap(request, { offlineReplay:true,...(signal?{signal}:{}),idempotencyKey:item.type==='flag'||item.type==='move'?false:item.idempotencyKey??`mw-outbox-${item.id}-${item.replayVersion??0}` });
       if(res.sessionState==='offline'||res.sessionState==='offline-pending'||res.methodResponses.some(row=>row[1]['mailwomanOffline']===true||row[1]['mailwomanQueued']===true))throw new NetworkError('Replay has no server acknowledgement');
       if (outboundApplied(item, res)) {
@@ -398,6 +451,7 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
         await rememberReplay(item,request,res);
         await store.delete(item.id);
         sent += 1;
+        if (sendAt !== undefined) scheduledAccepted = true;
         if (send !== null && send.sources !== undefined && send.sources.length > 0 && active()) {
           const patches: Record<Id, Record<string, unknown>> = {};
           for (const source of send.sources) patches[source.emailId] = { [`keywords/${source.keyword}`]: true };
@@ -452,7 +506,15 @@ async function drainOnce(store: OutboxStore, client: Client, tracking: DrainTrac
       if (gaveUp) failed += 1;
     }
   }
-  return { sent, failed };
+  return scheduledAccepted ? { sent, failed, scheduledAccepted: true } : { sent, failed };
+}
+
+function markExpiredSchedule(store: OutboxStore, item: QueuedItem): Promise<void> {
+  return store.put({
+    ...item,
+    state: 'failed',
+    scheduleExpired: canRescheduleOutbound(item) ? 'unsent' : 'unconfirmed',
+  } as QueuedItem);
 }
 
 /** The items the queue has given up on, oldest first. */
@@ -476,11 +538,46 @@ export async function removeQueued(store: OutboxStore, id: string): Promise<bool
  *  that is not a failed item. Returns whether anything was re-queued. */
 export async function retryOutbound(store: OutboxStore, id: string): Promise<boolean> {
   const item = ((await store.all()) as QueuedItem[]).find((i) => i.id === id && i.state === 'failed');
-  if (item === undefined) return false;
+  if (item === undefined || item.scheduleExpired !== undefined) return false;
   const { lastError: _dropped, ...rest } = item;
-  const requeued: QueuedItem = { ...rest, state: 'queued', attempts: 0,replayVersion:(item.replayVersion??0)+1 };
+  // Keep the original key when retrying a schedule whose server outcome may
+  // be unknown. An accepted request must return the same submission ID.
+  const requeued: QueuedItem = {
+    ...rest,
+    state: 'queued',
+    attempts: 0,
+    ...(outboundSendAt(item) === undefined ? { replayVersion: (item.replayVersion ?? 0) + 1 } : {}),
+  };
   await store.put(requeued);
   return true;
+}
+
+/** Change the time of a local schedule only before dispatch has ever started. */
+export function rescheduleOutbound(store: OutboxStore, id: string, sendAt: string, active: () => boolean): Promise<boolean> {
+  return editSchedule(store, async () => {
+    const item = ((await store.all()) as QueuedItem[]).find((row) => row.id === id);
+    if (item === undefined || !canRescheduleOutbound(item) || !active() || expiredSchedule(sendAt)) return false;
+    const { lastError: _error, scheduleExpired: _expired, preparedRequest: _prepared, trackingToken: _token, ...row } = item;
+    const payload = item.payload as SendPayload;
+    await store.put({ ...row, state: 'queued', attempts: 0, payload: { ...payload, draft: { ...payload.draft, sendAt } } } as QueuedItem);
+    return true;
+  });
+}
+
+/** Cancel a local schedule without racing the foreground or background drain. */
+export function cancelScheduledOutbound(store: OutboxStore, id: string, active: () => boolean): Promise<boolean> {
+  return editSchedule(store, async () => {
+    const item = ((await store.all()) as QueuedItem[]).find((row) => row.id === id);
+    if (item === undefined || !canRescheduleOutbound(item) || !active()) return false;
+    await store.delete(id);
+    return true;
+  });
+}
+
+function editSchedule(store: OutboxStore, edit: () => Promise<boolean>): Promise<boolean> {
+  if (draining.has(store) || editingSchedules.has(store)) return Promise.resolve(false);
+  editingSchedules.add(store);
+  return withQueueLock(edit, false).finally(() => editingSchedules.delete(store));
 }
 
 /** Drop a failed item for good. The change it carried is not applied. */

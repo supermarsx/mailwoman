@@ -23,6 +23,7 @@ import {
   identityGet,
   rescheduleSubmission,
   resendSubmission,
+  outboxPendingPage,
   outboxQuery,
   request,
   responseFor,
@@ -34,6 +35,7 @@ import {
   type EmailAddress,
   type EmailSubmission,
   type EmailSubmissionGetResponse,
+  type EmailSubmissionQueryResponse,
   type EmailSubmissionSetResponse,
   type Id,
   type Identity,
@@ -118,7 +120,7 @@ export interface OutboxSlice {
   /** Sending identities (configured + server-pulled allowed-froms, §2.1). */
   identities: Accessor<Identity[]>;
   /** (Re)load the Outbox from the server. */
-  refreshOutbox(): Promise<void>;
+  refreshOutbox(afterChange?: boolean): Promise<void>;
   /** Load the sending identities (once per session; used by compose). */
   loadIdentities(options?:{strict?:boolean}): Promise<void>;
   /** Cancel a waiting submission before it is sent ("Cancel" / "Discard"). */
@@ -128,7 +130,7 @@ export interface OutboxSlice {
   /** Cancel a waiting submission and reopen its message as a draft in the composer. */
   recallOutbox(id: Id): Promise<void>;
   /** Move a scheduled submission to `sendAt` (ISO), guarded by the time it was read at. */
-  rescheduleOutbox(id: Id, sendAt: string): Promise<RescheduleResult>;
+  rescheduleOutbox(id: Id, sendAt: string, expectedSendAt?: string | null): Promise<RescheduleResult>;
   /** Queue the message of a failed submission again. */
   sendOutboxAgain(id: Id): Promise<boolean>;
   /** The message behind a submission, for the Outbox reader. */
@@ -156,28 +158,19 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
   /** Subject and recipients for waiting or uncertain rows: identify the affected message. */
   async function loadMessages(acct: Id, subs: OutboxSubmission[]): Promise<void> {
     const ids = [...new Set(subs.filter((s) => isWaiting(s) || outboxStateOf(s) === 'uncertain').map((s) => s.emailId))];
-    if (ids.length === 0) {
-      setMessages({});
-      return;
+    const byId: Record<Id, OutboxMessage> = {};
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      try {
+        const res = await client.jmap(request([CAP_CORE, CAP_MAIL], [[
+          'Email/get', { accountId: acct, ids: ids.slice(offset, offset + 100), properties: ['id', 'subject', 'to'] }, 'e',
+        ]]));
+        const { list } = responseFor<{ list?: { id: Id; subject?: string | null; to?: EmailAddress[] | null }[] }>(res, 'e');
+        for (const message of list ?? []) byId[message.id] = { subject: message.subject ?? null, to: message.to ?? [] };
+      } catch {
+        // A missing header page does not hide the corresponding submissions.
+      }
     }
-    try {
-      const res = await client.jmap(
-        request(
-          [CAP_CORE, CAP_MAIL],
-          [['Email/get', { accountId: acct, ids, properties: ['id', 'subject', 'to'] }, 'e']],
-        ),
-      );
-      const list = responseFor<{ list?: { id: Id; subject?: string | null; to?: EmailAddress[] | null }[] }>(
-        res,
-        'e',
-      ).list;
-      const byId: Record<Id, OutboxMessage> = {};
-      for (const m of list ?? []) byId[m.id] = { subject: m.subject ?? null, to: m.to ?? [] };
-      setMessages(byId);
-    } catch {
-      // The rows still list; they just cannot say what they hold.
-      setMessages({});
-    }
+    setMessages(byId);
   }
 
   // A row that was waiting when last seen and is now a failure is announced
@@ -199,19 +192,58 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     seenOnce = true;
   }
 
-  async function refreshOutbox(): Promise<void> {
-    setLoading(true);
-    try {
-      const acct = await resolveAccount();
-      if (acct === null) return;
-      const res = await client.jmap(outboxQuery(acct));
-      const subs: OutboxSubmission[] = responseFor<EmailSubmissionGetResponse>(res, 'g').list;
-      announceFailures(subs);
-      setOutbox(subs);
-      await loadMessages(acct, subs);
-    } finally {
-      setLoading(false);
+  async function loadOutbox(): Promise<void> {
+    const acct = await resolveAccount();
+    if (acct === null) return;
+    const limit = 100;
+    let response = await client.jmap(outboxQuery(acct, limit));
+    const history = response.methodResponses.find(call => call[2] === 'g' && call[0] === 'EmailSubmission/get');
+    let pending = response.methodResponses.find(call => call[2] === 'gp' && call[0] === 'EmailSubmission/get');
+    if (!history && !pending) responseFor<EmailSubmissionGetResponse>(response, 'g');
+    const recent = history ? (history[1] as unknown as EmailSubmissionGetResponse).list : [];
+    const submissions = new Map<Id, OutboxSubmission>();
+    const seenIds = new Set<Id>();
+    let position = 0;
+    while (pending) {
+      for (const row of (pending[1] as unknown as EmailSubmissionGetResponse).list) {
+        submissions.set(row.id, row);
+      }
+      const query = response.methodResponses.find(call => call[2] === 'qp' && call[0] === 'EmailSubmission/query');
+      if (!query) break;
+      const page = query[1] as unknown as EmailSubmissionQueryResponse;
+      const next = page.position + page.ids.length;
+      if (!Number.isSafeInteger(next) || !page.ids.some(id => !seenIds.has(id)) || next <= position || page.total !== undefined && next >= page.total
+        || page.total === undefined && page.ids.length < limit) break;
+      page.ids.forEach(id => seenIds.add(id));
+      position = next;
+      response = await client.jmap(outboxPendingPage(acct, limit, position));
+      pending = response.methodResponses.find(call => call[2] === 'gp' && call[0] === 'EmailSubmission/get');
+      if (!pending) responseFor<EmailSubmissionGetResponse>(response, 'gp');
     }
+    // The pending query takes precedence over any older copy in history.
+    for (const row of recent) if (!submissions.has(row.id)) submissions.set(row.id, row);
+    const subs = [...submissions.values()];
+    announceFailures(subs);
+    setOutbox(subs);
+    await loadMessages(acct, subs);
+  }
+
+  let refreshing: Promise<void> | undefined;
+  let refreshAgain = false;
+  function refreshOutbox(afterChange = false): Promise<void> {
+    if (refreshing) {
+      refreshAgain ||= afterChange;
+      return refreshing;
+    }
+    setLoading(true);
+    refreshing = (async () => {
+      do {
+        refreshAgain = false;
+        try { await loadOutbox(); }
+        catch (error) { if (!refreshAgain) throw error; }
+      } while (refreshAgain);
+    })().finally(() => { refreshing = undefined; setLoading(false); });
+    return refreshing;
   }
 
   async function loadIdentities(options?:{strict?:boolean}): Promise<void> {
@@ -268,9 +300,18 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
   }
 
   async function sendOutboxNow(id: Id): Promise<void> {
-    const acct = await resolveAccount();
-    if (acct === null) return;
-    const outcome = updateOutcome(await client.jmap(sendSubmissionNow(acct, id)), id);
+    let outcome: UpdateOutcome;
+    try {
+      const acct = await resolveAccount();
+      if (acct === null) return;
+      outcome = updateOutcome(await client.jmap(sendSubmissionNow(acct, id)), id);
+    } catch {
+      await refreshOutbox(true).catch(() => undefined);
+      if (outbox().find(sub => sub.id === id)?.undoStatus !== 'final') {
+        showToast('error', t('mail-outbox-send-now-unconfirmed'));
+      }
+      return;
+    }
     if (!outcome.ok) {
       showToast('error', t('mail-outbox-toast-not-released', { error: outcome.reason }));
       await refreshOutbox();
@@ -310,11 +351,11 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     await refreshOutbox();
   }
 
-  async function rescheduleOutbox(id: Id, sendAt: string): Promise<RescheduleResult> {
+  async function rescheduleOutbox(id: Id, sendAt: string, expectedSendAt?: string | null): Promise<RescheduleResult> {
     const acct = await resolveAccount();
     if (acct === null) return { ok: false, kind: 'refused', reason: '' };
     const sub = outbox().find((s) => s.id === id);
-    const res = await client.jmap(rescheduleSubmission(acct, id, sendAt, sub?.sendAt ?? null));
+    const res = await client.jmap(rescheduleSubmission(acct, id, sendAt, expectedSendAt === undefined ? sub?.sendAt ?? null : expectedSendAt));
     const set = responseFor<EmailSubmissionSetResponse>(res, 'set');
     const refused = set.notUpdated?.[id];
     if (refused !== undefined) {
@@ -369,31 +410,31 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     if (acct === null) return false;
     const sub = outbox().find((s) => s.id === id);
     if (sub === undefined) return false;
-    if (isWaiting(sub)) {
-      const outcome = updateOutcome(await client.jmap(cancelSubmission(acct, id)), id);
-      if (!outcome.ok) {
-        // Already on its way (or sent): the message must not be deleted under it.
-        showToast('error', t('mail-outbox-toast-not-canceled', { error: outcome.reason }));
-        await refreshOutbox();
-        return false;
-      }
-    }
     try {
+      if (isWaiting(sub)) {
+        const outcome = updateOutcome(await client.jmap(cancelSubmission(acct, id)), id);
+        if (!outcome.ok) {
+          // A send may already own the message. Destroy only after confirmed cancellation.
+          showToast('error', t('mail-outbox-toast-not-canceled', { error: outcome.reason }));
+          await refreshOutbox().catch(() => undefined);
+          return false;
+        }
+      }
       const res = await client.jmap(request([CAP_CORE, CAP_MAIL], [['Email/set', { accountId: acct, destroy: [sub.emailId] }, 'd']]));
       const set = responseFor<{ destroyed?: Id[] | null; notDestroyed?: Record<Id, { description?: string; type: string }> | null }>(res, 'd');
       const failed = set.notDestroyed?.[sub.emailId];
-      if (failed !== undefined) {
-        showToast('error', t('outbox-delete-failed', { error: failed.description ?? failed.type }));
-        await refreshOutbox();
+      if (failed !== undefined || !set.destroyed?.includes(sub.emailId)) {
+        showToast('error', t('outbox-delete-failed', { error: failed?.description ?? failed?.type ?? '' }));
+        await refreshOutbox().catch(() => undefined);
         return false;
       }
     } catch {
       showToast('error', t('outbox-delete-failed', { error: '' }));
-      await refreshOutbox();
+      await refreshOutbox().catch(() => undefined);
       return false;
     }
     showToast('info', t('outbox-deleted'));
-    await refreshOutbox();
+    await refreshOutbox(true).catch(() => undefined);
     return true;
   }
 

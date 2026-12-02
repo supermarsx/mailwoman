@@ -69,7 +69,7 @@ import {
   type AttachmentItem,
 } from '../../viewers/attachments.ts';
 import {
-  CAP_MAIL, CAP_CORE,
+  CAP_MAIL, CAP_CORE, CAP_SUBMISSION,
   type Email,
   type EmailGetResponse,
   type EmailQueryResponse,
@@ -2759,6 +2759,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       scheduled = true;
     }
     const holdSeconds = scheduled ? 0 : (input.holdSeconds ?? effectiveRecallSeconds());
+    const submissionCapabilities = lastVerifiedSession?.accounts[acct]?.accountCapabilities?.[CAP_SUBMISSION];
+    const strictSchedule = scheduled && typeof submissionCapabilities === 'object' && submissionCapabilities !== null
+      && 'mailwomanRequireFutureSendAt' in submissionCapabilities && submissionCapabilities.mailwomanRequireFutureSendAt === true;
 
     const draft: DraftInput = {
       ...(input.accountDraft?{accountDraft:input.accountDraft}:{}),
@@ -2782,6 +2785,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       ...(input.headers !== undefined && input.headers.length > 0 ? { headers: input.headers } : {}),
       ...(senderIdentityId ? { identityId: senderIdentityId } : {}),
       ...(scheduled ? { sendAt: input.sendAt! } : {}),
+      ...(strictSchedule ? { requireFutureSendAt: true } : {}),
       ...(input.attachments !== undefined && input.attachments.length > 0
         ? { attachments: input.attachments }
         : {}),
@@ -2828,7 +2832,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if (sendRefused !== undefined) {
       throw new Error(t('mail-send-submission-refused', { reason: isolate(setErrorReason(sendRefused)) }));
     }
-    const submissionId = subRes.created?.['send']?.id ?? null;
+    const confirmedId = subRes.created?.['send']?.id;
+    const submissionId = typeof confirmedId === 'string' && confirmedId.length > 0 ? confirmedId : null;
+    if (scheduled) {
+      if (submissionId === null) throw new Error(t('mail-send-schedule-unconfirmed'));
+      ctx.submissionAccepted?.();
+    }
     if(submissionId&&res.methodResponses.some(([method,value,tag])=>method==='Email/set'&&tag!=='draft'&&Object.keys((value as Partial<EmailSetResponse>).notUpdated??{}).length>0))showToast('error',t('mail-send-copy-failed'));
 
     // Bind the tracking token to the Email the send created. The Email keeps

@@ -11,6 +11,7 @@ import { stripIsolates } from '../i18n/index.ts';
 import type { JmapRequest, JmapResponse } from '../api/jmap-types.ts';
 import type { AppState } from '../state/store.ts';
 import type { Client } from '../api/client.ts';
+import { toLocalInput } from '../state/sendDelay.ts';
 
 const move = { accountId: 'acct1', emailId: 'm1', mailboxIds: { archive: true }, previousMailboxIds: { inbox: true } };
 const send = {
@@ -136,6 +137,30 @@ describe('OfflineQueueNotice', () => {
     expect(server.replays()).toBe(2);
     expect(await app.replayOffline()).toEqual({ sent: 0, failed: 0 });
     expect(server.replays()).toBe(2);
+  });
+
+  it('lets the user reschedule or cancel an unsent local schedule from the Outbox', async () => {
+    const { app, client } = renderWithApp(() => <OfflineQueueNotice scheduled />);
+    await app.login({username:'me@example.org',password:'p'});
+    const server = refuseReplays(client);
+    reportOffline(true);
+    try {
+      const sendAt = new Date(Date.now() + 3_600_000).toISOString();
+      await app.enqueueOffline('send', { ...send, draft: { ...send.draft, sendAt } });
+      const notice = await screen.findByRole('region', { name: 'Scheduled on this device' });
+      expect(notice).toHaveTextContent('Waiting for a connection');
+      fireEvent.click(within(notice).getByRole('button', { name: 'Edit send time' }));
+      const dialog = await screen.findByTestId('outbox-edit-time');
+      const next = new Date(Date.now() + 7_200_000);
+      fireEvent.input(dialog.querySelector<HTMLInputElement>('input[type="datetime-local"]')!, { target: { value: toLocalInput(next) } });
+      fireEvent.click(within(dialog).getByTestId('outbox-edit-time-save'));
+      await waitFor(() => expect(app.offlineScheduled()).toMatchObject([
+        { payload: { draft: { sendAt: new Date(toLocalInput(next)).toISOString() } } },
+      ]));
+      fireEvent.click(within(notice).getByRole('button', { name: 'Cancel local schedule' }));
+      await waitFor(() => expect(screen.queryByTestId('offline-queue-scheduled')).toBeNull());
+      expect(server.replays()).toBe(0);
+    } finally { reportOffline(false); }
   });
 });
 

@@ -247,6 +247,7 @@ mail-send-bad-recipient = { $count ->
    *[other] These are not email addresses: { $addresses }
 }
 mail-send-later-past = The send time is not in the future. Nothing was sent.
+mail-send-schedule-unconfirmed = The server did not confirm the schedule. Check the Outbox before trying again.
 mail-send-tracking-failed = Opens cannot be recorded right now, so nothing was sent. Clear "Record when this message is opened" to send without it.
 mail-send-draft-refused = The server refused this message: { $reason }. Nothing was sent.
 mail-send-submission-refused = The server refused to send this message: { $reason }. Nothing was sent.
@@ -307,6 +308,7 @@ mail-outbox-send-now = Send now
 mail-outbox-cancel = Cancel
 mail-outbox-cancel-scheduled = Cancel scheduled send
 mail-outbox-cancel-unconfirmed = Could not confirm cancellation. Check the message in Outbox before trying again.
+mail-outbox-send-now-unconfirmed = Could not confirm Send now. Check Outbox or Sent before trying again.
 mail-outbox-scheduled = Scheduled
 mail-outbox-holding = Sending soon
 mail-outbox-sent = Sent
@@ -366,6 +368,18 @@ mail-queue-discard = Discard
 mail-queue-retry-item = Retry: { $what }
 mail-queue-discard-item = Discard: { $what }
 mail-queue-discarded = Discarded. The change was not applied.
+mail-queue-scheduled-title = Scheduled on this device
+mail-queue-schedule-waiting = Waiting for a connection to schedule this message.
+mail-queue-schedule-awaiting-confirmation = Waiting for the server to confirm this schedule.
+mail-queue-schedule-expired = The send time passed before this device could schedule the message. Choose a new time.
+mail-queue-schedule-unconfirmed = The send time passed and delivery could not be confirmed. Check the Outbox and Sent before scheduling another copy.
+mail-queue-schedule-time = Scheduled for { $when }
+mail-queue-schedule-edit = Edit send time
+mail-queue-schedule-cancel = Cancel local schedule
+mail-queue-schedule-dismiss = Dismiss
+mail-queue-schedule-dismiss-item = Dismiss notice for { $what }
+mail-queue-schedule-dismissed = Local notice dismissed. Check the Outbox or Sent for delivery status.
+mail-queue-schedule-changed = This schedule changed while you were editing. Check its current status and try again.
 
 # -- Sweep dialog ------------------------------------------------------------
 mail-sweep-label = Clean up messages

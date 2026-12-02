@@ -39,6 +39,9 @@ send-queued-sent-now = Sending now.
 send-queued-scheduled = Scheduled for { $when } ({ $zone }).
 
 outbox-scheduled-badge = Scheduled
+outbox-filter-all = All activity
+outbox-filter-scheduled = Scheduled ({ $count })
+outbox-scheduled-empty = No schedules confirmed by the server.
 outbox-sends-in = Sends in { $time }
 outbox-sends-at = Sends { $when }
 outbox-recall-edit = Recall and edit

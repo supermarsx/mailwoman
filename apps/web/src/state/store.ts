@@ -185,8 +185,9 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
     void import('../offline/synchronize.ts').then(({synchronizeOffline})=>synchronizeOffline(client,owner,policy,controller.signal)).catch(()=>undefined);
   });
   startMailboxSessionActivity();
-  const offline = createOfflineSlice(ctx);
   const outbox = accountScopedSlice(ctx,createOutboxSlice);
+  const submissionAccepted = (): void => { void outbox.refreshOutbox(true).catch(() => undefined); };
+  const offline = createOfflineSlice({ ...ctx, submissionAccepted });
 
   // V3 PIM slices (plan §2.5): independent seams, mock-backed until e10.
   const calendar = accountScopedSlice(ctx,createCalendarSlice);
@@ -218,6 +219,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
     dequeueOffline: offline.dequeueOffline,
     searchOffline: offline.searchOffline,
     broadcastChange: () => publishPeerSync(),
+    submissionAccepted,
   };
   const mail = createMailSlice(mailCtx);
   const incomingListeners=new Set<(batch:IncomingMail)=>void>();
@@ -244,7 +246,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
       // device (t39 L8): read the folder list again, which also refreshes the
       // open folder. An Email-only change refreshes the open folder.
       if (types.includes('Mailbox')||types.includes('Email')) void mail.refreshCurrentMailbox();
-      if (types.includes('EmailSubmission')) void outbox.refreshOutbox().catch(() => undefined);
+      if (types.includes('EmailSubmission')) void outbox.refreshOutbox(true).catch(() => undefined);
     },
     // An open linked mailbox (t46) arrives on the same stream, already matched
     // to the verified link and its storage authority.
@@ -252,7 +254,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
       if(types.includes('Settings'))preferenceRefresh.changed();
       if(types.includes('Email'))incoming.changed();
       if (types.includes('Email') || types.includes('Mailbox')) void mail.refreshCurrentMailbox();
-      if (types.includes('EmailSubmission')) void outbox.refreshOutbox().catch(() => undefined);
+      if (types.includes('EmailSubmission')) void outbox.refreshOutbox(true).catch(() => undefined);
     },
   });
 

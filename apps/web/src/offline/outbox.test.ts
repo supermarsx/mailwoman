@@ -5,6 +5,7 @@ import type { OutboundItem } from '../contracts/offline.ts';
 import { TrackingUnavailable } from '../api/tracking.ts';
 import {
   MAX_ATTEMPTS,
+  cancelScheduledOutbound,
   discardOutbound,
   drainOutbox,
   enqueueOutbound,
@@ -14,6 +15,7 @@ import {
   outboundRejection,
   outboundToRequest,
   removeQueued,
+  rescheduleOutbound,
   retryOutbound,
   type DraftPayload,
   type FlagPayload,
@@ -179,6 +181,82 @@ describe('outboundApplied', () => {
 });
 
 describe('drainOutbox', () => {
+  it('keeps a missed local schedule for rescheduling without submitting it late', async () => {
+    const store = memoryOutboxStore();
+    const draft = { ...draftInput, sendAt: new Date(Date.now() - 5_000).toISOString(), requireFutureSendAt: true, attachments: [
+      { blobId: 'blob1', name: 'file.txt', type: 'text/plain' },
+    ] };
+    const queued = await enqueueOutbound(store, { type: 'send', payload: { ...send, draft } });
+    const jmap = vi.fn<Client['jmap']>().mockResolvedValue(jmapResponse(
+      ['Email/set', { created: { draft: { id: 'm1' } } }, 'set'],
+      ['EmailSubmission/set', { created: { send: { id: 's1' } }, notCreated: null }, 'submit'],
+    ));
+    const client = fakeClient(jmap);
+    expect(await drainOutbox(store, client)).toEqual({ sent: 0, failed: 1 });
+    expect(await failedOutbound(store)).toMatchObject([{ id: queued.id, scheduleExpired: 'unsent', payload: { draft } }]);
+    expect(jmap).not.toHaveBeenCalled();
+    expect(await retryOutbound(store, queued.id)).toBe(false);
+    expect(await rescheduleOutbound(store, queued.id, draft.sendAt, () => true)).toBe(false);
+
+    const newTime = new Date(Date.now() + 3_600_000).toISOString();
+    expect(await rescheduleOutbound(store, queued.id, newTime, () => true)).toBe(true);
+    expect(await drainOutbox(store, client)).toEqual({ sent: 1, failed: 0, scheduledAccepted: true });
+    expect(jmap).toHaveBeenCalledTimes(1);
+    expect(jmap.mock.calls[0]?.[0].methodCalls).toMatchObject([
+      ['Email/set', { create: { draft: { attachments: draft.attachments } } }, 'set'],
+      ['EmailSubmission/set', { create: { send: { sendAt: newTime, mailwomanRequireFutureSendAt: true } } }, 'submit'],
+    ]);
+  });
+
+  it('leaves a missed schedule with a lost response for reconciliation', async () => {
+    const now = Date.parse('2026-12-02T18:00:00Z');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const store = memoryOutboxStore();
+      const sendAt = new Date(now + 3_600_000).toISOString();
+      const queued = await enqueueOutbound(store, { type: 'send', payload: { ...send, draft: { ...draftInput, sendAt } } });
+      const jmap = vi.fn<Client['jmap']>(async () => {
+        expect(await rescheduleOutbound(store, queued.id, sendAt, () => true)).toBe(false);
+        expect(await cancelScheduledOutbound(store, queued.id, () => true)).toBe(false);
+        throw new NetworkError('Lost response');
+      });
+      const client = fakeClient(jmap);
+      expect(await drainOutbox(store, client)).toEqual({ sent: 0, failed: 0 });
+      clock.mockReturnValue(now + 3_610_000);
+      expect(await drainOutbox(store, client)).toEqual({ sent: 0, failed: 1 });
+      expect(await failedOutbound(store)).toMatchObject([{ id: queued.id, scheduleExpired: 'unconfirmed' }]);
+      expect(await rescheduleOutbound(store, queued.id, new Date(now + 7_200_000).toISOString(), () => true)).toBe(false);
+      expect(jmap).toHaveBeenCalledTimes(1);
+    } finally { clock.mockRestore(); }
+  });
+
+  it('cancels a local schedule before submitting it to the server', async () => {
+    const store = memoryOutboxStore();
+    const sendAt = new Date(Date.now() + 3_600_000).toISOString();
+    const queued = await enqueueOutbound(store, { type: 'send', payload: { ...send, draft: { ...draftInput, sendAt } } });
+    expect(await cancelScheduledOutbound(store, queued.id, () => true)).toBe(true);
+    expect(await store.all()).toEqual([]);
+  });
+
+  it('requires a submission ID and keeps the original key on manual scheduled retry', async () => {
+    const store = memoryOutboxStore();
+    const sendAt = new Date(Date.now() + 3_600_000).toISOString();
+    const queued = await enqueueOutbound(store, { type: 'send', payload: { ...send, draft: { ...draftInput, sendAt } } });
+    const jmap = vi.fn<Client['jmap']>().mockResolvedValueOnce(jmapResponse(
+      ['EmailSubmission/set', { created: { send: {} } }, 'submit'],
+    )).mockResolvedValueOnce(jmapResponse(
+      ['EmailSubmission/set', { created: { send: { id: 's1' } } }, 'submit'],
+    ));
+    const client = fakeClient(jmap);
+    expect(await drainOutbox(store, client)).toEqual({ sent: 0, failed: 1 });
+    expect(await retryOutbound(store, queued.id)).toBe(true);
+    expect(await drainOutbox(store, client)).toEqual({ sent: 1, failed: 0, scheduledAccepted: true });
+    expect(jmap.mock.calls.map(([, options]) => options?.idempotencyKey)).toEqual([
+      `mw-outbox-${queued.id}-0`,
+      `mw-outbox-${queued.id}-0`,
+    ]);
+  });
+
   it('replays FIFO, deleting applied items and counting them sent', async () => {
     const store = memoryOutboxStore([item('flag', flag, 1), item('move', move, 2)]);
     const seen: string[] = [];

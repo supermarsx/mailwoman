@@ -4,6 +4,9 @@ import { createOutboxSlice, type OutboxSlice, type OutboxSubmission } from './ou
 import type { SliceContext } from './context.ts';
 import type { Client } from '../../api/client.ts';
 import { CAP_MAIL, type JmapRequest, type JmapResponse, type JmapSession } from '../../api/jmap-types.ts';
+import { notifyEvent } from '../../realtime/notificationEvents.ts';
+
+vi.mock('../../realtime/notificationEvents.ts', () => ({ notifyEvent: vi.fn() }));
 
 // The slice's edit-send-time, send-again and delete paths against stubbed JMAP
 // answers shaped like the engine's (t28_submission_hold.rs asserts the engine side).
@@ -80,6 +83,15 @@ describe('outbox slice: edit send time', () => {
     });
   });
 
+  it('uses the editor snapshot when the Outbox refreshes during an edit', async () => {
+    const target = '2027-01-03T10:00:00.000Z';
+    await run([sub('a', { sendAt: SECOND })], { submissionSet: { updated: { a: { sendAt: target } } } }, async (o, { jmap }) => {
+      await o.refreshOutbox();
+      await o.rescheduleOutbox('a', target, FIRST);
+      expect(sentPatch(jmap)['update']).toEqual({ a: { sendAt: target, mailwomanIfSendAt: FIRST } });
+    });
+  });
+
   it.each([
     ['past', 'invalidProperties', 'sendAt: "2020-01-01T00:00:00Z" is in the past'],
     ['over the maximum', 'invalidProperties', 'sendAt: cannot be more than 90 days ahead'],
@@ -105,14 +117,15 @@ describe('outbox slice: edit send time', () => {
 describe('outbox slice: failed sends, send again, delete, body', () => {
   it('announces a row that stops waiting and fails, once, but not failures present at first load', async () => {
     const failed = (id: string): OutboxSubmission => sub(id, { undoStatus: 'canceled', mailwomanFailed: true, mailwomanLastError: '550 no such user' });
-    await run([failed('old'), sub('a', { mailwomanHoldSeconds: 5 })], {}, async (o, { toast, setQueue }) => {
+    vi.mocked(notifyEvent).mockClear();
+    await run([failed('old'), sub('a', { mailwomanHoldSeconds: 5 })], {}, async (o, { setQueue }) => {
       await o.refreshOutbox();
-      expect(toast).not.toHaveBeenCalled();
+      expect(notifyEvent).not.toHaveBeenCalled();
       setQueue([failed('old'), failed('a')]);
       await o.refreshOutbox();
       await o.refreshOutbox();
-      expect(toast).toHaveBeenCalledTimes(1);
-      expect(toast).toHaveBeenCalledWith('error', expect.stringContaining('550 no such user'));
+      expect(notifyEvent).toHaveBeenCalledOnce();
+      expect(notifyEvent).toHaveBeenCalledWith('failed', expect.stringContaining('550 no such user'), 'error', 'submission:a:failed');
     });
   });
 

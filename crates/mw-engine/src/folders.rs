@@ -299,6 +299,7 @@ impl Engine {
                 json!({
                     "maxDelayedSend": 0x7fff_ffff_u32,
                     "submissionExtensions": self.submission_extensions(account_id),
+                    "mailwomanRequireFutureSendAt": true,
                 }),
             );
         }

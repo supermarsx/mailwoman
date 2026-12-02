@@ -32,6 +32,19 @@ export const header = style({
   marginBottom: '0.75rem',
 });
 
+export const filters = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '0.5rem',
+  marginBottom: '0.75rem',
+});
+
+export const filter = style({
+  selectors: {
+    '&[aria-pressed="true"]': { fontWeight: vars.weight.heavy },
+  },
+});
+
 export const title = style({
   margin: 0,
   fontSize: '1.1rem',

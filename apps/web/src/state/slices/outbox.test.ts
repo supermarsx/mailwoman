@@ -167,6 +167,64 @@ describe('outbox slice', () => {
     });
   });
 
+  it('coalesces overlapping reads and refreshes once after an accepted change', async () => {
+    const { client, jmap } = makeClient([]);
+    const later = sub('later', { sendAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const fallback = jmap.getMockImplementation()!;
+    let queries = 0;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    jmap.mockImplementation(async (request: JmapRequest) => {
+      if (request.methodCalls[0]?.[0] !== 'EmailSubmission/query') return fallback(request);
+      if (++queries === 1) {
+        await gate;
+        return fallback(request);
+      }
+      return { sessionState: 's', methodResponses: [['EmailSubmission/get', { list: [later] }, 'g']] };
+    });
+    await createRoot(async dispose => {
+      try {
+        const o = createOutboxSlice({ client, showToast: vi.fn() });
+        const reading = o.refreshOutbox();
+        expect(o.refreshOutbox()).toBe(reading);
+        expect(o.refreshOutbox(true)).toBe(reading);
+        expect(o.refreshOutbox(true)).toBe(reading);
+        release();
+        await reading;
+        expect(queries).toBe(2);
+        expect(o.outbox()).toEqual([later]);
+      } finally { dispose(); }
+    });
+  });
+
+  it('finds older pending submissions beyond the recent activity and first pending page', async () => {
+    const older = sub('older', { sendAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const first = sub('first');
+    const final = sub('sent', { undoStatus: 'final' });
+    const { client, jmap } = makeClient([]);
+    const fallback = jmap.getMockImplementation()!;
+    jmap.mockImplementation(async (request: JmapRequest) => {
+      const query = request.methodCalls.find(([, , id]) => id === 'qp');
+      if (!query) return fallback(request);
+      const position = (query[1] as { position: number }).position;
+      const row = position === 0 ? first : older;
+      const methodResponses: JmapResponse['methodResponses'] = [
+        ['EmailSubmission/query', { accountId: 'acct1', position, total: 2, ids: [row.id] }, 'qp'],
+        ['EmailSubmission/get', { accountId: 'acct1', list: [row] }, 'gp'],
+      ];
+      if (position === 0) methodResponses.push(['EmailSubmission/get', { accountId: 'acct1', list: [first, final] }, 'g']);
+      return { sessionState: 's', methodResponses };
+    });
+    await createRoot(async dispose => {
+      try {
+        const o = createOutboxSlice({ client, showToast: vi.fn() });
+        await o.refreshOutbox();
+        expect(o.outbox().map(row => row.id)).toEqual(['first', 'older', 'sent']);
+        expect(o.outboxMessages()[older.emailId]?.subject).toBe('Subject of e-older');
+      } finally { dispose(); }
+    });
+  });
+
   it('exposes the waiting submissions (held, scheduled, holding) as cancelable', async () => {
     await withOutbox(
       [

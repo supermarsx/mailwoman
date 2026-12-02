@@ -3823,10 +3823,10 @@ impl Engine {
         )?;
         self.authorize_submission_sender(account_id, rt, &sender_email, identity_id.as_deref())
             .await?;
-        // A `sendAt` that is not a time, or is already in the past, fails the
-        // create (26.20 t28-e1). Both used to count as "not a future send",
-        // which with no hold window meant the message went out at once.
-        let send_at = checked_send_at(spec, chrono::Utc::now())?;
+        // A scheduled replay must never become an immediate send when it
+        // reaches the server after the chosen time.
+        let require_future = spec.get("mailwomanRequireFutureSendAt") == Some(&Value::Bool(true));
+        let send_at = checked_send_at(spec, chrono::Utc::now(), require_future)?;
         let hold_seconds = spec
             .get("mailwomanHoldSeconds")
             .and_then(Value::as_u64)
@@ -3923,6 +3923,9 @@ impl Engine {
             .account_draft_submission_reference(account_id, spec.get("mailwomanAccountDraft"))
             .await
             .map_err(|e| set_error(&e))?;
+        if require_future && send_at.is_some() {
+            checked_send_at(spec, chrono::Utc::now(), true)?;
+        }
         self.enqueue_submission(
             account_id,
             rt,
@@ -3930,6 +3933,7 @@ impl Engine {
                 email_id,
                 identity_id,
                 send_at,
+                require_future,
                 hold_seconds,
                 hold,
                 origin,
@@ -3977,7 +3981,7 @@ impl Engine {
             hold_seconds: new.hold_seconds,
             created_at,
         };
-        let future_send = send_time.is_some_and(|at| at > chrono::Utc::now());
+        let future_send = send_time.is_some_and(|at| new.require_future || at > chrono::Utc::now());
         let inline = new.hold.is_none() && new.hold_seconds == 0 && !future_send;
         // An inline send claims the row before the row exists. Without the
         // claim the dispatcher, scanning while SMTP is still in flight here,
@@ -4126,7 +4130,8 @@ impl Engine {
         send_at: &str,
         if_send_at: Option<&str>,
     ) -> std::result::Result<Value, Value> {
-        let checked = checked_send_at(&json!({ "sendAt": send_at }), chrono::Utc::now())?
+        let spec = json!({ "sendAt": send_at });
+        let checked = checked_send_at(&spec, chrono::Utc::now(), true)?
             .expect("a string sendAt");
         let at = chrono::DateTime::parse_from_rfc3339(&checked)
             .map(|d| d.with_timezone(&chrono::Utc))
@@ -4168,6 +4173,7 @@ impl Engine {
                 "description": "a held submission is released by its owner; it has no send time to change",
             }));
         }
+        checked_send_at(&spec, chrono::Utc::now(), true)?;
         let changed = self
             .store()
             .reschedule_submission(id, &checked, if_send_at)
@@ -4321,45 +4327,32 @@ impl Engine {
                 .map(String::from)
                 .collect()
         });
-        let rows = match self.store().list_submissions(account_id).await {
+        let rows = match self.store().submission_details(account_id, wanted.as_deref()).await {
             Ok(v) => v,
             Err(e) => return server_fail(&e),
         };
-        let attempts = match self.store().list_submission_attempts(account_id).await {
-            Ok(v) => v,
-            Err(e) => return server_fail(&e),
-        };
-        let holds = match self.store().list_submission_holds(account_id).await {
-            Ok(v) => v,
-            Err(e) => return server_fail(&e),
-        };
-        let mut list = Vec::new();
-        let mut found = Vec::new();
-        for row in &rows {
-            if let Some(ids) = &wanted
-                && !ids.contains(&row.id)
-            {
-                continue;
-            }
-            found.push(row.id.clone());
-            let a = attempts.get(&row.id).cloned().unwrap_or_default();
-            let h = holds.get(&row.id).cloned().unwrap_or_default();
-            list.push(submission_json(
-                row,
-                a.attempts,
-                a.last_error.as_deref(),
-                a.next_attempt_at.as_deref(),
-                h.hold.as_deref(),
-                h.origin.as_deref(),
-                h.on_success.as_deref(),
-            ));
-        }
+        let list: Vec<_> = rows
+            .iter()
+            .map(|(row, a, h)| {
+                submission_json(
+                    row,
+                    a.attempts,
+                    a.last_error.as_deref(),
+                    a.next_attempt_at.as_deref(),
+                    h.hold.as_deref(),
+                    h.origin.as_deref(),
+                    h.on_success.as_deref(),
+                )
+            })
+            .collect();
         let not_found: Vec<Value> = match &wanted {
-            Some(ids) => ids
-                .iter()
-                .filter(|id| !found.contains(id))
-                .map(|id| json!(id))
-                .collect(),
+            Some(ids) => {
+                let found: HashSet<_> = rows.iter().map(|(row, _, _)| row.id.as_str()).collect();
+                ids.iter()
+                    .filter(|id| !found.contains(id.as_str()))
+                    .map(|id| json!(id))
+                    .collect()
+            }
             None => Vec::new(),
         };
         json!({
@@ -4372,26 +4365,49 @@ impl Engine {
 
     /// `EmailSubmission/query` — **the Outbox** (all submissions, newest-first).
     async fn submission_query(&self, account_id: &str, args: &Value) -> Value {
-        let rows = match self.store().list_submissions(account_id).await {
-            Ok(v) => v,
-            Err(e) => return server_fail(&e),
-        };
         // Optional undoStatus filter (e.g. only pending = the live Outbox).
         let want_status = args
             .get("filter")
             .and_then(|f| f.get("undoStatus"))
             .and_then(Value::as_str);
-        let ids: Vec<String> = rows
-            .iter()
-            .filter(|r| want_status.is_none_or(|s| public_undo_status(&r.undo_status) == s))
-            .map(|r| r.id.clone())
+        let rows = match self
+            .store()
+            .list_submission_ids(account_id, want_status == Some(SUBMISSION_PENDING))
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return server_fail(&e),
+        };
+        let matching: Vec<_> = rows
+            .into_iter()
+            .filter(|(_, status)| want_status.is_none_or(|s| public_undo_status(status) == s))
+            .collect();
+        let total = matching.len();
+        let position = args
+            .get("position")
+            .and_then(Value::as_i64)
+            .unwrap_or_default();
+        let position = if position < 0 {
+            total.saturating_sub(usize::try_from(position.unsigned_abs()).unwrap_or(usize::MAX))
+        } else {
+            usize::try_from(position).unwrap_or(usize::MAX).min(total)
+        };
+        let limit = args
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map_or(total, |limit| limit.min(total as u64) as usize);
+        let ids: Vec<_> = matching
+            .into_iter()
+            .skip(position)
+            .take(limit)
+            .map(|(id, _)| id)
             .collect();
         json!({
             "accountId": account_id,
             "queryState": self.type_state(account_id, ChangeType::EmailSubmission).await.unwrap_or_default(),
-            "ids": ids.clone(),
-            "total": ids.len(),
-            "position": 0,
+            "ids": ids,
+            "total": total,
+            "position": position,
             "canCalculateChanges": true
         })
     }
@@ -6840,6 +6856,7 @@ struct NewSubmission<'a> {
     email_id: &'a str,
     identity_id: Option<String>,
     send_at: Option<String>,
+    require_future: bool,
     hold_seconds: u32,
     hold: Option<&'a str>,
     origin: Option<&'a str>,
@@ -7541,12 +7558,13 @@ static COUNTER: AtomicU64 = AtomicU64::new(1);
 const SEND_AT_PAST_TOLERANCE_SECS: i64 = 60;
 
 /// The `sendAt` of an `EmailSubmission/set` create spec, as given, once it is
-/// known to be an RFC 3339 time no more than [`SEND_AT_PAST_TOLERANCE_SECS`]
-/// before `now`. Absent or `null` is `Ok(None)`. `Err` is the
-/// `invalidProperties` SetError for the create.
+/// known to be an RFC 3339 time in the future or, for standard JMAP clients
+/// asking to send now, within the clock-skew tolerance. Absent or `null` is
+/// `Ok(None)`. `Err` is the `invalidProperties` SetError.
 fn checked_send_at(
     spec: &Value,
     now: chrono::DateTime<chrono::Utc>,
+    require_future: bool,
 ) -> std::result::Result<Option<String>, Value> {
     let invalid = |why: String| {
         json!({
@@ -7563,7 +7581,12 @@ fn checked_send_at(
     let at = chrono::DateTime::parse_from_rfc3339(given)
         .map_err(|e| invalid(format!("{given:?} is not an RFC 3339 date-time ({e})")))?
         .with_timezone(&chrono::Utc);
-    if at < now - chrono::Duration::seconds(SEND_AT_PAST_TOLERANCE_SECS) {
+    let expired = if require_future {
+        at <= now
+    } else {
+        at < now - chrono::Duration::seconds(SEND_AT_PAST_TOLERANCE_SECS)
+    };
+    if expired {
         return Err(invalid(format!("{given:?} is in the past")));
     }
     Ok(Some(given.clone()))

@@ -28,7 +28,7 @@ use mw_engine::backend::{
 };
 use mw_engine::{Engine, MailSubmitter};
 use mw_smtp::{Outgoing, SubmissionResult};
-use mw_store::{AccountKind, Credentials, NewAccount, ServerKey, Store};
+use mw_store::{AccountKind, Credentials, NewAccount, ServerKey, Store, SubmissionRow};
 
 const UIDVALIDITY: u32 = 100;
 
@@ -695,6 +695,19 @@ async fn another_account_cannot_release_or_cancel_a_submission() {
         create_submission(&h, json!({ "emailId": draft, "mailwomanHold": "manual" })).await;
     let sub_id = created["id"].as_str().unwrap();
 
+    let response = jmap_as(
+        &h,
+        &other,
+        json!([
+            ["EmailSubmission/get", {"ids": [sub_id]}, "get"],
+            ["EmailSubmission/query", {"filter": {"undoStatus": "pending"}}, "query"]
+        ]),
+    )
+    .await;
+    assert_eq!(result(&response, "get")["list"], json!([]));
+    assert_eq!(result(&response, "get")["notFound"], json!([sub_id]));
+    assert_eq!(result(&response, "query")["ids"], json!([]));
+
     for patch in [RELEASE(), json!({ "undoStatus": "canceled" })] {
         let resp = jmap_as(
             &h,
@@ -1149,6 +1162,125 @@ async fn a_scheduled_send_waits_for_its_time_and_catches_up_after_downtime() {
         .await
         .unwrap();
     assert_eq!(h.submitter.delivered(), 1, "and only once");
+}
+
+#[tokio::test]
+async fn a_missed_explicit_schedule_does_not_send_inline_or_enter_the_queue() {
+    let h = setup(Smtp::Deliver).await;
+    let account_session = h.engine.session_json_for(&h.account_id, "me@example.org");
+    assert_eq!(
+        account_session["accounts"][&h.account_id]["accountCapabilities"]
+            ["urn:ietf:params:jmap:submission"]["mailwomanRequireFutureSendAt"],
+        true
+    );
+    let missed = (Utc::now() - chrono::Duration::seconds(1)).to_rfc3339();
+    let response = queued_draft_submission(
+        &h,
+        json!({ "sendAt": missed, "mailwomanRequireFutureSendAt": true }),
+    )
+    .await;
+    assert_eq!(
+        result(&response, "s")["notCreated"]["send"]["properties"],
+        json!(["sendAt"]),
+        "{response}"
+    );
+    assert!(
+        h.engine.store().list_submissions(&h.account_id).await.unwrap().is_empty()
+    );
+    tick_long_after(&h).await;
+    assert_eq!(h.submitter.calls(), 0);
+
+    let later = (Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    let response = queued_draft_submission(
+        &h,
+        json!({ "sendAt": later, "mailwomanRequireFutureSendAt": true }),
+    )
+    .await;
+    let scheduled = &result(&response, "s")["created"]["send"];
+    assert_eq!(scheduled["undoStatus"], "pending");
+    let id = scheduled["id"].as_str().unwrap();
+    let response = submission_set(&h, json!({ "update": { id: { "sendAt": missed } } })).await;
+    assert_not_updated(&response, id, "invalidProperties");
+    assert_eq!(submission(&h, id).await["sendAt"], later);
+}
+
+#[tokio::test]
+async fn outbox_pages_include_schedules_older_than_recent_history() {
+    let h = setup(Smtp::Deliver).await;
+    let draft = create_draft(&h).await;
+    let at = (Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    for (id, status, day, send_at, hold_seconds) in [
+        ("schedule", "pending", 1, Some(at.clone()), 0),
+        ("recent-undo", "pending", 2, None, 60),
+        ("recent-sent", "final", 3, None, 0),
+        ("recent-failed", "failed", 2, None, 0),
+    ] {
+        h.engine
+            .store()
+            .insert_submission(&SubmissionRow {
+                id: id.into(),
+                account_id: h.account_id.clone(),
+                email_id: draft.clone(),
+                identity_id: None,
+                send_at,
+                undo_status: status.into(),
+                hold_seconds,
+                created_at: format!("2026-01-{day:02}T00:00:00Z"),
+            })
+            .await
+            .unwrap();
+    }
+    assert!(h
+        .engine
+        .store()
+        .record_submission_failure("schedule", "TEMPFAIL", Some(&at), "pending")
+        .await
+        .unwrap());
+
+    let response = jmap(
+        &h,
+        json!([
+            ["EmailSubmission/query", {"limit": 1}, "history"],
+            ["EmailSubmission/query", {"filter": {"undoStatus":"pending"}, "limit": 1}, "first"],
+            ["EmailSubmission/query", {"filter": {"undoStatus":"pending"}, "position": 1, "limit": 1}, "next"],
+            ["EmailSubmission/get", {"#ids": {"resultOf":"next", "name":"EmailSubmission/query", "path":"/ids"}}, "get"],
+            ["EmailSubmission/query", {"filter": {"undoStatus":"pending"}, "position": -1, "limit": 1}, "last"],
+            ["EmailSubmission/query", {"filter": {"undoStatus":"pending"}, "position": 2, "limit": 1}, "end"],
+            ["EmailSubmission/query", {"filter": {"undoStatus":"canceled"}}, "canceled"],
+            ["EmailSubmission/get", {"ids": ["schedule", "unknown", "recent-sent", "schedule"]}, "explicit"],
+            ["EmailSubmission/get", {"ids": []}, "empty"]
+        ]),
+    )
+    .await;
+    assert_eq!(result(&response, "history")["ids"], json!(["recent-sent"]));
+    assert_eq!(result(&response, "history")["total"], 4);
+    assert_eq!(result(&response, "first")["ids"], json!(["recent-undo"]));
+    assert_eq!(result(&response, "first")["total"], 2);
+    assert_eq!(result(&response, "next")["ids"], json!(["schedule"]));
+    assert_eq!(result(&response, "next")["position"], 1);
+    assert_eq!(result(&response, "next")["total"], 2);
+    let schedule = &result(&response, "get")["list"][0];
+    assert_eq!(schedule["id"], "schedule", "{response}");
+    assert_eq!(schedule["sendAt"], at);
+    assert_eq!(schedule["undoStatus"], "pending");
+    assert_eq!(schedule["mailwomanAttempts"], 1);
+    assert_eq!(schedule["mailwomanLastError"], "TEMPFAIL");
+    assert_eq!(schedule["mailwomanNextAttemptAt"], at);
+    assert_eq!(result(&response, "last")["ids"], json!(["schedule"]));
+    assert_eq!(result(&response, "last")["position"], 1);
+    assert_eq!(result(&response, "end")["ids"], json!([]));
+    assert_eq!(result(&response, "end")["position"], 2);
+    assert_eq!(result(&response, "canceled")["ids"], json!(["recent-failed"]));
+    let explicit = result(&response, "explicit");
+    let ids: Vec<_> = explicit["list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["recent-sent", "schedule"]);
+    assert_eq!(explicit["notFound"], json!(["unknown"]));
+    assert_eq!(result(&response, "empty")["list"], json!([]));
 }
 
 #[tokio::test]

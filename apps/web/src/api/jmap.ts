@@ -476,11 +476,20 @@ export function identityGet(accountId: Id): JmapRequest {
   return request(SUBMISSION_USING, [['Identity/get', { accountId, ids: null }, 'i']]);
 }
 
-/** The visible Outbox: `EmailSubmission/query` newest-first, then hydrate. */
+/** Fetch recent history and an independent page of pending sends. */
 export function outboxQuery(accountId: Id, limit = 100): JmapRequest {
+  const pending = outboxPendingPage(accountId, limit);
   return request(SUBMISSION_USING, [
-    ['EmailSubmission/query', { accountId, sort: [{ property: 'sendAt', isAscending: false }], limit }, 'q'],
+    ['EmailSubmission/query', { accountId, limit }, 'q'],
     ['EmailSubmission/get', { accountId, '#ids': { resultOf: 'q', name: 'EmailSubmission/query', path: '/ids' } }, 'g'],
+    ...pending.methodCalls,
+  ]);
+}
+
+export function outboxPendingPage(accountId: Id, limit: number, position = 0): JmapRequest {
+  return request(SUBMISSION_USING, [
+    ['EmailSubmission/query', { accountId, filter: { undoStatus: 'pending' }, limit, position, calculateTotal: true }, 'qp'],
+    ['EmailSubmission/get', { accountId, '#ids': { resultOf: 'qp', name: 'EmailSubmission/query', path: '/ids' } }, 'gp'],
   ]);
 }
 

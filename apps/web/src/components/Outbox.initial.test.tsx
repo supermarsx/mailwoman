@@ -18,7 +18,14 @@ it.each(['login','init'] as const)('loads the first Outbox check when mounted by
     return <AppContext.Provider value={app}><Show when={app.me()}><Outbox/></Show></AppContext.Provider>;
   });
   if(action==='login')await app.login({username:'me@example.org',password:'p'});else await app.init();
-  await waitFor(()=>expect(vi.mocked(client.jmap).mock.calls.flatMap(([request])=>request.methodCalls).filter(call=>call[0]==='EmailSubmission/query')).toHaveLength(1));
+  await waitFor(() => {
+    const reads = vi.mocked(client.jmap).mock.calls
+      .map(([request]) => request.methodCalls.filter(call => call[0] === 'EmailSubmission/query'))
+      .filter(calls => calls.length > 0);
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toHaveLength(2);
+    expect(reads[0]?.[1]?.[1]).toMatchObject({ filter: { undoStatus: 'pending' } });
+  });
   expect(app.outboxLoading()).toBe(false);
 });
 

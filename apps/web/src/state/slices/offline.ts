@@ -24,11 +24,14 @@ import type { OutboundType } from '../../contracts/offline.ts';
 import { t } from '../../i18n/index.ts';
 import { idbAvailable, idbOutboxStore } from '../../offline/idb.ts';
 import {
+  cancelScheduledOutbound,
   discardOutbound,
   drainOutbox,
   enqueueOutbound,
   memoryOutboxStore,
+  outboundSendAt,
   removeQueued,
+  rescheduleOutbound,
   retryOutbound,
   type DrainResult,
   type OutboxStore,
@@ -46,6 +49,10 @@ export interface OfflineSlice {
   /** Queued mutations the server refused, or whose replay kept erroring, oldest
    *  first. They stay until the user retries or discards them. */
   offlineFailed: Accessor<QueuedItem[]>;
+  /** Local schedules awaiting submission, including replay failures. */
+  offlineScheduled: Accessor<QueuedItem[]>;
+  rescheduleOffline(id: string, sendAt: string): Promise<boolean>;
+  cancelOfflineSchedule(id: string): Promise<boolean>;
   /** Queue a mutation to replay on reconnect (use when a write happens offline).
    *  Resolves to the queued item's id, which `dequeueOffline` takes. */
   enqueueOffline(type: OutboundType, payload: unknown): Promise<string>;
@@ -77,6 +84,7 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
 
   const [offlineQueuePending, setPending] = createSignal(0);
   const [offlineFailed, setFailed] = createSignal<QueuedItem[]>([]);
+  const [offlineScheduled, setScheduled] = createSignal<QueuedItem[]>([]);
   const [cachedHeaders, setCachedHeaders] = createSignal<Email[]>([]);
 
   // IndexedDB in the browser; an in-memory queue under jsdom / unsupported envs.
@@ -102,6 +110,7 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
     if (disposed||!preferenceAccountIsCurrent(account)) return [];
     setPending(items.filter((i) => i.state === 'queued').length);
     setFailed(items.filter((i) => i.state === 'failed'));
+    setScheduled(items.filter((item) => outboundSendAt(item) !== undefined));
     return items;
   }
 
@@ -132,6 +141,7 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
     finally {stop();activeReplays.delete(controller);}
     if (disposed||!preferenceAccountIsCurrent(account)) return result;
     await refresh();publishOfflineChange('queue');
+    if (result.scheduledAccepted) publishOfflineChange('submission');
     if (result.sent > 0) showToast('success', t('mail-queue-sent', { count: result.sent }));
     if (result.failed > 0) showToast('error', t('mail-queue-failed', { count: result.failed }));
     return result;
@@ -142,10 +152,35 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
     else await refresh();
   }
 
-  async function discardOffline(id: string): Promise<void> {
-    await discardOutbound(scoped(authority()), id);
+  async function rescheduleOffline(id: string, sendAt: string): Promise<boolean> {
+    const owner = authority();
+    const changed = await rescheduleOutbound(scoped(owner), id, sendAt, () => !disposed && preferenceAccountIsCurrent(owner));
     await refresh();
-    showToast('info', t('mail-queue-discarded'));
+    if (changed) {
+      publishOfflineChange('queue');
+      void requestBackgroundReplay();
+      if (!isOffline() && preferenceAccountIsCurrent(owner)) void replayOffline().catch(() => undefined);
+    }
+    return changed;
+  }
+
+  async function cancelOfflineSchedule(id: string): Promise<boolean> {
+    const owner = authority();
+    const canceled = await cancelScheduledOutbound(scoped(owner), id, () => !disposed && preferenceAccountIsCurrent(owner));
+    await refresh();
+    if (canceled) {
+      publishOfflineChange('queue');
+      showToast('info', t('mail-queue-discarded'));
+    }
+    return canceled;
+  }
+
+  async function discardOffline(id: string): Promise<void> {
+    const owner = authority();
+    const unconfirmed = offlineFailed().some(item => item.id === id && item.scheduleExpired === 'unconfirmed');
+    await discardOutbound(scoped(owner), id);
+    await refresh();
+    if (preferenceAccountIsCurrent(owner)) showToast('info', t(unconfirmed ? 'mail-queue-schedule-dismissed' : 'mail-queue-discarded'));
   }
 
   function searchOffline(query: OfflineQuery): Email[] {
@@ -181,7 +216,7 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
   const online = (): void => { void replayOffline().catch(()=>undefined);wakePersistedContexts(); };
   if (typeof window !== 'undefined') window.addEventListener('online', online);
   const stopAccount = observePreferenceAccount(account => {
-    setPending(0); setFailed([]); setCachedHeaders([]);
+    setPending(0); setFailed([]); setScheduled([]); setCachedHeaders([]);
     if (account?.storageAuthority) void refresh().then(items=>{
       // A tab can reopen already online, with no reconnect edge (notably when
       // Background Sync is unavailable). Resume only persisted owned work;
@@ -198,8 +233,18 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
     if (typeof window !== 'undefined') window.removeEventListener('online', online);
   });
 
-  const stopChanges=observeOfflineChanges(kind=>{if(kind==='queue')void refresh().catch(()=>undefined);});
-  const background=(event:MessageEvent)=>{if(event.data?.type==='mw-outbox-updated')void refresh().catch(()=>undefined);};
+  const notifyAccepted = () => {
+    if (!disposed && !isOffline() && preferenceAccount()?.storageAuthority) ctx.submissionAccepted?.();
+  };
+  const stopChanges=observeOfflineChanges(kind=>{
+    if(kind==='queue')void refresh().catch(()=>undefined);
+    if(kind==='submission')notifyAccepted();
+  });
+  const background=(event:MessageEvent)=>{
+    if(event.data?.type!=='mw-outbox-updated')return;
+    void refresh().catch(()=>undefined);
+    if(event.data.scheduledAccepted===true)notifyAccepted();
+  };
   if(typeof navigator!=='undefined'&&'serviceWorker' in navigator)navigator.serviceWorker.addEventListener?.('message',background);
   if(getOwner())onCleanup(()=>{stopChanges();if(typeof navigator!=='undefined'&&'serviceWorker' in navigator)navigator.serviceWorker.removeEventListener?.('message',background);});
   // Hydrate the counts + register the SW; both no-op under jsdom tests.
@@ -209,9 +254,12 @@ export function createOfflineSlice(ctx: SliceContext, deps: OfflineSliceDeps = {
   return {
     offlineQueuePending,
     offlineFailed,
+    offlineScheduled,
     enqueueOffline,
     dequeueOffline,
     retryOffline,
+    rescheduleOffline,
+    cancelOfflineSchedule,
     discardOffline,
     replayOffline,
     searchOffline,

@@ -21,7 +21,7 @@ function renderOutbox(subs: OutboxSubmission[], messages: Record<string, OutboxM
     cancelOutbox: vi.fn(async (_id: string) => undefined),
     recallOutbox: vi.fn(async (_id: string) => undefined),
   };
-  const app = { accountId:()=> 'outbox-test',outbox: () => subs, outboxLoading: () => loading, outboxMessages: () => messages, ...calls } as unknown as AppState;
+  const app = { accountId:()=> 'outbox-test',outbox: () => subs, outboxLoading: () => loading, outboxMessages: () => messages, offlineScheduled: () => [], ...calls } as unknown as AppState;
   render(() => (
     <AppContext.Provider value={app}>
       <Outbox />
@@ -39,6 +39,27 @@ function row(state: string): HTMLElement {
 const text = (el: HTMLElement): string => stripIsolates(el.textContent ?? '');
 
 describe('Outbox', () => {
+  it('filters to scheduled messages in delivery order, including overdue schedules', () => {
+    const now = Date.now();
+    renderOutbox([
+      sub('later', { sendAt: new Date(now + 7_200_000).toISOString() }),
+      sub('undo'),
+      sub('earlier', { sendAt: new Date(now + 3_600_000).toISOString() }),
+      sub('overdue', { sendAt: new Date(now - 60_000).toISOString() }),
+      sub('manual', { sendAt: new Date(now + 3_600_000).toISOString(), mailwomanHold: 'manual' }),
+      sub('sent', { sendAt: new Date(now - 3_600_000).toISOString(), undoStatus: 'final' }),
+    ]);
+    const filter = screen.getByRole('button', { name: /^Scheduled/ });
+    expect(text(filter)).toBe('Scheduled (3)');
+    fireEvent.click(filter);
+    expect([...document.querySelectorAll<HTMLElement>('[data-selection-id]')].map(row => row.dataset.selectionId))
+      .toEqual(['overdue', 'earlier', 'later']);
+    const overdue = document.querySelector<HTMLElement>('[data-selection-id="overdue"]')!;
+    expect(within(overdue).getByRole('button', { name: 'Edit send time' })).toBeVisible();
+    expect(within(overdue).getByRole('button', { name: 'Cancel scheduled send' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'All activity' }));
+    expect(document.querySelectorAll('[data-selection-id]')).toHaveLength(6);
+  });
   it('ranges and toggles scheduled rows and recalls only the selected messages',async()=>{
     const calls=renderOutbox(['a','b','c','d'].map(id=>sub(id,{sendAt:new Date(Date.now()+3_600_000).toISOString()})));
     const rows=[...document.querySelectorAll<HTMLElement>('[data-selection-id]')];
