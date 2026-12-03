@@ -59,7 +59,8 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
   const [el, setEl] = createSignal<HTMLElement>();
   // Until the user picks a tab, follow what the account supports (its list arrives after the popup opens).
   const [picked, setTab] = createSignal<Kind | null>(null);
-  const tab = (): Kind => picked() ?? (props.accountSupported || props.accountDrafts().length > 0 || props.loading ? 'account' : 'local');
+  const tab = (): Kind => picked() ?? (accountRows().length > 0 ||
+    (localRows().length === 0 && (props.accountSupported || props.loading || props.loadFailed)) ? 'account' : 'local');
   const [query, setQuery] = createSignal('');
   const [selecting, setSelecting] = createSignal(false);
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set<string>());
@@ -79,16 +80,22 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
     initialFocus: () => searchInput,
   });
 
-  const accountRows = createMemo<Row[]>(() =>
-    props.accountDrafts().map((doc) => ({
+  const accountRows = createMemo<Row[]>(() => {
+    const recoveryIds = new Set(props.localDrafts().map(draft => draft.id));
+    return props.accountDrafts().filter(doc =>
+      doc.status === 'saved' || (!recoveryIds.has(doc.id) && (doc.status === 'uncertain' || doc.revision))
+    ).map((doc) => ({
       id: doc.id, kind: 'account' as const, subject: doc.summary.subject ?? '', summary: doc.state?.to ?? '',
       savedAt: doc.savedAt * 1000, protectedRow: doc.status === 'uncertain', doc,
-    })),
-  );
+    }));
+  });
   const localRows = createMemo<Row[]>(() => {
-    const remote = new Set(props.accountDrafts().map((d) => d.id));
+    const remote = new Set(accountRows().map(row => row.id));
+    const uncertain = new Set(props.accountDrafts().filter(doc => doc.status === 'uncertain').map(doc => doc.id));
     return props.localDrafts().filter((d) => !remote.has(d.id)).map((draft) => ({
-      id: draft.id, kind: 'local' as const, subject: draft.subject, summary: draft.to, savedAt: draft.savedAt, protectedRow: false, draft,
+      id: draft.id, kind: 'local' as const, subject: draft.subject, summary: draft.to, savedAt: draft.savedAt,
+      protectedRow: draft.serverStatus === 'uncertain' || uncertain.has(draft.id),
+      draft: uncertain.has(draft.id) ? {...draft,serverStatus:'uncertain'} : draft,
     }));
   });
   const rows = createMemo<Row[]>(() => {
@@ -279,7 +286,7 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
                         data-testid={r.kind === 'account' ? `draft-resume-account-${r.id}` : `draft-resume-${r.id}`}
                         tabindex={tabbable(r) ? 0 : -1}
                         aria-current={current() ? 'true' : undefined}
-                        disabled={props.loading || state()?.phase === 'busy'}
+                        disabled={(r.kind === 'account' && props.loading) || state()?.phase === 'busy'}
                         onFocus={() => setActiveId(r.id)}
                         onKeyDown={(e) => onRowKey(e, r)}
                         onClick={() => (selecting() && !r.protectedRow ? toggle(r.id) : open(r))}

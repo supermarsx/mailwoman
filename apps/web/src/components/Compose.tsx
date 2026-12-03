@@ -317,6 +317,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [remoteRevision,setRemoteRevision]=createSignal<string|null>(null);
   const [remoteReady,setRemoteReady]=createSignal(false);
   const [remoteStatus,setRemoteStatus]=createSignal<DraftSaveStatus>('idle');
+  const [remoteSaveProblem,setRemoteSaveProblem]=createSignal<string>();
   const [remoteCleanupPending,setRemoteCleanupPending]=createSignal(false);
   const [remoteDrafts,setRemoteDrafts]=createSignal<AccountDraftDocument[]>([]);
   const [remoteListFailed,setRemoteListFailed]=createSignal(false);
@@ -1027,6 +1028,9 @@ export function Compose(props: DraftAttachmentHandlers & {
     if (d.accountId !== app.accountId() || !owner || owner.id!==d.accountId || !preferenceAccountIsCurrent(owner) || !owner.storageAuthority || d.storageAuthority!==owner.storageAuthority) return;
     remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
     resumedUncertain=d.serverStatus==='uncertain';
+    pendingDraft=undefined;
+    setRemoteStatus(resumedUncertain?'uncertain':'idle');
+    setRemoteSaveProblem(undefined);
     setRemoteCleanupPending(false);
     draftId = d.id;
     setSendOutcomeUnknown(d.sendOutcomeUnknown===true);
@@ -1051,9 +1055,13 @@ export function Compose(props: DraftAttachmentHandlers & {
     setRequestDelivery(d.requestDeliveryReceipt === true);
     trackingEdited=true;setTrackOpensValue(d.openTracking === true);
     const images = (d.inline ?? []).map((i) => ({ ...i, previewUrl: null }));
+    for (const image of inlineImages()) if (image.previewUrl) URL.revokeObjectURL(image.previewUrl);
     setInlineImages(images);
     setAttachments(d.attachments ?? []);
-    setIncludeFileHashes(d.includeFileHashes===true);setAttachPublicKey(d.attachPublicKey===true);setSentCopyFolder(d.sentMailboxId??'');if(d.replyTo!==undefined){setReplyToEdited(true);setReplyToText(d.replyTo);setReplyToToggled(true);}if(d.messageOptions!==undefined)setMsgOpts(parseHeaderOptions(d.messageOptions));
+    setIncludeFileHashes(d.includeFileHashes===true);setAttachPublicKey(d.attachPublicKey===true);setSentCopyFolder(d.sentMailboxId??'');
+    setReplyToEdited(d.replyTo!==undefined);setReplyToText(d.replyTo??'');setReplyToToggled(d.replyTo!==undefined);
+    setMsgOpts(parseHeaderOptions(d.messageOptions??''));
+    setSendAt('');
     const nextRich=d.bodyFormat!=='plain',nextNative=nextRich&&d.editorMode!=='rich';
     const changingEditor=nextRich!==richMode()||nextNative!==sourceMode();
     const restored=splitLayout(d.bodyHtml);
@@ -1070,24 +1078,29 @@ export function Compose(props: DraftAttachmentHandlers & {
    *  gone shows its name as alt text. */
   async function loadPreviews(images: InlineImage[]): Promise<void> {
     const acct = app.accountId();
+    const id = draftId;
+    const current = () => draftId === id && ownsDraft() && app.accountId() === acct;
     if (acct === null) return;
     // A draft resumed before the session probe has landed has no download
     // template yet: ask the (cached) session for it instead of giving up.
     let template = downloadUrl();
     if (template === null) { try { template = (await jmapClient.session()).downloadUrl; } catch { return; } }
-    if (!ownsDraft() || app.accountId() !== acct) return;
+    if (!current()) return;
     for (const img of images) {
       try {
         const url = await fetchObjectUrl(
           buildDownloadUrl(template, { accountId: acct, blobId: img.blobId, name: img.name, mime: img.type }),
         );
-        if (!ownsDraft() || app.accountId() !== acct) { URL.revokeObjectURL(url); return; }
-        setInlineImages((cur) => cur.map((i) => (i.cid === img.cid ? { ...i, previewUrl: url } : i)));
+        if (!current()) { URL.revokeObjectURL(url); return; }
+        const target = inlineImages().find(image => image.cid === img.cid && image.blobId === img.blobId);
+        if (!target) { URL.revokeObjectURL(url); continue; }
+        if (target.previewUrl) URL.revokeObjectURL(target.previewUrl);
+        setInlineImages(cur => cur.map(image => image === target ? { ...image, previewUrl: url } : image));
       } catch {
         // The blob is no longer there; the image keeps its alt text.
       }
     }
-    editorApi()?.refreshImages();
+    if (current()) editorApi()?.refreshImages();
   }
 
   /** Upload image files for the body (button, paste or drop). Each refused or
@@ -1182,24 +1195,44 @@ export function Compose(props: DraftAttachmentHandlers & {
     return draftFailureMessage(['draftSaveUncertain','draftConflict','draftCleanupPending'].includes(code)?code:'draftDiscardPending');
   }
   async function refreshRemoteDrafts():Promise<void>{
-    const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft())return;
+    const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading()||isOffline())return;
     setRemoteLoading(true);setRemoteListFailed(false);
-    try{const result=await accountDraftApi(owner,remoteAbort?.signal).list();if(!ownsDraft())return;setRemoteReady(result.supported);setRemoteDrafts(result.items);if(!result.supported)setRemoteStatus('unsupported');}
-    catch{if(ownsDraft()){setRemoteStatus('error');setRemoteListFailed(true);}}
+    try{const result=await accountDraftApi(owner,remoteAbort?.signal).list();if(!ownsDraft())return;setRemoteReady(result.supported);setRemoteDrafts(result.items);if(!result.supported&&!remoteWriter)setRemoteStatus('unsupported');}
+    catch{if(ownsDraft())setRemoteListFailed(true);}
     finally{if(ownsDraft())setRemoteLoading(false);}
   }
   async function resumeRemoteDraft(id:string):Promise<void>{
     const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading()||discardCurrentBusy())return;
-    if(remoteWriter?.isBusy())return;
-    if(remoteWriter?.hasPending()&&settings()['mail.draftSaveMode']?.value!=='manual'&&!await remoteWriter.flush())return;
-    if(discardCurrentBusy()||sent||!ownsDraft())return;
-    if(pendingDraft)saveDraft(pendingDraft,{allowEmpty:true});
+    if(id===draftId){setDraftsOpen(false);return;}
+    const previousId=draftId;
     setRemoteLoading(true);
-    try{const document=await accountDraftApi(owner,remoteAbort?.signal).load(id);if(!ownsDraft()||discardCurrentBusy()||sent)return;
+    try{const document=await accountDraftApi(owner,remoteAbort?.signal).load(id);if(previousId!==draftId||!await preserveBeforeSwitch())return;
       const local=localAccountDraft(document);if(document.revision)local.serverRevision=document.revision;
       resumeDraft(local);ensureRemoteWriter();remoteWriter?.resume(document);
-      setRemoteStatus(document.status==='uncertain'?'uncertain':'saved');
-    }catch{remoteFailure('draftStateUnavailable');}finally{if(ownsDraft())setRemoteLoading(false);}
+      setRemoteCleanupPending(document.cleanupPending);
+    }catch{if(ownsDraft())toast.error(t('mail-draft-load-failed'));}finally{if(ownsDraft())setRemoteLoading(false);}
+  }
+  async function preserveBeforeSwitch():Promise<boolean>{
+    const id=draftId;
+    const canSwitch=()=>id===draftId&&ownsDraft()&&!sent&&!busy()&&!uploading()&&!discardCurrentOpen()&&!discardCurrentBusy();
+    if(!canSwitch())return false;
+    await editorApi()?.whenReady?.().catch(()=>undefined);
+    if(!canSwitch())return false;
+    const snapshot=currentDraftSnapshot();
+    if(!snapshot)return true;
+    const reason=unsavedCloseReason();
+    if(reason&&reason!=='mail-compose-encrypted-storage-unavailable'){toast.warning(t(reason));return false;}
+    saveDraft(remoteWriter?.isBusy()?{...snapshot,serverStatus:'uncertain'}:snapshot,{allowEmpty:true});
+    await flushDrafts();
+    if(!canSwitch())return false;
+    if(draftPersistenceState()!=='unavailable'||remoteStatus()==='saved')return true;
+    toast.warning(t('mail-compose-encrypted-storage-unavailable'));
+    return listDrafts(snapshot.accountId,snapshot.storageAuthority).some(row=>row.id===id);
+  }
+  async function openLocalDraft(draft:StoredDraft):Promise<void>{
+    if(draft.id===draftId){setDraftsOpen(false);return;}
+    if(!await preserveBeforeSwitch())return;
+    resumeDraft(draft);
   }
   async function discardRemoteDraft(document:Pick<AccountDraftDocument,'id'|'revision'>):Promise<boolean>{
     const owner=composerAuthority();if(!owner?.storageAuthority||!ownsDraft()||remoteLoading())return false;
@@ -1260,7 +1293,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     const owner=composerAuthority();if(!remoteReady()||protectedDraft()||!owner?.storageAuthority||!ownsDraft()||sent||discardCurrentBusy())return;
     if(remoteWriter&&remoteWriterId===draftId)return;
     remoteWriter?.dispose();remoteWriterId=draftId;
-    remoteWriter=createDraftAutosave({id:draftId,transport:accountDraftApi(owner,remoteAbort?.signal),current:()=>ownsDraft()&&preferenceAccountIsCurrent(owner)&&!sent,status:setRemoteStatus,failure:remoteFailure,saved:(before,document)=>{
+    remoteWriter=createDraftAutosave({id:draftId,transport:accountDraftApi(owner,remoteAbort?.signal),current:()=>ownsDraft()&&preferenceAccountIsCurrent(owner)&&!sent,status:setRemoteStatus,failure:setRemoteSaveProblem,saved:(before,document)=>{
       setRemoteRevision(document.revision);
       setRemoteCleanupPending(document.cleanupPending);
       void app.refreshFolders();
@@ -1407,7 +1440,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   }
   async function saveDraftNow():Promise<void>{
     const id=draftId;
-    const canSave=()=>id===draftId&&!sent&&ownsDraft()&&!protectedDraft()&&!busy()&&!discardCurrentBusy()&&Boolean(draftAuthority?.storageAuthority);
+    const canSave=()=>id===draftId&&!sent&&ownsDraft()&&!protectedDraft()&&!draftCommandBusy()&&Boolean(draftAuthority?.storageAuthority);
     if(!canSave())return;
     if(signatureController.busy())await signatureController.whenReady().catch(()=>undefined);
     try{await editorApi()?.whenReady?.();}catch{return;}
@@ -1423,7 +1456,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     const id=draftId;
     if(signatureController.busy())await signatureController.whenReady();
     await editorApi()?.whenReady?.();
-    return id===draftId&&!protectedDraft()&&!busy()&&!discardCurrentBusy()?currentDraftSnapshot(true):null;
+    return id===draftId&&!protectedDraft()&&!draftCommandBusy()?currentDraftSnapshot(true):null;
   }
   createEffect(() => {
     const account = app.accountId();
@@ -1443,6 +1476,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   });
   let remoteOwnerStarted=false;
   createEffect(()=>{const owner=composerAuthority();if(!remoteOwnerStarted&&owner?.storageAuthority&&ownsDraft()){remoteOwnerStarted=true;remoteAbort=new AbortController();void refreshRemoteDrafts();}});
+  createEffect(on(isOffline,offline=>{if(!offline&&remoteOwnerStarted)void refreshRemoteDrafts();},{defer:true}));
   createEffect(()=>{
     remoteReady();ensureRemoteWriter();
     const values=settings();
@@ -2113,14 +2147,20 @@ export function Compose(props: DraftAttachmentHandlers & {
     if(sendOutcomeUnknown())items.push({id:'send-outcome',severity:'warning',icon:'alert',label:t('mail-outbox-uncertain'),detail:t('mail-outbox-uncertain-note')});
     const status=remoteStatus();
     if(pendingDraft&&draftPersistenceState()==='unavailable'&&status!=='saved')items.push({id:'local-storage',severity:'warning',icon:'alert',label:t('mail-status-storage'),detail:t('mail-compose-encrypted-storage-unavailable')});
-    if(pendingDraft&&draftPersistenceState()==='saved'&&status!=='saved'&&!protectedDraft())items.push({id:'local-recovery',severity:'success',icon:'check',label:t('mail-draft-local-saved')});
+    const localSaved=!!pendingDraft&&draftPersistenceState()==='saved';
+    const localDetail=localSaved?t('mail-draft-local-saved'):undefined;
+    const retry=()=>draftCommandBusy()?{}:{actionLabel:t('mail-status-retry'),onAction:()=>void saveDraftNow()};
     const draftBase={id:'draft',testId:'account-draft-status'};
     if(protectedDraft())items.push({...draftBase,severity:'neutral',icon:'lock',label:t('mail-status-protected'),detail:t('mail-draft-protected')});
     else if(status==='saving')items.push({...draftBase,severity:'busy',icon:'refresh',label:t('mail-status-saving')});
     else if(status==='saved')items.push({...draftBase,severity:'success',icon:'check',label:t('mail-status-saved',{time:savedTime(savedAt()??new Date())}),detail:t('mail-status-saved-full',{time:savedTime(savedAt()??new Date())})});
+    else if(isOffline()&&localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),detail:t('common-offline')});
+    else if(remoteCleanupPending())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-draft-status-saved'),detail:t('mail-draft-cleanup-pending'),...retry()});
+    else if(status==='error')items.push({...draftBase,severity:'danger',icon:'alert',label:t('mail-status-not-saved'),detail:[remoteSaveProblem()?draftFailureMessage(remoteSaveProblem()!):t('mail-draft-save-failed'),localDetail].filter(Boolean).join(' '),...retry()});
+    else if(status==='uncertain'||status==='conflict')items.push({...draftBase,severity:'warning',icon:'alert',label:t(status==='conflict'?'mail-status-conflict':'mail-status-uncertain'),detail:[t(`mail-draft-status-${status}`),localDetail].filter(Boolean).join(' '),...retry()});
+    else if(!remoteReady()&&remoteListFailed())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-drafts-popup-load-failed'),...(localDetail?{detail:localDetail}:{}),...(draftCommandBusy()?{}:{actionLabel:t('mail-status-retry'),onAction:()=>void refreshRemoteDrafts()})});
+    else if(localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),...(status==='unsupported'?{detail:t('mail-draft-status-unsupported')}: {})});
     else if(status==='pending')items.push({...draftBase,severity:'neutral',icon:'edit',label:t('mail-draft-status-pending')});
-    else if(status==='error')items.push({...draftBase,severity:'danger',icon:'alert',label:t('mail-status-not-saved'),detail:t('mail-draft-status-error'),actionLabel:t('mail-status-retry'),onAction:()=>void remoteWriter?.flush()});
-    else if(status==='uncertain'||status==='conflict')items.push({...draftBase,severity:'warning',icon:'alert',label:t(status==='conflict'?'mail-status-conflict':'mail-status-uncertain'),detail:t(`mail-draft-status-${status}`),actionLabel:t('mail-status-retry'),onAction:()=>void remoteWriter?.flush()});
     else if(status==='unsupported')items.push({...draftBase,severity:'neutral',icon:'info',label:t('mail-status-unsupported'),detail:t('mail-draft-status-unsupported')});
     return items;
   });
@@ -2135,11 +2175,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           </button>);
   const ScheduleAction=()=>(<Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><SendLaterMenu disabled={busy()} onPick={value=>{setSendAt(value);queueMicrotask(()=>backdropEl?.querySelector<HTMLFormElement>('form.compose')?.requestSubmit());}}/></Show>);
   const DiscardAction=()=>(<button type="button" class="btn btn--ghost compose-action--secondary" data-detached-local="" aria-haspopup="dialog" aria-label={t('mail-draft-discard-account')} disabled={busy()||uploading()||discardCurrentBusy()} onClick={()=>setDiscardCurrentOpen(true)} data-tooltip={t('mail-draft-discard-confirm')}><Icon name="delete"/><span>{t('mail-draft-discard-account')}</span></button>);
-  const SaveDraftAction=()=>(<Show when={remoteReady()&&!protectedDraft()}><button type="button" class="btn btn--ghost" disabled={remoteStatus()==='saving'} onClick={()=>void saveDraftNow()}><Icon name="file"/>{t('mail-draft-save-now')}</button></Show>);
-  const canDownloadDraft=()=>!!composerAuthority()?.storageAuthority&&!protectedDraft()&&!busy()&&!discardCurrentBusy()&&draftDownloadAllowed();
-  const DownloadAction=()=><DownloadDraftAction owner={composerAuthority()} getDraft={draftForDownload}/>;
-  const canImportDraft=()=>!!props.onImportDraft&&!!composerAuthority()?.storageAuthority&&featureOn('import');
-  const ImportAction=()=><ImportDraftAction owner={composerAuthority()} onImport={draft=>props.onImportDraft?.(draft)}/>;
+  function draftCommandBusy():boolean{return busy()||uploading()||discardCurrentOpen()||discardCurrentBusy()||isOffline();}
   const DraftsAction=()=>(<button
               type="button"
               class={`btn btn--ghost ${a11y.focusable}`}
@@ -2182,10 +2218,6 @@ export function Compose(props: DraftAttachmentHandlers & {
           <h2 class={a11y.srOnly}>{t(initial !== undefined ? TITLE_KEY[initial.mode] : 'mail-compose-title')}</h2>
           <div class="compose__header-actions">
             <DiscardAction/>
-        <SaveDraftAction/>
-        <Show when={canDownloadDraft()}><DownloadAction/></Show>
-        <Show when={canImportDraft()}><ImportAction/></Show>
-            <DraftsAction/>
             <RecallAction/>
             <CloseAction/>
           </div>
@@ -2228,7 +2260,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           mount={dialogMount()}
           onRetryLoad={()=>void refreshRemoteDrafts()}
           onOpenAccount={id=>void resumeRemoteDraft(id)}
-          onOpenLocal={resumeDraft}
+          onOpenLocal={draft=>void openLocalDraft(draft)}
           onDiscardAccount={discardRemoteDraft}
           onDiscardLocal={discardDraft}
           onClose={() => setDraftsOpen(false)}
@@ -2390,7 +2422,29 @@ export function Compose(props: DraftAttachmentHandlers & {
           history={editorApi}
           showHistory={()=>richMode()}
           tabs={[
-            {id:'format',before:()=><Show when={centralizedCommands()}><RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message"><RibbonItem size="large"><SendAction ribbon/></RibbonItem><Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show><RibbonItem><DiscardAction/></RibbonItem><Show when={remoteReady()&&!protectedDraft()}><RibbonItem><SaveDraftAction/></RibbonItem></Show><Show when={canDownloadDraft()}><RibbonItem><DownloadAction/></RibbonItem></Show><Show when={canImportDraft()}><RibbonItem><ImportAction/></RibbonItem></Show><RibbonItem><DraftsAction/></RibbonItem><RibbonItem><RecallAction/></RibbonItem><Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show></RibbonGroup></Show>,after:()=><>
+            {id:'format',before:()=><>
+              <Show when={centralizedCommands()}>
+                <RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message">
+                  <RibbonItem size="large"><SendAction ribbon/></RibbonItem>
+                  <Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show>
+                  <RibbonItem><DiscardAction/></RibbonItem>
+                  <RibbonItem><RecallAction/></RibbonItem>
+                  <Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show>
+                </RibbonGroup>
+              </Show>
+              <RibbonGroup label={t('mail-compose-drafts')} icon="file" priority={95} testId="compose-group-drafts">
+                <RibbonItem size="large"><DraftsAction/></RibbonItem>
+                <Show when={remoteReady()&&!protectedDraft()}><RibbonItem>
+                  <button type="button" class="btn btn--ghost" disabled={draftCommandBusy()||remoteStatus()==='saving'} onClick={()=>void saveDraftNow()}><Icon name="file"/>{t('mail-draft-save-now')}</button>
+                </RibbonItem></Show>
+                <Show when={composerAuthority()?.storageAuthority&&!protectedDraft()&&draftDownloadAllowed()}><RibbonItem>
+                  <DownloadDraftAction owner={composerAuthority()} disabled={draftCommandBusy()} getDraft={draftForDownload}/>
+                </RibbonItem></Show>
+                <Show when={props.onImportDraft&&composerAuthority()?.storageAuthority&&featureOn('import')}><RibbonItem>
+                  <ImportDraftAction owner={composerAuthority()} disabled={draftCommandBusy()} onImport={draft=>props.onImportDraft?.(draft)}/>
+                </RibbonItem></Show>
+              </RibbonGroup>
+            </>,after:()=><>
               <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
                 <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>

@@ -42,24 +42,21 @@ it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes 
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
  await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
  const success=vi.spyOn(toast,'success');const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed} registerBeforeClose={handler=>{beforeClose=handler;}}/></AppContext.Provider>);
- // Scope action queries to the small header: scanning the entire ribbon for
- // every button repeatedly spends seconds in jsdom's visibility/style checks.
  const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ const draftActions=within(screen.getByTestId('compose-group-drafts'));
  fireEvent.input(await screen.findByLabelText('To'),{target:{value:'unfinished'}});
  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Remote editable'}});
- await waitFor(()=>expect(actions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
- fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
+ await waitFor(()=>expect(draftActions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
+ fireEvent.click(draftActions.getByRole('button',{name:'Save to Drafts'}));
  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
  expect(writes).toHaveLength(1);expect(state?.to).toBe('unfinished');expect(state?.subject).toBe('Remote editable');expect(success).not.toHaveBeenCalled();
  const saveCall=fetcher.mock.calls.find(call=>String(call[0]).includes('/api/account/drafts/')&&call[1]?.method==='PUT');
  expect(new Headers(saveCall?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');success.mockRestore();
  if(scenario==='uncertain-save'){
   fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'More edits'}});
-  const error=vi.spyOn(toast,'error');
-  fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
-  await waitFor(()=>expect(error).toHaveBeenCalled());
+  fireEvent.click(draftActions.getByRole('button',{name:'Save to Drafts'}));
+  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','warning'));
   expect(writes).toHaveLength(2);
-  error.mockRestore();
  }
  fireEvent.click(actions.getByRole('button',{name:'Discard'}));
  expect(removals).toHaveLength(0);expect(closed).not.toHaveBeenCalled();expect(actions.getByRole('button',{name:'Send'})).toBeDisabled();
@@ -78,7 +75,7 @@ it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes 
   await waitFor(()=>expect(releaseDelete).toBeDefined());
   expect(progress).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({busy:true,testId:'draft-discard-progress'}));
   await expect(beforeClose!()).resolves.toBe(false);
-  fireEvent.click(actions.getByRole('button',{name:/^Drafts$/}));
+  fireEvent.click(draftActions.getByRole('button',{name:/^Drafts$/}));
   fireEvent.click(await within(screen.getByTestId('compose-drafts')).findByRole('button',{name:/^[^A-Za-z]*Other draft/}));
   expect(screen.getByLabelText('Subject')).toHaveValue('Remote editable');
   expect(closed).not.toHaveBeenCalled();
@@ -127,8 +124,8 @@ it('deletes the account copy of a recovery draft when the account list fails',as
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
  const subject='Account draft in browser recovery';
  saveDraft({...authority,id:'recovered-draft',serverRevision:'recovery-revision',subject,to:'',bodyText:'',bodyHtml:'',bodyFormat:'plain',savedAt:1});
- const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
- const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
+ const actions=within(screen.getByTestId('compose-group-drafts'));
  fireEvent.click(await actions.findByRole('button',{name:'Drafts'}));
  const drawer=within(await screen.findByTestId('compose-drafts'));
  fireEvent.click(await drawer.findByRole('tab',{name:/Account drafts/i}));
@@ -159,8 +156,8 @@ it('allows an explicit Save to Drafts for an empty composer while automatic savi
  }));
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
  await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
- const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
- const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
+ const actions=within(screen.getByTestId('compose-group-drafts'));
  const save=await actions.findByRole('button',{name:'Save to Drafts'});
  expect(listDrafts(authority.accountId,authority.storageAuthority)).toEqual([]);
  fireEvent.click(save);

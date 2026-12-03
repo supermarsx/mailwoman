@@ -9,7 +9,7 @@ import {referencedCids} from './inlineImages.ts';
 
 const MAX_BYTES=32*1024*1024;
 
-export function ImportDraftAction(props:{owner:PreferenceAccount|null;onImport:(draft:StoredDraft)=>void}):JSX.Element{
+export function ImportDraftAction(props:{owner:PreferenceAccount|null;disabled?:boolean;onImport:(draft:StoredDraft)=>void}):JSX.Element{
  const [busy,setBusy]=createSignal(false);
  const abort=new AbortController();
  onCleanup(()=>abort.abort());
@@ -17,7 +17,7 @@ export function ImportDraftAction(props:{owner:PreferenceAccount|null;onImport:(
 
  async function importFile(file:File):Promise<void>{
   const owner=props.owner;
-  if(busy()||!owner?.storageAuthority||!preferenceAccountIsCurrent(owner))return;
+  if(busy()||props.disabled||!owner?.storageAuthority||!preferenceAccountIsCurrent(owner))return;
   if(file.size>MAX_BYTES){toast.error(t('mail-draft-import-too-large'));return;}
   setBusy(true);
   try{
@@ -43,12 +43,12 @@ export function ImportDraftAction(props:{owner:PreferenceAccount|null;onImport:(
  }
 
  return <>
-  <input type="file" accept=".eml,message/rfc822" hidden ref={picker} onChange={event=>{
+  <input type="file" accept=".eml,message/rfc822" data-detached-local="" hidden ref={picker} onChange={event=>{
    const file=event.currentTarget.files?.[0];
    event.currentTarget.value='';
    if(file)void importFile(file);
   }}/>
-  <button type="button" class="btn btn--ghost" disabled={busy()} aria-busy={busy()} onClick={()=>picker.click()}>
+  <button type="button" class="btn btn--ghost" data-detached-local="" disabled={busy()||props.disabled} aria-busy={busy()} onClick={()=>picker.click()}>
    <Icon name="transfer"/>{t(busy()?'mail-draft-importing':'mail-draft-import')}
   </button>
  </>;

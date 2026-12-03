@@ -57,6 +57,14 @@ describe('DraftsPopup', () => {
     });
   });
 
+  it('opens the browser recovery copy when the account save is unconfirmed', () => {
+    const p = setup({loading: true, localDrafts: () => [local('a1', 'Most recent edits', 400)]},
+      [{...account('a1', 'Pending server copy', 300), status: 'uncertain', revision: null}]);
+    fireEvent.click(screen.getByTestId('draft-resume-a1'));
+    expect(p.onOpenLocal).toHaveBeenCalledWith(expect.objectContaining({subject: 'Most recent edits', serverStatus: 'uncertain'}));
+    expect(p.onOpenAccount).not.toHaveBeenCalled();
+  });
+
   it('selects with Space, confirms, discards, and keeps failures with Retry', async () => {
     let fail = true;
     const p = setup({
@@ -101,6 +109,8 @@ describe('DraftsPopup', () => {
 
   it('shows load, error (with retry) and empty states', () => {
     const p = setup({ loadFailed: true }, []);
+    expect(screen.getByTestId('drafts-popup-row-l1')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /Account drafts/ }));
     expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(p.onRetryLoad).toHaveBeenCalled();

@@ -122,7 +122,7 @@ it.each(['saving','uncertain','conflict','refused'] as const)('closes a resumed 
  const view=render(()=><AppContext.Provider value={app}><Compose embedded resumeDraftId="existing-draft" onClose={()=>{}} registerBeforeClose={handler=>{guard=handler;}}/></AppContext.Provider>);
  await waitFor(()=>expect(screen.getByLabelText('Subject')).toHaveValue('Saved before'));
  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Latest edits'}});
- const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ const actions=within(screen.getByTestId('compose-group-drafts'));
  await waitFor(()=>expect(actions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
  fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
  await waitFor(()=>expect(started).toBe(true));

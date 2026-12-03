@@ -24,6 +24,7 @@ import { clearSessionCache } from '../api/sessionCache.ts';
 import { reportOffline } from '../offline/runtime.ts';
 import { clearSettings, loadSettings } from '../api/settings.ts';
 import {clearFeatures,loadFeatures} from '../state/features.ts';
+import {draftEditorState} from '../api/accountDrafts.ts';
 
 // Resolved UI mocks can keep consecutive cases entirely in microtasks. Yield
 // to Node's event loop so Vitest can receive the task-update IPC acknowledgements
@@ -153,6 +154,57 @@ describe('Compose', () => {
     expect(screen.getByLabelText('Subject')).toBeInTheDocument();
     expect(screen.getByLabelText('Body')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+  });
+
+  it.each([false,true])('runs the EML actions from the Drafts ribbon in either layout (centralized=%s)', async centralized => {
+    const target=document.createElement('div');document.body.append(target);
+    const authority='test-storage-authority-acct1';
+    const imported=draftEditorState({id:'source',accountId:'acct1',storageAuthority:authority,savedAt:1,to:'',subject:'Imported',
+      bodyFormat:'plain',bodyText:'Imported body',bodyHtml:'',attachments:[]});
+    const onImport=vi.fn();
+    const requests:string[]=[];
+    const client=makeClient();
+    reportOffline(false);
+    vi.stubGlobal('fetch',async (input:RequestInfo|URL,init?:RequestInit)=>{
+      if(String(input).endsWith('/jmap/session'))return json(await client.session());
+      if(String(input).endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:authority,supported:true,items:[]});
+      if(String(input).endsWith('/api/account/drafts/import')){
+        requests.push('import');
+        return json({accountId:'acct1',storageAuthority:authority,state:imported});
+      }
+      if(String(input).endsWith('/api/account/drafts/export')){
+        requests.push(JSON.parse(String(init?.body)).subject);
+        return new Response('Subject: Current\r\n\r\nDraft',{headers:{'content-type':'message/rfc822'}});
+      }
+      return json({});
+    });
+    const BrowserURL=URL;
+    vi.stubGlobal('URL',class extends BrowserURL {
+      static override createObjectURL=vi.fn(()=>'blob:draft-eml');
+      static override revokeObjectURL=vi.fn();
+    });
+    const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    const app=createOwnedAppState(client);
+    await app.login({username:'me@example.org',password:'p'});
+    const result=render(()=><AppContext.Provider value={app}><Compose embedded {...(centralized?{ribbonMount:target}:{})} onClose={()=>undefined} onImportDraft={onImport}/></AppContext.Provider>);
+    try {
+      await chooseComposeFormat('plain');
+      const ribbon=screen.getByTestId('compose-group-drafts');
+      fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Current'}});
+      const download=within(ribbon).getByRole('button',{name:'Download .eml'});
+      expect(download).toBeEnabled();
+      fireEvent.click(download);
+      await waitFor(()=>expect(requests).toEqual(['Current']));
+      await waitFor(()=>expect(click).toHaveBeenCalledOnce());
+      const file=new File(['Subject: Imported\r\n\r\nImported body'],'draft.eml',{type:'message/rfc822'});
+      const upload=within(ribbon).getByRole('button',{name:'Import .eml'});
+      expect(upload).toBeEnabled();
+      fireEvent.click(upload);
+      fireEvent.change(ribbon.querySelector('input[type="file"]')!,{target:{files:[file]}});
+      await waitFor(()=>expect(requests).toEqual(['Current','import']));
+      await waitFor(()=>expect(onImport).toHaveBeenCalledWith(expect.objectContaining({subject:'Imported'})));
+      expect(screen.getByLabelText('Subject')).toHaveValue('Current');
+    } finally {result.unmount();target.remove();click.mockRestore();vi.unstubAllGlobals();reportOffline(false);}
   });
 
   it('sends from the centralized ribbon and keeps the editor mounted across tab changes',async()=>{
@@ -726,7 +778,7 @@ describe('Compose', () => {
   // ── The send payload, whole ─────────────────────────────────────────────────
 
   /** A composer over a client whose calls the test can read back. */
-  async function composeWithClient(opts: Parameters<typeof makeClient>[0] = {},format:'rich'|'html'='rich') {
+  async function composeWithClient(opts: Parameters<typeof makeClient>[0] = {},format:'rich'|'html'|null='rich') {
     const client = makeClient(opts);
     const app = createOwnedAppState(client);
     await app.login({ username: 'me@example.org', password: 'p' });
@@ -736,7 +788,7 @@ describe('Compose', () => {
         <Compose onClose={onClose} />
       </AppContext.Provider>
     ));
-    if(format==='html')await chooseComposeFormat('html');else await structuredComposeEditor();
+    if(format==='html')await chooseComposeFormat('html');else if(format==='rich')await structuredComposeEditor();
     return { client, app, onClose };
   }
 
@@ -1125,7 +1177,7 @@ describe('Compose', () => {
     expect(body.isConnected).toBe(true);
   });
 
-  it('opens the Drafts drawer from the header', () => {
+  it('opens the Drafts drawer from the ribbon', () => {
     renderWithApp(() => <Compose onClose={() => undefined} />);
     fireEvent.click(screen.getByTestId('open-drafts'));
     expect(screen.getByTestId('compose-drafts')).toBeInTheDocument();
@@ -1136,12 +1188,12 @@ describe('Compose', () => {
       to:'you@example.org',subject:'Resumed',bodyText:'Hi\n\n-- \nSent from Mailwoman',bodyHtml:'',savedAt:1,
       attachments:[{name:'saved.pdf',blobId:'saved-upload',size:42,contentType:'application/pdf'}]});
     saveDraft({id:'foreign',accountId:'other',storageAuthority:'test-storage-authority-other',to:'private@example.org',subject:'Foreign private',bodyText:'private',bodyHtml:'',savedAt:2});
-    const {app,client,onClose}=await composeWithClient({identities:IDENTITIES});
+    const {app,client,onClose}=await composeWithClient({identities:IDENTITIES},null);
     await app.loadIdentities();
     fireEvent.click(screen.getByTestId('open-drafts'));
     expect(screen.queryByTestId('draft-resume-foreign')).toBeNull();
     fireEvent.click(await screen.findByTestId('draft-resume-resume-owned'));
-    expect(screen.getByTestId('format-toggle')).toHaveValue('plain');
+    await waitFor(()=>expect(screen.getByTestId('format-toggle')).toHaveValue('plain'));
     fireEvent.click(screen.getByRole('button', {name:'From'}));{const chip=screen.queryByTestId('compose-from-chip');if(chip)fireEvent.click(chip);}
     expect(screen.getByLabelText('From')).toHaveValue('id1');
     expect(screen.getByTestId('compose-attachments')).toHaveTextContent('saved.pdf');
@@ -1169,11 +1221,10 @@ describe('Compose', () => {
 
   it.each(['html','rich'] as const)('resumes an explicit %s draft in its saved editor without losing native layout',async editorMode=>{
     saveDraft({id:'editor-mode',accountId:'acct1',storageAuthority:'test-storage-authority-acct1',bodyFormat:'html',editorMode,to:'you@example.org',subject:'Saved editor',bodyText:'Saved native signature',bodyHtml:'<table width="480" cellpadding="12"><tr><td><font face="Georgia">Saved native signature</font></td></tr></table>',savedAt:1});
-    const {client,onClose}=await composeWithClient();fireEvent.click(screen.getByTestId('open-drafts'));fireEvent.click(await screen.findByTestId('draft-resume-editor-mode'));
+    const {client,onClose}=await composeWithClient({},null);fireEvent.click(screen.getByTestId('open-drafts'));fireEvent.click(await screen.findByTestId('draft-resume-editor-mode'));
     if(editorMode==='html'){
-      const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;const view=frame.contentWindow as (Window&{CSSStyleSheet:typeof CSSStyleSheet})|null;
-      if(view&&!view.CSSStyleSheet.prototype.replaceSync)Object.defineProperty(view.CSSStyleSheet.prototype,'replaceSync',{value:()=>{},configurable:true});
-      frame.contentDocument!.documentElement.setAttribute('data-mw-native-document','true');fireEvent.load(frame);
+      const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+      await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).toHaveTextContent('Saved native signature'));
       expect(screen.getByRole('tab',{name:'Visual editor'})).toHaveAttribute('aria-selected','true');
       fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
       const value=(sentBody(client) as {body:{value:string}}).body.value;expect(value).toContain('width="480"');expect(value).toContain('cellpadding="12"');expect(value).toContain('face="Georgia"');

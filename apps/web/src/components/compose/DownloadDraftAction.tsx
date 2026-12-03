@@ -18,26 +18,27 @@ export function draftDownloadAllowed():boolean{
 
 export function DownloadDraftAction(props:{
  owner:PreferenceAccount|null;
+ disabled?:boolean;
  getDraft:()=>StoredDraft|null|Promise<StoredDraft|null>;
 }):JSX.Element{
  const [busy,setBusy]=createSignal(false);
  const abort=new AbortController();
  onCleanup(()=>abort.abort());
- async function download():Promise<void>{
+ async function download(doc:Document):Promise<void>{
   const owner=props.owner;
-  if(busy()||!owner?.storageAuthority||!preferenceAccountIsCurrent(owner))return;
+  if(busy()||props.disabled||!owner?.storageAuthority||!preferenceAccountIsCurrent(owner))return;
   setBusy(true);
   try{
    const draft=await props.getDraft();
    if(!draft||abort.signal.aborted||draft.accountId!==owner.id||draft.storageAuthority!==owner.storageAuthority)return;
    const blob=await accountDraftApi(owner,abort.signal).exportMessage(draftEditorState(draft));
-   if(!abort.signal.aborted&&preferenceAccountIsCurrent(owner)&&draftDownloadAllowed())saveBlob(blob,emlFileName(draft.subject));
+   if(!abort.signal.aborted&&preferenceAccountIsCurrent(owner)&&draftDownloadAllowed())saveBlob(blob,emlFileName(draft.subject),doc);
   }catch{
    if(!abort.signal.aborted&&preferenceAccountIsCurrent(owner))toast.error(t('mail-draft-download-failed'));
   }finally{setBusy(false);}
  }
  return <Show when={props.owner?.storageAuthority&&draftDownloadAllowed()}>
-  <button type="button" class="btn btn--ghost" disabled={busy()} aria-busy={busy()} onClick={()=>void download()}>
+  <button type="button" class="btn btn--ghost" data-detached-local="" disabled={busy()||props.disabled} aria-busy={busy()} onClick={event=>void download(event.currentTarget.ownerDocument)}>
    <Icon name="download"/>{t(busy()?'mail-draft-downloading':'mail-draft-download')}
   </button>
  </Show>;

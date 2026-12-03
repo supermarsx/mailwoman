@@ -97,7 +97,15 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
   if(policy.mode!=='periodic'||timer===undefined)schedule();
  }
  function configure(value:DraftSavePolicy){policy={mode:value.mode,debounceMs:Math.max(500,Math.min(10000,value.debounceMs)),intervalSecs:Math.max(5,Math.min(3600,value.intervalSecs))};schedule();}
- function resume(document:AccountDraftDocument){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;id=document.id;revision=document.revision;latest=document.state?structuredClone(document.state):undefined;lastSaved=document.status==='saved'&&document.state?stateKey(document.state):'';halted=document.status==='uncertain'||document.cleanupPending;emit(halted?'uncertain':'saved');if(halted)retry();}
+ function resume(document:AccountDraftDocument){
+  clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;
+  id=document.id;revision=document.revision;
+  latest=document.state?structuredClone(document.state):undefined;
+  lastSaved=document.status==='saved'&&document.state?stateKey(document.state):'';
+  halted=document.status==='uncertain'||document.cleanupPending;
+  emit(halted?'uncertain':document.status==='saved'?'saved':'error');
+  if(halted)retry();
+ }
  function dispose(){disposed=true;clearTimeout(timer);clearTimeout(retryTimer);latest=undefined;}
  return {seedUncertain:()=>{halted=true;emit('uncertain');retry();},settled:()=>busy?new Promise<void>(resolve=>waiters.push(resolve)):Promise.resolve(),suspend:(value:boolean)=>{suspended=value;if(value){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;}else schedule();},seedRevision:(value:string|null)=>{revision=value;},update,configure,flush,resume,dispose,hasPending:()=>!!latest&&stateKey(latest)!==lastSaved,isBusy:()=>busy};
 }

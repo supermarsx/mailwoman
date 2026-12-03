@@ -52,8 +52,9 @@ export async function downloadFolderZip(mailboxId:string,options:ExportOptions,o
 }
 
 /** Hand a blob to the browser as a file. */
-export function saveBlob(blob:Blob,name:string):void {
- const url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
- setTimeout(()=>URL.revokeObjectURL(url),10_000);
+export function saveBlob(blob:Blob,name:string,doc:Document=document):void {
+ const url=URL.createObjectURL(blob),link=doc.createElement('a');
+ const revoke=URL.revokeObjectURL.bind(URL);
+ link.href=url;link.download=name;doc.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>revoke(url),10_000);
 }
