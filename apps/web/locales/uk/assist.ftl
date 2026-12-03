@@ -758,3 +758,12 @@ assist-config-preset-drafting = Дизайн
 assist-config-preset-research = Дослідження
 
 assist-config-preset-organizing = Організація
+
+assist-translate-message = Перекласти лист за допомогою ШІ
+assist-translate-message-share = Під час перекладу тема й текст листа передаються налаштованому постачальнику ШІ.
+assist-translate-message-unavailable = Текст листа недоступний. Спробуйте ще раз після завантаження листа.
+assist-translate-message-withheld = Поточна політика обміну даними забороняє передавати цей лист постачальнику ШІ.
+
+assist-automatic-translation = Переклад за допомогою ШІ
+assist-setting-autoTranslateMessages = Автоматично перекладати відкриті листи
+assist-setting-autoTranslateMessages-help = Увімкніть цю опцію, щоб перекладати відкриті листи мовою застосунку. Якщо обмін повідомленнями дозволено, тема й текст листа надсилаються налаштованому постачальнику ШІ.

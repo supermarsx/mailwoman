@@ -3469,3 +3469,6 @@ admin-settings-help-assistant-active-configuration = Виберіть попер
 admin-settings-key-assistant-agent-enabled-default = Модуль асистент-агент
 
 admin-settings-help-assistant-agent-enabled-default = Постачальні дозволи поштового ящика залишаються введені в силу. Постачальні підтвердження і деструктивні можливості залишаються введені в силу.
+
+admin-settings-key-assistant-auto-translate-messages = Автоматично перекладати відкриті листи
+admin-settings-help-assistant-auto-translate-messages = Увімкніть цю опцію, щоб перекладати відкриті листи мовою застосунку. Якщо обмін повідомленнями дозволено, тема й текст листа надсилаються налаштованому постачальнику ШІ.

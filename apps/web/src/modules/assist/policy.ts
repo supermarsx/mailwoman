@@ -1,11 +1,15 @@
 import {effectiveAssistantConfiguration,configurationInstructions,configurationRequiresConfirmation,validAssistantConfigurations,type AssistantConfiguration} from './assistantConfigurations.ts';
-import {settings,settingsLoadStatus} from '../../api/settings.ts';
+import {settings,settingsLoadStatus,type SettingEntry} from '../../api/settings.ts';
+
+export function automaticTranslationEnabled(entry: SettingEntry | undefined = settings()['assistant.autoTranslateMessages']): boolean {
+ return entry?.value === true && (entry.source === 'user' || entry.userValue === true);
+}
 
 export const ASSIST_TOOLS=['drafts.create','mail.search','mail.read','folders.list','mail.archive','mail.smartArchive','mail.related','mail.move','mail.markRead','mail.delete','mail.unsubscribe','selection.set','selection.all','selection.clear','folders.empty','outbox.list','settings.list','settings.set','index.status','index.rebuild','triggers.list','triggers.run','todo.list','todo.plan','todo.update','goal.status'] as const;
 export type AssistTool=typeof ASSIST_TOOLS[number];
 export interface ArchiveRule {id:string;enabled:boolean;match:'all'|'sender'|'domain';pattern:string;prompt:string}
 export interface AssistTrigger {id:string;enabled:boolean;name:string;event:'manual'|'incoming';prompt:string;cooldownMinutes:number}
-export const ASSIST_DEFAULTS={activeConfiguration:'preset:triage',configurations:[] as AssistantConfiguration[],enabled:true,streaming:true,chatHistory:true,chatHistoryDays:30,maxChatTabs:8,allowDictation:true,allowFloating:true,agentMode:true,agentGoals:true,agentPersistence:true,activitySummaries:true,allowTaskTools:true,agentGoalMaxTurns:20,agentGoalMaxRetries:1,agentGoalRetentionDays:30,skipConfirmations:false,allowBypass:false,allowDestructive:false,allowDelete:false,allowOrganize:false,allowUnsubscribe:false,allowDraft:true,allowOutbox:true,allowReadBody:false,agentMaxSteps:5,instructions:'',contextLimit:10,historyLimit:12,allowSearch:true,allowArchive:false,allowSettings:false,allowIndexing:false,allowTriggers:false,includeMessageContext:true,archiveInstructions:'',archiveRules:[] as ArchiveRule[],triggers:[] as AssistTrigger[]};
+export const ASSIST_DEFAULTS={activeConfiguration:'preset:triage',configurations:[] as AssistantConfiguration[],enabled:true,streaming:true,chatHistory:true,chatHistoryDays:30,maxChatTabs:8,allowDictation:true,allowFloating:true,agentMode:true,agentGoals:true,agentPersistence:true,activitySummaries:true,allowTaskTools:true,agentGoalMaxTurns:20,agentGoalMaxRetries:1,agentGoalRetentionDays:30,skipConfirmations:false,allowBypass:false,allowDestructive:false,allowDelete:false,allowOrganize:false,allowUnsubscribe:false,allowDraft:true,allowOutbox:true,allowReadBody:false,autoTranslateMessages:false,agentMaxSteps:5,instructions:'',contextLimit:10,historyLimit:12,allowSearch:true,allowArchive:false,allowSettings:false,allowIndexing:false,allowTriggers:false,includeMessageContext:true,archiveInstructions:'',archiveRules:[] as ArchiveRule[],triggers:[] as AssistTrigger[]};
 export type AssistPolicy=typeof ASSIST_DEFAULTS;
 export function assistPolicy(map:Record<string,{value:unknown}|undefined>=settings()):AssistPolicy{
  const policy={...ASSIST_DEFAULTS};

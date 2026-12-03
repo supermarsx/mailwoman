@@ -3221,3 +3221,6 @@ admin-settings-help-assistant-active-configuration = Selecione uma configuraçã
 admin-settings-key-assistant-agent-enabled-default = Atividade de Assistente de Agente
 
 admin-settings-help-assistant-agent-enabled-default = Ativado por padrão. permissões existentes da caixa de correio permanecem aplicadas. confirmações de escape e capacidades destrutivas permanecem desativadas por padrão.
+
+admin-settings-key-assistant-auto-translate-messages = Traduzir mensagens automaticamente ao abrir
+admin-settings-help-assistant-auto-translate-messages = Ative para traduzir as mensagens abertas para o idioma da aplicação. Quando a partilha é permitida, o assunto e o corpo são enviados ao fornecedor de IA configurado.

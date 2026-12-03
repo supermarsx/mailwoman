@@ -22,8 +22,8 @@ vi.mock('../state/context.ts',()=>({useApp:()=>({onRealtimeChange:()=>()=>{},ide
 const email=(over:Partial<Email>={}):Email=>({id:'m1',threadId:'t1',subject:'Hello',from:[{name:'Ann',email:'ann@example.org'}],keywords:{$seen:true},mailboxIds:{inbox:true},...over}) as Email;
 const thread=(ids:string[])=>({methodResponses:[['Thread/get',{accountId:'a',list:[{id:'t1',emailIds:ids}],notFound:[]},'thread']]});
 const security={value:'full-sanitized' as const,floor:null,onChange:vi.fn()};
-function toolbar(over:{onEditDraft?:(id:string)=>void;onOpenReplyDraft?:(id:string)=>void;email?:Email;links?:ReturnType<typeof inspectMessageLink>[];headersUrl?:string}={}){
- return render(()=><ReaderToolbar email={over.email??email()} {...(over.onOpenReplyDraft?{onOpenReplyDraft:over.onOpenReplyDraft}:{})} {...(over.onEditDraft?{onEditDraft:over.onEditDraft}:{})} onReply={vi.fn()} preparing={false} onPrint={vi.fn()} active links={(over.links??[]).filter(link=>link!==null)} linksTruncated={false} linkScope="a:m1" {...(over.headersUrl?{headersUrl:over.headersUrl}:{})} headersScope="account:message" security={security}/>);
+function toolbar(over:{onEditDraft?:(id:string)=>void;onOpenReplyDraft?:(id:string)=>void;onTranslate?:()=>void;email?:Email;links?:ReturnType<typeof inspectMessageLink>[];headersUrl?:string}={}){
+ return render(()=><ReaderToolbar email={over.email??email()} {...(over.onOpenReplyDraft?{onOpenReplyDraft:over.onOpenReplyDraft}:{})} {...(over.onEditDraft?{onEditDraft:over.onEditDraft}:{})} {...(over.onTranslate?{onTranslate:over.onTranslate}:{})} onReply={vi.fn()} preparing={false} onPrint={vi.fn()} active links={(over.links??[]).filter(link=>link!==null)} linksTruncated={false} linkScope="a:m1" {...(over.headersUrl?{headersUrl:over.headersUrl}:{})} headersScope="account:message" security={security}/>);
 }
 
 describe('reply draft action',()=>{
@@ -57,6 +57,18 @@ const configure=(values:Record<string,unknown>)=>{state.settings=Object.fromEntr
 afterEach(()=>{suspendAccountPreferences();vi.clearAllMocks();vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 describe('reader action row: conversation and links',()=>{
+ it('opens message translation from More when the reader offers it',async()=>{
+  state.jmap.mockResolvedValue(thread(['m1']));
+  const unavailable=toolbar();
+  fireEvent.click(screen.getByRole('button',{name:'More actions'}));
+  expect(screen.queryByRole('menuitem',{name:'Translate message with AI'})).toBeNull();
+  unavailable.unmount();
+  const onTranslate=vi.fn();
+  toolbar({onTranslate});
+  fireEvent.click(screen.getByRole('button',{name:'More actions'}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Translate message with AI'}));
+  expect(onTranslate).toHaveBeenCalledOnce();
+ });
  it('opens original message headers beside the view selector on demand and returns focus on close',async()=>{
   state.jmap.mockResolvedValue(thread(['m1']));vi.mocked(fetchMailHeaders).mockResolvedValue('Subject: Hello\r\nReceived: folded\r\n\tcontinued');
   toolbar({headersUrl:'/mail/raw'});
@@ -134,7 +146,7 @@ describe('reader action row: overflow into More',()=>{
  });
  it('folds by PRIORITY: Delete, Archive and Move outlast the conversation, links and the rest',()=>{
   const order=Object.entries(PRIORITY).sort((a,b)=>a[1]-b[1]).map(([id])=>id);
-  expect(order.slice(0,10)).toEqual(['edit-draft','reply','reply-all','forward','view-draft','open-draft','delete','archive','move','conversation'].slice(0,10));
+  expect(order.slice(0,11)).toEqual(['edit-draft','reply','reply-all','forward','view-draft','open-draft','delete','archive','smart-archive','move','conversation']);
  });
  it('folds nothing when everything fits, and More stays because it holds the message-only actions',async()=>{
   state.jmap.mockResolvedValue(thread(['m1']));

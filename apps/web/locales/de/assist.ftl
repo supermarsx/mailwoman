@@ -756,3 +756,12 @@ assist-config-preset-drafting = Entwurf
 assist-config-preset-research = Forschung
 
 assist-config-preset-organizing = Organisieren
+
+assist-translate-message = Nachricht mit KI übersetzen
+assist-translate-message-share = Beim Übersetzen werden Betreff und Nachrichtentext an Ihren konfigurierten KI-Anbieter übermittelt.
+assist-translate-message-unavailable = Der Nachrichtentext ist nicht verfügbar. Versuchen Sie es erneut, sobald die Nachricht geladen ist.
+assist-translate-message-withheld = Nach der aktuellen Freigaberichtlinie konnte Ihr KI-Anbieter diese Nachricht nicht erhalten.
+
+assist-automatic-translation = KI-Übersetzung
+assist-setting-autoTranslateMessages = Geöffnete Nachrichten automatisch übersetzen
+assist-setting-autoTranslateMessages-help = Aktivieren Sie diese Option, um geöffnete Nachrichten in die App-Sprache zu übersetzen. Wenn die Freigabe erlaubt ist, werden Betreff und Nachrichtentext an Ihren konfigurierten KI-Anbieter übermittelt.

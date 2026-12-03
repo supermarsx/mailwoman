@@ -2993,3 +2993,6 @@ admin-settings-key-assistant-active-configuration = Active assistant configurati
 admin-settings-help-assistant-active-configuration = Select a preset or custom configuration. Provider references do not change the assigned backend provider profile.
 admin-settings-key-assistant-agent-enabled-default = Enable assistant agent mode
 admin-settings-help-assistant-agent-enabled-default = Enabled by default. Existing mailbox permissions remain enforced. Skipping confirmations and destructive capabilities remain disabled by default.
+
+admin-settings-key-assistant-auto-translate-messages = Automatically translate opened messages
+admin-settings-help-assistant-auto-translate-messages = Opt in to translate opened messages into the app language. When message sharing is allowed, the subject and body are sent to your configured AI provider.

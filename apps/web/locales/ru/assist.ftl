@@ -758,3 +758,12 @@ assist-config-preset-drafting = Дизайн
 assist-config-preset-research = Исследования
 
 assist-config-preset-organizing = Организация
+
+assist-translate-message = Перевести письмо с помощью ИИ
+assist-translate-message-share = При переводе тема и текст письма передаются настроенному поставщику ИИ.
+assist-translate-message-unavailable = Текст письма недоступен. Повторите попытку после загрузки письма.
+assist-translate-message-withheld = Текущая политика обмена данными запрещает передавать это письмо поставщику ИИ.
+
+assist-automatic-translation = Перевод с помощью ИИ
+assist-setting-autoTranslateMessages = Автоматически переводить открытые письма
+assist-setting-autoTranslateMessages-help = Включите эту настройку, чтобы переводить открытые письма на язык приложения. Если передача сообщений разрешена, тема и текст письма отправляются настроенному поставщику ИИ.

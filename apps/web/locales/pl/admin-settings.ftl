@@ -3469,3 +3469,6 @@ admin-settings-help-assistant-active-configuration = Wybierz ustawienie wstępne
 admin-settings-key-assistant-agent-enabled-default = Włączanie modułu asystenta
 
 admin-settings-help-assistant-agent-enabled-default = Dostępne pod warunkiem podstępnym. istniejące pozwolenia na skrzynkę pocztową pozostają w mocy. potwierdzenia przejazdu i zdolności destrukcyjne pozostają w mocy podstępnej.
+
+admin-settings-key-assistant-auto-translate-messages = Automatycznie tłumacz otwierane wiadomości
+admin-settings-help-assistant-auto-translate-messages = Włącz tę opcję, aby tłumaczyć otwierane wiadomości na język aplikacji. Jeśli udostępnianie jest dozwolone, temat i treść wiadomości trafiają do skonfigurowanego dostawcy AI.

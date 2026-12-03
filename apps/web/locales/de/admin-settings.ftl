@@ -3457,3 +3457,6 @@ admin-settings-help-assistant-active-configuration = Wählen Sie eine Vor- oder 
 admin-settings-key-assistant-agent-enabled-default = - Assistant Agent Mode ermöglicht
 
 admin-settings-help-assistant-agent-enabled-default = Standardmäßig aktiviert. bestehende Mailbox-Erlaubnisse bleiben in Kraft. Skipping-Konfirmen und destruktive Kapazitäten bleiben standardmäßig in Kraft.
+
+admin-settings-key-assistant-auto-translate-messages = Geöffnete Nachrichten automatisch übersetzen
+admin-settings-help-assistant-auto-translate-messages = Aktivieren Sie diese Option, um geöffnete Nachrichten in die App-Sprache zu übersetzen. Wenn die Freigabe erlaubt ist, werden Betreff und Nachrichtentext an Ihren konfigurierten KI-Anbieter übermittelt.

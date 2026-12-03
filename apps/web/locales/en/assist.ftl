@@ -557,3 +557,12 @@ assist-config-preset-triage = Triage
 assist-config-preset-drafting = Drafting
 assist-config-preset-research = Research
 assist-config-preset-organizing = Organizing
+
+assist-translate-message = Translate message with AI
+assist-translate-message-share = Translating shares the subject and message text with your configured AI provider.
+assist-translate-message-unavailable = Message text is unavailable. Try again after the message finishes loading.
+assist-translate-message-withheld = Your AI provider could not receive this message under the current sharing policy.
+
+assist-automatic-translation = AI translation
+assist-setting-autoTranslateMessages = Automatically translate opened messages
+assist-setting-autoTranslateMessages-help = Opt in to translate opened messages into the app language. When message sharing is allowed, the subject and body are sent to your configured AI provider.

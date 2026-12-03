@@ -765,6 +765,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'assistant.allowDraft',
   'assistant.allowOutbox',
   'assistant.allowReadBody',
+  'assistant.autoTranslateMessages',
 
   'assistant.limits',
   'assistant.streaming',

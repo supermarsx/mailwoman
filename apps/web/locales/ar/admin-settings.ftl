@@ -3473,3 +3473,6 @@ admin-settings-help-assistant-active-configuration = اختر إعدادًا م�
 admin-settings-key-assistant-agent-enabled-default = إمكانية وضع المساعد
 
 admin-settings-help-assistant-agent-enabled-default = يتم تشغيلها بشكل افتراضي. لا تزال إمكانيات صندوق البريد الحالي سارية المفعول. لا تزال إمكانيات التخفيف والتأكيدات المدمرة غير قابلة للتشغيل بشكل افتراضي.
+
+admin-settings-key-assistant-auto-translate-messages = ترجمة الرسائل المفتوحة تلقائيًا
+admin-settings-help-assistant-auto-translate-messages = اختر ترجمة الرسائل عند فتحها إلى لغة التطبيق. عندما تكون مشاركة الرسائل مسموحة، يُرسل الموضوع والنص إلى مزوّد الذكاء الاصطناعي الذي أعددته.

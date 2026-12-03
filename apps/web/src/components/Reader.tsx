@@ -84,6 +84,7 @@ import { InviteCard, hasCalendarPart } from './InviteCard.tsx';
 // V7 auto-tag (SPEC §14.3, e14b): model-suggested labels for the open message.
 // Gated on the `auto-tag` Assist capability, so a Disabled gateway renders nothing.
 import { AutoTag, autoTagContext, type TagSuggestion } from '../modules/assist/index.ts';
+import {assistPolicy,automaticTranslationEnabled} from '../modules/assist/policy.ts';
 import type { SenderControlRequest, SenderControlResult } from './security/model.ts';
 import { defaultSenderControl } from './security/model.ts';
 import { createMaxSecurityStore } from '../viewers/max-security.ts';
@@ -233,13 +234,16 @@ function extractPgpArmor(email: Email | null): string | null {
 }
 
 /** The plain-text body of an email (text parts joined; preview fallback). */
-function plainTextOf(email: Email): string {
+function plainTextOf(email: Email, includePreview = true): string {
   const values = email.bodyValues ?? {};
   const text = (email.textBody ?? [])
     .map((p) => (p.partId !== null ? (values[p.partId]?.value ?? '') : ''))
     .join('\n');
-  return text.length > 0 ? text : (email.preview ?? '');
+  return text.length > 0 ? text : includePreview ? email.preview ?? '' : '';
 }
+
+const MessageTranslation = lazy(() => import('../modules/assist/MessageTranslation.tsx'));
+const AutomaticMessageTranslation = lazy(async () => ({default: (await import('../modules/assist/MessageTranslation.tsx')).AutomaticMessageTranslation}));
 
 function addressList(addrs: EmailAddress[] | null): string {
   if (addrs === null || addrs.length === 0) return '';
@@ -1178,6 +1182,32 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     return { source: html !== null ? { html } : { text: plainTextOf(email) }, decrypted: false };
   }
 
+  const [translationScope, setTranslationScope] = createSignal<string>();
+  const translationAvailable = createMemo((): boolean => {
+    const email = app.openEmail();
+    if (!email || props.active === false || !linkAccountCurrent() || !app.assist.can('assistant') || settingsLoadStatus() !== 'ready') return false;
+    const policy = assistPolicy();
+    return policy.enabled && policy.includeMessageContext && policy.allowReadBody
+      && armor() === null && decryptedHtml() === null && decryptedText() === null
+      && !isDraftMessage(email, app.mailboxes());
+  });
+  const translationCurrent = () => translationAvailable() && translationScope() === receiptDocumentKey();
+  createEffect(() => { if (!translationCurrent()) setTranslationScope(undefined); });
+  function translationSource() {
+    const email = app.openEmail(), account = app.accountId(), body = currentBody();
+    if (!translationAvailable() || !email || !account || !body || (body.blocked && !body.restored)) return null;
+    const plain = plainTextOf(email, false);
+    const html = maxsec.effectiveMode(sender()) === 'plain-text' && plain ? undefined
+      : email.htmlBody?.find(part => part.partId !== null && email.bodyValues?.[part.partId]);
+    const parts = html ? [html] : email.textBody;
+    if (parts?.some(part => part.partId !== null && (!email.bodyValues?.[part.partId] || email.bodyValues[part.partId]?.isTruncated))) return null;
+    const selected = app.selectedMailboxId();
+    const folder = selected && email.mailboxIds[selected] ? selected : Object.keys(email.mailboxIds).find(id => email.mailboxIds[id]) ?? '';
+    return {account, folder, subject: email.subject ?? '', content: html ? {html: body.sanitized} : {text: plain}};
+  }
+  const automaticTranslationScope = createMemo(() => translationAvailable() && automaticTranslationEnabled()
+    && app.online() && browserOnline() && translationSource() ? receiptDocumentKey() : undefined);
+
   /** The open message's `Message-ID` and `References`. From `Email/get` when
    *  it has the `messageId` property at all — `null` there means the server
    *  found no usable id. The header block of the raw message is read only when
@@ -1668,7 +1698,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
               {/* One action row (t57): reply group, View conversation (threads of more
                   than one message), Review links (with its count), the message
                   actions and the max-security switch; what does not fit folds into More. */}
-              <div data-reader-actions><ReaderToolbar {...(readerRibbonMode()&&effectiveSettings()['mail.quickReply']?.value === true && props.onCompose && mailFeature('allowReply') && !activeQuickReply() && !isDraftMessage(email(),app.mailboxes())?{onQuickReply:()=>void startReply('reply',true)}:{})} email={email()} colors={{get value(){return colorChoice();},get setting(){return colorSetting();},get locked(){return colorLocked();},onChange:(choice)=>setMessageColorOverride(colorKey(),choice),onMakeDefault:(choice)=>void makeColorDefault(choice)}} {...(props.onOpenReplyDraft?{onOpenReplyDraft:props.onOpenReplyDraft}:{})} {...(props.onEditDraft?{onEditDraft:props.onEditDraft}:{})} headersUrl={messageHeaderUrl()} headersScope={receiptDocumentKey()} onReply={(mode) => void startReply(mode)} preparing={preparing()||!linkAccountCurrent()} onPrint={() => printMessage(email(), displayedContent(email()).source)} active={props.active!==false} links={reviewedBody()?.links??[]} linksTruncated={reviewedBody()?.truncated??false} linkScope={receiptDocumentKey()} {...(props.onCompose?{onCompose:props.onCompose}:{})} security={{get value(){return maxsec.effectiveMode(sender());},get floor(){return maxsec.adminFloor();},onChange:(m)=>maxsec.setSenderMode(sender(),m)}} /></div>{colorConfirm.Dialog()}
+              <div data-reader-actions><ReaderToolbar {...(readerRibbonMode()&&effectiveSettings()['mail.quickReply']?.value === true && props.onCompose && mailFeature('allowReply') && !activeQuickReply() && !isDraftMessage(email(),app.mailboxes())?{onQuickReply:()=>void startReply('reply',true)}:{})} email={email()} colors={{get value(){return colorChoice();},get setting(){return colorSetting();},get locked(){return colorLocked();},onChange:(choice)=>setMessageColorOverride(colorKey(),choice),onMakeDefault:(choice)=>void makeColorDefault(choice)}} {...(props.onOpenReplyDraft?{onOpenReplyDraft:props.onOpenReplyDraft}:{})} {...(props.onEditDraft?{onEditDraft:props.onEditDraft}:{})} headersUrl={messageHeaderUrl()} headersScope={receiptDocumentKey()} {...(translationAvailable()?{onTranslate:()=>setTranslationScope(receiptDocumentKey())}:{})} onReply={(mode) => void startReply(mode)} preparing={preparing()||!linkAccountCurrent()} onPrint={() => printMessage(email(), displayedContent(email()).source)} active={props.active!==false} links={reviewedBody()?.links??[]} linksTruncated={reviewedBody()?.truncated??false} linkScope={receiptDocumentKey()} {...(props.onCompose?{onCompose:props.onCompose}:{})} security={{get value(){return maxsec.effectiveMode(sender());},get floor(){return maxsec.adminFloor();},onChange:(m)=>maxsec.setSenderMode(sender(),m)}} /></div>{colorConfirm.Dialog()}
+              <Show when={translationCurrent() ? translationScope() : undefined} keyed>
+                {scope => <Suspense><MessageTranslation source={translationSource} current={()=>translationCurrent()&&translationScope()===scope} service={app.assist.service}
+                  onDisclosure={disclosure=>app.assist.recordDisclosure('assistant',disclosure)} onClose={()=>setTranslationScope(undefined)}/></Suspense>}
+              </Show>
               <Show when={cleanupOpen()}><SweepDialog fromEmail={sender()} onClose={()=>setCleanupOpen(false)}/></Show>
               <Show when={!readerRibbonMode()&&effectiveSettings()['mail.quickReply']?.value === true && props.onCompose && mailFeature('allowReply') && !activeQuickReply() && !isDraftMessage(email(),app.mailboxes())}><button type="button" class="btn btn--ghost" disabled={preparing()} title={t('mail-quick-reply-help')} onClick={() => void startReply('reply', true)}><Icon name="reply"/>{t('mail-quick-reply')}</button></Show>
               <Show when={activeQuickReply()} keyed>{reply=>
@@ -1727,6 +1761,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
             <RemoteImageDownloads emailId={email().id} scope={`${app.accountId()}:${email().id}`} urls={policy().remoteImageDownloads===true && armor()===null && decryptedHtml()===null && decryptedText()===null ? currentBody()?.refs.urls??[] : []}/>
             <Show when={originalAllowed()}><ReaderNoticeBar label={t('privacy-original-html')} testid="reader-original-html" state={currentBody()?.original?'original':'sanitized'} tone={currentBody()?.original?'warning':'neutral'} icon="eye" tooltip={t('privacy-original-html-help')} actions={<NoticeButton icon="eye" label={t(originalSelected()?'privacy-original-html-hide':'privacy-original-html-show')} disabled={readerBody.loading||props.active===false} onClick={()=>{if(originalAllowed()&&props.active!==false)setOriginalConsent(originalSelected()?null:originalScope());}}/>}>{t(currentBody()?.original?'privacy-original-html-active':'privacy-original-html-offer')}</ReaderNoticeBar></Show>
             <Show when={currentBody()?.failed}><AsyncError message={t('privacy-content-failed')} onRetry={()=>void retryReaderBody()}/></Show>
+            <Show when={automaticTranslationScope()} keyed>
+              {scope => <Suspense><AutomaticMessageTranslation source={translationSource}
+                current={()=>automaticTranslationScope()===scope} service={app.assist.service}
+                onDisclosure={disclosure=>app.assist.recordDisclosure('assistant',disclosure)}/></Suspense>}
+            </Show>
             <Show
               when={showDecrypt()}
               fallback={<>

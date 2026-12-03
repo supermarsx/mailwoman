@@ -3443,3 +3443,6 @@ admin-settings-help-assistant-active-configuration = プレセットまたはカ
 admin-settings-key-assistant-agent-enabled-default = エージェントアシスタントモード
 
 admin-settings-help-assistant-agent-enabled-default = 既定で有効です。既存のメールボックス権限は引き続き適用されます。確認の省略と削除を伴う機能は既定で無効です。
+
+admin-settings-key-assistant-auto-translate-messages = 開いたメッセージを自動翻訳する
+admin-settings-help-assistant-auto-translate-messages = 有効にすると、開いたメッセージがアプリの言語に翻訳されます。メッセージの共有が許可されている場合は、件名と本文が設定済みのAIプロバイダーに送信されます。

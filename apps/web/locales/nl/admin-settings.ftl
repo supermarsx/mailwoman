@@ -3451,3 +3451,6 @@ admin-settings-help-assistant-active-configuration = Selecteer een vooraf ingest
 admin-settings-key-assistant-agent-enabled-default = De assistent agenten modus
 
 admin-settings-help-assistant-agent-enabled-default = De bestaande mailbox-vergunningen blijven van kracht. Skipping-confirmations en destructieve capaciteiten blijven van kracht.
+
+admin-settings-key-assistant-auto-translate-messages = Geopende berichten automatisch vertalen
+admin-settings-help-assistant-auto-translate-messages = Schakel dit in om geopende berichten te vertalen naar de taal van de app. Als delen is toegestaan, gaan het onderwerp en de berichttekst naar je ingestelde AI-provider.

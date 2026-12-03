@@ -3457,3 +3457,6 @@ admin-settings-help-assistant-active-configuration = Sélectionnez une configura
 admin-settings-key-assistant-agent-enabled-default = Modèle d'assistant d'agent
 
 admin-settings-help-assistant-agent-enabled-default = Activé par défaut. Les autorisations de boîte aux lettres existantes restent appliquées. Les confirmations de défaut et les capacités destructrices restent désactivées par défaut.
+
+admin-settings-key-assistant-auto-translate-messages = Traduire automatiquement les messages à l’ouverture
+admin-settings-help-assistant-auto-translate-messages = Activez cette option pour traduire les messages ouverts dans la langue de l’application. Si le partage est autorisé, l’objet et le corps sont envoyés à votre fournisseur d’IA configuré.

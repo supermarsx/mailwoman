@@ -758,3 +758,12 @@ assist-config-preset-drafting = projektowanie
 assist-config-preset-research = Badania
 
 assist-config-preset-organizing = Organizacja
+
+assist-translate-message = Przetłumacz wiadomość za pomocą AI
+assist-translate-message-share = Tłumaczenie udostępnia temat i treść wiadomości skonfigurowanemu dostawcy AI.
+assist-translate-message-unavailable = Treść wiadomości jest niedostępna. Spróbuj ponownie po zakończeniu wczytywania wiadomości.
+assist-translate-message-withheld = Obecne zasady udostępniania uniemożliwiają dostawcy AI otrzymanie tej wiadomości.
+
+assist-automatic-translation = Tłumaczenie przez AI
+assist-setting-autoTranslateMessages = Automatycznie tłumacz otwierane wiadomości
+assist-setting-autoTranslateMessages-help = Włącz tę opcję, aby tłumaczyć otwierane wiadomości na język aplikacji. Jeśli udostępnianie jest dozwolone, temat i treść wiadomości trafiają do skonfigurowanego dostawcy AI.

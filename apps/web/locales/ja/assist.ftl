@@ -756,3 +756,12 @@ assist-config-preset-drafting = 計画
 assist-config-preset-research = 研究
 
 assist-config-preset-organizing = 組織
+
+assist-translate-message = AIでメッセージを翻訳
+assist-translate-message-share = 翻訳すると、件名と本文が設定済みのAIプロバイダーに送信されます。
+assist-translate-message-unavailable = メッセージの本文を取得できません。読み込みが完了してから、もう一度お試しください。
+assist-translate-message-withheld = 現在の共有ポリシーにより、AIプロバイダーはこのメッセージを受信できませんでした。
+
+assist-automatic-translation = AI翻訳
+assist-setting-autoTranslateMessages = 開いたメッセージを自動翻訳する
+assist-setting-autoTranslateMessages-help = 有効にすると、開いたメッセージがアプリの言語に翻訳されます。メッセージの共有が許可されている場合は、件名と本文が設定済みのAIプロバイダーに送信されます。

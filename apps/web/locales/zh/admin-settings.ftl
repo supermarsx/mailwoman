@@ -3443,3 +3443,6 @@ admin-settings-help-assistant-active-configuration = 选择预设置或自定义
 admin-settings-key-assistant-agent-enabled-default = 助理代理模式
 
 admin-settings-help-assistant-agent-enabled-default = 默认启用. 现有邮箱许可证仍然被执行. 滑动确认和破坏性功能仍然被默认启用。
+
+admin-settings-key-assistant-auto-translate-messages = 自动翻译打开的邮件
+admin-settings-help-assistant-auto-translate-messages = 开启后，打开的邮件会翻译成应用语言。允许共享邮件时，主题和正文会发送给你配置的 AI 服务提供商。

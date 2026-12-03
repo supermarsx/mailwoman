@@ -3469,3 +3469,6 @@ admin-settings-help-assistant-active-configuration = Выберите предв
 admin-settings-key-assistant-agent-enabled-default = Модуль ассистента агента
 
 admin-settings-help-assistant-agent-enabled-default = По умолчанию активированы. существующие разрешения почтовой почты остаются в силе. Поверки по перемещению и разрушительные возможности остаются в силе по умолчанию.
+
+admin-settings-key-assistant-auto-translate-messages = Автоматически переводить открытые письма
+admin-settings-help-assistant-auto-translate-messages = Включите эту настройку, чтобы переводить открытые письма на язык приложения. Если передача сообщений разрешена, тема и текст письма отправляются настроенному поставщику ИИ.

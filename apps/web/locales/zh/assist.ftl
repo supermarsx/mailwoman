@@ -758,3 +758,12 @@ assist-config-preset-drafting = 草案
 assist-config-preset-research = 研究
 
 assist-config-preset-organizing = 组织
+
+assist-translate-message = 用 AI 翻译邮件
+assist-translate-message-share = 翻译时，邮件主题和正文会发送给你配置的 AI 服务提供商。
+assist-translate-message-unavailable = 邮件正文目前不可用。请在邮件加载完成后重试。
+assist-translate-message-withheld = 当前的共享策略不允许你的 AI 服务提供商接收这封邮件。
+
+assist-automatic-translation = AI 翻译
+assist-setting-autoTranslateMessages = 自动翻译打开的邮件
+assist-setting-autoTranslateMessages-help = 开启后，打开的邮件会翻译成应用语言。允许共享邮件时，主题和正文会发送给你配置的 AI 服务提供商。

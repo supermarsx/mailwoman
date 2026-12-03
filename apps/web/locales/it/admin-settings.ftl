@@ -3451,3 +3451,6 @@ admin-settings-help-assistant-active-configuration = Selezionare una configurazi
 admin-settings-key-assistant-agent-enabled-default = Modalità di agente assistente
 
 admin-settings-help-assistant-agent-enabled-default = Permessi di posta elettronica esistenti rimangono eseguiti. conferme di scoppio e capacità distruttive rimangono disattivate per default.
+
+admin-settings-key-assistant-auto-translate-messages = Traduci automaticamente i messaggi all’apertura
+admin-settings-help-assistant-auto-translate-messages = Attiva l’opzione per tradurre i messaggi aperti nella lingua dell’app. Se la condivisione è consentita, l’oggetto e il corpo vengono inviati al fornitore di IA configurato.

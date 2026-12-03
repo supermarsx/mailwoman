@@ -6040,6 +6040,8 @@ All limits below are application quotas, independent of provider plan limits. Fi
 
 <a id="assistant.allowReadBody"></a>**`assistant.allowReadBody`** — default `false`; server, domain and user scope. Subject to effective capability and mailbox rights.
 
+<a id="assistant.autoTranslateMessages"></a>**`assistant.autoTranslateMessages`** defaults to `false` and supports server, domain and user policy. The user must opt in under **AI assistant → Chat and privacy**. When the assistant and message text sharing are enabled, opening a message sends its subject and text to the configured provider for translation into the app language. Administrators can lock this setting off. Manual translation remains available from the viewer’s **More actions** menu under the same sharing permissions.
+
 ## Message lists and action preferences
 
 These settings support global, domain and user defaults with administrator locks. Cached headers remain bound to the authenticated mailbox and storage authority; body persistence is configured separately and remains opt-in.

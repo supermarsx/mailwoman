@@ -756,3 +756,12 @@ assist-config-preset-drafting = Projets
 assist-config-preset-research = Recherche
 
 assist-config-preset-organizing = Organisé
+
+assist-translate-message = Traduire le message avec l’IA
+assist-translate-message-share = La traduction transmet l’objet et le texte du message à votre fournisseur d’IA configuré.
+assist-translate-message-unavailable = Le texte du message est indisponible. Réessayez une fois le chargement du message terminé.
+assist-translate-message-withheld = La politique de partage actuelle empêche votre fournisseur d’IA de recevoir ce message.
+
+assist-automatic-translation = Traduction par IA
+assist-setting-autoTranslateMessages = Traduire automatiquement les messages à l’ouverture
+assist-setting-autoTranslateMessages-help = Activez cette option pour traduire les messages ouverts dans la langue de l’application. Si le partage est autorisé, l’objet et le corps sont envoyés à votre fournisseur d’IA configuré.

@@ -756,3 +756,12 @@ assist-config-preset-drafting = مشروع
 assist-config-preset-research = البحث
 
 assist-config-preset-organizing = تنظيم
+
+assist-translate-message = ترجمة الرسالة بالذكاء الاصطناعي
+assist-translate-message-share = تشارك الترجمة موضوع الرسالة ونصها مع مزوّد الذكاء الاصطناعي الذي أعددته.
+assist-translate-message-unavailable = نص الرسالة غير متاح. حاول مجددًا بعد اكتمال تحميل الرسالة.
+assist-translate-message-withheld = لم يتمكن مزوّد الذكاء الاصطناعي من تلقي هذه الرسالة بموجب سياسة المشاركة الحالية.
+
+assist-automatic-translation = ترجمة بالذكاء الاصطناعي
+assist-setting-autoTranslateMessages = ترجمة الرسائل المفتوحة تلقائيًا
+assist-setting-autoTranslateMessages-help = اختر ترجمة الرسائل عند فتحها إلى لغة التطبيق. عندما تكون مشاركة الرسائل مسموحة، يُرسل الموضوع والنص إلى مزوّد الذكاء الاصطناعي الذي أعددته.

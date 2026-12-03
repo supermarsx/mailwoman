@@ -4536,6 +4536,7 @@ pub static REGISTRY: &[SettingDef] = &[
     def!("assistant.allowDraft",Kind::Bool,"true",GDU,"assistant","Assistant tool permission; capability ceilings and mailbox access rights still apply"),
     def!("assistant.allowOutbox",Kind::Bool,"true",GDU,"assistant","Assistant tool permission; capability ceilings and mailbox access rights still apply"),
     def!("assistant.allowReadBody",Kind::Bool,"false",GDU,"assistant","Assistant tool permission; capability ceilings and mailbox access rights still apply"),
+    def!("assistant.autoTranslateMessages",Kind::Bool,"false",GDU,"assistant","Automatically translate opened messages after the user opts in; assistant sharing permissions still apply"),
     // t39-e11 (N8): which AI provider profile serves a user. Empty = the
     // deployment endpoint of PUT /admin/assist. Per-user values are the admin's.
     def!(
@@ -11894,6 +11895,13 @@ fn valid_assistant_rows(value:&Value,triggers:bool)->bool {
 #[cfg(test)] mod assistant_policy_tests{
  use super::*;
  #[test]fn assistant_grants_are_user_overridable_and_mutations_default_off(){for key in ["allowSearch","allowArchive","allowSettings","allowIndexing","allowTriggers"]{let d=lookup(&format!("assistant.{key}")).unwrap();assert_eq!(d.scopes,GDU);assert_eq!(d.default_value(),json!(key=="allowSearch"));}}
+ #[test]
+ fn automatic_translation_is_off_by_default_and_user_overridable() {
+     let setting = lookup("assistant.autoTranslateMessages").unwrap();
+     assert_eq!(setting.scopes, GDU);
+     assert_eq!(setting.default_value(), json!(false));
+     assert!(validate(setting, &json!(true), "value").is_ok());
+ }
 
     #[test]
     fn assistant_settings_visibility_is_an_administrator_policy() {

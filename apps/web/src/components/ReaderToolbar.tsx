@@ -93,6 +93,7 @@ export function ReaderToolbar(props:{
  /** True while a reply is being prepared; the three reply buttons are disabled. */
  preparing:boolean;
  onPrint:()=>void;
+ onTranslate?:()=>void;
  /** False while this reader is a background tab: dialogs are not shown. */
  active:boolean;
  links:MessageLink[];
@@ -113,6 +114,7 @@ export function ReaderToolbar(props:{
  colors?:ReaderColorProps;
 }):JSX.Element {
  const app=useApp();
+ createEffect(()=>{if(props.onTranslate)void loadCatalog('assist');});
  const commandRibbon=useCommandRibbon(),ribbonToken=Symbol('reader-ribbon');
  const centralized=()=>commandRibbon?.enabled()===true&&commandRibbon.active();
  const realtime=useRealtime();
@@ -159,6 +161,7 @@ export function ReaderToolbar(props:{
  // (read, flagged, a new link count) updates its button in place and never
  // re-creates a button that has focus. `ids` decides which are present.
  const all:Record<string,RowAction>={
+  'translate-message':plain({id:'translate-message',icon:icon('assistant'),label:()=>t('assist-translate-message'),help:()=>t('assist-translate-message'),run:()=>props.onTranslate?.()}),
   'quick-reply':plain({id:'quick-reply',icon:icon('reply'),label:()=>t('mail-quick-reply'),help:()=>t('mail-quick-reply-help'),disabled:()=>props.preparing,run:()=>props.onQuickReply?.()}),
   'delete-sender':plain({id:'delete-sender',icon:icon('delete'),label:()=>t('mail-delete-sender-title'),help:()=>t('mail-delete-sender-help'),testId:'reader-delete-sender',disabled:deletingSender,run:()=>{void deleteSender();}}),
   'finish-followup':plain({id:'finish-followup',icon:()=>completion()?.icon??'check',label:()=>completion()?.label??'',help:()=>completion()?.label??'',testId:'reader-finish-followup',run:()=>{void completion()?.run().catch(()=>app.showToast('error',t('mail-context-failed')));}}),
@@ -201,7 +204,7 @@ export function ReaderToolbar(props:{
    inline:()=><ReaderAction icon="serverMetadata" label={t('mail-headers-title')} help={t('mail-headers-action-help')} testId="reader-headers" popup="dialog" expanded={headersOpen()} onClick={()=>setHeadersOpen(true)}/>,
    menu:()=>[{id:'headers',label:t('mail-headers-title'),icon:'serverMetadata',run:()=>{setHeadersOpen(true);}}]},
  };
- const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...(mailFeature('showSpam')?['spam']:[]),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
+ const primaryIds=createMemo(()=>[...(props.onQuickReply?['quick-reply']:[]),...(sender()!==''&&canDeleteSender()?['delete-sender']:[]),...(completion()?['finish-followup']:[]),...(isDraft()?['edit-draft']:[]),...(mailFeature('allowReply')&&!isDraft()?['reply','reply-all']:[]),...(mailFeature('allowForward')&&!isDraft()?['forward']:[]),...(replyDraft()?['view-draft','open-draft']:[]),...(conversation.available()?['conversation']:[]),...(linkReview.count()>0?['links']:[]),'pin','read','flag','archive',...(smartArchivePolicy().enabled&&!replacesArchive()?['smart-archive']:[]),'move','delete',...(mailFeature('showSpam')?['spam']:[]),...(mailFeature('allowDownload')?['export']:[]),...(mailFeature('allowPrint')?['print']:[]),'zoom','search',...(sender()!==''?['sweep']:[]),'security',...(props.colors?['colors']:[]),...(props.headersUrl?['headers']:[]),...(props.onTranslate?['translate-message']:[]),...(messageDialogEnabled()?['properties']:[])],undefined,{equals:(a,b)=>a.length===b.length&&a.every((value,index)=>value===b[index])});
  const extraRows=createMemo(()=>[...saveRowsFor(app,[props.email]),...focusActions(app,props.email),...messageActionRows(app,props.email,new Set(['move-to']))]);
  const extraId=(value:ContextAction)=>readerMenuActionId(value.id)??value.id;
  const extraIds=createMemo(()=>[...new Set(extraRows().map(extraId))].filter(key=>!primaryIds().includes(key)));

@@ -758,3 +758,12 @@ assist-config-preset-drafting = ontwerp
 assist-config-preset-research = Onderzoek
 
 assist-config-preset-organizing = Organiseren
+
+assist-translate-message = Bericht vertalen met AI
+assist-translate-message-share = Bij het vertalen worden het onderwerp en de berichttekst gedeeld met je ingestelde AI-provider.
+assist-translate-message-unavailable = De berichttekst is niet beschikbaar. Probeer het opnieuw zodra het bericht is geladen.
+assist-translate-message-withheld = Volgens het huidige deelbeleid kan je AI-provider dit bericht niet ontvangen.
+
+assist-automatic-translation = AI-vertaling
+assist-setting-autoTranslateMessages = Geopende berichten automatisch vertalen
+assist-setting-autoTranslateMessages-help = Schakel dit in om geopende berichten te vertalen naar de taal van de app. Als delen is toegestaan, gaan het onderwerp en de berichttekst naar je ingestelde AI-provider.
