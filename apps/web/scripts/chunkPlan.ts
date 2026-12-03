@@ -69,6 +69,7 @@ export const CHUNK_LAYERS = {
   'brand-index': 0,
   licences: 0,
   'vendor-altcha': 0,
+  'vendor-language-detection': 0,
   core: 1,
   'core-lazy': 2,
   shared: 3,
@@ -115,7 +116,7 @@ export const LEAF_CHUNKS: ReadonlySet<ChunkName> = new Set(['rare', 'unplanned']
 /** Chunks whose modules import nothing (pure data). */
 export const DATA_CHUNKS: ReadonlySet<ChunkName> = new Set(['brand-paths', 'brand-index', 'licences']);
 /** Chunks made of third-party code only. */
-export const VENDOR_CHUNKS: ReadonlySet<ChunkName> = new Set(['vendor-core', 'vendor-altcha']);
+export const VENDOR_CHUNKS: ReadonlySet<ChunkName> = new Set(['vendor-core', 'vendor-altcha', 'vendor-language-detection']);
 /**
  * Chunks a lower chunk loads lazily, with that lower chunk: a module they share
  * with any other screen goes down into it, so they never import above it.
@@ -199,7 +200,10 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
 ];
 
 /** Lazily imported third-party packages that form their own chunk. */
-export const PACKAGE_ROOTS: ReadonlyMap<string, ChunkName> = new Map([['altcha', 'vendor-altcha']]);
+export const PACKAGE_ROOTS: ReadonlyMap<string, ChunkName> = new Map([
+  ['altcha', 'vendor-altcha'],
+  ['tinyld', 'vendor-language-detection'],
+]);
 
 /** Module id relative to apps/web, forward slashes, query kept. */
 export function moduleKey(id: string, root: string): string {

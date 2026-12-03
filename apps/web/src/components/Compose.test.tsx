@@ -207,6 +207,20 @@ describe('Compose', () => {
     } finally {result.unmount();target.remove();click.mockRestore();vi.unstubAllGlobals();reportOffline(false);}
   });
 
+  it('updates the native spellcheck language across plain, rich and visual HTML modes',async()=>{
+    renderWithApp(()=> <Compose onClose={()=>undefined}/>);
+    await chooseComposeFormat('plain');
+    fireEvent.input(screen.getByLabelText('Body'),{target:{value:'Bom dia, gostaria de confirmar se podemos reunir amanhã para falar sobre os próximos passos do projeto.'}});
+    await waitFor(()=>expect(screen.getByLabelText('Body')).toHaveAttribute('lang','pt'),{timeout:3000});
+    const rich=await structuredComposeEditor();
+    expect(rich).toHaveAttribute('lang','pt');
+    await chooseComposeFormat('html');
+    const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+    await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).toHaveAttribute('lang','pt'));
+    const panel=screen.getByTestId('html-view-group').closest('[data-ribbon-tab="format"]')!;
+    expect(Array.from(panel.querySelectorAll('[data-ribbon-group]')).at(-1)).toHaveAttribute('data-testid','html-view-group');
+  });
+
   it('sends from the centralized ribbon and keeps the editor mounted across tab changes',async()=>{
     const target=document.createElement('div');document.body.append(target);
     const {app,result}=renderWithApp(()=><Compose embedded ribbonMount={target} onClose={()=>{}}/>);

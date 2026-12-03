@@ -198,6 +198,7 @@ export interface RichTextEditorProps {
   onChange: (html: string, text: string) => void;
   /** Accessible name for the editable region (matches the Body field label). */
   ariaLabel: string;
+  spellcheckLanguage?: () => string | undefined;
   /** Receives the imperative handle once the view is live. */
   onReady?: (api: RichTextApi) => void;
   /** Reports what the selection is on, for contextual ribbon tabs: an image, or a table cell. */
@@ -492,6 +493,11 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         }
       },
     };
+    createEffect(() => {
+      const language = props.spellcheckLanguage?.();
+      if (language) view?.dom.setAttribute('lang', language);
+      else view?.dom.removeAttribute('lang');
+    });
     setEditorApi(api);props.onReady?.(api);
   });
 
@@ -617,12 +623,9 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   // The Format tab: Clipboard, Font, Paragraph and Editing, each exactly three rows (t38 §2.2).
   const formatGroups=():JSX.Element=><>
     <Show when={has('clipboard')}><RibbonGroup label={t('mail-compose-group-clipboard')} priority={100} icon="paste" testId="rt-group-clipboard">
-      <RibbonItem size="large">{fmt.pasteLarge()}</RibbonItem>
+      <RibbonItem>{fmt.pasteButton()}</RibbonItem>
       <RibbonItem>{tools.cut()}</RibbonItem><RibbonItem>{tools.copy()}</RibbonItem>
     </RibbonGroup></Show>
-    <Show when={has('clipboard')}><Feature id="format.painter"><RibbonGroup label={t('cfmt-group-painter')} priority={95} icon="brushCopy" testId="rt-group-painter">
-      <RibbonItem>{fmt.copyFormat()}</RibbonItem><RibbonItem>{fmt.applyFormat()}</RibbonItem><RibbonItem>{fmt.formatChip()}</RibbonItem>
-    </RibbonGroup></Feature></Show>
     <Show when={has('font')}><RibbonGroup label={t('mail-compose-font')} priority={90} icon="bold" testId="rt-group-font">
       <RibbonItem>{row(
         <select class="compose-rib__font" aria-label={t('mail-compose-font')} data-tooltip={t('mail-compose-font')} value={fontValue('fontFamily')} onChange={event=>setTextStyle('fontFamily',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><For each={COMPOSER_FONTS}>{font=><option value={font.stack}>{font.label}</option>}</For></select>,
@@ -647,6 +650,9 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
     <Show when={has('view')}><RibbonGroup label={t('mail-compose-group-view')} priority={20} icon="eye" testId="rt-group-view">
       <RibbonItem><button type="button" class={`compose-rt__btn ${a11y.focusable}`} aria-pressed={darkSurface()} data-testid="rt-dark-background" data-tooltip={t('mail-compose-dark-background-help')} onMouseDown={e=>e.preventDefault()} onClick={toggleBackground}><Icon name="eye"/><span class="compose-rib__text">{t('mail-compose-dark-background')}</span></button></RibbonItem>
     </RibbonGroup></Show>
+    <Show when={has('clipboard')}><Feature id="format.painter"><RibbonGroup label={t('cfmt-group-painter')} priority={25} icon="brushCopy" testId="rt-group-painter">
+      <RibbonItem>{fmt.copyFormat()}</RibbonItem><RibbonItem>{fmt.applyFormat()}</RibbonItem><RibbonItem>{fmt.formatChip()}</RibbonItem>
+    </RibbonGroup></Feature></Show>
   </>;
 
   /** Put a horizontal rule at the selection. */

@@ -4,7 +4,7 @@
   "generatedFrom": {
     "cargoLock": "1fb7beb6341c7a50feccd306199deae0796be97c284f49eeec91316c8bf46b1d",
     "mediaWasmLock": "6eef6da84b3c199105c1addf17bff57aada1abc3457f8eac546c841bdfb7db87",
-    "pnpmLock": "c08c0eccbca481c40d52563f7d0491c7f7158e7ab59105015a2897758f49c502"
+    "pnpmLock": "959843e30d18f57bfff09633d820a44498e1410e4242ed36484778aa172a8f11"
   },
   "images": {
     "runtime": {
@@ -17791,6 +17791,19 @@
         {
           "file": "LICENSE",
           "id": "48ef7328a3c5607f"
+        }
+      ]
+    },
+    {
+      "kind": "npm",
+      "name": "tinyld",
+      "version": "1.3.4",
+      "licence": "MIT",
+      "repository": "https://github.com/komodojp/tinyld",
+      "texts": [
+        {
+          "file": "license",
+          "id": "dd366b5a9b92eb54"
         }
       ]
     },

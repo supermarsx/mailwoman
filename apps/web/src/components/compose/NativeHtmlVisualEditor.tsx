@@ -34,11 +34,19 @@ const FRAME_DOCUMENT='<!doctype html><html data-mw-native-document="true"><head>
  * document, while sandbox and CSP prohibit every child script. Message viewers
  * keep their separate opaque-origin sandbox. Clipboard/drop HTML is sanitized
  * before insertion, so it cannot briefly load resources before being cleaned. */
-export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:string;revision:number;htmlLimit?:number;reply?:boolean;owned:()=>ReadonlySet<string>;embedded?:boolean;preview?:(cid:string)=>Promise<string|null>;upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;bookmark?:NativeHtmlBookmark;onLinkClick?:(edit:LinkEdit)=>void;onInput:(html:string)=>void;onReady:(api:NativeHtmlVisualApi)=>void}):JSX.Element {
+export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:string;revision:number;htmlLimit?:number;reply?:boolean;spellcheckLanguage?:()=>string|undefined;owned:()=>ReadonlySet<string>;embedded?:boolean;preview?:(cid:string)=>Promise<string|null>;upload?:(files:File[])=>Promise<{cid:string;alt:string}[]>;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;bookmark?:NativeHtmlBookmark;onLinkClick?:(edit:LinkEdit)=>void;onInput:(html:string)=>void;onReady:(api:NativeHtmlVisualApi)=>void}):JSX.Element {
  let frame!:HTMLIFrameElement,editor:HTMLDivElement|undefined,disposed=false,documentRevision=0,changed=false,focusPending=false;
  let styles:string[]=[],viewTimer:ReturnType<typeof setTimeout>|undefined,viewSheet:CSSStyleSheet|undefined,viewSheetDoc:Document|undefined;let undoListeners=()=>{};let pending:Promise<void>=Promise.resolve();let editRevision=0;
  const originals=new WeakMap<Element,Map<string,string>>();
  const [ready,setReady]=createSignal(false);
+ createEffect(()=>{
+  const language=props.spellcheckLanguage?.();
+  if(!ready()||!editor)return;
+  for(const node of [editor,editor.ownerDocument.documentElement]){
+   if(language)node.setAttribute('lang',language);
+   else node.removeAttribute('lang');
+  }
+ });
  const [failed,setFailed]=createSignal(false);
  const [error,setError]=createSignal(''),[version,setVersion]=createSignal(0),[historyIndex,setHistoryIndex]=createSignal(0),[historyLength,setHistoryLength]=createSignal(1),[api,setApi]=createSignal<RichTextApi|null>(null);
  const app=useContext(AppContext);

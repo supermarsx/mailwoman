@@ -48,6 +48,7 @@ import {toLocalInput} from '../state/sendDelay.ts';
 import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
 import {ImportDraftAction} from './compose/ImportDraftAction.tsx';
+import {createComposeLanguage} from './compose/composeLanguage.ts';
 import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
 import {toast} from './toast/toast.ts';
@@ -286,6 +287,7 @@ export function Compose(props: DraftAttachmentHandlers & {
         onCleanup(attachPlainMentions(area,mentionSource,value=>{setBody(value);setBodyHtml(plainToHtml(value));}));
       });}}
       aria-label={t('mail-compose-body')}
+      lang={composeLanguage()}
       rows={compact() ? 4 : 10}
       value={body()}
       onInput={(e) => {
@@ -435,6 +437,8 @@ export function Compose(props: DraftAttachmentHandlers & {
   const ownedCids = createMemo<ReadonlySet<string>>(() => new Set(inlineImages().map((i) => i.cid)));
   // The original's images, held back by the reply-images policy until the user decides.
   const imageOffer = initial?.imageOffer;
+  const quoteLanguageAnchor=()=>imageOffer?.anchor??(initial&&initial.mode!=='new'?initial.bodyText.trim().split('\n')[0]:undefined);
+  const composeLanguage=createComposeLanguage(body,liveDraftVersion,quoteLanguageAnchor);
   const [offerState, setOfferState] = createSignal<'ask'|'loading'|'done'|'dismissed'|'cancelled'|'error'>(imageOffer ? 'ask' : 'dismissed');
   let offerAbort: AbortController | undefined;
   async function includeQuoteImages(trust: boolean): Promise<void> {
@@ -2709,7 +2713,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                 cold and the context offline. */}
             <AsyncBoundary fallback={() => plainBody()}>
               <Suspense fallback={plainBody()}>
-                <Show when={!sourceMode()} fallback={<HtmlSourceEditor mentions={mentionSource} reply={replyContext()} externalHistory ribbonSlots={ribbon.slots} initialHtml={bodyHtml()} externalText={body} owned={ownedCids} upload={uploadInline} preview={async cid=>{const image=inlineImages().find(image=>image.cid===cid);return image?.previewUrl?blobUrlToDataUrl(image.previewUrl,image.type):null;}} onLinkClick={openLinkEdit} onChange={onEditorChange} onReady={setEditorApi}/>}><RichTextEditor
+                <Show when={!sourceMode()} fallback={<HtmlSourceEditor mentions={mentionSource} reply={replyContext()} externalHistory ribbonSlots={ribbon.slots} initialHtml={bodyHtml()} externalText={body} spellcheckLanguage={composeLanguage} owned={ownedCids} upload={uploadInline} preview={async cid=>{const image=inlineImages().find(image=>image.cid===cid);return image?.previewUrl?blobUrlToDataUrl(image.previewUrl,image.type):null;}} onLinkClick={openLinkEdit} onChange={onEditorChange} onReady={setEditorApi}/>}><RichTextEditor
                   externalHistory
                   ribbonSlots={ribbon.slots}
                   omitGroups={['insert']}
@@ -2717,6 +2721,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                   initialHtml={bodyHtml()}
                   externalText={body}
                   ariaLabel={t('mail-compose-body')}
+                  spellcheckLanguage={composeLanguage}
                   onChange={onEditorChange}
                   onReady={setEditorApi}
                   onContext={setEditorContext}

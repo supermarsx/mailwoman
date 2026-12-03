@@ -66,4 +66,19 @@ test.describe('compose and settings workspace',()=>{
   }
  });
 
+ test('keeps HTML at the end of Format and updates the writing language in the browser editor',async({page})=>{
+  await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
+  await page.goto(origin+'?compose-workspace');
+  const compose=page.locator('form.compose');
+  const format=compose.locator('[data-ribbon-tab="format"]');
+  await expect(format.getByTestId('rt-group-painter')).toBeAttached();
+  await expect(format.locator('[data-ribbon-group]').last()).toHaveAttribute('data-testid','html-view-group');
+  await expect(format.getByTestId('rt-paste').locator('xpath=ancestor::*[@data-ribbon-item][1]')).toHaveAttribute('data-ribbon-item','small');
+  const editor=compose.frameLocator('iframe[title="Visual editor"]').locator('#mw-native-editor');
+  await editor.fill('Bom dia, gostaria de confirmar se podemos reunir amanhã para falar sobre os próximos passos do projeto.');
+  await expect(editor).toHaveAttribute('lang','pt');
+  await editor.fill('Hi');
+  await expect(editor).not.toHaveAttribute('lang',/./);
+ });
+
 });
