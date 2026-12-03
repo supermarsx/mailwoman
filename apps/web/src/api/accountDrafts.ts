@@ -82,7 +82,14 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   return state;
  }
  return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
-  return request<AccountDraftDocument>(`/${encodeURIComponent(id)}`,'PUT',{operationId,expectedRevision,state:await prepareParts(state)});
+  let prepared:DraftEditorState;
+  try{
+   prepared=await prepareParts(state);
+  }catch(error){
+   if(signal?.aborted||error instanceof DraftSaveError)throw error;
+   throw new DraftSaveError('draftPreparationRefused');
+  }
+  return request<AccountDraftDocument>(`/${encodeURIComponent(id)}`,'PUT',{operationId,expectedRevision,state:prepared});
  },exportMessage:async(state:DraftEditorState)=>{
   const response=await fetchDraft('/export','POST',JSON.stringify(await prepareParts(state)));
   if(!response.ok||response.headers.get('content-type')?.split(';')[0]!=='message/rfc822')throw new DraftSaveError('draftExportFailed');

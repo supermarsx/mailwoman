@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use mw_engine::backend::{
-    AccountBackend, AclEntry, BackendCaps, ChangeEvent, ChangeSink, EngineError, Flag,
+    AccountBackend, AclEntry, BackendCaps, ChangeEvent, ChangeSink, DraftAppendError, EngineError, Flag,
     MailboxDelta, MessageRef, MetadataEntry, MoveOutcome, QuotaUsage, RawMailbox, RawMailboxRef,
     RawMessage, Result, SyncCursor, WatchHandle,
 };
@@ -270,6 +270,26 @@ impl AccountBackend for ImapBackend {
         Ok(session
             .append_with_date(&mbox.name, raw, flags, received_at)
             .await?)
+    }
+
+    async fn append_draft(
+        &self,
+        mailbox: &RawMailboxRef,
+        raw: &[u8],
+        received_at: &str,
+    ) -> std::result::Result<MessageRef, DraftAppendError> {
+        use crate::error::ImapError;
+
+        let mut session = self.ready_session().await.map_err(|_| DraftAppendError::Refused)?;
+        session
+            .append_with_date(&mailbox.name, raw, &[Flag::Draft], received_at)
+            .await
+            .map_err(|error| match error {
+                ImapError::No(_) | ImapError::Bad(_) | ImapError::Unsupported(_) => {
+                    DraftAppendError::Refused
+                }
+                other => DraftAppendError::Uncertain(other.into()),
+            })
     }
 
     async fn watch(&self, sink: ChangeSink) -> Result<WatchHandle> {

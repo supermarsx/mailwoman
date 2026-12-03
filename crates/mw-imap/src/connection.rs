@@ -696,20 +696,23 @@ impl Connection {
     pub async fn execute_with_literal(&mut self, head: &str, data: &[u8]) -> ImapResult<Tagged> {
         let tag = self.next_tag();
         tracing::trace!(target: "mw_imap::wire", tag = %tag, "C: {head} {{{}}}", data.len());
-        self.write_all(format!("{tag} {head} {{{}}}\r\n", data.len()).as_bytes())
+        let mut pending = PendingCommand { connection: self, acknowledged: false };
+        pending.connection.write_all(format!("{tag} {head} {{{}}}\r\n", data.len()).as_bytes())
             .await?;
 
         // Expect exactly one continuation, then stream the literal + CRLF.
         loop {
-            let resp = self.read_response().await?;
+            let resp = pending.connection.read_response().await?;
             match resp {
                 Response::Continue { .. } => break,
                 Response::Done {
+                    tag: RequestId(response_tag),
                     status,
                     information,
                     ..
-                } => {
+                } if response_tag == tag => {
                     // Server rejected the literal outright (e.g. over quota).
+                    pending.acknowledged = true;
                     return Tagged {
                         untagged: Vec::new(),
                         status,
@@ -718,12 +721,20 @@ impl Connection {
                     }
                     .ok();
                 }
+                Response::Done { .. } => {
+                    return Err(ImapError::Protocol("unmatched literal command response".into()));
+                }
+                Response::Data { status: Status::Bye, information, .. } => {
+                    return Err(ImapError::Bye(information.unwrap_or_default().into_owned()));
+                }
                 _ => {}
             }
         }
-        self.write_all(data).await?;
-        self.write_all(b"\r\n").await?;
-        self.collect_until_tagged(&tag).await
+        pending.connection.write_all(data).await?;
+        pending.connection.write_all(b"\r\n").await?;
+        let response = pending.connection.collect_until_tagged(&tag).await?;
+        pending.acknowledged = true;
+        Ok(response)
     }
 
     /// Begin an `IDLE`; returns once the server confirms with a continuation.

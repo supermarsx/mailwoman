@@ -174,7 +174,7 @@ async fn exercise(store: Store, key: ServerKey) {
             DraftClaim::Claimed
         ));
         store
-            .refuse_account_draft_before_append("quota-owner", &id, "save")
+            .refuse_account_draft_save("quota-owner", &id, "save")
             .await
             .unwrap();
     }

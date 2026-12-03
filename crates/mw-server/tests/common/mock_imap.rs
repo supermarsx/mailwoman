@@ -14,9 +14,18 @@ struct Message {
     flags: String,
     date: String,
 }
+#[derive(Default)]
+enum AppendReply {
+    #[default]
+    Normal,
+    Refused,
+    WithoutUid,
+}
+
 pub struct MockImap {
     pub addr: SocketAddr,
     pub messages: Arc<Mutex<Vec<Vec<u8>>>>,
+    append_reply: Arc<std::sync::Mutex<AppendReply>>,
 }
 impl MockImap {
     pub async fn start(user: &str, password: &str) -> Self {
@@ -38,21 +47,32 @@ impl MockImap {
         let user = user.to_owned();
         let password = password.to_owned();
         let captured = messages.clone();
+        let append_reply = Arc::new(std::sync::Mutex::new(AppendReply::Normal));
+        let server_reply = append_reply.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let state = state.clone();
                 let user = user.clone();
                 let password = password.clone();
                 let captured = captured.clone();
+                let append_reply = server_reply.clone();
                 tokio::spawn(async move {
-                    let _ = serve(stream, state, captured, &user, &password, trash, drafts).await;
+                    let _ = serve(stream, state, captured, &user, &password, trash, drafts, append_reply).await;
                 });
             }
         });
-        Self { addr, messages }
+        Self { addr, messages, append_reply }
     }
     pub fn url(&self) -> String {
         format!("imap://{}", self.addr)
+    }
+
+    pub fn refuse_next_append(&self) {
+        *self.append_reply.lock().unwrap() = AppendReply::Refused;
+    }
+
+    pub fn omit_next_append_uid(&self) {
+        *self.append_reply.lock().unwrap() = AppendReply::WithoutUid;
     }
 }
 const CAPS: &str = "IMAP4rev1 UIDPLUS AUTH=PLAIN";
@@ -64,6 +84,7 @@ async fn serve(
     password: &str,
     trash: bool,
     drafts: bool,
+    append_reply: Arc<std::sync::Mutex<AppendReply>>,
 ) -> std::io::Result<()> {
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
@@ -128,6 +149,11 @@ async fn serve(
                 count + 1
             );
         } else if upper.starts_with("APPEND ") {
+            let reply = std::mem::take(&mut *append_reply.lock().unwrap());
+            if matches!(reply, AppendReply::Refused) {
+                write.write_all(format!("{tag} NO [OVERQUOTA] append refused\r\n").as_bytes()).await?;
+                continue;
+            }
             let length = command
                 .rsplit_once('{')
                 .and_then(|(_, tail)| tail.strip_suffix('}'))
@@ -158,7 +184,11 @@ async fn serve(
                 "single-message Trash/Drafts fixture"
             );
             messages.push(Message { raw, flags, date });
-            response = format!("{tag} OK [APPENDUID 55 {}] saved\r\n", messages.len());
+            response = if matches!(reply, AppendReply::WithoutUid) {
+                format!("{tag} OK saved\r\n")
+            } else {
+                format!("{tag} OK [APPENDUID 55 {}] saved\r\n", messages.len())
+            };
         } else if upper.starts_with("UID FETCH ") {
             let sequence = command.split_whitespace().nth(2).unwrap();
             let wants_body = upper.contains("BODY");

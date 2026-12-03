@@ -400,14 +400,28 @@ impl Store {
         tx.commit().await?;
         Ok(Some(saved))
     }
-    /// Refusal is only legal before entering a possibly mutating APPEND operation.
-    pub async fn refuse_account_draft_before_append(
+    /// Only call when the request never attempted APPEND or the backend
+    /// confirmed that APPEND created no copy.
+    pub async fn refuse_account_draft_save(
         &self,
         owner: &str,
         id: &str,
         operation: &str,
     ) -> Result<bool, StoreError> {
-        Ok(q("UPDATE account_draft SET operation_state='refused',sealed_pending_state=NULL,sealed_pending_summary=NULL WHERE owner=?1 AND id=?2 AND operation_id=?3 AND operation_state='claimed'").bind(owner).bind(id).bind(operation).execute(&self.backend).await?>0)
+        Ok(q("UPDATE account_draft SET operation_state='refused',operation_message_id=NULL,sealed_pending_state=NULL,sealed_pending_summary=NULL WHERE owner=?1 AND id=?2 AND operation_id=?3 AND operation_state='claimed'").bind(owner).bind(id).bind(operation).execute(&self.backend).await?>0)
+    }
+
+    /// Recover a cancelled request before it reserved the right to APPEND.
+    /// The marker write and this update compete on the same row.
+    pub async fn refuse_stale_account_draft_claim(
+        &self,
+        owner: &str,
+        id: &str,
+        operation: &str,
+        cutoff: i64,
+    ) -> Result<bool, StoreError> {
+        Ok(q("UPDATE account_draft SET operation_state='refused',sealed_pending_state=NULL,sealed_pending_summary=NULL WHERE owner=?1 AND id=?2 AND operation_id=?3 AND operation_state='claimed' AND operation_message_id IS NULL AND updated_at<=?4")
+            .bind(owner).bind(id).bind(operation).bind(cutoff).execute(&self.backend).await? > 0)
     }
     pub async fn uncertain_account_draft(
         &self,

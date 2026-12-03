@@ -23,6 +23,14 @@ use tokio::sync::{mpsc, watch};
 /// Crate-wide result alias for backend + engine operations.
 pub type Result<T> = std::result::Result<T, EngineError>;
 
+#[derive(Debug)]
+pub enum DraftAppendError {
+    /// The backend can confirm that no copy was created by this request.
+    Refused,
+    /// The request may have created a copy or its acknowledgement was incomplete.
+    Uncertain(EngineError),
+}
+
 /// Errors surfaced across the backend seam.
 ///
 /// Kept deliberately coarse at the frozen boundary — concrete backends map
@@ -132,6 +140,17 @@ pub trait AccountBackend: Send + Sync {
     ) -> Result<MessageRef> {
         let _ = (mbox, raw, flags, received_at);
         Err(EngineError::Unsupported("durable dated import".into()))
+    }
+
+    async fn append_draft(
+        &self,
+        mailbox: &RawMailboxRef,
+        raw: &[u8],
+        received_at: &str,
+    ) -> std::result::Result<MessageRef, DraftAppendError> {
+        self.append_with_date(mailbox, raw, &[Flag::Draft], received_at)
+            .await
+            .map_err(DraftAppendError::Uncertain)
     }
 
     /// Optional: begin an idle/poll loop feeding a change channel

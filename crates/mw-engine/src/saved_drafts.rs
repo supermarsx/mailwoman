@@ -1,6 +1,7 @@
 //! Strict account Drafts persistence. Unlike composition staging, no local-only
 //! fallback and no provider `submit` operation is permitted here.
 use super::*;
+use crate::backend::DraftAppendError;
 use std::sync::Arc;
 
 pub struct PreparedAccountDraft {
@@ -258,27 +259,26 @@ impl Engine {
         }
         Ok(raw)
     }
-    /// Any error after entering this method is conservatively uncertain. The
-    /// caller must retain its durable claim and must not automatically retry.
-    pub async fn persist_account_draft(&self, prepared: PreparedAccountDraft) -> Result<String> {
+    /// Distinguish an upstream refusal from a lost acknowledgement or failed indexing.
+    pub async fn persist_account_draft(
+        &self,
+        prepared: PreparedAccountDraft,
+    ) -> std::result::Result<String, DraftAppendError> {
         let current = self
             .runtime(&prepared.account_id)
-            .ok_or_else(|| EngineError::Unsupported("account disconnected before saving".into()))?;
+            .ok_or(DraftAppendError::Refused)?;
         if !Arc::ptr_eq(&current.backend, &prepared.runtime.backend) {
-            return Err(EngineError::Unsupported(
-                "account backend changed before saving".into(),
-            ));
+            return Err(DraftAppendError::Refused);
         }
         let reference = prepared
             .runtime
             .backend
-            .append_with_date(
+            .append_draft(
                 &RawMailboxRef {
                     name: prepared.mailbox.name.clone(),
                     uidvalidity: prepared.mailbox.uidvalidity,
                 },
                 &prepared.raw,
-                &[Flag::Draft],
                 &prepared.received_at,
             )
             .await?;
@@ -286,9 +286,9 @@ impl Engine {
             .runtime(&prepared.account_id)
             .is_none_or(|current| !Arc::ptr_eq(&current.backend, &prepared.runtime.backend))
         {
-            return Err(EngineError::Unsupported(
+            return Err(DraftAppendError::Uncertain(EngineError::Unsupported(
                 "account backend changed while saving; upstream acceptance is uncertain".into(),
-            ));
+            )));
         }
         if !matches!(
             reference,
@@ -298,9 +298,9 @@ impl Engine {
                 ..
             }
         ) {
-            return Err(EngineError::Protocol(
+            return Err(DraftAppendError::Uncertain(EngineError::Protocol(
                 "APPEND completed without durable coordinates".into(),
-            ));
+            )));
         }
         self.ingest_import(
             &prepared.account_id,
@@ -314,6 +314,7 @@ impl Engine {
             None,
         )
         .await
+        .map_err(DraftAppendError::Uncertain)
     }
     pub(super) async fn account_draft_submission_reference(
         &self,
@@ -420,7 +421,7 @@ impl Engine {
             .cloned()
             .ok_or_else(|| EngineError::Protocol("saved draft parts could not be confirmed".into()))
     }
-    /// Find a single upstream Drafts copy already observed by normal mailbox sync.
+    /// Recover a single upstream Drafts copy by its generated Message-ID.
     pub async fn confirmed_account_draft_append(
         &self,
         account_id: &str,
@@ -430,7 +431,19 @@ impl Engine {
         let Some(mailbox) = view.mailboxes.iter().find(|mailbox| mailbox.role.as_deref() == Some("drafts")) else {
             return Ok(None);
         };
-        let ids = self.store().draft_append_candidates(account_id, &mailbox.id, message_id).await?;
+        let mut ids = self.store().draft_append_candidates(account_id, &mailbox.id, message_id).await?;
+        if ids.is_empty() {
+            self.refresh_mailbox(account_id, Some(&mailbox.id)).await?;
+            // Re-read the effective role and UIDVALIDITY after the upstream refresh.
+            let view = self.mailbox_role_view(account_id).await?;
+            let Some(current) = view.mailboxes.iter().find(|row| row.role.as_deref() == Some("drafts")) else {
+                return Ok(None);
+            };
+            if current.id != mailbox.id || current.uidvalidity != mailbox.uidvalidity {
+                return Ok(None);
+            }
+            ids = self.store().draft_append_candidates(account_id, &mailbox.id, message_id).await?;
+        }
         let [id] = ids.as_slice() else { return Ok(None); };
         let row = self.store().get_message(id).await?;
         if row.account_id != account_id || row.mailbox_id != mailbox.id || row.uidvalidity != mailbox.uidvalidity

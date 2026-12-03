@@ -1,8 +1,16 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {accountDraftApi} from './accountDrafts.ts';
+import {accountDraftApi,draftEditorState} from './accountDrafts.ts';
 import {activateAccountPreferences,suspendAccountPreferences,preferenceAccount} from './accountPreferenceLifecycle.ts';
 import {apiFetch} from './http.ts';
+import {prepareLocalFiles} from '../offline/localFiles.ts';
 vi.mock('./http.ts',()=>({apiFetch:vi.fn()}));
+vi.mock('./jmap.ts',()=>({uploadBlob:vi.fn()}));
+vi.mock('./transport.ts',()=>({
+ createConfiguredClient:()=>({session:async()=>({uploadUrl:'/jmap/upload/{accountId}'})}),
+}));
+vi.mock('../offline/localFiles.ts',()=>({
+ prepareLocalFiles:vi.fn(async()=>{throw new Error('Offline attachment is unavailable for this account');}),
+}));
 const authority='test-draft-list-authority';
 const result=()=>new Response(JSON.stringify({accountId:'a',storageAuthority:authority,supported:true,items:[]}));
 beforeEach(()=>{vi.useFakeTimers();activateAccountPreferences('a',authority);vi.mocked(apiFetch).mockReset();});
@@ -39,4 +47,15 @@ it('drops cached summaries on a successful draft mutation and account replacemen
  expect(apiFetch).toHaveBeenCalledTimes(3);
  activateAccountPreferences('a','replacement-draft-authority');
  await expect(accountDraftApi(owner).list()).rejects.toThrow('accountChanged');
+});
+it('reports a missing local attachment before dispatching the save',async()=>{
+ const owner=preferenceAccount()!;
+ const state=draftEditorState({
+  id:'draft',accountId:owner.id,storageAuthority:authority,savedAt:1,to:'',subject:'Draft',
+  bodyHtml:'',bodyText:'',attachments:[{blobId:'mw-local:missing',name:'notes.txt',size:10,contentType:'text/plain'}],
+ });
+ await expect(accountDraftApi(owner).save('draft','save-one',null,state))
+  .rejects.toMatchObject({code:'draftPreparationRefused'});
+ expect(prepareLocalFiles).toHaveBeenCalledOnce();
+ expect(apiFetch).not.toHaveBeenCalled();
 });

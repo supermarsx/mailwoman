@@ -11,11 +11,14 @@ use axum::{
     routing::{get, post},
 };
 use model::EditorState;
+use mw_engine::backend::DraftAppendError;
 use mw_store::account_drafts::{
     AccountDraft, DraftClaim, DraftDiscard, DraftSave, MAX_DRAFT_STATE,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+const DRAFT_REQUEST_TIMEOUT_SECS: u64 = 45;
 
 fn failure(status: StatusCode, code: &str) -> Response {
     (status, Json(json!({"code":code,"error":code}))).into_response()
@@ -78,7 +81,7 @@ pub(crate) fn router() -> Router<AppState> {
                         return failure(StatusCode::TOO_MANY_REQUESTS, "draftCapacityBusy");
                     };
                     let mut response = match tokio::time::timeout(
-                        std::time::Duration::from_secs(45),
+                        std::time::Duration::from_secs(DRAFT_REQUEST_TIMEOUT_SECS),
                         next.run(request),
                     )
                     .await
@@ -428,7 +431,7 @@ async fn save(
         Err(_) => {
             let _ = state
                 .store
-                .refuse_account_draft_before_append(&owner, &id, &request.operation_id)
+                .refuse_account_draft_save(&owner, &id, &request.operation_id)
                 .await;
             return failure(StatusCode::UNPROCESSABLE_ENTITY, "draftPreparationRefused");
         }
@@ -437,7 +440,7 @@ async fn save(
     {
         let _ = state
             .store
-            .refuse_account_draft_before_append(&owner, &id, &request.operation_id)
+            .refuse_account_draft_save(&owner, &id, &request.operation_id)
             .await;
         return failure(StatusCode::CONFLICT, "accountChanged");
     }
@@ -445,12 +448,25 @@ async fn save(
         state.store.record_account_draft_append_id(&owner, &id, &request.operation_id, prepared.message_id()).await,
         Ok(true)
     ) {
-        let _ = state.store.refuse_account_draft_before_append(&owner, &id, &request.operation_id).await;
+        let _ = state
+            .store
+            .refuse_account_draft_save(&owner, &id, &request.operation_id)
+            .await;
         return failure(StatusCode::SERVICE_UNAVAILABLE, "draftPreparationRefused");
     }
     let email = match engine.persist_account_draft(prepared).await {
         Ok(v) => v,
-        Err(_) => {
+        Err(DraftAppendError::Refused) => {
+            return if matches!(
+                state.store.refuse_account_draft_save(&owner, &id, &request.operation_id).await,
+                Ok(true)
+            ) {
+                failure(StatusCode::UNPROCESSABLE_ENTITY, "draftSaveRefused")
+            } else {
+                failure(StatusCode::CONFLICT, "draftSaveUncertain")
+            };
+        }
+        Err(DraftAppendError::Uncertain(_)) => {
             let _ = state
                 .store
                 .uncertain_account_draft(&owner, &id, &request.operation_id)
@@ -484,7 +500,21 @@ async fn save(
     }
 }
 async fn recover_draft_save(state: &AppState, owner: &str, row: &AccountDraft) -> Option<AccountDraft> {
-    let marker = row.operation_message_id.as_deref().filter(|_| row.status == "uncertain")?;
+    if row.status != "uncertain" {
+        return None;
+    }
+    let Some(marker) = row.operation_message_id.as_deref() else {
+        let cutoff = chrono::Utc::now().timestamp() - DRAFT_REQUEST_TIMEOUT_SECS as i64;
+        if row.updated_at > cutoff {
+            return None;
+        }
+        state
+            .store
+            .refuse_stale_account_draft_claim(owner, &row.id, &row.operation_id, cutoff)
+            .await
+            .ok()?;
+        return state.store.account_draft(owner, &row.id).await.ok().flatten();
+    };
     let engine = state.engine.as_ref()?;
     let email = engine.confirmed_account_draft_append(&row.account_id, marker).await.ok()??;
     let draft = serde_json::from_slice(&row.state).ok()?;

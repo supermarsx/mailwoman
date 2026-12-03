@@ -1302,6 +1302,7 @@ impl Engine {
         arrival: bool,
         parsed: Option<mw_mime::Parsed>,
     ) -> Result<String> {
+        let arrival = arrival && !raw.flags.contains(&crate::Flag::Draft);
         // Resolve the immutable mailbox owner before threading, sealing body
         // bytes, indexing or applying ingest rules. The store rechecks inside
         // the message-write transaction to fence concurrent deletion.

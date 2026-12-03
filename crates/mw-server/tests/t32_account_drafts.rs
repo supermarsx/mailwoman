@@ -54,6 +54,22 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     let login: Value = response.json().await.unwrap();
     assert_eq!(status, 200, "{login}");
     let authority = login["storageAuthority"].as_str().unwrap();
+    {
+        use mw_store::account_drafts::{DraftClaim, DraftSave};
+        let account_id = login["accountId"].as_str().unwrap();
+        let store = mw_store::Store::open(root.join("db.sqlite").to_str().unwrap(), mw_store::ServerKey::from_hex(KEY_HEX).unwrap()).await.unwrap();
+        let owner = store.native_personal_subject(account_id).await.unwrap().unwrap();
+        let id = "interrupted-before-append";
+        let operation = "interrupted";
+        let claim = DraftSave { owner: &owner, account_id, id, operation_id: operation,
+            expected_revision: None, state: b"{}", summary: b"{}", now: 1 };
+        assert!(matches!(store.claim_account_draft(&claim).await.unwrap(), DraftClaim::Claimed));
+        let recovered: Value = client.get(format!("{base}/api/account/drafts/{id}")).send().await.unwrap()
+            .error_for_status().unwrap().json().await.unwrap();
+        assert_eq!(recovered["status"], "refused");
+        assert!(!store.record_account_draft_append_id(&owner, id, operation, "late@test").await.unwrap());
+        assert!(mail.messages.lock().await.is_empty());
+    }
     let eml = concat!(
         "From: outsider@example.org\r\nTo: recipient@example.org\r\nCc: copy@example.org\r\n",
         "Bcc: blind@example.org\r\nSubject: Imported draft\r\nMIME-Version: 1.0\r\n",
@@ -88,15 +104,26 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     assert_eq!(image.as_ref(), &[1, 2, 3]);
     assert!(mail.messages.lock().await.is_empty(), "opening an EML must not APPEND");
     let roundtrip = format!("{base}/api/account/drafts/import-roundtrip");
+    mail.refuse_next_append();
+    let response = client.put(&roundtrip).header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"operationId":"refused-imported-copy","expectedRevision":null,"state":draft}))
+        .send().await.unwrap();
+    assert_eq!(response.status(), 422);
+    assert_eq!(response.json::<Value>().await.unwrap()["code"], "draftSaveRefused");
+    assert!(mail.messages.lock().await.is_empty());
+
+    mail.omit_next_append_uid();
     let response = client.put(&roundtrip).header("x-mailwoman-storage-authority", authority)
         .json(&json!({"operationId":"save-imported-copy","expectedRevision":null,"state":draft}))
         .send().await.unwrap();
-    let status = response.status();
-    let saved_import: Value = response.json().await.unwrap();
-    assert_eq!(status, 200, "{saved_import}");
+    assert_eq!(response.status(), 409);
+    assert_eq!(response.json::<Value>().await.unwrap()["code"], "draftSaveUncertain");
+    let saved_import: Value = client.get(&roundtrip).send().await.unwrap()
+        .error_for_status().unwrap().json().await.unwrap();
     assert_eq!(saved_import["status"], "saved");
     assert_eq!(saved_import["state"]["attachments"][0]["name"], "notes.txt");
     assert_eq!(saved_import["state"]["inline"][0]["cid"], "chart@test");
+    assert_eq!(mail.messages.lock().await.len(), 1);
     let response = client.delete(&roundtrip).header("x-mailwoman-storage-authority", authority)
         .json(&json!({"expectedRevision":saved_import["revision"]})).send().await.unwrap();
     assert_eq!(response.status(), 200);
