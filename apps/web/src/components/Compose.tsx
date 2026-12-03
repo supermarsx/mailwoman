@@ -2444,13 +2444,13 @@ export function Compose(props: DraftAttachmentHandlers & {
                   <ImportDraftAction owner={composerAuthority()} disabled={draftCommandBusy()} onImport={draft=>props.onImportDraft?.(draft)}/>
                 </RibbonItem></Show>
               </RibbonGroup>
-            </>,after:()=><>
               <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
                 <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" aria-pressed={showFrom()} onClick={()=>setFromVisibleOverride(!showFrom())}><Icon name="mail"/><span class="compose-rib__text">{t('mail-compose-from')}</span></button></RibbonItem>
               </RibbonGroup>
               <RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>
+            </>,after:()=><>
               <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
             </>},
             {id:'insert',before:()=><><Show when={centralizedCommands()&&noticesEnabled()&&noticeTemplates().length>0}><RibbonGroup label={t('notices-title')} icon="file" priority={20}><RibbonItem><RibbonPopover label={t('notices-title')} icon="file" buttonClass="btn btn--ghost"><NoticeOptions ribbon/></RibbonPopover></RibbonItem></RibbonGroup></Show>

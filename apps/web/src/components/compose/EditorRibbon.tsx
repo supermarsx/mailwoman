@@ -40,7 +40,7 @@ export type EditorTab = 'format' | 'insert' | 'table' | 'picture';
 export const EDITOR_TABS: readonly EditorTab[] = ['format', 'insert', 'table'];
 /** Every tab the rich-text editor can fill with groups: the always-present ones and the contextual Picture tab. */
 export const SLOT_TABS: readonly EditorTab[] = [...EDITOR_TABS, 'picture'];
-export type EditorSlots = Partial<Record<EditorTab, RibbonSlotTarget>>;
+export type EditorSlots = Partial<Record<EditorTab | 'htmlView', RibbonSlotTarget>>;
 
 const isEditorTab = (tab: string): tab is EditorTab => (SLOT_TABS as readonly string[]).includes(tab);
 
@@ -54,7 +54,7 @@ export interface EditorRibbonState<T extends string> {
   editorTab: () => EditorTab | null;
   /** Where the editor renders each tab's groups (for `RichTextEditor.ribbonSlots`). */
   slots: () => EditorSlots;
-  setSlot: (tab: EditorTab) => (target: RibbonSlotTarget | undefined) => void;
+  setSlot: (tab: keyof EditorSlots) => (target: RibbonSlotTarget | undefined) => void;
   attachBar: (bar: CollapsibleBarApi | undefined) => void;
 }
 
@@ -248,6 +248,9 @@ export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX
                   {(name) => <RibbonSlot name={name()} onTarget={state.setSlot(name())} />}
                 </Show>
                 {spec.after?.()}
+                <Show when={spec.id === 'format'}>
+                  <RibbonSlot name="html-view" onTarget={state.setSlot('htmlView')} />
+                </Show>
               </RibbonPanel>
             </div>
           )}

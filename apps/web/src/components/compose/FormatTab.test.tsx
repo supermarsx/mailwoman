@@ -25,12 +25,14 @@ const selectAll=()=>fireEvent.click(screen.getByRole('button',{name:'Select all'
 const flag=(id:string,value:boolean)=>{state.map[`compose.feature.${id}`]={value};};
 
 describe('Format tab (rich editor)',()=>{
- it('orders the groups Clipboard, Format Painter, Font, Paragraph, Styles, Editing and labels the painter buttons with text',()=>{
+ it('puts a compact clipboard first and the icon-only format painter after the writing tools',()=>{
   mount('<p>Hi</p>');
   const ids=Array.from(document.querySelectorAll('[data-ribbon-group]')).map(g=>g.getAttribute('data-testid'));
-  expect(ids.slice(0,6)).toEqual(['rt-group-clipboard','rt-group-painter','rt-group-font','rt-group-paragraph','rt-group-styles','rt-group-editing']);
+  expect(ids.slice(0,7)).toEqual(['rt-group-clipboard','rt-group-font','rt-group-paragraph','rt-group-styles','rt-group-editing','rt-group-view','rt-group-painter']);
+  expect(screen.getByTestId('rt-paste').closest('[data-ribbon-item]')).toHaveAttribute('data-ribbon-item','small');
   const copy=screen.getByTestId('rt-copy-format'),apply=screen.getByTestId('rt-apply-format');
-  expect(copy).toHaveTextContent('Copy formatting');expect(apply).toHaveTextContent('Apply formatting');
+  expect(copy).toHaveAccessibleName('Copy formatting');expect(apply).toHaveAccessibleName('Apply formatting');
+  expect(copy).toHaveTextContent('');expect(apply).toHaveTextContent('');
   expect(copy.getAttribute('data-tooltip')).toMatch(/Copy the formatting of the selected text/);
   expect(screen.getByTestId('rt-format-chip')).toHaveTextContent('Nothing copied');
  });

@@ -7,6 +7,7 @@
 
 import { createEffect, createSignal, For, onCleanup, Show, type Accessor, type JSX } from 'solid-js';
 import { Icon, type IconName } from '../Icon.tsx';
+import { srOnly } from '../mailA11y.css.ts';
 import { loadCatalog, t } from '../../i18n/index.ts';
 import { RibbonPopover } from './ribbonParts.tsx';
 import { useComposeFeature } from './composeFeatures.ts';
@@ -307,9 +308,9 @@ export function createFormatControls(adapter: FormatAdapter) {
     openFontDialog: (): boolean => { if (!fontOn() || !adapter.font) return false; setFontOpen(true); return true; },
     effects: (): JSX.Element => <EffectsMenu adapter={adapter} ready={ready} />,
     sortMenu: (): JSX.Element => <Feature id="format.sort"><SortMenu adapter={adapter} ready={ready} /></Feature>,
-    pasteLarge: (): JSX.Element => (
+    pasteButton: (): JSX.Element => (
       <div class="cfmt-paste cfmt-split" role="group" aria-label={t('mail-editor-paste')}>
-        {button('mail-editor-paste', 'paste', () => adapter.paste('keep'), { testId: 'rt-paste', large: true, text: true })}
+        {button('mail-editor-paste', 'paste', () => adapter.paste('keep'), { testId: 'rt-paste' })}
         <Feature id="format.pasteOptions">
           <MenuButton label={t('cfmt-paste-options')} icon="chevronDown" testId="rt-paste-options" disabled={!ready()} buttonClass="compose-rt__btn cfmt-arrow">
             {(close) => <For each={PASTE_MODES}>{(mode) => (
@@ -319,15 +320,20 @@ export function createFormatControls(adapter: FormatAdapter) {
         </Feature>
       </div>
     ),
-    copyFormat: (): JSX.Element => button('cfmt-copy-format', 'brushCopy', () => adapter.painter.copy(false), { testId: 'rt-copy-format', text: true, pressed: adapter.painter.sticky, tooltip: t('cfmt-copy-format-help'), onDblClick: () => adapter.painter.copy(true) }),
-    applyFormat: (): JSX.Element => button('cfmt-apply-format', 'brushApply', () => adapter.painter.apply(), { testId: 'rt-apply-format', text: true, disabled: () => adapter.painter.summary() === null, tooltip: t('cfmt-apply-format-help') }),
-    formatChip: (): JSX.Element => (
-      <span class="cfmt-chip" data-testid="rt-format-chip" aria-live="polite" data-sticky={adapter.painter.sticky() ? 'true' : 'false'}>
-        <Show when={adapter.painter.summary()} fallback={<span class="cfmt-chip__empty">{t('cfmt-nothing-copied')}</span>}>
-          {(summary) => <>{paintSummaryText(summary()) || t('cfmt-plain')}<Show when={adapter.painter.sticky()}><em>{t('cfmt-esc-stop')}</em></Show></>}
-        </Show>
-      </span>
-    ),
+    copyFormat: (): JSX.Element => button('cfmt-copy-format', 'brushCopy', () => adapter.painter.copy(false), { testId: 'rt-copy-format', pressed: adapter.painter.sticky, tooltip: t('cfmt-copy-format-help'), onDblClick: () => adapter.painter.copy(true) }),
+    applyFormat: (): JSX.Element => button('cfmt-apply-format', 'brushApply', () => adapter.painter.apply(), { testId: 'rt-apply-format', disabled: () => adapter.painter.summary() === null, tooltip: t('cfmt-apply-format-help') }),
+    formatChip: (): JSX.Element => {
+      const description = () => {
+        const summary = adapter.painter.summary();
+        if (!summary) return t('cfmt-nothing-copied');
+        const text = paintSummaryText(summary) || t('cfmt-plain');
+        return adapter.painter.sticky() ? `${text} · ${t('cfmt-esc-stop')}` : text;
+      };
+      return <span class="cfmt-chip" data-testid="rt-format-chip" aria-live="polite" data-tooltip={description()} data-sticky={adapter.painter.sticky() ? 'true' : 'false'}>
+        <Icon name={adapter.painter.summary() ? 'check' : 'brushCopy'} />
+        <span class={srOnly}>{description()}</span>
+      </span>;
+    },
   };
 }
 

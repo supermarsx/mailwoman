@@ -83,11 +83,8 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
  const gallery=createStylesGallery({ready:props.ready,currentId:()=>{props.version();return props.format.currentStyleId();},apply:style=>execute(()=>props.format.applyStyle(style)),capture:()=>props.format.captureStyle()});
  const formatGroups=():JSX.Element=><>
   <RibbonGroup label={t('mail-compose-group-clipboard')} priority={100} icon="paste" testId="rt-group-clipboard">
-   <RibbonItem size="large">{fmt.pasteLarge()}</RibbonItem><RibbonItem>{button('cut','cut',()=>{void props.clipboard('cut');})}</RibbonItem><RibbonItem>{button('copy','clone',()=>{void props.clipboard('copy');})}</RibbonItem>
+   <RibbonItem>{fmt.pasteButton()}</RibbonItem><RibbonItem>{button('cut','cut',()=>{void props.clipboard('cut');},{iconOnly:true})}</RibbonItem><RibbonItem>{button('copy','clone',()=>{void props.clipboard('copy');},{iconOnly:true})}</RibbonItem>
   </RibbonGroup>
-  <Feature id="format.painter"><RibbonGroup label={t('cfmt-group-painter')} priority={95} icon="brushCopy" testId="rt-group-painter">
-   <RibbonItem>{fmt.copyFormat()}</RibbonItem><RibbonItem>{fmt.applyFormat()}</RibbonItem><RibbonItem>{fmt.formatChip()}</RibbonItem>
-  </RibbonGroup></Feature>
   <RibbonGroup label={t('mail-compose-font')} priority={90} icon="bold" testId="rt-group-font">
    <RibbonItem>{row(<select class="compose-rib__font" aria-label={t('mail-compose-font')} disabled={!props.ready()} value={fontValue()} onChange={event=>props.commands.inlineStyle('font-family',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><Show when={fontValue()&&!COMPOSER_FONTS.some(font=>font.stack===fontValue())}><option value={fontValue()}>{fontValue()}</option></Show><For each={COMPOSER_FONTS}>{font=><option value={font.stack}>{font.label}</option>}</For></select>,<select class="compose-rib__size" aria-label={t('mail-compose-font-size')} disabled={!props.ready()} value={sizeValue()} onChange={event=>props.commands.inlineStyle('font-size',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><Show when={sizeValue()&&!SIZES.some(size=>`${size}pt`===sizeValue())}><option value={sizeValue()}>{sizeValue()}</option></Show><For each={SIZES}>{size=><option value={`${size}pt`}>{size} pt</option>}</For></select>,fmt.fontSteps())}</RibbonItem>
    <RibbonItem>{row(mark('bold','bold'),mark('italic','italic'),mark('underline','underline'),<Feature id="format.strikethrough">{mark('strikeThrough','strike','strike')}</Feature>,<select aria-label={t('mail-editor-case')} value="" onChange={event=>{const value=event.currentTarget.value;if(['lower','upper','title','sentence'].includes(value))props.commands.changeCase(value as 'lower'|'upper'|'title'|'sentence');event.currentTarget.value='';}}><option value="">{t('mail-editor-case')}</option><option value="lower">{t('mail-editor-case-lower')}</option><option value="upper">{t('mail-editor-case-upper')}</option><option value="title">{t('mail-editor-case-title')}</option><option value="sentence">{t('mail-editor-case-sentence')}</option></select>,fmt.clearFormatting())}</RibbonItem>
@@ -112,6 +109,9 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
    <RibbonItem>{button('select-all','check',()=>props.commands.selectAll())}</RibbonItem><RibbonItem>{button('clear-selection','clearFormat',()=>props.commands.clearSelection())}</RibbonItem>
   </RibbonGroup>
   <RibbonGroup label={t('mail-compose-group-view')} priority={20} icon="eye" testId="rt-group-view"><RibbonItem>{button('dark-background','eye',()=>props.toggleView('dark'),{label:t('mail-compose-dark-background'),testId:'rt-dark-background',pressed:()=>props.view().dark})}</RibbonItem><RibbonItem><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} onChange={event=>props.zoom(Number(event.currentTarget.value))}><For each={[75,100,125,150,200]}>{value=><option value={value} selected={value===100}>{value}%</option>}</For></select></label></RibbonItem></RibbonGroup>
+  <Feature id="format.painter"><RibbonGroup label={t('cfmt-group-painter')} priority={25} icon="brushCopy" testId="rt-group-painter">
+   <RibbonItem>{fmt.copyFormat()}</RibbonItem><RibbonItem>{fmt.applyFormat()}</RibbonItem><RibbonItem>{fmt.formatChip()}</RibbonItem>
+  </RibbonGroup></Feature>
  </>;
  const insertGroups=():JSX.Element=><>
   <RibbonGroup label={t('mail-compose-ribbon-insert')} priority={50} icon="link" testId="rt-group-insert">

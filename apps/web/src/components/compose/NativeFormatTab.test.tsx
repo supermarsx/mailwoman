@@ -27,12 +27,12 @@ function selectAll(doc:Document){
  doc.getSelection()!.removeAllRanges();doc.getSelection()!.addRange(range);fireEvent(doc,new Event('selectionchange'));
 }
 
-it('has the Format groups in order with labelled painter buttons',()=>{
+it('puts the compact format painter after the other editing tools',()=>{
  mount('<p>Hi</p>');
- const ids=Array.from(document.querySelectorAll('[data-ribbon-group]')).map(g=>g.getAttribute('data-testid')).slice(0,6);
- expect(ids).toEqual(['rt-group-clipboard','rt-group-painter','rt-group-font','rt-group-paragraph','rt-group-styles','rt-group-editing']);
- expect(screen.getByTestId('rt-copy-format')).toHaveTextContent('Copy formatting');
- expect(screen.getByTestId('rt-apply-format')).toHaveTextContent('Apply formatting');
+ const ids=Array.from(document.querySelectorAll('[data-ribbon-group]')).map(g=>g.getAttribute('data-testid')).slice(0,7);
+ expect(ids).toEqual(['rt-group-clipboard','rt-group-font','rt-group-paragraph','rt-group-styles','rt-group-editing','rt-group-view','rt-group-painter']);
+ expect(screen.getByTestId('rt-copy-format')).toHaveAccessibleName('Copy formatting');
+ expect(screen.getByTestId('rt-apply-format')).toHaveAccessibleName('Apply formatting');
 });
 it('makes a numbered list from the dropdown and sends no editor attributes',async()=>{
  const {api,doc}=mount('<p>One</p><p>Two</p>');

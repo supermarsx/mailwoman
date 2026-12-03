@@ -35,12 +35,11 @@
 .cfmt-start input[type=number] { inline-size: 4.5rem; }
 .cfmt-painter-item { display: flex; align-items: center; min-inline-size: 0; block-size: 100%; }
 .cfmt-chip {
-  display: inline-flex; align-items: center; gap: .35rem; max-inline-size: 11rem; padding-inline: .45rem; block-size: 100%; box-sizing: border-box;
-  border: var(--border-hair) solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: inline-grid; place-items: center; inline-size: 1.65rem; block-size: 100%; box-sizing: border-box;
+  border: var(--border-hair) solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt);
 }
+.cfmt-chip svg { inline-size: .9rem; block-size: .9rem; }
 .cfmt-chip[data-sticky="true"] { border-color: var(--accent); }
-.cfmt-chip em { font-style: normal; color: var(--text-dim); }
-.cfmt-chip__empty { color: var(--text-dim); }
 @media (forced-colors: active) {
   .cfmt-menu__item[aria-checked="true"], .cfmt-menu__row[aria-checked="true"] { outline: 2px solid Highlight; box-shadow: none; }
   .cfmt-chip, .cfmt-preview { border-color: CanvasText; }
