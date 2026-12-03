@@ -44,6 +44,7 @@
       {"prefix": "/api/security/devices/remember", "reason": "cookie-bootstrap"},
       {"exact": "/api/account/security/remembered-devices", "methods": ["POST"], "reason": "cookie-bootstrap"},
       {"prefix": "/api/export/", "reason": "stream"},
+      {"exact": "/api/account/drafts/export", "methods": ["POST"], "reason": "binary"},
       {"prefix": "/api/import/", "reason": "binary"},
       {"prefix": "/api/attachments/preview/", "reason": "binary"},
       {"prefix": "/api/image-proxy", "reason": "binary"}

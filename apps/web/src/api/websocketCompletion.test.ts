@@ -26,6 +26,21 @@ it('uses exact shared actor routes and permits encoded query data without route 
  for(const header of ['cookie','authorization','host','x-forwarded-for'])expect(actionHeaders({[header]:'forged'})).toBeUndefined();
  expect(actionRoute('/api/account', {headers:{accept:'x'.repeat(actionContract.limits.headerBytes+1)}},location.origin,'/ops')).toBeUndefined();
 });
+it('downloads a draft as EML over HTTP with action sockets enabled',async()=>{
+ vi.stubGlobal('WebSocket',socketType);
+ document.cookie='mw_csrf=draft-proof; Path=/';
+ const bytes=new TextEncoder().encode('Subject: Draft\r\n\r\nCafé');
+ const fetch=vi.fn(async()=>new Response(bytes,{headers:{'content-type':'message/rfc822'}}));
+ vi.stubGlobal('fetch',fetch);
+ const response=await apiFetch('/api/account/drafts/export',{
+  method:'POST',headers:{'content-type':'application/json'},body:'{"subject":"Draft"}',
+ });
+ expect(fetch).toHaveBeenCalledOnce();
+ expect(Socket.all).toHaveLength(0);
+ expect(response.headers.get('content-type')).toBe('message/rfc822');
+ expect(Array.from(new Uint8Array(await response.arrayBuffer()))).toEqual(Array.from(bytes));
+ expect(actionRoute('/api/account/drafts/draft-one',{method:'PUT'},location.origin,'/ops')?.actor).toBe('webmail');
+});
 it('bounds count and bytes without busy HTTP spill and rechecks authority at the actual queued send',async()=>{
  const client=createWebSocketActions({endpoint:'ws://localhost/jmap/actions',maxInFlight:1,WebSocketImpl:socketType});
  let current=true;const first=client.send('/jmap/api',{});ready();await flush();
