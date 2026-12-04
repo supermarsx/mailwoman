@@ -164,6 +164,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Béton gris ministère, texte papier délavé, rouge Big Brother ; messages en police à chasse fixe.
 appearance-theme-pop-art = Pop Art
 appearance-theme-pop-art-desc = Page blanche, contours noirs, rouge, bleu et jaune primaires, points Ben-Day dans la barre latérale.
+appearance-theme-pastel-de-nata-light = Pastel de Nata clair
+appearance-theme-pastel-de-nata-light-desc = Tons doux de crème pâtissière, texte brun cannelle et touches de caramel.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata sombre
+appearance-theme-pastel-de-nata-dark-desc = Tons espresso profonds, texte crème et touches de doré chaud.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Importance

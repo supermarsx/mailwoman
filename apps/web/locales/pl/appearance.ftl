@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Betonowa szarość ministerstwa, wyblakły papierowy tekst, czerwień Wielkiego Brata; wiadomości składane czcionką o stałej szerokości.
 appearance-theme-pop-art = Pop Art
 appearance-theme-pop-art-desc = Biała strona, czarne kontury, podstawowa czerwień, błękit i żółć, punkty Ben-Day na pasku bocznym.
+appearance-theme-pastel-de-nata-light = Jasny Pastel de Nata
+appearance-theme-pastel-de-nata-light-desc = Delikatne odcienie kremu budyniowego, cynamonowy tekst i karmelowe akcenty.
+appearance-theme-pastel-de-nata-dark = Ciemny Pastel de Nata
+appearance-theme-pastel-de-nata-dark-desc = Głębokie odcienie espresso, kremowy tekst i ciepłe złote akcenty.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Znaczenie

@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Concreto cinza de ministério, texto cor de papel desbotado, vermelho Grande Irmão; mensagens em fonte monoespaçada.
 appearance-theme-pop-art = Pop Art
 appearance-theme-pop-art-desc = Página branca, contornos pretos, vermelho, azul e amarelo primários, pontos Ben-Day na barra lateral.
+appearance-theme-pastel-de-nata-light = Pastel de Nata claro
+appearance-theme-pastel-de-nata-light-desc = Tons suaves de creme, texto marrom-canela e detalhes em caramelo.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata escuro
+appearance-theme-pastel-de-nata-dark-desc = Tons intensos de café expresso, texto creme e detalhes em dourado tostado.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Importância

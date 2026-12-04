@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = خرسانة رمادية بلون الوزارات، ونص بلون ورق باهت، وأحمر الأخ الأكبر؛ والرسائل بخط أحادي المسافة.
 appearance-theme-pop-art = بوب آرت
 appearance-theme-pop-art-desc = صفحة بيضاء، وخطوط سوداء، والأحمر والأزرق والأصفر الأساسية، ونقاط بن داي في الشريط الجانبي.
+appearance-theme-pastel-de-nata-light = باستيل دي ناتا الفاتح
+appearance-theme-pastel-de-nata-light-desc = درجات فاتحة بلون الكاسترد مع بني القرفة ولمسات من الكراميل.
+appearance-theme-pastel-de-nata-dark = باستيل دي ناتا الداكن
+appearance-theme-pastel-de-nata-dark-desc = درجات داكنة بلون الإسبريسو مع نص كريمي ولمسات ذهبية محمّصة.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = أهمية

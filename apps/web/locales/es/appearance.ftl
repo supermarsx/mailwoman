@@ -164,6 +164,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Hormigón gris ministerio, texto en papel desvaído, rojo del Gran Hermano; mensajes en fuente monoespaciada.
 appearance-theme-pop-art = Arte pop
 appearance-theme-pop-art-desc = Página blanca, contornos negros, rojo, azul y amarillo primarios, puntos Ben-Day en la barra lateral.
+appearance-theme-pastel-de-nata-light = Pastel de Nata claro
+appearance-theme-pastel-de-nata-light-desc = Tonos suaves de crema pastelera, texto marrón canela y detalles de caramelo.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata oscuro
+appearance-theme-pastel-de-nata-dark-desc = Tonos oscuros de café expreso, texto crema y detalles dorados tostados.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Importancia

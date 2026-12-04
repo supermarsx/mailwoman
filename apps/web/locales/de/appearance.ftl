@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Ministeriumsgrauer Beton, verblasster Papiertext, Big-Brother-Rot; Nachrichten in Monospace-Schrift.
 appearance-theme-pop-art = Pop-Art
 appearance-theme-pop-art-desc = Weiße Seite, schwarze Konturen, Primärfarben Rot, Blau und Gelb, Ben-Day-Punkte in der Seitenleiste.
+appearance-theme-pastel-de-nata-light = Pastel de Nata – Hell
+appearance-theme-pastel-de-nata-light-desc = Helle Vanilletöne mit Zimtbraun und Karamellakzenten.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata – Dunkel
+appearance-theme-pastel-de-nata-dark-desc = Dunkle Espressotöne mit cremefarbener Schrift und warmen Goldakzenten.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Bedeutung

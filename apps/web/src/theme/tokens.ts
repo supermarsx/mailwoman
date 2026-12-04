@@ -685,6 +685,27 @@ const popArt: PackPalette = {
   signal: '#ffd400', signalText: '#000000',
 };
 
+// Pastel de Nata: custard and cinnamon in light mode, espresso and toasted gold in dark mode.
+const pastelDeNataLight: PackPalette = {
+  bg: '#fff7e2', bgAlt: '#faedcf', bgSink: '#f4e3ba', surface: '#fffdf5',
+  border: '#c4aa7f', borderStrong: '#967044',
+  text: '#3e2417', textDim: '#664930',
+  accent: accent('#914409'), accentText: '#fffcf2',
+  danger: brand('danger', '#a0272e'), success: '#2d633d', warning: '#754606',
+  link: '#914409', selection: '#f5cb80', focus: accent('#914409'),
+  signal: '#efbd67', signalText: '#3e2417',
+};
+
+const pastelDeNataDark: PackPalette = {
+  bg: '#211611', bgAlt: '#2b1d15', bgSink: '#170e0a', surface: '#34241c',
+  border: '#654a38', borderStrong: '#aa8260',
+  text: '#fff0d2', textDim: '#d3b797',
+  accent: accent('#f3b86b'), accentText: '#26160d',
+  danger: brand('danger', '#ff9d91'), success: '#a5d19b', warning: '#f6ce80',
+  link: '#fac37d', selection: '#674324', focus: accent('#f3b86b'),
+  signal: '#ffcc7b', signalText: '#26160d',
+};
+
 // Shared a11y token values. Structural constants (touch target, motion
 // durations) are identical across themes; the focus ring is derived per theme
 // from its `focus` colour. `focusRingColor` + `focusRingWidth` drive the global
@@ -765,6 +786,8 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
   'fight-club': themeOf(fightClub, 'dark', NO_TEXTURE),
   'nineteen-eighty-four': themeOf(nineteenEightyFour, 'dark', NO_TEXTURE, { reading: font.mono }),
   'pop-art': themeOf(popArt, 'light', POPART_TEXTURE),
+  'pastel-de-nata-light': themeOf(pastelDeNataLight, 'light', NO_TEXTURE),
+  'pastel-de-nata-dark': themeOf(pastelDeNataDark, 'dark', NO_TEXTURE),
 };
 
 // ── Theme metadata (presentation layer) ──────────────────────────────────────
@@ -786,7 +809,8 @@ export type ThemeFamily =
   | 'retrowave'
   | 'fight-club'
   | 'nineteen-eighty-four'
-  | 'pop-art';
+  | 'pop-art'
+  | 'pastel-de-nata';
 
 /**
  * A gallery section. Several families can share one section: Naturals holds
@@ -1000,6 +1024,22 @@ export const THEME_META: readonly ThemeMeta[] = [
     family: 'pop-art',
     group: 'specialty',
     appearance: 'light',
+  },
+  {
+    id: 'pastel-de-nata-light',
+    labelId: 'appearance-theme-pastel-de-nata-light',
+    descriptionId: 'appearance-theme-pastel-de-nata-light-desc',
+    family: 'pastel-de-nata',
+    group: 'specialty',
+    appearance: 'light',
+  },
+  {
+    id: 'pastel-de-nata-dark',
+    labelId: 'appearance-theme-pastel-de-nata-dark',
+    descriptionId: 'appearance-theme-pastel-de-nata-dark-desc',
+    family: 'pastel-de-nata',
+    group: 'specialty',
+    appearance: 'dark',
   },
   {
     id: 'amoled',

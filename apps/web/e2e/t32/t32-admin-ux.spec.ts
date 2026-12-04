@@ -27,10 +27,12 @@ const THEMES = [
   'blueprint',
   'terminal',
   'primary',
+  'pastel-de-nata-light',
+  'pastel-de-nata-dark',
 ] as const;
 
 /** The packs that paint a light page (the rest are dark), so each is stored with its own mode. */
-const LIGHT = new Set<string>(['light', 'hc-light', 'grove-light', 'slate-light', 'ocean-light', 'plum-light', 'paper', 'primary']);
+const LIGHT = new Set<string>(['light', 'hc-light', 'grove-light', 'slate-light', 'ocean-light', 'plum-light', 'paper', 'primary', 'pastel-de-nata-light']);
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };

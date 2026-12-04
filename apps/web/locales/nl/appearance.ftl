@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Ministeriegrijs beton, vergeelde papierkleurige tekst, Big Brother-rood; berichten in een monospace-lettertype.
 appearance-theme-pop-art = Pop Art
 appearance-theme-pop-art-desc = Witte pagina, zwarte contouren, primaire kleuren rood, blauw en geel, Ben-Day-stippen in de zijbalk.
+appearance-theme-pastel-de-nata-light = Pastel de Nata licht
+appearance-theme-pastel-de-nata-light-desc = Zachte custardtinten, kaneelbruine tekst en karamelkleurige accenten.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata donker
+appearance-theme-pastel-de-nata-dark-desc = Diepe espressotinten, crèmekleurige tekst en warme goudaccenten.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Belang

@@ -164,6 +164,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = 省庁のグレーのコンクリート、色あせた紙色のテキスト、ビッグ・ブラザーの赤。メッセージは等幅フォント。
 appearance-theme-pop-art = ポップアート
 appearance-theme-pop-art-desc = 白いページ、黒い輪郭線、原色の赤・青・黄、サイドバーにベンデイ・ドット。
+appearance-theme-pastel-de-nata-light = パステル・デ・ナタ（ライト）
+appearance-theme-pastel-de-nata-light-desc = 淡いカスタード色に、シナモンブラウンの文字とキャラメル色のアクセント。
+appearance-theme-pastel-de-nata-dark = パステル・デ・ナタ（ダーク）
+appearance-theme-pastel-de-nata-dark-desc = 深いエスプレッソ色に、クリーム色の文字とこんがりとした金色のアクセント。
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = 重要性

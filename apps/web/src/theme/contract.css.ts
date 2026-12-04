@@ -168,7 +168,9 @@ export type ThemeName =
   | 'retrowave'
   | 'fight-club'
   | 'nineteen-eighty-four'
-  | 'pop-art';
+  | 'pop-art'
+  | 'pastel-de-nata-light'
+  | 'pastel-de-nata-dark';
 
 /** The frozen `data-density` values (plan §2.3). */
 export type Density = 'compact' | 'cozy' | 'relaxed';

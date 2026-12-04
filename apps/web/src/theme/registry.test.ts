@@ -88,7 +88,7 @@ describe('theme registry', () => {
     expect(themeEntry('fight-club').palette.accent).toBe('#f294b1');
   });
 
-  it('lists Cyberpunk, Retrowave, Fight Club, 1984 and Pop Art in one Specialty section', () => {
+  it('lists independent themes and the Pastel de Nata pair in the Specialty section', () => {
     const specialty = THEME_GROUPS.find((g) => g.group === 'specialty');
     expect(specialty?.labelId).toBe('appearance-family-specialty');
     expect(enText('appearance-family-specialty')).toBe('Specialty themes');
@@ -98,12 +98,14 @@ describe('theme registry', () => {
       'fight-club',
       'nineteen-eighty-four',
       'pop-art',
+      'pastel-de-nata-light',
+      'pastel-de-nata-dark',
     ]);
-    // Independent themes: each keeps its own family, name and description.
-    expect(new Set(specialty?.themes.map((t) => t.family)).size).toBe(5);
-    // Specialty themes always have a way back to a neutral light/dark pair.
+    expect(new Set(specialty?.themes.map((t) => t.family)).size).toBe(6);
     expect(variantFor('nineteen-eighty-four', 'light')).toBe('light');
     expect(variantFor('pop-art', 'dark')).toBe('dark');
+    expect(variantFor('pastel-de-nata-light', 'dark')).toBe('pastel-de-nata-dark');
+    expect(variantFor('pastel-de-nata-dark', 'light')).toBe('pastel-de-nata-light');
   });
 
   it('lists Grove, Plum and Ocean in one Naturals section, ids unchanged', () => {

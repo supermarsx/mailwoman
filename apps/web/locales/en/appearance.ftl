@@ -191,6 +191,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Ministry-grey concrete, faded paper text, Big Brother red; messages set in monospace.
 appearance-theme-pop-art = Pop Art
 appearance-theme-pop-art-desc = White page, black outlines, primary red, blue and yellow, Ben-Day dots in the sidebar.
+appearance-theme-pastel-de-nata-light = Pastel de Nata Light
+appearance-theme-pastel-de-nata-light-desc = Soft custard tones, cinnamon-brown text and caramel accents.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata Dark
+appearance-theme-pastel-de-nata-dark-desc = Deep espresso tones, cream text and toasted gold accents.
 
 appearance-preference-mail-messageListGroup = Message grouping
 

@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Міністерський сірий бетон, вицвілий паперовий текст, червоний колір Великого Брата; повідомлення набрано моноширинним шрифтом.
 appearance-theme-pop-art = Поп-арт
 appearance-theme-pop-art-desc = Біла сторінка, чорні контури, основні червоний, синій і жовтий кольори, крапки Бен-Дея на бічній панелі.
+appearance-theme-pastel-de-nata-light = Світла тема «Паштел-де-ната»
+appearance-theme-pastel-de-nata-light-desc = Ніжні відтінки заварного крему, текст кольору кориці та карамельні акценти.
+appearance-theme-pastel-de-nata-dark = Темна тема «Паштел-де-ната»
+appearance-theme-pastel-de-nata-dark-desc = Глибокі відтінки еспресо, кремовий текст і теплі золотисті акценти.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Важливість

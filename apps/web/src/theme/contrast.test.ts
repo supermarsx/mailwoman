@@ -97,15 +97,13 @@ describe('WCAG maths — independent cross-check', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('the requirement table itself', () => {
-  it('measures all 25 built-in themes', () => {
+  it('measures all 27 built-in themes', () => {
     // Guards against a pack being added to the token table but never reaching
     // the registry — the matrix below iterates the registry, so a theme missing
     // from it would be silently unmeasured rather than failing.
-    // 13 packs before t32 V, plus Black, Paper, Blueprint, Terminal and
-    // Primary blocks, Cyberpunk, Retrowave, Fight Club, 1984, Pop Art, Slate Mist and Midnight.
-    expect(THEME_LIST).toHaveLength(25);
-    expect(THEME_LIST.filter((e) => e.appearance === 'light')).toHaveLength(10);
-    expect(THEME_LIST.filter((e) => e.appearance === 'dark')).toHaveLength(15);
+    expect(THEME_LIST).toHaveLength(27);
+    expect(THEME_LIST.filter((e) => e.appearance === 'light')).toHaveLength(11);
+    expect(THEME_LIST.filter((e) => e.appearance === 'dark')).toHaveLength(16);
   });
 
   it('covers every surface × foreground combination it claims to', () => {
@@ -262,6 +260,8 @@ describe('t32 token additions', () => {
     'fight-club': '#f294b1',
     'nineteen-eighty-four': '#e5392d',
     'pop-art': '#ffd400',
+    'pastel-de-nata-light': '#efbd67',
+    'pastel-de-nata-dark': '#ffcc7b',
   };
 
   it('puts the brand slots in front of each pack value', () => {

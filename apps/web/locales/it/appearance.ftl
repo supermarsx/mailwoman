@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Cemento grigio ministeriale, testo color carta sbiadita, rosso Grande Fratello; messaggi in carattere a spaziatura fissa.
 appearance-theme-pop-art = Pop Art
 appearance-theme-pop-art-desc = Pagina bianca, contorni neri, rosso, blu e giallo primari, punti Ben-Day nella barra laterale.
+appearance-theme-pastel-de-nata-light = Pastel de Nata chiaro
+appearance-theme-pastel-de-nata-light-desc = Toni delicati di crema pasticcera, testo color cannella e accenti caramello.
+appearance-theme-pastel-de-nata-dark = Pastel de Nata scuro
+appearance-theme-pastel-de-nata-dark-desc = Toni intensi di caffè espresso, testo color crema e accenti dorati.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Importanza

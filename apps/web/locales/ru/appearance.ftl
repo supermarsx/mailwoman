@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = Министерский серый бетон, выцветший бумажный текст, красный цвет Большого Брата; сообщения набраны моноширинным шрифтом.
 appearance-theme-pop-art = Поп-арт
 appearance-theme-pop-art-desc = Белая страница, чёрные контуры, основные красный, синий и жёлтый цвета, точки Бен-Дея на боковой панели.
+appearance-theme-pastel-de-nata-light = Светлый «Паштел-де-ната»
+appearance-theme-pastel-de-nata-light-desc = Нежные оттенки заварного крема, текст цвета корицы и карамельные акценты.
+appearance-theme-pastel-de-nata-dark = Тёмный «Паштел-де-ната»
+appearance-theme-pastel-de-nata-dark-desc = Глубокие оттенки эспрессо, кремовый текст и тёплые золотистые акценты.
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = Важность

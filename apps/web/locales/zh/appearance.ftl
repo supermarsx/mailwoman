@@ -180,6 +180,10 @@ appearance-theme-nineteen-eighty-four = 1984
 appearance-theme-nineteen-eighty-four-desc = 部委灰的混凝土、褪色的纸色文字、老大哥红；邮件使用等宽字体。
 appearance-theme-pop-art = 波普艺术
 appearance-theme-pop-art-desc = 白色页面、黑色轮廓、三原色红蓝黄，侧边栏带本戴点。
+appearance-theme-pastel-de-nata-light = 葡式蛋挞浅色
+appearance-theme-pastel-de-nata-light-desc = 柔和的卡仕达奶黄色，搭配肉桂棕文字和焦糖色点缀。
+appearance-theme-pastel-de-nata-dark = 葡式蛋挞深色
+appearance-theme-pastel-de-nata-dark-desc = 深浓的意式咖啡色，搭配奶油色文字和暖金色点缀。
 
 # Machine translation refresh (2026-11-09). Not reviewed by a native speaker.
 appearance-preference-group-option-importance = 重要性
