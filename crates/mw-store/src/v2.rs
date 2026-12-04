@@ -513,18 +513,51 @@ impl Store {
         Ok(affected == 1)
     }
 
-    /// Replace a submission's `onSuccess*` instructions (`None` clears them).
+    /// Replace the filing instructions while the same submission is pending.
     pub async fn set_submission_on_success(
         &self,
-        id: &str,
+        row: &SubmissionRow,
+        expected: Option<&str>,
         on_success: Option<&str>,
-    ) -> Result<(), StoreError> {
-        q("UPDATE submissions SET on_success = ?2 WHERE id = ?1")
-            .bind(id)
+    ) -> Result<bool, StoreError> {
+        let affected = q("UPDATE submissions SET on_success = ?5
+            WHERE id = ?1 AND account_id = ?2 AND email_id = ?3 AND undo_status = 'pending'
+              AND (on_success = ?4 OR (on_success IS NULL AND ?4 IS NULL))")
+            .bind(&row.id)
+            .bind(&row.account_id)
+            .bind(&row.email_id)
+            .bind(expected)
             .bind(on_success)
             .execute(&self.backend)
             .await?;
-        Ok(())
+        Ok(affected == 1)
+    }
+
+    /// Store the link to a locally filed Sent copy without changing the original
+    /// email ID or touching another send attempt's filing instructions.
+    pub async fn record_submission_sent_copy(
+        &self,
+        row: &SubmissionRow,
+        claim: &str,
+        expected: Option<&str>,
+        copy_id: &str,
+        on_success: &str,
+    ) -> Result<bool, StoreError> {
+        let affected = q("UPDATE submissions SET on_success = ?6
+            WHERE id = ?1 AND account_id = ?2 AND email_id = ?3
+              AND (undo_status = 'final' OR undo_status = ?4)
+              AND (on_success = ?5 OR (on_success IS NULL AND ?5 IS NULL))
+              AND EXISTS (SELECT 1 FROM messages WHERE account_id = ?2 AND stable_id = ?7)")
+            .bind(&row.id)
+            .bind(&row.account_id)
+            .bind(&row.email_id)
+            .bind(claim)
+            .bind(expected)
+            .bind(on_success)
+            .bind(copy_id)
+            .execute(&self.backend)
+            .await?;
+        Ok(affected == 1)
     }
 
     /// Fetch one submission by id.
@@ -1932,7 +1965,12 @@ mod tests {
             "release clears the backoff"
         );
 
-        s.set_submission_on_success(&held, None).await.unwrap();
+        let row = s.get_submission(&held).await.unwrap().unwrap();
+        assert!(
+            s.set_submission_on_success(&row, hold.on_success.as_deref(), None)
+                .await
+                .unwrap()
+        );
         assert_eq!(
             s.get_submission_hold(&held)
                 .await
@@ -1940,6 +1978,31 @@ mod tests {
                 .unwrap()
                 .on_success,
             None
+        );
+        assert!(
+            !s.set_submission_on_success(&row, hold.on_success.as_deref(), Some("{}"))
+                .await
+                .unwrap(),
+            "stale filing instructions cannot overwrite newer instructions"
+        );
+        let claim = "sending:held-claim";
+        assert!(s.claim_submission_attempt(&row, None, None, claim).await.unwrap());
+        assert!(
+            !s.record_submission_sent_copy(&row, "sending:other-claim", None, &sid, "{}")
+                .await
+                .unwrap(),
+            "another send attempt cannot associate a copy"
+        );
+        assert!(s.accept_submission_attempt(&held, claim).await.unwrap());
+        assert!(
+            !s.set_submission_on_success(&row, None, Some("{}")).await.unwrap(),
+            "release cannot change a finalized submission's filing instructions"
+        );
+        assert!(
+            !s.record_submission_sent_copy(&row, claim, None, "missing-copy", "{}")
+                .await
+                .unwrap(),
+            "the copy must exist in the submission's account"
         );
 
         // Only a pending row can be released.

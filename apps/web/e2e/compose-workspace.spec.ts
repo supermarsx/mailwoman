@@ -89,4 +89,26 @@ test.describe('compose and settings workspace',()=>{
   await expect(editor).not.toHaveAttribute('lang',/./);
  });
 
+ test('shows historical Outbox subjects and opens the scheduled HTML preview at narrow widths',async({page})=>{
+  await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
+  await page.setViewportSize({width:390,height:700});
+  await page.goto(origin+'?outbox-workspace');
+  const outbox=page.getByRole('region',{name:'Outbox',exact:true});
+  const refresh=outbox.getByRole('button',{name:'Refresh'});
+  const selection=outbox.getByRole('button',{name:'Selection actions'});
+  await expect(refresh).toHaveAttribute('data-tooltip','Refresh');
+  await expect(selection).toHaveAttribute('data-tooltip','Selection actions');
+  expect((await refresh.boundingBox())!.x).toBeGreaterThan((await selection.boundingBox())!.x);
+  await expect(outbox.getByText('Delivered report')).toBeVisible();
+  await expect(outbox.getByText('Canceled reminder')).toBeVisible();
+  await outbox.getByText('Scheduled report').click();
+  const reader=outbox.getByTestId('outbox-reader');
+  await expect(reader.getByRole('button',{name:'Edit send time'})).toBeVisible();
+  await expect(reader.frameLocator('iframe[title="Message body"]').locator('table strong')).toHaveText('Formatted report');
+  await reader.getByRole('button',{name:'Plain text'}).click();
+  await expect(reader.getByText('Plain report')).toBeVisible();
+  await reader.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(outbox.getByText('Scheduled report')).toBeVisible();
+ });
+
 });

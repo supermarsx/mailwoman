@@ -4234,9 +4234,10 @@ impl Engine {
                 .and_then(|h| h.on_success);
             let rcpt_to = stored.as_deref().and_then(stored_rcpt_to);
             let dsn = stored.as_deref().and_then(stored_dsn);
-            self.store()
+            if !self.store()
                 .set_submission_on_success(
-                    id,
+                    &row,
+                    stored.as_deref(),
                     at_send_json(
                         Some(on_success),
                         rcpt_to.as_deref(),
@@ -4249,7 +4250,11 @@ impl Engine {
                     )
                     .as_deref(),
                 )
-                .await?;
+                .await?
+            {
+                let current = self.owned_submission(account_id, id).await?;
+                return Err(refused(&current.undo_status));
+            }
         }
         let held = self.store().get_submission_hold(id).await?;
         // Whether the row carries `onSuccess*` instructions, from this call or
@@ -4745,9 +4750,26 @@ impl Engine {
         {
             tracing::warn!("submission {sub_id} was sent; recording the change failed: {e}");
         }
-        let (filed, mut problem) = self
+        let draft_mailbox = sent.draft_mailbox.clone();
+        let (filed, copy_id, mut problem) = self
             .file_after_send(account_id, rt, email_id, sent, on_success.as_ref())
             .await;
+        if let Some(copy_id) = copy_id {
+            if let Err(e) = self
+                .link_submission_sent_copy(row, &claim, stored.as_deref(), &copy_id)
+                .await
+            {
+                tracing::warn!("submission {sub_id}: could not link the Sent copy: {e}");
+            }
+        }
+        // A delivered message in Drafts invites the user to send it again.
+        // Save the link before removing the draft that the submission refers to.
+        if filed == Filed::SentCopy
+            && let Err(e) = self.remove_local_email(account_id, email_id, &draft_mailbox).await
+            && problem.is_none()
+        {
+            problem = Some(format!("sent, but removing the draft afterwards failed: {e}"));
+        }
         if let Some(note) = self.remove_upstream_draft(account_id, rt, email_id).await {
             problem = Some(match problem {
                 Some(earlier) => format!("{earlier}; {note}"),
@@ -4948,10 +4970,11 @@ impl Engine {
         email_id: &str,
         sent: Transmitted,
         on_success: Option<&OnSuccess>,
-    ) -> (Filed, Option<String>) {
+    ) -> (Filed, Option<String>, Option<String>) {
         match on_success {
             Some(OnSuccess { destroy: true, .. }) => (
                 Filed::Destroyed,
+                None,
                 self.remove_local_email(account_id, email_id, &sent.draft_mailbox)
                     .await
                     .err()
@@ -4964,33 +4987,70 @@ impl Engine {
                 .apply_success_patch(account_id, rt, email_id, patch, &sent)
                 .await
             {
-                Ok(None) => (Filed::Patched, None),
+                Ok(None) => (Filed::Patched, None, None),
                 Ok(Some(upstream)) => (
                     Filed::Patched,
+                    None,
                     Some(format!(
                         "sent, but filing the copy on the mail server failed: {upstream}"
                     )),
                 ),
                 Err(e) => {
-                    let fallback = self.file_sent_copy(account_id, rt, email_id, sent).await;
+                    let (copy_id, filing_error) = self.file_sent_copy(account_id, rt, sent).await;
                     let mut note = format!(
                         "sent, but onSuccessUpdateEmail could not be applied ({e}); a copy \
                          was filed into Sent instead"
                     );
-                    if let Err(e) = fallback {
+                    if let Some(e) = filing_error {
                         note = format!("{note}, and that failed too: {e}");
                     }
-                    (Filed::SentCopy, Some(note))
+                    (Filed::SentCopy, copy_id, Some(note))
                 }
             },
-            _ => (
-                Filed::SentCopy,
-                self.file_sent_copy(account_id, rt, email_id, sent)
-                    .await
-                    .err()
-                    .map(|e| format!("sent, but filing the copy into Sent failed: {e}")),
-            ),
+            _ => {
+                let (copy_id, filing_error) = self.file_sent_copy(account_id, rt, sent).await;
+                let problem =
+                    filing_error.map(|e| format!("sent, but filing the copy into Sent failed: {e}"));
+                (Filed::SentCopy, copy_id, problem)
+            }
         }
+    }
+
+    async fn link_submission_sent_copy(
+        &self,
+        row: &SubmissionRow,
+        claim: &str,
+        stored: Option<&str>,
+        copy_id: &str,
+    ) -> Result<()> {
+        let mut metadata = match stored {
+            Some(raw) => serde_json::from_str::<Value>(raw)
+                .ok()
+                .and_then(|value| value.as_object().cloned())
+                .ok_or_else(|| EngineError::Protocol("invalid stored filing instructions".into()))?,
+            None => serde_json::Map::new(),
+        };
+        metadata.insert("sentEmailId".into(), json!(copy_id));
+        if self
+            .store()
+            .record_submission_sent_copy(
+                row,
+                claim,
+                stored,
+                copy_id,
+                &Value::Object(metadata).to_string(),
+            )
+            .await?
+        {
+            self.record_change(
+                &row.account_id,
+                ChangeType::EmailSubmission,
+                &row.id,
+                ChangeOp::Updated,
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     /// Apply an `onSuccessUpdateEmail` patch to a message SMTP has accepted.
@@ -5350,24 +5410,15 @@ impl Engine {
         })
     }
 
-    /// File a delivered message into Sent (upstream APPEND + local copy) and
-    /// remove its draft. Every step is attempted even if an earlier one failed —
-    /// in particular the draft is removed whether or not the copy was filed — and
-    /// the first error is returned for the caller to log. Nothing here can cause
-    /// the message to be sent again.
+    /// File a delivered message into Sent and return the local copy's ID and
+    /// any filing error. The local copy is attempted even when APPEND fails.
     async fn file_sent_copy(
         &self,
         account_id: &str,
         rt: &AccountRuntime,
-        email_id: &str,
         sent: Transmitted,
-    ) -> Result<()> {
+    ) -> (Option<String>, Option<EngineError>) {
         let mut first_err: Option<EngineError> = None;
-        let mut keep = |r: Result<()>| {
-            if let Err(e) = r {
-                first_err.get_or_insert(e);
-            }
-        };
 
         // File into Sent: upstream APPEND + local re-file. A plugin/bridge
         // backend's `submit` export *transmits* rather than appends (the send
@@ -5377,7 +5428,7 @@ impl Engine {
         // below still surfaces the sent copy on the JMAP Sent mailbox. Standards
         // IMAP keeps the upstream APPEND, whose failure (e.g. a tagged `NO
         // [OVERQUOTA]`) no longer propagates: the local copy is still made.
-        match self.ensure_role_mailbox(account_id, "sent", "Sent").await {
+        let copy_id = match self.ensure_role_mailbox(account_id, "sent", "Sent").await {
             Ok((sent_id, sent_name)) => {
                 let sent_ref = RawMailboxRef {
                     name: sent_name,
@@ -5387,7 +5438,7 @@ impl Engine {
                 if !self.is_plugin_backed(account_id) {
                     match tolerant(rt.backend.append(&sent_ref, &sent.raw, &[Flag::Seen]).await) {
                         Ok(at) => upstream = at,
-                        Err(e) => keep(Err(e)),
+                        Err(e) => first_err = Some(e),
                     }
                 }
                 // The local copy takes the coordinates the server gave the
@@ -5420,18 +5471,20 @@ impl Engine {
                         .await
                     }
                 };
-                keep(ingested.map(|_| ()));
+                match ingested {
+                    Ok(id) => Some(id),
+                    Err(e) => {
+                        first_err.get_or_insert(e);
+                        None
+                    }
+                }
             }
-            Err(e) => keep(Err(e)),
-        }
-
-        // Remove the original draft. A delivered message left sitting in Drafts
-        // invites the user to send it again, so this runs however filing went.
-        keep(
-            self.remove_local_email(account_id, email_id, &sent.draft_mailbox)
-                .await,
-        );
-        first_err.map_or(Ok(()), Err)
+            Err(e) => {
+                first_err = Some(e);
+                None
+            }
+        };
+        (copy_id, first_err)
     }
 
     /// Drop an already expunged message from the cache and record the change.
@@ -7677,7 +7730,7 @@ fn submission_json(
     origin: Option<&str>,
     on_success: Option<&str>,
 ) -> Value {
-    json!({
+    let mut value = json!({
         "id": row.id,
         "emailId": row.email_id,
         "identityId": row.identity_id,
@@ -7698,7 +7751,14 @@ fn submission_json(
         "mailwomanNextAttemptAt": next_attempt_at,
         // Where the copy goes once it is sent (Outbox: "Will be saved in ...").
         "mailwomanSentCopy": sent_copy_json(on_success),
-    })
+    });
+    if row.undo_status == "final"
+        && let Some(metadata) = on_success.and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        && let Some(copy_id) = metadata.get("sentEmailId").and_then(Value::as_str)
+    {
+        value["mailwomanSentEmailId"] = json!(copy_id);
+    }
+    value
 }
 
 /// The sent-copy choice kept in a submission's `onSuccess*` record: `{"skip": true}`

@@ -395,6 +395,8 @@ export interface EmailSubmission {
   mailwomanNextAttemptAt?: string | null;
   /** Where the copy goes once sent: a folder, `skip` (none is kept), or `null` (the default Sent folder). */
   mailwomanSentCopy?: { skip?: boolean; mailboxId?: Id } | null;
+  /** The filed Sent message when its ID differs from the submission's original email. */
+  mailwomanSentEmailId?: Id | null;
 }
 export interface EmailSubmissionGetResponse {
   accountId: Id;

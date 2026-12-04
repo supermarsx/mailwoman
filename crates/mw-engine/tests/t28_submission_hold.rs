@@ -848,6 +848,10 @@ async fn on_success_update_email_files_the_sent_draft() {
         "{resp}"
     );
     assert_eq!(h.submitter.delivered(), 1);
+    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap();
+    let history = submission(&h, id).await;
+    assert_eq!(history["emailId"], draft);
+    assert!(history.get("mailwomanSentEmailId").is_none());
 
     assert_is_sent_in(&h, &draft, &sent, "after the send").await;
     assert_eq!(
@@ -1018,6 +1022,10 @@ async fn without_on_success_a_copy_is_filed_and_the_draft_removed() {
     let in_sent = emails_in(&h, &sent).await;
     assert_eq!(in_sent.len(), 1, "a copy is in Sent");
     assert_ne!(in_sent[0], draft);
+    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap();
+    let history = submission(&h, id).await;
+    assert_eq!(history["emailId"], draft, "the submitted ID stays unchanged");
+    assert_eq!(history["mailwomanSentEmailId"], in_sent[0]);
 }
 
 /// An `onSuccess*` argument that could not be carried out is refused with the
@@ -1438,7 +1446,7 @@ async fn skip_copy_files_nothing_and_appends_nothing() {
     let h = setup(Smtp::Deliver).await;
     let (inbox, sent) = (mailbox_id(&h, "inbox").await, mailbox_id(&h, "sent").await);
     let draft = create_draft(&h).await;
-    submission_set(
+    let resp = submission_set(
         &h,
         json!({
             "create": { "send": { "emailId": draft } },
@@ -1447,6 +1455,10 @@ async fn skip_copy_files_nothing_and_appends_nothing() {
     )
     .await;
     assert_eq!(h.submitter.delivered(), 1);
+    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap();
+    let history = submission(&h, id).await;
+    assert_eq!(history["emailId"], draft);
+    assert!(history.get("mailwomanSentEmailId").is_none());
     assert!(email(&h, &draft).await.is_null());
     assert!(emails_in(&h, &sent).await.is_empty());
     assert!(emails_in(&h, &inbox).await.is_empty());

@@ -27,10 +27,11 @@ export const root = style({
 export const header = style({
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'space-between',
   gap: '0.75rem',
   marginBottom: '0.75rem',
 });
+
+export const headerActions = style({display:'flex', alignItems:'center', gap:'0.3rem', marginInlineStart:'auto'});
 
 export const filters = style({
   display: 'flex',
@@ -64,11 +65,21 @@ export const items = style({
   borderBlockStart: `${vars.border.hair} solid ${vars.color.border}`,
 });
 
+const columnsTemplate = 'minmax(6.5rem, 0.65fr) minmax(0, 2fr) minmax(7.5rem, 1fr)';
+export const columns = style({
+  display: 'grid', gridTemplateColumns: columnsTemplate, columnGap: '0.75rem', padding: '0.5rem 0.6rem',
+  paddingInlineStart: `calc(0.6rem + ${vars.border.heavy})`,
+  color: vars.color.textDim, background: vars.color.bgAlt, fontSize: '0.8rem',
+  '@media': {[NARROW]: {display:'none'}},
+});
+export const columnSubject = style({gridColumn:2});
+export const columnDate = style({justifySelf:'end'});
+
 export const row = style({
   display: 'grid',
-  gridTemplateColumns: '8rem minmax(0, 1fr) auto',
-  gridTemplateAreas: '"state subject when" "state to actions" "state note actions" "state error actions"',
-  columnGap: '0.9rem',
+  gridTemplateColumns: columnsTemplate,
+  gridTemplateAreas: '"state subject when" "state to to" "state note note" "state error error" ". actions actions"',
+  columnGap: '0.75rem',
   alignItems: 'start',
   padding: '0.7rem 0.6rem',
   borderBlockEnd: `${vars.border.hair} solid ${vars.color.border}`,
@@ -105,7 +116,7 @@ export const state = style({
   fontWeight: vars.weight.bold,
   letterSpacing: vars.tracking.label,
   textTransform: 'uppercase',
-  whiteSpace: 'nowrap',
+  overflowWrap: 'anywhere',
 });
 
 export const stateOf = styleVariants({
@@ -123,7 +134,8 @@ export const when = style({
   justifySelf: 'end',
   color: vars.color.textDim,
   fontSize: '0.8rem',
-  whiteSpace: 'nowrap',
+  overflowWrap: 'anywhere',
+  textAlign: 'end',
 });
 
 export const subject = style({

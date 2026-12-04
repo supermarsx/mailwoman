@@ -241,16 +241,29 @@ describe('outbox slice', () => {
     );
   });
 
-  it('loads subject and recipients for the waiting rows only', async () => {
-    await withOutbox([sub('held', { mailwomanHold: 'manual' }), sub('done', { undoStatus: 'final' })], async (o, { jmap }) => {
+  it('loads subject and recipients for waiting and historical rows', async () => {
+    await withOutbox([sub('held', { mailwomanHold: 'manual' }), sub('done', { undoStatus: 'final', mailwomanSentEmailId:'filed-copy' }), sub('stopped', {undoStatus:'canceled'})], async (o, { jmap }) => {
       await o.refreshOutbox();
       expect(o.outboxMessages()).toEqual({
         'e-held': { subject: 'Subject of e-held', to: [{ name: null, email: 'e-held@example.net' }] },
+        'filed-copy': { subject: 'Subject of filed-copy', to: [{ name: null, email: 'filed-copy@example.net' }] },
+        'e-stopped': { subject: 'Subject of e-stopped', to: [{ name: null, email: 'e-stopped@example.net' }] },
       });
       const emailGet = jmap.mock.calls
         .map((call) => (call[0] as JmapRequest).methodCalls[0]!)
         .find((c) => c[0] === 'Email/get');
-      expect((emailGet![1] as { ids: string[] }).ids).toEqual(['e-held']);
+      expect((emailGet![1] as { ids: string[] }).ids).toEqual(['e-held','filed-copy','e-stopped']);
+    });
+  });
+
+  it('protects the shared message when a failed send has a pending replacement', async () => {
+    const failed = sub('failed', {undoStatus:'canceled',mailwomanFailed:true});
+    await withOutbox([failed, sub('replacement', {emailId:failed.emailId})], async (o, {jmap}) => {
+      await o.refreshOutbox();
+      jmap.mockClear();
+      await expect(o.deleteOutbox(failed.id)).resolves.toBe(false);
+      await expect(o.sendOutboxAgain(failed.id)).resolves.toBe(false);
+      expect(jmap).not.toHaveBeenCalled();
     });
   });
 

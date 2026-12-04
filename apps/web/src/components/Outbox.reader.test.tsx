@@ -1,5 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { render, screen, fireEvent, within, waitFor } from '@solidjs/testing-library';
+import { Suspense } from 'solid-js';
 import { Outbox } from './Outbox.tsx';
 import { OutboxChip } from './OutboxChip.tsx';
 import { AppContext } from '../state/context.ts';
@@ -7,6 +9,13 @@ import { stripIsolates } from '../i18n/index.ts';
 import { toLocalInput } from '../state/sendDelay.ts';
 import type { AppState } from '../state/store.ts';
 import type { OutboxBody, OutboxMessage, OutboxSubmission, RescheduleResult } from '../state/slices/outbox.ts';
+import { initSync, sanitizeEmailHtmlReader } from '../wasm/mw-sanitize/mw_sanitize.js';
+
+vi.mock('../sanitize/index.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../sanitize/index.ts')>(),
+  sanitizeBody: async ({html}: {html: string}) => sanitizeEmailHtmlReader(html, true, true),
+}));
+beforeAll(() => initSync({module:readFileSync('src/wasm/mw-sanitize/mw_sanitize_bg.wasm')}));
 
 // The Outbox reader (status header and its actions), the edit-send-time dialog
 // and the queued-count chip. Slice calls are stubs: what the server does with
@@ -37,7 +46,7 @@ function renderOutbox(subs: OutboxSubmission[], opts?: Parameters<typeof setup>[
   const { app, calls } = setup(subs, opts);
   render(() => (
     <AppContext.Provider value={app}>
-      <Outbox />
+      <Suspense fallback={<p data-testid="outbox-pane-loading">Loading</p>}><Outbox /></Suspense>
     </AppContext.Provider>
   ));
   return calls;
@@ -63,10 +72,46 @@ describe('Outbox reader', () => {
     }
     fireEvent.click(reader.querySelector('[data-action="send-now"]')!);
     expect(calls.sendOutboxNow).toHaveBeenCalledWith('s1');
+    await waitFor(()=>expect(within(reader).getByRole('button',{name:'Cancel scheduled send'})).toBeEnabled());
     fireEvent.click(within(reader).getByRole('button',{name:'Cancel scheduled send'}));
     expect(calls.cancelOutbox).toHaveBeenCalledWith('s1');
+    await waitFor(()=>expect(within(reader).getByRole('button',{name:'Recall and edit'})).toBeEnabled());
     fireEvent.click(reader.querySelector('[data-action="edit-message"]')!);
     expect(calls.recallOutbox).toHaveBeenCalledWith('s1');
+  });
+
+  it('retries an interrupted open and shows HTML in a sandbox with a plain-text alternative', async () => {
+    const calls = renderOutbox([sub('s1', {sendAt:inDays(2).toISOString()})]);
+    calls.outboxBody.mockRejectedValueOnce(new Error('Connection interrupted'))
+      .mockResolvedValueOnce({...BODY,html:'<table><tr><td><strong>Formatted message</strong></td></tr></table><a href="https://example.net/">Example</a><img src="https://example.net/image.png" alt="Image">'});
+    const row = open('scheduled');
+    const reader = within(await screen.findByTestId('outbox-reader'));
+    expect(await reader.findByText('The message could not be loaded.')).toBeVisible();
+    expect(reader.getByRole('button',{name:'Edit send time'})).toBeEnabled();
+    fireEvent.click(reader.getByRole('button',{name:'Retry'}));
+    const frame = await reader.findByTitle('Message body');
+    expect(frame).toHaveAttribute('sandbox','');
+    const preview = new DOMParser().parseFromString(frame.getAttribute('srcdoc')!,'text/html');
+    expect(preview.querySelector('table strong')?.textContent).toBe('Formatted message');
+    expect(preview.querySelector('[src],a[href]')).toBeNull();
+    fireEvent.click(reader.getByRole('button',{name:'Plain text'}));
+    expect(reader.getByText('See attached.')).toBeVisible();
+    fireEvent.click(reader.getByRole('button',{name:'Close'}));
+    expect(screen.queryByTestId('outbox-reader')).toBeNull();
+    expect(row).toHaveFocus();
+  });
+
+  it('keeps the Outbox controls available while an item waits for its message', async () => {
+    const calls = renderOutbox([sub('s1', {sendAt:inDays(2).toISOString()})]);
+    let finish!: (body: OutboxBody) => void;
+    calls.outboxBody.mockImplementationOnce(() => new Promise(resolve => {finish=resolve;}));
+    open('scheduled');
+    const reader = within(await screen.findByTestId('outbox-reader'));
+    expect(reader.getByText('Loading the message…')).toBeVisible();
+    expect(screen.queryByTestId('outbox-pane-loading')).toBeNull();
+    expect(screen.getByRole('button',{name:'Refresh'})).toBeEnabled();
+    finish(BODY);
+    expect(await reader.findByText('See attached.')).toBeVisible();
   });
 
   it('counts down an undo window and offers no send-time edit for it', async () => {
@@ -88,7 +133,7 @@ describe('Outbox reader', () => {
     expect(text(within(reader).getByTestId('outbox-status-when'))).toMatch(/^Next attempt /);
   });
 
-  it('a failed row says why and offers Send again and Delete (delete asks twice)', async () => {
+  it('a failed row says why and asks before deleting', async () => {
     const calls = renderOutbox([sub('f1', { undoStatus: 'canceled', mailwomanFailed: true, mailwomanAttempts: 5, mailwomanLastError: '550 mailbox unavailable' })]);
     open('failed');
     const reader = await screen.findByTestId('outbox-reader');
@@ -97,10 +142,12 @@ describe('Outbox reader', () => {
     fireEvent.click(reader.querySelector('[data-action="send-again"]')!);
     expect(calls.sendOutboxAgain).toHaveBeenCalledWith('f1');
     const del = reader.querySelector('[data-action="delete"]')!;
+    await waitFor(()=>expect(del).toBeEnabled());
     fireEvent.click(del);
     expect(calls.deleteOutbox).not.toHaveBeenCalled();
-    fireEvent.click(del);
-    expect(calls.deleteOutbox).toHaveBeenCalledWith('f1');
+    const dialog = await screen.findByRole('alertdialog',{name:'Delete message?'});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Delete'}));
+    await waitFor(()=>expect(calls.deleteOutbox).toHaveBeenCalledWith('f1'));
   });
 
   it('edit send time: a quick choice saves its ISO time', async () => {

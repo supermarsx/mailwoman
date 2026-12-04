@@ -78,7 +78,7 @@ describe('Outbox', () => {
     expect(text(unknown)).toContain('will not be resent automatically');
     expect(within(unknown).queryByRole('button')).toBeNull();
   });
-  it('shows a held row with who created it and what it would send, and offers Release and Discard', () => {
+  it('shows a held row with who created it and what it would send, and offers Release and Discard', async () => {
     const calls = renderOutbox(
       [sub('h1', { mailwomanHold: 'manual', mailwomanOrigin: { kind: 'apiKey', name: 'abcd1234' } })],
       { 'e-h1': { subject: 'Quarterly numbers', to: [{ name: null, email: 'boss@example.net' }] } },
@@ -94,6 +94,7 @@ describe('Outbox', () => {
     fireEvent.click(within(held).getByRole('button', { name: 'Release' }));
     expect(calls.sendOutboxNow).toHaveBeenCalledWith('h1');
     expect(calls.cancelOutbox).not.toHaveBeenCalled();
+    await waitFor(()=>expect(within(held).getByRole('button',{name:'Discard'})).toBeEnabled());
     fireEvent.click(within(held).getByRole('button', { name: 'Discard' }));
     expect(calls.cancelOutbox).toHaveBeenCalledWith('h1');
   });
@@ -135,12 +136,14 @@ describe('Outbox', () => {
         mailwomanAttempts: 8,
         mailwomanLastError: 'transport error: connection refused',
       }),
-    ]);
+    ], { 'e-f1': {subject:'Delivered report',to:[]}, 'e-c1': {subject:'Canceled reminder',to:[]} });
     expect(screen.queryAllByRole('button', { name: /Release|Discard|Send now|Cancel/ })).toHaveLength(0);
     // A released-and-sent row still says where it came from, without "held".
     expect(text(row('sent'))).toContain('Created by API key abcd1234');
+    expect(text(row('sent'))).toContain('Delivered report');
     expect(text(row('sent'))).not.toContain('Held');
     expect(text(row('canceled'))).toContain('Canceled');
+    expect(text(row('canceled'))).toContain('Canceled reminder');
     const failed = text(row('failed'));
     expect(failed).toContain('Not sent');
     expect(failed).toContain('Tried 8 times. Last error: transport error: connection refused');

@@ -567,7 +567,7 @@ async fn accepted_send_files_into_the_requested_folder_during_index_repair() {
         let sent = Transmitted {raw: raw.to_vec(), message_id: None, draft_mailbox: inbox.clone()};
         assert_eq!(
             f.engine.file_after_send(&f.account, &rt, id, sent, Some(&instructions)).await,
-            (Filed::Patched, None)
+            (Filed::Patched, None, None)
         );
         let row = store.get_message(id).await.unwrap();
         assert_eq!(row.mailbox_id, f.archive);

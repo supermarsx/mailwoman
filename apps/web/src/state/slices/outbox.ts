@@ -20,6 +20,7 @@ import { createSignal, type Accessor } from 'solid-js';
 import { recallFromOutbox } from '../recallFromOutbox.ts';
 import {
   cancelSubmission,
+  emailGetFull,
   identityGet,
   rescheduleSubmission,
   resendSubmission,
@@ -32,7 +33,10 @@ import {
 import {
   CAP_CORE,
   CAP_MAIL,
+  type Email,
   type EmailAddress,
+  type EmailBodyPart,
+  type EmailGetResponse,
   type EmailSubmission,
   type EmailSubmissionGetResponse,
   type EmailSubmissionQueryResponse,
@@ -51,6 +55,13 @@ export type { SubmissionOrigin } from '../../api/jmap-types.ts';
  *  engine's hold and retry fields (`api/jmap-types.ts`). */
 export type OutboxSubmission = EmailSubmission;
 
+export const outboxEmailId = (sub: OutboxSubmission): Id => sub.mailwomanSentEmailId || sub.emailId;
+
+export function outboxHasActiveSibling(sub: OutboxSubmission, rows: readonly OutboxSubmission[]): boolean {
+  return rows.some(other => other.id !== sub.id && other.emailId === sub.emailId &&
+    (other.undoStatus === 'pending' || other.undoStatus === 'final' || other.mailwomanDeliveryUncertain === true));
+}
+
 /** The message behind a waiting submission, enough to recognise it by. */
 export interface OutboxMessage {
   subject: string | null;
@@ -64,6 +75,9 @@ export interface OutboxBody {
   to: EmailAddress[];
   cc: EmailAddress[];
   text: string;
+  html?: string;
+  bcc?: EmailAddress[];
+  email?: Email & { attachments?: EmailBodyPart[] };
 }
 
 /** How an edit of the send time ended. `conflict`: the row moved since it was read. */
@@ -134,7 +148,7 @@ export interface OutboxSlice {
   /** Queue the message of a failed submission again. */
   sendOutboxAgain(id: Id): Promise<boolean>;
   /** The message behind a submission, for the Outbox reader. */
-  outboxBody(emailId: Id): Promise<OutboxBody | null>;
+  outboxBody(emailId: Id, signal?: AbortSignal): Promise<OutboxBody | null>;
   /** Stop a waiting submission (if still waiting) and delete its message. */
   deleteOutbox(id: Id): Promise<boolean>;
 }
@@ -157,17 +171,19 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
 
   /** Subject and recipients for waiting or uncertain rows: identify the affected message. */
   async function loadMessages(acct: Id, subs: OutboxSubmission[]): Promise<void> {
-    const ids = [...new Set(subs.filter((s) => isWaiting(s) || outboxStateOf(s) === 'uncertain').map((s) => s.emailId))];
+    const ids = [...new Set(subs.map(outboxEmailId))];
+    const previous = outboxMessages();
     const byId: Record<Id, OutboxMessage> = {};
     for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100);
       try {
         const res = await client.jmap(request([CAP_CORE, CAP_MAIL], [[
-          'Email/get', { accountId: acct, ids: ids.slice(offset, offset + 100), properties: ['id', 'subject', 'to'] }, 'e',
+          'Email/get', { accountId: acct, ids: batch, properties: ['id', 'subject', 'to'] }, 'e',
         ]]));
         const { list } = responseFor<{ list?: { id: Id; subject?: string | null; to?: EmailAddress[] | null }[] }>(res, 'e');
         for (const message of list ?? []) byId[message.id] = { subject: message.subject ?? null, to: message.to ?? [] };
       } catch {
-        // A missing header page does not hide the corresponding submissions.
+        for (const id of batch) if (previous[id]) byId[id] = previous[id];
       }
     }
     setMessages(byId);
@@ -373,7 +389,7 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     const acct = await resolveAccount();
     if (acct === null) return false;
     const sub = outbox().find((s) => s.id === id);
-    if (sub === undefined) return false;
+    if (sub === undefined || outboxStateOf(sub) !== 'failed' || outboxHasActiveSibling(sub, outbox())) return false;
     const res = await client.jmap(resendSubmission(acct, sub.emailId, sub.identityId));
     const set = responseFor<EmailSubmissionSetResponse>(res, 'set');
     const refused = set.notCreated?.['again'];
@@ -386,32 +402,34 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     return true;
   }
 
-  async function outboxBody(emailId: Id): Promise<OutboxBody | null> {
-    const acct = await resolveAccount();
-    if (acct === null) return null;
+  async function outboxBody(emailId: Id, signal?: AbortSignal): Promise<OutboxBody | null> {
     try {
-      const res = await client.jmap(
-        request(
-          [CAP_CORE, CAP_MAIL],
-          [['Email/get', { accountId: acct, ids: [emailId], properties: ['id', 'subject', 'from', 'to', 'cc', 'textBody', 'bodyValues'], fetchTextBodyValues: true, maxBodyValueBytes: 200_000 }, 'b']],
-        ),
-      );
-      const email = responseFor<{ list?: { subject?: string | null; from?: EmailAddress[] | null; to?: EmailAddress[] | null; cc?: EmailAddress[] | null; textBody?: { partId: string | null }[]; bodyValues?: Record<string, { value: string }> }[] }>(res, 'b').list?.[0];
-      if (email === undefined) return null;
-      const text = (email.textBody ?? []).map((p) => (p.partId !== null ? email.bodyValues?.[p.partId]?.value ?? '' : '')).join('\n');
-      return { subject: email.subject ?? null, from: email.from ?? [], to: email.to ?? [], cc: email.cc ?? [], text };
+      const acct = await resolveAccount();
+      if (acct === null || signal?.aborted) return null;
+      const res = await client.jmap(emailGetFull(acct, emailId), signal ? { signal } : undefined);
+      const email = responseFor<EmailGetResponse>(res, 'g').list?.find(row => row.id === emailId);
+      if (email === undefined || signal?.aborted) return null;
+      const bodyOf = (parts: EmailBodyPart[] | null | undefined) => (parts ?? [])
+        .map(part => part.partId === null ? '' : email.bodyValues?.[part.partId]?.value ?? '').join('\n');
+      return {
+        subject: email.subject ?? null, from: email.from ?? [], to: email.to ?? [], cc: email.cc ?? [],
+        bcc: email.bcc ?? [], email, text: bodyOf(email.textBody), html: bodyOf(email.htmlBody),
+      };
     } catch {
       return null;
     }
   }
 
   async function deleteOutbox(id: Id): Promise<boolean> {
-    const acct = await resolveAccount();
-    if (acct === null) return false;
-    const sub = outbox().find((s) => s.id === id);
-    if (sub === undefined) return false;
     try {
-      if (isWaiting(sub)) {
+      const acct = await resolveAccount();
+      if (acct === null) return false;
+      const sub = outbox().find((s) => s.id === id);
+      if (sub === undefined) return false;
+      const waiting = isWaiting(sub);
+      if (!waiting && outboxStateOf(sub) !== 'failed') return false;
+      if (outboxHasActiveSibling(sub, outbox())) return false;
+      if (waiting) {
         const outcome = updateOutcome(await client.jmap(cancelSubmission(acct, id)), id);
         if (!outcome.ok) {
           // A send may already own the message. Destroy only after confirmed cancellation.
@@ -420,6 +438,7 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
           return false;
         }
       }
+      if (outboxHasActiveSibling(sub, outbox())) return false;
       const res = await client.jmap(request([CAP_CORE, CAP_MAIL], [['Email/set', { accountId: acct, destroy: [sub.emailId] }, 'd']]));
       const set = responseFor<{ destroyed?: Id[] | null; notDestroyed?: Record<Id, { description?: string; type: string }> | null }>(res, 'd');
       const failed = set.notDestroyed?.[sub.emailId];
