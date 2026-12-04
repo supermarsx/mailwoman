@@ -218,6 +218,11 @@
   border-inline-end:1px solid var(--border);
   background:transparent;
 }
+.compose-ribbon__heading .compose__save-draft {
+  flex:none;
+  align-self:center;
+  white-space:nowrap;
+}
 .compose-ribbon__heading .compose-rt__tabs {
   flex:1;
   align-items:stretch;

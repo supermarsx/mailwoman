@@ -14,7 +14,7 @@ import '../src/components/detachedWorkspace.css.ts';
 import '../src/theme/themes.css.ts';
 
 const client=makeContactsClient(defaultSeed()),jmap=client.jmap,session=client.session;
-client.login=async()=>({username:'me@example.org',accountId:'acct1',storageAuthority:'compose-fixture'});
+client.login=async()=>({username:'me@example.org',accountId:'acct1',storageAuthority:'compose-fixture-authority'});
 client.session=async()=>({...await session(),primaryAccounts:{[CAP_MAIL]:'acct1'}});
 client.jmap=async(request,options)=>{
  const response=await jmap(request,options);

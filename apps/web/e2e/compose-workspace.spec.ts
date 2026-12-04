@@ -66,13 +66,21 @@ test.describe('compose and settings workspace',()=>{
   }
  });
 
- test('keeps HTML at the end of Format and updates the writing language in the browser editor',async({page})=>{
+ test('keeps draft saving in the top bar and orders Format Text around the editor tools',async({page})=>{
   await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
+  await page.route('**/api/account/drafts',route=>route.fulfill({json:{accountId:'acct1',storageAuthority:'compose-fixture-authority',supported:true,items:[]}}));
   await page.goto(origin+'?compose-workspace');
   const compose=page.locator('form.compose');
   const format=compose.locator('[data-ribbon-tab="format"]');
+  await expect(compose.locator('.compose__header').getByRole('button',{name:'Save to Drafts'})).toBeEnabled();
+  await expect(format.getByRole('button',{name:'Save to Drafts',includeHidden:true})).toHaveCount(0);
   await expect(format.getByTestId('rt-group-painter')).toBeAttached();
-  await expect(format.locator('[data-ribbon-group]').last()).toHaveAttribute('data-testid','html-view-group');
+  const groups=format.locator('[data-ribbon-group]');
+  await expect(groups.nth(0)).toHaveAttribute('data-testid','rt-group-clipboard');
+  await expect(groups.nth(1)).toHaveAttribute('data-testid','rt-group-font');
+  await expect(groups.last()).toHaveAttribute('data-testid','html-view-group');
+  const order=await groups.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
+  expect(order.slice(-3)).toEqual(['compose-group-recipients','compose-group-drafts','html-view-group']);
   await expect(format.getByTestId('rt-paste').locator('xpath=ancestor::*[@data-ribbon-item][1]')).toHaveAttribute('data-ribbon-item','small');
   const editor=compose.frameLocator('iframe[title="Visual editor"]').locator('#mw-native-editor');
   await editor.fill('Bom dia, gostaria de confirmar se podemos reunir amanhã para falar sobre os próximos passos do projeto.');

@@ -2180,6 +2180,9 @@ export function Compose(props: DraftAttachmentHandlers & {
   const ScheduleAction=()=>(<Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><SendLaterMenu disabled={busy()} onPick={value=>{setSendAt(value);queueMicrotask(()=>backdropEl?.querySelector<HTMLFormElement>('form.compose')?.requestSubmit());}}/></Show>);
   const DiscardAction=()=>(<button type="button" class="btn btn--ghost compose-action--secondary" data-detached-local="" aria-haspopup="dialog" aria-label={t('mail-draft-discard-account')} disabled={busy()||uploading()||discardCurrentBusy()} onClick={()=>setDiscardCurrentOpen(true)} data-tooltip={t('mail-draft-discard-confirm')}><Icon name="delete"/><span>{t('mail-draft-discard-account')}</span></button>);
   function draftCommandBusy():boolean{return busy()||uploading()||discardCurrentOpen()||discardCurrentBusy()||isOffline();}
+  const SaveDraftAction=()=><Show when={remoteReady()&&!protectedDraft()}>
+    <button type="button" class="btn btn--ghost compose__save-draft" disabled={draftCommandBusy()||remoteStatus()==='saving'} onClick={()=>void saveDraftNow()}><Icon name="file"/>{t('mail-draft-save-now')}</button>
+  </Show>;
   const DraftsAction=()=>(<button
               type="button"
               class={`btn btn--ghost ${a11y.focusable}`}
@@ -2221,6 +2224,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           <ScheduleAction/>
           <h2 class={a11y.srOnly}>{t(initial !== undefined ? TITLE_KEY[initial.mode] : 'mail-compose-title')}</h2>
           <div class="compose__header-actions">
+            <SaveDraftAction/>
             <DiscardAction/>
             <RecallAction/>
             <CloseAction/>
@@ -2425,8 +2429,9 @@ export function Compose(props: DraftAttachmentHandlers & {
           visible={()=>visibleTabs()}
           history={editorApi}
           showHistory={()=>richMode()}
+          headingActions={()=><Show when={centralizedCommands()}><SaveDraftAction/></Show>}
           tabs={[
-            {id:'format',before:()=><>
+            {id:'format',after:()=><>
               <Show when={centralizedCommands()}>
                 <RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message">
                   <RibbonItem size="large"><SendAction ribbon/></RibbonItem>
@@ -2436,11 +2441,15 @@ export function Compose(props: DraftAttachmentHandlers & {
                   <Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show>
                 </RibbonGroup>
               </Show>
+              <RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>
+              <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
+              <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
+                <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
+                <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>
+                <RibbonItem><button type="button" class="btn btn--ghost" aria-pressed={showFrom()} onClick={()=>setFromVisibleOverride(!showFrom())}><Icon name="mail"/><span class="compose-rib__text">{t('mail-compose-from')}</span></button></RibbonItem>
+              </RibbonGroup>
               <RibbonGroup label={t('mail-compose-drafts')} icon="file" priority={95} testId="compose-group-drafts">
                 <RibbonItem size="large"><DraftsAction/></RibbonItem>
-                <Show when={remoteReady()&&!protectedDraft()}><RibbonItem>
-                  <button type="button" class="btn btn--ghost" disabled={draftCommandBusy()||remoteStatus()==='saving'} onClick={()=>void saveDraftNow()}><Icon name="file"/>{t('mail-draft-save-now')}</button>
-                </RibbonItem></Show>
                 <Show when={composerAuthority()?.storageAuthority&&!protectedDraft()&&draftDownloadAllowed()}><RibbonItem>
                   <DownloadDraftAction owner={composerAuthority()} disabled={draftCommandBusy()} getDraft={draftForDownload}/>
                 </RibbonItem></Show>
@@ -2448,14 +2457,6 @@ export function Compose(props: DraftAttachmentHandlers & {
                   <ImportDraftAction owner={composerAuthority()} disabled={draftCommandBusy()} onImport={draft=>props.onImportDraft?.(draft)}/>
                 </RibbonItem></Show>
               </RibbonGroup>
-              <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
-                <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
-                <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>
-                <RibbonItem><button type="button" class="btn btn--ghost" aria-pressed={showFrom()} onClick={()=>setFromVisibleOverride(!showFrom())}><Icon name="mail"/><span class="compose-rib__text">{t('mail-compose-from')}</span></button></RibbonItem>
-              </RibbonGroup>
-              <RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>
-            </>,after:()=><>
-              <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
             </>},
             {id:'insert',before:()=><><Show when={centralizedCommands()&&noticesEnabled()&&noticeTemplates().length>0}><RibbonGroup label={t('notices-title')} icon="file" priority={20}><RibbonItem><RibbonPopover label={t('notices-title')} icon="file" buttonClass="btn btn--ghost"><NoticeOptions ribbon/></RibbonPopover></RibbonItem></RibbonGroup></Show>
               <RibbonGroup label={t('response-templates-title')} priority={65} icon="book" testId="compose-response-templates"><RibbonItem><ResponseTemplates disabled={busy()} onInsert={insertResponseTemplate}/></RibbonItem></RibbonGroup>

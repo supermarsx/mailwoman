@@ -46,15 +46,15 @@ it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes 
  const draftActions=within(screen.getByTestId('compose-group-drafts'));
  fireEvent.input(await screen.findByLabelText('To'),{target:{value:'unfinished'}});
  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Remote editable'}});
- await waitFor(()=>expect(draftActions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
- fireEvent.click(draftActions.getByRole('button',{name:'Save to Drafts'}));
+ await waitFor(()=>expect(actions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
+ fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
  expect(writes).toHaveLength(1);expect(state?.to).toBe('unfinished');expect(state?.subject).toBe('Remote editable');expect(success).not.toHaveBeenCalled();
  const saveCall=fetcher.mock.calls.find(call=>String(call[0]).includes('/api/account/drafts/')&&call[1]?.method==='PUT');
  expect(new Headers(saveCall?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');success.mockRestore();
  if(scenario==='uncertain-save'){
   fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'More edits'}});
-  fireEvent.click(draftActions.getByRole('button',{name:'Save to Drafts'}));
+  fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
   await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','warning'));
   expect(writes).toHaveLength(2);
  }
@@ -157,8 +157,8 @@ it('allows an explicit Save to Drafts for an empty composer while automatic savi
  const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
  await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
  render(()=><AppContext.Provider value={app}><Compose embedded onClose={()=>{}}/></AppContext.Provider>);
- const actions=within(screen.getByTestId('compose-group-drafts'));
- const save=await actions.findByRole('button',{name:'Save to Drafts'});
+ const header=within(document.querySelector<HTMLElement>('.compose__header')!);
+ const save=await header.findByRole('button',{name:'Save to Drafts'});
  expect(listDrafts(authority.accountId,authority.storageAuthority)).toEqual([]);
  fireEvent.click(save);
  await waitFor(()=>expect(writes).toEqual([expect.objectContaining({to:'',subject:'',bodyText:''})]));

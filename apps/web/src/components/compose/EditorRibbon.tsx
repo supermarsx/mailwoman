@@ -108,6 +108,7 @@ export interface EditorRibbonProps<T extends string> {
   /** The editor whose history the header's undo and redo act on. */
   history: () => RichTextApi | null;
   showHistory: () => boolean;
+  headingActions?: () => JSX.Element;
   /** The bar's mode handle; defaults to the `composerRibbon` preference. */
   bar?: BarModeHandle;
   class?: string | undefined;
@@ -211,6 +212,7 @@ export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX
             )}
           </For>
         </div>
+        {props.headingActions?.()}
         <Show when={toggleOn() && bar && !bar.locked()}>
           <button
             type="button"

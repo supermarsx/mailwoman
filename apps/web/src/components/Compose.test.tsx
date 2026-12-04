@@ -190,6 +190,10 @@ describe('Compose', () => {
     try {
       await chooseComposeFormat('plain');
       const ribbon=screen.getByTestId('compose-group-drafts');
+      const topBar=centralized?target.querySelector('.compose-ribbon__heading'):result.container.querySelector('.compose__header');
+      const save=await within(topBar as HTMLElement).findByRole('button',{name:'Save to Drafts'});
+      expect(save).toBeEnabled();
+      expect(within(ribbon).queryByRole('button',{name:'Save to Drafts'})).toBeNull();
       fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Current'}});
       const download=within(ribbon).getByRole('button',{name:'Download .eml'});
       expect(download).toBeEnabled();
