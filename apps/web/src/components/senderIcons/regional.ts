@@ -105,6 +105,19 @@ import lindafarrowAsset from './assets/lindafarrow-site.png?url';
 import alivecorAsset from './assets/alivecor-site.ico?url';
 import booAsset from './assets/boo-site.png?url';
 import tinderAsset from './assets/tinder-site.png?url';
+import tendamAsset from './assets/tendam-site.png?url';
+import primorAsset from './assets/primor-site.png?url';
+import sephoraAsset from './assets/sephora-site.ico?url';
+import douglasAsset from './assets/douglas-site.ico?url';
+import notinoAsset from './assets/notino-site.png?url';
+import druniAsset from './assets/druni-site.png?url';
+import perfumesClubAsset from './assets/perfumes-club-site.png?url';
+import perfumesECompanhiaAsset from './assets/perfumes-e-companhia-site.png?url';
+import perfumesPtAsset from './assets/perfumes-pt-site.ico?url';
+import lookfantasticAsset from './assets/lookfantastic-site.png?url';
+import kikoMilanoAsset from './assets/kiko-milano-site.svg?url';
+import ultaBeautyAsset from './assets/ulta-beauty-site.png?url';
+import cultBeautyAsset from './assets/cult-beauty-site.png?url';
 export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {id:'lastminute',name:'lastminute.com',category:'travel',domains:['lastminute.com'],paths:[],asset:lastminuteAsset},
  {id:'sgmai',name:'Secretaria-Geral do Ministério da Administração Interna',category:'government',domains:['sg.mai.gov.pt'],paths:[],asset:sgmaiAsset},
@@ -212,4 +225,17 @@ export const REGIONAL_SENDER_ICONS:readonly SenderIcon[]=[
  {id:'alivecor',name:'AliveCor',category:'service',domains:['alivecor.com'],includeSubdomains:false,paths:[],asset:alivecorAsset},
  {id:'boo',name:'Boo',category:'dating',domains:['boo.world','boo.community'],paths:[],asset:booAsset},
  {id:'tinder',name:'Tinder',category:'dating',domains:['tinder.com','gotinder.com'],paths:[],asset:tinderAsset},
+ {id:'tendam',name:'Tendam',category:'shopping',domains:['tendam.es','tendambrands.com'],paths:[],asset:tendamAsset},
+ {id:'primor',name:'Primor',category:'shopping',domains:['primor.eu'],paths:[],asset:primorAsset},
+ {id:'sephora',name:'Sephora',category:'shopping',domains:['sephora.com','sephora-info.com','sephora.pt','sephora.es','sephora.fr','sephora.co.uk'],paths:[],asset:sephoraAsset},
+ {id:'douglas',name:'Douglas',category:'shopping',domains:['douglas.pt','douglas.es','douglas.de','douglas.group'],paths:[],asset:douglasAsset},
+ {id:'notino',name:'Notino',category:'shopping',domains:['notino.com','notino.pt','notino.es','notino.co.uk'],paths:[],asset:notinoAsset},
+ {id:'druni',name:'Druni',category:'shopping',domains:['druni.es'],paths:[],asset:druniAsset},
+ {id:'perfumes-club',name:"Perfume's Club",category:'shopping',domains:['perfumesclub.com'],paths:[],asset:perfumesClubAsset},
+ {id:'perfumes-e-companhia',name:'Perfumes & Companhia',category:'shopping',domains:['perfumesecompanhia.pt'],paths:[],asset:perfumesECompanhiaAsset},
+ {id:'perfumes-pt',name:'Perfumes.pt',category:'shopping',domains:['perfumes.pt'],paths:[],asset:perfumesPtAsset},
+ {id:'lookfantastic',name:'LOOKFANTASTIC',category:'shopping',domains:['lookfantastic.com'],paths:[],asset:lookfantasticAsset},
+ {id:'kiko-milano',name:'KIKO Milano',category:'shopping',domains:['kikocosmetics.com'],paths:[],asset:kikoMilanoAsset},
+ {id:'ulta-beauty',name:'Ulta Beauty',category:'shopping',domains:['ulta.com'],paths:[],asset:ultaBeautyAsset},
+ {id:'cult-beauty',name:'Cult Beauty',category:'shopping',domains:['cultbeauty.com'],paths:[],asset:cultBeautyAsset},
 ];

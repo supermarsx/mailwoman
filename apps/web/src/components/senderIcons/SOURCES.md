@@ -387,3 +387,21 @@ Tinder publishes contact addresses at `tinder.com` and `gotinder.com`. Its homep
 | MOP | https://www.mop.pt/wp-content/uploads/2020/02/favicon.jpg | Site icon. [Sender domain](https://ttsl.pt/servicos/publicidade/) |
 | JCDecaux | https://d3k1k88y44k0jy.cloudfront.net/wwwjcdecauxpt/s3fs-public/assets/themes/custom/jcd/html/generic/images/favicon/favicon-96x96.png?VersionId=agPnQE3PhH4T7sKzSGbLgv1G5w_RAUs1 | Portugal site icon. [Sender domain](https://www.jcdecaux.pt/contactos-e-apoio-ao-cliente-jcdecaux-portugal) |
 | GirodMédias | https://girodmedias.pt/wp-content/uploads/2023/03/cropped-favico-192x192.png | Site icon. [Sender domain](https://girodmedias.pt/) |
+
+## Fashion, perfumery and beauty retailers
+
+| Brand | Official artwork |
+| --- | --- |
+| Tendam | https://www.tendam.es/wp-content/themes/tendam/img/icons/apple-touch-icon-144x144.png |
+| Primor | https://cdnpt2.primor.eu/media/favicon/default/favicon.png |
+| Sephora | https://www.sephora.com/img/ufe/favicon.ico |
+| Douglas | https://www.douglas.pt/favicon.ico |
+| Notino | https://www.notino.com/img/icon/apple-touch-icon.png |
+| Druni | https://www.druni.es/media/favicon/stores/1/favicon.ico (PNG) |
+| Perfume's Club | https://c.perfumesclub.com/images_web/apple-touch-icon-120x120.png |
+| Perfumes & Companhia | https://www.perfumesecompanhia.pt/on/demandware.static/Sites-PC-Site/-/default/dw148443b0/images/favicon-192x192.png |
+| Perfumes.pt | https://www.perfumes.pt/favicon.ico |
+| LOOKFANTASTIC | https://eu.lookfantastic.com/ssr-assets/lookfantastic/updated-favicon.png |
+| KIKO Milano | https://www.kikocosmetics.com/next/assets/favicon.svg (paths and fill retained as plain SVG) |
+| Ulta Beauty | https://www.ulta.com/favicon.ico (PNG, resized to 96 × 96) |
+| Cult Beauty | https://www.cultbeauty.com/ssr-assets/cultbeauty/favicon-v1.png |

@@ -17,6 +17,10 @@ it.each([
   'info@mop.pt', 'info.pt@jcdecaux.com', 'geral@girodmedias.pt',
   'hello@landing.jobs', 'lisboa@michaelpage.pt', 'contact@experis.pt', 'contact@experis.com',
   'apoiocliente@cintramedica.pt',
+  'prensa@tendam.es', 'news@pt.primor.eu', 'news@sephora-info.com', 'contact@douglas.pt',
+  'orders@notino.pt', 'news@druni.es', 'orders@pt.perfumesclub.com', 'orders@perfumesecompanhia.pt',
+  'orders@perfumes.pt', 'orders@eu.lookfantastic.com', 'news@kikocosmetics.com',
+  'orders@ulta.com', 'news@cultbeauty.com',
 ])(
   'renders the bundled sender image for an authenticated message from %s', address => {
     const domain = address.split('@')[1]!;
