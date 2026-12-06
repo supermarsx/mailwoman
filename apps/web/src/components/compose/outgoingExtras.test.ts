@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
-import {attachmentHashManifest,publicIdentityFile} from './outgoingExtras.ts';
+import {CHECKSUM_TEXT_SEPARATOR,attachmentHashManifest,publicIdentityFile} from './outgoingExtras.ts';
 import type {CryptoKey} from '../../api/crypto-types.ts';
 import {apiFetch} from '../../api/http.ts';
 vi.mock('../../api/http.ts',()=>({apiFetch:vi.fn()}));
@@ -18,7 +18,8 @@ describe('outgoing message extras',()=>{
     vi.stubGlobal('crypto',webcrypto);vi.mocked(apiFetch).mockResolvedValue(new Response('abc'));
     const signal=new AbortController().signal;
     const result=await attachmentHashManifest([{blobId:'b',name:'line\nname.txt',size:3,contentType:'text/plain'}],'/template','account',signal);
-    expect(result).toBe('SHA-256 attachment checksums\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad "line\\nname.txt"'.replace('ad "','ad  "'));
+    // A line break in a name is shown escaped, so it cannot start a line of its own in the block.
+    expect(result).toBe(`${CHECKSUM_TEXT_SEPARATOR}\nSHA-256 checksums\nline\\nname.txt — ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`);
     expect(apiFetch).toHaveBeenCalledWith('/jmap/download/account/b',{credentials:'same-origin',signal});
   });
   it('refuses unavailable, oversized or changed bytes instead of inventing a digest',async()=>{

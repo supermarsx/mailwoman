@@ -27,3 +27,5 @@ file-hash-compare-invalid = Ce n’est pas une valeur SHA-256.
 file-hash-compare-waiting = Le résultat s’affiche une fois la somme de contrôle calculée.
 file-hash-details-title = Détails du fichier
 file-hash-details-tooltip = Afficher les détails du fichier et la somme de contrôle SHA-256
+
+file-hash-message-heading = Sommes de contrôle SHA-256

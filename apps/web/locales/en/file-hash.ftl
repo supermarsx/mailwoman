@@ -26,3 +26,6 @@ file-hash-compare-invalid = Not a SHA-256 value.
 file-hash-compare-waiting = The result appears when the checksum has been calculated.
 file-hash-details-title = File details
 file-hash-details-tooltip = Show file details and SHA-256 checksum
+
+# Heading of the checksum block at the end of a sent message (compose/outgoingExtras.ts); one line per file follows.
+file-hash-message-heading = SHA-256 checksums

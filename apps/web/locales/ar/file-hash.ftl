@@ -27,3 +27,5 @@ file-hash-compare-invalid = ليست قيمة SHA-256.
 file-hash-compare-waiting = تظهر النتيجة عند اكتمال حساب المجموع الاختباري.
 file-hash-details-title = تفاصيل الملف
 file-hash-details-tooltip = اعرض تفاصيل الملف والمجموع الاختباري SHA-256
+
+file-hash-message-heading = المجاميع الاختبارية SHA-256

@@ -27,3 +27,5 @@ file-hash-compare-invalid = Geen SHA-256-waarde.
 file-hash-compare-waiting = Het resultaat verschijnt zodra de controlesom is berekend.
 file-hash-details-title = Bestandsdetails
 file-hash-details-tooltip = Bestandsdetails en SHA-256-controlesom tonen
+
+file-hash-message-heading = SHA-256-controlesommen

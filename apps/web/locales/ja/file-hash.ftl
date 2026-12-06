@@ -27,3 +27,5 @@ file-hash-compare-invalid = SHA-256 の値ではありません。
 file-hash-compare-waiting = チェックサムの計算が終わると結果が表示されます。
 file-hash-details-title = ファイルの詳細
 file-hash-details-tooltip = ファイルの詳細と SHA-256 チェックサムを表示
+
+file-hash-message-heading = SHA-256 チェックサム

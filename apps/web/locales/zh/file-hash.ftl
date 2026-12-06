@@ -27,3 +27,5 @@ file-hash-compare-invalid = 不是 SHA-256 值。
 file-hash-compare-waiting = 校验和计算完成后将显示结果。
 file-hash-details-title = 文件详情
 file-hash-details-tooltip = 显示文件详情和 SHA-256 校验和
+
+file-hash-message-heading = SHA-256 校验和
