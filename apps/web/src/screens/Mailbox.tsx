@@ -34,6 +34,7 @@ import {onMessagesTrashed} from '../state/trashEvents.ts';
 import {CreateFolderDialog,FolderCreationControl} from '../components/FolderMaintenance.tsx';
 import {useRenameContext} from '../components/RenameFolder.tsx';
 import {treeRows,rolledUnread} from '../components/folderTree.ts';
+import {hiddenFromNavigation,indexById,rowIndex,sameFolder,samePlace,withAncestors} from './mailbox/folderIndex.ts';
 import {createFolderLayout} from '../components/folderLayout.ts';
 import {createPinDnd} from '../components/pinDnd.ts';
 import * as dndCss from '../components/folderDnd.css.ts';
@@ -93,7 +94,7 @@ import { readingPaneSplit } from '../components/readingPaneSplit.ts';
 import { messageOpenTarget, type OpenGesture } from '../components/messageOpen.ts';
 import { visibleSidebarFolders } from '../components/folderVisibility.ts';
 import {folderColour} from '../components/properties/folderOverrides.ts';
-import { folderIcon, folderIsHidden, type PreferenceFolder } from './Settings/folderPreferenceModel.ts';
+import { folderIcon, type PreferenceFolder } from './Settings/folderPreferenceModel.ts';
 import { mailFeature, spamFolderHidden, viewsClosedByDelete, vanishedIds, type ListSnapshot } from '../state/mailFeatures.ts';
 import type { MessageView } from '../state/slices/messageView.ts';
 import { createSettingsNavigation, type SettingsNavigation } from './Settings/navigation.tsx';
@@ -104,7 +105,7 @@ import { buildDownloadUrl,readLocalAttachment } from '../viewers/attachments.ts'
 import {saveBlob} from '../components/properties/folderExport.ts';
 import type { StripItem } from '../viewers/ThumbnailStrip.tsx';
 import { useBranding, brandAssetUrl } from '../branding.ts';
-import { batch, createEffect, createMemo, createSignal, lazy, on, untrack, For, Show, Suspense, onMount, onCleanup, type JSX } from 'solid-js';
+import { batch, createEffect, createMemo, createSelector, createSignal, lazy, on, untrack, For, Show, Suspense, onMount, onCleanup, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { useApp } from '../state/context.ts';
 import { createEntryMotion } from '../shell/createEntryMotion.ts';
@@ -230,6 +231,8 @@ export function MailboxScreen(): JSX.Element {
   },{owner:undefined,pending:false});
   const sidebarPreferencesPending=()=>sidebarPreferenceLoad().pending;
   createEffect(()=>{if(!sidebarPreferencesPending()&&app.mailboxes().length>0)markSidebarTreeShown(()=>!!sidebarEl?.querySelector('[data-folder-id]'));});
+  // The folders by id (t120): rows, handlers and effects look a folder up here instead of scanning the list.
+  const boxById=createMemo(()=>indexById(app.mailboxes()));
   // Keep the existing geometry while the new account's preferences load.
   const folderMode=createMemo<'expanded'|'compact'|'hidden'>(previous=>
     sidebarPreferencesPending()?previous:accountUiPreferences().folderSidebarMode??'expanded','expanded');
@@ -237,7 +240,7 @@ export function MailboxScreen(): JSX.Element {
   const [dropFolder,setDropFolder]=createSignal<string|null>(null);
   function acceptsMessageDrop(event:DragEvent,id:string):boolean {
     if(app.listLoading())return false;
-    const box=app.mailboxes().find(item=>item.id===id);
+    const box=boxById().get(id);
     const ids=peekMessageDrag(event,app.accountId());
     return !!box&&box.mailwomanSearchQuery===undefined&&!!ids&&ids.every(messageId=>app.messages().some(message=>message.id===messageId));
   }
@@ -428,7 +431,7 @@ export function MailboxScreen(): JSX.Element {
   }
   // A renamed folder (t65, here or on another device) keeps its id: its open
   // folder and sharing tabs take the new name.
-  createEffect(()=>{const boxes=app.mailboxes();for(const pane of panes()){if((pane.kind!=='folder'&&pane.kind!=='sharing')||!pane.reference)continue;const box=boxes.find(item=>item.id===pane.reference);if(box&&box.name!==pane.title){pane.title=box.name;subTabs.rename(pane.id,box.name);}}});
+  createEffect(()=>{const boxes=boxById();for(const pane of panes()){if((pane.kind!=='folder'&&pane.kind!=='sharing')||!pane.reference)continue;const box=boxes.get(pane.reference);if(box&&box.name!==pane.title){pane.title=box.name;subTabs.rename(pane.id,box.name);}}});
   function openAttachmentTab(item:StripItem,restoring=false,split=false):void {
     const accountId=app.accountId();const template=app.downloadUrl();
     const local=item.blobId.startsWith('mw-local:');
@@ -792,7 +795,7 @@ export function MailboxScreen(): JSX.Element {
   // context. Open for the currently-selected mailbox; only meaningful once a
   // mailbox + account are resolved.
   const sharingAccess=createSharingAccess(app.accountId,createConfiguredClient());
-  createEffect(()=>{const id=app.selectedMailboxId(),account=app.accountId();if(id&&account)untrack(()=>{const box=app.mailboxes().find(value=>value.id===id);if(box&&box.mailwomanSearchQuery===undefined)void sharingAccess.probe(id,true);});});
+  createEffect(()=>{const id=app.selectedMailboxId(),account=app.accountId();if(id&&account)untrack(()=>{const box=boxById().get(id);if(box&&box.mailwomanSearchQuery===undefined)void sharingAccess.probe(id,true);});});
   async function openSharing(mailboxId:string,stillCurrent:()=>boolean=()=>true,restoring=false):Promise<void>{
     if(!restoring)noteWorkspaceIntent();
     const accountId=app.accountId();
@@ -991,7 +994,8 @@ export function MailboxScreen(): JSX.Element {
   const [navOpen, setNavOpen] = createSignal(false);
   let sidebarEl: HTMLElement | undefined;
   // `mail.showSpam` off hides the Junk folder from navigation like a hidden folder; nothing is deleted.
-  const navHidden=(box:PreferenceFolder)=>folderIsHidden(box,app.mailboxes(),accountUiPreferences())||spamFolderHidden(box);
+  const hiddenFolders=createMemo(()=>new Set(accountUiPreferences().folderHidden??[]));
+  const navHidden=(box:PreferenceFolder)=>hiddenFromNavigation<PreferenceFolder>(box,boxById(),hiddenFolders())||spamFolderHidden(box);
   // The arrangement (order, visual parents, pins) is shared with the Settings folder list: components/folderLayout.ts.
   const moveAbility=useRenameContext(),moveClient=createConfiguredClient();
   const folderLayout=createFolderLayout({
@@ -1009,11 +1013,7 @@ export function MailboxScreen(): JSX.Element {
   const isStarred=(id:string):boolean=>accountUiPreferences().folderStarred?.includes(id)===true;
   const [starredOnly,setStarredOnly]=createSignal(false);
   const [arranging,setArranging]=createSignal<string|null>(null);
-  const starredVisible=createMemo(()=>{
-    const boxes=app.mailboxes(),keep=new Set<string>();
-    for(const id of accountUiPreferences().folderStarred??[]){let cursor=boxes.find(box=>box.id===id),guard=0;while(cursor&&!keep.has(cursor.id)&&guard++<64){keep.add(cursor.id);cursor=boxes.find(box=>box.id===cursor?.parentId);}}
-    return keep;
-  });
+  const starredVisible=createMemo(()=>withAncestors(boxById(),accountUiPreferences().folderStarred??[]));
   const navigationFolders=createMemo(()=>visibleSidebarFolders(folderLayout.arranger.visual().filter(box=>!navHidden(box)),accountUiPreferences()).filter(box=>!starredOnly()||starredVisible().has(box.id)));
   /** The folder tree, depth-first: system folders (with any subfolders), then the user's own folders; collapsed folders list no children. */
   const folderTreeRows=createMemo(()=>{
@@ -1025,9 +1025,12 @@ export function MailboxScreen(): JSX.Element {
     return {system:split<0?rows:rows.slice(0,split),custom:split<0?[]:rows.slice(split)};
   });
   const sectionRows=(custom:boolean)=>custom?folderTreeRows().custom:folderTreeRows().system;
+  const rowById=createMemo(()=>rowIndex(folderTreeRows().system,folderTreeRows().custom));
   const dndRows=createMemo<DndRow[]>(()=>[...sectionRows(false),...sectionRows(true)].map(row=>({id:row.box.id,depth:row.depth,hasChildren:row.hasChildren,expanded:row.expanded})));
   const folderDnd=folderLayout.dnd({rows:dndRows,selected:selectedFolderIds,scroller:()=>sidebarEl?.querySelector<HTMLElement>('.sidebar__scroll')??undefined,indent:()=>(parseFloat(getComputedStyle(document.documentElement).fontSize)||16)*0.9,onExpand:id=>toggleFolder(id,true)});
-  const folderLockHint=(id:string):string|undefined=>{const reason=folderLayout.lockReason(id);return reason==='locked'?t('folder-dnd-locked-hint'):reason==='forced'?t('folder-dnd-forced-hint'):undefined;};
+  // The two reasons the row tooltip names (as `folderLayout.lockReason`: locked first, then switched off, then force-pinned), read once per change instead of once per row.
+  const arrangeLock=createMemo<'locked'|'disabled'|null>(()=>{const policy=folderLayout.policy();return policy.locked?'locked':policy.enabled?null:'disabled';});
+  const folderLockHint=(id:string):string|undefined=>{const lock=arrangeLock();return lock==='locked'?t('folder-dnd-locked-hint'):lock===null&&folderLayout.forced().has(id)?t('folder-dnd-forced-hint'):undefined;};
   const folderMarquee=useFolderMarquee(()=>sectionRows(false).concat(sectionRows(true)).map(row=>row.box.id));
   // The Pinned group: pinned folders (the administrator's first) listed above the tree. They also keep their tree position
   // unless `folders.pinned.hideFromTree` is on, which hides a pinned folder with no subfolders from the tree.
@@ -1039,23 +1042,42 @@ export function MailboxScreen(): JSX.Element {
     ids:pinnedIds,forced:folderLayout.forced,enabled:()=>folderLayout.policy().enabled&&!folderLayout.policy().locked,
     onReorder:order=>{setAccountUiPreferences({folderPinned:order});},
     onUnpin:id=>{setAccountUiPreferences({folderPinned:(accountUiPreferences().folderPinned??[]).filter(value=>value!==id)});},
-    label:id=>app.mailboxes().find(value=>value.id===id)?.name??'',
+    label:id=>boxById().get(id)?.name??'',
     inGroup:el=>el?.closest('[data-testid="sidebar-pinned-group"]')!=null,inNav:el=>el?.closest('.sidebar__nav')!=null,
   });
   /** One folder row; `pinned` renders it in the Pinned group (no twisty, no marquee, the pin drag binding). */
+  // Selection state a row reads (t120). A selector tells only the rows whose answer changed, so opening a folder re-runs the
+  // class and ARIA attributes of two rows; the multi-selection is read by a row only while there is one.
+  const isActiveFolder=createSelector<string|null,string>(()=>surface()==='mail'?app.selectedMailboxId():null);
+  const isDropFolder=createSelector<string|null,string>(dropFolder);
+  const foldersPicked=createMemo(()=>selectedFolderIds().size>0);
+  const folderPicked=(id:string):boolean=>foldersPicked()&&selectedFolderIds().has(id);
+  /** A folder that had focus left the list (deleted here or elsewhere): focus goes to the row the tree's tab stop is on, not to <body>. */
+  function refocusAfterRemoval(id:string):void {
+    setTimeout(()=>{
+      if(!sidebarEl?.isConnected||boxById().has(id))return;
+      const active=document.activeElement;if(active&&active!==document.body&&active.isConnected)return;
+      sidebarEl.querySelector<HTMLElement>('[data-folder-region] [role="treeitem"][tabindex="0"]')?.focus();
+    },0);
+  }
   function folderItem(id:string,custom:boolean,pinned:boolean){
-    const box=createMemo(()=>app.mailboxes().find(value=>value.id===id)!);const row=()=>pinned?undefined:sectionRows(custom).find(value=>value.box.id===id);const prefetch=mailPrefetchEvents(trigger=>app.prefetchMailbox?.(id,trigger)??(()=>undefined));
-    const counts=()=>{const current=countById().get(id)??box();return row()?.hasChildren&&!row()!.expanded?{...current,unreadEmails:rolledUnread(sidebarCounts(),id)}:current;};
+    // The folder and its place in the tree come from the id indexes. A record or place with the same content as before keeps
+    // the previous object, so a folder list made of new objects (every network answer) re-runs nothing in the row.
+    const box=createMemo(()=>boxById().get(id)!,undefined,{equals:(previous,next)=>!next||sameFolder(previous,next)});const row=createMemo(()=>pinned?undefined:rowById().get(id),undefined,{equals:samePlace});const prefetch=mailPrefetchEvents(trigger=>app.prefetchMailbox?.(id,trigger)??(()=>undefined));
+    const counts=createMemo(()=>{const current=countById().get(id)??box(),place=row();return place?.hasChildren&&!place.expanded?{...current,unreadEmails:rolledUnread(sidebarCounts(),id)}:current;},undefined,{equals:sameFolder});
+    const tree=createMemo(()=>treeAttrs(id,custom,pinned,row()?.depth??0,row()?.hasChildren?row()!.expanded:undefined,box().name));
+    let button:HTMLButtonElement|undefined;
+    onCleanup(()=>{if(!pinned&&button?.closest('[role="treeitem"]')?.contains(document.activeElement))refocusAfterRemoval(id);});
     return (
-              <FolderContextMenu box={box()} depth={row()?.depth??0} treeItem={treeAttrs(id,custom,pinned,row()?.depth??0,row()?.hasChildren?row()!.expanded:undefined)} selection={selectedFolderIds} dnd={pinned?pinDnd:folderDnd} lockHint={()=>folderLockHint(id)} {...(folderLayout.policy().enabled&&!folderLayout.policy().locked?{onArrange:()=>setArranging(id)}:{})} onHidden={()=>queueMicrotask(()=>{(sidebarEl?.querySelector<HTMLElement>('[data-folder-disclosure]')??sidebarEl?.querySelector<HTMLElement>('.sidebar__box--active')??sidebarEl?.querySelector<HTMLElement>('.sidebar__box'))?.focus();})} onOpenTab={()=>openFolderTab(box().id)} onOpen={()=>{router.navigate('mail');subTabs.activate('mail');void app.selectMailbox(box().id);}} onSettings={()=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:'folders'});}} onRetention={()=>{setRetentionFolder(box().id);openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:'retention'});}} canShare={()=>sharingAccess.canShare(box().id)} onProbe={()=>void sharingAccess.probe(box().id,true)} onShare={()=>void openSharing(box().id)}>
+              <FolderContextMenu box={box()} depth={row()?.depth??0} treeItem={tree()} selection={selectedFolderIds} dnd={pinned?pinDnd:folderDnd} lockHint={()=>folderLockHint(id)} {...(arrangeLock()===null?{onArrange:()=>setArranging(id)}:{})} onHidden={()=>queueMicrotask(()=>{(sidebarEl?.querySelector<HTMLElement>('[data-folder-disclosure]')??sidebarEl?.querySelector<HTMLElement>('.sidebar__box--active')??sidebarEl?.querySelector<HTMLElement>('.sidebar__box'))?.focus();})} onOpenTab={()=>openFolderTab(box().id)} onOpen={()=>{router.navigate('mail');subTabs.activate('mail');void app.selectMailbox(box().id);}} onSettings={()=>{openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:'folders'});}} onRetention={()=>{setRetentionFolder(box().id);openSettings();const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:'retention'});}} canShare={()=>sharingAccess.canShare(box().id)} onProbe={()=>void sharingAccess.probe(box().id,true)} onShare={()=>void openSharing(box().id)}>
               <button
-                type="button"
+                type="button" ref={button}
                 {...prefetch}
-                tabindex={-1} class={`sidebar__box ${a11y.focusable}`} {...(pinned?{'data-pinned-folder-id':id}:{'data-marquee-item':'','data-folder-id':id,'data-selected':selectedFolderIds().has(id)?'true':undefined})}
-                classList={{ 'sidebar__box--active': surface() === 'mail' && app.selectedMailboxId() === box().id,[folderDropTarget]:dropFolder()===box().id }}
+                tabindex={-1} class={`sidebar__box ${a11y.focusable}`} {...(pinned?{'data-pinned-folder-id':id}:{'data-marquee-item':'','data-folder-id':id,'data-selected':folderPicked(id)?'true':undefined})}
+                classList={{ 'sidebar__box--active': isActiveFolder(id),[folderDropTarget]:isDropFolder(id) }}
                 onDragOver={event=>{if(acceptsMessageDrop(event,box().id)){event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';setDropFolder(box().id);}}}
                 onDragLeave={()=>setDropFolder(null)} onDrop={event=>dropMessages(event,box().id)}
-                onKeyDown={event=>onFolderKey(event,id)} aria-expanded={row()?.hasChildren?row()!.expanded:undefined} aria-pressed={!pinned&&selectedFolderIds().size>0?selectedFolderIds().has(id):undefined}
+                onKeyDown={event=>onFolderKey(event,id)} aria-expanded={row()?.hasChildren?row()!.expanded:undefined} aria-pressed={!pinned&&foldersPicked()?folderPicked(id):undefined}
                 aria-label={displayText(box().name)} aria-description={[folderCountShown(counts())?folderBadgeTip(counts(),folderCountMode(),compactBadges()):'',isStarred(id)?t('folder-star-starred'):''].filter(Boolean).join(' · ')||undefined} title={displayText([box().name,...(accountUiPreferences().folderLabels?.[box().id]??[]).map(id=>app.tagByKeyword(id)?.name??id),...(isStarred(id)?[t('folder-star-starred')]:[])].join(' · '))}
                 onClick={(event) => {
                   // Shift+click selects the range from the anchor, Ctrl/Cmd+click toggles: neither opens the folder.
@@ -1083,7 +1105,8 @@ export function MailboxScreen(): JSX.Element {
   /** Arrow keys walk the folder list; Right/Left open and close a folder with subfolders (ARIA tree behaviour). */
   /** The folders in view in tree order (collapsed folders hide their subfolders): the geometry of range selection. */
   const visibleFolderIds=createMemo(()=>[...sectionRows(false),...sectionRows(true)].map(row=>row.box.id));
-  const isUserFolder=(id:string):boolean=>{const box=app.mailboxes().find(value=>value.id===id);return !!box&&!box.role&&box.mailwomanSearchQuery===undefined;};
+  const visibleFolderIdSet=createMemo(()=>new Set(visibleFolderIds()));
+  const isUserFolder=(id:string):boolean=>{const box=boxById().get(id);return !!box&&!box.role&&box.mailwomanSearchQuery===undefined;};
   const focusFolder=(id:string):void=>{sidebarEl?.querySelector<HTMLElement>(`[data-folder-region] [data-folder-id="${CSS.escape(id)}"]`)?.focus();};
   // ---- ARIA tree (role=tree / treeitem) over the folder rows --------------------------------------
   // Every row is a treeitem: aria-level (the user folders sit under the "User folders" node), aria-selected (the open
@@ -1097,15 +1120,27 @@ export function MailboxScreen(): JSX.Element {
   const treeKey=(id:string,pinned:boolean):string=>pinned?`pin:${id}`:id;
   const treeRowEls=():HTMLElement[]=>Array.from(sidebarEl?.querySelectorAll<HTMLElement>('[data-folder-region] [role="treeitem"][data-treeitem-id]')??[]).filter(el=>!el.closest('[hidden]'));
   const firstTreeKey=():string=>{const first=pinnedIds()[0];return first!==undefined?treeKey(first,true):(sectionRows(false)[0]?.box.id??sectionRows(true)[0]?.box.id??USER_FOLDERS_ID);};
-  const currentTreeKey=():string=>{
-    const focused=treeFocus();if(focused!==null&&treeRowEls().some(el=>el.dataset['treeitemKey']===focused))return focused;
+  // The keys of the rows on screen: the pinned group, the system folders and, unless that section is closed, the user's
+  // folders; none while the sidebar itself is hidden. What `treeRowEls()` finds in the document, from the data.
+  const treeKeys=createMemo(()=>{
+    const keys=new Set<string>();
+    if(!narrow()&&folderMode()==='hidden')return keys;
+    for(const id of pinnedIds())keys.add(treeKey(id,true));
+    for(const row of sectionRows(false))keys.add(row.box.id);
+    if(!userFoldersCollapsed())for(const row of sectionRows(true))keys.add(row.box.id);
+    return keys;
+  });
+  // The row holding the tree's tab stop: the row last focused while it is on screen, else the open folder, else the first row.
+  const currentTreeKey=createMemo(():string=>{
+    const focused=treeFocus();if(focused!==null&&treeKeys().has(focused))return focused;
     const active=surface()==='mail'?app.selectedMailboxId():null;
-    return active&&visibleFolderIds().includes(active)?active:firstTreeKey();
-  };
-  const treeTab=(key:string):number=>currentTreeKey()===key?0:-1;
-  function treeAttrs(id:string,custom:boolean,pinned:boolean,depth:number,expanded:boolean|undefined):Record<string,string|number|boolean|undefined>{
-    const key=treeKey(id,pinned),selected=selectedFolderIds().size>0?selectedFolderIds().has(id):surface()==='mail'&&app.selectedMailboxId()===id;
-    return {role:'treeitem','data-treeitem-id':id,'data-treeitem-key':key,'aria-level':pinned?1:depth+(custom?2:1),'aria-selected':selected,'aria-expanded':expanded,'aria-label':displayText(app.mailboxes().find(value=>value.id===id)?.name??''),tabindex:treeTab(key)};
+    return active&&visibleFolderIdSet().has(active)?active:firstTreeKey();
+  });
+  const isTreeStop=createSelector<string,string>(currentTreeKey);
+  const treeTab=(key:string):number=>isTreeStop(key)?0:-1;
+  function treeAttrs(id:string,custom:boolean,pinned:boolean,depth:number,expanded:boolean|undefined,name:string):Record<string,string|number|boolean|undefined>{
+    const key=treeKey(id,pinned),selected=foldersPicked()?selectedFolderIds().has(id):isActiveFolder(id);
+    return {role:'treeitem','data-treeitem-id':id,'data-treeitem-key':key,'aria-level':pinned?1:depth+(custom?2:1),'aria-selected':selected,'aria-expanded':expanded,'aria-label':displayText(name),tabindex:treeTab(key)};
   }
   function onTreeFocus(event:FocusEvent):void {
     const row=(event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"][data-treeitem-key]');
@@ -1127,7 +1162,7 @@ export function MailboxScreen(): JSX.Element {
     if(event.shiftKey&&(event.key==='ArrowDown'||event.key==='ArrowUp')&&!disclosure){event.preventDefault();const next=extendFolderSelection(visibleFolderIds(),id,event.key==='ArrowDown'?1:-1);if(next)focusFolder(next);return;}
     if(event.key==='Escape'&&selectedFolderIds().size>0){event.preventDefault();clearSelectedFolders();return;}
     const rtl=getComputedStyle(row).direction==='rtl',forward=rtl?'ArrowLeft':'ArrowRight',back=rtl?'ArrowRight':'ArrowLeft';
-    const folderRow=disclosure?undefined:folderTreeRows().system.concat(folderTreeRows().custom).find(value=>value.box.id===id);
+    const folderRow=disclosure?undefined:rowById().get(id);
     const expandable=disclosure?true:!!folderRow?.hasChildren,expanded=disclosure?open:!!folderRow?.expanded;
     const setExpanded=(value:boolean):void=>{if(disclosure){if(userFoldersCollapsible())setAccountUiPreferences({userFoldersCollapsed:!value});}else toggleFolder(id,value);};
     switch(event.key){
@@ -1181,7 +1216,7 @@ export function MailboxScreen(): JSX.Element {
   // Hiding the currently selected folder returns the main mail list to a visible
   // folder. Existing message/folder tabs remain legitimate direct destinations.
   createEffect(()=>{
-    const selected=app.mailboxes().find(box=>box.id===app.selectedMailboxId());
+    const selectedId=app.selectedMailboxId(),selected=selectedId?boxById().get(selectedId):undefined;
     if(!selected||!navHidden(selected))return;
     const fallback=navigationFolders().find(box=>box.role==='inbox')??navigationFolders()[0];
     if(fallback){void app.selectMailbox(fallback.id);queueMicrotask(()=>{
@@ -1250,7 +1285,7 @@ export function MailboxScreen(): JSX.Element {
     const s = surface();
     if (s === 'mail') {
       if (app.selectedMailboxId() === EVENTS_VIEW_ID) return t('mail-nav-events');
-      const box = app.mailboxes().find((m) => m.id === app.selectedMailboxId());
+      const selected = app.selectedMailboxId(), box = selected ? boxById().get(selected) : undefined;
       return box?.name ?? t('mail-brand');
     }
     if (s === 'outbox') return t('mail-nav-outbox');
@@ -1410,7 +1445,7 @@ export function MailboxScreen(): JSX.Element {
         </Show>
         </Show><Show when={creatingFolder()}><CreateFolderDialog onClose={()=>setCreatingFolder(false)}/></Show>
         <Show when={arranging()}>{id=><FolderMoveToDialog moving={movingSet(folderLayout.arranger.visual(),selectedFolderIds(),id())} arranger={folderLayout.arranger} policy={folderLayout.policy} onClose={()=>setArranging(null)}/>}</Show>
-        <FolderNestDialog arranger={folderLayout.arranger} nameOf={id=>app.mailboxes().find(value=>value.id===id)?.name??''}/>
+        <FolderNestDialog arranger={folderLayout.arranger} nameOf={id=>boxById().get(id)?.name??''}/>
         <p class={folderSrOnly} role="status" aria-live="polite" data-testid="folder-dnd-status">{folderDnd.announcement()}</p>
         <Show when={!sidebarPreferencesPending()} fallback={<div class="sidebar__scroll"><AsyncPending variant="folders" rows={folderRows()} quiet message={t('mail-folders-loading')}/></div>}>
         <Show when={!unifiedMailboxActive()&&(accountUiPreferences().folderStarred?.length??0)>0}><button type="button" class={`btn btn--ghost sidebar__starred-only ${a11y.focusable}`} aria-pressed={starredOnly()} title={t('folder-star-only-help')} onClick={()=>setStarredOnly(!starredOnly())}><Icon name={starredOnly()?'star':'starOutline'}/><span class="sidebar__box-name">{t('folder-star-only')}</span></button></Show>
