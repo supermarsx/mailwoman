@@ -158,7 +158,14 @@ impl PreparedMail {
     }
     fn get(&self,key:&Key)->Option<Arc<Ready>> {
         let mut memory=self.memory.try_lock().ok()?;
-        self.expired(&mut memory);
+        // The worker sweeps the full cache. Lookups only expire their own key
+        // so hit cost stays bounded as the active account set grows.
+        let retain=Duration::from_secs(u64::from(memory.config.idle_seconds));
+        if memory.entries.get(key)?.used.elapsed()>=retain {
+            memory.entries.remove(key);
+            self.stats.evictions.fetch_add(1,Ordering::Relaxed);
+            return None;
+        }
         let cell=memory.entries.get_mut(key)?;
         cell.used=Instant::now();Some(cell.ready.clone())
     }
@@ -289,7 +296,7 @@ impl Engine {
             // A newer configuration may have installed a different Ready after
             // our initial config observation. Do not evict that newer entry.
             if ready.config_epoch!=config_epoch{return None}
-            if self.index_publisher.projection_is_current(account,descriptor.ids(),&ready.projection)
+            if crate::index_publication::Publisher::same_projection(&ready.projection,&projection)
                 && Arc::ptr_eq(&posture,&ready.posture)
                 && self.prepared_mail.memory.lock().is_ok_and(|memory|memory.config.enabled && memory.config_epoch==config_epoch)
             {probe.hit=true;self.prepared_mail.stats.hits.fetch_add(1,Ordering::Relaxed);return Some(PreparedMetadataCandidate {ready,requested})}

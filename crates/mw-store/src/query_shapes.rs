@@ -35,7 +35,8 @@ phases! {
  SessionTouch=>"auth.session-touch", SessionTouchSkipped=>"auth.session-touch-skipped", LinkedLogin=>"auth.linked-login",
  DomainUpgrade=>"auth.domain-upgrade", AccountGate=>"auth.account-gate", LinkedContext=>"auth.linked-context",
  FeaturePresence=>"feature.key-presence", FeatureResolution=>"feature.resolution", SessionWatchConfig=>"session-watch.config",
- AfterBody=>"jmap.after-body", Handler=>"jmap.handler", Engine=>"jmap.engine"
+ AfterBody=>"jmap.after-body", Handler=>"jmap.handler", Engine=>"jmap.engine",
+ ResponseEncoding=>"jmap.response-encoding", PreparedEmission=>"jmap.prepared-emission"
 }
 #[derive(Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "camelCase")]

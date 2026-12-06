@@ -44,7 +44,8 @@ phases! {
  SessionTouch=>"auth.session-touch", SessionTouchSkipped=>"auth.session-touch-skipped", LinkedLogin=>"auth.linked-login", DomainUpgrade=>"auth.domain-upgrade",
  AccountGate=>"auth.account-gate", LinkedContext=>"auth.linked-context", FeaturePresence=>"feature.key-presence",
  FeatureResolution=>"feature.resolution", SessionWatchConfig=>"session-watch.config",
- AfterBody=>"jmap.after-body", Handler=>"jmap.handler", Engine=>"jmap.engine"
+ AfterBody=>"jmap.after-body", Handler=>"jmap.handler", Engine=>"jmap.engine",
+ ResponseEncoding=>"jmap.response-encoding", PreparedEmission=>"jmap.prepared-emission"
 }
 #[derive(Default)]
 struct Timing {
@@ -182,6 +183,22 @@ async fn measure_enabled<T: Send>(phase: Phase, operation: BoxFuture<'_, T>) -> 
     } else {
         counters.self_unavailable.fetch_add(1, Ordering::Relaxed);
     }
+    output
+}
+
+/// A leaf response-building phase. This never introduces a suspension after an authority check.
+pub(crate) fn measure_sync<T>(phase: Phase, operation: impl FnOnce() -> T) -> T {
+    if !enabled() {
+        return operation();
+    }
+    let start = Instant::now();
+    let output = operation();
+    let end = Instant::now();
+    let _ = CURRENT.try_with(|parent| parent.child(start, end));
+    let counters = &COUNTERS[phase as usize];
+    let duration = end.saturating_duration_since(start);
+    counters.inclusive.add(duration);
+    counters.self_time.add(duration);
     output
 }
 /// Concurrent snapshots are approximate. Drain fixture requests before taking a

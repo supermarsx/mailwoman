@@ -3881,6 +3881,9 @@ async fn jmap_api(
             )
             .await;
         }
+        #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
+        return fixture_profile::measure_sync(fixture_profile::Phase::ResponseEncoding, || Json(response).into_response());
+        #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
         return Json(response).into_response();
     }
     let mut deferred_sieve_errors = Vec::new();

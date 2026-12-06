@@ -65,6 +65,25 @@ async fn observed(f:&Fixture,candidate:&PreparedMetadataCandidate)->MailDataFenc
 }
 
 #[tokio::test]
+async fn ready_lookup_checks_only_its_own_idle_deadline() {
+    let f = fixture().await;
+    let cache = &f.engine.prepared_mail;
+    let first = f.engine.prepare_metadata_candidate(&f.account, &args(&f.account, &f.ids[..1])).await.unwrap();
+    let second = f.engine.prepare_metadata_candidate(&f.account, &args(&f.account, &f.ids[1..2])).await.unwrap();
+    let first_key = candidate_key(&first);
+    let second_key = candidate_key(&second);
+    {
+        let mut memory = cache.memory.lock().unwrap();
+        let idle = Duration::from_secs(u64::from(memory.config.idle_seconds));
+        memory.entries.get_mut(&first_key).unwrap().used = Instant::now() - idle;
+    }
+    assert!(cache.get(&second_key).is_some());
+    assert!(cache.memory.lock().unwrap().entries.contains_key(&first_key));
+    assert!(cache.get(&first_key).is_none());
+    assert!(cache.get(&second_key).is_some());
+}
+
+#[tokio::test]
 async fn actual_fifty_rows_ready_bytes_equal_ordinary_and_hit_without_index_work() {
     let f=fixture().await;let a=args(&f.account,&f.ids);
     let ordinary=f.engine.handle_jmap(&f.account,&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/get",a.clone(),"ordinary"]]})).await;

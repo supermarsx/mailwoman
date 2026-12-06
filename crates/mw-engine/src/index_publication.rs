@@ -1443,7 +1443,7 @@ impl Publisher {
     ) -> bool {
         self.projection_proof(account,ids).is_some_and(|current| Self::same_projection(proof, &current))
     }
-    fn same_projection(proof: &ProjectionObservation, current: &ProjectionObservation) -> bool {
+    pub(crate) fn same_projection(proof: &ProjectionObservation, current: &ProjectionObservation) -> bool {
         proof.unowned == current.unowned && proof.epoch == current.epoch
             && Arc::ptr_eq(&proof.gate, &current.gate) && proof.local.matches(&current.local)
     }

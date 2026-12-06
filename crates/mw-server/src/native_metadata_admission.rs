@@ -814,7 +814,12 @@ pub(crate) async fn try_dispatch(
     match (candidate,final_data) {
       (Some(candidate),Some(data))=>{
         if let Some(call_id)=request["methodCalls"][0][2].as_str() {
-            if let Some(bytes)=engine.finish_prepared_metadata(candidate,&data,call_id) {
+            let emit=||engine.finish_prepared_metadata(candidate,&data,call_id);
+            #[cfg(any(feature="load-test-fixtures",feature="sql-shape-diagnostics"))]
+            let bytes=crate::fixture_profile::measure_sync(crate::fixture_profile::Phase::PreparedEmission,emit);
+            #[cfg(not(any(feature="load-test-fixtures",feature="sql-shape-diagnostics")))]
+            let bytes=emit();
+            if let Some(bytes)=bytes {
                 #[cfg(test)] test_control::record_prepared_result();
                 drop(permit);
                 return Some(([(header::CONTENT_TYPE,"application/json")],bytes.into_bytes()).into_response());
@@ -839,6 +844,9 @@ pub(crate) async fn try_dispatch(
     #[cfg(not(any(feature="load-test-fixtures",feature="sql-shape-diagnostics")))]
     let response=dispatch.await;
     drop(permit);
+    #[cfg(any(feature="load-test-fixtures",feature="sql-shape-diagnostics"))]
+    return Some(crate::fixture_profile::measure_sync(crate::fixture_profile::Phase::ResponseEncoding,||Json(response).into_response()));
+    #[cfg(not(any(feature="load-test-fixtures",feature="sql-shape-diagnostics")))]
     Some(Json(response).into_response())
 }
 
