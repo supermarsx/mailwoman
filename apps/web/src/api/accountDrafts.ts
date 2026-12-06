@@ -1,4 +1,5 @@
 import {apiFetch} from './http.ts';
+import {ApiError} from './errors.ts';
 import {withBase} from './basePath.ts';
 import {observePreferenceAccount,preferenceAccountIsCurrent,type PreferenceAccount} from './accountPreferenceLifecycle.ts';
 import {untrack} from 'solid-js';
@@ -81,7 +82,32 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   }
   return state;
  }
- return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard:(id:string,expectedRevision:string|null)=>request<{deleted:boolean}>(`/${encodeURIComponent(id)}`,'DELETE',{expectedRevision}),list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
+ async function discard(id:string,expectedRevision:string|null):Promise<{deleted:boolean}>{
+  const path = `/${encodeURIComponent(id)}`;
+  try {
+   const result = await request<{deleted:boolean}>(path,'DELETE',{expectedRevision});
+   if (result.deleted === true) return result;
+   throw new DraftSaveError('draftDiscardPending');
+  } catch (error) {
+   if (signal?.aborted || !preferenceAccountIsCurrent(owner)) throw error;
+   const uncertain = error instanceof TypeError
+    || (error instanceof ApiError && error.code === 'outcomeUnknown')
+    || (error instanceof DraftSaveError && ['draftDiscardPending','draftStateUnavailable','draftSaveFailed','outcomeUnknown'].includes(error.code));
+   if (!uncertain) throw error;
+   draftListCache = undefined;
+   try {
+    await request<AccountDraftDocument>(path);
+   } catch (verificationError) {
+    if (!signal?.aborted && preferenceAccountIsCurrent(owner)
+     && verificationError instanceof DraftSaveError && verificationError.code === 'draftNotFound') {
+     draftListCache = undefined;
+     return {deleted:true};
+    }
+   }
+   throw error;
+  }
+ }
+ return {resolve:(emailId:string)=>request<{draft:AccountDraftDocument|null}>(`/resolve?emailId=${encodeURIComponent(emailId)}`),adopt:(emailId:string)=>request<AccountDraftDocument>('/adopt','POST',{emailId}),discard,list,load:(id:string)=>request<AccountDraftDocument>(`/${encodeURIComponent(id)}`),save:async(id:string,operationId:string,expectedRevision:string|null,state:DraftEditorState)=>{
   let prepared:DraftEditorState;
   try{
    prepared=await prepareParts(state);

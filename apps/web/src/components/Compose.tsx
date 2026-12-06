@@ -1249,7 +1249,10 @@ export function Compose(props: DraftAttachmentHandlers & {
       setRemoteDrafts(rows=>rows.filter(row=>row.id!==document.id));
       void app.refreshFolders().catch(()=>undefined);
       return true;
-    }catch{remoteFailure('draftDiscardPending');return false;}finally{if(ownsDraft())setRemoteLoading(false);}
+    }catch(error){
+      remoteFailure(error instanceof DraftSaveError&&['draftConflict','draftSaveUncertain','draftCleanupPending'].includes(error.code)?error.code:'draftDiscardPending');
+      return false;
+    }finally{if(ownsDraft())setRemoteLoading(false);}
   }
   async function discardCurrentDraft(showProgress=false):Promise<boolean>{
     if(!ownsDraft()||sent||busy()||uploading()||discardCurrentBusy())return false;

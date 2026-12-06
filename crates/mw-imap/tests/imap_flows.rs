@@ -1720,6 +1720,32 @@ async fn expunge_with_uidplus_removes_only_the_named_uid() {
 }
 
 #[tokio::test]
+async fn expunge_with_imap4rev2_uses_uid_expunge_without_uidplus() {
+    let greeting = "* OK [CAPABILITY IMAP4rev1 IMAP4rev2 AUTH=PLAIN] ready\r\n".to_string();
+    let steps = vec![
+        Ex::Auth {
+            expect: "AUTHENTICATE PLAIN",
+            respond: "{tag} OK [CAPABILITY IMAP4rev1 IMAP4rev2 AUTH=PLAIN] Logged in\r\n".into(),
+        },
+        select_drafts(),
+        Ex::Cmd {
+            expect: "UID STORE 7 +FLAGS.SILENT (\\Deleted)",
+            respond: "{tag} OK Store completed\r\n".into(),
+        },
+        Ex::Cmd {
+            expect: "UID EXPUNGE 7",
+            respond: "* 3 EXPUNGE\r\n{tag} OK Expunge completed\r\n".into(),
+        },
+    ];
+    let (addr, log) = spawn_mock(vec![Script { greeting, steps }]).await;
+    let backend = ImapBackend::connect(config(addr, password_creds()))
+        .await
+        .unwrap();
+    backend.expunge_messages(&[drafts_ref(7)]).await.unwrap();
+    assert!(log.lock().unwrap().iter().any(|line| line.trim_end().ends_with("UID EXPUNGE 7")));
+}
+
+#[tokio::test]
 async fn expunge_without_uidplus_refuses_when_another_message_is_marked_deleted() {
     let greeting = "* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n".to_string();
     let steps = vec![

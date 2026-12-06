@@ -695,18 +695,17 @@ async fn discard(
     {
         return failure(StatusCode::CONFLICT, "draftDiscardPending");
     }
-    if !matches!(
-        state
-            .store
-            .complete_account_draft_discard(
-                &owner,
-                &id,
-                row.revision.as_deref().unwrap_or(""),
-                email
-            )
-            .await,
-        Ok(true)
-    ) {
+    let completed = state
+        .store
+        .complete_account_draft_discard(&owner, &id, row.revision.as_deref().unwrap_or(""), email)
+        .await;
+    let gone = match completed {
+        Ok(true) => true,
+        // A concurrent retry can complete this exact discard first.
+        Ok(false) => matches!(state.store.account_draft(&owner, &id).await, Ok(None)),
+        Err(_) => false,
+    };
+    if !gone {
         return failure(StatusCode::CONFLICT, "draftDiscardPending");
     }
     Json(

@@ -11,7 +11,7 @@ import {toast} from './toast/toast.ts';
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
 beforeAll(async()=>{await import('./compose/RichTextEditor.tsx');},60000);
 afterEach(()=>{vi.unstubAllGlobals();clearSettings();toast.clear();});
-it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes the current account draft with its saved revision (%s)',async(scenario)=>{
+it.each(['deleted','conflict','retry','lost-confirmation','in-progress','uncertain-save'])('deletes the current account draft with its saved revision (%s)',async(scenario)=>{
  const closed=vi.fn();const removals:unknown[]=[];let releaseDelete:(()=>void)|undefined;
  let beforeClose:(()=>Promise<boolean>)|undefined;
  const writes:Record<string,unknown>[]=[];let state:Record<string,unknown>|undefined;
@@ -23,10 +23,12 @@ it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes 
    removals.push(JSON.parse(String(init.body)));
    if(scenario==='conflict')return Response.json({code:'draftConflict'},{status:409});
    if(scenario==='retry'&&removals.length===1)return Response.json({code:'draftDiscardPending'},{status:409});
+   if(scenario==='lost-confirmation')throw new TypeError('Connection dropped');
    if(scenario==='in-progress')await new Promise<void>(resolve=>{releaseDelete=resolve;});
    return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',deleted:true});
   }
   if(path.includes('/api/account/drafts/')&&init?.method==='GET'){
+   if(scenario==='lost-confirmation')return Response.json({code:'draftNotFound'},{status:404});
    const other=path.endsWith('/other-draft');
    if(!other)return Response.json({code:'draftStateUnavailable'},{status:503});
    return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:'other-draft',revision:'other-revision',emailId:'upstream-message',savedAt:1,status:'saved',cleanupPending:false,summary:{subject:'Other draft'},state:{...state,subject:'Other draft'}});
@@ -104,7 +106,7 @@ it.each(['deleted','conflict','retry','in-progress','uncertain-save'])('deletes 
  expect(new Headers(removal?.[1]?.headers).get('x-mailwoman-storage-authority')).toBe('test-storage-authority-acct1');
  const deletedId=String(removal?.[0]).split('/').at(-1);
  expect(listDrafts('acct1','test-storage-authority-acct1').some(draft=>draft.id===deletedId)).toBe(false);
- expect(fetcher.mock.calls.some(call=>String(call[0])===String(removal?.[0])&&call[1]?.method==='GET')).toBe(false);
+ expect(fetcher.mock.calls.filter(call=>String(call[0])===String(removal?.[0])&&call[1]?.method==='GET')).toHaveLength(scenario==='retry'||scenario==='lost-confirmation'?1:0);
 
 });
 import {clearDrafts,flushDrafts,listDrafts,saveDraft} from './compose/drafts-store.ts';

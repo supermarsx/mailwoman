@@ -2,6 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {accountDraftApi,draftEditorState} from './accountDrafts.ts';
 import {activateAccountPreferences,suspendAccountPreferences,preferenceAccount} from './accountPreferenceLifecycle.ts';
 import {apiFetch} from './http.ts';
+import {ApiError} from './errors.ts';
 import {prepareLocalFiles} from '../offline/localFiles.ts';
 vi.mock('./http.ts',()=>({apiFetch:vi.fn()}));
 vi.mock('./jmap.ts',()=>({uploadBlob:vi.fn()}));
@@ -42,11 +43,30 @@ it('honors Retry-After without retrying on every newly opened message',async()=>
  await accountDraftApi(owner).list();expect(apiFetch).toHaveBeenCalledTimes(2);
 });
 it('drops cached summaries on a successful draft mutation and account replacement',async()=>{
- vi.mocked(apiFetch).mockImplementation(async()=>result());const owner=preferenceAccount()!;
+ vi.mocked(apiFetch).mockImplementation(async(_url,options)=>options?.method==='DELETE'
+  ?Response.json({accountId:'a',storageAuthority:authority,deleted:true}):result());
+ const owner=preferenceAccount()!;
  await accountDraftApi(owner).list();await accountDraftApi(owner).discard('draft','r1');await accountDraftApi(owner).list();
  expect(apiFetch).toHaveBeenCalledTimes(3);
  activateAccountPreferences('a','replacement-draft-authority');
  await expect(accountDraftApi(owner).list()).rejects.toThrow('accountChanged');
+});
+it.each([
+ new TypeError('Connection dropped'),
+ new ApiError(409,'Action outcome unknown',{code:'outcomeUnknown'}),
+])('confirms an ambiguous discard with an account-scoped lookup (%s)',async(error)=>{
+ vi.mocked(apiFetch)
+  .mockRejectedValueOnce(error)
+  .mockResolvedValueOnce(Response.json({code:'draftNotFound'},{status:404}));
+ await expect(accountDraftApi(preferenceAccount()!).discard('draft','r1')).resolves.toEqual({deleted:true});
+ expect(apiFetch).toHaveBeenLastCalledWith(expect.stringMatching(/\/drafts\/draft$/),expect.objectContaining({method:'GET',headers:expect.objectContaining({'x-mailwoman-storage-authority':authority})}));
+});
+it('preserves a discard failure if the draft still exists',async()=>{
+ vi.mocked(apiFetch)
+  .mockResolvedValueOnce(Response.json({code:'draftDiscardPending'},{status:409}))
+  .mockResolvedValueOnce(Response.json({accountId:'a',storageAuthority:authority,id:'draft',revision:'r2'}));
+ await expect(accountDraftApi(preferenceAccount()!).discard('draft','r1')).rejects.toMatchObject({code:'draftDiscardPending'});
+ expect(apiFetch).toHaveBeenCalledTimes(2);
 });
 it('reports a missing local attachment before dispatching the save',async()=>{
  const owner=preferenceAccount()!;

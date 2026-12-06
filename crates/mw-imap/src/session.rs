@@ -985,8 +985,8 @@ impl Session {
 
     /// Remove `uids` from `mailbox` for good, and nothing else.
     ///
-    /// With UIDPLUS: `UID STORE +FLAGS (\Deleted)` then `UID EXPUNGE <uids>`
-    /// (RFC 4315 §2.1), which expunges only the named messages. Without it the
+    /// With UIDPLUS or IMAP4rev2: `UID STORE +FLAGS (\Deleted)` then
+    /// `UID EXPUNGE <uids>`, which expunges only the named messages. Otherwise the
     /// only expunge is the whole-mailbox `EXPUNGE`, which would also remove any
     /// other message somebody marked `\Deleted`; so `UID SEARCH DELETED` runs
     /// first and, if it names anything but `uids`, this returns `Unsupported`
@@ -997,8 +997,8 @@ impl Session {
         }
         self.ensure_selected_ref(mailbox).await?;
         let set = format_uid_set(uids);
-        let uidplus = self.caps.has("UIDPLUS");
-        if !uidplus {
+        let targeted_expunge = self.caps.has("UIDPLUS") || self.caps.has("IMAP4REV2");
+        if !targeted_expunge {
             let marked = self.uid_search("UID SEARCH DELETED").await?;
             if marked.iter().any(|uid| !uids.contains(uid)) {
                 return Err(ImapError::Unsupported(
@@ -1012,7 +1012,7 @@ impl Session {
             .execute(&format!("UID STORE {set} +FLAGS.SILENT (\\Deleted)"))
             .await?
             .ok()?;
-        let expunge = if uidplus {
+        let expunge = if targeted_expunge {
             format!("UID EXPUNGE {set}")
         } else {
             "EXPUNGE".to_string()

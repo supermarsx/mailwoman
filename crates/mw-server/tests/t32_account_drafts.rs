@@ -518,12 +518,15 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         .json(&json!({"expectedRevision":"stale"})).send().await.unwrap();
     assert_eq!(response.status(), 409);
     assert_eq!(mail.messages.lock().await.len(), 1);
-    let response = client.delete(format!("{base}/api/account/drafts/{id}"))
+    let discard = || client.delete(format!("{base}/api/account/drafts/{id}"))
         .header("x-mailwoman-storage-authority", authority)
-        .json(&json!({"expectedRevision":revision})).send().await.unwrap();
-    let status = response.status();
-    let body: Value = response.json().await.unwrap();
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(body["deleted"], true);
+        .json(&json!({"expectedRevision":revision})).send();
+    let (first, retry) = tokio::join!(discard(), discard());
+    for response in [first.unwrap(), retry.unwrap()] {
+        let status = response.status();
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["deleted"], true);
+    }
     assert!(mail.messages.lock().await.is_empty());
 }
