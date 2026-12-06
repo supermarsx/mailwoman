@@ -93,6 +93,20 @@ export function moveBlock(length: number, selection: Selection, target: BlockTar
   return isIdentity(order, length) ? null : order;
 }
 
+/**
+ * The order that gathers the selected rows, in their order, in front of the row
+ * now at `before` (`length` puts them after the last row): a drop. `null` when
+ * nothing would move.
+ */
+export function moveBlockTo(length: number, selection: Selection, before: number): number[] | null {
+  const block = indices(selection).filter(index => index < length);
+  if (block.length === 0) return null;
+  const head: number[] = [], tail: number[] = [];
+  for (let i = 0; i < length; i++) if (!selection.picked.has(i)) (i < before ? head : tail).push(i);
+  const order = [...head, ...block, ...tail];
+  return isIdentity(order, length) ? null : order;
+}
+
 /** The order that sorts the selected rows among the positions they already occupy; unselected rows do not move. */
 export function sortWithin(list: readonly AttachedFile[], selection: Selection, key: SortKey, direction: SortDirection = 'asc', locale?: string): number[] {
   const slots = indices(selection).filter(index => index < list.length);

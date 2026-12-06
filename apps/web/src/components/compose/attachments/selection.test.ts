@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttachedFile } from '../../../modules/nextcloud/service.ts';
 import { moveOrder, permute, removeOrder, sortOrder } from './model.ts';
-import { afterOutsideChange, all, clear, indices, isSelected, moveBlock, only, range, remap, removeSelected, sortWithin, target, toggle, type Selection } from './selection.ts';
+import { afterOutsideChange, all, clear, indices, isSelected, moveBlock, moveBlockTo, only, range, remap, removeSelected, sortWithin, target, toggle, type Selection } from './selection.ts';
 
 const pick = (positions: number[], anchor: number | null = positions[0] ?? null): Selection => ({ picked: new Set(positions), anchor });
 const file = (name: string, size = 1): AttachedFile => ({ name, size, blobId: `b-${name}`, contentType: null });
@@ -148,5 +148,28 @@ describe('sorting and removing the selection', () => {
     const list = letters('abcde');
     expect(spell(permute(list, removeSelected(5, pick([0, 3]))))).toBe('bce');
     expect(indices(remap(pick([0, 3]), removeSelected(5, pick([0, 3]))))).toEqual([]);
+  });
+});
+
+describe('dropping the selection in front of a row', () => {
+  const drop = (text: string, positions: number[], before: number): string | null => {
+    const list = letters(text), order = moveBlockTo(list.length, pick(positions), before);
+    return order ? spell(permute(list, order)) : null;
+  };
+  it('puts one row before the target, in both directions', () => {
+    expect(drop('abcde', [0], 3)).toBe('bcade');
+    expect(drop('abcde', [4], 1)).toBe('aebcd');
+    expect(drop('abcde', [1], 5)).toBe('acdeb');
+    expect(drop('abcde', [3], 0)).toBe('dabce');
+  });
+  it('gathers a block with gaps at the target and keeps its order', () => {
+    expect(drop('abcdef', [0, 2, 5], 4)).toBe('bdacfe');
+    expect(drop('abcdef', [4, 1], 0)).toBe('beacdf');
+  });
+  it('does nothing when the rows are already there', () => {
+    expect(drop('abcde', [2], 2)).toBeNull();
+    expect(drop('abcde', [2], 3)).toBeNull();
+    expect(drop('abcde', [1, 2], 1)).toBeNull();
+    expect(drop('abcde', [], 1)).toBeNull();
   });
 });
