@@ -50,9 +50,13 @@ export async function reconcileQuery(snapshot:QuerySnapshot,jmap:Client['jmap'],
   changes=answer(await call([['Email/changes',{accountId:snapshot.accountId,sinceState:emailState,maxChanges:1000},'delta-emails']]),'delta-emails','Email/changes');
  }
  const removed=new Set(q['removed']);
- const resultIds=snapshot.ids.filter(id=>!removed.has(id));
  const limit=Math.max(snapshot.ids.length,Number(snapshot.query['limit'])||0);
  const total=typeof q['total']==='number'?q['total']:snapshot.total;
+ const target=Math.min(limit,total??limit);
+ if(q['newQueryState']===snapshot.queryState&&emailState===snapshot.emailState&&total===snapshot.total&&
+   removed.size===0&&q['added'].length===0&&updated.size===0&&snapshot.ids.length===target&&
+   snapshot.rows.length===target&&snapshot.rows.every((row,index)=>row.id===snapshot.ids[index]))return snapshot;
+ const resultIds=snapshot.ids.filter(id=>!removed.has(id));
  let lastIndex=-1;
  for(const raw of q['added']){
   if(!raw||typeof raw!=='object')return;
@@ -64,7 +68,6 @@ export async function reconcileQuery(snapshot:QuerySnapshot,jmap:Client['jmap'],
   resultIds.splice(Number(index),0,id);
  }
  resultIds.length=Math.min(resultIds.length,limit,total??Infinity);
- const target=Math.min(limit,total??limit);
  if(resultIds.length<target){
   const tail=answer(await call([['Email/query',{...query,position:resultIds.length,limit:target-resultIds.length},'delta-tail']]),'delta-tail','Email/query');
   if(!tail||tail['queryState']!==q['newQueryState']||!ids(tail['ids'])||tail['position']!==resultIds.length)return;

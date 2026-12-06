@@ -2016,6 +2016,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const authority = preferenceAccount();
     if (authority === null) return;
     const current = () => preferenceAccountIsCurrent(authority);
+    // Load the destination's cache policy alongside folder discovery.
+    void loadSettings().catch(() => undefined);
     const session = verifiedSession??await client.session();
     if (!current()) return;
     lastVerifiedSession=session;
@@ -2209,8 +2211,19 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const req = beginListRequest();
     setListLoading(true);
     if(settingsLoadStatus()!=='ready'){
-      let policyWait:ReturnType<typeof setTimeout>|undefined;
-      try{await Promise.race([loadSettings(),new Promise<void>(resolve=>{policyWait=setTimeout(resolve,1000);})]);}finally{clearTimeout(policyWait);}
+      const settingsRequest = loadSettings();
+      // loadSettings can restore the verified account's settings synchronously.
+      // When it does, paint cached rows while its network refresh is in flight.
+      if (settingsLoadStatus() !== 'ready') {
+        let policyWait: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([settingsRequest, new Promise<void>(resolve => {
+            policyWait = setTimeout(resolve, 1000);
+          })]);
+        } finally {
+          clearTimeout(policyWait);
+        }
+      }
       if(!isCurrent(req)){endListRequest(req);return;}
     }
     const request=pageRequest(acct,src,0,pageSize(),true),owner=cacheOwner();
@@ -3009,7 +3022,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   async function init(): Promise<void> {
-    await hydrateDrafts();
+    const draftsReady = hydrateDrafts();
     installLinkedMailbox(null);
     setPrimaryMailboxAuthority(undefined);
     suspendAccountPreferences();
@@ -3018,13 +3031,21 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // A restart answers 502/503/504 or refuses the connection; neither says the
       // session ended, so wait it out. Only a 401 below is the signed-out answer.
       const user = await retryWhileUnreachable(() => client.me());
+      await draftsReady;
       primaryIdentity=user;
       setPrimaryMailboxAuthority(user.storageAuthority);
       void rememberSuccessfulSigninIfAllowed(user.username);
       setMe(user);
       setAccountId(user.accountId);
       activateAccountPreferences(user.accountId,user.storageAuthority);
-      await loadMailFor(user);
+      setListLoading(!mustChangePassword(user));
+      const opening = loadMailFor(user);
+      setAuthChecked(true);
+      try {
+        await opening;
+      } finally {
+        if (pageSource() === null) setListLoading(false);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setMe(null);

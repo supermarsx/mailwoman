@@ -864,6 +864,8 @@ export function MailboxScreen(): JSX.Element {
   let restoringGeneration:number|undefined;
   createEffect(()=>{
     const owner=workspaceOwner(),status=settingsLoadStatus();const enabled=settings()['mail.resumeTabs']?.value!==false;
+    // The shell can mount while the initial mailbox is still being resolved.
+    if(app.listLoading()&&app.mailboxes().length===0)return;
     if(!enabled){
       clearWorkspace();
       // Disabling saved tabs must not disable explicit module deep links.

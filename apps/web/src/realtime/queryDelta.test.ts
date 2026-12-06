@@ -7,6 +7,14 @@ const snapshot=(values=['a','b','c']):QuerySnapshot=>({using:['urn:ietf:params:j
 const deltas=(removed:string[],added:{id:string;index:number}[],updated:string[],total:number):JmapResponse=>({sessionState:'s',methodResponses:[['Email/queryChanges',{accountId:'account',oldQueryState:'q1',newQueryState:'q2',removed,added,total},'delta-query'],['Email/changes',{accountId:'account',oldState:'e1',newState:'e2',created:[],updated,destroyed:[],hasMoreChanges:false},'delta-emails']]});
 function api(...responses:JmapResponse[]){const call=vi.fn<Client['jmap']>();for(const response of responses)call.mockResolvedValueOnce(response);return call;}
 const get=(rows:Email[]):JmapResponse=>({sessionState:'s',methodResponses:[['Email/get',{accountId:'account',state:'e2',list:rows,notFound:[]},'delta-get']]});
+it('reuses the verified snapshot when the cursor, total and complete page are unchanged',async()=>{
+ const baseline=snapshot(),unchanged=deltas([],[],[],3);
+ unchanged.methodResponses[0]![1]['newQueryState']=baseline.queryState;
+ unchanged.methodResponses[1]![1]['newState']=baseline.emailState;
+ const call=api(unchanged);
+ expect(await reconcileQuery(baseline,call)).toBe(baseline);
+ expect(call).toHaveBeenCalledTimes(1);
+});
 it('updates only changed rows and inserts/removes using the new query indices',async()=>{
  const baseline=snapshot(),changed={...row('c'),keywords:{$seen:true}};
  const call=api(deltas(['b'],[{id:'new',index:0}],['c'],3),get([row('new'),changed]));

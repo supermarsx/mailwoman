@@ -30,6 +30,25 @@ function transport():Client{return {
   })})),sanitize:vi.fn(async value=>value),onNetwork:vi.fn(()=>()=>undefined),
 };}
 describe('mailbox switching publication',()=>{
+  it('makes the authenticated shell available before the initial folders arrive',async()=>{
+    const client=transport();
+    const respond=vi.mocked(client.jmap).getMockImplementation()!;
+    let release!:()=>void;
+    vi.mocked(client.jmap).mockImplementationOnce(async (request,options)=>{
+      await new Promise<void>(resolve=>{release=resolve;});
+      return respond(request,options);
+    });
+    await createRoot(async dispose=>{try{
+      const mail=createMailSlice({client,showToast:vi.fn()});
+      const boot=mail.init();
+      await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+      expect(mail.authChecked()).toBe(true);
+      expect(mail.listLoading()).toBe(true);
+      release();
+      await boot;
+      expect(mail.messages()[0]?.subject).toBe('parent');
+    }finally{dispose();}});
+  });
   it('installs verified child state and restores primary without replacing its login',async()=>{
     const client=transport();
     await createRoot(async dispose=>{try{
@@ -119,7 +138,21 @@ it('uses a warm verified identity only after fresh linked authorization and refr
  const client=transport();await createRoot(async dispose=>{try{
  const mail=createMailSlice({client,showToast:vi.fn()});await mail.login({username:'parent',password:'p'});await mail.switchLinkedMailbox('child-link');await mail.switchLinkedMailbox(null);
  vi.mocked(client.me).mockClear();vi.mocked(client.session).mockClear();authorize.mockClear();
- await mail.switchLinkedMailbox('child-link');expect(authorize).toHaveBeenCalledWith('child-link');expect(client.me).not.toHaveBeenCalled();expect(client.session).not.toHaveBeenCalled();expect(mail.messages()[0]?.subject).toBe('child');
+ const respond=vi.mocked(client.jmap).getMockImplementation()!;
+ let release!:()=>void;
+ vi.mocked(client.jmap).mockImplementation(async (request,options)=>{
+  if(activeLinkedMailbox()&&request.methodCalls[0]?.[0]==='Email/query'){
+   await new Promise<void>(resolve=>{release=resolve;});
+  }
+  return respond(request,options);
+ });
+ const switched=mail.switchLinkedMailbox('child-link');
+ await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+ expect(authorize).toHaveBeenCalledWith('child-link');expect(client.me).not.toHaveBeenCalled();expect(client.session).not.toHaveBeenCalled();
+ expect(mail.messages()[0]?.subject).toBe('child');
+ expect(mail.listLoading()).toBe(false);
+ release();
+ await switched;
  }finally{dispose();}});
 });
 it('never publishes warm child data when fresh authorization refuses it',async()=>{

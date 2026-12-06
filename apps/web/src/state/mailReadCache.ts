@@ -92,7 +92,7 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
  }
  function load(captured:PreferenceAccount,key:string,kind:MailCacheKind,loader:Loader<T>,request:{force?:boolean;signal?:AbortSignal}={}):Promise<T>{
   syncPolicy();if(!admitted(captured)||request.signal?.aborted)return Promise.reject(aborted());
-  const hit=peek(captured,key,kind);if(!request.force&&hit?.fresh)return Promise.resolve(hit.value);
+  if(!request.force){const hit=peek(captured,key,kind);if(hit?.fresh)return Promise.resolve(hit.value);}
   const existing=jobs.get(id(key,kind));
   for(const job of [...jobs.values()])if(job.speculative&&job!==existing)cancel(job);
   const job=existing??make(captured,key,kind,loader,false);job.speculative=false;
@@ -107,7 +107,11 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   });
  }
  function prefetch(captured:PreferenceAccount,key:string,kind:MailCacheKind,loader:Loader<T>,request:PrefetchOptions):()=>void{
-  const p=syncPolicy();if(!admitted(captured)||!speculativeAllowed(kind,request,p)||peek(captured,key,kind)?.fresh||jobs.has(id(key,kind)))return ()=>undefined;
+  const p=syncPolicy();if(!admitted(captured)||!speculativeAllowed(kind,request,p))return ()=>undefined;
+  trim(p);
+  const cacheKey=id(key,kind),entry=entries.get(cacheKey);
+  if(entry){entries.delete(cacheKey);entries.set(cacheKey,entry);}
+  if((entry&&now()-entry.at<=p.freshSeconds*1000)||jobs.has(cacheKey))return ()=>undefined;
   const queued=[...jobs.values()].filter(job=>job.speculative&&!job.started);
   if(queued.length>=p.maxQueued){
    // Idle folder warming must leave room for bodies and actual pointer/focus hints.
