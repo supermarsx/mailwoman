@@ -249,3 +249,28 @@ cf-reset = Ripristina le impostazioni predefinite
 cf-reset-done = Ripristina le impostazioni predefinite.
 
 cf-saving-failed = Impossibile salvare. Riprova.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Formatta durante la digitazione: grassetto, corsivo, codice
+
+cf-format-autoformatInline-desc = Digitare **testo**, *testo*, `testo` o ~~testo~~ formatta il testo. Un Backspace o Annulla ripristina quanto digitato.
+
+cf-format-autoformatBlocks = Formatta durante la digitazione: titoli, elenchi, citazioni
+
+cf-format-autoformatBlocks-desc = A inizio paragrafo, "# ", "- ", "1. ", "[ ] " o "> " avvia un titolo, un elenco, un elenco di controllo o una citazione; "---" e Invio inserisce una linea. Nel testo normale gli elenchi continuano con Invio.
+
+cf-format-autoformatLinks = Trasforma in collegamenti gli indirizzi digitati
+
+cf-format-autoformatLinks-desc = Un indirizzo web o e-mail diventa un collegamento quando si digita uno spazio o si preme Invio dopo di esso.
+
+cf-format-autoformatTypography = Virgolette tipografiche, lineette e puntini di sospensione durante la digitazione
+
+cf-format-autoformatTypography-desc = Disattivato finché non lo si attiva. Le virgolette diritte diventano quelle della lingua in cui si scrive; " -- " diventa una lineetta enne, "---" una lineetta emme, "..." i puntini di sospensione. Non si applica a testo giapponese, cinese o arabo.
+
+cf-format-tidy = Comandi di riordino
+
+cf-format-tidy-desc = Il menu Riordina e Ctrl+Alt+T: rimuovere spazi superflui e paragrafi vuoti, adattare al carattere del messaggio, pulire la formattazione incollata, virgolette tipografiche o diritte. L’originale citato e la firma non vengono modificati.
+
+cf-options-sendShortcut = Invia con Ctrl+Invio
+
+cf-options-sendShortcut-desc = Disattivato finché non lo si attiva. Ctrl+Invio (Comando+Invio su Mac) invia il messaggio con gli stessi controlli del pulsante Invia.

@@ -249,3 +249,28 @@ cf-reset = Réinitialiser aux valeurs par défaut
 cf-reset-done = Réinitialiser aux valeurs par défaut.
 
 cf-saving-failed = Impossible d'enregistrer. Essayer à nouveau.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Mise en forme à la saisie : gras, italique, code
+
+cf-format-autoformatInline-desc = Saisir **texte**, *texte*, `texte` ou ~~texte~~ met le texte en forme. Un retour arrière ou Annuler rétablit la saisie.
+
+cf-format-autoformatBlocks = Mise en forme à la saisie : titres, listes, citations
+
+cf-format-autoformatBlocks-desc = En début de paragraphe, « # », « - », « 1. », « [ ] » ou « > » suivi d’une espace commence un titre, une liste, une liste de contrôle ou une citation ; « --- » puis Entrée insère une ligne. En texte brut, les listes continuent avec Entrée.
+
+cf-format-autoformatLinks = Transformer les adresses saisies en liens
+
+cf-format-autoformatLinks-desc = Une adresse web ou e-mail devient un lien lorsque vous saisissez une espace ou appuyez sur Entrée après elle.
+
+cf-format-autoformatTypography = Guillemets typographiques, tirets et points de suspension à la saisie
+
+cf-format-autoformatTypography-desc = Désactivé tant que vous ne l’activez pas. Les guillemets droits deviennent ceux de la langue du texte ; « -- » devient un tiret demi-cadratin, « --- » un tiret cadratin, « ... » des points de suspension. Non appliqué au texte japonais, chinois ou arabe.
+
+cf-format-tidy = Commandes de nettoyage
+
+cf-format-tidy-desc = Le menu Nettoyer et Ctrl+Alt+T : supprimer les espaces superflues et les paragraphes vides, adapter à la police du message, nettoyer la mise en forme collée, guillemets typographiques ou droits. Le message cité et la signature ne sont pas modifiés.
+
+cf-options-sendShortcut = Envoyer avec Ctrl+Entrée
+
+cf-options-sendShortcut-desc = Désactivé tant que vous ne l’activez pas. Ctrl+Entrée (Commande+Entrée sur Mac) envoie le message avec les mêmes vérifications que le bouton Envoyer.

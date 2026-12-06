@@ -249,3 +249,28 @@ cf-reset = Auf Standardeinstellungen zurücksetzen
 cf-reset-done = Auf Standardeinstellungen zurücksetzen.
 
 cf-saving-failed = Konnte nicht gespeichert werden. Versuchen Sie es erneut.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Beim Tippen formatieren: fett, kursiv, Code
+
+cf-format-autoformatInline-desc = Die Eingabe von **Text**, *Text*, `Text` oder ~~Text~~ formatiert den Text. Einmal Rücktaste oder Rückgängig stellt die Eingabe wieder her.
+
+cf-format-autoformatBlocks = Beim Tippen formatieren: Überschriften, Listen, Zitate
+
+cf-format-autoformatBlocks-desc = Am Absatzanfang beginnen „# “, „- “, „1. “, „[ ] “ oder „> “ eine Überschrift, Liste, Checkliste oder ein Zitat; „---“ und Eingabe fügt eine Linie ein. Im reinen Text werden Listen mit Eingabe fortgesetzt.
+
+cf-format-autoformatLinks = Eingegebene Adressen in Links umwandeln
+
+cf-format-autoformatLinks-desc = Eine Web- oder E-Mail-Adresse wird zum Link, wenn Sie danach ein Leerzeichen eingeben oder die Eingabetaste drücken.
+
+cf-format-autoformatTypography = Typografische Anführungszeichen, Gedankenstriche und Auslassungspunkte beim Tippen
+
+cf-format-autoformatTypography-desc = Aus, solange Sie es nicht einschalten. Gerade Anführungszeichen werden zu den Anführungszeichen der Sprache, in der Sie schreiben; „ -- “ wird zum Halbgeviertstrich, „---“ zum Geviertstrich, „...“ zu Auslassungspunkten. Nicht in japanischem, chinesischem oder arabischem Text.
+
+cf-format-tidy = Aufräumbefehle
+
+cf-format-tidy-desc = Das Menü „Aufräumen“ und Strg+Alt+T: überflüssige Leerzeichen und leere Absätze entfernen, an die Schrift der Nachricht anpassen, eingefügte Formatierung bereinigen, Anführungszeichen typografisch oder gerade setzen. Das zitierte Original und die Signatur bleiben unverändert.
+
+cf-options-sendShortcut = Mit Strg+Eingabe senden
+
+cf-options-sendShortcut-desc = Aus, solange Sie es nicht einschalten. Strg+Eingabe (Befehl+Eingabe auf dem Mac) sendet die Nachricht mit denselben Prüfungen wie die Schaltfläche „Senden“.

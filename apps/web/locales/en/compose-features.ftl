@@ -129,3 +129,17 @@ cf-format-fontDialog-desc = The Font dialog and Ctrl+D.
 cf-insert-signature = Signatures
 cf-insert-signatureEdit = Manage signatures
 cf-options-signaturePosition = Signature position
+
+# t127: format while typing, Tidy, and the send shortcut.
+cf-format-autoformatInline = Format while typing: bold, italic, code
+cf-format-autoformatInline-desc = Typing **text**, *text*, `text` or ~~text~~ formats the text. One Backspace or Undo restores what you typed.
+cf-format-autoformatBlocks = Format while typing: headings, lists, quotes
+cf-format-autoformatBlocks-desc = At the start of a paragraph, "# ", "- ", "1. ", "[ ] " or "> " followed by a space starts a heading, list, checklist or quote; "---" and Enter inserts a line. Lists continue on Enter in plain text.
+cf-format-autoformatLinks = Turn typed addresses into links
+cf-format-autoformatLinks-desc = A web address or an e-mail address becomes a link when you type a space or press Enter after it.
+cf-format-autoformatTypography = Curly quotes, dashes and ellipsis while typing
+cf-format-autoformatTypography-desc = Off unless you turn it on. Straight quotes become the quotation marks of the language you write in; " -- " becomes an en dash, "---" an em dash, "..." an ellipsis. Not applied in Japanese, Chinese or Arabic text.
+cf-format-tidy = Tidy commands
+cf-format-tidy-desc = The Tidy menu and Ctrl+Alt+T: remove extra spaces and empty paragraphs, match the message font, clean pasted formatting, curl or straighten quotes. The quoted original and the signature are not changed.
+cf-options-sendShortcut = Send with Ctrl+Enter
+cf-options-sendShortcut-desc = Off unless you turn it on. Ctrl+Enter (Command+Enter on a Mac) sends the message through the same checks as the Send button.

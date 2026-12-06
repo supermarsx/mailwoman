@@ -249,3 +249,28 @@ cf-reset = デフォルトにリセットする
 cf-reset-done = デフォルトにリセットします。
 
 cf-saving-failed = 保存できませんでした。もう一度やり直してください。
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = 入力中に書式設定: 太字、斜体、コード
+
+cf-format-autoformatInline-desc = **テキスト**、*テキスト*、`テキスト`、~~テキスト~~ と入力すると書式が設定されます。Backspace または「元に戻す」を 1 回で入力した内容に戻ります。
+
+cf-format-autoformatBlocks = 入力中に書式設定: 見出し、リスト、引用
+
+cf-format-autoformatBlocks-desc = 段落の先頭で「# 」「- 」「1. 」「[ ] 」「> 」を入力すると、見出し、リスト、チェックリスト、引用が始まります。「---」と Enter で線を挿入します。プレーンテキストでは Enter でリストが続きます。
+
+cf-format-autoformatLinks = 入力したアドレスをリンクにする
+
+cf-format-autoformatLinks-desc = Web アドレスやメールアドレスの後にスペースを入力するか Enter を押すと、リンクになります。
+
+cf-format-autoformatTypography = 入力中に引用符、ダッシュ、三点リーダーを変換
+
+cf-format-autoformatTypography-desc = オンにするまでオフです。直線の引用符は入力している言語の引用符になり、「 -- 」は半角ダッシュ、「---」は全角ダッシュ、「...」は三点リーダーになります。日本語、中国語、アラビア語のテキストには適用されません。
+
+cf-format-tidy = 整えるコマンド
+
+cf-format-tidy-desc = 「整える」メニューと Ctrl+Alt+T: 余分なスペースと空の段落の削除、メッセージのフォントへの統一、貼り付けた書式の整理、引用符の変換。引用された元のメッセージと署名は変更されません。
+
+cf-options-sendShortcut = Ctrl+Enter で送信
+
+cf-options-sendShortcut-desc = オンにするまでオフです。Ctrl+Enter（Mac では Command+Enter）で、送信ボタンと同じ確認を経てメッセージを送信します。

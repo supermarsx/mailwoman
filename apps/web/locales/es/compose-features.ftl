@@ -249,3 +249,28 @@ cf-reset = Restablecer los valores predeterminados
 cf-reset-done = Restablecer los valores predeterminados.
 
 cf-saving-failed = No se pudo guardar. Intentar otra vez.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Formato al escribir: negrita, cursiva, código
+
+cf-format-autoformatInline-desc = Escribir **texto**, *texto*, `texto` o ~~texto~~ da formato al texto. Un Retroceso o Deshacer restaura lo escrito.
+
+cf-format-autoformatBlocks = Formato al escribir: títulos, listas, citas
+
+cf-format-autoformatBlocks-desc = Al inicio de un párrafo, "# ", "- ", "1. ", "[ ] " o "> " inicia un título, una lista, una lista de comprobación o una cita; "---" e Intro inserta una línea. En texto sin formato, las listas continúan con Intro.
+
+cf-format-autoformatLinks = Convertir en enlaces las direcciones escritas
+
+cf-format-autoformatLinks-desc = Una dirección web o de correo se convierte en enlace al escribir un espacio o pulsar Intro después.
+
+cf-format-autoformatTypography = Comillas tipográficas, rayas y puntos suspensivos al escribir
+
+cf-format-autoformatTypography-desc = Desactivado salvo que lo active. Las comillas rectas pasan a ser las del idioma en que escribe; " -- " se convierte en raya corta, "---" en raya y "..." en puntos suspensivos. No se aplica a texto en japonés, chino o árabe.
+
+cf-format-tidy = Comandos para ordenar
+
+cf-format-tidy-desc = El menú Ordenar y Ctrl+Alt+T: eliminar espacios sobrantes y párrafos vacíos, igualar a la fuente del mensaje, limpiar el formato pegado, comillas tipográficas o rectas. El original citado y la firma no se modifican.
+
+cf-options-sendShortcut = Enviar con Ctrl+Intro
+
+cf-options-sendShortcut-desc = Desactivado salvo que lo active. Ctrl+Intro (Comando+Intro en Mac) envía el mensaje con las mismas comprobaciones que el botón Enviar.

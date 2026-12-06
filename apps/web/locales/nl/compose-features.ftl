@@ -249,3 +249,28 @@ cf-reset = Resetten naar standaardwaarden
 cf-reset-done = Resetten naar standaardwaarden.
 
 cf-saving-failed = Kan niet opslaan. Probeer het opnieuw.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Opmaken tijdens typen: vet, cursief, code
+
+cf-format-autoformatInline-desc = Als u **tekst**, *tekst*, `tekst` of ~~tekst~~ typt, wordt de tekst opgemaakt. Eén keer Backspace of Ongedaan maken herstelt wat u typte.
+
+cf-format-autoformatBlocks = Opmaken tijdens typen: koppen, lijsten, citaten
+
+cf-format-autoformatBlocks-desc = Aan het begin van een alinea start "# ", "- ", "1. ", "[ ] " of "> " een kop, lijst, controlelijst of citaat; "---" en Enter voegt een lijn in. In platte tekst gaan lijsten verder met Enter.
+
+cf-format-autoformatLinks = Getypte adressen in koppelingen omzetten
+
+cf-format-autoformatLinks-desc = Een web- of e-mailadres wordt een koppeling wanneer u er een spatie achter typt of op Enter drukt.
+
+cf-format-autoformatTypography = Gekrulde aanhalingstekens, streepjes en beletselteken tijdens typen
+
+cf-format-autoformatTypography-desc = Uit tenzij u het inschakelt. Rechte aanhalingstekens worden de aanhalingstekens van de taal waarin u schrijft; " -- " wordt een half kastlijntje, "---" een kastlijntje, "..." een beletselteken. Niet toegepast in Japanse, Chinese of Arabische tekst.
+
+cf-format-tidy = Opruimopdrachten
+
+cf-format-tidy-desc = Het menu Opruimen en Ctrl+Alt+T: overbodige spaties en lege alinea’s verwijderen, aanpassen aan het lettertype van het bericht, geplakte opmaak opschonen, gekrulde of rechte aanhalingstekens. Het geciteerde origineel en de handtekening worden niet gewijzigd.
+
+cf-options-sendShortcut = Verzenden met Ctrl+Enter
+
+cf-options-sendShortcut-desc = Uit tenzij u het inschakelt. Ctrl+Enter (Command+Enter op een Mac) verzendt het bericht met dezelfde controles als de knop Verzenden.

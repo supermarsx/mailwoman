@@ -249,3 +249,28 @@ cf-reset = Redefinir para os padrões
 cf-reset-done = Redefinir para os padrões.
 
 cf-saving-failed = Não foi possível salvar. Tente novamente.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Formatar ao digitar: negrito, itálico, código
+
+cf-format-autoformatInline-desc = Digitar **texto**, *texto*, `texto` ou ~~texto~~ formata o texto. Um Backspace ou Desfazer restaura o que foi digitado.
+
+cf-format-autoformatBlocks = Formatar ao digitar: títulos, listas, citações
+
+cf-format-autoformatBlocks-desc = No início de um parágrafo, "# ", "- ", "1. ", "[ ] " ou "> " inicia um título, uma lista, uma lista de verificação ou uma citação; "---" e Enter insere uma linha. Em texto sem formatação, as listas continuam com Enter.
+
+cf-format-autoformatLinks = Transformar endereços digitados em links
+
+cf-format-autoformatLinks-desc = Um endereço da web ou de e-mail vira link quando você digita um espaço ou pressiona Enter depois dele.
+
+cf-format-autoformatTypography = Aspas curvas, travessões e reticências ao digitar
+
+cf-format-autoformatTypography-desc = Desativado a menos que você ative. Aspas retas viram as aspas do idioma em que você escreve; " -- " vira meia-risca, "---" travessão e "..." reticências. Não se aplica a texto em japonês, chinês ou árabe.
+
+cf-format-tidy = Comandos de organização
+
+cf-format-tidy-desc = O menu Organizar e Ctrl+Alt+T: remover espaços extras e parágrafos vazios, igualar à fonte da mensagem, limpar formatação colada, aspas curvas ou retas. O original citado e a assinatura não são alterados.
+
+cf-options-sendShortcut = Enviar com Ctrl+Enter
+
+cf-options-sendShortcut-desc = Desativado a menos que você ative. Ctrl+Enter (Command+Enter no Mac) envia a mensagem com as mesmas verificações do botão Enviar.

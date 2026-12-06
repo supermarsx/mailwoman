@@ -249,3 +249,28 @@ cf-reset = Przywróć ustawienia domyślne
 cf-reset-done = Przywróć ustawienia domyślne.
 
 cf-saving-failed = Nie udało się zapisać. Spróbuj ponownie.
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Formatowanie podczas pisania: pogrubienie, kursywa, kod
+
+cf-format-autoformatInline-desc = Wpisanie **tekst**, *tekst*, `tekst` lub ~~tekst~~ formatuje tekst. Jeden Backspace lub Cofnij przywraca wpisany tekst.
+
+cf-format-autoformatBlocks = Formatowanie podczas pisania: nagłówki, listy, cytaty
+
+cf-format-autoformatBlocks-desc = Na początku akapitu "# ", "- ", "1. ", "[ ] " lub "> " rozpoczyna nagłówek, listę, listę kontrolną lub cytat; "---" i Enter wstawia linię. W zwykłym tekście listy są kontynuowane po Enter.
+
+cf-format-autoformatLinks = Zamieniaj wpisane adresy na łącza
+
+cf-format-autoformatLinks-desc = Adres internetowy lub e-mail staje się łączem po wpisaniu spacji lub naciśnięciu Enter.
+
+cf-format-autoformatTypography = Cudzysłowy drukarskie, pauzy i wielokropek podczas pisania
+
+cf-format-autoformatTypography-desc = Wyłączone, dopóki tego nie włączysz. Proste cudzysłowy stają się cudzysłowami języka, w którym piszesz; " -- " staje się półpauzą, "---" pauzą, "..." wielokropkiem. Nie dotyczy tekstu japońskiego, chińskiego ani arabskiego.
+
+cf-format-tidy = Polecenia porządkowania
+
+cf-format-tidy-desc = Menu Uporządkuj i Ctrl+Alt+T: usuwanie zbędnych spacji i pustych akapitów, dopasowanie do czcionki wiadomości, czyszczenie wklejonego formatowania, cudzysłowy drukarskie lub proste. Cytowany oryginał i podpis nie są zmieniane.
+
+cf-options-sendShortcut = Wysyłaj za pomocą Ctrl+Enter
+
+cf-options-sendShortcut-desc = Wyłączone, dopóki tego nie włączysz. Ctrl+Enter (Command+Enter na Macu) wysyła wiadomość z tymi samymi sprawdzeniami co przycisk Wyślij.

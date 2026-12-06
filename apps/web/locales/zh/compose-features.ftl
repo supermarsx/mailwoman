@@ -249,3 +249,28 @@ cf-reset = 重置为默认值
 cf-reset-done = 重置为默认值。
 
 cf-saving-failed = 无法保存。再试一次。
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = 键入时设置格式：加粗、斜体、代码
+
+cf-format-autoformatInline-desc = 键入 **文本**、*文本*、`文本` 或 ~~文本~~ 会设置文本格式。按一次退格键或撤销即可恢复键入的内容。
+
+cf-format-autoformatBlocks = 键入时设置格式：标题、列表、引用
+
+cf-format-autoformatBlocks-desc = 在段落开头键入“# ”、“- ”、“1. ”、“[ ] ”或“> ”可开始标题、列表、清单或引用；键入“---”并按 Enter 可插入一条线。在纯文本中按 Enter 可继续列表。
+
+cf-format-autoformatLinks = 将键入的地址转换为链接
+
+cf-format-autoformatLinks-desc = 在网址或电子邮件地址后键入空格或按 Enter 时，它会变成链接。
+
+cf-format-autoformatTypography = 键入时使用弯引号、破折号和省略号
+
+cf-format-autoformatTypography-desc = 除非你打开，否则关闭。直引号会变为所写语言的引号；“ -- ”变为短破折号，“---”变为长破折号，“...”变为省略号。不适用于日语、中文或阿拉伯语文本。
+
+cf-format-tidy = 整理命令
+
+cf-format-tidy-desc = “整理”菜单和 Ctrl+Alt+T：删除多余空格和空段落、匹配邮件字体、清理粘贴的格式、改用弯引号或直引号。不更改引用的原文和签名。
+
+cf-options-sendShortcut = 按 Ctrl+Enter 发送
+
+cf-options-sendShortcut-desc = 除非你打开，否则关闭。Ctrl+Enter（Mac 上为 Command+Enter）会经过与“发送”按钮相同的检查后发送邮件。

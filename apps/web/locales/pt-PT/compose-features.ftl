@@ -129,3 +129,28 @@ cf-format-fontDialog-desc = O diálogo de tipo de letra e Ctrl+D.
 cf-insert-signature = Assinaturas
 cf-insert-signatureEdit = Gerir assinaturas
 cf-options-signaturePosition = Posição da assinatura
+
+# Machine translation (t127, 2026-12). Not reviewed by a native speaker.
+cf-format-autoformatInline = Formatar ao escrever: negrito, itálico, código
+
+cf-format-autoformatInline-desc = Escrever **texto**, *texto*, `texto` ou ~~texto~~ formata o texto. Um Retrocesso ou Anular repõe o que escreveu.
+
+cf-format-autoformatBlocks = Formatar ao escrever: títulos, listas, citações
+
+cf-format-autoformatBlocks-desc = No início de um parágrafo, "# ", "- ", "1. ", "[ ] " ou "> " inicia um título, uma lista, uma lista de verificação ou uma citação; "---" e Enter insere uma linha. Em texto simples, as listas continuam com Enter.
+
+cf-format-autoformatLinks = Transformar endereços escritos em ligações
+
+cf-format-autoformatLinks-desc = Um endereço web ou de e-mail torna-se uma ligação quando escreve um espaço ou prime Enter a seguir.
+
+cf-format-autoformatTypography = Aspas curvas, travessões e reticências ao escrever
+
+cf-format-autoformatTypography-desc = Desativado a menos que o ative. As aspas retas passam a ser as aspas do idioma em que escreve; " -- " passa a meia-risca, "---" a travessão e "..." a reticências. Não se aplica a texto em japonês, chinês ou árabe.
+
+cf-format-tidy = Comandos de arrumação
+
+cf-format-tidy-desc = O menu Arrumar e Ctrl+Alt+T: remover espaços a mais e parágrafos vazios, igualar ao tipo de letra da mensagem, limpar formatação colada, aspas curvas ou retas. O original citado e a assinatura não são alterados.
+
+cf-options-sendShortcut = Enviar com Ctrl+Enter
+
+cf-options-sendShortcut-desc = Desativado a menos que o ative. Ctrl+Enter (Command+Enter num Mac) envia a mensagem com as mesmas verificações do botão Enviar.
