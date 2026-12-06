@@ -1,6 +1,7 @@
 import type { CryptoKey } from '../../api/crypto-types.ts';
 import { apiFetch } from '../../api/http.ts';
 import { buildDownloadUrl } from '../../viewers/attachments.ts';
+import { cachedDigest, hashBlob } from '../../files/hash/fileHash.ts';
 
 export interface HashFile { blobId:string; name:string; size:number; contentType:string|null }
 
@@ -20,22 +21,35 @@ export function publicIdentityFile(keys:readonly CryptoKey[],address:string,now=
   return null;
 }
 
-/** Sequential and bounded: only account-authorized original blob bytes are hashed. */
+/** The bytes as a Blob for the hashing service, which reads it in slices (in its worker where there is one).
+ * A platform whose Blob has no `arrayBuffer` (older engines, jsdom) gets a view with the two members the service uses. */
+function readableBlob(bytes:ArrayBuffer):Blob {
+  const blob=new Blob([bytes]);
+  if(typeof blob.arrayBuffer==='function')return blob;
+  return {size:bytes.byteLength,slice:(start:number,end:number)=>({arrayBuffer:async()=>bytes.slice(start,end)})} as unknown as Blob;
+}
+
+/** Sequential and bounded: only account-authorized original blob bytes are hashed.
+ * The digest of a blob is kept by the shared hashing service under account, blob id and size, so a
+ * rename or a change of order builds the manifest again without downloading any file. A file whose
+ * size is not known (0) has no such key and is always read. */
 export async function attachmentHashManifest(files:readonly HashFile[],template:string,accountId:string,signal:AbortSignal,maxBytes=50_000_000):Promise<string> {
-  if(!globalThis.crypto?.subtle)throw new Error('SHA-256 unavailable');
   const rows:string[]=[];
   for(const file of files) {
     signal.throwIfAborted();
     if(file.size>maxBytes)throw new Error('Attachment exceeds hash limit');
-    const response=await apiFetch(buildDownloadUrl(template,{accountId,blobId:file.blobId,name:file.name,mime:file.contentType??'application/octet-stream'}),{credentials:'same-origin',signal});
-    if(!response.ok||!response.body)throw new Error('Attachment unavailable for hashing');
-    const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
-    try {while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>maxBytes)throw new Error('Attachment exceeds hash limit');chunks.push(part.value);}}
-    finally {await reader.cancel();reader.releaseLock();}
-    if(file.size>0&&size!==file.size)throw new Error('Attachment size changed');
-    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-    const digest=await crypto.subtle.digest('SHA-256',bytes);signal.throwIfAborted();
-    const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    let hex=file.size>0?cachedDigest({accountId,blobId:file.blobId,size:file.size}):undefined;
+    if(hex===undefined) {
+      const response=await apiFetch(buildDownloadUrl(template,{accountId,blobId:file.blobId,name:file.name,mime:file.contentType??'application/octet-stream'}),{credentials:'same-origin',signal});
+      if(!response.ok||!response.body)throw new Error('Attachment unavailable for hashing');
+      const declared=Number(response.headers.get('content-length')??Number.NaN);
+      if(Number.isFinite(declared)&&declared>maxBytes){await response.body.cancel().catch(()=>undefined);throw new Error('Attachment exceeds hash limit');}
+      const bytes=await response.arrayBuffer();signal.throwIfAborted();
+      if(bytes.byteLength>maxBytes)throw new Error('Attachment exceeds hash limit');
+      if(file.size>0&&bytes.byteLength!==file.size)throw new Error('Attachment size changed');
+      // The key names the bytes in hand; the service ignores it when its size differs from the Blob's.
+      hex=await hashBlob(readableBlob(bytes),{key:{accountId,blobId:file.blobId,size:bytes.byteLength},signal});signal.throwIfAborted();
+    }
     rows.push(`${hex}  ${JSON.stringify(file.name)}`);
   }
   return rows.length?`SHA-256 attachment checksums\n${rows.join('\n')}`:'';
