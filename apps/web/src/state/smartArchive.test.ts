@@ -6,8 +6,8 @@ import {SMART_ARCHIVE_DEFAULTS,eligibleSmartArchiveFolders,needsSmartArchiveRevi
 beforeAll(async()=>{await import('./smartArchivePlanner.ts');},30000);
 import type {Email,Mailbox,JmapRequest,JmapResponse} from '../api/jmap-types.ts';
 import {rowActionLayout} from './rowActionLayout.ts';
-const state=vi.hoisted(()=>({ready:true,values:{} as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>state.values,settingsLoadStatus:()=>state.ready?'ready':'loading',settingsConfirmed:()=>state.ready}));
+const state=vi.hoisted(()=>({ready:true,kept:false,values:{} as Record<string,{value:unknown}>}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>state.values,settingsLoadStatus:()=>state.ready||state.kept?'ready':'loading',settingsConfirmed:()=>state.ready}));
 const box=(id:string,extra:Partial<Mailbox>={}):Mailbox=>({id,name:id,parentId:null,role:null,sortOrder:0,totalEmails:0,unreadEmails:0,...extra});
 const boxes=[box('inbox',{role:'inbox'}),box('archive',{role:'archive'}),box('clients'),box('work',{parentId:'clients'}),box('other'),box('trash',{role:'trash'}),box('readonly',{myRights:{mayAddItems:false} as NonNullable<Mailbox['myRights']>}),box('search',{mailwomanSearchQuery:'from:a'})];
 const email=(id:string,folder='inbox',from='alice@example.test',day=20):Email=>({id,subject:id,from:[{email:from,name:null}],to:[],mailboxIds:{[folder]:true},receivedAt:`2026-11-${day}T12:00:00Z`,preview:'',threadId:'thread'});
@@ -20,8 +20,15 @@ const queryFor=(list:Email[])=>vi.fn(async(request:JmapRequest):Promise<JmapResp
  return{sessionState:'s',methodResponses:request.methodCalls.map(([method,call,tag])=>[method,method==='Thread/get'?{accountId:'acct',state:'thread-state',list:(call['ids'] as string[]).map(id=>({id,emailIds:list.filter(email=>email.threadId===id).map(email=>email.id)}))}:method==='Email/get'?{accountId:'acct',list:page,notFound:[]}:{accountId:'acct',queryState:'stable',position,total:filtered.length,ids:page.map(value=>value.id)},tag])};
 });
 
-afterEach(()=>{state.ready=true;state.values={};});
+afterEach(()=>{state.ready=true;state.kept=false;state.values={};});
 describe('Smart Archive policy and matching',()=>{
+ it('stays off while the shown map is a kept copy (ready) that this visit has not confirmed',()=>{
+  state.values={'mail.smartArchive.enabled':{value:true},'mail.smartArchive.replaceArchive':{value:true}};
+  state.ready=false;state.kept=true;
+  expect(smartArchivePolicy().enabled).toBe(false);expect(replacesArchive()).toBe(false);
+  state.ready=true;
+  expect(smartArchivePolicy().enabled).toBe(true);expect(replacesArchive()).toBe(true);
+ });
  it('keeps enablement and replacement off by default and waits for authenticated settings',()=>{expect(smartArchivePolicy().enabled).toBe(false);expect(replacesArchive()).toBe(false);state.values={'mail.smartArchive.enabled':{value:true},'mail.smartArchive.replaceArchive':{value:true}};state.ready=false;expect(replacesArchive()).toBe(false);state.ready=true;expect(replacesArchive()).toBe(true);});
  it('keeps Smart Archive distinct in default quick actions and folds it into Archive only for replacement',()=>{expect(rowActionLayout().quick).not.toContain('smart-archive');state.values={'mail.smartArchive.enabled':{value:true}};expect(rowActionLayout().quick).toEqual(expect.arrayContaining(['archive','smart-archive']));state.values['mail.smartArchive.replaceArchive']={value:true};expect(rowActionLayout().quick).toContain('archive');expect(rowActionLayout().quick).not.toContain('smart-archive');});
  it('ranks exact sender matches by latest date and offers frequency as a distinct strategy',()=>{const recent=smartArchiveCandidates(email('current'),history,boxes,policy(),'sender',new Set(['current']));expect(recent.map(value=>value.id)).toEqual(['work','other']);expect(recent[0]?.name).toBe('clients / work');expect(recent[1]?.count).toBe(2);expect(smartArchiveCandidates(email('current'),history,boxes,policy(),'sender-frequency',new Set())[0]?.id).toBe('other');});
