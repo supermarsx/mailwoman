@@ -302,9 +302,9 @@ impl Engine {
                 } else {
                     name
                 };
-                responses.push(json!([response_name, response, call_id]));
+                responses.push(Value::Array(vec![response_name.into(), response, call_id.into()]));
                 if let Some(email_set) = implicit {
-                    responses.push(json!(["Email/set", email_set, call_id]));
+                    responses.push(Value::Array(vec!["Email/set".into(), email_set, call_id.into()]));
                 }
                 continue;
             }
@@ -318,7 +318,7 @@ impl Engine {
                 } else {
                     name
                 };
-                responses.push(json!([response_name, response, call_id]));
+                responses.push(Value::Array(vec![response_name.into(), response, call_id.into()]));
                 continue;
             }
             if crate::sieve_jmap::is_sieve_method(name) {
@@ -343,7 +343,7 @@ impl Engine {
                 } else {
                     name
                 };
-                responses.push(json!([response_name, response, call_id]));
+                responses.push(Value::Array(vec![response_name.into(), response, call_id.into()]));
                 continue;
             }
 
@@ -380,10 +380,10 @@ impl Engine {
             if response_name != "error" {
                 record_created_ids(&resp, &mut created_ids);
             }
-            responses.push(json!([response_name, resp, call_id]));
+            responses.push(Value::Array(vec![response_name.into(), resp, call_id.into()]));
             if let Some(email_set) = implicit {
                 wrote = true;
-                responses.push(json!(["Email/set", email_set, call_id]));
+                responses.push(Value::Array(vec!["Email/set".into(), email_set, call_id.into()]));
             }
         }
         if let Some(batch) = move_batch {
@@ -398,10 +398,10 @@ impl Engine {
         }
 
         frame.end_methods();
-        let mut response = json!({
-            "methodResponses": responses,
-            "sessionState": self.session_state(account_id).await
-        });
+        let mut response = Value::Object(Map::from_iter([
+            ("methodResponses".into(), Value::Array(responses)),
+            ("sessionState".into(), self.session_state(account_id).await.into()),
+        ]));
         if request.get("createdIds").is_some_and(Value::is_object) {
             response["createdIds"] = json!(created_ids);
         }
@@ -2243,12 +2243,13 @@ impl Engine {
                 None => not_found.push(json!(id)),
             }
         }
-        json!({
-            "accountId": account_id,
-            "state": self.response_type_state(account_id, ChangeType::Email).await.unwrap_or_default(),
-            "list": list,
-            "notFound": not_found
-        })
+        let state = self.response_type_state(account_id, ChangeType::Email).await.unwrap_or_default();
+        Value::Object(Map::from_iter([
+            ("accountId".into(), account_id.into()),
+            ("state".into(), state.into()),
+            ("list".into(), Value::Array(list)),
+            ("notFound".into(), Value::Array(not_found)),
+        ]))
     }
 
     /// Assemble a whole page of `mw_jmap::Email` JSON in a bounded number of
@@ -2567,7 +2568,13 @@ impl Engine {
 
         // Project back onto the request, duplicates included.
         Ok(EmailAssembly {
-            emails:stable_ids.iter().map(|id| built[slot[id]].clone()).collect(),
+            // With distinct IDs the assembly is already in request order.
+            // Retain positional duplicates only when the caller supplied them.
+            emails: if built.len() == stable_ids.len() {
+                built
+            } else {
+                stable_ids.iter().map(|id| built[slot[id]].clone()).collect()
+            },
             list_projections,
             index_allowed,
             auth_sources,
