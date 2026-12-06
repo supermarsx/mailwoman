@@ -19,7 +19,7 @@ function options(over:Partial<ReplyImageOptions>={}){
 }
 it('deduplicates img/table/CSS sources and quotes their uploaded CIDs with authored layout intact',async()=>{
  const o=options(),result=await embedReplyImages(`<style>.logo{background-image:url( "mw-rc:0" )}</style><table background="mw-rc:0" cellpadding="7"><tr><td><img src="mw-rc:0" width="90" alt="Logo">Reply text</td></tr></table>${image()}`,o);
- expect(o.sign).toHaveBeenCalledExactlyOnceWith('message',{urls:[remote],parts:[]},'account');expect(o.fetcher).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/api/rc/i/valid.signature'),expect.objectContaining({redirect:'error',headers:{'X-Mailwoman-Account':'account'}}));expect(o.upload).toHaveBeenCalledOnce();
+ expect(o.sign).toHaveBeenCalledExactlyOnceWith('message',{urls:[remote],parts:[]},'account',expect.objectContaining({retry:false,signal:expect.any(AbortSignal)}));expect(o.fetcher).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/api/rc/i/valid.signature'),expect.objectContaining({redirect:'error',headers:{'X-Mailwoman-Account':'account'}}));expect(o.upload).toHaveBeenCalledOnce();
  expect(result.inline).toHaveLength(1);expect(result.omitted).toBe(0);expect(result.html.match(/cid:reply-1@mailwoman/g)).toHaveLength(3);expect(result.html).toContain('width="90"');expect(result.html).toContain('alt="Logo"');expect(result.html).not.toMatch(/api\/rc|mw-rc:|images\.example/);
  const quote=await quoteForReply({html:result.html,ownedCids:new Set(result.inline.map(value=>value.cid))},'Alice wrote:');expect(quote.html).toContain('cellpadding="7"');expect(quote.html).toContain('background-image');expect(referencedCids(quote.html)).toEqual(['reply-1@mailwoman']);expect(quote.text).toContain('Reply text');
 });
@@ -36,6 +36,35 @@ it('does not fetch blocked remote resources, known trackers, foreign CIDs or exi
 it('accepts authorized inline PNG parts while refusing foreign signed routes and partial failures',async()=>{
  const o=options({cidParts:{logo:'part'},sign:vi.fn<typeof signContent>().mockResolvedValue({images:[{url:remote,src:'https://evil.example/image'}],parts:[{blobId:'part',src:'/api/rc/p/part.signature'}],files:[],refused:[]})});
  const result=await embedReplyImages(`<p>Keep text</p><img src="mw-rc:0"><img src="cid:logo">${image()}`,o);expect(o.fetcher).toHaveBeenCalledOnce();expect(vi.mocked(o.fetcher).mock.calls[0]?.[0]).toContain('/api/rc/p/');expect(result.inline).toHaveLength(1);expect(result.omitted).toBe(1);expect(result.html).toContain('Keep text');expect(result.html).not.toContain('/api/rc/');
+});
+it('keeps message-owned inline images when authorization for remote images is refused',async()=>{
+ const sign=vi.fn<typeof signContent>().mockImplementation(async(_message,refs)=>{
+  if(refs.urls?.length)throw new Error('Remote image consent was refused');
+  return {images:[],parts:[{blobId:'part',src:'/api/rc/p/part.signature'}],files:[],refused:[]};
+ });
+ const o=options({cidParts:{logo:'part'},sign});
+ const result=await embedReplyImages(`<img src="mw-rc:0"><img src="cid:logo">${image()}`,o);
+ expect(o.fetcher).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/api/rc/p/part.signature'),expect.anything());
+ expect(result.inline).toHaveLength(1);
+ expect(result.omitted).toBe(1);
+});
+it('reauthorizes only the remote image whose temporary failure was cached',async()=>{
+ vi.useFakeTimers();
+ const sign=vi.fn<typeof signContent>().mockImplementation(async(_message,_refs,_account,opts)=>({
+  images:[{url:remote,src:opts?.retry?'/api/rc/i/fresh.signature':'/api/rc/i/old.signature'}],
+  parts:[],files:[],refused:[],
+ }));
+ const o=options({sign,fetcher:vi.fn<typeof apiFetch>().mockImplementation(async url=>String(url).includes('old.signature')
+  ?new Response('upstream timed out',{status:504,headers:{'cache-control':'private, max-age=60','x-mw-remote-content':'failed','x-mw-remote-retryable':'1'}})
+  :png())});
+ const work=embedReplyImages(`<img src="mw-rc:0">${image()}`,o);
+ await vi.advanceTimersByTimeAsync(500);
+ const result=await work;
+ expect(sign).toHaveBeenCalledTimes(2);
+ expect(sign).toHaveBeenLastCalledWith('message',{urls:[remote]},'account',expect.objectContaining({retry:true,signal:expect.any(AbortSignal)}));
+ expect(o.fetcher).toHaveBeenCalledTimes(2);
+ expect(result.inline).toHaveLength(1);
+ expect(result.omitted).toBe(0);
 });
 it('drops server tracker substitutes, tiny decoded trackers and non-PNG responses without losing text',async()=>{
  for(const response of [new Response('blocked',{headers:{'content-type':'image/svg+xml'}}),png(1,1),new Response(new Uint8Array(24),{headers:{'content-type':'image/png','x-mw-remote-content':'tracker'}})]){

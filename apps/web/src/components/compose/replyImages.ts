@@ -1,7 +1,7 @@
 import {parse,serialize,defaultTreeAdapter as tree,type DefaultTreeAdapterTypes as T} from 'parse5';
 import {tokenize,TokenType as K} from '@csstools/css-tokenizer';
 import {apiFetch} from '../../api/http.ts';
-import {signContent,signedSource,remoteServerBase,type SignedContent} from '../../api/remote-content.ts';
+import {EMPTY_SIGNED,signContent,signedSource,remoteServerBase} from '../../api/remote-content.ts';
 import type {StoredInlineImage} from './drafts-store.ts';
 import {embeddedImageFile} from './inlineImages.ts';
 
@@ -14,13 +14,18 @@ function bounded<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
  if(signal.aborted)return Promise.reject(abort());
  return new Promise((resolve,reject)=>{const cancelled=()=>reject(abort());signal.addEventListener('abort',cancelled,{once:true});work.then(resolve,reject).finally(()=>signal.removeEventListener('abort',cancelled));});
 }
-async function fetchReplyImage(fetcher:typeof apiFetch,src:string,accountId:string,signal:AbortSignal):Promise<Response>{
+async function fetchReplyImage(
+ fetcher:typeof apiFetch,src:string,accountId:string,signal:AbortSignal,
+ renew?:()=>Promise<string|null>,
+):Promise<Response>{
  for(let attempt=0;;attempt++){
   if(signal.aborted)throw abort();
   const response=await bounded(fetcher(src,{signal,redirect:'error',headers:{'X-Mailwoman-Account':accountId}}),signal);
-  const retryable=response.status===429||response.status===503||
-   (response.status>=500&&response.headers.get('x-mw-remote-retryable')==='1');
+  const proxyRetryable=response.headers.get('x-mw-remote-retryable')==='1';
+  const retryable=response.status===429||response.status===503||(response.status>=500&&proxyRetryable);
   if(!retryable||attempt>=2)return response;
+  const cachedFailure=proxyRetryable&&response.headers.get('x-mw-remote-content')==='failed'
+   &&/\bmax-age\s*=\s*[1-9]\d*/i.test(response.headers.get('cache-control')??'');
   void response.body?.cancel().catch(()=>undefined);
   const retryAfter=response.headers.get('retry-after');
   const delay=retryAfter===null?0:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
@@ -31,6 +36,9 @@ async function fetchReplyImage(fetcher:typeof apiFetch,src:string,accountId:stri
     timer=setTimeout(resolve,Math.min(2_147_483_647,Math.max(backoff,Number.isNaN(delay)?0:delay)));
    }),signal);
   }finally{clearTimeout(timer);}
+  // The reader and proxy both remember failed responses. Request a fresh
+  // capability for this image only, after the retry delay has elapsed.
+  if(cachedFailure&&renew)src=(await renew())??src;
  }
 }
 function cssUrls(source:string,replace:(value:string)=>string):string {
@@ -88,11 +96,18 @@ export async function embedReplyImages(html:string,options:ReplyImageOptions):Pr
  const current=()=>{if(!options.current())controller.abort();return !signal.aborted;};
  try{
   if(!options.current())throw abort();
-  let signed:SignedContent={images:[],parts:[],files:[],refused:[]};
   const candidates=[...images.values()];
-  if(candidates.some(image=>image.kind!=='data')){
-   try{signed=await bounded((options.sign??signContent)(options.emailId,{urls:candidates.filter(image=>image.kind==='remote').map(image=>image.value),parts:candidates.filter(image=>image.kind==='part').map(image=>image.value)},options.accountId),signal);}catch{/* quote text remains available */}
-  }
+  const sign=options.sign??signContent;
+  const urls=candidates.filter(image=>image.kind==='remote').map(image=>image.value);
+  const parts=candidates.filter(image=>image.kind==='part').map(image=>image.value);
+  const authorize=(refs:{urls:string[];parts:string[]})=>refs.urls.length||refs.parts.length
+   ?bounded(sign(options.emailId,refs,options.accountId,{retry:false,signal}),signal).catch(()=>EMPTY_SIGNED)
+   :EMPTY_SIGNED;
+  // Remote authorization can refuse the entire request when consent changed.
+  // Message-owned parts must still be authorized and copied independently.
+  const [remote,owned]=await Promise.all([authorize({urls,parts:[]}),authorize({urls:[],parts})]);
+  const imagePaths=new Map((remote.images??[]).map(item=>[item.url,item.src]));
+  const partPaths=new Map((owned.parts??[]).map(item=>[item.blobId,item.src]));
   let index=0;
   const worker=async()=>{
    while(index<candidates.length&&!budgetExhausted&&current()){
@@ -107,10 +122,16 @@ export async function embedReplyImages(html:string,options:ReplyImageOptions):Pr
      let file:File|null=null;
      if(image.kind==='data'){file=embeddedImageFile(image.value,'reply-image.png');bytesRead+=file?.size??0;if(bytesRead>MAX_TOTAL){budgetExhausted=true;break;}}
      else{
-      const path=image.kind==='remote'?signed.images.find(item=>item.url===image.value)?.src:signed.parts.find(item=>item.blobId===image.value)?.src;
+      const path=image.kind==='remote'?imagePaths.get(image.value):partPaths.get(image.value);
       const src=path?signedSource(path,image.kind==='remote'?'i':'p',remoteServerBase()):null;
       if(!src)continue;
-      const response=await fetchReplyImage(options.fetcher??apiFetch,src,options.accountId,imageSignal);
+      const renew=image.kind==='remote'?async():Promise<string|null>=>{
+       if(!current()||imageSignal.aborted)throw abort();
+       const signed=await bounded(sign(options.emailId,{urls:[image.value]},options.accountId,{retry:true,signal:imageSignal}),imageSignal);
+       const replacement=signed.images.find(item=>item.url===image.value)?.src;
+       return replacement?signedSource(replacement,'i',remoteServerBase()):null;
+      }:undefined;
+      const response=await fetchReplyImage(options.fetcher??apiFetch,src,options.accountId,imageSignal,renew);
       if(!current()||budgetExhausted){void response.body?.cancel().catch(()=>undefined);break;}
       if(!response.ok||response.headers.get('x-mw-remote-content')==='tracker'||response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='image/png'||Number(response.headers.get('content-length'))>MAX_BYTES){void response.body?.cancel().catch(()=>undefined);continue;}
       const reader=response.body?.getReader();if(!reader)continue;const chunks:Uint8Array[]=[];let length=0;
