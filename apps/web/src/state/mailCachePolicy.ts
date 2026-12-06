@@ -1,4 +1,4 @@
-import {settings,settingsLoadStatus} from '../api/settings.ts';
+import {settings,settingsConfirmed} from '../api/settings.ts';
 
 export const MAIL_CACHE_FIELDS = [
  ['enabled',true],['refreshOnOpen',true],['mailboxes',true],['messages',true],['keepIndefinitely',false],
@@ -23,7 +23,10 @@ export const DEFAULT_MAIL_CACHE_POLICY:MailCachePolicy={
  prefetchEnabled:true,preloadHeaders:true,hoverEnabled:true,focusEnabled:true,dwellMs:200,idleEnabled:true,idleDelayMs:1500,
  maxConcurrency:1,maxQueued:8,preloadMessages:true,excludedFolders:['role:trash','role:junk'],
 };
-/** Unknown/unloaded effective policy never authorizes speculative work. */
+/** Unknown/unloaded effective policy never authorizes speculative work.
+ * Before this visit's settings answer the map may be a kept copy: it can say
+ * how to READ what is already stored (enabled, mailboxes, ages, bounds), and
+ * never authorises prefetch, a persistent write or indefinite retention. */
 export function readMailCachePolicy():MailCachePolicy {
  const result={...DEFAULT_MAIL_CACHE_POLICY};const map=settings();
  for(const field of MAIL_CACHE_FIELDS){
@@ -34,7 +37,7 @@ export function readMailCachePolicy():MailCachePolicy {
  }
  const excluded=map['mail.cache.excludedFolders']?.value;
  if(Array.isArray(excluded)&&excluded.length<=100&&excluded.every(v=>typeof v==='string'&&v.length>0&&v.length<=256&&![...v].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127)))result.excludedFolders=excluded as string[];
- if(settingsLoadStatus()!=='ready'){result.prefetchEnabled=false;result.keepIndefinitely=false;result.persistLists=false;}
+ if(!settingsConfirmed()){result.prefetchEnabled=false;result.keepIndefinitely=false;result.persistLists=false;}
  result.freshSeconds=Math.min(result.freshSeconds,result.maxAgeSeconds);
  return result;
 }

@@ -28,7 +28,7 @@
 // the browser keeps its own shortcuts: nothing outside the sandbox sees them.
 
 import { createSignal, onCleanup, onMount } from 'solid-js';
-import { loadSettings, settings, settingsLoadStatus, SettingsApiError, writeSetting } from '../api/settings.ts';
+import { loadSettings, settings, settingsConfirmed, SettingsApiError, writeSetting } from '../api/settings.ts';
 import { onPageHide, pendingWrite } from '../api/unloadFlush.ts';
 import { newIdempotencyKey } from '../api/recovery.ts';
 import { observePreferenceAccount, preferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from '../api/accountPreferenceLifecycle.ts';
@@ -229,7 +229,7 @@ observePreferenceAccount(owner => {
   queueMicrotask(() => {
     if (!preferenceAccountIsCurrent(owner)) return;
     void loadSettings({ refresh: true }).then(() => {
-      if (!preferenceAccountIsCurrent(owner) || settingsLoadStatus() !== 'ready' || intent) return;
+      if (!preferenceAccountIsCurrent(owner) || !settingsConfirmed() || intent) return;
       const slot = pending(owner);
       const saved = slot.read();
       if (!saved) return;

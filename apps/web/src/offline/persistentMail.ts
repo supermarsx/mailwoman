@@ -9,20 +9,16 @@ export interface PersistentMailStore<T> {
  clear(owner:PreferenceAccount,predicate?:(key:string,kind:MailCacheKind,value?:T)=>boolean):Promise<void>;
 }
 interface Row {id:string;partition:string;key:string;kind:MailCacheKind;at:number;savedAt?:number;bytes:number;encrypted:Uint8Array}
-/** Encrypted snapshots have caller-controlled retention. Live reads still refresh normally.
- * Each partition uses a verified server-issued storage authority and account ID.
- * Storage is opened lazily after authenticated effective policy permits it. */
-export function persistentMailStore<T>():PersistentMailStore<T> {
+/** The encrypted mail cache database and its AES key, opened on first use. Each
+ * caller holds its own connection; the stored key is the same for all of them
+ * (the first writer wins inside one transaction). */
+export function mailCacheConnection():{db:()=>Promise<IDBPDatabase>;key:()=>Promise<CryptoKey>} {
  let opening:Promise<IDBPDatabase>|undefined;
  let encryptionKey:Promise<CryptoKey>|undefined;
- let pending:Promise<unknown>=Promise.resolve();
  const db=()=>opening??=openDB('mailwoman-mail-cache',1,{upgrade(database){
   database.createObjectStore('key');
   database.createObjectStore('entries',{keyPath:'id'}).createIndex('partition','partition');
  }});
- const partition=(owner:PreferenceAccount)=>owner.storageAuthority?JSON.stringify([owner.storageAuthority,owner.id]):undefined;
- const id=(scope:string,key:string,kind:MailCacheKind)=>JSON.stringify([scope,kind,key]);
- const hashKey=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),byte=>byte.toString(16).padStart(2,'0')).join('');
  const key=()=>encryptionKey??=(async()=>{
   const database=await db();
   const existing=await database.get('key','aes');if(existing)return existing as CryptoKey;
@@ -31,6 +27,17 @@ export function persistentMailStore<T>():PersistentMailStore<T> {
   const stored=await tx.store.get('aes') as CryptoKey|undefined;
   if(!stored)await tx.store.put(candidate,'aes');await tx.done;return stored??candidate;
  })();
+ return {db,key};
+}
+/** Encrypted snapshots have caller-controlled retention. Live reads still refresh normally.
+ * Each partition uses a verified server-issued storage authority and account ID.
+ * Storage is opened lazily after authenticated effective policy permits it. */
+export function persistentMailStore<T>():PersistentMailStore<T> {
+ let pending:Promise<unknown>=Promise.resolve();
+ const {db,key}=mailCacheConnection();
+ const partition=(owner:PreferenceAccount)=>owner.storageAuthority?JSON.stringify([owner.storageAuthority,owner.id]):undefined;
+ const id=(scope:string,key:string,kind:MailCacheKind)=>JSON.stringify([scope,kind,key]);
+ const hashKey=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),byte=>byte.toString(16).padStart(2,'0')).join('');
  function serial<R>(run:()=>Promise<R>):Promise<R>{const result=pending.then(run);pending=result.catch(()=>undefined);return result;}
  return {
   get(owner,cacheKey,kind,options){return serial(async()=>{

@@ -1,5 +1,5 @@
 import {createResource,createSignal,onCleanup,onMount,Show,type JSX} from 'solid-js';
-import {loadSettings,settings,settingsLoadStatus} from '../api/settings.ts';
+import {loadSettings,settings,settingsConfirmed} from '../api/settings.ts';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent,type PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {SettingsService} from '../screens/Settings/service.ts';
 import {loadCatalog,t} from '../i18n/index.ts';
@@ -22,7 +22,7 @@ export function NotificationPermissionPrompt(props:{service?:Service}):JSX.Eleme
  const [devicePermission,setDevicePermission]=createSignal(permission()),[later,setLater]=createSignal<PreferenceAccount|null>(null),[busy,setBusy]=createSignal(false);
  function allowed(owner:PreferenceAccount):boolean {
   const values=settings(),enabled=values['notifications.enabled'];
-  return !disposed&&preferenceAccountIsCurrent(owner)&&policyOwner()===owner&&settingsLoadStatus()==='ready'&&values['notifications.askPermission']?.value===true&&enabled!==undefined&&!(enabled.locked&&enabled.value!==true);
+  return !disposed&&preferenceAccountIsCurrent(owner)&&policyOwner()===owner&&settingsConfirmed()&&values['notifications.askPermission']?.value===true&&enabled!==undefined&&!(enabled.locked&&enabled.value!==true);
  }
  const eligible=()=>{const owner=account();return owner&&allowed(owner)&&devicePermission()==='default'&&later()!==owner&&!dismissed(owner)?owner:false;};
  const [config]=createResource(eligible,async owner=>({owner,value:await service.notifications()}));

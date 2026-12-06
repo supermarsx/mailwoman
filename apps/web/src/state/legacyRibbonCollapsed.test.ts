@@ -7,6 +7,7 @@ const writeSetting = vi.fn<(key: string, value: unknown) => Promise<SettingEntry
 vi.mock('../api/settings.ts', () => ({
   settings: () => state.map,
   settingsLoadStatus: () => state.status,
+  settingsConfirmed: () => state.status === 'ready',
   writeSetting: (key: string, value: unknown) => writeSetting(key, value),
 }));
 

@@ -133,7 +133,7 @@ import { resourceValue } from './resourceValue.ts';
 import { useReaderZoom } from './readerZoom.ts';
 import {replyImageDecision,senderDomain,hasQuoteImages} from './compose/replyImagePolicy.ts';
 import { remotePolicy, remoteServerBase, signContent, replaceFailedImages, readerReferences, rewriteReaderContent, BLOCKED_POLICY, EMPTY_SIGNED, type RemotePolicy } from '../api/remote-content.ts';
-import { settings,settingsLoadStatus,writeSetting } from '../api/settings.ts';
+import { settings,settingsConfirmed,writeSetting } from '../api/settings.ts';
 import { themeCssVars } from '../theme/themeCssVars.ts';
 import { MessageLoading } from './MessageLoading.tsx';
 import { Icon } from './Icon.tsx';
@@ -991,7 +991,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const [htmlConsent,setHtmlConsent]=createSignal<string|null>(null);
   createEffect(on(htmlConsentScope,()=>setHtmlConsent(null)));
   const allowSanitizedHtml=()=>maxsec.effectiveMode(sender())!=='plain-text'&&(unsafeHtmlMode()==='sanitized'||(unsafeHtmlMode()==='ask'&&htmlConsent()===htmlConsentScope()));
-  const originalAllowed=()=>{const owner=linkAuthority(),email=app.openEmail();return settingsLoadStatus()==='ready'&&featuresLoaded()&&featureOn('reading.original_html')&&settings()['mail.reader.allowOriginalHtml']?.value===true&&settings()['cap.reading.original_html']?.value!==false&&!(unsafeHtmlMode()==='strict'&&settings()['mail.reader.unsafeHtmlMode']?.locked===true)&&!!owner&&owner.id===app.accountId()&&preferenceAccountIsCurrent(owner)&&maxsec.effectiveMode(sender())!=='plain-text'&&decryptedText()===null&&(decryptedHtml()!==null||armor()===null&&(email?.htmlBody?.length??0)>0);};
+  const originalAllowed=()=>{const owner=linkAuthority(),email=app.openEmail();return settingsConfirmed()&&featuresLoaded()&&featureOn('reading.original_html')&&settings()['mail.reader.allowOriginalHtml']?.value===true&&settings()['cap.reading.original_html']?.value!==false&&!(unsafeHtmlMode()==='strict'&&settings()['mail.reader.unsafeHtmlMode']?.locked===true)&&!!owner&&owner.id===app.accountId()&&preferenceAccountIsCurrent(owner)&&maxsec.effectiveMode(sender())!=='plain-text'&&decryptedText()===null&&(decryptedHtml()!==null||armor()===null&&(email?.htmlBody?.length??0)>0);};
   const originalScope=createMemo(()=>JSON.stringify([linkAuthority()?.generation,htmlConsentScope(),originalAllowed(),settings()['mail.reader.allowOriginalHtml']??null,settings()['cap.reading.original_html']??null,resourceValue(privacy)??null]));
   const [originalConsent,setOriginalConsent]=createSignal<string|null>(null);
   createEffect(on(originalScope,()=>setOriginalConsent(null)));
@@ -1140,12 +1140,12 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const linkConsentScope=()=>JSON.stringify([linkAuthority()?.generation,receiptDocumentKey(),htmlRenderScope(),maxsec.effectiveMode(sender()),resourceValue(privacy)??null]);
   const linksReady=()=>linkAccountCurrent()&&bodyAllowsContent()&&resourceValue(privacy)!==undefined&&!privacy.loading&&!readerBody.loading&&currentBody()!==undefined;
   const linkSender=()=>app.openEmail()?.from?.length===1?normalizeTrustedLinkSender(sender()):null;
-  const senderLinksTrusted=()=>linkAccountCurrent()&&settingsLoadStatus()==='ready'&&linkSender()!==null&&isTrustedLinkSender(linkSender()!,settings());
-  const domainLinksTrusted=()=>linkAccountCurrent()&&settingsLoadStatus()==='ready'&&linkSender()!==null&&isTrustedLinkSenderDomain(linkSender()!,settings());
+  const senderLinksTrusted=()=>linkAccountCurrent()&&settingsConfirmed()&&linkSender()!==null&&isTrustedLinkSender(linkSender()!,settings());
+  const domainLinksTrusted=()=>linkAccountCurrent()&&settingsConfirmed()&&linkSender()!==null&&isTrustedLinkSenderDomain(linkSender()!,settings());
   const [trustPending,setTrustPending]=createSignal<string|null>(null);
   const senderTrustPending=()=>trustPending()===linkConsentScope();
-  const senderTrustEditable=()=>linkAccountCurrent()&&settingsLoadStatus()==='ready'&&!!settings()['links.trustedSenders']&&!settings()['links.trustedSenders']!.locked&&linkSender()!==null&&(senderLinksTrusted()||trustedLinkSenders(settings()).length<100);
-  const domainTrustEditable=()=>linkAccountCurrent()&&settingsLoadStatus()==='ready'&&!!settings()['links.trustedSenderDomains']&&!settings()['links.trustedSenderDomains']!.locked&&linkSender()!==null&&trustedLinkSenderDomain(linkSender()!)!==null&&(domainLinksTrusted()||trustedLinkSenderDomains(settings()).length<100);
+  const senderTrustEditable=()=>linkAccountCurrent()&&settingsConfirmed()&&!!settings()['links.trustedSenders']&&!settings()['links.trustedSenders']!.locked&&linkSender()!==null&&(senderLinksTrusted()||trustedLinkSenders(settings()).length<100);
+  const domainTrustEditable=()=>linkAccountCurrent()&&settingsConfirmed()&&!!settings()['links.trustedSenderDomains']&&!settings()['links.trustedSenderDomains']!.locked&&linkSender()!==null&&trustedLinkSenderDomain(linkSender()!)!==null&&(domainLinksTrusted()||trustedLinkSenderDomains(settings()).length<100);
   const {enabled:linksEnabled,toggle:toggleLinksConsent,enable:enableLinks,disable:disableLinks}=createMessageLinkConsent(linkConsentScope,linksReady,()=>senderLinksTrusted()||domainLinksTrusted());
   function toggleLinks():void{if(!linksReady())return;toggleLinksConsent();app.showToast('success',t(linksEnabled()?'privacy-feedback-links-on':'privacy-feedback-links-off'));}
   async function setSenderLinkTrust(allow:boolean,domain=false):Promise<void>{
@@ -1185,7 +1185,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
   const [translationScope, setTranslationScope] = createSignal<string>();
   const translationAvailable = createMemo((): boolean => {
     const email = app.openEmail();
-    if (!email || props.active === false || !linkAccountCurrent() || !app.assist.can('assistant') || settingsLoadStatus() !== 'ready') return false;
+    if (!email || props.active === false || !linkAccountCurrent() || !app.assist.can('assistant') || !settingsConfirmed()) return false;
     const policy = assistPolicy();
     return policy.enabled && policy.includeMessageContext && policy.allowReadBody
       && armor() === null && decryptedHtml() === null && decryptedText() === null
@@ -1751,7 +1751,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   onRevokeSender:()=>setSenderLinkTrust(false),emailId:email().id,scope:linkConsentScope(),urls:currentBody()?.refs.files??[],links:currentBody()?.refs.links??[]
                   ,domainTrusted:domainLinksTrusted(),domainTrustEditable:domainTrustEditable(),onTrustDomain:()=>setSenderLinkTrust(true,true),onRevokeDomain:()=>setSenderLinkTrust(false,true)
                 }:undefined}/>
-                <Show when={hostsOpen()&&showRemoteBar()}><ImageHostRules hosts={imageSourceHosts()} lists={hostLists()} disabled={settingsLoadStatus()!=='ready'||!!(settings()['images.trustedHosts']?.locked||settings()['images.blockedHosts']?.locked)} onChange={setImageHostRule}/></Show>
+                <Show when={hostsOpen()&&showRemoteBar()}><ImageHostRules hosts={imageSourceHosts()} lists={hostLists()} disabled={!settingsConfirmed()||!!(settings()['images.trustedHosts']?.locked||settings()['images.blockedHosts']?.locked)} onChange={setImageHostRule}/></Show>
                 <Show when={settings()['reader.attachmentsAtEnd']?.value !== true}><AttachmentsPane email={email()} encrypted={showDecrypt()} inlineCount={currentBody()?.refs.cids.filter(cid => !!currentBody()?.cidParts[cid]).length ?? 0} {...(props.onOpenAttachment ? {onOpenAttachment:props.onOpenAttachment} : {})} {...(props.onForwardAttachment?{onForwardAttachment:props.onForwardAttachment}:{})} /></Show>
               </div>
             </Show>

@@ -10,7 +10,7 @@
 // locked), then removes the marker. A user who already chose keeps the choice.
 
 import { barSettingKey } from '../api/barSettings.ts';
-import { settings, settingsLoadStatus, writeSetting } from '../api/settings.ts';
+import { settings, settingsConfirmed, writeSetting } from '../api/settings.ts';
 
 export const LEGACY_RIBBON_MARKER = 'mw.migrate.ribbonCollapsed';
 
@@ -56,7 +56,7 @@ let running: Promise<void> | null = null;
  */
 export function migrateLegacyRibbonCollapsed(): Promise<void> {
   if (running) return running;
-  if (!legacyRibbonCollapsedPending() || settingsLoadStatus() !== 'ready') return Promise.resolve();
+  if (!legacyRibbonCollapsedPending() || !settingsConfirmed()) return Promise.resolve();
   const key = barSettingKey('mailRibbon');
   const entry = settings()[key];
   // A server without the key: keep the marker for a later build.

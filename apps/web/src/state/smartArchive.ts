@@ -1,13 +1,13 @@
 import {readSmartArchiveRules,type SmartArchiveRule} from './smartArchiveRules.ts';
 import type {SmartArchiveAssistant} from '../modules/assist/smartArchive.ts';
-import {settings,settingsLoadStatus} from '../api/settings.ts';
+import {settings,settingsConfirmed} from '../api/settings.ts';
 import {type Email,type Mailbox,type JmapRequest,type JmapResponse} from '../api/jmap-types.ts';
 
 export const SMART_ARCHIVE_STRATEGIES=['sender','domain','conversation','sender-frequency','ai-context'] as const;
 export type SmartArchiveStrategy=typeof SMART_ARCHIVE_STRATEGIES[number];
 export const SMART_ARCHIVE_DEFAULTS={enabled:false,replaceArchive:false,strategy:'sender' as SmartArchiveStrategy,multipleFolders:'ask' as 'ask'|'latest'|'most-used',confirmation:'when-needed' as 'always'|'when-needed'|'never',fallback:'archive' as 'archive'|'choose'|'cancel',historyLimit:1000,historyDays:0,includeSubdomains:false,rules:[] as SmartArchiveRule[],rulesLocked:false,excludedFolders:['role:inbox','role:sent','role:drafts','role:junk','role:trash']};
 export type SmartArchivePolicy=typeof SMART_ARCHIVE_DEFAULTS;
-export function smartArchivePolicy(map:Record<string,{value:unknown;locked?:boolean}|undefined>=settings(),ready=settingsLoadStatus()==='ready'):SmartArchivePolicy{
+export function smartArchivePolicy(map:Record<string,{value:unknown;locked?:boolean}|undefined>=settings(),ready=settingsConfirmed()):SmartArchivePolicy{
  const result={...SMART_ARCHIVE_DEFAULTS,excludedFolders:[...SMART_ARCHIVE_DEFAULTS.excludedFolders]};
  for(const key of ['enabled','replaceArchive','includeSubdomains'] as const){const value=map[`mail.smartArchive.${key}`]?.value;if(typeof value==='boolean')result[key]=value;}
  const choices={strategy:SMART_ARCHIVE_STRATEGIES,multipleFolders:['ask','latest','most-used'],confirmation:['always','when-needed','never'],fallback:['archive','choose','cancel']} as const;

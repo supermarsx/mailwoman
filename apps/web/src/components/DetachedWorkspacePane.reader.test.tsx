@@ -18,7 +18,7 @@ vi.mock('../api/settings.ts',async original=>({
  ...await original<typeof import('../api/settings.ts')>(),
  settings:()=>({'reader.actionStyle':{value:'icons'}}),
  loadSettings:vi.fn(async()=>undefined),
- settingsLoadStatus:()=> 'ready',
+ settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true,
  writeSetting:vi.fn(async(_key:string,value:unknown)=>({value,source:'user',locked:false})),
 }));
 vi.mock('../state/context.ts',()=>({useApp:()=>({accountId:()=>'a',onRealtimeChange:()=>()=>{},mailboxes:()=>[],openMessage:vi.fn(),archiveMessage:state.archive,trashMessage:vi.fn(),pinMessage:state.pin,markRead:state.read,flagMessage:state.flag,markSpam:vi.fn(),exportMessage:vi.fn()})}));

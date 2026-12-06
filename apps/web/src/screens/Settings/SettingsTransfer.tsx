@@ -4,7 +4,7 @@ import {workspaceMailboxes} from '../../api/workspaceMail.ts';
 import {createResource,createMemo,createSignal,For,onCleanup,onMount,Show,type JSX} from 'solid-js';
 import {useApp} from '../../state/context.ts';
 import {loadCatalog,t} from '../../i18n';
-import {loadSettings,settings,settingsLoadStatus,writeSetting} from '../../api/settings.ts';
+import {loadSettings,settings,settingsConfirmed,writeSetting} from '../../api/settings.ts';
 import {accountUiPreferences,accountUiPreferenceStatus,importAccountUiPreferences,type AccountUiPreferences} from '../../api/accountPreferences.ts';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent} from '../../api/accountPreferenceLifecycle.ts';
 import {appearanceSync,createAppearancePrefsApi} from '../../api/prefs.ts';
@@ -48,7 +48,7 @@ export function SettingsTransfer():JSX.Element {
  });
  onCleanup(()=>{operation++;read++;stopped=true;});
  function exportReview():void {
-  if(!owner()||settingsLoadStatus()!=='ready')return;
+  if(!owner()||!settingsConfirmed())return;
   const value=buildBackup(settings(),accountUiPreferences(),appearance(),source(),groups(),folders());setBackup(value);setStep(2);
  }
  async function copySource():Promise<void>{
@@ -107,7 +107,7 @@ export function SettingsTransfer():JSX.Element {
     <Show when={flow()==='export'} fallback={<><label class="st-file">{t('st-file-label')}<input ref={input} type="file" accept=".json,application/json" onChange={event=>void choose(event.currentTarget.files?.[0])}/></label><p>{t('st-import-help')}</p><Show when={availableSources().length}><label class="st-file">{t('st-source-account')}<select value={sourceAccount()} disabled={busy()} onChange={event=>setSourceAccount(event.currentTarget.value)}><option value="">{t('st-source-choose')}</option><For each={availableSources()}>{target=><option value={target.linkId??'primary'}>{target.label}</option>}</For></select></label><p>{t('st-source-help')}</p><button type="button" class="btn" disabled={busy()||!sourceAccount()} onClick={()=>void copySource()}>{t('st-source-review')}</button></Show><Show when={sources.error}><p role="status">{t('st-source-error')}</p></Show></>}>
      <fieldset class="st-categories"><legend>{t('st-categories')}</legend><For each={TRANSFER_GROUPS}>{group=><label><input type="checkbox" checked={groups().includes(group)} onChange={event=>setGroups(values=>event.currentTarget.checked?[...values,group]:values.filter(value=>value!==group))}/>{t(`st-group-${group}`)}</label>}</For></fieldset>
      <label class="st-choice"><input type="checkbox" checked={folders()} onChange={event=>setFolders(event.currentTarget.checked)}/>{t('st-folders')}</label><p>{t('st-folders-help')}</p>
-     <button type="button" class="btn" disabled={!groups().length||settingsLoadStatus()!=='ready'} onClick={exportReview}>{t('st-review-export')}</button>
+     <button type="button" class="btn" disabled={!groups().length||!settingsConfirmed()} onClick={exportReview}>{t('st-review-export')}</button>
     </Show>
    </Show>
    <Show when={step()===2}>

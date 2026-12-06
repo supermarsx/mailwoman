@@ -1,6 +1,6 @@
 import {activateAccountPreferences,suspendAccountPreferences} from '../../api/accountPreferenceLifecycle.ts';
 const assistantPreferences=vi.hoisted(()=>({historyLimit:12,streaming:true}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>({'assistant.historyLimit':{value:assistantPreferences.historyLimit},'assistant.streaming':{value:assistantPreferences.streaming}}),settingsLoadStatus:()=>'ready'}));
+vi.mock('../../api/settings.ts',()=>({settings:()=>({'assistant.historyLimit':{value:assistantPreferences.historyLimit},'assistant.streaming':{value:assistantPreferences.streaming}}),settingsLoadStatus:()=>'ready',settingsConfirmed:()=>true}));
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, screen, waitFor, cleanup } from '@solidjs/testing-library';
 import { AssistPanel } from './AssistPanel.tsx';

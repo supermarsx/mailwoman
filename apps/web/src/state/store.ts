@@ -5,7 +5,7 @@ import {networkCoordinationMode} from '../worker/networkProxy.ts';
 import {syncPolicy} from '../offline/syncPolicy.ts';
 import {configureOfflinePolicy} from '../offline/runtime.ts';
 import {seedOfflineHttp} from '../offline/httpCache.ts';
-import {settings,settingsLoadStatus} from '../api/settings.ts';
+import {settings,settingsConfirmed} from '../api/settings.ts';
 import {accountUiPreferences} from '../api/accountPreferences.ts';
 import {preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {createFamilyIncomingMail} from '../realtime/familyIncomingMail.ts';
@@ -173,13 +173,13 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
   startAccountUiPreferences();
   createEffect(()=>{
     const owner=preferenceAccount(),map=settings(),ui=accountUiPreferences();
-    if(!owner||settingsLoadStatus()!=='ready')return;
+    if(!owner||!settingsConfirmed())return;
     const value=(key:string,local:number|undefined,fallback:number)=>Number(map[key]?.locked?map[key]?.value:local??map[key]?.value??fallback);
     configureOfflinePolicy({enabled:map['offline.enabled']?.value===true,budgetMb:value('offline.budgetMb',ui.offlineBudgetMb,250),retentionDays:value('offline.retentionDays',ui.offlineRetentionDays,30),eviction:(map['offline.eviction']?.locked?map['offline.eviction']?.value:ui.eviction??map['offline.eviction']?.value??'lru') as 'lru'|'oldest'|'manual'},owner);
     void seedOfflineHttp(owner,'/api/settings',{settings:map}).catch(()=>undefined);
   });
   createEffect(()=>{
-    const owner=preferenceAccount(),map=settings(),ready=settingsLoadStatus()==='ready',online=core.online();
+    const owner=preferenceAccount(),map=settings(),ready=settingsConfirmed(),online=core.online();
     if(!owner?.storageAuthority||!ready||!online||map['offline.enabled']?.value!==true)return;
     const policy=syncPolicy(map),controller=new AbortController();onCleanup(()=>controller.abort());
     void import('../offline/synchronize.ts').then(({synchronizeOffline})=>synchronizeOffline(client,owner,policy,controller.signal)).catch(()=>undefined);

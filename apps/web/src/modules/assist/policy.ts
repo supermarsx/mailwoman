@@ -1,5 +1,5 @@
 import {effectiveAssistantConfiguration,configurationInstructions,configurationRequiresConfirmation,validAssistantConfigurations,type AssistantConfiguration} from './assistantConfigurations.ts';
-import {settings,settingsLoadStatus,type SettingEntry} from '../../api/settings.ts';
+import {settings,settingsConfirmed,type SettingEntry} from '../../api/settings.ts';
 
 export function automaticTranslationEnabled(entry: SettingEntry | undefined = settings()['assistant.autoTranslateMessages']): boolean {
  return entry?.value === true && (entry.source === 'user' || entry.userValue === true);
@@ -14,7 +14,7 @@ export type AssistPolicy=typeof ASSIST_DEFAULTS;
 export function assistPolicy(map:Record<string,{value:unknown}|undefined>=settings()):AssistPolicy{
  const policy={...ASSIST_DEFAULTS};
  for(const key of Object.keys(policy) as (keyof AssistPolicy)[]){const entry=map[`assistant.${key}`];if(entry&&typeof entry.value===typeof policy[key])Object.assign(policy,{[key]:entry.value});}
- if(settingsLoadStatus()!=='ready'&&map===settings())return {...ASSIST_DEFAULTS,enabled:false,allowSearch:false};
+ if(!settingsConfirmed()&&map===settings())return {...ASSIST_DEFAULTS,enabled:false,allowSearch:false};
  policy.chatHistoryDays=Math.max(1,Math.min(3650,Number(policy.chatHistoryDays)||30));
  policy.maxChatTabs=Math.max(1,Math.min(20,Number(policy.maxChatTabs)||8));
  policy.agentMaxSteps=Math.max(1,Math.min(20,Number(policy.agentMaxSteps)||5));

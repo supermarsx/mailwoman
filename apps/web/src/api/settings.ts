@@ -19,8 +19,18 @@
 // sign-in, refreshed after every write), so every `useSetting` reads the same
 // state. Signed out (401) is a normal state: the map is empty and every control
 // falls back to its device-local behaviour.
+//
+// Two states of the map must not be confused (t120 §2.8.1):
+//
+//   * `settingsLoadStatus() === 'ready'` — a map is on screen. It may be a KEPT
+//     copy (this page's memory, or the encrypted record of an earlier visit),
+//     and a kept copy holds only the keys of `settingsStaleSafe.ts`: every other
+//     key is absent, as it is while the map is loading.
+//   * `settingsConfirmed()` — THIS activation's `/api/settings` answer for the
+//     current account has been applied. Anything that writes, starts a request
+//     on its own, or decides a policy or security behaviour waits for this one.
 
-import { createSignal } from 'solid-js';
+import { batch, createSignal } from 'solid-js';
 import { markSettingsReady, markSettingsConfirmed } from '../perf/sidebarTiming.ts';
 import {configureMailLeetspeak} from '../i18n/presentation.ts';
 import {configureRegionalSettings} from '../i18n/regional.ts';
@@ -30,6 +40,7 @@ import { idempotentWrite } from './recovery.ts';
 import { preferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './accountPreferenceLifecycle.ts';
 import { onLinkedMailboxChange } from './linkedMailboxSession.ts';
 import { createSwrCache, scopedKey, swrCachesEnabled } from './swrCache.ts';
+import { staleSafeSettings } from './settingsStaleSafe.ts';
 
 /** Where an effective value came from (`SettingSource::as_str` on the server). */
 export type SettingSource =
@@ -183,6 +194,27 @@ configureRegionalSettings(()=>settingsMap());
 const [settingsStatus, setSettingsStatus] = createSignal<'idle' | 'loading' | 'ready' | 'signed-out' | 'error'>(
   'idle',
 );
+const [settingsAnswered, setSettingsAnswered] = createSignal(false);
+
+/** What the last `/api/settings` request of the current activation came to. */
+export interface SettingsOutcome {
+  /** The account the request ran for (null when signed out). */
+  owner: PreferenceAccount | null;
+  /** `confirmed`: an answer (or a write's answer) was applied. `denied`: 401 or 403. `failed`: anything else. */
+  kind: 'confirmed' | 'denied' | 'failed';
+}
+const outcomeListeners = new Set<(outcome: SettingsOutcome) => void>();
+/** Hear every applied answer and every failed request (not reactive; called after the map changed). */
+export function observeSettingsOutcome(listener: (outcome: SettingsOutcome) => void): () => void {
+  outcomeListeners.add(listener);
+  return () => { outcomeListeners.delete(listener); };
+}
+function announce(kind: SettingsOutcome['kind']): void {
+  const outcome = { owner: preferenceAccount(), kind };
+  for (const listener of [...outcomeListeners]) {
+    try { listener(outcome); } catch { /* a listener's failure stays its own */ }
+  }
+}
 
 let inflight: Promise<void> | null = null;
 let activeFetcher: Fetcher = defaultFetcher;
@@ -219,9 +251,44 @@ export function settings(): SettingsMap {
   return settingsMap();
 }
 
-/** Where the shared map stands (reactive). */
+/**
+ * Where the shared map stands (reactive). `'ready'` says a map is shown; it may
+ * be a kept copy limited to the stale-safe keys. Use `settingsConfirmed()` for
+ * anything but display.
+ */
 export function settingsLoadStatus(): 'idle' | 'loading' | 'ready' | 'signed-out' | 'error' {
   return settingsStatus();
+}
+
+/**
+ * Whether this activation's `/api/settings` answer for the current account has
+ * been applied (reactive). False while a kept copy is shown, after a failed
+ * first request, and after every account change until the new answer arrives.
+ */
+export function settingsConfirmed(): boolean {
+  return settingsAnswered();
+}
+
+/**
+ * Show a kept copy read from the encrypted record of an earlier visit, until
+ * this activation's answer replaces it. Only for the verified current account,
+ * only while the request is still out, and only the stale-safe keys. Returns
+ * whether the copy was shown.
+ */
+export function showKeptSettings(owner: PreferenceAccount, map: unknown): boolean {
+  if (!preferenceAccountIsCurrent(owner) || settingsStatus() !== 'loading' || settingsAnswered()) return false;
+  if (map === null || typeof map !== 'object' || Array.isArray(map)) return false;
+  const parsed: Record<string, SettingEntry> = {};
+  for (const [key, raw] of Object.entries(map as Record<string, unknown>)) {
+    const entry = parseEntry(raw);
+    if (entry !== null) parsed[key] = entry;
+  }
+  batch(() => {
+    setSettingsMap(staleSafeSettings(parsed));
+    setSettingsStatus('ready');
+  });
+  markSettingsReady('kept-disk');
+  return true;
 }
 
 /**
@@ -241,9 +308,12 @@ export function loadSettings(opts: { refresh?: boolean; fetcher?: Fetcher } = {}
     return key === null ? undefined : snapshots.peek(key);
   })() : undefined;
   if (kept !== undefined) {
-    // Shown now; the request below replaces it in place.
-    setSettingsMap(kept);
-    setSettingsStatus('ready');
+    // Shown now, limited to the stale-safe keys; the request below replaces it
+    // in place and only its answer makes the map confirmed.
+    batch(() => {
+      setSettingsMap(staleSafeSettings(kept));
+      setSettingsStatus('ready');
+    });
     markSettingsReady('kept-ram');
   } else if (settingsStatus() !== 'ready') setSettingsStatus('loading');
   const run = fetchSettings(activeFetcher)
@@ -259,15 +329,30 @@ export function loadSettings(opts: { refresh?: boolean; fetcher?: Fetcher } = {}
       }
       // A reconnect/focus catch-up should not restart dependent work when the
       // effective document is identical (for example, an appearance-only event).
-      if(JSON.stringify(merged)!==JSON.stringify(settingsMap()))setSettingsMap(merged);
-      keepSnapshot(merged);
-      setSettingsStatus('ready');
+      batch(() => {
+        if(JSON.stringify(merged)!==JSON.stringify(settingsMap()))setSettingsMap(merged);
+        keepSnapshot(merged);
+        setSettingsStatus('ready');
+        setSettingsAnswered(true);
+      });
       markSettingsConfirmed();
+      announce('confirmed');
     })
     .catch((e: unknown) => {
       if (current !== generation || sequence !== loadSequence) return;
-      if (e instanceof SettingsApiError && e.status === 401) setSettingsMap({});
-      setSettingsStatus(e instanceof SettingsApiError && e.status === 401 ? 'signed-out' : 'error');
+      const status = e instanceof SettingsApiError ? e.status : 0;
+      const denied = status === 401 || status === 403;
+      batch(() => {
+        // A refusal ends any kept copy: the account may no longer read these.
+        if (status === 401 || (denied && !settingsAnswered())) setSettingsMap({});
+        if (denied) {
+          const key = snapshotKey(preferenceAccount());
+          if (key !== null) snapshots.invalidate(key);
+          setSettingsAnswered(false);
+        }
+        setSettingsStatus(status === 401 ? 'signed-out' : 'error');
+      });
+      announce(denied ? 'denied' : 'failed');
     })
     .finally(() => {
       if (inflight === run) inflight = null;
@@ -287,7 +372,11 @@ export async function refreshSettings():Promise<void> {
 function store(key: string, entry: SettingEntry): void {
   const next = { ...settingsMap(), [key]: entry };
   setSettingsMap(next);
+  // Before the answer the map on screen is a filtered kept copy; it must not
+  // replace the account's full kept map.
+  if (!settingsAnswered()) return;
   keepSnapshot(next);
+  announce('confirmed');
 }
 
 /**
@@ -342,6 +431,9 @@ export function clearSettings(): void {
   revisions.clear();
   inflight = null;
   activeFetcher = defaultFetcher;
-  setSettingsMap({});
-  setSettingsStatus('idle');
+  batch(() => {
+    setSettingsMap({});
+    setSettingsStatus('idle');
+    setSettingsAnswered(false);
+  });
 }

@@ -1,6 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const fixture=vi.hoisted(()=>({map:{} as Record<string,{value:unknown;source:'default'|'user'|'global'}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>fixture.map,settingsLoadStatus:()=>'ready'}));
+vi.mock('../api/settings.ts',()=>({settings:()=>fixture.map,settingsLoadStatus:()=>'ready',settingsConfirmed:()=>true}));
 import {arrangeBulkActions,BULK_ACTION_LAYOUT_KEY,DEFAULT_BULK_ACTION_LAYOUT,isBulkActionLayout} from './bulkActionLayout.ts';
 beforeEach(()=>{fixture.map={};});
 it('keeps all-matching presets hidden by default and never grants unavailable actions',()=>{

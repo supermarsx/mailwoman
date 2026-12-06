@@ -17,6 +17,7 @@ vi.mock('../api/settings.ts', async (original) => {
     ...actual,
     settings: () => map(),
     settingsLoadStatus: vi.fn(() => 'ready'),
+    settingsConfirmed: vi.fn(() => true),
     loadSettings: vi.fn(async () => undefined),
     writeSetting: vi.fn(async (key: string, value: unknown): Promise<SettingEntry> => {
       state.writes.push([key, value]);
@@ -83,8 +84,9 @@ describe('durable zoom intent', () => {
     }
   });
   it('leaves pending intent intact when the settings refresh failed', async () => {
-    const { settingsLoadStatus } = await import('../api/settings.ts');
+    const { settingsLoadStatus, settingsConfirmed } = await import('../api/settings.ts');
     vi.mocked(settingsLoadStatus).mockReturnValueOnce('error');
+    vi.mocked(settingsConfirmed).mockReturnValueOnce(false);
     localStorage.setItem(slot, JSON.stringify({token:'pending',next:150,base:100,inflight:110}));
     await owner();
     expect(state.writes).toHaveLength(0);

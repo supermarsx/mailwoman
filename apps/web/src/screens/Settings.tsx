@@ -1,6 +1,6 @@
 import {markSettingsChunkLoaded,markSettingsSection,settingsControlShown} from '../perf/sidebarTiming.ts';
 import {requestSettings} from '../state/settingsRequest.ts';
-import {settingsLoadStatus} from '../api/settings.ts';
+import {settingsConfirmed} from '../api/settings.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import ProductSecurity from '../about/ProductSecurity.tsx';
 import {SettingsTransfer} from './Settings/SettingsTransfer.tsx';
@@ -174,7 +174,7 @@ export function Settings(props: SettingsProps): JSX.Element {
   const assistantEnabled=useSetting('assistant.enabled',true);
   const showWhenOff=useSetting('assistant.showSettingsWhenDisabled',false);
   const assistantAvailable=()=>app.assist?.can('assistant')===true;
-  const assistantSettingsVisible=()=>settingsLoadStatus()==='ready'&&(showWhenOff.value()||assistantAvailable()&&assistantEnabled.value());
+  const assistantSettingsVisible=()=>settingsConfirmed()&&(showWhenOff.value()||assistantAvailable()&&assistantEnabled.value());
   const route=()=>navigation.route().section==='assistant'&&!assistantSettingsVisible()?{section:'appearance'}:navigation.route();
   let settingsContent:HTMLDivElement|undefined;
   useSettingsScroll(route,()=>settingsContent);
@@ -272,7 +272,7 @@ export function Settings(props: SettingsProps): JSX.Element {
           <Show when={props.embedded}><Breadcrumbs class={workspace.crumb} testId="settings-breadcrumb" label={t('settings-breadcrumb')} loadingLabel={t('settings-crumb-loading')} items={settingsCrumbs(route()).map(c=>c.route?{label:c.label,onNavigate:()=>void navigation.navigate(c.route!)}:{label:c.label})}/></Show>
           <Show when={app.linkedMailboxId?.()&&!supportedSection(navigation.route().section)}><SettingsCard id="linked-settings-account-scope" title={t('linked-settings-primary-title')} description={t('linked-settings-primary-help')}><button type="button" class="btn" onClick={()=>void openPrimarySettings()}>{t('linked-settings-primary-open')}</button></SettingsCard></Show>
           <RetainedSettingsSection name="appearance" active={visible('appearance')} accountBound={false}>{()=> <div class={workspace.appearance}>
-        <Show when={settingsLoadStatus()==='ready'&&assistantAvailable()&&!assistantSettingsVisible()&&assistantEnabled.entry()&&!assistantEnabled.locked()}>
+        <Show when={settingsConfirmed()&&assistantAvailable()&&!assistantSettingsVisible()&&assistantEnabled.entry()&&!assistantEnabled.locked()}>
           <SettingsCard id="settings-enable-assistant" title={t('assist-enable-section')}>
             <SettingRow controlId="settings-enable-assistant-switch" label={t('assist-setting-enabled')} help={t('assist-enable-help')} handle={assistantEnabled}>{description=><input id="settings-enable-assistant-switch" type="checkbox" checked={assistantEnabled.value()} disabled={assistantEnabled.saving()} aria-describedby={description()} onChange={event=>void assistantEnabled.set(event.currentTarget.checked)}/>}</SettingRow>
           </SettingsCard>

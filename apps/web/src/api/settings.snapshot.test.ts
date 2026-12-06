@@ -24,27 +24,27 @@ describe('settings snapshots (t99)', () => {
 
   it('shows the account\'s last map at once on return, then replaces it with the server answer', async () => {
     activateAccountPreferences(...A);
-    await loadSettings({ fetcher: async () => json({ settings: { density: entry('compact') } }) });
+    await loadSettings({ fetcher: async () => json({ settings: { 'appearance.density': entry('compact') } }) });
     // Switch to B.
     clearSettings();
     activateAccountPreferences(...B);
-    await loadSettings({ fetcher: async () => json({ settings: { density: entry('cozy') } }) });
-    expect(settings()['density']?.value).toBe('cozy');
+    await loadSettings({ fetcher: async () => json({ settings: { 'appearance.density': entry('cozy') } }) });
+    expect(settings()['appearance.density']?.value).toBe('cozy');
     // Back to A: A's map is there before the request answers.
     clearSettings();
     activateAccountPreferences(...A);
     const slow = gate();
-    const done = loadSettings({ fetcher: async () => { await slow.opened; return json({ settings: { density: entry('spacious') } }); } });
+    const done = loadSettings({ fetcher: async () => { await slow.opened; return json({ settings: { 'appearance.density': entry('spacious') } }); } });
     expect(settingsLoadStatus()).toBe('ready');
-    expect(settings()['density']?.value).toBe('compact');
+    expect(settings()['appearance.density']?.value).toBe('compact');
     slow.open();
     await done;
-    expect(settings()['density']?.value).toBe('spacious');
+    expect(settings()['appearance.density']?.value).toBe('spacious');
   });
 
   it('never shows one account\'s map for another', async () => {
     activateAccountPreferences(...A);
-    await loadSettings({ fetcher: async () => json({ settings: { density: entry('compact') } }) });
+    await loadSettings({ fetcher: async () => json({ settings: { 'appearance.density': entry('compact') } }) });
     clearSettings();
     activateAccountPreferences(...B);
     const slow = gate();
@@ -57,23 +57,23 @@ describe('settings snapshots (t99)', () => {
 
   it('a write updates the kept map', async () => {
     activateAccountPreferences(...A);
-    const fetcher = vi.fn<Fetcher>(async (_url, init) => init?.method === 'PUT' ? json(entry('compact')) : json({ settings: { density: entry('cozy') } }));
+    const fetcher = vi.fn<Fetcher>(async (_url, init) => init?.method === 'PUT' ? json(entry('compact')) : json({ settings: { 'appearance.density': entry('cozy') } }));
     await loadSettings({ fetcher });
-    await writeSetting('density', 'compact');
+    await writeSetting('appearance.density', 'compact');
     clearSettings();
     activateAccountPreferences(...B);
     clearSettings();
     activateAccountPreferences(...A);
     const slow = gate();
-    const done = loadSettings({ fetcher: async () => { await slow.opened; return json({ settings: { density: entry('compact') } }); } });
-    expect(settings()['density']?.value).toBe('compact');
+    const done = loadSettings({ fetcher: async () => { await slow.opened; return json({ settings: { 'appearance.density': entry('compact') } }); } });
+    expect(settings()['appearance.density']?.value).toBe('compact');
     slow.open();
     await done;
   });
 
   it('a sign-in or sign-out drops every kept map', async () => {
     activateAccountPreferences(...A);
-    await loadSettings({ fetcher: async () => json({ settings: { density: entry('compact') } }) });
+    await loadSettings({ fetcher: async () => json({ settings: { 'appearance.density': entry('compact') } }) });
     installLinkedMailbox(null); // what sign-in and sign-out do
     clearSettings();
     activateAccountPreferences(...A);
