@@ -231,7 +231,9 @@ describe('feature flags', () => {
   it('declares the insert features, on by default', () => {
     const ids = COMPOSE_FEATURES.filter((f) => f.group === 'insert').map((f) => f.id);
     for (const id of ['insert.attachFile', 'insert.attachFromMessages', 'insert.pictureFile', 'insert.pictureFromMessages', 'insert.shapes', 'insert.screenshot', 'insert.businessCard', 'insert.calendar', 'insert.event', 'insert.symbols', 'insert.horizontalLine', 'insert.dateStamp', 'insert.link', 'insert.dragDropAttach', 'insert.dragDropInline', 'insert.dropMessages']) expect(ids).toContain(id);
-    // The insert features (other groups have switches that are off until the user turns them on: t127).
     expect(COMPOSE_FEATURES.filter((f) => f.group === 'insert').every((f) => f.defaultOn)).toBe(true);
+    // Exactly two composer features are off until the user turns them on (user decisions of 2026-12-06, t127):
+    // Ctrl+Enter to send, and curly quotes / dashes / ellipsis while typing. A third default flipping fails here.
+    expect(COMPOSE_FEATURES.filter((f) => !f.defaultOn).map((f) => f.id).sort()).toEqual(['format.autoformatTypography', 'options.sendShortcut']);
   });
 });
