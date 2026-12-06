@@ -62,6 +62,7 @@ function stub(): Stub {
       if (fail.mailboxGet && body.methodCalls.some((call) => call[0] === 'Mailbox/get')) throw fail.mailboxGet;
       return {sessionState: 's', methodResponses: body.methodCalls.map((call): JmapResponse['methodResponses'][number] => {
         if (call[0] === 'Mailbox/get') return [call[0], {accountId: account, state: 'folders-1', list: folders[kind]}, call[2]];
+        if (call[0] === 'Mailbox/changes') return [call[0], {accountId: account, oldState: 'folders-1', newState: 'folders-1', hasMoreChanges: false, created: [], updated: [], destroyed: []}, call[2]];
         // One message per folder, named after it, so rows say which folder they belong to.
         const folder = /"inMailbox":"([^"]+)"/.exec(JSON.stringify(body))?.[1] ?? `${kind}-inbox`, id = `${folder}-message`;
         if (call[0] === 'Email/query') return [call[0], {accountId: account, ids: [id], total: 1, position: 0}, call[2]];
@@ -480,34 +481,102 @@ describe('folder click', () => {
       expect(since(again)).toEqual([]);
     });
   });
-  it('on a miss leaves the list alone until the next frame and shows the loading state only if nothing answered', async () => {
-    const frames: (() => void)[] = [];
-    vi.stubGlobal('requestAnimationFrame', (run: () => void) => { frames.push(run); return frames.length; });
+  it('on a miss shows the loading state in the same flush as the selection, never the previous rows as those of the new folder', async () => {
     await withMail(async (mail, s) => {
       s.gate.hold((name) => name.startsWith('Email/'));
+      const seen: {selected: string | null; rows: string[]; loading: boolean}[] = [];
+      createEffect(() => { seen.push({selected: mail.selectedMailboxId(), rows: mail.messages().map((value) => value.id), loading: mail.listLoading()}); });
+      seen.length = 0;
       const opening = mail.selectMailbox('parent-work');
-      // Selection is committed; the loading state has not been shown yet.
-      expect(mail.selectedMailboxId()).toBe('parent-work');
-      expect(mail.listLoading()).toBe(false);
-      await vi.waitFor(() => expect(s.gate.pending()).toBe(1));
-      for (const run of frames.splice(0)) run();
-      expect(mail.listLoading()).toBe(true);
+      expect(seen).toEqual([{selected: 'parent-work', rows: ['parent-inbox-message'], loading: true}]);
       s.gate.release();
       await opening;
-      expect(mail.listLoading()).toBe(false);
-      // Answered before the frame: the loading state is never shown.
-      const seen: boolean[] = [];
-      createEffect(() => { seen.push(mail.listLoading()); });
-      seen.length = 0;
-      await mail.selectMailbox('parent-archive');
-      for (const run of frames.splice(0)) run();
-      expect(seen).not.toContain(true);
-      expect(mail.messages().map((value) => value.id)).toEqual(['parent-archive-message']);
+      expect(seen.at(-1)).toEqual({selected: 'parent-work', rows: ['parent-work-message'], loading: false});
+      expect(seen.some((state) => state.selected === 'parent-work' && !state.loading && state.rows[0] !== 'parent-work-message')).toBe(false);
+    });
+  });
+  it('counts every first-page load, and only those, for the list to reset its scroll position', async () => {
+    await withMail(async (mail) => {
+      const start = mail.firstPageEpoch();
+      await mail.selectMailbox('parent-work');
+      expect(mail.firstPageEpoch()).toBe(start + 1);
+      await mail.selectMailbox('parent-inbox');
+      await mail.selectMailbox('parent-work');
+      expect(mail.firstPageEpoch()).toBe(start + 3);
+      // A refresh of what is open, and an order call that changes nothing, are not a new first page.
+      await mail.refreshCurrentMailbox();
+      await mail.refreshMessageOrder();
+      expect(mail.firstPageEpoch()).toBe(start + 3);
+    });
+  });
+});
+
+describe('folder list requests at start', () => {
+  it('sends one Mailbox/get when a count read and a folder reload start while the first one is out', async () => {
+    const s = stub();
+    await settingsWith({});
+    await createRoot(async (dispose) => {
+      try {
+        const mail = createMailSlice({client: s.client, showToast: vi.fn()});
+        s.gate.hold((name) => name.includes('Mailbox/get'));
+        const boot = mail.init();
+        await vi.waitFor(() => expect(s.gate.pending()).toBe(1));
+        // What the app shell does right after verification: a count reconcile and a folder reload.
+        const counts = mail.refreshCurrentMailbox();
+        const reload = mail.refreshFolders();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(log.filter((name) => name.includes('Mailbox/get'))).toHaveLength(1);
+        s.gate.release();
+        await Promise.all([boot, counts, reload]);
+        expect(mail.mailboxes().map((value) => value.id)).toEqual(PARENT_IDS);
+        expect(log.filter((name) => name.includes('Mailbox/get'))).toHaveLength(1);
+        // Later reads ask again: the shared answer is only the first one, while it is out.
+        await mail.refreshFolders();
+        expect(log.filter((name) => name.includes('Mailbox/get'))).toHaveLength(2);
+      } finally { dispose(); }
+    });
+  });
+});
+
+describe('a second switch behind a kept tree', () => {
+  it('keeps its own marks when the earlier switch finishes loading', async () => {
+    await withMail(async (mail, s) => {
+      await mail.switchLinkedMailbox('child-link');
+      // Back to the sign-in mailbox: its tree is kept, so the switch is over for the UI while its first page is held.
+      s.gate.hold((name) => name.startsWith('Email/') || name.includes('Mailbox/get'));
+      const first = mail.switchLinkedMailbox(null);
+      expect(mail.switchingMailbox()).toBe(false);
+      // The next pick starts at once and waits on `authorize`.
+      let allow!: () => void;
+      authorize.mockImplementationOnce(async (id: string) => { await new Promise<void>((resolve) => { allow = resolve; }); log.push('authorize'); return {context: {linkId: id, accountId: 'acct-child', storageAuthority: CHILD}}; });
+      const second = mail.switchLinkedMailbox('child-link');
+      expect(mail.switchingMailboxTarget()).toBe('child-link');
+      await vi.waitFor(() => expect(allow).toBeTypeOf('function'));
+      // The earlier switch's loads finish now; the marks belong to the later one.
+      s.gate.release();
+      await first;
+      expect(mail.switchingMailbox()).toBe(true);
+      expect(mail.switchingMailboxTarget()).toBe('child-link');
+      allow();
+      await second;
+      expect(mail.switchingMailbox()).toBe(false);
+      expect(mail.switchingMailboxTarget()).toBeUndefined();
+      expect(mail.me()?.storageAuthority).toBe(CHILD);
     });
   });
 });
 
 describe('sign-out', () => {
+  it('forgets every kept tree when signing out from a linked mailbox', async () => {
+    await withMail(async (mail) => {
+      await mail.switchLinkedMailbox('child-link');
+      await mail.switchLinkedMailbox(null);
+      await mail.switchLinkedMailbox('child-link');
+      expect(sidebarSnapshotStats().entries).toBe(2);
+      await mail.logout();
+      expect(sidebarSnapshotStats()).toEqual({entries: 0, bytes: 0, pageMailboxes: 0, pages: 0, pageBytes: 0});
+    });
+  });
   it('leaves nothing of the tab in memory: tree, first pages and target', async () => {
     await withMail(async (mail) => {
       await mail.switchLinkedMailbox('child-link');

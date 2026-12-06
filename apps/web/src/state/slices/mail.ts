@@ -253,6 +253,10 @@ export interface MailSlice {
   /** t120: the mailbox a switch is heading to, from the pick until the switch ends
    *  (either way): a link id, `null` for the sign-in account, `undefined` when idle. */
   switchingMailboxTarget:Accessor<string|null|undefined>;
+  /** t120: counts first-page loads (a folder selection, a search, a forced re-read; never a background refresh
+   *  or paging). A click whose rows are in memory never shows the loading state, so the list resets its scroll
+   *  position on this instead of on the end of loading. */
+  firstPageEpoch:Accessor<number>;
   switchLinkedMailbox(linkId:string|null,label?:string):Promise<void>;
   preloadLinkedMailboxes(list:LinkedMailboxList):Promise<void>;
   me: Accessor<Me | null>;
@@ -503,6 +507,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   const [accountId, setAccountId] = createSignal<string | null>(null);
   const [mailboxes, setMailboxes] = createSignal<Mailbox[]>([]);
   const [selectedMailboxId, setSelectedMailboxId] = createSignal<Id | null>(null);
+  // t120: folders by id, for the lookups that run per folder or per list row.
+  const mailboxById = createMemo(() => new Map(mailboxes().map((box) => [box.id, box])));
   const [eventsCounts, setEventsCounts] = createSignal<{ total: number; unread: number } | null>(null);
   let eventsCountRead: { controller: AbortController; promise: Promise<void> } | undefined;
   const [eventsUpcoming, setEventsUpcomingSignal] = createSignal(false);
@@ -512,6 +518,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   interface RelocationProjection {token:symbol;mailboxIds:Record<Id,true>;sourceKey:string;throughGeneration:number|null}
   const relocations=new Map<Id,RelocationProjection>();
   const [listLoading, setListLoading] = createSignal(false);
+  const [firstPageEpoch, setFirstPageEpoch] = createSignal(0);
   const [legacyOpenEmail, setOpenEmail] = createSignal<Email | null>(null);
   const [legacySanitizedHtml, setSanitizedHtml] = createSignal<string | null>(null);
   const [legacyReadLoading, setReadLoading] = createSignal(false);
@@ -644,7 +651,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     pendingBodyUse.set(key,renewed);return renewed;
   }
   function prefetchMailbox(id:Id,trigger:PrefetchTrigger):()=>void {
-    const owner=cacheOwner(),account=accountId(),box=mailboxes().find(value=>value.id===id);
+    const owner=cacheOwner(),account=accountId(),box=mailboxById().get(id);
     if(!owner||!account||!box||id===EVENTS_VIEW_ID)return ()=>undefined;
     const request=pageRequest(account,{kind:'mailbox',mailboxId:id},0,pageSize(),true);
     return readCache.prefetch(owner,JSON.stringify(request),'mailbox',async signal=>mailboxReadResponse(await jmapCall(request,{signal,pace:'background'}),account),
@@ -653,7 +660,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   function prefetchMessage(id:Id,trigger:PrefetchTrigger):()=>void {
     const owner=cacheOwner(),account=accountId(),email=messages().find(value=>value.id===id);
     if(!owner||!account||!email)return ()=>undefined;
-    const box=mailboxes().find(value=>value.id===selectedMailboxId());
+    const selected=selectedMailboxId(),box=selected===null?undefined:mailboxById().get(selected);
     return readCache.prefetch(owner,messageCacheKey(id),'message',signal=>fetchFullMessage(account,id,signal,true),
       {trigger,...(box?{folderId:box.id,...(box.role?{folderRole:box.role}:{})}:{})});
   }
@@ -1086,7 +1093,8 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           }
           const request=mailboxGet(acct);
           if(delta)request.methodCalls[0]![1]['ids']=delta.changed;
-          const response=await jmapCall(request);
+          const shared:Promise<JmapResponse>|undefined=delta?undefined:firstFoldersFor(acct);
+          const response:JmapResponse=await (shared??jmapCall(request));
           if (!current()) return;
           if (version === countVersion && countWrites === 0) {
             const value=responseFor<MailboxGetResponse>(response,'c0');
@@ -2026,7 +2034,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   // The Focused / Other split is an Inbox view: other folders and search
   // results always list every message.
   const focusedInboxShown = createMemo<boolean>(() =>
-    focusedInbox() && !searchActive() && mailboxes().find((m) => m.id === selectedMailboxId())?.role === 'inbox');
+    focusedInbox() && !searchActive() && mailboxById().get(selectedMailboxId() ?? '')?.role === 'inbox');
   const listMessages = createMemo<Email[]>(() => {
     if (!focusedInboxShown()) return visibleMessages();
     return inboxTab() === 'focused' ? focusedMessages() : otherMessages();
@@ -2038,7 +2046,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const acct = accountId();
     const current = captureMailAuthority();
     if (acct === null || !current()) return;
-    const res = await jmapCall(mailboxGet(acct));
+    const res = await (firstFoldersFor(acct)??jmapCall(mailboxGet(acct)));
     if (!current()) return;
     countScope();
     mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
@@ -2167,8 +2175,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const snapshot=parseSidebarSnapshot(record.sidebar,authority.id);
     if(!snapshot){void sidebarStore.removeSidebar(authority).catch(()=>undefined);return;}
     if(!settingsAreConfirmed())recordedPolicy={owner:authority,policy};
-    if(applySidebarSnapshot(authority,snapshot,'snapshot-disk'))openSnapshotView(authority);
-    else if(recordedPolicy?.owner===authority&&treeFrom!=='snapshot-disk')recordedPolicy=null;
+    if(applySidebarSnapshot(authority,snapshot,'snapshot-disk')){
+      openSnapshotView(authority);
+      // A first visit to this mailbox in the page, shown from the stored tree: the switch is over for the picker and the sidebar.
+      if(switchDestination?.owner===authority&&switchDestination.turn===switchTurn)batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);setSwitchingMailboxTarget(undefined);});
+    }else if(recordedPolicy?.owner===authority&&treeFrom!=='snapshot-disk')recordedPolicy=null;
   }
   /** t109: open the folder (and search) this mailbox had before a reload, when it still exists; otherwise the inbox, quietly. */
   async function openRestoredView(authority:PreferenceAccount,boxes:Mailbox[]):Promise<void> {
@@ -2189,6 +2200,10 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     snapshotOpen={owner:authority,done};
   }
 
+  /** The first `Mailbox/get` of this activation while it is out: a count read or a folder reload that starts
+   *  meanwhile takes its answer instead of asking again (a page load used to send three). */
+  let firstFolders:{owner:PreferenceAccount;acct:string;response:Promise<JmapResponse>}|null=null;
+  const firstFoldersFor=(acct:string):Promise<JmapResponse>|undefined=>{const owner=preferenceAccount();return firstFolders!==null&&firstFolders.owner===owner&&firstFolders.acct===acct?firstFolders.response:undefined;};
   let lastVerifiedSession:JmapSession|undefined;
   async function loadMailboxes(verifiedSession?:JmapSession,kept?:SidebarSnapshot): Promise<void> {
     const authority = preferenceAccount();
@@ -2227,7 +2242,11 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
     if(!kept&&native&&!verifiedSession)void showStoredSidebar(authority);
     let res:JmapResponse;
-    try{res = await jmapCall(mailboxGet(acct));}catch(error){if(current())refusedFolders(error);throw error;}
+    const first={owner:authority,acct,response:jmapCall(mailboxGet(acct))};
+    first.response.catch(()=>undefined);
+    firstFolders=first;
+    try{res = await first.response;}catch(error){if(current())refusedFolders(error);throw error;}
+    finally{if(firstFolders===first)firstFolders=null;}
     if (!current()) return;
     countScope();
     mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
@@ -2409,28 +2428,25 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
    */
   async function loadFirstPage(acct: string, src: PageSource): Promise<void> {
     let req!:ListRequest,request!:JmapRequest,key!:string,owner=null as PreferenceAccount|null,cached=undefined as JmapResponse|undefined;
-    let networkChecked=false,painted=false,settled=false;
-    const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);painted=true;setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
+    let networkChecked=false;
+    const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
     // t120: the stored tree's recorded policy admits the read of this folder's
     // stored first page before this visit's settings are confirmed. It admits
     // nothing else: no write, no prefetch, nothing that is not already on disk.
     const recorded=():RecordedListPolicy|undefined=>{const account=cacheOwner();return account&&recordedPolicy?.owner===account&&!settingsAreConfirmed()?recordedPolicy.policy:undefined;};
-    // What a cached click shows, in one flush with the selection: the request,
-    // a page held in memory when there is one, and the loading state. A miss
-    // leaves the list as it is until the next frame; the skeleton appears then,
-    // unless the stored page or the network has answered first.
+    // What a click shows in one flush with the selection: the request, a page
+    // held in memory when there is one, and the loading state. On a miss the
+    // loading state is set here and not a frame later: the previous folder's
+    // rows must never be seen as the new folder's (the view closes messages
+    // that vanish from the open folder's list).
     const prelude=():void=>{
       request=pageRequest(acct,src,0,pageSize(),true);owner=cacheOwner();key=JSON.stringify(request);
       firstPageKey={source:src,key};
       const hit=owner?readCache.peek(owner,key,'mailbox')?.value:undefined;
       const area=firstListPending&&sidebarCacheAllowed()?sidebarOwnerOf(owner):null;
       cached=hit?.kind==='mailbox'?hit.response:area?peekFirstPage(area,request)??linkedMailboxCachedPage(area.root,area.linkId,acct,area.authority,request):undefined;
-      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);rowsKept=true;markFolderRows('ram');}catch{cached=undefined;painted=false;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
-      if(cached){setListLoading(false);return;}
-      if(listLoading())return;
-      const show=():void=>{if(!painted&&!settled&&isCurrent(req))setListLoading(true);};
-      if(typeof requestAnimationFrame!=='function'||typeof document!=='undefined'&&document.visibilityState==='hidden')show();
-      else requestAnimationFrame(show);
+      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);rowsKept=true;markFolderRows('ram');}catch{cached=undefined;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
+      setListLoading(!cached);
     };
     // The wait for the cache policy stays only where nothing says what it was:
     // no kept settings and no recorded policy.
@@ -2438,6 +2454,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     batch(()=>{
       setPageSource(src);
       req=beginListRequest();
+      setFirstPageEpoch(epoch=>epoch+1);
       if(wait)setListLoading(true);else prelude();
     });
     if(wait){
@@ -2501,7 +2518,6 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       setExhausted(true);
       throw err;
     } finally {
-      settled=true;
       if (isCurrent(req)) setListLoading(false);
       endListRequest(req);
       finishPendingRefresh();
@@ -3303,7 +3319,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   async function login(input: LoginInput): Promise<void> {
-    clearLinkedMailboxCache();
+    clearLinkedMailboxCache();clearSidebarSnapshots();
     installLinkedMailbox(null);
     setPrimaryMailboxAuthority(undefined);
     suspendAccountPreferences();
@@ -3320,7 +3336,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   async function logout(): Promise<void> {
-    clearLinkedMailboxCache();
+    // t120: the encrypted bootstrap rows (kept settings, folder tree, Settings sections) go with the session;
+    // the owner is captured before the session is dropped.
+    const leaving=preferenceAccount();
+    if(leaving?.storageAuthority){const owner={id:leaving.id,storageAuthority:leaving.storageAuthority};void verifiedBootstrap.remove(owner).catch(()=>undefined);void verifiedBootstrap.removeSections(owner).catch(()=>undefined);}
+    // Explicit, as for the linked cache: a sign-out from a linked mailbox is not a "none to none" change.
+    clearLinkedMailboxCache();clearSidebarSnapshots();
     installLinkedMailbox(null);
     setPrimaryMailboxAuthority(undefined);
     primaryIdentity=null;
@@ -3407,6 +3428,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     finally{off();preloading=false;}
   }
 
+  let switchTurn=0;
+  /** The account the latest switch arrived at, while that switch is still loading. */
+  let switchDestination:{owner:PreferenceAccount|null;turn:number}|null=null;
   async function switchLinkedMailbox(linkId:string|null,label?:string):Promise<void> {
     if(switchingMailbox()||linkId===(activeLinkedMailbox()?.linkId??null))return;
     const owner=preferenceAccount();
@@ -3423,7 +3447,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(leaving)rememberFirstPage(leaving,pageRequest(sourceUser.accountId,source,0,pageSize(),true),{sessionState:lastVerifiedSession.state,methodResponses:[['Email/query',{accountId:sourceUser.accountId,ids,position:0,total:total()??undefined,canCalculateChanges:false},'q'],['Email/get',{accountId:sourceUser.accountId,state:'cached',list:messages().slice(0,pageSize()),notFound:[]},'g']]});
       rememberLinkedMailbox(primaryIdentity.storageAuthority,activeLinkedMailbox()?.linkId??null,{user:sourceUser,discovery:lastVerifiedSession,context:activeLinkedMailbox(),folders:{sessionState:lastVerifiedSession.state,methodResponses:[['Mailbox/get',{accountId:sourceUser.accountId,state:mailboxState??'cached',list:mailboxes()},'c0']]},page:{request:pageRequest(sourceUser.accountId,source,0,pageSize(),true),response:{sessionState:lastVerifiedSession.state,methodResponses:[['Email/query',{accountId:sourceUser.accountId,ids,position:0,total:total()??undefined,canCalculateChanges:false},'q'],['Email/get',{accountId:sourceUser.accountId,state:'cached',list:messages().slice(0,pageSize()),notFound:[]},'g']]}}},linkedCacheLimits());
     }
-    const api=createLinkedAccountsApi(),root=primaryIdentity.storageAuthority;
+    const api=createLinkedAccountsApi(),root=primaryIdentity.storageAuthority,turn=++switchTurn;
     // Set before anything is awaited: the picker marks the destination on the
     // next frame. The target names the pick only; no destination data is involved.
     batch(()=>{setSwitchingMailboxTarget(linkId);setSwitchingMailboxName(label??(linkId===null?primaryIdentity!.username:null));setSwitchingMailbox(true);});
@@ -3470,6 +3494,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         setPageSource(null);setTotal(null);setLoadedStart(0);setExhausted(true);setListLoading(false);setLoadingMore(false);
         installLinkedMailbox(selected);setMe(user);setAccountId(user.accountId);
         activateAccountPreferences(user.accountId,user.storageAuthority);
+        switchDestination={owner:preferenceAccount(),turn};
         rememberActiveMailbox(root,linkId);
         // Runs up to its first request inside this flush: with a kept tree that is
         // the tree, the restored selection and, when held, the folder's first page.
@@ -3483,7 +3508,12 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // Access to the destination was refused, or it is gone: nothing kept for it stays.
       if(error instanceof ApiError&&[401,403,404].includes(error.status))dropSidebarMailbox(root,linkId);
       throw error;
-    }finally{api.dispose();batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);setSwitchingMailboxTarget(undefined);});}
+    }finally{
+      api.dispose();
+      // With a kept tree the switch is over for the UI before its loads finish, and
+      // the next one may have started: only the latest switch clears the marks.
+      if(turn===switchTurn)batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);setSwitchingMailboxTarget(undefined);});
+    }
   }
 
   return {
@@ -3491,6 +3521,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     switchingMailbox,
     switchingMailboxName,
     switchingMailboxTarget,
+    firstPageEpoch,
     switchLinkedMailbox,
     preloadLinkedMailboxes,
     me,

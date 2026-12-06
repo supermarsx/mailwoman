@@ -317,6 +317,27 @@ describe('admission of the stored tree', () => {
       expect(mail.mailboxes()).toEqual([]);
     }, s);
   });
+  it('does not show the stored tree when this visit already confirmed stored lists off before the record was read', async () => {
+    await firstVisit();
+    reload();
+    const answerSettings = heldSettings();
+    const s = stub();
+    s.hold(network);
+    const reads = holdRecordReads();
+    await inRoot(async (mail) => {
+      const boot = mail.init();
+      await vi.waitFor(() => expect(reads.started()).toBe(true));
+      // The confirmation's delete is queued behind the read, so the read still returns the row.
+      await answerSettings({'mail.cache.persistLists': false});
+      reads.release();
+      await vi.waitFor(() => expect(sidebarRows()).toEqual([]));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(mail.mailboxes()).toEqual([]);
+      expect(mail.messages()).toEqual([]);
+      s.release();
+      await boot;
+    }, s);
+  });
   it('ignores the stored tree when the live list is on screen first', async () => {
     await firstVisit();
     reload();
@@ -385,7 +406,7 @@ describe('admission of the stored tree', () => {
 });
 
 describe('sign-out', () => {
-  it('leaves the encrypted rows as stored lists are left today, and shows none of them', async () => {
+  it('deletes the stored tree with the session and leaves the encrypted list store as it is left today', async () => {
     await firstVisit();
     reload();
     await settingsWith({});
@@ -395,12 +416,13 @@ describe('sign-out', () => {
       const before = lists.size, clears = listCalls.clear;
       expect(before).toBeGreaterThan(0);
       await mail.logout();
-      // Recorded behaviour, not a new rule: sign-out clears memory and the tab's
-      // restore state. The encrypted list store is not purged, and neither is
-      // the stored tree; both are read again only after the same account is verified.
+      // The bootstrap rows (kept settings, folder tree, Settings sections) are deleted at sign-out.
+      await vi.waitFor(() => expect(backend.rows.size).toBe(0));
+      // Recorded behaviour of list snapshots, not changed here: sign-out clears memory and the
+      // tab's restore state; the encrypted list store is not purged and is read again only
+      // after the same account is verified.
       expect(listCalls.clear).toBe(clears);
       expect(lists.size).toBe(before);
-      expect(sidebarRows()).toHaveLength(1);
       expect(mail.mailboxes()).toEqual([]);
       expect(mail.messages()).toEqual([]);
     }, s);
