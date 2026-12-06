@@ -3,14 +3,14 @@
 // `e2e/sidebar-perf.spec.ts`; read them with
 // `performance.getEntriesByType('measure')`.
 //
-//   mw:sidebar-ready       account verified -> folder tree attached and enabled
+//   mw:sidebar-ready       account verified -> the first frame with the folder tree attached
 //                          detail { source: 'snapshot-ram'|'snapshot-disk'|'network',
 //                                   kind: 'boot'|'switch' }
 //   mw:folder-highlight    folder click -> the frame that shows the row as selected
 //   mw:folder-rows         folder click -> the frame after the list's rows were set
 //                          detail { source: 'ram'|'disk'|'network' }
 //   mw:mailbox-switch-ack  mailbox pick -> the frame that shows the switch in progress
-//   mw:mailbox-switch      mailbox pick -> destination folder tree attached
+//   mw:mailbox-switch      mailbox pick -> the first frame with the destination's folder tree
 //
 // Nothing here is sent anywhere: no request, no storage, and none of these are
 // part of the `/api/client-timing` beacon (perf/clientTiming.ts). `detail`
@@ -65,7 +65,8 @@ export class SidebarTiming {
   private source: SidebarSource | null = null;
   private switchStart: number | null = null;
   private ackSeq = 0;
-  private treeSeq = 0;
+  /** The verification whose tree is being waited for, so repeated reports start one wait. */
+  private treeWait: object | null = null;
   private clickSeq = 0;
   private click: { at: number; seq: number; rows: boolean } | null = null;
 
@@ -94,23 +95,22 @@ export class SidebarTiming {
 
   /**
    * The sidebar is to show an enabled folder tree (call from an effect).
-   * `attached` says whether a folder row is in the document: the rows can be
-   * inserted a little after the state that allows them, and then the measure
-   * ends on the first frame that has one.
+   * `attached` says whether a folder row is in the document. The measure ends
+   * on the first animation frame that has one, never inside the task that
+   * inserted it: a large tree is mounted in one long task, and nothing can be
+   * seen or clicked before that task ends.
    */
   treeShown(attached: () => boolean = () => true): void {
     try {
       const verified = this.verified, source = this.source;
-      if (verified === null || source === null) return;
-      const finish = (end: number): void => {
+      if (verified === null || source === null || this.treeWait === verified) return;
+      this.treeWait = verified;
+      this.awaitFrame(attached, () => this.verified === verified, (end) => {
         this.verified = null;
         this.source = null;
         this.record('mw:sidebar-ready', verified.at, end, { source, kind: verified.kind });
         if (verified.switchStart !== null) this.record('mw:mailbox-switch', verified.switchStart, end, undefined);
-      };
-      if (attached()) { finish(this.deps.now()); return; }
-      const seq = ++this.treeSeq;
-      this.awaitFrame(attached, () => seq === this.treeSeq && this.verified === verified && this.source === source, finish);
+      }, () => { if (this.treeWait === verified) this.treeWait = null; });
     } catch { /* ignore */ }
   }
 
@@ -154,13 +154,14 @@ export class SidebarTiming {
     return this.kept;
   }
 
-  private awaitFrame(ready: () => boolean, current: () => boolean, done: (end: number) => void): void {
+  private awaitFrame(ready: () => boolean, current: () => boolean, done: (end: number) => void, gaveUp?: () => void): void {
     let frames = 0;
     const step = (): void => {
       try {
         if (!current()) return;
         if (ready()) { done(this.deps.now()); return; }
         if (++frames < MAX_FRAMES) this.deps.frame(step);
+        else gaveUp?.();
       } catch { /* ignore */ }
     };
     this.deps.frame(step);

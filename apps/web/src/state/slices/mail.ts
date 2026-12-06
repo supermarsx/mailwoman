@@ -1053,6 +1053,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
             if(value.accountId!==acct||!Array.isArray(value.list))return;
             if(applyCounts(response,'c0')){
               const removed=new Set(delta?.destroyed??[]),fresh=new Map(value.list.map(box=>[box.id,box]));
+              markFoldersSet('network');
               setMailboxes(boxes=>sortMailboxes(delta?[...boxes.filter(box=>!removed.has(box.id)).map(box=>fresh.get(box.id)??box),...value.list.filter(box=>!boxes.some(old=>old.id===box.id))]:value.list));
               mailboxState=delta?.state??value.state;
               const selected=selectedMailboxId();
@@ -1999,6 +2000,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     countScope();
     mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
     const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
+    markFoldersSet('network');
     setMailboxes(boxes);
     const selected = selectedMailboxId();
     // The Events view (t78) is not a folder the server lists; it stays selected.

@@ -90,9 +90,9 @@ const git=(...args)=>spawnSync('git',args,{cwd:ROOT,encoding:'utf8'}).stdout.tri
 
 // What each scenario's table row shows, in order: [metric, column title].
 const COLUMNS={
-  boot:[['verified_tree','verified → tree (probe)'],['mark_sidebar_ready','mw:sidebar-ready (app)'],['nav_tree','navigation → tree'],['verified_settings','verified → settings']],
+  boot:[['verified_tree','verified → tree attached (probe)'],['verified_tree_frame','verified → tree frame (probe)'],['mark_sidebar_ready','mw:sidebar-ready (app)'],['nav_tree','navigation → tree'],['verified_settings','verified → settings']],
   click:[['click_highlight_frame','click → highlight frame (probe)'],['click_rows_painted','click → rows painted (probe)'],['click_sync','click script time'],['mark_folder_highlight','mw:folder-highlight (app)'],['mark_folder_rows','mw:folder-rows (app)']],
-  switch:[['click_ack_frame','pick → busy frame (probe)'],['click_tree','pick → tree (probe)'],['click_rows_painted','pick → rows painted (probe)'],['mark_switch','mw:mailbox-switch (app)'],['mark_sidebar_ready','mw:sidebar-ready (app)']],
+  switch:[['click_ack_frame','pick → busy frame (probe)'],['click_tree','pick → tree attached (probe)'],['click_tree_frame','pick → tree frame (probe)'],['click_rows_painted','pick → rows painted (probe)'],['mark_switch','mw:mailbox-switch (app)'],['mark_sidebar_ready','mw:sidebar-ready (app)']],
   count:[['response_badge_frame','answer → badge frame (probe)'],['push_badge','push → badge (probe)']],
 };
 const family=scenario=>scenario.startsWith('folder-click')?'click':scenario.startsWith('switch')?'switch':scenario==='count-delta'?'count':'boot';
@@ -116,7 +116,7 @@ export function markdown(meta,rows) {
     }
     lines.push('');
   }
-  lines.push('### App measures against the probe','','Difference `app − probe` in ms for the same interval or instant: `p50 [min–max]`. `_frame` rows compare with the frame that showed the tree instead of the moment its first row was attached.','','| scenario | bootstrap | folders | metric | p50 [min–max] | n |','|---|---|---|---|---|---|');
+  lines.push('### App measures against the probe','','Difference `app − probe` in ms for the same interval or instant: `p50 [min–max]`. The tree measures of the app end on the first frame that has the tree, so the `_frame` rows are the like-for-like comparison; the others compare with the moment the first row was attached (inside the mounting task).','','| scenario | bootstrap | folders | metric | p50 [min–max] | n |','|---|---|---|---|---|---|');
   for(const row of rows)for(const [metric,s] of Object.entries(row.metrics))if(metric.includes('_minus_probe')&&s.n)lines.push(`| ${row.scenario} | ${row.bootstrap} | ${row.folders} | ${metric} | ${cell(s.p50)} [${cell(s.min)}–${cell(s.max)}] | ${s.n} |`);
   lines.push('','### Requests started between the start instant and the tree (commonest set per scenario)','');
   for(const row of rows)if(family(row.scenario)!=='count')lines.push(`- ${row.scenario} / ${row.bootstrap} / ${row.folders}: ${row.requests.commonest.length?row.requests.commonest.join(', '):'none'} (${row.requests.samplesWithCommonest} of ${row.samples} samples)`);

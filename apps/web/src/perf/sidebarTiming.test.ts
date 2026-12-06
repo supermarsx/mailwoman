@@ -36,22 +36,25 @@ describe('sidebar timing measures', () => {
     h.at(100); h.timing.accountVerified('boot');
     h.at(130); h.timing.foldersSet('network');
     h.at(131); h.timing.treeShown();
-    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 100, end: 131, detail: { source: 'network', kind: 'boot' } }]);
+    // Not inside the task that inserted the rows: on the next frame.
+    expect(h.timeline()).toEqual([]);
+    h.frame(146);
+    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 100, end: 146, detail: { source: 'network', kind: 'boot' } }]);
     // Later tree updates (count changes) add nothing.
-    h.at(500); h.timing.treeShown();
+    h.at(500); h.timing.treeShown(); h.frame(516);
     expect(h.timeline()).toHaveLength(1);
   });
 
   it('waits for a folder list of the verified account: a tree shown before one is set is the previous tree', () => {
     const h = harness();
     h.at(10); h.timing.accountVerified('switch');
-    h.at(11); h.timing.treeShown();
+    h.at(11); h.timing.treeShown(); h.frame(16);
     expect(h.timeline()).toEqual([]);
     h.at(40); h.timing.foldersSet('snapshot-ram');
     // A second source for the same verification does not replace the first.
     h.timing.foldersSet('network');
-    h.at(41); h.timing.treeShown();
-    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 10, end: 41, detail: { source: 'snapshot-ram', kind: 'switch' } }]);
+    h.at(41); h.timing.treeShown(); h.frame(48);
+    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 10, end: 48, detail: { source: 'snapshot-ram', kind: 'switch' } }]);
   });
 
   it('ends on the first frame that has a folder row when the rows are not in the document yet', () => {
@@ -67,22 +70,37 @@ describe('sidebar timing measures', () => {
     expect(h.queuedFrames()).toBe(0);
   });
 
-  it('a later report with rows present ends the measure once, and a pending wait for the old one stops', () => {
+  it('repeated reports for one verification start one wait and end the measure once', () => {
     const h = harness();
     let rows = false;
     h.at(0); h.timing.accountVerified('boot'); h.timing.foldersSet('network');
     h.at(5); h.timing.treeShown(() => rows);
-    rows = true;
     h.at(9); h.timing.treeShown(() => rows);
+    expect(h.queuedFrames()).toBe(1);
+    rows = true;
     h.frame(16);
-    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 0, end: 9, detail: { source: 'network', kind: 'boot' } }]);
+    h.at(20); h.timing.treeShown(() => rows); h.frame(32);
+    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 0, end: 16, detail: { source: 'network', kind: 'boot' } }]);
     expect(h.queuedFrames()).toBe(0);
+  });
+
+  it('a tree that never gets a row is given up on, and a later report can start again', () => {
+    const h = harness();
+    let rows = false;
+    h.at(0); h.timing.accountVerified('boot'); h.timing.foldersSet('network');
+    h.timing.treeShown(() => rows);
+    for (let frame = 1; frame <= 200; frame++) h.frame(frame * 16);
+    expect(h.queuedFrames()).toBe(0);
+    expect(h.timeline()).toEqual([]);
+    rows = true;
+    h.at(5000); h.timing.treeShown(() => rows); h.frame(5016);
+    expect(h.timeline()).toEqual([{ name: 'mw:sidebar-ready', start: 0, end: 5016, detail: { source: 'network', kind: 'boot' } }]);
   });
 
   it('ignores a folder list set with no verification pending', () => {
     const h = harness();
     h.timing.foldersSet('network');
-    h.at(5); h.timing.treeShown();
+    h.at(5); h.timing.treeShown(); h.frame(16);
     expect(h.timeline()).toEqual([]);
   });
 
@@ -97,7 +115,7 @@ describe('sidebar timing measures', () => {
     expect(h.timeline()).toEqual([{ name: 'mw:mailbox-switch-ack', start: 1000, end: 1032, detail: undefined }]);
     h.at(1300); h.timing.accountVerified('switch');
     h.timing.foldersSet('network');
-    h.at(1460); h.timing.treeShown();
+    h.at(1450); h.timing.treeShown(); h.frame(1460);
     expect(h.timeline().slice(1)).toEqual([
       { name: 'mw:sidebar-ready', start: 1300, end: 1460, detail: { source: 'network', kind: 'switch' } },
       { name: 'mw:mailbox-switch', start: 1000, end: 1460, detail: undefined },
@@ -108,15 +126,17 @@ describe('sidebar timing measures', () => {
     const h = harness();
     h.at(0); h.timing.switchClicked(() => true);
     h.timing.switchEnded();
-    h.at(50); h.timing.accountVerified('switch'); h.timing.foldersSet('network'); h.timing.treeShown();
-    expect(h.timeline().map((entry) => entry.name)).toEqual(['mw:sidebar-ready']);
+    h.at(50); h.timing.accountVerified('switch'); h.timing.foldersSet('network'); h.timing.treeShown(); h.frame(66);
+    // The acknowledgement was shown and is measured; the switch itself is not.
+    expect(h.timeline().map((entry) => entry.name).sort()).toEqual(['mw:mailbox-switch-ack', 'mw:sidebar-ready']);
     // An abandoned pick, then a verification 61 s later (a restore at boot, say).
     h.at(1000); h.timing.switchClicked(() => true);
-    h.at(62_000); h.timing.accountVerified('switch'); h.timing.foldersSet('network'); h.timing.treeShown();
+    h.at(62_000); h.timing.accountVerified('switch'); h.timing.foldersSet('network'); h.timing.treeShown(); h.frame(62_016);
     expect(h.timeline().filter((entry) => entry.name === 'mw:mailbox-switch')).toEqual([]);
     // A boot verification never closes a switch.
     h.at(70_000); h.timing.switchClicked(() => true);
-    h.at(70_010); h.timing.accountVerified('boot'); h.timing.foldersSet('network'); h.timing.treeShown();
+    h.at(70_010); h.timing.accountVerified('boot'); h.timing.foldersSet('network'); h.timing.treeShown(); h.frame(70_026);
+    expect(h.timeline().filter((entry) => entry.name === 'mw:sidebar-ready')).toHaveLength(3);
     expect(h.timeline().filter((entry) => entry.name === 'mw:mailbox-switch')).toEqual([]);
   });
 
@@ -170,7 +190,7 @@ describe('sidebar timing measures', () => {
       h.at(click * 100); h.timing.folderClicked(() => true); h.frame(click * 100 + 16);
     }
     expect(h.timeline()).toHaveLength(KEEP * 2 - 1);
-    h.at(1_000_000); h.timing.accountVerified('boot'); h.timing.foldersSet('network'); h.at(1_000_050); h.timing.treeShown();
+    h.at(1_000_000); h.timing.accountVerified('boot'); h.timing.foldersSet('network'); h.timing.treeShown(); h.frame(1_000_050);
     expect([...h.cleared].sort()).toEqual([...SIDEBAR_MEASURES].sort());
     expect(h.timeline()).toHaveLength(KEEP);
     expect(h.timing.entries()).toHaveLength(KEEP);
@@ -196,13 +216,13 @@ describe('sidebar timing measures', () => {
     const h = harness();
     h.deps.measure = () => { throw new Error('quota'); };
     h.timing.accountVerified('boot'); h.timing.foldersSet('network');
-    expect(() => h.timing.treeShown()).not.toThrow();
+    expect(() => { h.timing.treeShown(); h.frame(16); }).not.toThrow();
     expect(() => { h.timing.folderClicked(() => { throw new Error('detached'); }); h.frame(16); }).not.toThrow();
   });
 
   it('carries only the fixed words in detail', () => {
     const h = harness();
-    h.timing.accountVerified('switch'); h.timing.foldersSet('snapshot-disk'); h.timing.treeShown();
+    h.timing.accountVerified('switch'); h.timing.foldersSet('snapshot-disk'); h.timing.treeShown(); h.frame(8);
     h.timing.folderClicked(() => true); h.timing.folderRows('disk'); h.frame(16); h.paint(17);
     const words = new Set(['snapshot-ram', 'snapshot-disk', 'network', 'boot', 'switch', 'ram', 'disk']);
     for (const entry of h.timeline()) for (const [key, value] of Object.entries(entry.detail ?? {})) {
