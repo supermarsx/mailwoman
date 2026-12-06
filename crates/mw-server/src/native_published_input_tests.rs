@@ -976,6 +976,55 @@ fn guard_snapshot_witness_counts_activity_only_in_bounded_mode() {
     });
 }
 
+#[test]
+fn postgres_declared_read_uses_guard_inputs_and_rejects_revocation_before_dispatch() {
+    use crate::{published_guard_context, request_inputs::snapshot::{pg_tests, test_control as snap}};
+    let Some(dsn) = pg_tests::pg_dsn() else { return };
+    run_fixture(move || async move {
+        let f = Fixture::new_on(Some(pg_tests::pg_schema(&dsn).await)).await;
+        let expected = f.send(true).await;
+        assert_eq!(expected.0, StatusCode::OK);
+        let declared = || {
+            let mut request = snapcase::mail(&f);
+            request.headers_mut().insert("x-mailwoman-read-shape", "native-metadata-v1".parse().unwrap());
+            request
+        };
+        let request = |mode| published_guard_context::test_control::count(snap::with_mode(
+            mode, test_control::count_published(f.router.clone().oneshot(declared()))
+        ));
+        let ((off, _), used) = request(snapcase::OFF).await;
+        assert_eq!(off.unwrap().status(), StatusCode::OK);
+        assert_eq!(used, 0);
+        let mut ready = false;
+        for _ in 0..200 {
+            let ((reply, _), used) = request(snapcase::SHORT).await;
+            let reply = reply.unwrap();
+            assert_eq!(reply.status(), StatusCode::OK);
+            if used != 0 {
+                let body = to_bytes(reply.into_body(), 4 * 1024 * 1024).await.unwrap();
+                assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), expected.1);
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(ready, "declared PostgreSQL request must consume published guard inputs");
+
+        let pause = test_control::pause(test_control::Stage::BeforeConnector, &f.session);
+        let pending = request(snapcase::SHORT);
+        tokio::pin!(pending);
+        tokio::select! {
+            _ = pause.entered.notified() => {}
+            _ = &mut pending => panic!("read completed before the final fence"),
+        }
+        f.writer.delete_session(&f.session).await.unwrap();
+        pause.release.notify_one();
+        let ((reply, counts), used) = pending.await;
+        assert_ne!(used, 0, "the revoked request had borrowed the published inputs");
+        assert!(!reply.unwrap().status().is_success());
+        assert_eq!(counts.dispatches + counts.ordinary_dispatches + counts.prepared_results, 0);
+    });
+}
 // t49pg-e2: PostgreSQL. Mode off keeps today's path (the published lookup is
 // never consulted). Bounded mode with a live mirror serves the same reply
 // from the published entry, with a certified reuse once the mirror is fresh.

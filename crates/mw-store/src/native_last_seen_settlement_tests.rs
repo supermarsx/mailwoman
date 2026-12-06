@@ -2,6 +2,15 @@
 #[tokio::test]
 async fn native_last_seen_settlement_updates_only_telemetry_and_accepts_concurrent_touch() {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    settlement_updates_only_telemetry_and_accepts_concurrent_touch(store).await;
+}
+
+#[tokio::test]
+async fn postgres_native_last_seen_settlement_updates_only_telemetry_and_accepts_concurrent_touch() {
+    postgres(settlement_updates_only_telemetry_and_accepts_concurrent_touch).await;
+}
+
+async fn settlement_updates_only_telemetry_and_accepts_concurrent_touch(store: Store) {
     let (_, session) = seed(&store).await;
     let recent = (chrono::Utc::now() - chrono::Duration::seconds(60)).to_rfc3339();
     q("UPDATE sessions SET created_at=?2,activity_at=?2,last_seen='2000-01-01T00:00:00+00:00' WHERE id=?1")
@@ -55,6 +64,15 @@ async fn native_last_seen_settlement_updates_only_telemetry_and_accepts_concurre
 #[tokio::test]
 async fn native_last_seen_settlement_rejects_revoked_sources_and_never_recreates_deleted_session() {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    settlement_rejects_revoked_sources_and_never_recreates_deleted_session(store).await;
+}
+
+#[tokio::test]
+async fn postgres_native_last_seen_settlement_rejects_revoked_sources_and_never_recreates_deleted_session() {
+    postgres(settlement_rejects_revoked_sources_and_never_recreates_deleted_session).await;
+}
+
+async fn settlement_rejects_revoked_sources_and_never_recreates_deleted_session(store: Store) {
     let (account, session) = seed(&store).await;
     q("UPDATE sessions SET last_seen='2000-01-01T00:00:00+00:00' WHERE id=?1")
         .bind(&session)
@@ -104,6 +122,15 @@ async fn native_last_seen_settlement_rejects_revoked_sources_and_never_recreates
 #[tokio::test]
 async fn native_last_seen_settlement_never_touches_expired_future_or_unbounded_clocks() {
     let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    settlement_never_touches_expired_future_or_unbounded_clocks(store).await;
+}
+
+#[tokio::test]
+async fn postgres_native_last_seen_settlement_never_touches_expired_future_or_unbounded_clocks() {
+    postgres(settlement_never_touches_expired_future_or_unbounded_clocks).await;
+}
+
+async fn settlement_never_touches_expired_future_or_unbounded_clocks(store: Store) {
     let (_, session) = seed(&store).await;
     let past = "2000-01-01T00:00:00+00:00";
     let future = (chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339();

@@ -14,7 +14,7 @@
 //! Scope (enforced by the callers, not here): SQLite, and PostgreSQL in bounded
 //! mode with a live mirror ([`published_inputs`]); cookie sessions on the
 //! ordinary published request-input routes and the declared native metadata read
-//! (SQLite only, [`declared_read_inputs`]). Bearer, API-key, selector/linked, admin and
+//! paths. Bearer, API-key, selector/linked, admin and
 //! WebSocket-frame requests never reach these callers. The final mail-DATA fence
 //! (`native_publication_fence_with_mail_data`) and cold publication builds always
 //! read fresh.
@@ -154,18 +154,6 @@ pub(crate) fn mirror(state: &AppState) -> Option<Arc<EpochMirror>> {
 /// saw every write.
 pub(crate) fn published_inputs(state: &AppState) -> bool {
     state.store.uses_sqlite() || mirror(state).is_some()
-}
-
-/// Whether the DECLARED native metadata read (`x-mailwoman-read-shape`,
-/// `published_guard_context`) may consume published guard inputs. SQLite only,
-/// in every mode: once its outer guards have consumed inputs, a due session
-/// touch is settled by `Store::settle_native_last_seen`, which is implemented
-/// for SQLite only (it returns an error on PostgreSQL, which would refuse the
-/// read with 503 until some other request touched the session). On PostgreSQL
-/// the declared read keeps its original outer guards; its inner native
-/// admission still follows [`published_inputs`] without consuming anything.
-pub(crate) fn declared_read_inputs(state: &AppState) -> bool {
-    state.store.uses_sqlite()
 }
 
 /// Local revocation committed: no cached fence validates until a poll that

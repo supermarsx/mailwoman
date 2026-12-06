@@ -761,9 +761,11 @@ pub(crate) async fn try_dispatch(
     let connecting = lock.lock().await;
     let mut final_data=None;
     let final_source=if let Some(entry)=&published {
-        // Only an authority-only final observation (no mail DATA descriptor)
-        // may be a bounded reuse; a failing reuse is retried fresh.
-        let mut allow_reuse=true;
+        // PostgreSQL may borrow declared guard inputs from the bounded mirror.
+        // Confirm that authority in SQL after the connector wait: an independent
+        // revocation can commit before the mirror observes it.
+        let mut allow_reuse = state.store.uses_sqlite()
+            || !crate::published_guard_context::consumed();
         loop {
             let observed=observe_published_guard(state,&id,entry,&deferred.0,candidate.as_ref().map(|c|c.descriptor()),allow_reuse).await;
             let (checked,reused)=match observed {

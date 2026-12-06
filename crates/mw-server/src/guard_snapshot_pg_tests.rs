@@ -293,7 +293,6 @@ fn postgres_off_mode_publishes_nothing_and_bounded_mode_publishes_and_reuses() {
         assert!(f.entry(&f.b), "bounded mode publishes the entry");
         let mirror = f.mirror(&f.b).await;
         assert!(snap::with_mode(SHORT, async { super::published_inputs(&f.b.state) }).await);
-        assert!(!super::declared_read_inputs(&f.b.state), "declared reads stay off on PostgreSQL");
         let hit = f.reusing(&f.b, SHORT, true).await;
         assert_eq!(hit.body, off_body, "same reply from reused DATA");
         assert_eq!((hit.inputs.first_fences, hit.inputs.refresh_fences, hit.inputs.legacy_session_reads), (0, 0, 0));

@@ -88,6 +88,32 @@ pub(super) fn fence_sql(dialect: Dialect) -> &'static str {
     }));
     &all[usize::from(dialect == Dialect::Postgres)]
 }
+fn native_settlement_sql(dialect: Dialect) -> &'static str {
+    static SQL: OnceLock<[String; 2]> = OnceLock::new();
+    let sql = SQL.get_or_init(|| {
+        let base = "UPDATE sessions SET last_seen=?1 WHERE id=?2 AND account_id=?3 AND created_at=?4 AND COALESCE(activity_at,created_at)=?9";
+        let identity = " AND last_seen<?5 AND linked_internal=0 AND jmap_url='engine' AND api_url='engine' AND EXISTS(SELECT 1 FROM accounts a JOIN session_principal sp ON sp.primary_account_id=a.id JOIN identity_principal p ON p.id=sp.principal_id JOIN identity_binding ib ON ib.id=sp.binding_id AND ib.principal_id=p.id WHERE a.id=sessions.account_id AND a.kind IN ('imap','pop3') AND COALESCE(a.backend_kind,'')<>'ews' AND sp.session_id=sessions.id AND sp.principal_id=?6 AND sp.binding_id=?7 AND p.state='active' AND ib.retired_at IS NULL)";
+        let sqlite_clocks = " AND julianday(created_at)<=julianday('now') AND julianday(COALESCE(activity_at,created_at))<=julianday('now') AND (?10=0 OR julianday(created_at)>julianday('now')-(?10/86400.0)) AND julianday(COALESCE(activity_at,created_at))>julianday('now')-(?11/86400.0)";
+        let sqlite_epochs = " AND NOT EXISTS(SELECT 1 FROM json_each(?8) j WHERE NOT EXISTS(SELECT 1 FROM authority_epoch e WHERE e.scope_kind=json_extract(j.value,'$[0]') AND e.scope_id=json_extract(j.value,'$[1]') AND e.incarnation=json_extract(j.value,'$[2]') AND e.version=json_extract(j.value,'$[3]')))";
+        // The locked row's clock strings must equal the source strings. Only
+        // those already parsed as RFC 3339 are passed to PostgreSQL's date cast.
+        let postgres_clocks = " AND CAST(CAST(?4 AS TEXT) AS TIMESTAMPTZ) <= clock_timestamp()
+            AND CAST(CAST(?9 AS TEXT) AS TIMESTAMPTZ) <= clock_timestamp()
+            AND (CAST(?10 AS BIGINT)=0 OR EXTRACT(EPOCH FROM clock_timestamp() - CAST(CAST(?4 AS TEXT) AS TIMESTAMPTZ)) < CAST(?10 AS BIGINT))
+            AND EXTRACT(EPOCH FROM clock_timestamp() - CAST(CAST(?9 AS TEXT) AS TIMESTAMPTZ)) < CAST(?11 AS BIGINT)";
+        let postgres_epochs = " AND NOT EXISTS (
+            SELECT 1 FROM json_array_elements(CAST(CAST(?8 AS TEXT) AS JSON)) j(value)
+            WHERE NOT EXISTS (SELECT 1 FROM authority_epoch e
+                WHERE e.scope_kind=j.value->>0 AND e.scope_id=j.value->>1
+                  AND e.incarnation=j.value->>2 AND e.version=CAST(j.value->>3 AS BIGINT)))";
+        [
+            format!("{base}{sqlite_clocks}{identity}{sqlite_epochs}"),
+            format!("{base}{postgres_clocks}{identity}{postgres_epochs}"),
+        ]
+    });
+    &sql[usize::from(dialect == Dialect::Postgres)]
+}
+
 impl Store {
     /// Settle telemetry only, using an opaque current native source. Neither a
     /// successful update nor zero affected rows authorizes a request. Another
@@ -101,7 +127,7 @@ impl Store {
         if source.versions.store != self.cache_scope() {
             return Err(invalid("foreign native session telemetry source"));
         }
-        if min_age_secs <= 0 || !self.uses_sqlite() {
+        if min_age_secs <= 0 {
             return Err(invalid("unsupported native telemetry settlement"));
         }
         let now=chrono::Utc::now();
@@ -122,6 +148,16 @@ impl Store {
         if source.versions.generation != tx.generation_path() {
             tx.rollback().await?; return Ok(false);
         }
+        // PostgreSQL begins without a writer lock. Lock the target session before
+        // sampling its deadlines, and keep the lock through the conditional update.
+        if self.backend.dialect() == Dialect::Postgres {
+            let rows = q("SELECT id FROM sessions WHERE id=?1 FOR UPDATE")
+                .bind(&source.session).fetch_all_tx(&mut tx).await?;
+            if rows.is_empty() {
+                tx.rollback().await?;
+                return Ok(false);
+            }
+        }
         // Re-sample after acquiring the write transaction, never using a time
         // captured before a writer wait. Clock policy is DATA resolved at the
         // exact source epochs; the UPDATE also fences those epochs and clocks.
@@ -134,7 +170,7 @@ impl Store {
             tx.rollback().await?;return Ok(false);
         }
         let cutoff=now.checked_sub_signed(age).ok_or_else(||invalid("invalid native telemetry cutoff"))?;
-        let changed=q("UPDATE sessions SET last_seen=?1 WHERE id=?2 AND account_id=?3 AND created_at=?4 AND COALESCE(activity_at,created_at)=?9 AND julianday(created_at)<=julianday('now') AND julianday(COALESCE(activity_at,created_at))<=julianday('now') AND (?10=0 OR julianday(created_at)>julianday('now')-(?10/86400.0)) AND julianday(COALESCE(activity_at,created_at))>julianday('now')-(?11/86400.0) AND last_seen<?5 AND linked_internal=0 AND jmap_url='engine' AND api_url='engine' AND EXISTS(SELECT 1 FROM accounts a JOIN session_principal sp ON sp.primary_account_id=a.id JOIN identity_principal p ON p.id=sp.principal_id JOIN identity_binding ib ON ib.id=sp.binding_id AND ib.principal_id=p.id WHERE a.id=sessions.account_id AND a.kind IN ('imap','pop3') AND COALESCE(a.backend_kind,'')<>'ews' AND sp.session_id=sessions.id AND sp.principal_id=?6 AND sp.binding_id=?7 AND p.state='active' AND ib.retired_at IS NULL) AND NOT EXISTS(SELECT 1 FROM json_each(?8) j WHERE NOT EXISTS(SELECT 1 FROM authority_epoch e WHERE e.scope_kind=json_extract(j.value,'$[0]') AND e.scope_id=json_extract(j.value,'$[1]') AND e.incarnation=json_extract(j.value,'$[2]') AND e.version=json_extract(j.value,'$[3]')))")
+        let changed=q(native_settlement_sql(self.backend.dialect()))
             .bind(now.to_rfc3339()).bind(&source.session).bind(&source.account)
             .bind(&source.created).bind(cutoff.to_rfc3339()).bind(&source.principal)
             .bind(&source.binding).bind(epochs).bind(&source.activity).bind(absolute).bind(idle).execute_tx(&mut tx).await?;
