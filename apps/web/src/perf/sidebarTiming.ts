@@ -11,6 +11,14 @@
 //                          detail { source: 'ram'|'disk'|'network' }
 //   mw:mailbox-switch-ack  mailbox pick -> the frame that shows the switch in progress
 //   mw:mailbox-switch      mailbox pick -> the first frame with the destination's folder tree
+//   mw:settings-ready      account verified -> the settings map is usable
+//                          detail { source: 'kept-ram'|'kept-disk'|'network', kind: 'boot'|'switch' }
+//   mw:settings-confirmed  account verified -> this visit's settings answer was applied
+//                          detail { kind: 'boot'|'switch' }
+//   mw:settings-open       Settings entry point activated -> the first frame with a section
+//                          that has an enabled control; detail { chunk: 'loaded'|'fetched' }
+//   mw:settings-section    section picked in Settings -> the first frame with that section
+//                          showing an enabled control
 //
 // Nothing here is sent anywhere: no request, no storage, and none of these are
 // part of the `/api/client-timing` beacon (perf/clientTiming.ts). `detail`
@@ -22,14 +30,18 @@
 export type SidebarSource = 'snapshot-ram' | 'snapshot-disk' | 'network';
 export type SidebarKind = 'boot' | 'switch';
 export type FolderRowsSource = 'ram' | 'disk' | 'network';
+export type SettingsSource = 'kept-ram' | 'kept-disk' | 'network';
 
-export const SIDEBAR_MEASURES = ['mw:sidebar-ready', 'mw:folder-highlight', 'mw:folder-rows', 'mw:mailbox-switch-ack', 'mw:mailbox-switch'] as const;
+export const SIDEBAR_MEASURES = ['mw:sidebar-ready', 'mw:folder-highlight', 'mw:folder-rows', 'mw:mailbox-switch-ack', 'mw:mailbox-switch',
+  'mw:settings-ready', 'mw:settings-confirmed', 'mw:settings-open', 'mw:settings-section'] as const;
 export type SidebarMeasure = typeof SIDEBAR_MEASURES[number];
 
 /** Measures kept in the timeline; it is pruned back to this when it reaches twice as many. */
 export const KEEP = 50;
 /** Frames a highlight or acknowledgement is waited for before the click is forgotten. */
 const MAX_FRAMES = 120;
+/** The same for a Settings open or section: a chunk, catalogs and a first request can take seconds. */
+const MAX_SETTINGS_FRAMES = 1800;
 /** A mailbox pick older than this when an account is verified belongs to an earlier, abandoned switch. */
 const STALE_MS = 60_000;
 
@@ -67,6 +79,10 @@ export class SidebarTiming {
   private ackSeq = 0;
   /** The verification whose tree is being waited for, so repeated reports start one wait. */
   private treeWait: object | null = null;
+  /** The verification the settings measures count from; each is recorded once per verification. */
+  private settings: { at: number; kind: SidebarKind; ready: boolean; confirmed: boolean } | null = null;
+  private settingsChunk = false;
+  private settingsSeq = 0;
   private clickSeq = 0;
   private click: { at: number; seq: number; rows: boolean } | null = null;
 
@@ -81,6 +97,7 @@ export class SidebarTiming {
       this.verified = { at, kind, switchStart: kind === 'switch' && started !== null && at - started < STALE_MS ? started : null };
       this.source = null;
       this.click = null;
+      this.settings = { at, kind, ready: false, confirmed: false };
     } catch { /* measuring never reaches the app */ }
   }
 
@@ -111,6 +128,48 @@ export class SidebarTiming {
         this.record('mw:sidebar-ready', verified.at, end, { source, kind: verified.kind });
         if (verified.switchStart !== null) this.record('mw:mailbox-switch', verified.switchStart, end, undefined);
       }, () => { if (this.treeWait === verified) this.treeWait = null; });
+    } catch { /* ignore */ }
+  }
+
+  /** The settings map became usable for the verified account, from a kept copy or from the network. */
+  settingsReady(source: SettingsSource): void {
+    try {
+      const pending = this.settings;
+      if (pending === null || pending.ready) return;
+      pending.ready = true;
+      this.record('mw:settings-ready', pending.at, this.deps.now(), { source, kind: pending.kind });
+    } catch { /* ignore */ }
+  }
+
+  /** This visit's settings answer was applied (it also makes the map usable when no kept copy did). */
+  settingsConfirmed(): void {
+    try {
+      const pending = this.settings;
+      if (pending === null || pending.confirmed) return;
+      this.settingsReady('network');
+      pending.confirmed = true;
+      this.record('mw:settings-confirmed', pending.at, this.deps.now(), { kind: pending.kind });
+    } catch { /* ignore */ }
+  }
+
+  /** The Settings pane's code was evaluated (call once, when its module loads). */
+  settingsChunkLoaded(): void {
+    this.settingsChunk = true;
+  }
+
+  /** A Settings entry point was activated. `shown` says whether a section with an enabled control is on screen. */
+  settingsOpened(shown: () => boolean): void {
+    try {
+      const at = this.deps.now(), seq = ++this.settingsSeq, chunk = this.settingsChunk ? 'loaded' : 'fetched';
+      this.awaitFrame(shown, () => seq === this.settingsSeq, (end) => this.record('mw:settings-open', at, end, { chunk }), undefined, MAX_SETTINGS_FRAMES);
+    } catch { /* ignore */ }
+  }
+
+  /** A section was picked in Settings. `shown` says whether that section shows an enabled control. */
+  settingsSection(shown: () => boolean): void {
+    try {
+      const at = this.deps.now(), seq = ++this.settingsSeq;
+      this.awaitFrame(shown, () => seq === this.settingsSeq, (end) => this.record('mw:settings-section', at, end, undefined), undefined, MAX_SETTINGS_FRAMES);
     } catch { /* ignore */ }
   }
 
@@ -154,13 +213,13 @@ export class SidebarTiming {
     return this.kept;
   }
 
-  private awaitFrame(ready: () => boolean, current: () => boolean, done: (end: number) => void, gaveUp?: () => void): void {
+  private awaitFrame(ready: () => boolean, current: () => boolean, done: (end: number) => void, gaveUp?: () => void, maxFrames = MAX_FRAMES): void {
     let frames = 0;
     const step = (): void => {
       try {
         if (!current()) return;
         if (ready()) { done(this.deps.now()); return; }
-        if (++frames < MAX_FRAMES) this.deps.frame(step);
+        if (++frames < maxFrames) this.deps.frame(step);
         else gaveUp?.();
       } catch { /* ignore */ }
     };
@@ -199,5 +258,27 @@ export function markFolderClicked(highlighted: () => boolean): void { instance()
 export function markFolderRows(source: FolderRowsSource): void { instance()?.folderRows(source); }
 export function markSwitchClicked(acknowledged: () => boolean): void { instance()?.switchClicked(acknowledged); }
 export function markSwitchEnded(): void { instance()?.switchEnded(); }
+export function markSettingsReady(source: SettingsSource): void { instance()?.settingsReady(source); }
+export function markSettingsConfirmed(): void { instance()?.settingsConfirmed(); }
+export function markSettingsChunkLoaded(): void { instance()?.settingsChunkLoaded(); }
+export function markSettingsOpened(shown: () => boolean): void { instance()?.settingsOpened(shown); }
+export function markSettingsSection(shown: () => boolean): void { instance()?.settingsSection(shown); }
+
+/**
+ * Whether Settings shows a section with an enabled control: with `section`, the
+ * navigation marks that section current; a visible section holds a control that
+ * is enabled and laid out. Reads the document only.
+ */
+export function settingsControlShown(section?: string): boolean {
+  try {
+    if (section !== undefined && document.querySelector(`[data-settings-entry="${CSS.escape(section)}"][aria-current="page"]`) === null) return false;
+    for (const control of document.querySelectorAll<HTMLElement>('[data-settings-workspace] [data-settings-section]:not([hidden]) :is(input,select,textarea,button):not(:disabled)')) {
+      if (control.getClientRects().length > 0) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 /** Tests: forget the page's state. */
 export function resetSidebarTiming(): void { shared = undefined; }

@@ -21,6 +21,7 @@
 // falls back to its device-local behaviour.
 
 import { createSignal } from 'solid-js';
+import { markSettingsReady, markSettingsConfirmed } from '../perf/sidebarTiming.ts';
 import {configureMailLeetspeak} from '../i18n/presentation.ts';
 import {configureRegionalSettings} from '../i18n/regional.ts';
 import { withBase } from './basePath.ts';
@@ -243,6 +244,7 @@ export function loadSettings(opts: { refresh?: boolean; fetcher?: Fetcher } = {}
     // Shown now; the request below replaces it in place.
     setSettingsMap(kept);
     setSettingsStatus('ready');
+    markSettingsReady('kept-ram');
   } else if (settingsStatus() !== 'ready') setSettingsStatus('loading');
   const run = fetchSettings(activeFetcher)
     .then((map) => {
@@ -260,6 +262,7 @@ export function loadSettings(opts: { refresh?: boolean; fetcher?: Fetcher } = {}
       if(JSON.stringify(merged)!==JSON.stringify(settingsMap()))setSettingsMap(merged);
       keepSnapshot(merged);
       setSettingsStatus('ready');
+      markSettingsConfirmed();
     })
     .catch((e: unknown) => {
       if (current !== generation || sequence !== loadSequence) return;

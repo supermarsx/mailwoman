@@ -1,4 +1,4 @@
-import {markSidebarTreeShown,markFolderClicked} from '../perf/sidebarTiming.ts';
+import {markSidebarTreeShown,markFolderClicked,markSettingsOpened,settingsControlShown} from '../perf/sidebarTiming.ts';
 import {assistPolicy} from '../modules/assist/policy.ts';
 import {folderViewValue,folderViewLocked,setFolderView,activeFolderViewId} from '../components/folderViewPreferences.ts';
 import '../components/mobileMailChrome.css';
@@ -511,6 +511,7 @@ export function MailboxScreen(): JSX.Element {
   function openReply(initial:ComposeInitial,sourceMailboxId?:string):void {openComposer(sourceMailboxId?{...initial,sourceMailboxId}:initial);}
   function openSettings(restoring=false,split=false):void {
     if(!restoring)noteWorkspaceIntent();
+    if(!restoring)markSettingsOpened(()=>settingsControlShown());
     router.navigate('mail');
     const id=`settings:${app.accountId() ?? ''}`;if(!canOpenPane(id))return;
     if(!panes().some(pane=>pane.id===id)) setPanes(old=>[...old,{id,kind:'settings',focusOnly:!split,title:rawT('mail-nav-settings'),navigation:createSettingsNavigation()}]);

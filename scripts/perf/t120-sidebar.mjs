@@ -91,12 +91,13 @@ const git=(...args)=>spawnSync('git',args,{cwd:ROOT,encoding:'utf8'}).stdout.tri
 
 // What each scenario's table row shows, in order: [metric, column title].
 const COLUMNS={
-  boot:[['verified_tree','verified → tree attached (probe)'],['verified_tree_frame','verified → tree frame (probe)'],['mark_sidebar_ready','mw:sidebar-ready (app)'],['nav_tree','navigation → tree'],['verified_settings','verified → settings']],
+  boot:[['verified_tree','verified → tree attached (probe)'],['verified_tree_frame','verified → tree frame (probe)'],['mark_sidebar_ready','mw:sidebar-ready (app)'],['nav_tree','navigation → tree'],['verified_settings','verified → settings answer (probe)'],['mark_settings_ready','mw:settings-ready (app)'],['mark_settings_confirmed','mw:settings-confirmed (app)']],
   click:[['click_highlight_frame','click → highlight frame (probe)'],['click_rows_painted','click → rows painted (probe)'],['click_sync','click script time'],['mark_folder_highlight','mw:folder-highlight (app)'],['mark_folder_rows','mw:folder-rows (app)']],
-  switch:[['click_ack_frame','pick → busy frame (probe)'],['click_tree','pick → tree attached (probe)'],['click_tree_frame','pick → tree frame (probe)'],['click_rows_painted','pick → rows painted (probe)'],['mark_switch','mw:mailbox-switch (app)'],['mark_sidebar_ready','mw:sidebar-ready (app)']],
+  switch:[['click_ack_frame','pick → busy frame (probe)'],['click_tree','pick → tree attached (probe)'],['click_tree_frame','pick → tree frame (probe)'],['click_rows_painted','pick → rows painted (probe)'],['mark_switch','mw:mailbox-switch (app)'],['mark_sidebar_ready','mw:sidebar-ready (app)'],['click_settings_ready','pick → settings ready (app)'],['click_settings_released','pick → settings answer (probe)']],
   count:[['response_badge_frame','answer → badge frame (probe)'],['push_badge','push → badge (probe)']],
+  settings:[['click_control_frame','click → first control frame (probe)'],['click_last_answer','click → last answer (probe)'],['mark_settings','mw:settings-open / -section (app)'],['requests_before_control','requests before control'],['requests_total','requests in all'],['files_before_control','files before control'],['files_total','files in all']],
 };
-const family=scenario=>scenario.startsWith('folder-click')?'click':scenario.startsWith('switch')?'switch':scenario==='count-delta'?'count':'boot';
+const family=scenario=>scenario.startsWith('settings-')||scenario.startsWith('section-')?'settings':scenario.startsWith('folder-click')?'click':scenario.startsWith('switch')?'switch':scenario==='count-delta'?'count':'boot';
 const cell=value=>value===null||value===undefined?'–':String(value);
 
 export function markdown(meta,rows) {
@@ -106,7 +107,7 @@ export function markdown(meta,rows) {
     `- host: CPU busy ${meta.cpuBusyBefore}% before, ${meta.cpuBusyAfter}% after (1 s samples, all CPUs); free memory ${meta.freeGbBefore} GB of ${meta.totalGb} GB; run took ${meta.minutes} min`,
     `- Playwright exit code ${meta.exitCode}${meta.note?'; '+meta.note:''}`,
     '','All times in ms as `p50 / p95 [min–max]` over the measured iterations. p95 is interpolated between order statistics.',''];
-  for(const [name,title] of [['boot','Page load'],['click','Folder click'],['switch','Mailbox switch'],['count','Count change']]){
+  for(const [name,title] of [['boot','Page load'],['click','Folder click'],['switch','Mailbox switch'],['count','Count change'],['settings','Settings']]){
     const mine=rows.filter(row=>family(row.scenario)===name);
     if(mine.length===0)continue;
     const columns=COLUMNS[name];

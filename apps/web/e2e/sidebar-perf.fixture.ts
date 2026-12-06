@@ -18,6 +18,7 @@ import {createHash} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {performance} from 'node:perf_hooks';
 import type {Duplex} from 'node:stream';
+import {KNOWN_KEYS} from '../src/screens/Admin/Settings/keys.ts';
 
 export const CAP_CORE='urn:ietf:params:jmap:core',CAP_MAIL='urn:ietf:params:jmap:mail';
 export const PAGE_ROWS=50;
@@ -72,6 +73,8 @@ export interface FixtureOptions {
   latency:number|Partial<Record<Endpoint,number>>;
   /** `mail.cache.*` values the settings stub answers. */
   cache?:{enabled?:boolean;mailboxes?:boolean;persistLists?:boolean};
+  /** `webPerformance` of `/api/public-config` (idle prefetch policy). Absent: the route answers 404 and nothing is fetched ahead. */
+  webPerformance?:{prefetchEnabled:boolean;prefetchModules:boolean;idleDelayMs:number};
 }
 /** One request as the backend saw it. Times are epoch ms with fractions (`performance.timeOrigin + performance.now()`). */
 export interface RequestRecord {received:number;released:number|null;path:string;method:string;link:string|null;calls?:string[];endpoint:Endpoint;status:number}
@@ -111,7 +114,9 @@ export function createBackend():Backend {
     accounts:{[a.accountId]:{name:a.username,isPersonal:true,isReadOnly:false,accountCapabilities:{[CAP_MAIL]:{maxMailboxesPerEmail:null,maxMailboxDepth:null,maxSizeMailboxName:255,maxSizeAttachmentsPerEmail:50_000_000,emailQuerySortOptions:['receivedAt'],mayCreateTopLevelMailbox:true}}}},
     primaryAccounts:{[CAP_MAIL]:a.accountId},username:a.username,apiUrl:'/jmap/api',downloadUrl:'/jmap/download/{accountId}/{blobId}/{name}?accept={type}',uploadUrl:'/jmap/upload/{accountId}/',eventSourceUrl:'/jmap/eventsource',state:'s1'});
   const entry=(value:unknown)=>({value,source:'user',locked:false});
-  const settings=(state:Active)=>({settings:{'mail.cache.enabled':entry(state.cache.enabled),'mail.cache.mailboxes':entry(state.cache.mailboxes),'mail.cache.persistLists':entry(state.cache.persistLists),'mail.cache.prefetchEnabled':entry(false)}});
+  // The size of a real answer: 200 registry keys at their default (no value of their own), plus the cache switches.
+  const registry=Object.fromEntries(KNOWN_KEYS.filter(key=>!key.startsWith('mail.cache.')&&!key.includes('*')).slice(0,200).map(key=>[key,{value:null,source:'default',locked:false}]));
+  const settings=(state:Active)=>({settings:{...registry,'mail.cache.enabled':entry(state.cache.enabled),'mail.cache.mailboxes':entry(state.cache.mailboxes),'mail.cache.persistLists':entry(state.cache.persistLists),'mail.cache.prefetchEnabled':entry(false)}});
   const preferences=(a:Account)=>({version:1,preferences:a.preferences});
   const accounts=(w:World)=>({primary:{accountId:w.primary.accountId,address:w.primary.username,storageAuthority:w.primary.storageAuthority},
     accounts:w.linked.map(item=>({id:item.linkId!,accountId:item.accountId,address:item.username,displayName:item.username,storageAuthority:item.storageAuthority,status:'ready',revision:'r1'})),
@@ -172,6 +177,8 @@ export function createBackend():Backend {
       record.endpoint='bootstrap';
       if(state.options.bootstrap==='absent'){record.status=404;json={error:'not found'};}
       else json={v:1,sections:{me:section(me(w.primary)),jmapSession:section(session(w.primary)),accounts:section(accounts(w)),settings:section(settings(state)),preferences:section(preferences(w.primary),'"p1"')}};
+    }else if(path==='/api/public-config'&&state.options.webPerformance){
+      json={brandName:'Mailwoman',theme:'',accent:'',loginNotice:null,usernameDomainHint:null,webPerformance:state.options.webPerformance};
     }else if(path==='/api/me'){record.endpoint='me';json=me(a);}
     else if(path==='/jmap/session'||path==='/.well-known/jmap'){record.endpoint='session';json=session(a);}
     else if(path==='/api/settings'&&method==='GET'){record.endpoint='settings';json=settings(state);}
@@ -318,6 +325,8 @@ export interface Probe {
   /** Resolves once no page `fetch` has been in flight for `quietMs`. */
   idle(quietMs:number,timeoutMs?:number):Promise<boolean>;
   measures():Measure[];
+  /** Files the page loaded since `from` (page time): chunks, stylesheets and catalogs, by file name without the hash. */
+  assets(from:number):string[];
   snapshot():{longTasks:number;added:number;removed:number;records:number;now:number};
 }
 
@@ -351,6 +360,12 @@ export function probe():void {
     // A message row of that folder (ids are `<folder>--m<n>`); '' = any message row.
     rows:id=>document.querySelector(id?`[data-email-id^="${escape(id)}--m"]`:'[data-email-id]')!==null,
     ack:()=>document.querySelector('[data-account-picker][aria-busy="true"]')!==null,
+    // Settings shows a section with an enabled, laid-out control; with an id, the navigation marks that section current.
+    settings:id=>{
+      if(id&&!document.querySelector(`[data-settings-entry="${escape(id)}"][aria-current="page"]`))return false;
+      for(const control of document.querySelectorAll<HTMLElement>('[data-settings-workspace] [data-settings-section]:not([hidden]) :is(input,select,textarea,button):not(:disabled)'))if(control.getClientRects().length>0)return true;
+      return false;
+    },
     // `<folder id>|<badge text before>`: the folder's count badge shows something else.
     badge:arg=>{const split=arg.indexOf('|'),badge=document.querySelector(`.sidebar [data-folder-id="${escape(arg.slice(0,split))}"] .sidebar__badge`);return !!badge&&badge.textContent!==arg.slice(split+1);},
   };
@@ -399,6 +414,7 @@ export function probe():void {
       step();
     }),
     measures:()=>performance.getEntriesByType('measure').filter(item=>item.name.startsWith('mw:')).map(item=>({name:item.name,start:item.startTime,duration:item.duration,detail:(item as PerformanceMeasure).detail as unknown})),
+    assets:from=>performance.getEntriesByType('resource').filter(item=>item.startTime>=from&&item.name.includes('/assets/')).map(item=>item.name.slice(item.name.lastIndexOf('/')+1).replace(/[-.][A-Za-z0-9_-]{8}(?=\.[a-z]+$)/,'')),
     snapshot:()=>({longTasks:longTasks.length,added:dom.added,removed:dom.removed,records:dom.records,now:now()}),
   };
   (window as unknown as {__sidebarProbe:Probe}).__sidebarProbe=api;

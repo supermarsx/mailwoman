@@ -220,6 +220,55 @@ describe('sidebar timing measures', () => {
     expect(() => { h.timing.folderClicked(() => { throw new Error('detached'); }); h.frame(16); }).not.toThrow();
   });
 
+  it('measures settings ready and confirmed once per verification, from a kept copy or the network', () => {
+    const h = harness();
+    // Nothing verified yet: nothing to count from.
+    h.timing.settingsReady('network'); h.timing.settingsConfirmed();
+    expect(h.timeline()).toEqual([]);
+    h.at(100); h.timing.accountVerified('boot');
+    h.at(260); h.timing.settingsConfirmed();
+    h.at(300); h.timing.settingsConfirmed(); h.timing.settingsReady('kept-ram');
+    expect(h.timeline()).toEqual([
+      { name: 'mw:settings-ready', start: 100, end: 260, detail: { source: 'network', kind: 'boot' } },
+      { name: 'mw:settings-confirmed', start: 100, end: 260, detail: { kind: 'boot' } },
+    ]);
+    // A switch to a mailbox seen before: the kept copy is usable at once, the answer confirms it later.
+    h.at(1000); h.timing.accountVerified('switch');
+    h.at(1001); h.timing.settingsReady('kept-ram');
+    h.at(1160); h.timing.settingsConfirmed();
+    expect(h.timeline().slice(2)).toEqual([
+      { name: 'mw:settings-ready', start: 1000, end: 1001, detail: { source: 'kept-ram', kind: 'switch' } },
+      { name: 'mw:settings-confirmed', start: 1000, end: 1160, detail: { kind: 'switch' } },
+    ]);
+  });
+
+  it('measures a Settings open to the first frame that shows a control, and says whether the pane code was loaded', () => {
+    const h = harness();
+    let shown = false;
+    h.at(0); h.timing.settingsOpened(() => shown);
+    for (let frame = 1; frame <= 200; frame++) h.frame(frame * 16);
+    // Still waiting after more frames than a folder highlight gets: a chunk and catalogs take longer.
+    expect(h.queuedFrames()).toBe(1);
+    h.timing.settingsChunkLoaded();
+    shown = true;
+    h.frame(3300);
+    expect(h.timeline()).toEqual([{ name: 'mw:settings-open', start: 0, end: 3300, detail: { chunk: 'fetched' } }]);
+    h.at(5000); h.timing.settingsOpened(() => shown); h.frame(5016);
+    expect(h.timeline()[1]).toEqual({ name: 'mw:settings-open', start: 5000, end: 5016, detail: { chunk: 'loaded' } });
+  });
+
+  it('measures a section pick, and a newer pick or open supersedes one still waiting', () => {
+    const h = harness();
+    let second = false;
+    h.at(0); h.timing.settingsSection(() => false);
+    h.at(10); h.timing.settingsSection(() => second);
+    h.frame(16);
+    second = true;
+    h.frame(32);
+    expect(h.timeline()).toEqual([{ name: 'mw:settings-section', start: 10, end: 32, detail: undefined }]);
+    expect(h.queuedFrames()).toBe(0);
+  });
+
   it('carries only the fixed words in detail', () => {
     const h = harness();
     h.timing.accountVerified('switch'); h.timing.foldersSet('snapshot-disk'); h.timing.treeShown(); h.frame(8);
