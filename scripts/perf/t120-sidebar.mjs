@@ -4,6 +4,7 @@
 //
 //   node scripts/perf/t120-sidebar.mjs <label> [--sizes=50,500,2000] [--iterations=15]
 //        [--latency=150] [--reverse] [--skip-build] [--grep=<test title pattern>]
+//        [--keep-raw] [--note=<text for the results header>]
 //
 //   <label>  before | after | after-rerun | any other name. `after-rerun` runs the
 //            tests in the opposite order (stage-order check).
@@ -126,7 +127,7 @@ export function markdown(meta,rows) {
 
 async function main() {
   const [label,...rest]=process.argv.slice(2);
-  if(!label||label.startsWith('-')){console.error('usage: node scripts/perf/t120-sidebar.mjs <label> [--sizes=…] [--iterations=…] [--latency=…] [--reverse] [--skip-build] [--grep=…]\n       node scripts/perf/t120-sidebar.mjs failures <vitest-json> [<out.txt>]');process.exit(2);}
+  if(!label||label.startsWith('-')){console.error('usage: node scripts/perf/t120-sidebar.mjs <label> [--sizes=…] [--iterations=…] [--latency=…] [--reverse] [--skip-build] [--grep=…] [--keep-raw] [--note=…]\n       node scripts/perf/t120-sidebar.mjs failures <vitest-json> [<out.txt>]');process.exit(2);}
   if(label==='failures'){
     const list=failures(JSON.parse(readFileSync(resolve(rest[0]),'utf8')));
     if(rest[1])writeFileSync(resolve(rest[1]),list.join('\n')+(list.length?'\n':''));else console.log(list.join('\n'));
@@ -137,7 +138,8 @@ async function main() {
   const sizes=flag('sizes')??'50,500,2000',iterations=flag('iterations')??'15',latency=flag('latency')??'150';
   const reverse=flag('reverse')!==undefined||label==='after-rerun',grep=flag('grep');
   const raw=join(OUT,`raw-${label}`);
-  mkdirSync(OUT,{recursive:true});rmSync(raw,{recursive:true,force:true});mkdirSync(raw,{recursive:true});
+  // --keep-raw: add to (or replace files in) an earlier run of this label instead of starting over, e.g. to redo one test.
+  mkdirSync(OUT,{recursive:true});if(flag('keep-raw')===undefined)rmSync(raw,{recursive:true,force:true});mkdirSync(raw,{recursive:true});
   const started=Date.now(),cpuBusyBefore=await cpuBusy(),freeGbBefore=Math.round(freemem()/2**30);
   const env={...process.env,MW_SIDEBAR_PERF_OUT:raw,MW_SIDEBAR_PERF_SIZES:sizes,MW_SIDEBAR_PERF_ITERATIONS:iterations,MW_SIDEBAR_PERF_LATENCY:latency,
     ...(reverse?{MW_SIDEBAR_PERF_ORDER:'reverse'}:{}),...(flag('skip-build')!==undefined?{MW_SIDEBAR_PERF_SKIP_BUILD:'1'}:{})};

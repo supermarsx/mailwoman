@@ -379,7 +379,7 @@ export function probe():void {
   try{new PerformanceObserver(list=>{for(const item of list.getEntries())longTasks.push({start:item.startTime,duration:item.duration});}).observe({type:'longtask',buffered:true});}catch{/* not supported */}
   const api:Probe={
     origin:performance.timeOrigin,fetches,longTasks,dom,
-    boot:{tree:watch('tree','',30_000),rows:watch('rows','',30_000)},
+    boot:{tree:watch('tree','',120_000),rows:watch('rows','',120_000)},
     skew:ms=>{offset+=ms;},
     watch,
     click:async(selector,watches,timeoutMs)=>{

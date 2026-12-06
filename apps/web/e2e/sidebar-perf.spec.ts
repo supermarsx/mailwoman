@@ -30,6 +30,8 @@ const LATENCY=Number(process.env['MW_SIDEBAR_PERF_LATENCY']??150);
 const OUT=process.env['MW_SIDEBAR_PERF_OUT'];
 const REVERSE=process.env['MW_SIDEBAR_PERF_ORDER']==='reverse';
 const BUILD_DIR='.orchestration/sidebar-perf-chromium';
+// How long one wait may take. A first switch to a 2,000-folder mailbox takes longer than 20 s on the code this was written against.
+const WAIT_MS=120_000;
 
 export interface Sample {scenario:string;folders:number;bootstrap:'seed'|'absent';iteration:number;warmup:boolean;metrics:Record<string,number|null>;sources:Record<string,string>;requests:string[];longTasks:number;dom:{added:number;removed:number}}
 
@@ -77,8 +79,8 @@ async function open(browser:Browser,w:World,bootstrap:'seed'|'absent'):Promise<{
   return {context,page,control};
 }
 async function settled(page:Page,control:FixtureControl):Promise<void> {
-  expect(await page.evaluate(()=>window.__sidebarProbe.idle(250)),'page fetches settle').toBe(true);
-  expect(await control.quiet(250),'backend requests settle').toBe(true);
+  expect(await page.evaluate(wait=>window.__sidebarProbe.idle(250,wait),WAIT_MS),'page fetches settle').toBe(true);
+  expect(await control.quiet(250,WAIT_MS),'backend requests settle').toBe(true);
 }
 const snapshot=async(page:Page,control:FixtureControl):Promise<Snapshot>=>({...await page.evaluate(()=>({...window.__sidebarProbe.snapshot(),origin:window.__sidebarProbe.origin})),requests:control.requests.length});
 /** What happened since `before`, between two page times: requests the backend received, long tasks, node counts, and the app's measures. */
@@ -142,7 +144,7 @@ async function waitForStoredLists(page:Page):Promise<void> {
 type Click={t0:number;sync:number;seen:Record<string,Seen|null>};
 async function folderClick(page:Page,control:FixtureControl,scenario:string,w:World,iteration:number,id:string):Promise<Sample> {
   const before=await snapshot(page,control);
-  const click:Click=await page.evaluate(({selector,id})=>window.__sidebarProbe.click(selector,{highlight:['highlight',id],rows:['rows',id]}),{selector:folderSelector(id),id});
+  const click:Click=await page.evaluate(({selector,id,wait})=>window.__sidebarProbe.click(selector,{highlight:['highlight',id],rows:['rows',id]},wait),{selector:folderSelector(id),id,wait:WAIT_MS});
   const highlight=await need(page,click.seen['highlight'],`The highlight of ${id}`),rows=await need(page,click.seen['rows'],`Rows of ${id}`);
   // The app's row measure is recorded after a frame; let it land before reading.
   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,30))));
@@ -167,7 +169,7 @@ async function switchClick(page:Page,control:FixtureControl,scenario:string,w:Wo
   const item=`[data-mailbox-item][data-link="${target.linkId??''}"]`;
   await expect(page.locator(item).first()).toBeVisible();
   const before=await snapshot(page,control),inbox=`${target.prefix}-inbox`;
-  const click:Click=await page.evaluate(({item,inbox})=>window.__sidebarProbe.click(item,{ack:['ack',''],tree:['tree',inbox],rows:['rows',inbox]}),{item,inbox});
+  const click:Click=await page.evaluate(({item,inbox,wait})=>window.__sidebarProbe.click(item,{ack:['ack',''],tree:['tree',inbox],rows:['rows',inbox]},wait),{item,inbox,wait:WAIT_MS});
   const tree=await need(page,click.seen['tree'],`The folder tree of ${target.prefix}`),rows=await need(page,click.seen['rows'],`Rows of ${target.prefix}`),ack=click.seen['ack'];
   const after=await since(page,control,before,click.t0,tree.at);
   await settled(page,control);
@@ -265,7 +267,7 @@ plan.push({name:'count-delta',run:async(browser,count)=>{
       const id=custom[iteration%custom.length]!;
       const text=await page.evaluate(selector=>document.querySelector(`${selector} .sidebar__badge`)?.textContent??'',folderSelector(id));
       const before=await snapshot(page,control);
-      const watching=page.evaluate(({id,text})=>window.__sidebarProbe.watch('badge',`${id}|${text}`),{id,text});
+      const watching=page.evaluate(({id,text,wait})=>window.__sidebarProbe.watch('badge',`${id}|${text}`,wait),{id,text,wait:WAIT_MS});
       const pushed=control.pushCountChange(w.primary,id)-before.origin;
       const seen=await need(page,await watching,`A changed badge on ${id}`);
       // The answer that carried the changed folder: the last Mailbox/get released before the badge moved.
@@ -283,7 +285,7 @@ plan.push({name:'count-delta',run:async(browser,count)=>{
 const cases=SIZES.flatMap(count=>plan.map(item=>({count,item})));
 for(const {count,item} of REVERSE?cases.reverse():cases){
   test(`${item.name} at ${count} folders`,async({browser})=>{
-    test.setTimeout(900_000);
+    test.setTimeout(3_600_000);
     chromium=browser.version();
     await item.run(browser,count);
   });
