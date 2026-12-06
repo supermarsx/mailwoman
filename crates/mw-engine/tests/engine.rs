@@ -2551,3 +2551,401 @@ async fn fetch_batches_are_sized_by_bytes() {
     // 8 x 12 MiB with a 32 MiB batch: at least 4 fetch commands (was 1).
     assert!(backend.fetch_commands.load(Ordering::SeqCst) >= 4, "{}", backend.fetch_commands.load(Ordering::SeqCst));
 }
+
+// ---- t129: sending with a saved account draft reference ---------------------
+//
+// `EmailSubmission/set` create carries `mailwomanAccountDraft {id, revision}`
+// so the saved copy is removed after the send. The reference is checked before
+// anything is queued. These tests drive the store exactly as the draft HTTP
+// handler does (`mw-server/src/account_drafts/mod.rs`) and then send.
+// With `MW_TEST_PG` set they run on PostgreSQL, one schema per test.
+mod t129_account_draft_send {
+    use super::*;
+    use mw_store::account_drafts::{AccountDraft, DraftClaim, DraftDiscard, DraftSave};
+
+    const DRAFT: &str = "logical-draft";
+    const STALE: &str = "this draft was saved again after this window last saved it, for example in another tab; choose Save to Drafts here, then send again";
+    const UNCONFIRMED: &str = "the last save of this draft has not been confirmed yet; wait a moment, choose Save to Drafts, then send again";
+    const DISCARD_RESERVED: &str = "a discard of this draft was started and has not finished; discard it again, or copy the text into a new message and send that";
+    const OLD_COPY: &str = "an earlier copy of this draft has not been removed from the Drafts folder yet; choose Save to Drafts, then send again";
+    const OTHER_ACCOUNT: &str = "this draft was saved under a different account than the one sending it; copy the text into a new message and send that";
+    const GONE: &str = "the saved copy of this draft no longer exists, so it may already have been sent or discarded elsewhere; check Sent, and copy the text into a new message if it still has to go out";
+
+    struct Fixture {
+        h: Harness,
+        owner: String,
+        uploads: std::path::PathBuf,
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.uploads);
+        }
+    }
+
+    fn unique() -> String {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        format!("{}_{nanos}_{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst))
+    }
+
+    async fn fixture() -> Fixture {
+        let key = ServerKey::generate();
+        let store = match std::env::var("MW_TEST_PG").ok().filter(|dsn| !dsn.is_empty()) {
+            Some(dsn) => {
+                use sqlx::Connection;
+                let schema = format!("t129_{}", unique());
+                let mut admin = sqlx::PgConnection::connect(&dsn).await.unwrap();
+                sqlx::query(&format!("CREATE SCHEMA {schema}"))
+                    .execute(&mut admin)
+                    .await
+                    .unwrap();
+                let separator = if dsn.contains('?') { '&' } else { '?' };
+                Store::open(&format!("{dsn}{separator}options=-csearch_path%3D{schema}"), key)
+                    .await
+                    .unwrap()
+            }
+            None => Store::open_in_memory(key).await.unwrap(),
+        };
+        let uploads = std::env::temp_dir().join(format!("mw-t129-uploads-{}", unique()));
+        let store = store.with_upload_backend(Arc::new(mw_store::FsUploadBackend::new(uploads.clone())));
+        let account_id = store
+            .create_account(
+                &NewAccount {
+                    kind: AccountKind::Imap,
+                    host: "imap.example.org",
+                    port: 993,
+                    tls: "implicit",
+                    username: "me@example.org",
+                    sync_policy_json: "{}",
+                },
+                &Credentials { username: "me@example.org".into(), password: "pw".into() },
+            )
+            .await
+            .unwrap();
+        let engine = Arc::new(Engine::new(store));
+        let backend = Arc::new(FakeBackend::new());
+        let submitter = Arc::new(FakeSubmitter::new());
+        engine.register_backend(
+            account_id.clone(),
+            AccountRuntime::new(
+                backend.clone() as Arc<dyn AccountBackend>,
+                submitter.clone() as Arc<dyn MailSubmitter>,
+                "me@example.org",
+            ),
+        );
+        backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+        engine.resync(&account_id).await.unwrap();
+        let owner = engine.store().native_personal_subject(&account_id).await.unwrap().unwrap();
+        Fixture { h: Harness { engine, account_id, backend, submitter }, owner, uploads }
+    }
+
+    fn spec(subject: &str) -> Value {
+        json!({"subject":subject,"to":[{"email":"you@example.org"}],"textBody":[{"partId":"body"}],"bodyValues":{"body":{"value":"hello"}}})
+    }
+
+    async fn claim(f: &Fixture, operation: &str, expected: Option<&str>) -> DraftClaim {
+        f.h.engine
+            .store()
+            .claim_account_draft(&DraftSave {
+                owner: &f.owner,
+                account_id: &f.h.account_id,
+                id: DRAFT,
+                expected_revision: expected,
+                operation_id: operation,
+                state: b"editor state",
+                summary: b"subject",
+                now: 1,
+            })
+            .await
+            .unwrap()
+    }
+
+    /// One successful save, as the handler performs it: claim, prepare,
+    /// APPEND, commit, then remove the copy this save replaced.
+    async fn save(f: &Fixture, operation: &str, expected: Option<&str>, spec: &Value) -> AccountDraft {
+        assert!(matches!(claim(f, operation, expected).await, DraftClaim::Claimed));
+        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, spec, None).await.unwrap();
+        let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
+        let saved = f.h.engine.store()
+            .complete_account_draft(&f.owner, DRAFT, operation, &email, 2)
+            .await
+            .unwrap()
+            .unwrap();
+        if let Some(old) = saved.cleanup_email_id.as_deref() {
+            f.h.engine.cleanup_account_draft(&f.h.account_id, old).await.unwrap();
+            assert!(f.h.engine.store().account_draft_cleanup_done(&f.owner, DRAFT, old).await.unwrap());
+        }
+        row(f).await.unwrap()
+    }
+
+    async fn row(f: &Fixture) -> Option<AccountDraft> {
+        f.h.engine.store().account_draft(&f.owner, DRAFT).await.unwrap()
+    }
+
+    /// The composer's Send: the message and its submission in one request.
+    async fn send(f: &Fixture, spec: &Value, revision: &str) -> Value {
+        jmap(&f.h, json!([
+            ["Email/set", {"create": {"outgoing": spec}}, "d"],
+            ["EmailSubmission/set", {"create": {"send": {"emailId": "#outgoing", "mailwomanHoldSeconds": 3600,
+                "mailwomanAccountDraft": {"id": DRAFT, "revision": revision}}}}, "s"]
+        ]))
+        .await
+    }
+
+    /// The send was refused before anything was queued: the stated reason, no
+    /// submission, no SMTP call.
+    async fn assert_refused(f: &Fixture, response: &Value, reason: &str) {
+        let error = &method_result(response, "s")["notCreated"]["send"];
+        assert_eq!(error["description"], format!("backend protocol error: {reason}"), "{response}");
+        assert!(method_result(response, "s")["created"].get("send").is_none(), "{response}");
+        assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 0);
+        let listed = jmap(&f.h, json!([["EmailSubmission/query", {}, "q"]])).await;
+        assert_eq!(method_result(&listed, "q")["ids"], json!([]), "{listed}");
+    }
+
+    /// The send was queued; releasing it submits once and removes the saved
+    /// draft record and its copy in Drafts.
+    async fn assert_sent_and_cleaned(f: &Fixture, response: &Value) {
+        let submission = method_result(response, "s")["created"]["send"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{response}"))
+            .to_string();
+        assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 0);
+        assert!(row(f).await.is_some(), "the saved draft is kept while the send is held");
+        let released = jmap(&f.h, json!([["EmailSubmission/set", {"update": {submission.clone(): {"sendAt": null, "mailwomanHoldSeconds": 0}}}, "s"]])).await;
+        assert!(method_result(&released, "s")["notUpdated"].get(&submission).is_none(), "{released}");
+        assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 1);
+        assert!(row(f).await.is_none(), "the saved draft record is removed after the send");
+    }
+
+    /// Cause A. A save that is refused after an earlier good one leaves the
+    /// stored revision and copy untouched; the composer still holds that
+    /// revision and must be able to send with it.
+    #[tokio::test]
+    async fn send_accepts_account_draft_after_a_later_refused_save() {
+        let f = fixture().await;
+        let message = spec("Refused later save");
+        let saved = save(&f, "save-one", None, &message).await;
+        let revision = saved.revision.clone().unwrap();
+        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+        assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-two").await.unwrap());
+        let after = row(&f).await.unwrap();
+        assert_eq!(after.status, "refused");
+        assert_eq!(after.revision.as_deref(), Some(revision.as_str()));
+        assert_eq!(after.email_id, saved.email_id);
+        assert_eq!(after.cleanup_email_id, None);
+        let response = send(&f, &message, &revision).await;
+        assert_sent_and_cleaned(&f, &response).await;
+    }
+
+    /// One save with an uploaded attachment, as the handler performs it,
+    /// including the rebind of the upload to the saved message's own part.
+    /// Returns the saved row and the attachment's part id in the saved copy.
+    async fn save_with_attachment(f: &Fixture, operation: &str, expected: Option<&str>, message: &Value) -> (AccountDraft, String) {
+        assert!(matches!(claim(f, operation, expected).await, DraftClaim::Claimed));
+        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, message, None).await.unwrap();
+        let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
+        let parts = f.h.engine.account_draft_parts(&f.h.account_id, &email).await.unwrap();
+        let rebound = parts["attachments"][0]["blobId"].as_str().unwrap_or_else(|| panic!("{parts}")).to_string();
+        assert!(f.h.engine.store().rebind_account_draft_state(&f.owner, DRAFT, operation, b"rebound editor state").await.unwrap());
+        let saved = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, operation, &email, 2).await.unwrap().unwrap();
+        if let Some(old) = saved.cleanup_email_id.as_deref() {
+            f.h.engine.cleanup_account_draft(&f.h.account_id, old).await.unwrap();
+            assert!(f.h.engine.store().account_draft_cleanup_done(&f.owner, DRAFT, old).await.unwrap());
+        }
+        (row(f).await.unwrap(), rebound)
+    }
+
+    /// Why saves were refused in ordinary use (the trigger of cause A): the
+    /// send path accepts 32 MiB of attachment bytes, while the draft save
+    /// refused a rendered message over 32 MiB, and base64 makes 25 MiB of
+    /// attachment about 34 MiB. Such a message could be sent but never
+    /// saved. A draft is now saved at every size the send path accepts: saved,
+    /// saved again from its own stored part, then sent and removed.
+    async fn saved_twice_then_sent(size: usize) {
+        let f = fixture().await;
+        let bytes = vec![b'x'; size];
+        let blob = f.h.engine.store_upload(&f.h.account_id, "application/octet-stream", &bytes).await.unwrap();
+        drop(bytes);
+        let mut message = spec("Large attachment");
+        message["attachments"] = json!([{"blobId": blob, "name": "large.bin", "type": "application/octet-stream", "size": size}]);
+        let (first, part) = save_with_attachment(&f, "save-one", None, &message).await;
+        // The composer now names the saved copy's part, and saves again.
+        message["attachments"][0]["blobId"] = json!(part);
+        let (second, part) = save_with_attachment(&f, "save-two", first.revision.as_deref(), &message).await;
+        assert_eq!(upstream_drafts(&f.h), ["Large attachment"]);
+        message["attachments"][0]["blobId"] = json!(part);
+        let response = send(&f, &message, second.revision.as_deref().unwrap()).await;
+        assert!(method_result(&response, "d")["created"].get("outgoing").is_some(), "{response}");
+        assert_sent_and_cleaned(&f, &response).await;
+    }
+
+    #[tokio::test]
+    async fn draft_save_accepts_a_25_mib_attachment_the_send_path_accepts() {
+        saved_twice_then_sent(25 * 1024 * 1024).await;
+    }
+
+    #[tokio::test]
+    async fn draft_save_accepts_an_attachment_at_the_send_limit() {
+        saved_twice_then_sent(32 * 1024 * 1024).await;
+    }
+
+    /// One byte over the attachment limit is refused by the save and by the
+    /// send path alike; the refused save does not stop a send of the text
+    /// without the attachment.
+    #[tokio::test]
+    async fn draft_save_and_send_refuse_the_same_oversized_attachment() {
+        let f = fixture().await;
+        let revision = save(&f, "save-one", None, &spec("Too large")).await.revision.unwrap();
+        let size = 32 * 1024 * 1024 + 1;
+        let bytes = vec![b'x'; size];
+        let blob = f.h.engine.store_upload(&f.h.account_id, "application/octet-stream", &bytes).await.unwrap();
+        drop(bytes);
+        let mut message = spec("Too large");
+        message["attachments"] = json!([{"blobId": blob, "name": "large.bin", "type": "application/octet-stream", "size": size}]);
+        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+        assert!(f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.is_err());
+        assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-two").await.unwrap());
+        let response = send(&f, &message, &revision).await;
+        assert!(method_result(&response, "d")["notCreated"].get("outgoing").is_some(), "the send path refuses it too: {response}");
+        assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 0);
+        let response = send(&f, &spec("Too large"), &revision).await;
+        assert_sent_and_cleaned(&f, &response).await;
+    }
+
+    /// Resume, then send. Loading a draft whose save request was abandoned
+    /// before its APPEND marks that save refused (`recover_draft_save`); the
+    /// composer receives the stored revision and sends with it.
+    #[tokio::test]
+    async fn send_accepts_account_draft_resumed_after_an_abandoned_save() {
+        let f = fixture().await;
+        let message = spec("Abandoned save");
+        let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
+        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+        assert!(f.h.engine.store().refuse_stale_account_draft_claim(&f.owner, DRAFT, "save-two", i64::MAX).await.unwrap());
+        let loaded = row(&f).await.unwrap();
+        assert_eq!((loaded.status.as_str(), loaded.revision.as_deref()), ("refused", Some(revision.as_str())));
+        let response = send(&f, &message, &revision).await;
+        assert_sent_and_cleaned(&f, &response).await;
+    }
+
+    /// Cause B. A revision older than the stored one is refused, and the
+    /// current one is accepted.
+    #[tokio::test]
+    async fn send_refuses_account_draft_with_stale_revision() {
+        let f = fixture().await;
+        let message = spec("Stale revision");
+        let first = save(&f, "save-one", None, &message).await.revision.unwrap();
+        let second = save(&f, "save-two", Some(&first), &message).await.revision.unwrap();
+        assert_ne!(first, second);
+        let response = send(&f, &message, &first).await;
+        assert_refused(&f, &response, STALE).await;
+        assert_eq!(row(&f).await.unwrap().revision.as_deref(), Some(second.as_str()));
+        // A revision mismatch is refused in the same way when the newer save was refused.
+        assert!(matches!(claim(&f, "save-three", Some(&second)).await, DraftClaim::Claimed));
+        assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-three").await.unwrap());
+        let response = send(&f, &message, &first).await;
+        assert_refused(&f, &response, STALE).await;
+        let response = send(&f, &message, &second).await;
+        assert_sent_and_cleaned(&f, &response).await;
+    }
+
+    /// A save that was claimed, or whose APPEND outcome is unknown, may still
+    /// write a new copy: the send is refused in both states.
+    #[tokio::test]
+    async fn send_refuses_account_draft_while_a_save_is_unconfirmed() {
+        let f = fixture().await;
+        let message = spec("Unconfirmed save");
+        let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
+        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+        let response = send(&f, &message, &revision).await;
+        assert_refused(&f, &response, UNCONFIRMED).await;
+        assert!(f.h.engine.store().uncertain_account_draft(&f.owner, DRAFT, "save-two").await.unwrap());
+        let response = send(&f, &message, &revision).await;
+        assert_refused(&f, &response, UNCONFIRMED).await;
+        assert!(row(&f).await.is_some());
+    }
+
+    /// Cause C. A discard that reserved the draft and then failed upstream
+    /// leaves its marker; the send is refused and says so. The same holds
+    /// for a replaced copy that has not been removed yet, with its own text.
+    #[tokio::test]
+    async fn send_refuses_account_draft_with_reserved_discard() {
+        let f = fixture().await;
+        let message = spec("Reserved discard");
+        let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
+        assert!(matches!(
+            f.h.engine.store().claim_account_draft_discard(&f.owner, DRAFT, Some(&revision)).await.unwrap(),
+            DraftDiscard::Ready(_)
+        ));
+        let response = send(&f, &message, &revision).await;
+        assert_refused(&f, &response, DISCARD_RESERVED).await;
+        assert!(row(&f).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn send_refuses_account_draft_whose_replaced_copy_is_not_removed_yet() {
+        let f = fixture().await;
+        let message = spec("Old copy pending");
+        let first = save(&f, "save-one", None, &message).await;
+        let revision = first.revision.clone().unwrap();
+        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.unwrap();
+        let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
+        let second = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3).await.unwrap().unwrap();
+        assert_eq!(second.cleanup_email_id, first.email_id);
+        let response = send(&f, &message, second.revision.as_deref().unwrap()).await;
+        assert_refused(&f, &response, OLD_COPY).await;
+    }
+
+    #[tokio::test]
+    async fn send_refuses_account_draft_of_another_account() {
+        let f = fixture().await;
+        let store = f.h.engine.store();
+        assert!(matches!(
+            store.claim_account_draft(&DraftSave {
+                owner: &f.owner, account_id: "another-account", id: DRAFT, expected_revision: None,
+                operation_id: "save-one", state: b"editor state", summary: b"subject", now: 1,
+            }).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        let saved = store.complete_account_draft(&f.owner, DRAFT, "save-one", "email-elsewhere", 2).await.unwrap().unwrap();
+        let response = send(&f, &spec("Other account"), saved.revision.as_deref().unwrap()).await;
+        assert_refused(&f, &response, OTHER_ACCOUNT).await;
+        assert!(row(&f).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn send_refuses_account_draft_that_no_longer_exists() {
+        let f = fixture().await;
+        let response = send(&f, &spec("Gone"), "never-saved").await;
+        assert_refused(&f, &response, GONE).await;
+    }
+
+    /// Rebind, then send. A save with an uploaded attachment commits editor
+    /// state that names the saved message's own parts; sending with those
+    /// part ids and the revision returned by that save is accepted.
+    #[tokio::test]
+    async fn send_accepts_account_draft_after_attachment_rebind() {
+        let f = fixture().await;
+        let store = f.h.engine.store();
+        let blob = f.h.engine.store_upload(&f.h.account_id, "text/plain", b"attached text").await.unwrap();
+        let mut message = spec("Rebound attachment");
+        message["attachments"] = json!([{"blobId": blob, "name": "note.txt", "type": "text/plain", "size": 13}]);
+        assert!(matches!(claim(&f, "save-one", None).await, DraftClaim::Claimed));
+        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.unwrap();
+        let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
+        let parts = f.h.engine.account_draft_parts(&f.h.account_id, &email).await.unwrap();
+        let rebound = parts["attachments"][0]["blobId"].as_str().unwrap_or_else(|| panic!("{parts}")).to_string();
+        assert_ne!(rebound, blob);
+        assert!(store.rebind_account_draft_state(&f.owner, DRAFT, "save-one", b"rebound editor state").await.unwrap());
+        let saved = store.complete_account_draft(&f.owner, DRAFT, "save-one", &email, 2).await.unwrap().unwrap();
+        assert_eq!(saved.state, b"rebound editor state");
+        message["attachments"][0]["blobId"] = json!(rebound);
+        let response = send(&f, &message, saved.revision.as_deref().unwrap()).await;
+        assert_sent_and_cleaned(&f, &response).await;
+    }
+}

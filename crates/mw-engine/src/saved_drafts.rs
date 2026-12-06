@@ -4,6 +4,26 @@ use super::*;
 use crate::backend::DraftAppendError;
 use std::sync::Arc;
 
+// Why a send that names a saved draft is refused. Each text completes
+// "The server refused to send this message: …. Nothing was sent."
+const DRAFT_SEND_GONE: &str = "the saved copy of this draft no longer exists, so it may already have been sent or discarded elsewhere; check Sent, and copy the text into a new message if it still has to go out";
+const DRAFT_SEND_OTHER_ACCOUNT: &str = "this draft was saved under a different account than the one sending it; copy the text into a new message and send that";
+const DRAFT_SEND_STALE: &str = "this draft was saved again after this window last saved it, for example in another tab; choose Save to Drafts here, then send again";
+const DRAFT_SEND_UNCONFIRMED: &str = "the last save of this draft has not been confirmed yet; wait a moment, choose Save to Drafts, then send again";
+const DRAFT_SEND_DISCARD_RESERVED: &str = "a discard of this draft was started and has not finished; discard it again, or copy the text into a new message and send that";
+const DRAFT_SEND_OLD_COPY: &str = "an earlier copy of this draft has not been removed from the Drafts folder yet; choose Save to Drafts, then send again";
+
+/// Attachment and inline bytes one draft may carry: the bound the send path
+/// puts on a message's attachments (`compose_from_spec`), so a message that
+/// can be sent can also be saved.
+const DRAFT_ATTACHMENT_BYTES: usize = 32 * 1024 * 1024;
+/// Rendered size of a saved draft. Base64 with line breaks turns
+/// [`DRAFT_ATTACHMENT_BYTES`] into about 43.8 MiB; the rest covers the
+/// bodies (two of at most 768 KiB before encoding) and the headers. Before
+/// t129 this was 32 MiB, which refused every draft with more than about
+/// 24 MiB of attachments although the same message could be sent.
+const DRAFT_RENDERED_BYTES: usize = 48 * 1024 * 1024;
+
 pub struct PreparedAccountDraft {
     account_id: String,
     runtime: AccountRuntime,
@@ -40,7 +60,7 @@ impl Engine {
             {
                 return Err(EngineError::Store(mw_store::StoreError::NotFound));
             }
-            if source.size > 32 * 1024 * 1024 {
+            if source.size > DRAFT_RENDERED_BYTES as u64 {
                 return Err(EngineError::Unsupported("draft exceeds editor size limits".into()));
             }
             if source.blob_ref.is_none() {
@@ -114,12 +134,21 @@ impl Engine {
         spec: &Value,
         identity_id: Option<&str>,
     ) -> Result<PreparedAccountDraft> {
-        self.account_draft_support(account_id).await?;
+        // The caller answers every failure with one code, so the reason is
+        // recorded here; none of these texts carries message content.
+        let refused = |error: EngineError| {
+            tracing::warn!("account draft save refused before any upstream write: {error}");
+            error
+        };
+        self.account_draft_support(account_id).await.map_err(refused)?;
         let runtime = self
             .runtime(account_id)
             .ok_or_else(|| EngineError::Unsupported("account is not connected".into()))?;
         let message_id = gen_message_id();
-        let raw = self.render_draft_mime(account_id, spec, identity_id, &message_id).await?;
+        let raw = self
+            .render_draft_mime(account_id, spec, identity_id, &message_id)
+            .await
+            .map_err(refused)?;
         let view = self.mailbox_role_view(account_id).await?;
         let mailbox = view
             .mailboxes
@@ -194,7 +223,7 @@ impl Engine {
             .map_err(|_| EngineError::Protocol("invalid draft content".into()))?;
         // Bound actual immutable blobs before the general MIME composer reads
         // them, including inline parts (client-declared sizes are not trusted).
-        let mut remaining = 32 * 1024 * 1024;
+        let mut remaining = DRAFT_ATTACHMENT_BYTES;
         for attachment in spec
             .get("attachments")
             .and_then(Value::as_array)
@@ -211,7 +240,9 @@ impl Engine {
                     .await?
                     .map(|upload| upload.bytes)
             } else if id.contains('.') {
-                self.fetch_blob_limited(account_id, id, 32 * 1024 * 1024, remaining)
+                // The part may belong to an earlier save of this draft, which
+                // is a message of up to the rendered limit.
+                self.fetch_blob_limited(account_id, id, DRAFT_RENDERED_BYTES, remaining)
                     .await?
                     .map(|blob| blob.bytes)
             } else {
@@ -252,9 +283,9 @@ impl Engine {
             ));
         }
         .map_err(|_| EngineError::Protocol("draft MIME could not be composed".into()))?;
-        if raw.len() > 32 * 1024 * 1024 {
+        if raw.len() > DRAFT_RENDERED_BYTES {
             return Err(EngineError::Protocol(
-                "draft exceeds the 32 MiB limit".into(),
+                "draft exceeds the size limit for a saved message".into(),
             ));
         }
         Ok(raw)
@@ -343,15 +374,31 @@ impl Engine {
             .store()
             .account_draft(&owner, id)
             .await?
-            .ok_or_else(|| EngineError::Protocol("account draft no longer exists".into()))?;
-        if row.account_id != account_id
-            || row.revision.as_deref() != Some(revision)
-            || row.status != "saved"
-            || row.cleanup_email_id.is_some()
-        {
-            return Err(EngineError::Protocol(
-                "account draft changed or needs cleanup; reopen it before sending".into(),
-            ));
+            .ok_or_else(|| EngineError::Protocol(DRAFT_SEND_GONE.into()))?;
+        // Each refusal names its own condition and the next step; the text
+        // reaches the person sending (t129). Nothing is queued on a refusal.
+        let refusal = if row.account_id != account_id {
+            Some(DRAFT_SEND_OTHER_ACCOUNT)
+        } else if row.revision.as_deref() != Some(revision) {
+            Some(DRAFT_SEND_STALE)
+        } else if !matches!(row.status.as_str(), "saved" | "refused") {
+            // `claimed` or `uncertain`: an APPEND may still write a new copy.
+            // `refused` is accepted: a refused save leaves the revision, the
+            // stored state and the Drafts copy as the last good save wrote
+            // them, and the cleanup after the send accepts it as well
+            // (`claim_account_draft_discard`, `complete_account_draft_discard`).
+            Some(DRAFT_SEND_UNCONFIRMED)
+        } else if row.cleanup_email_id.is_some() {
+            Some(if row.cleanup_email_id == row.email_id {
+                DRAFT_SEND_DISCARD_RESERVED
+            } else {
+                DRAFT_SEND_OLD_COPY
+            })
+        } else {
+            None
+        };
+        if let Some(text) = refusal {
+            return Err(EngineError::Protocol(text.into()));
         }
         Ok(Some(json!({"owner":owner,"id":id,"revision":revision})))
     }
