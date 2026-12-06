@@ -1,6 +1,7 @@
 import { PersonalAccountBoundary } from './PersonalAccountBoundary.tsx';
 import { InlineLoading } from '../../components/InlineLoading.tsx';
-import { createResource, createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createKeptResource } from './sectionKeep.ts';
 import { t, loadCatalog, isolate } from '../../i18n';
 import { SettingsService } from './service.ts';
 import { toast } from '../../components/toast/index.ts';
@@ -17,7 +18,9 @@ export function Signatures(props:SignaturesProps):JSX.Element {
  return <PersonalAccountBoundary>{()=> <OwnedSignatures {...props}/>}</PersonalAccountBoundary>;
 }
 function OwnedSignatures(props:SignaturesProps):JSX.Element {
- const service=props.service??new SettingsService();const navigation=useEntityNavigation('signatures');const [signatures,{refetch}]=createResource(()=>service.listSignatures());const [busy,setBusy]=createSignal(false);const [variant,setVariant]=createSignal<Signature>();
+ const service=props.service??new SettingsService();const navigation=useEntityNavigation('signatures');const [signatures,{refetch,refreshing}]=createKeptResource('signatures',()=>service.listSignatures());const [working,setBusy]=createSignal(false);
+ // A kept list is read-only until this visit's answer: every write control already follows `busy()`.
+ const busy=():boolean=>working()||refreshing();const [variant,setVariant]=createSignal<Signature>();
  onMount(()=>void loadCatalog('settings'));
  const editor=()=>navigation.route().section==='signatures'?navigation.route().editor:undefined;
  const open=(id?:string,source?:Signature)=>{if(source){const {rule:_rule,...content}=source;setVariant({...structuredClone(content),name:'',isDefault:false});}else setVariant(undefined);return navigation.navigate({section:'signatures',editor:id===undefined?{kind:'new'}:{kind:'edit',id}});};

@@ -5,7 +5,8 @@ import { PersonalAccountBoundary } from './PersonalAccountBoundary.tsx';
 // mailbox list (JMAP `Mailbox/get` already emits these with `mailwomanSearchQuery`);
 // this screen toggles that promotion and manages the set.
 
-import { createResource, createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createKeptResource } from './sectionKeep.ts';
 import { t, loadCatalog } from '../../i18n';
 import { SettingsService } from './service.ts';
 import type { SavedSearch } from './types.ts';
@@ -27,13 +28,15 @@ function OwnedSavedSearches(props: SavedSearchesProps): JSX.Element {
   const service = props.service ?? new SettingsService();
   onMount(() => void loadCatalog('settings'));
 
-  const [searches, { refetch }] = createResource<SavedSearch[]>(() => service.listSavedSearches());
+  const [searches, { refetch, refreshing }] = createKeptResource<SavedSearch[]>('searches', () => service.listSavedSearches());
   const navigation = useEntityNavigation('searches');
   const editor = () => navigation.route().section === 'searches' ? navigation.route().editor : undefined;
   const back = async (): Promise<void> => { await navigation.navigate({ section: 'searches' }); };
   const open = (id?: string) => navigation.navigate({ section: 'searches', editor: id ? { kind: 'edit', id } : { kind: 'new' } });
   const changed = async (): Promise<void> => { await refetch(); await props.onChanged?.(); };
-  const [busy, setBusy] = createSignal(false);
+  const [working, setBusy] = createSignal(false);
+  // A kept list is read-only until this visit's answer: every write control already follows `busy()`.
+  const busy = (): boolean => working() || refreshing();
 
   // A failed action is a toast (t32 f39).
   function fail(e: unknown): void {

@@ -1,6 +1,7 @@
 import { PersonalAccountBoundary } from './PersonalAccountBoundary.tsx';
 import { InlineLoading } from '../../components/InlineLoading.tsx';
-import { createResource, createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createSignal, For, Show, onMount, type JSX } from 'solid-js';
+import { createKeptResource } from './sectionKeep.ts';
 import { t, loadCatalog, isolate } from '../../i18n';
 import { SettingsService, SettingsError } from './service.ts';
 import { inheritedFields, type Identity } from './types.ts';
@@ -19,7 +20,9 @@ export function Identities(props:IdentitiesProps):JSX.Element {
  return <PersonalAccountBoundary>{()=> <OwnedIdentities {...props}/>}</PersonalAccountBoundary>;
 }
 function OwnedIdentities(props:IdentitiesProps):JSX.Element {
- const service=props.service??new SettingsService();const navigation=useEntityNavigation('identities');const [identities,{refetch}]=createResource(()=>service.listIdentities());const [busy,setBusy]=createSignal(false);const removal=createConfirm();const [variantBase,setVariantBase]=createSignal<Identity|undefined>();const [choosing,setChoosing]=createSignal<string>();
+ const service=props.service??new SettingsService();const navigation=useEntityNavigation('identities');const [identities,{refetch,refreshing}]=createKeptResource('identities',()=>service.listIdentities());const [working,setBusy]=createSignal(false);
+ // A kept list is read-only until this visit's answer: every write control already follows `busy()`.
+ const busy=():boolean=>working()||refreshing();const removal=createConfirm();const [variantBase,setVariantBase]=createSignal<Identity|undefined>();const [choosing,setChoosing]=createSignal<string>();
  onMount(()=>void loadCatalog('settings'));
  const editor=()=>navigation.route().section==='identities'?navigation.route().editor:undefined;
  const open=(id?:string,base?:Identity)=>{setVariantBase(base);return navigation.navigate({section:'identities',editor:id===undefined?{kind:'new'}:{kind:'edit',id}});};
