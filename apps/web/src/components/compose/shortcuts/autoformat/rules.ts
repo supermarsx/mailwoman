@@ -169,7 +169,7 @@ export function linkTarget(token: string): string | null {
 function linkRule(input: AutoformatInput): AutoformatEdit | null {
   if (input.inCode || input.inLink || (input.typed !== ' ' && input.typed !== 'Enter')) return null;
   const { before } = input;
-  let from = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\n'), before.lastIndexOf(' ')) + 1;
+  let from = Math.max(before.lastIndexOf(' '), before.lastIndexOf('\n'), before.lastIndexOf('\u00a0')) + 1;
   // A token cut by the window is not a whole address.
   if (from === 0 && !input.atBlockStart) return null;
   let to = before.length;

@@ -7,7 +7,7 @@ export interface QuoteStyle {
   single: readonly [string, string];
 }
 
-const NNBSP = ' ';
+const NNBSP = '\u202f';
 
 const ENGLISH: QuoteStyle = { double: ['“', '”'], single: ['‘', '’'] };
 const LOW_HIGH: QuoteStyle = { double: ['„', '“'], single: ['‚', '‘'] };
@@ -41,7 +41,7 @@ export function quoteStyle(lang: string | undefined): QuoteStyle | null {
 }
 
 const LETTER = /[\p{L}\p{N}]/u;
-const OPENS_AFTER = /[\s([{–—«“„‘‚ /-]/;
+const OPENS_AFTER = /[\s([{–—«“„‘‚\u202f/-]/;
 
 /**
  * What a straight quote typed after `before` becomes, or null to keep it.
@@ -72,6 +72,6 @@ export function curlQuotes(text: string, lang: string | undefined): string {
 /** Curly quotes and guillemets back to straight quotes (the inverse of `curlQuotes` for every style). */
 export function straightenQuotes(text: string): string {
   return text
-    .replace(/« ?| ?»|[“”„]/g, '"')
+    .replace(/«\u202f?|\u202f?»|[“”„]/g, '"')
     .replace(/[‘’‚]/g, "'");
 }
