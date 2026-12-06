@@ -99,7 +99,6 @@ import { createFocusedSenders } from '../focusedSenders.ts';
 import type { FocusedSender } from '../../api/focusedSenders.ts';
 import { currentMarkReadPolicy, decideMarkRead } from './readPolicy.ts';
 import { settings, settingsLoadStatus, settingsConfirmed, loadSettings, writeSetting } from '../../api/settings.ts';
-import {verifiedBootstrap} from '../../offline/verifiedBootstrap.ts';
 import { mailFeature } from '../mailFeatures.ts';
 import { effectiveRecallSeconds } from '../sendDelay.ts';
 import { recallQueued, sendQueuedNow, type QueuedSend } from '../queuedSend.ts';
@@ -154,11 +153,22 @@ interface SidebarStore {
   read(owner:PreferenceAccount):Promise<{policy:RecordedListPolicy;sidebar?:unknown}|undefined>;
   writeSidebar(owner:PreferenceAccount,snapshot:SidebarSnapshot):Promise<boolean>;
   removeSidebar(owner:PreferenceAccount):Promise<void>;
+  /** Sign-out: every stored bootstrap row of the account. */
+  removeAll(owner:{id:string;storageAuthority:string}):Promise<void>;
 }
 // The encrypted verified-bootstrap record: it admits a read only for the verified
 // current account under the policy recorded with the row, and a write only once
 // this visit's settings are confirmed and allow stored lists.
-const sidebarStore:SidebarStore=verifiedBootstrap;
+// The module is loaded at first use, not with this file: it reads the settings
+// module when it is evaluated, and many tests replace that module with a part of it.
+let bootstrapModule:Promise<typeof import('../../offline/verifiedBootstrap.ts')>|undefined;
+const bootstrap=()=>(bootstrapModule??=import('../../offline/verifiedBootstrap.ts')).then(module=>module.verifiedBootstrap);
+const sidebarStore:SidebarStore={
+  read:owner=>bootstrap().then(store=>store.read(owner)),
+  writeSidebar:(owner,snapshot)=>bootstrap().then(store=>store.writeSidebar(owner,snapshot)),
+  removeSidebar:owner=>bootstrap().then(store=>store.removeSidebar(owner)),
+  removeAll:owner=>bootstrap().then(async store=>{await Promise.all([store.remove(owner),store.removeSections(owner)]);}),
+};
 /** This visit's `/api/settings` answer was applied. A kept settings map makes the status `'ready'` earlier; it never counts here. */
 const settingsAreConfirmed=():boolean=>settingsConfirmed();
 /** How long the folder list waits after a change before it is kept, and how often counts alone reach the disk. */
@@ -3339,7 +3349,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     // t120: the encrypted bootstrap rows (kept settings, folder tree, Settings sections) go with the session;
     // the owner is captured before the session is dropped.
     const leaving=preferenceAccount();
-    if(leaving?.storageAuthority){const owner={id:leaving.id,storageAuthority:leaving.storageAuthority};void verifiedBootstrap.remove(owner).catch(()=>undefined);void verifiedBootstrap.removeSections(owner).catch(()=>undefined);}
+    if(leaving?.storageAuthority){const owner={id:leaving.id,storageAuthority:leaving.storageAuthority};void sidebarStore.removeAll(owner).catch(()=>undefined);}
     // Explicit, as for the linked cache: a sign-out from a linked mailbox is not a "none to none" change.
     clearLinkedMailboxCache();clearSidebarSnapshots();
     installLinkedMailbox(null);
