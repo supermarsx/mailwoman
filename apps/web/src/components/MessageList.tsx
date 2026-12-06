@@ -694,6 +694,12 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
       if (scroller) scroller.scrollTop = 0;
     }
   }));
+  // t120: a folder click whose rows are in memory never shows the loading state,
+  // so the reset above does not see it; every first-page load is counted instead.
+  createEffect(on(() => (app.firstPageEpoch as (() => number) | undefined)?.() ?? 0, () => {
+    setScrollTop(0); setCursor(0);
+    if (scroller) scroller.scrollTop = 0;
+  }, { defer: true }));
   // After the reset above: a restored anchor lands once its rows are in.
   createEffect(on(() => props.restoreAnchor?.() ?? null, (id) => { if (id !== null) { pendingAnchor = id; queueMicrotask(applyAnchor); } }));
   createEffect(on([rows, app.listLoading], () => { if (pendingAnchor !== null) queueMicrotask(applyAnchor); }));
