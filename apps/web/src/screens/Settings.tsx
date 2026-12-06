@@ -84,6 +84,9 @@ import {DraftSavePreferences} from './Settings/DraftSavePreferences.tsx';
 import { ComposePreferences } from './Settings/ComposePreferences.tsx';
 import { UndoRedoPreferences } from './Settings/UndoRedoPreferences.tsx';
 import {MailInteractionPreferences} from './Settings/MailInteractionPreferences.tsx';
+// Static, not lazy: as a dynamic import it is placed in the `rare` chunk, which imports the admin and
+// login chunks, so opening Shortcuts fetched those too (t120-e5r).
+import {MailFeaturePreferences} from './Settings/MailFeaturePreferences.tsx';
 import { KeyboardShortcuts } from './Settings/KeyboardShortcuts.tsx';
 import { TimeZones } from './Settings/TimeZones.tsx';
 import { Packages } from './Settings/Packages.tsx';
@@ -119,12 +122,10 @@ import { applyDerivedBadge, derivedBadgeFor, DERIVED_BADGES, type DerivedBadge }
 
 // Each retained section owns its Suspense boundary; metadata stays eager.
 const loadAssistantPreferences=()=>import('./Settings/AssistantPreferences.tsx');
-const loadMailFeaturePreferences=()=>import('./Settings/MailFeaturePreferences.tsx');
 const loadMailingListPreferences=()=>import('./Settings/MailingListPreferences.tsx');
 /** Fetch the sections this pane loads on demand, so a section switch finds them in memory. */
-export function preloadSettingsSections():Promise<unknown>{return Promise.allSettled([loadAssistantPreferences(),loadMailFeaturePreferences(),loadMailingListPreferences()]);}
+export function preloadSettingsSections():Promise<unknown>{return Promise.allSettled([loadAssistantPreferences(),loadMailingListPreferences()]);}
 const AssistantPreferences=lazy(()=>loadAssistantPreferences().then(module=>({default:module.AssistantPreferences})));
-const MailFeaturePreferences=lazy(()=>loadMailFeaturePreferences().then(module=>({default:module.MailFeaturePreferences})));
 const MailingListPreferences=lazy(()=>loadMailingListPreferences().then(module=>({default:module.MailingListPreferences})));
 
 // Option labels are Fluent ids resolved through `t()` at render (reactive).
