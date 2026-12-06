@@ -1,28 +1,35 @@
 import {formatDateTime as regionalDateTime} from '../i18n/format.ts';
 // The "File details" button of an attachment tab and the dialog it opens: file
-// name, type, size, the SHA-256 fingerprint (in groups, with copy buttons) and
-// what the open viewer learned about the document (a PDF's pages, producer,
-// creation date, whether a password was asked for). One component for every
+// name, type, size, what the open viewer learned about the document (a PDF's
+// pages, producer, creation date, whether a password was asked for) and the
+// SHA-256 checksum block (files/hash/ChecksumSection.tsx: calculated when the
+// dialog is open, with progress, copy and compare). One component for every
 // attachment viewer, so images, text, PDFs, audio and the rest show the same
 // facts the same way instead of an inline block under the title.
-import { createSignal, createUniqueId, For, Show, type JSX } from 'solid-js';
+//
+// The checksum block is loaded with the dialog, not with the viewer: nothing
+// about the checksum is on the path to opening or painting an attachment.
+import { createSignal, createUniqueId, lazy, Show, Suspense, type JSX } from 'solid-js';
 import { Icon } from '../components/Icon.tsx';
 import { SecurityPopup } from '../components/SecurityPanel.tsx';
-import { formatNumber, t } from '../i18n';
+import { formatNumber, loadCatalog, t } from '../i18n';
 import { formatSize } from './attachments.ts';
-import { FINGERPRINT_ALGORITHM, groupHex, type AttachmentDetails } from './attachmentDetails.ts';
+import type { AttachmentDetails } from './attachmentDetails.ts';
 import {attachmentActionStyle} from './previewPreferences.ts';
+
+const ChecksumSection = lazy(() => import('../files/hash/ChecksumSection.tsx'));
 
 export type { AttachmentDetails } from './attachmentDetails.ts';
 
 export function AttachmentDetailsButton(props: { details: AttachmentDetails;renderTrigger?:(open:()=>void)=>JSX.Element }): JSX.Element {
   const [open, setOpen] = createSignal(false);
   const id = createUniqueId();
+  void loadCatalog('file-hash');
   let button: HTMLButtonElement | undefined;
   const close = (): void => { setOpen(false); button?.focus(); };
   return <>
     <Show when={props.renderTrigger} fallback={<button type="button" ref={button} class="btn btn--ghost attachment-details__button" aria-haspopup="dialog" aria-expanded={open()} aria-controls={open() ? id : undefined}
-      title={t('mail-file-details-tooltip')} aria-label={t('mail-file-details-button')} data-testid="attachment-details-button" onClick={() => setOpen(true)}>
+      title={t('file-hash-details-tooltip')} aria-label={t('mail-file-details-button')} data-testid="attachment-details-button" onClick={() => setOpen(true)}>
       <Show when={attachmentActionStyle()!=='labels'}><Icon name="info"/></Show><Show when={attachmentActionStyle()!=='icons'}><span>{t('mail-file-details-button')}</span></Show>
     </button>}>{render=>render()(()=>setOpen(true))}</Show>
     <Show when={open()}><DetailsDialog id={id} details={props.details} onClose={close}/></Show>
@@ -30,7 +37,6 @@ export function AttachmentDetailsButton(props: { details: AttachmentDetails;rend
 }
 
 function DetailsDialog(props: { id: string; details: AttachmentDetails; onClose: () => void }): JSX.Element {
-  const titleId = `${props.id}-title`;
   const [status, setStatus] = createSignal('');
   const d = (): AttachmentDetails => props.details;
   async function copy(text: string): Promise<void> {
@@ -42,8 +48,8 @@ function DetailsDialog(props: { id: string; details: AttachmentDetails; onClose:
   </>;
   const extra = (): NonNullable<AttachmentDetails['extra']> => d().extra ?? {};
   const created = (): string | undefined => { const iso = extra().created; return iso === undefined ? undefined : regionalDateTime(iso); };
-  return <SecurityPopup id={props.id} labelledBy={`${props.id}-title`} title={t('mail-file-details')} onClose={props.onClose}>
-    <div class="attachment-details" data-testid="attachment-details" aria-describedby={`${titleId}-note`}>
+  return <SecurityPopup id={props.id} labelledBy={`${props.id}-title`} title={t('file-hash-details-title')} onClose={props.onClose}>
+    <div class="attachment-details" data-testid="attachment-details">
       <dl class="attachment-details__list">
         {row(t('mail-file-name'), <span class="attachment-details__name">{d().name}</span>, d().name, t('mail-file-copy-name'))}
         {row(t('mail-file-type'), d().type)}
@@ -57,16 +63,10 @@ function DetailsDialog(props: { id: string; details: AttachmentDetails; onClose:
         <Show when={extra().creator}>{row(t('mail-file-creator'), extra().creator!)}</Show>
         <Show when={created()}>{row(t('mail-file-created'), created()!)}</Show>
         <Show when={extra().passwordRequired !== undefined}>{row(t('mail-file-encryption'), extra().passwordRequired ? t('mail-file-encryption-password') : t('mail-file-encryption-none'))}</Show>
-        {row(t('mail-file-fingerprint'), <Show when={d().digest} fallback={t('mail-file-hash-unavailable')}>
-          <span class="attachment-details__algorithm">{FINGERPRINT_ALGORITHM}</span>
-          <code class="attachment-details__fingerprint" data-testid="attachment-fingerprint"><For each={groupHex(d().digest!)}>{(group, index) => <>{index() > 0 ? ' ' : ''}<span>{group}</span></>}</For></code>
-        </Show>, d().digest ?? undefined, t('mail-file-copy-fingerprint'))}
       </dl>
-      <section class="attachment-details__verify" aria-labelledby={`${titleId}-verify`}>
-        <h4 id={`${titleId}-verify`}>{t('mail-file-verify-title')}</h4>
-        <p>{t('mail-file-verify-help')}</p>
-        <p id={`${titleId}-note`}>{t('mail-file-fingerprint-help')}</p>
-      </section>
+      <Suspense>
+        <ChecksumSection size={d().size} digest={d().digest} blob={d().blob} load={d().load} autoLoad={d().autoLoad} cacheKey={d().cacheKey} headingLevel={4}/>
+      </Suspense>
       <p class="attachment-details__status" role="status" aria-live="polite">{status()}</p>
     </div>
   </SecurityPopup>;

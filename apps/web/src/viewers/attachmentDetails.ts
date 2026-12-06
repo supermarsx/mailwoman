@@ -1,7 +1,8 @@
 // What the "File details" dialog shows, and the helpers that format it. Kept
-// apart from the component so the fingerprint grouping and the PDF date parsing
+// apart from the component so the checksum grouping and the PDF date parsing
 // are unit-testable without a DOM.
 import type { ViewerDetails } from '../contracts/viewer.ts';
+import type { HashKey } from '../files/hash/fileHash.ts';
 
 /** Everything the dialog lists. `extra` is what the open viewer reported about the document itself (a PDF's page count, producer...). */
 export interface AttachmentDetails {
@@ -9,8 +10,20 @@ export interface AttachmentDetails {
   /** The MIME type the message declared. */
   mime: string;
   size: number;
-  /** Lowercase hex SHA-256 of the bytes, or null when it could not be computed. */
-  digest: string | null;
+  /**
+   * Lowercase hex SHA-256 of the bytes, when the caller already has it. Optional:
+   * the dialog calculates the checksum itself from `blob` or `load`. `null` and
+   * `undefined` both mean "not known yet", never "unavailable".
+   */
+  digest?: string | null | undefined;
+  /** The bytes, when the page already holds them (the Blob a viewer shows). */
+  blob?: Blob | undefined;
+  /** Fetches the bytes for the checksum. Give it only where the user may download the file. */
+  load?: ((signal: AbortSignal) => Promise<Blob>) | undefined;
+  /** False: `load` runs only after the user presses the button, whatever the size. */
+  autoLoad?: boolean | undefined;
+  /** Account, blob id and size of these bytes, so the checksum is calculated once per session. */
+  cacheKey?: HashKey | undefined;
   /** A description of the file type, from its extension. */
   type: string;
   extension: string;
@@ -18,9 +31,6 @@ export interface AttachmentDetails {
   detected: string | null;
   extra?: ViewerDetails | undefined;
 }
-
-/** The algorithm the fingerprint uses (shown next to it). */
-export const FINGERPRINT_ALGORITHM = 'SHA-256';
 
 /** `abcdef0123…` as `abcdef01 23…`: groups of `size` characters, for reading aloud and comparing by eye. */
 export function groupHex(hex: string, size = 8): string[] {

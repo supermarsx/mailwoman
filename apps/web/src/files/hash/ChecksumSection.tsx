@@ -14,7 +14,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { loadCatalog, t } from '../../i18n';
 import { formatBytes } from '../../i18n/format.ts';
 import { compareDigest, groupDigest, type CompareResult } from './compare.ts';
-import { AUTO_FETCH_MAX_BYTES, AUTO_LOCAL_MAX_BYTES, cachedDigest, hashBlob, type HashKey } from './fileHash.ts';
+import { AUTO_FETCH_MAX_BYTES, AUTO_LOCAL_MAX_BYTES, cachedDigest, hashBlob, seedDigest, type HashKey } from './fileHash.ts';
 import * as css from './hash.css.ts';
 
 export interface ChecksumSectionProps {
@@ -132,6 +132,8 @@ export function ChecksumSection(props: ChecksumSectionProps): JSX.Element {
     untrack(() => {
       const now = state();
       if (ready !== undefined) {
+        // A checksum the caller brought is kept for the key, like one calculated here.
+        if (props.cacheKey && props.digest === ready) seedDigest(props.cacheKey, ready);
         if (now.kind !== 'done' || now.hex !== ready) { current?.abort(); current = undefined; setState({ kind: 'done', hex: ready }); }
         return;
       }
