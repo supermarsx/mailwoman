@@ -192,7 +192,8 @@ pub async fn run(
     let outcome = async {
         let started = tokio::time::Instant::now();
         let mut claimed = false;
-        let mut last_heartbeat = published;
+        let mut last_heartbeat = started;
+        let mut heartbeat_sequence = 0;
         loop {
             if now_ms() > expires
                 || started.elapsed() > Duration::from_secs(deadline_secs + startup + 10)
@@ -229,19 +230,20 @@ pub async fn run(
                 if heartbeat["runId"].as_str() != Some(run_id.as_str()) {
                     return Err("external heartbeat identity mismatch".into());
                 }
-                let timestamp = heartbeat["atMs"]
+                let sequence = heartbeat["sequence"]
                     .as_u64()
-                    .ok_or("external heartbeat timestamp missing")?;
-                if timestamp > now_ms() + 5000 {
-                    return Err("external heartbeat timestamp invalid".into());
+                    .filter(|&sequence| sequence > 0)
+                    .ok_or("external heartbeat sequence invalid")?;
+                if sequence > heartbeat_sequence {
+                    heartbeat_sequence = sequence;
+                    last_heartbeat = tokio::time::Instant::now();
+                    claimed = true;
                 }
-                last_heartbeat = last_heartbeat.max(timestamp);
-                claimed = true;
             }
             if !claimed && started.elapsed() > Duration::from_secs(startup) {
                 return Err("external generator did not start".into());
             }
-            if claimed && now_ms().saturating_sub(last_heartbeat) > 30000 {
+            if claimed && last_heartbeat.elapsed() > Duration::from_secs(30) {
                 return Err("external generator heartbeat expired".into());
             }
             tokio::time::sleep(Duration::from_millis(250)).await;

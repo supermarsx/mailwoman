@@ -44,7 +44,8 @@ export function reportHash(bytes){return createHash('sha256').update(bytes).dige
 export async function runClaimed({directory,ready,execute}){
  validateReady(ready);
  await readPrivate(join(directory,ready.handoffFile),HANDOFF_LIMIT);
- const heartbeat=()=>privateJson(join(directory,'heartbeat.json'),{runId:ready.runId,atMs:Date.now()});
+ let heartbeatSequence=0;
+ const heartbeat=()=>privateJson(join(directory,'heartbeat.json'),{runId:ready.runId,sequence:++heartbeatSequence,atMs:Date.now()});
  await heartbeat();const timer=setInterval(()=>{void heartbeat().catch(()=>{});},5000);
  try{
   const exitCode=await execute();

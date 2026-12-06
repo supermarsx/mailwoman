@@ -202,6 +202,27 @@ test('ownership proof can run over HTTP/2 itself (same function, h2 one-shot tra
  }finally{client.close();await new Promise(done=>server.close(done));}
 });
 
+test('HTTP/2 sends the byte length of a request body',async()=>{
+ const server=http2.createServer();
+ server.on('stream',async(stream,headers)=>{
+  const chunks=[];
+  for await(const chunk of stream)chunks.push(chunk);
+  stream.respond({':status':200});
+  stream.end(JSON.stringify({length:headers['content-length']??null,body:Buffer.concat(chunks).toString()}));
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const client=createH2Client(h2c({connections:1}));
+ try{
+  const url='http://127.0.0.1:'+server.address().port;
+  for(const body of ['é📨',Buffer.from('é📨')]){
+   const response=await client.oneShot(url,{method:'POST',body});
+   assert.deepEqual(await response.json(),{length:'6',body:'é📨'});
+  }
+  const response=await client.oneShot(url);
+  assert.deepEqual(await response.json(),{length:null,body:''});
+ }finally{client.close();await new Promise(done=>server.close(done));}
+});
+
 test('worker reports from several processes merge; a mixed protocol set is refused',()=>{
  const report=(extra={})=>({schema:1,protocol:'h2c',transport:'h2c',preset:'proxy-like',perClientConnections:false,connectionsPerPool:4,pools:1,maxStreamsConfigured:100,serverMaxConcurrentStreams:32,connectionsOpened:4,connectionsClosed:4,reconnects:0,connectErrors:0,alpnFailures:0,goaway:1,rstStream:{7:2},rstStreamTotal:2,refusedStreams:2,localCancels:0,streams:100,peakStreamsInFlight:8,queuedStreams:3,queueWaitMs:{total:9,max:5},streamsPerConnection:{connections:4,min:10,max:40,total:100},flowControlStalls:'not exposed by node:http2',...extra});
  const merged=mergeH2Reports([report(),report({serverMaxConcurrentStreams:16,streamsPerConnection:{connections:4,min:2,max:50,total:100},rstStream:{7:1,8:1}})]);

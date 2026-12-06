@@ -170,8 +170,13 @@ export function createH2Client(input,{now=performance.now.bind(performance)}={})
     for(const [key,value] of Object.entries(init.headers??{})){const name=key.toLowerCase();if(!FORBIDDEN.has(name))headers[name]=String(value);}
     // fetch advertises gzip and deflate on its own; the h2 path does the same so both protocols see the same server behaviour.
     if(headers['accept-encoding']===undefined)headers['accept-encoding']='gzip, deflate';
+    const body=init.body;
+    if(headers['content-length']===undefined){
+     if(typeof body==='string')headers['content-length']=String(Buffer.byteLength(body));
+     else if(body instanceof Uint8Array)headers['content-length']=String(body.byteLength);
+    }
     let stream;
-    try{stream=slot.s.session.request(headers,{endStream:init.body===undefined});}catch(error){reject(error);return;}
+    try{stream=slot.s.session.request(headers,{endStream:body===undefined});}catch(error){reject(error);return;}
     stream.on('close',()=>{
      slot.autoRelease&&slot.release();
      const code=stream.rstCode;
@@ -182,7 +187,7 @@ export function createH2Client(input,{now=performance.now.bind(performance)}={})
     const cancel=()=>{if(stream.closed)return;stream.__local=true;stats.localCancels++;stream.close(NGHTTP2_CANCEL);};
     if(init.signal?.aborted)cancel();else init.signal?.addEventListener('abort',cancel,{once:true});
     stream.once('response',headersIn=>resolve(makeResponse(headersIn,stream)));
-    if(init.body!==undefined)stream.end(init.body);
+    if(body!==undefined)stream.end(body);
    });
   },
   // A slot that bypasses the generator's stream limit (burst scenario): every stream is opened now and the

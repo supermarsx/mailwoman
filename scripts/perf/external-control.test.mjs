@@ -113,6 +113,8 @@ test('sidecar entrypoint runs the real Node driver through private handoff and c
   await privateJson(join(f.directory,'ready.json'),{...f.value,campaignEnv:{MW_LOAD_FIXTURE_SECONDS:'0.1',MW_LOAD_FIXTURE_RATES:'100',MW_LOAD_FIXTURE_CONCURRENCY:'2'}});
   const output=await promisify(execFile)(process.execPath,['scripts/perf/http-external-driver.mjs',`--root=${f.root}`,'--campaigns=1','--wait-seconds=10'],{timeout:15000});
   assert.ok(!output.stdout.includes(cookie));
+  const heartbeat=JSON.parse(await readFile(join(f.directory,'heartbeat.json'),'utf8'));
+  assert.equal(heartbeat.runId,f.value.runId);assert.ok(Number.isSafeInteger(heartbeat.sequence)&&heartbeat.sequence>0);
   const done=JSON.parse(await readFile(join(f.directory,'done.json'),'utf8'));assert.equal(done.status,'completed');
   const report=await readPrivate(join(f.directory,'report.json'));assert.equal(done.reportHash,reportHash(report));
   assert.ok(JSON.parse(report).stages[0].accepted>0);assert.ok(!report.toString().includes(cookie));
