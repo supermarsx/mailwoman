@@ -18,6 +18,7 @@ export function attachmentPatternValidator(size){
 }
 // The goal mix is seeded exactly like the representative workload (same folders, messages, attachment).
 export const GOAL_MIX_NAME='goal-65-35';
+export const READ_MIX_NAME='goal-reads';
 export const isRepresentativeKind=kind=>kind==='representative'||kind===GOAL_MIX_NAME;
 export function workloadProfileReport(value,principalCount){
  if(value===undefined)return null;
@@ -97,6 +98,7 @@ export const GOAL_MIX_TABLE=Object.freeze([
  {name:'draft-discard',kind:'write',weight:1,mutationsPerRequest:1},
 ].map(row=>Object.freeze(row)));
 export const GOAL_MIX_CYCLE=100;
+export const READ_MIX_LABELS=Object.freeze(GOAL_MIX_TABLE.filter(row=>row.kind==='read').map(row=>row.name));
 const weightOf=kind=>GOAL_MIX_TABLE.filter(row=>row.kind===kind).reduce((n,row)=>n+row.weight,0);
 if(weightOf('read')!==65||weightOf('write')!==35)throw new Error('The goal mix table must weigh 65 reads and 35 writes');
 

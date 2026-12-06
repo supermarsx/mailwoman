@@ -8,7 +8,7 @@ import {promisify} from 'node:util';
 
 test('CLI requires explicit origin and matching remote staging acknowledgement',async()=>{
  const execute=promisify(execFile);
- for(const args of [[],['--base=https://example.invalid'],['--base=https://example.invalid','--allow-remote=true'],['--base=https://user:secret@example.invalid']]){
+ for(const args of [[],['--base=http://example.invalid'],['--base=http://example.invalid','--allow-remote=true'],['--base=http://user:secret@example.invalid'],['--base=https://127.0.0.1:8080']]){
   await assert.rejects(execute(process.execPath,['scripts/perf/http-load.mjs',...args],{timeout:5000}),error=>{
    assert.ok(!error.stderr.includes('user:secret'));assert.ok(!error.stderr.includes('secret@example'));
    assert.match(error.stderr,/explicit|staging|plain HTTP/);return true;

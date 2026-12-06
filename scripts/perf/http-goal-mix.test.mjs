@@ -15,6 +15,18 @@ function users(count=6,messages=50){
 }
 const prepare=(seeded,workloadProfile=profile)=>prepareFixtureRequests({principals:seeded,clientSimulation:{mode:'fixture-loopback-trusted-proxy',clientCount:seeded.length},engineMode:'native',representative:true,workloadProfile});
 
+test('the read-only campaign preserves the relative read weights and never materializes a mutation',()=>{
+ const seeded=users(),reads=prepare(seeded).groups['goal-reads'];
+ assert.deepEqual(campaignOptions({MW_LOAD_FIXTURE_ENDPOINTS:'goal-reads'}).endpoints,['goal-reads']);
+ assert.equal(reads.length,65);
+ for(const row of GOAL_MIX_TABLE)assert.equal(reads.filter(spec=>spec.name===row.name).length,row.kind==='read'?row.weight:0);
+ for(const [slot,spec] of reads.entries()){
+  const first=spec.materialize(slot),request=spec.materialize(reads.length+slot);
+  assert.equal(request.principalIndex,(first.principalIndex+1)%seeded.length);
+  assert.ok(!request.statefulMutation);
+ }
+});
+
 test('the weight table is one reviewed table: 65 reads and 35 writes per 100 requests, mutations per request stated per row',()=>{
  const reads=GOAL_MIX_TABLE.filter(row=>row.kind==='read'),writes=GOAL_MIX_TABLE.filter(row=>row.kind==='write');
  assert.equal(reads.reduce((n,row)=>n+row.weight,0),65);

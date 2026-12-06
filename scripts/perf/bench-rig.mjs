@@ -51,7 +51,7 @@ export function parseArgs(argv){
  for(const arg of rest){
   if(!arg.startsWith('--'))throw new Error('Use --name=value');
   const at=arg.indexOf('=');const key=at<0?arg.slice(2):arg.slice(2,at),value=at<0?true:arg.slice(at+1);
-  if(!['run','run-id','image','diagnostics-image','report-root','private-root','confirm-bench-slot','backend','vcpus','app','database','generator','upstream','rig','cpuset-app','cpuset-database','cpuset-generator','cpuset-upstream','cpuset-rig','app-memory','transport-concurrency','principals','smoke','host-sampler','host-logical-cpus','legs','dir','generator-impl','native-generator-bin','parent-image','candidate-image','parent-diagnostics-image','candidate-diagnostics-image','candidate','reference','baseline','threshold','bless','reason','out','arm-image-glibc','arm-image-musl','arm-image-jemalloc','arm-image-mimalloc','arena-max','repeat','request-protection-accounting','postgres-profile'].includes(key))throw new Error('Unknown option --'+key);
+  if(!['run','run-id','image','diagnostics-image','report-root','private-root','confirm-bench-slot','backend','vcpus','app','database','generator','upstream','rig','cpuset-app','cpuset-database','cpuset-generator','cpuset-upstream','cpuset-rig','app-memory','transport-concurrency','principals','smoke','host-sampler','host-logical-cpus','legs','dir','generator-impl','native-generator-bin','parent-image','candidate-image','parent-diagnostics-image','candidate-diagnostics-image','candidate','reference','baseline','threshold','bless','reason','out','arm-image-glibc','arm-image-musl','arm-image-jemalloc','arm-image-mimalloc','arena-max','repeat','request-protection-accounting','postgres-profile','read-warmup','prepared-metadata','read-profile','http2'].includes(key))throw new Error('Unknown option --'+key);
   args[key]=value;
  }
  return {command,args};
@@ -75,7 +75,10 @@ export function buildPlan(args){
  if(!cpus.roles.rig)throw new Error('The sampler needs a rig cpuset');
  const transportConcurrency=String(args['transport-concurrency']??'4,8');
  if(!/^[0-9]{1,5}(,[0-9]{1,5}){0,9}$/.test(transportConcurrency))throw new Error('Invalid --transport-concurrency');
- const run=runDefinition(String(args.run??''),{backend,appCpus:cpus.roles.app.cpus,transportConcurrency,principals:args.principals===undefined?undefined:int(args.principals,0,1,10000,'principals'),smoke:args.smoke===true});
+ const runName=String(args.run??'');
+ if(runName!=='reads'&&['read-warmup','prepared-metadata','read-profile'].some(key=>args[key]!==undefined))throw new Error('Read options require --run=reads');
+ if(args.http2!==undefined&&args.http2!=='h2c')throw new Error('Use --http2=h2c for direct HTTP/2');
+ const run=runDefinition(runName,{readWarmup:int(args['read-warmup'],undefined,0,60,'read-warmup'),preparedMetadata:args['prepared-metadata']===true,readProfile:args['read-profile']===true,backend,appCpus:cpus.roles.app.cpus,transportConcurrency,principals:args.principals===undefined?undefined:int(args.principals,0,1,10000,'principals'),smoke:args.smoke===true});
  const wanted=args.legs===undefined?null:String(args.legs).split(',');
  const legs=wanted?run.legs.filter(leg=>wanted.includes(leg.id)):run.legs;
  if(!legs.length||wanted&&legs.length!==wanted.length)throw new Error('Invalid --legs');
@@ -88,6 +91,7 @@ export function buildPlan(args){
  const minConcurrency=legs=>Math.min(...legs.flatMap(leg=>leg.env.MW_LOAD_FIXTURE_CONCURRENCY.split(',').map(Number)));
  const generatorImpl=String(args['generator-impl']??'node');
  if(!['node','native'].includes(generatorImpl))throw new Error('Invalid --generator-impl');
+ if(generatorImpl==='native'&&run.name==='reads')throw new Error('The read-only mix uses the Node generator');
  if(generatorImpl==='native'&&run.name==='r0a')throw new Error('The native generator has no template for the transport group; run R0a with --generator-impl=node');
  if(generatorImpl==='native'&&typeof args['native-generator-bin']!=='string')throw new Error('--generator-impl=native needs --native-generator-bin (a Linux mw-loadgen built as docs/perf/native-generator.md says)');
  // Node: one worker process per generator CPU (never more than the smallest concurrency). Native: one process,
@@ -96,7 +100,7 @@ export function buildPlan(args){
  const generator={implementation:generatorImpl,...(generatorImpl==='native'?{nativeBin:resolve(String(args['native-generator-bin'])),threads:Math.min(cpus.roles.generator.cpus,64)}:{})};
  const appMemory=String(args['app-memory']??'8g');
  if(!/^[0-9]{1,4}[mg]$/.test(appMemory))throw new Error('Invalid --app-memory');
- return {schema:1,run:run.name,description:run.description,backend,cpus,legs,generatorWorkers,generator,appMemory,host:hostEnv(cpus),
+ return {schema:1,run:run.name,description:run.description,backend,cpus,legs,generatorWorkers,generator,appMemory,host:hostEnv(cpus),...(args.http2?{http2:args.http2}:{}),
   ...(databaseProfile?{databaseProfile}:{}),
   sampler:{intervalMs:SAMPLE_INTERVAL_MS,hostIntervalMs:HOST_INTERVAL_MS,hostSampler:args['host-sampler']===true},
   thresholds:DEFAULT_THRESHOLDS,hostLogicalCpus:int(args['host-logical-cpus'],os.availableParallelism?.()??os.cpus().length,1,4096,'host-logical-cpus')};
@@ -121,7 +125,7 @@ export function legCommands(plan,leg,{prefix,image,envFile,pgEnvFile}){
   app:['run','-d','--name',app,...owner,'--network',pg?net:'none',...dockerCpuArgs(plan.cpus,'app'),'--memory',plan.appMemory,'--memory-swap',plan.appMemory,'--ulimit','nofile=65536:65536',
    '--mount',`type=volume,source=${scratch},target=/scratch`,'--mount',`type=volume,source=${data},target=/tmp`,'--env-file',envFile,image],
   generator:['run','-d','--name',generator,...owner,'--network',`container:${app}`,...dockerCpuArgs(plan.cpus,'generator'),'--memory','2g','--memory-swap','2g','--ulimit','nofile=65536:65536',
-   '--mount',`type=volume,source=${scratch},target=/scratch`,...hostFlags,...nativeFlags,'--entrypoint','node',image,
+   '--mount',`type=volume,source=${scratch},target=/scratch`,...hostFlags,...nativeFlags,...(plan.http2?['-e',`MW_LOAD_FIXTURE_HTTP2=${plan.http2}`]:[]),'--entrypoint','node',image,
    '/src/scripts/perf/http-external-driver.mjs','--root=/scratch/control','--campaigns=1','--wait-seconds=3600',`--workers=${plan.generatorWorkers}`],
   sampler:(ids)=>['run','-d','--name',sampler,...owner,'--network','none',...dockerCpuArgs(plan.cpus,'rig'),'--memory','256m',
    '--mount','type=bind,source=/sys/fs/cgroup,target=/host-cgroup,readonly','--mount',`type=volume,source=${scratch},target=/scratch`,'--entrypoint','node',image,

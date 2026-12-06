@@ -86,6 +86,7 @@ test('global seed and loaded-policy proof stay global while partitions remain pr
  assert.throws(()=>validateAssignment({...value,searchWriter:{...writer,indexingWorkers:4}},2));
  assert.equal(proof.startupReadiness.seededMessages,8);assert.equal(proof.workloadProfile.seededMessages,8);assert.equal(proof.policyEvidence.verified,true);assert.deepEqual(proof.partitions.map(p=>p.count),[2,2]);
  for(const patch of [{base:'https://example.test'},{uniquePrincipalCount:5},{workloadProfile:{...value.workloadProfile,seededMessages:6}}])assert.throws(()=>validateAssignment({...value,...patch},2));
+ assert.throws(()=>validateAssignment(value,2,[],[],{mode:'tls'}),/direct HTTP listener/);
  const duplicate=handoff();duplicate.principals[2].cookie=duplicate.principals[0].cookie;assert.throws(()=>validateAssignment(duplicate,2));
  const messages=handoff();messages.principals[0].messageIds.pop();assert.throws(()=>validateAssignment(messages,2));
 });

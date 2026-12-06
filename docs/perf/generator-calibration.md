@@ -192,8 +192,9 @@ described; it says nothing about the generator's ceiling on a rig.
 
 ## HTTP/2 mode (t53s)
 
-The coordinated generator can speak HTTP/2 instead of HTTP/1.1. The default is
-unchanged (HTTP/1.1). The request templates, response validators, byte limits and
+Benchmark campaigns connect directly to Mailwoman's cleartext listener. The
+default is HTTP/1.1, and the coordinated generator also supports direct HTTP/2
+over cleartext (h2c). The request templates, response validators, byte limits and
 503 classification are the same code for both protocols: HTTP/2 is only a
 different transport behind `measure()`. A calibration or application result is
 valid for the protocol it was run with; repeat the calibration per protocol and
@@ -203,13 +204,10 @@ Options (campaign environment, or the controller flags in parentheses):
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `MW_LOAD_FIXTURE_HTTP2` (`--http2=`) | unset = HTTP/1.1 | `h2c`: cleartext prior-knowledge HTTP/2 to the plain listener; `tls`: HTTP/2 over TLS negotiated by ALPN (targets are `https://` literal private addresses) |
+| `MW_LOAD_FIXTURE_HTTP2` (`--http2=`) | unset = HTTP/1.1 | `h2c`: cleartext prior-knowledge HTTP/2 to the plain listener |
 | `MW_LOAD_FIXTURE_H2_PRESET` (`--h2-preset=`) | `proxy-like` | see below; `custom` also reads `MW_LOAD_FIXTURE_H2_PER_CLIENT=1` |
 | `MW_LOAD_FIXTURE_H2_CONNECTIONS` (`--h2-connections=`) | preset (4 / 1) | connections per pool, 1-64 |
 | `MW_LOAD_FIXTURE_H2_MAX_STREAMS` (`--h2-max-streams=`) | 100 | streams per connection used by the generator, 1-1000; the effective limit is the smaller of this and the server's announced `SETTINGS_MAX_CONCURRENT_STREAMS` (32 for the Mailwoman server) |
-| `MW_LOAD_FIXTURE_H2_CA_FILE` (`--h2-ca-file=`) | none | rig CA (PEM) the server certificate is verified against; required for `tls` unless the next flag is used |
-| `MW_LOAD_FIXTURE_H2_SERVERNAME` (`--h2-servername=`) | target address | TLS server name for verification |
-| `MW_LOAD_RIG_ONLY_INSECURE_TLS_NO_VERIFY=1` | off | disables certificate verification; only for a throwaway rig, never together with a CA file |
 
 Presets:
 
@@ -228,9 +226,8 @@ When every connection is at its stream limit the request waits in the generator
 generator-limited rule applies and nothing is dropped silently. A GOAWAY or
 connection error retires the connection and opens a replacement (counted); a
 refused stream is an error and is counted as such, not retried. The target
-allow-list, private-address and ownership rules apply to HTTP/2 unchanged (for
-`tls` the target scheme must be `https`); the ownership proof itself runs over the
-chosen protocol.
+allow-list, private-address and ownership rules apply to h2c. The ownership
+proof runs over the chosen protocol.
 
 Each stage reports `protocol` (`http/1.1`, `h2c`, `h2`) and, for HTTP/2, an
 `http2` object: connections opened/closed, reconnects, GOAWAY count, RST_STREAM

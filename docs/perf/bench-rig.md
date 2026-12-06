@@ -4,6 +4,8 @@ The rig runs the measurement plan of `.orchestration/plans/t62-100k.md` section 
 R1 (per-shape cost of the goal mix). It does not change how the generator measures; it adds pinning, CPU accounting
 from the kernel, a commit counter and a contamination verdict around the existing native fixture campaign.
 
+Benchmark traffic goes directly to the Mailwoman listener over cleartext HTTP. The Docker generator shares the app's network namespace and connects over loopback. Keep the protocol and concurrency with each reported result so comparisons use equivalent runs.
+
 Status: unit-tested only. No campaign has been run with it yet (see "Not proven" below).
 
 ## Files
@@ -36,6 +38,8 @@ Hooks in existing files (additive; no existing group, endpoint or default change
 - mw-store pool telemetry: the commit counter (below).
 
 ## Commands
+
+Use `--run=reads --backend=postgres --http2=h2c` for the authenticated read-only mix and individual header, folder-list, and change-poll stages. It runs the read portion of the 65/35 workload at the same relative weights. For an A/B using fresh fixtures, use distinct run IDs with matching settings and add `--prepared-metadata` to the candidate. The report records observed prepared results. Use `--read-warmup=0` to measure immediately after fixture preflight, or keep the 20-second warmup for sustained reads. Use `--read-profile` in a separate run for request-phase timings.
 
 Take the `bench` lock in `.orchestration/state.md` first, and the `quiet` lock for any stage above 8 CPUs. Build the
 images from `git archive` of one commit that contains this rig (as the earlier campaigns did):

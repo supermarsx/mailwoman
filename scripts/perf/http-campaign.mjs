@@ -4,12 +4,12 @@ import {cacheExperimentFromEnv} from './sqlite-page-cache-witness.mjs';
 import {measure,MAX_OUTSTANDING,MAX_STAGE_SECONDS,MAX_OFFERED_RPS} from './http-load.mjs';
 import {h2FromEnv} from './http-h2-client.mjs';
 import {goalOption} from './http-goal.mjs';
-import {mixWithDiagnostics,GOAL_MIX_TABLE} from './representative-workload.mjs';
+import {mixWithDiagnostics,GOAL_MIX_TABLE,READ_MIX_NAME} from './representative-workload.mjs';
 // Bench-rig endpoint groups (fixture-requests.mjs GOAL_SHAPE_GROUPS / TRANSPORT_GROUP), named here without importing it.
 // `goal-shapes` is a short alias for all 17 goal-shape-* groups in table order (the endpoint list must stay within
 // 16 entries and 256 characters of handoff environment).
 export const GOAL_SHAPE_ENDPOINTS=Object.freeze(GOAL_MIX_TABLE.map(row=>'goal-shape-'+row.name));
-const RIG_ENDPOINTS=['transport-healthz','goal-shapes',...GOAL_SHAPE_ENDPOINTS];
+const RIG_ENDPOINTS=['transport-healthz','goal-shapes',READ_MIX_NAME,...GOAL_SHAPE_ENDPOINTS];
 const expandEndpoints=list=>list.flatMap(value=>value==='goal-shapes'?GOAL_SHAPE_ENDPOINTS:[value]);
 
 function number(env,key,fallback,min,max){
@@ -27,7 +27,10 @@ function latePolicyOption(env){
  if(!['drop','dispatch'].includes(env.MW_LOAD_FIXTURE_LATE))throw new Error('Invalid MW_LOAD_FIXTURE_LATE');
  return {latePolicy:env.MW_LOAD_FIXTURE_LATE};
 }
-function h2Option(env){const h2=h2FromEnv(env);return h2?{h2}:{};}
+function h2Option(env){
+ if(env.MW_LOAD_FIXTURE_HTTP2==='tls')throw new Error('Benchmark campaigns require the direct HTTP listener. Use HTTP/1.1 or h2c.');
+ const h2=h2FromEnv(env);return h2?{h2}:{};
+}
 export function campaignOptions(env=process.env){
  const mode=env.MW_LOAD_FIXTURE_MODE??'smoke';
  if(!['smoke','ramp','capacity'].includes(mode))throw new Error('Invalid MW_LOAD_FIXTURE_MODE');
@@ -62,6 +65,7 @@ export function stopReason(stage,options){
  return null;
 }
 export async function runCampaign({base,headers,groups,options,run=measure,diagnostics=async()=>null}){
+ if(options.h2?.mode==='tls'||(base!==undefined&&new URL(base).protocol!=='http:'))throw new Error('Benchmark campaigns require the direct HTTP listener. Use HTTP/1.1 or h2c.');
  const stages=[],warmups=[],decisions=[],started=performance.now();let deadlineReached=false,mutationStateTainted=false;
  const room=()=>options.deadlineSeconds-(performance.now()-started)/1000;
  try{

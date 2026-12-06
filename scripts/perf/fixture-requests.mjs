@@ -2,7 +2,7 @@
 // No network, main entrypoint, preflight or reporting side effects.
 import {nativeReadIntentHeaders,nativeReadContract} from './native-read-intent.mjs';
 import {prepareFixtureClients,fixturePrincipalIndex} from './fixture-clients.mjs';
-import {representativeSpecs,goalMixSchedule,goalMixWriteSpecs,goalMixSearchSpec,goalMixDraftSpecs,goalMixSeeded,GOAL_MIX_NAME,GOAL_MIX_CYCLE,GOAL_MIX_TABLE} from './representative-workload.mjs';
+import {representativeSpecs,goalMixSchedule,goalMixWriteSpecs,goalMixSearchSpec,goalMixDraftSpecs,goalMixSeeded,GOAL_MIX_NAME,GOAL_MIX_CYCLE,GOAL_MIX_TABLE,READ_MIX_NAME,READ_MIX_LABELS} from './representative-workload.mjs';
 import {DEFAULT_HEADER_PROPERTIES,MINIMAL_HEADER_PROPERTIES} from './fixture-properties.mjs';
 
 export function jmapFixtureRequest(p,name,args,{native=false}={}){
@@ -106,14 +106,16 @@ export function prepareFixtureRequests({principals,clientSimulation,engineMode,r
    return {...perPrincipal[principalIndex][slot],principalIndex,clientIndex:clientModel.clients[principalIndex].clientIndex};
   };
   const mix=perPrincipal[0].map((spec,slot)=>({...spec,materialize:(sequence)=>slotRequest(spec,slot,fixturePrincipalIndex(sequence,GOAL_MIX_CYCLE,principals.length))}));
+  const readSlots=order.flatMap((name,slot)=>READ_MIX_LABELS.includes(name)?[slot]:[]);
+  const reads=readSlots.map(slot=>({...perPrincipal[0][slot],materialize:sequence=>slotRequest(perPrincipal[0][slot],slot,fixturePrincipalIndex(sequence,readSlots.length,principals.length))}));
   // One shape alone: its first slot in the cycle, every request for the next user in turn.
   const shapes=Object.fromEntries(GOAL_MIX_TABLE.map(row=>{
    const slot=order.indexOf(row.name),spec=perPrincipal[0][slot];
    return [GOAL_SHAPE_PREFIX+row.name,[{...spec,materialize:(sequence)=>slotRequest(spec,slot,sequence%principals.length)}]];
   }));
-  return {mix,shapes};
+  return {mix,reads,shapes};
  })():null;
- if(goalSlots){groups[GOAL_MIX_NAME]=goalSlots.mix;Object.assign(groups,goalSlots.shapes);}
+ if(goalSlots){groups[GOAL_MIX_NAME]=goalSlots.mix;groups[READ_MIX_NAME]=goalSlots.reads;Object.assign(groups,goalSlots.shapes);}
  groups[TRANSPORT_GROUP]=[transportSpec()];
  const marked=prepared[0].filter(spec=>spec.headers[nativeReadContract.header]===nativeReadContract.value).map(spec=>spec.name);
  const readIntent={contractSchema:nativeReadContract.schema,header:nativeReadContract.header,value:nativeReadContract.value,markedShapes:marked,totalShapes:prepared[0].length,scope:'actual constructed request headers; eligibility declaration only, not observed guard reuse',observedGuardConsumption:null};

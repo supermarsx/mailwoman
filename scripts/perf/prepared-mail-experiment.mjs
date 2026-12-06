@@ -1,4 +1,5 @@
 // Scalar-only experiment receipts; no new production configuration defaults.
+import {READ_MIX_NAME} from './representative-workload.mjs';
 const configKeys=['enabled','budgetMiB','maxEntries','maxAccounts','idleSeconds'];
 export function preparedMailOptions(value){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==5||Object.keys(value).some(k=>!configKeys.includes(k))||typeof value.enabled!=='boolean')throw Error('Invalid prepared mail fixture options');
@@ -33,7 +34,7 @@ export function preparedMailEvidence(value,stages){
   }
   const rawDelta=before&&after?after.rawResults-before.rawResults:null,hitDelta=before&&after?after.readyCandidateHits-before.readyCandidateHits:null;
   if(rawDelta!==null&&rawDelta>=0)rawResults+=rawDelta;if(hitDelta!==null&&hitDelta>=0)readyHits+=hitDelta;
-  const eligibleShape=['headers','mixed','representative'].includes(stage.endpoint);
+  const eligibleShape=['headers','mixed','representative',READ_MIX_NAME,'goal-shape-Email/get'].includes(stage.endpoint);
   const eligibleAttempts=eligibleShape?stage.byRequest?.['Email/get']?.requests:0;
   if(experiment.enabled&&(!Number.isSafeInteger(eligibleAttempts)||eligibleAttempts<0))throw Error('Missing marked eligible request attempt proof');
   if(experiment.enabled&&eligibleAttempts>0){eligiblePhases++;if(!(rawDelta>0))throw Error('Marked eligible phase without observed raw result emission');}

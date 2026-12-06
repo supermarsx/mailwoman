@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import {campaignOptions,runCampaign} from './http-campaign.mjs';
 
 const result=(rps=100,extra={})=>({acceptedRequestsPerSecond:rps,requests:100,accepted:100,errors:0,throttled:0,timeouts:0,statuses:{200:100},latencyMs:{p99:10},...extra});
+test('benchmark campaigns reject TLS before issuing traffic',async()=>{
+ assert.throws(()=>campaignOptions({MW_LOAD_FIXTURE_HTTP2:'tls'}),/direct HTTP listener/);
+ const options=campaignOptions({});
+ await assert.rejects(runCampaign({base:'https://127.0.0.1:8080',options}),/direct HTTP listener/);
+ await assert.rejects(runCampaign({base:'http://127.0.0.1:8080',options:{...options,h2:{mode:'tls'}}}),/direct HTTP listener/);
+});
 test('long runs require explicit opt-in and bounded configuration',()=>{
  assert.throws(()=>campaignOptions({MW_LOAD_FIXTURE_MODE:'capacity'}),/LONG/);
  assert.throws(()=>campaignOptions({MW_LOAD_FIXTURE_SECONDS:'30'}),/Smoke/);

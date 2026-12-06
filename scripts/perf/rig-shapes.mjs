@@ -1,7 +1,7 @@
 // Bench rig (t62-n12): the run definitions for plan runs R0a and R1 (t62-100k section 8), the per-stage database
 // and upstream counters read from the fixture diagnostics, and the summary table: per shape statements
 // (reads/writes), commits, upstream commands, µs CPU and p50/p99 — the "today" columns of plan sections 3.3 and 4.2.
-import {GOAL_MIX_TABLE,GOAL_MIX_NAME,upstreamReport} from './representative-workload.mjs';
+import {GOAL_MIX_TABLE,GOAL_MIX_NAME,READ_MIX_NAME,upstreamReport} from './representative-workload.mjs';
 import {parseT34Selection} from './t34-modes.mjs';
 import {stageCpuCost,stageWindow} from './rig-cgroup.mjs';
 import {stageQuiet} from './rig-quiet.mjs';
@@ -33,7 +33,7 @@ function fixtureEnv({principals,messages,workload,workers,seconds,warmupSeconds,
 // A run is a list of legs; each leg is one fixture process (seeded once) plus one generator campaign.
 // image: 'release' (ordinary fixture image) or 'diagnostics' (built with MW_FIXTURE_DIAGNOSTICS=1, i.e. the
 // sql-shape-diagnostics feature; its numbers are counts only, never throughput).
-export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurrency='1,4,8',principals,smoke=false}={}){
+export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurrency='1,4,8',principals,smoke=false,readWarmup,preparedMetadata,readProfile}={}){
  if(!['sqlite','postgres'].includes(backend))throw new Error('Invalid backend');
  if(!Number.isInteger(appCpus)||appCpus<1||appCpus>128)throw new Error('Invalid app CPU count');
  const workers=appCpus;
@@ -44,6 +44,18 @@ export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurre
    env:fixtureEnv({principals:principals??100,messages:2,workload:'baseline',workers,seconds:scale?.seconds??30,warmupSeconds:scale?.warmup??5,
     concurrency:transportConcurrency,endpoints:TRANSPORT_ENDPOINT,deadlineSeconds:scale?.deadline??900,requestProfile:false,backend}),
    note:`${TRANSPORT_LABEL}. /healthz has its own admission pool of 8 permits with no wait (t57-e1), so concurrency above 8 measures refusals; the default list stays at or below 8.`}]};
+ }
+ if(name==='reads'){
+  const count=principals??1000;
+  const modes={...R1_MODES,...(backend==='postgres'?{MW_REQUEST_PROTECTION_ACCOUNTING:'synchronous'}:{})};
+  return {name,description:'Authenticated read-only mailbox workload, preserving the read weights of the 65/35 mix',legs:[{
+   id:'read-load',image:'release',instrumented:readProfile===true,
+   env:{...fixtureEnv({principals:count,messages:50,workload:GOAL_MIX_NAME,workers,backend,
+    seconds:scale?.seconds??30,warmupSeconds:readWarmup??scale?.warmup??20,concurrency:'32,64',
+    endpoints:`${READ_MIX_NAME},${SHAPE_PREFIX}Email/get,${SHAPE_PREFIX}list-batch,changes`,
+    deadlineSeconds:scale?.deadline??1800,requestProfile:readProfile===true}),...modes,
+    ...(preparedMetadata?{MW_NATIVE_LOAD_PREPARED_MAIL:'on',MW_NATIVE_LOAD_PREPARED_MAIL_CONFIG:JSON.stringify({enabled:true,budgetMiB:512,maxEntries:count*4,maxAccounts:count,idleSeconds:600})}:{})},
+  }]};
  }
  if(name==='r1'){
   // Keep the historical PostgreSQL control synchronous. The rig can select
@@ -68,7 +80,7 @@ export function runDefinition(name,{backend='sqlite',appCpus=4,transportConcurre
    {id:'m3',image:'release',instrumented:false,env:{...fixtureEnv({principals:principals??1000,messages:50,workload:GOAL_MIX_NAME,workers,backend,seconds:scale?.seconds??120,warmupSeconds:scale?.warmup??10,concurrency:'32,64',endpoints:`${SHAPE_PREFIX}authenticated-identity,${SHAPE_PREFIX}flag-and-restore,${GOAL_MIX_NAME}`,deadlineSeconds:scale?.deadline??1800,requestProfile:false}),...modes,
     MW_LOAD_FIXTURE_IDLE_BEFORE_SECONDS:String(scale?5:60),MW_LOAD_FIXTURE_IDLE_AFTER_SECONDS:String(scale?5:300)}}]};
  }
- throw new Error('Unknown run; use r0a, r1 or m3');
+ throw new Error('Unknown run; use r0a, r1, reads or m3');
 }
 
 const delta=(after,before)=>Number.isFinite(after)&&Number.isFinite(before)&&after>=before?after-before:null;

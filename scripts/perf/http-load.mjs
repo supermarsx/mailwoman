@@ -319,7 +319,7 @@ async function main(){
  const allowed=new Set(['base','concurrency','seconds','warmup','timeout','scenario','output','allow-remote','max-p95','max-error-rate','allow-throttles','max-throttle-rate','arrival-rate','max-drop-rate','profile','rates','acknowledge-staging']);for(const key of Object.keys(args))if(!allowed.has(key))throw new Error(`Unknown option: ${key}`);
  if(!args.base)throw new Error('An explicit --base= origin is required');
  const base=new URL(args.base);
- if(!['http:','https:'].includes(base.protocol)||base.username||base.password||base.pathname!=='/'||base.search||base.hash)throw new Error('Base must be a plain HTTP(S) origin');
+ if(base.protocol!=='http:'||base.username||base.password||base.pathname!=='/'||base.search||base.hash)throw new Error('Base must be a plain HTTP origin pointing directly to the app listener');
  if(!['127.0.0.1','localhost','[::1]'].includes(base.hostname)&&(args['allow-remote']!=='true'||args['acknowledge-staging']!==base.origin))throw new Error('Remote load requires --allow-remote=true and --acknowledge-staging matching the explicit origin');
  const levels=(args.concurrency??'1,8,32,64').split(',').map(Number),seconds=Number(args.seconds??30),warmup=Number(args.warmup??3),timeoutMs=Number(args.timeout??10000);
  if(!levels.length||levels.length>10||levels.some(n=>!Number.isInteger(n)||n<1||n>4096)||!Number.isFinite(seconds)||seconds<1||seconds>600||!Number.isFinite(warmup)||warmup<0||warmup>60||!Number.isFinite(timeoutMs)||timeoutMs<100||timeoutMs>120000)throw new Error('Invalid bounded load parameters');

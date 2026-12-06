@@ -10,6 +10,20 @@ import {parseArgs,buildPlan,legCommands,runLeg,analyseLeg,writeSummary,imageRunt
 const ID=c=>c.repeat(64);
 const flag=(args,name)=>args[args.indexOf(name)+1];
 
+test('read-only plan keeps direct HTTP/2 and prepared metadata explicit',()=>{
+ const args=['plan','--run=reads','--backend=postgres','--http2=h2c','--read-warmup=0'];
+ const baseline=buildPlan(parseArgs(args).args);
+ const candidate=buildPlan(parseArgs([...args,'--prepared-metadata','--read-profile']).args);
+ assert.equal(candidate.legs[0].env.MW_LOAD_FIXTURE_WARMUP_SECONDS,'0');
+ assert.equal(candidate.legs[0].env.MW_LOAD_FIXTURE_ENDPOINTS,'goal-reads,goal-shape-Email/get,goal-shape-list-batch,changes');
+ assert.equal(baseline.legs[0].env.MW_NATIVE_LOAD_PREPARED_MAIL,undefined);
+ assert.equal(candidate.legs[0].env.MW_NATIVE_LOAD_PREPARED_MAIL,'on');
+ assert.equal(candidate.legs[0].instrumented,true);
+ const {generator}=legCommands(candidate,candidate.legs[0],{prefix:'reads',image:'fixture',envFile:'app.env',pgEnvFile:'pg.env'});
+ assert.ok(generator.includes('MW_LOAD_FIXTURE_HTTP2=h2c'));
+ assert.throws(()=>buildPlan(parseArgs(['plan','--run=reads','--http2=tls']).args),/direct HTTP/);
+});
+
 test('arguments are strict and the plan pins every role to disjoint CPUs recorded as MW_LOAD_HOST_*',()=>{
  assert.throws(()=>parseArgs(['go']));assert.throws(()=>parseArgs(['plan','--nope=1']));assert.throws(()=>parseArgs(['plan','x']));
  const plan=buildPlan(parseArgs(['plan','--run=r1','--vcpus=26']).args);

@@ -17,7 +17,7 @@ import {readPrivate,HANDOFF_LIMIT} from './external-control.mjs';
 import {markdownReport,MAX_WORKERS_PER_HOST,MAX_WORKERS_TOTAL} from './http-load.mjs';
 import {campaignOptions,runCampaign} from './http-campaign.mjs';
 import {qualifiesHttpTelemetry,fixtureDiagnosticsReport,prepareFixtureClients,startupReadinessReport,fixturePolicyReport,searchWriterReport,linkedLoginPolicyProbeReport,searchStorageReport,qualifiesSearchStorage} from './fixture-clients.mjs';
-import {workloadProfileReport,isRepresentativeKind,GOAL_MIX_NAME} from './representative-workload.mjs';
+import {workloadProfileReport,isRepresentativeKind,GOAL_MIX_NAME,READ_MIX_NAME} from './representative-workload.mjs';
 import {partitionPrincipals,validateStage,aggregateWorkers} from './http-multi-protocol.mjs';
 import {verifyFixtureIsolation} from './fixture-isolation.mjs';
 import {childChannel} from './http-multi-channel.mjs';
@@ -28,7 +28,7 @@ import {goalOf,judgedAgainst,withinNetworkBudget,qualificationBlocked,goalMixSha
 
 // `hostWorkers`: worker counts of the additional generator hosts (controller of controllers). `workers` is this host's own count.
 export function validateAssignment(handoff,workers,allowedTargets=[],hostWorkers=[],h2){
- const tls={tls:h2?.mode==='tls'};
+ if(h2?.mode==='tls')throw new Error('Benchmark campaigns require the direct HTTP listener. Use HTTP/1.1 or h2c.');
  if(!Array.isArray(hostWorkers)||hostWorkers.length>MAX_WORKERS_TOTAL||hostWorkers.some(count=>!Number.isInteger(count)||count<1||count>MAX_WORKERS_PER_HOST))throw new Error(`Each additional host runs 1–${MAX_WORKERS_PER_HOST} workers`);
  const totalWorkers=workers+hostWorkers.reduce((a,b)=>a+b,0);
  if(handoff?.engineMode!=='native'||!Number.isInteger(workers)||workers<(hostWorkers.length?0:1)||workers>MAX_WORKERS_PER_HOST||totalWorkers>MAX_WORKERS_TOTAL)throw new Error(`Explicit native fixture and 1–${MAX_WORKERS_PER_HOST} workers per host required`);
@@ -36,10 +36,10 @@ export function validateAssignment(handoff,workers,allowedTargets=[],hostWorkers
  let targets;
  if(handoff.targets===undefined){
   const base=new URL(handoff.base);
-  if(base.protocol!==(tls.tls?'https:':'http:')||base.hostname!=='127.0.0.1'||!base.port||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw new Error('Only an owned literal-loopback fixture is supported');
-  targets=validateTargets([base.origin],[],tls);
+  if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||!base.port||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw new Error('Only an owned literal-loopback HTTP fixture is supported');
+  targets=validateTargets([base.origin],[]);
  }else{
-  try{targets=validateTargets(handoff.targets,allowedTargets,tls);}catch(error){throw new Error('Target is not an owned loopback or allow-listed private rig address: '+error.message);}
+  try{targets=validateTargets(handoff.targets,allowedTargets);}catch(error){throw new Error('Target is not an owned loopback or allow-listed private rig address: '+error.message);}
   if(handoff.base!==undefined&&handoff.base!==targets[0].origin&&handoff.base!==targets[0].origin+'/')throw new Error('Handoff base must equal the first target');
  }
  const clientModel=prepareFixtureClients(handoff.principals,handoff.clientSimulation);
@@ -84,10 +84,10 @@ export function qualifiesHttpTarget(campaign,qualified,{loopback=false,endpoints
 
 export async function runMultiCampaign({handoff,workers,options,launch=fork,startLeadMs=2000,maxStartLagMs=50,scannerProbe,isolationProbe,allowedTargets=[],targetFetch,hosts=[],hostFactory=remoteHost}){
  const h2=options.h2===undefined?undefined:validateH2(options.h2);
+ const verified=validateAssignment(handoff,workers,allowedTargets,hosts.map(host=>host.workers),h2);
  // Probes (ownership proof, diagnostics, isolation, scanner) use the campaign's protocol and the same target rules.
  const probeClient=h2?createH2Client(h2):null;
  targetFetch??=probeClient?(url,init)=>probeClient.oneShot(url,init):fetch;
- const verified=validateAssignment(handoff,workers,allowedTargets,hosts.map(host=>host.workers),h2);
  const totalWorkers=verified.totalWorkers;
  const provenTargets=await proveOwnership(verified.targets,{path:handoff.diagnostics?.path,token:handoff.diagnostics?.token,fetchImpl:targetFetch});
  const preparedMailExperiment=preparedMailExperimentReport(handoff.preparedMailExperiment);
@@ -151,7 +151,7 @@ export async function runMultiCampaign({handoff,workers,options,launch=fork,star
    if(results.some(row=>row.measurement?.window?.completedAtMs>observedAtMs+maxStartLagMs+clockToleranceMs-1))throw new Error('Worker completion is ahead of the controller clock');
    return aggregateWorkers({results,partitions:verified.partitions,stage,startAtMs,maxStartLagMs,clockToleranceMs,...(hostRecords.length?{hosts:hostRecords.map(record=>({id:record.id,origin:record.origin,workerIndexes:record.workerIndexes,...record.clock}))}:{})});
   };
-  const names=['mixed','identity','mailboxes','query','headers','refresh',...Object.keys(CLIENT_HOT_GROUPS),...(isRepresentativeKind(verified.workloadProfile?.kind)?['representative','paged-headers','reader','attachment','flag-write','move-write',GOAL_MIX_NAME,...GOAL_SHAPE_GROUPS]:[]),TRANSPORT_GROUP],groups=Object.fromEntries(names.map(name=>[name,[{name}]]));
+  const names=['mixed','identity','mailboxes','query','headers','refresh',...Object.keys(CLIENT_HOT_GROUPS),...(isRepresentativeKind(verified.workloadProfile?.kind)?['representative','paged-headers','reader','attachment','flag-write','move-write',GOAL_MIX_NAME,READ_MIX_NAME,...GOAL_SHAPE_GROUPS]:[]),TRANSPORT_GROUP],groups=Object.fromEntries(names.map(name=>[name,[{name}]]));
   let campaign;
   try{campaign=await runCampaign({base:verified.base,headers:{},groups,options,run,diagnostics});}catch(error){throw postRunFailure(error,error?.partialCampaign??{stages:[]});}
   try{
