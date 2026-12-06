@@ -47,6 +47,11 @@
       {"exact": "/api/account/drafts/export", "methods": ["POST"], "reason": "binary"},
       {"prefix": "/api/import/", "reason": "binary"},
       {"prefix": "/api/attachments/preview/", "reason": "binary"},
+      {"exact": "/api/rc/frame", "reason": "html"},
+      {"prefix": "/api/rc/i/", "reason": "binary"},
+      {"prefix": "/api/rc/p/", "reason": "binary"},
+      {"prefix": "/api/rc/f/", "reason": "binary"},
+      {"prefix": "/api/rc/d/", "reason": "binary"},
       {"prefix": "/api/image-proxy", "reason": "binary"}
     ]
   },

@@ -224,6 +224,11 @@ fn contract_routes_percent_queries_headers_and_actor_boundaries() {
         true
     ));
     assert!(!route_allowed("/api/me", "GET", false));
+    for path in ["/api/rc/frame", "/api/rc/i/token", "/api/rc/p/token", "/api/rc/f/token", "/api/rc/d/token"] {
+        assert!(!route_allowed(path, "GET", false), "{path} uses HTTP");
+    }
+    assert!(route_allowed("/api/rc/sign", "POST", false));
+    assert!(route_allowed("/api/rc/batch", "POST", false));
     assert!(route_allowed("/api/settings/reset", "POST", false));
     assert!(route_allowed("/jmap/session", "GET", false));
 }

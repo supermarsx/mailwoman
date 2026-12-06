@@ -1,5 +1,6 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createWebSocketActions,websocketAction,clearWebSocketActions,resetActionBackoff,actionSocketsNotBefore} from './websocketActions.ts';
+import {actionRoute} from './websocketActionRoute.ts';
 class Socket{
  static latest:Socket;onmessage:((event:{data:string})=>void)|null=null;onclose:((event?:{code?:number})=>void)|null=null;onerror:(()=>void)|null=null;
  closed=false;sent:string[]=[];constructor(){Socket.latest=this;}send(value:string){this.sent.push(value);}close(){this.closed=true;}receive(value:unknown){this.onmessage?.({data:JSON.stringify(value)});}
@@ -75,6 +76,16 @@ it('keeps an unrelated mutation in flight when one request requires HTTP',async(
  await expect(unsupported).resolves.toBeUndefined();expect(socket.closed).toBe(false);
  socket.receive({id:JSON.parse(socket.sent[1]!).id,status:200,actionOutcome:'completed',body:'{}'});
  await expect(write).resolves.toHaveProperty('status',200);client.close();
+});
+
+it('keeps remote-content bytes on HTTP and offers their JSON actions to the socket',()=>{
+ for(const path of ['/api/rc/frame','/api/rc/i/token','/api/rc/p/token','/api/rc/f/token','/api/rc/d/token']){
+  expect(actionRoute(path,{headers:{'x-mailwoman-account':'a'}},location.origin,'/admin')).toBeUndefined();
+ }
+ for(const path of ['/api/rc/sign','/api/rc/batch']){
+  expect(actionRoute(path,{method:'POST',headers:{'content-type':'application/json'},body:'{}'},location.origin,'/admin'))
+   .toMatchObject({actor:'webmail',path});
+ }
 });
 
 it('carries account JSON reads over the action socket',async()=>{
