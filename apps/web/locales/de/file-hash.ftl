@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: de · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: de · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = SHA-256-Prüfsumme
 file-hash-explanation = Eine Prüfsumme kennzeichnet genau diese Bytes. Stimmt sie mit dem Wert überein, den der Absender oder die Download-Seite veröffentlicht hat, ist die Datei unverändert. Sie zeigt nicht, dass die Datei sicher ist oder von wem sie stammt.

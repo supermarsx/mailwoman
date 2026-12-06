@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: ru · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ru · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = Контрольная сумма SHA-256
 file-hash-explanation = Контрольная сумма определяет именно эти байты. Если она совпадает со значением, которое опубликовал отправитель или страница загрузки, файл не изменён. Она не показывает, что файл безопасен или кто его создал.

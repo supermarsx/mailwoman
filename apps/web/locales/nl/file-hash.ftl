@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: nl · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: nl · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = SHA-256-controlesom
 file-hash-explanation = Een controlesom identificeert precies deze bytes. Als deze gelijk is aan de waarde die de afzender of de downloadpagina heeft gepubliceerd, is het bestand ongewijzigd. De controlesom toont niet dat het bestand veilig is of wie het heeft gemaakt.

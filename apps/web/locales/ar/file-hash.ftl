@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: ar · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ar · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = المجموع الاختباري SHA-256
 file-hash-explanation = المجموع الاختباري يحدد هذه البايتات بعينها. إذا كان مساويًا للقيمة التي نشرها المرسل أو صفحة التنزيل، فالملف لم يتغير. وهو لا يبيّن أن الملف آمن ولا من أنشأه.

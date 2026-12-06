@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: zh · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: zh · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = SHA-256 校验和
 file-hash-explanation = 校验和标识的正是这些字节。如果它与发件人或下载页面公布的值相同，则文件未被更改。它不能说明文件是否安全，也不能说明文件由谁创建。

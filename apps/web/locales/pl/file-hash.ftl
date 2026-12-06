@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: pl · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: pl · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = Suma kontrolna SHA-256
 file-hash-explanation = Suma kontrolna identyfikuje dokładnie te bajty. Jeśli jest równa wartości opublikowanej przez nadawcę lub stronę pobierania, plik jest niezmieniony. Nie pokazuje, że plik jest bezpieczny ani kto go utworzył.

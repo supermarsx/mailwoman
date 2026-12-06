@@ -1,5 +1,5 @@
-# Machine translation (t128, 2026-12). Not reviewed by a native speaker.
-# Locale: ja · Module: file-hash. Source: ../en/file-hash.ftl
+# Machine translation (t32, 2026-10). Not reviewed by a native speaker.
+# Locale: ja · Module: file-hash. Source: ../en/file-hash.ftl Added for t128 (2026-12).
 
 file-hash-heading = SHA-256 チェックサム
 file-hash-explanation = チェックサムは、このバイト列そのものを識別します。送信者またはダウンロードページが公開した値と等しければ、ファイルは変更されていません。ファイルが安全であることや作成者を示すものではありません。
