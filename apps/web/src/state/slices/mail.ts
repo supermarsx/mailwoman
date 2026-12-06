@@ -233,6 +233,9 @@ export interface MailSlice {
   linkedMailboxId:Accessor<string|null>;
   switchingMailbox:Accessor<boolean>;
   switchingMailboxName:Accessor<string|null>;
+  /** t120: the mailbox a switch is heading to, from the pick until the switch ends
+   *  (either way): a link id, `null` for the sign-in account, `undefined` when idle. */
+  switchingMailboxTarget:Accessor<string|null|undefined>;
   switchLinkedMailbox(linkId:string|null,label?:string):Promise<void>;
   preloadLinkedMailboxes(list:LinkedMailboxList):Promise<void>;
   me: Accessor<Me | null>;
@@ -476,6 +479,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   const [me, setMe] = createSignal<Me | null>(null);
   const [switchingMailbox,setSwitchingMailbox]=createSignal(false);
   const [switchingMailboxName,setSwitchingMailboxName]=createSignal<string|null>(null);
+  const [switchingMailboxTarget,setSwitchingMailboxTarget]=createSignal<string|null|undefined>(undefined);
   let primaryIdentity:Me|null=null;
   let querySnapshot:QuerySnapshot|undefined;
   const [authChecked, setAuthChecked] = createSignal(false);
@@ -3179,8 +3183,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       rememberLinkedMailbox(primaryIdentity.storageAuthority,activeLinkedMailbox()?.linkId??null,{user:sourceUser,discovery:lastVerifiedSession,context:activeLinkedMailbox(),folders:{sessionState:lastVerifiedSession.state,methodResponses:[['Mailbox/get',{accountId:sourceUser.accountId,state:mailboxState??'cached',list:mailboxes()},'c0']]},page:{request:pageRequest(sourceUser.accountId,source,0,pageSize(),true),response:{sessionState:lastVerifiedSession.state,methodResponses:[['Email/query',{accountId:sourceUser.accountId,ids,position:0,total:total()??undefined,canCalculateChanges:false},'q'],['Email/get',{accountId:sourceUser.accountId,state:'cached',list:messages().slice(0,pageSize()),notFound:[]},'g']]}}},linkedCacheLimits());
     }
     const api=createLinkedAccountsApi();
-    setSwitchingMailboxName(label??(linkId===null?primaryIdentity.username:null));
-    setSwitchingMailbox(true);
+    // Set before anything is awaited: the picker marks the destination on the
+    // next frame. The target names the pick only; no destination data is involved.
+    batch(()=>{setSwitchingMailboxTarget(linkId);setSwitchingMailboxName(label??(linkId===null?primaryIdentity!.username:null));setSwitchingMailbox(true);});
     try {
       const selected=linkId===null?null:(await api.authorize(linkId)).context;
       if(!current())throw new DOMException('Mailbox changed','AbortError');
@@ -3212,13 +3217,14 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(warm&&destination&&preferenceAccountIsCurrent(destination)){
         void reloadFolders(false).catch(()=>{/* Cached folders remain usable. */});
       }
-    }finally{api.dispose();batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);});}
+    }finally{api.dispose();batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);setSwitchingMailboxTarget(undefined);});}
   }
 
   return {
     linkedMailboxId:()=>activeLinkedMailbox()?.linkId??null,
     switchingMailbox,
     switchingMailboxName,
+    switchingMailboxTarget,
     switchLinkedMailbox,
     preloadLinkedMailboxes,
     me,

@@ -70,11 +70,15 @@ describe('mailbox switching publication',()=>{
       vi.mocked(client.session).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
       const switching=mail.switchLinkedMailbox('child-link','Work mailbox');
       expect(mail.switchingMailbox()).toBe(true);expect(mail.switchingMailboxName()).toBe('Work mailbox');
+      expect(mail.switchingMailboxTarget()).toBe('child-link');
       await vi.waitFor(()=>expect(client.session).toHaveBeenCalledTimes(2));release(discovery(true));await switching;
       expect(mail.switchingMailbox()).toBe(false);expect(mail.switchingMailboxName()).toBeNull();
+      expect(mail.switchingMailboxTarget()).toBeUndefined();
       mail.clearMailCache();vi.mocked(client.session).mockRejectedValueOnce(new Error('Offline'));
       const returning=mail.switchLinkedMailbox(null);expect(mail.switchingMailboxName()).toBe('parent@example.org');
+      expect(mail.switchingMailboxTarget()).toBeNull();
       await expect(returning).rejects.toThrow('Offline');expect(mail.switchingMailboxName()).toBeNull();expect(mail.switchingMailbox()).toBe(false);
+      expect(mail.switchingMailboxTarget()).toBeUndefined();
     }finally{dispose();}});
   });
   it('does not replace the current mailbox when effective child identity mismatches',async()=>{
