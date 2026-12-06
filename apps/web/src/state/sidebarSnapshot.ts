@@ -9,6 +9,7 @@
 // and writes only for an account it has verified and only while the cache
 // policy allows it, and clears this module when the policy turns caching off.
 import type {AccountUiPreferences} from '../api/accountPreferences.ts';
+import type {PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import type {JmapRequest, JmapResponse, Mailbox} from '../api/jmap-types.ts';
 import {offlineServerBase} from '../offline/cacheScope.ts';
 import {onLinkedMailboxChange} from '../api/linkedMailboxSession.ts';
@@ -50,13 +51,14 @@ const encoder = new TextEncoder();
 const byteLength = (text: string): number => encoder.encode(text).length;
 const ownerKey = (owner: SidebarOwner): string => JSON.stringify([offlineServerBase(), owner.root, owner.linkId, owner.accountId, owner.authority]);
 const plainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const count = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 0;
+const count = (value: unknown): boolean => value === undefined || (Number.isSafeInteger(value) && (value as number) >= 0);
+const text = (value: unknown): boolean => value === undefined || value === null || typeof value === 'string';
 
 function validBox(value: unknown): value is Mailbox {
   if (!plainObject(value)) return false;
+  // The id and the name are required; every other field, when present, must be of its type.
   return typeof value['id'] === 'string' && value['id'] !== '' && typeof value['name'] === 'string'
-    && (value['parentId'] === null || typeof value['parentId'] === 'string')
-    && (value['role'] === null || typeof value['role'] === 'string')
+    && text(value['parentId']) && text(value['role'])
     && count(value['totalEmails']) && count(value['unreadEmails'])
     && (value['sortOrder'] === undefined || typeof value['sortOrder'] === 'number')
     && (value['myRights'] === undefined || plainObject(value['myRights']));
@@ -87,13 +89,69 @@ export function parseSidebarSnapshot(value: unknown, accountId: string, knownByt
   return {
     v: 1, accountId, boxes: boxes as Mailbox[], at,
     ...(state !== undefined ? {mailboxState: state} : {}),
-    ...(preferences !== undefined ? {preferences: preferences as AccountUiPreferences} : {}),
+    ...(preferences !== undefined ? {preferences: sidebarPreferences(preferences as AccountUiPreferences)} : {}),
   };
+}
+
+// The part of the account's UI preferences document a snapshot keeps: what the
+// sidebar and the layout around it are drawn from. Everything else waits for
+// this visit's answer, as it does while the document is loading, because a kept
+// value there could act instead of only showing: analytics consent, what marks
+// a message read, offline storage budgets, the keyboard preset, what a folder
+// drag does, per-folder notification and reply choices.
+const KEPT_PREFERENCES = [
+  'direction', 'workspaceLayout', 'folderSidebarMode', 'folderSidebarWidth', 'messageListWidth', 'messageListHeight', 'readingPane',
+  'messageListCollapsed', 'readerCollapsed', 'workspaceSplitRatio', 'folderPinned', 'folderOrder', 'userFoldersCollapsed', 'folderHidden',
+  'folderIcons', 'tags', 'folderLabels', 'folderSort', 'folderCollapsed', 'folderParent', 'folderStarred', 'folderGrabHandles',
+] as const satisfies readonly (keyof AccountUiPreferences)[];
+const KEPT_FOLDER_PROPS = ['view', 'hideWhenEmpty', 'counters', 'badgeColour', 'folderColour', 'compactBadge', 'sort', 'threading', 'previewLines'] as const;
+
+/** `document` reduced to the keys a snapshot may keep and show before the preferences request answers. */
+export function sidebarPreferences(document: AccountUiPreferences): AccountUiPreferences {
+  const source = document as Record<string, unknown>, out: Record<string, unknown> = {};
+  for (const key of KEPT_PREFERENCES) if (source[key] !== undefined) out[key] = source[key];
+  const props = document.folderProps;
+  if (plainObject(props)) {
+    const kept: Record<string, Record<string, unknown>> = {};
+    for (const [id, value] of Object.entries(props)) {
+      if (!plainObject(value)) continue;
+      const row: Record<string, unknown> = {};
+      for (const key of KEPT_FOLDER_PROPS) if (value[key] !== undefined) row[key] = value[key];
+      if (Object.keys(row).length > 0) kept[id] = row;
+    }
+    if (Object.keys(kept).length > 0) out['folderProps'] = kept;
+  }
+  return out as AccountUiPreferences;
 }
 
 /** Build a snapshot value from what the sidebar shows now. */
 export function makeSidebarSnapshot(accountId: string, boxes: readonly Mailbox[], mailboxState: string | undefined, preferences: AccountUiPreferences | undefined, at: number): SidebarSnapshot {
-  return {v: 1, accountId, boxes: [...boxes], at, ...(mailboxState !== undefined ? {mailboxState} : {}), ...(preferences !== undefined ? {preferences} : {})};
+  return {v: 1, accountId, boxes: [...boxes], at, ...(mailboxState !== undefined ? {mailboxState} : {}), ...(preferences !== undefined ? {preferences: sidebarPreferences(preferences)} : {})};
+}
+
+// ── Preferences port ────────────────────────────────────────────────────────
+// `api/accountPreferences.ts` owns the document; the mail slice owns the
+// snapshot that keeps a copy of it. They meet here so neither imports the
+// other: the sync reports each synced document and offers to display a kept
+// one, and the slice listens and asks. With no sync started (or the module
+// replaced in a test) nothing is reported and nothing is displayed.
+type KeptDisplay = (owner: PreferenceAccount, document: AccountUiPreferences) => boolean;
+type SyncedListener = (owner: PreferenceAccount, document: AccountUiPreferences) => void;
+let keptDisplay: KeptDisplay | undefined;
+const syncedListeners = new Set<SyncedListener>();
+/** The running preferences sync registers how a kept document is displayed (undefined when it stops). */
+export function providePreferencesDisplay(display: KeptDisplay | undefined): void { keptDisplay = display; }
+/** Display the kept document for `owner` until its preferences request answers. False when refused or no sync runs. */
+export function displayKeptPreferences(owner: PreferenceAccount, document: AccountUiPreferences): boolean {
+  try { return keptDisplay?.(owner, document) ?? false; } catch { return false; }
+}
+/** The preferences sync reports the document the server just confirmed for `owner`. */
+export function reportSyncedPreferences(owner: PreferenceAccount, document: AccountUiPreferences): void {
+  for (const listener of [...syncedListeners]) { try { listener(owner, document); } catch { /* a listener's failure stays its own */ } }
+}
+export function onSyncedPreferences(listener: SyncedListener): () => void {
+  syncedListeners.add(listener);
+  return () => { syncedListeners.delete(listener); };
 }
 
 // ── RAM tier ────────────────────────────────────────────────────────────────
@@ -155,6 +213,13 @@ export function dropSidebar(owner: SidebarOwner): void {
   const key = ownerKey(owner);
   removeRow(key);
   removePages(key);
+}
+
+/** Forget one mailbox of a sign-in whatever account it resolved to (its access was refused before it could be identified). */
+export function dropSidebarMailbox(root: string, linkId: string | null): void {
+  const prefix = JSON.stringify([offlineServerBase(), root, linkId]).slice(0, -1) + ',';
+  for (const key of [...rows.keys()]) if (key.startsWith(prefix)) removeRow(key);
+  for (const key of [...pages.keys()]) if (key.startsWith(prefix)) removePages(key);
 }
 
 /** Forget everything (sign-in, sign-out, caching turned off). */

@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {clearLinkedMailboxCache,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage} from './linkedMailboxCache.ts';
+import {clearLinkedMailboxCache,hasLinkedMailboxIdentity,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage} from './linkedMailboxCache.ts';
 import {CAP_MAIL,type JmapSession,type JmapRequest} from './jmap-types.ts';
 import {installLinkedMailbox} from './linkedMailboxSession.ts';
 const request:JmapRequest={using:[],methodCalls:[['Email/query',{accountId:'child'},'q']]};
@@ -38,4 +38,13 @@ it('clears all snapshots when a primary sign-in boundary is installed',()=>{
 it('obeys the configured entry and byte limits',()=>{
  rememberLinkedMailbox('owner','one',snapshot(),{maxEntries:1,maxBytes:65536});rememberLinkedMailbox('owner','two',snapshot(),{maxEntries:1,maxBytes:65536});expect(peekLinkedMailbox('owner','one','child','child_authority')).toBeUndefined();expect(peekLinkedMailbox('owner','two','child','child_authority')).toBeDefined();
  rememberLinkedMailbox('owner','two',snapshot(),{maxEntries:1,maxBytes:1});expect(peekLinkedMailbox('owner','two','child','child_authority')).toBeUndefined();
+});
+it('reports a held identity per sign-in and link for 120 seconds',()=>{
+ let now=100;vi.spyOn(Date,'now').mockImplementation(()=>now);
+ expect(hasLinkedMailboxIdentity('owner','link')).toBe(false);
+ rememberLinkedMailbox('owner','link',snapshot());
+ expect(hasLinkedMailboxIdentity('owner','link')).toBe(true);
+ expect(hasLinkedMailboxIdentity('other','link')).toBe(false);expect(hasLinkedMailboxIdentity('owner','other')).toBe(false);expect(hasLinkedMailboxIdentity('owner',null)).toBe(false);
+ now+=119999;expect(hasLinkedMailboxIdentity('owner','link')).toBe(true);
+ now+=2;expect(hasLinkedMailboxIdentity('owner','link')).toBe(false);
 });

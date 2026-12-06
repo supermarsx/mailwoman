@@ -58,3 +58,54 @@ it('does not restore or persist lists when disabled, even if body storage is ind
  const cache=createMailReadCache<string>({policy:()=>policy,currentOwner:()=>owner,persistent:store});
  await cache.load(owner,'inbox','mailbox',async()=> 'online');expect(await cache.restore(owner,'inbox','mailbox')).toBeUndefined();expect(store.put).not.toHaveBeenCalled();expect(store.get).not.toHaveBeenCalled();
 });
+
+// t120: a policy recorded with stored data admits the read of a stored list before this visit's policy is resolved.
+function unresolved(){
+ const owner:PreferenceAccount={id:'a',generation:1,storageAuthority:'realm-a'};
+ const state={resolved:false,policy:{...DEFAULT_MAIL_CACHE_POLICY,persistLists:false,keepIndefinitely:false,prefetchEnabled:false}};
+ const store:PersistentMailStore<string>={get:vi.fn(async()=> 'stored list'),put:vi.fn(async()=>{}),clear:vi.fn(async()=>{})};
+ const cache=createMailReadCache<string>({policy:()=>state.policy,currentOwner:()=>owner,persistent:store,persistenceResolved:()=>state.resolved});
+ const recorded={enabled:true,mailboxes:true,persistLists:true,listRetentionSeconds:7200};
+ return {owner,state,store,cache,recorded};
+}
+it('reads a stored list under the recorded policy while the policy is unresolved, bounded by the recorded retention',async()=>{
+ const s=unresolved();
+ expect(await s.cache.restore(s.owner,'inbox','mailbox')).toBeUndefined();expect(s.store.get).not.toHaveBeenCalled();
+ expect(await s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:s.recorded})).toBe('stored list');
+ expect(s.store.get).toHaveBeenCalledWith(s.owner,'inbox','mailbox',{maxAgeSeconds:7200});
+ // A read is all it admits: nothing is written or purged while unresolved.
+ await s.cache.load(s.owner,'inbox','mailbox',async()=> 'online');
+ expect(s.store.put).not.toHaveBeenCalled();expect(s.store.clear).not.toHaveBeenCalled();
+});
+it('does not read a message body, another account, or under a recorded policy that did not allow stored lists',async()=>{
+ const s=unresolved();
+ expect(await s.cache.restore(s.owner,'body','message',{recordedPolicy:s.recorded})).toBeUndefined();
+ expect(await s.cache.restore({id:'b',generation:1,storageAuthority:'realm-a'},'inbox','mailbox',{recordedPolicy:s.recorded})).toBeUndefined();
+ expect(await s.cache.restore({...s.owner,storageAuthority:'realm-b'},'inbox','mailbox',{recordedPolicy:s.recorded})).toBeUndefined();
+ for(const off of [{enabled:false},{mailboxes:false},{persistLists:false},{listRetentionSeconds:0},{listRetentionSeconds:Number.NaN}])
+  expect(await s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:{...s.recorded,...off}})).toBeUndefined();
+ expect(s.store.get).not.toHaveBeenCalled();
+});
+it('lets the settings shown so far narrow the recorded read, and the resolved policy replace it',async()=>{
+ const s=unresolved();
+ s.state.policy={...s.state.policy,mailboxes:false};
+ expect(await s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:s.recorded})).toBeUndefined();
+ s.state.policy={...s.state.policy,mailboxes:true,enabled:false};
+ expect(await s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:s.recorded})).toBeUndefined();
+ expect(s.store.get).not.toHaveBeenCalled();
+ // Resolved with stored lists off: the recorded policy admits nothing.
+ s.state.policy={...s.state.policy,enabled:true,persistLists:false};s.state.resolved=true;
+ expect(await s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:s.recorded})).toBeUndefined();
+ expect(s.store.get).not.toHaveBeenCalled();
+ // Resolved with stored lists on: the ordinary read, with the resolved retention.
+ s.state.policy={...s.state.policy,persistLists:true};
+ expect(await s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:s.recorded})).toBe('stored list');
+ expect(s.store.get).toHaveBeenLastCalledWith(s.owner,'inbox','mailbox',{maxAgeSeconds:DEFAULT_MAIL_CACHE_POLICY.listRetentionSeconds});
+});
+it('drops a recorded read when the policy is resolved against it during the read',async()=>{
+ const s=unresolved();let finish!:(value:string)=>void;
+ vi.mocked(s.store.get).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+ const pending=s.cache.restore(s.owner,'inbox','mailbox',{recordedPolicy:s.recorded});
+ s.state.resolved=true;finish('stored list');
+ expect(await pending).toBeUndefined();
+});

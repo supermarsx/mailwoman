@@ -4,8 +4,10 @@ import {installLinkedMailbox} from '../api/linkedMailboxSession.ts';
 import {folderCachePredicate} from './folderCache.ts';
 import {
   SIDEBAR_LIMITS, clearSidebarSnapshots, dropFirstPages, dropSidebar, makeSidebarSnapshot, parseSidebarSnapshot, peekFirstPage, peekSidebar,
-  reconcileBoxes, rememberFirstPage, rememberSidebar, sidebarSnapshotStats, type SidebarOwner, type SidebarSnapshot,
+  displayKeptPreferences, dropSidebarMailbox, onSyncedPreferences, providePreferencesDisplay, reconcileBoxes, rememberFirstPage, rememberSidebar,
+  reportSyncedPreferences, sidebarPreferences, sidebarSnapshotStats, type SidebarOwner, type SidebarSnapshot,
 } from './sidebarSnapshot.ts';
+import type {AccountUiPreferences} from '../api/accountPreferences.ts';
 
 const owner: SidebarOwner = {root: 'root-authority-0001', linkId: null, accountId: 'acct', authority: 'root-authority-0001'};
 const box = (id: string, extra: Partial<Mailbox> = {}): Mailbox => ({id, name: `Folder ${id}`, parentId: null, role: null, sortOrder: 0, totalEmails: 3, unreadEmails: 1, ...extra});
@@ -57,6 +59,33 @@ describe('validation', () => {
   it('rejects a snapshot over the per-entry size and one read for an empty account id', () => {
     expect(parseSidebarSnapshot(snap([box('inbox', {name: 'x'.repeat(SIDEBAR_LIMITS.entryBytes)})]), 'acct')).toBeUndefined();
     expect(parseSidebarSnapshot({...snap(), accountId: ''}, '')).toBeUndefined();
+  });
+});
+
+describe('kept preferences', () => {
+  const full: AccountUiPreferences = {
+    analyticsConsent: true, analyticsTagConsent: 'provider:abc', keyboardPreset: 'gmail', markRead: 'on-open', markReadDelayMs: 0,
+    offlineBudgetMb: 500, offlineRetentionDays: 30, eviction: 'lru', folderNestMode: 'server', pinnedAttachments: [{emailId: 'e', blobId: 'b'}],
+    folderSidebarMode: 'compact', folderSidebarWidth: 280, folderPinned: ['a'], folderCollapsed: ['b'], folderSort: {_top: {by: 'name', dir: 'asc'}},
+    folderIcons: {a: 'star'}, folderHidden: ['c'], userFoldersCollapsed: true, readingPane: 'bottom',
+    folderProps: {a: {hideWhenEmpty: true, folderColour: '#112233', notes: 'private note', notifications: 'off', markMovedRead: true, replyIdentity: 'id-1', markReadDelayMs: 5}, b: {notes: 'only a note'}},
+  };
+  it('keeps what the sidebar and layout are drawn from and nothing that could act', () => {
+    expect(sidebarPreferences(full)).toEqual({
+      folderSidebarMode: 'compact', folderSidebarWidth: 280, folderPinned: ['a'], folderCollapsed: ['b'], folderSort: {_top: {by: 'name', dir: 'asc'}},
+      folderIcons: {a: 'star'}, folderHidden: ['c'], userFoldersCollapsed: true, readingPane: 'bottom',
+      folderProps: {a: {hideWhenEmpty: true, folderColour: '#112233'}},
+    });
+  });
+  it('applies the same reduction when a snapshot is built, stored and read back', () => {
+    const built = makeSidebarSnapshot('acct', [box('inbox')], undefined, full, 5);
+    expect(built.preferences).toEqual(sidebarPreferences(full));
+    // A stored value written by other code, or changed in storage, is reduced again when read.
+    const read = parseSidebarSnapshot({v: 1, accountId: 'acct', boxes: [box('inbox')], at: 5, preferences: full}, 'acct');
+    expect(read?.preferences).toEqual(sidebarPreferences(full));
+    for (const key of ['analyticsConsent', 'analyticsTagConsent', 'keyboardPreset', 'markRead', 'markReadDelayMs', 'offlineBudgetMb', 'eviction', 'folderNestMode', 'pinnedAttachments']) {
+      expect(read?.preferences).not.toHaveProperty(key);
+    }
   });
 });
 
@@ -144,6 +173,55 @@ describe('RAM tier', () => {
     expect(peekSidebar(owner)).toBeUndefined();
     expect(peekFirstPage(owner, request('inbox'))).toBeUndefined();
     expect(sidebarSnapshotStats()).toEqual({entries: 0, bytes: 0, pageMailboxes: 0, pages: 0, pageBytes: 0});
+  });
+});
+
+describe('drop by link', () => {
+  it('forgets every account kept under one sign-in and link, and nothing else', () => {
+    const first: SidebarOwner = {...owner, linkId: 'link', accountId: 'child', authority: 'child-authority-0001'};
+    const second: SidebarOwner = {...owner, linkId: 'link', accountId: 'child-2', authority: 'child-authority-0002'};
+    const similar: SidebarOwner = {...owner, linkId: 'link-2', accountId: 'child', authority: 'child-authority-0001'};
+    rememberSidebar(owner, snap());
+    rememberSidebar(first, snap(undefined, {accountId: 'child'}));
+    rememberSidebar(second, snap(undefined, {accountId: 'child-2'}));
+    rememberSidebar(similar, snap(undefined, {accountId: 'child'}));
+    rememberFirstPage(first, request('inbox'), response('a'));
+    rememberFirstPage(similar, request('inbox'), response('b'));
+    dropSidebarMailbox(owner.root, 'link');
+    expect(peekSidebar(first)).toBeUndefined();
+    expect(peekSidebar(second)).toBeUndefined();
+    expect(peekFirstPage(first, request('inbox'))).toBeUndefined();
+    expect(peekSidebar(similar)).toBeDefined();
+    expect(peekFirstPage(similar, request('inbox'))).toBeDefined();
+    expect(peekSidebar(owner)).toBeDefined();
+    dropSidebarMailbox(owner.root, null);
+    expect(peekSidebar(owner)).toBeUndefined();
+    expect(peekSidebar(similar)).toBeDefined();
+  });
+});
+
+describe('preferences port', () => {
+  const account = {id: 'acct', generation: 1, storageAuthority: 'root-authority-0001'};
+  afterEach(() => providePreferencesDisplay(undefined));
+  it('displays nothing when no sync is running, and passes the call through when one is', () => {
+    expect(displayKeptPreferences(account, {folderPinned: ['a']})).toBe(false);
+    const calls: unknown[] = [];
+    providePreferencesDisplay((who, document) => { calls.push([who, document]); return who.id === 'acct'; });
+    expect(displayKeptPreferences(account, {folderPinned: ['a']})).toBe(true);
+    expect(displayKeptPreferences({...account, id: 'other'}, {})).toBe(false);
+    expect(calls).toHaveLength(2);
+    providePreferencesDisplay(() => { throw new Error('gone'); });
+    expect(displayKeptPreferences(account, {})).toBe(false);
+  });
+  it('tells listeners each synced document until they unsubscribe', () => {
+    const seen: unknown[] = [];
+    const stop = onSyncedPreferences((who, document) => { seen.push([who.id, document]); });
+    const failing = onSyncedPreferences(() => { throw new Error('listener'); });
+    reportSyncedPreferences(account, {folderPinned: ['a']});
+    stop();
+    reportSyncedPreferences(account, {folderPinned: ['b']});
+    failing();
+    expect(seen).toEqual([['acct', {folderPinned: ['a']}]]);
   });
 });
 

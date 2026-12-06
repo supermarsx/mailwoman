@@ -6,6 +6,7 @@ import { apiFetch } from './http.ts';
 import { withBase } from './basePath.ts';
 import { onPageHide, pendingWrite, type PendingWriteStore } from './unloadFlush.ts';
 import { observePreferenceAccount, preferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './accountPreferenceLifecycle.ts';
+import { providePreferencesDisplay, reportSyncedPreferences } from '../state/sidebarSnapshot.ts';
 
 export const FOLDER_ICONS = [
   'folder','star','flag','tag','clock','calendar','file','image','lock','users',
@@ -307,19 +308,24 @@ let activeTransport:AccountPreferencesApi=api;
 export function startAccountUiPreferences(transport:AccountPreferencesApi=api): () => void {
   if (stop) return stop;
   activeTransport=transport;
-  const sync = createAccountPreferencesSync(transport, value=>setPreferences(previous=>JSON.stringify(previous)===JSON.stringify(value)?previous:value), setStatus, undefined, undefined, setShown);
+  // t120: each synced document is reported to the sidebar snapshot, which keeps
+  // a copy and hands it back through `showKept` on the next visit or switch.
+  const report = (next: string): void => {
+    setStatus(next);
+    const owner = preferenceAccount();
+    if (next === 'synced' && owner) reportSyncedPreferences(owner, preferences());
+  };
+  const sync = createAccountPreferencesSync(transport, value=>setPreferences(previous=>JSON.stringify(previous)===JSON.stringify(value)?previous:value), report, undefined, undefined, setShown);
   controller = sync;
+  providePreferencesDisplay((owner, document) => sync.showKept(owner, document));
   const unsubscribe = observePreferenceAccount(account => sync.bind(account));
   // Changes arrive as pushed `Settings` signals while the stream is up (store.ts), and the
   // stream's reconnect runs one catch-up read, so the timer only covers a stream that is not up.
   const interval = setInterval(() => { if (preferenceAccount() && document.visibilityState === 'visible' && !pushStreamUp()) void sync.refresh(); }, 30_000);
-  stop = () => { unsubscribe(); clearInterval(interval); sync.dispose(); controller = undefined; activeTransport=api; stop = undefined; };
+  stop = () => { unsubscribe(); clearInterval(interval); providePreferencesDisplay(undefined); sync.dispose(); controller = undefined; activeTransport=api; stop = undefined; };
   return stop;
 }
 export function setAccountUiPreferences(patch: AccountUiPreferences): void { controller?.update(patch); }
-/** t120: display `document` for `owner` until its preferences request answers.
- *  The caller holds the copy (the sidebar snapshot) and has verified the owner. */
-export function setKeptAccountUiPreferences(owner: PreferenceAccount, document: AccountUiPreferences): boolean { return controller?.showKept(owner, document) ?? false; }
 export async function refreshAccountUiPreferences():Promise<void>{await controller?.refresh();}
 export async function retryAccountUiPreferences():Promise<void>{await controller?.flush();}
 

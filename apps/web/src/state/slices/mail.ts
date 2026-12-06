@@ -1,21 +1,22 @@
 import {markAccountVerified,markFoldersSet,markFolderRows} from '../../perf/sidebarTiming.ts';
 import {folderViewValue,folderViewFilter} from '../../components/folderViewPreferences.ts';
 import {notifyEvent} from '../../realtime/notificationEvents.ts';
-import {clearLinkedMailboxCache,hasLinkedMailbox,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage,type LinkedMailboxSnapshot} from '../../api/linkedMailboxCache.ts';
+import {clearLinkedMailboxCache,hasLinkedMailbox,hasLinkedMailboxIdentity,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage} from '../../api/linkedMailboxCache.ts';
+import {clearSidebarSnapshots,displayKeptPreferences,dropSidebarMailbox,makeSidebarSnapshot,onSyncedPreferences,parseSidebarSnapshot,peekFirstPage,peekSidebar,reconcileBoxes,rememberFirstPage,rememberSidebar,sidebarPreferences,type SidebarOwner,type SidebarSnapshot} from '../sidebarSnapshot.ts';
 import {readLinkedMailboxIdentity,readWorkspaceJmap,type WorkspaceMailbox} from '../../api/workspaceMail.ts';
 import type {LinkedMailboxList} from '../../api/linkedAccounts.ts';
 import {publishSharedView,readSharedView,observeSharedViews} from '../../worker/networkProxy.ts';
 import {collectionDelta} from '../../realtime/collectionDelta.ts';
 import {captureQuery,queryIdentity,reconcileQuery,queryResponse,type QuerySnapshot} from '../../realtime/queryDelta.ts';
 import {setUnifiedStartup} from '../unifiedMailbox.ts';
-import {accountUiPreferences} from '../../api/accountPreferences.ts';
+import {accountUiPreferences,type AccountUiPreferences} from '../../api/accountPreferences.ts';
 import {appliedOverride} from '../../components/properties/folderOverrides.ts';
 import {afterMoveMode,messagesMoved,moveNeighbour,type MovedMessages} from '../moveEvents.ts';
 import {messagesTrashed} from '../trashEvents.ts';
 import {resolveSender} from '../../api/senderResolution.ts';
 import {newIdempotencyKey} from '../../api/recovery.ts';
 import { rememberSuccessfulSigninIfAllowed } from '../../api/rememberedSignins.ts';
-import { activateAccountPreferences, suspendAccountPreferences, preferenceAccount, preferenceAccountIsCurrent, observePreferenceAccount } from '../../api/accountPreferenceLifecycle.ts';
+import { activateAccountPreferences, suspendAccountPreferences, preferenceAccount, preferenceAccountIsCurrent, observePreferenceAccount, type PreferenceAccount } from '../../api/accountPreferenceLifecycle.ts';
 import {activeLinkedMailbox,installLinkedMailbox,setPrimaryMailboxAuthority} from '../../api/linkedMailboxSession.ts';
 import {forgetSession,rememberActiveMailbox,restoreMailbox,restoreView} from '../sessionRestore.ts';
 import {retryWhileUnreachable} from '../bootRetry.ts';
@@ -31,8 +32,9 @@ import { toastTarget } from '../../components/toast/context.ts';
 // derivation. The V1 session+mail behaviour is preserved verbatim; the
 // V2 surface is additive.
 
-import { batch,createSignal, createMemo, createEffect, getOwner, onCleanup, type Accessor } from 'solid-js';
-import {createMailReadCache, type PrefetchTrigger} from '../mailReadCache.ts';
+import { batch,createSignal, createMemo, createEffect, getOwner, onCleanup, untrack, type Accessor } from 'solid-js';
+import {onPageHide} from '../../api/unloadFlush.ts';
+import {createMailReadCache, type PrefetchTrigger, type RecordedListPolicy} from '../mailReadCache.ts';
 import {persistentMailStore} from '../../offline/persistentMail.ts';
 import {folderCachePredicate} from '../folderCache.ts';
 import {readMailCachePolicy} from '../mailCachePolicy.ts';
@@ -146,6 +148,17 @@ function mailboxReadResponse(response:JmapResponse,account:string):Extract<Cache
 }
 
 /** How long sign-in waits for the linked-mailbox list before opening the sign-in account. */
+/** The persistent tier of the sidebar snapshot (the verified-bootstrap record). */
+interface SidebarStore {
+  read(owner:PreferenceAccount):Promise<{policy:RecordedListPolicy;sidebar?:unknown}|undefined>;
+  writeSidebar(owner:PreferenceAccount,snapshot:SidebarSnapshot):Promise<boolean>;
+  removeSidebar(owner:PreferenceAccount):Promise<void>;
+}
+// Wired to `offline/verifiedBootstrap.ts` in the next step (t120-e5 step 1).
+const sidebarStore=null as SidebarStore|null;
+const settingsAreConfirmed=():boolean=>settingsLoadStatus()==='ready';
+/** How long the folder list waits after a change before it is kept, and how often counts alone reach the disk. */
+const SIDEBAR_WRITE_MS=2000,SIDEBAR_COUNT_STORE_MS=30_000;
 const FIRST_MAILBOX_WAIT_MS = 1500;
 
 /** The toast id of the pending undo; a new undo replaces the one on screen. */
@@ -504,9 +517,28 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   const sanitizedHtml = (): string | null => activeReader() ? activeReader()!.sanitizedHtml() : legacySanitizedHtml();
   const readLoading = (): boolean => activeReader()?.readLoading() ?? legacyReadLoading();
   const cacheOwner=()=>{const owner=preferenceAccount();return owner?.id===accountId()?owner:null;};
+  // t120: the folder list on screen, for the current account: a kept snapshot
+  // (display only, until the live list replaces it in place) or the live list.
+  let treeFrom:'snapshot-ram'|'snapshot-disk'|'live'|null=null;
+  /** The list rows on screen came from a kept page and no live answer has followed yet. */
+  let rowsKept=false;
+  /** No live first page has been applied for this account since it became current. */
+  let firstListPending=true;
+  /** The view opened from a snapshot, and whether that open failed. */
+  let snapshotOpen:{owner:PreferenceAccount;done:Promise<{ok:true}|{ok:false;error:unknown}>}|null=null;
+  /** The cache policy stored with the snapshot on disk: it admits reads of stored lists until this visit's settings are confirmed. */
+  let recordedPolicy:{owner:PreferenceAccount;policy:RecordedListPolicy}|null=null;
+  let keptPreferences:{owner:PreferenceAccount;document:AccountUiPreferences}|null=null;
+  let syncedPreferences:{owner:PreferenceAccount;document:AccountUiPreferences}|null=null;
+  let sidebarWriteTimer:ReturnType<typeof setTimeout>|undefined;
+  let sidebarStored={shape:'',at:0};
+  /** The request of the first page last loaded, and the source it was loaded for. */
+  let firstPageKey:{source:PageSource;key:string}|null=null;
   const readCache=createMailReadCache<CachedMailRead>({policy:readMailCachePolicy,currentOwner:cacheOwner,persistent:persistentMailStore<CachedMailRead>(),persistenceResolved:()=>settingsLoadStatus()==='ready',
     canPrefetch:()=>!switchingMailbox()&&!isOffline()&&!listLoading()&&!loadingMore()});
   const stopCacheAuthority=observePreferenceAccount(()=>{
+    treeFrom=null;rowsKept=false;firstListPending=true;snapshotOpen=null;recordedPolicy=null;keptPreferences=null;syncedPreferences=null;firstPageKey=null;
+    clearTimeout(sidebarWriteTimer);sidebarWriteTimer=undefined;sidebarStored={shape:'',at:0};
     readCache.syncPolicy();
     relocations.clear();
     eventsCountRead?.controller.abort();
@@ -514,9 +546,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     setEventsCounts(null);
   });
   createEffect(()=>{if(!readMailCachePolicy().enabled)clearLinkedMailboxCache();readCache.syncPolicy();});
-  const purgeOfflineCache=()=>{clearLinkedMailboxCache();void readCache.purge();};
+  const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner)void sidebarStore?.removeSidebar(owner).catch(()=>undefined);void readCache.purge();};
   if(typeof window!=='undefined')window.addEventListener('mw:offline-purge',purgeOfflineCache);
-  if(getOwner())onCleanup(()=>{stopCacheAuthority();eventsCountRead?.controller.abort();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
+  if(getOwner())onCleanup(()=>{stopCacheAuthority();clearTimeout(sidebarWriteTimer);eventsCountRead?.controller.abort();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
   const messageCacheKey=(id:Id)=>JSON.stringify(['message',id]);
   function cachedMessage(id:Id):Extract<CachedMailRead,{kind:'message'}>|undefined {
     const owner=cacheOwner();if(!owner)return;
@@ -633,7 +665,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
           if (isOffline()) throw new NetworkError('offline');
           return await loadFullMessage(account,id,signal);
         } catch (error) {
-          if (!(error instanceof NetworkError)) {if(error instanceof ApiError&&[401,403,404].includes(error.status))readCache.clear();throw error;}
+          if (!(error instanceof NetworkError)) {if(error instanceof ApiError&&[401,403,404].includes(error.status)){readCache.clear();forgetSidebar();}throw error;}
           const cached=cachedMessage(id)??await restoredMessage(id);if(cached)return cached;
           const email=messages().find(message=>message.id===id) ?? null;
           return {email,html:email ? await sanitizeStrip(extractHtmlBody(email)) : null};
@@ -1058,7 +1090,10 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
             if(applyCounts(response,'c0')){
               const removed=new Set(delta?.destroyed??[]),fresh=new Map(value.list.map(box=>[box.id,box]));
               markFoldersSet('network');
-              setMailboxes(boxes=>sortMailboxes(delta?[...boxes.filter(box=>!removed.has(box.id)).map(box=>fresh.get(box.id)??box),...value.list.filter(box=>!boxes.some(old=>old.id===box.id))]:value.list));
+              // A full list is the server's; a delta over a kept snapshot is not (the snapshot's state is never used for one).
+              if(!delta||treeFrom===null)treeFrom='live';
+              setMailboxes(boxes=>reconcileBoxes(boxes,sortMailboxes(delta?[...boxes.filter(box=>!removed.has(box.id)).map(box=>fresh.get(box.id)??box),...value.list.filter(box=>!boxes.some(old=>old.id===box.id))]:value.list)));
+              scheduleSidebarWrite();
               mailboxState=delta?.state??value.state;
               const selected=selectedMailboxId();
               if(selected&&selected!==EVENTS_VIEW_ID&&!mailboxes().some(box=>box.id===selected)){
@@ -2005,7 +2040,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
     const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
     markFoldersSet('network');
-    setMailboxes(boxes);
+    setLiveMailboxes(boxes);
     const selected = selectedMailboxId();
     // The Events view (t78) is not a folder the server lists; it stays selected.
     if (selected && selected !== EVENTS_VIEW_ID && !boxes.some(box => box.id === selected)) {
@@ -2018,34 +2053,121 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     return reloadFolders(true);
   }
 
-  let lastVerifiedSession:JmapSession|undefined;
-  async function loadMailboxes(verifiedSession?:JmapSession,warm?:LinkedMailboxSnapshot): Promise<void> {
-    const authority = preferenceAccount();
-    if (authority === null) return;
-    const current = () => preferenceAccountIsCurrent(authority);
-    // Load the destination's cache policy alongside folder discovery.
-    void loadSettings().catch(() => undefined);
-    const session = verifiedSession??await client.session();
-    if (!current()) return;
-    lastVerifiedSession=session;
-    setDownloadUrl(session.downloadUrl);
-    setExactFromDomain((session.capabilities['urn:mailwoman:search'] as {exactFromDomain?:boolean}|undefined)?.exactFromDomain===true);
-    const primary = session.primaryAccounts[CAP_MAIL];
-    const acct = primary ?? Object.keys(session.accounts)[0] ?? null;
-    setAccountId(acct);
-    if (acct === null) {
-      setMailboxes([]);
+  // ── t120: sidebar snapshot ────────────────────────────────────────────────
+  // Admission, in one place. A snapshot is shown only (1) for the account that
+  // `client.me()` (boot) or `authorize` + identity validation (switch) has just
+  // verified, (2) when it names that account and was kept under that account's
+  // server, sign-in authority, link and storage authority, (3) while the cache
+  // policy allows folder lists to be kept, and (4) never over a list already on
+  // screen for the account. It is display only: the live `Mailbox/get` always
+  // follows and replaces it in place, and nothing is written back from it.
+  const sidebarCacheAllowed=():boolean=>{const policy=readMailCachePolicy();return policy.enabled&&policy.mailboxes;};
+  function sidebarOwnerOf(owner:PreferenceAccount|null):SidebarOwner|null {
+    const root=primaryIdentity?.storageAuthority;
+    return owner?.storageAuthority&&root?{root,linkId:activeLinkedMailbox()?.linkId??null,accountId:owner.id,authority:owner.storageAuthority}:null;
+  }
+  /** Keep the folder list on screen (RAM now; the encrypted record when its own gates allow). */
+  function writeSidebarSnapshot():void {
+    clearTimeout(sidebarWriteTimer);sidebarWriteTimer=undefined;
+    const owner=cacheOwner(),key=sidebarOwnerOf(owner),boxes=mailboxes();
+    // Only a list the server answered in this visit is kept: a snapshot on screen is never written back.
+    if(!owner||!key||treeFrom!=='live'||boxes.length===0||!sidebarCacheAllowed())return;
+    const preferences=syncedPreferences?.owner===owner?syncedPreferences.document:keptPreferences?.owner===owner?keptPreferences.document:undefined;
+    const snapshot=makeSidebarSnapshot(owner.id,boxes,mailboxState,preferences,Date.now());
+    if(!rememberSidebar(key,snapshot)){
+      // Over the per-entry size: not kept in either tier, and an older stored tree must not outlive it.
+      void sidebarStore?.removeSidebar(owner).catch(()=>undefined);
       return;
     }
-    const res = warm?.folders??await jmapCall(mailboxGet(acct));
-    if (!current()) return;
-    countScope();
-    mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
-    const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
-    markFoldersSet(warm?.folders?'snapshot-ram':'network');
-    setMailboxes(boxes);
-    // t109: the folder (and search) this mailbox had before a reload, when it
-    // still exists; otherwise the inbox, quietly.
+    if(!sidebarStore||!settingsAreConfirmed()||!readMailCachePolicy().persistLists)return;
+    // Names, nesting and preferences reach the disk with the next write; counts alone at most every 30 s.
+    const shape=JSON.stringify([boxes.map(box=>[box.id,box.name,box.parentId,box.role,box.sortOrder]),preferences??null]),now=Date.now();
+    if(shape===sidebarStored.shape&&now-sidebarStored.at<SIDEBAR_COUNT_STORE_MS)return;
+    const before=sidebarStored;
+    sidebarStored={shape,at:now};
+    void sidebarStore.writeSidebar(owner,snapshot).then(stored=>{if(!stored&&sidebarStored.shape===shape&&sidebarStored.at===now)sidebarStored=before;},()=>undefined);
+  }
+  /** The server's folder list replaces what is shown, in place: a box that did not change keeps its object, so its row is not touched. */
+  function setLiveMailboxes(boxes:Mailbox[]):void {
+    treeFrom='live';
+    setMailboxes(previous=>reconcileBoxes(previous,boxes));
+    scheduleSidebarWrite();
+  }
+  /** The server refused this mailbox (401, 403) or it is gone (404): nothing kept for it stays, in memory or stored. */
+  function forgetSidebar():void {
+    const owner=preferenceAccount(),root=primaryIdentity?.storageAuthority;
+    if(root)dropSidebarMailbox(root,activeLinkedMailbox()?.linkId??null);
+    if(owner)void sidebarStore?.removeSidebar(owner).catch(()=>undefined);
+  }
+  /** The live folder list was refused: a tree that is still the kept one is not shown any longer. */
+  function refusedFolders(error:unknown):void {
+    if(!(error instanceof ApiError)||![401,403,404].includes(error.status))return;
+    forgetSidebar();
+    if(treeFrom!==null&&treeFrom!=='live')unmountSnapshot();
+  }
+  function scheduleSidebarWrite():void {
+    if(sidebarWriteTimer===undefined&&treeFrom==='live')sidebarWriteTimer=setTimeout(writeSidebarSnapshot,SIDEBAR_WRITE_MS);
+  }
+  createEffect(()=>{mailboxes();settingsAreConfirmed();untrack(scheduleSidebarWrite);});
+  const stopSyncedPreferences=onSyncedPreferences((owner,document)=>{
+    if(!preferenceAccountIsCurrent(owner))return;
+    syncedPreferences={owner,document:sidebarPreferences(document)};
+    scheduleSidebarWrite();
+  });
+  if(getOwner())onCleanup(stopSyncedPreferences);
+  if(getOwner())onCleanup(onPageHide(()=>{if(sidebarWriteTimer!==undefined)writeSidebarSnapshot();}));
+  /** Take a snapshot-sourced tree (and the rows that came with it) off the screen: the live answers fill them. */
+  function unmountSnapshot():void {
+    batch(()=>{
+      treeFrom=null;
+      setMailboxes([]);
+      if(rowsKept){rowsKept=false;setMessages([]);setTotal(null);if(inFlight!==undefined)setListLoading(true);}
+    });
+  }
+  // Caching turned off: nothing kept in memory stays, and a tree that is still
+  // the snapshot leaves the screen. Before this visit's settings are confirmed
+  // only the stored tree's recorded policy admitted it; once they are confirmed
+  // and disagree (plan §2.2 step 4), it is unmounted here and the stored row is
+  // deleted by `offline/keptSettings.ts`.
+  createEffect(()=>{
+    const confirmed=settingsAreConfirmed(),policy=readMailCachePolicy();
+    const memory=policy.enabled&&policy.mailboxes,disk=memory&&policy.persistLists;
+    untrack(()=>{
+      if(!memory)clearSidebarSnapshots();
+      if(confirmed)recordedPolicy=null;
+      if(treeFrom==='snapshot-ram'&&!memory||treeFrom==='snapshot-disk'&&(!memory||confirmed&&!disk))unmountSnapshot();
+    });
+  });
+  /** Show `snapshot` for `authority`. Returns whether it was shown. */
+  function applySidebarSnapshot(authority:PreferenceAccount,snapshot:SidebarSnapshot,source:'snapshot-ram'|'snapshot-disk'):boolean {
+    if(!preferenceAccountIsCurrent(authority)||snapshot.accountId!==authority.id||accountId()!==authority.id||treeFrom!==null||snapshot.boxes.length===0||!sidebarCacheAllowed())return false;
+    batch(()=>{
+      countScope();
+      markFoldersSet(source);
+      setMailboxes(sortMailboxes(snapshot.boxes));
+      treeFrom=source;
+      if(snapshot.preferences&&displayKeptPreferences(authority,snapshot.preferences))keptPreferences={owner:authority,document:snapshot.preferences};
+    });
+    return true;
+  }
+  /** Read the stored tree for the account that was just verified and show it, unless the live list came first. */
+  async function showStoredSidebar(authority:PreferenceAccount):Promise<void> {
+    if(!sidebarStore||!authority.storageAuthority||treeFrom!==null)return;
+    let record:{policy:RecordedListPolicy;sidebar?:unknown}|undefined;
+    try{record=await sidebarStore.read(authority);}catch{return;}
+    if(!preferenceAccountIsCurrent(authority)||!record||record.sidebar===undefined||treeFrom!==null)return;
+    const policy=record.policy;
+    // The store admits a row only under a recorded policy that allowed it; this visit's confirmed policy, once known, decides.
+    if(!policy.enabled||!policy.mailboxes||!policy.persistLists)return;
+    if(settingsAreConfirmed()){const now=readMailCachePolicy();if(!now.enabled||!now.mailboxes||!now.persistLists)return;}
+    const snapshot=parseSidebarSnapshot(record.sidebar,authority.id);
+    if(!snapshot){void sidebarStore.removeSidebar(authority).catch(()=>undefined);return;}
+    if(!settingsAreConfirmed())recordedPolicy={owner:authority,policy};
+    if(applySidebarSnapshot(authority,snapshot,'snapshot-disk'))openSnapshotView(authority);
+    else if(recordedPolicy?.owner===authority&&treeFrom!=='snapshot-disk')recordedPolicy=null;
+  }
+  /** t109: open the folder (and search) this mailbox had before a reload, when it still exists; otherwise the inbox, quietly. */
+  async function openRestoredView(authority:PreferenceAccount,boxes:Mailbox[]):Promise<void> {
     const restored = restoreView(primaryIdentity?.storageAuthority, authority, activeLinkedMailbox()?.linkId ?? null);
     const folder = (restored?.folder !== undefined ? boxes.find((m) => m.id === restored.folder) : undefined)
       ?? boxes.find((m) => m.role === 'inbox') ?? boxes[0];
@@ -2056,6 +2178,73 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       return;
     }
     await selectMailbox(folder.id);
+  }
+  /** Open the restored view over a snapshot tree; `loadMailboxes` reads the outcome when the live list arrives. */
+  function openSnapshotView(authority:PreferenceAccount):void {
+    const done=openRestoredView(authority,mailboxes()).then(()=>({ok:true as const}),(error:unknown)=>({ok:false as const,error}));
+    snapshotOpen={owner:authority,done};
+  }
+
+  let lastVerifiedSession:JmapSession|undefined;
+  async function loadMailboxes(verifiedSession?:JmapSession,kept?:SidebarSnapshot): Promise<void> {
+    const authority = preferenceAccount();
+    if (authority === null) return;
+    const current = () => preferenceAccountIsCurrent(authority);
+    // Load the destination's cache policy alongside folder discovery.
+    void loadSettings().catch(() => undefined);
+    // A native shell learns its JMAP address from the session: there the stored
+    // tree waits for it, so a click on a kept folder is sent to the right place.
+    const native=(globalThis as {__MW_CONFIG__?:{native?:boolean}}).__MW_CONFIG__?.native===true;
+    if(!kept&&!(native&&!verifiedSession))void showStoredSidebar(authority);
+    const session = verifiedSession??await client.session();
+    if (!current()) return;
+    lastVerifiedSession=session;
+    setDownloadUrl(session.downloadUrl);
+    setExactFromDomain((session.capabilities['urn:mailwoman:search'] as {exactFromDomain?:boolean}|undefined)?.exactFromDomain===true);
+    const primary = session.primaryAccounts[CAP_MAIL];
+    const acct = primary ?? Object.keys(session.accounts)[0] ?? null;
+    if(acct!==authority.id&&treeFrom!==null&&treeFrom!=='live')unmountSnapshot();
+    setAccountId(acct);
+    if (acct === null) {
+      setMailboxes([]);
+      return;
+    }
+    if(kept&&applySidebarSnapshot(authority,kept,'snapshot-ram')){
+      // A tree kept in this page (a switch): the first page is requested first,
+      // as before, and the live folder list follows it and replaces the tree in
+      // place, choosing a fallback when the selected folder is gone.
+      openSnapshotView(authority);
+      const outcome=await snapshotOpen!.done;
+      if(!current())return;
+      if(!outcome.ok)throw outcome.error;
+      // A failed refresh leaves the kept folders usable; a refusal removes them.
+      void reloadFolders(false).catch((error:unknown)=>{if(current())refusedFolders(error);});
+      return;
+    }
+    if(!kept&&native&&!verifiedSession)void showStoredSidebar(authority);
+    let res:JmapResponse;
+    try{res = await jmapCall(mailboxGet(acct));}catch(error){if(current())refusedFolders(error);throw error;}
+    if (!current()) return;
+    countScope();
+    mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
+    const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
+    markFoldersSet('network');
+    setLiveMailboxes(boxes);
+    const opened=snapshotOpen?.owner===authority?snapshotOpen.done:null;
+    if(opened===null){await openRestoredView(authority,boxes);return;}
+    // The view was opened from the snapshot. A folder the server no longer lists
+    // gives way to the inbox at once (its rows go with the selection change).
+    const selected=selectedMailboxId();
+    if(selected&&selected!==EVENTS_VIEW_ID&&!boxes.some(box=>box.id===selected)){
+      const fallback=boxes.find(box=>box.role==='inbox')??boxes[0];
+      if(fallback)await selectMailbox(fallback.id);
+      else batch(()=>{setSelectedMailboxId(null);setMessages([]);setPageSource(null);});
+      return;
+    }
+    const outcome=await opened;
+    if(!current())return;
+    if(!outcome.ok)throw outcome.error;
+    if(selectedMailboxId()===null)await openRestoredView(authority,boxes);
   }
 
   // ── list fetching + paging (t22-e4) ──────────────────────────────────────
@@ -2215,10 +2404,39 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
    * one that can write, whichever order the two come back in.
    */
   async function loadFirstPage(acct: string, src: PageSource): Promise<void> {
-    setPageSource(src);
-    const req = beginListRequest();
-    setListLoading(true);
-    if(settingsLoadStatus()!=='ready'){
+    let req!:ListRequest,request!:JmapRequest,key!:string,owner=null as PreferenceAccount|null,cached=undefined as JmapResponse|undefined;
+    let networkChecked=false,painted=false,settled=false;
+    const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);painted=true;setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
+    // t120: the stored tree's recorded policy admits the read of this folder's
+    // stored first page before this visit's settings are confirmed. It admits
+    // nothing else: no write, no prefetch, nothing that is not already on disk.
+    const recorded=():RecordedListPolicy|undefined=>{const account=cacheOwner();return account&&recordedPolicy?.owner===account&&!settingsAreConfirmed()?recordedPolicy.policy:undefined;};
+    // What a cached click shows, in one flush with the selection: the request,
+    // a page held in memory when there is one, and the loading state. A miss
+    // leaves the list as it is until the next frame; the skeleton appears then,
+    // unless the stored page or the network has answered first.
+    const prelude=():void=>{
+      request=pageRequest(acct,src,0,pageSize(),true);owner=cacheOwner();key=JSON.stringify(request);
+      firstPageKey={source:src,key};
+      const hit=owner?readCache.peek(owner,key,'mailbox')?.value:undefined;
+      const area=firstListPending&&sidebarCacheAllowed()?sidebarOwnerOf(owner):null;
+      cached=hit?.kind==='mailbox'?hit.response:area?peekFirstPage(area,request)??linkedMailboxCachedPage(area.root,area.linkId,acct,area.authority,request):undefined;
+      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);rowsKept=true;markFolderRows('ram');}catch{cached=undefined;painted=false;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
+      if(cached){setListLoading(false);return;}
+      if(listLoading())return;
+      const show=():void=>{if(!painted&&!settled&&isCurrent(req))setListLoading(true);};
+      if(typeof requestAnimationFrame!=='function'||typeof document!=='undefined'&&document.visibilityState==='hidden')show();
+      else requestAnimationFrame(show);
+    };
+    // The wait for the cache policy stays only where nothing says what it was:
+    // no kept settings and no recorded policy.
+    const wait=settingsLoadStatus()!=='ready'&&recorded()===undefined;
+    batch(()=>{
+      setPageSource(src);
+      req=beginListRequest();
+      if(wait)setListLoading(true);else prelude();
+    });
+    if(wait){
       const settingsRequest = loadSettings();
       // loadSettings can restore the verified account's settings synchronously.
       // When it does, paint cached rows while its network refresh is in flight.
@@ -2233,21 +2451,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         }
       }
       if(!isCurrent(req)){endListRequest(req);return;}
+      batch(prelude);
     }
-    const request=pageRequest(acct,src,0,pageSize(),true),owner=cacheOwner();
-    const key=JSON.stringify(request);
-    const hit=owner?readCache.peek(owner,key,'mailbox')?.value:undefined;
-    let cached=hit?.kind==='mailbox'?hit.response:primaryIdentity?.storageAuthority&&owner?.storageAuthority&&readMailCachePolicy().enabled&&readMailCachePolicy().mailboxes?linkedMailboxCachedPage(primaryIdentity.storageAuthority,activeLinkedMailbox()?.linkId??null,acct,owner.storageAuthority,request):undefined;
-    let networkChecked=false;
-    const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
     try {
-      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);markFolderRows('ram');}catch{cached=undefined;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
-      setListLoading(!cached);
       // Durable metadata is painted before its authenticated delta refresh.
       if(!cached&&owner){
-        const saved=await readCache.restore(owner,key,'mailbox');if(!isCurrent(req))return;
+        const policy=recorded();
+        const saved=await readCache.restore(owner,key,'mailbox',policy?{recordedPolicy:policy}:undefined);if(!isCurrent(req))return;
         if(saved?.kind==='mailbox'){
-          try{mailboxReadResponse(saved.response,acct);cached=saved.response;apply(cached);setListLoading(false);markFolderRows('disk');}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}
+          try{mailboxReadResponse(saved.response,acct);cached=saved.response;batch(()=>{apply(saved.response);rowsKept=true;setListLoading(false);});markFolderRows('disk');}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}
         }
       }
       let res:JmapResponse;
@@ -2262,7 +2474,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (!isCurrent(req)) return;
       res=await fillMissing(res,request,req.signal);
       if (!isCurrent(req)) return;
-      apply(res);
+      batch(()=>{apply(res);rowsKept=false;firstListPending=false;});
       markFolderRows('network');
       if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct));
       if(networkChecked&&src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
@@ -2276,14 +2488,16 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         if(!isCurrent(req))return;
         if(saved?.kind==='mailbox'){try{mailboxReadResponse(saved.response,acct);apply(saved.response);return;}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
       }
-      if(err instanceof ApiError&&[401,403,404].includes(err.status))readCache.clear();
+      if(err instanceof ApiError&&[401,403,404].includes(err.status)){readCache.clear();forgetSidebar();}
       // Retained rows belong to the previous folder and must not become active
       // under the newly selected folder after a failed request.
+      rowsKept=false;
       setMessages([]);
       setTotal(null);
       setExhausted(true);
       throw err;
     } finally {
+      settled=true;
       if (isCurrent(req)) setListLoading(false);
       endListRequest(req);
       finishPendingRefresh();
@@ -2385,16 +2599,22 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   async function selectMailbox(id: Id): Promise<void> {
-    setSelectedMailboxId(id);
-    setSearchActive(false);
-    setSearch('');
-    cancelMarkRead();
-    clearSelection();
-    setOpenEmail(null);
-    setSanitizedHtml(null);
-    const acct = accountId();
-    if (acct === null) return;
-    await loadFirstPage(acct, id === EVENTS_VIEW_ID && eventsUpcoming() ? { kind: 'mailbox', mailboxId: id, upcoming: true } : { kind: 'mailbox', mailboxId: id });
+    // t120: the selection and the synchronous part of the list load commit in
+    // one flush, so a click whose rows are in memory shows the highlight and
+    // the rows together and never mounts the loading state.
+    let opening:Promise<void>|undefined;
+    batch(()=>{
+      setSelectedMailboxId(id);
+      setSearchActive(false);
+      setSearch('');
+      cancelMarkRead();
+      clearSelection();
+      setOpenEmail(null);
+      setSanitizedHtml(null);
+      const acct = accountId();
+      if (acct !== null) opening = loadFirstPage(acct, id === EVENTS_VIEW_ID && eventsUpcoming() ? { kind: 'mailbox', mailboxId: id, upcoming: true } : { kind: 'mailbox', mailboxId: id });
+    });
+    await opening;
   }
 
   async function setEventsUpcoming(on: boolean): Promise<void> {
@@ -2511,6 +2731,17 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
 
   function refreshMessageOrder(): Promise<void> {
+    // t120: the view calls this whenever an input of the order may have changed,
+    // which includes every folder selection. When the first-page request for
+    // what is open is the one already loaded or in flight, the order did not
+    // change: a second read would only empty the read cache and repeat the load.
+    const acct=accountId(),source=pageSource();
+    if(acct!==null&&source!==null){
+      const key=JSON.stringify(pageRequest(acct,source,0,pageSize(),true));
+      if(firstPageKey?.source===source&&firstPageKey.key===key)return Promise.resolve();
+      // The list is about to be re-read with this request.
+      firstPageKey={source,key};
+    }
     return refreshCurrentList(true);
   }
 
@@ -3178,27 +3409,54 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     if(!owner?.storageAuthority||!primaryIdentity?.storageAuthority)throw new Error(t('linked-accounts-changed'));
     const current=()=>preferenceAccountIsCurrent(owner);
     const sourceUser=me(),source=pageSource();
+    // t120: what this mailbox shows is kept for the way back: the folder tree
+    // now (its pending write would be dropped with the account), and the first
+    // page of the folder that is open.
+    writeSidebarSnapshot();
     if(readMailCachePolicy().enabled&&sourceUser?.storageAuthority&&lastVerifiedSession&&source?.kind==='mailbox'&&loadedStart()===0&&messages().length){
       const ids=messages().slice(0,pageSize()).map(email=>email.id);
+      const leaving=sidebarCacheAllowed()&&!rowsKept?sidebarOwnerOf(cacheOwner()):null;
+      if(leaving)rememberFirstPage(leaving,pageRequest(sourceUser.accountId,source,0,pageSize(),true),{sessionState:lastVerifiedSession.state,methodResponses:[['Email/query',{accountId:sourceUser.accountId,ids,position:0,total:total()??undefined,canCalculateChanges:false},'q'],['Email/get',{accountId:sourceUser.accountId,state:'cached',list:messages().slice(0,pageSize()),notFound:[]},'g']]});
       rememberLinkedMailbox(primaryIdentity.storageAuthority,activeLinkedMailbox()?.linkId??null,{user:sourceUser,discovery:lastVerifiedSession,context:activeLinkedMailbox(),folders:{sessionState:lastVerifiedSession.state,methodResponses:[['Mailbox/get',{accountId:sourceUser.accountId,state:mailboxState??'cached',list:mailboxes()},'c0']]},page:{request:pageRequest(sourceUser.accountId,source,0,pageSize(),true),response:{sessionState:lastVerifiedSession.state,methodResponses:[['Email/query',{accountId:sourceUser.accountId,ids,position:0,total:total()??undefined,canCalculateChanges:false},'q'],['Email/get',{accountId:sourceUser.accountId,state:'cached',list:messages().slice(0,pageSize()),notFound:[]},'g']]}}},linkedCacheLimits());
     }
-    const api=createLinkedAccountsApi();
+    const api=createLinkedAccountsApi(),root=primaryIdentity.storageAuthority;
     // Set before anything is awaited: the picker marks the destination on the
     // next frame. The target names the pick only; no destination data is involved.
     batch(()=>{setSwitchingMailboxTarget(linkId);setSwitchingMailboxName(label??(linkId===null?primaryIdentity!.username:null));setSwitchingMailbox(true);});
     try {
+      // t120: a linked mailbox's identity is read together with `authorize`
+      // unless a copy younger than 120 s is held. The server checks each of the
+      // three requests on its own (the preload path already reads identity
+      // without `authorize`); nothing is used or shown until `authorize` has
+      // answered and the identity has been validated against it below.
+      const early=linkId!==null&&!(readMailCachePolicy().enabled&&hasLinkedMailboxIdentity(root,linkId))?Promise.all([client.me({linkId}),client.session({linkId})]):null;
+      early?.catch(()=>undefined);
       const selected=linkId===null?null:(await api.authorize(linkId)).context;
       if(!current())throw new DOMException('Mailbox changed','AbortError');
       if(selected&&selected.linkId!==linkId)throw new Error(t('linked-accounts-changed'));
       // t99: both endpoints of the target are read at once (each is ~0.35 s for
       // a linked mailbox); both are still verified below before anything shows.
-      const warm=readMailCachePolicy().enabled?peekLinkedMailbox(primaryIdentity.storageAuthority,linkId,selected?.accountId??primaryIdentity.accountId,selected?.storageAuthority??primaryIdentity.storageAuthority):undefined;
-      const [user,discovery]=warm?[warm.user,warm.discovery]:await Promise.all([client.me({linkId}),client.session({linkId})]);
+      const warm=readMailCachePolicy().enabled?peekLinkedMailbox(root,linkId,selected?.accountId??primaryIdentity.accountId,selected?.storageAuthority??primaryIdentity.storageAuthority):undefined;
+      const [user,discovery]=warm?[warm.user,warm.discovery]:await (early??Promise.all([client.me({linkId}),client.session({linkId})]));
       if(!current())throw new DOMException('Mailbox changed','AbortError');
       if(selected)validateLinkedAccountContext(selected,user,discovery);
       else if(user.accountId!==primaryIdentity.accountId||user.storageAuthority!==primaryIdentity.storageAuthority
         ||discovery.primaryAccounts[CAP_MAIL]!==user.accountId||!discovery.accounts[user.accountId])throw new Error(t('linked-accounts-changed'));
       markAccountVerified('switch');
+      // t120: the destination is verified. Its kept folder tree, when one is held
+      // for exactly this server, sign-in, link, account and authority, is shown
+      // in the same flush as the change of mailbox, so the sidebar does not pass
+      // through its loading state; the live folder list follows either way.
+      let kept:SidebarSnapshot|undefined;
+      if(sidebarCacheAllowed()&&user.storageAuthority){
+        kept=peekSidebar({root,linkId,accountId:user.accountId,authority:user.storageAuthority});
+        if(!kept&&warm){
+          // A preloaded mailbox not opened in this page yet: its verified folder list (younger than 120 s).
+          // It came from the server in this page and was checked when it was kept; it was never stored.
+          try{kept=makeSidebarSnapshot(user.accountId,responseFor<MailboxGetResponse>(warm.folders,'c0').list,undefined,undefined,warm.at);}catch{kept=undefined;}
+        }
+      }
+      let opening:Promise<void>|undefined;
       batch(()=>{
         suspendAccountPreferences();
         for(const view of readerViews)view.closeMessage();
@@ -3208,15 +3466,19 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         setPageSource(null);setTotal(null);setLoadedStart(0);setExhausted(true);setListLoading(false);setLoadingMore(false);
         installLinkedMailbox(selected);setMe(user);setAccountId(user.accountId);
         activateAccountPreferences(user.accountId,user.storageAuthority);
+        rememberActiveMailbox(root,linkId);
+        // Runs up to its first request inside this flush: with a kept tree that is
+        // the tree, the restored selection and, when held, the folder's first page.
+        opening=loadMailboxes(discovery,kept);
+        // The destination is on screen: the switch is over for the picker and the
+        // sidebar, while the live folder list and first page are still on their way.
+        if(treeFrom==='snapshot-ram'){setSwitchingMailbox(false);setSwitchingMailboxName(null);setSwitchingMailboxTarget(undefined);}
       });
-      rememberActiveMailbox(primaryIdentity.storageAuthority,linkId);
-      const destination=preferenceAccount();
-      await loadMailboxes(discovery,warm);
-      // The first page already went through its cache and refresh policy.
-      // Revalidate the cached folder list and select a fallback if needed.
-      if(warm&&destination&&preferenceAccountIsCurrent(destination)){
-        void reloadFolders(false).catch(()=>{/* Cached folders remain usable. */});
-      }
+      await opening;
+    }catch(error){
+      // Access to the destination was refused, or it is gone: nothing kept for it stays.
+      if(error instanceof ApiError&&[401,403,404].includes(error.status))dropSidebarMailbox(root,linkId);
+      throw error;
     }finally{api.dispose();batch(()=>{setSwitchingMailbox(false);setSwitchingMailboxName(null);setSwitchingMailboxTarget(undefined);});}
   }
 

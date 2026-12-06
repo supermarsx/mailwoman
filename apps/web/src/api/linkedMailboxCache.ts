@@ -24,6 +24,12 @@ function matchingSnapshot(root:string,link:string|null,account:string,authority:
 export function hasLinkedMailbox(root:string,link:string|null,account:string,authority:string):boolean{
  return matchingSnapshot(root,link,account,authority)!==undefined;
 }
+/** t120: whether a verified identity younger than 120 s is held for this link, whatever account it resolved to.
+ * It only decides whether identity is requested early; `peekLinkedMailbox` still matches account and authority. */
+export function hasLinkedMailboxIdentity(root:string,link:string|null):boolean{
+ const value=rows.get(key(root,link))?.value;
+ return value!==undefined&&Date.now()-value.at<120000;
+}
 export function peekLinkedMailbox(root:string,link:string|null,account:string,authority:string):LinkedMailboxSnapshot|undefined{
  const value=matchingSnapshot(root,link,account,authority);
  return value?structuredClone(value):undefined;

@@ -3,6 +3,8 @@ import type {MailCachePolicy} from './mailCachePolicy.ts';
 import type {PersistentMailStore} from '../offline/persistentMail.ts';
 export type MailCacheKind='mailbox'|'message';
 export type PrefetchTrigger='hover'|'focus'|'idle';
+/** The part of a cache policy recorded with stored data that can admit a read of a stored list. */
+export interface RecordedListPolicy {enabled:boolean;mailboxes:boolean;persistLists:boolean;listRetentionSeconds:number}
 export interface PrefetchOptions {trigger:PrefetchTrigger;folderId?:string;folderRole?:string}
 type Loader<T>=(signal:AbortSignal)=>Promise<T>;
 interface Entry<T>{value:T;at:number;bytes:number;kind:MailCacheKind;key:string}
@@ -132,15 +134,29 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   }
  }
  function dispose(){disposed=true;clear();}
- async function restore(captured:PreferenceAccount,key:string,kind:MailCacheKind):Promise<T|undefined>{
+ /** `recordedPolicy` (t120): the cache policy stored with data already on disk, as it was confirmed when that data
+  * was written. While this visit's policy is not resolved yet it admits the READ of a stored list, bounded by the
+  * recorded retention, and nothing else: no write, no message body, and no read once the resolved policy says otherwise. */
+ async function restore(captured:PreferenceAccount,key:string,kind:MailCacheKind,request:{recordedPolicy?:RecordedListPolicy}={}):Promise<T|undefined>{
   const p=syncPolicy(),generation=restoreEpoch;
-  if(!admitted(captured)||!durable(kind,p)||options.persistenceResolved?.()===false)return;
+  if(!admitted(captured))return;
+  const recorded=recordedRead(kind,p,request.recordedPolicy);
+  if(!recorded&&(!durable(kind,p)||options.persistenceResolved?.()===false))return;
   try{
-   const value=kind==='mailbox'&&!p.keepIndefinitely?await options.persistent?.get(captured,key,kind,{maxAgeSeconds:p.listRetentionSeconds}):await options.persistent?.get(captured,key,kind);
+   const value=recorded?await options.persistent?.get(captured,key,kind,{maxAgeSeconds:recorded.listRetentionSeconds})
+    :kind==='mailbox'&&!p.keepIndefinitely?await options.persistent?.get(captured,key,kind,{maxAgeSeconds:p.listRetentionSeconds}):await options.persistent?.get(captured,key,kind);
    const current=syncPolicy();
-   if(generation!==restoreEpoch||!admitted(captured)||!durable(kind,current)||options.persistenceResolved?.()===false)return;
+   if(generation!==restoreEpoch||!admitted(captured))return;
+   // The policy may have been resolved during the read: then it alone decides.
+   if(options.persistenceResolved?.()===false?!recordedRead(kind,current,recorded):!durable(kind,current))return;
    return value;
   }catch{return;}
+ }
+ function recordedRead(kind:MailCacheKind,p:MailCachePolicy,recorded:RecordedListPolicy|undefined):RecordedListPolicy|undefined{
+  if(kind!=='mailbox'||!recorded||options.persistenceResolved?.()!==false)return;
+  if(recorded.enabled!==true||recorded.mailboxes!==true||recorded.persistLists!==true||!Number.isFinite(recorded.listRetentionSeconds)||recorded.listRetentionSeconds<=0)return;
+  // What is shown of this visit's settings so far can only narrow the read.
+  return p.enabled&&p.mailboxes?recorded:undefined;
  }
  function purge(predicate?:(key:string,kind:MailCacheKind,value?:T)=>boolean):Promise<void>{
   const captured=options.currentOwner();invalidate(predicate,{abort:false});
