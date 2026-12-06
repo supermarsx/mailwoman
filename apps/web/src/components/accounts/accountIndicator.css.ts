@@ -63,6 +63,8 @@ export const triggerText = style({ display: 'flex', flexDirection: 'column', fle
 export const triggerAddress = style([address, { fontWeight: vars.weight.bold }]);
 export const nameLine = style({display:'flex',alignItems:'center',minWidth:0});
 export const triggerSecondary = style([address, { fontSize: '.6875rem', color: vars.color.textDim }]);
+// The trigger names the mailbox just picked while the switch to it is under way (t120): shown lighter until it is open.
+globalStyle(`${picker}[data-pending="true"] ${triggerText}`, { opacity: 0.7 });
 
 export const chevron = style({
   flex: 'none',
@@ -149,6 +151,8 @@ export const row = style({
   selectors: {
     '&:last-child': { borderBlockEnd: 'none' },
     '&[data-active="true"]': { boxShadow: `inset 4px 0 0 ${vars.color.accent}` },
+    // The mailbox just picked, until the switch to it completes (t120).
+    '&[data-pending="true"]': { boxShadow: `inset 4px 0 0 ${vars.color.borderStrong}` },
     // The dragged row lifts and follows the pointer (transform set while dragging).
     '&[data-dragging="true"]': {
       zIndex: 2,

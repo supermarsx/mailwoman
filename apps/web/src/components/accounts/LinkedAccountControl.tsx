@@ -127,7 +127,7 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
     return live??unreadSeen()[key]??null;
   };
   async function select(id:string|null):Promise<void>{
-    markSwitchClicked(()=>app.switchingMailbox()||app.linkedMailboxId()===id);
+    markSwitchClicked(()=>app.switchingMailbox()||app.switchingMailboxTarget?.()===id||app.linkedMailboxId()===id);
     if(!await confirmShellNavigation())return;
     setError('');
     const choice=listed()?mailboxChoices(listed()!,unreadFor).find(item=>item.linkId===id):undefined;
@@ -152,7 +152,7 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
   const plain=():JSX.Element=><MailboxPlain variant={props.variant??'full'} address={address()} nickname={mailboxNickname(app.linkedMailboxId())} avatar={mailboxAvatar(app.linkedMailboxId())} unread={activeInboxUnread()}/>;
   return <Show when={(listed()?.accounts.length??0)>0?listed():undefined} fallback={plain()}>{value=>
     <div class={css.control}>
-      <MailboxPicker variant={props.variant??'full'} choices={mailboxChoices(value(),unreadFor)} activeLinkId={app.linkedMailboxId()}
+      <MailboxPicker variant={props.variant??'full'} choices={mailboxChoices(value(),unreadFor)} activeLinkId={app.linkedMailboxId()} pendingLinkId={app.switchingMailboxTarget?.()}
         unified={unifiedAvailable()&&unifiedAccountEnabled()?{avatar:parseUnifiedAvatar(baseUnifiedPreference('avatar')),name:String(baseUnifiedPreference('name')??''),active:unifiedMailboxActive()&&!activeUnifiedGroup(),unread:unifiedUnread(),onSelect:()=>void selectUnified(),groups:unifiedGroups().map(group=>({id:group.id,name:group.name,avatar:parseUnifiedAvatar(group.avatar),active:unifiedMailboxActive()&&activeUnifiedGroup()===group.id,onSelect:()=>void selectUnified(group.id)}))}:undefined}
         busy={app.switchingMailbox()} error={error()} onOpen={statusWatcher()?.refresh}
         foldersFor={linkId=>snapshotFor(linkId)?.folders} onSelect={id=>void select(id)} onRenew={id=>setRenewing(id)}/>

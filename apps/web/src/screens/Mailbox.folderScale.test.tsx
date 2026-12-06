@@ -2,20 +2,20 @@
 // browser): scans over folder-sized arrays, DOM queries, and the rows a change touches. The oracles are wrappers
 // around Array.prototype / Element.prototype and a MutationObserver; none of them reads the code under test.
 //
-// Measured with this file, before the id indexes (b88a5f4c9) -> with them:
+// Measured with this file, before the id indexes (b88a5f4c9) -> with them (and the folder index of the mail slice):
 //                                   500 folders              2,000 folders
-//   selection change   scans        49,631 -> 513            232,171 -> 2,009   (2,000: measured without a focused row)
-//                      DOM queries  1,181 -> 3               not finished in 15 min -> 3
+//   selection change   scans        49,631 -> 13             232,171 -> 9       (2,000: measured without a focused row)
+//                      DOM queries  1,181 -> 2               not finished in 15 min -> 2
 //                      rows touched 393 (all) -> 2           1,893 (all) -> 2
-//   equal list         scans        22,035 -> 2              103,532 -> 2
+//   equal list         scans        22,035 -> 1              103,532 -> 1
 //                      mutations    520 -> 0                 2,506 -> 0
-//   one changed count  scans        22,036 -> 2,478          103,533 -> 11,476
+//   one changed count  scans        22,036 -> 1,977          103,533 -> 9,475
 //                      rows touched 393 (all) -> 1           1,893 (all) -> 1
-// What is left grows with the folder count and is outside the screen: on a selection change one list scan per folder in
-// `prefetchMailbox` (state/slices/mail.ts, asked by the idle-prefetch effect); on a list change `lockReason`
+// What still grows with the folder count on a list change is outside the screen: `lockReason`
 // (components/folderLayout.ts, twice per row) and `treeRows` (components/folderTree.ts, once per folder).
-import {afterEach,beforeEach,describe,expect,it} from 'vitest';
-import {cleanup,render,screen,waitFor} from '@solidjs/testing-library';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {createSignal} from 'solid-js';
+import {cleanup,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
 import {AppContext} from '../state/context.ts';
 import {createAppState} from '../state/store.ts';
 import {makeClient,mkEmail,MAILBOXES} from '../components/appHarness.tsx';
@@ -23,10 +23,13 @@ import {MailboxScreen} from './Mailbox.tsx';
 import {RealtimeContext} from '../realtime/context.ts';
 import {createRealtimeController} from '../realtime/controller.ts';
 import {clearSettings,loadSettings} from '../api/settings.ts';
-import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
-import {setAccountUiPreferences} from '../api/accountPreferences.ts';
+import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
+import {accountUiPreferenceStatus,accountUiPreferencesShown,setAccountUiPreferences,startAccountUiPreferences} from '../api/accountPreferences.ts';
+import {displayKeptPreferences} from '../state/sidebarSnapshot.ts';
 import {WORKSPACE_STORAGE_KEY} from '../realtime/workspaceStorage.ts';
 import type {JmapRequest,Mailbox} from '../api/jmap-types.ts';
+import type {AppState} from '../state/store.ts';
+import * as warm from '../boot/warm/registry.ts';
 
 /** `count` folders: the three system folders, then user folders nested four levels (1 + 3 + 9 + 27 per root). */
 function tree(count:number):Mailbox[] {
@@ -51,14 +54,14 @@ beforeEach(async()=>{suspendAccountPreferences();clearSettings();localStorage.re
 afterEach(()=>{cleanup();clearSettings();});
 
 /** Mounts the screen over a server whose every Mailbox/get answer is a fresh copy of `server` (as a network answer is). */
-async function mount(server:Mailbox[]){
+async function mount(server:Mailbox[],wrap:(app:AppState)=>AppState=app=>app){
  const client=makeClient({emails:[mkEmail('a')],mailboxes:server});const original=client.jmap;
  client.jmap=(async(request:JmapRequest)=>{
   const response=await original(request);
   for(const call of response.methodResponses)if(call[0]==='Mailbox/get')(call[1] as {list:Mailbox[]}).list=server.map(box=>({...box}));
   return response;
  }) as typeof client.jmap;
- const app=createAppState(client);const realtime=createRealtimeController();
+ const app=wrap(createAppState(client));const realtime=createRealtimeController();
  await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{}}),{headers:{'content-type':'application/json'}})});
  await app.login({username:'me@example.org',password:'p'});
  render(()=><AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}><MailboxScreen/></RealtimeContext.Provider></AppContext.Provider>);
@@ -101,14 +104,21 @@ async function touched(run:()=>Promise<void>):Promise<{rows:Set<string>;badges:n
 }
 
 // Bounds, set from the measured values above; they only go down. `folders` is the folder count.
-// A selection change: one scan per folder (see above) plus a constant; a constant number of DOM queries.
-const selectionScans=(folders:number):number=>folders+24,SELECTION_QUERIES=8;
-// An equal list scans nothing per folder; a changed count is allowed the per-folder scans named above.
-const EQUAL_LIST_SCANS=8,changedListScans=(folders:number):number=>6*folders;
+// A selection change scans a constant number of folder-sized arrays and makes a constant number of DOM queries.
+const SELECTION_SCANS=24,SELECTION_QUERIES=8;
+// An equal list scans nothing per folder. A changed count still pays the per-folder scans named above; the bound is the
+// measured value with about 1% of room, so one more scan per row (383 and 1,893 rows) does not fit.
+const EQUAL_LIST_SCANS=8,CHANGED_LIST_SCANS:Readonly<Record<number,number>>={500:2000,2000:9500};
+// Reads of the open folder's id by the screen during one selection change: a constant, not one or more per row.
+const SELECTION_READS=24;
 
 describe.each([500,2000])('folder tree at %i folders',count=>{
  it('a selection change, a one-count change and an equal list each touch a bounded number of rows',async()=>{
-  const server=tree(count);const app=await mount(server);
+  // Reads of the open folder's id made from the screen's own file (the slice reads its own signal, and the message
+  // list and other components their own way): a row that reads it itself adds one or more per row.
+  let selectionReads=0;
+  const fromScreen=():boolean=>(new Error().stack??'').split(String.fromCharCode(10))[3]?.includes('Mailbox.tsx')===true;
+  const server=tree(count);const app=await mount(server,inner=>({...inner,selectedMailboxId:()=>{if(fromScreen())selectionReads++;return inner.selectedMailboxId();}}));
   const total=region().querySelectorAll('[data-folder-id]').length;
   // Every folder is in the tree except what the three collapsed folders hide.
   expect(total).toBeGreaterThan(count-200);
@@ -119,6 +129,7 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
   const target='f300';expect(buttonOf(target)).not.toBeNull();
   rowOf('archive').focus();await settle(20);
   let selection!:Awaited<ReturnType<typeof touched>>;
+  selectionReads=0;
   const work=await counted(Math.floor(count/4),async()=>{
    selection=await touched(async()=>{
     await app.selectMailbox(target);
@@ -126,6 +137,7 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
     await settle(20);
    });
   });
+  const reads=selectionReads;
   const selected=[rowOf(target).getAttribute('aria-selected'),rowOf('inbox').getAttribute('aria-selected'),region().querySelectorAll('.sidebar__box--active').length];
   // 2. An equal list (fresh objects, same content).
   let equal!:Awaited<ReturnType<typeof touched>>;
@@ -142,19 +154,20 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
     await settle(20);
    });
   });
-  console.info(`[folderScale ${count}] selection: scans=${work.scans} queries=${work.queries} rows=${selection.rows.size} records=${selection.records}`
+  console.info(`[folderScale ${count}] selection: scans=${work.scans} queries=${work.queries} reads=${reads} rows=${selection.rows.size} records=${selection.records}`
    +` | equal list: scans=${equalWork.scans} records=${equal.records} rows=${equal.rows.size}`
    +` | one count: scans=${deltaWork.scans} records=${delta.records} rows=${delta.rows.size} badges=${delta.badges}`);
 
   expect(selected).toEqual(['true','false',1]);
   expect([...selection.rows].sort()).toEqual(['inbox',target].sort());
-  expect(work.scans).toBeLessThanOrEqual(selectionScans(count));
+  expect(work.scans).toBeLessThanOrEqual(SELECTION_SCANS);
   expect(work.queries).toBeLessThanOrEqual(SELECTION_QUERIES);
+  expect(reads).toBeLessThanOrEqual(SELECTION_READS);
   expect(equal.records).toBe(0);
   expect(equalWork.scans).toBeLessThanOrEqual(EQUAL_LIST_SCANS);
   expect([...delta.rows]).toEqual([changed]);
   expect(delta.badges).toBe(1);
-  expect(deltaWork.scans).toBeLessThanOrEqual(changedListScans(count));
+  expect(deltaWork.scans).toBeLessThanOrEqual(CHANGED_LIST_SCANS[count]!);
  },900_000);
 });
 
@@ -198,5 +211,137 @@ describe('folder rows across a list replacement',()=>{
   await settle(20);
   expect(region().contains(document.activeElement)).toBe(true);
   expect(document.activeElement===rowOf('inbox')||document.activeElement===buttonOf('inbox')).toBe(true);
+ },120_000);
+});
+
+describe('the folder tree while a picked mailbox is being verified',()=>{
+ it('keeps the rows of the mailbox being left, dimmed and busy, and clears the mark when the pick is refused',async()=>{
+  const [target,setTarget]=createSignal<string|null|undefined>(undefined);
+  await mount(tree(30),app=>({...app,switchingMailboxTarget:target}));
+  const nav=document.querySelector<HTMLElement>('aside.sidebar .sidebar__nav')!,row=rowOf('f3');
+  expect(nav).toHaveAttribute('aria-busy','false');expect(nav).not.toHaveAttribute('data-switching');
+  setTarget('link-a');
+  expect(nav).toHaveAttribute('aria-busy','true');expect(nav).toHaveAttribute('data-switching','true');
+  expect(rowOf('f3')).toBe(row);expect(document.querySelector('aside.sidebar [data-folder-region] .async-pending,aside.sidebar [aria-busy="true"] [data-folder-id]')).not.toBeNull();
+  setTarget(undefined);
+  expect(nav).toHaveAttribute('aria-busy','false');expect(nav).not.toHaveAttribute('data-switching');expect(rowOf('f3')).toBe(row);
+  // A target that is the open mailbox (the verified change has happened) is not "being left".
+  setTarget(null);
+  expect(nav).not.toHaveAttribute('data-switching');
+ },120_000);
+});
+
+describe('the folder tree after a change of mailbox',()=>{
+ it('waits for the preferences request without a kept copy, and shows the tree from the kept copy while that request is still pending',async()=>{
+  // The preferences transport is the test's: the first read answers, every later one stays pending.
+  startAccountUiPreferences()();
+  let reads=0;
+  const stop=startAccountUiPreferences({
+   load:()=>reads++===0?Promise.resolve({preferences:{},etag:'"1"'}):new Promise(()=>undefined),
+   save:async(preferences,etag)=>({preferences,etag}),
+  });
+  try{
+   await mount(tree(30));
+   const sidebar=():HTMLElement=>document.querySelector<HTMLElement>('aside.sidebar')!;
+   expect(sidebar().querySelectorAll('[data-folder-id]').length).toBeGreaterThan(20);
+   const before=preferenceAccount()!,readsBefore=reads;
+   suspendAccountPreferences();activateAccountPreferences(before.id,before.storageAuthority);
+   await waitFor(()=>expect(accountUiPreferenceStatus()).toBe('loading'));
+   expect(reads).toBe(readsBefore+1);expect(accountUiPreferencesShown()).toBe(false);
+   await waitFor(()=>expect(sidebar().querySelectorAll('[data-folder-id]').length).toBe(0));
+   expect(sidebar()).toHaveAttribute('aria-busy','true');
+   await settle(100);
+   expect(sidebar().querySelectorAll('[data-folder-id]').length).toBe(0);
+   // The kept copy of this account's last synced preferences is displayed: the tree is back, with that copy applied.
+   expect(displayKeptPreferences(preferenceAccount()!,{folderCollapsed:['f1']})).toBe(true);
+   expect(accountUiPreferencesShown()).toBe(true);
+   await waitFor(()=>expect(sidebar().querySelectorAll('[data-folder-id]').length).toBeGreaterThan(5));
+   expect(sidebar()).toHaveAttribute('aria-busy','false');
+   expect(rowOf('f1')).toHaveAttribute('aria-expanded','false');
+   expect(region().querySelector('[data-folder-id="f2"]')).toBeNull();
+   // The request has still not answered.
+   expect(accountUiPreferenceStatus()).toBe('loading');expect(reads).toBe(readsBefore+1);
+  }finally{stop();}
+ },120_000);
+});
+
+describe('re-reading the message list for its order',()=>{
+ it('does not happen when a folder is opened, and happens once when the order in effect changes',async()=>{
+  const refresh=vi.fn(async()=>undefined);
+  const app=await mount(tree(30),inner=>({...inner,refreshMessageOrder:refresh}));
+  await settle(50);refresh.mockClear();
+  for(const id of ['f3','archive','f7','inbox']){
+   await app.selectMailbox(id);
+   await waitFor(()=>expect(buttonOf(id).classList.contains('sidebar__box--active')).toBe(true));
+   await settle(20);
+  }
+  expect(refresh).not.toHaveBeenCalled();
+  await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'mail.messageListOrder':{value:'oldest',source:'user',locked:false}}}),{headers:{'content-type':'application/json'}})});
+  await waitFor(()=>expect(refresh).toHaveBeenCalledTimes(1));
+  await settle(50);expect(refresh).toHaveBeenCalledTimes(1);
+ },120_000);
+});
+
+describe('the Settings button of the sidebar',()=>{
+ it('warms the Settings pane on hover and focus after the dwell and on pointer-down, and not for a hover that leaves',async()=>{
+  // The registry is the app's own; the test stands in for its host gates and for the pane's chunk.
+  const restore=warm.configureWarm({policyReady:()=>true,prefetchEnabled:()=>true,prefetchModules:()=>true,online:()=>true,constrained:()=>false,hidden:()=>false,inputPending:()=>false,preloadCatalogs:async()=>undefined});
+  const load=vi.fn(async()=>undefined);
+  try{
+   await mount(tree(10));
+   // A cold surface with the test's loader; after the mount, because the app's entry registers the real pane loader under the same id.
+   const cold=():void=>{warm.clearWarm();warm.registerSurface({id:'settings',load});load.mockClear();};
+   const button=document.querySelector<HTMLElement>('aside.sidebar .sidebar__settings')!;
+   const dwell=():Promise<void>=>settle(warm.HOVER_DWELL_MS+60);
+   // pointerenter / pointerleave themselves (the library's helpers send pointerover / pointerout).
+   const pointer=(type:'pointerenter'|'pointerleave'):void=>{button.dispatchEvent(new MouseEvent(type,{bubbles:false}));};
+   cold();
+   pointer('pointerenter');pointer('pointerleave');await dwell();
+   expect(load).not.toHaveBeenCalled();expect(warm.surfaceState('settings')).toBe('cold');
+   pointer('pointerenter');await dwell();
+   expect(load).toHaveBeenCalledTimes(1);expect(warm.surfaceState('settings')).toBe('warm');
+   cold();
+   fireEvent.focus(button);await dwell();
+   expect(load).toHaveBeenCalledTimes(1);
+   cold();
+   fireEvent.pointerDown(button,{button:0});await settle(20);
+   expect(load).toHaveBeenCalledTimes(1);
+  }finally{restore();warm.clearWarm();}
+ },120_000);
+ it('does the same for the Settings button of the ribbon, which the shell listens for',async()=>{
+  const restore=warm.configureWarm({policyReady:()=>true,prefetchEnabled:()=>true,prefetchModules:()=>true,online:()=>true,constrained:()=>false,hidden:()=>false,inputPending:()=>false,preloadCatalogs:async()=>undefined});
+  const load=vi.fn(async()=>undefined);
+  const app=await mount(tree(10));
+  try{
+   app.setLayout('ribbon');
+   // The Settings group is on the ribbon's View tab.
+   fireEvent.click(await waitFor(()=>{const tab=document.getElementById('ribbon-tab-view');expect(tab).not.toBeNull();return tab!;},{timeout:20_000}));
+   const button=await waitFor(()=>{const node=document.querySelector<HTMLElement>('[data-testid="ribbon-group-settings"] button');expect(node).not.toBeNull();return node!;},{timeout:20_000});
+   const cold=():void=>{warm.clearWarm();warm.registerSurface({id:'settings',load});load.mockClear();};
+   const dwell=():Promise<void>=>settle(warm.HOVER_DWELL_MS+60);
+   const inside=button.querySelector<HTMLElement>('svg,span')??button;
+   // Mouse events under the pointer names: jsdom has no PointerEvent, and the library's stand-in drops relatedTarget.
+   const over=(node:Element,from:Element):void=>{node.dispatchEvent(new MouseEvent('pointerover',{bubbles:true,relatedTarget:from}));};
+   const out=(node:Element,to:Element):void=>{node.dispatchEvent(new MouseEvent('pointerout',{bubbles:true,relatedTarget:to}));};
+   cold();
+   // Onto the button and off it again within the dwell: nothing is loaded.
+   over(inside,document.body);out(inside,document.body);await dwell();
+   expect(load).not.toHaveBeenCalled();
+   // Onto the button, then between its icon and label: still on it.
+   over(inside,document.body);out(inside,button);await dwell();
+   expect(load).toHaveBeenCalledTimes(1);
+   cold();
+   fireEvent.focusIn(button);await dwell();
+   expect(load).toHaveBeenCalledTimes(1);
+   cold();
+   fireEvent.pointerDown(inside,{button:0});await settle(20);
+   expect(load).toHaveBeenCalledTimes(1);
+   // Other controls of the ribbon do not warm Settings.
+   cold();
+   const other=[...document.querySelectorAll<HTMLElement>('[data-testid^="ribbon-group-"] button')].find(node=>!node.closest('[data-testid="ribbon-group-settings"]'));
+   expect(other).toBeDefined();
+   over(other!,document.body);fireEvent.pointerDown(other!,{button:0});await dwell();
+   expect(load).not.toHaveBeenCalled();
+  }finally{app.setLayout('default');restore();warm.clearWarm();}
  },120_000);
 });

@@ -125,6 +125,8 @@ export function MailboxPicker(props: {
   /** In the owner's saved order. */
   choices: readonly MailboxChoice[];
   activeLinkId: string | null;
+  /** The mailbox just picked, while the switch to it is not complete (t120): a link id, `null` for the sign-in mailbox, `undefined` when no switch is under way. The trigger shows it at once, marked pending; nothing of that mailbox's data is involved. */
+  pendingLinkId?: string | null | undefined;
   busy: boolean;
   error?: string;
   onSelect: (linkId: string | null) => void;
@@ -155,11 +157,18 @@ export function MailboxPicker(props: {
   let typed = '';
   let typedAt = 0;
 
+  /** The picked mailbox while it is pending: only one that is listed and is not the one already open. */
+  const pending = (): MailboxChoice | undefined => {
+    const target = props.pendingLinkId;
+    if (target === undefined || (target === props.activeLinkId && !props.unified?.active && !props.unified?.groups?.some(group => group.active))) return undefined;
+    return props.choices.find(choice => choice.linkId === target);
+  };
   const active = (): MailboxChoice | undefined => {
+    const waiting = pending(); if (waiting) return waiting;
     const group=props.unified?.groups?.find(group=>group.active);if(group)return {linkId:`@unified:${group.id}`,address:group.name,available:true,unread:null,avatar:group.avatar??{kind:'icon',icon:'inbox'}};
     return props.unified?.active?{linkId:'@unified',address:props.unified.name||t('unified-mail-title'),available:true,unread:props.unified.unread,avatar:props.unified.avatar??{kind:'icon',icon:'inbox'}}:props.choices.find((choice) => choice.linkId === props.activeLinkId) ?? props.choices[0];
   };
-  const linked = (): boolean => props.activeLinkId !== null;
+  const linked = (): boolean => (pending() ? pending()!.linkId : props.activeLinkId) !== null;
   const label = (): string => accountIndicatorLabel(active()?.address ?? '', linked(), active()?.nickname);
   const fullTitle = (choice: MailboxChoice): string => (choiceLabel(choice) === choice.address ? choice.address : `${choiceLabel(choice)}\n${choice.address}`);
   const showFolderCounts = () => settings()['accounts.showFolderCountsOnHover']?.value === true;
@@ -282,7 +291,7 @@ export function MailboxPicker(props: {
   };
 
   return (
-    <div class={css.picker} data-account-picker={props.variant} aria-busy={props.busy}>
+    <div class={css.picker} data-account-picker={props.variant} aria-busy={props.busy || !!pending()} data-pending={pending() ? 'true' : undefined} data-shown-link={active() ? (active()!.linkId ?? '@sign-in') : undefined}>
       <Show
         when={props.variant === 'icon'}
         fallback={
@@ -384,7 +393,7 @@ export function MailboxPicker(props: {
                   }).join('\n') || undefined;
                 });
                 return (
-                  <div class={css.row} role="none" data-mailbox-row data-active={isActive() ? 'true' : undefined}>
+                  <div class={css.row} role="none" data-mailbox-row data-active={isActive() ? 'true' : undefined} data-pending={pending()?.linkId === linkId ? 'true' : undefined}>
                     <button
                       type="button"
                       role="menuitemradio"

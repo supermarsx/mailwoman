@@ -155,3 +155,49 @@ it('hides an account from the selector while preserving its active account label
  expect(within(menu).getAllByRole('menuitemradio').map(item=>item.dataset['link'])).toEqual(['','old']);
  expect(onSelect).not.toHaveBeenCalled();
 });
+
+describe('the mailbox just picked, while the switch to it is under way (t120)',()=>{
+  const picker=():HTMLElement=>document.querySelector<HTMLElement>('[data-account-picker]')!;
+  it('names the picked mailbox in the trigger at once, marked pending and busy, and goes back when the switch is refused',()=>{
+    const [pending,setPending]=createSignal<string|null|undefined>(undefined),[busy,setBusy]=createSignal(false);
+    render(()=><MailboxPicker variant="full" choices={choices} activeLinkId={null} pendingLinkId={pending()} busy={busy()} onSelect={()=>undefined}/>);
+    expect(picker()).toHaveAttribute('aria-busy','false');expect(picker()).not.toHaveAttribute('data-pending');
+    expect(picker()).toHaveAttribute('data-shown-link','@sign-in');
+    expect(picker().querySelector('[data-account-indicator] [data-mailbox-label]')).toHaveTextContent('Personal');
+    // The pick, before the state reports the switch as busy.
+    setPending('work');
+    expect(picker()).toHaveAttribute('data-pending','true');expect(picker()).toHaveAttribute('aria-busy','true');
+    expect(picker()).toHaveAttribute('data-shown-link','work');
+    expect(picker().querySelector('[data-account-indicator] [data-mailbox-label]')).toHaveTextContent('work@example.org');
+    expect(screen.getByRole('button',{name:'linked-accounts-select: work@example.org'})).toHaveAttribute('data-linked','true');
+    setBusy(true);expect(picker()).toHaveAttribute('aria-busy','true');
+    // Refused: the mark goes and the mailbox that is still open is named again.
+    setBusy(false);setPending(undefined);
+    expect(picker()).not.toHaveAttribute('data-pending');expect(picker()).toHaveAttribute('aria-busy','false');
+    expect(picker()).toHaveAttribute('data-shown-link','@sign-in');
+    expect(picker().querySelector('[data-account-indicator] [data-mailbox-label]')).toHaveTextContent('Personal');
+  });
+  it('marks the pending row in the menu and leaves the check on the mailbox that is open',()=>{
+    const [pending,setPending]=createSignal<string|null|undefined>(undefined);
+    render(()=><MailboxPicker variant="full" choices={choices} activeLinkId={null} pendingLinkId={pending()} busy={false} onSelect={()=>undefined}/>);
+    fireEvent.click(screen.getByRole('button',{name:'linked-accounts-select: Personal (me@example.org)'}));
+    setPending('work');
+    const rows=[...document.querySelectorAll<HTMLElement>('[data-mailbox-row]')];
+    expect(rows.map(row=>row.getAttribute('data-pending'))).toEqual([null,'true',null]);
+    expect(rows.map(row=>row.querySelector('[role="menuitemradio"]')?.getAttribute('aria-checked'))).toEqual(['true','false','false']);
+  });
+  it('is not pending once the picked mailbox is the open one, or when the target is not a listed mailbox',()=>{
+    const [active,setActive]=createSignal<string|null>(null),[pending,setPending]=createSignal<string|null|undefined>('work');
+    render(()=><MailboxPicker variant="full" choices={choices} activeLinkId={active()} pendingLinkId={pending()} busy={true} onSelect={()=>undefined}/>);
+    expect(picker()).toHaveAttribute('data-pending','true');
+    // The verified change of mailbox: the same mailbox is now the open one, the switch still busy while its mail loads.
+    setActive('work');
+    expect(picker()).not.toHaveAttribute('data-pending');expect(picker()).toHaveAttribute('aria-busy','true');
+    expect(picker()).toHaveAttribute('data-shown-link','work');
+    setPending('gone');
+    expect(picker()).not.toHaveAttribute('data-pending');expect(picker()).toHaveAttribute('data-shown-link','work');
+    // Back to the sign-in mailbox: `null` is a target, `undefined` is none.
+    setPending(null);
+    expect(picker()).toHaveAttribute('data-pending','true');expect(picker()).toHaveAttribute('data-shown-link','@sign-in');
+  });
+});

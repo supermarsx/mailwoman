@@ -310,6 +310,10 @@ body {
   gap: 0.2rem;
   flex: 1;
 }
+/* A mailbox was picked and is being verified: the tree still on screen is the one being left. */
+.sidebar__nav[data-switching="true"] {
+  opacity: 0.55;
+}
 .sidebar__folder-rows {
   display: flex;
   flex-direction: column;
