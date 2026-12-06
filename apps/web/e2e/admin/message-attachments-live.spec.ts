@@ -38,8 +38,8 @@ test('EML and Outlook attachments use the isolated preview worker @phone', async
   await expect(tab.locator('iframe')).toHaveAttribute('sandbox', '');
   await expect(page.frameLocator('.attachment-tab iframe').getByText('Nested body')).toBeVisible();
   await tab.getByRole('button', { name: 'File details' }).click();
-  const details = page.getByRole('dialog', { name: 'File details and fingerprint' });
-  await expect(details.getByTestId('attachment-fingerprint')).toHaveText(/^[a-f0-9]{8}( [a-f0-9]{8}){7}$/);
+  const details = page.getByRole('dialog', { name: 'File details', exact: true });
+  await expect(details.getByTestId('file-checksum-value')).toHaveText(/^[a-f0-9]{8}( [a-f0-9]{8}){7}$/);
   await details.getByRole('button', { name: 'Close' }).click();
   await expect(details).toHaveCount(0);
   await page.getByRole('tab', { name: subject, exact: true }).click();

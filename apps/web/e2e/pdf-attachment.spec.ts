@@ -114,7 +114,7 @@ test.describe('PDF attachment', () => {
       await expect(inner.locator('#numPages')).toContainText('3');
       await expect(tab.getByText('Could not render this PDF.')).toHaveCount(0);
       // The file facts stay behind a button; opening it shows the actual bytes'
-      // fingerprint and the page count reported by the sandboxed viewer.
+      // SHA-256 checksum and the page count reported by the sandboxed viewer.
       await expect(page.getByTestId('attachment-details')).toHaveCount(0);
       const detailsButton = tab.getByTestId('attachment-details-button');
       await detailsButton.click();
@@ -122,7 +122,7 @@ test.describe('PDF attachment', () => {
       await expect(details).toBeVisible();
       await expect(details).toContainText('report.pdf');
       const digest = createHash('sha256').update(Buffer.from(buildPdf(3), 'latin1')).digest('hex');
-      await expect(details.getByTestId('attachment-fingerprint')).toHaveText(digest.match(/.{1,8}/g)!.join(' '));
+      await expect(details.getByTestId('file-checksum-value')).toHaveText(digest.match(/.{1,8}/g)!.join(' '));
       await expect(details.locator('dt').filter({ hasText: /^Pages$/ }).locator('+ dd')).toHaveText('3');
       await page.keyboard.press('Escape');
       await expect(details).toHaveCount(0);
