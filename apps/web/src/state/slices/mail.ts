@@ -160,7 +160,7 @@ interface SidebarStore {
 // this visit's settings are confirmed and allow stored lists.
 const sidebarStore:SidebarStore=verifiedBootstrap;
 /** This visit's `/api/settings` answer was applied. A kept settings map makes the status `'ready'` earlier; it never counts here. */
-const settingsAreConfirmed=settingsConfirmed;
+const settingsAreConfirmed=():boolean=>settingsConfirmed();
 /** How long the folder list waits after a change before it is kept, and how often counts alone reach the disk. */
 const SIDEBAR_WRITE_MS=2000,SIDEBAR_COUNT_STORE_MS=30_000;
 const FIRST_MAILBOX_WAIT_MS = 1500;
