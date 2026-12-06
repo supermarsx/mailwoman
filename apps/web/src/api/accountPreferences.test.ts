@@ -114,3 +114,81 @@ it('round-trips per-folder hide-empty choices through account preference synchro
  expect(publish.mock.calls.at(-1)?.[0].folderProps.empty.hideWhenEmpty).toBe(true);
  sync.dispose();
 });
+
+// t120: the last synced document is displayed until this visit's request answers.
+it('displays a kept document while the request is pending, without basing a save on it',async()=>{
+ vi.useFakeTimers();
+ const pending=deferred<{preferences:AccountUiPreferences;etag:string}>(),publish=vi.fn(),report=vi.fn(),shown=vi.fn();
+ const save=vi.fn(async(preferences:AccountUiPreferences)=>({preferences,etag:'"2"'}));
+ const sync=createAccountPreferencesSync({load:()=>pending.promise,save},publish,report,()=>true,undefined,shown);
+ sync.bind(owner);
+ expect(shown.mock.calls.at(-1)?.[0]).toBe(false);
+ expect(sync.showKept(owner,{folderPinned:['kept'],folderCollapsed:['c'],folderSidebarWidth:300})).toBe(true);
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({folderPinned:['kept'],folderCollapsed:['c'],folderSidebarWidth:300});
+ expect(report.mock.calls.at(-1)?.[0]).toBe('loading');
+ expect(shown.mock.calls.at(-1)?.[0]).toBe(true);
+ // An edit before the answer is displayed over the kept copy and waits for the etag.
+ sync.update({folderCollapsed:['c','d']});
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({folderPinned:['kept'],folderCollapsed:['c','d'],folderSidebarWidth:300});
+ await vi.advanceTimersByTimeAsync(1000);
+ expect(save).not.toHaveBeenCalled();
+ pending.resolve({preferences:{folderPinned:['server'],direction:'rtl'},etag:'"1"'});
+ await vi.advanceTimersByTimeAsync(500);
+ // The save is the server document plus the edit: no kept-only field is written back.
+ expect(save).toHaveBeenCalledWith({folderPinned:['server'],direction:'rtl',folderCollapsed:['c','d']},'"1"',undefined);
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({folderPinned:['server'],direction:'rtl',folderCollapsed:['c','d']});
+ sync.dispose();
+});
+it('rebases icon edits made over a kept document onto the answer',async()=>{
+ vi.useFakeTimers();
+ const pending=deferred<{preferences:AccountUiPreferences;etag:string}>(),publish=vi.fn();
+ const save=vi.fn(async(preferences:AccountUiPreferences)=>({preferences,etag:'"2"'}));
+ const sync=createAccountPreferencesSync({load:()=>pending.promise,save},publish,vi.fn(),()=>true);
+ sync.bind(owner);sync.showKept(owner,{folderIcons:{a:'star'}});
+ sync.update({folderIcons:{a:'star',b:'flag'}});
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({folderIcons:{a:'star',b:'flag'}});
+ pending.resolve({preferences:{folderIcons:{a:'clock',c:'lock'}},etag:'"1"'});
+ await vi.advanceTimersByTimeAsync(500);
+ expect(save).toHaveBeenCalledWith({folderIcons:{a:'clock',b:'flag',c:'lock'}},'"1"',undefined);
+ sync.dispose();
+});
+it('refuses a kept document for another owner, after the answer, or of the wrong shape',async()=>{
+ const pending=deferred<{preferences:AccountUiPreferences;etag:string}>(),publish=vi.fn(),shown=vi.fn();
+ const bound={id:'a',generation:1,storageAuthority:'authority-aaaaaaaa'};
+ const sync=createAccountPreferencesSync({load:()=>pending.promise,save:vi.fn()},publish,vi.fn(),()=>true,undefined,shown);
+ sync.bind(bound);
+ const doc:AccountUiPreferences={folderPinned:['private']};
+ expect(sync.showKept({...bound,id:'b'},doc)).toBe(false);
+ expect(sync.showKept({...bound,generation:2},doc)).toBe(false);
+ expect(sync.showKept({...bound,storageAuthority:'authority-bbbbbbbb'},doc)).toBe(false);
+ expect(sync.showKept({id:'a',generation:1},doc)).toBe(false);
+ expect(sync.showKept(bound,['x'] as unknown as AccountUiPreferences)).toBe(false);
+ expect(sync.showKept(bound,null as unknown as AccountUiPreferences)).toBe(false);
+ expect(publish.mock.calls.every(call=>JSON.stringify(call[0])==='{}')).toBe(true);
+ expect(shown.mock.calls.every(call=>call[0]===false)).toBe(true);
+ pending.resolve({preferences:{direction:'rtl'},etag:'"1"'});await Promise.resolve();await Promise.resolve();
+ expect(shown.mock.calls.at(-1)?.[0]).toBe(true);
+ expect(sync.showKept(bound,doc)).toBe(false);
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({direction:'rtl'});
+ sync.dispose();
+});
+it('drops a kept document and its shown mark when the account changes',async()=>{
+ const publish=vi.fn(),shown=vi.fn(),report=vi.fn();
+ const sync=createAccountPreferencesSync({load:()=>new Promise(()=>undefined),save:vi.fn()},publish,report,()=>true,undefined,shown);
+ sync.bind(owner);sync.showKept(owner,{folderPinned:['a-private']});
+ sync.bind({id:'b',generation:2});
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({});
+ expect(shown.mock.calls.at(-1)?.[0]).toBe(false);
+ expect(report.mock.calls.at(-1)?.[0]).toBe('loading');
+ sync.bind(null);
+ expect(shown.mock.calls.at(-1)?.[0]).toBe(false);
+ sync.dispose();
+});
+it('does not let the caller change a kept document after handing it over',()=>{
+ const publish=vi.fn(),doc:AccountUiPreferences={folderPinned:['one']};
+ const sync=createAccountPreferencesSync({load:()=>new Promise(()=>undefined),save:vi.fn()},publish,vi.fn(),()=>true);
+ sync.bind(owner);sync.showKept(owner,doc);doc.folderPinned!.push('two');
+ sync.update({direction:'rtl'});
+ expect(publish.mock.calls.at(-1)?.[0]).toEqual({folderPinned:['one'],direction:'rtl'});
+ sync.dispose();
+});

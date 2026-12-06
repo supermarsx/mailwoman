@@ -124,9 +124,15 @@ const api: AccountPreferencesApi = {
 
 /** Each response belongs to one authenticated generation. Local edits are
  * merged by field, so an acknowledgement cannot replace a newer local edit. */
-export function createAccountPreferencesSync(transport: AccountPreferencesApi, publish: (value: AccountUiPreferences) => void, report: (status: string) => void, current: (account: PreferenceAccount) => boolean = preferenceAccountIsCurrent, pendingStore: (account: PreferenceAccount) => PendingWriteStore<PendingAccountWrite> = accountPendingStore) {
+export function createAccountPreferencesSync(transport: AccountPreferencesApi, publish: (value: AccountUiPreferences) => void, report: (status: string) => void, current: (account: PreferenceAccount) => boolean = preferenceAccountIsCurrent, pendingStore: (account: PreferenceAccount) => PendingWriteStore<PendingAccountWrite> = accountPendingStore, reportShown: (shown: boolean) => void = () => undefined) {
   let account: PreferenceAccount | null = null;
   let base: AccountUiPreferences = {};
+  /** t120: the document last synced for this account, shown until this visit's
+   *  request answers. Display only: `base` and `etag` stay empty, so nothing is
+   *  saved against it. Dropped at the first answer. */
+  let kept: AccountUiPreferences | null = null;
+  let loaded = false;
+  const shownBase = (): AccountUiPreferences => kept ?? base;
   let dirty: AccountUiPreferences = {};
   let etag: string | null = null;
   let serial = 0;
@@ -151,19 +157,19 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
   const active = (value: PreferenceAccount): boolean => account === value && current(value);
   function rebaseIcons(): void {
     if (!Object.keys(iconEdits).length) { delete dirty.folderIcons; return; }
-    const icons = {...base.folderIcons};
+    const icons = {...shownBase().folderIcons};
     for (const [id, edit] of Object.entries(iconEdits)) { if (edit.value === null) delete icons[id]; else icons[id] = edit.value; }
     dirty.folderIcons = icons;
   }
   function rebaseTags():void {
     if(!Object.keys(tagEdits).length){if(edits.tags===undefined)delete dirty.tags;return;}
-    const tags={...base.tags};for(const [id,edit] of Object.entries(tagEdits)){if(edit.value===null)delete tags[id];else tags[id]=edit.value;}dirty.tags=tags;
+    const tags={...shownBase().tags};for(const [id,edit] of Object.entries(tagEdits)){if(edit.value===null)delete tags[id];else tags[id]=edit.value;}dirty.tags=tags;
   }
   function rebaseFolderLabels():void {
     if(!Object.keys(folderLabelEdits).length){delete dirty.folderLabels;return;}
-    const labels={...base.folderLabels};for(const [id,edit] of Object.entries(folderLabelEdits)){if(edit.value===null)delete labels[id];else labels[id]=edit.value;}dirty.folderLabels=labels;
+    const labels={...shownBase().folderLabels};for(const [id,edit] of Object.entries(folderLabelEdits)){if(edit.value===null)delete labels[id];else labels[id]=edit.value;}dirty.folderLabels=labels;
   }
-  const emit = (): void => { rebaseIcons();rebaseTags();rebaseFolderLabels(); publish({...base, ...dirty}); };
+  const emit = (): void => { rebaseIcons();rebaseTags();rebaseFolderLabels(); publish({...shownBase(), ...dirty}); };
   function schedule(): void {
     clearTimeout(timer);
     timer = setTimeout(() => { timer = undefined; void flush(); }, 400);
@@ -174,9 +180,10 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
     if(busy){refreshRequested=true;return;}
     busy = true;
     try {
-      const loaded = await transport.load();
+      const answer = await transport.load();
       if (!active(owner)) return;
-      base = normalizeAccountUiPreferences(loaded.preferences); etag = loaded.etag; emit();
+      base = normalizeAccountUiPreferences(answer.preferences); etag = answer.etag; kept = null; loaded = true; emit();
+      reportShown(true);
       report(Object.keys(dirty).length ? 'saving' : 'synced');
     } catch { if (active(owner)) report('error'); }
     finally { if (active(owner)) { busy = false; if (Object.keys(dirty).length && etag) schedule(); drainRefresh(owner); } }
@@ -246,27 +253,36 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
       clearTimeout(refreshTimer);refreshTimer=undefined;
       stopHide?.(); stopHide = next ? onPageHide(flushOnHide) : null;
       left = next ? pendingStore(next).read() : null;
-      account = next; base = {}; dirty = {}; edits = {}; iconEdits = {}; tagEdits = {}; folderLabelEdits={}; etag = null; busy = false; refreshRequested=false;
-      emit(); report(next ? 'loading' : 'idle');
+      account = next; base = {}; kept = null; loaded = false; dirty = {}; edits = {}; iconEdits = {}; tagEdits = {}; folderLabelEdits={}; etag = null; busy = false; refreshRequested=false;
+      emit(); reportShown(false); report(next ? 'loading' : 'idle');
       if (next) void refresh();
+    },
+    /** Show `document` (the last synced one, kept by the caller for exactly this
+     *  owner) until the request started by `bind` answers. Refused for another
+     *  owner, after an answer, and for anything that is not a plain object. */
+    showKept(owner: PreferenceAccount, document: AccountUiPreferences): boolean {
+      if (account === null || !active(account) || loaded || owner.id !== account.id || owner.generation !== account.generation || owner.storageAuthority !== account.storageAuthority) return false;
+      if (!document || typeof document !== 'object' || Array.isArray(document)) return false;
+      kept = normalizeAccountUiPreferences(structuredClone(document)); emit(); reportShown(true);
+      return true;
     },
     update(patch: AccountUiPreferences): void {
       patch=normalizeAccountUiPreferences(patch);
       if (!account || !active(account)) return;
       if (patch.folderIcons) {
-        const previous = dirty.folderIcons ?? base.folderIcons ?? {};
+        const previous = dirty.folderIcons ?? shownBase().folderIcons ?? {};
         for (const id of new Set([...Object.keys(previous), ...Object.keys(patch.folderIcons)])) {
           if (previous[id] !== patch.folderIcons[id]) iconEdits[id] = {value: patch.folderIcons[id] ?? null, serial: ++serial};
         }
       }
       if(patch.tags){
-        const previous=dirty.tags??base.tags??{};
+        const previous=dirty.tags??shownBase().tags??{};
         for(const id of new Set([...Object.keys(previous),...Object.keys(patch.tags)])){
           if(JSON.stringify(previous[id])!==JSON.stringify(patch.tags[id]))tagEdits[id]={value:patch.tags[id]??null,serial:++serial};
         }
-        if(base.tags===undefined)edits.tags=++serial;
+        if(shownBase().tags===undefined)edits.tags=++serial;
       }
-      if(patch.folderLabels){const previous=dirty.folderLabels??base.folderLabels??{};for(const id of new Set([...Object.keys(previous),...Object.keys(patch.folderLabels)])){if(JSON.stringify(previous[id])!==JSON.stringify(patch.folderLabels[id]))folderLabelEdits[id]={value:patch.folderLabels[id]??null,serial:++serial};}}
+      if(patch.folderLabels){const previous=dirty.folderLabels??shownBase().folderLabels??{};for(const id of new Set([...Object.keys(previous),...Object.keys(patch.folderLabels)])){if(JSON.stringify(previous[id])!==JSON.stringify(patch.folderLabels[id]))folderLabelEdits[id]={value:patch.folderLabels[id]??null,serial:++serial};}}
       for (const key of Object.keys(patch) as (keyof AccountUiPreferences)[]) if (key !== 'folderIcons'&&key!=='tags'&&key!=='folderLabels') edits[key] = ++serial;
       dirty = {...dirty, ...patch}; report('saving'); emit(); schedule();
     },
@@ -278,6 +294,11 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
 
 const [preferences, setPreferences] = createSignal<AccountUiPreferences>({});
 const [status, setStatus] = createSignal('idle');
+const [shown, setShown] = createSignal(false);
+/** t120: true when the displayed preferences are this account's own: either this
+ *  visit's answer, or the kept copy of its last synced document. False while
+ *  only the empty default is displayed. */
+export const accountUiPreferencesShown = shown;
 export const accountUiPreferences = preferences;
 export const accountUiPreferenceStatus = status;
 let controller: ReturnType<typeof createAccountPreferencesSync> | undefined;
@@ -286,7 +307,7 @@ let activeTransport:AccountPreferencesApi=api;
 export function startAccountUiPreferences(transport:AccountPreferencesApi=api): () => void {
   if (stop) return stop;
   activeTransport=transport;
-  const sync = createAccountPreferencesSync(transport, value=>setPreferences(previous=>JSON.stringify(previous)===JSON.stringify(value)?previous:value), setStatus);
+  const sync = createAccountPreferencesSync(transport, value=>setPreferences(previous=>JSON.stringify(previous)===JSON.stringify(value)?previous:value), setStatus, undefined, undefined, setShown);
   controller = sync;
   const unsubscribe = observePreferenceAccount(account => sync.bind(account));
   // Changes arrive as pushed `Settings` signals while the stream is up (store.ts), and the
@@ -296,6 +317,9 @@ export function startAccountUiPreferences(transport:AccountPreferencesApi=api): 
   return stop;
 }
 export function setAccountUiPreferences(patch: AccountUiPreferences): void { controller?.update(patch); }
+/** t120: display `document` for `owner` until its preferences request answers.
+ *  The caller holds the copy (the sidebar snapshot) and has verified the owner. */
+export function setKeptAccountUiPreferences(owner: PreferenceAccount, document: AccountUiPreferences): boolean { return controller?.showKept(owner, document) ?? false; }
 export async function refreshAccountUiPreferences():Promise<void>{await controller?.refresh();}
 export async function retryAccountUiPreferences():Promise<void>{await controller?.flush();}
 
