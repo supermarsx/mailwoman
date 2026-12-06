@@ -1612,6 +1612,46 @@ impl Store {
         Ok(project_in_order(stable_ids, found))
     }
 
+    /// Fetch Email/set source rows and the mailbox names needed for upstream flags
+    /// from the same snapshot. A missing mailbox name is left for the caller's
+    /// normal per-message error handling.
+    pub async fn email_update_sources(
+        &self,
+        account_id: &str,
+        stable_ids: &[String],
+    ) -> Result<Vec<(Message, Option<String>)>, StoreError> {
+        use std::borrow::Cow;
+        let (variant, ids) = match stable_ids {
+            [] => return Ok(Vec::new()),
+            [id] => (0, Cow::Borrowed(id.as_str())),
+            _ => (
+                if self.backend.dialect() == Dialect::Sqlite { 1 } else { 2 },
+                Cow::Owned(id_list_json(stable_ids)),
+            ),
+        };
+        static SQL: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
+        let sql = &SQL.get_or_init(|| [
+            "m.stable_id = ?1",
+            "m.stable_id IN (SELECT value FROM json_each(?1))",
+            "m.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
+        ].map(|id_filter| format!(
+                "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,
+                        m.message_id, m.thread_id, m.internaldate, m.size, m.flags_json,
+                        m.blob_ref, m.cache_revision, mb.name AS source_name
+                 FROM messages m
+                 LEFT JOIN mailboxes mb ON mb.id = m.mailbox_id AND mb.account_id = m.account_id
+                                       AND m.uidvalidity <> 0
+                 WHERE m.account_id = ?2 AND {id_filter}"
+            ))
+        )[variant];
+        let rows = q(sql)
+            .bind(ids.as_ref())
+            .bind(account_id)
+            .fetch_all(&self.backend)
+            .await?;
+        Ok(rows.iter().map(|row| (Self::message_from_row(row), row.get_opt_string("source_name"))).collect())
+    }
+
     /// Current mailbox and flags for a narrow Email/get readback. The account
     /// predicate also applies to the single-ID lookup following a mutation.
     pub async fn account_message_memberships(

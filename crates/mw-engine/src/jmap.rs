@@ -2693,8 +2693,8 @@ impl Engine {
         let mut recorded_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut flag_commit_state = None;
         let mut move_publications = Vec::new();
-        // Mailbox rows resolved once per batch rather than once per id: 500 ids
-        // in one folder used to mean 500 identical `get_mailbox` reads.
+        // The source read also supplies upstream mailbox names. The map doubles
+        // as a cache when the batch read fails and we fall back to per-id reads.
         let mut mailbox_names: HashMap<String, String> = HashMap::new();
         // Flag writes are collected per chunk (below) and applied in ONE
         // `set_flags_batch` per chunk (3 statements for 500 ids, against 1 500
@@ -2702,12 +2702,13 @@ impl Engine {
         if let Some(updates) = args.get("update").and_then(Value::as_object) {
             let update_ids: Vec<String> = updates.keys().cloned().collect();
             let mut rows: HashMap<String, mw_store::Message> = HashMap::new();
-            match self.store().get_account_messages(account_id, &update_ids).await {
+            match self.store().email_update_sources(account_id, &update_ids).await {
                 Ok(found) => {
-                    for (id, msg) in update_ids.iter().zip(found) {
-                        if let Some(msg) = msg {
-                            rows.insert(id.clone(), msg);
+                    for (msg, source_name) in found {
+                        if let Some(name) = source_name {
+                            mailbox_names.entry(msg.mailbox_id.clone()).or_insert(name);
                         }
+                        rows.insert(msg.stable_id.clone(), msg);
                     }
                 }
                 // Not fatal: every id simply takes the per-id read below, which

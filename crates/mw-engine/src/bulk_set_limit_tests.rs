@@ -388,6 +388,36 @@ async fn a_destroy_of_max_objects_ids_is_applied_in_full() {
     assert_eq!(f.remote.expunged.load(Ordering::SeqCst), f.ids.len());
 }
 
+async fn assert_flag_updates_share_the_source_read_across_mailboxes(f: Fixture) {
+    let (_, one_folder) = mw_store::pool_telemetry::measure_queries(
+        f.set(f.update_all(json!({"keywords/$flagged": true}))),
+    ).await;
+    assert_eq!(f.flagged().await, 2);
+
+    let update = json!({"update": { f.ids[1].clone(): {"mailboxIds": { f.archive.clone(): true }} }});
+    assert_all_updated(&f.set(update).await, &f.ids[1..]);
+
+    let (response, two_folders) = mw_store::pool_telemetry::measure_queries(
+        f.set(f.update_all(json!({"keywords/$flagged": null}))),
+    ).await;
+    assert_all_updated(&response, &f.ids);
+    assert_eq!(f.flagged().await, 0);
+    assert_eq!(one_folder.read.calls, two_folders.read.calls);
+}
+
+#[tokio::test]
+async fn flag_updates_share_the_source_read_across_mailboxes() {
+    assert_flag_updates_share_the_source_read_across_mailboxes(fixture(2, None).await).await;
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated MW_TEST_PG database"]
+async fn flag_updates_share_the_source_read_across_mailboxes_postgres() {
+    let dsn = std::env::var("MW_TEST_PG").expect("isolated PostgreSQL fixture");
+    let store = Store::open_postgres(&dsn, ServerKey::generate()).await.unwrap();
+    assert_flag_updates_share_the_source_read_across_mailboxes(fixture_on(store, 2, None).await).await;
+}
+
 #[tokio::test]
 async fn guarded_trash_destroy_checks_the_entire_selection_in_one_membership_read() {
     let f = fixture(5, None).await;
