@@ -37,6 +37,7 @@ import { clearSettings, loadSettings } from './api/settings.ts';
 import { startAnalytics } from './api/startAnalytics.ts';
 
 import { preferenceAccount, observePreferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './api/accountPreferenceLifecycle.ts';
+import { showStoredSettings, startKeptSettings } from './offline/keptSettings.ts';
 import { SettingsService } from './screens/Settings/service.ts';
 import { shouldNotify } from './api/notificationPolicy.ts';
 import {NotificationPermissionPrompt} from './components/NotificationPermissionPrompt.tsx';
@@ -167,12 +168,18 @@ export function App(): JSX.Element {
   const client = createConfiguredClient();
   const app = createAppState(client);
   startAnalytics();
+  // Stored settings are kept on every confirmed answer and deleted when the
+  // confirmed policy or a refusal says so (offline/keptSettings.ts).
+  onCleanup(startKeptSettings());
   onCleanup(observePreferenceAccount(account=>{
     clearSettings();
     resetClientPolicy();
     app.assist.resetConfig();
     if (account) {
       void loadSettings();
+      // The verified account's stale-safe settings from an earlier visit show
+      // until the request above answers; nothing waits for this read.
+      void showStoredSettings(account);
       void app.assist.loadConfig();
     }
   }));

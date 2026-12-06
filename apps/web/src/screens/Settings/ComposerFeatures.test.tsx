@@ -14,6 +14,7 @@ vi.mock('../../api/settings.ts', async () => {
   return {
     settings: map,
     settingsLoadStatus: () => 'ready',
+    settingsConfirmed: () => true,
     loadSettings: vi.fn(async () => undefined),
     writeSetting: fx.write,
     resetSetting: fx.reset,

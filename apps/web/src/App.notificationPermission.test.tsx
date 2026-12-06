@@ -17,6 +17,7 @@ vi.mock('./api/transport.ts',()=>({transportBase:()=>'',createConfiguredClient:(
 vi.mock('./platform/index.ts',()=>({getPlatform:()=>hooks.platform!,initPlatform:async()=>hooks.platform!,isTauri:()=>false}));
 vi.mock('./platform/capabilities.ts',()=>({capabilityEnabled:(name:string)=>name==='notifications'&&hooks.native}));
 vi.mock('./api/settings.ts',()=>({settings:()=>({}),clearSettings:()=>{},loadSettings:async()=>{}}));
+vi.mock('./offline/keptSettings.ts',()=>({startKeptSettings:()=>()=>{},showStoredSettings:async()=>false}));
 vi.mock('./api/policy.ts',()=>({resetClientPolicy:()=>{}}));
 vi.mock('./api/startAnalytics.ts',()=>({startAnalytics:()=>{}}));
 vi.mock('./theme/interfacePreferences.ts',()=>({useInterfacePreferences:()=>{}}));
