@@ -98,7 +98,8 @@ import type { SliceContext } from './context.ts';
 import { createFocusedSenders } from '../focusedSenders.ts';
 import type { FocusedSender } from '../../api/focusedSenders.ts';
 import { currentMarkReadPolicy, decideMarkRead } from './readPolicy.ts';
-import { settings, settingsLoadStatus, loadSettings, writeSetting } from '../../api/settings.ts';
+import { settings, settingsLoadStatus, settingsConfirmed, loadSettings, writeSetting } from '../../api/settings.ts';
+import {verifiedBootstrap} from '../../offline/verifiedBootstrap.ts';
 import { mailFeature } from '../mailFeatures.ts';
 import { effectiveRecallSeconds } from '../sendDelay.ts';
 import { recallQueued, sendQueuedNow, type QueuedSend } from '../queuedSend.ts';
@@ -154,9 +155,12 @@ interface SidebarStore {
   writeSidebar(owner:PreferenceAccount,snapshot:SidebarSnapshot):Promise<boolean>;
   removeSidebar(owner:PreferenceAccount):Promise<void>;
 }
-// Wired to `offline/verifiedBootstrap.ts` in the next step (t120-e5 step 1).
-const sidebarStore=null as SidebarStore|null;
-const settingsAreConfirmed=():boolean=>settingsLoadStatus()==='ready';
+// The encrypted verified-bootstrap record: it admits a read only for the verified
+// current account under the policy recorded with the row, and a write only once
+// this visit's settings are confirmed and allow stored lists.
+const sidebarStore:SidebarStore=verifiedBootstrap;
+/** This visit's `/api/settings` answer was applied. A kept settings map makes the status `'ready'` earlier; it never counts here. */
+const settingsAreConfirmed=settingsConfirmed;
 /** How long the folder list waits after a change before it is kept, and how often counts alone reach the disk. */
 const SIDEBAR_WRITE_MS=2000,SIDEBAR_COUNT_STORE_MS=30_000;
 const FIRST_MAILBOX_WAIT_MS = 1500;
@@ -534,7 +538,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   let sidebarStored={shape:'',at:0};
   /** The request of the first page last loaded, and the source it was loaded for. */
   let firstPageKey:{source:PageSource;key:string}|null=null;
-  const readCache=createMailReadCache<CachedMailRead>({policy:readMailCachePolicy,currentOwner:cacheOwner,persistent:persistentMailStore<CachedMailRead>(),persistenceResolved:()=>settingsLoadStatus()==='ready',
+  const readCache=createMailReadCache<CachedMailRead>({policy:readMailCachePolicy,currentOwner:cacheOwner,persistent:persistentMailStore<CachedMailRead>(),persistenceResolved:settingsAreConfirmed,
     canPrefetch:()=>!switchingMailbox()&&!isOffline()&&!listLoading()&&!loadingMore()});
   const stopCacheAuthority=observePreferenceAccount(()=>{
     treeFrom=null;rowsKept=false;firstListPending=true;snapshotOpen=null;recordedPolicy=null;keptPreferences=null;syncedPreferences=null;firstPageKey=null;
@@ -546,7 +550,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     setEventsCounts(null);
   });
   createEffect(()=>{if(!readMailCachePolicy().enabled)clearLinkedMailboxCache();readCache.syncPolicy();});
-  const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner)void sidebarStore?.removeSidebar(owner).catch(()=>undefined);void readCache.purge();};
+  const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner)void sidebarStore.removeSidebar(owner).catch(()=>undefined);void readCache.purge();};
   if(typeof window!=='undefined')window.addEventListener('mw:offline-purge',purgeOfflineCache);
   if(getOwner())onCleanup(()=>{stopCacheAuthority();clearTimeout(sidebarWriteTimer);eventsCountRead?.controller.abort();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
   const messageCacheKey=(id:Id)=>JSON.stringify(['message',id]);
@@ -2076,10 +2080,10 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const snapshot=makeSidebarSnapshot(owner.id,boxes,mailboxState,preferences,Date.now());
     if(!rememberSidebar(key,snapshot)){
       // Over the per-entry size: not kept in either tier, and an older stored tree must not outlive it.
-      void sidebarStore?.removeSidebar(owner).catch(()=>undefined);
+      void sidebarStore.removeSidebar(owner).catch(()=>undefined);
       return;
     }
-    if(!sidebarStore||!settingsAreConfirmed()||!readMailCachePolicy().persistLists)return;
+    if(!settingsAreConfirmed()||!readMailCachePolicy().persistLists)return;
     // Names, nesting and preferences reach the disk with the next write; counts alone at most every 30 s.
     const shape=JSON.stringify([boxes.map(box=>[box.id,box.name,box.parentId,box.role,box.sortOrder]),preferences??null]),now=Date.now();
     if(shape===sidebarStored.shape&&now-sidebarStored.at<SIDEBAR_COUNT_STORE_MS)return;
@@ -2097,7 +2101,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   function forgetSidebar():void {
     const owner=preferenceAccount(),root=primaryIdentity?.storageAuthority;
     if(root)dropSidebarMailbox(root,activeLinkedMailbox()?.linkId??null);
-    if(owner)void sidebarStore?.removeSidebar(owner).catch(()=>undefined);
+    if(owner)void sidebarStore.removeSidebar(owner).catch(()=>undefined);
   }
   /** The live folder list was refused: a tree that is still the kept one is not shown any longer. */
   function refusedFolders(error:unknown):void {
@@ -2152,7 +2156,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   }
   /** Read the stored tree for the account that was just verified and show it, unless the live list came first. */
   async function showStoredSidebar(authority:PreferenceAccount):Promise<void> {
-    if(!sidebarStore||!authority.storageAuthority||treeFrom!==null)return;
+    if(!authority.storageAuthority||treeFrom!==null)return;
     let record:{policy:RecordedListPolicy;sidebar?:unknown}|undefined;
     try{record=await sidebarStore.read(authority);}catch{return;}
     if(!preferenceAccountIsCurrent(authority)||!record||record.sidebar===undefined||treeFrom!==null)return;
