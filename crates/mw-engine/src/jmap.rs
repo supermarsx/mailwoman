@@ -249,6 +249,9 @@ impl Engine {
                     .collect()
             })
             .unwrap_or_default();
+        // Emails an `Email/set` of THIS request created, creation id → id
+        // (t130). Ids the request brought along in `createdIds` are not here.
+        let mut emails_created_here: HashMap<String, String> = HashMap::new();
 
         for call in calls {
             let Some(arr) = call.as_array() else { continue };
@@ -379,6 +382,21 @@ impl Engine {
             wrote |= response_name != "error" && changes_state(name, &resp);
             if response_name != "error" {
                 record_created_ids(&resp, &mut created_ids);
+                if name == "Email/set" {
+                    record_created_ids(&resp, &mut emails_created_here);
+                } else if name == "EmailSubmission/set"
+                    && let Some(rt) = &rt
+                {
+                    self.discard_refused_send_drafts(
+                        account_id,
+                        rt,
+                        &args,
+                        &resp,
+                        &emails_created_here,
+                        &mut implicit,
+                    )
+                    .await;
+                }
             }
             responses.push(Value::Array(vec![response_name.into(), resp, call_id.into()]));
             if let Some(email_set) = implicit {
@@ -4967,6 +4985,161 @@ impl Engine {
             Err(e) => Some(format!(
                 "sent, but the copy in Drafts on the mail server could not be removed: {e}"
             )),
+        }
+    }
+
+    /// A Send is one request: `Email/set` creates the message, and
+    /// `EmailSubmission/set` refers to it as `#<creationId>`. When that
+    /// submission is refused before anything was queued, the message would stay
+    /// in Drafts (and its copy on the mail server) although the composer that
+    /// sent the request still holds it; every further refused Send added one
+    /// more (t130). Such a message is destroyed again here, through the same
+    /// path as `Email/set` destroy, and reported in the `Email/set` response
+    /// that follows the submission's (`implicit`).
+    ///
+    /// Destroyed only when all of these hold:
+    /// * the refused create named the Email by a creation id of an `Email/set`
+    ///   create of this same request (`created_here`) — never an id that
+    ///   existed before the request, and never one from the request's
+    ///   `createdIds`;
+    /// * no submission exists for that Email: a refusal that came after the
+    ///   submission was queued (the mail server refused the message) leaves a
+    ///   row in the Outbox that still needs it, as does another create of the
+    ///   same request that was accepted;
+    /// * the refused create named a saved account draft
+    ///   (`mailwomanAccountDraft`). Only this application's composer sends
+    ///   that, and it keeps the message open (and its saved account draft) when
+    ///   a Send is refused. A standards JMAP client never sends it, so the
+    ///   Email it was told was created stays, as RFC 8621 has it.
+    ///
+    /// If the copy on the mail server cannot be removed the draft is kept and
+    /// listed in `notDestroyed`, exactly as `Email/set` destroy does.
+    async fn discard_refused_send_drafts(
+        &self,
+        account_id: &str,
+        rt: &AccountRuntime,
+        args: &Value,
+        resp: &Value,
+        created_here: &HashMap<String, String>,
+        implicit: &mut Option<Value>,
+    ) {
+        let (Some(refused), Some(creates)) = (
+            resp.get("notCreated").and_then(Value::as_object),
+            args.get("create").and_then(Value::as_object),
+        ) else {
+            return;
+        };
+        let mut ids: Vec<String> = Vec::new();
+        for client_id in refused.keys() {
+            let Some(spec) = creates.get(client_id) else {
+                continue;
+            };
+            if !spec.get("mailwomanAccountDraft").is_some_and(Value::is_object) {
+                continue;
+            }
+            let Some(id) = spec
+                .get("emailId")
+                .and_then(Value::as_str)
+                .and_then(|reference| reference.strip_prefix('#'))
+                .and_then(|creation_id| created_here.get(creation_id))
+            else {
+                continue;
+            };
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        if ids.is_empty() {
+            return;
+        }
+        let queued: HashSet<String> = match self.store().list_submissions(account_id).await {
+            Ok(rows) => rows.into_iter().map(|row| row.email_id).collect(),
+            Err(e) => {
+                tracing::warn!("refused send: its draft is kept, submissions could not be read: {e}");
+                return;
+            }
+        };
+        ids.retain(|id| !queued.contains(id));
+        if ids.is_empty() {
+            return;
+        }
+        let old_state = self
+            .type_state(account_id, ChangeType::Email)
+            .await
+            .unwrap_or_default();
+        let (destroyed, mut not_destroyed) = self.destroy_emails(account_id, rt, &ids).await;
+        // Already gone (destroyed by a later call of the same request).
+        not_destroyed.retain(|_, error| error["type"] != "notFound");
+        if destroyed.is_empty() && not_destroyed.is_empty() {
+            return;
+        }
+        let new_state = self
+            .type_state(account_id, ChangeType::Email)
+            .await
+            .unwrap_or_default();
+        let response = implicit.get_or_insert_with(|| {
+            json!({
+                "accountId": account_id,
+                "oldState": old_state,
+                "created": {},
+                "updated": {},
+                "destroyed": [],
+            })
+        });
+        response["newState"] = json!(new_state);
+        if let Some(list) = response["destroyed"].as_array_mut() {
+            list.extend(destroyed);
+        }
+        if !not_destroyed.is_empty() {
+            if !response["notDestroyed"].is_object() {
+                response["notDestroyed"] = json!({});
+            }
+            if let Some(map) = response["notDestroyed"].as_object_mut() {
+                map.extend(not_destroyed);
+            }
+        }
+    }
+
+    /// The UIDs in `mailbox` (at `uidvalidity`) that are the mail server's
+    /// copies of drafts composed here and still present here: the entries of
+    /// [`upstream_drafts_key`] for that folder whose Email exists. A sync
+    /// leaves these out (t130): the draft already is a row, and ingesting its
+    /// copy listed the message twice. On any read failure the set is empty,
+    /// so a copy is listed twice rather than a message hidden by mistake.
+    pub(crate) async fn local_draft_copy_uids(
+        &self,
+        account_id: &str,
+        mailbox: &str,
+        uidvalidity: u32,
+    ) -> HashSet<u32> {
+        let key = upstream_drafts_key(account_id);
+        let Ok(Some(stored)) = self.store().get_setting(&key).await else {
+            return HashSet::new();
+        };
+        let Ok(map) = serde_json::from_str::<Map<String, Value>>(&stored) else {
+            return HashSet::new();
+        };
+        let (ids, uids): (Vec<String>, Vec<u32>) = map
+            .iter()
+            .filter(|(_, entry)| {
+                entry["mailbox"].as_str() == Some(mailbox)
+                    && entry["uidvalidity"].as_u64() == Some(u64::from(uidvalidity))
+            })
+            .filter_map(|(email_id, entry)| {
+                let uid = entry["uid"].as_u64().and_then(|v| u32::try_from(v).ok())?;
+                Some((email_id.clone(), uid))
+            })
+            .unzip();
+        if ids.is_empty() {
+            return HashSet::new();
+        }
+        match self.store().get_account_messages(account_id, &ids).await {
+            Ok(rows) if rows.len() == uids.len() => uids
+                .into_iter()
+                .zip(rows)
+                .filter_map(|(uid, row)| row.map(|_| uid))
+                .collect(),
+            _ => HashSet::new(),
         }
     }
 

@@ -1017,6 +1017,31 @@ impl Engine {
             }
         }
 
+        // A draft composed here is a row already; the copy APPENDed for it to
+        // the mail server is not ingested as a second one while that draft
+        // exists (t130). The copy is left out of the snapshot cursor as well,
+        // so the first sync after the draft is gone lists it if it is still
+        // on the server (its removal failed, or the server cannot remove one
+        // message); under a cursor without membership an explicit refresh does.
+        if let Some(validity) = next_validity.filter(|value| *value != 0)
+            && (!delta.added.is_empty() || !delta.flag_changes.is_empty())
+        {
+            let copies = self
+                .local_draft_copy_uids(account_id, &rm.mailbox_ref.name, validity)
+                .await;
+            if !copies.is_empty() {
+                let is_copy = |reference: &MessageRef| {
+                    matches!(reference, MessageRef::Imap { uidvalidity, uid, .. }
+                        if *uidvalidity == validity && copies.contains(uid))
+                };
+                delta.added.retain(|reference| !is_copy(reference));
+                delta.flag_changes.retain(|(reference, _)| !is_copy(reference));
+                if let SyncCursor::ImapSnapshot { known_uids, .. } = &mut delta.next_cursor {
+                    known_uids.retain(|uid| !copies.contains(uid));
+                }
+            }
+        }
+
         // New messages: fetch raw bytes, parse in one pass, ingest. t63:
         // batches are sized by bytes (at most FETCH_BATCH_MESSAGES messages and
         // FETCH_BATCH_BYTES of known size), and a message above the backend's

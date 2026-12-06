@@ -2949,3 +2949,449 @@ mod t129_account_draft_send {
         assert_sent_and_cleaned(&f, &response).await;
     }
 }
+
+// ---- t130: one message, one row in Drafts ---------------------------------
+//
+// Three ways a message ended up in Drafts more than once: a Send whose
+// submission was refused left the Email its own request had created; the copy
+// APPENDed for an Email/set draft was ingested by the next sync as a second
+// row; and a recalled send left the queued Email behind. The fake server lists
+// an APPENDed copy at the next sync, as an IMAP server does. With `MW_TEST_PG`
+// set these run on PostgreSQL, one schema per test.
+mod t130_draft_duplicates {
+    use super::*;
+
+    fn unique() -> String {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        format!("{}_{nanos}_{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst))
+    }
+
+    /// A submitter the mail server answers with a permanent refusal.
+    struct RefusingSubmitter;
+    #[async_trait]
+    impl MailSubmitter for RefusingSubmitter {
+        async fn submit(&self, _msg: Outgoing) -> Result<SubmissionResult> {
+            Err(EngineError::Protocol("550 5.7.1 message refused".into()))
+        }
+    }
+
+    async fn fixture_with(refusing_smtp: bool) -> Harness {
+        let key = ServerKey::generate();
+        let store = match std::env::var("MW_TEST_PG").ok().filter(|dsn| !dsn.is_empty()) {
+            Some(dsn) => {
+                use sqlx::Connection;
+                let schema = format!("t130_{}", unique());
+                let mut admin = sqlx::PgConnection::connect(&dsn).await.unwrap();
+                sqlx::query(&format!("CREATE SCHEMA {schema}"))
+                    .execute(&mut admin)
+                    .await
+                    .unwrap();
+                let separator = if dsn.contains('?') { '&' } else { '?' };
+                Store::open(&format!("{dsn}{separator}options=-csearch_path%3D{schema}"), key)
+                    .await
+                    .unwrap()
+            }
+            None => Store::open_in_memory(key).await.unwrap(),
+        };
+        let account_id = store
+            .create_account(
+                &NewAccount {
+                    kind: AccountKind::Imap,
+                    host: "imap.example.org",
+                    port: 993,
+                    tls: "implicit",
+                    username: "me@example.org",
+                    sync_policy_json: "{}",
+                },
+                &Credentials { username: "me@example.org".into(), password: "pw".into() },
+            )
+            .await
+            .unwrap();
+        let engine = Arc::new(Engine::new(store));
+        let backend = Arc::new(FakeBackend::new());
+        let submitter = Arc::new(FakeSubmitter::new());
+        let smtp: Arc<dyn MailSubmitter> = if refusing_smtp {
+            Arc::new(RefusingSubmitter)
+        } else {
+            submitter.clone()
+        };
+        engine.register_backend(
+            account_id.clone(),
+            AccountRuntime::new(backend.clone() as Arc<dyn AccountBackend>, smtp, "me@example.org"),
+        );
+        backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+        engine.resync(&account_id).await.unwrap();
+        Harness { engine, account_id, backend, submitter }
+    }
+
+    async fn fixture() -> Harness {
+        fixture_with(false).await
+    }
+
+    async fn role_id(h: &Harness, role: &str) -> String {
+        mailbox_id(&jmap(h, json!([["Mailbox/get", {}, "mb"]])).await, role)
+    }
+
+    /// Subjects of the Emails listed in the mailbox with this role.
+    async fn listed(h: &Harness, role: &str) -> Vec<String> {
+        let mailbox = role_id(h, role).await;
+        let resp = jmap(
+            h,
+            json!([
+                ["Email/query", { "filter": { "inMailbox": mailbox } }, "q"],
+                ["Email/get", { "#ids": { "resultOf": "q", "name": "Email/query", "path": "/ids" }, "properties": ["subject"] }, "g"]
+            ]),
+        )
+        .await;
+        let mut subjects: Vec<String> = method_result(&resp, "g")["list"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{resp}"))
+            .iter()
+            .map(|email| email["subject"].as_str().unwrap_or_default().to_string())
+            .collect();
+        subjects.sort();
+        subjects
+    }
+
+    async fn submissions(h: &Harness) -> usize {
+        let resp = jmap(h, json!([["EmailSubmission/query", {}, "q"]])).await;
+        method_result(&resp, "q")["ids"].as_array().unwrap().len()
+    }
+
+    /// The composer's Send: the message and its submission in one request.
+    /// `submission` is merged into the submission's create object.
+    async fn send(h: &Harness, subject: &str, submission: Value) -> Value {
+        let mut create = json!({ "emailId": "#draft" });
+        for (key, value) in submission.as_object().unwrap() {
+            create[key] = value.clone();
+        }
+        jmap(
+            h,
+            json!([
+                ["Email/set", { "create": { "draft": draft_spec(subject) } }, "set"],
+                ["EmailSubmission/set", { "create": { "send": create } }, "submit"]
+            ]),
+        )
+        .await
+    }
+
+    /// What refuses the submission before anything is queued: it names a saved
+    /// account draft that does not exist (the refusal t129 dealt with).
+    fn refused_before_queueing() -> Value {
+        json!({ "mailwomanAccountDraft": { "id": "never-saved", "revision": "r1" } })
+    }
+
+    fn created_email(resp: &Value) -> String {
+        method_result(resp, "set")["created"]["draft"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{resp}"))
+            .to_string()
+    }
+
+    /// The `Email/set` response that follows the submission's own response
+    /// (RFC 8621 §7.5 puts the implicit one there, under the same call id).
+    fn implicit_email_set(resp: &Value) -> Option<&Value> {
+        resp["methodResponses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r[0] == "Email/set" && r[2] == "submit")
+            .map(|r| &r[1])
+    }
+
+    // -- cause 1: a refused Send ------------------------------------------------
+
+    /// Three Sends, each refused before anything was queued: no row stays in
+    /// Drafts, no copy stays on the server, nothing was handed to SMTP, and a
+    /// later sync brings nothing back.
+    #[tokio::test]
+    async fn three_refused_sends_leave_nothing_in_drafts() {
+        let h = fixture().await;
+        let mut answers = Vec::new();
+        for attempt in ["Attempt 1", "Attempt 2", "Attempt 3"] {
+            let resp = send(&h, attempt, refused_before_queueing()).await;
+            assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+            answers.push(resp);
+        }
+        assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 3);
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+        assert_eq!(upstream_drafts(&h), Vec::<String>::new());
+        // Each answer says that the Email it had created is gone again.
+        for resp in &answers {
+            let implicit = implicit_email_set(resp).unwrap_or_else(|| panic!("no implicit Email/set: {resp}"));
+            assert_eq!(implicit["destroyed"], json!([created_email(resp)]), "{resp}");
+        }
+        assert_eq!(submissions(&h).await, 0);
+        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+    }
+
+    /// Only an Email the same request created is removed. A draft that existed
+    /// before the request stays, whether the submission names it by id or
+    /// through a creation id the request brought along in `createdIds`.
+    #[tokio::test]
+    async fn a_refused_send_keeps_an_email_that_existed_before_the_request() {
+        let h = fixture().await;
+        let saved = jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Saved earlier") } }, "set"]])).await;
+        let id = created_email(&saved);
+        let mut refusal = refused_before_queueing();
+        refusal["emailId"] = json!(id);
+        let by_id = jmap(&h, json!([["EmailSubmission/set", { "create": { "send": refusal } }, "submit"]])).await;
+        assert!(method_result(&by_id, "submit")["notCreated"].get("send").is_some(), "{by_id}");
+        assert!(implicit_email_set(&by_id).is_none(), "{by_id}");
+        let mut refusal = refused_before_queueing();
+        refusal["emailId"] = json!("#draft");
+        let seeded = h
+            .engine
+            .handle_jmap(
+                &h.account_id,
+                &json!({ "createdIds": { "draft": id }, "methodCalls": [
+                    ["EmailSubmission/set", { "create": { "send": refusal } }, "submit"]
+                ]}),
+            )
+            .await;
+        assert!(method_result(&seeded, "submit")["notCreated"].get("send").is_some(), "{seeded}");
+        assert!(implicit_email_set(&seeded).is_none(), "{seeded}");
+        assert_eq!(listed(&h, "drafts").await, ["Saved earlier"]);
+        assert_eq!(upstream_drafts(&h), ["Saved earlier"]);
+    }
+
+    /// A client that names no saved account draft (any standards JMAP client)
+    /// keeps the Email it was told was created, whatever refused the send.
+    #[tokio::test]
+    async fn a_refused_send_without_an_account_draft_keeps_its_email() {
+        let h = fixture().await;
+        let resp = send(&h, "Keep me", json!({ "identityId": "no-such-identity" })).await;
+        assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+        assert!(implicit_email_set(&resp).is_none(), "{resp}");
+        assert_eq!(submissions(&h).await, 0);
+        assert_eq!(listed(&h, "drafts").await, ["Keep me"]);
+        assert_eq!(upstream_drafts(&h), ["Keep me"]);
+    }
+
+    /// When the copy on the server cannot be removed, the draft is kept and
+    /// the response says so: nothing is dropped from the cache while its copy
+    /// is still on the server.
+    #[tokio::test]
+    async fn a_refused_send_keeps_the_draft_when_its_copy_cannot_be_removed() {
+        let h = fixture().await;
+        h.backend.expunge_fails.store(true, Ordering::SeqCst);
+        let resp = send(&h, "Copy stays", refused_before_queueing()).await;
+        let id = created_email(&resp);
+        let implicit = implicit_email_set(&resp).unwrap_or_else(|| panic!("no implicit Email/set: {resp}"));
+        assert_eq!(implicit["destroyed"], json!([]), "{resp}");
+        assert!(implicit["notDestroyed"].get(&id).is_some(), "{resp}");
+        assert_eq!(listed(&h, "drafts").await, ["Copy stays"]);
+        assert_eq!(upstream_drafts(&h), ["Copy stays"]);
+    }
+
+    /// A send the mail server refused AFTER it was queued has a submission
+    /// (shown as failed in the Outbox, where it can be sent again or deleted).
+    /// Its message is what that row sends, so it is kept.
+    #[tokio::test]
+    async fn a_send_that_failed_after_it_was_queued_keeps_its_message() {
+        let h = fixture_with(true).await;
+        let account_draft = saved_account_draft(&h, "Autosaved copy").await;
+        let resp = send(&h, "Refused by SMTP", json!({ "mailwomanAccountDraft": account_draft })).await;
+        assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+        assert!(implicit_email_set(&resp).is_none(), "{resp}");
+        assert_eq!(submissions(&h).await, 1);
+        assert_eq!(listed(&h, "drafts").await, ["Autosaved copy", "Refused by SMTP"]);
+    }
+
+    /// A saved account draft, as the web composer's autosave leaves one; the
+    /// value is what its Send names in `mailwomanAccountDraft`.
+    async fn saved_account_draft(h: &Harness, subject: &str) -> Value {
+        use mw_store::account_drafts::{DraftClaim, DraftSave};
+        const ID: &str = "t130-account-draft";
+        let store = h.engine.store();
+        let owner = store.native_personal_subject(&h.account_id).await.unwrap().unwrap();
+        let claim = store
+            .claim_account_draft(&DraftSave {
+                owner: &owner,
+                account_id: &h.account_id,
+                id: ID,
+                expected_revision: None,
+                operation_id: "save-1",
+                state: b"editor state",
+                summary: b"subject",
+                now: 1,
+            })
+            .await
+            .unwrap();
+        assert!(matches!(claim, DraftClaim::Claimed));
+        let prepared = h.engine.prepare_account_draft(&h.account_id, &draft_spec(subject), None).await.unwrap();
+        let email = h.engine.persist_account_draft(prepared).await.unwrap();
+        let saved = store.complete_account_draft(&owner, ID, "save-1", &email, 2).await.unwrap().unwrap();
+        json!({ "id": ID, "revision": saved.revision.unwrap() })
+    }
+
+    /// One request, two submissions of the same new Email: one is queued, one
+    /// is refused. The queued one still needs the message.
+    #[tokio::test]
+    async fn a_refused_send_keeps_an_email_another_submission_of_the_request_queued() {
+        let h = fixture().await;
+        let mut refusal = refused_before_queueing();
+        refusal["emailId"] = json!("#draft");
+        let resp = jmap(
+            &h,
+            json!([
+                ["Email/set", { "create": { "draft": draft_spec("Queued once") } }, "set"],
+                ["EmailSubmission/set", { "create": {
+                    "held": { "emailId": "#draft", "mailwomanHoldSeconds": 3600 },
+                    "send": refusal
+                } }, "submit"]
+            ]),
+        )
+        .await;
+        assert!(method_result(&resp, "submit")["created"]["held"]["id"].is_string(), "{resp}");
+        assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+        assert!(implicit_email_set(&resp).is_none(), "{resp}");
+        assert_eq!(listed(&h, "drafts").await, ["Queued once"]);
+    }
+
+    // -- cause 2: the APPENDed copy and the sync --------------------------------
+
+    /// A draft created through Email/set is one row after a sync, although its
+    /// copy on the server is listed by that sync.
+    #[tokio::test]
+    async fn an_email_set_draft_is_listed_once_after_a_sync() {
+        let h = fixture().await;
+        jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Saved once") } }, "set"]])).await;
+        assert_eq!(upstream_drafts(&h), ["Saved once"]);
+        h.engine.resync(&h.account_id).await.unwrap();
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Saved once"]);
+        let drafts = role_id(&h, "drafts").await;
+        h.engine.refresh_mailbox(&h.account_id, Some(&drafts)).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Saved once"]);
+    }
+
+    /// The same when the server reports the copy as a changed message (the
+    /// QRESYNC / snapshot form) rather than as an added one.
+    #[tokio::test]
+    async fn an_email_set_draft_is_listed_once_when_its_copy_arrives_as_a_change() {
+        let h = fixture().await;
+        h.backend.snapshot.store(true, Ordering::SeqCst);
+        jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Saved once") } }, "set"]])).await;
+        h.engine.resync(&h.account_id).await.unwrap();
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Saved once"]);
+        // The copy is not part of the saved membership either, so the first
+        // sync after its draft is gone reports it as new.
+        let drafts = role_id(&h, "drafts").await;
+        let cursor = h.engine.store().load_cursor(&h.account_id, &drafts).await.unwrap().unwrap();
+        let cursor: Value = serde_json::from_str(&cursor).unwrap();
+        assert_eq!(cursor["known_uids"], json!([]), "{cursor}");
+    }
+
+    /// A held send and a scheduled send wait in Drafts as one row each, through
+    /// any number of syncs; once sent, Drafts is empty and Sent has one copy.
+    #[tokio::test]
+    async fn a_waiting_send_is_listed_once_until_it_is_sent() {
+        let h = fixture().await;
+        let later = (chrono::Utc::now() + chrono::Duration::hours(2)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let held = send(&h, "Held", json!({ "mailwomanHoldSeconds": 3600 })).await;
+        let scheduled = send(&h, "Scheduled", json!({ "sendAt": later })).await;
+        let ids: Vec<String> = [&held, &scheduled]
+            .iter()
+            .map(|resp| {
+                method_result(resp, "submit")["created"]["send"]["id"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{resp}"))
+                    .to_string()
+            })
+            .collect();
+        h.engine.resync(&h.account_id).await.unwrap();
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Held", "Scheduled"]);
+        for id in &ids {
+            let released = jmap(&h, json!([["EmailSubmission/set", { "update": { id.clone(): { "sendAt": null, "mailwomanHoldSeconds": 0 } } }, "s"]])).await;
+            assert!(method_result(&released, "s")["notUpdated"].get(id).is_none(), "{released}");
+        }
+        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 2);
+        assert_eq!(upstream_drafts(&h), Vec::<String>::new());
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+        assert_eq!(listed(&h, "sent").await, ["Held", "Scheduled"]);
+    }
+
+    /// An immediate send followed by a sync: nothing in Drafts, one in Sent.
+    #[tokio::test]
+    async fn an_immediate_send_leaves_nothing_in_drafts_after_a_sync() {
+        let h = fixture().await;
+        let resp = send(&h, "Sent now", json!({})).await;
+        assert!(method_result(&resp, "submit")["created"]["send"]["id"].is_string(), "{resp}");
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+        assert_eq!(listed(&h, "sent").await, ["Sent now"]);
+    }
+
+    /// The copy is hidden only while its draft exists here. When the draft is
+    /// gone and the copy could not be removed (a server that cannot expunge one
+    /// message), the copy is a message the user has to see: a refresh lists it.
+    #[tokio::test]
+    async fn the_copy_is_listed_again_once_its_draft_is_gone() {
+        let h = fixture().await;
+        let saved = jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Left on the server") } }, "set"]])).await;
+        let id = created_email(&saved);
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Left on the server"]);
+        h.backend.draft_cleanup_supported.store(false, Ordering::SeqCst);
+        let out = jmap(&h, json!([["Email/set", { "destroy": [id] }, "discard"]])).await;
+        assert_eq!(method_result(&out, "discard")["destroyed"], json!([id]), "{out}");
+        assert_eq!(upstream_drafts(&h), ["Left on the server"]);
+        let drafts = role_id(&h, "drafts").await;
+        h.engine.refresh_mailbox(&h.account_id, Some(&drafts)).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Left on the server"]);
+    }
+
+    /// A message that somebody else put into Drafts is still ingested while a
+    /// local draft's copy is hidden next to it.
+    #[tokio::test]
+    async fn other_messages_in_drafts_are_still_ingested() {
+        let h = fixture().await;
+        jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Mine") } }, "set"]])).await;
+        h.backend
+            .append(
+                &RawMailboxRef { name: "Drafts".into(), uidvalidity: UIDVALIDITY },
+                &plain_msg("elsewhere@x", "me@example.org", "From another client", "text"),
+                &[Flag::Draft],
+            )
+            .await
+            .unwrap();
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["From another client", "Mine"]);
+    }
+
+    // -- cause 3: recall ---------------------------------------------------------
+
+    /// What the client's recall relies on: a canceled submission leaves its
+    /// Email in Drafts (the server keeps it; "cancel" alone never deletes), a
+    /// canceled submission cannot be released, and destroying the Email then
+    /// removes the row and the copy on the server.
+    #[tokio::test]
+    async fn a_recalled_send_leaves_one_email_that_a_destroy_removes() {
+        let h = fixture().await;
+        let resp = send(&h, "Recalled", json!({ "mailwomanHoldSeconds": 3600 })).await;
+        let email = created_email(&resp);
+        let submission = method_result(&resp, "submit")["created"]["send"]["id"].as_str().unwrap().to_string();
+        let canceled = jmap(&h, json!([["EmailSubmission/set", { "update": { submission.clone(): { "undoStatus": "canceled" } } }, "s"]])).await;
+        assert!(method_result(&canceled, "s")["updated"].as_object().unwrap().contains_key(&submission), "{canceled}");
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Recalled"]);
+        let out = jmap(&h, json!([["Email/set", { "destroy": [email] }, "discard"]])).await;
+        assert_eq!(method_result(&out, "discard")["destroyed"], json!([email]), "{out}");
+        let released = jmap(&h, json!([["EmailSubmission/set", { "update": { submission.clone(): { "sendAt": null, "mailwomanHoldSeconds": 0 } } }, "s"]])).await;
+        assert!(method_result(&released, "s")["notUpdated"].get(&submission).is_some(), "{released}");
+        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(upstream_drafts(&h), Vec::<String>::new());
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+    }
+}
