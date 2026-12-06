@@ -39,6 +39,7 @@ hickory-resolver = "=0.26.1"
 quick-xml.workspace = true
 altcha = "=1.1.0"
 mw-jmap = { workspace = true }
+mw-activesync = { workspace = true }
 mw-store = { workspace = true }
 # t16 (26.16) login second-factor primitives: pure-Rust WebAuthn RP verify + RFC 6238
 # TOTP + Argon2id recovery codes (crate owned by t16-e2). Declared as a direct path

@@ -11,6 +11,7 @@ pub struct ResponseMetadata {
     progress: Mutex<Option<ResponseProgress>>,
     cache: Mutex<Option<CacheHeaders>>,
     authentication: Mutex<Vec<String>>,
+    active_sync: Mutex<Option<ActiveSyncHeaders>>,
     redirect: Mutex<Option<String>>,
 }
 impl std::fmt::Debug for ResponseMetadata {
@@ -34,6 +35,12 @@ pub struct ResponseHead {
     pub etag: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveSyncHeaders {
+    pub versions: Option<String>,
+    pub commands: Option<String>,
+}
+
 /// Bytes accepted by the bounded body reader, never request headers or URLs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResponseProgress {
@@ -42,6 +49,33 @@ pub struct ResponseProgress {
 }
 
 impl ResponseMetadata {
+    /// Capability headers from an approved HTTP OPTIONS exchange.
+    pub fn active_sync_headers(&self) -> Option<ActiveSyncHeaders> {
+        self.active_sync.lock().ok()?.clone()
+    }
+
+    pub(crate) fn record_active_sync_options(&self, headers: &reqwest::header::HeaderMap) {
+        let capture = |name| {
+            let mut values = headers.get_all(name).iter();
+            let value = values.next()?.to_str().ok()?;
+            if values.next().is_some()
+                || value.len() > 4096
+                || !value
+                    .bytes()
+                    .all(|byte| matches!(byte, b'\t' | b' '..=b'~'))
+            {
+                return None;
+            }
+            Some(value.to_owned())
+        };
+        if let Ok(mut held) = self.active_sync.lock() {
+            *held = Some(ActiveSyncHeaders {
+                versions: capture("ms-asprotocolversions"),
+                commands: capture("ms-asprotocolcommands"),
+            });
+        }
+    }
+
     /// A bounded redirect target, validated again by its owning protocol before use.
     pub fn redirect_location(&self) -> Option<String> {
         self.redirect.lock().ok()?.clone()

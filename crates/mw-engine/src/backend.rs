@@ -76,6 +76,11 @@ pub enum EngineError {
 /// the trait, so backends are developed fully in parallel against it.
 #[async_trait]
 pub trait AccountBackend: Send + Sync {
+    /// Start and resume with the backend's opaque sync state.
+    fn uses_opaque_sync_cursor(&self) -> bool {
+        false
+    }
+
     /// Explicit opt-in for expiring cached MIME with durable remote coordinates.
     /// Local-only, destructive-retrieval and opaque plugin sources default safe.
     fn supports_cached_body_refetch(&self) -> bool { false }

@@ -1,0 +1,12 @@
+[package]
+name = "mw-activesync"
+description = "Exchange ActiveSync wire protocol primitives for Mailwoman"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+serde.workspace = true

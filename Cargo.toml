@@ -25,6 +25,7 @@ members = [
     "crates/mw-pop3",
     "crates/mw-smtp",
     "crates/mw-mail-transport",
+    "crates/mw-activesync",
     "crates/mw-engine",
     "crates/mw-autoconfig",
     "crates/mw-search",
@@ -93,6 +94,7 @@ license = "MIT"
 repository = "https://github.com/supermarsx/mailwoman"
 
 [workspace.dependencies]
+mw-activesync = { path = "crates/mw-activesync" }
 mw-cpu = { path = "crates/mw-cpu" }
 tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "process", "io-util", "signal", "net", "time", "sync"] }
 axum = "0.8"

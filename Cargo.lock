@@ -5149,6 +5149,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a8afc6df942f4c022d70c5725e18df1a705773870e5b7f96fde94ca0334ce77a"
 
 [[package]]
+name = "mw-activesync"
+version = "26.19.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+]
+
+[[package]]
 name = "mw-admin"
 version = "26.19.0"
 dependencies = [
@@ -5869,6 +5877,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "mime_guess",
+ "mw-activesync",
  "mw-admin",
  "mw-assist",
  "mw-autoconfig",

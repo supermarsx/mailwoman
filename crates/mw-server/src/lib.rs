@@ -256,6 +256,11 @@ mod user_lifecycle;
 // mailbox-import + webcal sync driver (e10, W18). e10 owns the `mod` lines + the
 // merges in `router()`; the module bodies are owned by e6/e18/e10 respectively.
 mod account_drafts;
+mod active_sync_oauth;
+mod active_sync_upstream;
+mod active_sync_upstream_backend;
+mod active_sync_upstream_policy;
+mod active_sync_upstream_send;
 pub mod image_proxy;
 pub mod import_routes;
 mod newly_effective;

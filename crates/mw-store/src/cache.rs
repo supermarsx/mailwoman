@@ -217,6 +217,119 @@ pub struct MessageIngestOutcome {
     pub changed: bool,
 }
 
+struct OpaqueIngestTarget {
+    uid: u32,
+    previous_alias: Option<String>,
+    message: Option<Row>,
+}
+
+async fn opaque_ingest_target(
+    tx: &mut crate::backend::Tx,
+    m: &MessageUpsert<'_>,
+    opaque_id: &str,
+) -> Result<OpaqueIngestTarget, StoreError> {
+    let alias = q(
+        "SELECT p.stable_id, m.mailbox_id FROM pop3_uidl p
+        LEFT JOIN messages m ON m.stable_id=p.stable_id AND m.account_id=p.account_id
+                            AND m.uidvalidity=0
+        WHERE p.account_id=?1 AND p.uidl=?2",
+    )
+    .bind(m.account_id)
+    .bind(opaque_id)
+    .fetch_all_tx(tx)
+    .await?
+    .into_iter()
+    .next();
+    let previous_alias = alias.as_ref().map(|row| row.get_string("stable_id"));
+    let source = alias.as_ref().and_then(|row| row.get_opt_string("mailbox_id"));
+    let source_mailbox = source.as_deref().unwrap_or(m.mailbox_id);
+    let expected_mailboxes = if source_mailbox == m.mailbox_id { 1 } else { 2 };
+    if crate::publication_mutations::lock_mailboxes(tx, m.account_id, source_mailbox, m.mailbox_id)
+        .await?
+        != expected_mailboxes
+    {
+        return Err(StoreError::NotFound);
+    }
+
+    let message = if let (Some(stable_id), Some(source)) = (&previous_alias, &source) {
+        Some(
+            q("SELECT stable_id, mailbox_id, uid, flags_json FROM messages
+                WHERE account_id=?1 AND stable_id=?2 AND mailbox_id=?3 AND uidvalidity=0")
+                .bind(m.account_id)
+                .bind(stable_id)
+                .bind(source)
+                .fetch_all_tx(tx)
+                .await?
+                .into_iter()
+                .next()
+                .ok_or(StoreError::SourceChanged)?,
+        )
+    } else {
+        None
+    };
+    if source.as_deref() == Some(m.mailbox_id) && let Some(existing) = &message {
+        return Ok(OpaqueIngestTarget {
+            uid: u32_from(existing, "uid"),
+            previous_alias,
+            message,
+        });
+    }
+
+    // The destination lock makes probing and insertion one allocation. An
+    // occupied numeric coordinate never establishes opaque provider identity.
+    for probe in 0..128 {
+        let uid = (m.uid | 1).wrapping_add(probe * 2);
+        let occupied = q(
+            "SELECT stable_id FROM messages
+             WHERE account_id=?1 AND mailbox_id=?2 AND uidvalidity=0 AND uid=?3",
+        )
+        .bind(m.account_id)
+        .bind(m.mailbox_id)
+        .bind(i64::from(uid))
+        .fetch_opt_scalar_string_tx(tx)
+        .await?
+        .is_some();
+        if !occupied {
+            return Ok(OpaqueIngestTarget {
+                uid,
+                previous_alias,
+                message,
+            });
+        }
+    }
+    Err(StoreError::Corrupt("no free pseudo-UID for the opaque message".into()))
+}
+
+async fn publish_opaque_alias(
+    tx: &mut crate::backend::Tx,
+    account_id: &str,
+    opaque_id: &str,
+    stable_id: &str,
+    previous_alias: Option<&str>,
+) -> Result<(), StoreError> {
+    let written = if let Some(previous) = previous_alias {
+        q("UPDATE pop3_uidl SET stable_id=?3 WHERE account_id=?1 AND uidl=?2 AND stable_id=?4")
+            .bind(account_id)
+            .bind(opaque_id)
+            .bind(stable_id)
+            .bind(previous)
+            .execute_tx(tx)
+            .await?
+    } else {
+        q("INSERT INTO pop3_uidl(account_id,uidl,stable_id) VALUES (?1,?2,?3)
+           ON CONFLICT(account_id,uidl) DO NOTHING")
+            .bind(account_id)
+            .bind(opaque_id)
+            .bind(stable_id)
+            .execute_tx(tx)
+            .await?
+    };
+    if written != 1 {
+        return Err(StoreError::SourceChanged);
+    }
+    Ok(())
+}
+
 fn same_ingest_flags(left: &str, right: &str) -> bool {
     if left == right { return true; }
     let values = |json: &str| -> Option<BTreeSet<String>> {
@@ -1069,6 +1182,44 @@ impl Store {
         self.upsert_body(m, raw, true, defer_index).await
     }
 
+    /// Opaque provider IDs establish identity independently of numeric coordinates.
+    /// Publish that association in the same transaction as the body and message.
+    pub async fn ingest_opaque_message_with_index_debt(
+        &self,
+        m: &MessageUpsert<'_>,
+        opaque_id: &str,
+        raw: &[u8],
+        defer_index: bool,
+    ) -> Result<MessageIngestOutcome, StoreError> {
+        if m.uidvalidity != 0 || opaque_id.is_empty() {
+            return Err(StoreError::Invalid("opaque message coordinates"));
+        }
+        // Opaque coordinates are ineligible for refetchable-body leases.
+        let blob_ref = self.body_reference(m.account_id, raw);
+        let sealed = self.prepare_body_seal(m.account_id, raw, &blob_ref).await?;
+        let mut tx = self.backend.begin().await?;
+        self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, &mut tx)
+            .await?;
+        let message = MessageUpsert {
+            blob_ref: Some(&blob_ref),
+            ..m.clone()
+        };
+        let outcome = self
+            .upsert_message_in_tx(&message, &mut tx, true, Some(opaque_id))
+            .await?;
+        if defer_index {
+            crate::publication_mutations::record_index_debt(
+                &mut tx,
+                m.account_id,
+                std::slice::from_ref(&outcome.stable_id),
+                "reconcile",
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(outcome)
+    }
+
     pub(crate) async fn prepare_message_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(Option<String>, Option<Vec<u8>>), StoreError> {
         let blob_ref=self.body_reference(m.account_id,raw);
         // A header/full-sync replay must not refill an intentionally expired
@@ -1086,11 +1237,11 @@ impl Store {
         let (blob_ref, sealed) = prepared;
         if let Some(blob_ref) = blob_ref {
             self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, tx).await?;
-            self.upsert_message_in_tx(&MessageUpsert { blob_ref: Some(&blob_ref), ..m.clone() }, tx, record_changes).await
+            self.upsert_message_in_tx(&MessageUpsert { blob_ref: Some(&blob_ref), ..m.clone() }, tx, record_changes, None).await
         } else {
             // An identical background replay preserves an expired body's cleaned
             // envelope, including a concurrent explicit reader refill.
-            self.upsert_message_in_tx(&MessageUpsert { blob_ref: None, envelope: None, ..m.clone() }, tx, record_changes).await
+            self.upsert_message_in_tx(&MessageUpsert { blob_ref: None, envelope: None, ..m.clone() }, tx, record_changes, None).await
         }
     }
 
@@ -1106,12 +1257,18 @@ impl Store {
     }
 
     async fn upsert_message_tx(&self, m: &MessageUpsert<'_>, mut tx: crate::backend::Tx, skip_unchanged: bool) -> Result<MessageIngestOutcome, StoreError> {
-        let outcome = self.upsert_message_in_tx(m, &mut tx, skip_unchanged).await?;
+        let outcome = self.upsert_message_in_tx(m, &mut tx, skip_unchanged, None).await?;
         tx.commit().await?;
         Ok(outcome)
     }
 
-    async fn upsert_message_in_tx(&self, m: &MessageUpsert<'_>, tx: &mut crate::backend::Tx, skip_unchanged: bool) -> Result<MessageIngestOutcome, StoreError> {
+    async fn upsert_message_in_tx(
+        &self,
+        m: &MessageUpsert<'_>,
+        tx: &mut crate::backend::Tx,
+        skip_unchanged: bool,
+        opaque_id: Option<&str>,
+    ) -> Result<MessageIngestOutcome, StoreError> {
         crate::background_maintenance::lock_body_account(tx, m.account_id).await?;
         crate::header_envelope::lock_parent(tx,m.account_id).await?;
         if let Some(blob) = m.blob_ref {
@@ -1120,54 +1277,64 @@ impl Store {
             }
             q("DELETE FROM body_gc_candidate WHERE blob_ref=?1").bind(blob).execute_tx(tx).await?;
         }
-        // Portable row lock and ownership predicate in the write transaction.
-        // A missing and a foreign mailbox have the same public outcome.
-        if q("UPDATE mailboxes SET id=id WHERE id=?1 AND account_id=?2")
-            .bind(m.mailbox_id)
-            .bind(m.account_id)
-            .execute_tx(tx)
-            .await?
-            == 0
-        {
-            return Err(StoreError::NotFound);
-        }
-        // (1) exact UID coordinates. The row's flags come with it: they are the
-        // "before" side of this mailbox's counter delta, read under the
-        // mailbox lock taken above (t50hp-e26).
-        let existing = q("SELECT stable_id, flags_json FROM messages
+        let allocated;
+        let (m, existing, previous_alias) = if let Some(opaque_id) = opaque_id {
+            let target = opaque_ingest_target(tx, m, opaque_id).await?;
+            allocated = MessageUpsert {
+                uid: target.uid,
+                ..m.clone()
+            };
+            (&allocated, target.message, target.previous_alias)
+        } else {
+            // A missing mailbox and a foreign one have the same outcome.
+            if q("UPDATE mailboxes SET id=id WHERE id=?1 AND account_id=?2")
+                .bind(m.mailbox_id)
+                .bind(m.account_id)
+                .execute_tx(tx)
+                .await?
+                == 0
+            {
+                return Err(StoreError::NotFound);
+            }
+            let existing = q("SELECT stable_id, flags_json FROM messages
              WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = ?3 AND uid = ?4")
-        .bind(m.account_id)
-        .bind(m.mailbox_id)
-        .bind(m.uidvalidity as i64)
-        .bind(m.uid as i64)
-        .fetch_all_tx(tx)
-        .await?
-        .into_iter()
-        .next();
+                .bind(m.account_id)
+                .bind(m.mailbox_id)
+                .bind(m.uidvalidity as i64)
+                .bind(m.uid as i64)
+                .fetch_all_tx(tx)
+                .await?
+                .into_iter()
+                .next();
 
-        // (2) identity match across a UIDVALIDITY change.
-        let existing = match existing {
-            Some(row) => Some(row),
-            None => match (m.message_id, m.internaldate) {
-                (Some(mid), Some(date)) => q("SELECT stable_id, flags_json FROM messages
+            // Identity match across a UIDVALIDITY change.
+            let existing = match existing {
+                Some(row) => Some(row),
+                None => match (m.message_id, m.internaldate) {
+                    (Some(mid), Some(date)) => q("SELECT stable_id, flags_json FROM messages
                          WHERE account_id = ?1 AND mailbox_id = ?2 AND message_id = ?3
                            AND internaldate = ?4 AND size = ?5 AND uidvalidity != ?6
                          LIMIT 1")
-                    .bind(m.account_id)
-                    .bind(m.mailbox_id)
-                    .bind(mid)
-                    .bind(date)
-                    .bind(to_i64(m.size))
-                    .bind(m.uidvalidity as i64)
-                    .fetch_all_tx(tx)
-                    .await?
-                    .into_iter()
-                    .next(),
-                _ => None,
-            },
+                        .bind(m.account_id)
+                        .bind(m.mailbox_id)
+                        .bind(mid)
+                        .bind(date)
+                        .bind(to_i64(m.size))
+                        .bind(m.uidvalidity as i64)
+                        .fetch_all_tx(tx)
+                        .await?
+                        .into_iter()
+                        .next(),
+                    _ => None,
+                },
+            };
+            (m, existing, None)
         };
-        // Both lookups are confined to `m.mailbox_id`, so an existing row stays
-        // in this mailbox and only its read state can move the counters.
+        // Existing opaque IDs can follow a provider move between mailboxes.
+        let source_mailbox = opaque_id
+            .and(existing.as_ref())
+            .map(|row| row.get_string("mailbox_id"))
+            .filter(|source| source != m.mailbox_id);
         let previous_unread = existing
             .as_ref()
             .map(|row| flags_json_is_unread(&row.get_string("flags_json")));
@@ -1175,7 +1342,6 @@ impl Store {
             Some(row) => (row.get_string("stable_id"), true),
             None => (seal::random_token(), false),
         };
-
         if existed && skip_unchanged {
             let previous = q("SELECT mailbox_id,uid,uidvalidity,message_id,thread_id,internaldate,size,flags_json,blob_ref,envelope_json FROM messages WHERE stable_id=?1 AND account_id=?2")
                 .bind(&stable_id).bind(m.account_id).fetch_all_tx(tx).await?;
@@ -1206,6 +1372,9 @@ impl Store {
                     }
                 } else { false };
                 if same_fields && same_envelope {
+                    if let Some(opaque_id) = opaque_id {
+                        publish_opaque_alias(tx, m.account_id, opaque_id, &stable_id, previous_alias.as_deref()).await?;
+                    }
                     return Ok(MessageIngestOutcome { stable_id, existed, changed: false });
                 }
             }
@@ -1241,9 +1410,26 @@ impl Store {
         .bind(m.blob_ref)
         .execute_tx(tx)
         .await?;
+        if let Some(opaque_id) = opaque_id {
+            publish_opaque_alias(tx, m.account_id, opaque_id, &stable_id, previous_alias.as_deref()).await?;
+        }
         let now_unread = flags_json_is_unread(m.flags_json);
-        let total_delta = i64::from(previous_unread.is_none());
-        let unread_delta = i64::from(now_unread) - i64::from(previous_unread.unwrap_or(false));
+        let (total_delta, unread_delta) = if let Some(source) = &source_mailbox {
+            shift_counters_tx(
+                tx,
+                m.account_id,
+                source,
+                -1,
+                -i64::from(previous_unread.unwrap_or(false)),
+            )
+            .await?;
+            (1, i64::from(now_unread))
+        } else {
+            (
+                i64::from(previous_unread.is_none()),
+                i64::from(now_unread) - i64::from(previous_unread.unwrap_or(false)),
+            )
+        };
         shift_counters_tx(tx, m.account_id, m.mailbox_id, total_delta, unread_delta).await?;
 
         if skip_unchanged {
@@ -1252,7 +1438,10 @@ impl Store {
             for (kind, id, op) in [
                 ("Email", stable_id.as_str(), if existed { "updated" } else { "created" }),
                 ("Mailbox", m.mailbox_id, "updated"),
-            ] {
+            ]
+            .into_iter()
+            .chain(source_mailbox.as_deref().map(|source| ("Mailbox", source, "updated")))
+            {
                 q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
                    VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
                      SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
@@ -2994,6 +3183,189 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    async fn assert_opaque_ingest_identity(s: &Store) {
+        let account = seed_account(s).await;
+        let other_account = seed_account(s).await;
+        let inbox = seed_mailbox(s, &account, "Inbox", 0).await;
+        let archive = seed_mailbox(s, &account, "Archive", 0).await;
+        let foreign = seed_mailbox(s, &other_account, "Inbox", 0).await;
+        let cached = MessageUpsert {
+            account_id: &account,
+            mailbox_id: &inbox,
+            uid: 9,
+            uidvalidity: 0,
+            message_id: Some("<same-header@example.test>"),
+            thread_id: None,
+            internaldate: Some("2024-12-03T11:04:01Z"),
+            size: 3,
+            flags_json: "[]",
+            envelope: None,
+            blob_ref: None,
+        };
+        let legacy = s
+            .ingest_message_with_index_debt(&cached, b"one", false)
+            .await
+            .unwrap();
+        s.record_uidl(&account, "first", &legacy.stable_id)
+            .await
+            .unwrap();
+        let second = s
+            .ingest_opaque_message_with_index_debt(&cached, "second", b"two", true)
+            .await
+            .unwrap();
+        assert_ne!(legacy.stable_id, second.stable_id);
+        assert!(!second.existed);
+        let legacy_row = s.get_message(&legacy.stable_id).await.unwrap();
+        let second_row = s.get_message(&second.stable_id).await.unwrap();
+        assert_ne!(legacy_row.uid, second_row.uid);
+        assert_eq!(legacy_row.uid, cached.uid);
+        assert_eq!(
+            s.get_body(legacy_row.blob_ref.as_deref().unwrap())
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(b"one".as_slice())
+        );
+        assert_eq!(
+            s.get_body(second_row.blob_ref.as_deref().unwrap())
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(b"two".as_slice())
+        );
+        assert_eq!(
+            s.register_refetchable_cached_body(&account, &second.stable_id)
+                .await
+                .unwrap(),
+            0
+        );
+
+        let retry = s
+            .ingest_opaque_message_with_index_debt(&cached, "second", b"two", true)
+            .await
+            .unwrap();
+        assert_eq!(retry.stable_id, second.stable_id);
+        assert!(retry.existed);
+        assert!(!retry.changed);
+        let first = s
+            .ingest_opaque_message_with_index_debt(&cached, "first", b"one", false)
+            .await
+            .unwrap();
+        assert_eq!(first.stable_id, legacy.stable_id);
+
+        let destination = MessageUpsert {
+            mailbox_id: &archive,
+            ..cached.clone()
+        };
+        let unrelated = s
+            .ingest_opaque_message_with_index_debt(&destination, "third", b"old", false)
+            .await
+            .unwrap();
+        let moved = s
+            .ingest_opaque_message_with_index_debt(&destination, "second", b"two", false)
+            .await
+            .unwrap();
+        assert_eq!(moved.stable_id, second.stable_id);
+        assert!(moved.existed && moved.changed);
+        let moved_row = s.get_message(&moved.stable_id).await.unwrap();
+        assert_eq!(moved_row.mailbox_id, archive);
+        assert_ne!(
+            moved_row.uid,
+            s.get_message(&unrelated.stable_id).await.unwrap().uid
+        );
+        assert_eq!(
+            s.stable_id_for_uidl(&account, "second").await.unwrap(),
+            Some(moved.stable_id)
+        );
+        assert_eq!(
+            (
+                s.get_mailbox(&inbox).await.unwrap().total,
+                s.get_mailbox(&archive).await.unwrap().total
+            ),
+            (1, 2)
+        );
+        assert_eq!(
+            (
+                s.get_mailbox(&inbox).await.unwrap().unread,
+                s.get_mailbox(&archive).await.unwrap().unread
+            ),
+            (1, 2)
+        );
+
+        let foreign_message = MessageUpsert {
+            account_id: &other_account,
+            mailbox_id: &foreign,
+            ..cached.clone()
+        };
+        let foreign_row = s
+            .ingest_message_with_index_debt(&foreign_message, b"far", false)
+            .await
+            .unwrap();
+        s.record_uidl(&account, "stale", &foreign_row.stable_id)
+            .await
+            .unwrap();
+        let repaired = s
+            .ingest_opaque_message_with_index_debt(&cached, "stale", b"new", true)
+            .await
+            .unwrap();
+        assert_ne!(repaired.stable_id, foreign_row.stable_id);
+        let unchanged = s.get_message(&foreign_row.stable_id).await.unwrap();
+        assert_eq!(unchanged.account_id, other_account);
+        assert_eq!(
+            s.get_body(unchanged.blob_ref.as_deref().unwrap())
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(b"far".as_slice())
+        );
+        assert_eq!(
+            s.stable_id_for_uidl(&account, "stale").await.unwrap(),
+            Some(repaired.stable_id)
+        );
+
+        let historical_mailbox = seed_mailbox(s, &account, "Historical", 90).await;
+        let historical = MessageUpsert {
+            mailbox_id: &historical_mailbox,
+            uid: 15,
+            uidvalidity: 90,
+            ..cached.clone()
+        };
+        let historical = s
+            .ingest_message_with_index_debt(&historical, b"old", false)
+            .await
+            .unwrap();
+        let opaque = MessageUpsert {
+            mailbox_id: &historical_mailbox,
+            uid: 15,
+            ..cached
+        };
+        let opaque = s
+            .ingest_opaque_message_with_index_debt(&opaque, "distinct", b"new", true)
+            .await
+            .unwrap();
+        assert_ne!(opaque.stable_id, historical.stable_id);
+        assert_eq!(
+            s.get_message(&historical.stable_id)
+                .await
+                .unwrap()
+                .uidvalidity,
+            90
+        );
+    }
+
+    #[tokio::test]
+    async fn sqlite_opaque_ingest_preserves_ids_and_avoids_coordinate_collisions() {
+        assert_opaque_ingest_identity(&store().await).await;
+    }
+
+    #[tokio::test]
+    async fn postgres_opaque_ingest_preserves_ids_and_avoids_coordinate_collisions() {
+        let Some(s) = live_pg("opaque message identity").await else {
+            return;
+        };
+        assert_opaque_ingest_identity(&s).await;
     }
 
     #[tokio::test]

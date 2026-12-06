@@ -84,6 +84,8 @@ impl PluginHttp<'_> {
                     | "if-match"
                     | "if-none-match"
                     | "range"
+                    | "ms-asprotocolversion"
+                    | "x-ms-policykey"
             ) || !seen.insert(name)
                 || value.len() > 16384
                 || reqwest::header::HeaderValue::from_str(value).is_err()

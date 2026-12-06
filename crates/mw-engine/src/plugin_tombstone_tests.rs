@@ -7,6 +7,10 @@ use mw_store::{AccountKind, Credentials, NewAccount, ServerKey};
 struct Removed;
 #[async_trait]
 impl AccountBackend for Removed {
+    fn uses_opaque_sync_cursor(&self) -> bool {
+        true
+    }
+
     async fn capabilities(&self) -> Result<BackendCaps> {
         Ok(BackendCaps::default())
     }
@@ -14,6 +18,7 @@ impl AccountBackend for Removed {
         Ok(vec![])
     }
     async fn sync_mailbox(&self, _: &RawMailboxRef, c: &SyncCursor) -> Result<MailboxDelta> {
+        assert_eq!(c, &SyncCursor::Plugin { opaque: Vec::new() });
         Ok(MailboxDelta {
             added: vec![],
             flag_changes: vec![],
@@ -143,6 +148,7 @@ async fn duplicate_and_replayed_plugin_removals_skip_absent_foreign_and_moved_so
         owner.clone(),
         AccountRuntime::new(Arc::new(Removed), Arc::new(NoSend), "owner@fixture.invalid"),
     );
+    assert!(!engine.is_plugin_backed(&owner));
     let runtime = engine.runtime(&owner).unwrap();
     let remote = RawMailbox {
         mailbox_ref: RawMailboxRef {

@@ -847,7 +847,7 @@ impl Engine {
         if self.store.stable_id_for_uidl(account,new).await?.is_some_and(|other|other!=id){return Err(EngineError::Protocol("ambiguous provider reference migration".into()));}
         let message=match self.store.get_message(&id).await {Ok(message)=>message,Err(mw_store::StoreError::NotFound)=>return Ok(()),Err(error)=>return Err(error.into())};
         if message.account_id!=account{return Err(EngineError::Protocol("provider reference owner mismatch".into()));}
-        let (validity,uid,_)=coords(&MessageRef::Plugin{raw:new.into()});
+        let (validity,uid)=coords(&MessageRef::Plugin{raw:new.into()});
         self.store.relocate_message(&id,&message.mailbox_id,uid,validity).await?;
         self.store.record_uidl(account,new,&id).await?;
         Ok(())
@@ -947,12 +947,14 @@ impl Engine {
         let lock = rt.mail_sync_locks.lock().expect("mailbox sync locks").entry(mailbox_id.to_owned()).or_default().clone();
         let _sync = lock.lock().await;
         self.require_runtime_generation(account_id, rt)?;
+        let native_cursor = rt.backend.uses_opaque_sync_cursor();
         let cursor = self
             .store
             .load_cursor(account_id, mailbox_id)
             .await?
             .and_then(|json| cursor_from_json(&json))
-            .unwrap_or_else(|| self.initial_cursor_for(account_id));
+            .filter(|cursor| !native_cursor || matches!(cursor, SyncCursor::Plugin { .. }))
+            .unwrap_or_else(|| self.initial_cursor_for(account_id, native_cursor));
         let cursor = self.with_recorded_uidls(account_id, cursor).await?;
         let result = if reconcile { rt.backend.reconcile_mailbox(&rm.mailbox_ref, &cursor).await } else { rt.backend.sync_mailbox(&rm.mailbox_ref, &cursor).await };
         let (mut delta, reset) = match result {
@@ -1246,7 +1248,7 @@ impl Engine {
 
     /// The first-sync cursor for `account_id`, when no cursor is persisted yet.
     ///
-    /// A **plugin/bridge-backed** account gets an *empty native*
+    /// A plugin account or a backend that uses opaque state gets an empty
     /// [`SyncCursor::Plugin`] so the bridge does a full initial sync in its own
     /// delta semantics (Graph `messages/delta` with no `$deltatoken`, Gmail
     /// full-history, EWS empty SyncState). Handing a bridge the standards
@@ -1258,8 +1260,8 @@ impl Engine {
     ///
     /// A standards IMAP/POP3 account keeps the universal `UidWindow` initial
     /// cursor — byte-for-byte unchanged from before this fix.
-    fn initial_cursor_for(&self, account_id: &str) -> SyncCursor {
-        if self.is_plugin_backed(account_id) {
+    fn initial_cursor_for(&self, account_id: &str, native_cursor: bool) -> SyncCursor {
+        if native_cursor || self.is_plugin_backed(account_id) {
             SyncCursor::Plugin { opaque: Vec::new() }
         } else {
             initial_cursor()
@@ -1348,26 +1350,32 @@ impl Engine {
         };
         email.thread_id = thread_id.clone();
 
-        let (uidvalidity, uid, uidl) = coords(&raw.message_ref);
+        let (uidvalidity, uid) = coords(&raw.message_ref);
         let env_bytes = crate::encode_message_envelope(&email, &raw.raw);
         let flags_json = flags_to_json(&raw.flags);
 
-        let outcome = self
-            .store
-            .ingest_message_with_index_debt(&MessageUpsert {
-                account_id,
-                mailbox_id,
-                uid,
-                uidvalidity,
-                message_id: parsed.envelope.message_id.as_deref(),
-                thread_id: thread_id.as_deref(),
-                internaldate: received_at.as_deref(),
-                size: raw.raw.len() as u64,
-                flags_json: &flags_json,
-                envelope: Some(&env_bytes),
-                blob_ref: None,
-            }, &raw.raw, publication.deferred())
-            .await?;
+        let message = MessageUpsert {
+            account_id,
+            mailbox_id,
+            uid,
+            uidvalidity,
+            message_id: parsed.envelope.message_id.as_deref(),
+            thread_id: thread_id.as_deref(),
+            internaldate: received_at.as_deref(),
+            size: raw.raw.len() as u64,
+            flags_json: &flags_json,
+            envelope: Some(&env_bytes),
+            blob_ref: None,
+        };
+        let outcome = match &raw.message_ref {
+            MessageRef::Plugin { raw: opaque_id } => self
+                .store
+                .ingest_opaque_message_with_index_debt(&message, opaque_id, &raw.raw, publication.deferred())
+                .await?,
+            _ => self.store
+                .ingest_message_with_index_debt(&message, &raw.raw, publication.deferred())
+                .await?,
+        };
         let sid = outcome.stable_id;
         let existed = outcome.existed;
         // Synchronous owned handoff before any further suspension after the
@@ -1378,7 +1386,7 @@ impl Engine {
             self.store.register_refetchable_cached_body(account_id,&sid).await?;
         }
 
-        if let Some(uidl) = &uidl {
+        if let MessageRef::Pop3 { uidl } = &raw.message_ref {
             self.store.record_uidl(account_id, uidl, &sid).await?;
         }
 
@@ -2248,20 +2256,17 @@ pub struct BlobData {
     pub bytes: Vec<u8>,
 }
 
-/// Decompose a message ref into `(uidvalidity, uid, uidl)`. POP3 has no UID, so a
-/// deterministic pseudo-UID keeps the store's `(mailbox, uidvalidity, uid)`
-/// uniqueness index happy while the UIDL table remains the identity of record.
-fn coords(mref: &MessageRef) -> (u32, u32, Option<String>) {
+/// Derive cached numeric coordinates or a preferred UID for opaque allocation.
+fn coords(mref: &MessageRef) -> (u32, u32) {
     match mref {
         MessageRef::Imap {
             uidvalidity, uid, ..
-        } => (*uidvalidity, *uid, None),
-        MessageRef::Pop3 { uidl } => (0, pop3_pseudo_uid(uidl), Some(uidl.clone())),
+        } => (*uidvalidity, *uid),
+        MessageRef::Pop3 { uidl } => (0, pop3_pseudo_uid(uidl)),
         // A bridge/plugin ref carries an opaque native id (Graph/Gmail id, EWS ItemId);
         // treat it exactly like a UIDL — the opaque string is the identity of record,
-        // with a deterministic pseudo-UID keeping the (mailbox, uidvalidity, uid) index
-        // unique.
-        MessageRef::Plugin { raw } => (0, pop3_pseudo_uid(raw), Some(raw.clone())),
+        // with a deterministic preferred UID for allocation inside the store.
+        MessageRef::Plugin { raw } => (0, pop3_pseudo_uid(raw)),
     }
 }
 

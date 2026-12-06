@@ -319,8 +319,11 @@ async fn exchange_inner(
 
     let status = response.status();
     if let Some(metadata) = out.response_metadata {
-        if out.authorized_plugin.is_some() {
+        if let Some(plugin) = out.authorized_plugin {
             metadata.record_authentication(response.headers());
+            if plugin.method == "OPTIONS" {
+                metadata.record_active_sync_options(response.headers());
+            }
         }
         metadata.record(
             status.as_u16(),
