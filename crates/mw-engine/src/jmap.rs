@@ -823,11 +823,11 @@ impl Engine {
                 .filter(|frame| frame.get().is_none());
             let page = if let Some(frame) = frame {
                 match self.store()
-                    .owned_mailbox_message_page_with_state(account_id, &mailbox, sql_limit, offset).await
+                    .owned_mailbox_page_snapshot(account_id, &mailbox, sql_limit, offset).await
                 {
-                    Ok(value) => value.map(|(ids, total, counters)| {
-                        frame.put(std::sync::Arc::new(counters));
-                        (ids, total)
+                    Ok(value) => value.map(|page| {
+                        frame.put_mailbox(mailbox.clone(), page.total, page.unread, page.counters);
+                        (page.ids, page.total)
                     }),
                     // A broken counter log must not turn a readable folder
                     // into an error. Retain the independent fallbacks.
@@ -855,6 +855,16 @@ impl Engine {
         // is zero-access, so the generic path costs the same statements.
         let unread_shape = crate::unread_count_shortcut::is_unread_count_filter(&filter);
         if let Some(mailbox) = filter.in_mailbox.clone() {
+            if unread_shape
+                && crate::unread_count_shortcut::window(args, custom_sort) == Ok(0)
+                && self.account_posture(account_id) == crate::v6::AccountPosture::Standard
+                && let Some(unread) = crate::request_scope::RequestFrame::current(account_id)
+                    .and_then(|frame| frame.mailbox_unread(&mailbox))
+                && unread <= mw_search::MAX_HITS as u64
+            {
+                crate::unread_count_shortcut::taken(0);
+                return Ok(QueryPage { total: Some(unread), ..QueryPage::default() });
+            }
             // Slice 2: a content search in a folder reads the folder with its
             // hits (one statement, no separate folder read).
             if !unread_shape
@@ -1771,18 +1781,19 @@ impl Engine {
         {
             return None;
         }
-        let frame = crate::request_scope::RequestFrame::current(account_id)
-            .filter(|frame| frame.get().is_none())?;
+        let frame = crate::request_scope::RequestFrame::current(account_id)?;
         let comparator = first_comparator(args);
         let sort = search_index::sort_from_comparator(comparator.as_ref());
         let custom_sort = sort != mw_search::Sort::received_desc() || !sort_tie_breakers(args).is_empty();
         let QueryRoute::Sql(mailbox) = query_route(filter, custom_sort) else { return None };
+        if frame.get().is_some() {
+            return frame.mailbox_total(&mailbox);
+        }
         self.ensure_cached_date_upgrade(account_id).await.ok()?;
-        let (_, total, counters) = self.store()
-            .owned_mailbox_message_page_with_state(account_id, &mailbox, 0, 0).await.ok()??;
-        let state = counters.mail.get("Email").copied().unwrap_or(0);
-        frame.put(std::sync::Arc::new(counters));
-        Some((state, total))
+        let page = self.store().owned_mailbox_page_snapshot(account_id, &mailbox, 0, 0).await.ok()??;
+        let state = page.counters.mail.get("Email").copied().unwrap_or(0);
+        frame.put_mailbox(mailbox, page.total, page.unread, page.counters);
+        Some((state, page.total))
     }
 
     /// `Email/queryChanges` (RFC 8620 §5.6): what changed in this query since

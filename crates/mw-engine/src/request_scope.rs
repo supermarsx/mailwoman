@@ -51,11 +51,22 @@ pub(crate) const SHARES_STATE: [&str; 7] = [
 /// The joint counters read once for this request, or nothing yet.
 pub(crate) struct RequestFrame {
     account: String,
-    counters: Mutex<Option<Arc<mw_store::SessionStateCounters>>>,
+    state: Mutex<Option<FrameState>>,
     /// Whether the code running now may fill or reuse the frame: true while a
     /// [`SHARES_STATE`] method runs and for the closing `sessionState`, false
     /// while any other method runs (it then reads fresh, as before).
     open: AtomicBool,
+}
+
+struct FrameState {
+    counters: Arc<mw_store::SessionStateCounters>,
+    mailbox: Option<MailboxCounts>,
+}
+
+struct MailboxCounts {
+    id: String,
+    total: u64,
+    unread: Option<u64>,
 }
 
 tokio::task_local! {
@@ -66,7 +77,7 @@ impl RequestFrame {
     pub(crate) fn new(account: &str) -> Arc<Self> {
         Arc::new(Self {
             account: account.to_owned(),
-            counters: Mutex::new(None),
+            state: Mutex::new(None),
             open: AtomicBool::new(false),
         })
     }
@@ -85,7 +96,7 @@ impl RequestFrame {
             self.open.store(true, Ordering::Release);
         } else {
             self.open.store(false, Ordering::Release);
-            *self.counters.lock().expect("request frame lock") = None;
+            *self.state.lock().expect("request frame lock") = None;
         }
     }
 
@@ -95,11 +106,35 @@ impl RequestFrame {
     }
 
     pub(crate) fn get(&self) -> Option<Arc<mw_store::SessionStateCounters>> {
-        self.counters.lock().expect("request frame lock").clone()
+        self.state.lock().expect("request frame lock").as_ref()
+            .map(|state| Arc::clone(&state.counters))
     }
 
     pub(crate) fn put(&self, counters: Arc<mw_store::SessionStateCounters>) {
-        *self.counters.lock().expect("request frame lock") = Some(counters);
+        *self.state.lock().expect("request frame lock") = Some(FrameState {
+            counters,
+            mailbox: None,
+        });
+    }
+
+    /// The total from the same SQL snapshot as this frame's state counters.
+    pub(crate) fn put_mailbox(&self, id: String, total: u64, unread: Option<u64>, counters: mw_store::SessionStateCounters) {
+        *self.state.lock().expect("request frame lock") = Some(FrameState {
+            counters: Arc::new(counters),
+            mailbox: Some(MailboxCounts { id, total, unread }),
+        });
+    }
+
+    pub(crate) fn mailbox_total(&self, mailbox: &str) -> Option<(u64, u64)> {
+        let frame = self.state.lock().expect("request frame lock");
+        let state = frame.as_ref()?;
+        let counts = state.mailbox.as_ref().filter(|counts| counts.id == mailbox)?;
+        Some((state.counters.mail.get("Email").copied().unwrap_or(0), counts.total))
+    }
+
+    pub(crate) fn mailbox_unread(&self, mailbox: &str) -> Option<u64> {
+        let frame = self.state.lock().expect("request frame lock");
+        frame.as_ref()?.mailbox.as_ref().filter(|counts| counts.id == mailbox)?.unread
     }
 
     /// The current request's frame for `account`, if this task runs inside a

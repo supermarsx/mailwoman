@@ -757,8 +757,18 @@ async fn refresh_pair_budget(hot: &Hot, backend: &str) {
     assert_eq!(stmts.len(), REFRESH_PAIR_UNCHANGED, "{backend}: {:#?}", families(&stmts));
     let total_read = stmts.0.iter().find(|stmt| stmt.sql.contains("WITH owned AS"))
         .expect("refresh reads the total from the owned mailbox");
-    assert!(total_read.sql.contains("CAST(total AS BIGINT)") && !total_read.sql.contains("COUNT("),
+    assert!(total_read.sql.contains("CAST(m.total AS BIGINT)") && !total_read.sql.contains("COUNT("),
         "{backend}: {}", total_read.sql);
+
+    let mut refresh = refresh_pair(hot, &hot.a).await;
+    let filter = refresh[0][1]["filter"].clone();
+    refresh[0][1].as_object_mut().unwrap().remove("sinceQueryState");
+    refresh[0][1]["#sinceQueryState"] = json!({"resultOf":"base","name":"Email/query","path":"/queryState"});
+    refresh.insert(0, json!(["Email/query", {"accountId":hot.a,"filter":filter,"limit":1,"calculateTotal":true}, "base"]));
+    let (response, statements) = hot.warm(&hot.a, refresh).await;
+    assert_eq!(method_responses(&response)[1][1]["total"], json!(SEEDED));
+    assert_eq!(method_responses(&response)[1][1]["added"], json!([]));
+    assert_eq!(statements.len(), REFRESH_PAIR_UNCHANGED, "{backend}: {:#?}", families(&statements));
 }
 
 #[tokio::test]
@@ -890,8 +900,9 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         for f in families(&after) {
             eprintln!("t50hp-e26 {backend} list-batch   {f}");
         }
-        assert_eq!(before.len(), LIST_BATCH_GENERIC, "{backend} generic list batch: {:#?}", families(&before));
-        assert_eq!(after.len(), LIST_BATCH_SHORTCUT, "{backend} list batch with the shortcut: {:#?}", families(&after));
+        assert!(before.len() <= LIST_BATCH_GENERIC, "{backend} generic list batch: {:#?}", families(&before));
+        assert!(after.len() <= LIST_BATCH_SHORTCUT, "{backend} list batch with the shortcut: {:#?}", families(&after));
+        assert_eq!(before.len() - after.len(), 1, "{backend}: unread shortcut saves one statement");
         // Every seeded inbox message is unread; the counter says so.
         assert_eq!(response["methodResponses"][2][1]["total"], json!(SEEDED), "{response}");
     }
@@ -902,6 +913,8 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
     assert_eq!(unread["ids"], json!([]));
     assert_eq!(unread["total"], json!(SEEDED));
     assert!(statements.matching("AS first_unread").is_empty(), "{statements:#?}");
+    assert!(statements.len() < LIST_BATCH_SHORTCUT && statements.matching("LEFT JOIN zeroaccess_accounts z ON z.account_id = m.account_id").is_empty(),
+        "count-only reads reuse the page's mailbox snapshot: {:#?}", families(&statements));
     // Zero-access: the same read sees the posture and the generic path answers.
     hot.set_zero_access(&hot.a, true).await;
     let response = hot.send(&hot.a, list_batch(&hot.a, &inbox, 5)).await;

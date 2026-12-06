@@ -160,6 +160,14 @@ pub struct Mailbox {
     pub parent_id: Option<String>,
 }
 
+/// A page and its counters observed together for one owned mailbox.
+pub struct OwnedMailboxPage {
+    pub ids: Vec<String>,
+    pub total: u64,
+    pub unread: Option<u64>,
+    pub counters: crate::SessionStateCounters,
+}
+
 pub struct AccountMailboxSnapshot {
     pub username: String,
     pub mailboxes: Vec<Mailbox>,
@@ -2010,7 +2018,7 @@ impl Store {
         offset: i64,
     ) -> Result<Option<(Vec<String>, u64)>, StoreError> {
         Ok(self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, false)
-            .await?.map(|(ids, total, _)| (ids, total)))
+            .await?.map(|page| (page.ids, page.total)))
     }
 
     /// Fetch the page, total, and request-local session counters in one SQL
@@ -2022,6 +2030,17 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> Result<Option<(Vec<String>, u64, crate::SessionStateCounters)>, StoreError> {
+        Ok(self.owned_mailbox_page_snapshot(account_id, mailbox_id, limit, offset)
+            .await?.map(|page| (page.ids, page.total, page.counters)))
+    }
+
+    pub async fn owned_mailbox_page_snapshot(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Option<OwnedMailboxPage>, StoreError> {
         self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, true).await
     }
 
@@ -2032,13 +2051,16 @@ impl Store {
         limit: i64,
         offset: i64,
         with_state: bool,
-    ) -> Result<Option<(Vec<String>, u64, crate::SessionStateCounters)>, StoreError> {
+    ) -> Result<Option<OwnedMailboxPage>, StoreError> {
         static SQL: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
         let sql = SQL.get_or_init(|| {
             // Message writes maintain total in the same transaction. Read it
             // with the page so both describe the same cached mailbox snapshot.
             let page = "WITH owned AS (
-                SELECT id, CAST(total AS BIGINT) AS state FROM mailboxes WHERE account_id=?1 AND id=?2
+                SELECT m.id, CAST(m.total AS BIGINT) AS state,
+                       CASE WHEN NOT EXISTS (SELECT 1 FROM zeroaccess_accounts z WHERE z.account_id=m.account_id AND z.enabled<>0)
+                            THEN CAST(m.unread AS BIGINT) ELSE NULL END AS unread
+                FROM mailboxes m WHERE m.account_id=?1 AND m.id=?2
             ), page AS (
                 SELECT stable_id, internaldate, uid FROM messages
                 WHERE mailbox_id=(SELECT id FROM owned)
@@ -2049,9 +2071,9 @@ impl Store {
             let order = "ORDER BY internaldate DESC NULLS LAST, uid DESC, type";
             [
                 format!("{page} SELECT p.stable_id AS type, owned.state {source} {order}"),
-                format!("{page} SELECT family,type,state FROM (
-                    SELECT 'page' AS family, p.stable_id AS type, owned.state, p.internaldate, p.uid {source}
-                    UNION ALL SELECT family,type,state,NULL,NULL FROM ({}) counters
+                format!("{page} SELECT family,type,state,unread FROM (
+                    SELECT 'page' AS family, p.stable_id AS type, owned.state, p.internaldate, p.uid, owned.unread {source}
+                    UNION ALL SELECT family,type,state,NULL,NULL,NULL FROM ({}) counters
                     WHERE EXISTS (SELECT 1 FROM owned)
                 ) result {order}", crate::state_counters::session_states_sql()),
             ]
@@ -2063,19 +2085,22 @@ impl Store {
             mail: HashMap::new(), pim: HashMap::new(), crypto: HashMap::new(),
         };
         if !with_state {
-            return Ok(rows.first().map(|first| (
-                rows.iter().filter_map(|row| row.get_opt_string("type")).collect(),
-                first.get_i64("state").max(0) as u64,
+            return Ok(rows.first().map(|first| OwnedMailboxPage {
+                ids: rows.iter().filter_map(|row| row.get_opt_string("type")).collect(),
+                total: first.get_i64("state").max(0) as u64,
+                unread: None,
                 counters,
-            )));
+            }));
         }
         let mut ids = Vec::new();
         let mut total = None;
+        let mut unread = None;
         for row in rows {
             let state = row.get_i64("state").max(0) as u64;
             let map = match row.get_string("family").as_str() {
                 "page" => {
                     total = Some(state);
+                    unread = row.get_opt_i64("unread").and_then(|value| u64::try_from(value).ok());
                     ids.extend(row.get_opt_string("type"));
                     continue;
                 }
@@ -2086,7 +2111,7 @@ impl Store {
             };
             map.insert(row.get_string("type"), state);
         }
-        Ok(total.map(|total| (ids, total, counters)))
+        Ok(total.map(|total| OwnedMailboxPage { ids, total, unread, counters }))
     }
 
     /// The account's Sent mailbox (the first `role='sent'` mailbox in
