@@ -223,7 +223,13 @@ macro_rules! guard {
     };
 }
 #[cfg(feature = "sql-shape-diagnostics")]
-guard!(health_access, HealthAccess, crate::health_access::layer);
+pub(crate) async fn health_access(
+    state: State<std::sync::Arc<crate::health_access::Dispatch>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    measure(Phase::HealthAccess, crate::health_access::layer(state, request, next)).await
+}
 #[cfg(not(feature = "sql-shape-diagnostics"))]
 pub(crate) use crate::health_access::layer as health_access;
 

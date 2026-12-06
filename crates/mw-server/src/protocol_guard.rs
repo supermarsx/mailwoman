@@ -58,7 +58,12 @@ pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, n
     if crate::scope_mw::proxy::peer_ip(request.extensions()).is_none() {
         return next.run(request).await;
     }
-    let config = if let Some(current)=crate::published_guard_context::current().await {
+    // The health-access guard rewrites refused probe paths before they reach us.
+    // Admitted probes use the background snapshot and still report anomalies.
+    let config = if crate::health_access::is_probe_path(request.uri().path()) {
+        state.request_protection.protocol.probe_snapshot(&state.store)
+            .unwrap_or_else(|| Arc::new(Config::default()))
+    } else if let Some(current)=crate::published_guard_context::current().await {
         current.used(crate::published_guard_context::Guard::Protocol);
         current.inputs.protocol()
     }else {match crate::settings_request_revision::get(&state.store,&mut request).await{

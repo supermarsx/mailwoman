@@ -9,6 +9,8 @@
 //!   [`crate::scope_mw::proxy::client_ip`]) is loopback, private, link-local or
 //!   unique-local (`internal-only`, the default); or additionally, in mode
 //!   `allowlist`, inside one of `security.health.networks`.
+//! Public access uses an in-memory policy refreshed by the server's probe worker.
+//! A missing, invalidated, or expired snapshot grants no public access.
 //!
 //! A request that is not admitted is answered exactly like an unknown path: its
 //! path is rewritten to a name no route knows and it continues through the
@@ -25,26 +27,29 @@
 //!
 //! A request without a peer address (an in-process synthetic request; production
 //! always installs `ConnectInfo`) is admitted, as every other source guard does.
-use crate::{AppState, scope_mw::proxy};
+use crate::{AppState, health_probes::PROBE_SNAPSHOT_MAX_AGE, scope_mw::proxy};
 use axum::{
+    Router,
+    body::HttpBody,
     extract::{Request, State},
     http::{Uri, uri::PathAndQuery},
     middleware::Next,
     response::Response,
+    routing::get,
 };
 use mw_store::Store;
 use serde_json::Value;
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::{Arc, RwLock},
-    time::{Duration, Instant},
+    time::Instant,
 };
+use tower::ServiceExt;
 
 pub(crate) const PREFIX: &str = "security.health.";
 /// The environment variable holding the optional monitor token.
 pub(crate) const TOKEN_ENV: &str = "MW_HEALTH_TOKEN";
 const TOKEN_HEADER: &str = "x-health-token";
-const CACHE_TTL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Mode {
@@ -117,6 +122,46 @@ pub(crate) fn is_probe_path(path: &str) -> bool {
     matches!(path, "/healthz" | "/readyz")
 }
 
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(crate::health_probes::readyz))
+}
+
+pub(crate) struct Dispatch {
+    state: AppState,
+    probes: Router,
+}
+
+impl Dispatch {
+    pub(crate) fn new(state: AppState) -> Arc<Self> {
+        let probes = routes()
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                crate::fixture_profile::protocol,
+            ))
+            .with_state(state.clone());
+        Arc::new(Self { state, probes })
+    }
+}
+
+/// Only ordinary health GETs with inert headers take the shorter path. App
+/// credentials, origin headers, query options, bodies and extension headers
+/// retain the full router semantics. Proxy headers still pass through the
+/// regular trusted-proxy admission and protocol inspection.
+fn simple_get(request: &Request) -> bool {
+    request.method() == axum::http::Method::GET
+        && request.uri().query().is_none()
+        && request.body().is_end_stream()
+        && request.headers().keys().all(|name| matches!(
+            name.as_str(),
+            "host" | "connection" | "user-agent" | "accept" | "accept-encoding"
+                | "forwarded" | "x-forwarded-for" | "x-forwarded-host"
+                | "x-forwarded-port" | "x-forwarded-proto" | "x-real-ip"
+                | TOKEN_HEADER
+        ))
+}
+
 /// The decision, separate from the request plumbing.
 pub(crate) fn admits(config: &Config, ip: IpAddr, token_ok: bool) -> bool {
     token_ok
@@ -167,12 +212,13 @@ pub(crate) async fn healthz(
     if refused.is_some() {
         return crate::static_handler(State(state), method, original, uri, headers).await;
     }
+    state.probe_traffic.record();
     "ok".into_response()
 }
 
 /// Outermost source guard: see the module docs.
 pub(crate) async fn layer(
-    State(state): State<AppState>,
+    State(dispatch): State<Arc<Dispatch>>,
     mut request: Request,
     next: Next,
 ) -> Response {
@@ -182,17 +228,18 @@ pub(crate) async fn layer(
     let Some(ip) = proxy::client_ip(request.headers(), request.extensions()) else {
         return next.run(request).await;
     };
-    let config = match crate::settings_request_revision::get(&state.store, &mut request).await {
-        Ok(revision) => {
-            state
-                .request_protection
-                .health
-                .get_at_revision(&state.store, &revision)
-                .await
+    let state = &dispatch.state;
+    if is_internal(ip)
+        || token_ok(&request)
+        || state.request_protection.health.snapshot(&state.store)
+            .is_some_and(|config| admits(&config, ip, false))
+    {
+        if simple_get(&request) {
+            return match dispatch.probes.clone().oneshot(request).await {
+                Ok(response) => response,
+                Err(never) => match never {},
+            };
         }
-        Err(_) => Arc::new(Config::default()),
-    };
-    if admits(&config, ip, token_ok(&request)) {
         return next.run(request).await;
     }
     // Not admitted. Routing already happened (a router layer runs after the
@@ -229,41 +276,68 @@ impl Cache {
     pub fn invalidate(&self) {
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
-    fn current(&self, store: &Store, revision: Option<i64>) -> Option<Arc<Config>> {
-        let revision = revision?;
-        let epoch = self.epoch.load(std::sync::atomic::Ordering::Acquire);
+    fn snapshot(&self, store: &Store) -> Option<Arc<Config>> {
         self.value
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()
             .filter(|c| {
                 c.store == store.cache_scope()
-                    && c.revision == revision
-                    && c.epoch == epoch
-                    && c.at.elapsed() < CACHE_TTL
+                    && c.epoch == self.epoch.load(std::sync::atomic::Ordering::Acquire)
+                    && c.at.elapsed() < PROBE_SNAPSHOT_MAX_AGE
             })
             .map(|c| c.value.clone())
     }
+    fn confirm_snapshot(&self, store: &Store, revision: Option<i64>, epoch: u64) -> Option<Arc<Config>> {
+        let revision = revision?;
+        let mut guard = self.value.write().unwrap_or_else(|p| p.into_inner());
+        let cached = guard.as_mut().filter(|cached| {
+            cached.store == store.cache_scope()
+                && cached.revision == revision
+                && cached.epoch == epoch
+                && epoch == self.epoch.load(std::sync::atomic::Ordering::Acquire)
+        })?;
+        cached.at = Instant::now();
+        Some(cached.value.clone())
+    }
+
     pub async fn get(&self, store: &Store) -> Arc<Config> {
+        let epoch = self.epoch.load(std::sync::atomic::Ordering::Acquire);
         match store.settings_read_revision().await {
-            Ok(revision) => self.get_at_revision(store, &revision).await,
-            Err(_) => Arc::new(Config::default()),
+            Ok(revision) if revision.number().is_some() => {
+                self.load_at_revision(store, &revision, epoch).await
+            }
+            Ok(revision) => {
+                self.invalidate();
+                self.load_at_revision(store, &revision, epoch).await
+            }
+            Err(_) => {
+                self.invalidate();
+                Arc::new(Config::default())
+            }
         }
     }
+    #[cfg(test)]
     pub async fn get_at_revision(
         &self,
         store: &Store,
         revision: &mw_store::settings_policy::SettingsReadRevision,
     ) -> Arc<Config> {
+        let epoch = self.epoch.load(std::sync::atomic::Ordering::Acquire);
+        self.load_at_revision(store, revision, epoch).await
+    }
+
+    async fn load_at_revision(
+        &self,
+        store: &Store,
+        revision: &mw_store::settings_policy::SettingsReadRevision,
+        epoch: u64,
+    ) -> Arc<Config> {
         if revision.scope() != store.cache_scope() {
             return Arc::new(Config::default());
         }
-        if let Some(hit) = self.current(store, revision.number()) {
-            return hit;
-        }
-        let epoch = self.epoch.load(std::sync::atomic::Ordering::Acquire);
         let _refresh = self.refresh.lock().await;
-        if let Some(hit) = self.current(store, revision.number()) {
+        if let Some(hit) = self.confirm_snapshot(store, revision.number(), epoch) {
             return hit;
         }
         let value = match crate::settings_registry::effective_all_at_revision(
@@ -275,7 +349,10 @@ impl Cache {
         .await
         {
             Ok(rows) => Arc::new(Config::parse(rows)),
-            Err(_) => return Arc::new(Config::default()),
+            Err(_) => {
+                self.invalidate();
+                return Arc::new(Config::default());
+            }
         };
         if let Some(number) = revision.number() {
             let mut guard = self.value.write().unwrap_or_else(|p| p.into_inner());
@@ -398,6 +475,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn confirming_unchanged_policy_renews_the_public_snapshot() {
+        let store = cache_store().await;
+        cache_policy(&store, "open").await;
+        let cache = Cache::default();
+        let initial = cache.get(&store).await;
+        cache.value.write().unwrap().as_mut().unwrap().at = Instant::now() - PROBE_SNAPSHOT_MAX_AGE;
+        assert!(cache.snapshot(&store).is_none());
+        assert!(Arc::ptr_eq(&cache.get(&store).await, &initial));
+        assert_eq!(cache.snapshot(&store).unwrap().mode, Mode::Open);
+        store.close().await;
+    }
+
+    #[tokio::test]
     async fn raw_sql_policy_commit_is_visible_without_ttl_or_invalidation() {
         let (store, raw, dir) = raw_cache_fixture().await;
         cache_policy(&store, "open").await;
@@ -427,7 +517,7 @@ mod tests {
         raw_cache_value(&raw, "allowlist").await;
         let value = cache.get(&store).await;
         assert_eq!(value.mode, Mode::Allowlist);
-        assert!(cache.current(&store, None).is_none());
+        assert!(cache.snapshot(&store).is_none());
         close_raw_fixture(store, raw, dir).await;
     }
 

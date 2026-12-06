@@ -1018,6 +1018,8 @@ impl std::ops::Deref for AppState {
 }
 
 pub(crate) struct AppStateInner {
+    readiness: health_probes::Readiness,
+    probe_traffic: Arc<health_probes::ProbeTraffic>,
     product_build_info: ProductBuildInfo,
     started_at: std::time::SystemTime,
     started: std::time::Instant,
@@ -1548,8 +1550,12 @@ async fn build_app_inner(
     public_assets.refresh(&store).await;
     public_assets.start(store.clone());
     let state = AppState(Arc::new(AppStateInner {
+        readiness: Default::default(),
+        probe_traffic: Default::default(),
         product_build_info,
-        resource_data_path: mw_store::encryption::sqlite_file_from_dsn(&config.db_path)
+        resource_data_path: store.uses_sqlite()
+            .then(|| mw_store::encryption::sqlite_file_from_dsn(&config.db_path))
+            .flatten()
             .and_then(|path| path.parent().filter(|parent| !parent.as_os_str().is_empty()).map(Path::to_path_buf))
             .unwrap_or_else(|| PathBuf::from(".")),
         started_at: std::time::SystemTime::now(),
@@ -1588,6 +1594,7 @@ async fn build_app_inner(
         inbound_allowlist: Arc::new(inbound_allowlist::Runtime::default()),
         directory: directory.clone(),
     }));
+    start_probe_refresh(&state).await;
     t34_modes::register(&state);
     jobs::start(state.clone());
     compliance_mail::start(state.clone());
@@ -1610,6 +1617,41 @@ async fn build_app_inner(
     // plus the provider source (store-built in prod; mock in the unit gate).
     let sso_pending = Arc::new(sso::PendingFlows::new(sso::PENDING_TTL));
     Ok((router(state, mcp_router, v7, sso_source, sso_pending), push))
+}
+
+/// Seed the snapshots before accepting traffic, then keep them current without
+/// running settings or filesystem calls in the probe handlers.
+async fn start_probe_refresh(state: &AppState) {
+    async fn refresh(state: &AppState) {
+        let _ = tokio::join!(
+            tokio::time::timeout(
+                health_probes::PROBE_TIMEOUT,
+                state.request_protection.health.get(&state.store)
+            ),
+            tokio::time::timeout(
+                health_probes::PROBE_TIMEOUT,
+                state.request_protection.protocol.get(&state.store)
+            ),
+            tokio::time::timeout(
+                health_probes::PROBE_TIMEOUT,
+                state.readiness.refresh(state)
+            )
+        );
+    }
+
+    refresh(state).await;
+    let traffic = state.probe_traffic.clone();
+    let state = Arc::downgrade(&state.0);
+    tokio::spawn(async move {
+        let mut last_window = tokio::time::Instant::now();
+        loop {
+            let window = tokio::time::Instant::now();
+            traffic.wait(window - last_window).await;
+            last_window = window;
+            let Some(state) = state.upgrade() else { break };
+            refresh(&AppState(state)).await;
+        }
+    });
 }
 
 /// The five V7 request extensions e14 injects into the mounted route factories
@@ -1836,8 +1878,7 @@ fn router(
         .route("/api/push/permission", get(push_relay::push_permission))
         .route("/api/push/subscribe", post(push_relay::push_subscribe))
         .route("/api/push/unsubscribe", post(push_relay::push_unsubscribe))
-        .route("/healthz", get(health_access::healthz))
-        .route("/readyz", get(health_probes::readyz))
+        .merge(health_access::routes())
         // t32-h10: a mounted path with the wrong method answers `{error, code}`
         // like every other error; axum still adds the `Allow` header.
         .method_not_allowed_fallback(|| async {
@@ -1925,7 +1966,7 @@ fn router(
         // Who may reach /healthz and /readyz. Outside every guard: a request it
         // does not admit becomes an unknown path, so no probe exemption applies.
         .layer(shared_route::wrap(middleware::from_fn_with_state(
-            state.clone(),
+            health_access::Dispatch::new(state.clone()),
             fixture_profile::health_access,
         )))
         // t32-h10: a handler panic becomes a plain 500 (inside the security

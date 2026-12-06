@@ -289,8 +289,7 @@ impl Cache {
     pub fn invalidate(&self) {
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
-    fn current(&self, store: &Store, revision: Option<i64>) -> Option<Arc<Config>> {
-        let revision = revision?;
+    fn cached(&self, store: &Store, max_age: Duration, matches_revision: impl FnOnce(i64) -> bool) -> Option<Arc<Config>> {
         let epoch = self.epoch.load(std::sync::atomic::Ordering::Acquire);
         self.value
             .read()
@@ -298,11 +297,18 @@ impl Cache {
             .as_ref()
             .filter(|c| {
                 c.store == store.cache_scope()
-                    && c.revision == revision
                     && c.epoch == epoch
-                    && c.at.elapsed() < CACHE_TTL
+                    && c.at.elapsed() < max_age
+                    && matches_revision(c.revision)
             })
             .map(|c| c.value.clone())
+    }
+    fn current(&self, store: &Store, revision: Option<i64>) -> Option<Arc<Config>> {
+        self.cached(store, CACHE_TTL, |number| Some(number) == revision)
+    }
+
+    pub(crate) fn probe_snapshot(&self, store: &Store) -> Option<Arc<Config>> {
+        self.cached(store, crate::health_probes::PROBE_SNAPSHOT_MAX_AGE, |_| true)
     }
     pub async fn get(&self, store: &Store) -> Arc<Config> {
         match store.settings_read_revision().await {

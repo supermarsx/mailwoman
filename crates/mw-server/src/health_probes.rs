@@ -1258,33 +1258,33 @@ fn below_floor(total: u64, available: u64, floor_percent: u64) -> bool {
 }
 
 /// The labels of the directories whose filesystem is below the floor. A path
-/// that cannot be measured (missing, unsupported platform, unreadable) is
-/// skipped: a probe error never makes the node unready.
-fn directories_below_floor(dirs: &[(&'static str, std::path::PathBuf)], floor_percent: u64) -> Vec<&'static str> {
-    dirs.iter()
-        .filter(|(_, dir)| {
-            mw_observability::resource_snapshot::disk_space(dir)
-                .is_some_and(|(total, available)| below_floor(total, available, floor_percent))
-        })
-        .map(|(label, _)| *label)
-        .collect()
+/// that cannot be measured is skipped for optional paths. The data volume
+/// must be measured to publish a fresh sample.
+fn directories_below_floor(dirs: &[(&'static str, std::path::PathBuf)], floor_percent: u64) -> Option<Vec<&'static str>> {
+    let mut low = Vec::new();
+    for (label, dir) in dirs {
+        match mw_observability::resource_snapshot::disk_space(dir) {
+            Some((total, available)) if below_floor(total, available, floor_percent) => low.push(*label),
+            None if *label == "data" => return None,
+            _ => {}
+        }
+    }
+    Some(low)
 }
 
 /// The saved global `health.diskFreeMinPercent` (the registry allows 1 to 50; a
 /// stored value outside 1 to 100 is clamped), else the default.
-async fn disk_free_floor(state: &AppState) -> u64 {
+async fn disk_free_floor(state: &AppState) -> Result<u64, mw_store::StoreError> {
     let subject = mw_store::settings_policy::SettingSubject {
         personal_owner: None,
         account_id: "",
         address: "",
         domain: "",
     };
-    crate::settings_registry::effective_for(&state.store, "health.diskFreeMinPercent", &subject)
-        .await
-        .ok()
-        .flatten()
+    Ok(crate::settings_registry::effective_for(&state.store, "health.diskFreeMinPercent", &subject)
+        .await?
         .and_then(|e| e.value.as_u64())
-        .map_or(DEFAULT_DISK_FREE_MIN_PERCENT, |v| v.clamp(1, 100))
+        .map_or(DEFAULT_DISK_FREE_MIN_PERCENT, |v| v.clamp(1, 100)))
 }
 
 /// The data directory, the upload directory and the on-disk search index
@@ -1300,22 +1300,109 @@ fn readiness_dirs(state: &AppState) -> Vec<(&'static str, std::path::PathBuf)> {
     dirs
 }
 
-/// The directories below the `health.diskFreeMinPercent` floor right now. A
-/// measurement that does not finish within [`PROBE_TIMEOUT`] counts as no
-/// finding.
-pub(crate) async fn low_disk(state: &AppState) -> Vec<&'static str> {
-    let floor = disk_free_floor(state).await;
-    let dirs = readiness_dirs(state);
-    let work = tokio::task::spawn_blocking(move || directories_below_floor(&dirs, floor));
-    match tokio::time::timeout(PROBE_TIMEOUT, work).await {
-        Ok(Ok(low)) => low,
-        _ => Vec::new(),
+const BUSY_PROBE_INTERVAL: Duration = Duration::from_millis(250);
+const NORMAL_PROBE_INTERVAL: Duration = Duration::from_secs(1);
+const IDLE_PROBE_INTERVAL: Duration = Duration::from_secs(5);
+// Cover the idle interval, one timed refresh, and normal timer jitter.
+pub(crate) const PROBE_SNAPSHOT_MAX_AGE: Duration = Duration::from_secs(7);
+const BUSY_PROBES_PER_SECOND: f64 = 8.0;
+
+#[derive(Default)]
+pub(crate) struct ProbeTraffic {
+    requests: AtomicU64,
+    first_request: tokio::sync::Notify,
+}
+
+impl ProbeTraffic {
+    pub(crate) fn record(&self) {
+        if self.requests.fetch_add(1, Ordering::Relaxed) == 0 {
+            self.first_request.notify_one();
+        }
+    }
+
+    fn interval(requests: u64, elapsed: Duration) -> Duration {
+        if requests == 0 {
+            IDLE_PROBE_INTERVAL
+        } else if requests as f64 >= elapsed.as_secs_f64() * BUSY_PROBES_PER_SECOND {
+            BUSY_PROBE_INTERVAL
+        } else {
+            NORMAL_PROBE_INTERVAL
+        }
+    }
+
+    pub(crate) async fn wait(&self, elapsed: Duration) {
+        let requests = self.requests.swap(0, Ordering::Relaxed);
+        let interval = Self::interval(requests, elapsed);
+        if interval == IDLE_PROBE_INTERVAL {
+            let started = tokio::time::Instant::now();
+            let traffic = async {
+                while self.requests.load(Ordering::Relaxed) == 0 {
+                    self.first_request.notified().await;
+                }
+            };
+            if tokio::time::timeout_at(started + interval, traffic).await.is_ok() {
+                tokio::time::sleep_until(started + BUSY_PROBE_INTERVAL).await;
+            }
+        } else {
+            tokio::time::sleep(interval).await;
+        }
     }
 }
 
-/// The `/readyz` route: 200 `ok`, or 503 naming the directories short of free
-/// space. A request the probe-access layer did not admit gets the fallback's
-/// answer, as `/healthz` does.
+struct DiskSnapshot {
+    sampled_at: Instant,
+    below_floor: Vec<&'static str>,
+}
+
+pub(crate) struct Readiness {
+    sample: std::sync::RwLock<Option<DiskSnapshot>>,
+    // A timed-out filesystem call may still be running in the blocking pool.
+    // Keep at most one such call in flight per server.
+    sample_slot: std::sync::Arc<tokio::sync::Semaphore>,
+}
+
+impl Default for Readiness {
+    fn default() -> Self {
+        Self {
+            sample: std::sync::RwLock::new(None),
+            sample_slot: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
+        }
+    }
+}
+
+impl Readiness {
+    pub(crate) async fn refresh(&self, state: &AppState) {
+        let Ok(permit) = self.sample_slot.clone().try_acquire_owned() else { return };
+        let Ok(floor) = disk_free_floor(state).await else { return };
+        let dirs = readiness_dirs(state);
+        let work = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            directories_below_floor(&dirs, floor)
+        });
+        if let Ok(Some(below_floor)) = work.await {
+            *self.sample.write().unwrap_or_else(|p| p.into_inner()) = Some(DiskSnapshot {
+                sampled_at: Instant::now(),
+                below_floor,
+            });
+        }
+    }
+
+    fn failure(&self) -> Option<String> {
+        let sample = self.sample.read().unwrap_or_else(|p| p.into_inner());
+        match sample.as_ref().filter(|sample| sample.sampled_at.elapsed() < PROBE_SNAPSHOT_MAX_AGE) {
+            Some(sample) if sample.below_floor.is_empty() => None,
+            Some(sample) => Some(format!(
+                "not ready: free disk space is below the floor for: {}",
+                sample.below_floor.join(", ")
+            )),
+            None => Some("not ready: disk space status is unavailable".into()),
+        }
+    }
+}
+
+/// The `/readyz` route: 200 `ok` for a fresh, healthy sample, or 503 if disk
+/// space is below the floor or no fresh sample is available. A request the
+/// probe-access layer did not admit gets the same fallback as `/healthz`.
 pub(crate) async fn readyz(
     axum::extract::State(state): axum::extract::State<AppState>,
     method: axum::http::Method,
@@ -1328,14 +1415,14 @@ pub(crate) async fn readyz(
     if refused.is_some() {
         return crate::static_handler(axum::extract::State(state), method, original, uri, headers).await;
     }
-    let low = low_disk(&state).await;
-    if low.is_empty() {
+    state.probe_traffic.record();
+    let Some(failure) = state.readiness.failure() else {
         return "ok".into_response();
-    }
+    };
     (
         axum::http::StatusCode::SERVICE_UNAVAILABLE,
         [(axum::http::header::CACHE_CONTROL, "no-store")],
-        format!("not ready: free disk space is below the floor for: {}", low.join(", ")),
+        failure,
     )
         .into_response()
 }
@@ -1393,10 +1480,30 @@ mod tests {
     }
 
     #[test]
-    fn a_path_that_cannot_be_measured_is_not_low() {
+    fn an_unreadable_data_volume_does_not_publish_a_sample() {
         let missing = std::env::temp_dir().join("mw-t48-no-such-dir-for-readyz");
         let dirs = [("data", missing)];
-        assert!(directories_below_floor(&dirs, 50).is_empty());
+        assert!(directories_below_floor(&dirs, 50).is_none());
+    }
+
+    #[test]
+    fn probe_interval_depends_on_rate_and_backs_off_without_traffic() {
+        assert_eq!(ProbeTraffic::interval(0, Duration::from_secs(1)), IDLE_PROBE_INTERVAL);
+        assert_eq!(ProbeTraffic::interval(2, Duration::from_secs(1)), NORMAL_PROBE_INTERVAL);
+        assert_eq!(ProbeTraffic::interval(2, Duration::from_millis(250)), BUSY_PROBE_INTERVAL);
+    }
+
+    #[test]
+    fn readiness_requires_a_fresh_disk_sample() {
+        let mut readiness = Readiness::default();
+        assert!(readiness.failure().is_some());
+        *readiness.sample.get_mut().unwrap() = Some(DiskSnapshot {
+            sampled_at: Instant::now() - PROBE_SNAPSHOT_MAX_AGE,
+            below_floor: Vec::new(),
+        });
+        assert!(readiness.failure().is_some());
+        readiness.sample.get_mut().unwrap().as_mut().unwrap().sampled_at = Instant::now();
+        assert!(readiness.failure().is_none());
     }
 
     #[test]
@@ -1404,9 +1511,9 @@ mod tests {
         let dir = std::env::temp_dir();
         let dirs = [("data", dir.clone())];
         // Any real filesystem has less than 101 percent free, and at least 0.
-        assert_eq!(directories_below_floor(&dirs, 101), vec!["data"]);
+        assert_eq!(directories_below_floor(&dirs, 101), Some(vec!["data"]));
         if mw_observability::resource_snapshot::disk_space(&dir).is_some() {
-            assert!(directories_below_floor(&dirs, 0).is_empty());
+            assert_eq!(directories_below_floor(&dirs, 0), Some(Vec::new()));
         }
     }
 }

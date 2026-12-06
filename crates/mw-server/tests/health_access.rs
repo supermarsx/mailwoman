@@ -49,6 +49,25 @@ async fn put(store: &Store, key: &str, value: Value) {
 
 /// A server with the given `security.health.*` settings; returns `host:port`.
 async fn server(name: &str, settings: &[(&str, Value)]) -> SocketAddr {
+    server_with_store(name, settings).await.0
+}
+
+async fn server_with_store(name: &str, settings: &[(&str, Value)]) -> (SocketAddr, Store) {
+    let (router, store) = app_with_store(name, settings).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    (address, store)
+}
+
+async fn app_with_store(name: &str, settings: &[(&str, Value)]) -> (axum::Router, Store) {
     env();
     let db = common::test_db::unique_db_path(name)
         .to_string_lossy()
@@ -59,7 +78,6 @@ async fn server(name: &str, settings: &[(&str, Value)]) -> SocketAddr {
     for (key, value) in settings {
         put(&store, key, value.clone()).await;
     }
-    drop(store);
     let (router, _) = build_app_full(
         AppConfig {
             db_path: db,
@@ -79,17 +97,7 @@ async fn server(name: &str, settings: &[(&str, Value)]) -> SocketAddr {
     )
     .await
     .unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        axum::serve(
-            listener,
-            router.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await
-        .unwrap();
-    });
-    address
+    (router, store)
 }
 
 /// GET `path` from the trusted proxy address, naming `client_ip` as the client.
@@ -181,6 +189,43 @@ async fn networks_are_ignored_in_internal_only_mode_and_open_admits_everyone() {
     assert_eq!(via_proxy(addr, "/healthz", "203.0.113.9").await.0, 404);
     let addr = server("health-open", &[("security.health.mode", json!("open"))]).await;
     assert_eq!(via_proxy(addr, "/healthz", "8.8.8.8").await.0, 200);
+}
+
+#[tokio::test]
+async fn probe_policy_refresh_observes_writes_from_an_independent_store() {
+    let (addr, store) =
+        server_with_store("health-refresh", &[("security.health.mode", json!("open"))]).await;
+    assert_eq!(via_proxy(addr, "/healthz", "8.8.8.8").await.0, 200);
+    put(&store, "security.health.mode", json!("internal-only")).await;
+    tokio::time::timeout(std::time::Duration::from_secs(8), async {
+        while via_proxy(addr, "/healthz", "8.8.8.8").await.0 != 404 {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }).await.expect("the public probe must lose access after the settings change");
+    assert_eq!(via_proxy(addr, "/healthz", "10.0.0.1").await.0, 200);
+}
+
+#[tokio::test]
+async fn admitted_probe_requests_do_not_read_the_database() {
+    use axum::{body::Body, extract::ConnectInfo, http::Request};
+    use tower::ServiceExt;
+
+    let (app, _) = app_with_store("probe-request-io", &[
+        ("security.health.mode", json!("open")),
+        ("health.diskFreeMinPercent", json!(1)),
+    ]).await;
+    for path in ["/healthz", "/readyz"] {
+        let request = Request::builder()
+            .uri(path)
+            .extension(ConnectInfo("203.0.113.1:40000".parse::<SocketAddr>().unwrap()))
+            .body(Body::empty())
+            .unwrap();
+        let (response, queries) =
+            mw_store::pool_telemetry::measure_queries(app.clone().oneshot(request)).await;
+        assert_eq!(response.unwrap().status(), 200, "{path}");
+        assert_eq!(queries.read.calls, 0, "{path}: {queries:?}");
+        assert_eq!(queries.write.calls, 0, "{path}: {queries:?}");
+    }
 }
 
 /// Send a raw request whose Host header the protocol guard enforces against.
