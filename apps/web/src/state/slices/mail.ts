@@ -1,3 +1,4 @@
+import {markAccountVerified,markFoldersSet,markFolderRows} from '../../perf/sidebarTiming.ts';
 import {folderViewValue,folderViewFilter} from '../../components/folderViewPreferences.ts';
 import {notifyEvent} from '../../realtime/notificationEvents.ts';
 import {clearLinkedMailboxCache,hasLinkedMailbox,rememberLinkedMailbox,peekLinkedMailbox,linkedMailboxCachedPage,type LinkedMailboxSnapshot} from '../../api/linkedMailboxCache.ts';
@@ -2035,6 +2036,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     countScope();
     mailboxState=responseFor<MailboxGetResponse>(res,'c0').state;
     const boxes = sortMailboxes(responseFor<MailboxGetResponse>(res, 'c0').list);
+    markFoldersSet(warm?.folders?'snapshot-ram':'network');
     setMailboxes(boxes);
     // t109: the folder (and search) this mailbox had before a reload, when it
     // still exists; otherwise the inbox, quietly.
@@ -2233,13 +2235,13 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     let networkChecked=false;
     const apply=(res:JmapResponse)=>{querySnapshot=captureQuery(request,res);const {page,serverLen,hidden,relocated}=ingestPage(res,src,req);setMessages(page);setLoadedStart(0);nextServerPosition=serverLen;hiddenRows=hidden;const t=pageTotal(res);setTotal(relocated>0?null:t===null?null:Math.max(0,t-hidden));setExhausted(serverLen<pageSize());};
     try {
-      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);}catch{cached=undefined;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
+      if(cached){try{mailboxReadResponse(cached,acct);apply(cached);markFolderRows('ram');}catch{cached=undefined;void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}}
       setListLoading(!cached);
       // Durable metadata is painted before its authenticated delta refresh.
       if(!cached&&owner){
         const saved=await readCache.restore(owner,key,'mailbox');if(!isCurrent(req))return;
         if(saved?.kind==='mailbox'){
-          try{mailboxReadResponse(saved.response,acct);cached=saved.response;apply(cached);setListLoading(false);}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}
+          try{mailboxReadResponse(saved.response,acct);cached=saved.response;apply(cached);setListLoading(false);markFolderRows('disk');}catch{void readCache.purge((savedKey,kind)=>kind==='mailbox'&&savedKey===key);}
         }
       }
       let res:JmapResponse;
@@ -2255,6 +2257,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       res=await fillMissing(res,request,req.signal);
       if (!isCurrent(req)) return;
       apply(res);
+      markFolderRows('network');
       if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct));
       if(networkChecked&&src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
     } catch (err) {
@@ -3031,6 +3034,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // A restart answers 502/503/504 or refuses the connection; neither says the
       // session ended, so wait it out. Only a 401 below is the signed-out answer.
       const user = await retryWhileUnreachable(() => client.me());
+      markAccountVerified('boot');
       await draftsReady;
       primaryIdentity=user;
       setPrimaryMailboxAuthority(user.storageAuthority);
@@ -3064,6 +3068,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     suspendAccountPreferences();
     for (const view of readerViews) view.closeMessage();
     const user = await client.login(input);
+    markAccountVerified('boot');
     primaryIdentity=user;
     setPrimaryMailboxAuthority(user.storageAuthority);
     void rememberSuccessfulSigninIfAllowed(user.username);
@@ -3186,6 +3191,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(selected)validateLinkedAccountContext(selected,user,discovery);
       else if(user.accountId!==primaryIdentity.accountId||user.storageAuthority!==primaryIdentity.storageAuthority
         ||discovery.primaryAccounts[CAP_MAIL]!==user.accountId||!discovery.accounts[user.accountId])throw new Error(t('linked-accounts-changed'));
+      markAccountVerified('switch');
       batch(()=>{
         suspendAccountPreferences();
         for(const view of readerViews)view.closeMessage();

@@ -1,3 +1,4 @@
+import {markSidebarTreeShown,markFolderClicked} from '../perf/sidebarTiming.ts';
 import {assistPolicy} from '../modules/assist/policy.ts';
 import {folderViewValue,folderViewLocked,setFolderView,activeFolderViewId} from '../components/folderViewPreferences.ts';
 import '../components/mobileMailChrome.css';
@@ -228,6 +229,7 @@ export function MailboxScreen(): JSX.Element {
     return {owner:owner??previous.owner,pending:owner!==undefined&&loading&&(switching||previous.pending)};
   },{owner:undefined,pending:false});
   const sidebarPreferencesPending=()=>sidebarPreferenceLoad().pending;
+  createEffect(()=>{if(!sidebarPreferencesPending()&&app.mailboxes().length>0)markSidebarTreeShown(()=>!!sidebarEl?.querySelector('[data-folder-id]'));});
   // Keep the existing geometry while the new account's preferences load.
   const folderMode=createMemo<'expanded'|'compact'|'hidden'>(previous=>
     sidebarPreferencesPending()?previous:accountUiPreferences().folderSidebarMode??'expanded','expanded');
@@ -1058,6 +1060,7 @@ export function MailboxScreen(): JSX.Element {
                   // Shift+click selects the range from the anchor, Ctrl/Cmd+click toggles: neither opens the folder.
                   if(!pinned&&(event.shiftKey||event.ctrlKey||event.metaKey)){event.preventDefault();clickFolder(visibleFolderIds(),id,{shift:event.shiftKey,toggle:event.ctrlKey||event.metaKey});return;}
                   clearSelectedFolders();
+                  {const el=event.currentTarget;markFolderClicked(()=>el.classList.contains('sidebar__box--active'));}
                   router.navigate('mail');
                   subTabs.activate('mail');
                   void app.selectMailbox(box().id);

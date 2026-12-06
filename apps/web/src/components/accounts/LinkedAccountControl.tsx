@@ -1,3 +1,4 @@
+import {markSwitchClicked,markSwitchEnded} from '../../perf/sidebarTiming.ts';
 import {parseUnifiedAvatar,setUnifiedConfig,unifiedGroups,activeUnifiedGroup,baseUnifiedPreference,unifiedAccountEnabled} from '../../state/unifiedAccountPreferences.ts';
 import {toast} from '../toast/toast.ts';
 import {settings} from '../../api/settings.ts';
@@ -126,13 +127,14 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
     return live??unreadSeen()[key]??null;
   };
   async function select(id:string|null):Promise<void>{
+    markSwitchClicked(()=>app.switchingMailbox()||app.linkedMailboxId()===id);
     if(!await confirmShellNavigation())return;
     setError('');
     const choice=listed()?mailboxChoices(listed()!,unreadFor).find(item=>item.linkId===id):undefined;
     const label=choice?.nickname||choice?.address||choice?.name;
     // t91: the switch is retried by the transport; a final transient failure gets one toast with Retry.
     try{await app.switchLinkedMailbox(id,label);if(app.linkedMailboxId()===id&&unifiedMailboxActive())requestMailboxOpen();dismissFailure('linked:switch');}
-    catch(cause){if(isTransientFailure(cause))showFailure({key:'linked:switch',error:cause,message:reason=>t('linked-accounts-switch-failed-reason',{reason}),retry:()=>app.switchLinkedMailbox(id,label)});else setError(linkedAccountError(cause));}
+    catch(cause){markSwitchEnded();if(isTransientFailure(cause))showFailure({key:'linked:switch',error:cause,message:reason=>t('linked-accounts-switch-failed-reason',{reason}),retry:()=>app.switchLinkedMailbox(id,label)});else setError(linkedAccountError(cause));}
   }
   const renewAccount=()=>{const id=renewing();return id?listed()?.accounts.find(account=>account.id===id):undefined;};
   async function selectUnified(groupId:string|null=null):Promise<void>{const owner=preferenceAccount();if(owner&&await confirmShellNavigation()&&preferenceAccountIsCurrent(owner))requestUnifiedMailbox(undefined,groupId);}
