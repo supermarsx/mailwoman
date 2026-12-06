@@ -220,3 +220,82 @@ it.each([false,true])('keeps autosave paused through send preparation, reconnect
   }else await waitFor(()=>expect(closed).toHaveBeenCalledOnce());
  }finally{finishSave?.();finishSend?.();reportOffline(false);view.unmount();}
 },20000);
+
+// t129: what Send presents to the server after a save or a discard did not succeed.
+// `respond` answers the nth request of a method with a revision (a saved document) or a response.
+async function t129Composer(respond:(method:string,count:number)=>string|Response){
+ clearDrafts();await flushDrafts();
+ const counts:Record<string,number>={};let state:unknown;
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const path=String(input);
+  if(path.endsWith('/api/session'))return json({csrfToken:'csrf'});
+  if(path.endsWith('/api/account/drafts'))return json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',supported:true,items:[]});
+  if(path.includes('/api/account/drafts/')){
+   const method=init?.method??'GET';const count=counts[method]=(counts[method]??0)+1;
+   if(method==='PUT')state=(JSON.parse(String(init!.body)) as {state:unknown}).state;
+   const answer=respond(method,count);
+   return typeof answer==='string'?json({accountId:'acct1',storageAuthority:'test-storage-authority-acct1',id:path.split('/').at(-1),revision:answer,emailId:'stored-draft',savedAt:1,status:'saved',cleanupPending:false,summary:{},state}):answer;
+  }
+  return json({});
+ }));
+ const app=createAppState(makeClient());await app.login({username:'me@example.org',password:'p'});
+ await loadSettings({refresh:true,fetcher:async()=>json({settings:{'mail.draftSaveMode':{value:'manual',source:'user',locked:false}}})});
+ const send=vi.spyOn(app,'sendMessage').mockImplementation(async()=>undefined as never);
+ const closed=vi.fn();
+ const view=render(()=><AppContext.Provider value={app}><Compose embedded onClose={closed}/></AppContext.Provider>);
+ await chooseComposeFormat('plain');
+ fireEvent.input(await screen.findByLabelText('To'),{target:{value:'you@example.org'}});
+ fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'First version'}});
+ fireEvent.input(screen.getByLabelText('Body'),{target:{value:'A message to send'}});
+ const header=within(view.container.querySelector<HTMLElement>('.compose__header')!);
+ const saveNow=async()=>{await waitFor(()=>expect(header.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());fireEvent.click(header.getByRole('button',{name:'Save to Drafts'}));};
+ await saveNow();
+ await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
+ return {send,closed,header,saveNow,counts,view};
+}
+const refusedSave=()=>Response.json({code:'draftPreparationRefused'},{status:422});
+
+it('sends with the saved revision after a refused save',async()=>{
+ const {send,closed,header,saveNow,counts,view}=await t129Composer((method,count)=>method==='PUT'&&count>1?refusedSave():'r1');
+ try{
+  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Second version'}});await saveNow();
+  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','danger'));
+  fireEvent.click(header.getByRole('button',{name:'Send'}));
+  await waitFor(()=>expect(send).toHaveBeenCalledOnce());
+  // The text on screen is sent, with the reference to the copy the server still holds.
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'Second version',accountDraft:expect.objectContaining({revision:'r1'})}));
+  await waitFor(()=>expect(closed).toHaveBeenCalledOnce());expect(counts.PUT).toBe(2);
+ }finally{view.unmount();}
+},20000);
+
+it('sends the revision read back after a conflict when the following save is refused',async()=>{
+ const {send,header,saveNow,counts,view}=await t129Composer((method,count)=>{
+  if(method==='GET')return 'r2';
+  if(method==='PUT'&&count===2)return Response.json({code:'draftConflict'},{status:409});
+  return method==='PUT'&&count>2?refusedSave():'r1';
+ });
+ try{
+  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Second version'}});await saveNow();
+  await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveAttribute('data-severity','danger'));
+  expect(counts).toMatchObject({PUT:3,GET:1});
+  fireEvent.click(header.getByRole('button',{name:'Send'}));
+  await waitFor(()=>expect(send).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'Second version',accountDraft:expect.objectContaining({revision:'r2'})}));
+ }finally{view.unmount();}
+},20000);
+
+it('explains a failed discard at Send instead of submitting',async()=>{
+ const {send,closed,header,counts,view}=await t129Composer(method=>method==='DELETE'?Response.json({code:'draftDiscardPending'},{status:409}):'r1');
+ try{
+  fireEvent.click(header.getByRole('button',{name:'Discard'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Discard this draft?'})).getByRole('button',{name:'Discard'}));
+  const kept=within(screen.getByRole('alertdialog'));
+  expect(await kept.findByRole('alert')).toHaveTextContent('Draft removal could not be confirmed');
+  fireEvent.click(kept.getByRole('button',{name:'Keep editing'}));
+  await waitFor(()=>expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(counts.DELETE).toBe(1);expect(screen.getByLabelText('Body')).toHaveValue('A message to send');
+  fireEvent.click(header.getByRole('button',{name:'Send'}));
+  expect(await view.findByText(/Draft removal could not be confirmed/)).toBeVisible();
+  expect(send).not.toHaveBeenCalled();expect(closed).not.toHaveBeenCalled();
+ }finally{view.unmount();}
+},20000);

@@ -107,7 +107,9 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
   if(halted)retry();
  }
  function dispose(){disposed=true;clearTimeout(timer);clearTimeout(retryTimer);latest=undefined;}
- return {seedUncertain:()=>{halted=true;emit('uncertain');retry();},settled:()=>busy?new Promise<void>(resolve=>waiters.push(resolve)):Promise.resolve(),suspend:(value:boolean)=>{suspended=value;if(value){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;}else schedule();},seedRevision:(value:string|null)=>{revision=value;},update,configure,flush,resume,dispose,hasPending:()=>!!latest&&stateKey(latest)!==lastSaved,isBusy:()=>busy};
+ return {seedUncertain:()=>{halted=true;emit('uncertain');retry();},settled:()=>busy?new Promise<void>(resolve=>waiters.push(resolve)):Promise.resolve(),suspend:(value:boolean)=>{suspended=value;if(value){clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;}else schedule();},seedRevision:(value:string|null)=>{revision=value;},
+  /** The revision this writer would present to the server now: the last confirmed save, or one read back while reconciling. */
+  revision:()=>revision,update,configure,flush,resume,dispose,hasPending:()=>!!latest&&stateKey(latest)!==lastSaved,isBusy:()=>busy};
 }
 function pick(value:{blobId:string;size:number}|undefined):{blobId?:string;size?:number}{return value?{blobId:value.blobId,size:value.size}:{};}
 

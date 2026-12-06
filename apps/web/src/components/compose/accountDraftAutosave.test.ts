@@ -88,3 +88,23 @@ it('keeps letters typed while server confirmation is in flight',async()=>{
  const latest={...state('new'),bodyText:'Typed during the check 🙂  '};controller.update(latest);confirm(saved(state('old')));await vi.advanceTimersByTimeAsync(0);
  expect(save.mock.calls[1]?.[3]).toEqual(latest);controller.dispose();
 });
+
+it('revision() reflects a revision read back after a conflict before the next save completes',async()=>{
+ const save=vi.fn().mockRejectedValueOnce(new DraftSaveError('draftConflict')).mockRejectedValueOnce(new DraftSaveError('draftPreparationRefused'));
+ const load=vi.fn(async()=>saved(state('Other device text'),'r2')),status=vi.fn(),confirmed=vi.fn();
+ const controller=createDraftAutosave({id:'draft',transport:{save,load},current:()=>true,status,failure:vi.fn(),saved:confirmed});
+ controller.seedRevision('r1');expect(controller.revision()).toBe('r1');
+ controller.update(state('My edits'));expect(await controller.flush()).toBe(false);
+ // The second save presented r2 and was refused: nothing was confirmed, and r2 is still what the server holds.
+ expect(save).toHaveBeenLastCalledWith('draft',expect.any(String),'r2',expect.objectContaining({subject:'My edits'}));
+ expect(status).toHaveBeenLastCalledWith('error');expect(confirmed).not.toHaveBeenCalled();expect(controller.revision()).toBe('r2');
+ controller.dispose();
+});
+it('revision() follows each confirmed save',async()=>{
+ const save=vi.fn().mockImplementationOnce(async(_id,_operation,_revision,value)=>saved(value,'r1')).mockRejectedValueOnce(new DraftSaveError('draftSaveRefused'));
+ const controller=createDraftAutosave({id:'draft',transport:{save},current:()=>true,status:vi.fn(),failure:vi.fn(),saved:vi.fn()});
+ expect(controller.revision()).toBeNull();
+ controller.update(state('one'));expect(await controller.flush()).toBe(true);expect(controller.revision()).toBe('r1');
+ controller.update(state('two'));expect(await controller.flush()).toBe(false);expect(controller.revision()).toBe('r1');
+ controller.dispose();
+});

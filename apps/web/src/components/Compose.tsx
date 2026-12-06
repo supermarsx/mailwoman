@@ -321,6 +321,8 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [remoteStatus,setRemoteStatus]=createSignal<DraftSaveStatus>('idle');
   const [remoteSaveProblem,setRemoteSaveProblem]=createSignal<string>();
   const [remoteCleanupPending,setRemoteCleanupPending]=createSignal(false);
+  // The server answered that a discard of this draft is reserved but unfinished (t129).
+  const [remoteDiscardPending,setRemoteDiscardPending]=createSignal(false);
   const [remoteDrafts,setRemoteDrafts]=createSignal<AccountDraftDocument[]>([]);
   const [remoteListFailed,setRemoteListFailed]=createSignal(false);
   const [remoteLoading,setRemoteLoading]=createSignal(false);
@@ -1035,7 +1037,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     pendingDraft=undefined;
     setRemoteStatus(resumedUncertain?'uncertain':'idle');
     setRemoteSaveProblem(undefined);
-    setRemoteCleanupPending(false);
+    setRemoteCleanupPending(false);setRemoteDiscardPending(false);
     draftId = d.id;
     setSendOutcomeUnknown(d.sendOutcomeUnknown===true);
     setRemoteRevision(d.serverRevision??null);
@@ -1267,7 +1269,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       if(!current())return false;
       // Include our own completed save. The server compares the revision and
       // treats an already-removed draft as a successful deletion.
-      const expectedRevision=remoteRevision();
+      const expectedRevision=accountDraftRevision();
       if(!expectedRevision&&(remoteStatus()==='uncertain'||remoteStatus()==='conflict'||resumedUncertain)){
         throw new DraftSaveError('draftSaveUncertain');
       }
@@ -1289,6 +1291,15 @@ export function Compose(props: DraftAttachmentHandlers & {
       props.onClose();
       return true;
     }
+    catch(error){
+      // The composer stays open. Record what the server said is still pending,
+      // so Send explains it here instead of being refused by the server.
+      if(current()&&error instanceof DraftSaveError){
+        if(error.code==='draftDiscardPending')setRemoteDiscardPending(true);
+        else if(error.code==='draftCleanupPending')setRemoteCleanupPending(true);
+      }
+      throw error;
+    }
     finally{
       if(notice)toast.dismiss(notice);
       setDiscardCurrentBusy(false);
@@ -1296,13 +1307,15 @@ export function Compose(props: DraftAttachmentHandlers & {
       if(!sent&&current())writer?.suspend(busy()||sendOutcomeUnknown()||protectedDraft()||discardCurrentOpen()||isOffline());
     }
   }
+  /** The saved revision to present to the server. The writer can hold a newer one than the signal (read back after a conflict or while reconciling) before its next save completes. */
+  const accountDraftRevision=():string|null=>remoteWriter&&remoteWriterId===draftId?remoteWriter.revision():remoteRevision();
   function ensureRemoteWriter():void{
     const owner=composerAuthority();if(!remoteReady()||protectedDraft()||!owner?.storageAuthority||!ownsDraft()||sent||discardCurrentBusy())return;
     if(remoteWriter&&remoteWriterId===draftId)return;
     remoteWriter?.dispose();remoteWriterId=draftId;
     remoteWriter=createDraftAutosave({id:draftId,transport:accountDraftApi(owner,remoteAbort?.signal),current:()=>ownsDraft()&&preferenceAccountIsCurrent(owner)&&!sent,status:setRemoteStatus,failure:setRemoteSaveProblem,saved:(before,document)=>{
       setRemoteRevision(document.revision);
-      setRemoteCleanupPending(document.cleanupPending);
+      setRemoteCleanupPending(document.cleanupPending);setRemoteDiscardPending(false);
       void app.refreshFolders();
       const rebound=new Map<string,{blobId:string;size:number}>();
       before.attachments.forEach((file,index)=>{const saved=document.state?.attachments[index];if(saved)rebound.set(file.blobId,saved);});
@@ -1884,7 +1897,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     remoteWriter?.suspend(true);
     if(remoteWriter?.isBusy())await remoteWriter.settled();
     // Never bypass the saved-draft fence by omitting an uncertain reference.
-    if(remoteStatus()==='uncertain'||remoteStatus()==='conflict'||remoteCleanupPending()){setError(t(remoteCleanupPending()?'mail-draft-cleanup-pending':remoteStatus()==='conflict'?'mail-draft-conflict':'mail-draft-status-uncertain'));return;}
+    if(remoteStatus()==='uncertain'||remoteStatus()==='conflict'||remoteCleanupPending()||remoteDiscardPending()){setError(t(remoteDiscardPending()?'mail-draft-discard-pending':remoteCleanupPending()?'mail-draft-cleanup-pending':remoteStatus()==='conflict'?'mail-draft-conflict':'mail-draft-status-uncertain'));return;}
     if(!ownsDraft())return;
     setError(null);
     if(customFrom()&&!isMailbox(fromOverride().trim())){setError(t('mail-compose-from-invalid'));return;}
@@ -2022,7 +2035,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       if(sendingSelection()!==expectedSelection||signatureScope()!==expectedSignatureScope)throw new Error(t('mail-compose-send-failed'));
       submissionStarted=true;
       await app.sendMessage({
-        ...(remoteRevision()&&remoteStatus()!=='uncertain'&&remoteStatus()!=='conflict'?{accountDraft:{id:draftId,revision:remoteRevision()!}}:{}),
+        ...(accountDraftRevision()&&remoteStatus()!=='uncertain'&&remoteStatus()!=='conflict'?{accountDraft:{id:draftId,revision:accountDraftRevision()!}}:{}),
         to: to(),
         cc: cc(),
         bcc: bcc(),
@@ -2066,7 +2079,8 @@ export function Compose(props: DraftAttachmentHandlers & {
     } catch (err) {
       const uncertain=submissionStarted&&(err instanceof NetworkError||err instanceof ApiError&&err.code==='outcomeUnknown');
       if(uncertain){setSendOutcomeUnknown(true);setError(t('mail-outbox-uncertain-note'));}
-      else setError(err instanceof Error?err.message:t('mail-compose-send-failed'));
+      // The server's reason is shown as written; its internal error-class prefix is not part of it.
+      else setError(err instanceof Error?err.message.replace('backend protocol error: ',''):t('mail-compose-send-failed'));
       notifyEvent('failed',t(uncertain?'mail-outbox-uncertain-note':'mail-compose-send-failed'),uncertain?'warning':'error');
     } finally {
       setBusy(false);
