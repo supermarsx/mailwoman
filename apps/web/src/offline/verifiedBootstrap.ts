@@ -126,6 +126,8 @@ export interface VerifiedBootstrap {
  writeSection(owner:PreferenceAccount,section:string,value:unknown):Promise<boolean>;
  /** Delete one stored section, or all of this account's. */
  removeSections(owner:BootstrapOwner,section?:string):Promise<void>;
+ /** Delete every row of this account: settings, sidebar, every section, and any row this version does not know. */
+ clear(owner:BootstrapOwner):Promise<void>;
  /** Row ids of this account (store scans in tests and audits). */
  rowIds(owner:BootstrapOwner):Promise<string[]>;
 }
@@ -280,6 +282,13 @@ export function createVerifiedBootstrap(options:VerifiedBootstrapOptions):Verifi
    if(section!==undefined){await backend.delete(rowId(scope,sectionName(section)));return;}
    for(const row of await backend.partition(scope))if(row.key.startsWith('section:'))await backend.delete(row.id);
   });},
+  clear(owner){return serial(async()=>{
+   const scope=partition(owner);if(!scope)return;
+   lastSettings.delete(scope);changed(scope);
+   // The named rows first, so they go even when the partition scan fails part way.
+   await Promise.all([backend.delete(rowId(scope,'settings')),backend.delete(rowId(scope,'sidebar'))]);
+   for(const row of await backend.partition(scope))await backend.delete(row.id);
+  });},
   rowIds(owner){return serial(async()=>{
    const scope=partition(owner);
    return scope?(await backend.partition(scope)).map(row=>row.id):[];
@@ -326,3 +335,12 @@ export const verifiedBootstrap:VerifiedBootstrap=createVerifiedBootstrap({
  policy:confirmedPolicy,
  current:preferenceAccountIsCurrent,
 });
+
+/**
+ * Delete every verified-bootstrap row of `owner` (kept settings, folder tree, Settings sections).
+ * Used by "Clear offline data", sign-out, unlinking a mailbox, a confirmed policy that turns
+ * caching or list persistence off, and a refused settings request.
+ */
+export function clearVerifiedBootstrap(owner:BootstrapOwner,store:VerifiedBootstrap=verifiedBootstrap):Promise<void> {
+ return store.clear(owner);
+}

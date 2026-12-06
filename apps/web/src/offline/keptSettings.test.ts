@@ -127,6 +127,24 @@ describe('kept settings across a reload',()=>{
   expect(r.backend.rows.size).toBe(0);
  });
 
+ it.each([
+  ['a 401',async()=>loadSettings({refresh:true,fetcher:async()=>json({},401)})],
+  ['a 403',async()=>loadSettings({refresh:true,fetcher:async()=>json({},403)})],
+  ['caching turned off',async()=>loadSettings({refresh:true,fetcher:async()=>json({settings:{...FULL,'mail.cache.enabled':entry(false)}})})],
+  ['list persistence turned off',async()=>loadSettings({refresh:true,fetcher:async()=>json({settings:{...FULL,'mail.cache.persistLists':entry(false)}})})],
+ ])('%s leaves zero rows of the account: kept settings, folder tree and every Settings section',async(_name,trigger)=>{
+  activateAccountPreferences(...A);
+  const owner=preferenceAccount()!;
+  await loadSettings({fetcher:async()=>json({settings:FULL})});await settle();
+  expect(await r.store.writeSidebar(owner,{accountId:owner.id})).toBe(true);
+  expect(await r.store.writeSection(owner,'labels',[{id:'l1'}])).toBe(true);
+  expect(await r.store.writeSection(owner,'signatures',[{id:'s1'}])).toBe(true);
+  expect(r.backend.rows.size).toBe(4);
+  await trigger();await settle();
+  // The whole store is enumerated, not the module's own list of rows.
+  expect([...r.backend.rows.values()]).toEqual([]);
+ });
+
  it('keeps a stale-safe write and ignores one outside the allowlist',async()=>{
   activateAccountPreferences(...A);
   const owner=preferenceAccount()!;

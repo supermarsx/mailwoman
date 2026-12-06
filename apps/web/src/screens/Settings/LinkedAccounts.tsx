@@ -14,6 +14,7 @@ import {createEffect,createResource,createSignal,onCleanup,onMount,Show,type JSX
 import {createLinkedAccountsApi,type LinkedMailbox,type LinkedMailboxChallenge,type LinkMailboxInput,type LinkMailboxProof} from '../../api/linkedAccounts.ts';
 import {publicConfig} from '../../api/publicConfig.ts';
 import {invalidateLinkedAccounts} from '../../api/linkedMailboxSession.ts';
+import {clearVerifiedBootstrap} from '../../offline/verifiedBootstrap.ts';
 import {keyOf,layoutChange,mailboxNickname,orderedKeys,saveLayout} from '../../api/mailboxLayout.ts';
 import type {MailboxAvatarSpec} from '../../api/mailboxAvatar.ts';
 import {moveTo} from '../../components/accounts/pointerReorder.ts';
@@ -66,7 +67,10 @@ function OwnedLinkedAccounts():JSX.Element {
     setBusy(true);setError('');
     // t91: the unlink is retried by the transport (a 404 after a lost answer counts as done);
     // a final transient failure gets one toast whose Retry unlinks again.
-    const persist=async():Promise<void>=>{await api.unlink(account);if(disposed)return;invalidateLinkedAccounts();if(app.linkedMailboxId()===account.id)await app.switchLinkedMailbox(null);else await refetch();};
+    const persist=async():Promise<void>=>{await api.unlink(account);
+      // The mailbox's stored bootstrap rows (kept settings, folder tree, Settings sections) go with the link.
+      if(account.storageAuthority)void clearVerifiedBootstrap({id:account.accountId,storageAuthority:account.storageAuthority}).catch(()=>undefined);
+      if(disposed)return;invalidateLinkedAccounts();if(app.linkedMailboxId()===account.id)await app.switchLinkedMailbox(null);else await refetch();};
     try{await persist();}
     catch(cause){if(disposed)return;if(isTransientFailure(cause))showFailure({key:`linked:unlink:${account.id}`,error:cause,message:reason=>t('linked-accounts-unlink-failed',{reason}),retry:persist});else setError(linkedAccountError(cause));}
     finally{if(!disposed)setBusy(false);}

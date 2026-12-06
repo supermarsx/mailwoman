@@ -456,3 +456,25 @@ describe('sign-out', () => {
     }, s);
   });
 });
+
+describe('clear offline data', () => {
+  it('deletes every bootstrap row of the account: kept settings, folder tree and every stored Settings section', async () => {
+    await firstVisit();
+    reload();
+    await settingsWith({});
+    const s = stub();
+    await inRoot(async (mail) => {
+      await mail.init();
+      const owner = preferenceAccount()!;
+      expect(await store.writeSettings(owner, {'appearance.density': {value: 'compact', source: 'user', locked: false}})).toBe(true);
+      expect(await store.writeSection(owner, 'labels', [{id: 'l1'}])).toBe(true);
+      expect(await store.writeSection(owner, 'signatures', [{id: 's1'}])).toBe(true);
+      const keys = new Set([...backend.rows.values()].map((row) => row.key));
+      for (const key of ['settings', 'sidebar', 'section:labels', 'section:signatures']) expect(keys.has(key)).toBe(true);
+      // What Settings > Offline "Clear offline data" sends once the read cache is purged.
+      window.dispatchEvent(new CustomEvent('mw:offline-purge'));
+      // The whole store is enumerated: no row of any kind is left.
+      await vi.waitFor(() => expect([...backend.rows.values()]).toEqual([]));
+    }, s);
+  });
+});

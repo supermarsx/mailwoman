@@ -153,7 +153,7 @@ interface SidebarStore {
   read(owner:PreferenceAccount):Promise<{policy:RecordedListPolicy;sidebar?:unknown}|undefined>;
   writeSidebar(owner:PreferenceAccount,snapshot:SidebarSnapshot):Promise<boolean>;
   removeSidebar(owner:PreferenceAccount):Promise<void>;
-  /** Sign-out: every stored bootstrap row of the account. */
+  /** Sign-out and "Clear offline data": every stored bootstrap row of the account. */
   removeAll(owner:{id:string;storageAuthority:string}):Promise<void>;
 }
 // The encrypted verified-bootstrap record: it admits a read only for the verified
@@ -167,7 +167,7 @@ const sidebarStore:SidebarStore={
   read:owner=>bootstrap().then(store=>store.read(owner)),
   writeSidebar:(owner,snapshot)=>bootstrap().then(store=>store.writeSidebar(owner,snapshot)),
   removeSidebar:owner=>bootstrap().then(store=>store.removeSidebar(owner)),
-  removeAll:owner=>bootstrap().then(async store=>{await Promise.all([store.remove(owner),store.removeSections(owner)]);}),
+  removeAll:owner=>bootstrap().then(store=>store.clear(owner)),
 };
 /** This visit's `/api/settings` answer was applied. A kept settings map makes the status `'ready'` earlier; it never counts here. */
 const settingsAreConfirmed=():boolean=>settingsConfirmed();
@@ -567,7 +567,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     setEventsCounts(null);
   });
   createEffect(()=>{if(!readMailCachePolicy().enabled)clearLinkedMailboxCache();readCache.syncPolicy();});
-  const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner)void sidebarStore.removeSidebar(owner).catch(()=>undefined);void readCache.purge();};
+  const purgeOfflineCache=()=>{clearLinkedMailboxCache();clearSidebarSnapshots();const owner=preferenceAccount();if(owner?.storageAuthority)void sidebarStore.removeAll({id:owner.id,storageAuthority:owner.storageAuthority}).catch(()=>undefined);void readCache.purge();};
   if(typeof window!=='undefined')window.addEventListener('mw:offline-purge',purgeOfflineCache);
   if(getOwner())onCleanup(()=>{stopCacheAuthority();clearTimeout(sidebarWriteTimer);eventsCountRead?.controller.abort();readCache.dispose();if(typeof window!=='undefined')window.removeEventListener('mw:offline-purge',purgeOfflineCache);});
   const messageCacheKey=(id:Id)=>JSON.stringify(['message',id]);

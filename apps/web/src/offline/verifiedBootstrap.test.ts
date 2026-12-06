@@ -5,7 +5,7 @@
 import {beforeEach,describe,expect,it} from 'vitest';
 import type {PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {decryptJson,encryptJson,generateProfileKey} from './crypto.ts';
-import {BOOTSTRAP_LIMITS,createVerifiedBootstrap,memoryBootstrapBackend,type BootstrapRow,type RecordedPolicy} from './verifiedBootstrap.ts';
+import {BOOTSTRAP_LIMITS,clearVerifiedBootstrap,createVerifiedBootstrap,memoryBootstrapBackend,type BootstrapRow,type RecordedPolicy} from './verifiedBootstrap.ts';
 
 const AUTHORITY='msa1_authority_aaaaaaaaaa';
 const entry=(value:unknown)=>({value,source:'user' as const,locked:false});
@@ -290,5 +290,28 @@ describe('verified bootstrap: Settings sections',()=>{
   expect(await rig.store.rowIds({id:'a',storageAuthority:AUTHORITY})).toEqual([rig.rowId('settings')]);
   await rig.store.remove({id:'a',storageAuthority:AUTHORITY});
   expect(await rig.store.rowIds({id:'a',storageAuthority:AUTHORITY})).toEqual([]);
+ });
+});
+
+describe('verified bootstrap: clearing an account',()=>{
+ it('clearVerifiedBootstrap leaves zero rows of the account (settings, sidebar, sections, unknown rows) and every other account\'s rows',async()=>{
+  const owner={id:'a',storageAuthority:AUTHORITY};
+  await rig.store.writeSettings(rig.state.owner,MAP);
+  await rig.store.writeSidebar(rig.state.owner,TREE);
+  await rig.store.writeSection(rig.state.owner,'labels',[{id:'l1',name:'Work'}]);
+  await rig.store.writeSection(rig.state.owner,'signatures',[{id:'s'}]);
+  // A row a later version might add, and rows of another account and of another authority.
+  await rig.plant('future-row',{value:1});
+  const other=await rig.plant('settings',{value:{}},{id:'other-account',partition:JSON.stringify(['verified-bootstrap',1,AUTHORITY,'b'])});
+  const otherAuthority=await rig.plant('settings',{value:{}},{id:'other-authority',partition:JSON.stringify(['verified-bootstrap',1,'msa1_other_bbbbbbbbbb','a'])});
+  expect((await rig.store.rowIds(owner)).length).toBe(5);
+  await clearVerifiedBootstrap(owner,rig.store);
+  // Enumerate the whole store, not through the module's own row list.
+  const left=[...rig.backend.rows.values()].filter(row=>row.partition===rig.scope);
+  expect(left).toEqual([]);
+  expect([...rig.backend.rows.keys()].sort()).toEqual([other.id,otherAuthority.id].sort());
+  // Nothing is read back afterwards, and the same map can be stored again.
+  expect(await rig.store.read(rig.state.owner)).toBeUndefined();
+  expect(await rig.store.writeSettings(rig.state.owner,MAP)).toBe(true);
  });
 });

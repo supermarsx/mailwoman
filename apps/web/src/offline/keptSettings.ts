@@ -31,7 +31,8 @@ export function startKeptSettings(store:VerifiedBootstrap=verifiedBootstrap):()=
  return observeSettingsOutcome(outcome=>{
   const owner=outcome.owner;
   if(!owner?.storageAuthority)return;
-  const drop=():void=>{void store.remove(owner).catch(()=>undefined);void store.removeSections(owner).catch(()=>undefined);};
+  // Every row of the account: settings, folder tree and Settings sections.
+  const drop=():void=>{void store.clear(owner).catch(()=>undefined);};
   if(outcome.kind==='denied'){drop();return;}
   // A failed request says nothing about the policy: what is stored stays.
   if(outcome.kind!=='confirmed'||!settingsConfirmed())return;
