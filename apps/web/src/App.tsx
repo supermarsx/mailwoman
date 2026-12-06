@@ -33,11 +33,12 @@ import {ensureWebPerformance,watchWebPerformance} from './boot/performanceBootst
 import {webPerformancePolicy,webPerformanceReady,observeWebPerformance} from './boot/performancePolicy.ts';
 import { AsyncError, AsyncPending } from './components/AsyncState.tsx';
 import { t, isolate } from './i18n/index.ts';
-import { clearSettings, loadSettings } from './api/settings.ts';
+import { clearSettings, loadSettings, settingsConfirmed } from './api/settings.ts';
 import { startAnalytics } from './api/startAnalytics.ts';
 
 import { preferenceAccount, observePreferenceAccount, preferenceAccountIsCurrent, type PreferenceAccount } from './api/accountPreferenceLifecycle.ts';
 import { showStoredSettings, startKeptSettings } from './offline/keptSettings.ts';
+import { configureWarm, resetWarm } from './boot/warm/registry.ts';
 import { SettingsService } from './screens/Settings/service.ts';
 import { shouldNotify } from './api/notificationPolicy.ts';
 import {NotificationPermissionPrompt} from './components/NotificationPermissionPrompt.tsx';
@@ -171,7 +172,11 @@ export function App(): JSX.Element {
   // Stored settings are kept on every confirmed answer and deleted when the
   // confirmed policy or a refusal says so (offline/keptSettings.ts).
   onCleanup(startKeptSettings());
+  // Data warmers of the warm registry wait for this account's confirmed settings.
+  onCleanup(configureWarm({settingsConfirmed}));
   onCleanup(observePreferenceAccount(account=>{
+    // Queued warm-ups and running data warmers belong to the previous account.
+    resetWarm();
     clearSettings();
     resetClientPolicy();
     app.assist.resetConfig();

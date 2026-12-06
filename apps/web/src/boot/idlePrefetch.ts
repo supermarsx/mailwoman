@@ -19,11 +19,17 @@ import { preloadCatalogs } from '../i18n/catalog.ts';
 import {webPerformancePolicy,webPerformanceReady} from './performancePolicy.ts';
 import {loadComposePane,loadSettingsPane} from '../screens/mailboxPaneLoaders.ts';
 import {idleFill} from './idleFill.ts';
+import {registerSettingsPane,SETTINGS_PANE_CATALOGS} from './settingsPrefetch.ts';
 
 /** Catalogs the first message open needs (reader, privacy banner, verdicts, receipts). */
 export const READER_CATALOGS = ['reader', 'privacy', 'remote-images', 'security', 'spam-score', 'mail-dsn', 'mailing-list', 'nextcloud', 'receipts'] as const;
-/** Catalogs the first Settings open needs. */
-export const SETTINGS_CATALOGS = ['settings', 'appearance', 'labels', 'packages', 'mail-transfer', 'settings-policy', 'color-picker'] as const;
+/** Catalogs the first Settings open needs: the list the pane itself loads on mount. */
+export const SETTINGS_CATALOGS = SETTINGS_PANE_CATALOGS;
+// Hover, focus and pointer-down on a control that opens Settings warm the pane
+// through the registry (boot/settingsPrefetch.ts); the idle steps below stay
+// until t126 moves idle warming to the registry as well. The pane's module also
+// fetches its three lazy sections.
+registerSettingsPane(()=>loadSettingsPane().then(module=>module.preloadSettingsSections()));
 /** The app modules most opened after mail, with their catalogs. */
 export const MODULE_CATALOGS = ['calendar', 'contacts'] as const;
 

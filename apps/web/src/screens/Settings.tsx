@@ -1,6 +1,7 @@
 import {markSettingsChunkLoaded,markSettingsSection,settingsControlShown} from '../perf/sidebarTiming.ts';
 import {requestSettings} from '../state/settingsRequest.ts';
 import {settingsConfirmed} from '../api/settings.ts';
+import {SETTINGS_PANE_CATALOGS} from '../boot/settingsPrefetch.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import ProductSecurity from '../about/ProductSecurity.tsx';
 import {SettingsTransfer} from './Settings/SettingsTransfer.tsx';
@@ -117,9 +118,14 @@ import { applyDerivedLink } from '../theme/accentLink.ts';
 import { applyDerivedBadge, derivedBadgeFor, DERIVED_BADGES, type DerivedBadge } from '../theme/badgeDerived.ts';
 
 // Each retained section owns its Suspense boundary; metadata stays eager.
-const AssistantPreferences=lazy(()=>import('./Settings/AssistantPreferences.tsx').then(module=>({default:module.AssistantPreferences})));
-const MailFeaturePreferences=lazy(()=>import('./Settings/MailFeaturePreferences.tsx').then(module=>({default:module.MailFeaturePreferences})));
-const MailingListPreferences=lazy(()=>import('./Settings/MailingListPreferences.tsx').then(module=>({default:module.MailingListPreferences})));
+const loadAssistantPreferences=()=>import('./Settings/AssistantPreferences.tsx');
+const loadMailFeaturePreferences=()=>import('./Settings/MailFeaturePreferences.tsx');
+const loadMailingListPreferences=()=>import('./Settings/MailingListPreferences.tsx');
+/** Fetch the sections this pane loads on demand, so a section switch finds them in memory. */
+export function preloadSettingsSections():Promise<unknown>{return Promise.allSettled([loadAssistantPreferences(),loadMailFeaturePreferences(),loadMailingListPreferences()]);}
+const AssistantPreferences=lazy(()=>loadAssistantPreferences().then(module=>({default:module.AssistantPreferences})));
+const MailFeaturePreferences=lazy(()=>loadMailFeaturePreferences().then(module=>({default:module.MailFeaturePreferences})));
+const MailingListPreferences=lazy(()=>loadMailingListPreferences().then(module=>({default:module.MailingListPreferences})));
 
 // Option labels are Fluent ids resolved through `t()` at render (reactive).
 const MODE_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> = [
@@ -194,19 +200,8 @@ export function Settings(props: SettingsProps): JSX.Element {
   onMount(() => {
     // Settings can now arrive independently through idle/demand loaders. Its
     // shared editor/folder controls must not rely on Mailbox's catalog ancestry.
-    void loadCatalog('mail'); void loadCatalog('workspace-mail');
-    void loadCatalog('resilience'); void loadCatalog('settings');
-    void loadCatalog('regional');
-    void loadCatalog('linked-accounts');
-    void loadCatalog('mail-transfer');
-    void loadCatalog('retention'); void loadCatalog('assist');
-    void loadCatalog('receipts');
-    void loadCatalog('packages');
-    void loadCatalog('labels');
-    void loadCatalog('appearance');
-    void loadCatalog('settings-policy');
-    void loadCatalog('color-picker');
-    void loadCatalog('nextcloud'); void loadCatalog('reader'); void loadCatalog('privacy'); void loadCatalog('original-html-settings'); void loadCatalog('security');
+    // One list, shared with the prefetch (boot/settingsPrefetch.ts).
+    for (const name of SETTINGS_PANE_CATALOGS) void loadCatalog(name);
   });
   const themeHold = useSetting('appearance.theme', '');
   const accentHold = useSetting('appearance.accent', '');
