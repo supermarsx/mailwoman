@@ -317,6 +317,34 @@ describe('admission of the stored tree', () => {
       expect(mail.mailboxes()).toEqual([]);
     }, s);
   });
+  it('shows nothing when the account changed during the read, even if the store hands the row back', async () => {
+    await firstVisit();
+    reload();
+    heldSettings();
+    const s = stub();
+    s.hold(network);
+    // A store without its own owner check: the row read for the verified account is returned after the account is gone.
+    const read = store.read.bind(store);
+    let handBack!: () => void, reading = false;
+    vi.spyOn(store, 'read').mockImplementation(async (owner) => {
+      const record = await read(owner);
+      reading = true;
+      await new Promise<void>((resolve) => { handBack = resolve; });
+      return record;
+    });
+    await inRoot(async (mail) => {
+      const boot = mail.init();
+      await vi.waitFor(() => expect(reading).toBe(true));
+      suspendAccountPreferences();
+      handBack();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(mail.mailboxes()).toEqual([]);
+      expect(mail.messages()).toEqual([]);
+      s.release();
+      await boot.catch(() => undefined);
+      expect(mail.mailboxes()).toEqual([]);
+    }, s);
+  });
   it('does not show the stored tree when this visit already confirmed stored lists off before the record was read', async () => {
     await firstVisit();
     reload();
