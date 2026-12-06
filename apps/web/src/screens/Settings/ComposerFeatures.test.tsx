@@ -7,11 +7,13 @@ const fx = vi.hoisted(() => ({
   write: vi.fn(async (_k: string, _v: unknown) => ({})),
   reset: vi.fn(async (_k: string) => ({})),
 }));
-vi.mock('../../api/settings.ts', async () => {
+vi.mock('../../api/settings.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/settings.ts')>();
   const { createSignal } = await import('solid-js');
   const [map, setMap] = createSignal<Record<string, unknown>>({});
   fx.set = setMap;
   return {
+    ...actual,
     settings: map,
     settingsLoadStatus: () => 'ready',
     settingsConfirmed: () => true,

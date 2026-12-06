@@ -7,7 +7,7 @@ beforeAll(async()=>{await import('./smartArchivePlanner.ts');},30000);
 import type {Email,Mailbox,JmapRequest,JmapResponse} from '../api/jmap-types.ts';
 import {rowActionLayout} from './rowActionLayout.ts';
 const state=vi.hoisted(()=>({ready:true,values:{} as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>state.values,settingsLoadStatus:()=>state.ready?'ready':'loading',settingsConfirmed:()=>state.ready}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>state.values,settingsLoadStatus:()=>state.ready?'ready':'loading',settingsConfirmed:()=>state.ready}));
 const box=(id:string,extra:Partial<Mailbox>={}):Mailbox=>({id,name:id,parentId:null,role:null,sortOrder:0,totalEmails:0,unreadEmails:0,...extra});
 const boxes=[box('inbox',{role:'inbox'}),box('archive',{role:'archive'}),box('clients'),box('work',{parentId:'clients'}),box('other'),box('trash',{role:'trash'}),box('readonly',{myRights:{mayAddItems:false} as NonNullable<Mailbox['myRights']>}),box('search',{mailwomanSearchQuery:'from:a'})];
 const email=(id:string,folder='inbox',from='alice@example.test',day=20):Email=>({id,subject:id,from:[{email:from,name:null}],to:[],mailboxIds:{[folder]:true},receivedAt:`2026-11-${day}T12:00:00Z`,preview:'',threadId:'thread'});

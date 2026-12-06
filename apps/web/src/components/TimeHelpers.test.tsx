@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen } from '@solidjs/testing-library';
 import { EventTimeComparison, MessageTimes } from './TimeHelpers.tsx';
 const data=vi.hoisted(()=>({values:{} as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>data.values}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>data.values}));
 beforeEach(()=>{data.values={'time.displayZone':{value:'UTC'},'time.comparisonZone':{value:'America/New_York'}};});
 it('shows explicit comparison with no inferred location',()=>{
  render(()=><MessageTimes sent="2026-07-01T12:00:00Z" received="2026-07-01T12:01:00Z"/>);

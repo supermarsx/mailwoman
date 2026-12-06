@@ -3,7 +3,7 @@ import {render} from '@solidjs/testing-library';
 import {createSignal} from 'solid-js';
 import {FolderCountBadge} from './FolderCountBadge.tsx';
 const state=vi.hoisted(()=>({read:():Record<string,{value:unknown}>=>({})}));
-vi.mock('../api/settings.ts',()=>({settings:()=>state.read()}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>state.read()}));
 it('reacts to the effective count mode and compact badge policy',()=>{
  const [mode,setMode]=createSignal('unread'),[compact,setCompact]=createSignal(true);state.read=()=>({'mail.folderCounts':{value:mode()},'mail.compactFolderBadges':{value:compact()}});
  const {container}=render(()=><FolderCountBadge folder={{role:'archive',unreadEmails:2,totalEmails:7}}/>);

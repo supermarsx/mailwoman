@@ -10,7 +10,7 @@ import * as transport from '../../api/transport.ts';
 import {AssistantWorkspace} from './AssistantWorkspace.tsx';
 const f=vi.hoisted(()=>({app:{} as AppState,values:()=>({}) as Record<string,{value:unknown}>,saved:[] as AgentGoal[],list:vi.fn(),read:vi.fn()}));
 vi.mock('../../state/context.ts',()=>({useApp:()=>f.app}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>f.values(),settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true,writeSetting:vi.fn()}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>f.values(),settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true,writeSetting:vi.fn()}));
 vi.mock('./goalStore.ts',()=>({goalStore:()=>({list:f.list,save:vi.fn(async(goal:AgentGoal)=>{f.saved.push(structuredClone(goal));return true;}),clear:vi.fn(async()=>undefined)})}));
 vi.mock('../../components/EmptyFolderDialog.tsx',()=>({EmptyFolderDialog:(props:{onClose:()=>void;onEmptied?:()=>void})=><div role="dialog" aria-label="Native empty confirmation"><button onClick={()=>props.onEmptied?.()}>Finish empty</button><button onClick={props.onClose}>Cancel native empty</button></div>}));
 vi.mock('./mailTools.ts',()=>({readToolMessage:f.read,prepareUnsubscribe:vi.fn(),unsubscribeToolMessage:vi.fn()}));

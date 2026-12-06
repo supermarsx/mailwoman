@@ -10,7 +10,7 @@ const fixture = vi.hoisted(() => ({
   ack: vi.fn(async (_t: unknown) => undefined),
   context:undefined as import('./sessionAlertsModel.ts').SessionNoticeContext|undefined,
 }));
-vi.mock('../../api/settings.ts', () => ({
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),
   fetchSettings: async () => ({
     'security.alerts.countryChange': { value: true, source: 'default', locked: fixture.locked },
     'security.alerts.channels': { value: 'both', source: 'default', locked: false },

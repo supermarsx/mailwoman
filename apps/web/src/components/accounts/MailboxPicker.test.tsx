@@ -9,7 +9,7 @@ vi.mock('../../i18n/index.ts',()=>({
   loadCatalog:async()=>undefined,
 }));
 const settingsState=vi.hoisted(()=>({map:{} as Record<string,{value:unknown}>}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>settingsState.map}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>settingsState.map}));
 afterEach(()=>{cleanup();settingsState.map={};});
 
 const choices:MailboxChoice[]=[

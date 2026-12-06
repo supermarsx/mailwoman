@@ -4,7 +4,7 @@ import {createSignal} from 'solid-js';
 import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
 import {toast,toasts,resetToasts} from './toast/toast.ts';
 const fixture=vi.hoisted(()=>({map:()=>({}) as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>fixture.map()}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>fixture.map()}));
 import {StoragePersistencePrompt} from './StoragePersistencePrompt.tsx';
 afterEach(()=>{cleanup();suspendAccountPreferences();resetToasts();vi.restoreAllMocks();localStorage.clear();});
 it('offers persistence after opt-in caching, waits for the gesture, and respects admin denial',async()=>{

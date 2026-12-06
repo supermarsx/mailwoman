@@ -5,7 +5,7 @@ import { createSettingsNavigation } from './navigation.tsx';
 import type { SettingsMap } from '../../api/settings.ts';
 
 const data = vi.hoisted(() => ({ values: {} as Record<string, {value:unknown;source:'user';locked:boolean}>, save: vi.fn<(key:string,value:unknown)=>Promise<boolean>>() }));
-vi.mock('../../api/settings.ts', () => ({ settings: () => data.values }));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()), settings: () => data.values }));
 vi.mock('./useSetting.ts', () => ({ useSetting: (key:string, fallback:unknown) => ({ value:()=>data.values[key]?.value??fallback,entry:()=>data.values[key],locked:()=>data.values[key]?.locked===true,saving:()=>false,error:()=>'',set:(value:unknown)=>data.save(key,value) }) }));
 beforeEach(() => {
   localStorage.clear();

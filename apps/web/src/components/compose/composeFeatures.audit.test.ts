@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
-vi.mock('../../api/settings.ts', () => ({ settings: () => ({}), loadSettings: vi.fn(async () => undefined) }));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()), settings: () => ({}), loadSettings: vi.fn(async () => undefined) }));
 
 import { COMPOSE_FEATURE_CATALOGS, COMPOSE_FEATURES } from './composeFeatures.ts';
 

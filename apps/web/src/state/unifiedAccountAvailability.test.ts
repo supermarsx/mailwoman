@@ -3,7 +3,7 @@ import {activateAccountPreferences,suspendAccountPreferences} from '../api/accou
 import {setUnifiedConfig,unifiedAccountEnabled} from './unifiedAccountPreferences.ts';
 import {requestUnifiedMailbox,setUnifiedAvailable,unifiedMailboxRequest,takeUnifiedMailboxRequest} from './unifiedMailbox.ts';
 const fixture=vi.hoisted(()=>({link:null as string|null,enabled:false}));
-vi.mock('../api/settings.ts',()=>({settings:()=>({'mail.unifiedAccount':{value:fixture.enabled}})}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>({'mail.unifiedAccount':{value:fixture.enabled}})}));
 vi.mock('../api/linkedMailboxSession.ts',()=>({activeLinkedMailbox:()=>fixture.link,onLinkedMailboxChange:()=>()=>undefined}));
 afterEach(()=>{suspendAccountPreferences();setUnifiedConfig({});setUnifiedAvailable(false);fixture.link=null;fixture.enabled=false;});
 it('shows and opens a verified parent virtual account from a linked mailbox despite its local default being off',()=>{

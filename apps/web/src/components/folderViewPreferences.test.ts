@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import type {AccountUiPreferences} from '../api/accountPreferences.ts';
 const h=vi.hoisted(()=>({prefs:{} as AccountUiPreferences,map:{} as Record<string,{value:unknown;locked:boolean;source:string}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>h.map}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>h.map}));
 vi.mock('../api/accountPreferences.ts',()=>({accountUiPreferences:()=>h.prefs,setAccountUiPreferences:(patch:AccountUiPreferences)=>{h.prefs={...h.prefs,...patch};}}));
 import {folderViewValue,folderColumnWidth,resetFolderColumnWidth,setFolderView,folderViewFilter,setActiveFolderViewId} from './folderViewPreferences.ts';
 afterEach(()=>{h.prefs={};h.map={};setActiveFolderViewId(undefined);});

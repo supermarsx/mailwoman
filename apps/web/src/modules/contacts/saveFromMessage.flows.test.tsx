@@ -7,7 +7,7 @@ import {loadCatalog} from '../../i18n';
 import {installLinkedMailbox} from '../../api/linkedMailboxSession.ts';
 
 const state=vi.hoisted(()=>({values:{} as Record<string,unknown>,features:{} as Record<string,boolean>}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>Object.fromEntries(Object.entries(state.values).map(([key,value])=>[key,{value}]))}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>Object.fromEntries(Object.entries(state.values).map(([key,value])=>[key,{value}]))}));
 vi.mock('../../state/features.ts',()=>({featureOn:(id:string)=>state.features[id]??true}));
 
 import {saveContactRows} from './saveFromMessage.rows.ts';

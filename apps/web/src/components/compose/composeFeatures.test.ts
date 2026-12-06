@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ map: {} as Record<string, { value: unknown; locked?: boolean }> }));
-vi.mock('../../api/settings.ts', () => ({
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),
   settings: () => state.map,
   loadSettings: vi.fn(async () => undefined),
 }));

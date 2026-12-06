@@ -6,7 +6,7 @@ import {smartArchiveWorkspace} from './workspaceSmartArchive.ts';
 import {clearUndoHistory,undoLast,redoLast} from './undoHistory.ts';
 import {pendingSmartArchive,finishSmartArchive} from './smartArchiveRequest.ts';
 const state=vi.hoisted(()=>({disabled:'',failed:'',confirm:false,expire:false,disableAfterFirstWrite:false,read:vi.fn(),write:vi.fn(),replay:vi.fn()}));
-vi.mock('../api/settings.ts',()=>({settings:()=>({'mail.smartArchive.enabled':{value:true}}),settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>({'mail.smartArchive.enabled':{value:true}}),settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true}));
 vi.mock('../api/workspaceMail.ts',()=>({
  workspaceEffectiveSettings:async(target:WorkspaceMailbox)=>Object.fromEntries(Object.entries({enabled:target.storageAuthority!==state.disabled&&!(state.disableAfterFirstWrite&&state.write.mock.calls.length>0),confirmation:state.confirm?'always':'never',multipleFolders:'latest'}).map(([key,value])=>[`mail.smartArchive.${key}`,{value}])),
  readWorkspaceJmap:async(target:WorkspaceMailbox)=>{state.read(target);if(state.expire)suspendAccountPreferences();return {sessionState:'s',methodResponses:[['Email/query',{accountId:target.accountId,queryState:'stable',position:0,total:1,ids:['prior']},'sq'],['Email/get',{accountId:target.accountId,list:[{id:'prior',from:[{email:'sender@example.test'}],receivedAt:'2026-11-20T12:00:00Z',mailboxIds:{[`${target.label}-work`]:true}}]},'sg']]};},

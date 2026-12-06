@@ -3,7 +3,7 @@ import {render} from '@solidjs/testing-library';
 import type {AuthVerdict} from '../api/security-types.ts';
 
 const state = vi.hoisted(() => ({value: undefined as boolean | undefined, avatarMode: undefined as string | undefined}));
-vi.mock('../api/settings.ts', () => ({settings: () => ({
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings: () => ({
   ...(state.value === undefined ? {} : {'mail.brandAvatars': {value: state.value}}),
   ...(state.avatarMode === undefined ? {} : {'contacts.avatarMode': {value: state.avatarMode}}),
 })}));

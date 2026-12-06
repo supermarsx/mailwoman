@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 
 const state = vi.hoisted(() => ({ map: {} as Record<string, { value: unknown }> }));
-vi.mock('../api/settings.ts', () => ({ settings: () => state.map, loadSettings: vi.fn(async () => undefined) }));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()), settings: () => state.map, loadSettings: vi.fn(async () => undefined) }));
 
 import { HeaderFactsBadges } from './HeaderFactsBadges.tsx';
 import { factsFromEmail, hasFacts, isExpired, parseHeaderDate, parseHeaderFacts } from './readerHeaders.ts';

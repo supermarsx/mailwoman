@@ -4,7 +4,7 @@ import {createSmartArchiveRuleSaver} from './smartArchiveRemember.ts';
 import type {SmartArchiveRule} from './smartArchiveRules.ts';
 import type {apiFetch,MailboxTarget} from '../api/http.ts';
 const refresh=vi.hoisted(()=>vi.fn(async()=>undefined));
-vi.mock('../api/settings.ts',()=>({loadSettings:refresh}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),loadSettings:refresh}));
 const authority='source-authority-123456';
 const rule:SmartArchiveRule={id:'new',enabled:true,accountId:'acct',storageAuthority:authority,sender:'alice@example.test',action:'archive',folderId:'work'};
 const response=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});

@@ -1,6 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const fixture=vi.hoisted(()=>({map:{} as Record<string,{value:unknown;locked:boolean}>,ready:'ready'}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>fixture.map,settingsLoadStatus:()=>fixture.ready,settingsConfirmed:()=>fixture.ready==='ready'}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>fixture.map,settingsLoadStatus:()=>fixture.ready,settingsConfirmed:()=>fixture.ready==='ready'}));
 import {assistPolicy,allowedTool,archiveInstructions,validArchiveRules,validTriggers,ASSIST_DEFAULTS,ASSIST_TOOLS,canSkipConfirmation} from './policy.ts';
 import {reviewAction} from './actions.ts';
 function allTools(map:typeof fixture.map):typeof fixture.map{return {'assistant.activeConfiguration':{value:'custom:test',locked:false},'assistant.configurations':{value:[{id:'custom:test',name:'Test',mode:'agent',personality:'balanced',instructions:'',providerProfileId:'',tools:[...ASSIST_TOOLS],confirmation:'policy',toolConfirmations:{}}],locked:false},...map};}

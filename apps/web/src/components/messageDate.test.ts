@@ -2,7 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {configureRegionalSettings} from '../i18n/regional.ts';
 import {formatMessageDate} from './messageDate.ts';
 const policy=vi.hoisted(()=>({values:{} as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>policy.values}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>policy.values}));
 const now=new Date('2026-06-15T12:00:00Z');
 beforeEach(()=>{policy.values={};configureRegionalSettings(()=>policy.values);});
 it('includes different years by default and keeps this year compact',()=>{

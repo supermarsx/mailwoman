@@ -4,7 +4,7 @@ import {cleanup,fireEvent,render,screen,waitFor,within} from '@solidjs/testing-l
 import {ResponseTemplates} from './ResponseTemplates.tsx';
 import type {SettingsMap} from '../../api/settings.ts';
 const state=vi.hoisted(()=>({read:()=>({}) as SettingsMap}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>state.read()}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>state.read()}));
 afterEach(cleanup);
 function setup(){const entry=(value:unknown)=>({value,source:'default' as const,locked:false});const [map,setMap]=createSignal<SettingsMap>({'mail.templates.enabled':entry(true),'mail.templates.allowPersonal':entry(true),'mail.templates.shared':entry([{id:'same',title:'Shared greeting',body:'<b>Literal</b>\nShared'}]),'mail.templates.personal':entry([{id:'same',title:'Personal reply',body:'Personal text'}])});state.read=map;const insert=vi.fn();render(()=><ResponseTemplates onInsert={insert}/>);fireEvent.click(screen.getByRole('button',{name:'Response templates'}));return {insert,map,setMap,entry};}
 it('searches independent shared and personal identities and inserts literal text',()=>{const {insert}=setup();fireEvent.input(screen.getByLabelText('Find a template'),{target:{value:'Shared'}});expect(screen.queryByRole('button',{name:'Personal reply · Personal'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Shared greeting · Shared'}));fireEvent.click(screen.getByRole('button',{name:'Insert text'}));expect(insert).toHaveBeenCalledWith('<b>Literal</b>\nShared',false);});

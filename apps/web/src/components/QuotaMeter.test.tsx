@@ -6,7 +6,7 @@ import { loadQuotas, storageQuota, warnLevel, warnPolicy } from '../api/quota.ts
 import type { Client } from '../api/client.ts';
 
 const state = vi.hoisted(() => ({ read: (): Record<string, { value: unknown }> => ({}) }));
-vi.mock('../api/settings.ts', () => ({ settings: () => state.read() }));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()), settings: () => state.read() }));
 
 import { QuotaDetails, QuotaMeter } from './QuotaMeter.tsx';
 

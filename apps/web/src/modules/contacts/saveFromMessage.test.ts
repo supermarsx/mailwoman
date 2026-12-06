@@ -2,7 +2,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ContactCard} from '../../api/pim-types.ts';
 
 const state=vi.hoisted(()=>({values:{} as Record<string,unknown>,features:{} as Record<string,boolean>}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>Object.fromEntries(Object.entries(state.values).map(([key,value])=>[key,{value}]))}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>Object.fromEntries(Object.entries(state.values).map(([key,value])=>[key,{value}]))}));
 vi.mock('../../state/features.ts',()=>({featureOn:(id:string)=>state.features[id]??true}));
 
 import {bookWritable,candidates,collectParticipants,defaultChecked,displayNameFor,draftFor,isAutomatedAddress,pickBook,saveSettings,senderParticipants,splitSaved} from './saveFromMessage.ts';

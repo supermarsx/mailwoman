@@ -5,7 +5,7 @@ import {MailboxConnectionStatus} from './MailboxConnectionStatus.tsx';
 import {clearAccountHealth,reportAccountHealth,reconcileLinkedHealth,accountHealth} from '../../realtime/accountHealth.ts';
 import {setPrimaryMailboxAuthority} from '../../api/linkedMailboxSession.ts';
 const config=vi.hoisted(()=>({read:()=>({} as Record<string,{value:unknown;locked:boolean}>)}));
-vi.mock('../../api/settings.ts',()=>({settings:()=>config.read()}));
+vi.mock('../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/settings.ts')>()),settings:()=>config.read()}));
 vi.mock('../../i18n/index.ts',()=>({t:(key:string)=>key,loadCatalog:async()=>{}}));
 afterEach(()=>{cleanup();clearAccountHealth();setPrimaryMailboxAuthority(undefined);config.read=()=>({});});
 const mailbox={username:'child@example.org',accountId:'child',storageAuthority:'child-authority'};

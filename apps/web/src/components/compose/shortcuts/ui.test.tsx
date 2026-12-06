@@ -10,7 +10,7 @@ import { FindReplaceBar, type FindEngine } from './FindReplaceBar.tsx';
 import { composeKeys, createComposeShortcutHost, inModalSurface } from './host.ts';
 import { HELP_FIXTURE } from './registry.fixture.ts';
 
-vi.mock('../../../api/settings.ts', () => ({ settings: () => ({}), loadSettings: vi.fn(async () => undefined) }));
+vi.mock('../../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/settings.ts')>()), settings: () => ({}), loadSettings: vi.fn(async () => undefined) }));
 
 afterEach(() => { cleanup(); document.body.replaceChildren(); });
 

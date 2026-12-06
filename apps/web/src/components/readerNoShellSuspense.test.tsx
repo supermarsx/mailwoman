@@ -8,7 +8,7 @@ import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { Suspense, createSignal } from 'solid-js';
 
 const state = vi.hoisted(() => ({ map: {} as Record<string, { value: unknown }> }));
-vi.mock('../api/settings.ts', () => ({ settings: () => state.map, loadSettings: vi.fn(async () => undefined) }));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()), settings: () => state.map, loadSettings: vi.fn(async () => undefined) }));
 
 import { HeaderFactsBadges } from './HeaderFactsBadges.tsx';
 import { BrandLogo } from '../brands/BrandLogo.tsx';

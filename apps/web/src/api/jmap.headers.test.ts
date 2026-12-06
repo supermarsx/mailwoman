@@ -1,6 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
 const policy=vi.hoisted(()=>({values:{} as Record<string,{value:unknown}>}));
-vi.mock('./settings.ts',()=>({settings:()=>policy.values}));
+vi.mock('./settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('./settings.ts')>()),settings:()=>policy.values}));
 import {listMailbox,searchEmails,listHeaderProperties} from './jmap.ts';
 afterEach(()=>{policy.values={};});
 it('fetches envelope and delivery headers with folder and search rows without fetching bodies',()=>{

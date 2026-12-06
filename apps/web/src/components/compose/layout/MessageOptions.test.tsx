@@ -4,7 +4,7 @@ import { createSignal } from 'solid-js';
 import { CollapsibleBar, RibbonPanel } from '../../bars/index.ts';
 
 const off = vi.hoisted(() => ({ ids: new Set<string>() }));
-vi.mock('../../../api/settings.ts', () => ({
+vi.mock('../../../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/settings.ts')>()),
   settings: () => Object.fromEntries([...off.ids].map((id) => [`compose.feature.${id}`, { value: false, locked: true, source: 'domain' }])),
   loadSettings: vi.fn(async () => undefined),
 }));

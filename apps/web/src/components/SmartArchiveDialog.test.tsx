@@ -4,7 +4,7 @@ import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} 
 import {requestSmartArchive,finishSmartArchive,pendingSmartArchive} from '../state/smartArchiveRequest.ts';
 import type {SmartArchiveGroup} from '../state/smartArchive.ts';
 import {SmartArchiveDialog} from './SmartArchiveDialog.tsx';
-vi.mock('../api/settings.ts',()=>({settings:()=>({'mail.smartArchive.enabled':{value:true}}),settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>({'mail.smartArchive.enabled':{value:true}}),settingsLoadStatus:()=> 'ready',settingsConfirmed:()=>true}));
 const group=(extra:Partial<SmartArchiveGroup>={}):SmartArchiveGroup=>({key:'g',label:'alice@example.test',ids:['one','two'],candidates:[{id:'work',name:'Work',count:2,latest:'2026-11-20T12:00:00Z'}],target:'work',fallback:false,accountId:'acct',storageAuthority:'authority-123456789',messages:[{id:'one',subject:'First message',from:'alice@example.test'},{id:'two',subject:'Second message',from:'alice@example.test'}],...extra});
 beforeEach(()=>activateAccountPreferences('acct','authority-123456789'));
 afterEach(()=>{cleanup();while(pendingSmartArchive())finishSmartArchive();suspendAccountPreferences();});

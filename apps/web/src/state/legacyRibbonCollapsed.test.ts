@@ -4,7 +4,7 @@ import type { SettingEntry } from '../api/settings.ts';
 const state: { status: string; map: Record<string, SettingEntry> } = { status: 'ready', map: {} };
 const writeSetting = vi.fn<(key: string, value: unknown) => Promise<SettingEntry>>();
 
-vi.mock('../api/settings.ts', () => ({
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),
   settings: () => state.map,
   settingsLoadStatus: () => state.status,
   settingsConfirmed: () => state.status === 'ready',

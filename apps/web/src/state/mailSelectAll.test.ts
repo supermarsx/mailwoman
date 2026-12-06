@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const fixture=vi.hoisted(()=>({map:{} as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>fixture.map}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>fixture.map}));
 import {registerMailSelectAllTarget,selectAllDestination} from './mailSelectAll.ts';
 const stops:(()=>void)[]=[];
 beforeEach(()=>{fixture.map={};vi.spyOn(HTMLElement.prototype,'getClientRects').mockImplementation(()=>[{width:100,height:100}] as unknown as DOMRectList);});

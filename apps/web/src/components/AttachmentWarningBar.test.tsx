@@ -2,7 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {render,screen} from '@solidjs/testing-library';
 import {AttachmentWarningBar} from './AttachmentWarningBar.tsx';
 const fixture=vi.hoisted(()=>({settings:{} as Record<string,{value:unknown}>}));
-vi.mock('../api/settings.ts',()=>({settings:()=>fixture.settings}));
+vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>fixture.settings}));
 vi.mock('../api/attachmentPolicy.ts',()=>({loadAttachmentPolicy:async()=>({}),attachmentDecision:()=>({allowed:true,warning:false})}));
 beforeEach(()=>{fixture.settings={};});
 const parts=[{name:'invoice.pdf.exe',type:'application/octet-stream',size:100,partId:'1',blobId:'file'}];
