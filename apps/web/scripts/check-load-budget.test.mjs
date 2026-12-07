@@ -171,6 +171,14 @@ test('negative: a non-console route loading an admin section chunk', () => {
   assert.ok(!run(f).failures.some((m) => /admin console chunks/.test(m)), 'a console route may');
 });
 
+test('negative: a route loading a chunk its forbidChunks names', () => {
+  const f = fixture();
+  f.budget.routes.settings.forbidChunks = ['login', 'rare'];
+  assert.deepEqual(run(f).failures, []);
+  f.report.chunks['assets/settings-a.js'].imports.push('assets/login-a.js');
+  failsWith(f, /route settings: its static closure contains login \(assets\/login-a\.js\), which it must not load/);
+});
+
 test('negative: a dynamic import target no chunk rule names', () => {
   const f = fixture();
   f.report.unrootedDynamicTargets = ['src/components/NewLazyThing.tsx'];

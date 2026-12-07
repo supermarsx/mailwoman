@@ -17,8 +17,9 @@
 //     anything, a chunk importing a chunk of its own or a higher layer (leaf
 //     chunks excepted), a chunk the plan does not name, a static import cycle;
 //  4. route boundaries: a route's root module must be in a dynamically loaded
-//     chunk outside its parent's static closure, and a route not marked
-//     "console" must not load an admin shell or admin section chunk statically;
+//     chunk outside its parent's static closure, a route not marked
+//     "console" must not load an admin shell or admin section chunk statically,
+//     and a route's static closure contains none of its "forbidChunks";
 //  5. invalidation: for each probe module, the hashed files renamed when it
 //     changes = its chunk + every chunk that imports it, transitively, by
 //     static or dynamic import (Rollup's file hash covers the names of the
@@ -212,6 +213,12 @@ export function checkLoadBudget({ report, html, sw, sizes, distFiles, budget, re
     if (!def.console) {
       const admin = [...js].filter((file) => consoleOnly.has(fam(chunks[file].plan)));
       if (admin.length > 0) fail(`route ${route}: its static closure contains admin console chunks ${admin.map((file) => chunks[file].plan).join(', ')}`);
+    }
+    // forbidChunks: chunk families this route may not load (e.g. a Settings
+    // section must not fetch the sign-in or the leaf `rare` chunk, t126-e3).
+    for (const plan of def.forbidChunks ?? []) {
+      const hit = [...js].find((file) => fam(chunks[file].plan) === plan);
+      if (hit) fail(`route ${route}: its static closure contains ${plan} (${hit}), which it must not load`);
     }
     const counted = def.after === undefined ? { js: r.js, css: r.css, br: r.br } : { js: r.addsJs, css: r.addsCss, br: r.addsBr };
     if (def.maxJs !== undefined && counted.js > def.maxJs) fail(`route ${route}: ${counted.js} JS files > ${def.maxJs}`);
