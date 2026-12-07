@@ -4,6 +4,7 @@ import {
   deleteDraft,
   draftHasContent,
   listDrafts,
+  isTrackedDraftId,
   newDraftId,
   saveDraft,
   type StoredDraft,
@@ -119,6 +120,15 @@ describe('drafts-store (W9)', () => {
 
   it('mints distinct draft ids', () => {
     expect(newDraftId()).not.toBe(newDraftId());
+  });
+
+  it('mints ids that the server accepts and that can be told apart from the older format', () => {
+    const id = newDraftId();
+    expect(id).toMatch(/^d-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(id).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
+    expect(isTrackedDraftId(id)).toBe(true);
+    expect(isTrackedDraftId('d-lq3x9k2a-4f8z1c')).toBe(false);
+    expect(isTrackedDraftId('draft1')).toBe(false);
   });
 });
 

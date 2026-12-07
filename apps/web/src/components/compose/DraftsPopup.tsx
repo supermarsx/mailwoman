@@ -8,6 +8,10 @@ import { Icon } from '../Icon.tsx';
 import { ConfirmDialog } from '../../screens/Admin/shell/ConfirmDialog.tsx';
 import { toast } from '../toast/toast.ts';
 import type { StoredDraft } from './drafts-store.ts';
+import {
+  declinedDuplicateSet, duplicateSetKey, findDuplicateDrafts, rememberDeclinedDuplicateSet,
+  type DuplicateCandidate, type DuplicateContent,
+} from './draftDuplicates.ts';
 import './DraftsPopup.css';
 
 // The composer's Drafts popup. Prop-first: Compose owns the data and the actions
@@ -27,6 +31,14 @@ interface Row {
 }
 type RowState = { phase: 'busy' } | { phase: 'error' };
 
+/** One duplicate copy to move to Trash. */
+export interface DuplicateMove {
+  id: string;
+  kind: Kind;
+  /** The saved copy's revision (account drafts); null for a browser-only copy. */
+  revision: string | null;
+}
+
 export interface DraftsPopupProps {
   open: boolean;
   accountDrafts: () => AccountDraftDocument[];
@@ -44,6 +56,11 @@ export interface DraftsPopupProps {
   onDiscardAccount: (doc: AccountDraftDocument) => Promise<boolean>;
   onDiscardLocal: (id: string) => Promise<boolean>;
   onClose: () => void;
+  /** Moves the listed duplicate copies to Trash and resolves true once they are moved.
+   *  When absent no duplicate prompt is shown (the server side is not there yet). */
+  onTrashDuplicates?: (moves: DuplicateMove[]) => Promise<boolean>;
+  /** The account the drafts belong to; "Keep all" is remembered per account. */
+  accountId?: string;
 }
 
 export function DraftsPopup(props: DraftsPopupProps): JSX.Element {
@@ -73,7 +90,7 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
 
   createFocusTrap(el, {
     onEscape: () => {
-      if (confirmIds() !== null) return;
+      if (confirmIds() !== null || dupConfirm()) return;
       if (menuId() !== null) setMenuId(null);
       else props.onClose();
     },
@@ -104,6 +121,56 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
       .filter((r) => q === '' || r.subject.toLowerCase().includes(q) || r.summary.toLowerCase().includes(q))
       .sort((a, b) => b.savedAt - a.savedAt);
   });
+  // Older drafts that are identical and have no recipients (see draftDuplicates.ts).
+  const duplicateGroups = createMemo(() => {
+    if (!props.onTrashDuplicates) return [];
+    const candidates: DuplicateCandidate[] = [];
+    for (const r of accountRows()) {
+      if (r.protectedRow || r.id === props.currentId || !r.doc?.state) continue;
+      candidates.push({ id: r.id, savedAt: r.savedAt, tied: r.doc.status === 'saved', content: r.doc.state });
+    }
+    for (const r of localRows()) {
+      if (r.protectedRow || r.id === props.currentId || !r.draft) continue;
+      const d = r.draft;
+      const content: DuplicateContent = {
+        ...d, ...(d.inline ? { inline: d.inline.map(i => ({ blobId: i.blobId, cid: i.cid, name: i.name, size: i.size })) } : {}),
+      };
+      candidates.push({ id: r.id, savedAt: r.savedAt, tied: Boolean(d.serverRevision), content });
+    }
+    return findDuplicateDrafts(candidates);
+  });
+  const duplicateKey = createMemo(() => duplicateSetKey(duplicateGroups()));
+  const [dupConfirm, setDupConfirm] = createSignal(false);
+  const [dupBusy, setDupBusy] = createSignal(false);
+  const [dupHandled, setDupHandled] = createSignal<string | null>(null);
+  const showDuplicates = (): boolean =>
+    duplicateGroups().length > 0 && dupHandled() !== duplicateKey() && !declinedDuplicateSet(props.accountId ?? '', duplicateKey());
+  const duplicateMoves = (): string[] => duplicateGroups().flatMap(g => g.move);
+  const declineDuplicates = (): void => {
+    rememberDeclinedDuplicateSet(props.accountId ?? '', duplicateKey());
+    setDupHandled(duplicateKey());
+    setDupConfirm(false);
+  };
+  async function moveDuplicates(): Promise<void> {
+    const mover = props.onTrashDuplicates;
+    const key = duplicateKey();
+    const moves: DuplicateMove[] = duplicateMoves().flatMap((id) => {
+      const r = rowById(id);
+      return r ? [{ id, kind: r.kind, revision: r.doc?.revision ?? r.draft?.serverRevision ?? null }] : [];
+    });
+    setDupConfirm(false);
+    if (!mover || moves.length === 0) return;
+    setDupBusy(true);
+    let ok = false;
+    try { ok = await mover(moves); } catch { ok = false; }
+    setDupBusy(false);
+    if (ok) {
+      setDupHandled(key);
+      setAnnounce(t('mail-drafts-dup-done', { count: moves.length }));
+    } else {
+      toast.error(t('mail-drafts-dup-failed'));
+    }
+  }
   const total = (): number => accountRows().length + localRows().length;
   const rowById = (id: string): Row | undefined => [...accountRows(), ...localRows()].find((r) => r.id === id);
   const selectable = (): Row[] => rows().filter((r) => !r.protectedRow);
@@ -242,6 +309,13 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
             </Show>
           </div>
         </div>
+        <Show when={showDuplicates()}>
+          <div class="drafts-popup__dup" role="group" data-testid="drafts-popup-dup" aria-label={t('mail-drafts-dup-label')}>
+            <p class="drafts-popup__dup-text">{t('mail-drafts-dup-notice', { count: duplicateMoves().length })}</p>
+            <button type="button" class="btn btn--ghost" data-testid="drafts-popup-dup-review" disabled={dupBusy()} onClick={() => setDupConfirm(true)}>{t('mail-drafts-dup-review')}</button>
+            <button type="button" class="btn btn--ghost" data-testid="drafts-popup-dup-keep" disabled={dupBusy()} onClick={declineDuplicates}>{t('mail-drafts-dup-keep')}</button>
+          </div>
+        </Show>
         <div class="drafts-popup__body" role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${tab()}`}>
           <Show when={showLoadError()}>
             <p class="drafts-popup__state" role="alert">
@@ -354,6 +428,25 @@ function DraftsPopupOpen(props: DraftsPopupProps): JSX.Element {
         >
           <ul class="drafts-popup__confirm-list">
             <For each={confirmRows()}>{(r) => <li>{r.subject.trim() === '' ? t('mail-no-subject') : isolate(r.subject)}</li>}</For>
+          </ul>
+        </ConfirmDialog>
+        <ConfirmDialog
+          open={dupConfirm()}
+          testId="drafts-popup-dup-confirm"
+          mount={props.mount}
+          danger={false}
+          title={t('mail-drafts-dup-title', { count: duplicateMoves().length })}
+          body={t('mail-drafts-dup-body')}
+          confirmLabel={t('mail-drafts-dup-confirm')}
+          cancelLabel={t('mail-drafts-dup-keep')}
+          onCancel={declineDuplicates}
+          onConfirm={() => void moveDuplicates()}
+        >
+          <ul class="drafts-popup__confirm-list">
+            <For each={duplicateGroups()}>{(g) => <For each={g.move}>{(id) => {
+              const r = rowById(id);
+              return <li>{r && r.subject.trim() !== '' ? isolate(r.subject) : t('mail-no-subject')}</li>;
+            }}</For>}</For>
           </ul>
         </ConfirmDialog>
       </section>

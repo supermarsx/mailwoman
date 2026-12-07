@@ -48,6 +48,7 @@ import {toLocalInput} from '../state/sendDelay.ts';
 import {accountDraftApi,DraftSaveError,draftEditorState,localAccountDraft,type AccountDraftDocument} from '../api/accountDrafts.ts';
 import {DownloadDraftAction,draftDownloadAllowed} from './compose/DownloadDraftAction.tsx';
 import {ImportDraftAction} from './compose/ImportDraftAction.tsx';
+import {SaveAsCopyAction} from './compose/SaveAsCopyAction.tsx';
 import {createComposeLanguage} from './compose/composeLanguage.ts';
 import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
@@ -1472,6 +1473,25 @@ export function Compose(props: DraftAttachmentHandlers & {
     remoteWriter?.update(draftEditorState(snapshot));
     await remoteWriter?.flush();
   }
+  /** Save as copy: the open draft keeps its last saved state; editing continues on a copy under a new tracking id. */
+  async function saveAsCopy():Promise<void>{
+    const original=draftId;
+    if(!ownsDraft()||sent||busy()||uploading()||protectedDraft()||draftCommandBusy()||discardCurrentOpen()||discardCurrentBusy())return;
+    await saveDraftNow();
+    if(original!==draftId||!ownsDraft()||sent||!currentDraftSnapshot(true))return;
+    remoteWriter?.dispose();remoteWriter=undefined;remoteWriterId='';
+    pendingDraft=undefined;
+    draftId=newDraftId();
+    setRemoteRevision(null);setRemoteStatus('idle');setRemoteSaveProblem(undefined);
+    setRemoteCleanupPending(false);setRemoteDiscardPending(false);
+    props.onDraftIdChange?.(draftId);
+    setLiveDraftVersion(value=>value+1);
+    await saveDraftNow();
+    if(!ownsDraft())return;
+    if(['error','uncertain','conflict'].includes(remoteStatus()))toast.warning(t('mail-draft-save-copy-failed'));
+    else toast.success(t('mail-draft-save-copy-done'));
+    void refreshRemoteDrafts();
+  }
   async function draftForDownload():Promise<StoredDraft|null>{
     const id=draftId;
     if(signatureController.busy())await signatureController.whenReady();
@@ -2470,6 +2490,7 @@ export function Compose(props: DraftAttachmentHandlers & {
               </RibbonGroup>
               <RibbonGroup label={t('mail-compose-drafts')} icon="file" priority={95} testId="compose-group-drafts">
                 <RibbonItem size="large"><DraftsAction/></RibbonItem>
+                <Show when={composerAuthority()?.storageAuthority&&!protectedDraft()}><RibbonItem><SaveAsCopyAction disabled={draftCommandBusy()||busy()||uploading()} onSave={saveAsCopy}/></RibbonItem></Show>
                 <Show when={composerAuthority()?.storageAuthority&&!protectedDraft()&&draftDownloadAllowed()}><RibbonItem>
                   <DownloadDraftAction owner={composerAuthority()} disabled={draftCommandBusy()} getDraft={draftForDownload}/>
                 </RibbonItem></Show>

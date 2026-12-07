@@ -56,6 +56,8 @@
 .drafts-popup__state { margin: 0; padding: 1.2rem 0.8rem; text-align: center; color: var(--text-dim); font-size: 0.84rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
 .drafts-popup__foot { padding: 0.35rem 0.7rem; border-block-start: var(--border-hair) solid var(--border); font-size: 0.74rem; color: var(--text-dim); }
 .drafts-popup__sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.drafts-popup__dup { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding: 0.5rem 0.9rem; border-block-end: var(--border-hair) solid var(--border); font-size: 0.85rem; }
+.drafts-popup__dup-text { flex: 1 1 14rem; margin: 0; }
 .drafts-popup__confirm-list { margin: 0.4rem 0 0; padding-inline-start: 1.1rem; max-block-size: 8rem; overflow: auto; font-size: 0.82rem; }
 @media (max-width: 640px) {
   .drafts-popup__scrim { background: color-mix(in srgb, var(--text) 40%, transparent); }
