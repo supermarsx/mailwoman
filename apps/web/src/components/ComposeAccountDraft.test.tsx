@@ -284,7 +284,10 @@ it('sends the revision read back after a conflict when the following save is ref
  }finally{view.unmount();}
 },20000);
 
-it('explains a failed discard at Send instead of submitting',async()=>{
+// t130, user decision "drafts state and sending are different": a failed
+// discard no longer blocks Send. The text on screen is sent once, naming the
+// saved revision, and the server completes the discard after the send.
+it('sends once after a failed discard',async()=>{
  const {send,closed,header,counts,view}=await t129Composer(method=>method==='DELETE'?Response.json({code:'draftDiscardPending'},{status:409}):'r1');
  try{
   fireEvent.click(header.getByRole('button',{name:'Discard'}));
@@ -295,7 +298,9 @@ it('explains a failed discard at Send instead of submitting',async()=>{
   await waitFor(()=>expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(counts.DELETE).toBe(1);expect(screen.getByLabelText('Body')).toHaveValue('A message to send');
   fireEvent.click(header.getByRole('button',{name:'Send'}));
-  expect(await view.findByText(/Draft removal could not be confirmed/)).toBeVisible();
-  expect(send).not.toHaveBeenCalled();expect(closed).not.toHaveBeenCalled();
+  await waitFor(()=>expect(send).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'First version',accountDraft:expect.objectContaining({revision:'r1'})}));
+  await waitFor(()=>expect(closed).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledOnce();expect(counts.DELETE).toBe(1);
  }finally{view.unmount();}
 },20000);

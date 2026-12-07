@@ -1916,8 +1916,11 @@ export function Compose(props: DraftAttachmentHandlers & {
     const readyEditor=editorApi();if(readyEditor?.whenReady)await readyEditor.whenReady();
     remoteWriter?.suspend(true);
     if(remoteWriter?.isBusy())await remoteWriter.settled();
-    // Never bypass the saved-draft fence by omitting an uncertain reference.
-    if(remoteStatus()==='uncertain'||remoteStatus()==='conflict'||remoteCleanupPending()||remoteDiscardPending()){setError(t(remoteDiscardPending()?'mail-draft-discard-pending':remoteCleanupPending()?'mail-draft-cleanup-pending':remoteStatus()==='conflict'?'mail-draft-conflict':'mail-draft-status-uncertain'));return;}
+    // The saved draft's state (save refused or unconfirmed, a newer save in
+    // another window, a discard or an old-copy removal pending) never blocks
+    // Send (t130, user decision): the text here goes out, and the server
+    // removes the saved draft afterwards only when it is the revision named
+    // below, keeping it (with a reason on the submission) otherwise.
     if(!ownsDraft())return;
     setError(null);
     if(customFrom()&&!isMailbox(fromOverride().trim())){setError(t('mail-compose-from-invalid'));return;}
@@ -2024,10 +2027,10 @@ export function Compose(props: DraftAttachmentHandlers & {
           if (rich) htmlBody = applySignatureHtml(htmlBody,await signatureBlock(sig),sig.id,placement);
           else textBody = applySignaturePlain(textBody??'',await signaturePlain(sig),placement);
         }
+        if(quoted){if(rich)htmlBody=placeChecksumHtml(htmlBody,hashResult()?.html??'',quoteLanguageAnchor());else textBody=placeChecksumText(textBody??'',checksumText(),quoteLanguageAnchor());}
         if(rich){
           let notices='';
           for(const row of applicableNotices()){
-        if(quoted){if(rich)htmlBody=placeChecksumHtml(htmlBody,hashResult()?.html??'',quoteLanguageAnchor());else textBody=placeChecksumText(textBody??'',checksumText(),quoteLanguageAnchor());}
             const html=row.html?(await (await import('./compose/htmlSource.ts')).normalizeHtmlSource(await embedSignatureImages(row.html,uploadInline),ownedCids())).html:plainToHtml(row.text);
             notices+=`<div>${html}</div>`;
           }
@@ -2058,7 +2061,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       if(sendingSelection()!==expectedSelection||signatureScope()!==expectedSignatureScope)throw new Error(t('mail-compose-send-failed'));
       submissionStarted=true;
       await app.sendMessage({
-        ...(accountDraftRevision()&&remoteStatus()!=='uncertain'&&remoteStatus()!=='conflict'?{accountDraft:{id:draftId,revision:accountDraftRevision()!}}:{}),
+        ...(accountDraftRevision()?{accountDraft:{id:draftId,revision:accountDraftRevision()!}}:{}),
         to: to(),
         cc: cc(),
         bcc: bcc(),
@@ -2196,6 +2199,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     const retry=()=>draftCommandBusy()?{}:{actionLabel:t('mail-status-retry'),onAction:()=>void saveDraftNow()};
     const draftBase={id:'draft',testId:'account-draft-status'};
     if(protectedDraft())items.push({...draftBase,severity:'neutral',icon:'lock',label:t('mail-status-protected'),detail:t('mail-draft-protected')});
+    else if(remoteDiscardPending())items.push({...draftBase,severity:'warning',icon:'alert',label:t('mail-draft-status-saved'),detail:t('mail-draft-discard-pending')});
     else if(status==='saving')items.push({...draftBase,severity:'busy',icon:'refresh',label:t('mail-status-saving')});
     else if(status==='saved')items.push({...draftBase,severity:'success',icon:'check',label:t('mail-status-saved',{time:savedTime(savedAt()??new Date())}),detail:t('mail-status-saved-full',{time:savedTime(savedAt()??new Date())})});
     else if(isOffline()&&localSaved)items.push({...draftBase,severity:'neutral',icon:'check',label:t('mail-draft-local-saved'),detail:t('common-offline')});
