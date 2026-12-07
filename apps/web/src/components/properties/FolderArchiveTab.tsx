@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {createResource,createSignal,createEffect,onCleanup,For,Show,type JSX} from 'solid-js';
 import {loadCatalog,t} from '../../i18n';
 import {useApp} from '../../state/context.ts';
@@ -24,7 +25,7 @@ export function FolderArchiveTab(props:{id:string;name:string}):JSX.Element {
    const latest=await loadRetention();if(!current()||(enabled()&&!latest.settings.enabled&&!runRules()))return;
    const old=latest.folderDefaults.find(rule=>isArchiveDefault(rule,props.id));
    const defaults=latest.folderDefaults.filter(rule=>enabled()?!(rule.body.scope.folders.length===1&&rule.body.scope.folders[0]===props.id):!isArchiveDefault(rule,props.id)).map(rule=>({id:rule.id,name:rule.name,enabled:rule.enabled,folder:rule.body.scope.folders[0]!,action:rule.body.action,exclude:rule.body.exclude}));
-   if(enabled())defaults.push({id:old?.id??crypto.randomUUID(),name:t('props-archive-rule',{folder:props.name}),enabled:true,folder:props.id,action:{kind:target()==='role:archive'?'archive':'move',days:days(),target:target()==='role:archive'?null:target()},exclude:{flagged:flagged(),unread:unread(),tags:['keep']}});
+   if(enabled())defaults.push({id:old?.id??uuidv7(),name:t('props-archive-rule',{folder:props.name}),enabled:true,folder:props.id,action:{kind:target()==='role:archive'?'archive':'move',days:days(),target:target()==='role:archive'?null:target()},exclude:{flagged:flagged(),unread:unread(),tags:['keep']}});
    await saveSettings({folderDefaults:defaults,...(enabled()&&runRules()?{enabled:true}:{})});if(!current())return;await refetch();toast.success(t('props-archive-saved'));
   }catch{if(current())toast.error(t('props-archive-error'));}finally{setBusy(false);}
  }

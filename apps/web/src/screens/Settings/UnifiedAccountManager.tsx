@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {SettingRow} from './layout/SettingRow.tsx';
 import {resourceValue} from '../../components/resourceValue.ts';
 import * as table from './linkedAccounts.css.ts';
@@ -20,7 +21,7 @@ export function UnifiedAccountManager(props:{list:LinkedMailboxList;onChanged:()
  const [editingGroup,setEditingGroup]=createSignal<string>();
  const groupRows=()=>parseUnifiedGroups(groups.value());
  const updateGroup=(id:string,patch:Partial<UnifiedAccountGroup>)=>groups.set(JSON.stringify(groupRows().map(group=>group.id===id?{...group,...patch}:group)));
- const addGroup=()=>{const id=crypto.randomUUID();void groups.set(JSON.stringify([...groupRows(),{id,name:`${t('unified-mail-title')} ${groupRows().length+1}`,accounts:[],folders:['*']}])).then(saved=>{if(saved)setEditingGroup(id);});};
+ const addGroup=()=>{const id=uuidv7();void groups.set(JSON.stringify([...groupRows(),{id,name:`${t('unified-mail-title')} ${groupRows().length+1}`,accounts:[],folders:['*']}])).then(saved=>{if(saved)setEditingGroup(id);});};
  const included=useSetting<string[]>('mail.unifiedAccount.accounts',['*']),folders=useSetting<string[]>('mail.unifiedAccount.folders',['*']);
  const allowed=useSetting<string[]>('mail.unifiedAccount.allowedAccounts',['*']),allowedFolders=useSetting<string[]>('mail.unifiedAccount.allowedFolders',['*']);
  createEffect(on(()=>JSON.stringify([enabled.value(),first.value(),name.value(),avatar.value(),included.value(),folders.value(),groups.value(),primaryGroup.value()]),()=>props.onChanged(),{defer:true}));

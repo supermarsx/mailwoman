@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {createSignal,For,Show,type JSX} from 'solid-js';
 import {useEditorGuard} from './entityEditor.tsx';
 import type {NotificationRule} from './types.ts';
@@ -10,7 +11,7 @@ import * as table from './linkedAccounts.css.ts';
 import * as entity from './entityTable.css.ts';
 export function NotificationRules(props:{rules:readonly NotificationRule[];save:(rules:readonly NotificationRule[])=>Promise<void>;back:()=>void}):JSX.Element{
  const [editing,setEditing]=createSignal<NotificationRule>(),[busy,setBusy]=createSignal(false);
- const open=(rule?:NotificationRule):void=>{setEditing(rule?{...rule}:{id:`r-${crypto.randomUUID()}`,label:'',match:'',action:'notify'});};
+ const open=(rule?:NotificationRule):void=>{setEditing(rule?{...rule}:{id:`r-${uuidv7()}`,label:'',match:'',action:'notify'});};
  async function remove(rule:NotificationRule):Promise<void>{if(busy())return;setBusy(true);try{await props.save(props.rules.filter(row=>row.id!==rule.id));toast.success(t('settings-alert-rule-deleted'));}catch{toast.error(t('settings-notif-error'),{action:{label:t('common-retry'),run:()=>remove(rule)}});}finally{setBusy(false);}}
  return <Show when={editing()} fallback={<SettingsCard id="notification-rules-page" title={t('settings-notif-rules-title')} description={t('settings-alert-rule-intro')}>
   <div class={table.header}><button type="button" class={css.ghost} onClick={props.back}><Icon name="back"/>{t('settings-alert-back')}</button><button type="button" class={`${css.button} ${table.addButton}`} disabled={busy()||props.rules.length>=64} onClick={()=>open()} data-testid="notif-add-rule"><Icon name="plus"/>{t('settings-notif-rule-add')}</button></div>

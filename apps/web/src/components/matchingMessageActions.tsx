@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import {createSignal,onCleanup,type JSX} from 'solid-js';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent,type PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import type {AppState} from '../state/store.ts';
@@ -29,7 +30,7 @@ export function createMatchingMessageActions(app:AppState){
   const owner=preferenceAccount();if(!owner||matchingMessageBusy()||app.accountId()!==owner.id)return;
   const abort=new AbortController();controller=abort;
   const mine:Task={owner,cancel:()=>{abort.abort();answer(false);}};setTask(mine);
-  const id=`bulk-matching:${owner.id}:${crypto.randomUUID()}`;
+  const id=`bulk-matching:${owner.id}:${uuidv7()}`;
   const scope=app.searchActive()?t('mail-bulk-matching-search',{query:app.search()}):t('mail-bulk-matching-folder',{folder:app.mailboxes().find(box=>box.id===app.selectedMailboxId())?.name??''});
   let total=0,processed=0,completed=0,started=false,cancelled=false;
   const current=()=>preferenceAccountIsCurrent(owner)&&app.accountId()===owner.id;

@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import type {JmapRequest} from '../api/jmap-types.ts';
 import {offlineVault} from './vault.ts';
 interface Owner {accountId:string;storageAuthority:string;base:string}
@@ -8,7 +9,7 @@ const decode=(value:string)=>Uint8Array.from(atob(value),character=>character.ch
 const key=(owner:Owner,id:string)=>JSON.stringify([owner.base,owner.storageAuthority,owner.accountId,id]);
 export async function stageLocalFile(owner:Owner,file:Blob&{name?:string}):Promise<{accountId:string;blobId:string;size:number;type:string}>{
  if(file.size>50*1024*1024)throw new Error('Offline attachments are limited to 50 MiB per file');
- const id=PREFIX+crypto.randomUUID(),type=file.type||'application/octet-stream',vault=await offlineVault('indexeddb');
+ const id=PREFIX+uuidv7(),type=file.type||'application/octet-stream',vault=await offlineVault('indexeddb');
  await vault.put('pending-files',key(owner,id),{owner,name:file.name??'attachment',type,size:file.size,data:encode(new Uint8Array(await file.arrayBuffer()))} satisfies LocalFile);
  return {accountId:owner.accountId,blobId:id,size:file.size,type};
 }

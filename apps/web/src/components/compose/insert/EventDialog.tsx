@@ -11,6 +11,7 @@ import { InsertDialog } from './InsertDialog.tsx';
 import { buildEventIcs, eventSummaryHtml, localToInstant, type EventDraft } from './calendarInsert.ts';
 import { TimeZoneInput, browserTimeZone } from './TimeZoneInput.tsx';
 import { loadCatalog } from '../../../i18n/catalog.ts';
+import { randomUuid } from '../../../platform/uuid.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('compose-insert');
 
@@ -70,7 +71,8 @@ export function EventDialog(props: {
     let e = localToInstant(date(), end(), tz());
     if (e <= s) e = s + 3_600_000;
     return {
-      uid: `${crypto.randomUUID()}@mailwoman`, title: title().trim(), start: s, end: e, tz: tz(),
+      // Version 4: the iCalendar UID goes to invitees, who should not learn when it was made.
+      uid: `${randomUuid()}@mailwoman`, title: title().trim(), start: s, end: e, tz: tz(),
       ...(location().trim() ? { location: location().trim() } : {}), ...(description().trim() ? { description: description().trim() } : {}),
       attendees: attendeeList(), organizer: { name: props.identity?.name ?? '', email: props.identity?.email ?? '' },
     };

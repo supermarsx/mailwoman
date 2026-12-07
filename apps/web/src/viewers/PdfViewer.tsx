@@ -28,6 +28,7 @@ import {toast} from '../components/toast/index.ts';
 import { ConfirmDialog } from '../screens/Admin/shell/ConfirmDialog.tsx';
 import { reportBoundaryError } from '../observability/clientErrors.ts';
 import { viewerDetailsFrom } from './attachmentDetails.ts';
+import { randomUuid } from '../platform/uuid.ts';
 import { authorizedPdfBlob, pdfFailureContext, pdfFailureLines, pdfFrameError, pdfHostFailure, PDF_CHANNEL, PDF_ERROR_BOUNDARY, PDF_FRAME_ORIGIN, PDF_FRAME_SANDBOX, safePdfLink, validPdfMessage, type PdfFailure, type PdfStage } from './pdfBridge.ts';
 
 export { PDF_WORKER_SRC, isSelfHosted } from './pdfWorkerSrc.ts';
@@ -52,7 +53,8 @@ function PdfDocument(props: { url: string; name: string; onDetails: ((details: V
   let bytes: ArrayBuffer | undefined;
   let abort = new AbortController();
   const downloads=new Map<string,ReturnType<typeof setTimeout>>();
-  let nonce = crypto.randomUUID();
+  // Version 4: the postMessage nonce is a secret that authenticates the viewer frame.
+  let nonce = randomUuid();
   const [status, setStatus] = createSignal<'loading'|'ready'|'error'>('loading');
   const [link, setLink] = createSignal<string>();
   const [failure, setFailure] = createSignal<PdfFailure>();
@@ -95,7 +97,7 @@ function PdfDocument(props: { url: string; name: string; onDetails: ((details: V
       if (event.data.instance === instance || (failed && instance === undefined)) return;
       if (instance !== undefined) {
         if (++reloads > 5) { fail(new Error('PDF viewer reloaded too many times'), 'handshake'); return; }
-        abort.abort(); abort = new AbortController(); nonce = crypto.randomUUID(); sent = false; bytes = undefined; failed = false;
+        abort.abort(); abort = new AbortController(); nonce = randomUuid(); /* v4: secret nonce */ sent = false; bytes = undefined; failed = false;
         clearTimeout(deadline); deadline = setTimeout(timedOut, 45_000); setStatus('loading'); setLink(undefined); setFailure(undefined);
         fetchBytes();
       }

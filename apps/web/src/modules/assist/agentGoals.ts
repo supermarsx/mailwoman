@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import type {PreferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
 export type GoalStatus='running'|'waiting-permission'|'paused'|'blocked'|'completed'|'cancelled'|'limited';
 export type TaskStatus='pending'|'running'|'completed'|'blocked';
@@ -16,7 +17,7 @@ export function validGoalTasks(value:unknown):value is GoalTask[]{
 }
 export function createAgentGoal(objective:string,owner:PreferenceAccount,workspaceId:string):AgentGoal{
  if(!owner.storageAuthority||!boundedText(objective.trim(),8000)||!boundedText(workspaceId,128))throw new Error('goal source unavailable');const now=Date.now();
- return {id:crypto.randomUUID(),accountId:owner.id,storageAuthority:owner.storageAuthority,workspaceId,objective:objective.trim(),status:'running',turns:0,steps:0,retries:0,createdAt:now,updatedAt:now,tasks:[],activity:[{at:now,event:'started'}]};
+ return {id:uuidv7(),accountId:owner.id,storageAuthority:owner.storageAuthority,workspaceId,objective:objective.trim(),status:'running',turns:0,steps:0,retries:0,createdAt:now,updatedAt:now,tasks:[],activity:[{at:now,event:'started'}]};
 }
 export function goalEvent(goal:AgentGoal,event:GoalActivity['event'],status:GoalStatus=goal.status,tool?:string):AgentGoal{return {...goal,status,updatedAt:Date.now(),activity:[...goal.activity,{at:Date.now(),event,...(tool?{tool:tool.slice(0,64)}:{})}].slice(-200)};}
 export function goalBudget(goal:AgentGoal,limits:GoalLimits):boolean{return goal.turns<limits.turns&&goal.steps<limits.steps;}

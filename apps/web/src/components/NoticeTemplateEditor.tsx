@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import {createSignal,For,Show,type JSX} from 'solid-js';
 import {loadCatalog,t} from '../i18n';
 import {TemplateBodyEditor} from './compose/TemplateBodyEditor.tsx';
@@ -13,7 +14,7 @@ export function NoticeTemplateEditor(props:{value:readonly MessageNotice[];onCha
  const current=()=>props.value.find(row=>row.id===selected());
  const change=(patch:Partial<MessageNotice>)=>props.onChange(props.value.map(row=>row.id===selected()?{...row,...patch}:row));
  const csv=(value:string)=>[...new Set(value.split(/[,;\n]+/).map(item=>item.trim()).filter(Boolean))];
- const add=()=>{const id=globalThis.crypto?.randomUUID?.()??`notice-${Date.now()}-${Math.random().toString(36).slice(2)}`;props.onChange([...props.value,{id,title:t('notices-new'),text:'',html:'',enabled:true,automatic:true,identities:[],kinds:['new','reply','forward'],audience:'all',domains:[],subjectContains:'',bodyContains:''}]);setSelected(id);};
+ const add=()=>{const id=uuidv7();props.onChange([...props.value,{id,title:t('notices-new'),text:'',html:'',enabled:true,automatic:true,identities:[],kinds:['new','reply','forward'],audience:'all',domains:[],subjectContains:'',bodyContains:''}]);setSelected(id);};
  return <div id={props.id} aria-describedby={props.describedBy} class={css.stack}>
   <Show when={current()} fallback={<>
    <div class={table.header}><p class={css.meta}>{t('notices-help')}</p><button type="button" class={`${css.button} ${table.addButton}`} disabled={props.disabled||props.value.length>=20} onClick={add}><Icon name="plus"/>{t('notices-new')}</button></div>

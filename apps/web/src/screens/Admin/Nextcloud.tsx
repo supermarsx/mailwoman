@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {Show,createSignal,onMount,type JSX} from 'solid-js';
 import {nextcloudAccountsApi,type NextcloudAccountsApi,type CloudInstance,type CloudWrite} from '../../api/nextcloudAccounts.ts';
 import {loadCatalog,t} from '../../i18n';
@@ -44,7 +45,7 @@ function InstanceEditor(props:{initial?:CloudInstance;writable:boolean;api:Nextc
   const [draft,setDraft]=createSignal(initial);const [baseline,setBaseline]=createSignal(JSON.stringify(initial));const [busy,setBusy]=createSignal(false);const [error,setError]=createSignal('');
   useDirtyGuard(()=>JSON.stringify(draft())!==baseline());
   const change=(value:Partial<CloudWrite>):void=>{setDraft(previous=>({...previous,...value}));};
-  async function save():Promise<void>{if(busy()||!props.writable)return;setBusy(true);setError('');try{await props.api.save(props.initial?.id??crypto.randomUUID(),draft(),props.initial?.etag);setBaseline(JSON.stringify(draft()));await props.onDone();}catch(error){setError(describeAdminError(error));}finally{setBusy(false);}}
+  async function save():Promise<void>{if(busy()||!props.writable)return;setBusy(true);setError('');try{await props.api.save(props.initial?.id??uuidv7(),draft(),props.initial?.etag);setBaseline(JSON.stringify(draft()));await props.onDone();}catch(error){setError(describeAdminError(error));}finally{setBusy(false);}}
   return <><h2 class={css.heading}>{t(props.initial?'nextcloud-admin-edit':'nextcloud-admin-add')}</h2><p>{t('nextcloud-admin-revalidation')}</p>
     <form class={css.subsectionBody} onSubmit={event=>{event.preventDefault();void save();}}><AdminSubsection title={t('nextcloud-admin-authority')}>
       <label class="field"><span>{t('nextcloud-admin-name')}</span><input required maxlength={128} disabled={busy()||!props.writable} value={draft().name} onInput={event=>change({name:event.currentTarget.value})}/><small>{t('nextcloud-admin-name-help')}</small></label>

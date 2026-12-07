@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import {createSignal,For,onMount,Show,type JSX} from 'solid-js';
 import {formatDateTime,loadCatalog,t} from '../i18n';
 import {DEFAULT_SNOOZE_PRESETS,SNOOZE_KINDS,SEND_LATER_KINDS,presetAmountMax,resolveSnooze,snoozePresetLabel,snoozeZone,scheduleWeekday,type SnoozeKind,type SnoozePreset} from '../state/snooze.ts';
@@ -22,7 +23,7 @@ export function SnoozePresetEditor(props:{value:readonly SnoozePreset[];onChange
   props.onChange(props.value.map(p=>p.id!==preset.id?p:{...base,kind:value,...(value==='weekday'||value==='nth-weekday'?{weekday:preset.weekday??1}:{}),...(value==='nth-weekday'?{ordinal:preset.ordinal??1}:{}),...(value==='day-of-month'?{day:preset.day??1}:{}),...(hasAmount(value)?{amount:preset.amount??2}:{}),...(!elapsed(value)?{time:preset.time??'09:00'}:{})}));
  }
  function add():void{
-  const id=crypto.randomUUID();props.onChange([...props.value,props.sendLater?{id,kind:'minutes',amount:30,enabled:true}:{id,kind:'hours',amount:2,enabled:true}]);setSelected(id);
+  const id=uuidv7();props.onChange([...props.value,props.sendLater?{id,kind:'minutes',amount:30,enabled:true}:{id,kind:'hours',amount:2,enabled:true}]);setSelected(id);
  }
  function move(index:number,delta:number):void{const rows=[...props.value],other=index+delta;if(other<0||other>=rows.length)return;[rows[index],rows[other]]=[rows[other]!,rows[index]!];props.onChange(rows);}
  return <div id={props.id} aria-describedby={props.describedBy} class={css.stack}>

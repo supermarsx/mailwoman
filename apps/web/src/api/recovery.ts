@@ -36,6 +36,7 @@
 // never a query string, header or body.
 
 import {ApiError,terminalActionError} from './errors.ts';
+import { uuidv7 } from '../platform/uuid.ts';
 
 export interface RecoveryOptions {
   /** Sending twice leaves the same state as sending once (or it carries an idempotency key). */
@@ -93,12 +94,7 @@ export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 
 /** A fresh key for one user action (kept across its retries and its Retry button). */
 export function newIdempotencyKey(): string {
-  const random = globalThis.crypto;
-  if (typeof random?.randomUUID === 'function') return random.randomUUID();
-  const bytes = new Uint8Array(16);
-  if (typeof random?.getRandomValues === 'function') random.getRandomValues(bytes);
-  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return uuidv7();
 }
 
 /**

@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {DraftSaveError,type AccountDraftDocument,type DraftEditorState} from '../../api/accountDrafts.ts';
 export type DraftSaveMode='realtime'|'periodic'|'manual';
 export type DraftSaveStatus='idle'|'pending'|'saving'|'saved'|'error'|'uncertain'|'conflict'|'unsupported';
@@ -56,7 +57,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
    if(fingerprint===lastSaved){accepted=true;emit('saved');return true;}
    attempted=snapshot;emit('saving');
    let document:AccountDraftDocument;
-   try{document=await options.transport.save(id,(options.operation??(()=>crypto.randomUUID()))(),revision,snapshot);}
+   try{document=await options.transport.save(id,(options.operation??(()=>uuidv7()))(),revision,snapshot);}
    catch(error){
     if(!(error instanceof DraftSaveError)||error.code!=='draftConflict'||!options.transport.load)throw error;
     // An explicit revision conflict is safe to rebase once. The editor's
@@ -64,7 +65,7 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
     const current=await options.transport.load(id);
     if(!active()||current.id!==id||current.status!=='saved'||!current.revision||current.cleanupPending)throw error;
     revision=current.revision;
-    document=await options.transport.save(id,(options.operation??(()=>crypto.randomUUID()))(),revision,snapshot);
+    document=await options.transport.save(id,(options.operation??(()=>uuidv7()))(),revision,snapshot);
    }
    if(!active())return false;
    if(document.status!=='saved'||!document.revision||!document.state)throw new DraftSaveError('draftSaveUncertain');

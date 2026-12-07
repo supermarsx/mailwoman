@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {createSignal} from 'solid-js';
 import {cleanup,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
@@ -17,7 +18,7 @@ vi.mock('./mailTools.ts',()=>({readToolMessage:f.read,prepareUnsubscribe:vi.fn()
 const [map,setMap]=createSignal<Record<string,{value:unknown}>>({});
 f.values=map;
 const result=(actions:ProposedAction[]=[],text='Public outcome'):InvokeResult=>({text,actions,disclosure:{endpointHost:'provider.test',sent:[],withheld:[]}});
-const action=(tool:string,args:Record<string,unknown>={}):ProposedAction=>({id:crypto.randomUUID(),tool,arguments:args,summary:'Proposed operation',wouldSend:false});
+const action=(tool:string,args:Record<string,unknown>={}):ProposedAction=>({id:uuidv7(),tool,arguments:args,summary:'Proposed operation',wouldSend:false});
 const invoke=vi.fn<(...args:unknown[])=>Promise<InvokeResult>>();
 const latest=()=>f.saved.at(-1)!;
 function policy(extra:Record<string,unknown>={}){setMap(Object.fromEntries(Object.entries({'assistant.configurations':[{id:'custom:test',name:'Test',mode:'agent',personality:'balanced',instructions:'',providerProfileId:'',tools:[...ASSIST_TOOLS],confirmation:'policy',toolConfirmations:{}}],'assistant.activeConfiguration':'custom:test','assistant.allowFloating':false,...extra}).map(([key,value])=>[key,{value}])));}

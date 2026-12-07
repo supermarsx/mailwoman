@@ -41,6 +41,7 @@ import {
   type JmapResponse,
 } from '../api/jmap-types.ts';
 import type { OutboundItem, OutboundType } from '../contracts/offline.ts';
+import { uuidv7 } from '../platform/uuid.ts';
 
 /**
  * How many times an item is replayed when the replay itself errors (an HTTP 5xx,
@@ -145,10 +146,7 @@ export interface OutboxStore {
 const MAIL_USING = [CAP_CORE, CAP_MAIL];
 
 function newId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `ob-${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`;
+  return uuidv7();
 }
 
 /** Append a mutation to the queue (state `queued`). */

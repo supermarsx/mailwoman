@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {For,Show,createMemo,createSignal,type JSX} from 'solid-js';
 import {t,loadCatalog} from '../../i18n';
 void loadCatalog('assist');
@@ -29,7 +30,7 @@ export function AssistantConfigurationsEditor(props:AssistantConfigurationsEdito
  }
  function copy():void{
   if(props.disabled||props.value.length>=20)return;
-  const row={...structuredClone(current()),id:`custom:${crypto.randomUUID()}`,name:t('assist-config-copy-name',{name:label(current())}).slice(0,80)};
+  const row={...structuredClone(current()),id:`custom:${uuidv7()}`,name:t('assist-config-copy-name',{name:label(current())}).slice(0,80)};
   props.onChange([...props.value,row]);setSelected(row.id);
  }
  function remove():void{

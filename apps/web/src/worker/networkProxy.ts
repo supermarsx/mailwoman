@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import {keyedAttempt} from '../api/recovery.ts';
 import {jmapReadsOnly} from '../api/jmapReadOnly.ts';
 import {settings as actionSettings} from '../api/settings.ts';
@@ -134,7 +135,7 @@ export function createSharedPushClient(options:PushClientOptions):PushClientImpl
 export function networkCoordinationMode():'shared-worker'|'leader'|'local'{return shared?.mode??'local';}
 
 export interface SharedView {topic:string;value:unknown;sender:string;accountId:string;authority:string}
-export const sharedWindowId=typeof crypto.randomUUID==='function'?crypto.randomUUID():`${Date.now()}:${Math.random()}`;
+export const sharedWindowId=uuidv7();
 export async function publishSharedView(topic:string,value:unknown):Promise<void>{
  const channel=connection(),owner=preferenceAccount(),scope=context();if(!channel||!owner?.storageAuthority||!await channel.ready||preferenceAccount()!==owner)return;
  await channel.call('view.put',scope,{view:{topic,value,sender:sharedWindowId}}).catch(()=>undefined);

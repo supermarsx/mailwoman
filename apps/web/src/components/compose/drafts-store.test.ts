@@ -130,6 +130,13 @@ describe('drafts-store (W9)', () => {
     expect(isTrackedDraftId('d-lq3x9k2a-4f8z1c')).toBe(false);
     expect(isTrackedDraftId('draft1')).toBe(false);
   });
+
+  it('mints version 7 ids and still tracks the version 4 ids saved before t132', () => {
+    const id = newDraftId();
+    expect(id).toMatch(/^d-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(isTrackedDraftId('d-3b241101-e2bb-4255-8caf-4136c566a962')).toBe(true);
+    expect(isTrackedDraftId('d-019af1c2-7e3a-7c41-9d2e-5b8f0a1c2d3e')).toBe(true);
+  });
 });
 
 it('isolates saved compositions by authenticated account even when draft IDs collide', () => {

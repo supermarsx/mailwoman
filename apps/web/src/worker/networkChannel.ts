@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import {jmapReadsOnly} from '../api/jmapReadOnly.ts';
 import {ApiError,NetworkError} from '../api/errors.ts';
 import type {Connection} from './networkProxy.ts';
@@ -7,7 +8,7 @@ import type {NetworkContext,NetworkReply,NetworkRequest,createNetworkCore} from 
 export function createChannelNetworkConnection(initial:NetworkContext):Connection|undefined{
  if(typeof BroadcastChannel==='undefined'||typeof navigator==='undefined'||!navigator.locks||typeof window==='undefined')return;
  let channel:BroadcastChannel;try{channel=new BroadcastChannel(`mw-network:${initial.base}`);}catch{return;}
- const id=crypto.randomUUID(),events=new Set<(event:string,value:unknown)=>void>();
+ const id=uuidv7(),events=new Set<(event:string,value:unknown)=>void>();
  const pending=new Map<string,{resolve(value:unknown):void;reject(reason:unknown):void;cleanup():void;request:NetworkRequest}>();
  let core:ReturnType<typeof createNetworkCore>|undefined,sequence=0,leader:string|undefined,stopped=false,campaigning=false,release:(()=>void)|undefined;
  let markReady:(value:boolean)=>void=()=>undefined;

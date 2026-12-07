@@ -38,6 +38,7 @@ import {
 import { mergeCards } from '../../modules/contacts/merge.ts';
 import type { ParsedContact } from '../../modules/contacts/vcard.ts';
 import type { SliceContext } from './context.ts';
+import { uuidv7 } from '../../platform/uuid.ts';
 
 /** The fields a contact editor supplies on create/edit (a subset of `ContactCard`). */
 export type ContactDraft = Partial<Omit<ContactCard, 'id'>>;
@@ -49,9 +50,7 @@ function emptyName(): ContactCard['name'] {
 
 /** Best-effort unique id for optimistic inserts before the server answers. */
 function localId(prefix: string): string {
-  const c = globalThis.crypto;
-  if (c !== undefined && typeof c.randomUUID === 'function') return `${prefix}-${c.randomUUID()}`;
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `${prefix}-${uuidv7()}`;
 }
 
 /** Materialize a full `ContactCard` from a partial draft (fills every field). */

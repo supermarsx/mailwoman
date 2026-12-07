@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent} from '../../api/accountPreferenceLifecycle.ts';
 import {toolLabel} from './ActionReview.tsx';
 import {createSignal,createEffect,For,Show,onMount,onCleanup,type JSX} from 'solid-js';
@@ -11,7 +12,7 @@ import {chatHistory,type SavedChat,type ChatSnapshot} from './chatHistory.ts';
 import {autoTagContext} from './types.ts';
 import * as css from './styles.css.ts';
 interface ChatTab {id:string;title:string;initial?:ChatSnapshot}
-const newTab=():ChatTab=>({id:crypto.randomUUID(),title:t('assist-chat-new-title')});
+const newTab=():ChatTab=>({id:uuidv7(),title:t('assist-chat-new-title')});
 export default function AssistantModule():JSX.Element{
  const app=useApp();onMount(()=>{void loadCatalog('assist');void loadCatalog('mail');});
  const [chosen,setChosen]=createSignal(new Set(app.selectedIds()));

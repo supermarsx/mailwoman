@@ -22,6 +22,7 @@
 
 import { apiFetch } from '../api/http.ts';
 import { withBase } from '../api/basePath.ts';
+import { randomUuid } from '../platform/uuid.ts';
 
 export type ErrorKind = 'boundary' | 'window.onerror' | 'unhandledrejection' | 'chunk' | 'worker' | 'csp' | 'console';
 
@@ -233,12 +234,10 @@ export interface Context {
   theme: string;
 }
 
+/** Version 4 on purpose: admins look a report up by its first 8 hex digits, and the
+ *  `visit` id is cut to 12; a v7 prefix is the timestamp and repeats (t132). */
 export function uuid(): string {
-  try {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  } catch { /* fall through */ }
-  const hex = (n: number): string => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
+  return randomUuid();
 }
 
 function describe(input: unknown): { name: string; message: string; stack: string } {

@@ -1,6 +1,7 @@
 import {publishOfflineChange,observeOfflineChanges} from '../../offline/events.ts';
 import {createSignal} from 'solid-js';
 import {offlineVault} from '../../offline/vault.ts';
+import {uuidv7} from '../../platform/uuid.ts';
 // Local draft persistence for the universal Drafts drawer (W9).
 //
 // Composer drafts are sealed into the encrypted offline vault so a
@@ -249,29 +250,18 @@ export function clearDrafts(): void {
   window.dispatchEvent(new CustomEvent<DraftChange>(DRAFTS_CHANGED,{detail:{kind:'clear'}}));
 }
 
-/** A fresh tracking id for a draft: `d-` and a random UUID. The server accepts [A-Za-z0-9_-]{1,128}.
- *  Ids made before this format (`d-<time>-<random>`) stay valid; see isTrackedDraftId. */
+/** A fresh tracking id for a draft: `d-` and a version 7 UUID (t132; ids from t131 are version 4).
+ *  The server accepts [A-Za-z0-9_-]{1,128}. Ids made before this format (`d-<time>-<random>`) stay
+ *  valid; see isTrackedDraftId. */
 export function newDraftId(): string {
-  const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : fallbackUuid();
-  return `d-${uuid}`;
+  return `d-${uuidv7()}`;
 }
 
+// Any UUID version: drafts saved with a version 4 id (t131) and a version 7 id (t132) are both tracked.
 const TRACKED_ID = /^d-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** True for an id minted in the current format. Older drafts have no tracking id of their own. */
 export function isTrackedDraftId(id: string): boolean {
   return TRACKED_ID.test(id);
-}
-
-function fallbackUuid(): string {
-  const bytes = new Uint8Array(16);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(bytes);
-  else for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 // Disk is authoritative for the recovery drawer in other windows. Active

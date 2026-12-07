@@ -108,6 +108,25 @@ export default tseslint.config(
     },
   },
   {
+    // t132: UUIDs come from `src/platform/uuid.ts` — `uuidv7()` for ids and keys,
+    // `randomUuid()` (version 4) for secrets and values that leave the client.
+    // `no-restricted-syntax` rather than `no-restricted-properties`: that rule is
+    // configured by the fetch block above, and a second block would replace its
+    // options. The selector covers `crypto.randomUUID`, `globalThis.crypto.randomUUID`,
+    // `crypto?.randomUUID` and an aliased `c.randomUUID`.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/platform/uuid.ts', 'src/**/*.{test,spec}.{ts,tsx}', 'src/test/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='randomUUID']",
+          message: 'Use uuidv7() from src/platform/uuid.ts for ids and keys, or randomUuid() there for secrets and values that leave the client.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.{test,spec}.{ts,tsx}', 'src/test/**'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',

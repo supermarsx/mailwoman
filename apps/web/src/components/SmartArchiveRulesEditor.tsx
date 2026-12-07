@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import {For,Show,createSignal,type JSX} from 'solid-js';
 import {loadCatalog,t} from '../i18n';
 import {smartArchiveRulesError,type SmartArchiveRule} from '../state/smartArchiveRules.ts';
@@ -19,7 +20,7 @@ export function SmartArchiveRulesEditor(props:{value:readonly SmartArchiveRule[]
    <button type="button" disabled={props.disabled||index()===props.value.length-1} onClick={()=>move(index(),1)}>{t('smart-archive-rule-down')}</button>
    <button type="button" disabled={props.disabled} onClick={()=>props.onChange(props.value.filter(row=>row.id!==rule.id))}>{t('smart-archive-rule-remove')}</button>
   </div></div>}</For>
-  <button type="button" disabled={props.disabled||props.value.length>=100} onClick={()=>change({id:crypto.randomUUID(),enabled:true,accountId:props.scope?.().accountId??'',storageAuthority:props.scope?.().storageAuthority??'',action:'archive'})}>{t('smart-archive-rule-add')}</button>
+  <button type="button" disabled={props.disabled||props.value.length>=100} onClick={()=>change({id:uuidv7(),enabled:true,accountId:props.scope?.().accountId??'',storageAuthority:props.scope?.().storageAuthority??'',action:'archive'})}>{t('smart-archive-rule-add')}</button>
   <Show when={draft()}>{rule=><fieldset disabled={props.disabled} class={css.stack}><legend>{t('smart-archive-rule-edit')}</legend>
    <For each={textFields}>{key=><label>{t(`smart-archive-rule-${key}`)}<input class={css.input} maxlength={key==='sender'?320:key==='senderDomain'?253:512} value={rule()[key]??''} onInput={event=>{const updated={...rule()};const value=event.currentTarget.value;if(value)updated[key]=value;else if(key==='accountId'||key==='storageAuthority')updated[key]='';else delete updated[key];change(updated);}}/></label>}</For>
    <label>{t('smart-archive-rule-action')}<select class={css.select} value={rule().action} onChange={event=>{const updated={...rule(),action:event.currentTarget.value as 'archive'|'skip'};if(updated.action==='skip')delete updated.folderId;change(updated);}}><option value="archive">{t('smart-archive-rule-archive')}</option><option value="skip">{t('smart-archive-rule-skip')}</option></select></label>

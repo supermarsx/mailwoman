@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../platform/uuid.ts';
 import { createSignal, For, Index, onMount, Show, type JSX } from 'solid-js';
 import { directoryApi, type DirectoryConfiguration, type DirectoryEntry, type DirectoryWrite } from '../../api/admin/directory.ts';
 import { loadCatalog, t } from '../../i18n';
@@ -46,7 +47,7 @@ export function DirectoryIntegration(props: { canWrite: boolean; service?: typeo
           <button class="btn" type="button" onClick={() => setEntries(value => value.filter((_, i) => i !== index))}>{t('directory-remove')}</button>
         </fieldset>}</Index>
         <Show when={props.canWrite}><div class={css.grid}>
-          <button type="button" class="btn" disabled={busy() || entries().length >= 32} onClick={() => setEntries(value => [...value, { id: crypto.randomUUID(), url: '', baseDn: '', bindDn: null, tls: 'ldaps', priority: 0, attrMap: {}, enabled: false, connectionMode: 'blocked', allowPrivate: false, password: { action: 'keep' } }])}>{t('directory-add')}</button>
+          <button type="button" class="btn" disabled={busy() || entries().length >= 32} onClick={() => setEntries(value => [...value, { id: uuidv7(), url: '', baseDn: '', bindDn: null, tls: 'ldaps', priority: 0, attrMap: {}, enabled: false, connectionMode: 'blocked', allowPrivate: false, password: { action: 'keep' } }])}>{t('directory-add')}</button>
           <button class="btn" type="submit" disabled={busy()}>{t('directory-save')}</button>
         </div></Show>
       </form>

@@ -1,3 +1,4 @@
+import { uuidv7 } from '../platform/uuid.ts';
 import type {SmartArchiveRule} from '../state/smartArchiveRules.ts';
 import {createEffect,createSignal,createUniqueId,For,Show,type JSX} from 'solid-js';
 import {Portal} from 'solid-js/web';
@@ -36,7 +37,7 @@ export default function SmartArchivePicker(props:{request:SmartArchiveRequest}):
    for(const group of props.request.groups){if(!remember().has(group.key))continue;if(!canRemember(group))throw new Error('Rule source unavailable');
     const sender=rememberSender(group),skip=skipping(group),folderId=skip?'':choices().get(group.key)!.slice('folder:'.length),key=JSON.stringify([group.accountId,group.storageAuthority,sender]),choice=JSON.stringify([skip,folderId]);
     if(saved.has(key)){if(saved.get(key)!==choice)throw new Error('Conflicting remembered choices');continue;}saved.set(key,choice);
-    writes.push({run:group.rememberRule!,rule:{id:globalThis.crypto?.randomUUID?.()??`remember-${Date.now().toString(36)}-${saved.size}`,enabled:true,accountId:group.accountId!,storageAuthority:group.storageAuthority!,sender,action:skip?'skip':'archive',...(skip?{}:{folderId})}});
+    writes.push({run:group.rememberRule!,rule:{id:uuidv7(),enabled:true,accountId:group.accountId!,storageAuthority:group.storageAuthority!,sender,action:skip?'skip':'archive',...(skip?{}:{folderId})}});
    }
    for(const write of writes){await write.run(write.rule);if(!preferenceAccountIsCurrent(props.request.owner)||pendingSmartArchive()!==props.request)return;}
 

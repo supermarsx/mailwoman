@@ -8,6 +8,7 @@ import type { ContactCard } from '../../api/pim-types.ts';
 import type { ComposeInitial } from '../../components/compose/reply.ts';
 import { normalizeContactAddress } from './contactAddress.ts';
 import { toVCard } from './vcard.ts';
+import { randomUuid } from '../../platform/uuid.ts';
 
 export const VCARD_MIME = 'text/vcard';
 
@@ -16,7 +17,8 @@ export function cardForAddress(address: string, name = ''): ContactCard {
   const email = normalizeContactAddress(address) ?? address.trim();
   const full = name.trim() || email;
   return {
-    id: '', addressBookId: '', uid: `urn:uuid:${crypto.randomUUID()}`, kind: 'individual',
+    // Version 4: the vCard UID goes to recipients, who should not learn when it was made.
+    id: '', addressBookId: '', uid: `urn:uuid:${randomUuid()}`, kind: 'individual',
     name: { full, given: '', surname: '', prefix: '', suffix: '' },
     nicknames: [], organizations: [], titles: [], emails: [{ context: '', value: email, pref: 1 }], phones: [], onlineServices: [],
     addresses: [], anniversaries: [], notes: '', photoBlobId: null, isFavorite: false, groupIds: [], pgpKey: null, smimeCert: null, etag: null,
@@ -25,7 +27,8 @@ export function cardForAddress(address: string, name = ''): ContactCard {
 
 /** The vCard of a card, CRLF-terminated, with a `REV` stamp. The favorite flag is a local choice and is not shared. */
 export function contactVCard(card: ContactCard, now: Date = new Date()): string {
-  const outgoing = card.uid.length > 0 ? card : { ...card, uid: `urn:uuid:${crypto.randomUUID()}` };
+  // Version 4, as in cardForAddress: this UID leaves with the vCard.
+  const outgoing = card.uid.length > 0 ? card : { ...card, uid: `urn:uuid:${randomUuid()}` };
   return `${toVCard({ ...outgoing, isFavorite: false }, { rev: now })}\r\n`;
 }
 
