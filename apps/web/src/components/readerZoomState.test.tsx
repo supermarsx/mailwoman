@@ -92,6 +92,21 @@ describe('durable zoom intent', () => {
     expect(state.writes).toHaveLength(0);
     expect(read()?.next).toBe(150);
   });
+  it('does not replay while the shown map is a kept copy (ready, not confirmed), even with reader.zoom in it', async () => {
+    // reader.zoom is on the stale-safe allowlist, so a real kept copy reaches this gate.
+    const { settingsLoadStatus, settingsConfirmed } = await import('../api/settings.ts');
+    vi.mocked(settingsLoadStatus).mockReturnValue('ready');
+    vi.mocked(settingsConfirmed).mockReturnValue(false);
+    try {
+      localStorage.setItem(slot, JSON.stringify({token:'pending',next:150,base:100,inflight:110}));
+      setMap({ 'reader.zoom': entry(110) });
+      await owner(); await flush();
+      expect(state.writes).toHaveLength(0);
+      expect(read()?.next).toBe(150);
+    } finally {
+      vi.mocked(settingsConfirmed).mockReturnValue(true);
+    }
+  });
   it('an older acknowledgement never deletes another window\'s pending token', async () => {
     const { writeSetting } = await import('../api/settings.ts');
     await owner();
