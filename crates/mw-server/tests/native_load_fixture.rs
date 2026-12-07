@@ -1440,6 +1440,11 @@ async fn run(workers: usize) {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
+    // As the production acceptor does (`proxy_protocol::accept_loop`): without it an
+    // HTTP/2 response larger than one frame waits about 40 ms for the generator's delayed ACK.
+    let listener = axum::serve::ListenerExt::tap_io(listener, |tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
     let task = tokio::spawn(async move {
         axum::serve(
             listener,
