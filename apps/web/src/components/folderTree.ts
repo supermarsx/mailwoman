@@ -54,7 +54,13 @@ export function sortSiblings<T extends TreeFolder>(siblings:readonly T[],choice:
 /** The rows of one section of the sidebar, depth-first. `isRoot` picks the roots among the system folders and the custom folders with no visible parent; a collapsed folder lists no children. System folders keep their fixed order: only non-system folders are sorted. */
 export function treeRows<T extends TreeFolder>(boxes:readonly T[],isRoot:(box:T)=>boolean,options:{sorts?:Record<string,FolderSort>|undefined;collapsed?:ReadonlySet<string>;activity?:ReadonlyMap<string,number>|undefined}={}):TreeRow<T>[] {
  const byId=new Map(boxes.map(box=>[box.id,box])),rows:TreeRow<T>[]=[],seen=new Set<string>();
- const kids=(parent:string):T[]=>sortSiblings(boxes.filter(box=>box.parentId===parent&&box.id!==parent&&!box.role),sortFor(options.sorts,parent),options.activity);
+ // The non-system children of each parent id in list order, built once instead of one scan of the list per folder.
+ const byParent=new Map<string,T[]>();
+ for(const box of boxes){
+  if(box.parentId===null||box.parentId===undefined||box.id===box.parentId||box.role)continue;
+  const list=byParent.get(box.parentId);if(list)list.push(box);else byParent.set(box.parentId,[box]);
+ }
+ const kids=(parent:string):T[]=>sortSiblings(byParent.get(parent)??[],sortFor(options.sorts,parent),options.activity);
  const walk=(box:T,depth:number):void=>{
   if(seen.has(box.id))return;seen.add(box.id);
   const children=kids(box.id).filter(child=>!seen.has(child.id)),expanded=!options.collapsed?.has(box.id);

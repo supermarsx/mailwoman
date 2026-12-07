@@ -29,12 +29,15 @@ export interface FolderLayoutOptions {
 export function createFolderLayout(o:FolderLayoutOptions){
  const layout=()=>folderLayoutPolicy();
  const forced=createMemo(()=>new Set(forcePinnedIds(o.folders(),layout().pinnedEntries)));
- /** The stored preferences with the admin's default order and force-pins applied. */
- const effective=():AccountUiPreferences=>{
+ /** The stored preferences with the admin's default order and force-pins applied. A memo: the sidebar reads it (through
+  * `policy` and `lockReason`) once per row, and each computation merges the whole order. */
+ const effective=createMemo(():AccountUiPreferences=>{
   const prefs=o.prefs(),pinned=[...forced(),...(prefs.folderPinned??[]).filter(id=>!forced().has(id))];
   return {...prefs,folderOrder:effectiveOrder(o.folders(),prefs,layout()),folderPinned:pinned};
- };
- const policy=():DndPolicy=>({...layout().dnd,enabled:layout().dnd.enabled,forcePinned:forced(),pinned:new Set(effective().folderPinned??[])});
+ });
+ const policy=createMemo(():DndPolicy=>({...layout().dnd,enabled:layout().dnd.enabled,forcePinned:forced(),pinned:new Set(effective().folderPinned??[])}));
+ /** The folders by id, for the per-row questions below (the first folder of an id wins, as a `find` would). */
+ const byId=createMemo(()=>{const map=new Map<string,DndFolder>();for(const folder of o.folders())if(!map.has(folder.id))map.set(folder.id,folder);return map;});
  const problemText=(problem:'server'|'collision'|DropProblem,name?:string):string=>t(`folder-dnd-problem-${problem}`,{name:isolate(name??'')});
  const arranger=createFolderArranger({
   folders:o.folders,prefs:effective,update:o.update,policy,
@@ -52,7 +55,7 @@ export function createFolderLayout(o:FolderLayoutOptions){
  void loadCatalog('folder-dnd');
  /** Why a folder cannot be dragged, or null when it can. */
  function lockReason(id:string):'locked'|'disabled'|'forced'|'system'|null {
-  const p=policy(),f=o.folders().find(v=>v.id===id);
+  const p=policy(),f=byId().get(id);
   if(p.locked)return 'locked';
   if(!p.enabled)return 'disabled';
   if(forced().has(id))return 'forced';
