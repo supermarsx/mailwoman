@@ -2,17 +2,19 @@
 // browser): scans over folder-sized arrays, DOM queries, and the rows a change touches. The oracles are wrappers
 // around Array.prototype / Element.prototype and a MutationObserver; none of them reads the code under test.
 //
-// Measured with this file, before the id indexes (b88a5f4c9) -> with them (and the folder index of the mail slice):
+// Measured with this file, before the id indexes (b88a5f4c9) -> after t120-e3/e3r (3c1cbf9c2, 5d0ef4d92, and the
+// memoised folder layout + children-by-parent tree rows in components/folderLayout.ts and folderTree.ts):
 //                                   500 folders              2,000 folders
-//   selection change   scans        49,631 -> 13             232,171 -> 9       (2,000: measured without a focused row)
+//   selection change   scans        49,631 -> 9              232,171 -> 5        (2,000 before: measured without a focused row)
 //                      DOM queries  1,181 -> 2               not finished in 15 min -> 2
 //                      rows touched 393 (all) -> 2           1,893 (all) -> 2
 //   equal list         scans        22,035 -> 1              103,532 -> 1
 //                      mutations    520 -> 0                 2,506 -> 0
-//   one changed count  scans        22,036 -> 1,977          103,533 -> 9,475
+//   one changed count  scans        22,036 -> 19             103,533 -> 17
 //                      rows touched 393 (all) -> 1           1,893 (all) -> 1
-// What still grows with the folder count on a list change is outside the screen: `lockReason`
-// (components/folderLayout.ts, twice per row) and `treeRows` (components/folderTree.ts, once per folder).
+//                      rows re-created                       0 (asserted)
+// Intermediate step (after 3c1cbf9c2, before the folderLayout/folderTree change): one changed count 1,977 / 9,475 scans,
+// from `lockReason` (twice per row, each rebuilding the merged order) and `treeRows` (one list filter per folder).
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {createSignal} from 'solid-js';
 import {cleanup,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
@@ -30,6 +32,18 @@ import {WORKSPACE_STORAGE_KEY} from '../realtime/workspaceStorage.ts';
 import type {JmapRequest,Mailbox} from '../api/jmap-types.ts';
 import type {AppState} from '../state/store.ts';
 import * as warm from '../boot/warm/registry.ts';
+
+// Counts the display-name formatting and the count-badge tooltips the screen computes, as a measure of how many rows
+// re-compute their tree attributes and their counts. The functions themselves are unchanged (the originals are called).
+const presentation=vi.hoisted(()=>({calls:0,badgeTips:0}));
+vi.mock('../i18n/presentation.ts',async importOriginal=>{
+ const actual=await importOriginal<typeof import('../i18n/presentation.ts')>();
+ return {...actual,displayText:(text:string|null|undefined):string=>{presentation.calls++;return actual.displayText(text);}};
+});
+vi.mock('../components/FolderCountBadge.tsx',async importOriginal=>{
+ const actual=await importOriginal<typeof import('../components/FolderCountBadge.tsx')>();
+ return {...actual,folderBadgeTip:(...args:Parameters<typeof actual.folderBadgeTip>)=>{presentation.badgeTips++;return actual.folderBadgeTip(...args);}};
+});
 
 /** `count` folders: the three system folders, then user folders nested four levels (1 + 3 + 9 + 27 per root). */
 function tree(count:number):Mailbox[] {
@@ -103,14 +117,18 @@ async function touched(run:()=>Promise<void>):Promise<{rows:Set<string>;badges:n
  return {rows,badges:badges.size,records:records.length};
 }
 
-// Bounds, set from the measured values above; they only go down. `folders` is the folder count.
+// Bounds, set from the measured values above; they only go down. None of them grows with the folder count: a
+// per-row scan adds 383 (500) or 1,893 (2,000) and does not fit any of them.
 // A selection change scans a constant number of folder-sized arrays and makes a constant number of DOM queries.
-const SELECTION_SCANS=24,SELECTION_QUERIES=8;
-// An equal list scans nothing per folder. A changed count still pays the per-folder scans named above; the bound is the
-// measured value with about 1% of room, so one more scan per row (383 and 1,893 rows) does not fit.
-const EQUAL_LIST_SCANS=8,CHANGED_LIST_SCANS:Readonly<Record<number,number>>={500:2000,2000:9500};
+const SELECTION_SCANS=12,SELECTION_QUERIES=4;
+// An equal list scans nothing per folder; a changed count scans a constant number of folder-sized arrays.
+const EQUAL_LIST_SCANS=4,CHANGED_LIST_SCANS=24;
 // Reads of the open folder's id by the screen during one selection change: a constant, not one or more per row.
-const SELECTION_READS=24;
+const SELECTION_READS=20;
+// Display-name formatting during a selection change with the tab stop moving (see the tab stop test).
+const DISPLAY_TEXT_CALLS=24;
+// Count-badge tooltips computed for one changed count.
+const BADGE_TIPS=4;
 
 describe.each([500,2000])('folder tree at %i folders',count=>{
  it('a selection change, a one-count change and an equal list each touch a bounded number of rows',async()=>{
@@ -141,12 +159,17 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
   const selected=[rowOf(target).getAttribute('aria-selected'),rowOf('inbox').getAttribute('aria-selected'),region().querySelectorAll('.sidebar__box--active').length];
   // 2. An equal list (fresh objects, same content).
   let equal!:Awaited<ReturnType<typeof touched>>;
+  presentation.badgeTips=0;
   const equalWork=await counted(Math.floor(count/4),async()=>{equal=await touched(async()=>{await app.refreshFolders();await settle(20);});});
-  // 3. One changed unread count.
+  const equalTips=presentation.badgeTips;
+  // 3. One changed unread count. Every row element is the same node afterwards (no row is re-created).
+  const nodes=():Map<string,Element>=>new Map([...region().querySelectorAll<HTMLElement>('[role="treeitem"]')].map(row=>[row.dataset['treeitemKey']??'?',row] as const));
+  const nodesBefore=nodes();
   const changed='f304',at=server.findIndex(box=>box.id===changed);
   expect(server[at]!.unreadEmails).toBe(3);
   server[at]={...server[at]!,unreadEmails:4};
   let delta!:Awaited<ReturnType<typeof touched>>;
+  presentation.badgeTips=0;
   const deltaWork=await counted(Math.floor(count/4),async()=>{
    delta=await touched(async()=>{
     await app.refreshFolders();
@@ -154,9 +177,12 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
     await settle(20);
    });
   });
+  const deltaTips=presentation.badgeTips,nodesAfter=nodes();
+  const recreated=[...nodesBefore].filter(([key,row])=>nodesAfter.get(key)!==row).map(([key])=>key);
   console.info(`[folderScale ${count}] selection: scans=${work.scans} queries=${work.queries} reads=${reads} rows=${selection.rows.size} records=${selection.records}`
    +` | equal list: scans=${equalWork.scans} records=${equal.records} rows=${equal.rows.size}`
-   +` | one count: scans=${deltaWork.scans} records=${delta.records} rows=${delta.rows.size} badges=${delta.badges}`);
+   +` | one count: scans=${deltaWork.scans} records=${delta.records} rows=${delta.rows.size} badges=${delta.badges}`
+   +` | badge tooltips: equal=${equalTips} one count=${deltaTips} | re-created rows=${recreated.length}`);
 
   expect(selected).toEqual(['true','false',1]);
   expect([...selection.rows].sort()).toEqual(['inbox',target].sort());
@@ -167,8 +193,29 @@ describe.each([500,2000])('folder tree at %i folders',count=>{
   expect(equalWork.scans).toBeLessThanOrEqual(EQUAL_LIST_SCANS);
   expect([...delta.rows]).toEqual([changed]);
   expect(delta.badges).toBe(1);
-  expect(deltaWork.scans).toBeLessThanOrEqual(CHANGED_LIST_SCANS[count]!);
+  expect(deltaWork.scans).toBeLessThanOrEqual(CHANGED_LIST_SCANS);
+  expect(nodesAfter.size).toBe(nodesBefore.size);
+  expect(recreated).toEqual([]);
+  // Count tooltips computed: none for an equal list, a constant for one changed count (not one per row).
+  expect(equalTips).toBe(0);
+  expect(deltaTips).toBeLessThanOrEqual(BADGE_TIPS);
  },900_000);
+});
+
+describe('the tree tab stop on a selection change',()=>{
+ it('moves with the open folder while no row has had focus, and re-computes a bounded number of rows',async()=>{
+  const app=await mount(tree(500));
+  expect(rowOf('inbox').getAttribute('tabindex')).toBe('0');
+  presentation.calls=0;
+  await app.selectMailbox('f300');
+  await waitFor(()=>expect(buttonOf('f300').classList.contains('sidebar__box--active')).toBe(true),{timeout:120_000});
+  await settle(20);
+  const calls=presentation.calls;console.info(`[folderScale tab stop] displayText calls=${calls}`);
+  expect(rowOf('f300').getAttribute('tabindex')).toBe('0');expect(rowOf('inbox').getAttribute('tabindex')).toBe('-1');
+  expect(region().querySelectorAll('[role="treeitem"][tabindex="0"]').length).toBe(1);
+  // Two rows (the folder left and the folder opened) and the rest of the screen: a constant, not one per row (383).
+  expect(calls).toBeLessThanOrEqual(DISPLAY_TEXT_CALLS);
+ },300_000);
 });
 
 describe('folder rows across a list replacement',()=>{
