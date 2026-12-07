@@ -370,6 +370,37 @@ describe('Compose', () => {
     expect(draft.attachments).toEqual([expect.objectContaining({blobId:'original',name:'file.txt'})]);
   });
 
+  it('sends the checksums of an HTML message as a separate block with spacing, a separator and a heading, not as preformatted text',async()=>{
+    let finish!:(response:Response)=>void;
+    const base=mockUploadFetch();vi.stubGlobal('crypto',webcrypto);
+    vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>String(input)==='/d'?new Promise<Response>(resolve=>{finish=resolve;}):base(input)));
+    const client=makeClient();const app=createOwnedAppState(client);
+    render(()=><AppContext.Provider value={app}><Compose initial={{mode:'new',to:'you@example.org',cc:'',subject:'hashes',bodyHtml:'',bodyText:'Hello',inReplyTo:[],references:[],attachments:[{name:'file.txt',blobId:'original',size:3,contentType:'text/plain'}],quotesDecrypted:false}} onClose={()=>undefined}/></AppContext.Provider>);
+    await app.login({username:'me@example.org',password:'p'});
+    await chooseComposeFormat('html');
+    const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+    await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).not.toBeNull());
+    const editor=frame.contentDocument!.getElementById('mw-native-editor')!;
+    editor.innerHTML='<p>Hello</p>';fireEvent.input(editor);
+    fireEvent.click(screen.getByLabelText('Include SHA-256 hashes of attached files'));
+    await waitFor(()=>expect(finish).toBeTypeOf('function'),{timeout:10_000});
+    finish(new Response('abc'));
+    await waitFor(()=>expect(screen.queryByTestId('compose-hash-status')).toBeNull());
+    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    await waitFor(()=>expect(sendCount(client)).toBe(1));
+    const value=(sentBody(client) as {body:{value:string}}).body.value;
+    const doc=new DOMParser().parseFromString(value,'text/html');
+    expect(doc.querySelector('pre')).toBeNull();
+    const heading=Array.from(doc.body.querySelectorAll('div')).find(el=>el.textContent==='SHA-256 checksums')!;
+    expect(heading).toBeDefined();
+    const block=heading.parentElement as HTMLElement;
+    expect(block.style.marginTop).toBe('24px');
+    expect(block.style.borderTop).toBe('1px solid rgb(200, 200, 200)');
+    expect(block.textContent).toContain('file.txt — ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(block.querySelector('code')?.textContent).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(doc.body.textContent!.indexOf('Hello')).toBeLessThan(doc.body.textContent!.indexOf('SHA-256 checksums'));
+  },20_000);
+
   it('persists the actual reply pane destination across draft resume without main reader context',async()=>{
     const client=makeClient();const app=createOwnedAppState(client);await app.login({username:'me@example.org',password:'p'});
     const target=app.mailboxes().find(box=>box.role==='inbox')!;expect(target).toBeDefined();

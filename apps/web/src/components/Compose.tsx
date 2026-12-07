@@ -20,7 +20,7 @@ import {inertBody,htmlToText} from './compose/richtext.ts';
 import {SignatureManager} from './compose/SignatureManager.tsx';
 import {registerLiveReplyDraft} from './compose/liveReplyDrafts.ts';
 import {htmlMessageDocument, stripEditorMarkers} from './compose/htmlMessage.ts';
-import {attachmentHashManifest,publicIdentityFile,liveIdentityKey} from './compose/outgoingExtras.ts';
+import {attachmentChecksumBlock,publicIdentityFile,liveIdentityKey} from './compose/outgoingExtras.ts';
 import {checkRecipientNames} from './compose/recipientNames.ts';
 import {EditorCounts} from './compose/EditorCounts.tsx';
 import {InsertAccountItem} from './compose/InsertAccountItem.tsx';
@@ -419,7 +419,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     const candidates=app.mailboxes().filter(box=>box.myRights?.mayAddItems!==false&&replyMailboxIds.includes(box.id));
     return candidates.find(box=>box.id===replySourceFolder)?.id??candidates.find(box=>!['trash','junk','drafts','sent'].includes(box.role??''))?.id??'';
   };
-  const [hashResult,setHashResult]=createSignal<{key:string;manifest:string;error:boolean}|null>(null);
+  const [hashResult,setHashResult]=createSignal<{key:string;manifest:string;html?:string;error:boolean}|null>(null);
   const [ncOpen, setNcOpen] = createSignal(false);
   // Files over the attachment limit, offered as a Nextcloud share link instead
   // (t39 L7) when the account has a linked Nextcloud.
@@ -874,8 +874,8 @@ export function Compose(props: DraftAttachmentHandlers & {
     setHashResult(null);if(!files.length){setHashResult({key,manifest:'',error:false});return;}
     if(!template||!account||!ownsDraft())return;
     const controller=new AbortController();onCleanup(()=>controller.abort());
-    void attachmentHashManifest(files,template,account,controller.signal,maxUploadSize()).then(manifest=>{
-      if(!controller.signal.aborted&&ownsDraft()&&hashKey()===key)setHashResult({key,manifest,error:false});
+    void attachmentChecksumBlock(files,template,account,controller.signal,maxUploadSize()).then(block=>{
+      if(!controller.signal.aborted&&ownsDraft()&&hashKey()===key)setHashResult({key,manifest:block.text,html:block.html,error:false});
     },()=>{if(!controller.signal.aborted&&ownsDraft()&&hashKey()===key)setHashResult({key,manifest:'',error:true});});
   });
 
@@ -1995,7 +1995,7 @@ export function Compose(props: DraftAttachmentHandlers & {
         const rich = richMode() && editorApi() !== null;
         htmlBody = rich ? joinLayout(layout(), stripEditorMarkers(bodyHtml())) : '';
         if (!rich) textBody = basePlaintext();
-        else if(checksumText())htmlBody+=`<pre>${escapeHtml(checksumText())}</pre>`;
+        else if(checksumText())htmlBody+=hashResult()?.html??'';
         const sig = autoSignature();
         if (sig !== null) {
           const placement={position:signatureController.position(),quoteAnchor:imageOffer?.anchor??(initial&&initial.mode!=='new'?initial.bodyText.trim().split('\n')[0]:undefined)};
