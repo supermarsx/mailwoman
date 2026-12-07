@@ -1023,6 +1023,15 @@ impl Engine {
         // so the first sync after the draft is gone lists it if it is still
         // on the server (its removal failed, or the server cannot remove one
         // message); under a cursor without membership an explicit refresh does.
+        // A sent message's Drafts copy whose removal failed is tried again at
+        // each sync of Drafts (t130, cause 4).
+        if let Some(validity) = next_validity.filter(|value| *value != 0)
+            && (rm.role == crate::backend::MailboxRole::Drafts
+                || rm.mailbox_ref.name.eq_ignore_ascii_case("drafts"))
+        {
+            self.retry_sent_draft_copy_removals(account_id, rt, &rm.mailbox_ref.name, validity)
+                .await;
+        }
         if let Some(validity) = next_validity.filter(|value| *value != 0)
             && (!delta.added.is_empty() || !delta.flag_changes.is_empty())
         {

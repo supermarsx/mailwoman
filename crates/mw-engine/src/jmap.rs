@@ -4817,12 +4817,15 @@ impl Engine {
             .as_deref()
             .and_then(|s| serde_json::from_str::<Value>(s).ok())
             .and_then(|v| v.get("accountDraft").filter(|v| !v.is_null()).cloned())
-            && self
+            && let Err(kept) = self
                 .cleanup_account_draft_after_send(account_id, &reference)
                 .await
-                .is_err()
         {
-            problem = Some("sent; saved account draft cleanup is pending; inspect Drafts".into());
+            let note = kept.note();
+            problem = Some(match problem {
+                Some(earlier) => format!("{earlier}; {note}"),
+                None => note,
+            });
         }
         if let Some(note) = problem {
             tracing::warn!("submission {sub_id} was {note}; filing will not be retried");
@@ -4962,15 +4965,24 @@ impl Engine {
     ) -> Option<String> {
         let at = self.upstream_draft_ref(account_id, email_id).await?;
         let outcome = rt.backend.expunge_messages(&[at]).await;
-        // Forgotten either way: a copy the server will not remove now is not
-        // retried at every later send.
-        let forget = self
+        // A failure of this attempt (connection, server error) is retried by
+        // the next syncs of that folder (`retry_sent_draft_copy_removals`,
+        // t130 cause 4); the entry stays, marked. Removed, or a server that
+        // cannot remove one message: forgotten.
+        let retry = matches!(&outcome, Err(e) if !matches!(e, EngineError::Unsupported(_)));
+        let record = self
             .update_upstream_drafts(account_id, |map| {
-                map.remove(email_id);
+                if retry {
+                    if let Some(entry) = map.get_mut(email_id).and_then(Value::as_object_mut) {
+                        entry.insert("retry".into(), json!(0));
+                    }
+                } else {
+                    map.remove(email_id);
+                }
             })
             .await;
-        if let Err(e) = forget {
-            tracing::warn!("draft {email_id}: could not forget its copy on the mail server: {e}");
+        if let Err(e) = record {
+            tracing::warn!("draft {email_id}: could not update the record of its copy on the mail server: {e}");
         }
         match outcome {
             Ok(()) => None,
@@ -4983,8 +4995,75 @@ impl Engine {
                 None
             }
             Err(e) => Some(format!(
-                "sent, but the copy in Drafts on the mail server could not be removed: {e}"
+                "sent, but the copy in Drafts on the mail server could not be removed yet (it is tried again at the next syncs): {e}"
             )),
+        }
+    }
+
+    /// Try again to remove the Drafts copies of sent messages whose removal
+    /// failed (`remove_upstream_draft`), at a sync of the folder they are in.
+    /// Each entry is the copy's own UID under the UIDVALIDITY it was APPENDed
+    /// with, so nothing else can be removed: under another UIDVALIDITY the
+    /// entry is dropped, not used. After [`DRAFT_COPY_RETRIES`] failed
+    /// attempts it is dropped too, and the copy is then listed like any other
+    /// message in Drafts (the submission's note already says it stayed).
+    pub(crate) async fn retry_sent_draft_copy_removals(
+        &self,
+        account_id: &str,
+        rt: &AccountRuntime,
+        mailbox: &str,
+        uidvalidity: u32,
+    ) {
+        let key = upstream_drafts_key(account_id);
+        let Ok(Some(stored)) = self.store().get_setting(&key).await else {
+            return;
+        };
+        let Ok(map) = serde_json::from_str::<Map<String, Value>>(&stored) else {
+            return;
+        };
+        let pending: Vec<(String, Option<u32>)> = map
+            .iter()
+            .filter(|(_, entry)| entry.get("retry").is_some() && entry["mailbox"].as_str() == Some(mailbox))
+            .map(|(id, entry)| {
+                let uid = (entry["uidvalidity"].as_u64() == Some(u64::from(uidvalidity)))
+                    .then(|| entry["uid"].as_u64().and_then(|v| u32::try_from(v).ok()))
+                    .flatten();
+                (id.clone(), uid)
+            })
+            .collect();
+        if pending.is_empty() {
+            return;
+        }
+        let refs: Vec<MessageRef> = pending
+            .iter()
+            .filter_map(|(_, uid)| *uid)
+            .map(|uid| MessageRef::Imap {
+                mailbox: RawMailboxRef { name: mailbox.to_string(), uidvalidity },
+                uidvalidity,
+                uid,
+            })
+            .collect();
+        let outcome = if refs.is_empty() { Ok(()) } else { rt.backend.expunge_messages(&refs).await };
+        let failed = matches!(&outcome, Err(e) if !matches!(e, EngineError::Unsupported(_)));
+        if let Err(e) = &outcome {
+            tracing::warn!("removing {} Drafts copies of sent messages failed again: {e}", refs.len());
+        }
+        let record = self
+            .update_upstream_drafts(account_id, |map| {
+                for (id, uid) in &pending {
+                    let attempts = map.get(id).and_then(|entry| entry["retry"].as_u64()).unwrap_or(0) + 1;
+                    if failed && uid.is_some() && attempts < DRAFT_COPY_RETRIES {
+                        if let Some(entry) = map.get_mut(id).and_then(Value::as_object_mut) {
+                            entry.insert("retry".into(), json!(attempts));
+                        }
+                    } else {
+                        map.remove(id);
+                    }
+                }
+            })
+            .await;
+        if let Err(e) = record {
+            tracing::warn!("could not update the record of Drafts copies of sent messages: {e}");
         }
     }
 
@@ -5119,27 +5198,36 @@ impl Engine {
         let Ok(map) = serde_json::from_str::<Map<String, Value>>(&stored) else {
             return HashSet::new();
         };
+        let in_folder = |entry: &Value| {
+            entry["mailbox"].as_str() == Some(mailbox)
+                && entry["uidvalidity"].as_u64() == Some(u64::from(uidvalidity))
+        };
+        // Copies of sent messages whose removal is being retried stay hidden
+        // while it is: the message is in Sent (or was not to be kept at all).
+        let retrying: HashSet<u32> = map
+            .values()
+            .filter(|entry| entry.get("retry").is_some() && in_folder(entry))
+            .filter_map(|entry| entry["uid"].as_u64().and_then(|v| u32::try_from(v).ok()))
+            .collect();
         let (ids, uids): (Vec<String>, Vec<u32>) = map
             .iter()
-            .filter(|(_, entry)| {
-                entry["mailbox"].as_str() == Some(mailbox)
-                    && entry["uidvalidity"].as_u64() == Some(u64::from(uidvalidity))
-            })
+            .filter(|(_, entry)| entry.get("retry").is_none() && in_folder(entry))
             .filter_map(|(email_id, entry)| {
                 let uid = entry["uid"].as_u64().and_then(|v| u32::try_from(v).ok())?;
                 Some((email_id.clone(), uid))
             })
             .unzip();
         if ids.is_empty() {
-            return HashSet::new();
+            return retrying;
         }
         match self.store().get_account_messages(account_id, &ids).await {
             Ok(rows) if rows.len() == uids.len() => uids
                 .into_iter()
                 .zip(rows)
                 .filter_map(|(uid, row)| row.map(|_| uid))
+                .chain(retrying)
                 .collect(),
-            _ => HashSet::new(),
+            _ => retrying,
         }
     }
 
@@ -7770,6 +7858,10 @@ pub(crate) fn claim_send(id: &str) -> Option<SendClaim> {
 
 /// The `settings` key holding where the drafts composed for `account_id` sit on
 /// the mail server: a JSON object, Email id → `{ mailbox, uidvalidity, uid }`.
+/// Failed attempts after which the removal of a sent message's Drafts copy is
+/// given up (`retry_sent_draft_copy_removals`): one per sync of Drafts.
+const DRAFT_COPY_RETRIES: u64 = 5;
+
 fn upstream_drafts_key(account_id: &str) -> String {
     format!("draft_upstream:{account_id}")
 }

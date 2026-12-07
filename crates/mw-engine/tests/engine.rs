@@ -2564,10 +2564,6 @@ mod t129_account_draft_send {
     use mw_store::account_drafts::{AccountDraft, DraftClaim, DraftDiscard, DraftSave};
 
     const DRAFT: &str = "logical-draft";
-    const STALE: &str = "this draft was saved again after this window last saved it, for example in another tab; choose Save to Drafts here, then send again";
-    const UNCONFIRMED: &str = "the last save of this draft has not been confirmed yet; wait a moment, choose Save to Drafts, then send again";
-    const DISCARD_RESERVED: &str = "a discard of this draft was started and has not finished; discard it again, or copy the text into a new message and send that";
-    const OLD_COPY: &str = "an earlier copy of this draft has not been removed from the Drafts folder yet; choose Save to Drafts, then send again";
     const OTHER_ACCOUNT: &str = "this draft was saved under a different account than the one sending it; copy the text into a new message and send that";
     const GONE: &str = "the saved copy of this draft no longer exists, so it may already have been sent or discarded elsewhere; check Sent, and copy the text into a new message if it still has to go out";
 
@@ -2832,48 +2828,81 @@ mod t129_account_draft_send {
         assert_sent_and_cleaned(&f, &response).await;
     }
 
-    /// Cause B. A revision older than the stored one is refused, and the
-    /// current one is accepted.
+    /// Release a held send and return what its submission says afterwards:
+    /// exactly one SMTP hand-off, whatever happened to the saved draft.
+    async fn release_once(f: &Fixture, response: &Value) -> Value {
+        let submission = method_result(response, "s")["created"]["send"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("not queued: {response}"))
+            .to_string();
+        let listed = jmap(&f.h, json!([["EmailSubmission/query", {}, "q"]])).await;
+        assert_eq!(method_result(&listed, "q")["ids"], json!([submission]), "one submission: {listed}");
+        let released = jmap(&f.h, json!([["EmailSubmission/set", {"update": {submission.clone(): {"sendAt": null, "mailwomanHoldSeconds": 0}}}, "s"]])).await;
+        assert!(method_result(&released, "s")["notUpdated"].get(&submission).is_none(), "{released}");
+        assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 1);
+        let got = jmap(&f.h, json!([["EmailSubmission/get", {"ids": [submission]}, "g"]])).await;
+        method_result(&got, "g")["list"][0].clone()
+    }
+
+    /// t130, user decision "drafts state and sending are different": a
+    /// revision older than the stored one (another window saved again) does
+    /// not refuse the send. The composer's text goes out once; the newer saved
+    /// draft is not the text that was sent, so it is kept, and the submission
+    /// says so with the code `draftStale`.
     #[tokio::test]
-    async fn send_refuses_account_draft_with_stale_revision() {
+    async fn send_with_a_stale_revision_sends_once_and_keeps_the_newer_draft() {
+        let f = fixture().await;
+        let message = spec("Stale revision");
+        let first = save(&f, "save-one", None, &message).await.revision.unwrap();
+        let second = save(&f, "save-two", Some(&first), &spec("Newer text")).await.revision.unwrap();
+        assert_ne!(first, second);
+        let response = send(&f, &message, &first).await;
+        let submission = release_once(&f, &response).await;
+        assert!(submission["mailwomanLastError"].as_str().is_some_and(|e| e.contains("[draftStale]")), "{submission}");
+        assert_eq!(row(&f).await.unwrap().revision.as_deref(), Some(second.as_str()));
+        assert_eq!(upstream_drafts(&f.h), ["Newer text"]);
+    }
+
+    /// The same when the newer save was refused: the revision still differs.
+    #[tokio::test]
+    async fn send_with_a_stale_revision_after_a_refused_newer_save_sends_once() {
         let f = fixture().await;
         let message = spec("Stale revision");
         let first = save(&f, "save-one", None, &message).await.revision.unwrap();
         let second = save(&f, "save-two", Some(&first), &message).await.revision.unwrap();
-        assert_ne!(first, second);
-        let response = send(&f, &message, &first).await;
-        assert_refused(&f, &response, STALE).await;
-        assert_eq!(row(&f).await.unwrap().revision.as_deref(), Some(second.as_str()));
-        // A revision mismatch is refused in the same way when the newer save was refused.
         assert!(matches!(claim(&f, "save-three", Some(&second)).await, DraftClaim::Claimed));
         assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-three").await.unwrap());
         let response = send(&f, &message, &first).await;
-        assert_refused(&f, &response, STALE).await;
-        let response = send(&f, &message, &second).await;
-        assert_sent_and_cleaned(&f, &response).await;
-    }
-
-    /// A save that was claimed, or whose APPEND outcome is unknown, may still
-    /// write a new copy: the send is refused in both states.
-    #[tokio::test]
-    async fn send_refuses_account_draft_while_a_save_is_unconfirmed() {
-        let f = fixture().await;
-        let message = spec("Unconfirmed save");
-        let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
-        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
-        let response = send(&f, &message, &revision).await;
-        assert_refused(&f, &response, UNCONFIRMED).await;
-        assert!(f.h.engine.store().uncertain_account_draft(&f.owner, DRAFT, "save-two").await.unwrap());
-        let response = send(&f, &message, &revision).await;
-        assert_refused(&f, &response, UNCONFIRMED).await;
+        let submission = release_once(&f, &response).await;
+        assert!(submission["mailwomanLastError"].as_str().is_some_and(|e| e.contains("[draftStale]")), "{submission}");
         assert!(row(&f).await.is_some());
     }
 
-    /// Cause C. A discard that reserved the draft and then failed upstream
-    /// leaves its marker; the send is refused and says so. The same holds
-    /// for a replaced copy that has not been removed yet, with its own text.
+    /// A save that was claimed, or whose APPEND outcome is unknown, may still
+    /// write a new copy: the send goes out once, and that draft is kept
+    /// (`draftSaveUnconfirmed`) rather than removed under a running save.
     #[tokio::test]
-    async fn send_refuses_account_draft_with_reserved_discard() {
+    async fn send_while_a_save_is_unconfirmed_sends_once_and_keeps_the_draft() {
+        for uncertain in [false, true] {
+            let f = fixture().await;
+            let message = spec("Unconfirmed save");
+            let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
+            assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+            if uncertain {
+                assert!(f.h.engine.store().uncertain_account_draft(&f.owner, DRAFT, "save-two").await.unwrap());
+            }
+            let response = send(&f, &message, &revision).await;
+            let submission = release_once(&f, &response).await;
+            assert!(submission["mailwomanLastError"].as_str().is_some_and(|e| e.contains("[draftSaveUnconfirmed]")), "{submission}");
+            assert!(row(&f).await.is_some());
+        }
+    }
+
+    /// Cause C, now: a discard that reserved the draft and then failed
+    /// upstream no longer blocks Send. The message goes out once and the
+    /// cleanup after the send completes the discard.
+    #[tokio::test]
+    async fn send_after_a_failed_discard_sends_once_and_completes_the_discard() {
         let f = fixture().await;
         let message = spec("Reserved discard");
         let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
@@ -2882,12 +2911,16 @@ mod t129_account_draft_send {
             DraftDiscard::Ready(_)
         ));
         let response = send(&f, &message, &revision).await;
-        assert_refused(&f, &response, DISCARD_RESERVED).await;
-        assert!(row(&f).await.is_some());
+        let submission = release_once(&f, &response).await;
+        assert_eq!(submission["mailwomanLastError"], Value::Null, "{submission}");
+        assert!(row(&f).await.is_none());
+        assert_eq!(upstream_drafts(&f.h), Vec::<String>::new());
     }
 
+    /// A replaced copy that has not been removed yet does not block Send:
+    /// the message goes out once, then the old copy and the draft are removed.
     #[tokio::test]
-    async fn send_refuses_account_draft_whose_replaced_copy_is_not_removed_yet() {
+    async fn send_with_a_replaced_copy_pending_sends_once_and_removes_both_copies() {
         let f = fixture().await;
         let message = spec("Old copy pending");
         let first = save(&f, "save-one", None, &message).await;
@@ -2897,8 +2930,46 @@ mod t129_account_draft_send {
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
         let second = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3).await.unwrap().unwrap();
         assert_eq!(second.cleanup_email_id, first.email_id);
+        assert_eq!(upstream_drafts(&f.h).len(), 2);
         let response = send(&f, &message, second.revision.as_deref().unwrap()).await;
-        assert_refused(&f, &response, OLD_COPY).await;
+        let submission = release_once(&f, &response).await;
+        assert_eq!(submission["mailwomanLastError"], Value::Null, "{submission}");
+        assert!(row(&f).await.is_none());
+        assert_eq!(upstream_drafts(&f.h), Vec::<String>::new());
+    }
+
+    /// Cause 5: an old copy the user moved out of Drafts, or whose \Draft
+    /// flag was removed, is ordinary mail now. Its removal counts as done and
+    /// the message is left where it is; before, the marker stayed for good and
+    /// blocked that draft's saves and sends.
+    #[tokio::test]
+    async fn an_old_copy_moved_or_unflagged_by_the_user_no_longer_blocks_its_draft() {
+        for moved in [true, false] {
+            let f = fixture().await;
+            let message = spec("Handled by the user");
+            let first = save(&f, "save-one", None, &message).await;
+            let old = first.email_id.clone().unwrap();
+            let revision = first.revision.clone().unwrap();
+            assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+            let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.unwrap();
+            let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
+            let second = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3).await.unwrap().unwrap();
+            assert_eq!(second.cleanup_email_id.as_deref(), Some(old.as_str()));
+            let patch = if moved {
+                let archive = mailbox_id(&jmap(&f.h, json!([["Mailbox/get", {}, "mb"]])).await, "archive");
+                json!({ "mailboxIds": { archive: true } })
+            } else {
+                json!({ "keywords/$draft": null })
+            };
+            let out = jmap(&f.h, json!([["Email/set", {"update": {old.clone(): patch}}, "u"]])).await;
+            assert!(method_result(&out, "u")["notUpdated"].get(&old).is_none(), "{out}");
+            let expunges = f.h.backend.expunge_calls.load(Ordering::SeqCst);
+            f.h.engine.cleanup_account_draft(&f.h.account_id, &old).await.unwrap();
+            assert_eq!(f.h.backend.expunge_calls.load(Ordering::SeqCst), expunges, "nothing is removed");
+            assert!(f.h.engine.store().account_draft_cleanup_done(&f.owner, DRAFT, &old).await.unwrap());
+            let got = jmap(&f.h, json!([["Email/get", {"ids": [old.clone()], "properties": ["id"]}, "g"]])).await;
+            assert_eq!(method_result(&got, "g")["list"].as_array().map(Vec::len), Some(1), "the user's message stays: {got}");
+        }
     }
 
     #[tokio::test]
@@ -3393,5 +3464,48 @@ mod t130_draft_duplicates {
         assert_eq!(upstream_drafts(&h), Vec::<String>::new());
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+    }
+
+    // -- cause 4: the removal of a sent message's Drafts copy failed ----------
+
+    /// The removal after the send failed once (connection lost): it is tried
+    /// again at the next sync of Drafts, the copy is not listed meanwhile, and
+    /// once the server answers it is gone. Before, it was forgotten after the
+    /// one failure and came back as a Drafts row for a message already sent.
+    #[tokio::test]
+    async fn a_failed_copy_removal_after_a_send_is_retried_at_the_next_sync() {
+        let h = fixture().await;
+        h.backend.expunge_fails.store(true, Ordering::SeqCst);
+        let resp = send(&h, "Sent once", json!({})).await;
+        let submission = method_result(&resp, "submit")["created"]["send"]["id"].as_str().unwrap_or_else(|| panic!("{resp}")).to_string();
+        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1);
+        let got = jmap(&h, json!([["EmailSubmission/get", { "ids": [submission] }, "g"]])).await;
+        assert!(method_result(&got, "g")["list"][0]["mailwomanLastError"].as_str().is_some_and(|e| e.contains("tried again")), "{got}");
+        assert_eq!(upstream_drafts(&h), ["Sent once"]);
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+        h.backend.expunge_fails.store(false, Ordering::SeqCst);
+        h.engine.resync(&h.account_id).await.unwrap();
+        assert_eq!(upstream_drafts(&h), Vec::<String>::new());
+        assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+        assert_eq!(listed(&h, "sent").await, ["Sent once"]);
+        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1, "the retry never sends");
+    }
+
+    /// A removal that keeps failing is given up after five syncs; the copy is
+    /// then a message in Drafts the user sees (and can delete).
+    #[tokio::test]
+    async fn a_copy_that_cannot_be_removed_is_listed_after_the_retries_run_out() {
+        let h = fixture().await;
+        h.backend.expunge_fails.store(true, Ordering::SeqCst);
+        send(&h, "Stuck copy", json!({})).await;
+        for _ in 0..5 {
+            h.engine.resync(&h.account_id).await.unwrap();
+            assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
+        }
+        let drafts = role_id(&h, "drafts").await;
+        h.engine.refresh_mailbox(&h.account_id, Some(&drafts)).await.unwrap();
+        assert_eq!(listed(&h, "drafts").await, ["Stuck copy"]);
+        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1);
     }
 }

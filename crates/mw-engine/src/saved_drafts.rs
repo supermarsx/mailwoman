@@ -6,12 +6,32 @@ use std::sync::Arc;
 
 // Why a send that names a saved draft is refused. Each text completes
 // "The server refused to send this message: …. Nothing was sent."
+// Only these two remain (t130, user decision 2026-12-07 "drafts state and
+// sending are different"): the state of the saved copy (a newer save
+// elsewhere, a save not yet confirmed, a discard or an old-copy removal not
+// finished) never refuses a send; it only decides what the cleanup after the
+// send may remove (`cleanup_account_draft_after_send`). A draft that no longer
+// exists may already have been sent from another window, so that one still
+// refuses: it is what keeps the same draft from going out twice.
 const DRAFT_SEND_GONE: &str = "the saved copy of this draft no longer exists, so it may already have been sent or discarded elsewhere; check Sent, and copy the text into a new message if it still has to go out";
 const DRAFT_SEND_OTHER_ACCOUNT: &str = "this draft was saved under a different account than the one sending it; copy the text into a new message and send that";
-const DRAFT_SEND_STALE: &str = "this draft was saved again after this window last saved it, for example in another tab; choose Save to Drafts here, then send again";
-const DRAFT_SEND_UNCONFIRMED: &str = "the last save of this draft has not been confirmed yet; wait a moment, choose Save to Drafts, then send again";
-const DRAFT_SEND_DISCARD_RESERVED: &str = "a discard of this draft was started and has not finished; discard it again, or copy the text into a new message and send that";
-const DRAFT_SEND_OLD_COPY: &str = "an earlier copy of this draft has not been removed from the Drafts folder yet; choose Save to Drafts, then send again";
+
+/// Why the saved draft was kept after its message was sent: the code (stable,
+/// for the Outbox to show) and the sentence of the submission's note. The
+/// send stands in every case.
+pub(super) struct DraftKept {
+    pub(super) code: &'static str,
+    pub(super) why: String,
+}
+impl DraftKept {
+    fn new(code: &'static str, why: impl Into<String>) -> Self {
+        Self { code, why: why.into() }
+    }
+    /// The submission note: "sent, but …", with the code in brackets.
+    pub(super) fn note(&self) -> String {
+        format!("sent, but the saved draft was kept [{}]: {}; inspect Drafts", self.code, self.why)
+    }
+}
 
 /// Attachment and inline bytes one draft may carry: the bound the send path
 /// puts on a message's attachments (`compose_from_spec`), so a message that
@@ -375,81 +395,103 @@ impl Engine {
             .account_draft(&owner, id)
             .await?
             .ok_or_else(|| EngineError::Protocol(DRAFT_SEND_GONE.into()))?;
-        // Each refusal names its own condition and the next step; the text
-        // reaches the person sending (t129). Nothing is queued on a refusal.
-        let refusal = if row.account_id != account_id {
-            Some(DRAFT_SEND_OTHER_ACCOUNT)
-        } else if row.revision.as_deref() != Some(revision) {
-            Some(DRAFT_SEND_STALE)
-        } else if !matches!(row.status.as_str(), "saved" | "refused") {
-            // `claimed` or `uncertain`: an APPEND may still write a new copy.
-            // `refused` is accepted: a refused save leaves the revision, the
-            // stored state and the Drafts copy as the last good save wrote
-            // them, and the cleanup after the send accepts it as well
-            // (`claim_account_draft_discard`, `complete_account_draft_discard`).
-            Some(DRAFT_SEND_UNCONFIRMED)
-        } else if row.cleanup_email_id.is_some() {
-            Some(if row.cleanup_email_id == row.email_id {
-                DRAFT_SEND_DISCARD_RESERVED
-            } else {
-                DRAFT_SEND_OLD_COPY
-            })
-        } else {
-            None
-        };
-        if let Some(text) = refusal {
-            return Err(EngineError::Protocol(text.into()));
+        // A stale revision, an unconfirmed save, a discard or an old-copy
+        // removal still pending do not refuse the send (t130): the composer's
+        // text is what goes out, and the cleanup after the send decides from
+        // the row as it is then what may be removed. Nothing here queues a
+        // second submission; the refusals below queue nothing at all.
+        if row.account_id != account_id {
+            return Err(EngineError::Protocol(DRAFT_SEND_OTHER_ACCOUNT.into()));
         }
         Ok(Some(json!({"owner":owner,"id":id,"revision":revision})))
     }
+    /// After the message was sent: remove the saved draft it was sent from,
+    /// when that is still the revision the composer held. `Err` says why the
+    /// draft was kept; the send stands either way. Never removes a revision
+    /// saved after the one sent (another window's newer text), and never a
+    /// draft whose save may still be writing a copy.
     pub(super) async fn cleanup_account_draft_after_send(
         &self,
         account_id: &str,
         value: &Value,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), DraftKept> {
         use mw_store::account_drafts::DraftDiscard;
+        let failed = |e: EngineError| DraftKept::new("draftCleanupFailed", e.to_string());
         let owner = self
             .store()
             .native_personal_subject(account_id)
-            .await?
-            .ok_or_else(|| EngineError::Unsupported("draft owner unavailable".into()))?;
+            .await
+            .map_err(|e| failed(e.into()))?
+            .ok_or_else(|| DraftKept::new("draftOwnerChanged", "the draft owner is unavailable"))?;
         if value.get("owner").and_then(Value::as_str) != Some(owner.as_str()) {
-            return Err(EngineError::Protocol(
-                "draft owner changed; saved copy retained".into(),
-            ));
+            return Err(DraftKept::new("draftOwnerChanged", "the draft owner changed"));
         }
-        let id = value["id"]
-            .as_str()
-            .ok_or_else(|| EngineError::Protocol("draft reference unavailable".into()))?;
-        let revision = value["revision"]
-            .as_str()
-            .ok_or_else(|| EngineError::Protocol("draft revision unavailable".into()))?;
-        let row = match self
-            .store()
-            .claim_account_draft_discard(&owner, id, Some(revision))
-            .await?
-        {
-            DraftDiscard::Gone => return Ok(()),
-            DraftDiscard::Ready(row) => row,
-            _ => {
-                return Err(EngineError::Protocol(
-                    "saved draft changed or cleanup is pending; copy retained".into(),
-                ));
+        let (Some(id), Some(revision)) = (value["id"].as_str(), value["revision"].as_str()) else {
+            return Err(DraftKept::new("draftCleanupFailed", "the draft reference is incomplete"));
+        };
+        // An old copy left by a save is removed first, then the claim is
+        // tried again once: that marker alone does not keep the draft.
+        let mut attempt = 0;
+        let row = loop {
+            attempt += 1;
+            match self
+                .store()
+                .claim_account_draft_discard(&owner, id, Some(revision))
+                .await
+                .map_err(|e| failed(e.into()))?
+            {
+                DraftDiscard::Gone => return Ok(()),
+                DraftDiscard::Ready(row) => break row,
+                DraftDiscard::Conflict => {
+                    return Err(DraftKept::new(
+                        "draftStale",
+                        "it was saved again after the sent version, for example in another window",
+                    ));
+                }
+                DraftDiscard::Uncertain => {
+                    return Err(DraftKept::new(
+                        "draftSaveUnconfirmed",
+                        "a save of it had not been confirmed when the message was sent",
+                    ));
+                }
+                DraftDiscard::CleanupPending if attempt == 1 => {
+                    self.finish_old_draft_copy(account_id, &owner, id)
+                        .await
+                        .map_err(|e| DraftKept::new("draftCleanupPending", e.to_string()))?;
+                }
+                _ => {
+                    return Err(DraftKept::new(
+                        "draftCleanupPending",
+                        "an earlier copy of it is still being removed",
+                    ));
+                }
             }
         };
         let email = row
             .email_id
             .as_deref()
-            .ok_or_else(|| EngineError::Protocol("draft message unavailable".into()))?;
-        self.cleanup_account_draft(account_id, email).await?;
+            .ok_or_else(|| DraftKept::new("draftCleanupFailed", "the draft message is unavailable"))?;
+        self.cleanup_account_draft(account_id, email).await.map_err(failed)?;
         if !self
             .store()
             .complete_account_draft_discard(&owner, id, revision, email)
-            .await?
+            .await
+            .map_err(|e| failed(e.into()))?
         {
-            return Err(EngineError::Protocol(
-                "draft cleanup confirmation unavailable".into(),
-            ));
+            return Err(DraftKept::new("draftCleanupFailed", "the removal could not be confirmed"));
+        }
+        Ok(())
+    }
+
+    /// Remove the old copy a save left behind and clear its marker.
+    async fn finish_old_draft_copy(&self, account_id: &str, owner: &str, id: &str) -> Result<()> {
+        let row = self.store().account_draft(owner, id).await?;
+        let Some(old) = row.and_then(|row| row.cleanup_email_id.filter(|old| Some(old) != row.email_id.as_ref())) else {
+            return Ok(());
+        };
+        self.cleanup_account_draft(account_id, &old).await?;
+        if !self.store().account_draft_cleanup_done(owner, id, &old).await? {
+            return Err(EngineError::Protocol("the earlier copy's removal could not be confirmed".into()));
         }
         Ok(())
     }
@@ -514,22 +556,28 @@ impl Engine {
             }
             Err(error) => return Err(error.into()),
         };
-        if row.uid == 0
-            || row.uidvalidity == 0
-            || !flags_from_json(&row.flags_json).contains(&Flag::Draft)
-        {
+        if row.uid == 0 || row.uidvalidity == 0 {
             return Err(EngineError::Unsupported(
                 "old draft is no longer an upstream draft".into(),
             ));
         }
+        // Moved out of Drafts or no longer flagged \Draft (here or in another
+        // mail program): the user now treats it as ordinary mail. It is left
+        // where it is and the removal counts as done, so the marker does not
+        // block that draft for good (t130, cause 5).
+        if !flags_from_json(&row.flags_json).contains(&Flag::Draft) {
+            tracing::info!("draft copy {email_id} is no longer flagged as a draft; left in place");
+            return Ok(());
+        }
         let view = self.mailbox_role_view(account_id).await?;
-        let mailbox = view
+        let Some(mailbox) = view
             .mailboxes
             .iter()
             .find(|m| m.id == row.mailbox_id && m.role.as_deref() == Some("drafts"))
-            .ok_or_else(|| {
-                EngineError::Unsupported("old draft was moved; retain it for review".into())
-            })?;
+        else {
+            tracing::info!("draft copy {email_id} was moved out of Drafts; left in place");
+            return Ok(());
+        };
         let runtime = self
             .runtime(account_id)
             .ok_or_else(|| EngineError::Unsupported("account is not connected".into()))?;
