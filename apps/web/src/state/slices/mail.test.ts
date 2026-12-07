@@ -598,7 +598,10 @@ describe('mail slice — what a send puts on the wire', () => {
   });
 
   it('marks the original $answered once the reply is accepted, and unmarks it when the send is cancelled', async () => {
-    await withInbox([email('orig')], async (mail, { jmap }) => {
+    await withInbox([email('orig')], async (mail, { jmap, client }) => {
+      // A storage authority, so the cancelled message reopens as a stored draft.
+      vi.mocked(client.login).mockResolvedValueOnce({ username: 'me@example.org', accountId: 'acct1', storageAuthority: 'msa1_answered_test_authority' });
+      await mail.login({ username: 'me@example.org', password: 'p' });
       jmap.mockClear();
       await mail.sendMessage({
         to: 'you@example.org',
@@ -614,11 +617,31 @@ describe('mail slice — what a send puts on the wire', () => {
       ]);
 
       jmap.mockClear();
+      // t130: after the cancel, the queued message (draft1) is checked and removed from Drafts.
+      const original = jmap.getMockImplementation()!;
+      jmap.mockImplementation(async (request: JmapRequest): Promise<JmapResponse> => {
+        const [first] = request.methodCalls;
+        if (first?.[0] === 'EmailSubmission/get') {
+          return { methodResponses: [
+            ['EmailSubmission/get', { accountId: 'acct1', list: [{ id: 'sub1', emailId: 'draft1', undoStatus: 'canceled' }] }, 'subs'],
+            ['Email/get', { accountId: 'acct1', list: [{ id: 'draft1', keywords: { $draft: true } }] }, 'kw'],
+          ], sessionState: 's' };
+        }
+        if (first?.[0] === 'Email/set' && first[1]['destroy'] !== undefined) {
+          return { methodResponses: [['Email/set', { accountId: 'acct1', destroyed: ['draft1'] }, 'd']], sessionState: 's' };
+        }
+        return original(request);
+      });
       await mail.undoNow();
       const after = jmap.mock.calls.map((c) => (c[0] as JmapRequest).methodCalls);
       expect(after).toEqual([
         [['EmailSubmission/set', { accountId: 'acct1', update: { sub1: { undoStatus: 'canceled' } } }, 'set']],
         [['Email/set', { accountId: 'acct1', update: { orig: { 'keywords/$answered': null } } }, 'set']],
+        [
+          ['EmailSubmission/get', { accountId: 'acct1', ids: null }, 'subs'],
+          ['Email/get', { accountId: 'acct1', ids: ['draft1'], properties: ['id', 'keywords'] }, 'kw'],
+        ],
+        [['Email/set', { accountId: 'acct1', destroy: ['draft1'] }, 'd']],
       ]);
     });
   });

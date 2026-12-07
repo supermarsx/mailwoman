@@ -3163,6 +3163,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       // toast says so; a recalled message reopens as a draft (queuedSend.ts).
       const queued: QueuedSend = {
         accountId: acct, submissionId, holdSeconds, input, call: jmapCall,
+        ...(typeof setRes.created?.['draft']?.id === 'string' ? { emailId: setRes.created['draft'].id } : {}),
         current: sendAuthorityCurrent, onRecalled: () => markSources(false),
       };
       if (holdSeconds > 0) {
