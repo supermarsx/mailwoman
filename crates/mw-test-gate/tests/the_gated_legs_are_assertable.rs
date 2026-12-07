@@ -40,7 +40,7 @@ fn each_reason_names_a_gate_variable() {
 #[test]
 fn store_dual_backends_list_requires_them_rather_than_marking_them() {
     // The value `ci.yml`'s store-dual-backend step actually sets.
-    let req = mw_test_gate::Require::parse(Some("MW_E14_PG_DSN,DATABASE_URL_PG"));
+    let req = mw_test_gate::Require::parse(Some("MW_E14_PG_DSN,DATABASE_URL_PG,MW_TEST_PG"));
     for reason in REASONS {
         assert!(
             !mw_test_gate::is_unmatched(&req, reason),

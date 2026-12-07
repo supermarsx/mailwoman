@@ -2079,6 +2079,12 @@ jobs:
           # fallback. Without it their Postgres legs printed a skip and reported
           # `ok` here. Same database as above.
           MW_E14_PG_DSN: "postgres://mailwoman:mailwoman@127.0.0.1:5432/mailwoman"
+          # t121-f1: the mw-server-core PostgreSQL legs (guard snapshot, guard
+          # read budgets, revocation matrix, write-behind accounting, session
+          # watch) and several mw-store / mw-engine legs read ONLY MW_TEST_PG, so
+          # they printed a skip and reported `ok` here. Same database; the tests
+          # that need isolation create their own database or schema on it.
+          MW_TEST_PG: "postgres://mailwoman:mailwoman@127.0.0.1:5432/mailwoman"
           # v6_e2e reads rows straight out of the containers with `docker exec`,
           # and defaults to the names of a hand-rolled throwaway pair
           # (`mw-e13-pg` / `mw-e13-valkey`) that do not exist here — four tests
@@ -2095,7 +2101,7 @@ jobs:
           # manufacture ~36 false failures out of skips that are correct.
           # A name the step never exports fails on the first skip, so a typo
           # cannot quietly require nothing.
-          MW_REQUIRE_LIVE: "MW_E14_PG_DSN,DATABASE_URL_PG"
+          MW_REQUIRE_LIVE: "MW_E14_PG_DSN,DATABASE_URL_PG,MW_TEST_PG"
           # Collect the skip records so the step below can count the ones the list
           # above cannot speak to. Only list-mode steps need this: under `all` a
           # variable-less reason is already asserted, so nothing is out of reach.
