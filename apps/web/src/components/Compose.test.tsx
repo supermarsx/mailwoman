@@ -3,6 +3,7 @@ import {webcrypto} from 'node:crypto';
 import {setImmediate as yieldToNode} from 'node:timers/promises';
 import {chooseComposeFormat,structuredComposeEditor} from './compose/nativeHtmlTestHarness.ts';
 import {htmlMessageDocument} from './compose/htmlMessage.ts';
+import {CHECKSUM_TEXT_SEPARATOR} from './compose/outgoingExtras.ts';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {initSync} from '../wasm/mw-sanitize/mw_sanitize.js';
@@ -372,6 +373,7 @@ describe('Compose', () => {
 
   it('sends the checksums of an HTML message as a separate block with spacing, a separator and a heading, not as preformatted text',async()=>{
     let finish!:(response:Response)=>void;
+    reportOffline(false); // a failed request in an earlier test can leave the client offline, and the session is then never read
     const base=mockUploadFetch();vi.stubGlobal('crypto',webcrypto);
     vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>String(input)==='/d'?new Promise<Response>(resolve=>{finish=resolve;}):base(input)));
     const client=makeClient();const app=createOwnedAppState(client);
@@ -382,7 +384,8 @@ describe('Compose', () => {
     await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).not.toBeNull());
     const editor=frame.contentDocument!.getElementById('mw-native-editor')!;
     editor.innerHTML='<p>Hello</p>';fireEvent.input(editor);
-    fireEvent.click(screen.getByLabelText('Include SHA-256 hashes of attached files'));
+    // The option may still be on from an earlier composer in this file; click it only when it is off.
+    const hashes=screen.getByLabelText('Include SHA-256 hashes of attached files') as HTMLInputElement;if(!hashes.checked)fireEvent.click(hashes);
     await waitFor(()=>expect(finish).toBeTypeOf('function'),{timeout:10_000});
     finish(new Response('abc'));
     await waitFor(()=>expect(screen.queryByTestId('compose-hash-status')).toBeNull());
@@ -399,6 +402,55 @@ describe('Compose', () => {
     expect(block.textContent).toContain('file.txt — ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     expect(block.querySelector('code')?.textContent).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     expect(doc.body.textContent!.indexOf('Hello')).toBeLessThan(doc.body.textContent!.indexOf('SHA-256 checksums'));
+  },20_000);
+
+  /** A reply with one attached file and checksums on, sent after `write` filled the body; returns the sent body value. */
+  async function sendReplyWithChecksums(format:'plain'|'html',write:()=>Promise<void>|void):Promise<string>{
+    let finish!:(response:Response)=>void;
+    reportOffline(false); // a failed request in an earlier test can leave the client offline, and the session is then never read
+    const base=mockUploadFetch();vi.stubGlobal('crypto',webcrypto);
+    vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>String(input)==='/d'?new Promise<Response>(resolve=>{finish=resolve;}):base(input)));
+    const client=makeClient();const app=createOwnedAppState(client);
+    render(()=><AppContext.Provider value={app}><Compose initial={{mode:'reply',to:'you@example.org',cc:'',subject:'Re: report',bodyHtml:'',bodyText:`${QUOTE_HEADER}\n> Can you send the report?`,inReplyTo:[],references:[],attachments:[{name:'file.txt',blobId:'original',size:3,contentType:'text/plain'}],quotesDecrypted:false}} onClose={()=>undefined}/></AppContext.Provider>);
+    await app.login({username:'me@example.org',password:'p'});
+    await chooseComposeFormat(format);
+    await write();
+    // The option may still be on from an earlier composer in this file; click it only when it is off.
+    const hashes=screen.getByLabelText('Include SHA-256 hashes of attached files') as HTMLInputElement;if(!hashes.checked)fireEvent.click(hashes);
+    await waitFor(()=>expect(finish).toBeTypeOf('function'),{timeout:10_000});
+    finish(new Response('abc'));
+    await waitFor(()=>expect(screen.queryByTestId('compose-hash-status')).toBeNull());
+    fireEvent.click(screen.getByRole('button',{name:'Send'}));
+    await waitFor(()=>expect(sendCount(client)).toBe(1));
+    return (sentBody(client) as {body:{value:string}}).body.value;
+  }
+  const QUOTE_HEADER='On 5 Dec 2026, Bea wrote:';
+  const ABC_HEX='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+
+  it('puts the checksums of a plain-text reply above the quoted text, after the own text',async()=>{
+    const text=await sendReplyWithChecksums('plain',()=>{
+      fireEvent.input(screen.getByLabelText('Body'),{target:{value:`Here it is.\n\n${QUOTE_HEADER}\n> Can you send the report?`}});
+    });
+    expect(text).toContain(`Here it is.\n\n${CHECKSUM_TEXT_SEPARATOR}\nSHA-256 checksums\nfile.txt — ${ABC_HEX}\n\n${QUOTE_HEADER}\n> Can you send the report?`);
+  },20_000);
+
+  it('puts the checksums of an HTML reply above the quoted text, after the own text',async()=>{
+    const value=await sendReplyWithChecksums('html',async()=>{
+      const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+      await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).not.toBeNull());
+      const editor=frame.contentDocument!.getElementById('mw-native-editor')!;
+      editor.innerHTML=`<p>Here it is.</p><p>${QUOTE_HEADER}</p><blockquote><p>Can you send the report?</p></blockquote>`;
+      fireEvent.input(editor);
+    });
+    const doc=new DOMParser().parseFromString(value,'text/html');
+    expect(doc.querySelector('pre')).toBeNull();
+    const block=Array.from(doc.body.querySelectorAll('div')).find(el=>el.firstElementChild?.textContent==='SHA-256 checksums')!;
+    expect(block).toBeDefined();
+    expect(block.nextElementSibling?.textContent).toBe(QUOTE_HEADER);
+    expect(block.closest('blockquote')).toBeNull();
+    const text=doc.body.textContent!;
+    expect(text.indexOf('Here it is.')).toBeLessThan(text.indexOf('SHA-256 checksums'));
+    expect(text.indexOf(ABC_HEX)).toBeLessThan(text.indexOf('Can you send the report?'));
   },20_000);
 
   it('persists the actual reply pane destination across draft resume without main reader context',async()=>{

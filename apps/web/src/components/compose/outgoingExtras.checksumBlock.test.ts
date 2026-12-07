@@ -1,14 +1,16 @@
 // The checksum block of the sent message: clear space and a heading between it and whatever
 // precedes it (signature, quoted reply text), in plain text and in HTML. The bodies are put
-// together in the order the Compose send path uses: the editor's body, then the block, then the
-// automatic signature (applySignature*) when the body does not already hold one.
+// together in the order the Compose send path uses: without quoted text, the editor's body, the
+// block, then the automatic signature (applySignature*) when the body holds none; with quoted text
+// (reply, forward), the automatic signature first and then the block right above the quote.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '../../api/http.ts';
 import { resetFileHashForTests } from '../../files/hash/fileHash.ts';
 import { applySignatureHtml, applySignaturePlain, wrapSignature } from './signatureRegion.ts';
 import {
   CHECKSUM_TEXT_SEPARATOR, attachmentChecksumBlock, attachmentHashManifest, checksumBlockHtml, checksumBlockText,
-  checksumHeading, checksumName, type ChecksumRow, type HashFile,
+  checksumHeading, checksumName, htmlHasQuote, placeChecksumHtml, placeChecksumText, plainQuoteStart,
+  type ChecksumRow, type HashFile,
 } from './outgoingExtras.ts';
 
 vi.mock('../../api/http.ts', () => ({ apiFetch: vi.fn() }));
@@ -31,14 +33,23 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllMocks(); resetFileHashForTests(); });
 
-/** Compose's plain path: `body + "\n\n" + block`, then the automatic signature if any. */
-function plainMessage(body: string, block: string, autoSignature?: string, quoteAnchor?: string): string {
-  const text = body + (block ? `\n\n${block}` : '');
-  return autoSignature === undefined ? text : applySignaturePlain(text, autoSignature, { position: 'end', quoteAnchor });
+type Position = 'above-quote' | 'below-quote' | 'end';
+const ANCHOR = 'On 5 Dec 2026, Bea wrote:';
+
+/** Compose's plain path: without quoted text, `body + "\n\n" + block` and then the automatic signature;
+ * with quoted text, the automatic signature first and then the block above the quote. */
+function plainMessage(body: string, block: string, autoSignature?: string, quoteAnchor?: string, position: Position = 'end'): string {
+  const quoted = block !== '' && plainQuoteStart(body, quoteAnchor) >= 0;
+  let text = quoted ? body : placeChecksumText(body, block, quoteAnchor);
+  if (autoSignature !== undefined) text = applySignaturePlain(text, autoSignature, { position, quoteAnchor });
+  return quoted ? placeChecksumText(text, block, quoteAnchor) : text;
 }
-/** Compose's rich path once the block is HTML: editor HTML + block, then the automatic signature if any. */
-function htmlMessage(body: string, block: string, autoSignature?: string): HTMLElement {
-  const html = autoSignature === undefined ? body + block : applySignatureHtml(body + block, autoSignature, 'sig', { position: 'end' });
+/** Compose's rich path, in the same order. */
+function htmlMessage(body: string, block: string, autoSignature?: string, quoteAnchor?: string, position: Position = 'end'): HTMLElement {
+  const quoted = block !== '' && htmlHasQuote(body, quoteAnchor);
+  let html = quoted ? body : body + block;
+  if (autoSignature !== undefined) html = applySignatureHtml(html, autoSignature, 'sig', { position, quoteAnchor });
+  if (quoted) html = placeChecksumHtml(html, block, quoteAnchor);
   const root = document.createElement('div');
   root.innerHTML = html;
   return root;
@@ -76,12 +87,34 @@ describe('checksum block in the plain-text body', () => {
     expect(text).toBe(`Hello Bea,\n\n${CHECKSUM_TEXT_SEPARATOR}\n${HEADING}\nreport.pdf — ${ABC}\nnotes final.txt — ${HELLO}\n\n\n-- \nAna Lima`);
   });
 
-  it('follows the quoted text of a reply, separated from it', () => {
-    const body = 'Thanks.\n\n-- \nAna Lima\n\nOn 5 Dec 2026, Bea wrote:\n> Can you send the report?\n> Thanks';
-    const lines = plainMessage(body, checksumBlockText(ROWS, HEADING)).split('\n');
-    const at = lines.indexOf(CHECKSUM_TEXT_SEPARATOR);
-    expect(lines.slice(at - 2, at + 2)).toEqual(['> Thanks', '', CHECKSUM_TEXT_SEPARATOR, HEADING]);
-    expect(lines.indexOf('-- ')).toBeLessThan(at);
+  it('goes above the quoted text of a reply: after the own text and signature, separated from both', () => {
+    const block = checksumBlockText(ROWS, HEADING);
+    const body = `Thanks.\n\n-- \nAna Lima\n\n${ANCHOR}\n> Can you send the report?\n> Thanks`;
+    expect(plainMessage(body, block, undefined, ANCHOR)).toBe(`Thanks.\n\n-- \nAna Lima\n\n${block}\n\n${ANCHOR}\n> Can you send the report?\n> Thanks`);
+  });
+
+  it('goes above the quoted text when nothing was written above it', () => {
+    const block = checksumBlockText(ROWS, HEADING);
+    expect(placeChecksumText(`${ANCHOR}\n> quoted`, block, ANCHOR)).toBe(`${block}\n\n${ANCHOR}\n> quoted`);
+  });
+
+  it('stays at the end when the quote is not found', () => {
+    const block = checksumBlockText(ROWS, HEADING);
+    expect(placeChecksumText('Hello', block, ANCHOR)).toBe(`Hello\n\n${block}`);
+    expect(placeChecksumText('Hello', block, undefined)).toBe(`Hello\n\n${block}`);
+  });
+
+  it.each([
+    ['above-quote', ['Thanks.', '-- ', CHECKSUM_TEXT_SEPARATOR, ANCHOR]],
+    ['below-quote', ['Thanks.', CHECKSUM_TEXT_SEPARATOR, ANCHOR, '-- ']],
+    ['end', ['Thanks.', CHECKSUM_TEXT_SEPARATOR, ANCHOR, '-- ']],
+  ] as const)('in a reply with the automatic signature %s, the block still sits right above the quote', (position, order) => {
+    const lines = plainMessage(`Thanks.\n\n${ANCHOR}\n> quoted`, checksumBlockText(ROWS, HEADING), 'Ana Lima', ANCHOR, position).split('\n');
+    const at = order.map(line => lines.indexOf(line));
+    expect(at.every(index => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(lines[lines.indexOf(ANCHOR) - 1]).toBe('');
+    expect(lines[lines.indexOf(ANCHOR) - 2]).toMatch(ROW_LINE);
   });
 
   it('keeps each checksum whole at the end of its line, and escapes a name that would break the line', () => {
@@ -135,11 +168,43 @@ describe('checksum block in the HTML body', () => {
     expect(after.at(-1)?.getAttribute('data-mw-signature')).toBe('sig');
   });
 
-  it('follows the quoted text of a reply', () => {
-    const body = `<p>Thanks.</p>${wrapSignature('<p>Ana Lima</p>', 'sig')}<p>On 5 Dec 2026, Bea wrote:</p><blockquote><p>Can you send the report?</p></blockquote>`;
-    const block = blockOf(htmlMessage(body, checksumBlockHtml(ROWS, HEADING)));
-    expect(block.previousElementSibling?.tagName).toBe('BLOCKQUOTE');
+  it('goes above the quoted text of a reply, between the signature and the quote', () => {
+    const body = `<p>Thanks.</p>${wrapSignature('<p>Ana Lima</p>', 'sig')}<p>${ANCHOR}</p><blockquote><p>Can you send the report?</p></blockquote>`;
+    const block = blockOf(htmlMessage(body, checksumBlockHtml(ROWS, HEADING), undefined, ANCHOR));
+    expect(block.previousElementSibling?.getAttribute('data-mw-signature')).toBe('sig');
+    expect(block.nextElementSibling?.textContent).toBe(ANCHOR);
     expect(block.closest('blockquote')).toBeNull();
+    expect(block.style.marginTop).toBe('24px');
+    expect(block.querySelector('code')?.textContent).toBe(ABC);
+  });
+
+  it('goes above the quote inside the sanitised body wrapper', () => {
+    const body = `<div class="mw-email-body"><p>Thanks.</p><div>${ANCHOR}<blockquote><p>quoted</p></blockquote></div></div>`;
+    const root = htmlMessage(body, checksumBlockHtml(ROWS, HEADING), undefined, ANCHOR);
+    const block = blockOf(root);
+    expect(block.parentElement?.classList.contains('mw-email-body')).toBe(true);
+    expect(block.previousElementSibling?.textContent).toBe('Thanks.');
+    expect(block.nextElementSibling?.textContent?.startsWith(ANCHOR)).toBe(true);
+  });
+
+  it('stays at the end of an HTML body whose quote is not found', () => {
+    const block = checksumBlockHtml(ROWS, HEADING);
+    expect(placeChecksumHtml('<p>Hello</p>', block, ANCHOR)).toBe(`<p>Hello</p>${block}`);
+    expect(htmlHasQuote('<p>Hello</p>', ANCHOR)).toBe(false);
+    expect(htmlHasQuote('<p>Hello</p>', undefined)).toBe(false);
+  });
+
+  it.each([
+    ['above-quote', ['Thanks.', 'Ana Lima', HEADING, ANCHOR]],
+    ['below-quote', ['Thanks.', HEADING, ANCHOR, 'Ana Lima']],
+    ['end', ['Thanks.', HEADING, ANCHOR, 'Ana Lima']],
+  ] as const)('in an HTML reply with the automatic signature %s, the block still sits right above the quote', (position, order) => {
+    const root = htmlMessage(`<p>Thanks.</p><p>${ANCHOR}</p><blockquote><p>quoted</p></blockquote>`, checksumBlockHtml(ROWS, HEADING), '<p>Ana Lima</p>', ANCHOR, position);
+    const text = root.textContent ?? '';
+    const at = order.map(part => text.indexOf(part));
+    expect(at.every(index => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(blockOf(root).nextElementSibling?.textContent).toBe(ANCHOR);
   });
 
   it('escapes names and the heading', () => {

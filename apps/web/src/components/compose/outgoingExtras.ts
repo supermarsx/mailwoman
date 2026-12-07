@@ -3,6 +3,7 @@ import { apiFetch } from '../../api/http.ts';
 import { buildDownloadUrl } from '../../viewers/attachments.ts';
 import { cachedDigest, hashBlob } from '../../files/hash/fileHash.ts';
 import { loadCatalog, rawT } from '../../i18n/index.ts';
+import { inertBody } from './richtext.ts';
 
 export interface HashFile { blobId:string; name:string; size:number; contentType:string|null }
 
@@ -117,4 +118,58 @@ export async function attachmentChecksumBlock(files:readonly HashFile[],template
   if(!rows.length)return {rows,text:'',html:''};
   const heading=await checksumHeading();
   return {rows,text:checksumBlockText(rows,heading),html:checksumBlockHtml(rows,heading)};
+}
+
+// ── Where the block goes ────────────────────────────────────────────────────
+//
+// A message without quoted text: after the body (the automatic signature, when the send adds
+// one, comes after the block, as before). A reply or forward with quoted text: above the quote,
+// after the sender's own text and signature. The quote is found by `anchor`, the first line of
+// the quoted text (its "On … wrote:" header), the same anchor the signature placement uses.
+
+const squashSpace=(value:string):string=>value.replace(/\s+/g,' ').trim();
+
+/** Where the quoted text starts in a plain body, or -1. */
+export function plainQuoteStart(body:string,anchor:string|undefined):number {
+  const wanted=anchor?.trim()??'';
+  return wanted?body.indexOf(wanted):-1;
+}
+
+/** The element the message content sits in (a sanitised body is wrapped in one `.mw-email-body`). */
+function contentOf(root:HTMLElement):HTMLElement {
+  const content=Array.from(root.childNodes).filter(node=>node.nodeType===1?(node as Element).tagName!=='STYLE':(node.textContent??'').trim()!=='');
+  const only=content.length===1?content[0]:undefined;
+  return only?.nodeType===1&&(only as Element).classList.contains('mw-email-body')?contentOf(only as HTMLElement):root;
+}
+
+function htmlQuoteNode(root:HTMLElement,anchor:string|undefined):{parent:HTMLElement;node:ChildNode}|null {
+  const wanted=squashSpace(anchor??'');
+  if(!wanted)return null;
+  const parent=contentOf(root);
+  const node=Array.from(parent.childNodes).find(child=>child.nodeType===1&&squashSpace(child.textContent??'').startsWith(wanted));
+  return node?{parent,node}:null;
+}
+
+/** Whether an HTML body holds the quoted text that starts with `anchor`. */
+export function htmlHasQuote(html:string,anchor:string|undefined):boolean {
+  return htmlQuoteNode(inertBody(html),anchor)!==null;
+}
+
+/** `body` with the plain-text block: above the quoted text when there is one, else at the end. */
+export function placeChecksumText(body:string,block:string,anchor:string|undefined):string {
+  if(!block)return body;
+  const at=plainQuoteStart(body,anchor);
+  if(at<0)return `${body}\n\n${block}`;
+  const head=body.slice(0,at).replace(/\s+$/,'');
+  return `${head?`${head}\n\n`:''}${block}\n\n${body.slice(at)}`;
+}
+
+/** `html` with the HTML block: before the quoted text when there is one, else at the end. */
+export function placeChecksumHtml(html:string,block:string,anchor:string|undefined):string {
+  if(!block)return html;
+  const root=inertBody(html);
+  const quote=htmlQuoteNode(root,anchor);
+  if(!quote)return html+block;
+  for(const node of Array.from(inertBody(block).childNodes))quote.parent.insertBefore(root.ownerDocument.importNode(node,true),quote.node);
+  return root.innerHTML;
 }

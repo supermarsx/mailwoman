@@ -20,7 +20,7 @@ import {inertBody,htmlToText} from './compose/richtext.ts';
 import {SignatureManager} from './compose/SignatureManager.tsx';
 import {registerLiveReplyDraft} from './compose/liveReplyDrafts.ts';
 import {htmlMessageDocument, stripEditorMarkers} from './compose/htmlMessage.ts';
-import {attachmentChecksumBlock,publicIdentityFile,liveIdentityKey} from './compose/outgoingExtras.ts';
+import {attachmentChecksumBlock,publicIdentityFile,liveIdentityKey,placeChecksumText,placeChecksumHtml,plainQuoteStart,htmlHasQuote} from './compose/outgoingExtras.ts';
 import {checkRecipientNames} from './compose/recipientNames.ts';
 import {EditorCounts} from './compose/EditorCounts.tsx';
 import {InsertAccountItem} from './compose/InsertAccountItem.tsx';
@@ -866,7 +866,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const hashKey=createMemo(()=>JSON.stringify([includeFileHashes(),attachments(),app.accountId(),composerAuthority(),downloadUrl()]));
   const hashesReady=()=>!includeFileHashes()||(hashResult()?.key===hashKey()&&!hashResult()?.error);
   const checksumText=()=>includeFileHashes()&&hashesReady()?hashResult()?.manifest??'':'';
-  const basePlaintext=()=>body()+(checksumText()?`\n\n${checksumText()}`:'');
+  const basePlaintext=()=>placeChecksumText(body(),checksumText(),quoteLanguageAnchor());
   const outgoingPlaintext=()=>basePlaintext()+noticePlaintext();
   createEffect(()=>{
     const key=hashKey();if(!includeFileHashes()){setHashResult(null);return;}
@@ -1994,8 +1994,10 @@ export function Compose(props: DraftAttachmentHandlers & {
         // `bodyHtml` does not hold their text — the body is built from `body`.
         const rich = richMode() && editorApi() !== null;
         htmlBody = rich ? joinLayout(layout(), stripEditorMarkers(bodyHtml())) : '';
-        if (!rich) textBody = basePlaintext();
-        else if(checksumText())htmlBody+=hashResult()?.html??'';
+        // The checksum block: above quoted text (placed after the automatic signature, below), else at the end.
+        const quoted=checksumText()!==''&&(rich?htmlHasQuote(htmlBody,quoteLanguageAnchor()):plainQuoteStart(body(),quoteLanguageAnchor())>=0);
+        if (!rich) textBody = quoted?body():basePlaintext();
+        else if(checksumText()&&!quoted)htmlBody+=hashResult()?.html??'';
         const sig = autoSignature();
         if (sig !== null) {
           const placement={position:signatureController.position(),quoteAnchor:imageOffer?.anchor??(initial&&initial.mode!=='new'?initial.bodyText.trim().split('\n')[0]:undefined)};
@@ -2005,6 +2007,7 @@ export function Compose(props: DraftAttachmentHandlers & {
         if(rich){
           let notices='';
           for(const row of applicableNotices()){
+        if(quoted){if(rich)htmlBody=placeChecksumHtml(htmlBody,hashResult()?.html??'',quoteLanguageAnchor());else textBody=placeChecksumText(textBody??'',checksumText(),quoteLanguageAnchor());}
             const html=row.html?(await (await import('./compose/htmlSource.ts')).normalizeHtmlSource(await embedSignatureImages(row.html,uploadInline),ownedCids())).html:plainToHtml(row.text);
             notices+=`<div>${html}</div>`;
           }
