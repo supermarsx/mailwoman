@@ -561,6 +561,14 @@ async fn accept_loop(
                 continue;
             }
         };
+        // Every inbound HTTP connection (plain, TLS, h2c, with or without a PROXY
+        // header) is accepted here. Without TCP_NODELAY, a response written in two
+        // pieces (an HTTP/2 response larger than one 16 KiB frame, or headers and
+        // body in separate writes) holds its last segment until the client's
+        // delayed ACK arrives, about 40 ms on Linux.
+        if let Err(e) = stream.set_nodelay(true) {
+            tracing::debug!("TCP_NODELAY on {peer}: {e}");
+        }
         if cfg.is_off() {
             if tx.send((stream, peer)).await.is_err() {
                 return;
@@ -1108,6 +1116,30 @@ mod tests {
                 .unwrap(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn accepted_sockets_have_tcp_nodelay_set() {
+        // Off (the plain and TLS default) hands the socket straight on; Accept and
+        // Require hand it on after the header. All three must arrive with NODELAY.
+        for mode in [Mode::Off, Mode::Accept, Mode::Require] {
+            let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut acceptor = ProxyAcceptor::new(tcp, Config::new(mode, "127.0.0.0/8")).unwrap();
+            let mut client = TcpStream::connect(acceptor.local_addr().unwrap())
+                .await
+                .unwrap();
+            if mode != Mode::Off {
+                client.write_all(V1_LINE).await.unwrap();
+                client.flush().await.unwrap();
+            }
+            let (sock, _) = tokio::time::timeout(Duration::from_secs(3), acceptor.next_conn())
+                .await
+                .expect("the connection must be handed on");
+            assert!(
+                sock.nodelay().unwrap(),
+                "accepted socket without TCP_NODELAY in mode {mode:?}"
+            );
+        }
     }
 
     #[tokio::test]
