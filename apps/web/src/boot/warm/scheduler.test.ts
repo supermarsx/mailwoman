@@ -150,14 +150,49 @@ describe('warm scheduler (t126)', () => {
     expect(warm.surfaceState('b')).toBe('warming');
   });
 
-  it('runs data on hover with a signal, not on pointer-down, idle, likely or open, and not twice at once', async () => {
+  it('runs data on a press with a signal, and the press joins a hover read still running', async () => {
+    const signals: AbortSignal[] = [];
+    let release: () => void = () => undefined;
+    warm.registerSurface({
+      id: 'a',
+      data: (signal) => { signals.push(signal); return new Promise<void>((resolve) => { release = resolve; }); },
+    });
+    const press = warm.warmSurface('a', 'pointerdown');
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+    void warm.warmSurface('a', 'hover');
+    void warm.warmSurface('a', 'pointerdown');
+    expect(signals).toHaveLength(1);
+    release();
+    await press;
+  });
+
+  it('never runs data on idle, likely or open, even with every guard open and idle drained', async () => {
+    let calls = 0;
+    warm.registerSurface({
+      id: 'a', idleRank: 1, idleDepth: 'evaluate', load: () => Promise.resolve(), catalogs: ['a'],
+      data: () => { calls += 1; return Promise.resolve(); },
+    });
+    for (let round = 0; round < 3; round += 1) {
+      void warm.warmSurface('a', 'idle');
+      void warm.warmSurface('a', 'likely');
+      void warm.warmSurface('a', 'open');
+      while (host.runIdle()) await flush();
+    }
+    warm.warmIdle();
+    while (host.runIdle()) await flush();
+    expect(calls).toBe(0);
+    await warm.warmSurface('a', 'pointerdown');
+    expect(calls).toBe(1);
+  });
+
+  it('runs data on hover with a signal, not on idle, likely or open, and not twice at once', async () => {
     const signals: AbortSignal[] = [];
     let release: () => void = () => undefined;
     warm.registerSurface({
       id: 'a', idleRank: 1, idleDepth: 'evaluate',
       data: (signal) => { signals.push(signal); return new Promise<void>((resolve) => { release = resolve; }); },
     });
-    void warm.warmSurface('a', 'pointerdown');
     void warm.warmSurface('a', 'likely');
     void warm.warmSurface('a', 'open');
     void warm.warmSurface('a', 'idle');
@@ -179,6 +214,7 @@ describe('warm scheduler (t126)', () => {
     host.env.settingsConfirmed = false;
     warm.registerSurface({ id: 'a', data: () => { calls += 1; return Promise.resolve(); } });
     void warm.warmSurface('a', 'hover');
+    void warm.warmSurface('a', 'pointerdown');
     expect(calls).toBe(0);
   });
 

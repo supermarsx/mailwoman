@@ -25,8 +25,8 @@ export interface WarmSurface {
   /** String catalogs to register ahead; the same list the surface asks for at mount. */
   catalogs?: readonly string[];
   /**
-   * Optional data read. Runs on hover and focus only (never idle, likely,
-   * pointerdown or open) and only once the account's settings are confirmed.
+   * Optional data read. Runs on hover, focus and pointer-down only (never
+   * idle, likely or open) and only once the account's settings are confirmed.
    * Must be deduplicated by the slice or cache it calls, and must honour the signal.
    */
   data?: (signal: AbortSignal) => Promise<unknown>;
