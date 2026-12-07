@@ -74,6 +74,16 @@ if (params.get('route') === 'component') {
   ), mount);
 } else {
   const app = createAppState(makeContactsClient(defaultSeed()));
+  // The app state applies its appearance to :root (at creation and again when the account's preferences
+  // load, which the stubbed backend answers with defaults: dark, cozy). Keep the shot's theme and density.
+  const wanted = { theme: params.get('theme') ?? 'light', density: params.get('density') ?? undefined };
+  // Through the app's own setters, so the inline values it derives from the theme follow too.
+  const pin = (): void => {
+    if (root.dataset['theme'] !== wanted.theme) app.setTheme(wanted.theme as Parameters<typeof app.setTheme>[0]);
+    if (wanted.density && root.dataset['density'] !== wanted.density) app.setDensity(wanted.density as Parameters<typeof app.setDensity>[0]);
+  };
+  new MutationObserver(pin).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-density'] });
+  pin();
   render(() => (
     <AppContext.Provider value={app}>
       <main data-testid="attachments-fixture">
