@@ -9,11 +9,11 @@
 import { toast } from '../components/toast/index.ts';
 import { listDrafts, newDraftId, saveDraft, type StoredDraft } from '../components/compose/drafts-store.ts';
 import { preferenceAccount } from '../api/accountPreferenceLifecycle.ts';
-import { responseFor, sendSubmissionNow } from '../api/jmap.ts';
+import { cancelSubmission, responseFor, sendSubmissionNow } from '../api/jmap.ts';
 import type { EmailSubmissionSetResponse, JmapRequest, JmapResponse } from '../api/jmap-types.ts';
 import { loadCatalog, t } from '../i18n';
 import { offerRecalledDraft } from './recalledDraft.ts';
-import { cancelAndIdentify, identifiedEmail, removeRecalledEmail } from './recalledEmailCleanup.ts';
+import { removeRecalledEmail } from './recalledEmailCleanup.ts';
 import type { SendInput } from './slices/mail.ts';
 
 export const QUEUED_TOAST_ID = 'mail-queued-send';
@@ -64,6 +64,12 @@ export function draftFromSend(input: SendInput, now = Date.now()): StoredDraft |
 export interface QueuedSend {
   accountId: string;
   submissionId: string;
+  /**
+   * The Email the send created (`created.draft.id`). When given, a confirmed
+   * recall removes it from Drafts once the reopened draft is stored (t130);
+   * without it the queued message stays there next to the draft.
+   */
+  emailId?: string;
   holdSeconds: number;
   input: SendInput;
   call: (body: JmapRequest) => Promise<JmapResponse>;
@@ -81,7 +87,7 @@ export interface QueuedSend {
  * unless it carries extra headers the draft cannot hold.
  */
 export async function recallQueued(q: QueuedSend): Promise<boolean> {
-  const res = await q.call(cancelAndIdentify(q.accountId, q.submissionId));
+  const res = await q.call(cancelSubmission(q.accountId, q.submissionId));
   if (!q.current()) return false;
   if (!updateApplied(res, q.submissionId)) {
     toast.error(t('send-queued-too-late'), { id: QUEUED_TOAST_ID });
@@ -94,9 +100,9 @@ export async function recallQueued(q: QueuedSend): Promise<boolean> {
     offerRecalledDraft(draft.id);
   }
   toast.info(t('send-queued-recalled'));
-  const emailId = identifiedEmail(res, q.submissionId);
+  const emailId = q.emailId;
   // Extra headers (Options > Message options) are not part of the draft: keep the message that has them.
-  if (emailId !== null && draft !== null && !q.input.headers?.length && listDrafts(draft.accountId, draft.storageAuthority).some((d) => d.id === draft.id)) {
+  if (emailId !== undefined && emailId !== '' && draft !== null && !q.input.headers?.length && listDrafts(draft.accountId, draft.storageAuthority).some((d) => d.id === draft.id)) {
     await removeRecalledEmail(q.call, q.accountId, emailId);
   }
   return true;

@@ -108,13 +108,13 @@ const input = {
   identity: { id: 'id-2', name: 'Me', email: 'me@example.org', replyTo: null, signatureHtml: null, signatureText: null, sentMailboxId: null },
   attachments: [{ blobId: 'upload1', name: 'a.pdf', type: 'application/pdf', size: 10 }],
 };
-const queued = (s: Server): QueuedSend => ({ accountId: 'acct1', submissionId: 'sub1', holdSeconds: 10, input, call: s.call, current: () => true });
+const queued = (s: Server): QueuedSend => ({ accountId: 'acct1', submissionId: 'sub1', emailId: 'e1', holdSeconds: 10, input, call: s.call, current: () => true });
 
 describe('undo send (recallQueued)', () => {
   it('cancels, reopens the message as a draft, then removes the queued message', async () => {
     const s = server();
     expect(await recallQueued(queued(s))).toBe(true);
-    expect(names(s)).toEqual(['EmailSubmission/set+EmailSubmission/get', 'EmailSubmission/get+Email/get', 'Email/set']);
+    expect(names(s)).toEqual(['EmailSubmission/set', 'EmailSubmission/get+Email/get', 'Email/set']);
     expect(destroys(s)).toEqual([['e1']]);
     const draft = listDrafts('acct1', 'authority-0123456789').find((d) => d.id === recalledDraftId())!;
     expect(draft).toMatchObject({ to: 'a@example.org', subject: 'Hello' });
@@ -151,10 +151,12 @@ describe('undo send (recallQueued)', () => {
     expect(listDrafts('acct1', 'authority-0123456789').some((d) => d.id === recalledDraftId())).toBe(true);
   });
 
-  it('removes nothing when the server does not say which message the submission sends', async () => {
-    const s = server({ submissions: [] });
-    expect(await recallQueued(queued(s))).toBe(true);
+  it('removes nothing when the send did not say which message it created', async () => {
+    const s = server();
+    const { emailId: _omitted, ...withoutEmail } = queued(s);
+    expect(await recallQueued(withoutEmail)).toBe(true);
     expect(s.calls).toHaveLength(1);
+    expect(listDrafts('acct1', 'authority-0123456789').some((d) => d.id === recalledDraftId())).toBe(true);
   });
 });
 

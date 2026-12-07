@@ -27,24 +27,6 @@ interface DraftRow {
 
 export type RecalledCleanup = 'removed' | 'kept';
 
-/** Cancel a submission and, in the same request, read which message it sends. */
-export function cancelAndIdentify(accountId: Id, submissionId: Id): JmapRequest {
-  return request([CAP_CORE, CAP_MAIL, CAP_SUBMISSION], [
-    ['EmailSubmission/set', { accountId, update: { [submissionId]: { undoStatus: 'canceled' } } }, 'set'],
-    ['EmailSubmission/get', { accountId, ids: [submissionId] }, 'sub'],
-  ]);
-}
-
-/** The message of `submissionId` in an answer to {@link cancelAndIdentify}, if it says. */
-export function identifiedEmail(res: JmapResponse, submissionId: Id): Id | null {
-  try {
-    const row = responseFor<{ list?: SubmissionRow[] | null }>(res, 'sub').list?.find((s) => s.id === submissionId);
-    return typeof row?.emailId === 'string' && row.emailId !== '' ? row.emailId : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Remove the queued message of a canceled send. Never throws. */
 export async function removeRecalledEmail(
   call: (body: JmapRequest) => Promise<JmapResponse>,
