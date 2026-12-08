@@ -56,7 +56,9 @@ it('fills again on container resize and density change, then stops as soon as th
   height = 2400; resize(); await waitFor(() => expect(app.messages()).toHaveLength(40));
   app.setDensity('compact'); await waitFor(() => expect(app.messages()).toHaveLength(60)); await flush();
   expect(calls.map(call => [call.position, call.limit])).toEqual([[0,20],[20,20],[40,20]]);
-  await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'mail.list.pageSize':{value:20,source:'global',locked:true},'mail.messageListStyle':{value:'table',source:'user',locked:false}}}))});
+  // Since 761a8ffdd a table row also holds the preview lines; with none it is the
+  // short single-line row, so the measured viewport needs more of them.
+  await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'mail.list.pageSize':{value:20,source:'global',locked:true},'mail.messageListStyle':{value:'table',source:'user',locked:false},'mail.messageListPreviewLines':{value:0,source:'user',locked:false}}}))});
   await waitFor(() => expect(app.messages()).toHaveLength(80)); expect(calls.map(call => call.position)).toEqual([0,20,40,60]);
   height = 300; resize(); await flush(); expect(calls).toHaveLength(4);
 });
