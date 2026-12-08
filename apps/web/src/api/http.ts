@@ -397,7 +397,9 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
   // load's `/api/bootstrap` seed (see `bootstrap.ts`, which applies the account rules).
   const seedable=native===null&&!admin&&ownServer&&selected===null&&!mailboxTarget&&mailboxContext===undefined
     &&(given?.method??'GET').toUpperCase()==='GET'&&given?.body==null&&given?.credentials!=='omit';
-  const dispatch=async():Promise<Response>=>{if(!admin&&ownServer&&account&&(routePath.startsWith('/api/')||routePath.startsWith('/jmap/'))&&!/^\/api\/(?:me|login|logout|twofa|sso)(?:\/|$)/.test(routePath))await verifyOfflineAuthority();
+  // While offline, the identity checked first is that of the mailbox this request acts as
+  // (`selected`: null = the sign-in mailbox), never just the open one (t143).
+  const dispatch=async():Promise<Response>=>{if(!admin&&ownServer&&account&&(routePath.startsWith('/api/')||routePath.startsWith('/jmap/'))&&!/^\/api\/(?:me|login|logout|twofa|sso)(?:\/|$)/.test(routePath))await verifyOfflineAuthority(selected);
     if(seedable&&bootstrapActive()){const seeded=await takeSeed(`${routePath}${target.search}`,new Headers(given?.headers));if(seeded!==null){assertAuthority();return seeded;}}
     return rawApiFetch(input,given,assertAuthority,pace);};
   const response = await (!admin&&ownServer?offlineHttpRead(routePath,given,account,()=>offlineBlobRead(input,routePath,given,account,dispatch)):dispatch());

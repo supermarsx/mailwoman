@@ -14,9 +14,19 @@ import type {JmapRequest,JmapSession} from '../api/jmap-types.ts';
 import {activeLinkedMailbox,linkedMailboxEpoch} from '../api/linkedMailboxSession.ts';
 import {offlineVault,type OfflineVault} from './vault.ts';
 import {readJmapOffline,readOnlyJmap,rememberJmap} from './jmapCache.ts';
-import {configureOfflinePolicy,forgetOfflineBootstrap,isOffline,observeOffline,observeOfflinePolicy,offlineNamespace,offlinePolicy,registerOfflineVerifier,registerOfflineRevoker,readOfflineBootstrap,reportOffline,saveOfflineBootstrap} from './runtime.ts';
+import {configureOfflinePolicy,forgetOfflineBootstrap,isOffline,observeOffline,observeOfflinePolicy,offlineNamespace,offlinePolicy,registerOfflineRecovery,registerOfflineVerifier,registerOfflineRevoker,readOfflineBootstrap,reportOffline,saveOfflineBootstrap} from './runtime.ts';
 
 const revoked=(error:unknown):boolean=>error instanceof ApiError&&([401,403].includes(error.status)||error.status===409&&error.code==='accountChanged');
+/** What a failed JMAP request says about its mailbox's connection, or null when
+ * it says nothing (t143: a refused or superseded request is not "offline"; a
+ * linked mailbox whose access lapsed answers 409 and needs its access renewed). */
+function accountHealthAfter(error:unknown):'auth-expired'|'degraded'|'offline'|null {
+ if(error instanceof ApiError){
+  if([401,403].includes(error.status)||error.code==='linkedAccountReauthenticationRequired')return 'auth-expired';
+  return error.status===429||error.status>=500?'degraded':null;
+ }
+ return error instanceof NetworkError||error instanceof TypeError?'offline':null;
+}
 const unavailable=(error:unknown):boolean=>error instanceof NetworkError||error instanceof TypeError||(error instanceof ApiError&&[502,503,504].includes(error.status));
 interface OfflineProfile {generation:number;identities:Map<string,Me>;sessions:Map<string,JmapSession>}
 const profiles=new Map<string,OfflineProfile>();
@@ -38,11 +48,13 @@ observeOfflineChanges(kind=>{if(kind==='logout')for(const profile of profiles.va
  * separate: a local snapshot never authorizes replay until /me is verified. */
 export function withOfflineClient(client:Client,base:()=>string,storage:()=>Promise<OfflineVault>=offlineVault,queue?:()=>OutboxStore):Client {
  const outbox=queue??(()=>encryptedOutboxStore(idbOutboxStore()));
- let profile=profileFor(base(),storage);let {identities,sessions}=profile;let currentBase=base(),verifying:Promise<Me>|undefined;
+ let profile=profileFor(base(),storage);let {identities,sessions}=profile;let currentBase=base();
+ // One identity check at a time per mailbox ('' = the sign-in mailbox).
+ const verifying=new Map<string,Promise<Me>>();
  const listeners=new Set<(up:boolean)=>void>();
  const emit=(up:boolean)=>{for(const listener of listeners)listener(up);};
  const context=()=>activeLinkedMailbox()?.linkId??'';
- const syncBase=()=>{if(base()!==currentBase){currentBase=base();profile=profileFor(currentBase,storage);({identities,sessions}=profile);verifying=undefined;reportOffline(false);}};
+ const syncBase=()=>{if(base()!==currentBase){currentBase=base();profile=profileFor(currentBase,storage);({identities,sessions}=profile);verifying.clear();reportOffline(false);}};
  const capture=()=>{const origin=base(),epoch=linkedMailboxEpoch(),held=profile,generation=profile.generation;return()=>{if(origin!==base()||epoch!==linkedMailboxEpoch()||held.generation!==generation)throw new DOMException('Offline request ownership changed','AbortError');};};
  const bootKey=(link:string)=>`context:${link}`;
  const bootstrapNamespace=()=>`offline-bootstrap:${base()}`;
@@ -57,7 +69,12 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
  }
  async function verify(link:string):Promise<Me>{
   const expected=identities.get(link);
-  const live=await client.me(link?{linkId:link}:undefined);
+  // t143: always name the mailbox. With no context the server answers for the
+  // mailbox that is open, so checking the sign-in mailbox ('') while a linked one
+  // was open compared the linked identity with the sign-in one and failed as
+  // "The signed-in account changed" (switching back to the sign-in mailbox
+  // after a failed request was refused, and its offline data was dropped).
+  const live=await client.me({linkId:link||null});
   if(expected&&(expected.accountId!==live.accountId||expected.storageAuthority!==live.storageAuthority)){
    identities.clear();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);
    throw new ApiError(401,'The signed-in account changed; sign in again before replaying offline work');
@@ -65,12 +82,30 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
   await remember(live,link).catch(()=>undefined);
   reportOffline(false);return live;
  }
- async function ensureLive():Promise<void>{
+ /** While offline, confirm the identity of the mailbox a request acts as (by
+  * default the open one) before it is sent. */
+ async function ensureLive(link:string=context()):Promise<void>{
   if(!isOffline())return;
   if(typeof navigator!=='undefined'&&navigator.onLine===false)throw new NetworkError('Working offline');
-  const link=context();verifying??=verify(link).finally(()=>{verifying=undefined;});await verifying;
+  let pending=verifying.get(link);
+  if(!pending){
+   const started=verify(link).finally(()=>{if(verifying.get(link)===started)verifying.delete(link);});
+   verifying.set(link,started);pending=started;
+  }
+  await pending;
  }
- registerOfflineVerifier(ensureLive);
+ registerOfflineVerifier(link=>ensureLive(link));
+ // t143: the offline mark's own re-check (runtime.ts schedules it). Any answer
+ // from the server means it is reachable again; a refusal is cleaned up here as
+ // on any other request, and the request that needs the session reports it.
+ registerOfflineRecovery(async()=>{
+  try{await ensureLive();return true;}
+  catch(error){
+   if(unavailable(error)||error instanceof DOMException&&error.name==='AbortError')return false;
+   if(revoked(error)){identities.clear();sessions.clear();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');}
+   reportOffline(false);return true;
+  }
+ });
  registerOfflineRevoker(async()=>{identities.clear();sessions.clear();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');});
  return {
   ...client,offlineReads:true,
@@ -92,9 +127,10 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
    }
   },
   async session(options){
-   syncBase();const admitted=capture(),link=options?.linkId??context(),owner=identities.get(link);
+   // {linkId:null} is the sign-in mailbox, as in `me`; no options, the open one.
+   syncBase();const admitted=capture(),link=options?(options.linkId??''):context(),owner=identities.get(link);
    try{
-    await ensureLive();admitted();const session=await client.session(options);admitted();sessions.set(link,session);
+    await ensureLive(link);admitted();const session=await client.session(options);admitted();sessions.set(link,session);
     if(owner?.storageAuthority&&offlinePolicy(owner).enabled)await (await storage()).put(offlineNamespace(base(),owner),'session',session).catch(()=>false);
     admitted();return session;
    }catch(error){
@@ -133,7 +169,8 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
     return response;
    }catch(error){
     if(revoked(error)){identities.clear();sessions.clear();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');}
-    if(owner&&!options?.signal?.aborted)reportAccountHealth(owner,context()||null,error instanceof ApiError&&[401,403].includes(error.status)?'auth-expired':error instanceof ApiError&&[429,502,503,504].includes(error.status)?'degraded':'offline',error instanceof ApiError?error.retryAfterSecs:undefined);
+    const health=accountHealthAfter(error);
+    if(owner&&health&&!options?.signal?.aborted)reportAccountHealth(owner,context()||null,health,error instanceof ApiError?error.retryAfterSecs:undefined);
     if(options?.offlineReplay||options?.signal?.aborted||!unavailable(error)||!owner?.storageAuthority||!offlinePolicy(owner).enabled||!readOnlyJmap(request))throw error;
     admitted();const bootstrap=await readOfflineBootstrap(base(),storage).catch(()=>undefined);const primary=identities.get('');if(!bootstrap||primary&&bootstrap.me.storageAuthority!==primary.storageAuthority)throw error;const pending=idbAvailable()||queue?await accountOutbox(outbox(),owner.accountId,owner.storageAuthority).all().catch(()=>[]):[];const mappingOwner={cacheBase:base(),storageAuthority:owner.storageAuthority} as QueuedItem;
     const localRequest=idbAvailable()?await resolvePendingIds(mappingOwner,request,false):request;
