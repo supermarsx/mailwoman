@@ -75,6 +75,15 @@ function setup(attachment=false,draft=false) {
   const show=()=>render(()=><AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}><MailboxScreen/></RealtimeContext.Provider></AppContext.Provider>);
   return {app,realtime,show,client};
 }
+/** jsdom does not load an iframe's srcdoc, so the composer's visual editor never becomes ready and a close
+ *  that captures its content waits until the editor is disposed. Do what a browser does once the frame
+ *  document has loaded, as the editor's own tests do (NativeHtmlVisualEditor.ribbon.test.tsx). */
+async function loadVisualEditor(panel:HTMLElement):Promise<void> {
+  const frame=await waitFor(()=>{const node=panel.querySelector<HTMLIFrameElement>('iframe[title="Visual editor"]');expect(node).not.toBeNull();return node!;});
+  const view=frame.contentWindow as Window&{CSSStyleSheet:typeof CSSStyleSheet};
+  if(!view.CSSStyleSheet.prototype.replaceSync)Object.defineProperty(view.CSSStyleSheet.prototype,'replaceSync',{value:()=>{},configurable:true});
+  frame.contentDocument!.documentElement.setAttribute('data-mw-native-document','true');fireEvent.load(frame);
+}
 function mount(attachment=false) {
   const {app,realtime,show}=setup(attachment);
   return {app,realtime,...show()};
@@ -813,7 +822,9 @@ describe('retained mailbox workspace',()=>{
     await app.login({username:'me@example.org',password:'p'});
     fireEvent.click(screen.getByRole('button',{name:'Contacts'}));await screen.findByRole('tab',{name:'Contacts'});
     fireEvent.click(screen.getByRole('button',{name:/^Compose$/}));
-    fireEvent.input(await within(screen.getByRole('tabpanel',{name:'Compose'})).findByLabelText('Subject'),{target:{value:'Unstored draft'}});
+    const composePanel=screen.getByRole('tabpanel',{name:'Compose'});
+    fireEvent.input(await within(composePanel).findByLabelText('Subject'),{target:{value:'Unstored draft'}});
+    await loadVisualEditor(composePanel);
     const composer=realtime.subTabs.activeId()!;
     fireEvent.click(screen.getByRole('button',{name:'Tasks'}));await screen.findByRole('tab',{name:'Tasks'});
     fireEvent.contextMenu(screen.getByRole('tab',{name:'Mail'}));fireEvent.click(screen.getByRole('menuitem',{name:'Close'}));
