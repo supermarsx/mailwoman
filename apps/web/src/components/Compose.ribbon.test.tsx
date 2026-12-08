@@ -54,15 +54,18 @@ describe('composer ribbon (t38)', () => {
 
     expect(groupIds('format')).toEqual([
       'rt-group-clipboard',
-      'rt-group-painter',
       'rt-group-font',
       'rt-group-paragraph',
       'rt-group-styles',
       'rt-group-editing',
       'rt-group-view',
-      'compose-group-recipients',
+      // The format painter sits after View (23b994f95); Recipients follows the body controls
+      // (2bbe44d51); the Drafts group holds the draft and EML actions (d0c8a6f90).
+      'rt-group-painter',
       'compose-group-clear',
       'compose-group-message-type',
+      'compose-group-recipients',
+      'compose-group-drafts',
     ]);
     expect(groupIds('insert')).toEqual(['compose-response-templates', 'compose-attach', 'insert-group-illustrations', 'insert-group-links', 'insert-group-cards', 'insert-group-symbols', 'rt-group-table-insert', 'compose-group-signature']);
     expect(groupIds('table')).toEqual(['rt-group-table-rows', 'rt-group-table-columns', 'rt-group-table-cells', 'rt-group-table-shading', 'rt-group-table']);
@@ -109,7 +112,7 @@ describe('composer ribbon (t38)', () => {
     await chooseComposeFormat('plain');
     await waitFor(() => expect(screen.queryByTestId('rt-bold')).toBeNull());
     expect(screen.queryByRole('tab', { name: 'Table' })).toBeNull();
-    expect(groupIds('format')).toEqual(['compose-group-recipients', 'compose-group-clear', 'compose-group-message-type']);
+    expect(groupIds('format')).toEqual(['compose-group-clear', 'compose-group-message-type', 'compose-group-recipients', 'compose-group-drafts']);
     await chooseComposeFormat('rich');
     await structuredComposeEditor();
     await screen.findByTestId('rt-bold');
