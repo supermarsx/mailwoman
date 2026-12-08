@@ -84,29 +84,177 @@ jobs:
           # --list`): mw-crypto 338, mw-export 354, mw-sanitize 125 = 817 total.
           # The counts drift with the source; the shard split does not need to
           # track them precisely, only to keep each job well inside its ceiling.
+          # mw-crypto: the run on 2026-12-07 found ~281 mutants per shard of 6 and a
+          # 157 s baseline test, ~166 s per mutant, so 6 shards could not finish in
+          # 150 min (shards 2-6 were cancelled at the job timeout). 42 shards put ~40
+          # mutants (~111 min) in each, inside the ceiling with room for timeouts.
           - package: mw-crypto
-            shard: 0/6
-            shard_id: "1-of-6"
+            shard: 0/42
+            shard_id: "1-of-42"
             timeout: 150
           - package: mw-crypto
-            shard: 1/6
-            shard_id: "2-of-6"
+            shard: 1/42
+            shard_id: "2-of-42"
             timeout: 150
           - package: mw-crypto
-            shard: 2/6
-            shard_id: "3-of-6"
+            shard: 2/42
+            shard_id: "3-of-42"
             timeout: 150
           - package: mw-crypto
-            shard: 3/6
-            shard_id: "4-of-6"
+            shard: 3/42
+            shard_id: "4-of-42"
             timeout: 150
           - package: mw-crypto
-            shard: 4/6
-            shard_id: "5-of-6"
+            shard: 4/42
+            shard_id: "5-of-42"
             timeout: 150
           - package: mw-crypto
-            shard: 5/6
-            shard_id: "6-of-6"
+            shard: 5/42
+            shard_id: "6-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 6/42
+            shard_id: "7-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 7/42
+            shard_id: "8-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 8/42
+            shard_id: "9-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 9/42
+            shard_id: "10-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 10/42
+            shard_id: "11-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 11/42
+            shard_id: "12-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 12/42
+            shard_id: "13-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 13/42
+            shard_id: "14-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 14/42
+            shard_id: "15-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 15/42
+            shard_id: "16-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 16/42
+            shard_id: "17-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 17/42
+            shard_id: "18-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 18/42
+            shard_id: "19-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 19/42
+            shard_id: "20-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 20/42
+            shard_id: "21-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 21/42
+            shard_id: "22-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 22/42
+            shard_id: "23-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 23/42
+            shard_id: "24-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 24/42
+            shard_id: "25-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 25/42
+            shard_id: "26-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 26/42
+            shard_id: "27-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 27/42
+            shard_id: "28-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 28/42
+            shard_id: "29-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 29/42
+            shard_id: "30-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 30/42
+            shard_id: "31-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 31/42
+            shard_id: "32-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 32/42
+            shard_id: "33-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 33/42
+            shard_id: "34-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 34/42
+            shard_id: "35-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 35/42
+            shard_id: "36-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 36/42
+            shard_id: "37-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 37/42
+            shard_id: "38-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 38/42
+            shard_id: "39-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 39/42
+            shard_id: "40-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 40/42
+            shard_id: "41-of-42"
+            timeout: 150
+          - package: mw-crypto
+            shard: 41/42
+            shard_id: "42-of-42"
             timeout: 150
           - package: mw-export
             shard: 0/1
