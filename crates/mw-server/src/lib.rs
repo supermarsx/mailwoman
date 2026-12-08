@@ -302,6 +302,10 @@ pub mod settings_registry;
 mod settings_request_revision;
 pub mod settings_routes;
 mod shared_route;
+/// Load-test builds: the order the router's middleware layers ran in for one request.
+#[cfg(feature = "load-test-fixtures")]
+#[doc(hidden)]
+pub use shared_route::trace as request_path_trace;
 mod ssh_tunnels;
 mod user_retention;
 mod user_router;
