@@ -4,6 +4,10 @@ import { MessageList } from './MessageList.tsx';
 import { renderWithApp, mkEmail } from './appHarness.tsx';
 import { clearSettings } from '../api/settings.ts';
 import type { ListAuthSummary } from '../api/jmap-types.ts';
+import {loadSenderIcons} from './senderIcons/match.ts';
+import {loadExtraIcons} from './Icon.tsx';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons(),loadExtraIcons()]);
 
 // A list row shows the brand logo for the From domain and its subdomains, also for a message
 // with no cached verdict; only a verdict that says the check failed gives the initials.

@@ -4,6 +4,10 @@ import {createSignal} from 'solid-js';
 import {avatarPresentation,PersonAvatar} from './PersonAvatar.tsx';
 import {AVATAR_COLORS} from './senderIcons/palette.ts';
 import { loadBrandRegistry } from '../brands/registry.ts';
+import {loadSenderIcons} from './senderIcons/match.ts';
+import {loadExtraIcons} from './Icon.tsx';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons(),loadExtraIcons()]);
 await loadBrandRegistry();
 const state=vi.hoisted(()=>({mode:'initials',icons:true,brands:true as boolean,requireAuth:undefined as string|undefined,fetch:vi.fn(),owner:{accountId:'one',generation:1}}));
 vi.mock('../api/settings.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/settings.ts')>()),settings:()=>({'contacts.avatarMode':{value:state.mode},'contacts.senderIcons':{value:state.icons},'mail.brandAvatars':{value:state.brands},'mail.brandAvatars.requireAuth':{value:state.requireAuth}})}));

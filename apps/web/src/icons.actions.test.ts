@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_ICONS, ACTION_MENUS, snoozePresetIcon, type ActionId } from './actionIcons.ts';
 import { ICON_NAMES, Icon, type IconName } from './components/Icon.tsx';
 import { snoozePresets } from './components/MessageActions.tsx';
+import {loadExtraIcons} from './components/Icon.tsx';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadExtraIcons()]);
 
 /** The icons that were already drawn the same before the action set: kept, but never used for two actions. */
 const KNOWN_TWINS: readonly [IconName, IconName][] = [['copy', 'clone']];

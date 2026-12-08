@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIRECTIONAL, ICON_NAMES, Icon } from './icons.tsx';
 import { SECTIONS } from './sections.ts';
+import {loadExtraIcons} from '../../../components/Icon.tsx';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadExtraIcons()]);
 
 describe('admin icons', () => {
   it('every icon is a 16x16 decorative SVG in currentColor', () => {

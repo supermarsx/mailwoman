@@ -1,10 +1,10 @@
-import {startLoginMailSummary} from './realtime/loginMailSummary.ts';
 import {folderAlertAllowed,alertValue} from './api/notificationControls.ts';
 import {newMailAttention,clearNotificationAttention} from './realtime/notificationAttention.ts';
-import {StoragePersistencePrompt} from './components/StoragePersistencePrompt.tsx';
 import {startSharedToasts} from './components/toast/shared.ts';
 import {providerCallbackCandidate} from './api/providerOauth.ts';
-import {SnoozeDialog} from './components/SnoozeDialog.tsx';
+import {snoozeRequest} from './components/snoozeRequest.ts';
+import {loadExtraIcons} from './components/Icon.tsx';
+import {notificationPermissionPrompt,snoozeDialog,storagePersistencePrompt} from './components/lazyLayers.ts';
 import {SmartArchiveDialog} from './components/SmartArchiveDialog.tsx';
 import {requestMessageOpen} from './state/messageOpenRequest.ts';
 import {startNotificationCenter} from './state/notificationCenter.ts';
@@ -14,6 +14,7 @@ import {readWorkspaceNotifications,type WorkspaceMailbox} from './api/workspaceM
 import type {IncomingMail} from './realtime/incomingMail.ts';
 import {useInterfacePreferences} from './theme/interfacePreferences.ts';
 import { onMount, onCleanup, createEffect, createSignal, Show, Switch, Match, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import {resetClientPolicy} from './api/policy.ts';
 import { AppContext } from './state/context.ts';
 import { createAppState } from './state/store.ts';
@@ -41,7 +42,6 @@ import { showStoredSettings, startKeptSettings } from './offline/keptSettings.ts
 import { configureWarm, resetWarm } from './boot/warm/registry.ts';
 import { SettingsService } from './screens/Settings/service.ts';
 import { shouldNotify } from './api/notificationPolicy.ts';
-import {NotificationPermissionPrompt} from './components/NotificationPermissionPrompt.tsx';
 import { releaseBootSplash, rememberBootGeometry, rememberBootSession } from './shell/bootSplash.ts';
 import { bootReconnecting } from './state/bootRetry.ts';
 
@@ -53,10 +53,18 @@ import { bootReconnecting } from './state/bootRetry.ts';
 // state and its retry constructs a new `import()`, which is what makes the retry
 // capable of succeeding (see ErrorBoundary.tsx).
 
+// Most icon glyphs load after the first paint (components/iconsExtra.tsx, t138): every
+// screen but sign-in waits for them with its own chunk, so no icon is drawn a moment late.
+// The glyph load starts here, at boot, so it runs beside the screen's own chunk.
+void loadExtraIcons().catch(() => undefined);
+function withIcons<T>(screen: T): Promise<T> {
+  return loadExtraIcons().catch(() => undefined).then(() => screen);
+}
+
 /** V6 admin panel (plan §2.6, §3 e7): admin-session-gated, its own chunk, ABSENT
  *  from the login→inbox bundle (bundle gate). The normal SPA path is unchanged;
  *  the early return only fires on the `/admin` path. */
-const loadAdminScreen = () => import('./screens/Admin/index.tsx');
+const loadAdminScreen = () => import('./screens/Admin/index.tsx').then(withIcons);
 
 // Login's provider catalog is needed only by the logged-out screen. Keep its
 // UI and brand lookup graph out of authenticated startup; demand loading uses
@@ -65,25 +73,25 @@ const loadLoginScreen = () => import('./screens/Login.tsx').then(module => ({def
 
 /** V6 OAuth 2.1 consent (plan §3 e8/e11): the resource-owner grant/deny screen,
  *  reached ONLY via the `/oauth/authorize` redirect. */
-const loadConsentScreen = () => import('./screens/Consent/index.tsx');
-const loadProviderCallback=()=>import('./screens/Settings/ProviderConnections.tsx').then(module=>({default:module.ProviderOauthCallback}));
-const loadIdentityConsent = () => import('./screens/IdentityConsent/index.tsx');
+const loadConsentScreen = () => import('./screens/Consent/index.tsx').then(withIcons);
+const loadProviderCallback=()=>import('./screens/Settings/ProviderConnections.tsx').then(withIcons).then(module=>({default:module.ProviderOauthCallback}));
+const loadIdentityConsent = () => import('./screens/IdentityConsent/index.tsx').then(withIcons);
 
 /** t10 UI-plugin tier (plan §3 e13, SPEC §22.2): a fail-soft surface rendering the
  *  approved+enabled sandboxed UI plugins. Renders NOTHING when no plugin is
  *  approved (or the registry is absent/offline), so the mailbox layout is
  *  unchanged. Mounted only inside the authenticated branch below. */
-const loadUiPluginTier = () => import('./plugins-ui/Tier.tsx');
+const loadUiPluginTier = () => import('./plugins-ui/Tier.tsx').then(withIcons);
 
 /** Forced password change (t27, OH-1): the only screen an account gets while its
  *  admin `force_password_change` flag is set. Its own chunk — most sessions never
  *  need it, and it must not pull the mail UI in. */
-const loadForcedPasswordChange = () => import('./modules/passwd/ForcedPasswordChange.tsx');
+const loadForcedPasswordChange = () => import('./modules/passwd/ForcedPasswordChange.tsx').then(withIcons);
 
 /** The mailbox itself, now code-split out of the entry chunk: the shell renders
  *  Login without it, so a logged-out visitor never downloads the whole mail UI. */
 const loadMailboxScreen = () =>
-  import('./screens/Mailbox.tsx').then((m) => ({ default: () => <MailboxMount screen={m.MailboxScreen} /> }));
+  import('./screens/Mailbox.tsx').then(withIcons).then((m) => ({ default: () => <MailboxMount screen={m.MailboxScreen} /> }));
 
 /**
  * The mailbox, plus the boot splash hand-over (t52): the splash fades out once
@@ -249,7 +257,8 @@ export function App(): JSX.Element {
 
   const [notificationAccount, setNotificationAccount] = createSignal<PreferenceAccount | null>(null);
   createEffect(()=>{if(notificationAccount()&&inMail())void new SettingsService().notifications().catch(()=>undefined);});
-  createEffect(()=>{const owner=notificationAccount();if(owner&&inMail()){const stop=startLoginMailSummary(owner);onCleanup(stop);}});
+  // Loaded after the first paint (t138): the summary is a background request.
+  createEffect(()=>{const owner=notificationAccount();if(owner&&inMail()){let live=true,stop:(()=>void)|undefined;void import('./realtime/loginMailSummary.ts').then(module=>{if(live)stop=module.startLoginMailSummary(owner);},()=>undefined);onCleanup(()=>{live=false;stop?.();});}});
   const notificationTargets=new Map<string,{owner:PreferenceAccount;messageId:string;target?:WorkspaceMailbox}>();
   let notificationActionsOff:(()=>void)|undefined,disposed=false,genericPushUntil=0;
   function clearIncomingAlerts():void{incomingDelivery.clear();clearNotificationAttention();for(const id of notificationTargets.keys())toast.dismiss(id);notificationTargets.clear();}
@@ -376,12 +385,12 @@ export function App(): JSX.Element {
                   and must not take the mailbox down with it. */}
               <LazyRoute load={loadUiPluginTier} failSoft />
               <RestrictionBanner />
-              <StoragePersistencePrompt/><NotificationPermissionPrompt />
+              <Dynamic component={storagePersistencePrompt()}/><Dynamic component={notificationPermissionPrompt()}/>
             </>
           </Match>
         </Switch>
       </Show>
-      <SnoozeDialog/>
+      <Show when={snoozeRequest()}><Dynamic component={snoozeDialog()}/></Show>
       <SmartArchiveDialog/>
       <ToastRegion />
       <ConnectionToast />
