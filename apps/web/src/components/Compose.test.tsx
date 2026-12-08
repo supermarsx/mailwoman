@@ -706,13 +706,15 @@ describe('Compose', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Insert' }));
     const input = (await screen.findByLabelText('Attach a file')) as HTMLInputElement;
     await waitFor(() => expect(input.disabled).toBe(false));
-    await waitFor(() => expect(spy.mock.calls.some((c) => String(c[0]).includes('/api/attachments/policy'))).toBe(true));
-    await new Promise((r) => setTimeout(r, 50));
+    // The composer mounts before this login, so its mount-time policy read is fenced off by the
+    // authority change (52f13d629/15a62f95e); the pick itself loads the policy before deciding.
     fireEvent.change(input, { target: { files: [new File(['MZ'], 'setup.exe', { type: 'application/x-msdownload' }), new File(['hi'], 'note.txt', { type: 'text/plain' })] } });
     const list = await screen.findByTestId('compose-attachments');
     expect(within(list).getByText('note.txt')).toBeInTheDocument();
     expect(within(list).queryByText('setup.exe')).toBeNull();
     expect(await screen.findByText(/not allowed by the attachment policy/)).toBeInTheDocument();
+    expect(spy.mock.calls.some((c) => String(c[0]).includes('/api/attachments/policy'))).toBe(true);
+    expect(spy.mock.calls.filter((c) => String(c[0]).includes('/jmap/upload/'))).toHaveLength(1);
   });
 
   it('keeps the composer open while an attachment upload is pending', async () => {
