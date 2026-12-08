@@ -139,11 +139,20 @@ export interface MatchingMessageSnapshot {
 type CachedMailRead = {kind:'mailbox';response:JmapResponse}
   | {kind:'message';email:Email|null;html:string|null};
 
+/** A list, range or matching-message query that failed a consistency check. It is an
+ * internal signal, not user text: every caller shows its own localised message instead
+ * (mail-select-range-failed, mail-select-all-failed, mail-bulk-all-changed, the list
+ * error state) or hands the error to the client error reporter. `reason` is a code. */
+type MailQueryInconsistency='invalid-list-response'|'no-active-query'|'range-endpoint-changed'|'order-changed'|'range-changed'|'range-incomplete'|'range-endpoints-moved'|'matching-needs-online-query'|'query-unavailable'|'matching-incomplete'|'matching-query-changed'|'matching-count-changed'|'matching-batch-invalid'|'matching-batch-active';
+export class MailQueryInconsistent extends Error{
+ constructor(readonly reason:MailQueryInconsistency){super(reason);this.name='MailQueryInconsistent';}
+}
+
 /** A failed JMAP invocation is not a reusable list snapshot. Validate before
  * publication, so retrying a query cannot restore an error as cached rows. */
 function mailboxReadResponse(response:JmapResponse,account:string):Extract<CachedMailRead,{kind:'mailbox'}>{
  const query=responseFor<EmailQueryResponse>(response,'q'),page=responseFor<EmailGetResponse>(response,'g');
- if(query.accountId!==account||page.accountId!==account||!Array.isArray(query.ids)||query.ids.some(id=>typeof id!=='string')||!Array.isArray(page.list)||page.list.some(email=>!email||typeof email.id!=='string'))throw new Error('Invalid message list response');
+ if(query.accountId!==account||page.accountId!==account||!Array.isArray(query.ids)||query.ids.some(id=>typeof id!=='string')||!Array.isArray(page.list)||page.list.some(email=>!email||typeof email.id!=='string'))throw new MailQueryInconsistent('invalid-list-response');
  return {kind:'mailbox',response};
 }
 
@@ -2320,29 +2329,29 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const scope=()=>JSON.stringify([pageSource(),folderViewValue('sort',selectedMailboxId()??undefined),folderViewValue('group',selectedMailboxId()??undefined),folderViewFilter(selectedMailboxId()??undefined),settings()['time.displayZone']?.value,inboxTab(),focusedInboxShown()]);
     const captured=scope();
     const check=()=>{if(signal.aborted||!authority()||scope()!==captured)throw new DOMException('Selection superseded','AbortError');};
-    check();if(acct===null||source===null)throw new Error('No active message query');
+    check();if(acct===null||source===null)throw new MailQueryInconsistent('no-active-query');
     const template=pageRequest(acct,source,0,pageSize(),false);
     const anchored=async(id:Id):Promise<EmailQueryResponse>=>{
       const request=structuredClone(template);request.methodCalls=request.methodCalls.filter(call=>call[0]==='Email/query');
       const args=request.methodCalls[0]![1];delete args['position'];Object.assign(args,{anchor:id,anchorOffset:0,limit:1});
       const result=responseFor<EmailQueryResponse>(await jmapCall(request,{signal}),'q');check();
-      if(result.accountId!==acct||result.ids.length!==1||result.ids[0]!==id||!Number.isSafeInteger(result.position)||result.position<0||typeof result.queryState!=='string')throw new Error('Range endpoint changed');
+      if(result.accountId!==acct||result.ids.length!==1||result.ids[0]!==id||!Number.isSafeInteger(result.position)||result.position<0||typeof result.queryState!=='string')throw new MailQueryInconsistent('range-endpoint-changed');
       return result;
     };
     const [first,last]=await Promise.all([anchored(from),anchored(to)]);check();
-    if(first.queryState!==last.queryState)throw new Error('Message order changed');
+    if(first.queryState!==last.queryState)throw new MailQueryInconsistent('order-changed');
     const start=Math.min(first.position,last.position),end=Math.max(first.position,last.position),headers:Email[]=[],seen=new Set<Id>();
     for(let position=start;position<=end;){
       check();const request=structuredClone(template),limit=Math.min(pageSize(),end-position+1);
       Object.assign(request.methodCalls.find(call=>call[0]==='Email/query')![1],{position,limit});
       const response=await jmapCall(request,{signal});check();
       const query=responseFor<EmailQueryResponse>(response,'q'),page=responseFor<EmailGetResponse>(response,'g');
-      if(query.accountId!==acct||page.accountId!==acct||query.queryState!==first.queryState||query.position!==position||query.ids.length===0||query.ids.length>limit||page.notFound?.length)throw new Error('Message range changed');
+      if(query.accountId!==acct||page.accountId!==acct||query.queryState!==first.queryState||query.position!==position||query.ids.length===0||query.ids.length>limit||page.notFound?.length)throw new MailQueryInconsistent('range-changed');
       const byId=new Map(page.list.map(message=>[message.id,message]));
-      for(const id of query.ids){const message=byId.get(id);if(!message||seen.has(id))throw new Error('Incomplete message range');seen.add(id);headers.push(message);}
+      for(const id of query.ids){const message=byId.get(id);if(!message||seen.has(id))throw new MailQueryInconsistent('range-incomplete');seen.add(id);headers.push(message);}
       position+=query.ids.length;
     }
-    if(headers[0]?.id!==(first.position<=last.position?from:to)||headers.at(-1)?.id!==(first.position<=last.position?to:from))throw new Error('Range endpoints moved');
+    if(headers[0]?.id!==(first.position<=last.position?from:to)||headers.at(-1)?.id!==(first.position<=last.position?to:from))throw new MailQueryInconsistent('range-endpoints-moved');
     return headers.filter(message=>(!message.snoozedUntil||new Date(message.snoozedUntil).getTime()<=Date.now())&&(!focusedInboxShown()||classify(message)===inboxTab()));
   }
 
@@ -2352,38 +2361,38 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const captured=scope();
     const current=()=>!signal.aborted&&authority()&&scope()===captured;
     const check=()=>{if(!current())throw new DOMException('Matching message scope changed','AbortError');};
-    check();if(!account||!source||isOffline())throw new Error('Matching messages require an online folder or search');
+    check();if(!account||!source||isOffline())throw new MailQueryInconsistent('matching-needs-online-query');
     const template=pageRequest(account,source,0,pageSize(),false),headers:Email[]=[],seen=new Set<Id>();
     let position=0,queryState:string|undefined,total:number|null=null;
     for(;;){
       check();const request=structuredClone(template),queryCall=request.methodCalls.find(call=>call[0]==='Email/query');
-      if(!queryCall)throw new Error('Message query unavailable');
+      if(!queryCall)throw new MailQueryInconsistent('query-unavailable');
       Object.assign(queryCall[1],{position,limit:pageSize(),calculateTotal:true});
       const response=await jmapCall(request,{signal});check();
       const query=responseFor<EmailQueryResponse>(response,'q'),page=responseFor<EmailGetResponse>(response,'g');
-      if(query.accountId!==account||page.accountId!==account||typeof query.queryState!=='string'||query.position!==position||query.ids.length>pageSize()||page.notFound?.length)throw new Error('Incomplete matching message snapshot');
-      if(queryState!==undefined&&query.queryState!==queryState)throw new Error('Matching message query changed');
+      if(query.accountId!==account||page.accountId!==account||typeof query.queryState!=='string'||query.position!==position||query.ids.length>pageSize()||page.notFound?.length)throw new MailQueryInconsistent('matching-incomplete');
+      if(queryState!==undefined&&query.queryState!==queryState)throw new MailQueryInconsistent('matching-query-changed');
       queryState=query.queryState;
-      if(query.total!==undefined){if(!Number.isSafeInteger(query.total)||query.total<0||total!==null&&query.total!==total)throw new Error('Matching message count changed');total=query.total;}
+      if(query.total!==undefined){if(!Number.isSafeInteger(query.total)||query.total<0||total!==null&&query.total!==total)throw new MailQueryInconsistent('matching-count-changed');total=query.total;}
       const byId=new Map(page.list.map(message=>[message.id,message]));
-      for(const id of query.ids){const message=byId.get(id);if(!message||seen.has(id))throw new Error('Incomplete matching message snapshot');seen.add(id);headers.push(message);}
+      for(const id of query.ids){const message=byId.get(id);if(!message||seen.has(id))throw new MailQueryInconsistent('matching-incomplete');seen.add(id);headers.push(message);}
       position+=query.ids.length;onProgress?.(position,total);
-      if(total!==null&&position>total)throw new Error('Matching message count changed');
+      if(total!==null&&position>total)throw new MailQueryInconsistent('matching-count-changed');
       if(total!==null&&position===total)break;
-      if(query.ids.length===0){if(total!==null&&position!==total)throw new Error('Incomplete matching message snapshot');break;}
+      if(query.ids.length===0){if(total!==null&&position!==total)throw new MailQueryInconsistent('matching-incomplete');break;}
     }
     check();const state=queryState!;
     const queryCall=template.methodCalls.find(call=>call[0]==='Email/query')!;
     const filter=queryCall[1]['filter'] as FilterCondition|undefined;
     const messages=headers.filter(message=>(!message.snoozedUntil||new Date(message.snoozedUntil).getTime()<=Date.now())&&(!focusedInboxShown()||classify(message)===inboxTab()));
     return {accountId:account,messages,queryState:state,...(filter?{filter:structuredClone(filter)}:{}),current,
-      verify:async verifySignal=>{check();if(verifySignal.aborted)throw new DOMException('Matching message scope changed','AbortError');const request=structuredClone(template);request.methodCalls=request.methodCalls.filter(call=>call[0]==='Email/query');Object.assign(request.methodCalls[0]![1],{position:0,limit:0,calculateTotal:true});const response=await jmapCall(request,{signal:verifySignal});check();const query=responseFor<EmailQueryResponse>(response,'q');if(query.accountId!==account||query.queryState!==state||total!==null&&query.total!==total)throw new Error('Matching message query changed');}};
+      verify:async verifySignal=>{check();if(verifySignal.aborted)throw new DOMException('Matching message scope changed','AbortError');const request=structuredClone(template);request.methodCalls=request.methodCalls.filter(call=>call[0]==='Email/query');Object.assign(request.methodCalls[0]![1],{position:0,limit:0,calculateTotal:true});const response=await jmapCall(request,{signal:verifySignal});check();const query=responseFor<EmailQueryResponse>(response,'q');if(query.accountId!==account||query.queryState!==state||total!==null&&query.total!==total)throw new MailQueryInconsistent('matching-query-changed');}};
   }
   async function applyMatchingMessageBatch(action:MatchingMessageAction,headers:readonly Email[]):Promise<readonly Id[]>{
     const account=accountId(),owner=preferenceAccount(),current=captureMailAuthority();
     if(!account||!owner||!current()||headers.length===0)return [];
-    if(headers.length>100||new Set(headers.map(message=>message.id)).size!==headers.length)throw new Error('Invalid matching message batch');
-    const key=JSON.stringify([account,owner.generation]);if(matchingBatches.has(key))throw new Error('Matching message batch already active');
+    if(headers.length>100||new Set(headers.map(message=>message.id)).size!==headers.length)throw new MailQueryInconsistent('matching-batch-invalid');
+    const key=JSON.stringify([account,owner.generation]);if(matchingBatches.has(key))throw new MailQueryInconsistent('matching-batch-active');
     matchingBatches.add(key);const known={account,values:new Map(headers.map(message=>[message.id,message]))};matchingHeaders=known;
     const ids=headers.map(message=>message.id),accepted=new Set<Id>(),moved=(values:readonly Id[])=>{for(const id of values)accepted.add(id);};
     try{

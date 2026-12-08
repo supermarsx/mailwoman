@@ -235,7 +235,7 @@ describe('paging — reaching past the first page', () => {
     await withServer(server,async mail=>{
       server.client.jmap=vi.fn<Client['jmap']>(async(request,options)=>{const response=await original(request,options);if(request.methodCalls.some(call=>call[0]==='Email/get')){const query=response.methodResponses.find(call=>call[0]==='Email/query');if(query)query[1]['queryState']='changed';}return response;});
       // jmapCall reads the client dynamically, including responses with a changed query state.
-      await expect(mail.resolveSelectionRange('inbox-1','inbox-150',new AbortController().signal)).rejects.toThrow('Message range changed');
+      await expect(mail.resolveSelectionRange('inbox-1','inbox-150',new AbortController().signal)).rejects.toMatchObject({name:'MailQueryInconsistent',reason:'range-changed'});
       expect(mail.selectedIds().size).toBe(0);expect(mail.messages()).toHaveLength(50);
     });
   });
