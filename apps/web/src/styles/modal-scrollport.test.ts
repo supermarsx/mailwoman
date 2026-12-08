@@ -52,7 +52,8 @@ describe('app.css — a capped-height box owns a scrollport', () => {
   it('.compose specifically keeps its scrollport (the regression that was fixed)', () => {
     const compose = rules(css).find((r) => r.selector === '.compose');
     expect(compose, '.compose rule must exist').toBeDefined();
-    expect(compose!.body).toMatch(/max-height\s*:\s*90vh/);
+    // 12a2be154 divides the cap by the interface zoom, so it stays 90% of the viewport at any zoom.
+    expect(compose!.body).toMatch(/max-height\s*:\s*(?:90vh|calc\(90vh \/ var\(--mw-ui-zoom, 1\)\))\s*;/);
     expect(compose!.body, 'without this the Send button lands below the fold').toMatch(
       /overflow-y\s*:\s*auto/,
     );
