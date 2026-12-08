@@ -1,5 +1,5 @@
-# uk login-summary: the new-mail summary shown after sign-in.
 # Translation is awaiting native review.
+# uk login-summary: the new-mail summary shown after sign-in.
 
 mail-login-summary = { $account }: { $counts } з останньої перевірки
 mail-login-summary-inbox = { $count } у Вхідних

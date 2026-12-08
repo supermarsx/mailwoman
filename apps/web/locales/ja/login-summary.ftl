@@ -1,5 +1,5 @@
-# ja login-summary: the new-mail summary shown after sign-in.
 # Translation is awaiting native review.
+# ja login-summary: the new-mail summary shown after sign-in.
 
 mail-login-summary = { $account }：前回の確認以降 { $counts }
 mail-login-summary-inbox = 受信トレイ { $count } 件

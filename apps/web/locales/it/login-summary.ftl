@@ -1,5 +1,5 @@
-# it login-summary: the new-mail summary shown after sign-in.
 # Translation is awaiting native review.
+# it login-summary: the new-mail summary shown after sign-in.
 
 mail-login-summary = { $account }: { $counts } dall’ultimo controllo
 mail-login-summary-inbox = { $count } in Posta in arrivo

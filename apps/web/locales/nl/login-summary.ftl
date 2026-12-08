@@ -1,5 +1,5 @@
-# nl login-summary: the new-mail summary shown after sign-in.
 # Translation is awaiting native review.
+# nl login-summary: the new-mail summary shown after sign-in.
 
 mail-login-summary = { $account }: { $counts } sinds de laatste controle
 mail-login-summary-inbox = { $count } in Postvak IN

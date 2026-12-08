@@ -1,5 +1,5 @@
-# zh login-summary: the new-mail summary shown after sign-in.
 # Translation is awaiting native review.
+# zh login-summary: the new-mail summary shown after sign-in.
 
 mail-login-summary = { $account }：自上次检查以来，{ $counts }
 mail-login-summary-inbox = 收件箱 { $count } 封
