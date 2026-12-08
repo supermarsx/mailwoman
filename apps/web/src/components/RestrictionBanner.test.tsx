@@ -12,7 +12,8 @@ describe('RestrictionBanner', () => {
     render(() => <RestrictionBanner load={async () => ({ active: true, scopes: ['assistant', 'indexing'], since: 1, expiresAt: null })} />);
     const banner = await screen.findByTestId('restriction-banner');
     await waitFor(() => expect(banner.textContent).toContain('assistant, search indexing'));
-    expect(banner.textContent).toContain('still read and delete');
+    // 3da3b39e6: the text says what the server does: reading stays, permanent deletes are refused.
+    expect(banner.textContent).toContain('You can still read your mail; permanently deleting messages and deleting folders is refused');
     expect(banner.getAttribute('role')).toBe('status');
   });
   it('stays hidden when the status cannot be loaded', async () => {
