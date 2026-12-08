@@ -286,7 +286,8 @@ describe('buildDownloadUrl', () => {
 
 describe('formatSize', () => {
   it('renders human units', () => {
-    expect(formatSize(512)).toBe('512 byte');
+    // 7efb54bf6 pluralizes the byte unit.
+    expect(formatSize(512)).toBe('512 bytes');
     expect(formatSize(2048)).toBe('2 kB');
     expect(formatSize(1_500_000)).toBe('1.4 MB');
   });
