@@ -21,7 +21,11 @@ const MAIL_USING=['urn:ietf:params:jmap:core','urn:ietf:params:jmap:mail'];
 // address (so the probe is admitted), labelled as bypassing the application guards: a transport control only (R0a).
 // Neither joins any existing group.
 export const GOAL_SHAPE_PREFIX='goal-shape-';
+// t121-e19 (plan t121-p6 R0.6): the goal-mix Email/get request WITHOUT the native read-intent header, so the
+// header's cost or gain is measured on the same request body, users and validation. Not a goal-mix shape.
+export const EMAIL_GET_PLAIN_GROUP=GOAL_SHAPE_PREFIX+'Email/get-plain';
 export const GOAL_SHAPE_GROUPS=Object.freeze(GOAL_MIX_TABLE.map(row=>GOAL_SHAPE_PREFIX+row.name));
+const withoutReadIntent=spec=>{const headers={...spec.headers};delete headers[nativeReadContract.header];return {...spec,headers};};
 export const TRANSPORT_GROUP='transport-healthz';
 export const TRANSPORT_LABEL='transport control only: GET /healthz bypasses the application guards (authentication, rate limits, request protection) and uses the probe pool of 8 admission permits';
 export const transportSpec=()=>({name:TRANSPORT_GROUP,path:'/healthz',headers:{'x-forwarded-for':'127.0.0.1'},validateBytes:bytes=>bytes.length===2&&bytes.toString('latin1')==='ok'});
@@ -113,6 +117,8 @@ export function prepareFixtureRequests({principals,clientSimulation,engineMode,r
    const slot=order.indexOf(row.name),spec=perPrincipal[0][slot];
    return [GOAL_SHAPE_PREFIX+row.name,[{...spec,materialize:(sequence)=>slotRequest(spec,slot,sequence%principals.length)}]];
   }));
+  {const slot=order.indexOf('Email/get'),spec=perPrincipal[0][slot];
+   shapes[EMAIL_GET_PLAIN_GROUP]=[{...withoutReadIntent(spec),materialize:(sequence)=>withoutReadIntent(slotRequest(spec,slot,sequence%principals.length))}];}
   return {mix,reads,shapes};
  })():null;
  if(goalSlots){groups[GOAL_MIX_NAME]=goalSlots.mix;groups[READ_MIX_NAME]=goalSlots.reads;Object.assign(groups,goalSlots.shapes);}

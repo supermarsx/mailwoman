@@ -9,7 +9,8 @@ import {mixWithDiagnostics,GOAL_MIX_TABLE,READ_MIX_NAME} from './representative-
 // `goal-shapes` is a short alias for all 17 goal-shape-* groups in table order (the endpoint list must stay within
 // 16 entries and 256 characters of handoff environment).
 export const GOAL_SHAPE_ENDPOINTS=Object.freeze(GOAL_MIX_TABLE.map(row=>'goal-shape-'+row.name));
-const RIG_ENDPOINTS=['transport-healthz','goal-shapes',READ_MIX_NAME,...GOAL_SHAPE_ENDPOINTS];
+// goal-shape-Email/get-plain: the Email/get shape without the native read-intent header (t121-e19, not in the mix).
+const RIG_ENDPOINTS=['transport-healthz','goal-shapes',READ_MIX_NAME,...GOAL_SHAPE_ENDPOINTS,'goal-shape-Email/get-plain'];
 const expandEndpoints=list=>list.flatMap(value=>value==='goal-shapes'?GOAL_SHAPE_ENDPOINTS:[value]);
 
 function number(env,key,fallback,min,max){

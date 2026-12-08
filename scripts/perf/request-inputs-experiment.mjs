@@ -9,11 +9,18 @@ export function requestInputsExpected(value){
 export function requestInputsStatusReport(value){
  if(value===undefined)return null;
  if(!value||typeof value!=='object'||Array.isArray(value)||!['original','published'].includes(value.mode)||value.processImmutable!==true||requestInputCounters.some(key=>!Number.isSafeInteger(value[key])||value[key]<0))throw Error('Invalid request-input fixture witness');
- return {mode:value.mode,processImmutable:true,...Object.fromEntries(requestInputCounters.map(key=>[key,value[key]]))};
+ const lookups=value.publishedLookups===undefined?{}:{publishedLookups:publishedLookupsReport(value.publishedLookups)};
+ return {mode:value.mode,processImmutable:true,...Object.fromEntries(requestInputCounters.map(key=>[key,value[key]])),...lookups};
+}
+// t121-e19: optional published-entry lookup outcomes (fixtures built after it); counters only.
+export const publishedLookupCounters=Object.freeze(['inputsHit','inputsAbsent','inputsContended','declaredHit','declaredAbsent','declaredContended','hintQueued','hintContended','hintSkipped','hintQueueFull']);
+function publishedLookupsReport(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||publishedLookupCounters.some(key=>!Number.isSafeInteger(value[key])||value[key]<0))throw Error('Invalid published lookup counters');
+ return Object.fromEntries(publishedLookupCounters.map(key=>[key,value[key]]));
 }
 const shapes=Object.freeze({identity:['authenticated-identity'],mailboxes:['Mailbox/get'],query:['Email/query'],headers:['Email/get'],refresh:['concurrent-refresh-handler'],mixed:['authenticated-identity','Mailbox/get','Email/query','Email/get','concurrent-refresh-handler'],representative:['authenticated-identity','Mailbox/get','Email/query','Email/get','concurrent-refresh-handler','paged-query-and-headers','body-and-attachment-metadata','attachment-download','mark-read-and-restore','move-and-restore'],'paged-headers':['paged-query-and-headers'],reader:['body-and-attachment-metadata'],attachment:['attachment-download'],'flag-write':['mark-read-and-restore'],'move-write':['move-and-restore'],'jmap-session':['jmap-session'],'list-batch':['list-batch'],changes:['changes'],'account-polls':['account-preferences','appearance-customization','session-activity'],
  // Goal mix (all 17 shapes), each shape alone (bench rig), and the transport control (t62-n12).
- 'goal-65-35':GOAL_MIX_TABLE.map(row=>row.name),[READ_MIX_NAME]:READ_MIX_LABELS,...Object.fromEntries(GOAL_MIX_TABLE.map(row=>['goal-shape-'+row.name,[row.name]])),'transport-healthz':['transport-healthz']});
+ 'goal-65-35':GOAL_MIX_TABLE.map(row=>row.name),[READ_MIX_NAME]:READ_MIX_LABELS,...Object.fromEntries(GOAL_MIX_TABLE.map(row=>['goal-shape-'+row.name,[row.name]])),'goal-shape-Email/get-plain':['Email/get'],'transport-healthz':['transport-healthz']});
 // Conservative known subset only. Email/get labels cover both marked native
 // headers and unmarked ordinary headers, which Rust can support; labels alone
 // do not distinguish them. Exclusion is not proof of server ineligibility.

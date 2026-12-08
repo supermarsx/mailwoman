@@ -38,7 +38,14 @@ export function searchTimingReport(value){
   if(!sample||fields.some(field=>!Number.isSafeInteger(sample[field])||sample[field]<0))throw new Error('Invalid search write category');
   return [name,Object.fromEntries(fields.map(field=>[field,sample[field]]))];
  }));
- return {scope:'process',enabled:value.enabled,phases,writeCategories};
+ // t121-e19: ordered hit searches and their stored-document loads (fixtures built after it).
+ const readNames=['hitSearch','hitDocLoad'];
+ const searchReads=value.searchReads==null?undefined:Object.fromEntries(readNames.map(name=>{
+  const sample=value.searchReads?.[name];
+  if(!sample||fields.some(field=>!Number.isSafeInteger(sample[field])||sample[field]<0))throw new Error('Invalid search read timing');
+  return [name,Object.fromEntries(fields.map(field=>[field,sample[field]]))];
+ }));
+ return {scope:'process',enabled:value.enabled,phases,writeCategories,...(searchReads?{searchReads}:{})};
 }
 export function fixtureDiagnosticsReport(value){
  let result=value;
