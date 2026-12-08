@@ -19,7 +19,8 @@ it('opens snooze and labels in separate second-level menus',async()=>{
  const row=screen.getByText('Nested actions').closest('button')!;
  fireEvent.contextMenu(row);const parent=screen.getByRole('menuitem',{name:'Snooze'});expect(parent).toHaveAttribute('aria-haspopup','menu');
  expect(document.querySelector('[data-action-id^="snooze:"]')).toBeNull();fireEvent.click(parent);
- fireEvent.click(document.querySelector<HTMLButtonElement>('[data-action-id^="snooze:"]')!);expect(snooze).toHaveBeenCalledWith('nested',expect.any(String));
+ // Since 2a80a8943 the first entry is "Custom…" (a picker); choose the first preset time.
+ fireEvent.click(document.querySelector<HTMLButtonElement>('[data-action-id^="snooze:"]:not([data-action-id="snooze:custom"])')!);expect(snooze).toHaveBeenCalledWith('nested',expect.any(String));
  fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Label'}));fireEvent.click(screen.getByRole('menuitemcheckbox',{name:'Work'}));expect(tag).toHaveBeenCalledWith('nested','work');
 });
 it('shows the finished mark alongside the paperclip and reopens the follow-up from the row menu',async()=>{
@@ -107,6 +108,8 @@ it('an action chosen from a row menu that re-renders the row gives focus back to
  await waitFor(()=>expect(app.messages()).toHaveLength(2));
  const more=()=>screen.getByText('Focus B').closest('.list__slot')!.querySelector<HTMLElement>('.msg-more__toggle')!;const before=more();
  before.focus();fireEvent.click(before);fireEvent.click(screen.getByRole('menuitem',{name:'Flag for follow-up'}));
+ // Since e4b573678 "Flag for follow-up" opens its choices; pick the first preset time.
+ fireEvent.click(document.querySelector<HTMLButtonElement>('[data-action-id^="followup:"]:not([data-action-id="followup:custom"])')!);
  await waitFor(()=>expect(app.messages().find(m=>m.id==='b')?.followUpAt).toBeTruthy());
  expect(screen.queryByRole('menu')).toBeNull();await Promise.resolve();
  // The follow-up patch changes the row's message; rows are keyed by message id (t44),
