@@ -580,20 +580,22 @@ describe('retained mailbox workspace',()=>{
     await yieldToNode();
     // The pending policy strip is deliberately inert; wait for the real controls.
     await waitFor(()=>expect(document.querySelector('[data-policy="ready"]')).toBeInTheDocument());
-    await screen.findByTitle('report.txt');
+    // Since 5be47a39e an attachment names itself with aria-label and data-tooltip, not title.
+    const thumb=(root:ParentNode)=>waitFor(()=>{const node=root.querySelector<HTMLElement>('[role="option"][aria-label="report.txt"]');expect(node).not.toBeNull();return node!;});
+    await thumb(document);
     fireEvent.click(container.querySelector('.sidebar__settings')!);
     await screen.findByRole('tab',{name:'Settings'});
     setAccountUiPreferences({workspaceLayout:'side-by-side'});
     fireEvent.click(screen.getByRole('tab',{name:'Subject a'}));
     expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','side-by-side');
     const reader=await screen.findByRole('tabpanel',{name:'Subject a'});
-    fireEvent.click(await within(reader).findByTitle('report.txt'));
+    fireEvent.click(await thumb(reader));
     expect(screen.getByRole('tab',{name:'report.txt'})).toHaveAttribute('aria-selected','true');
     expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
     expect(container.querySelector('[data-tab-id^="settings:"]')).toHaveAttribute('hidden');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab',{name:'Subject a'}));
-    fireEvent.click(await within(reader).findByTitle('report.txt'));
+    fireEvent.click(await thumb(reader));
     expect(realtime.subTabs.tabs().filter(tab=>tab.kind==='attachment')).toHaveLength(1);
     expect(screen.getByRole('tab',{name:'Subject a'})).toBeInTheDocument();
   });
