@@ -759,18 +759,29 @@ describe('retained mailbox workspace',()=>{
   });
   it('keeps each composer mounted and opens sectioned Settings without a modal',async()=>{
     const {app,realtime}=mount();await app.login({username:'me@example.org',password:'p'});
+    // Two composers and Settings stay mounted; a role or label query over them
+    // took 2-3 s each on a loaded host (the composer keeps its popover dialogs in
+    // the DOM). Find each pane by its tab id, check its accessible name directly,
+    // and query the label once.
+    const panel=(id:string)=>document.querySelector<HTMLElement>(`[role="tabpanel"][data-tab-id="${CSS.escape(id)}"]`)!;
     fireEvent.click(screen.getByRole('button',{name:/^Compose$/}));
-    const first=realtime.subTabs.activeId()!;fireEvent.input(await within(screen.getByRole('tabpanel',{name:'Compose'})).findByLabelText('Subject'),{target:{value:'Draft alpha'}});
+    const first=realtime.subTabs.activeId()!;expect(panel(first)).toHaveAttribute('aria-label','Compose');
+    const alpha=await within(panel(first)).findByLabelText('Subject');fireEvent.input(alpha,{target:{value:'Draft alpha'}});
     fireEvent.click(screen.getByRole('button',{name:/^Compose$/}));
-    fireEvent.input(await within(screen.getByRole('tabpanel',{name:'Compose'})).findByLabelText('Subject'),{target:{value:'Draft beta'}});
+    const second=realtime.subTabs.activeId()!;expect(second).not.toBe(first);expect(panel(second)).toHaveAttribute('aria-label','Compose');
+    const beta=await waitFor(()=>{const node=panel(second).querySelector<HTMLInputElement>('.compose__subject input');expect(node).not.toBeNull();return node!;});
+    fireEvent.input(beta,{target:{value:'Draft beta'}});
     fireEvent.click(document.getElementById(`subtab-tab-${first}`)!);
-    expect(within(screen.getByRole('tabpanel',{name:'Draft alpha'})).getByLabelText('Subject')).toHaveValue('Draft alpha');
+    expect(panel(first)).toHaveAttribute('aria-label','Draft alpha');expect(panel(first)).toBeVisible();
+    expect(panel(first).contains(alpha)).toBe(true);expect(alpha).toHaveValue('Draft alpha');expect(beta).toHaveValue('Draft beta');
     fireEvent.click(screen.getByRole('button',{name:/^Settings$/}));
     const settings=await screen.findByRole('region',{name:'Settings'});
     expect(within(settings).getByRole('navigation',{name:'Settings sections'})).toBeInTheDocument();
     expect(screen.queryByRole('dialog',{name:'Settings'})).not.toBeInTheDocument();
     fireEvent.click(document.getElementById(`subtab-tab-${first}`)!);
-    expect(within(screen.getByRole('tabpanel',{name:'Draft alpha'})).getByLabelText('Subject')).toHaveValue('Draft alpha');
+    // The same input element, still mounted, keeps the text.
+    expect(panel(first)).toHaveAttribute('aria-label','Draft alpha');expect(panel(first)).toBeVisible();
+    expect(alpha.isConnected).toBe(true);expect(panel(first).contains(alpha)).toBe(true);expect(alpha).toHaveValue('Draft alpha');
   });
   it.each(['default','ribbon'] as const)('closes the reading-pane message from the %s toolbar and leaves the list open',async layout=>{
     const {app,realtime,show}=setup();show();await app.login({username:'me@example.org',password:'p'});
