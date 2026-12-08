@@ -54,7 +54,9 @@
 //! deleted outside the contract); `max(seq)` went below the cursor.
 //! PostgreSQL only: more than `bound` passed between the start of the previous
 //! complete poll and the end of this one (the gap rule, see Pruning); the
-//! snapshot xmin went below the previous one. More than 65,536 tracked scopes
+//! snapshot xmin went below the previous one; the prune watermark is at or above
+//! the previous snapshot's xmin, or its row is missing (see Pruning). More than
+//! 65,536 tracked scopes
 //! also flush everything except the global kinds.
 //!
 //! # Staleness bound
@@ -118,11 +120,22 @@
 //! `pg_try_advisory_xact_lock` (one pruner per schema at a time; it never waits
 //! and holds no lock a writer needs). A row with `xid < xmin(S)` belonged to a
 //! transaction that had finished before the mark was recorded, so every poll
-//! whose snapshot was taken after the mark saw it. A poller that did not see it
-//! took its last snapshot, and started that poll, before the mark; its next
-//! successful poll ends after the delete, so at least 60 s after that start, and
-//! the gap rule (more than `bound`, at most 5 s) flushes it. So no poll that
-//! applies rows instead of flushing ever needed a deleted row.
+//! whose snapshot was taken after the mark saw it.
+//!
+//! The prune watermark (migration 0139) makes this independent of any clock.
+//! A statement-level `AFTER DELETE` trigger on the log raises
+//! `authority_change_log_pruned.max_xid` to the largest deleted xid, in the
+//! deleting transaction, for every DELETE whoever issues it. Each poll reads the
+//! watermark in its own snapshot `S`. Every row the poll needs was selected by
+//! `xid >= xmax(P)` or `xid IN xip(P)`, so its xid is at least `xmin(P)`. If the
+//! watermark seen in `S` is below `xmin(P)`, every row deleted by a transaction
+//! visible in `S` had an xid below `xmin(P)`, and every deletion not visible in
+//! `S` has not removed anything from `S`'s view: the scan saw every row it needs.
+//! Otherwise (watermark `>= xmin(P)`, or the watermark row is missing) the poll
+//! flushes. The deletion and the watermark commit together, so there is no state
+//! in which one is visible without the other. This holds when this process's
+//! clock stood still (VM pause, host suspend) while another process pruned.
+//! The gap rule stays as a second, independent check.
 //!
 //! # Not covered by any trigger (callers must not cache these)
 //!
@@ -200,6 +213,9 @@ pub struct MirrorCounters {
     /// PostgreSQL: log rows deleted by this process's pruner.
     pub pruned_rows: u64,
     pub prune_failures: u64,
+    /// PostgreSQL: the prune watermark showed that rows this poll needed may
+    /// have been deleted (A-PG-1), or the watermark row was missing.
+    pub watermark_flushes: u64,
 }
 
 #[derive(Default)]
@@ -219,6 +235,7 @@ struct Counters {
     connects: AtomicU64,
     pruned_rows: AtomicU64,
     prune_failures: AtomicU64,
+    watermark_flushes: AtomicU64,
 }
 fn bump(counter: &AtomicU64) {
     counter.fetch_add(1, Ordering::Relaxed);
@@ -265,6 +282,10 @@ pub struct EpochMirror {
     wake: Arc<tokio::sync::Notify>,
     expedite_requested: AtomicU64,
     counters: Counters,
+    /// Test hook: a host whose monotonic clock stood still (suspend, VM pause)
+    /// measures no gap; this switches the gap rule off to model it.
+    #[cfg(test)]
+    gap_rule_off: std::sync::atomic::AtomicBool,
 }
 impl fmt::Debug for EpochMirror {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -325,7 +346,24 @@ impl EpochMirror {
             wake: Arc::new(tokio::sync::Notify::new()),
             expedite_requested: AtomicU64::new(0),
             counters: Counters::default(),
+            #[cfg(test)]
+            gap_rule_off: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// Test hook: model a host whose monotonic clock does not advance.
+    #[cfg(test)]
+    pub(crate) fn freeze_gap_rule(&self) {
+        self.gap_rule_off.store(true, Ordering::SeqCst);
+    }
+
+    #[cfg(test)]
+    fn gap_rule_on(&self) -> bool {
+        !self.gap_rule_off.load(Ordering::SeqCst)
+    }
+    #[cfg(not(test))]
+    fn gap_rule_on(&self) -> bool {
+        true
     }
 
     /// The process mirror for this Store, created and started on first use.
@@ -522,6 +560,7 @@ impl EpochMirror {
             connects: get(&c.connects),
             pruned_rows: get(&c.pruned_rows),
             prune_failures: get(&c.prune_failures),
+            watermark_flushes: get(&c.watermark_flushes),
         }
     }
 
@@ -795,14 +834,23 @@ impl EpochMirror {
                     let schema = row
                         .try_get_opt_string("publication_schema")?
                         .filter(|stamp| stamp.len() <= 128);
-                    if meta.replace((snapshot, xmin, schema)).is_some() {
+                    // The 0139 watermark: None when its row is missing (then
+                    // nothing is known about pruning, so the poll flushes).
+                    let pruned = match row.try_get_opt_string("pruned")? {
+                        Some(raw) => Some(
+                            raw.parse::<u64>()
+                                .map_err(|_| corrupt("authority change log prune watermark"))?,
+                        ),
+                        None => None,
+                    };
+                    if meta.replace((snapshot, xmin, schema, pruned)).is_some() {
                         return Err(corrupt("duplicate authority change log head"));
                     }
                 }
                 _ => return Err(corrupt("unknown authority change log section")),
             }
         }
-        let (snapshot, xmin, schema) =
+        let (snapshot, xmin, schema, pruned) =
             meta.ok_or_else(|| corrupt("authority change log head is missing"))?;
         let truncated = page.len() as i64 == PAGE;
         let (flush, complete) = {
@@ -828,10 +876,20 @@ impl EpochMirror {
                     bump(&self.counters.horizon_flushes);
                     flush = true;
                 }
+                // The prune watermark (module doc, Pruning): clock-free. Every
+                // row this poll needed has xid >= xmin(P).
+                if previous
+                    .as_ref()
+                    .is_some_and(|(_, before)| pruned.is_none_or(|deleted| deleted >= *before))
+                {
+                    bump(&self.counters.watermark_flushes);
+                    flush = true;
+                }
                 // The gap rule (module doc, Pruning).
-                if state
-                    .last_complete_started
-                    .is_none_or(|last| completed.saturating_duration_since(last) > self.bound)
+                if self.gap_rule_on()
+                    && state
+                        .last_complete_started
+                        .is_none_or(|last| completed.saturating_duration_since(last) > self.bound)
                 {
                     bump(&self.counters.gap_flushes);
                     flush = true;
@@ -940,7 +998,7 @@ fn postgres_poll_sql() -> &'static str {
         let stamp = super::schema::stamp_expression(Dialect::Postgres);
         // $1: the previous poll's snapshot (NULL on the first poll: no rows).
         format!(
-            "WITH s AS MATERIALIZED (SELECT pg_catalog.pg_current_snapshot() AS snap),p AS MATERIALIZED (SELECT CAST(CAST($1 AS TEXT) AS pg_catalog.pg_snapshot) AS snap) SELECT 'row' AS tag,l.scope_kind AS scope_kind,l.incarnation AS incarnation,CAST(CASE WHEN pg_catalog.pg_visible_in_snapshot(l.xid,(SELECT snap FROM s)) THEN 1 ELSE 0 END AS BIGINT) AS visible,CAST(NULL AS TEXT) AS snapshot,CAST(NULL AS TEXT) AS xmin,CAST(NULL AS BIGINT) AS recovery,CAST(NULL AS TEXT) AS publication_schema FROM (SELECT seq,xid,scope_kind,incarnation FROM authority_change_log WHERE (SELECT snap FROM p) IS NOT NULL AND (xid>=pg_catalog.pg_snapshot_xmax((SELECT snap FROM p)) OR xid IN (SELECT pg_catalog.pg_snapshot_xip((SELECT snap FROM p)))) ORDER BY xid,seq LIMIT $2) l UNION ALL SELECT 'meta',CAST(NULL AS TEXT),CAST(NULL AS TEXT),CAST(NULL AS BIGINT),CAST(s.snap AS TEXT),CAST(pg_catalog.pg_snapshot_xmin(s.snap) AS TEXT),CAST(CASE WHEN pg_catalog.pg_is_in_recovery() THEN 1 ELSE 0 END AS BIGINT),{stamp} FROM s"
+            "WITH s AS MATERIALIZED (SELECT pg_catalog.pg_current_snapshot() AS snap),p AS MATERIALIZED (SELECT CAST(CAST($1 AS TEXT) AS pg_catalog.pg_snapshot) AS snap) SELECT 'row' AS tag,l.scope_kind AS scope_kind,l.incarnation AS incarnation,CAST(CASE WHEN pg_catalog.pg_visible_in_snapshot(l.xid,(SELECT snap FROM s)) THEN 1 ELSE 0 END AS BIGINT) AS visible,CAST(NULL AS TEXT) AS snapshot,CAST(NULL AS TEXT) AS xmin,CAST(NULL AS BIGINT) AS recovery,CAST(NULL AS TEXT) AS publication_schema,CAST(NULL AS TEXT) AS pruned FROM (SELECT seq,xid,scope_kind,incarnation FROM authority_change_log WHERE (SELECT snap FROM p) IS NOT NULL AND (xid>=pg_catalog.pg_snapshot_xmax((SELECT snap FROM p)) OR xid IN (SELECT pg_catalog.pg_snapshot_xip((SELECT snap FROM p)))) ORDER BY xid,seq LIMIT $2) l UNION ALL SELECT 'meta',CAST(NULL AS TEXT),CAST(NULL AS TEXT),CAST(NULL AS BIGINT),CAST(s.snap AS TEXT),CAST(pg_catalog.pg_snapshot_xmin(s.snap) AS TEXT),CAST(CASE WHEN pg_catalog.pg_is_in_recovery() THEN 1 ELSE 0 END AS BIGINT),{stamp},(SELECT CAST(w.max_xid AS TEXT) FROM authority_change_log_pruned w WHERE w.id=1) FROM s"
         )
     })
 }

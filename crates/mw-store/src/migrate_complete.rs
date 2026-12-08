@@ -35,6 +35,8 @@ fn identifier(value: &str) -> Result<String, StoreError> {
 /// `complete_move_classification` test fails on a new one that is in neither.
 pub(crate) const REGENERATED: &[&str] = &[
     "authority_change_log",
+    // 0139: what this installation's change-log pruning deleted; local state.
+    "authority_change_log_pruned",
     "authority_epoch",
     "authority_publication_outbox",
     "authority_subject_anchor",

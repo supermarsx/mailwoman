@@ -1062,6 +1062,10 @@ const NOT_MIGRATED_DELIBERATELY: &[(&str, &str)] = &[
         "0115: derived broadcast record of source epoch incarnations; destination epochs get new incarnations, so source rows can never match and readers start at the destination head",
     ),
     (
+        "authority_change_log_pruned",
+        "0139: what the destination's own change-log pruning deleted (PostgreSQL); the source's value describes another log and SQLite never writes it",
+    ),
+    (
         "mail_data_accounts",
         "0113: derived process/source DATA identities; destination source-copy triggers create a fresh account incarnation, never copy a prepared-result proof.",
     ),

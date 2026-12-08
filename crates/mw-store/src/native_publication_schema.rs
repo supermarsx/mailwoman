@@ -52,7 +52,12 @@ const PG_SQL: &str = concat!(
     "\n",
     // 0123: the guard-key settings triggers and their function; the 0078
     // identity triggers it drops are filtered out (RETIRED).
-    include_str!("../migrations_pg/0123_settings_revision_scope.sql")
+    include_str!("../migrations_pg/0123_settings_revision_scope.sql"),
+    "
+",
+    // 0139 (A-PG-1): the prune watermark trigger. A disabled one would let a
+    // pruner delete rows a paused poller still needs without the poller noticing.
+    include_str!("../migrations_pg/0139_authority_change_log_pruned.sql")
 );
 /// Largest required-trigger set the validator accepts, per dialect.
 const MAX_REQUIRED: usize = 192;
@@ -124,6 +129,8 @@ struct Trigger {
     table: String,
     function: String,
     kind: i64,
+    /// PostgreSQL `REFERENCING OLD TABLE AS <name>`, else empty.
+    old_table: String,
     sql: String,
 }
 struct Function {
@@ -175,11 +182,17 @@ fn triggers_from(source: &str, pg: bool) -> Vec<Trigger> {
             .and_then(|s| s.split('(').next())
             .unwrap_or("")
             .to_owned();
+        let old_table = words[on..]
+            .windows(5)
+            .find(|w| w[..4] == ["REFERENCING", "OLD", "TABLE", "AS"])
+            .map(|w| w[4].to_owned())
+            .unwrap_or_default();
         out.push(Trigger {
             name: words[0].to_owned(),
             table: words[on + 1].to_owned(),
             function,
             kind,
+            old_table,
             sql: canonical_sql(&sql),
         });
     }
@@ -304,7 +317,7 @@ impl Store {
                 let names =
                     serde_json::to_string(&required.iter().map(|r| &r.name).collect::<Vec<_>>())
                         .map_err(|_| invalid("schema names encoding"))?;
-                let rows=q("SELECT w.value AS name,c.relname AS table_name,p.proname AS function_name,CAST(t.tgtype AS BIGINT) AS kind,CAST(CASE WHEN t.tgenabled='O' AND NOT t.tgisinternal AND t.tgqual IS NULL AND t.tgnargs=0 AND t.tgattr::text='' AND t.tgconstraint=0 AND NOT t.tgdeferrable AND NOT t.tginitdeferred AND t.tgoldtable IS NULL AND t.tgnewtable IS NULL AND pn.nspname=current_schema() THEN 1 ELSE 0 END AS BIGINT) AS enabled FROM json_array_elements_text(?1::json) w LEFT JOIN pg_catalog.pg_trigger t ON t.tgname=w.value AND t.tgrelid IN(SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema()) LEFT JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid LEFT JOIN pg_catalog.pg_proc p ON p.oid=t.tgfoid LEFT JOIN pg_catalog.pg_namespace pn ON pn.oid=p.pronamespace ORDER BY w.value LIMIT 193").bind(names).fetch_all(&self.backend).await?;
+                let rows=q("SELECT w.value AS name,c.relname AS table_name,p.proname AS function_name,CAST(t.tgtype AS BIGINT) AS kind,CAST(CASE WHEN t.tgenabled='O' AND NOT t.tgisinternal AND t.tgqual IS NULL AND t.tgnargs=0 AND t.tgattr::text='' AND t.tgconstraint=0 AND NOT t.tgdeferrable AND NOT t.tginitdeferred AND t.tgnewtable IS NULL AND pn.nspname=current_schema() THEN 1 ELSE 0 END AS BIGINT) AS enabled,COALESCE(CAST(t.tgoldtable AS TEXT),'') AS old_table FROM json_array_elements_text(?1::json) w LEFT JOIN pg_catalog.pg_trigger t ON t.tgname=w.value AND t.tgrelid IN(SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema()) LEFT JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid LEFT JOIN pg_catalog.pg_proc p ON p.oid=t.tgfoid LEFT JOIN pg_catalog.pg_namespace pn ON pn.oid=p.pronamespace ORDER BY w.value LIMIT 193").bind(names).fetch_all(&self.backend).await?;
                 if rows.len() != required.len()
                     || rows.iter().any(|r| {
                         let (Ok(Some(name)), Ok(Some(table)), Ok(Some(function))) = (
@@ -320,6 +333,8 @@ impl Store {
                                 && t.function == function
                                 && t.kind == r.get_i64("kind")
                                 && r.get_i64("enabled") == 1
+                                && r.get_opt_string("old_table").as_deref()
+                                    == Some(t.old_table.as_str())
                         })
                     })
                 {
@@ -503,6 +518,21 @@ mod tests {
         assert_eq!(kind("authority_change_log_revision"), Some(1 | 4 | 8 | 16));
         assert_eq!(kind("authority_change_log_prune"), None);
         assert_eq!(kind("authority_epoch_monotonic"), Some(1 | 2 | 16));
+        // 0139: statement-level AFTER DELETE with the deleted rows as a table.
+        assert_eq!(kind("change_log_pruned_watermark"), Some(8));
+        let watermark = pg
+            .iter()
+            .find(|t| t.name == "change_log_pruned_watermark")
+            .unwrap();
+        assert_eq!(
+            (watermark.table.as_str(), watermark.old_table.as_str()),
+            ("authority_change_log", "pruned_rows")
+        );
+        assert!(
+            pg.iter()
+                .filter(|t| t.name != "change_log_pruned_watermark")
+                .all(|t| t.old_table.is_empty())
+        );
         let functions = functions();
         let body = |name: &str| {
             functions

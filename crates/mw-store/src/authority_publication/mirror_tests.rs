@@ -1175,3 +1175,290 @@ async fn pg_concurrent_epoch_writers_do_not_wait_on_each_other() {
     assert!(counters.pruned_rows >= 66_000, "{counters:?}");
     pg.done().await;
 }
+
+// ---------------------------------------------------------------------------
+// A-PG-1 (t121-p1-e1): the durable prune watermark (migration 0139).
+// ---------------------------------------------------------------------------
+
+/// Commits one session-epoch bump on its own connection; returns its xid.
+async fn committed_bump(pg: &Pg, session: &str) -> u64 {
+    let mut c = pg.conn().await;
+    sqlx::query("BEGIN").execute(&mut c).await.unwrap();
+    sqlx::query(BUMP)
+        .bind("session")
+        .bind(session)
+        .execute(&mut c)
+        .await
+        .unwrap();
+    let (xid,): (String,) = sqlx::query_as("SELECT CAST(pg_catalog.pg_current_xact_id() AS TEXT)")
+        .fetch_one(&mut c)
+        .await
+        .unwrap();
+    sqlx::query("COMMIT").execute(&mut c).await.unwrap();
+    xid.parse().unwrap()
+}
+
+async fn rows_with_xid(store: &Store, xid: u64) -> i64 {
+    number(
+        &q("SELECT COUNT(*) AS n FROM authority_change_log WHERE xid=CAST(CAST(?1 AS TEXT) AS xid8)")
+            .bind(xid.to_string())
+            .fetch_one(&store.backend)
+            .await
+            .unwrap(),
+        "n",
+    )
+    .unwrap()
+    .unwrap()
+}
+
+async fn watermark(store: &Store) -> Option<u64> {
+    q("SELECT CAST(max_xid AS TEXT) AS w FROM authority_change_log_pruned WHERE id=1")
+        .fetch_optional(&store.backend)
+        .await
+        .unwrap()
+        .map(|row| text(&row, "w").unwrap().parse().unwrap())
+}
+
+/// Another process (its own Store, so its own pool and mirror) that prunes
+/// below its newest snapshot at once.
+async fn eager_pruner(pg: &Pg) -> (Store, Arc<EpochMirror>) {
+    let store = Store::open(&pg.dsn, ServerKey::generate()).await.unwrap();
+    let mirror = EpochMirror::manual(&store, PG_BOUND);
+    mirror
+        .set_prune_timing(Duration::ZERO, Duration::ZERO)
+        .await;
+    (store, mirror)
+}
+
+/// The review's scenario: process B polls, its host is suspended (its
+/// monotonic clock does not advance, so the gap rule measures nothing), a
+/// revocation commits and another process prunes its log row, B resumes. B
+/// must flush instead of keeping the revoked session's fence valid. The
+/// pruning process is restarted before B resumes: the watermark is in the
+/// database, not in the pruner's memory.
+#[tokio::test]
+async fn pg_watermark_flushes_a_poller_whose_clock_stood_still() {
+    let Some(pg) = pg("pg_watermark_flushes_a_poller_whose_clock_stood_still").await else {
+        return;
+    };
+    let (_, session) = seed(&pg.store).await;
+    assert_eq!(
+        watermark(&pg.store).await,
+        Some(0),
+        "0139 seeds the row at 0"
+    );
+    let paused = EpochMirror::manual(&pg.store, PG_BOUND);
+    paused.freeze_gap_rule();
+    settle(&paused).await;
+    let (current, built) = stamped(&pg.store, &paused, &session).await;
+    assert!(paused.still_valid(&current, built));
+
+    // While B is "suspended": the revocation commits and process A prunes it.
+    let revoked = committed_bump(&pg, &session).await;
+    let (a_store, a) = eager_pruner(&pg).await;
+    for _ in 0..4 {
+        a.poll_now().await.unwrap();
+    }
+    assert!(a.counters().pruned_rows > 0, "{:?}", a.counters());
+    assert_eq!(
+        rows_with_xid(&pg.store, revoked).await,
+        0,
+        "the revocation's row is gone"
+    );
+    let mark = watermark(&pg.store).await.unwrap();
+    assert!(
+        mark >= revoked,
+        "watermark {mark} covers the deleted xid {revoked}"
+    );
+    // Restart A: its marks were in memory only; the watermark stays.
+    drop(a);
+    a_store.close().await;
+    let restarted = Store::open(&pg.dsn, ServerKey::generate()).await.unwrap();
+    assert_eq!(
+        watermark(&restarted).await,
+        Some(mark),
+        "durable across a restart"
+    );
+    restarted.close().await;
+
+    // B resumes. Its clock measured no gap; the watermark alone flushes it.
+    assert!(paused.poll_now().await.unwrap(), "B flushes");
+    let counters = paused.counters();
+    assert_eq!(counters.watermark_flushes, 1, "{counters:?}");
+    assert_eq!(
+        counters.gap_flushes, 0,
+        "the clock played no part: {counters:?}"
+    );
+    assert!(
+        !paused.still_valid(&current, built),
+        "the revoked session's fence is not reused"
+    );
+    // After the flush B is usable again and does not flush on every poll.
+    settle(&paused).await;
+    let (current, built) = stamped(&pg.store, &paused, &session).await;
+    assert!(!paused.poll_now().await.unwrap());
+    assert!(paused.still_valid(&current, built));
+    assert_eq!(paused.counters().watermark_flushes, 1);
+    pg.done().await;
+}
+
+/// A running poller and an aggressive pruner in another process: after every
+/// change, the poller's next poll either applied it or flushed, so a fence
+/// stamped before the change is never valid afterwards, whatever the pruner
+/// deleted meanwhile. A pruner never flushes itself through its own watermark.
+#[tokio::test]
+async fn pg_pruning_never_removes_a_row_a_running_poller_needs() {
+    let Some(pg) = pg("pg_pruning_never_removes_a_row_a_running_poller_needs").await else {
+        return;
+    };
+    let (account, session) = seed(&pg.store).await;
+    let running = EpochMirror::manual(&pg.store, PG_BOUND);
+    let (a_store, a) = eager_pruner(&pg).await;
+    settle(&running).await;
+    settle(&a).await;
+    for i in 0..12 {
+        let (current, built) = stamped(&pg.store, &running, &session).await;
+        // Alternate the change: session epoch, account epoch, settings revision.
+        match i % 3 {
+            0 => {
+                committed_bump(&pg, &session).await;
+            }
+            1 => pg
+                .store
+                .update_sync_policy(&account, &format!(r#"{{"w":{i}}}"#))
+                .await
+                .unwrap(),
+            _ => exec(&pg.store, "UPDATE settings_revision SET n=n+1").await,
+        }
+        // The pruner runs between the change and the poller's next poll.
+        a.poll_now().await.unwrap();
+        a.poll_now().await.unwrap();
+        running.poll_now().await.unwrap();
+        assert!(
+            !running.still_valid(&current, built),
+            "change {i} is seen or flushed"
+        );
+        settle(&running).await;
+    }
+    assert!(a.counters().pruned_rows > 0, "{:?}", a.counters());
+    assert_eq!(
+        a.counters().watermark_flushes,
+        0,
+        "own pruning never flushes the pruner"
+    );
+    assert_eq!(a.counters().prune_failures, 0);
+    assert_eq!(running.counters().failures, 0);
+    drop(a);
+    a_store.close().await;
+    pg.done().await;
+}
+
+/// The deletion and the watermark are one transaction: a pruner that dies
+/// after deleting and before committing leaves both the rows and the
+/// watermark as they were, and a commit makes both visible at once. Any
+/// DELETE raises the watermark, not only the mirror's own statement.
+#[tokio::test]
+async fn pg_crash_between_prune_and_watermark_write_leaves_both_unchanged() {
+    let Some(mut pg) = pg("pg_crash_between_prune_and_watermark_write_leaves_both_unchanged").await
+    else {
+        return;
+    };
+    let (_, session) = seed(&pg.store).await;
+    let poller = EpochMirror::manual(&pg.store, PG_BOUND);
+    poller.freeze_gap_rule();
+    settle(&poller).await;
+    let (current, built) = stamped(&pg.store, &poller, &session).await;
+    let revoked = committed_bump(&pg, &session).await;
+    let before = watermark(&pg.store).await.unwrap();
+
+    // The mirror's own prune statement, in a transaction that never commits.
+    let mut pruner = pg.conn().await;
+    let (pid,): (i32,) = sqlx::query_as("SELECT pg_catalog.pg_backend_pid()")
+        .fetch_one(&mut pruner)
+        .await
+        .unwrap();
+    sqlx::query("BEGIN").execute(&mut pruner).await.unwrap();
+    let deleted = sqlx::query(PRUNE_SQL)
+        .bind((revoked + 1).to_string())
+        .bind(PRUNE_BATCH)
+        .execute(&mut pruner)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert!(deleted > 0);
+    let (inside,): (String,) =
+        sqlx::query_as("SELECT CAST(max_xid AS TEXT) FROM authority_change_log_pruned WHERE id=1")
+            .fetch_one(&mut pruner)
+            .await
+            .unwrap();
+    assert!(
+        inside.parse::<u64>().unwrap() >= revoked,
+        "the trigger ran inside the deleting transaction"
+    );
+    assert_eq!(
+        rows_with_xid(&pg.store, revoked).await,
+        1,
+        "uncommitted delete is invisible"
+    );
+    assert_eq!(
+        watermark(&pg.store).await,
+        Some(before),
+        "uncommitted watermark is invisible"
+    );
+    // The pruner's process dies here.
+    sqlx::query("SELECT pg_catalog.pg_terminate_backend($1)")
+        .bind(pid)
+        .execute(&mut pg.admin)
+        .await
+        .unwrap();
+    drop(pruner);
+    assert_eq!(
+        rows_with_xid(&pg.store, revoked).await,
+        1,
+        "rows kept after the crash"
+    );
+    assert_eq!(
+        watermark(&pg.store).await,
+        Some(before),
+        "watermark kept after the crash"
+    );
+    // The poller applies the change normally: no flush, the fence goes cold.
+    assert!(!poller.poll_now().await.unwrap());
+    assert_eq!(poller.counters().watermark_flushes, 0);
+    assert!(!poller.still_valid(&current, built));
+
+    // An operator's DELETE, committed: both visible together.
+    settle(&poller).await;
+    let (current, built) = stamped(&pg.store, &poller, &session).await;
+    let revoked = committed_bump(&pg, &session).await;
+    pg.exec(&format!(
+        "DELETE FROM authority_change_log WHERE xid=CAST('{revoked}' AS xid8)"
+    ))
+    .await;
+    assert_eq!(watermark(&pg.store).await, Some(revoked));
+    assert!(
+        poller.poll_now().await.unwrap(),
+        "rows it needed are gone: flush"
+    );
+    assert_eq!(poller.counters().watermark_flushes, 1);
+    assert!(!poller.still_valid(&current, built));
+    pg.done().await;
+}
+
+/// A missing watermark row means nothing is known about pruning: flush.
+#[tokio::test]
+async fn pg_missing_watermark_row_flushes() {
+    let Some(pg) = pg("pg_missing_watermark_row_flushes").await else {
+        return;
+    };
+    let (_, session) = seed(&pg.store).await;
+    let mirror = EpochMirror::manual(&pg.store, PG_BOUND);
+    mirror.freeze_gap_rule();
+    settle(&mirror).await;
+    let (current, built) = stamped(&pg.store, &mirror, &session).await;
+    pg.exec("DELETE FROM authority_change_log_pruned").await;
+    assert!(mirror.poll_now().await.unwrap());
+    assert_eq!(mirror.counters().watermark_flushes, 1);
+    assert!(!mirror.still_valid(&current, built));
+    pg.done().await;
+}

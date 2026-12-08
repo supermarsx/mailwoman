@@ -284,6 +284,7 @@ pub(crate) fn witness() -> serde_json::Value {
         sum.connects += counters.connects;
         sum.pruned_rows += counters.pruned_rows;
         sum.prune_failures += counters.prune_failures;
+        sum.watermark_flushes += counters.watermark_flushes;
     }
     serde_json::json!({
         "supported": true, "mode": mode, "maxStalenessMs": bound,
@@ -294,7 +295,7 @@ pub(crate) fn witness() -> serde_json::Value {
         "hits": sum.hits, "misses": sum.misses, "expedites": sum.expedites,
         "flushes": {"overflow": sum.overflow_flushes, "horizon": sum.horizon_flushes,
             "schema": sum.schema_flushes, "generation": sum.generation_flushes,
-            "capacity": sum.capacity_flushes, "gap": sum.gap_flushes},
+            "capacity": sum.capacity_flushes, "gap": sum.gap_flushes, "watermark": sum.watermark_flushes},
         "pollConnects": sum.connects, "prunedRows": sum.pruned_rows, "pruneFailures": sum.prune_failures,
         "fenceReuses": WITNESS_REUSED.load(Ordering::Relaxed),
         "fenceFreshReads": WITNESS_FRESH.load(Ordering::Relaxed),

@@ -97,7 +97,7 @@ pub(crate) async fn validate_with(
         Ok(true) => {}
         Ok(false) => {
             return Err(format!(
-                "MW_GUARD_SNAPSHOT=bounded on PostgreSQL: the required authority triggers or functions (migrations 0078, 0111, 0112, 0114 and 0120) are missing, disabled or changed; apply the database migrations and re-enable them, or {HOW_TO_TURN_OFF}"
+                "MW_GUARD_SNAPSHOT=bounded on PostgreSQL: the required authority triggers or functions (migrations 0078, 0111, 0112, 0114, 0120 and 0139) are missing, disabled or changed; apply the database migrations and re-enable them, or {HOW_TO_TURN_OFF}"
             ));
         }
         Err(error) => {
