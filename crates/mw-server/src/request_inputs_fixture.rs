@@ -42,6 +42,16 @@ pub(crate) enum Event { Context, Ready, Consumed, Hint, Build, Built, FirstFence
 static COUNTS: [AtomicU64;8]=[const { AtomicU64::new(0) };8];
 pub(crate) fn record(event: Event) { COUNTS[event as usize].fetch_add(1,Ordering::Relaxed); }
 
+/// t121-e19 (plan t121-p6 R0): outcome of every published-entry lookup and
+/// build hint in `native_metadata_admission::publication`. Counted in every
+/// fixture mode; a `Contended` lookup is the `try_lock` fallback that sends the
+/// request down the original path although an entry may exist.
+#[derive(Clone, Copy)]
+pub(crate) enum Lookup { InputsHit, InputsAbsent, InputsContended, DeclaredHit, DeclaredAbsent, DeclaredContended,
+    HintQueued, HintContended, HintSkipped, HintQueueFull }
+static LOOKUPS: [AtomicU64;10]=[const { AtomicU64::new(0) };10];
+pub(crate) fn record_lookup(event: Lookup) { LOOKUPS[event as usize].fetch_add(1,Ordering::Relaxed); }
+
 /// Independently sampled monotonic process counters, not an atomic snapshot.
 /// Sample before/after a workload; startup/control
 /// work is included in lifetime totals and is not evidence of workload use.
@@ -58,6 +68,7 @@ pub struct Status {
     pub completed_builds: u64,
     pub first_fence_attempts: u64,
     pub refresh_fence_attempts: u64,
+    pub published_lookups: PublishedLookups,
 }
 /// t34 guard snapshot (`MW_GUARD_SNAPSHOT`) activity witness for the load
 /// fixture: process-global counts only (see `request_inputs::snapshot::witness`).
@@ -71,7 +82,24 @@ pub fn snapshot() -> Status {
     Status {mode:MODE.get_or_init(||Mode::Published).label(),process_immutable:true,
         ordinary_contexts:counts[0],ready_frames:counts[1],consumed_frames:counts[2],
         hint_attempts:counts[3],build_attempts:counts[4],completed_builds:counts[5],
-        first_fence_attempts:counts[6],refresh_fence_attempts:counts[7]}
+        first_fence_attempts:counts[6],refresh_fence_attempts:counts[7],
+        published_lookups:{let l=LOOKUPS.each_ref().map(|v|v.load(Ordering::Relaxed));PublishedLookups{
+            inputs_hit:l[0],inputs_absent:l[1],inputs_contended:l[2],declared_hit:l[3],declared_absent:l[4],
+            declared_contended:l[5],hint_queued:l[6],hint_contended:l[7],hint_skipped:l[8],hint_queue_full:l[9]}}}
+}
+#[derive(Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct PublishedLookups {
+    pub inputs_hit: u64,
+    pub inputs_absent: u64,
+    pub inputs_contended: u64,
+    pub declared_hit: u64,
+    pub declared_absent: u64,
+    pub declared_contended: u64,
+    pub hint_queued: u64,
+    pub hint_contended: u64,
+    pub hint_skipped: u64,
+    pub hint_queue_full: u64,
 }
 
 #[cfg(test)]

@@ -384,8 +384,12 @@ impl Worker {
         {
             return;
         }
+        #[cfg(feature="load-test-fixtures")]
+        use crate::request_inputs_fixture::{Lookup as L, record_lookup as lookup};
         let key = key(cookie, &selector);
         let Ok(mut memory) = self.memory.try_lock() else {
+            #[cfg(feature="load-test-fixtures")]
+            lookup(L::HintContended);
             return;
         };
         if memory.entries.contains_key(&key)
@@ -396,6 +400,8 @@ impl Worker {
                 .get(&key)
                 .is_some_and(|until| *until > Instant::now())
         {
+            #[cfg(feature="load-test-fixtures")]
+            lookup(L::HintSkipped);
             return;
         }
         memory.pending.insert(key);
@@ -409,7 +415,12 @@ impl Worker {
             })
             .is_err()
         {
+            #[cfg(feature="load-test-fixtures")]
+            lookup(L::HintQueueFull);
             memory.pending.remove(&key);
+        } else {
+            #[cfg(feature="load-test-fixtures")]
+            lookup(L::HintQueued);
         }
     }
     pub(super) fn invalidate(&self, cookie: &str, needs: &Needs) {
@@ -468,11 +479,25 @@ impl Worker {
         receiver
     }
     fn get_selector(&self, cookie: &str, selector: &[String]) -> Option<Arc<Published>> {
-        let key = key(cookie, &selector);
-        let mut memory = self.memory.try_lock().ok()?;
+        #[cfg(feature="load-test-fixtures")]
+        let (lookup, inputs) = (crate::request_inputs_fixture::record_lookup, selector.first().is_some_and(|k| k == REQUEST_INPUT_SELECTOR));
+        #[cfg(feature="load-test-fixtures")]
+        use crate::request_inputs_fixture::Lookup as L;
+        let key = key(cookie, selector);
+        let Ok(mut memory) = self.memory.try_lock() else {
+            #[cfg(feature="load-test-fixtures")]
+            lookup(if inputs { L::InputsContended } else { L::DeclaredContended });
+            return None;
+        };
         memory.clock = memory.clock.wrapping_add(1);
         let used = memory.clock;
-        let cell = memory.entries.get_mut(&key)?;
+        let Some(cell) = memory.entries.get_mut(&key) else {
+            #[cfg(feature="load-test-fixtures")]
+            lookup(if inputs { L::InputsAbsent } else { L::DeclaredAbsent });
+            return None;
+        };
+        #[cfg(feature="load-test-fixtures")]
+        lookup(if inputs { L::InputsHit } else { L::DeclaredHit });
         cell.used = used;
         Some(cell.entry.clone())
     }

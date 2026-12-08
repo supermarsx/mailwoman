@@ -105,6 +105,30 @@ pub struct Snapshot {
     pub phases: BTreeMap<&'static str, Sample>,
     #[serde(rename = "writeCategories")]
     pub write_categories: BTreeMap<&'static str, Sample>,
+    /// t121-e19: ordered hit searches (`hitSearch`, the whole
+    /// `search_hits_ordered` call) and the stored-document loads inside them
+    /// that read each hit's id (`hitDocLoad`, one sample per call covering all
+    /// of its hits; `bytes` counts the hits loaded).
+    #[serde(rename = "searchReads")]
+    pub search_reads: BTreeMap<&'static str, Sample>,
+}
+const READ_NAMES: [&str; 2] = ["hitSearch", "hitDocLoad"];
+static READ_STATS: [Stat; 2] = [const { Stat::new() }; 2];
+#[derive(Clone, Copy)]
+pub(crate) enum Read {
+    HitSearch,
+    HitDocLoad,
+}
+/// Wall timer for one ordered search or its document loads; a no-op while
+/// timings are disabled.
+pub(crate) fn read_timer(read: Read) -> ReadTimer {
+    ReadTimer(Timer::for_stat(&READ_STATS[read as usize]))
+}
+pub(crate) struct ReadTimer(Timer);
+impl ReadTimer {
+    pub(crate) fn finish(mut self, success: bool, count: u64) {
+        self.0.finish(success, count);
+    }
 }
 pub fn snapshot() -> Snapshot {
     Snapshot {
@@ -114,6 +138,10 @@ pub fn snapshot() -> Snapshot {
         write_categories: WRITE_NAMES
             .into_iter()
             .zip(WRITE_STATS.iter().map(sample))
+            .collect(),
+        search_reads: READ_NAMES
+            .into_iter()
+            .zip(READ_STATS.iter().map(sample))
             .collect(),
     }
 }
@@ -198,6 +226,37 @@ mod tests {
     impl Drop for Enabled {
         fn drop(&mut self) {
             set_enabled(false);
+        }
+    }
+    #[test]
+    fn ordered_hit_search_and_its_document_loads_are_timed_only_when_enabled() {
+        let _lock = TEST_LOCK.lock().unwrap();
+        let index = crate::Index::open_in_ram().unwrap();
+        for (id, subject) in [("a", "readtimingprobe one"), ("b", "readtimingprobe two"), ("c", "other")] {
+            index
+                .upsert(&crate::IndexDoc {
+                    stable_id: id.into(),
+                    account_id: "timing-account".into(),
+                    subject: subject.into(),
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        index.reload().unwrap();
+        let query = crate::parse_query("readtimingprobe").unwrap();
+        set_enabled(false);
+        let before = snapshot();
+        assert_eq!(index.search_hits(&query, 0).unwrap().ids.len(), 2);
+        assert_eq!(snapshot().search_reads["hitSearch"].calls, before.search_reads["hitSearch"].calls);
+        set_enabled(true);
+        let _enabled = Enabled;
+        assert_eq!(index.search_hits(&query, 0).unwrap().ids.len(), 2);
+        let after = snapshot();
+        set_enabled(false);
+        for name in READ_NAMES {
+            assert_eq!(after.search_reads[name].calls, before.search_reads[name].calls + 1, "{name}");
+            assert_eq!(after.search_reads[name].bytes, before.search_reads[name].bytes + 2, "{name}");
+            assert_eq!(after.search_reads[name].failures, before.search_reads[name].failures, "{name}");
         }
     }
     #[test]

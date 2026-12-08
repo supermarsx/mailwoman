@@ -1183,6 +1183,7 @@ impl Index {
         limit: usize,
         then: &[Sort],
     ) -> Result<SearchHits> {
+        let search_timer = timing::read_timer(timing::Read::HitSearch);
         let compound = !then.is_empty()
             || matches!(
                 query.sort.field,
@@ -1261,8 +1262,11 @@ impl Index {
         let sorts: Vec<_> = std::iter::once(query.sort)
             .chain(then.iter().copied())
             .collect();
+        let load_timer = timing::read_timer(timing::Read::HitDocLoad);
+        let mut loaded = 0u64;
         for addr in addrs.into_iter().take(if !compound { cap } else { probe }) {
             let td: TantivyDocument = searcher.doc(addr)?;
+            loaded += 1;
             if let Some(id) = td.get_first(self.fields.stable_id).and_then(|v| v.as_str()) {
                 if !compound {
                     ids.push(id.to_string());
@@ -1283,6 +1287,7 @@ impl Index {
                 }
             }
         }
+        load_timer.finish(true, loaded);
         if compound {
             keyed.sort_by(|a, b| {
                 for (index, sort) in sorts.iter().enumerate() {
@@ -1300,6 +1305,7 @@ impl Index {
             });
             ids = keyed.into_iter().take(cap).map(|(id, _)| id).collect();
         }
+        search_timer.finish(true, loaded);
         Ok(SearchHits { ids, truncated })
     }
 
