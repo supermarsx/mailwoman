@@ -1,10 +1,11 @@
 import {createEffect, onCleanup} from 'solid-js';
 import {settings} from '../api/settings.ts';
+import {UI_TEXT_ACTIVE_PROPERTY, UI_TEXT_MIXED_PROPERTY} from './uiFontToken.ts';
 
 /** Scoped to the app lifecycle, reset when settings/account ownership changes. */
 export function useInterfacePreferences(): void {
   const root = document.documentElement;
-  const keys = ['--mw-ui-zoom', '--mw-ui-font-size', '--mw-ui-scale', '--mw-ui-font-weight', '--mw-ui-medium-weight', '--mw-ui-bold-weight', '--mw-ui-heavy-weight', '--mw-ui-text-color', '--mw-ui-text-mix'];
+  const keys = ['--mw-ui-zoom', '--mw-ui-font-size', '--mw-ui-scale', '--mw-ui-font-weight', '--mw-ui-medium-weight', '--mw-ui-bold-weight', '--mw-ui-heavy-weight', '--mw-ui-text-color', '--mw-ui-text-mix', UI_TEXT_ACTIVE_PROPERTY];
   const clear = () => keys.forEach(key => root.style.removeProperty(key));
   createEffect(() => {
     const map = settings();
@@ -24,6 +25,10 @@ export function useInterfacePreferences(): void {
     const color = map['appearance.fontColor']?.value;
     if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) root.style.setProperty('--mw-ui-text-color', color);
     if (map['appearance.lowContrast']?.value === true) root.style.setProperty('--mw-ui-text-mix', '82%');
+    // Only a text setting switches text to the pack's mix (uiFontToken.ts).
+    if (root.style.getPropertyValue('--mw-ui-text-color') || root.style.getPropertyValue('--mw-ui-text-mix')) {
+      root.style.setProperty(UI_TEXT_ACTIVE_PROPERTY, `var(${UI_TEXT_MIXED_PROPERTY})`);
+    }
   });
   onCleanup(clear);
 }

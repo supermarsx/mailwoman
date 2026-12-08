@@ -18,14 +18,15 @@ import { THEMES, type ThemeTokens } from './tokens.ts';
 import { ACCENT_IDS } from './accentMath.ts';
 import { ACCENT_SHADES } from './accents.ts';
 import { LEGACY_COLOR_PROPERTIES } from './publicTokens.ts';
-import { emittedThemeTokens } from './uiFontToken.ts';
+import { emittedThemeTokens, textMix, textToken, UI_TEXT_MIXED_PROPERTY } from './uiFontToken.ts';
 
 /** Legacy `app.css` custom properties, mapped from a theme palette. */
 function legacyVars(c: ThemeTokens['color']): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of Object.keys(LEGACY_COLOR_PROPERTIES) as (keyof ThemeTokens['color'])[]) {
-    out[LEGACY_COLOR_PROPERTIES[key]] = key === 'text' ? `color-mix(in srgb, var(--mw-ui-text-color, ${c.text}) var(--mw-ui-text-mix, 100%), ${c.bg})` : key === 'focus' || key === 'selection' ? vars.color[key] : c[key];
+    out[LEGACY_COLOR_PROPERTIES[key]] = key === 'text' ? textToken(c.text) : key === 'focus' || key === 'selection' ? vars.color[key] : c[key];
   }
+  out[UI_TEXT_MIXED_PROPERTY] = textMix(c.text, c.bg);
   return out;
 }
 

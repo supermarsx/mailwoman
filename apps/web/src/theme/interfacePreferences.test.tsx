@@ -15,5 +15,6 @@ it('applies policy text settings and clears them on account reset and unmount',a
  const view=render(()=>{useInterfacePreferences();return null;});const style=document.documentElement.style;
  await waitFor(()=>expect(style.getPropertyValue('--mw-ui-font-size')).toBe('20px'));
  expect(style.getPropertyValue('--mw-ui-font-weight')).toBe('500');expect(style.getPropertyValue('--mw-ui-text-color')).toBe('#123abc');expect(style.getPropertyValue('--mw-ui-text-mix')).toBe('82%');
- clearSettings();await waitFor(()=>expect(style.getPropertyValue('--mw-ui-text-color')).toBe(''));view.unmount();expect(style.getPropertyValue('--mw-ui-font-size')).toBe('');
+ expect(style.getPropertyValue('--mw-ui-text-active')).toBe('var(--mw-ui-text-mixed)');
+ clearSettings();await waitFor(()=>expect(style.getPropertyValue('--mw-ui-text-color')).toBe(''));expect(style.getPropertyValue('--mw-ui-text-active')).toBe('');view.unmount();expect(style.getPropertyValue('--mw-ui-font-size')).toBe('');
 });

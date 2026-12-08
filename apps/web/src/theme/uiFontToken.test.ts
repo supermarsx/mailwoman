@@ -30,7 +30,8 @@ describe('interface font token', () => {
       expect(emitted.font.ui, name).toBe(`var(--mw-ui-font, ${tokens.font.ui})`);
       expect(emitted.font.reading).toBe(tokens.font.reading);
       expect(emitted.font.mono).toBe(tokens.font.mono);
-      expect(emitted.color.text).toContain('var(--mw-ui-text-color,');
+      // No text setting: the pack's own colour, not a 100% colour-mix of it.
+      expect(emitted.color.text, name).toBe(`var(--mw-ui-text-active, ${tokens.color.text})`);
       expect(emitted.color.bg).toBe(tokens.color.bg);
     }
   });
