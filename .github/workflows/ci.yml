@@ -640,6 +640,12 @@ jobs:
       - name: install
         run: pnpm -C apps/web install --frozen-lockfile
       - name: typecheck
+        # V8 sizes its default heap from the machine's memory. The macOS runner
+        # (7 GB) gets a smaller heap than the 16 GB Linux runner, and `tsc` over
+        # apps/web ran out of it ("Reached heap limit", exit 134). 4 GiB fits
+        # either runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm -C apps/web typecheck
       - name: test
         run: pnpm -C apps/web test
