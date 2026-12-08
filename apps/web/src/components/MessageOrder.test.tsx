@@ -6,6 +6,7 @@ import {makeClient,mkEmail} from './appHarness.tsx';
 import {MessageList} from './MessageList.tsx';
 import {clearSettings,loadSettings,type Fetcher,type SettingEntry} from '../api/settings.ts';
 import {MESSAGE_LIST_ORDER_KEY,messageListOrder} from './messageOrder.ts';
+import {folderViewValue} from './folderViewPreferences.ts';
 import {MailboxScreen} from '../screens/Mailbox.tsx';
 import {RealtimeContext} from '../realtime/context.ts';
 import {createRealtimeController} from '../realtime/controller.ts';
@@ -21,6 +22,10 @@ function policy(style='cards',locked=false,fail=false){
  const entries:Record<string,SettingEntry>={
   [MESSAGE_LIST_ORDER_KEY]:{value:'newest',source:locked?'global':'user',locked},
   'mail.messageListStyle':{value:style,source:'user',locked:false},
+  // Since 761a8ffdd an order picked in a folder is saved to that folder's view
+  // (account preferences) when folder views are allowed; the failing-save cases
+  // exercise the account-wide setting, so they allow no folder overrides.
+  ...(fail?{'properties.folder.overrides.allowed':{value:[],source:'global',locked:true}}:{}),
  };
  const writes:string[]=[];
  const fetcher:Fetcher=async(input,init)=>{
@@ -107,12 +112,14 @@ it('requeries and actually reorders the mailbox from the icon, row menu and back
  fireEvent.contextMenu(result.container.querySelector('.list__row')!);fireEvent.click(screen.getByRole('menuitem',{name:'Order by'}));fireEvent.click(screen.getByRole('menuitemradio',{name:'Sender'}));await waitFor(()=>expect(ids()).toEqual(['c','a','b']));
  fireEvent.contextMenu(result.container.querySelector('section.list')!);fireEvent.click(screen.getByRole('menuitem',{name:'Order by'}));fireEvent.click(screen.getByRole('menuitemradio',{name:'Subject'}));await waitFor(()=>expect(ids()).toEqual(['b','c','a']));
  const sorts=queries.map(request=>request.methodCalls.find(call=>call[0]==='Email/query')![1]['sort']);
- expect(sorts).toContainEqual([{property:'receivedAt',isAscending:true}]);expect(sorts).toContainEqual([{property:'from',isAscending:true},{property:'receivedAt',isAscending:false}]);expect(sorts).toContainEqual([{property:'subject',isAscending:true},{property:'receivedAt',isAscending:false}]);expect(data.writes).toHaveLength(3);
+ expect(sorts).toContainEqual([{property:'receivedAt',isAscending:true}]);expect(sorts).toContainEqual([{property:'from',isAscending:true},{property:'receivedAt',isAscending:false}]);expect(sorts).toContainEqual([{property:'subject',isAscending:true},{property:'receivedAt',isAscending:false}]);
+ // Since 761a8ffdd the order picked in a folder is that folder's view (account preferences), not the account-wide setting.
+ expect(data.writes).toHaveLength(0);expect(folderViewValue('sort','inbox')).toBe('subject');
  await app.searchMessages('subject:Topic',{semantic:true});expect(app.searchActive()).toBe(true);
  const prior=queries.at(-1)!.methodCalls.find(call=>call[0]==='Email/query')![1]['filter'];
  const before=queries.length;fireEvent.click(within(openOrder()).getByRole('menuitemradio',{name:'Sender'}));await waitFor(()=>expect(ids()).toEqual(['c','a','b']));
  const searchSort=queries.slice(before).find(request=>request.methodCalls.some(call=>call[0]==='Email/query'&&JSON.stringify(call[1]['sort']).includes('"from"')))!;
  expect(searchSort).toBeDefined();expect(searchSort.methodCalls.find(call=>call[0]==='Email/query')![1]['filter']).toEqual(prior);
- expect(prior).toMatchObject({semantic:true});expect(app.search()).toBe('subject:Topic');expect(app.searchActive()).toBe(true);expect(data.writes).toHaveLength(4);
+ expect(prior).toMatchObject({semantic:true});expect(app.search()).toBe('subject:Topic');expect(app.searchActive()).toBe(true);expect(data.writes).toHaveLength(0);expect(folderViewValue('sort','inbox')).toBe('sender');
 
 });
