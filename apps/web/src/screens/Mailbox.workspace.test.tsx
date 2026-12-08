@@ -25,6 +25,7 @@ import { setReadingPane } from '../components/readingPane.ts';
 import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
 import {draftEditorState} from '../api/accountDrafts.ts';
 import {reportOffline} from '../offline/runtime.ts';
+import {folderViewValue} from '../components/folderViewPreferences.ts';
 
 // Workspace cases exercise retained real panes, not cold module delivery. Move
 // their Vite transform cost into setup, like Compose.test.tsx; the separate
@@ -734,7 +735,8 @@ describe('retained mailbox workspace',()=>{
     expect(body.style.getPropertyValue('--list-size')).toBe(mode==='bottom'?'500px':'600px');
     fireEvent.keyDown(separator,{key:'End'});
     expect(Number(separator.getAttribute('aria-valuenow'))).toBe((mode==='bottom'?height:width)-6-280);
-    expect(mode==='bottom'?accountUiPreferences().messageListHeight:accountUiPreferences().messageListWidth).toBe((mode==='bottom'?height:width)-6-280);
+    // Since 761a8ffdd a resize in a folder is saved to that folder's view, not the account default.
+    expect(folderViewValue(mode==='bottom'?'listHeight':'listWidth')).toBe((mode==='bottom'?height:width)-6-280);
     setReadingPane('right');
   });
   it('shows bulk actions in the enabled reading pane and advances after a successful delete',async()=>{
