@@ -23,13 +23,21 @@
 # 115.06 MB on CI at 99f51b81 (85.25 MB at 2676f4e8 two days earlier; ~83k lines
 # of new Rust, the russh SSH-tunnel stack among it). Same policy, same file.
 #
+# 2026-12-08 / t141 REVISED: 193 = ceil(174.9 x 1.10). The binary measured
+# 174.9 MB on CI at 3d0f76df1 (perf.yml binary-size). The user decided on
+# 2026-12-08 that artifact size gates (server binary, images, desktop shells)
+# follow the measured size plus about 10% and that builds stay fast: no fat LTO,
+# no codegen-units=1, only cuts that cost no build time and change no behaviour
+# ("size budget is not an issue honestly id prefer faster builds"). None of the
+# t141 cuts reach this binary: it is built against the placeholder apps/web/dist.
+#
 # Budget override (for a coordinator-agreed ceiling): PERF_BINARY_BUDGET_MB.
 # Skip the build if the binary already exists: PERF_SKIP_BUILD=1.
 #
 # Usage: scripts/perf/binary-size.sh
 set -eu
 
-BUDGET_MB="${PERF_BINARY_BUDGET_MB:-133}"
+BUDGET_MB="${PERF_BINARY_BUDGET_MB:-193}"
 BUDGET_BYTES=$((BUDGET_MB * 1024 * 1024))
 BIN="target/release/mailwoman"
 
