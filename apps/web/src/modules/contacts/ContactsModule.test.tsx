@@ -78,6 +78,10 @@ describe('ContactsModule', () => {
       if (input.includes('/api/directory/photo')) {
         return new Response(JSON.stringify({ photoB64: null }), { status: 200 });
       }
+      // The module probes the directory on mount; since b4a9efdd8 through /api/directory/status.
+      if (input.includes('/api/directory/status')) {
+        return new Response(JSON.stringify({ configured: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
       return new Response('{}', { status: 200 });
     };
     const app = createAppState(makeContactsClient(defaultSeed()), { directoryFetcher });
