@@ -8,6 +8,12 @@ import {registerMailboxStatusRetry} from './mailboxStatusRetry.ts';
 const INTERVAL_MS=60_000;
 const TIMEOUT_MS=25_000;
 const CONCURRENCY=3;
+/** t143: a check that fails in transit while the browser reports a network is
+ * repeated once after this long before the mailbox is shown as offline. The
+ * first check after a laptop wakes (the tab becomes visible) often runs before
+ * its network is back; it used to raise an "offline" warning for every mailbox
+ * that stayed until the next sweep a minute later. */
+export const OFFLINE_CONFIRM_MS=3_000;
 type Baseline=(target:WorkspaceMailbox)=>ProbeBaseline;
 
 function failureState(error:unknown):AccountHealthState|null {
@@ -27,6 +33,9 @@ function monitor(targets:readonly WorkspaceMailbox[]){
   type Sweep={controller:AbortController;covered:Set<WorkspaceMailbox>;pending:Set<WorkspaceMailbox>;active:Set<WorkspaceMailbox>};
   let flight:Sweep|undefined;
   const [checking,setChecking]=createSignal(false);
+  // Mailboxes whose last check failed in transit once, not yet confirmed offline.
+  const unconfirmed=new Set<WorkspaceMailbox>();
+  const confirmTimers=new Set<ReturnType<typeof setTimeout>>();
 
   function stopSweep():void {
     flight?.controller.abort();
@@ -47,9 +56,17 @@ function monitor(targets:readonly WorkspaceMailbox[]){
       if(navigator.onLine===false)throw new TypeError('Offline');
       const folders=await probeWorkspaceMailbox(target,request.signal);
       if(request.signal.aborted)throw new DOMException('Mailbox status check ended','AbortError');
+      unconfirmed.delete(target);
       if(current())reportAccountHealth(identity,target.linkId,'online',undefined,{root,snapshot:{...baseline,folders}});
     } catch(error){
       const state=request.signal.aborted?'degraded':failureState(error);
+      if(state==='offline'&&navigator.onLine!==false&&!unconfirmed.has(target)&&current()){
+        unconfirmed.add(target);
+        const confirm=setTimeout(()=>{confirmTimers.delete(confirm);refresh(target.linkId);},OFFLINE_CONFIRM_MS);
+        confirmTimers.add(confirm);
+        return;
+      }
+      unconfirmed.delete(target);
       if(state&&current())reportAccountHealth(identity,target.linkId,state,undefined,{root});
     } finally {clearTimeout(timer);controller.signal.removeEventListener('abort',abort);}
   }
@@ -88,6 +105,8 @@ function monitor(targets:readonly WorkspaceMailbox[]){
     disposed=true;
     stopSweep();
     clearInterval(timer);
+    for(const confirm of confirmTimers)clearTimeout(confirm);
+    confirmTimers.clear();unconfirmed.clear();
     stop();
     document.removeEventListener('visibilitychange',visible);
     window.removeEventListener('online',visible);

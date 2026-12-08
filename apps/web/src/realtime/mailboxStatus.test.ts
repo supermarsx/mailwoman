@@ -4,7 +4,7 @@ import {setPrimaryMailboxAuthority} from '../api/linkedMailboxSession.ts';
 import {listedWorkspaceMailboxes,probeWorkspaceMailbox,type FolderStatus,type WorkspaceMailbox} from '../api/workspaceMail.ts';
 import type {Mailbox} from '../api/jmap-types.ts';
 import {accountHealth,clearAccountHealth,reconcileLinkedHealth,reportAccountHealth} from './accountHealth.ts';
-import {displayedFolderCounts,folderSnapshot,observedInboxUnread,retryMailboxStatus,watchMailboxStatus} from './mailboxStatus.ts';
+import {displayedFolderCounts,folderSnapshot,observedInboxUnread,OFFLINE_CONFIRM_MS,retryMailboxStatus,watchMailboxStatus} from './mailboxStatus.ts';
 
 vi.mock('../api/workspaceMail.ts',async original=>({...await original<typeof import('../api/workspaceMail.ts')>(),probeWorkspaceMailbox:vi.fn()}));
 const probe=vi.mocked(probeWorkspaceMailbox);
@@ -52,21 +52,22 @@ it('pauses periodic checks in hidden tabs and retries errors on returning or man
     return [inbox(null)];
   });
   const watcher=watch(items);
-  await vi.advanceTimersByTimeAsync(1);
+  // link1's failure in transit is checked once more before it is shown (t143).
+  await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS+1);
   expect(accountHealth().find(row=>row.linkId==='link0')?.state).toBe('auth-expired');
   reportAccountHealth({accountId:items[1]!.accountId,storageAuthority:items[1]!.storageAuthority,username:'Other'},'link0','online');
   expect(accountHealth().find(row=>row.linkId==='link0')?.state).toBe('auth-expired');
   expect(accountHealth().find(row=>row.linkId==='link1')?.state).toBe('offline');
   expect(accountHealth().find(row=>row.linkId===null)?.state).toBe('online');
   expect(observedInboxUnread(folderSnapshot(root,null,'primary',root),null)).toBeNull();
-  hidden.mockReturnValue(true);await vi.advanceTimersByTimeAsync(60_000);expect(probe).toHaveBeenCalledTimes(3);
+  hidden.mockReturnValue(true);await vi.advanceTimersByTimeAsync(60_000);expect(probe).toHaveBeenCalledTimes(4);
   hidden.mockReturnValue(false);probe.mockResolvedValue([inbox(9)]);
   document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(1);
   expect(accountHealth().every(row=>row.state==='online')).toBe(true);
-  watcher.refresh();await vi.advanceTimersByTimeAsync(1);expect(probe).toHaveBeenCalledTimes(9);
-  await vi.advanceTimersByTimeAsync(60_000);expect(probe).toHaveBeenCalledTimes(12);
+  watcher.refresh();await vi.advanceTimersByTimeAsync(1);expect(probe).toHaveBeenCalledTimes(10);
+  await vi.advanceTimersByTimeAsync(60_000);expect(probe).toHaveBeenCalledTimes(13);
   retryMailboxStatus(accountHealth().find(row=>row.linkId==='link1')!);
-  await vi.advanceTimersByTimeAsync(1);expect(probe).toHaveBeenCalledTimes(13);expect(probe.mock.lastCall?.[0].linkId).toBe('link1');
+  await vi.advanceTimersByTimeAsync(1);expect(probe).toHaveBeenCalledTimes(14);expect(probe.mock.lastCall?.[0].linkId).toBe('link1');
   reconcileLinkedHealth(root,[]);
   expect(folderSnapshot(root,'link1','acct1',items[2]!.storageAuthority)).toBeUndefined();
 });
@@ -85,16 +86,17 @@ it('retries a failed mailbox while still checking another mailbox, coalescing du
   probe.mockImplementation(async target=>{
     if(target.linkId==='link0')return new Promise(resolve=>{releaseSlow=resolve;});
     if(target.linkId==='link1'){
-      if(++attempts===1)throw new TypeError('Unavailable');
+      if(++attempts<=2)throw new TypeError('Unavailable');
       return new Promise(resolve=>{releaseRetry=resolve;});
     }
     return [inbox(1)];
   });
   const watcher=watch(items);
-  await vi.waitFor(()=>expect(accountHealth().find(row=>row.linkId==='link1')?.state).toBe('offline'));
+  // Shown offline once the confirming check fails as well (t143).
+  await vi.waitFor(()=>expect(accountHealth().find(row=>row.linkId==='link1')?.state).toBe('offline'),{timeout:OFFLINE_CONFIRM_MS+3_000});
   const failed=accountHealth().find(row=>row.linkId==='link1')!;
   retryMailboxStatus(failed);retryMailboxStatus(failed);
-  expect(attempts).toBe(2);expect(watcher.checking()).toBe(true);
+  expect(attempts).toBe(3);expect(watcher.checking()).toBe(true);
   releaseRetry([inbox(18)]);releaseSlow([inbox(24)]);
   await vi.waitFor(()=>expect(watcher.checking()).toBe(false));
   expect(folderSnapshot(root,'link1','acct1',items[2]!.storageAuthority)?.folders[0]?.unread).toBe(18);
@@ -126,4 +128,24 @@ it('preserves newer pushes, local folder writes and unknown unread counts',()=>{
   const pop={...snapshot,push:null,folders:[inbox(null)]};
   expect(observedInboxUnread(pop,null)).toBeNull();
   expect(displayedFolderCounts([box],pop,null)[0]).toMatchObject({totalEmails:52,unreadEmails:1});
+});
+it('a check that fails in transit once, as after a laptop wakes, raises no offline warning (t143)',async()=>{
+  vi.useFakeTimers();const items=targets(1);
+  let calls=0;
+  probe.mockImplementation(async()=>{if(++calls<=2)throw new TypeError('Failed to fetch');return [inbox(3)];});
+  watch(items);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountHealth().some(row=>row.state==='offline')).toBe(false);
+  await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS);
+  expect(accountHealth().every(row=>row.state==='online')).toBe(true);
+  expect(accountHealth().some(row=>row.state==='offline')).toBe(false);
+});
+it('shows a mailbox offline at once when the browser reports no network',async()=>{
+  vi.useFakeTimers();const items=targets(1);
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  watch(items);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(probe).not.toHaveBeenCalled();
+  expect(accountHealth().every(row=>row.state==='offline')).toBe(true);
+  online.mockRestore();
 });
