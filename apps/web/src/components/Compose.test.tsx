@@ -1083,8 +1083,9 @@ describe('Compose', () => {
     const later = screen.getByLabelText('Send later') as HTMLInputElement;
     // What a long-open composer looks like: the minimum was computed long ago,
     // so the browser's own range check accepts a time that is now in the past.
-    later.setAttribute('min', '2000-01-01T00:00');
+    // The field re-applies its minimum when its value changes (d75c8ad56), so age it after typing.
     fireEvent.input(later, { target: { value: '2001-01-01T09:00' } });
+    later.setAttribute('min', '2000-01-01T00:00');
     expect(later.validity.valid).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Schedule' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
