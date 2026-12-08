@@ -6,6 +6,7 @@ import { loadCatalog } from '../../../i18n/catalog.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('folder-dnd');
 void loadCatalog('workspace-mail');
+void loadCatalog('quota');
 
 export const FOLDER_PREFERENCE_CARDS: readonly CardSpec[] = [
   {id:'folders-card-focused',section:'folders',title:'settings-focused-inbox',rows:[{id:'mail-focused-inbox',label:'settings-focused-inbox',help:'settings-focused-inbox-help'}]},
@@ -25,4 +26,6 @@ export const FOLDER_PREFERENCE_CARDS: readonly CardSpec[] = [
   ] },
   { id: 'folders-card-roles', section: 'folders', title: 'settings-folder-role-title', help: 'settings-folder-role-help', rows: (['inbox', 'drafts', 'sent', 'trash', 'junk', 'archive'] as const).map(role => ({ id: `folder-role-${role}`, label: `settings-folder-role-${role}` })) },
   { id: 'folders-card-list', section: 'folders', title: 'settings-folders-list-card', help: 'settings-folders-order-help', rows: [] },
+  { id: 'workspace-views-card', section: 'folders', title: 'workspace-view-properties', help: 'workspace-view-help', rows: [] },
+  { id: 'folders-card-quota', section: 'folders', title: 'quota-details-title', help: 'quota-details-help', rows: [] },
 ];
