@@ -232,7 +232,7 @@ fn project(bytes: &[u8]) -> Option<Vec<u8>> {
     let result = serde_json::to_vec(&Value::Object(fields)).ok()?;
     (result.len() <= MAX_HEADER_ENVELOPE_BYTES).then_some(result)
 }
-fn seal_projection(
+pub(crate) fn seal_projection(
     key: &ServerKey,
     account: &str,
     id: &str,

@@ -690,3 +690,100 @@ async fn draft_indexing_completes_after_return_sqlite() {
 async fn draft_indexing_completes_after_return_postgres() {
     indexing_completes_after_return(true).await
 }
+
+// ---- one-transaction draft create (t121-p5 D8) ------------------------------
+
+/// What a saved draft wrote, read back: the row, its thread row, the
+/// counters, the change rows at the heads, the list envelope, the journal.
+async fn assert_draft_written(f: &Fixture, id: &str, total_before: u32) {
+    let message = f.store.get_message(id).await.unwrap();
+    assert_eq!(message.mailbox_id, f.drafts);
+    assert_eq!(message.uidvalidity, 0);
+    assert_eq!(message.uid % 2, 1, "an odd local UID");
+    let thread = message.thread_id.clone().expect("threaded");
+    let root = message.message_id.clone().unwrap();
+    assert_eq!(
+        f.store
+            .thread_for_root(&f.account, &root)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(thread.as_str())
+    );
+    let mailbox = f.store.get_mailbox(&f.drafts).await.unwrap();
+    assert_eq!(mailbox.total, total_before + 1);
+    assert!(
+        f.store
+            .get_account_header_envelope(&f.account, id)
+            .await
+            .unwrap()
+            .is_some(),
+        "list envelope"
+    );
+    assert!(
+        journal_rows(&f.store, id).await >= 1 || f.engine.search().fetch_doc(id).unwrap().is_some(),
+        "journaled or indexed"
+    );
+    assert_eq!(f.store.change_head_mismatches().await.unwrap(), vec![]);
+    let email = f.store.changes_since(&f.account, "Email", 0).await.unwrap();
+    assert!(
+        email
+            .iter()
+            .any(|row| row.stable_id == id && row.op == "created"),
+        "{email:?}"
+    );
+}
+
+async fn one_transaction_create(pg: bool) {
+    let Some(f) = fixture(pg).await else {
+        mw_test_gate::skip("MW_TEST_PG unset: one-transaction draft create on PostgreSQL");
+        return;
+    };
+    for n in 0..3 {
+        let total = f.store.get_mailbox(&f.drafts).await.unwrap().total;
+        let (id, response) = save_draft(&f, &format!("draft {n}")).await;
+        assert_draft_written(&f, &id, total).await;
+        assert_eq!(
+            response[1]["newState"],
+            json!(
+                f.engine
+                    .type_state(&f.account, crate::change::ChangeType::Email)
+                    .await
+                    .unwrap()
+            )
+        );
+    }
+    // A reply draft joins its ancestor's thread (the row exists already).
+    let (first, _) = save_draft(&f, "root").await;
+    let root = f.store.get_message(&first).await.unwrap();
+    let r = jmap(&f.engine, &f.account, json!([["Email/set", {"accountId": f.account, "create": {"r": {
+        "mailboxIds": {(f.drafts.clone()): true}, "keywords": {"$draft": true},
+        "from": [{"email": "owner@example.invalid"}], "to": [{"email": "friend@example.invalid"}],
+        "subject": "Re: draft", "inReplyTo": [root.message_id.clone().unwrap().trim_matches(['<', '>'])],
+        "references": [root.message_id.clone().unwrap().trim_matches(['<', '>'])],
+        "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": "reply"}}}}}, "s"]])).await;
+    let reply = r[0][1]["created"]["r"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{}", r[0]))
+        .to_owned();
+    assert_eq!(
+        f.store.get_message(&reply).await.unwrap().thread_id,
+        root.thread_id,
+        "reply draft joins the thread"
+    );
+    let r = jmap(&f.engine, &f.account, json!([["Email/get", {"accountId": f.account, "ids": [reply], "properties": ["threadId"]}, "g"]])).await;
+    assert_eq!(
+        r[0][1]["list"][0]["threadId"],
+        json!(root.thread_id),
+        "the envelope carries the existing thread id"
+    );
+}
+
+#[tokio::test]
+async fn one_transaction_draft_create_sqlite() {
+    one_transaction_create(false).await
+}
+#[tokio::test]
+async fn one_transaction_draft_create_postgres() {
+    one_transaction_create(true).await
+}

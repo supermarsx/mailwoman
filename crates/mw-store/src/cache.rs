@@ -235,6 +235,7 @@ pub struct MessageIngestOutcome {
 
 /// Thread assignment made inside the ingest transaction, so the `threads` row
 /// commits with the message (or not at all) instead of in a commit of its own.
+#[derive(Clone, Copy)]
 pub struct IngestThread<'a> {
     /// JWZ root Message-ID computed by the engine.
     pub root: &'a str,
@@ -1397,6 +1398,155 @@ impl Store {
         defer_index: bool,
     ) -> Result<MessageIngestOutcome, StoreError> {
         self.upsert_body(m, raw, true, defer_index, None).await
+    }
+
+    /// PostgreSQL: a message whose Message-ID this engine generated for it (a
+    /// saved draft) in one transaction of two statements (t121-p5 D8): the
+    /// per-account lock (with the thread row of its root, if any), then one
+    /// statement that locks the account and mailbox, stores the body, takes a
+    /// free UID, writes the thread row, the message, the counters, the list
+    /// envelope, the Email and Mailbox change rows from the head rows and the
+    /// index journal row. The second statement's snapshot is taken after the
+    /// lock, which every ingest, delete and change writer of the account takes
+    /// first, so its plain reads see every earlier writer.
+    ///
+    /// `Ok(None)` when this shape does not apply and nothing was written: not
+    /// PostgreSQL, a non-odd local UID, no free local UID, a row already at
+    /// the server coordinates, or a thread row that changed between the two
+    /// statements. The caller then runs the general ingest.
+    pub async fn ingest_new_message(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+        defer_index: bool,
+        thread: Option<IngestThread<'_>>,
+    ) -> Result<Option<MessageIngestOutcome>, StoreError> {
+        if self.backend.dialect() != Dialect::Postgres
+            || (m.uidvalidity == 0 && m.uid % 2 == 0)
+            || m.uid == 0
+        {
+            return Ok(None);
+        }
+        let blob_ref = self.body_reference(m.account_id, raw);
+        let sealed_body = self.key.seal(raw)?;
+        let stable_id = seal::random_token();
+        let mut tx = self.backend.begin().await?;
+        let lock = q("SELECT (SELECT thread_id FROM threads WHERE account_id=?1 AND root_message_id=?2) AS thread
+                      FROM (SELECT pg_advisory_xact_lock(hashtextextended(?1,719304))) l")
+            .bind(m.account_id)
+            .bind(thread.as_ref().map(|t| t.root))
+            .fetch_all_tx(&mut tx)
+            .await?;
+        // The thread id the envelope carries: the root's row, else the
+        // caller's candidate for a new row.
+        let thread_id = match &thread {
+            None => None,
+            Some(_) => lock
+                .first()
+                .and_then(|row| row.get_opt_string("thread"))
+                .or_else(|| m.thread_id.map(str::to_owned)),
+        };
+        let reencoded = match (&thread, thread_id.as_deref()) {
+            (Some(t), Some(id)) if m.thread_id != Some(id) && m.envelope.is_some() => {
+                Some((t.envelope_for)(id))
+            }
+            _ => None,
+        };
+        let envelope = reencoded.as_deref().or(m.envelope);
+        let sealed_envelope = envelope.map(|bytes| self.key.seal(bytes)).transpose()?;
+        let list_envelope = match envelope {
+            Some(bytes) => {
+                crate::header_envelope::seal_projection(&self.key, m.account_id, &stable_id, bytes)?
+            }
+            None => None,
+        };
+        let unread = i64::from(flags_json_is_unread(m.flags_json));
+        let now = chrono::Utc::now().to_rfc3339();
+        let rows = q("WITH acc AS MATERIALIZED (SELECT id FROM accounts WHERE id=?1 FOR KEY SHARE),
+             mb AS MATERIALIZED (SELECT id, role FROM mailboxes WHERE id=?2 AND account_id=?1 AND EXISTS (SELECT 1 FROM acc) FOR UPDATE),
+             body AS (INSERT INTO bodies(blob_ref,account_id,sealed_bytes) SELECT ?12, ?1, ?13 FROM mb
+                      ON CONFLICT(blob_ref) DO NOTHING RETURNING account_id),
+             owned AS MATERIALIZED (SELECT 1 AS ok FROM mb WHERE EXISTS (SELECT 1 FROM body)
+                      OR EXISTS (SELECT 1 FROM bodies WHERE blob_ref=?12 AND account_id=?1)),
+             gc AS (DELETE FROM body_gc_candidate WHERE blob_ref=?12 AND EXISTS (SELECT 1 FROM owned)
+                      AND NOT EXISTS (SELECT 1 FROM body) RETURNING 1),
+             slot AS MATERIALIZED (SELECT u.uid FROM (
+                        SELECT g, CASE WHEN ?18 = 0 THEN ((?4 + 2 * g) % 4294967296) | 1 ELSE ?4 END AS uid
+                        FROM generate_series(0, CASE WHEN ?18 = 0 THEN 63 ELSE 0 END) g) u
+                      WHERE EXISTS (SELECT 1 FROM owned)
+                        AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.account_id=?1 AND x.mailbox_id=?2
+                                        AND x.uidvalidity=?18 AND x.uid=u.uid)
+                      ORDER BY u.g LIMIT 1),
+             th AS (INSERT INTO threads(thread_id,account_id,root_message_id) SELECT ?6, ?1, ?7 FROM slot
+                      WHERE ?7 IS NOT NULL ON CONFLICT(account_id,root_message_id) DO NOTHING RETURNING thread_id),
+             thok AS MATERIALIZED (SELECT 1 AS ok FROM slot WHERE ?7 IS NULL
+                      OR EXISTS (SELECT 1 FROM th WHERE thread_id=?6)
+                      OR EXISTS (SELECT 1 FROM threads WHERE account_id=?1 AND root_message_id=?7 AND thread_id=?6)),
+             msg AS (INSERT INTO messages(stable_id,account_id,mailbox_id,uid,uidvalidity,message_id,thread_id,internaldate,size,flags_json,envelope_json,blob_ref)
+                      SELECT ?3, ?1, ?2, slot.uid, ?18, ?5, ?6, ?8, ?9, ?10, ?11, ?12 FROM slot, thok
+                      ON CONFLICT(account_id,mailbox_id,uidvalidity,uid) DO NOTHING RETURNING stable_id, uid),
+             cnt AS (UPDATE mailboxes SET total=total+1, unread=unread+?14
+                      WHERE id=?2 AND account_id=?1 AND EXISTS (SELECT 1 FROM msg) RETURNING 1),
+             env AS (INSERT INTO message_list_envelope(stable_id,account_id,sealed_envelope) SELECT ?3, ?1, ?15 FROM msg
+                      WHERE ?15 IS NOT NULL ON CONFLICT(stable_id) DO UPDATE SET account_id=excluded.account_id,sealed_envelope=excluded.sealed_envelope RETURNING 1),
+             he AS (INSERT INTO change_heads(account_id,type,head) SELECT ?1, 'Email', 1 FROM msg
+                      ON CONFLICT(account_id,type) DO UPDATE SET head=change_heads.head+1 RETURNING head),
+             hm AS (INSERT INTO change_heads(account_id,type,head) SELECT ?1, 'Mailbox', 1 FROM msg
+                      ON CONFLICT(account_id,type) DO UPDATE SET head=change_heads.head+1 RETURNING head),
+             ch AS (INSERT INTO changes(account_id,type,state,stable_id,op,at)
+                      SELECT ?1, 'Email', he.head, ?3, 'created', ?16 FROM he
+                      UNION ALL SELECT ?1, 'Mailbox', hm.head, ?2, 'updated', ?16 FROM hm RETURNING 1),
+             jr AS (INSERT INTO index_publication_journal(account_id,stable_id,mode) SELECT ?1, ?3, 'reconcile' FROM msg
+                      WHERE ?17 = 1 RETURNING 1)
+             SELECT CAST((SELECT count(*) FROM mb) AS BIGINT) AS mailbox, (SELECT role FROM mb) AS role,
+                    CAST((SELECT count(*) FROM owned) AS BIGINT) AS owned, (SELECT uid FROM msg) AS uid,
+                    (SELECT head FROM he) AS email_state,
+                    CAST((SELECT count(*) FROM gc) + (SELECT count(*) FROM cnt) + (SELECT count(*) FROM env)
+                         + (SELECT count(*) FROM ch) + (SELECT count(*) FROM jr) AS BIGINT) AS side")
+            .bind(m.account_id) // 1
+            .bind(m.mailbox_id) // 2
+            .bind(&stable_id) // 3
+            .bind(i64::from(m.uid)) // 4
+            .bind(m.message_id) // 5
+            .bind(thread_id.as_deref()) // 6
+            .bind(thread.as_ref().map(|t| t.root)) // 7
+            .bind(m.internaldate) // 8
+            .bind(to_i64(m.size)) // 9
+            .bind(m.flags_json) // 10
+            .bind(sealed_envelope) // 11
+            .bind(&blob_ref) // 12
+            .bind(sealed_body) // 13
+            .bind(unread) // 14
+            .bind(list_envelope) // 15
+            .bind(&now) // 16
+            .bind(i64::from(defer_index)) // 17
+            .bind(i64::from(m.uidvalidity)) // 18
+            .fetch_all_tx(&mut tx)
+            .await?;
+        let row = rows.first().ok_or(StoreError::NotFound)?;
+        if row.get_i64("mailbox") == 0 || row.get_i64("owned") == 0 {
+            // A missing or foreign mailbox, or a body reference held by
+            // another account: refused like the general ingest. Rolled back.
+            return Err(StoreError::NotFound);
+        }
+        let Some(_uid) = row.get_opt_i64("uid") else {
+            // No free UID, a row at the server coordinates, or a thread row
+            // that changed: nothing written (rolled back), general path.
+            return Ok(None);
+        };
+        let mailbox_role = row.get_opt_string("role");
+        let email_state = row
+            .get_opt_i64("email_state")
+            .and_then(|state| u64::try_from(state).ok());
+        tx.commit().await?;
+        Ok(Some(MessageIngestOutcome {
+            stable_id,
+            existed: false,
+            changed: true,
+            email_state,
+            mailbox_role,
+            thread_id,
+        }))
     }
 
     /// As [`Store::ingest_message_with_index_debt`], with the thread row

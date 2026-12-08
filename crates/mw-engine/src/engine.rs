@@ -1839,6 +1839,24 @@ impl Engine {
                     )
                     .await?
             }
+            // A message whose Message-ID this engine generated for it (a saved
+            // draft) is new: on PostgreSQL it is written in one transaction of
+            // two statements (t121-p5 D8). Any case that shape does not cover
+            // writes nothing there and takes the general ingest.
+            _ if options.generated_message_id => {
+                match self
+                    .store
+                    .ingest_new_message(&message, &raw.raw, defer_index, thread)
+                    .await?
+                {
+                    Some(outcome) => outcome,
+                    None => {
+                        self.store
+                            .ingest_message_threaded(&message, &raw.raw, defer_index, thread)
+                            .await?
+                    }
+                }
+            }
             _ => {
                 self.store
                     .ingest_message_threaded(&message, &raw.raw, defer_index, thread)

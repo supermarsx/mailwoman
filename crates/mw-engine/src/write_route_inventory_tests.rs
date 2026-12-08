@@ -184,11 +184,14 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
         // owner, whose first statement (the journal bound) runs on the same
         // SQLite worker threads and lands in the window in about half the
         // runs: 18 or 19. Before, the window always held 3 owner statements.
+        // t121-p5 D8: on PostgreSQL the save is BEGIN, the account lock (with
+        // the thread row), one CTE and COMMIT: 21 statements with 1 COMMIT ->
+        // 9 with 1 COMMIT (cost 22 -> 10).
         // The discard gained the orphan-thread prune (+1) and, on SQLite, the
         // journal acknowledgement of its own publication (+2): 16 → 19
         // SQLite, 17 → 18 PostgreSQL.
         ("sqlite", "draft-create") => Some(19),
-        ("postgres", "draft-create") => Some(22),
+        ("postgres", "draft-create") => Some(10),
         ("sqlite", "draft-destroy") => Some(19),
         ("postgres", "draft-destroy") => Some(19),
         _ => None,
