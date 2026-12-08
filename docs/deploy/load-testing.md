@@ -152,7 +152,7 @@ with a fresh SQLite store and the in-repo JMAP mock on ephemeral loopback ports:
 $env:MW_RUN_HTTP_LOAD_FIXTURE='1'
 $env:MW_LOAD_FIXTURE_RATES='20000,50000,100000'
 $env:MW_LOAD_FIXTURE_SECONDS='0.3'
-cargo test -p mw-server --test request_load_fixture -- --ignored --nocapture
+cargo test -p mw-server --features load-test-fixtures --test request_load_fixture -- --ignored --nocapture
 ```
 
 Omit rate/seconds overrides for three one-second 100/500/1000 RPS stages. The
@@ -230,7 +230,7 @@ MW_LOAD_FIXTURE_WARMUP_SECONDS=10 MW_LOAD_FIXTURE_DEADLINE_SECONDS=600 \
 MW_LOAD_FIXTURE_ENDPOINTS=identity,query,headers \
 MW_LOAD_FIXTURE_CONCURRENCY=1,4,8,16 MW_LOAD_FIXTURE_WORKERS=4 \
 MW_LOAD_FIXTURE_PROTECTION=off MW_LOAD_FIXTURE_BACKEND=sqlite \
-cargo test -p mw-server --release --test request_load_fixture -- --ignored --nocapture
+cargo test -p mw-server --release --features load-test-fixtures --test request_load_fixture -- --ignored --nocapture
 ```
 
 Run the same command with protection `on`, then compare PostgreSQL under the same

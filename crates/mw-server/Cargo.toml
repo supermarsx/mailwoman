@@ -26,6 +26,14 @@ name = "websocket-load"
 path = "examples/websocket-load.rs"
 required-features = ["load-test-fixtures"]
 
+# Its diagnostics hook calls `Store::sqlite_page_cache_audit`, which exists only
+# with `mw-store/sqlite-cache-diagnostics` (enabled by `load-test-fixtures`).
+# Without the feature cargo skips this target instead of failing to compile it.
+[[test]]
+name = "request_load_fixture"
+path = "tests/request_load_fixture.rs"
+required-features = ["load-test-fixtures"]
+
 [dependencies]
 server_core = { package = "mw-server-core", path = "../mw-server-core" }
 mw-domain-config = { path = "../mw-domain-config" }
