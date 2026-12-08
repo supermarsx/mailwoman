@@ -31,13 +31,11 @@ on:
     branches: [master]
   workflow_dispatch: {}
 
-# Same rule as ci.yml: cancel superseded runs on a PR or topic branch, never on
-# the default branch, where each SHA gets its own group so master's verdict for
-# that commit survives the next push. Two master runs may now overlap; they are
-# separate hosted runners, so this does not add contention between them.
+# Same rule as ci.yml: a newer push cancels this workflow's superseded run on
+# every branch, master included (lead decision 2026-12-08).
 concurrency:
-  group: perf-${{ github.ref }}-${{ github.ref == 'refs/heads/master' && github.sha || '' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
