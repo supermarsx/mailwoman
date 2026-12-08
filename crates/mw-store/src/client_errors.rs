@@ -668,11 +668,25 @@ mod reference_tests {
             mw_test_gate::skip("PostgreSQL DSN unset: client error inactivity resolution");
             return;
         };
-        inactivity_resolution(
-            Store::open_postgres(&dsn, ServerKey::generate())
-                .await
-                .unwrap(),
-        )
+        // The inactivity sweep is database-wide and the report ids are fixed,
+        // so a database reused from an earlier run (or shared with another
+        // test) changes its counts. Run in a schema of its own, as the
+        // complete-move gate does (t142).
+        let admin = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&dsn)
+            .await
+            .unwrap();
+        let schema = format!("client_errors_{}", rand::random::<u64>());
+        sqlx::query(&format!("CREATE SCHEMA {schema}")).execute(&admin).await.unwrap();
+        let sep = if dsn.contains('?') { '&' } else { '?' };
+        let scoped = format!("{dsn}{sep}options=-c%20search_path%3D{schema}");
+        let result = tokio::spawn(async move {
+            inactivity_resolution(Store::open_postgres(&scoped, ServerKey::generate()).await.unwrap()).await;
+        })
         .await;
+        sqlx::query(&format!("DROP SCHEMA {schema} CASCADE")).execute(&admin).await.unwrap();
+        admin.close().await;
+        result.unwrap();
     }
 }
