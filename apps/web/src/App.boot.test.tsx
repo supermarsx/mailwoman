@@ -169,7 +169,7 @@ describe('boot in a native shell', () => {
     expect(screen.queryByTestId('boot-change-server')).toBeNull();
     expect(screen.queryByTestId('login-server-address')).toBeNull();
     // Only Retry: no other control on the screen. The failed request also raises
-    // the "connection lost" toast, which may add nothing but its close button
+    // the "connection lost" toast, which may add nothing but its close and expand buttons
     // (desktop-e2e, CI run 40685037101, found it as an unnamed extra button).
     const region = screen.getByTestId('toast-region');
     expect(region.textContent).toContain('Connection lost');
@@ -177,8 +177,9 @@ describe('boot in a native shell', () => {
     expect(buttons.filter((b) => !region.contains(b)).map((b) => b.getAttribute('data-testid'))).toEqual(['async-retry']);
     const toastButtons = buttons.filter((b) => region.contains(b));
     expect(toastButtons.length).toBeGreaterThan(0);
+    // Besides close, a toast has its expand/collapse toggle (997199693); both are named.
     for (const b of toastButtons) {
-      expect(b.hasAttribute('data-toast-close')).toBe(true);
+      expect(b.hasAttribute('data-toast-close') || b.hasAttribute('aria-expanded')).toBe(true);
       expect(b.getAttribute('aria-label')).toBeTruthy();
     }
   });
