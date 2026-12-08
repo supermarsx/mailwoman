@@ -16,8 +16,8 @@ function client():Client{return {
   login:vi.fn(async()=>me),logout:vi.fn(async()=>undefined),me:vi.fn(async()=>me),session:vi.fn(async()=>session),
   jmap:vi.fn(async(body:JmapRequest)=>({sessionState:'s',methodResponses:body.methodCalls.map((call):JmapResponse['methodResponses'][number]=>{
     if(call[0]==='Mailbox/get')return [call[0],{list:[{id:'inbox',name:'Inbox',role:'inbox',sortOrder:0,totalEmails:2,unreadEmails:0}]},call[2]];
-    if(call[0]==='Email/query')return [call[0],{ids:['ham','spam'],total:2,position:0},call[2]];
-    if(call[0]==='Email/get')return [call[0],{list:[row('ham',{}),row('spam',{$junk:true})]},call[2]];
+    if(call[0]==='Email/query')return [call[0],{accountId:call[1].accountId,ids:['ham','spam'],total:2,position:0},call[2]];
+    if(call[0]==='Email/get')return [call[0],{accountId:call[1].accountId,list:[row('ham',{}),row('spam',{$junk:true})]},call[2]];
     return [call[0],{},call[2]];
   })})),sanitize:vi.fn(async value=>value),onNetwork:vi.fn(()=>()=>undefined),
 };}

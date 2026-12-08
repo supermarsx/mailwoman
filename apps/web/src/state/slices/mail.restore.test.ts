@@ -24,8 +24,8 @@ function transport(parent=PARENT):Client{return {
   jmap:vi.fn(async(body:JmapRequest)=>({sessionState:'s',methodResponses:body.methodCalls.map((call):JmapResponse['methodResponses'][number]=>{
     const kind=activeLinkedMailbox()?'child':'parent';
     if(call[0]==='Mailbox/get')return [call[0],{list:[{id:`${kind}-inbox`,name:'Inbox',role:'inbox',sortOrder:0,totalEmails:1,unreadEmails:1},{id:`${kind}-work`,name:'Work',role:null,sortOrder:1,totalEmails:1,unreadEmails:0}]},call[2]];
-    if(call[0]==='Email/query')return [call[0],{ids:[`${kind}-message`],total:1,position:0},call[2]];
-    if(call[0]==='Email/get')return [call[0],{list:[{id:`${kind}-message`,mailboxIds:{[`${kind}-inbox`]:true},subject:kind,keywords:{},from:[],to:[],receivedAt:'2026-10-26T00:00:00Z',preview:kind}]},call[2]];
+    if(call[0]==='Email/query')return [call[0],{accountId:call[1].accountId,ids:[`${kind}-message`],total:1,position:0},call[2]];
+    if(call[0]==='Email/get')return [call[0],{accountId:call[1].accountId,list:[{id:`${kind}-message`,mailboxIds:{[`${kind}-inbox`]:true},subject:kind,keywords:{},from:[],to:[],receivedAt:'2026-10-26T00:00:00Z',preview:kind}]},call[2]];
     return [call[0],{},call[2]];
   })})),sanitize:vi.fn(async value=>value),onNetwork:vi.fn(()=>()=>undefined),
 };}
