@@ -34,6 +34,8 @@ it('keeps the originating folder tab when its message also belongs to the main I
  fireEvent.click(await screen.findByRole('menuitem',{name:'Open in new tab'}));
  fireEvent.click(await screen.findByRole('button',{name:'Open project message'}));
  const tab=await screen.findByRole('tabpanel',{name:'Subject shared'});
+ // Since 0dfd1ae06 the reader header shows the list row (inert) while the body loads; Reply acts once the message is open.
+ await waitFor(()=>expect(app.openEmail()?.id).toBe('shared'));
  await waitFor(()=>expect(within(tab).getByRole('button',{name:/^Reply$/})).toBeEnabled());
  fireEvent.click(within(tab).getByRole('button',{name:/^Reply$/}));
  const initial=JSON.parse((await screen.findByTestId('reply-origin')).textContent!) as ComposeInitial;
