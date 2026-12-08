@@ -245,6 +245,17 @@ ignore = [
     # decrypt. (SPEC §8.2; plan §6 risk.)
     "RUSTSEC-2023-0071",
 
+    # RUSTSEC-2026-0543 (chrono) and RUSTSEC-2026-0555 (chrono-tz) — `unmaintained`
+    # notices, not vulnerabilities. chrono stays in the graph through sqlx-core/
+    # -sqlite/-postgres, rrule, icalendar, openidconnect, oauth2, serde_with,
+    # russh-util and tokio-rustls-acme, and chrono-tz through rrule, so removing
+    # the workspace's own uses would not remove either crate. The maintained
+    # replacement (`jiff`) would be a new crate across ~340 files. Accepted per
+    # plan t133 §2.9 option (a), decided 2026-12-08; revisit when sqlx and rrule
+    # move off chrono.
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0555",
+
     # ── V5 (26.6.0): Tauri v2 transitive UNMAINTAINED advisories (plan §1.5/§1.10).
     # These are all `unmaintained` maintenance-status advisories (NOT
     # vulnerabilities — `cargo deny check advisories` reports zero `vulnerability`
