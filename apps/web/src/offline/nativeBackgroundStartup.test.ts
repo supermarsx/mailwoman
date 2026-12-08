@@ -15,7 +15,9 @@ vi.mock('../App.tsx',()=>({App:()=>{boot.app();const node=document.createElement
 vi.mock('../components/TooltipLayer.tsx',()=>({TooltipLayer:()=>null}));
 vi.mock('../cookies/ConsentLayer.tsx',()=>({ConsentLayer:()=>null}));
 vi.mock('../cookies/runtime.ts',()=>({bootConsent:boot.consent}));
-vi.mock('../i18n/index.ts',()=>({LocaleProvider:(props:{children?:unknown})=>props.children}));
+// Partial: the entry's eager imports (ThemedSelects -> ContextMenu -> SearchInput,
+// e3a8aad31) call loadCatalog and t at module evaluation.
+vi.mock('../i18n/index.ts',async importOriginal=>({...await importOriginal<typeof import('../i18n/index.ts')>(),LocaleProvider:(props:{children?:unknown})=>props.children}));
 vi.mock('../theme/publicPolicyTheme.ts',()=>({installPublicPolicyThemeBridge:boot.theme}));
 vi.mock('../security/trustedTypes.ts',()=>({installTrustedTypesPolicy:boot.trustedTypes}));
 vi.mock('../sw/bundleRecovery.ts',()=>({installBundleRecovery:boot.recovery}));
