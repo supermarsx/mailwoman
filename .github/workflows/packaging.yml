@@ -255,6 +255,7 @@ jobs:
           context: .
           build-args: |
             MW_BUILD_REVISION=${{ github.sha }}
+            MW_BUILD_JOBS=2
           target: runtime
           push: false
           tags: mailwoman:packaging-smoke
