@@ -4,6 +4,9 @@ import {SENDER_ICONS} from './catalog.ts';
 import {REGIONAL_SENDER_ICONS} from './regional.ts';
 import {EXPANDED_SENDER_ICONS} from './expanded.ts';
 import {senderDomainIcon} from './match.ts';
+import {loadSenderIcons} from './match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 it('matches every bundled domain and its mail subdomains without network lookup',()=>{
  expect(SENDER_ICONS.length).toBeGreaterThanOrEqual(80);
  for(const icon of [...SENDER_ICONS,...EXPANDED_SENDER_ICONS,...REGIONAL_SENDER_ICONS])for(const domain of icon.domains){

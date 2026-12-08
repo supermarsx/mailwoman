@@ -7,7 +7,7 @@ import {loadCatalog,t} from '../i18n';
 import {mailboxForAddress} from '../api/mailboxLayout.ts';
 import {MailboxAvatar} from './accounts/MailboxAvatar.tsx';
 import {avatarPresentation} from './avatarPresentation.ts';
-import {senderDomainIcon} from './senderIcons/match.ts';
+import {senderDomainIcon,senderIconsSettled} from './senderIcons/match.ts';
 import {brandAvatarDecision,DEFAULT_REQUIRE_AUTH,isRequireAuth,senderIconDecision,senderMarkSurface} from '../brands/senderBrand.ts';
 import {resourceValue} from './resourceValue.ts';
 import {loadBrandPath,type BrandEntry} from '../brands/registry.ts';
@@ -40,6 +40,8 @@ export function PersonAvatar(props:{name?:string|undefined;address?:string|undef
  /** One decision per row: a catalogue icon, else a registry brand (rows only), else initials (with `unverified` set when authentication took the icon away). */
  const shown=createMemo(()=>{
   if(settings()['contacts.senderIcons']?.value===false)return {};
+  // Initials until the catalogue list (loaded on first use) is in: never a brand mark first and the catalogue icon a moment later.
+  if(!senderIconsSettled())return {};
   const address=props.address??'';const icon=senderDomainIcon(address);
   if(icon){if(!props.messageSender)return {icon};return senderIconDecision(address,icon,props.auth,senderDomainIcon,requireAuth())==='show'?{icon}:{unverified:true};}
   if(!props.messageSender||settings()['mail.brandAvatars']?.value===false)return {};

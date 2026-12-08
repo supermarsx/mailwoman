@@ -1,39 +1,49 @@
-import {REGIONAL_SENDER_ICONS} from './regional.ts';
-import {EXPANDED_SENDER_ICONS} from './expanded.ts';
-import {SENDER_ICONS,type SenderIcon} from './catalog.ts';
+import {createSignal} from 'solid-js';
+import type {SenderIcon} from './catalog.ts';
 
-const CIVIC_PATH='M12 2 2 7v2h20V7L12 2ZM4 11h3v8H4v-8Zm6.5 0h3v8h-3v-8Zm6.5 0h3v8h-3v-8ZM2 21h20v2H2v-2Z';
-const government=(name:string,domains:string[]):SenderIcon=>({id:'government',name,domains,paths:[CIVIC_PATH]});
-const GOVERNMENT_ICONS=[
- government('Segurança Social',['seg-social.gov.pt']),
- government('Justiça',['justica.gov.pt','mj.pt']),
- government('Defesa Nacional',['defesa.pt','defesa.gov.pt']),
- government('SNS 24',['sns24.gov.pt']),
- government('Instituto do Emprego e Formação Profissional',['iefp.pt']),
- government('Instituto da Mobilidade e dos Transportes',['imt-ip.pt']),
- government('ANACOM',['anacom.pt']),
- government('Autoridade de Supervisão de Seguros e Fundos de Pensões',['asf.com.pt']),
- government('Comissão do Mercado de Valores Mobiliários',['cmvm.pt']),
- government('Banco de Portugal',['bportugal.pt']),
- government('Instituto Nacional de Estatística',['ine.pt']),
- government('Agência para a Integração, Migrações e Asilo',['aima.gov.pt']),
- government('Direção-Geral do Ensino Superior',['dges.gov.pt']),
- government('Portugal',['gov.pt']),
- government('United Kingdom government',['gov.uk']),
- government('United States government',['gov']),
- government('European Union',['europa.eu']),
- government('France government',['gouv.fr']),
- government('Spain government',['gob.es']),
- government('Brazil government',['gov.br']),
- government('Canada government',['gc.ca']),
- government('Australia government',['gov.au']),
-];
-export const ALL_SENDER_ICONS=[...SENDER_ICONS,...EXPANDED_SENDER_ICONS,...REGIONAL_SENDER_ICONS,...GOVERNMENT_ICONS];
-const domains=ALL_SENDER_ICONS.flatMap(icon=>icon.domains.map(domain=>({domain,icon}))).sort((a,b)=>b.domain.length-a.domain.length);
+// The icon list (`all.ts`, in the lazily loaded `brand-index` chunk) is not in the mailbox's
+// first download: it loads on the first lookup, or earlier through `loadSenderIcons()`. Until it
+// is in, lookups find nothing and are not remembered; `senderIconsReady()` is a signal, so a
+// Solid computation that did a lookup runs again once the list is in (as brands/registry.ts).
+let domains:readonly {domain:string;icon:SenderIcon}[]=[];
+const [ready,setReady]=createSignal(false);
+const [settled,setSettled]=createSignal(false);
+let listLoad:Promise<readonly SenderIcon[]>|undefined;
+
+/** Load the icon list once. A failed load can be retried by calling again. */
+export function loadSenderIcons():Promise<readonly SenderIcon[]> {
+ listLoad??=import('./all.ts').then(({ALL_SENDER_ICONS})=>{
+  domains=ALL_SENDER_ICONS.flatMap(icon=>icon.domains.map(domain=>({domain,icon}))).sort((a,b)=>b.domain.length-a.domain.length);
+  iconMemo.clear();
+  setReady(true);
+  setSettled(true);
+  return ALL_SENDER_ICONS;
+ },(error:unknown)=>{listLoad=undefined;setSettled(true);throw error;});
+ return listLoad;
+}
+
+/** True once the icon list is loaded. Reading it in a computation subscribes to the load; it also starts the load. */
+export function senderIconsReady():boolean {
+ const done=ready();
+ if(!done)void loadSenderIcons().catch(()=>undefined);
+ return done;
+}
+
+/**
+ * True once the first load of the icon list finished, loaded or failed. A caller that falls
+ * back to another mark when no catalogue icon matches waits for this, so a sender never shows
+ * the fallback first and the catalogue icon a moment later.
+ */
+export function senderIconsSettled():boolean {
+ const done=settled();
+ if(!done)void loadSenderIcons().catch(()=>undefined);
+ return done;
+}
 
 /** Domain hints only, never authentication evidence. Do not match display names,
  * substring lookalikes, public mailbox providers or user-controlled hosting. */
 export function senderDomainIcon(address:string):SenderIcon|undefined {
+ if(!senderIconsReady())return undefined;
  if(iconMemo.has(address))return iconMemo.get(address);
  const hit=matchSenderIcon(address);
  if(iconMemo.size>=4000)iconMemo.clear();

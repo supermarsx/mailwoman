@@ -25,7 +25,7 @@ import { join, relative, resolve, sep } from 'node:path';
 
 import {AVATAR_COLORS} from '../components/senderIcons/palette.ts';
 import {contrastRatio} from '../theme/contrast.ts';
-import {ALL_SENDER_ICONS} from '../components/senderIcons/match.ts';
+import {ALL_SENDER_ICONS} from '../components/senderIcons/all.ts';
 
 // Brand identification deliberately preserves supplied colours rather than
 // inheriting the interface accent. The exact selector/declaration scope is

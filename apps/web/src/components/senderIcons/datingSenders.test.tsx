@@ -4,6 +4,9 @@ import { SenderBrandMark } from '../../brands/SenderBrandMark.tsx';
 import { senderIconDecision } from '../../brands/senderBrand.ts';
 import { PersonAvatar } from '../PersonAvatar.tsx';
 import { senderDomainIcon } from './match.ts';
+import {loadSenderIcons} from './match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 
 it.each([
   ['hello@boo.world', 'boo', 'boo.world'],

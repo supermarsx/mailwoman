@@ -2,6 +2,9 @@ import { cleanup, render } from '@solidjs/testing-library';
 import { afterEach, expect, it } from 'vitest';
 import { PersonAvatar } from '../PersonAvatar.tsx';
 import { senderDomainIcon } from './match.ts';
+import {loadSenderIcons} from './match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 
 afterEach(cleanup);
 

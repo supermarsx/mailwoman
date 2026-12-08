@@ -12,6 +12,9 @@ import {authFailed, brandAvatarDecision, brandAvatarFor, senderIconDecision} fro
 import {senderDomainIcon} from '../components/senderIcons/match.ts';
 import {SenderBrandMark} from './SenderBrandMark.tsx';
 import { loadBrandRegistry } from './registry.ts';
+import {loadSenderIcons} from '../components/senderIcons/match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 await loadBrandRegistry();
 
 const auth = (over: Partial<{dmarc: string; aligned: boolean; dkim: string; dkimDomain: string | null}> = {}): AuthVerdict => ({

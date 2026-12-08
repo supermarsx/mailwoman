@@ -3,6 +3,9 @@ import {brandForHost, loadBrandRegistry} from './registry.ts';
 import {BRANDS} from './registry.generated.ts';
 import {brandAvatarFor} from './senderBrand.ts';
 import {senderDomainIcon} from '../components/senderIcons/match.ts';
+import {loadSenderIcons} from '../components/senderIcons/match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 
 await loadBrandRegistry();
 

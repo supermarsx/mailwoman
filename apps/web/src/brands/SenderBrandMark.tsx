@@ -3,7 +3,7 @@ import {mailboxForAddress} from '../api/mailboxLayout.ts';
 import {observePreferenceAccount,preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {MailboxAvatar} from '../components/accounts/MailboxAvatar.tsx';
 import {PersonAvatar, SenderAssetImage} from '../components/PersonAvatar.tsx';
-import {senderDomainIcon} from '../components/senderIcons/match.ts';
+import {senderDomainIcon,senderIconsSettled} from '../components/senderIcons/match.ts';
 import {senderIconDecision, senderMarkSurface} from './senderBrand.ts';
 import * as css from './senderMark.css.ts';
 import {settings} from '../api/settings.ts';
@@ -16,7 +16,9 @@ export function SenderBrandMark(props: {address: string | null | undefined; auth
   const own=()=>owner()&&settings()['contacts.avatarMode']?.value!=='off'?mailboxForAddress(props.address??''):undefined;
   const mode = () => { const value = settings()['mail.brandAvatars.requireAuth']?.value; return isRequireAuth(value) ? value : DEFAULT_REQUIRE_AUTH; };
   const bundled = () => settings()['contacts.senderIcons']?.value === false ? undefined : senderDomainIcon(props.address??'');
-  const brand = () => (settings()['mail.brandAvatars']?.value === false || bundled()?.asset ? undefined : brandAvatarFor(props.address, props.auth, mode()));
+  // The catalogue list loads on first use (senderIcons/match.ts): no brand mark before it is in, so
+  // a sender that has a catalogue image never shows the brand mark first.
+  const brand = () => (settings()['mail.brandAvatars']?.value === false || (settings()['contacts.senderIcons']?.value !== false && !senderIconsSettled()) || bundled()?.asset ? undefined : brandAvatarFor(props.address, props.auth, mode()));
   const catalog=()=>{
     if(settings()['mail.brandAvatars']?.value===false||settings()['contacts.senderIcons']?.value===false)return;
     const icon=bundled();

@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 import { loadBrandPath, loadBrandRegistry } from '../../brands/registry.ts';
 import { brandAvatarDecision, senderIconDecision } from '../../brands/senderBrand.ts';
 import { senderDomainIcon } from './match.ts';
+import {loadSenderIcons} from './match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 
 it('uses the bundled AliveCor mark for the exact published domain and applies authentication policy', () => {
   const from = 'support@alivecor.com', mark = senderDomainIcon(from);

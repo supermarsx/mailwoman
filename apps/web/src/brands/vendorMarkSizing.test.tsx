@@ -8,6 +8,9 @@ import {MailboxAvatar} from '../components/accounts/MailboxAvatar.tsx';
 import {clearSettings} from '../api/settings.ts';
 import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
 import { loadBrandRegistry } from './registry.ts';
+import {loadSenderIcons} from '../components/senderIcons/match.ts';
+// The sender icon list and most glyphs load lazily in the app (t138); this file matches and draws them synchronously.
+await Promise.all([loadSenderIcons()]);
 await loadBrandRegistry();
 
 vi.mock('../components/senderIcons/match.ts',async original=>{
