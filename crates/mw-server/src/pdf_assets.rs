@@ -366,7 +366,7 @@ pub(crate) fn audit(web_dir: Option<&Path>) -> Audit {
         };
     }
     if let Some(dir) = web_dir
-        && dir.join("pdfjs").exists()
+        && holds_library_files(&dir.join("pdfjs"))
     {
         let complete = pinned.iter().all(|f| dir.join("pdfjs").join(f).is_file());
         if !manifest_matches(dir) || !complete {
@@ -386,6 +386,30 @@ pub(crate) fn audit(web_dir: Option<&Path>) -> Audit {
             needed.len()
         ),
     }
+}
+
+/// Does a deployed `pdfjs/` folder hold library files? The Docker image ships only
+/// the `.gz`/`.br` copies there (t141, 2026-12-08): the raw files are embedded,
+/// and the server checks every precompressed copy against the embedded bytes
+/// before it serves it. A folder of such copies alone is no deployed library.
+fn holds_library_files(dir: &Path) -> bool {
+    fn walk(dir: &Path, depth: usize) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => depth < 16 && walk(&path, depth + 1),
+                Ok(_) => !matches!(
+                    path.extension().and_then(|e| e.to_str()),
+                    Some("gz" | "br")
+                ),
+                Err(_) => true,
+            }
+        })
+    }
+    walk(dir, 0)
 }
 
 /// Log the audit once at start-up.
@@ -474,6 +498,20 @@ mod tests {
         assert!(!manifest_matches(&dir));
         let a = audit(Some(&dir));
         assert_eq!(a.status, "warn");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_deployed_folder_of_precompressed_copies_only_is_not_a_stale_library() {
+        let dir = std::env::temp_dir().join(format!("mw-pdfjs-sidecars-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("pdfjs/build")).unwrap();
+        std::fs::write(dir.join("pdfjs/build/pdf.mjs.br"), b"x").unwrap();
+        std::fs::write(dir.join("pdfjs/manifest.json.gz"), b"x").unwrap();
+        let a = audit(Some(&dir));
+        assert_eq!(a.status, "pass", "{}", a.summary);
+        // One raw library file makes it a deployed (here incomplete) library again.
+        std::fs::write(dir.join("pdfjs/build/pdf.mjs"), b"x").unwrap();
+        assert_eq!(audit(Some(&dir)).status, "warn");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

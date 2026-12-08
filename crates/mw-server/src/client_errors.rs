@@ -608,12 +608,37 @@ async fn ingest(
 async fn symbolicate_stack(state: &AppState, stack: &str) -> Option<String> {
     let (state, stack) = (state.clone(), stack.to_owned());
     tokio::task::spawn_blocking(move || {
-        sym::symbolicate(&stack, map_cache(), |path| crate::read_asset(&state, path))
-            .map(|(text, _)| text)
+        sym::symbolicate(&stack, map_cache(), |path| {
+            load_source_map(|p| crate::read_asset(&state, p), path)
+        })
+        .map(|(text, _)| text)
     })
     .await
     .ok()
     .flatten()
+}
+
+/// Largest decompressed source map read from a `.map.br` file.
+const MAX_SOURCE_MAP_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Read a hidden source map: the plain `<file>.map`, else `<file>.map.br`. The
+/// Docker image stores its hidden maps brotli-compressed (t141, 2026-12-08:
+/// 21.8 MB of maps became 5.9 MB); other deployments keep the plain file.
+fn load_source_map(read: impl Fn(&str) -> Option<Vec<u8>>, path: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if let Some(bytes) = read(path) {
+        return Some(bytes);
+    }
+    if !path.ends_with(".map") {
+        return None;
+    }
+    let packed = read(&format!("{path}.br"))?;
+    let mut out = Vec::new();
+    brotli::Decompressor::new(packed.as_slice(), 64 * 1024)
+        .take(MAX_SOURCE_MAP_BYTES + 1)
+        .read_to_end(&mut out)
+        .ok()?;
+    (out.len() as u64 <= MAX_SOURCE_MAP_BYTES).then_some(out)
 }
 
 fn boundary_label(boundary: &str) -> String {
@@ -1078,6 +1103,27 @@ mod tests {
             "E
     at f (/assets/a.js:3:4)"
         );
+    }
+
+    #[test]
+    fn source_maps_are_read_plain_or_from_a_brotli_file() {
+        let map = br#"{"version":3,"sources":["a.ts"],"mappings":"AAAA"}"#.to_vec();
+        let mut packed = Vec::new();
+        brotli::BrotliCompress(
+            &mut std::io::Cursor::new(&map),
+            &mut packed,
+            &brotli::enc::BrotliEncoderParams::default(),
+        )
+        .unwrap();
+        let plain = |p: &str| (p == "assets/a.js.map").then(|| map.clone());
+        assert_eq!(load_source_map(plain, "assets/a.js.map"), Some(map.clone()));
+        let compressed = |p: &str| (p == "assets/a.js.map.br").then(|| packed.clone());
+        assert_eq!(load_source_map(compressed, "assets/a.js.map"), Some(map.clone()));
+        // Only maps fall back to a `.br` file, and corrupt input reads as absent.
+        assert_eq!(load_source_map(compressed, "assets/a.js"), None);
+        let corrupt = |p: &str| p.ends_with(".br").then(|| b"not brotli".to_vec());
+        assert_eq!(load_source_map(corrupt, "assets/a.js.map"), None);
+        assert_eq!(load_source_map(|_| None, "assets/a.js.map"), None);
     }
 
     #[test]

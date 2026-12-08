@@ -42,6 +42,27 @@ RUN --mount=type=cache,id=mailwoman-web-transform-v1,target=/web/node_modules/.v
 # -> /web/dist
 
 # ---------------------------------------------------------------------------
+# web-image: the SPA as both server images ship it (t141, 2026-12-08).
+#  * The PDF viewer's raw files and pdf.worker.mjs are left out: the server
+#    always serves the copies embedded in its binary (crates/mw-server/src/
+#    pdf_assets.rs). Their .gz/.br copies stay; the server checks each one
+#    against the embedded bytes before it uses it.
+#  * Hidden source maps are stored as <file>.map.br (brotli quality 5, ~1 s);
+#    the stack-trace resolver reads them (client_errors.rs load_source_map).
+#    Maps are never served, in either form.
+# ---------------------------------------------------------------------------
+FROM web AS web-image
+RUN find dist/pdfjs -type f ! -name '*.gz' ! -name '*.br' -delete \
+    && rm -f dist/pdf.worker.mjs \
+    && find dist -type f -name '*.map' -exec node -e ' \
+         const fs = require("fs"), zlib = require("zlib"); \
+         const quality = { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }; \
+         for (const file of process.argv.slice(1)) { \
+           fs.writeFileSync(file + ".br", zlib.brotliCompressSync(fs.readFileSync(file), quality)); \
+           fs.unlinkSync(file); \
+         }' {} +
+
+# ---------------------------------------------------------------------------
 # Rust inputs are isolated from web/docs/deploy changes. Docker images serve the
 # separately packaged SPA through the existing MW_WEB_DIR path; standalone Rust
 # builds retain their embedded-asset support. UI-only deploys reuse the Rust layer.
@@ -128,7 +149,7 @@ ARG MW_BUILD_REVISION
 LABEL org.opencontainers.image.revision=${MW_BUILD_REVISION}
 COPY --from=build /out/mailwoman   /usr/local/bin/mailwoman
 COPY --from=build /out/mw-render   /usr/local/bin/mw-render
-COPY --from=web /web/dist /usr/lib/mailwoman/web
+COPY --from=web-image /web/dist /usr/lib/mailwoman/web
 # First-party bridge/plugin `.wasm` components (26.9, t9-e5): no longer embedded in
 # the binary — shipped as external, read-only data files and digest-pinned by the
 # server (`v7_mount::FIRST_PARTY_DIGESTS`), which loads them from MW_PLUGIN_DIR and
@@ -243,7 +264,7 @@ COPY --from=build-musl /etc/mw-passwd /etc/passwd
 COPY --from=build-musl /etc/mw-group  /etc/group
 COPY --from=build-musl /out-musl/mailwoman /usr/local/bin/mailwoman
 COPY --from=build-musl /out-musl/mw-render /usr/local/bin/mw-render
-COPY --from=web /web/dist /usr/lib/mailwoman/web
+COPY --from=web-image /web/dist /usr/lib/mailwoman/web
 # Plugins are committed, read-only data files — take them from the musl build
 # context so the scratch image never depends on the glibc `build` stage.
 COPY --from=build-musl /src/plugins/dist /usr/lib/mailwoman/plugins
