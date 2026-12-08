@@ -46,6 +46,8 @@ function json(body: unknown, status = 200): Response {
 
 /** A directory fetcher: one person + one distribution group; group expands to 2 leaves. */
 const directoryFetcher = async (input: string): Promise<Response> => {
+  // The composer's mount probe (b4a9efdd8) asks the status route; a 404 here turns the directory off again.
+  if (input.includes('/api/directory/status')) return json({ configured: true });
   if (input.includes('/api/directory/search')) {
     return json({
       entries: [
