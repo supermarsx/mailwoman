@@ -506,6 +506,51 @@ fn response(document: Document, revision: &str) -> Response {
     response
 }
 
+/// The answer to a read, as kept by the settings cache (t135): the encoded
+/// document and its ETag (`"<revision>"`, the If-Match validator of `save`).
+pub(super) struct Encoded {
+    etag: axum::http::HeaderValue,
+    body: axum::body::Bytes,
+}
+
+/// The stored row (`None`: never saved) as the read answers it.
+pub(super) fn encode(raw: Option<&str>) -> Result<(Encoded, usize), ()> {
+    let (document, revision) = match raw {
+        Some(raw) => {
+            let stored = serde_json::from_str::<Stored>(raw).map_err(|_| ())?;
+            (stored.document, stored.revision)
+        }
+        None => (
+            Document {
+                version: 1,
+                preferences: Preferences::default(),
+            },
+            "0".to_owned(),
+        ),
+    };
+    let etag = axum::http::HeaderValue::from_str(&format!("\"{revision}\"")).map_err(|_| ())?;
+    let body = axum::body::Bytes::from(serde_json::to_vec(&document).map_err(|_| ())?);
+    let size = body.len() + etag.len();
+    Ok((Encoded { etag, body }, size))
+}
+
+/// `304` when `If-None-Match` names the current revision, else the document.
+fn answer(encoded: &Encoded, headers: &HeaderMap) -> Response {
+    let not_modified = encoded
+        .etag
+        .to_str()
+        .is_ok_and(|etag| settings_cache::none_match(headers, etag));
+    let mut response = if not_modified {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        settings_cache::json_bytes(encoded.body.clone())
+    };
+    let out = response.headers_mut();
+    out.insert("cache-control", axum::http::HeaderValue::from_static("private, no-store"));
+    out.insert("etag", encoded.etag.clone());
+    response
+}
+
 pub(super) async fn load(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let session = match session_of(&state, &headers).await {
         Ok(v) => v,
@@ -515,19 +560,14 @@ pub(super) async fn load(State(state): State<AppState>, headers: HeaderMap) -> R
         Ok(owner) => owner,
         Err(response) => return response,
     };
-    match state.store.get_setting(&key(&account)).await {
-        Ok(Some(raw)) => match serde_json::from_str::<Stored>(&raw) {
-            Ok(stored) => response(stored.document, &stored.revision),
-            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        },
-        Ok(None) => response(
-            Document {
-                version: 1,
-                preferences: Preferences::default(),
-            },
-            "0",
-        ),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    let mirror = crate::request_inputs::snapshot::mirror(&state);
+    match state
+        .settings_cache
+        .load(mirror.as_deref(), &state.store, &key(&account), encode)
+        .await
+    {
+        Ok(Ok((encoded, _))) => answer(&encoded, &headers),
+        Ok(Err(())) | Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
@@ -580,6 +620,7 @@ pub(super) async fn save(
         .await
     {
         Ok(true) => {
+            state.settings_cache.invalidate(&key(&account)).await;
             state.push.preferences_changed(Some(&session.account_id));
             // Receipts for the analytics purposes when their state changed.
             let flags = |raw: Option<&str>| {

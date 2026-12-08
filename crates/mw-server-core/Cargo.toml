@@ -86,6 +86,9 @@ mw-oauth = { workspace = true }
 mw-mcp = { workspace = true }
 mw-admin = { workspace = true }
 mw-cache = { workspace = true }
+# t135: the per-account settings cache (prefs_routes/settings_cache.rs); already
+# in the workspace through mw-cache.
+moka = { workspace = true }
 # V7 route modules (plan §3 e9): directory/passwd/assist/plugins consumed by the
 # additive route files (directory.rs/passwd.rs/assist.rs/plugins.rs). e14 mounts them
 # and injects the built backends as request extensions.

@@ -66,6 +66,7 @@ mod mail_check;
 pub(crate) mod personal_storage;
 mod receipt_preferences;
 mod sender_resolution;
+pub(crate) mod settings_cache;
 mod ui_preferences;
 
 // ─────────────────────────────────────────────────────────────────────────────

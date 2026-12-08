@@ -1088,6 +1088,9 @@ pub(crate) struct AppStateInner {
     /// an LDAP-bind pre-check (§18.3) when `MW_LDAP_BIND_AUTH` is set. Inert (never
     /// consulted) unless that env flag is on — the default login path is unchanged.
     pub(crate) directory: directory::DirectoryHandle,
+    /// t135: decoded/encoded personal settings documents per storage authority
+    /// (`MW_ACCOUNT_SETTINGS_CACHE_MIB`; see `prefs_routes/settings_cache.rs`).
+    pub(crate) settings_cache: Arc<prefs_routes::settings_cache::SettingsCache>,
 }
 
 #[cfg(test)]
@@ -1593,6 +1596,7 @@ async fn build_app_inner(
         analytics: Arc::new(analytics_runtime::Runtime::default()),
         inbound_allowlist: Arc::new(inbound_allowlist::Runtime::default()),
         directory: directory.clone(),
+        settings_cache: Arc::new(prefs_routes::settings_cache::SettingsCache::from_env()),
     }));
     start_probe_refresh(&state).await;
     t34_modes::register(&state);

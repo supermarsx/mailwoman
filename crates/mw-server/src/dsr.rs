@@ -543,7 +543,7 @@ async fn apply_objection(state: &AppState, row: &DsrRow, body: &Body, actor: &st
 
 /// Switch the analytics preference off in the person's stored preferences. `true` when nothing needed
 /// changing or the change was saved.
-async fn switch_off_analytics_preference(state: &AppState, owner: &str, tag: bool) -> bool {
+pub(crate) async fn switch_off_analytics_preference(state: &AppState, owner: &str, tag: bool) -> bool {
     let key = crate::prefs_routes::personal_storage::key("ui-preferences", owner);
     let Ok(raw) = state.store.get_setting(&key).await else { return false };
     let Some(raw) = raw else { return true };
@@ -565,7 +565,16 @@ async fn switch_off_analytics_preference(state: &AppState, owner: &str, tag: boo
     if !changed {
         return true;
     }
-    state.store.compare_and_set_setting(&key, Some(&raw), &doc.to_string()).await.unwrap_or(false)
+    // A new revision, as every preferences write makes (t135): the ETag of a
+    // read is the revision, so a device holding the old document gets the new
+    // one on its next conditional read and its next If-Match save gets 412
+    // instead of writing the old consent back.
+    doc["revision"] = json!(format!("{:032x}", rand::random::<u128>()));
+    let saved = state.store.compare_and_set_setting(&key, Some(&raw), &doc.to_string()).await.unwrap_or(false);
+    if saved {
+        state.settings_cache.invalidate(&key).await;
+    }
+    saved
 }
 
 /// An approved Art.18 request restricts the person's accounts straight away when
