@@ -19,7 +19,7 @@ import { rememberSuccessfulSigninIfAllowed } from '../../api/rememberedSignins.t
 import { activateAccountPreferences, suspendAccountPreferences, preferenceAccount, preferenceAccountIsCurrent, observePreferenceAccount, type PreferenceAccount } from '../../api/accountPreferenceLifecycle.ts';
 import {activeLinkedMailbox,installLinkedMailbox,setPrimaryMailboxAuthority} from '../../api/linkedMailboxSession.ts';
 import {forgetSession,rememberActiveMailbox,restoreMailbox,restoreView} from '../sessionRestore.ts';
-import {retryWhileUnreachable} from '../bootRetry.ts';
+import {isTransientRefusal,retryWhileUnreachable} from '../bootRetry.ts';
 import { swrCachesEnabled } from '../../api/swrCache.ts';
 import {createLinkedAccountsApi} from '../../api/linkedAccounts.ts';
 import {validateLinkedAccountContext} from '../../api/linkedAccountContext.ts';
@@ -3250,6 +3250,22 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     try { await api.setPrimary(null); } catch { /* the next sign-in reports it again */ } finally { api.dispose(); }
   }
 
+  /** Open a linked mailbox while the page loads (a reload in it, or the mailbox
+   *  marked to open first). t143: a reload sends many requests at once, and the
+   *  first of them may meet a server that is restarting (502/503/504, a refused
+   *  connection) or refusing for load (429). Neither says anything about the link,
+   *  but the switch failed on it and the page fell back to the sign-in account,
+   *  forgetting which mailbox was open. Those failures are now repeated with
+   *  backoff (about a minute in all, as the session check above); a refusal of the
+   *  link itself (404, 409, a changed account) still falls back at once. */
+  async function openLinkedAtLoad(linkId: string): Promise<void> {
+    const owner = preferenceAccount();
+    await retryWhileUnreachable(async () => {
+      if (!owner || !preferenceAccountIsCurrent(owner)) return;
+      await switchLinkedMailbox(linkId);
+    }, {retryable: isTransientRefusal});
+  }
+
   /** Load mail for a new session, unless the server holds it at the change screen. */
   async function loadMailFor(user: Me): Promise<void> {
     if (mustChangePassword(user)) return;
@@ -3265,7 +3281,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (restoring.linkId !== null) {
         let opened = false;
         try {
-          await switchLinkedMailbox(restoring.linkId);
+          await openLinkedAtLoad(restoring.linkId);
           opened = activeLinkedMailbox()?.linkId === restoring.linkId;
         } catch {
           // Falls back to the sign-in account below.
@@ -3285,7 +3301,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const first = await firstMailbox();
     if (first.linkId !== null) {
       try {
-        await switchLinkedMailbox(first.linkId);
+        await openLinkedAtLoad(first.linkId);
         if (activeLinkedMailbox()?.linkId === first.linkId) return;
       } catch {
         // Fall through to the sign-in account below.

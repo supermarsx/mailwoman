@@ -28,6 +28,13 @@ export interface BootRetryOptions {
   maxDelayMs?: number;
   /** Replaces the wait (tests). */
   sleep?: (ms: number) => Promise<void>;
+  /** Which failures are repeated; the default is `isServerUnreachable`. */
+  retryable?: (err: unknown) => boolean;
+}
+
+/** Unreachable, or refused for load (429): neither says anything about the account. */
+export function isTransientRefusal(err: unknown): boolean {
+  return isServerUnreachable(err) || (err instanceof ApiError && err.status === 429);
 }
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -45,7 +52,7 @@ export async function retryWhileUnreachable<T>(attempt: () => Promise<T>, opts: 
       try {
         return await attempt();
       } catch (err) {
-        if (!isServerUnreachable(err) || n >= attempts) throw err;
+        if (!(opts.retryable ?? isServerUnreachable)(err) || n >= attempts) throw err;
         setReconnecting(true);
         await sleep(backoffDelay(n, opts.baseDelayMs ?? 500, opts.maxDelayMs ?? 5000));
       }
