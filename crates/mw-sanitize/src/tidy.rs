@@ -157,11 +157,8 @@ pub(crate) fn tidy(body: &str, css: &str) -> String {
             let c = toks[o].pair;
             let name = toks[o].name;
             let empty = next_live(&toks, o) == Some(c);
-            if EMPTY_DROP.contains(&name) && empty && !styled(name) {
-                toks[o].live = false;
-                toks[c].live = false;
-                changed = true;
-            } else if UNWRAP.contains(&name) && !styled(name) {
+            // An empty droppable wrapper, or any unwrappable one, goes when unstyled.
+            if ((EMPTY_DROP.contains(&name) && empty) || UNWRAP.contains(&name)) && !styled(name) {
                 toks[o].live = false;
                 toks[c].live = false;
                 changed = true;

@@ -71,14 +71,13 @@ impl Submitter {
             if (300..400).contains(&response.status) {
                 url = bound_url(
                     &start,
-                    &url.join(
+                    url.join(
                         response
                             .location
                             .as_deref()
                             .ok_or_else(|| protocol("missing discovery redirect"))?,
                     )
-                    .map_err(|_| protocol("invalid discovery redirect"))?
-                    .to_string(),
+                    .map_err(|_| protocol("invalid discovery redirect"))?.as_ref(),
                 )?;
                 continue;
             }

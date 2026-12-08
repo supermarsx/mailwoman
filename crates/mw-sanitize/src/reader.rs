@@ -160,16 +160,15 @@ fn unsafe_css(css: &str) -> bool {
                 Token::Function(_)
                 | Token::ParenthesisBlock
                 | Token::SquareBracketBlock
-                | Token::CurlyBracketBlock => {
+                | Token::CurlyBracketBlock
                     if parser
                         .parse_nested_block(|p| {
                             Ok::<_, cssparser::ParseError<'_, ()>>(inspect(p, depth + 1))
                         })
                         .unwrap_or(true)
-                    {
+                    => {
                         return true;
                     }
-                }
                 _ => {}
             }
         }

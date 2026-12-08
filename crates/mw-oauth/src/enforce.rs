@@ -126,7 +126,8 @@ impl RateLimiter {
         }
     }
 
-    /// Keys tracked now (diagnostics, tests).
+    /// Keys tracked now (the sweep test reads it).
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.inner.lock().map(|map| map.len()).unwrap_or(0)
     }

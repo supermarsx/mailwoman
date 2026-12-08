@@ -283,7 +283,7 @@ pub fn make_ascii_lowercase(bytes: &mut [u8]) {
 /// Preserves UTF-8: only bytes 0x41..=0x5a change, to their ASCII lowercase form.
 /// Non-ASCII leading and continuation bytes are never changed by any kernel.
 #[inline]
-pub fn lowercase_ascii_string(value: &mut String) {
+pub fn lowercase_ascii_string(value: &mut str) {
     // SAFETY: all backends change only ASCII uppercase to ASCII lowercase, so
     // every UTF-8 sequence and the allocation/length remain valid, even on panic.
     unsafe {
@@ -342,8 +342,8 @@ mod x86 {
     use std::arch::x86_64::*;
     #[target_feature(enable = "sse2")]
     pub(super) unsafe fn sse2(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(16);
-        for chunk in &mut chunks {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        for chunk in chunks {
             // SAFETY: exactly sixteen initialized writable bytes, no alignment
             // requirement. Signed comparison excludes every non-ASCII byte.
             unsafe {
@@ -356,12 +356,12 @@ mod x86 {
                 _mm_storeu_si128(chunk.as_mut_ptr().cast(), result);
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
     #[target_feature(enable = "sse3")]
     pub(super) unsafe fn sse3(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(16);
-        for chunk in &mut chunks {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        for chunk in chunks {
             // SAFETY: LDDQU consumes the full sixteen-byte chunk; all stores
             // remain within it. Classification/tails have SSE2 semantics.
             unsafe {
@@ -374,12 +374,12 @@ mod x86 {
                 _mm_storeu_si128(chunk.as_mut_ptr().cast(), result);
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
     #[target_feature(enable = "ssse3")]
     pub(super) unsafe fn ssse3(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(16);
-        for chunk in &mut chunks {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        for chunk in chunks {
             // SAFETY: only in-bounds sixteen-byte loads/stores. PSHUFB uses
             // bounded nibble indices; non-ASCII high nibbles map to zero.
             unsafe {
@@ -399,12 +399,12 @@ mod x86 {
                 );
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
     #[target_feature(enable = "sse4.1")]
     pub(super) unsafe fn sse41(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(16);
-        for chunk in &mut chunks {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        for chunk in chunks {
             // SAFETY: exact sixteen-byte chunk, runtime SSE4.1 gate. PTEST
             // avoids stores when the chunk has no uppercase ASCII; the
             // optional blend changes only bytes whose ASCII mask is FF.
@@ -421,12 +421,12 @@ mod x86 {
                 }
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
     #[target_feature(enable = "sse4.2")]
     pub(super) unsafe fn sse42(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(16);
-        for chunk in &mut chunks {
+        let (chunks, rest) = bytes.as_chunks_mut::<16>();
+        for chunk in chunks {
             // SAFETY: explicit lengths2/16 make NUL an ordinary input byte,
             // not a terminator. Unsigned ranges exclude all non-ASCII values.
             // No implicit string read, masked overread or pointer past a chunk.
@@ -445,13 +445,13 @@ mod x86 {
                 _mm_storeu_si128(chunk.as_mut_ptr().cast(), result);
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
     #[target_feature(enable = "avx2")]
     pub(super) unsafe fn avx2(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(32);
-        for chunk in &mut chunks {
-            // SAFETY: chunks_exact_mut provides 32 initialized writable bytes.
+        let (chunks, rest) = bytes.as_chunks_mut::<32>();
+        for chunk in chunks {
+            // SAFETY: as_chunks_mut provides 32 initialized writable bytes.
             // Unaligned loads/stores require no additional alignment guarantee.
             unsafe {
                 let value = _mm256_loadu_si256(chunk.as_ptr().cast());
@@ -463,12 +463,12 @@ mod x86 {
                 _mm256_storeu_si256(chunk.as_mut_ptr().cast(), result);
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
     #[target_feature(enable = "avx512f,avx512bw")]
     pub(super) unsafe fn avx512(bytes: &mut [u8]) {
-        let mut chunks = bytes.chunks_exact_mut(64);
-        for chunk in &mut chunks {
+        let (chunks, rest) = bytes.as_chunks_mut::<64>();
+        for chunk in chunks {
             // SAFETY: each chunk has 64 initialized writable bytes; unaligned
             // access is permitted, and the caller verified AVX-512F+BW support.
             unsafe {
@@ -479,7 +479,7 @@ mod x86 {
                 _mm512_storeu_si512(chunk.as_mut_ptr().cast(), result);
             }
         }
-        chunks.into_remainder().make_ascii_lowercase();
+        rest.make_ascii_lowercase();
     }
 }
 
@@ -528,10 +528,10 @@ mod tests {
                 Backend::Avx512 => (&before.avx512, &after.avx512, 512),
             };
             // Other tests may run concurrently; assert this call's minimum delta.
-            assert!(last.calls >= first.calls + 1);
+            assert!(last.calls > first.calls);
             assert!(last.bytes >= first.bytes + byte_count);
             if backend != Backend::Scalar {
-                assert!(after.scalar.bytes >= before.scalar.bytes + 1);
+                assert!(after.scalar.bytes > before.scalar.bytes);
             }
         }
         let before = usage();
@@ -661,10 +661,9 @@ mod tests {
     #[test]
     #[ignore = "manual release benchmark; run without concurrent builds"]
     fn lowercase_release_benchmark() {
-        assert!(
-            !cfg!(debug_assertions),
-            "run cargo test -p mw-cpu --release lowercase_release_benchmark -- --ignored --nocapture"
-        );
+        if cfg!(debug_assertions) {
+            panic!("run cargo test -p mw-cpu --release lowercase_release_benchmark -- --ignored --nocapture");
+        }
         use std::{hint::black_box, time::Instant};
         println!(
             "Observed API cost includes runtime gating, usage counters and input copy; not an HTTP/RPS or application speed claim."

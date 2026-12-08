@@ -900,11 +900,11 @@ fn check_instance_id(value: &str) -> Result<(), Error> {
         return Err(Error::Invalid("expected a Compact DateTime InstanceId"));
     }
     for (part, upper) in [
-        (date[date.len() - 4..date.len() - 2].as_bytes(), b"12"),
-        (date[date.len() - 2..].as_bytes(), b"31"),
-        (time[..2].as_bytes(), b"23"),
-        (time[2..4].as_bytes(), b"59"),
-        (time[4..].as_bytes(), b"59"),
+        (&date.as_bytes()[date.len() - 4..date.len() - 2], b"12"),
+        (&date.as_bytes()[date.len() - 2..], b"31"),
+        (&time.as_bytes()[..2], b"23"),
+        (&time.as_bytes()[2..4], b"59"),
+        (&time.as_bytes()[4..], b"59"),
     ] {
         if part > upper {
             return Err(Error::Invalid(
