@@ -417,6 +417,19 @@ impl Store {
                 {
                     return Ok(None);
                 }
+                // t134: an engine-local destination coordinate takes a free UID.
+                let uid = if uidvalidity == 0 {
+                    crate::cache::free_local_uid(
+                        tx,
+                        &expected.account_id,
+                        destination,
+                        &expected.stable_id,
+                        uid,
+                    )
+                    .await?
+                } else {
+                    uid
+                };
                 let row=q("UPDATE messages SET mailbox_id=?8,uid=?9,uidvalidity=?10 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json")
             .bind(&expected.stable_id).bind(&expected.account_id).bind(&expected.mailbox_id).bind(i64::from(expected.uidvalidity)).bind(i64::from(expected.uid)).bind(&expected.cache_revision).bind(expected.blob_ref.as_deref()).bind(destination).bind(i64::from(uid)).bind(i64::from(uidvalidity)).fetch_all_tx(tx).await?;
                 let Some(row) = row.first() else {
@@ -517,6 +530,20 @@ impl Store {
                 if row.get_i64("n") != if moves { 2 } else { 1 } {
                     return Ok(None);
                 }
+                // t134: an engine-local destination coordinate takes a free UID
+                // (one extra statement, only for uidvalidity 0).
+                let uid = if uidvalidity == 0 {
+                    crate::cache::free_local_uid(
+                        tx,
+                        &expected.account_id,
+                        destination,
+                        &expected.stable_id,
+                        uid,
+                    )
+                    .await?
+                } else {
+                    uid
+                };
                 let now = chrono::Utc::now().to_rfc3339();
                 let done = q("WITH upd AS (UPDATE messages SET mailbox_id=?8,uid=?9,uidvalidity=?10 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING 1),
                  src AS (UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END,

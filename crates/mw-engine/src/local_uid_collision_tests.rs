@@ -195,28 +195,49 @@ impl AccountBackend for Recording {
     async fn list_mailboxes(&self) -> crate::backend::Result<Vec<crate::backend::RawMailbox>> {
         Ok(Vec::new())
     }
-    async fn sync_mailbox(&self, _: &RawMailboxRef, _: &crate::backend::SyncCursor) -> crate::backend::Result<crate::backend::MailboxDelta> {
+    async fn sync_mailbox(
+        &self,
+        _: &RawMailboxRef,
+        _: &crate::backend::SyncCursor,
+    ) -> crate::backend::Result<crate::backend::MailboxDelta> {
         Err(EngineError::Unsupported("sync".into()))
     }
     async fn fetch_raw(&self, _: &[MessageRef]) -> crate::backend::Result<Vec<RawMessage>> {
         Err(EngineError::Unsupported("fetch".into()))
     }
-    async fn store_flags(&self, refs: &[MessageRef], _: &[Flag], _: &[Flag]) -> crate::backend::Result<()> {
+    async fn store_flags(
+        &self,
+        refs: &[MessageRef],
+        _: &[Flag],
+        _: &[Flag],
+    ) -> crate::backend::Result<()> {
         self.flagged.lock().unwrap().extend_from_slice(refs);
         Ok(())
     }
-    async fn move_messages(&self, refs: &[MessageRef], _: &RawMailboxRef) -> crate::backend::Result<crate::backend::MoveOutcome> {
+    async fn move_messages(
+        &self,
+        refs: &[MessageRef],
+        _: &RawMailboxRef,
+    ) -> crate::backend::Result<crate::backend::MoveOutcome> {
         self.moved.lock().unwrap().extend_from_slice(refs);
         Ok(crate::backend::MoveOutcome::RederiveByMessageId)
     }
-    async fn append(&self, _: &RawMailboxRef, _: &[u8], _: &[Flag]) -> crate::backend::Result<MessageRef> {
+    async fn append(
+        &self,
+        _: &RawMailboxRef,
+        _: &[u8],
+        _: &[Flag],
+    ) -> crate::backend::Result<MessageRef> {
         Err(EngineError::Unsupported("append".into()))
     }
     async fn expunge_messages(&self, refs: &[MessageRef]) -> crate::backend::Result<()> {
         self.expunged.lock().unwrap().extend_from_slice(refs);
         Ok(())
     }
-    async fn watch(&self, _: crate::backend::ChangeSink) -> crate::backend::Result<crate::backend::WatchHandle> {
+    async fn watch(
+        &self,
+        _: crate::backend::ChangeSink,
+    ) -> crate::backend::Result<crate::backend::WatchHandle> {
         Err(EngineError::Unsupported("watch".into()))
     }
     fn manages_mailboxes(&self) -> bool {
@@ -228,7 +249,10 @@ struct NoSubmit;
 
 #[async_trait::async_trait]
 impl crate::MailSubmitter for NoSubmit {
-    async fn submit(&self, _: mw_smtp::Outgoing) -> crate::backend::Result<mw_smtp::SubmissionResult> {
+    async fn submit(
+        &self,
+        _: mw_smtp::Outgoing,
+    ) -> crate::backend::Result<mw_smtp::SubmissionResult> {
         unreachable!("no submission")
     }
 }
@@ -250,7 +274,10 @@ impl MoveFixture {
             "t134m-{}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         );
         let account = store
             .create_account(
@@ -262,12 +289,20 @@ impl MoveFixture {
                     username: &login,
                     sync_policy_json: "{}",
                 },
-                &Credentials { username: login.clone(), password: "p".into() },
+                &Credentials {
+                    username: login.clone(),
+                    password: "p".into(),
+                },
             )
             .await
             .unwrap();
         let mut boxes = HashMap::new();
-        for (name, role) in [("INBOX", "inbox"), ("Drafts", "drafts"), ("Archive", "archive"), ("Trash", "trash")] {
+        for (name, role) in [
+            ("INBOX", "inbox"),
+            ("Drafts", "drafts"),
+            ("Archive", "archive"),
+            ("Trash", "trash"),
+        ] {
             let id = store
                 .upsert_mailbox(&MailboxUpsert {
                     account_id: &account,
@@ -295,7 +330,12 @@ impl MoveFixture {
                 "owner@collide.test",
             ),
         );
-        Self { engine, account, backend, boxes }
+        Self {
+            engine,
+            account,
+            backend,
+            boxes,
+        }
     }
 
     fn mailbox(&self, role: &str) -> &str {
@@ -314,7 +354,13 @@ impl MoveFixture {
     }
 
     /// A message the server holds, as a sync ingests it.
-    async fn server_message(&self, role: &str, uid: u32, message_id: &str, subject: &str) -> String {
+    async fn server_message(
+        &self,
+        role: &str,
+        uid: u32,
+        message_id: &str,
+        subject: &str,
+    ) -> String {
         let (mailbox, name) = &self.boxes[role];
         self.engine
             .ingest(
@@ -322,7 +368,10 @@ impl MoveFixture {
                 mailbox,
                 RawMessage {
                     message_ref: MessageRef::Imap {
-                        mailbox: RawMailboxRef { name: (*name).to_owned(), uidvalidity: SERVER_UIDVALIDITY },
+                        mailbox: RawMailboxRef {
+                            name: (*name).to_owned(),
+                            uidvalidity: SERVER_UIDVALIDITY,
+                        },
                         uidvalidity: SERVER_UIDVALIDITY,
                         uid,
                     },
@@ -342,8 +391,16 @@ impl MoveFixture {
                 .filter(|r| matches!(r, MessageRef::Imap { uidvalidity, uid: u, .. } if *uidvalidity == SERVER_UIDVALIDITY && *u == uid))
                 .count()
         };
-        assert_eq!(hits(&self.backend.flagged.lock().unwrap()), 0, "a flag change addressed server UID {uid}");
-        assert_eq!(hits(&self.backend.expunged.lock().unwrap()), 0, "an expunge addressed server UID {uid}");
+        assert_eq!(
+            hits(&self.backend.flagged.lock().unwrap()),
+            0,
+            "a flag change addressed server UID {uid}"
+        );
+        assert_eq!(
+            hits(&self.backend.expunged.lock().unwrap()),
+            0,
+            "an expunge addressed server UID {uid}"
+        );
     }
 }
 
@@ -357,17 +414,37 @@ async fn stored_seed(engine: &Engine, id: &str) -> u32 {
 /// The moved message is still the same message with its own body.
 async fn assert_intact(engine: &Engine, id: &str, subject: &str) {
     let row = engine.store().get_message(id).await.unwrap();
-    let body = engine.store().get_body(row.blob_ref.as_deref().unwrap()).await.unwrap().unwrap();
-    assert!(String::from_utf8(body).unwrap().contains(&format!("{subject} body.")), "{id} lost its content");
+    let body = engine
+        .store()
+        .get_body(row.blob_ref.as_deref().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        String::from_utf8(body)
+            .unwrap()
+            .contains(&format!("{subject} body.")),
+        "{id} lost its content"
+    );
 }
 
 async fn moved_local_message_never_takes_a_server_uid(store: Store) {
     let f = MoveFixture::open(store).await;
     let message_id = "<t134-moved-local@collide.test>";
-    let mbref = RawMailboxRef { name: "Drafts".into(), uidvalidity: 0 };
+    let mbref = RawMailboxRef {
+        name: "Drafts".into(),
+        uidvalidity: 0,
+    };
     let local = f
         .engine
-        .ingest_local(&f.account, f.mailbox("drafts"), &mbref, message_id, raw(message_id, "Local"), &[Flag::Draft])
+        .ingest_local(
+            &f.account,
+            f.mailbox("drafts"),
+            &mbref,
+            message_id,
+            raw(message_id, "Local"),
+            &[Flag::Draft],
+        )
         .await
         .unwrap();
     let derived = stored_seed(&f.engine, &local).await;
@@ -377,13 +454,21 @@ async fn moved_local_message_never_takes_a_server_uid(store: Store) {
     assert!(set["updated"].get(&local).is_some(), "{set}");
     let row = f.engine.store().get_message(&local).await.unwrap();
     assert_eq!(row.mailbox_id, trash);
-    assert_eq!(row.uidvalidity, 0, "a moved local message must stay engine-local");
+    assert_eq!(
+        row.uidvalidity, 0,
+        "a moved local message must stay engine-local"
+    );
     assert!(row.uid % 2 == 1);
-    assert!(f.backend.moved.lock().unwrap().is_empty(), "a local message has nothing to move upstream");
+    assert!(
+        f.backend.moved.lock().unwrap().is_empty(),
+        "a local message has nothing to move upstream"
+    );
 
     // The server's Trash holds a different message at the UID a guess would
     // have used; the sync must store it as its own message.
-    let server = f.server_message("trash", derived, "<t134-server@collide.test>", "Server").await;
+    let server = f
+        .server_message("trash", derived, "<t134-server@collide.test>", "Server")
+        .await;
     assert_ne!(server, local, "the sync overwrote the moved local message");
     assert_intact(&f.engine, &local, "Local").await;
     assert_intact(&f.engine, &server, "Server").await;
@@ -391,8 +476,15 @@ async fn moved_local_message_never_takes_a_server_uid(store: Store) {
     // A flag change and a destroy of the local message stay local.
     let flag = f.send(json!([["Email/set", {"accountId": f.account, "update": {local.clone(): {"keywords/$flagged": true}}}, "f"]])).await;
     assert!(flag["updated"].get(&local).is_some(), "{flag}");
-    let destroy = f.send(json!([["Email/set", {"accountId": f.account, "destroy": [local.clone()]}, "d"]])).await;
-    assert!(destroy["destroyed"].as_array().is_some_and(|ids| ids.contains(&json!(local))), "{destroy}");
+    let destroy = f
+        .send(json!([["Email/set", {"accountId": f.account, "destroy": [local.clone()]}, "d"]]))
+        .await;
+    assert!(
+        destroy["destroyed"]
+            .as_array()
+            .is_some_and(|ids| ids.contains(&json!(local))),
+        "{destroy}"
+    );
     f.never_addressed(derived);
     assert_intact(&f.engine, &server, "Server").await;
 }
@@ -404,13 +496,23 @@ async fn non_uidplus_move_stays_local_until_sync_adopts_it(store: Store) {
     let archive = f.mailbox("archive").to_owned();
     let set = f.send(json!([["Email/set", {"accountId": f.account, "update": {original.clone(): {"mailboxIds": {archive.clone(): true}}}}, "m"]])).await;
     assert!(set["updated"].get(&original).is_some(), "{set}");
-    assert_eq!(f.backend.moved.lock().unwrap().len(), 1, "the move goes to the server");
+    assert_eq!(
+        f.backend.moved.lock().unwrap().len(),
+        1,
+        "the move goes to the server"
+    );
     let row = f.engine.store().get_message(&original).await.unwrap();
-    assert_eq!((row.mailbox_id.as_str(), row.uidvalidity), (archive.as_str(), 0), "no destination UID was reported");
+    assert_eq!(
+        (row.mailbox_id.as_str(), row.uidvalidity),
+        (archive.as_str(), 0),
+        "no destination UID was reported"
+    );
 
     // A different message at the UID a guess would have used stays separate.
     let derived = stored_seed(&f.engine, &original).await;
-    let other = f.server_message("archive", derived, "<t134-other@collide.test>", "Other").await;
+    let other = f
+        .server_message("archive", derived, "<t134-other@collide.test>", "Other")
+        .await;
     assert_ne!(other, original, "the sync overwrote the moved message");
     assert_intact(&f.engine, &original, "Upstream").await;
 
@@ -421,20 +523,35 @@ async fn non_uidplus_move_stays_local_until_sync_adopts_it(store: Store) {
 
     // The sync then finds the moved message under its real UID and adopts
     // the same row (same Message-ID, date and size).
-    let synced = f.server_message("archive", 42, message_id, "Upstream").await;
+    let synced = f
+        .server_message("archive", 42, message_id, "Upstream")
+        .await;
     assert_eq!(synced, original, "the moved message was listed twice");
     let row = f.engine.store().get_message(&original).await.unwrap();
     assert_eq!((row.uidvalidity, row.uid), (SERVER_UIDVALIDITY, 42));
-    assert_eq!(f.engine.store().get_mailbox(&archive).await.unwrap().total, 2);
+    assert_eq!(
+        f.engine.store().get_mailbox(&archive).await.unwrap().total,
+        2
+    );
 }
 
 async fn emptied_local_message_never_takes_a_server_uid(store: Store) {
     let f = MoveFixture::open(store).await;
     let message_id = "<t134-emptied@collide.test>";
-    let mbref = RawMailboxRef { name: "Drafts".into(), uidvalidity: 0 };
+    let mbref = RawMailboxRef {
+        name: "Drafts".into(),
+        uidvalidity: 0,
+    };
     let local = f
         .engine
-        .ingest_local(&f.account, f.mailbox("drafts"), &mbref, message_id, raw(message_id, "Emptied"), &[Flag::Draft])
+        .ingest_local(
+            &f.account,
+            f.mailbox("drafts"),
+            &mbref,
+            message_id,
+            raw(message_id, "Emptied"),
+            &[Flag::Draft],
+        )
         .await
         .unwrap();
     let derived = stored_seed(&f.engine, &local).await;
@@ -443,19 +560,41 @@ async fn emptied_local_message_never_takes_a_server_uid(store: Store) {
     let emptied = f.send(json!([["Mailbox/empty", {"accountId": f.account, "mailboxId": drafts, "outcome": "trash", "expectedTotal": 1}, "e"]])).await;
     assert_eq!(emptied["processed"], json!(1), "{emptied}");
     let row = f.engine.store().get_message(&local).await.unwrap();
-    assert_eq!((row.mailbox_id.as_str(), row.uidvalidity), (trash.as_str(), 0));
-    let server = f.server_message("trash", derived, "<t134-server-trash@collide.test>", "Server").await;
-    assert_ne!(server, local, "the sync overwrote the emptied local message");
+    assert_eq!(
+        (row.mailbox_id.as_str(), row.uidvalidity),
+        (trash.as_str(), 0)
+    );
+    let server = f
+        .server_message(
+            "trash",
+            derived,
+            "<t134-server-trash@collide.test>",
+            "Server",
+        )
+        .await;
+    assert_ne!(
+        server, local,
+        "the sync overwrote the emptied local message"
+    );
     assert_intact(&f.engine, &local, "Emptied").await;
-    let destroy = f.send(json!([["Email/set", {"accountId": f.account, "destroy": [local.clone()]}, "d"]])).await;
-    assert!(destroy["destroyed"].as_array().is_some_and(|ids| ids.contains(&json!(local))), "{destroy}");
+    let destroy = f
+        .send(json!([["Email/set", {"accountId": f.account, "destroy": [local.clone()]}, "d"]]))
+        .await;
+    assert!(
+        destroy["destroyed"]
+            .as_array()
+            .is_some_and(|ids| ids.contains(&json!(local))),
+        "{destroy}"
+    );
     f.never_addressed(derived);
     assert_intact(&f.engine, &server, "Server").await;
 }
 
 async fn pg_store(what: &str) -> Option<Store> {
     let Some(dsn) = mw_test_gate::pg_dsn() else {
-        mw_test_gate::skip(format!("DATABASE_URL_PG and MW_E14_PG_DSN unset: {what} on PostgreSQL"));
+        mw_test_gate::skip(format!(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: {what} on PostgreSQL"
+        ));
         return None;
     };
     Some(Store::open(&dsn, ServerKey::generate()).await.unwrap())

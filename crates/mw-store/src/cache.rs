@@ -322,6 +322,39 @@ struct OpaqueIngestTarget {
 /// How many odd UIDs after the derived one an engine-local ingest tries.
 const LOCAL_UID_PROBES: u32 = 64;
 
+/// A UID free at `(account, mailbox, uidvalidity 0)` for the row `stable_id`
+/// moving there, starting at `seed` (t134). A move that has no server-assigned
+/// UID keeps the row engine-local rather than guessing a server UID, and two
+/// moved rows whose seeds collide get different UIDs instead of failing on the
+/// unique index. The row's own coordinate counts as free. The caller holds the
+/// account lock (PostgreSQL advisory lock, SQLite single writer).
+pub(crate) async fn free_local_uid(
+    tx: &mut crate::backend::Tx,
+    account_id: &str,
+    mailbox_id: &str,
+    stable_id: &str,
+    seed: u32,
+) -> Result<u32, StoreError> {
+    let mut uid = if seed == 0 { 1 } else { seed };
+    for _ in 0..LOCAL_UID_PROBES {
+        let holder = q("SELECT stable_id FROM messages
+             WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = 0 AND uid = ?3")
+        .bind(account_id)
+        .bind(mailbox_id)
+        .bind(i64::from(uid))
+        .fetch_opt_scalar_string_tx(tx)
+        .await?;
+        match holder {
+            None => return Ok(uid),
+            Some(id) if id == stable_id => return Ok(uid),
+            Some(_) => uid = uid.wrapping_add(2) | 1,
+        }
+    }
+    Err(StoreError::Corrupt(
+        "no free local UID in the mailbox".into(),
+    ))
+}
+
 /// The coordinate for an engine-local message (uidvalidity 0: a local draft
 /// or Sent copy, an `Email/import`, a POP3 message). Its UID is derived from
 /// a 31-bit hash (Message-ID, bytes or UIDL), so two different messages can
@@ -4294,8 +4327,14 @@ mod tests {
             envelope: None,
             blob_ref: None,
         };
-        let a = s.ingest_message_with_index_debt(&local(&first_box, "<a@local.test>"), b"aaaaa", false).await.unwrap();
-        let b = s.ingest_message_with_index_debt(&local(&second_box, "<b@local.test>"), b"bbbbb", false).await.unwrap();
+        let a = s
+            .ingest_message_with_index_debt(&local(&first_box, "<a@local.test>"), b"aaaaa", false)
+            .await
+            .unwrap();
+        let b = s
+            .ingest_message_with_index_debt(&local(&second_box, "<b@local.test>"), b"bbbbb", false)
+            .await
+            .unwrap();
         for id in [&a.stable_id, &b.stable_id] {
             let current = s.get_message(id).await.unwrap();
             let moved = s
@@ -4306,7 +4345,10 @@ mod tests {
         }
         let ra = s.get_message(&a.stable_id).await.unwrap();
         let rb = s.get_message(&b.stable_id).await.unwrap();
-        assert_eq!((ra.mailbox_id.as_str(), rb.mailbox_id.as_str()), (target.as_str(), target.as_str()));
+        assert_eq!(
+            (ra.mailbox_id.as_str(), rb.mailbox_id.as_str()),
+            (target.as_str(), target.as_str())
+        );
         assert_eq!((ra.uidvalidity, rb.uidvalidity), (0, 0));
         assert_ne!(ra.uid, rb.uid);
         assert!(ra.uid % 2 == 1 && rb.uid % 2 == 1);
@@ -4314,11 +4356,17 @@ mod tests {
         assert_eq!(rb.message_id.as_deref(), Some("<b@local.test>"));
         assert_eq!(s.get_mailbox(&target).await.unwrap().total, 2);
         // Moving a row within its own mailbox keeps its own coordinate.
-        let again = s.relocate_message_with_index_debt_state(&rb, &target, 7, 0, false).await.unwrap();
+        let again = s
+            .relocate_message_with_index_debt_state(&rb, &target, 7, 0, false)
+            .await
+            .unwrap();
         assert!(again.is_some());
         assert_eq!(s.get_message(&b.stable_id).await.unwrap().uid, rb.uid);
         // A server-assigned coordinate is used as given.
-        let back = s.relocate_message_with_index_debt_state(&ra, &first_box, 41, 100, false).await.unwrap();
+        let back = s
+            .relocate_message_with_index_debt_state(&ra, &first_box, 41, 100, false)
+            .await
+            .unwrap();
         assert!(back.is_some());
         let ra = s.get_message(&a.stable_id).await.unwrap();
         assert_eq!((ra.uidvalidity, ra.uid), (100, 41));

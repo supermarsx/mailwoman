@@ -388,10 +388,14 @@ impl Engine {
             name: trash.name.clone(),
             uidvalidity: trash.uidvalidity,
         };
-        // (stable id, destination uid, destination uidvalidity)
+        // (stable id, destination uid, destination uidvalidity). Without a
+        // server-assigned UID (a local message, no COPYUID) the row stays
+        // engine-local at uidvalidity 0 and the store picks a free UID from the
+        // pseudo-UID (t134): a guessed server UID could later address a
+        // different message in Trash.
         let mut moved: Vec<(String, u32, u32)> = local
             .into_iter()
-            .map(|(id, seed)| (id, pseudo_uid(&seed), trash.uidvalidity))
+            .map(|(id, seed)| (id, pseudo_uid(&seed), 0))
             .collect();
         if !upstream.is_empty() {
             let refs: Vec<MessageRef> = upstream.iter().map(|(_, _, r, _)| r.clone()).collect();
@@ -408,7 +412,7 @@ impl Engine {
                     for (i, (id, seed, _, _)) in upstream.into_iter().enumerate() {
                         let (uid, validity) = match &paired {
                             Some((validity, uids)) => (uids[i], *validity),
-                            None => (pseudo_uid(&seed), trash.uidvalidity),
+                            None => (pseudo_uid(&seed), 0),
                         };
                         moved.push((id, uid, validity));
                     }

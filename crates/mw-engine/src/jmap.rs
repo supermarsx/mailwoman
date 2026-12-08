@@ -4144,10 +4144,15 @@ impl Engine {
     ) -> Result<u64> {
         let msg = coordinates.message;
 
-        // Upstream move; UIDPLUS gives the destination coordinates, else derive a
-        // deterministic pseudo-UID (engine-local / non-UIDPLUS servers).
+        // Upstream move; UIDPLUS gives the destination coordinates. Without
+        // them (an engine-local message, a server without UIDPLUS) the row stays
+        // engine-local: uidvalidity 0 at a free UID the store picks from this
+        // pseudo-UID (t134). A server UID is never guessed, so no later sync,
+        // flag change or expunge can address a different server message; the
+        // next sync of the destination adopts the moved message by Message-ID,
+        // date and size, as the outbox move does.
         let mut new_uid = pseudo_uid(msg.message_id.as_deref().unwrap_or(id));
-        let mut new_uidvalidity = coordinates.destination_uidvalidity;
+        let mut new_uidvalidity = 0;
         // Address the same source row that the local relocation will compare.
         if msg.uidvalidity != 0 {
             let mref = MessageRef::Imap {
@@ -4160,7 +4165,7 @@ impl Engine {
             };
             let to = RawMailboxRef {
                 name: coordinates.destination_name,
-                uidvalidity: new_uidvalidity,
+                uidvalidity: coordinates.destination_uidvalidity,
             };
             if let Some(crate::backend::MoveOutcome::Uidplus { uidvalidity, uids }) =
                 tolerant(rt.backend.move_messages(&[mref], &to).await)?
