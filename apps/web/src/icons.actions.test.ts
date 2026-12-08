@@ -71,7 +71,8 @@ describe('action icons', () => {
 
   it('the menus read their icons from ACTION_ICONS, not from inline names', () => {
     const root = join(process.cwd(), 'src', 'components');
-    const files = ['MessageContextMenu.tsx', 'FolderContextMenu.tsx', 'FolderPane.tsx', 'ReaderToolbar.tsx', 'ReaderMoveMenu.tsx', 'MailSelectionBar.tsx', 'MessageActions.tsx', 'Outbox.tsx', 'EmptyTrash.tsx'];
+    // 0dfd1ae06 moved the selection bar's actions out of MailSelectionBar.tsx into mailSelectionActions.ts.
+    const files = ['MessageContextMenu.tsx', 'FolderContextMenu.tsx', 'FolderPane.tsx', 'ReaderToolbar.tsx', 'ReaderMoveMenu.tsx', 'mailSelectionActions.ts', 'MessageActions.tsx', 'Outbox.tsx', 'EmptyTrash.tsx'];
     for (const file of files) expect(readFileSync(join(root, file), 'utf8'), file).toContain("from '../actionIcons.ts'");
   });
 });
