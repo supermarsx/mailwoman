@@ -115,6 +115,25 @@ function offlineBackground():Plugin {
  }};
 }
 
+/**
+ * `build.emptyOutDir` removes everything in dist, including the tracked empty
+ * `dist/.gitkeep` that keeps the directory in a fresh checkout (the Docker build
+ * copies apps/web/dist). Put it back once the build has written its files; it is
+ * written last, so no digest, precache list or size check sees it (t138).
+ */
+function keepDistPlaceholder(): Plugin {
+  let outDir = '';
+  let written = false;
+  return {
+    name: 'mw-keep-dist-placeholder',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    writeBundle() { written = true; },
+    closeBundle: { order: 'post', sequential: true, handler() { if (written && !existsSync(join(outDir, '.gitkeep'))) writeFileSync(join(outDir, '.gitkeep'), ''); } },
+  };
+}
+
 export function assetIntegrity(): Plugin {
   let outDir = '';
   let build = false;
@@ -223,7 +242,7 @@ export default defineConfig({
   // Top-level await in the wasm modules is native (target es2022) and the workers are built as
   // ES modules (`worker.format`), so there is no `vite-plugin-top-level-await`: it re-printed each
   // chunk after its source map was written and misaligned every hidden map (docs/admin/observability.md).
-  plugins: [chunkRetry(),catalogAssets(),cachedSolid({stats:buildCacheStats}), vanillaExtractPlugin(), wasm(), bundledPackages({ main: true }), bootScript(), offlineBackground(), assetIntegrity(),assetCompression(),buildTimings(buildCacheStats),bundleGraph()],
+  plugins: [chunkRetry(),catalogAssets(),cachedSolid({stats:buildCacheStats}), vanillaExtractPlugin(), wasm(), bundledPackages({ main: true }), bootScript(), offlineBackground(), assetIntegrity(),assetCompression(),buildTimings(buildCacheStats),bundleGraph(),keepDistPlaceholder()],
   // t32-e75: the bundle recorder also sees the worker builds; the main instance writes
   // node_modules/.cache/mailwoman-about/bundled-packages.json for the third-party list.
   worker: { format: 'es', plugins: () => [catalogAssets(undefined,{emit:false}),bundledPackages()] },
