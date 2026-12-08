@@ -69,7 +69,8 @@ it('requireAuth never ignores a failure, always needs a pass, known-failure is t
  state.requireAuth='nonsense';expect(row('a@github.com',failed).querySelector('[data-sender-icon]')).toBeNull();expect(row('a@github.com',null).querySelector('[data-sender-icon="github"]')).not.toBeNull();
 });
 it('a message row needs no verdict for a generic public-body glyph, and a contact needs none at all',()=>{
- expect(render(()=><PersonAvatar name="Finanças" address="aviso@portaldasfinancas.gov.pt" messageSender/>).container.querySelector('[data-sender-icon="government"]')).not.toBeNull();
+ // bbab536a3 gave the tax authority its own mark (id 'at'); SNS 24 still uses the generic public-body glyph.
+ expect(render(()=><PersonAvatar name="SNS 24" address="aviso@sns24.gov.pt" messageSender/>).container.querySelector('[data-sender-icon="government"]')).not.toBeNull();
  expect(render(()=><PersonAvatar name="GitHub" address="notifications@github.com"/>).container.querySelector('[data-sender-icon="github"]')).not.toBeNull();
 });
 it('mail.brandAvatars off hides registry marks in rows but keeps the catalogue icons',()=>{
