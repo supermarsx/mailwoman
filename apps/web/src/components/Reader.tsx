@@ -1682,6 +1682,11 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   );
                 }}
               </Show>
+              <Show when={email().keywords?.['$forwarded']===true}>
+                <span class="mw-badge" role="img" aria-label={t('mail-forwarded')} title={t('mail-forwarded')} data-testid="reader-forwarded">
+                  <Icon name="forward"/><span class="mw-badge__label">{t('mail-forwarded')}</span>
+                </span>
+              </Show>
               <Show when={email().blobId && app.downloadUrl() && app.accountId()}><SpamScore sent={sentMessage()} menu={(chips)=><BadgeContextMenu badge="spam" sent={sentMessage()}>{chips}</BadgeContextMenu>} url={buildDownloadUrl(app.downloadUrl()!, {accountId:app.accountId()!,blobId:email().blobId!,name:'message.eml',mime:'message/rfc822'})} onHeaders={collectListHeaders}/></Show>
               <Show when={app.accountId()&&email().id}><MailingListBadge headers={currentListHeaders()} accountId={app.accountId()} sender={sender()} receivedAt={email().receivedAt} stats={listStats()} listCount={id=>listMessageCount(jmapClient,app.accountId()!,id)} onSearchSender={()=>app.searchMessages(serializeQuery(setField(EMPTY_QUERY,'from',sender())))} onMuteList={muteList} {...(props.onCompose?{onCompose:props.onCompose}:{})} onCleanup={()=>setCleanupOpen(true)} onSenderControl={async action=>(await onSenderControl({action,address:sender()})).updated} {...(props.onOpenSettings?{onOpenRules:()=>props.onOpenSettings?.('rules')}:{})}/></Show>
               <Show when={sanitizedBadge()}>{badge=><BadgeContextMenu badge="sanitized"><SanitizedBadge state={badge().state} report={badge().report} action={badge().action}/></BadgeContextMenu>}</Show>
@@ -1723,7 +1728,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   </span>
                 </div>
               </Show>
-              <ReaderReplyState answered={email().keywords?.['$answered']===true} forwarded={email().keywords?.['$forwarded']===true} draft={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
+              <ReaderReplyState answered={email().keywords?.['$answered']===true} draft={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
               <Show when={!switching()}><AutoTagSection email={email()} /></Show>
             </header>
             <div class="reader__content" aria-busy={!contentPresented()}>

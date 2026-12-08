@@ -18,7 +18,7 @@ beforeAll(() => initSync({ module: readFileSync(resolve('src/wasm/mw-sanitize/mw
 // These tests count threading downloads; spam-header fetching has its own suite.
 const inlineCompose=vi.hoisted(()=>vi.fn());
 vi.mock('./Compose.tsx',()=>({Compose:(props:{initial:ComposeInitial})=>{inlineCompose(props.initial);return null;}}));
-vi.mock('./security/SpamScore.tsx' , () => ({ SpamScore: () => null }));
+vi.mock('./security/SpamScore.tsx', () => ({ SpamScore: () => <div data-testid="reader-spam-score-slot" /> }));
 vi.mock('./security/DeliveryStatus.tsx', () => ({ DeliveryStatus: () => null }));
 
 // Reply / Reply all / Forward from the reader toolbar: what the composer is
@@ -167,6 +167,19 @@ describe('Reader: Reply, Reply all, Forward', () => {
   it('places receipts in the shared badge row and hides sent classifications by default',async()=>{
     clearSettings();await openReader({...ORIGINAL,mailboxIds:{sent:true}},{mailboxes:[{id:'sent',name:'Sent',parentId:null,role:'sent',sortOrder:0,totalEmails:1,unreadEmails:0}]});
     const receipt=await screen.findByRole('button',{name:'Receipts'});expect(receipt.closest('.reader__metadata-line')).not.toBeNull();expect(screen.queryByTestId('reader-auth-skeleton')).toBeNull();expect(screen.queryByTestId('reader-auth-badge')).toBeNull();
+  });
+  it('shows Forwarded in the metadata row only for messages marked forwarded',async()=>{
+    const ordinary=mkEmail('ordinary');
+    const {app}=await openReader({...ORIGINAL,keywords:{$answered:true,$forwarded:true}},{additionalEmails:[ordinary]});
+    const badge=screen.getByRole('img',{name:'Forwarded'});
+    expect(badge).toHaveClass('mw-badge');
+    expect(badge.closest('.reader__metadata-line')).not.toBeNull();
+    expect(badge.nextElementSibling).toBe(screen.getByTestId('reader-spam-score-slot'));
+    const replyState=screen.getByTestId('reader-reply-state');
+    expect(replyState).toHaveTextContent('Answered');
+    expect(replyState).not.toHaveTextContent('Forwarded');
+    await app.openMessage(ordinary.id);
+    await waitFor(()=>expect(screen.queryByRole('img',{name:'Forwarded'})).not.toBeInTheDocument());
   });
   it('shows a pending reply and opens its saved draft without claiming it was already replied to',async()=>{
     const open=vi.fn();await openReader(ORIGINAL,{onOpenReplyDraft:open});
