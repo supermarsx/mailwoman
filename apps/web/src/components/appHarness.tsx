@@ -89,7 +89,7 @@ export function makeClient(opts: HarnessOpts = {}): Client {
     if (names.includes('Email/get')) {
       // A real Email/query answer echoes its position and carries a queryState;
       // Select all (captureMatchingMessages, 0dfd1ae06) pages on until an empty page
-      // and refuses an answer without them.
+      // and refuses an answer without them. No total: some specs need it unknown.
       const query = body.methodCalls.find((c) => c[0] === 'Email/query')?.[1];
       const position = typeof query?.['position'] === 'number' ? query['position'] : 0;
       return {
