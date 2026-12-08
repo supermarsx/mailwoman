@@ -62,10 +62,13 @@ describe('Mailbox and mail.showSpam',()=>{
 describe('Mailbox move targets and mail.showSpam',()=>{
   let values:Record<string,boolean|string>={};
   const selectOne=()=>mount(values);
+  // Since 0dfd1ae06 the reading pane's selection summary carries the same
+  // bulk-* test ids as the list's selection bar: query inside the bar.
+  const bar=async()=>within(await screen.findByTestId('bulk-bar'));
   const moveTargets=async()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Select messages'}));
     fireEvent.click(await screen.findByText('Subject a',{selector:'.list__subject'}));
-    fireEvent.click(await screen.findByTestId('bulk-move'));
+    fireEvent.click(await (await bar()).findByTestId('bulk-move'));
     return within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item=>item.textContent?.trim());
   };
   const rowMenu=async()=>{
@@ -85,12 +88,12 @@ describe('Mailbox move targets and mail.showSpam',()=>{
   it('offers a bulk Mark spam action by default and drops it when the setting is off',async()=>{
     const select=async()=>{fireEvent.click(await screen.findByRole('button',{name:'Select messages'}));fireEvent.click(await screen.findByText('Subject a',{selector:'.list__subject'}));};
     values={};await selectOne();await select();
-    await waitFor(()=>expect(screen.queryByTestId('bulk-delete')).not.toBeNull());
-    expect(screen.queryByTestId('bulk-spam')).not.toBeNull();
+    await waitFor(()=>expect(within(screen.getByTestId('bulk-bar')).queryByTestId('bulk-delete')).not.toBeNull());
+    expect(within(screen.getByTestId('bulk-bar')).queryByTestId('bulk-spam')).not.toBeNull();
     cleanup();
     values={'mail.showSpam':false};await selectOne();await select();
-    await waitFor(()=>expect(screen.queryByTestId('bulk-delete')).not.toBeNull());
-    expect(screen.queryByTestId('bulk-spam')).toBeNull();
+    await waitFor(()=>expect(within(screen.getByTestId('bulk-bar')).queryByTestId('bulk-delete')).not.toBeNull());
+    expect(within(screen.getByTestId('bulk-bar')).queryByTestId('bulk-spam')).toBeNull();
   });
   it('leaves Junk out of the bulk move menu and the row menu when the setting is off',async()=>{
     values={'mail.showSpam':false};await selectOne();
