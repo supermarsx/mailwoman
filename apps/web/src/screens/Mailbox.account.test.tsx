@@ -25,7 +25,6 @@ afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 const calls:{method:string;path:string;body?:string}[]=[];
 function stubAccounts(list:unknown|null){
-  const real=globalThis.fetch;
   calls.length=0;
   vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
     const url=new URL(input instanceof Request?input.url:String(input),location.href);
@@ -35,7 +34,11 @@ function stubAccounts(list:unknown|null){
     if(/^\/api\/accounts\/[^/]+\/switch$/.test(url.pathname))return new Response('{}',{status:409});
     if(url.pathname==='/api/accounts')return list===null?new Response('{}',{status:503}):new Response(JSON.stringify(list),{status:200,headers:{'content-type':'application/json'}});
     if(url.pathname.startsWith('/api/settings'))return new Response(JSON.stringify({settings:{}}),{status:200,headers:{'content-type':'application/json'}});
-    return real?real(input,init):new Response(null,{status:404});
+    // Nothing reaches the network: a relative URL through Node's fetch is a
+    // TypeError, which the offline client reads as "network down" (isOffline);
+    // since 15a62f95e every later apiFetch then re-verifies /api/me first and
+    // fails too, so the linked-mailbox list never loads.
+    return new Response(null,{status:404});
   }));
 }
 function narrowViewport(){
