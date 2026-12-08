@@ -76,21 +76,38 @@ mod auth_tests {
     /// `build_app` mounts every route and its future is large in a debug build: on the
     /// default 2 MiB test-thread stack this test overflowed as the app grew (it passes at
     /// 3 MiB), so it runs its runtime on a thread with a stack that leaves room.
+    ///
+    /// The runtime is built AND dropped on that thread, and the test waits for it
+    /// with a deadline: dropping the runtime waits for every worker, so a task that
+    /// cannot finish (t121-cifix: the public asset preloader deadlocked on its own
+    /// lock during shutdown) fails this test after 120 s instead of hanging the
+    /// whole test binary.
     #[test]
     fn an_unauthenticated_or_unsigned_request_never_reads_the_cache() {
-        std::thread::Builder::new()
+        let (done, finished) = std::sync::mpsc::channel();
+        let worker = std::thread::Builder::new()
             .stack_size(32 << 20)
-            .spawn(|| {
-                tokio::runtime::Builder::new_multi_thread()
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
                     .thread_stack_size(32 << 20)
                     .enable_all()
                     .build()
-                    .unwrap()
-                    .block_on(unauthenticated_requests_never_read_the_cache())
+                    .unwrap();
+                runtime.block_on(unauthenticated_requests_never_read_the_cache());
+                drop(runtime);
+                let _ = done.send(());
             })
-            .unwrap()
-            .join()
             .unwrap();
+        match finished.recv_timeout(std::time::Duration::from_secs(120)) {
+            Ok(()) => worker.join().unwrap(),
+            // The sender was dropped without a send: the body panicked; re-raise it.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                std::panic::resume_unwind(worker.join().unwrap_err())
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                panic!("the test or its runtime shutdown did not finish within 120 s")
+            }
+        }
     }
 
     async fn unauthenticated_requests_never_read_the_cache() {
