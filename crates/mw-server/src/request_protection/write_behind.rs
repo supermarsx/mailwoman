@@ -93,8 +93,6 @@ pub(crate) const REREAD_VAR: &str = "MW_REQUEST_PROTECTION_REREAD_MS";
 pub(crate) const BOUND_DIVISOR: u64 = 6;
 /// The default rate window (`security.protection.rateWindowSecs`).
 const DEFAULT_WINDOW: Duration = Duration::from_secs(60);
-/// S in milliseconds (0: equal to the flush interval), set once at start-up.
-static REREAD_MS: AtomicU64 = AtomicU64::new(0);
 pub(crate) const PG_OWNERSHIP_VAR: &str = "MW_REQUEST_PROTECTION_PG_OWNERSHIP";
 /// Ownership (the advisory-lock witness) on PostgreSQL: off unless
 /// `MW_REQUEST_PROTECTION_PG_OWNERSHIP=on` (e15a C1-C3). Off, write-behind on
@@ -127,6 +125,11 @@ pub(crate) struct AccountingConfig {
     pub mode: AccountingMode,
     pub flush_every: Duration,
     pub max_pending: usize,
+    /// S, the re-read interval, in milliseconds; 0 means the flush interval. Kept
+    /// per configuration: a process-wide value set by `from_env` used to leak the
+    /// environment's S (by default that call's own flush interval) into every
+    /// later instance built with a different flush interval.
+    pub reread_ms: u64,
 }
 impl Default for AccountingConfig {
     fn default() -> Self {
@@ -134,6 +137,7 @@ impl Default for AccountingConfig {
             mode: AccountingMode::Synchronous,
             flush_every: Duration::from_millis(250),
             max_pending: 4096,
+            reread_ms: 0,
         }
     }
 }
@@ -168,15 +172,12 @@ impl AccountingConfig {
             .filter(|raw| !raw.trim().is_empty())
             .map(|_| config.max_pending);
         config.max_pending = max_pending_for(explicit, http_requests)?;
-        REREAD_MS.store(
-            u64::try_from(reread.as_millis()).unwrap_or(u64::MAX),
-            Ordering::Relaxed,
-        );
+        config.reread_ms = u64::try_from(reread.as_millis()).unwrap_or(u64::MAX);
         Ok(config)
     }
     /// S, the re-read interval of an idle cached subject while not owned.
     pub(crate) fn reread(&self) -> Duration {
-        match REREAD_MS.load(Ordering::Relaxed) {
+        match self.reread_ms {
             0 => self.flush_every,
             ms => Duration::from_millis(ms),
         }

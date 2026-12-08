@@ -631,6 +631,7 @@ fn sqlite_write_behind_warm_request_has_no_protection_statements() {
         mode: AccountingMode::WriteBehind,
         flush_every: std::time::Duration::from_millis(250),
         max_pending: 4096,
+        reread_ms: 0,
     };
     let off = measure_enforced(None, false);
     let synchronous = measure_enforced(None, true);
@@ -752,6 +753,7 @@ fn postgres_write_behind_warm_request_has_no_protection_statements() {
         mode: AccountingMode::WriteBehind,
         flush_every: std::time::Duration::from_millis(250),
         max_pending: 4096,
+        reread_ms: 0,
     };
     let off = measure_enforced_on(Some("off"), None, false);
     let synchronous = measure_enforced_on(Some("sync"), None, true);

@@ -40,6 +40,7 @@ fn config() -> AccountingConfig {
         mode: AccountingMode::WriteBehind,
         flush_every: Duration::from_millis(5000),
         max_pending: 4096,
+        reread_ms: 0,
     }
 }
 const NONE: ProtectionSource<'static> = ProtectionSource {

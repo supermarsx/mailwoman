@@ -374,6 +374,7 @@ async fn shutdown_applies_pending_journal_publication_and_queued_accounting_befo
             mode: write_behind::AccountingMode::WriteBehind,
             flush_every: Duration::from_millis(5000),
             max_pending: 4096,
+            reread_ms: 0,
         },
     );
     let accounting = protection.write_behind().unwrap();

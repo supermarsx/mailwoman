@@ -36,6 +36,7 @@ fn config(flush_ms: u64, max_pending: usize) -> AccountingConfig {
         mode: AccountingMode::WriteBehind,
         flush_every: Duration::from_millis(flush_ms),
         max_pending,
+        reread_ms: 0,
     }
 }
 const NONE: ProtectionSource<'static> = ProtectionSource {
@@ -2582,4 +2583,44 @@ async fn a_slow_flush_widens_the_synchronous_windows() {
         .flush_last_ms
         .store(300, Ordering::Relaxed); // D = 300 ms
     assert!(accounting.window_too_short(&p), "6 x (0.5 s + 0.6 s) > 4 s");
+}
+
+/// S belongs to each configuration. `from_env` used to store the environment's S
+/// (by default its own 250 ms flush interval) in a process-wide value that every
+/// later instance read, so an instance configured with another flush interval
+/// re-read idle subjects on the wrong schedule (t142-testleak: why
+/// owned_subject_is_answered_without_sql_and_throttled_on_the_next_request failed
+/// after any server start in the same process).
+#[tokio::test]
+async fn each_configuration_keeps_its_own_reread_interval_after_from_env() {
+    // What a server start does first (no MW_REQUEST_PROTECTION_REREAD_MS set here).
+    let from_env = AccountingConfig::from_env().unwrap();
+    assert_eq!(
+        from_env.reread(),
+        from_env.flush_every,
+        "unset: S is the flush interval"
+    );
+    for flush_ms in [100, 2000] {
+        let own = config(flush_ms, 4096);
+        assert_eq!(
+            own.reread(),
+            Duration::from_millis(flush_ms),
+            "S follows this configuration"
+        );
+        let accounting = WriteBehind::new(
+            Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+            own,
+        );
+        assert_eq!(
+            accounting.reread,
+            Duration::from_millis(flush_ms),
+            "the instance uses its own S"
+        );
+    }
+    // An explicit S in a configuration is kept as given.
+    let explicit = AccountingConfig {
+        reread_ms: 400,
+        ..config(100, 4096)
+    };
+    assert_eq!(explicit.reread(), Duration::from_millis(400));
 }
