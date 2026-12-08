@@ -218,9 +218,9 @@ export function MailboxScreen(): JSX.Element {
   const setWorkspaceLayout=(value:WorkspaceLayout):void=>{
     const active=activePane();
     batch(()=>{
-      if(active){
-        const focusOnly=active.kind==='settings'&&value==='tabs';
-        if(!!active.focusOnly!==focusOnly){active.focusOnly=focusOnly;setPaneWindowRevision(value=>value+1);}
+      if(active?.kind!=='settings'&&active?.focusOnly){
+        active.focusOnly=false;
+        setPaneWindowRevision(value=>value+1);
       }
       setAccountUiPreferences({workspaceLayout:value});
     });
@@ -290,12 +290,11 @@ export function MailboxScreen(): JSX.Element {
     if(slot===null||!isSplitLayout(effectiveLayout()))return;
     const id=workspaceTabDragId(event,drop);
     const pane=id?panes().find(pane=>pane.id===id):undefined;
-    if(!id||!pane)return;
+    if(!id||!pane||pane.kind==='settings')return;
     event.preventDefault();
     if(drop){
       setDropView(null);
       pane.detach?.reattach();
-      if(pane.kind==='settings'&&pane.focusOnly){pane.focusOnly=false;setPaneWindowRevision(value=>value+1);}
       views.assignView(id,slot);
       endWorkspaceTabDrag();
     }
@@ -530,12 +529,12 @@ export function MailboxScreen(): JSX.Element {
     if(phase==='enter'){if(focus)settingsWarm.onFocus();else settingsWarm.onPointerEnter();}
     else if(focus)settingsWarm.onBlur();else settingsWarm.onPointerLeave();
   }
-  function openSettings(restoring=false,split=false):void {
+  function openSettings(restoring=false):void {
     if(!restoring)noteWorkspaceIntent();
     if(!restoring)markSettingsOpened(()=>settingsControlShown());
     router.navigate('mail');
     const id=`settings:${app.accountId() ?? ''}`;if(!canOpenPane(id))return;
-    if(!panes().some(pane=>pane.id===id)) setPanes(old=>[...old,{id,kind:'settings',focusOnly:!split,title:rawT('mail-nav-settings'),navigation:createSettingsNavigation()}]);
+    if(!panes().some(pane=>pane.id===id)) setPanes(old=>[...old,{id,kind:'settings',focusOnly:true,title:rawT('mail-nav-settings'),navigation:createSettingsNavigation()}]);
     subTabs.open({id,kind:'settings',title:rawT('mail-nav-settings')});
   }
   // A menu asked for a Settings section (Create filter, Mute this list): open the tab and go there.
@@ -921,7 +920,7 @@ export function MailboxScreen(): JSX.Element {
           try {
           if(tab.kind==='messages'&&tab.reference)openMessageTab(tab.reference,true);
           else if(tab.kind==='folder'&&tab.reference)openFolderTab(tab.reference,true);
-          else if(tab.kind==='settings')openSettings(true,tab.split===true);
+          else if(tab.kind==='settings')openSettings(true);
           else if(tab.kind==='composer'&&tab.reference&&listDrafts(owner.id,owner.storageAuthority).some(draft=>draft.id===tab.reference))openComposer(undefined,tab.reference,tab.id);
           else if(tab.kind==='sharing'&&tab.reference)await openSharing(tab.reference,restoreCurrent,true);
           else if(tab.kind==='module'||tab.kind==='outbox'||tab.kind==='attachments'){
@@ -959,7 +958,7 @@ export function MailboxScreen(): JSX.Element {
     const references:WorkspaceReference[]=tabs.filter(tab=>!currentPanes.find(pane=>pane.id===tab.id)?.draftPreview).slice(0,32).map(tab=>{
       const pane=currentPanes.find(value=>value.id===tab.id);
       const reference=pane?.kind==='composer'?pane.draftId:pane?.attachment?.blobId??pane?.reference;
-      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane&&(pane.kind==='attachment'||pane.kind==='settings')&&!pane.focusOnly?{split:true}:{})};
+      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane?.kind==='attachment'&&!pane.focusOnly?{split:true}:{})};
     });
     saveWorkspace({version:2,accountId:owner.id,storageAuthority:owner.storageAuthority,tabs:references,activeId:activeId??'mail',layout:workspaceLayout(),viewAssignments:views.assignments()});
   });

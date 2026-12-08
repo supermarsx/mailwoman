@@ -15,12 +15,12 @@ it('preserves all five modes and only owned view assignments',()=>{
  expect(parseWorkspace(JSON.stringify({...snapshot,viewAssignments:['foreign',null]}),'a','test-storage-authority-a')?.viewAssignments).toBeUndefined();
  expect(parseWorkspace(JSON.stringify({...snapshot,viewAssignments:['module:contacts','module:contacts']}),'a','test-storage-authority-a')?.viewAssignments).toBeUndefined();
 });
-it('persists an explicitly tiled Settings tab without upgrading older tabs',()=>{
+it('retains older Settings tabs and drops their saved split assignments',()=>{
  const settings={id:'settings:a',kind:'settings' as const,pinned:false};
  for(const settingsTab of [settings,{...settings,split:true as const}]){
   const saved={...snapshot,tabs:[...snapshot.tabs,settingsTab],layout:'side-by-side' as const,viewAssignments:[snapshot.activeId,settings.id] as [string,string]};
   saveWorkspace(saved);
-  expect(readWorkspace('a','test-storage-authority-a')).toEqual(saved);
+  expect(readWorkspace('a','test-storage-authority-a')).toEqual({...saved,tabs:[...snapshot.tabs,settings],viewAssignments:[snapshot.activeId,null]});
  }
 });
 it('stores only bounded account-owned metadata and drops unknown content fields',()=>{

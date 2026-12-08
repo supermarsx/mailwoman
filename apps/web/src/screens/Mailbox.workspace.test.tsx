@@ -399,19 +399,42 @@ describe('retained mailbox workspace',()=>{
     expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','false');
     expect(accountUiPreferences().workspaceLayout).toBe(layout);
   });
-  it('tiles Settings when explicitly dragged into a split view',async()=>{
+  it('keeps Settings in its own tab when dragged over a split view',async()=>{
     const {app,container}=mount();await app.login({username:'me@example.org',password:'p'});
     setAccountUiPreferences({workspaceLayout:'side-by-side'});
     fireEvent.click(screen.getByRole('button',{name:'Settings'}));
     const tab=await screen.findByRole('tab',{name:'Settings'});
+    const settings=screen.getByRole('tabpanel',{name:'Settings'});
     fireEvent.click(screen.getByRole('button',{name:'Compose'}));
     const data=new Map<string,string>();
     const dataTransfer={get types(){return [...data.keys()];},setData:(type:string,value:string)=>{data.set(type,value);},getData:(type:string)=>data.get(type)??''};
     fireEvent.dragStart(tab,{dataTransfer});
     fireEvent.drop(screen.getByRole('region',{name:'Second view'}),{dataTransfer});
-    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','true');
-    expect(screen.getByRole('tabpanel',{name:'Settings'})).toBeVisible();
+    fireEvent.dragEnd(tab,{dataTransfer});
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','false');
+    expect(settings).not.toBeVisible();
     expect(screen.getByRole('tabpanel',{name:'Compose'})).toBeVisible();
+    fireEvent.click(tab);
+    expect(settings).toBeVisible();
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
+  });
+  it('restores a previously tiled Settings pane in its own tab',async()=>{
+    const {app,container}=mount();
+    const settingsId='settings:acct1';
+    localStorage.setItem(WORKSPACE_STORAGE_KEY,JSON.stringify({
+      version:2,accountId:'acct1',storageAuthority:'test-storage-authority-acct1',
+      tabs:[{id:'mail',kind:'messages',pinned:true},{id:settingsId,kind:'settings',pinned:false,split:true}],
+      activeId:settingsId,layout:'side-by-side',viewAssignments:[null,settingsId],
+    }));
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{}})});
+    await app.login({username:'me@example.org',password:'p'});
+    const settings=await screen.findByRole('tabpanel',{name:'Settings'});
+    fireEvent.click(screen.getByRole('button',{name:'View arrangement'}));
+    fireEvent.click(await screen.findByRole('menuitemradio',{name:'Stacked'}));
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-layout','tabs');
+    fireEvent.click(screen.getByRole('button',{name:'Compose'}));
+    expect(settings).not.toBeVisible();
+    expect(container.querySelector('.workspace-panes')).toHaveAttribute('data-pair','false');
   });
   it('hides message-list and reading-pane controls in full message tabs',async()=>{
     const {app}=mount();await app.login({username:'me@example.org',password:'p'});

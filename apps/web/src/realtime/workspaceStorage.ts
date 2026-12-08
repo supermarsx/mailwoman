@@ -24,11 +24,12 @@ export function parseWorkspace(raw:string,accountId:string,storageAuthority:stri
    if(tab.kind==='module'&&!modules.has(String(tab.reference)))return null;
    if(['attachment','sharing','folder'].includes(String(tab.kind))&&!tab.reference)return null;
    if(tab.kind==='messages'&&tab.id!=='mail'&&!tab.reference)return null;
-   seen.add(tab.id);tabs.push({id:tab.id,kind:tab.kind as WorkspaceKind,pinned:tab.pinned,...(typeof tab.reference==='string'?{reference:tab.reference}:{}),...(typeof tab.messageId==='string'?{messageId:tab.messageId}:{}),...((tab.kind==='attachment'||tab.kind==='settings')&&tab.split===true?{split:true}:{})});
+   seen.add(tab.id);tabs.push({id:tab.id,kind:tab.kind as WorkspaceKind,pinned:tab.pinned,...(typeof tab.reference==='string'?{reference:tab.reference}:{}),...(typeof tab.messageId==='string'?{messageId:tab.messageId}:{}),...(tab.kind==='attachment'&&tab.split===true?{split:true}:{})});
   }
   const layout=workspaceLayout(record.layout);
   const rawViews=record.viewAssignments;
-  const viewAssignments:WorkspaceViewAssignments|undefined=Array.isArray(rawViews)&&rawViews.length===2&&rawViews.every(id=>id===null||(typeof id==='string'&&id!=='mail'&&seen.has(id)))&&(rawViews[0]===null||rawViews[0]!==rawViews[1])?[rawViews[0] as string|null,rawViews[1] as string|null]:undefined;
+  const viewId=(id:unknown):string|null=>typeof id==='string'&&tabs.some(tab=>tab.id===id&&tab.kind!=='settings')?id:null;
+  const viewAssignments:WorkspaceViewAssignments|undefined=Array.isArray(rawViews)&&rawViews.length===2&&rawViews.every(id=>id===null||(typeof id==='string'&&id!=='mail'&&seen.has(id)))&&(rawViews[0]===null||rawViews[0]!==rawViews[1])?[viewId(rawViews[0]),viewId(rawViews[1])]:undefined;
   return {version:2,accountId,storageAuthority,tabs,activeId:typeof record.activeId==='string'&&seen.has(record.activeId)?record.activeId:'mail',layout,...(viewAssignments?{viewAssignments}:{})};
  }catch{return null;}
 }
