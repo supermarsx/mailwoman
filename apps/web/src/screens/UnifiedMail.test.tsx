@@ -7,6 +7,7 @@ import type {AppState} from '../state/store.ts';
 import type {Email,Mailbox} from '../api/jmap-types.ts';
 import type {WorkspaceMailbox} from '../api/workspaceMail.ts';
 import UnifiedMail from './UnifiedMail.tsx';
+import {messageRowHeight} from '../components/MessageList.tsx';
 const fixture=vi.hoisted(()=>({targets:[] as WorkspaceMailbox[],update:vi.fn(async(..._args:unknown[])=>['same'])}));
 vi.mock('../api/workspaceMail.ts',async original=>({...await original<typeof import('../api/workspaceMail.ts')>(),workspaceMailboxes:async()=>fixture.targets,workspaceFolders:async()=>[{id:'inbox',name:'Inbox',role:'inbox',myRights:{maySetKeywords:true,mayRemoveItems:true}},{id:'archive',name:'Archive',role:'archive',myRights:{mayAddItems:true}}] as unknown as Mailbox[],workspaceMessages:async(target:WorkspaceMailbox)=>({rows:[{target,email:{id:'same',subject:`Mail from ${target.label}`,from:[{name:'Sender',email:'sender@example.test'}],to:[],receivedAt:'2026-11-13T00:00:00Z',preview:'A readable preview',keywords:{},mailboxIds:{inbox:true},hasAttachment:true} as Email,folderId:'inbox'}],next:null,total:5,unread:3}),updateWorkspaceMessages:(...args:unknown[])=>fixture.update(...args)}));
 afterEach(()=>{cleanup();clearSettings();suspendAccountPreferences();fixture.update.mockReset().mockResolvedValue(['same']);});
@@ -53,5 +54,6 @@ it('uses standard row height, bulk-mode gestures and an in-app reader callback',
  fireEvent.click(screen.getByRole('button',{name:'Select messages'}));fireEvent.click(row);expect(open).toHaveBeenCalledTimes(1);expect(screen.getByRole('checkbox',{name:'Selected: Mail from Primary'})).toBeChecked();
  fireEvent.keyDown(row,{key:'Escape'});expect(screen.getByRole('button',{name:'Select messages'})).toHaveAttribute('aria-pressed','true');fireEvent.keyDown(row,{key:'Escape'});expect(screen.getByRole('button',{name:'Select messages'})).toHaveAttribute('aria-pressed','false');
  await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'mail.messageListStyle':{value:'table',source:'user',locked:false}}})});
- await waitFor(()=>expect(view.container.querySelector('.list__slot')?.getAttribute('style')).toContain('44px'));expect(screen.getByTestId('unified-mail')).toHaveAttribute('data-list-style','table');
+ // Since 761a8ffdd a table row also holds the preview lines (44px plus one 18px line in cozy).
+ await waitFor(()=>expect(view.container.querySelector('.list__slot')?.getAttribute('style')).toContain(`${messageRowHeight('cozy',true)}px`));expect(messageRowHeight('cozy',true)).toBe(62);expect(screen.getByTestId('unified-mail')).toHaveAttribute('data-list-style','table');
 });
