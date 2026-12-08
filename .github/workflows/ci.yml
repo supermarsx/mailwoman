@@ -495,6 +495,14 @@ jobs:
     continue-on-error: ${{ matrix.required == 'false' }}
     steps:
       - uses: actions/checkout@v4
+      # `--test '*'` builds every mw-server integration test binary (~250); the
+      # dovecot leg ran out of disk doing so ("No space left on device"). Free
+      # the preinstalled toolchains this job never uses.
+      - name: free runner disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
       - name: boot ${{ matrix.backend }} (wait for healthy)
