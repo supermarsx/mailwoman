@@ -32,6 +32,12 @@ mw-search = { path = "../crates/mw-search" }
 # main workspace build.
 [workspace]
 
+# The same SQLCipher-without-OpenSSL libsqlite3-sys the main workspace patches in
+# (root Cargo.toml [patch.crates-io]); mw-store uses its `provider` module, which
+# the crates.io release does not have.
+[patch.crates-io]
+libsqlite3-sys = { path = "../vendor/libsqlite3-sys-0.30.1" }
+
 [profile.release]
 debug = 1
 
