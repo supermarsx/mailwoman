@@ -183,6 +183,9 @@ async fn light_legacy_projection_repairs_without_losing_fields_then_avoids_raw()
             .len(),
         2
     );
+    // Since 9976eb6a0 the attachment-metadata repair of the legacy row runs
+    // in the background after the read returns; settle means after it lands.
+    wait_for_attachment_repair(&f).await;
     let (second, reads) = counted(&f.threads, f.engine.email_get(&f.account, &args)).await;
     assert_eq!(second, first);
     assert_eq!(

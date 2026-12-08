@@ -2904,6 +2904,12 @@ impl Engine {
             // classification fixes. Repair once from the owned raw bytes and
             // persist the version, preserving the constant-cost current path.
             let mut repair_raw = None;
+            // The repaired envelope queued for background persistence. Queued
+            // after the header projection below and carrying it: persisted
+            // separately, the header repair changed the row first and the
+            // attachment repair was dropped, so every later read re-read the
+            // raw message (t142).
+            let mut queued_repair: Option<Value> = None;
             let missing_attachment_parts = fill.reader_attachments
                 && crate::attachment_metadata::missing_attachment_parts(&email);
             if (crate::attachment_metadata::needs_repair(&email) || missing_attachment_parts)
@@ -2929,7 +2935,7 @@ impl Engine {
                             None => self.account_posture_live(account_id).await,
                         };
                     if posture == crate::v6::AccountPosture::Standard {
-                        self.queue_attachment_repair(&msg, &email);
+                        queued_repair = Some(email.clone());
                     }
                 }
             }
@@ -2978,7 +2984,12 @@ impl Engine {
                         }
                         if let Some(raw) = &repair_raw {
                             crate::header_projection::stamp(&mut email, raw);
-                            self.persist_header_projection(&msg, raw).await;
+                            if let Some(queued) = &mut queued_repair {
+                                // One writer: the queued repair persists both.
+                                crate::header_projection::stamp(queued, raw);
+                            } else {
+                                self.persist_header_projection(&msg, raw).await;
+                            }
                             Some(header_pairs(raw))
                         } else {
                             None
@@ -2990,6 +3001,9 @@ impl Engine {
                         email[property] = value;
                     }
                 }
+            }
+            if let Some(queued) = &queued_repair {
+                self.queue_attachment_repair(&msg, queued);
             }
             // Both properties are projections of the ingest/rebuild index; no raw
             // body fetch or HTML parse is needed per list page. Zero-access mail
