@@ -117,36 +117,49 @@ pub(crate) fn cookies(state: &AppState, token: &str, absolute: i64) -> Vec<Heade
 }
 
 fn sets_admin_cookie(resp: &Response) -> bool {
-    let name = format!("{}=", mw_admin::config::session_cookie_name());
+    let name = mw_admin::config::session_cookie_name_shared();
     resp.headers()
         .get_all(header::SET_COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
-        .any(|v| v.trim_start().starts_with(&name))
+        .any(|v| {
+            v.trim_start()
+                .strip_prefix(&*name)
+                .is_some_and(|rest| rest.starts_with('='))
+        })
 }
 
 /// What a request makes of rotation: `Some((token, forced))` when it carries an
-/// admin session cookie on a route that may rotate.
-fn target(method: &Method, path: &str, cookie: Option<String>) -> Option<(String, bool)> {
+/// admin session cookie on a route that may rotate. `cookie` reads the cookie;
+/// it is called only for such a route (t121-p2: not for every request).
+fn target(
+    method: &Method,
+    path: &str,
+    cookie: impl FnOnce() -> Option<String>,
+) -> Option<(String, bool)> {
     let suffix = path
-        .strip_prefix(&mw_admin::config::admin_path())
+        .strip_prefix(&*mw_admin::config::admin_path_shared())
         .filter(|s| s.starts_with('/'))?;
     if suffix == "/login" || suffix.starts_with("/login/") || suffix == "/logout" {
         return None;
     }
     let forced = *method == Method::POST && suffix == "/step-up";
-    Some((cookie?, forced))
+    Some((cookie()?, forced))
 }
 
 pub(crate) async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let cookie =
-        crate::hardening::cookie(request.headers(), &mw_admin::config::session_cookie_name());
-    let target = target(request.method(), request.uri().path(), cookie);
+    let target = target(request.method(), request.uri().path(), || {
+        crate::hardening::cookie(
+            request.headers(),
+            &mw_admin::config::session_cookie_name_shared(),
+        )
+    });
     let capture = request
         .extensions()
         .get::<crate::websocket_actions::cookie_delivery::Capture>()
         .cloned();
-    let issued_headers = request.headers().clone();
+    // Used only when a rotation is issued through a capture.
+    let issued_headers = (target.is_some() && capture.is_some()).then(|| request.headers().clone());
     let mut response = next.run(request).await;
     let Some((token, forced)) = target else {
         return response;
@@ -162,9 +175,9 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
     if let Some((new_token, absolute)) = rotate(&state, &token).await {
         let new_token = zeroize::Zeroizing::new(new_token);
         let mut values = cookies(&state, &new_token, absolute);
-        if let Some(capture) = capture {
+        if let (Some(capture), Some(issued_headers)) = (capture, issued_headers.as_ref()) {
             if let Some((marker, issued)) = capture
-                .issued(&state, &issued_headers, &new_token, absolute)
+                .issued(&state, issued_headers, &new_token, absolute)
                 .await
             {
                 response.extensions_mut().insert(marker);
@@ -201,12 +214,12 @@ mod tests {
     #[test]
     fn login_logout_and_non_console_routes_do_not_rotate() {
         let base = mw_admin::config::admin_path();
-        let c = || Some("tok".to_string());
+        let c = || || Some("tok".to_string());
         assert!(target(&Method::GET, &format!("{base}/login"), c()).is_none());
         assert!(target(&Method::POST, &format!("{base}/login/totp"), c()).is_none());
         assert!(target(&Method::POST, &format!("{base}/logout"), c()).is_none());
         assert!(target(&Method::GET, "/api/me", c()).is_none());
-        assert!(target(&Method::GET, &format!("{base}/settings"), None).is_none());
+        assert!(target(&Method::GET, &format!("{base}/settings"), || None).is_none());
         assert_eq!(
             target(&Method::GET, &format!("{base}/settings"), c()),
             Some(("tok".into(), false))
@@ -215,6 +228,54 @@ mod tests {
             target(&Method::POST, &format!("{base}/step-up"), c()),
             Some(("tok".into(), true))
         );
+    }
+
+    /// t121-p2: the cookie is read only on a route that may rotate.
+    #[test]
+    fn the_cookie_is_read_only_where_rotation_can_happen() {
+        let base = mw_admin::config::admin_path();
+        let cases = [
+            ("/".to_string(), false),
+            ("/api/me".into(), false),
+            ("/jmap/api".into(), false),
+            (base.clone(), false),
+            (format!("{base}x/settings"), false),
+            (format!("/mail{base}/settings"), false),
+            (format!("{base}/login"), false),
+            (format!("{base}/logout"), false),
+            (format!("{base}/settings"), true),
+            (format!("{base}/step-up"), true),
+        ];
+        for (path, reads) in &cases {
+            for method in [Method::GET, Method::POST] {
+                let read = std::cell::Cell::new(false);
+                let result = target(&method, path, || {
+                    read.set(true);
+                    Some("tok".into())
+                });
+                assert_eq!(read.get(), *reads, "{method} {path}");
+                assert_eq!(result.is_some(), *reads, "{method} {path}");
+            }
+        }
+    }
+
+    #[test]
+    fn sets_admin_cookie_matches_the_name_and_equals_sign_only() {
+        let name = mw_admin::config::session_cookie_name();
+        let with = |value: String| {
+            let mut response = Response::new(axum::body::Body::empty());
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, value.parse().unwrap());
+            response
+        };
+        assert!(sets_admin_cookie(&with(format!("{name}=abc; Path=/"))));
+        assert!(sets_admin_cookie(&with(format!("  {name}=; Max-Age=0"))));
+        assert!(!sets_admin_cookie(&with(format!("{name}x=abc"))));
+        assert!(!sets_admin_cookie(&with("mw_session=abc".to_string())));
+        assert!(!sets_admin_cookie(
+            &Response::new(axum::body::Body::empty())
+        ));
     }
 }
 

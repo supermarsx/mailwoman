@@ -384,8 +384,9 @@ pub(crate) async fn catch_panic(
     req: Request,
     next: Next,
 ) -> Response {
-    let method = req.method().clone();
-    let headers = req.headers().clone();
+    // Decided from the request before it is consumed: the same method and
+    // headers the answer below used to read from copies of them (t121-p2).
+    let navigation = is_navigation(req.method(), req.headers());
     match AssertUnwindSafe(next.run(req)).catch_unwind().await {
         Ok(resp) => resp,
         Err(panic) => {
@@ -395,7 +396,7 @@ pub(crate) async fn catch_panic(
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "non-string panic".to_string());
             tracing::error!(panic = %msg, "request handler panicked");
-            if is_navigation(&method, &headers) {
+            if navigation {
                 page(ErrorKind::Internal, &base, false)
             } else {
                 json(ErrorKind::Internal)
@@ -620,9 +621,12 @@ mod tests {
         async fn boom() -> &'static str {
             panic!("secret detail at /srv/mailwoman/src/x.rs:1");
         }
-        let app = axum::Router::new().route("/boom", get(boom)).layer(
-            axum::middleware::from_fn_with_state(Arc::<str>::from("/mail"), catch_panic),
-        );
+        let app = axum::Router::new()
+            .route("/boom", get(boom).post(boom))
+            .layer(axum::middleware::from_fn_with_state(
+                Arc::<str>::from("/mail"),
+                catch_panic,
+            ));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -652,6 +656,37 @@ mod tests {
         );
         assert!(body.contains(r#"href="/mail/""#), "{body}");
         assert!(!body.contains("secret"), "{body}");
+
+        // The page/JSON choice still follows the method: a POST that says it
+        // is a document navigation gets JSON (t121-p2: decided before the
+        // handler runs instead of from copies of the request).
+        let post = c
+            .post(format!("http://{addr}/boom"))
+            .header("sec-fetch-dest", "document")
+            .header("accept", "text/html")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(post.status(), 500);
+        let body = post.text().await.unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["code"],
+            "internal_error"
+        );
+        let accept_html = c
+            .get(format!("http://{addr}/boom"))
+            .header("accept", "text/html")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(accept_html.status(), 500);
+        assert!(
+            accept_html
+                .text()
+                .await
+                .unwrap()
+                .contains("Something went wrong on the server.")
+        );
     }
 
     #[test]
