@@ -188,3 +188,60 @@ describe('the account control while its list reloads',()=>{
     }finally{clearSettings();}
   },20_000);
 });
+
+// t143: after a long idle the first read after wake can fail in transit. The
+// picker (the only way to the other linked mailboxes) must not turn into the
+// plain address for that, and the list is read again once the network is back.
+describe('the account control after a list read failed in transit',()=>{
+  function accountsInTransit(){
+    const answer=vi.mocked(fetch).getMockImplementation()!;
+    let down=false;
+    const reads=()=>vi.mocked(fetch).mock.calls.filter(([input])=>new URL(String(input),location.href).pathname==='/api/accounts').length;
+    vi.mocked(fetch).mockImplementation(async(input,init)=>{
+      if(down&&new URL(String(input),location.href).pathname==='/api/accounts')throw new TypeError('Failed to fetch');
+      return answer(input,init);
+    });
+    return {down(value:boolean){down=value;},reads};
+  }
+  const picker=(container:HTMLElement)=>container.querySelector('button[data-account-indicator="picker"]');
+
+  it('keeps the picker when the list is read again and that read fails',async()=>{
+    stubAccounts();
+    const {container}=await mount();
+    const network=accountsInTransit();
+    network.down(true);
+    const before=network.reads();
+    invalidateLinkedAccounts();
+    await waitFor(()=>expect(network.reads()).toBeGreaterThan(before));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    expect(picker(container)).not.toBeNull();
+  });
+
+  it('keeps the picker through a mailbox switch whose list read fails, and reads it again when the browser is online',async()=>{
+    stubAccounts();
+    const {container}=await mount();
+    const network=accountsInTransit();
+    network.down(true);
+    const before=network.reads();
+    activateAccountPreferences('acct2',CHILD_AUTHORITY);
+    await waitFor(()=>expect(network.reads()).toBeGreaterThan(before));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    expect(picker(container)).not.toBeNull();
+    const failed=network.reads();
+    network.down(false);
+    window.dispatchEvent(new Event('online'));
+    await waitFor(()=>expect(network.reads()).toBeGreaterThan(failed));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    expect(picker(container)).not.toBeNull();
+  });
+
+  it('shows no list after a refusal (an ended session is not a failure in transit)',async()=>{
+    stubAccounts();
+    const {container}=await mount();
+    const answer=vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async(input,init)=>new URL(String(input),location.href).pathname==='/api/accounts'
+      ?Response.json({code:'unauthorized'},{status:401}):answer(input,init));
+    invalidateLinkedAccounts();
+    await waitFor(()=>expect(picker(container)).toBeNull());
+  });
+});

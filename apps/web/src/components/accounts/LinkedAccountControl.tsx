@@ -19,6 +19,7 @@ import {RenewAccessDialog} from './RenewAccessDialog.tsx';
 import {resourceValue} from '../resourceValue.ts';
 import {invalidateLinkedAccounts,linkedAccountsRevision,primaryMailboxAuthority} from '../../api/linkedMailboxSession.ts';
 import {keyOf,linkOf,mailboxAvatar,mailboxNickname,orderedKeys} from '../../api/mailboxLayout.ts';
+import {observeOffline} from '../../offline/runtime.ts';
 import * as css from './accountIndicator.css.ts';
 
 /** The one active-account indicator and switcher (t38 §2.3, t40, t48 k). With
@@ -66,19 +67,40 @@ function OwnedControl(props:{variant?:AccountControlVariant}):JSX.Element {
   // Read through resourceValue: calling list() while it loads registers with
   // the route's <Suspense> around the whole mailbox shell, which then swaps the
   // shell for its loading card on every mailbox switch (t71, as t60 for Reader).
-  const [list]=createResource(linkedAccountsRevision,async()=>{
+  const [list,{refetch}]=createResource(linkedAccountsRevision,async()=>{
     const value=await api.list();
     lastList={authority:value.primary.storageAuthority,value};
     return value;
   });
+  // t143: a read that failed in transit (typically the first one after a laptop
+  // wakes, while its network comes back) used to replace the picker with the
+  // plain address until the next mailbox change, so the other mailboxes could
+  // not be reached. The last list verified for this sign-in mailbox stays while
+  // the read is repeated. A refusal (an ended session, a removed link) is not
+  // transient and still shows no list.
+  const failedInTransit=():boolean=>list.state==='errored'&&isTransientFailure(list.error);
   const listed=():LinkedMailboxList|undefined=>{
     const value=resourceValue(list);
     if(value)return value;
-    if(list.state==='errored'||!lastList)return undefined;
+    if((list.state==='errored'&&!failedInTransit())||!lastList)return undefined;
     // Only the list verified for this same sign-in mailbox stands in.
     const authority=primaryMailboxAuthority()??preferenceAccount()?.storageAuthority;
     return lastList.authority===authority?lastList.value:undefined;
   };
+  // The failed read is repeated with backoff, and at once when the browser is
+  // online again, the tab is shown, or the app's offline mark clears.
+  const RETRY_MS=[5_000,15_000,30_000,60_000];
+  let retryTimer:ReturnType<typeof setTimeout>|undefined,retryAttempt=0;
+  const retryList=():void=>{clearTimeout(retryTimer);retryTimer=undefined;if(list.state==='errored')void refetch();};
+  createEffect(()=>{
+    if(failedInTransit()){clearTimeout(retryTimer);retryTimer=setTimeout(retryList,RETRY_MS[Math.min(retryAttempt++,RETRY_MS.length-1)]);}
+    else if(list.state==='ready')retryAttempt=0;
+  });
+  const networkBack=():void=>{if(list.state==='errored'&&!document.hidden){retryAttempt=0;retryList();}};
+  window.addEventListener('online',networkBack);
+  document.addEventListener('visibilitychange',networkBack);
+  const stopOffline=observeOffline(offline=>{if(!offline)networkBack();});
+  onCleanup(()=>{clearTimeout(retryTimer);window.removeEventListener('online',networkBack);document.removeEventListener('visibilitychange',networkBack);stopOffline();});
   createEffect(()=>{const value=listed();setUnifiedConfig(value?.unifiedConfig??{});setUnifiedAvailable(value?.policy.enabled===true&&value.accounts.some(account=>account.status==='ready'));if(value){if(unifiedStartup()&&unifiedAvailable()){setUnifiedStartup(false);requestUnifiedMailbox();}}});
   createEffect(()=>{const value=listed(),enabled=settings()['accounts.preloadLinked']?.value,cache=settings()['mail.cache.enabled']?.value;if(value&&enabled===true&&cache!==false)untrack(()=>void app.preloadLinkedMailboxes?.(value));});
   const [statusWatcher,setStatusWatcher]=createSignal<ReturnType<typeof watchMailboxStatus>>();
