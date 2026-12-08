@@ -91,12 +91,30 @@ jobs:
         with:
           # Pinned: the `report` flags below were checked against this version.
           tool: cargo-llvm-cov@0.9.1
+      # Every run since at least 2026-12-03 died 12-15 minutes into compiling
+      # ("The runner has received a shutdown signal", exit 143) before a test
+      # ran. ~190 instrumented test binaries are the largest build any job here
+      # makes; free the preinstalled toolchains this job never uses and record
+      # free space before and after, so a recurrence shows whether disk was it.
+      - name: free runner disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - name: instrumented workspace test run
+        # Coverage comes from -C instrument-coverage, not from DWARF, so the
+        # line tables [profile.dev] keeps for backtraces are not needed here.
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: >-
           cargo llvm-cov --workspace
           --exclude mailwoman-desktop --exclude mailwoman-mobile
           --no-report --no-fail-fast
           -- --test-threads=1
+      - name: free disk after the build
+        if: always()
+        run: df -h /
       - name: per-file report (json)
         run: >-
           cargo llvm-cov report
