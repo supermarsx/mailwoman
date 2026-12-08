@@ -1314,7 +1314,9 @@ impl Engine {
         mailbox_id: &str,
         raw: RawMessage,
     ) -> Result<String> {
-        self.ingest_message(account_id, mailbox_id, raw, true, None).await
+        self.ingest_message(account_id, mailbox_id, raw, IngestOptions { arrival: true, ..IngestOptions::default() }, None)
+            .await
+            .map(|ingested| ingested.stable_id)
     }
 
     /// Historical imports update the cache and change state, but are not new
@@ -1326,26 +1328,47 @@ impl Engine {
         raw: RawMessage,
         parsed: Option<mw_mime::Parsed>,
     ) -> Result<String> {
-        self.ingest_message(account_id, mailbox_id, raw, false, parsed)
+        self.ingest_message(account_id, mailbox_id, raw, IngestOptions::default(), parsed)
             .await
+            .map(|ingested| ingested.stable_id)
     }
 
-    async fn ingest_message(
+    /// [`Engine::ingest_import`] for a saved draft whose Message-ID this engine
+    /// generated for this save: returns once the message is
+    /// committed, before the search index has it (user decision 2026-12-08).
+    /// The index update is journaled in the same commit, so it still happens
+    /// after a failed publication or a restart.
+    pub(crate) async fn ingest_draft_import(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        raw: RawMessage,
+        parsed: Option<mw_mime::Parsed>,
+    ) -> Result<String> {
+        let options = IngestOptions { generated_message_id: true, index_after_return: true, ..IngestOptions::default() };
+        self.ingest_message(account_id, mailbox_id, raw, options, parsed)
+            .await
+            .map(|ingested| ingested.stable_id)
+    }
+
+    pub(crate) async fn ingest_message(
         &self,
         account_id: &str,
         mailbox_id: &str,
         mut raw: RawMessage,
-        arrival: bool,
+        options: IngestOptions,
         parsed: Option<mw_mime::Parsed>,
-    ) -> Result<String> {
-        let arrival = arrival && !raw.flags.contains(&crate::Flag::Draft);
-        // Resolve the immutable mailbox owner before threading, sealing body
-        // bytes, indexing or applying ingest rules. The store rechecks inside
-        // the message-write transaction to fence concurrent deletion.
-        if self.store.get_mailbox(mailbox_id).await?.account_id != account_id {
-            return Err(EngineError::Store(mw_store::StoreError::NotFound));
-        }
-        let publication = self.index_publisher.source_mutation(account_id, Vec::new(), crate::index_publication::PublicationMode::Reconcile).await?;
+    ) -> Result<Ingested> {
+        let arrival = options.arrival && !raw.flags.contains(&crate::Flag::Draft);
+        // The mailbox owner is checked inside the message-write transaction
+        // (a missing or foreign mailbox fails it with NotFound and nothing is
+        // written, the thread row included). The reservation below is dropped
+        // on that error like on any other.
+        let publication = if options.index_after_return {
+            self.index_publisher.journaled_source_mutation(account_id, Vec::new(), crate::index_publication::PublicationMode::Reconcile).await?
+        } else {
+            self.index_publisher.source_mutation(account_id, Vec::new(), crate::index_publication::PublicationMode::Reconcile).await?
+        };
         let parsed = match parsed {
             Some(validated) => validated,
             None => {
@@ -1375,18 +1398,45 @@ impl Engine {
         email.received_at = received_at.clone();
 
         // Engine-side JWZ thread assignment (new-ingest-only; see `thread.rs`).
-        let thread_id = match self
+        // The root is computed here (reads only); the store reads or inserts
+        // the thread row inside the message transaction, so the row commits
+        // with the message instead of in a commit of its own.
+        let thread_root = self
             .jwz_thread_root(account_id, &parsed.envelope, email.subject.as_deref())
-            .await?
-        {
-            Some(root) => Some(self.store.assign_thread(account_id, &root).await?),
-            None => None,
-        };
-        email.thread_id = thread_id.clone();
+            .await?;
+        // A candidate id for a new thread row; the envelope is re-encoded in
+        // the transaction only if the root already has a row.
+        let candidate = thread_root.as_ref().map(|_| mw_store::IngestThread::new_thread_id());
+        email.thread_id = candidate.clone();
+        // A Message-ID this engine generated for a just-composed message with
+        // no ancestors is its own root, and no row for it exists yet.
+        let generated_root = options.generated_message_id
+            && parsed.envelope.references.is_empty()
+            && parsed.envelope.in_reply_to.is_none()
+            && thread_root.is_some()
+            && thread_root.as_deref() == parsed.envelope.message_id.as_deref();
 
         let (uidvalidity, uid) = coords(&raw.message_ref);
         let env_bytes = crate::encode_message_envelope(&email, &raw.raw);
         let flags_json = flags_to_json(&raw.flags);
+        // Replaces only `threadId` in the encoded envelope (the other fields
+        // do not depend on it), so a known root costs no second header pass.
+        let reencode = |thread_id: &str| match serde_json::from_slice::<serde_json::Value>(&env_bytes) {
+            Ok(mut value) if value.is_object() => {
+                value["threadId"] = serde_json::Value::String(thread_id.to_owned());
+                serde_json::to_vec(&value).unwrap_or_default()
+            }
+            _ => {
+                let mut email = email.clone();
+                email.thread_id = Some(thread_id.to_owned());
+                crate::encode_message_envelope(&email, &raw.raw)
+            }
+        };
+        let thread = thread_root.as_deref().map(|root| mw_store::IngestThread {
+            root,
+            generated_root,
+            envelope_for: &reencode,
+        });
 
         let message = MessageUpsert {
             account_id,
@@ -1394,29 +1444,41 @@ impl Engine {
             uid,
             uidvalidity,
             message_id: parsed.envelope.message_id.as_deref(),
-            thread_id: thread_id.as_deref(),
+            thread_id: candidate.as_deref(),
             internaldate: received_at.as_deref(),
             size: raw.raw.len() as u64,
             flags_json: &flags_json,
             envelope: Some(&env_bytes),
             blob_ref: None,
         };
+        // A draft saved without waiting for the index journals its update in
+        // the ingest commit (see `ingest_draft_import`).
+        let defer_index = publication.deferred() || options.index_after_return;
         let outcome = match &raw.message_ref {
             MessageRef::Plugin { raw: opaque_id } => self
                 .store
-                .ingest_opaque_message_with_index_debt(&message, opaque_id, &raw.raw, publication.deferred())
+                .ingest_opaque_message_threaded(&message, opaque_id, &raw.raw, defer_index, thread)
                 .await?,
             _ => self.store
-                .ingest_message_with_index_debt(&message, &raw.raw, publication.deferred())
+                .ingest_message_threaded(&message, &raw.raw, defer_index, thread)
                 .await?,
         };
         let sid = outcome.stable_id;
         let existed = outcome.existed;
+        email.thread_id = outcome.thread_id;
         // Synchronous owned handoff before any further suspension after the
         // authoritative ingest reports success. Cancellation only drops a waiter.
         let waiter = publication.handoff(vec![sid.clone()]);
 
-        if matches!(raw.message_ref,MessageRef::Imap{..}) && self.runtime(account_id).is_some_and(|runtime|runtime.backend.supports_cached_body_refetch()){
+        // `register_refetchable_cached_body` writes no lease for engine-local
+        // coordinates (UIDVALIDITY or UID 0) or a Drafts/Outbox mailbox; its
+        // SQL refuses those rows. Skipping the call for them saves a read and
+        // an empty transaction per draft save. The SQL stays the authority
+        // for every other case.
+        let lease_refused = uidvalidity == 0
+            || uid == 0
+            || matches!(outcome.mailbox_role.as_deref(), Some("drafts" | "outbox"));
+        if !lease_refused && matches!(raw.message_ref,MessageRef::Imap{..}) && self.runtime(account_id).is_some_and(|runtime|runtime.backend.supports_cached_body_refetch()){
             self.store.register_refetchable_cached_body(account_id,&sid).await?;
         }
 
@@ -1430,7 +1492,12 @@ impl Engine {
             self.invalidate_message_cache(&sid).await;
         }
 
-        crate::index_publication::MailMutationPublication::wait_for_publication(waiter).await;
+        // A draft save returns without the index commit: its journal row,
+        // written in the ingest commit, keeps the update until the owner
+        // acknowledges it. Dropping the waiter does not cancel the job.
+        if !options.index_after_return {
+            crate::index_publication::MailMutationPublication::wait_for_publication(waiter).await;
+        }
 
         // Rules run once, on genuinely new inbox arrivals (never on our own
         // drafts/sent, never on historical re-sync).
@@ -1471,7 +1538,7 @@ impl Engine {
                 std::slice::from_ref(&sid),
             );
         }
-        Ok(sid)
+        Ok(Ingested { stable_id: sid, email_state: outcome.email_state })
     }
 
     /// Compute the JWZ root Message-ID for a newly-arriving message
@@ -2438,3 +2505,29 @@ mod plugin_tombstone_tests;
 #[cfg(test)]
 #[path = "catchup_broadcast_tests.rs"]
 mod catchup_broadcast_tests;
+
+/// How [`Engine::ingest_message`] treats one message.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct IngestOptions {
+    /// A new delivery: ingest rules, spam classification and the
+    /// `MessageReceived` event apply (never to a draft).
+    pub(crate) arrival: bool,
+    /// The Message-ID was generated by this engine for this message, so a
+    /// message without ancestors starts a thread no row exists for yet.
+    pub(crate) generated_message_id: bool,
+    /// Return after the ingest commit without waiting for the search index;
+    /// the update is journaled in that commit (draft saves only).
+    pub(crate) index_after_return: bool,
+}
+
+/// What [`Engine::ingest_message`] wrote.
+#[derive(Clone, Debug)]
+pub(crate) struct Ingested {
+    pub(crate) stable_id: String,
+    /// The Email state of the change row the ingest wrote, if it wrote one.
+    pub(crate) email_state: Option<u64>,
+}
+
+#[cfg(test)]
+#[path = "draft_write_tests.rs"]
+mod draft_write_tests;

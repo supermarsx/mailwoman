@@ -60,6 +60,10 @@ impl AccountBackend for WriteBackend {
     async fn watch(&self, _: crate::backend::ChangeSink) -> crate::backend::Result<crate::backend::WatchHandle> {
         Err(crate::backend::EngineError::Unsupported("watch".into()))
     }
+    // As the rig's fixture backend (native_fixture_backend.rs).
+    fn supports_cached_body_refetch(&self) -> bool {
+        true
+    }
 }
 
 fn shape(sql: &str) -> String {
@@ -113,8 +117,27 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
         ("postgres", "move") => Some(12),
         ("postgres", "destroy") => Some(18),
         ("postgres", "goal-mix-write (2 set + 2 get)") => Some(22),
+        // t121-e17 (before → after): SQLite draft-create 29 → 18 statements,
+        // PostgreSQL 32 statements + 2 COMMIT + 1 autocommit thread insert →
+        // 21 statements with 1 COMMIT. The save no longer waits for the index
+        // owner, whose first statement (the journal bound) runs on the same
+        // SQLite worker threads and lands in the window in about half the
+        // runs: 18 or 19. Before, the window always held 3 owner statements.
+        // The discard gained the orphan-thread prune (+1) and, on SQLite, the
+        // journal acknowledgement of its own publication (+2): 16 → 19
+        // SQLite, 17 → 18 PostgreSQL.
+        ("sqlite", "draft-create") => Some(19),
+        ("postgres", "draft-create") => Some(22),
+        ("sqlite", "draft-destroy") => Some(19),
+        ("postgres", "draft-destroy") => Some(19),
         _ => None,
     };
+    if backend == "postgres" && route == "draft-create" {
+        // One transaction: the thread row, the body, the message, its change
+        // rows and its index journal row commit together.
+        assert_eq!(commits, 1, "{all:#?}");
+        assert!(all.iter().all(|sql| !sql.contains("message_body_cache_lease")), "{all:#?}");
+    }
     if let Some(budget) = budget {
         let cost = if backend == "postgres" { all.len() + commits } else { all.len() };
         assert!(cost <= budget, "{backend} {route}: {cost} > budget {budget}: {all:#?}");
@@ -161,6 +184,11 @@ async fn inventory(hot: Hot, backend: &str) {
         "subject": "inventory", "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": "hello"}}}}}, "s"])]).await;
     assert!(method_responses(&r)[0][1]["created"].get("c1").is_some(), "{r}");
     let local_draft = method_responses(&r)[0][1]["created"]["c1"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        method_responses(&r)[0][1]["newState"],
+        hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(),
+        "{r}",
+    );
     // The goal-mix write request: two Email/set with an Email/get after each.
     let (x, y) = (hot.a_ids[3].clone(), hot.a_ids[4].clone());
     let get = |id: &str, call: &str| json!(["Email/get", {"accountId": a, "ids": [id], "properties": ["id", "keywords", "mailboxIds"]}, call]);
@@ -212,6 +240,59 @@ async fn inventory(hot: Hot, backend: &str) {
     let moved_local = store.get_message(&local_draft).await.unwrap();
     assert_eq!(moved_local.mailbox_id, sent);
     assert_eq!(moved_local.uid, crate::jmap::pseudo_uid(local.message_id.as_deref().unwrap_or(&local_draft)));
+}
+
+/// t121-e17: the draft save (`Email/set create` into Drafts, the rig's
+/// draft-save shape) and the discard of a saved draft, measured on their own
+/// so an earlier route's assertion cannot hide them. Each runs three times;
+/// the report is the third (warm) run.
+async fn draft_inventory(hot: Hot, backend: &str) {
+    let a = hot.a.clone();
+    hot.engine.register_backend(
+        a.clone(),
+        crate::account::AccountRuntime::new(
+            Arc::new(WriteBackend(AtomicU32::new(10_000))) as Arc<dyn AccountBackend>,
+            Arc::new(NoSubmit) as Arc<dyn crate::MailSubmitter>,
+            "owner@hot.invalid",
+        ),
+    );
+    let drafts = mailbox(&hot, "drafts").await;
+    let create = |n: usize| vec![json!(["Email/set", {"accountId": a, "create": {"c": {
+        "mailboxIds": {drafts.clone(): true}, "keywords": {"$draft": true, "$seen": true},
+        "from": [{"email": "owner@hot.invalid"}], "to": [{"email": "friend@hot.invalid"}],
+        "subject": "inventory", "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": format!("hello {n}")}}}}}, "s"])];
+    for n in 0..3 {
+        let route = if n == 2 { "draft-create" } else { "draft-create (warm-up)" };
+        let r = report(&hot, backend, route, create(n)).await;
+        let methods = method_responses(&r);
+        let id = methods[0][1]["created"]["c"]["id"].as_str().unwrap_or_else(|| panic!("{r}")).to_owned();
+        assert_eq!(methods[0][1]["newState"], hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(), "{r}");
+        // The save returns before the index has the draft; let that
+        // publication finish so it is not counted in the discard below.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while hot.engine.search().fetch_doc(&id).unwrap().is_none() {
+            assert!(std::time::Instant::now() < deadline, "draft {id} indexed");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let route = if n == 2 { "draft-destroy" } else { "draft-destroy (warm-up)" };
+        let r = report(&hot, backend, route, vec![json!(["Email/set", {"accountId": a, "destroy": [id.clone()]}, "s"])]).await;
+        assert_eq!(method_responses(&r)[0][1]["destroyed"], json!([id]), "{r}");
+    }
+}
+
+#[tokio::test]
+async fn draft_route_inventory_sqlite() {
+    draft_inventory(Hot::sqlite().await, "sqlite").await;
+}
+
+#[tokio::test]
+async fn draft_route_inventory_postgres() {
+    let Some(hot) = Hot::pg().await else {
+        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: draft route inventory on PostgreSQL");
+        return;
+    };
+    draft_inventory(hot, "postgres").await;
 }
 
 #[tokio::test]

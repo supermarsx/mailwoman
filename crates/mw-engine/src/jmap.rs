@@ -2676,6 +2676,8 @@ impl Engine {
         let mut not_created = Map::new();
         let mut updated = Map::new();
         let mut not_updated = Map::new();
+        let mut create_states: Vec<u64> = Vec::new();
+        let mut create_unrecorded = false;
 
         if let Some(creates) = args.get("create").and_then(Value::as_object) {
             for (client_id, spec) in creates {
@@ -2702,9 +2704,16 @@ impl Engine {
                     }
                 };
                 match self.create_draft(account_id, rt, spec, &extras).await {
-                    Ok((sid, blob)) => {
+                    Ok(CreatedDraft { stable_id: sid, blob_id: blob, email_state }) => {
                         created_ids.insert(client_id.clone(), sid.clone());
                         created.insert(client_id.clone(), json!({ "id": sid, "blobId": blob }));
+                        // `newState` below covers a create through the state of
+                        // its own change row; one without such a row (an
+                        // unchanged re-ingest) forces the state read.
+                        match email_state {
+                            Some(state) => create_states.push(state),
+                            None => create_unrecorded = true,
+                        }
                     }
                     Err(e) => {
                         not_created.insert(client_id.clone(), compose_set_error(&e));
@@ -3037,9 +3046,10 @@ impl Engine {
         // Flag and move transactions return their exact Email states. The
         // latest one covers this call unless another change writer followed.
         let committed_state = flag_commit_state.into_iter()
-            .chain(patches.iter().filter_map(|patch| patch.move_state)).max();
+            .chain(patches.iter().filter_map(|patch| patch.move_state))
+            .chain(create_states.iter().copied()).max();
         let new_state = match committed_state {
-            Some(state) if destroys.is_empty() && unrecorded.is_empty() => state.to_string(),
+            Some(state) if destroys.is_empty() && unrecorded.is_empty() && !create_unrecorded => state.to_string(),
             _ => self.type_state(account_id, ChangeType::Email).await.unwrap_or_default(),
         };
         let mut resp = json!({
@@ -3078,7 +3088,7 @@ impl Engine {
         rt: &AccountRuntime,
         spec: &Value,
         extras: &ComposeExtras,
-    ) -> Result<(String, Option<String>)> {
+    ) -> Result<CreatedDraft> {
         let message_id = gen_message_id();
         let req = self
             .compose_from_spec(account_id, spec, &rt.identity, &message_id)
@@ -3137,22 +3147,27 @@ impl Engine {
             }
         };
 
-        let sid = self
-            .ingest_local(
+        // The Message-ID was generated above, and the draft is returned
+        // before the search index has it (user decision 2026-12-08; the
+        // update is journaled in the ingest commit).
+        let ingested = self
+            .ingest_local_with(
                 account_id,
                 &mailbox_id,
                 &mbref,
                 &message_id,
                 raw,
                 &[Flag::Draft],
+                crate::engine::IngestOptions { arrival: true, generated_message_id: true, index_after_return: true },
             )
             .await?;
+        let sid = ingested.stable_id;
         if let Some(at) = upstream {
             self.remember_upstream_draft(account_id, &sid, &at).await;
         }
         // The draft's download blobId is the whole-message form `<stableId>`
         // (see `Engine::fetch_blob`), so a just-composed draft is exportable.
-        Ok((sid.clone(), Some(sid)))
+        Ok(CreatedDraft { blob_id: Some(sid.clone()), stable_id: sid, email_state: ingested.email_state })
     }
 
     /// Build a [`ComposeRequest`] from an `Email/set` create spec, resolving any
@@ -5848,6 +5863,24 @@ impl Engine {
         raw: Vec<u8>,
         flags: &[Flag],
     ) -> Result<String> {
+        self.ingest_local_with(account_id, mailbox_id, mbref, message_id, raw, flags, crate::engine::IngestOptions { arrival: true, ..Default::default() })
+            .await
+            .map(|ingested| ingested.stable_id)
+    }
+
+    /// [`Engine::ingest_local`] with explicit ingest options; returns the
+    /// Email state the ingest recorded as well.
+    #[allow(clippy::too_many_arguments)]
+    async fn ingest_local_with(
+        &self,
+        account_id: &str,
+        mailbox_id: &str,
+        mbref: &RawMailboxRef,
+        message_id: &str,
+        raw: Vec<u8>,
+        flags: &[Flag],
+        options: crate::engine::IngestOptions,
+    ) -> Result<crate::engine::Ingested> {
         let msg = RawMessage {
             message_ref: MessageRef::Imap {
                 mailbox: mbref.clone(),
@@ -5858,7 +5891,7 @@ impl Engine {
             flags: flags.to_vec(),
             internaldate: Some(now_rfc3339()),
         };
-        self.ingest(account_id, mailbox_id, msg).await
+        self.ingest_message(account_id, mailbox_id, msg, options, None).await
     }
 
     /// Build the IMAP [`MessageRef`] for a stable id from its stored location,
@@ -5890,6 +5923,14 @@ impl Engine {
             uid,
         }))
     }
+}
+
+/// A draft written by `Email/set create`.
+struct CreatedDraft {
+    stable_id: String,
+    blob_id: Option<String>,
+    /// The Email state of the ingest's change row, when it wrote one.
+    email_state: Option<u64>,
 }
 
 // ---- free helpers ----------------------------------------------------------

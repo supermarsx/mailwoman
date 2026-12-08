@@ -353,7 +353,9 @@ impl Engine {
                 "APPEND completed without durable coordinates".into(),
             )));
         }
-        self.ingest_import(
+        // Returns before the search index has the draft (user decision
+        // 2026-12-08); the index update is journaled in the ingest commit.
+        self.ingest_draft_import(
             &prepared.account_id,
             &prepared.mailbox.id,
             RawMessage {

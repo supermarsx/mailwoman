@@ -760,6 +760,18 @@ impl Publisher {
         self.spawn_sweeper();
         Ok(publication)
     }
+    /// An ingest whose caller returns before the index has the message (a
+    /// draft save). The caller writes a journal row in the ingest transaction
+    /// (`defer_index`), so the row outlives a crash: the owner acknowledges it
+    /// after publishing, the sweeper resubmits it if the publication fails, and
+    /// startup replays it. Same journal activation as
+    /// [`Publisher::batched_mail_mutation`].
+    pub(crate) async fn journaled_source_mutation(&self, account: &str, ids: Vec<String>, mode: PublicationMode) -> Result<MailMutationPublication> {
+        let publication = self.source_mutation(account, ids, mode).await?;
+        self.0.core.journal.active.store(true, Ordering::Release);
+        self.spawn_sweeper();
+        Ok(publication)
+    }
     /// Ingest reserves one slot before the store assigns its stable ID.
     pub(crate) async fn source_mutation(&self, account: &str, ids: Vec<String>, mode: PublicationMode) -> Result<MailMutationPublication> {
         match self.reserve(account, ids.len().max(1)).await {
