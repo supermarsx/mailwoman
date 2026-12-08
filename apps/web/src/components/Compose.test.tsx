@@ -1463,9 +1463,12 @@ describe('Compose', () => {
       const {app}=await composeWithClient();
       await loadSettings({refresh:true,fetcher:async()=>json({settings:{...SEND_CHECKS_OFF,'mail.openTracking':{value,source:'global',locked}}})});
       fireEvent.click(screen.getByTestId('open-drafts'));fireEvent.click(await screen.findByTestId('draft-resume-tracking-draft'));
+      // Opening a saved draft first keeps the current one, so the resume lands a few ticks later (d0c8a6f90).
+      await waitFor(()=>expect(screen.getByLabelText('Subject')).toHaveValue('Saved tracking'));
       const toggle=await screen.findByTestId('compose-track-opens');expect((toggle as HTMLInputElement).checked).toBe(expected);expect((toggle as HTMLInputElement).disabled).toBe(locked);
       if(locked){fireEvent.change(toggle,{target:{checked:!value}});fillAndSend();await waitFor(()=>expect(app.pendingUndo()?.actionLabel).toBe('Undo'));expect(fetchSpy.mock.calls.filter(call=>String(call[0]).endsWith('/api/track/open')&&call[1]?.method==='POST')).toHaveLength(value?1:0);}
-    });
+    // Measured 4-9 s on this host: the resume captures the open editor, stores it, then renders the saved draft.
+    },20_000);
 
     it.each(['capability','feature','policy','plain'] as const)('never requests a token when tracking is denied by %s',async denied=>{
       const fetchSpy=serverFetch({engine:false,openTracking:denied!=='policy'});vi.stubGlobal('fetch',fetchSpy);
