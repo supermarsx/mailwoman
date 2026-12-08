@@ -98,6 +98,10 @@ mod query_differential_tests;
 #[cfg(test)]
 #[path = "query_plan_engine_tests.rs"]
 mod query_plan_engine_tests;
+// t134: two local messages whose pseudo-UIDs collide stay two messages.
+#[cfg(test)]
+#[path = "local_uid_collision_tests.rs"]
+mod local_uid_collision_tests;
 
 /// Build the JMAP [`Session`](mw_jmap::Session) resource for a connected account,
 /// advertising core + mail + submission and pointing every URL back at us.

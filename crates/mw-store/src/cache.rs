@@ -3433,6 +3433,102 @@ mod tests {
         assert_opaque_ingest_identity(&s).await;
     }
 
+    /// t134: engine-local messages (uidvalidity 0) carry a pseudo-UID derived
+    /// from a 31-bit hash, so two different messages can arrive at the same
+    /// `(mailbox, 0, uid)`. The second must get its own row; it must never
+    /// take over the first one's `stable_id`, envelope and body.
+    async fn assert_local_pseudo_uid_collision_keeps_both(s: &Store) {
+        let account = seed_account(s).await;
+        let drafts = seed_mailbox(s, &account, "Drafts", 0).await;
+        let first = MessageUpsert {
+            account_id: &account,
+            mailbox_id: &drafts,
+            uid: 7,
+            uidvalidity: 0,
+            message_id: Some("<first@local.test>"),
+            thread_id: None,
+            internaldate: Some("2026-12-08T10:00:00Z"),
+            size: 5,
+            flags_json: "[]",
+            envelope: None,
+            blob_ref: None,
+        };
+        let second = MessageUpsert {
+            message_id: Some("<second@local.test>"),
+            internaldate: Some("2026-12-08T10:00:01Z"),
+            size: 6,
+            ..first.clone()
+        };
+        let a = s.ingest_message_with_index_debt(&first, b"first", false).await.unwrap();
+        let b = s.ingest_message_with_index_debt(&second, b"second", false).await.unwrap();
+        assert_ne!(a.stable_id, b.stable_id, "the second local message replaced the first");
+        assert!(!b.existed);
+
+        let a_row = s.get_message(&a.stable_id).await.unwrap();
+        let b_row = s.get_message(&b.stable_id).await.unwrap();
+        assert_eq!(a_row.message_id.as_deref(), Some("<first@local.test>"));
+        assert_eq!(a_row.uid, 7);
+        assert_eq!(
+            s.get_body(a_row.blob_ref.as_deref().unwrap()).await.unwrap().as_deref(),
+            Some(b"first".as_slice())
+        );
+        assert_eq!(b_row.message_id.as_deref(), Some("<second@local.test>"));
+        assert_eq!(
+            s.get_body(b_row.blob_ref.as_deref().unwrap()).await.unwrap().as_deref(),
+            Some(b"second".as_slice())
+        );
+        // Still an engine-local coordinate: uidvalidity 0, non-zero odd UID.
+        assert_eq!(b_row.uidvalidity, 0);
+        assert_ne!(b_row.uid, a_row.uid);
+        assert_eq!(b_row.uid % 2, 1);
+        assert_eq!(s.get_mailbox(&drafts).await.unwrap().total, 2);
+
+        // Re-ingesting the same message (same Message-ID and size) at the
+        // derived pseudo-UID stays idempotent for both of them.
+        let again_a = s.ingest_message_with_index_debt(&first, b"first", false).await.unwrap();
+        let again_b = s.ingest_message_with_index_debt(&second, b"second", false).await.unwrap();
+        assert_eq!((again_a.stable_id.as_str(), again_a.existed), (a.stable_id.as_str(), true));
+        assert_eq!((again_b.stable_id.as_str(), again_b.existed), (b.stable_id.as_str(), true));
+        assert_eq!(s.get_message(&b.stable_id).await.unwrap().uid, b_row.uid);
+        assert_eq!(s.get_mailbox(&drafts).await.unwrap().total, 2);
+
+        // A third message at the same derived UID takes a third coordinate.
+        let third = MessageUpsert {
+            message_id: Some("<third@local.test>"),
+            size: 5,
+            ..first.clone()
+        };
+        let c = s.ingest_message_with_index_debt(&third, b"third", false).await.unwrap();
+        assert!(!c.existed);
+        let mut uids = HashSet::new();
+        for id in [&a.stable_id, &b.stable_id, &c.stable_id] {
+            uids.insert(s.get_message(id).await.unwrap().uid);
+        }
+        assert_eq!(uids.len(), 3);
+        assert_eq!(s.get_mailbox(&drafts).await.unwrap().total, 3);
+
+        // Synced rows (uidvalidity != 0) keep plain coordinate identity.
+        let inbox = seed_mailbox(s, &account, "INBOX", 9).await;
+        let synced = MessageUpsert { mailbox_id: &inbox, uidvalidity: 9, ..first.clone() };
+        let x = s.ingest_message_with_index_debt(&synced, b"first", false).await.unwrap();
+        let replaced = MessageUpsert { message_id: Some("<other@sync.test>"), ..synced.clone() };
+        let y = s.ingest_message_with_index_debt(&replaced, b"other", false).await.unwrap();
+        assert_eq!(x.stable_id, y.stable_id);
+    }
+
+    #[tokio::test]
+    async fn sqlite_local_message_pseudo_uid_collision_keeps_both() {
+        assert_local_pseudo_uid_collision_keeps_both(&store().await).await;
+    }
+
+    #[tokio::test]
+    async fn postgres_local_message_pseudo_uid_collision_keeps_both() {
+        let Some(s) = live_pg("local pseudo-UID collision").await else {
+            return;
+        };
+        assert_local_pseudo_uid_collision_keeps_both(&s).await;
+    }
+
     #[tokio::test]
     async fn migration_0002_applies_over_0001() {
         // open_in_memory runs both migrations; V0 API must still work too.
