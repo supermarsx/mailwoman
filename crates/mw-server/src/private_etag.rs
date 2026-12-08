@@ -60,6 +60,12 @@ fn tagged_path(path: &str) -> bool {
     TAGGED_PATHS.contains(&path)
 }
 
+/// Whether [`layer`] acts on `req` (a GET of a tagged path); the router
+/// bypasses it otherwise (t121-p2).
+pub(crate) fn applies(req: &Request) -> bool {
+    req.method() == Method::GET && tagged_path(req.uri().path())
+}
+
 fn strong_etag(bytes: &[u8]) -> String {
     use base64::Engine;
     use sha2::{Digest, Sha256};
@@ -94,7 +100,7 @@ fn is_json(resp: &Response) -> bool {
 
 /// The layer (`axum::middleware::from_fn(private_etag::layer)`).
 pub(crate) async fn layer(req: Request, next: Next) -> Response {
-    let candidate = req.method() == Method::GET && tagged_path(req.uri().path());
+    let candidate = applies(&req);
     let if_none_match = if candidate {
         req.headers().get(header::IF_NONE_MATCH).cloned()
     } else {

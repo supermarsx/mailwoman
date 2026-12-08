@@ -213,12 +213,16 @@ impl Ticket {
 fn origin(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::ORIGIN)?.to_str().ok()
 }
-fn delivery_path() -> String {
-    format!(
-        "{}{}",
-        mw_admin::config::admin_path(),
-        contract::get().admin.cookie_delivery_suffix
-    )
+/// Whether [`prepare`] acts on `request`: its path is the cookie-delivery path
+/// (the console path followed by the contract's suffix). Every other request
+/// passes through untouched. No allocation (t121-p2: this used to format the
+/// path for every request); the router bypasses `prepare` when this is false.
+pub(crate) fn applies(request: &Request) -> bool {
+    request
+        .uri()
+        .path()
+        .strip_prefix(&*mw_admin::config::admin_path_shared())
+        == Some(contract::get().admin.cookie_delivery_suffix.as_str())
 }
 fn refusal() -> Response {
     (
@@ -389,7 +393,7 @@ pub(crate) async fn prepare(
     request: Request,
     next: Next,
 ) -> Response {
-    if request.uri().path() != delivery_path() {
+    if !applies(&request) {
         return next.run(request).await;
     }
     if request.method() != axum::http::Method::POST || request.uri().query().is_some() {

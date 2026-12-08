@@ -29,6 +29,86 @@ pub(crate) fn wrap<L>(layer: L) -> (SharedRouteLayer, L) {
 pub(crate) fn wrap<L>(layer: L) -> (trace::NamedRouteLayer, L) {
     (trace::NamedRouteLayer(std::any::type_name::<L>()), layer)
 }
+/// [`wrap`] for a middleware that acts on few requests (t121-p2). `applies`
+/// says whether the middleware acts on a request; when it does not, the request
+/// goes straight to the inner service, without entering the middleware (no
+/// boxed future, no `Next`). `applies` must be the middleware's own early-return
+/// test: each such middleware calls the same `applies` function for its early
+/// return, so the two cannot disagree. The layer keeps its place in the order
+/// and still appears in the load-test layer trace under its own name.
+#[cfg(not(feature = "load-test-fixtures"))]
+#[allow(dead_code)] // also compiled into tests/shared_route_probe.rs, which uses only `wrap`
+pub(crate) fn wrap_bypass<L, P>(applies: P, layer: L) -> (SharedRouteLayer, BypassLayer<L, P>) {
+    (SharedRouteLayer, BypassLayer { layer, applies })
+}
+/// Load-test builds: the same, traced under the wrapped middleware's name.
+#[cfg(feature = "load-test-fixtures")]
+#[allow(dead_code)]
+pub(crate) fn wrap_bypass<L, P>(
+    applies: P,
+    layer: L,
+) -> (trace::NamedRouteLayer, BypassLayer<L, P>) {
+    (
+        trace::NamedRouteLayer(std::any::type_name::<L>()),
+        BypassLayer { layer, applies },
+    )
+}
+
+/// See [`wrap_bypass`].
+#[derive(Clone)]
+#[allow(dead_code)]
+pub(crate) struct BypassLayer<L, P> {
+    layer: L,
+    applies: P,
+}
+impl<L, P, S> Layer<S> for BypassLayer<L, P>
+where
+    L: Layer<S>,
+    S: Clone,
+    P: Clone,
+{
+    type Service = Bypass<L::Service, S, P>;
+    fn layer(&self, inner: S) -> Self::Service {
+        Bypass {
+            middleware: self.layer.layer(inner.clone()),
+            inner,
+            applies: self.applies.clone(),
+        }
+    }
+}
+/// The middleware `M` over `S`, and `S` itself for requests `M` does not act on.
+#[derive(Clone)]
+#[allow(dead_code)]
+pub(crate) struct Bypass<M, S, P> {
+    middleware: M,
+    inner: S,
+    applies: P,
+}
+impl<M, S, P, Request> Service<Request> for Bypass<M, S, P>
+where
+    M: Service<Request>,
+    S: Service<Request, Response = M::Response, Error = M::Error>,
+    P: Fn(&Request) -> bool,
+{
+    type Response = M::Response;
+    type Error = M::Error;
+    type Future = futures_util::future::Either<M::Future, S::Future>;
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        // Both are Axum route boundaries (always ready); either may be called.
+        match self.middleware.poll_ready(cx) {
+            Poll::Ready(Ok(())) => self.inner.poll_ready(cx),
+            other => other,
+        }
+    }
+    fn call(&mut self, request: Request) -> Self::Future {
+        if (self.applies)(&request) {
+            futures_util::future::Either::Left(self.middleware.call(request))
+        } else {
+            futures_util::future::Either::Right(self.inner.call(request))
+        }
+    }
+}
+
 impl<S> Clone for SharedRoute<S> {
     fn clone(&self) -> Self {
         Self {
@@ -105,5 +185,39 @@ pub mod trace {
                 (output, TRACE.with(|entries| entries.take()))
             })
             .await
+    }
+}
+
+#[cfg(test)]
+mod bypass_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A request the predicate rejects reaches the inner service without the
+    /// middleware; one it accepts goes through the middleware (t121-p2).
+    #[tokio::test]
+    async fn the_middleware_runs_only_for_requests_it_applies_to() {
+        static ENTERED: AtomicUsize = AtomicUsize::new(0);
+        let inner =
+            tower::service_fn(|n: u32| async move { Ok::<u32, std::convert::Infallible>(n * 10) });
+        let middleware = tower::layer::layer_fn(
+            |inner: tower::util::BoxCloneService<u32, u32, std::convert::Infallible>| {
+                tower::util::BoxCloneService::new(tower::service_fn(move |n: u32| {
+                    ENTERED.fetch_add(1, Ordering::Relaxed);
+                    let mut inner = inner.clone();
+                    async move { inner.call(n).await.map(|v| v + 1) }
+                }))
+            },
+        );
+        let inner = tower::util::BoxCloneService::new(inner);
+        let service = BypassLayer {
+            layer: middleware,
+            applies: |n: &u32| *n % 2 == 1,
+        }
+        .layer(inner);
+        assert_eq!(service.clone().oneshot(2).await.unwrap(), 20);
+        assert_eq!(ENTERED.load(Ordering::Relaxed), 0);
+        assert_eq!(service.clone().oneshot(3).await.unwrap(), 31);
+        assert_eq!(ENTERED.load(Ordering::Relaxed), 1);
     }
 }

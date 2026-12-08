@@ -139,6 +139,19 @@ pub fn enabled() -> bool {
     *ENABLED
         .get_or_init(|| std::env::var("MW_FIXTURE_REQUEST_PROFILE").is_ok_and(|value| value == "1"))
 }
+/// No profiling is active, so [`measure`] hands its operation back unchanged:
+/// a wrapped guard that would only pass a request on may then be bypassed by
+/// the router without changing what is measured (t121-p2).
+pub(crate) fn passive() -> bool {
+    if enabled() {
+        return false;
+    }
+    #[cfg(feature = "sql-shape-diagnostics")]
+    if mw_store::pool_telemetry::shapes::active() {
+        return false;
+    }
+    true
+}
 // Default builds retain the original function directly. Phase task-local work
 // exists only in the explicit query-shape feature and an active bounded scope.
 #[cfg(not(feature = "sql-shape-diagnostics"))]

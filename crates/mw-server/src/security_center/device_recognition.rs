@@ -48,19 +48,26 @@ fn cookie(token: &str, secure: bool) -> HeaderValue {
 #[derive(Clone, Copy)]
 pub(crate) struct NativeCredential;
 
-pub(crate) async fn layer(
-    State(state): State<AppState>,
-    mut request: Request,
-    next: Next,
-) -> Response {
+/// Whether [`layer`] acts on `request` (sign-in and SSO paths); the router
+/// bypasses it otherwise (t121-p2).
+pub(crate) fn applies(request: &Request) -> bool {
     let path = request.uri().path();
     let sso = path.starts_with("/api/sso/")
         && ["/begin", "/callback", "/acs"]
             .iter()
             .any(|suffix| path.ends_with(suffix));
-    if !(path == "/api/login" || path.starts_with("/api/login/") || sso) {
+    path == "/api/login" || path.starts_with("/api/login/") || sso
+}
+
+pub(crate) async fn layer(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    if !applies(&request) {
         return next.run(request).await;
     }
+    let path = request.uri().path();
     let existing =
         crate::hardening::cookie(request.headers(), COOKIE).filter(|token| valid_token(token));
     // SameSite=Lax is deliberately withheld on a SAML cross-site POST. The

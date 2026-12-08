@@ -195,6 +195,12 @@ async fn refused(request: Request) -> Response {
     crate::import_routes::refuse_before_body(request, response).await
 }
 
+/// Whether [`layer`] acts on `request` (it is charged); the router bypasses
+/// it otherwise (t121-p2).
+pub(crate) fn applies(request: &Request) -> bool {
+    charge_for(request).is_some()
+}
+
 /// The middleware: charge, run, hold the charge until the response is sent.
 pub(crate) async fn layer(request: Request, next: Next) -> Response {
     let Some(charge) = charge_for(&request) else {

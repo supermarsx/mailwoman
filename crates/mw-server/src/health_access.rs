@@ -122,6 +122,12 @@ pub(crate) fn is_probe_path(path: &str) -> bool {
     matches!(path, "/healthz" | "/readyz")
 }
 
+/// Whether [`layer`] acts on `request` (a probe path); the router bypasses it
+/// otherwise (t121-p2).
+pub(crate) fn applies(request: &Request) -> bool {
+    is_probe_path(request.uri().path())
+}
+
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/healthz", get(healthz))
@@ -232,7 +238,7 @@ pub(crate) async fn layer(
     mut request: Request,
     next: Next,
 ) -> Response {
-    if !is_probe_path(request.uri().path()) {
+    if !applies(&request) {
         return next.run(request).await;
     }
     let Some(ip) = proxy::client_ip(request.headers(), request.extensions()) else {

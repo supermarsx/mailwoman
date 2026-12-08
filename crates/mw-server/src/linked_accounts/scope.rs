@@ -10,6 +10,12 @@ use axum::{
 /// refused here like any unlisted path.
 const MANIFEST: &str = include_str!("../../../../apps/web/src/api/linked-scope.json");
 
+/// Whether the scope guard acts on `request` (a selector header or a query
+/// string); the router bypasses it otherwise (t121-p2).
+pub(crate) fn applies(request: &Request) -> bool {
+    request.headers().contains_key(SELECTOR) || request.uri().query().is_some()
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rule {
@@ -90,7 +96,7 @@ pub(crate) async fn guard(
     mut request: Request,
     next: Next,
 ) -> Response {
-    if !request.headers().contains_key(SELECTOR) && request.uri().query().is_none() {
+    if !applies(&request) {
         return next.run(request).await;
     }
     let mut query_url = reqwest::Url::parse("http://linked.invalid/").expect("fixed URL");

@@ -14,7 +14,7 @@ pub(crate) use live::{
     LiveLink, inbox_unread, links_changed, live_links, subscribe_links, verify_link,
 };
 pub(crate) use routes::router;
-pub(crate) use scope::guard;
+pub(crate) use scope::{applies as scope_applies, guard};
 use serde_json::json;
 
 pub(crate) const SELECTOR: &str = "x-mailwoman-link";

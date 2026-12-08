@@ -285,6 +285,13 @@ fn replay(stored: &Stored) -> Response {
     response
 }
 
+/// Whether [`layer`] acts on `request` (it carries `Idempotency-Key`; the
+/// `let ... else` at the top of `layer` is this test); the router bypasses it
+/// otherwise (t121-p2).
+pub(crate) fn applies(request: &Request) -> bool {
+    request.headers().contains_key(HEADER)
+}
+
 /// The middleware. Innermost in the router (after the origin, CSRF and linked
 /// guards), so a request it sees has passed them.
 pub(crate) async fn layer(request: Request, next: Next) -> Response {

@@ -1935,22 +1935,33 @@ fn router(
             error_pages::json(error_pages::ErrorKind::MethodNotAllowed)
         })
         .fallback(static_handler)
+        // t121-p2: `wrap_bypass` layers keep their place in the order; a request
+        // the middleware's own `applies` test rejects (its early return) goes
+        // straight to the inner layer.
         // t99: strong ETag + 304 on private JSON reads that set no caching posture.
-        .layer(shared_route::wrap(axum::middleware::from_fn(
-            private_etag::layer,
-        )))
-        .layer(shared_route::wrap(middleware::from_fn_with_state(
-            state.clone(),
-            security_center::device_recognition::layer,
-        )))
+        .layer(shared_route::wrap_bypass(
+            private_etag::applies,
+            axum::middleware::from_fn(private_etag::layer),
+        ))
+        .layer(shared_route::wrap_bypass(
+            security_center::device_recognition::applies,
+            middleware::from_fn_with_state(
+                state.clone(),
+                security_center::device_recognition::layer,
+            ),
+        ))
         // t91: innermost, so it sees only requests every guard below admitted.
         // A request without `Idempotency-Key` passes through untouched.
-        .layer(shared_route::wrap(middleware::from_fn(idempotency::layer)))
+        .layer(shared_route::wrap_bypass(
+            idempotency::applies,
+            middleware::from_fn(idempotency::layer),
+        ))
         // t55: charge large request bodies against the byte budget before they
         // are buffered (outside idempotency, whose key hash buffers the body).
-        .layer(shared_route::wrap(middleware::from_fn(
-            request_bytes::layer,
-        )))
+        .layer(shared_route::wrap_bypass(
+            request_bytes::applies,
+            middleware::from_fn(request_bytes::layer),
+        ))
         // t50hp-e9: inside every guard: one source observation for the
         // decisions the guards deferred (request_inputs::decision_boundary),
         // before the inner layers and the handler. No-op without a frame.
@@ -1966,10 +1977,12 @@ fn router(
             state.clone(),
             fixture_profile::maintenance,
         )))
-        .layer(shared_route::wrap(middleware::from_fn_with_state(
-            state.clone(),
-            fixture_profile::linked_scope,
-        )))
+        .layer(shared_route::wrap_bypass(
+            |request: &Request| {
+                !fixture_profile::passive() || linked_accounts::scope_applies(request)
+            },
+            middleware::from_fn_with_state(state.clone(), fixture_profile::linked_scope),
+        ))
         .layer(shared_route::wrap(middleware::from_fn_with_state(
             state.clone(),
             fixture_profile::client_access,
@@ -2014,10 +2027,13 @@ fn router(
         // V5 (plan §2.2; t31 D10): CORS/preflight for the native shell origins
         // (the Tauri origins plus `MW_NATIVE_ORIGINS`). Any other origin passes
         // through untouched, so the browser path emits no `Access-Control-*` headers.
-        .layer(shared_route::wrap(middleware::from_fn_with_state(
-            state.clone(),
-            native_cors,
-        )))
+        .layer(shared_route::wrap_bypass(
+            {
+                let state = state.clone();
+                move |request: &Request| native_cors_origin(&state, request).is_some()
+            },
+            middleware::from_fn_with_state(state.clone(), native_cors),
+        ))
         // t49: HTTP protocol anomaly guard (framing, Host, request target, ...).
         // Outside every routing, auth and body-parsing layer; /healthz and
         // /readyz are never refused by it.
@@ -2027,10 +2043,13 @@ fn router(
         )))
         // Who may reach /healthz and /readyz. Outside every guard: a request it
         // does not admit becomes an unknown path, so no probe exemption applies.
-        .layer(shared_route::wrap(middleware::from_fn_with_state(
-            health_access::Dispatch::new(state.clone()),
-            fixture_profile::health_access,
-        )))
+        .layer(shared_route::wrap_bypass(
+            |request: &Request| !fixture_profile::passive() || health_access::applies(request),
+            middleware::from_fn_with_state(
+                health_access::Dispatch::new(state.clone()),
+                fixture_profile::health_access,
+            ),
+        ))
         // t32-h10: a handler panic becomes a plain 500 (inside the security
         // headers) instead of a dropped connection; its message is only logged.
         .layer(shared_route::wrap(middleware::from_fn_with_state(
@@ -2040,10 +2059,13 @@ fn router(
         // Exact cookie-completion proof before identity-consuming guards. Its
         // own actual Origin/CSRF proof is required before translation; all the
         // normal source/session/policy guards remain inside this layer.
-        .layer(shared_route::wrap(middleware::from_fn_with_state(
-            state.clone(),
-            websocket_actions::cookie_delivery::prepare,
-        )))
+        .layer(shared_route::wrap_bypass(
+            websocket_actions::cookie_delivery::applies,
+            middleware::from_fn_with_state(
+                state.clone(),
+                websocket_actions::cookie_delivery::prepare,
+            ),
+        ))
         // Outermost: security headers on every response (incl. guard rejections).
         .layer(shared_route::wrap(middleware::from_fn_with_state(
             state.clone(),
@@ -2056,9 +2078,10 @@ fn router(
             state.clone(),
             http_metrics::layer,
         )))
-        .layer(shared_route::wrap(middleware::from_fn(
-            fixture_profile::request,
-        )))
+        .layer(shared_route::wrap_bypass(
+            |_: &Request| fixture_profile::enabled(),
+            middleware::from_fn(fixture_profile::request),
+        ))
         // Header-only scope setup. No policy read/body parse until an existing
         // owning guard asks for its configuration.
         .layer(shared_route::wrap(middleware::from_fn_with_state(
@@ -2589,6 +2612,16 @@ fn is_sso_idp_callback(path: &str) -> bool {
     !id.is_empty() && matches!(tail, "callback" | "acs")
 }
 
+/// The request's `Origin` when it is an allowed native shell origin: the only
+/// requests [`native_cors`] acts on (t121-p2: the router bypasses it otherwise).
+fn native_cors_origin(state: &AppState, req: &Request) -> Option<HeaderValue> {
+    req.headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|o| state.native_auth.allows(o))
+        .and_then(|o| HeaderValue::from_str(o).ok())
+}
+
 /// CORS for the native shells (plan §2.2; t31 D10). A request whose `Origin` is a
 /// native shell origin (`push_relay::TAURI_ORIGINS`, plus `MW_NATIVE_ORIGINS`) gets
 /// that origin echoed back, and its preflight (`OPTIONS` with
@@ -2600,13 +2633,7 @@ fn is_sso_idp_callback(path: &str) -> bool {
 /// header and send no cookies, so a cross-origin request can never carry a session
 /// cookie with the browser's consent.
 async fn native_cors(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let origin = req
-        .headers()
-        .get(header::ORIGIN)
-        .and_then(|v| v.to_str().ok())
-        .filter(|o| state.native_auth.allows(o))
-        .and_then(|o| HeaderValue::from_str(o).ok());
-    let Some(origin) = origin else {
+    let Some(origin) = native_cors_origin(&state, &req) else {
         return next.run(req).await;
     };
     if req.method() == axum::http::Method::OPTIONS
