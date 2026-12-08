@@ -6,7 +6,6 @@ import { resetToasts } from '../components/toast/toast.ts';
 import { forgetSession } from '../state/sessionRestore.ts';
 import { WORKSPACE_STORAGE_KEY } from '../realtime/workspaceStorage.ts';
 import { resetRateState } from '../api/rateAware.ts';
-import { reportOffline } from '../offline/runtime.ts';
 
 // Seed the i18n registry with the `en` catalogs so `t(id)` resolves to English
 // synchronously — keeps literal-text assertions green as strings get wrapped.
@@ -34,8 +33,10 @@ afterEach(() => resetRateState());
 // not stub reaches Node's fetch, which rejects a relative URL; the app reads
 // that as "network down" and sets the flag, and since 15a62f95e every later API
 // call first re-checks /api/me and waits. Each test starts online. (Reset before
-// rather than after, so no app of the previous test is still mounted to react.)
-beforeEach(() => reportOffline(false));
+// rather than after, so no app of the previous test is still mounted to react.) It is imported per test,
+// not at the top: a static import here changes the order modules load in, and with it the admin search
+// of PersonalPreferences.leetspeak.test.tsx stopped navigating.
+beforeEach(async () => { (await import('../offline/runtime.ts')).reportOffline(false); });
 
 // A parallel run of ~760 files slows jsdom rendering well past the 1 s default of
 // findBy*/waitFor; a test that is right fails only when the machine is busy.
