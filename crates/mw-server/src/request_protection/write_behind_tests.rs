@@ -1438,6 +1438,24 @@ pub(crate) async fn fresh_pg_database(label: &str) -> Option<String> {
     Some(format!("{base}/{name}"))
 }
 
+/// Sets the process-wide [`PG_OWNERSHIP`] switch for one test and puts the
+/// previous value back when dropped, also when the test panics. Without it a
+/// test that turns ownership on leaves it on for every later PostgreSQL test in
+/// this binary (`--test-threads=1` runs them in one process, one after another).
+/// Bind it first in the test (`let _ownership = ...`) so it is dropped last.
+#[must_use = "the switch is reset when this guard is dropped"]
+pub(crate) struct PgOwnershipFor(bool);
+impl PgOwnershipFor {
+    pub(crate) fn set(on: bool) -> Self {
+        Self(PG_OWNERSHIP.swap(on, Ordering::Relaxed))
+    }
+}
+impl Drop for PgOwnershipFor {
+    fn drop(&mut self) {
+        PG_OWNERSHIP.store(self.0, Ordering::Relaxed);
+    }
+}
+
 /// Ownership on PostgreSQL: a lone participant owns after the grace period; a
 /// second one (another process's witness session) ends it; a warm owned
 /// subject is answered with no SQL.
@@ -1447,7 +1465,7 @@ async fn pg_lone_owner_answers_warm_requests_without_sql_and_a_second_participan
         eprintln!("[write_behind] MW_TEST_PG unset: PostgreSQL leg not run");
         return;
     };
-    PG_OWNERSHIP.store(true, Ordering::Relaxed); // opt-in (MW_REQUEST_PROTECTION_PG_OWNERSHIP=on)
+    let _ownership = PgOwnershipFor::set(true); // opt-in (MW_REQUEST_PROTECTION_PG_OWNERSHIP=on)
     let key = ServerKey::generate();
     let store = Store::open(&url, key.clone()).await.unwrap();
     let accounting = WriteBehind::start(store.clone(), config(100, 4096));
@@ -1475,7 +1493,7 @@ async fn pg_lone_owner_answers_warm_requests_without_sql_and_a_second_participan
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pg_a_terminated_witness_session_ends_ownership_within_the_deadline() {
     let Some(url) = fresh_pg_database("terminate").await else { return };
-    PG_OWNERSHIP.store(true, Ordering::Relaxed);
+    let _ownership = PgOwnershipFor::set(true);
     let store = Store::open(&url, ServerKey::generate()).await.unwrap();
     let accounting = WriteBehind::start(store.clone(), config(100, 4096));
     settle_ownership_within(&accounting, true, Duration::from_secs(10)).await;
@@ -1502,6 +1520,7 @@ async fn pg_a_terminated_witness_session_ends_ownership_within_the_deadline() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pg_two_processes_merge_every_observation_and_stay_within_the_bound() {
     let Some(url) = fresh_pg_database("two").await else { return };
+    let _ownership = PgOwnershipFor::set(false); // the default; this test asserts nobody owns
     let key = ServerKey::generate();
     let limit = 60u32;
     let mut p = policy();
@@ -1657,7 +1676,7 @@ fn max_pending_is_at_least_twice_the_in_flight_limit() {
 #[tokio::test]
 async fn pg_ownership_is_off_by_default() {
     let Some(url) = fresh_pg_database("default").await else { return };
-    PG_OWNERSHIP.store(false, Ordering::Relaxed);
+    let _ownership = PgOwnershipFor::set(false);
     let store = Store::open(&url, ServerKey::generate()).await.unwrap();
     let accounting = WriteBehind::start(store, config(100, 4096));
     tokio::time::sleep(Duration::from_secs(6)).await; // past the grace period
@@ -1672,7 +1691,7 @@ async fn pg_ownership_is_off_by_default() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pg_a_dead_other_session_does_not_make_the_owner_own_before_the_grace() {
     let Some(url) = fresh_pg_database("c1").await else { return };
-    PG_OWNERSHIP.store(true, Ordering::Relaxed);
+    let _ownership = PgOwnershipFor::set(true);
     let key = ServerKey::generate();
     let store = Store::open(&url, key.clone()).await.unwrap();
     let accounting = WriteBehind::start(store.clone(), config(100, 4096));
@@ -1698,7 +1717,6 @@ async fn pg_a_dead_other_session_does_not_make_the_owner_own_before_the_grace() 
     }
     drop(other);
     settle_ownership_within(&accounting, true, Duration::from_secs(20)).await;
-    PG_OWNERSHIP.store(false, Ordering::Relaxed);
 }
 
 /// e15a C4: a slow flush moves more windows to the synchronous path.
