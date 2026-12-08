@@ -533,7 +533,7 @@ async fn publication_anchor_contract(s: Store) {
     let old_label =
         AuthorityScope::new(AuthorityKind::Subject, "old-label@authority.test").unwrap();
     assert_eq!(
-        s.authority_versions(&[old_label.clone()])
+        s.authority_versions(std::slice::from_ref(&old_label))
             .await
             .unwrap()
             .stamps
@@ -610,7 +610,7 @@ async fn publication_anchor_contract(s: Store) {
     seed_anchored_subjects(&s, &second_session).await;
     let shared = current(&s, &address).await;
     let principals = s
-        .dsr_resolve_principals(&[account.clone()], "person@alias.test")
+        .dsr_resolve_principals(std::slice::from_ref(&account), "person@alias.test")
         .await
         .unwrap();
     let person = crate::erasure::PersonIds {
@@ -627,7 +627,7 @@ async fn publication_anchor_contract(s: Store) {
         "another live account's shared subject survives"
     );
     let principals = s
-        .dsr_resolve_principals(&[second.clone()], "person@different-alias.test")
+        .dsr_resolve_principals(std::slice::from_ref(&second), "person@different-alias.test")
         .await
         .unwrap();
     let person = crate::erasure::PersonIds {

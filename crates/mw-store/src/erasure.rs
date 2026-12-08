@@ -563,7 +563,7 @@ impl Store {
                     .erase_address_everywhere(addr, &t.scope, t.request_id.as_deref(), now)
                     .await
                 {
-                    Ok(left) if left == 0 => {}
+                    Ok(0) => {}
                     Ok(left) => report
                         .errors
                         .push(format!("tombstone {}: {left} rows remain", t.seq)),

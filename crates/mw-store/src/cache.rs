@@ -61,6 +61,7 @@ pub(crate) const FOCUS_SENT_SQL: &str =
 use chrono::Utc;
 
 use crate::backend::Dialect;
+use crate::focus_contacts::SentRecipients;
 use crate::{Row, Store, StoreError, q, seal};
 
 /// Effective upstream kind, including providers projected from backend_kind.
@@ -1422,7 +1423,7 @@ impl Store {
         thread: Option<IngestThread<'_>>,
     ) -> Result<Option<MessageIngestOutcome>, StoreError> {
         if self.backend.dialect() != Dialect::Postgres
-            || (m.uidvalidity == 0 && m.uid % 2 == 0)
+            || (m.uidvalidity == 0 && m.uid.is_multiple_of(2))
             || m.uid == 0
         {
             return Ok(None);
@@ -2816,7 +2817,7 @@ impl Store {
         &self,
         account_id: &str,
         limit: i64,
-    ) -> Result<Option<(String, Vec<(String, Option<String>)>)>, StoreError> {
+    ) -> Result<Option<SentRecipients>, StoreError> {
         static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         let rows = q(SQL.get_or_init(|| {
             format!("{FOCUS_SENT_SQL} ORDER BY internaldate DESC NULLS LAST,uid DESC,stable_id")
@@ -2828,9 +2829,7 @@ impl Store {
         Ok(Self::decode_focus_sent(&rows))
     }
 
-    pub(crate) fn decode_focus_sent(
-        rows: &[Row],
-    ) -> Option<(String, Vec<(String, Option<String>)>)> {
+    pub(crate) fn decode_focus_sent(rows: &[Row]) -> Option<SentRecipients> {
         let sent = rows.first()?.get_string("sent_id");
         let page = rows
             .iter()

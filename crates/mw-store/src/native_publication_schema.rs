@@ -448,6 +448,12 @@ pub(super) fn required_triggers(pg: bool) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The tables the publication schema stamp covers.
+#[cfg(test)]
+pub(super) fn stamped_tables() -> &'static [&'static str] {
+    TABLES
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,10 +557,4 @@ mod tests {
         assert!(body("mw_authority_change_log_prune").is_none());
         assert!(functions.iter().all(|f| !f.body.contains("$$")));
     }
-}
-
-/// The tables the publication schema stamp covers.
-#[cfg(test)]
-pub(super) fn stamped_tables() -> &'static [&'static str] {
-    TABLES
 }

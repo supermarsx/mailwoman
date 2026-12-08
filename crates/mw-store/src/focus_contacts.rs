@@ -33,7 +33,7 @@ pub struct FocusContactCard {
     pub id: String,
     pub vcard_raw: String,
 }
-/// Sent-mail recipients: the sender address and each `(address, display name)`.
+/// The Sent mailbox ID and each message ID with its optional thread ID.
 pub type SentRecipients = (String, Vec<(String, Option<String>)>);
 pub struct FocusSources {
     pub sent: Option<SentRecipients>,

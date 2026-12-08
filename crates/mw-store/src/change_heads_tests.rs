@@ -243,13 +243,13 @@ async fn concurrent_writers_get_unique_gap_free_states_postgres() {
         ids.push(ingest(&first, &a, &inbox, uid).await);
     }
     let mut tasks = Vec::new();
-    for t in 0..8usize {
-        let store = if t % 2 == 0 {
+    for (t, id) in ids.into_iter().enumerate() {
+        let store = if t.is_multiple_of(2) {
             first.clone()
         } else {
             second.clone()
         };
-        let (a, id) = (a.clone(), ids[t].clone());
+        let a = a.clone();
         tasks.push(tokio::spawn(async move {
             let mut states = Vec::new();
             for n in 0..40usize {
@@ -263,7 +263,11 @@ async fn concurrent_writers_get_unique_gap_free_states_postgres() {
                         .await
                         .unwrap(),
                     _ => {
-                        let flags = if n % 2 == 0 { "[\"$seen\"]" } else { "[]" };
+                        let flags = if n.is_multiple_of(2) {
+                            "[\"$seen\"]"
+                        } else {
+                            "[]"
+                        };
                         store
                             .set_flags_batch_recorded(
                                 &a,
