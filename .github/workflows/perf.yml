@@ -9,12 +9,13 @@ name: perf
 #                        render-bench job — Lighthouse can't time an SPA route swap).
 #   • render-bench     — calendar-month-500-events < 150 ms, 5 MB HTML email open
 #                        < 300 ms, warm-nav route swap < 100 ms (median of N).
-#   • binary-size      — server release binary < 133 MB (t33-revised 2026-10-27:
-#                        measured 115.06 MB on CI at 99f51b81, +15% headroom;
-#                        26.9-revised was 91 MB from ~79 MB stripped after wasm
-#                        externalization).
-#   • image-size       — runtime container image < 205 MB (26.9-revised: measured
-#                        ~178 MB, +15% headroom).
+#   • binary-size      — server release binary < 193 MB (2026-12-08 / t141:
+#                        measured 174.9 MB on CI at 3d0f76df1, +~10%; the user
+#                        chose measured + ~10% over slower LTO builds).
+#   • image-size       — deployed runtime-static image < 290 MB (2026-12-08 /
+#                        t141: measured 263.4 MB after the web-image cuts, +~10%);
+#                        the distroless runtime image is reported, not gated.
+#                        Budgets live in the scripts (scripts/perf/*-size.sh).
 #   • bundle-catalog   — i18n Fluent catalogs stay lazy (only en/common is eager),
 #                        entry stays < 250 KB gzip (complements ci.yml `bundle-size`).
 #   • search-trend     — mw-search p95 < 50 ms, captured as a trend artifact
@@ -163,8 +164,8 @@ jobs:
         run: node scripts/perf/check-catalog-weight.mjs
 
   # ---------------------------------------------------------------------------
-  # server binary size — release `mailwoman` binary < 133 MB (t33-revised budget,
-  # 2026-10-27: ceil(115.06 MB measured on CI × 1.15); was 91 MB, 26.9-revised).
+  # server binary size — release `mailwoman` binary < 193 MB (2026-12-08 / t141:
+  # ceil(174.9 MB measured on CI × 1.10); budget in scripts/perf/binary-size.sh).
   # Builds the exact artifact the Docker runtime stage ships and stats it. Gated on
   # Linux (the shipped target); Windows/MSVC builds are ~2× larger and not the
   # artifact. GREEN at the measured+15% budget, fail-on-regression (the CI job is
@@ -172,10 +173,8 @@ jobs:
   # docs/perf/size-budget-revision.md.
   # ---------------------------------------------------------------------------
   binary-size:
-    name: server binary < 133 MB (t33-revised)
+    name: server binary < 193 MB
     runs-on: ubuntu-latest
-    env:
-      PERF_BINARY_BUDGET_MB: "133"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -184,19 +183,16 @@ jobs:
         run: sh ./scripts/perf/binary-size.sh
 
   # ---------------------------------------------------------------------------
-  # container image size — runtime image < 205 MB (26.9-revised budget). Builds the
-  # existing Dockerfile `runtime` target and reads the real image size. GREEN at the
-  # measured+15% budget, fail-on-regression: the original 30 MB assumed a core-only
-  # build and is unreachable when the full-feature binary alone is ~79 MB. A future
-  # feature-gated core SKU (or the deferred FROM-scratch/musl-static build) can
-  # re-approach the smaller number. See docs/perf/size-budget-revision.md.
+  # container image size — builds the Dockerfile `runtime-static` target (the image
+  # deploy.sh builds and supply-chain.yml publishes) and gates it < 290 MB
+  # (2026-12-08 / t141: measured 263.4 MB + ~10%); also builds `runtime` and reports
+  # its size without gating it. Budget in scripts/perf/image-size.sh.
   # ---------------------------------------------------------------------------
   image-size:
-    name: runtime image < 205 MB (26.9-revised)
+    name: deployed image (runtime-static) < 290 MB
     runs-on: ubuntu-latest
     env:
       DOCKER_BUILDKIT: "1"
-      PERF_IMAGE_BUDGET_MB: "205"
     steps:
       - uses: actions/checkout@v4
       - name: container image size gate
