@@ -9340,10 +9340,17 @@ mod query_paging_tests {
             }))
             .await;
         assert_eq!(resp["total"], json!(FOLDER));
+        // Since 9976eb6a0 an `inMailbox` total is the folder's maintained
+        // counter, read by the page statement itself: no count at all.
         assert_eq!(
             stmts.matching("COUNT(*)").len(),
+            0,
+            "the folder total comes with the page, not from a count; got {stmts:#?}"
+        );
+        assert_eq!(
+            stmts.matching("CAST(m.total AS BIGINT)").len(),
             1,
-            "exactly one count, once per query rather than once per page; got {stmts:#?}"
+            "exactly one total read, once per query rather than once per page; got {stmts:#?}"
         );
         // And the total describes the folder, not the page.
         assert_eq!(ids_of(&resp).len(), 50);

@@ -1319,14 +1319,17 @@ pub(crate) mod session_state_tests {
         // request's one state frame, the account row joins the mailbox list, and
         // the owner-existence check joins the saved searches: 11 -> 8 (cold; the
         // policy and value reads are memoized at the revision when warm).
+        // 9976eb6a0: the account, folders, saved searches, state frame and
+        // settings revision are one statement (its hot_route_sql_tests
+        // mailbox-get budget went 4 -> 1): 8 -> 5.
         let session_state = stmts.against("AS family");
         assert_eq!(
             stmts.len(),
-            8,
-            "a whole Mailbox/get request: 1 state frame + 2 method statements + \
-             4 cold account/policy resolution reads + 1 `settings_revision` read \
-             (one fresh revision validates the shared resolution inputs). \
-             Got {stmts:#?}"
+            5,
+            "a whole Mailbox/get request: 1 statement for the account, folders, \
+             saved searches, state frame and `settings_revision` (one fresh \
+             revision validates the shared resolution inputs) + 4 cold \
+             account/policy resolution reads. Got {stmts:#?}"
         );
         assert_eq!(
             stmts.against("FROM settings_revision"),
@@ -1357,16 +1360,16 @@ pub(crate) mod session_state_tests {
             "one mailbox list, joined to its account row; got {stmts:#?}"
         );
         assert_eq!(
-            stmts.against("JOIN personal_saved_search"),
+            stmts.against("FROM personal_saved_search"),
             1,
             "saved searches surface as virtual folders, so the method reads them \
              unconditionally; got {stmts:#?}"
         );
         assert_eq!(
             stmts.against("FROM accounts"),
-            2,
-            "the identity rides the mailbox list and the owner-subject existence \
-             check rides the saved-search statement; got {stmts:#?}"
+            1,
+            "the identity rides the mailbox list, and the saved searches read the \
+             same account row (one statement since 9976eb6a0); got {stmts:#?}"
         );
 
         // And the property e0 DID establish, which stands: none of this scales

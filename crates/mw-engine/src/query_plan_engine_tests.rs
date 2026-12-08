@@ -276,6 +276,23 @@ async fn private_pg(test: &str) -> Option<(Store, PgSchema)> {
 }
 
 /// A plain (unencrypted) SQLite file store and a raw pool on the same file.
+/// A raw `UPDATE messages` bypasses the folder counters every store write
+/// maintains. Since 9976eb6a0 an `inMailbox` total is the folder's counter, so
+/// recount them the way migration 0122 does after such an update.
+async fn recount_folders(pool: &sqlx::SqlitePool) {
+    sqlx::query(
+        "UPDATE mailboxes SET
+            total = (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mailboxes.id),
+            unread = (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mailboxes.id
+                AND NOT (json_valid(m.flags_json) AND json_type(m.flags_json) = 'array'
+                    AND EXISTS (SELECT 1 FROM json_each(m.flags_json) e
+                        WHERE e.type = 'text' AND e.value = 'Seen')))",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn sqlite_file(test: &str) -> (Store, sqlx::SqlitePool) {
     let dir = std::env::temp_dir().join(format!(
         "e31-{test}-{}-{}",
@@ -1140,6 +1157,7 @@ async fn stable_id_moved_across_accounts_stays_with_its_new_account() {
             .await
             .unwrap();
     }
+    recount_folders(&pool).await;
     w.engine
         .publish_current_index(
             &w.b.id,
@@ -1412,6 +1430,7 @@ async fn a_stale_document_of_another_account_is_never_returned_or_counted() {
             .await
             .unwrap();
     }
+    recount_folders(&pool).await;
     let a_rows = w.rows(&w.a).await;
     assert!(a_rows.iter().all(|r| !moved.contains(&r.id)));
     let mut n = 0;

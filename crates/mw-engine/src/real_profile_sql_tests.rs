@@ -46,7 +46,10 @@ async fn exact_default_ui_profile_five_vs_fifty_has_no_hidden_per_message_body_o
     }
     assert!(totals[0].0>0&&totals[0].1>0,"physical recorder must see reads");
     assert_eq!(totals[0],totals[1],"default UI query count must stay page-independent");
-    assert_eq!(totals[0],(6,5),"one fresh join replaces the measured7cold/6warm physical statements");
+    // (6,5) until 9976eb6a0 read the Focus sent scan and the contact
+    // candidates in one statement (its hot_route_sql_tests email-get budget
+    // went 5 -> 4 and focus_contact_batch_tests 2 -> 1 in the same commit).
+    assert_eq!(totals[0],(5,4),"one fresh join and one Focus read replace the measured 7 cold/6 warm physical statements");
 }
 #[tokio::test]
 async fn exact_reader_profile_exposes_current_full_cache_miss_and_body_use_query_families() {
