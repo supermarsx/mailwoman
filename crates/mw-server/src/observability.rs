@@ -282,6 +282,15 @@ pub fn record_http(class: &'static str, status: &'static str, seconds: f64) {
     }
 }
 
+/// Set once the request span's tracer is installed (OTLP trace export on).
+static REQUEST_TRACES_EXPORTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+/// Whether request spans are exported over OTLP (`http_metrics` then keeps its
+/// request span at INFO; otherwise it is a DEBUG span, t121-p2).
+pub(crate) fn request_traces_exported() -> bool {
+    REQUEST_TRACES_EXPORTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The CLI installs its reloadable tracing layer before opening the store.
 pub fn install_tracer_bridge(
     bridge: impl Fn(opentelemetry_sdk::trace::SdkTracer) -> Result<(), String> + Send + Sync + 'static,
@@ -379,6 +388,7 @@ pub fn init_otlp(config: &ObservabilityConfig) -> anyhow::Result<Option<OtelGuar
     if let Some(provider) = &tracer_provider {
         if let Some(bridge) = TRACER_BRIDGE.get() {
             bridge(provider.tracer("mw-server")).map_err(anyhow::Error::msg)?;
+            REQUEST_TRACES_EXPORTED.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         opentelemetry::global::set_tracer_provider(provider.clone());
     }

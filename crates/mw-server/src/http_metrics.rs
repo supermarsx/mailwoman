@@ -97,7 +97,7 @@ pub fn classify(path: &str) -> RouteClass {
     if under(path, "/jmap") || under(path, "/.well-known/jmap") {
         return RouteClass::Jmap;
     }
-    if under(path, &mw_admin::config::admin_path()) {
+    if under(path, &mw_admin::config::admin_path_shared()) {
         return RouteClass::Admin;
     }
     if under(path, "/api")
@@ -257,11 +257,24 @@ pub(crate) async fn with_recorders(
     let (method, uri) = (req.method().clone(), req.uri().clone());
     let start = Instant::now();
     use tracing::Instrument as _;
-    let span = tracing::info_span!(
-        "mailwoman.http.request",
-        route_class = class.as_str(),
-        status = tracing::field::Empty
-    );
+    // t121-p2: the per-request span is a DEBUG span (user decision), so at the
+    // default `info` filter it is never created or entered. While OTLP trace
+    // export is on, the exported span stays INFO, so `docs/deploy/telemetry.md`
+    // ("Traces: only the `mailwoman.http.request` span") holds at any level.
+    // Counters and latency histograms below are recorded either way.
+    let span = if crate::observability::request_traces_exported() {
+        tracing::info_span!(
+            "mailwoman.http.request",
+            route_class = class.as_str(),
+            status = tracing::field::Empty
+        )
+    } else {
+        tracing::debug_span!(
+            "mailwoman.http.request",
+            route_class = class.as_str(),
+            status = tracing::field::Empty
+        )
+    };
     let resp = next.run(req).instrument(span.clone()).await;
     span.record("status", resp.status().as_u16());
     // Quantize only once, at one microsecond; never truncate sub-ms durations to zero.
@@ -465,6 +478,60 @@ pub fn traffic_series() -> Vec<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// t121-p2: with the request span at DEBUG (and no subscriber enabling it),
+    /// every request is still counted and its latency recorded.
+    #[tokio::test]
+    async fn requests_are_counted_and_timed_without_the_request_span() {
+        use tower::ServiceExt as _;
+        let worker = crate::http_telemetry::start();
+        let history = crate::request_history::Recorder::new();
+        let app = axum::Router::new()
+            .route("/api/t121-span", axum::routing::get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(
+                move |req: Request, next: Next| {
+                    let (worker, history) = (worker.clone(), history.clone());
+                    async move { with_recorders(&worker, &history, req, next).await }
+                },
+            ));
+        let requests = || {
+            summary()
+                .totals
+                .iter()
+                .find(|t| t.class == RouteClass::Api)
+                .unwrap()
+                .requests
+        };
+        let before = requests();
+        let submitted = crate::http_telemetry::snapshot().submitted;
+        for _ in 0..3 {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/t121-span")
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200);
+        }
+        assert!(crate::http_telemetry::flush().await);
+        assert!(crate::http_telemetry::snapshot().submitted >= submitted + 3);
+        assert!(
+            requests() >= before + 3,
+            "the class counter counts every request"
+        );
+        assert!(
+            summary()
+                .series
+                .iter()
+                .filter_map(|minute| minute.by_class.get("api"))
+                .any(|point| point.requests > 0 && point.p50_ms > 0.0),
+            "the latency of the requests is recorded"
+        );
+    }
 
     #[test]
     fn live_p99_uses_merged_sample_rank_and_preserves_empty_wire_compatibility() {
