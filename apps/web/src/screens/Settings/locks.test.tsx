@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { clearSettings, loadSettings, type Fetcher } from '../../api/settings.ts';
 import { Notifications } from './Notifications.tsx';
+import { toasts, resetToasts } from '../../components/toast/index.ts';
 import { Preferences } from './Preferences.tsx';
 import { SettingsService } from './service.ts';
 import { DEFAULT_PREFS, type SettingsPrefs } from './prefs.ts';
@@ -62,8 +63,10 @@ describe('held account settings', () => {
     render(() => <Notifications service={service} />);
     const enabled=await screen.findByLabelText(t('settings-notif-enabled-label'));
     fireEvent.click(enabled);
-    const alert = await screen.findByText(t('settings-policy-error-locked'));
-    expect(alert.textContent).not.toContain('notifications.enabled');
+    // The notification card reports a failed save as a toast since 784c6bc0f.
+    await waitFor(() => expect(toasts().some((item) => item.message === t('settings-policy-error-locked'))).toBe(true));
+    expect(toasts().some((item) => item.message.includes('notifications.enabled'))).toBe(false);
+    resetToasts();
   });
 
   it('a held offline budget replaces the device value and cannot be edited', async () => {
