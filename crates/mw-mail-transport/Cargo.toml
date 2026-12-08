@@ -20,7 +20,7 @@ der = "0.8.1"
 rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 mw-egress = { path = "../mw-egress" }
-hickory-net = { version = "=0.26.1", features = ["dnssec-ring"] }
+hickory-net = { version = "=0.26.3", features = ["dnssec-ring"] }
 
 [dev-dependencies]
 rcgen = "0.14"

@@ -35,7 +35,7 @@ regex = { workspace = true }
 png = "0.18"
 sqlx = { workspace = true }
 url = { workspace = true }
-hickory-resolver = "=0.26.1"
+hickory-resolver = "=0.26.3"
 quick-xml.workspace = true
 altcha = "=1.1.0"
 mw-jmap = { workspace = true }

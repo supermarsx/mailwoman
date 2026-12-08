@@ -297,6 +297,24 @@ ignore = [
     "RUSTSEC-2026-0368",
     "RUSTSEC-2026-0369",
 
+    # ── t133-e1 (2026-12-07): five newer zip 8.6.0 advisories, same single path
+    # (docx-rs 0.4.22, still its newest release, `zip ^8.6.0` -> mw-export; `cargo
+    # tree -i zip@8.6.0 --target all` shows no other dependent). Each is on the READ
+    # side: -0429 and -0546 (`ZipArchive::extract`), -0548 (`ZipStreamReader`), -0545
+    # (AES-encrypted entries read without checking the authentication code), -0547
+    # (legacy Shrink/Reduce/Implode decoders preallocating the declared size). Mailwoman
+    # only WRITES DOCX through docx-rs (`crates/mw-export/src/docx.rs`: `Docx::new()`
+    # … `.build().pack(&mut buf)`, i.e. docx-rs's `zip::ZipWriter`); no crate or plugin
+    # calls `docx_rs::read_docx` or uses `zip::` directly (grep of crates/ and plugins/),
+    # so no archive is ever opened or decoded. Fixed in zip >= 9.0.0 (-0548: >= 9.0.5).
+    # Revisit with the -0367..-0369 entries above when docx-rs moves to zip 9, or if
+    # anything starts reading zip/DOCX input.
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0546",
+    "RUSTSEC-2026-0547",
+    "RUSTSEC-2026-0548",
+
     # ── 26.20 (t31-e1, 2026-10-23): zbus family UNMAINTAINED advisories.
     # RUSTSEC-2026-0370 (`zvariant`), -0371 (`zbus_names`), -0372 (`zvariant_derive`)
     # are `unmaintained` notices, not vulnerabilities; the advisories state that no
