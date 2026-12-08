@@ -64,7 +64,7 @@ export const row = style({
     '&[data-dragging="true"]': { opacity: 0.55 },
     // Where a dragged row would land: a bar on that edge of the hovered row.
     '&[data-drop="before"]::before, &[data-drop="after"]::after': {
-      content: '""', position: 'absolute', insetBlock: '-2px', inlineSize: '3px', background: vars.color.accent, borderRadius: '2px', pointerEvents: 'none',
+      content: '""', position: 'absolute', insetBlock: '-2px', inlineSize: '3px', background: vars.color.accent, borderRadius: 0, pointerEvents: 'none',
     },
     '&[data-drop="before"]::before': { insetInlineStart: '-4px' },
     '&[data-drop="after"]::after': { insetInlineEnd: '-4px' },

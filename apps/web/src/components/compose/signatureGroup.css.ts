@@ -14,5 +14,5 @@ export const list = style({ listStyle: 'none', margin: 0, padding: 0, overflow: 
 export const row = style({ display: 'grid', gap: '.1rem', width: '100%', textAlign: 'start' });
 export const editorPane = style({ minWidth: 0, overflow: 'auto', maxHeight: 'calc(70vh / var(--mw-ui-zoom, 1))' });
 
-export const scrim=style({position:'fixed',inset:0,zIndex:2000,background:'rgba(0,0,0,.4)',display:'grid',placeItems:'center',padding:'1rem'});
+export const scrim=style({position:'fixed',inset:0,zIndex:2000,background:vars.color.scrim,display:'grid',placeItems:'center',padding:'1rem'});
 export const manager=style({background:vars.color.surface,borderRadius:vars.radius.sm,padding:'1rem',width:'min(64rem,calc(96vw / var(--mw-ui-zoom, 1)))',maxHeight:'calc(90vh / var(--mw-ui-zoom, 1))',overflow:'auto'});

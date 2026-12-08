@@ -158,6 +158,12 @@ const ALLOWLIST: Allowed[] = [
     reason: 'edge on a user-chosen agenda block colour; the colour is user data with no theme counterpart',
   },
   {
+    file: 'screens/Admin/shell/stats.css.ts',
+    rule: 'gradient',
+    text: 'repeating-linear-gradient(',
+    reason: 'the legend key of the dashed chart series draws the same dashes as its line; a pattern, not a shaded surface',
+  },
+  {
     file: 'screens/Settings/linkedAccounts.css.ts',
     rule: 'gradient',
     text: 'radial-gradient(',
