@@ -449,8 +449,15 @@ describe('paging — superseded responses cannot write', () => {
       server.hold('archive');
       server.hold('trash');
 
+      // Since 0dfd1ae06 a folder load reads the stored first page before it
+      // issues the network request, so each request is sent a few microtasks
+      // after the click; flush so both requests are in flight before release.
       const archiveDone = mail.selectMailbox('archive');
+      await flush();
       const trashDone = mail.selectMailbox('trash');
+      await flush();
+      expect(server.listCalls('archive')).toHaveLength(1);
+      expect(server.listCalls('trash')).toHaveLength(1);
 
       // Selection is intent and is recorded in call order, not fetch order.
       expect(mail.selectedMailboxId()).toBe('trash');
@@ -482,6 +489,8 @@ describe('paging — superseded responses cannot write', () => {
     await withServer(server, async (mail) => {
       server.hold('archive');
       const done = mail.selectMailbox('archive');
+      await flush(); // the request is sent after the stored-page read (0dfd1ae06)
+      expect(server.listCalls('archive')).toHaveLength(1);
       server.releaseAll('archive');
       await done;
       expect(mail.messages().map((m) => m.id)).toEqual(['archive-1', 'archive-2', 'archive-3']);
@@ -517,8 +526,12 @@ describe('paging — superseded responses cannot write', () => {
     await withServer(server, async (mail) => {
       server.hold('archive');
       server.hold('trash');
+      // Flush so the archive request is in flight (it is sent after the
+      // stored-page read since 0dfd1ae06) before trash supersedes it.
       const archiveDone = mail.selectMailbox('archive');
+      await flush();
       const trashDone = mail.selectMailbox('trash');
+      await flush();
 
       const archiveCall = server.listCalls('archive')[0];
       const trashCall = server.listCalls('trash')[0];
@@ -682,6 +695,7 @@ describe('paging — appending is not loading', () => {
     await withServer(server, async (mail) => {
       server.hold('archive');
       const switched = mail.selectMailbox('archive');
+      await flush(); // the request is sent after the stored-page read (0dfd1ae06)
       await mail.loadMore();
       // No second archive request: the replace owns the spinner, and superseding
       // it with an append would abandon a spinner nothing else clears.
