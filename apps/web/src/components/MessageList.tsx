@@ -916,8 +916,10 @@ export function MessageList(props: { onOpenReplyDraft?:(id:string)=>void;hideRea
     if (count === 0) return;
     // A distant window is not the start of the folder. Keyboard navigation
     // crossing its edge fetches the adjacent range rather than getting stuck.
+    // Past the last row, fetch only while the folder may have more: with no total
+    // from the server, a short page ends it (hasMore) and the cursor clamps.
     const target=rangeOffset()+to,total=app.total();
-    if(directPaging()&&(to<0||to>=count)&&target>=0&&(total===null||target<total)&&!app.loadingMore()){
+    if(directPaging()&&(to<0||to>=count)&&target>=0&&(total===null||target<total)&&(to<0||app.hasMore())&&!app.loadingMore()){
       const scope=pagingScope();
       void app.loadMore({position:Math.max(0,target-6)}).then(()=>{
         const local=target-rangeOffset();
