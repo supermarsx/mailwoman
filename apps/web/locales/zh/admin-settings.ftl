@@ -2149,6 +2149,12 @@ admin-settings-key-attachments-bar-download-all = 下载全部按钮
 admin-settings-key-attachments-bar-show-download-buttons = 附件下载按钮
 
 admin-settings-key-attachments-bar-zip-inline-images = 下载全部ZIP中的内嵌图像
+admin-settings-key-attachments-bar-tooltip-show-name = 附件提示中的文件名
+admin-settings-help-attachments-bar-tooltip-show-name = 阅读界面中附件的提示是否显示完整文件名。
+admin-settings-key-attachments-bar-tooltip-show-size = 附件提示中的文件大小
+admin-settings-help-attachments-bar-tooltip-show-size = 阅读界面中附件的提示是否显示其大小。
+admin-settings-key-attachments-bar-tooltip-show-type = 附件提示中的文件类型
+admin-settings-help-attachments-bar-tooltip-show-type = 阅读界面中附件的提示是否显示所报告的文件类型。
 
 admin-settings-key-cap-reading-delete-sender = 允许删除发件人的所有邮件
 

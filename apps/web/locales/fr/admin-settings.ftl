@@ -2163,6 +2163,12 @@ admin-settings-key-attachments-bar-download-all = Bouton Télécharger tout
 admin-settings-key-attachments-bar-show-download-buttons = Boutons de téléchargement des pièces jointes
 
 admin-settings-key-attachments-bar-zip-inline-images = Images en ligne dans Télécharger tout ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Nom de fichier dans les infobulles des pièces jointes
+admin-settings-help-attachments-bar-tooltip-show-name = Indique si l'infobulle d'une pièce jointe dans le lecteur affiche le nom complet du fichier.
+admin-settings-key-attachments-bar-tooltip-show-size = Taille du fichier dans les infobulles des pièces jointes
+admin-settings-help-attachments-bar-tooltip-show-size = Indique si l'infobulle d'une pièce jointe dans le lecteur affiche sa taille.
+admin-settings-key-attachments-bar-tooltip-show-type = Type de fichier dans les infobulles des pièces jointes
+admin-settings-help-attachments-bar-tooltip-show-type = Indique si l'infobulle d'une pièce jointe dans le lecteur affiche le type de fichier déclaré.
 
 admin-settings-key-cap-reading-delete-sender = Autoriser la suppression de tous les messages d'un expéditeur
 

@@ -2163,6 +2163,12 @@ admin-settings-key-attachments-bar-download-all = Klicken Sie auf die Schaltflä
 admin-settings-key-attachments-bar-show-download-buttons = Schaltflächen zum Herunterladen von Anhängen
 
 admin-settings-key-attachments-bar-zip-inline-images = Inline-Bilder im Download all ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Dateiname in Anhang-Tooltips
+admin-settings-help-attachments-bar-tooltip-show-name = Ob der Tooltip eines Anhangs im Leser den vollständigen Dateinamen zeigt.
+admin-settings-key-attachments-bar-tooltip-show-size = Dateigröße in Anhang-Tooltips
+admin-settings-help-attachments-bar-tooltip-show-size = Ob der Tooltip eines Anhangs im Leser seine Größe zeigt.
+admin-settings-key-attachments-bar-tooltip-show-type = Dateityp in Anhang-Tooltips
+admin-settings-help-attachments-bar-tooltip-show-type = Ob der Tooltip eines Anhangs im Leser den gemeldeten Dateityp zeigt.
 
 admin-settings-key-cap-reading-delete-sender = Erlauben Sie das Löschen aller E-Mails von einem Absender
 

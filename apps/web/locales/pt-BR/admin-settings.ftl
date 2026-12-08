@@ -2157,6 +2157,12 @@ admin-settings-key-attachments-bar-download-all = Botão baixar tudo
 admin-settings-key-attachments-bar-show-download-buttons = Botões de download de anexos
 
 admin-settings-key-attachments-bar-zip-inline-images = Imagens embutidas em Baixar tudo ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Nome do arquivo nas dicas dos anexos
+admin-settings-help-attachments-bar-tooltip-show-name = Se a dica de um anexo no leitor mostra o nome completo do arquivo.
+admin-settings-key-attachments-bar-tooltip-show-size = Tamanho do arquivo nas dicas dos anexos
+admin-settings-help-attachments-bar-tooltip-show-size = Se a dica de um anexo no leitor mostra o tamanho dele.
+admin-settings-key-attachments-bar-tooltip-show-type = Tipo de arquivo nas dicas dos anexos
+admin-settings-help-attachments-bar-tooltip-show-type = Se a dica de um anexo no leitor mostra o tipo de arquivo informado.
 
 admin-settings-key-cap-reading-delete-sender = Permitir a exclusão de todos os e-mails de um remetente
 

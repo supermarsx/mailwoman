@@ -2175,6 +2175,12 @@ admin-settings-key-attachments-bar-download-all = Кнопка завантаж�
 admin-settings-key-attachments-bar-show-download-buttons = Кнопки завантаження вкладених файлів
 
 admin-settings-key-attachments-bar-zip-inline-images = Вбудовані зображення в Завантажити все ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Назва файлу в підказках вкладень
+admin-settings-help-attachments-bar-tooltip-show-name = Чи показує підказка вкладення в області читання повну назву файлу.
+admin-settings-key-attachments-bar-tooltip-show-size = Розмір файлу в підказках вкладень
+admin-settings-help-attachments-bar-tooltip-show-size = Чи показує підказка вкладення в області читання його розмір.
+admin-settings-key-attachments-bar-tooltip-show-type = Тип файлу в підказках вкладень
+admin-settings-help-attachments-bar-tooltip-show-type = Чи показує підказка вкладення в області читання заявлений тип файлу.
 
 admin-settings-key-cap-reading-delete-sender = Дозволити видаляти всю пошту від відправника
 

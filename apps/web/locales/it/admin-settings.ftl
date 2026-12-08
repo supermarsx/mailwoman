@@ -2157,6 +2157,12 @@ admin-settings-key-attachments-bar-download-all = Pulsante Scarica tutto
 admin-settings-key-attachments-bar-show-download-buttons = Pulsanti per il download degli allegati
 
 admin-settings-key-attachments-bar-zip-inline-images = Immagini in linea nel Scarica tutto ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Nome file nei suggerimenti degli allegati
+admin-settings-help-attachments-bar-tooltip-show-name = Se il suggerimento di un allegato nel lettore mostra il nome completo del file.
+admin-settings-key-attachments-bar-tooltip-show-size = Dimensione file nei suggerimenti degli allegati
+admin-settings-help-attachments-bar-tooltip-show-size = Se il suggerimento di un allegato nel lettore mostra la sua dimensione.
+admin-settings-key-attachments-bar-tooltip-show-type = Tipo di file nei suggerimenti degli allegati
+admin-settings-help-attachments-bar-tooltip-show-type = Se il suggerimento di un allegato nel lettore mostra il tipo di file dichiarato.
 
 admin-settings-key-cap-reading-delete-sender = Consenti l'eliminazione di tutta la posta di un mittente
 

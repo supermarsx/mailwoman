@@ -2157,6 +2157,12 @@ admin-settings-key-attachments-bar-download-all = Knop Alles downloaden
 admin-settings-key-attachments-bar-show-download-buttons = Downloadknoppen voor bijlagen
 
 admin-settings-key-attachments-bar-zip-inline-images = Inline afbeeldingen in de Download alles ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Bestandsnaam in tooltips van bijlagen
+admin-settings-help-attachments-bar-tooltip-show-name = Of de tooltip van een bijlage in de lezer de volledige bestandsnaam toont.
+admin-settings-key-attachments-bar-tooltip-show-size = Bestandsgrootte in tooltips van bijlagen
+admin-settings-help-attachments-bar-tooltip-show-size = Of de tooltip van een bijlage in de lezer de grootte toont.
+admin-settings-key-attachments-bar-tooltip-show-type = Bestandstype in tooltips van bijlagen
+admin-settings-help-attachments-bar-tooltip-show-type = Of de tooltip van een bijlage in de lezer het opgegeven bestandstype toont.
 
 admin-settings-key-cap-reading-delete-sender = Sta het verwijderen van alle e-mail van een afzender toe
 

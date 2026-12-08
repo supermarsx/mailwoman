@@ -2175,6 +2175,12 @@ admin-settings-key-attachments-bar-download-all = Pobierz wszystko, przycisk
 admin-settings-key-attachments-bar-show-download-buttons = Przyciski pobierania załączników
 
 admin-settings-key-attachments-bar-zip-inline-images = Obrazy wbudowane w Pobierz wszystko ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Nazwa pliku w podpowiedziach załączników
+admin-settings-help-attachments-bar-tooltip-show-name = Czy podpowiedź załącznika w czytniku pokazuje pełną nazwę pliku.
+admin-settings-key-attachments-bar-tooltip-show-size = Rozmiar pliku w podpowiedziach załączników
+admin-settings-help-attachments-bar-tooltip-show-size = Czy podpowiedź załącznika w czytniku pokazuje jego rozmiar.
+admin-settings-key-attachments-bar-tooltip-show-type = Typ pliku w podpowiedziach załączników
+admin-settings-help-attachments-bar-tooltip-show-type = Czy podpowiedź załącznika w czytniku pokazuje zgłoszony typ pliku.
 
 admin-settings-key-cap-reading-delete-sender = Zezwalaj na usuwanie całej poczty od nadawcy
 

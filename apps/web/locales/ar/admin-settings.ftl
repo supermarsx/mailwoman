@@ -2179,6 +2179,12 @@ admin-settings-key-attachments-bar-download-all = زر تنزيل الكل
 admin-settings-key-attachments-bar-show-download-buttons = أزرار تنزيل المرفقات
 
 admin-settings-key-attachments-bar-zip-inline-images = الصور المضمنة في تنزيل الكل ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = اسم الملف في تلميحات المرفقات
+admin-settings-help-attachments-bar-tooltip-show-name = ما إذا كان تلميح المرفق في القارئ يعرض اسم الملف الكامل.
+admin-settings-key-attachments-bar-tooltip-show-size = حجم الملف في تلميحات المرفقات
+admin-settings-help-attachments-bar-tooltip-show-size = ما إذا كان تلميح المرفق في القارئ يعرض حجمه.
+admin-settings-key-attachments-bar-tooltip-show-type = نوع الملف في تلميحات المرفقات
+admin-settings-help-attachments-bar-tooltip-show-type = ما إذا كان تلميح المرفق في القارئ يعرض نوع الملف المُبلَّغ عنه.
 
 admin-settings-key-cap-reading-delete-sender = السماح بحذف كل البريد من المرسل
 

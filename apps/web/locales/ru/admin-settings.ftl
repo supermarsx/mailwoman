@@ -2175,6 +2175,12 @@ admin-settings-key-attachments-bar-download-all = Кнопка «Загрузи�
 admin-settings-key-attachments-bar-show-download-buttons = Кнопки загрузки вложений
 
 admin-settings-key-attachments-bar-zip-inline-images = Встроенные изображения в разделе «Загрузить все» ZIP
+admin-settings-key-attachments-bar-tooltip-show-name = Имя файла во всплывающих подсказках вложений
+admin-settings-help-attachments-bar-tooltip-show-name = Показывает ли всплывающая подсказка вложения в окне чтения полное имя файла.
+admin-settings-key-attachments-bar-tooltip-show-size = Размер файла во всплывающих подсказках вложений
+admin-settings-help-attachments-bar-tooltip-show-size = Показывает ли всплывающая подсказка вложения в окне чтения его размер.
+admin-settings-key-attachments-bar-tooltip-show-type = Тип файла во всплывающих подсказках вложений
+admin-settings-help-attachments-bar-tooltip-show-type = Показывает ли всплывающая подсказка вложения в окне чтения заявленный тип файла.
 
 admin-settings-key-cap-reading-delete-sender = Разрешить удаление всей почты от отправителя
 

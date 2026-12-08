@@ -2149,6 +2149,12 @@ admin-settings-key-attachments-bar-download-all = 「すべてダウンロード
 admin-settings-key-attachments-bar-show-download-buttons = 添付ファイルのダウンロードボタン
 
 admin-settings-key-attachments-bar-zip-inline-images = すべてダウンロード ZIP のインライン画像
+admin-settings-key-attachments-bar-tooltip-show-name = 添付ファイルのツールチップにファイル名を表示
+admin-settings-help-attachments-bar-tooltip-show-name = 閲覧画面で添付ファイルのツールチップに完全なファイル名を表示するかどうか。
+admin-settings-key-attachments-bar-tooltip-show-size = 添付ファイルのツールチップにファイルサイズを表示
+admin-settings-help-attachments-bar-tooltip-show-size = 閲覧画面で添付ファイルのツールチップにサイズを表示するかどうか。
+admin-settings-key-attachments-bar-tooltip-show-type = 添付ファイルのツールチップにファイルの種類を表示
+admin-settings-help-attachments-bar-tooltip-show-type = 閲覧画面で添付ファイルのツールチップに通知されたファイルの種類を表示するかどうか。
 
 admin-settings-key-cap-reading-delete-sender = 送信者からのすべてのメールの削除を許可する
 
