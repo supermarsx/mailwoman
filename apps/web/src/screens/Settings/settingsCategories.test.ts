@@ -16,6 +16,7 @@ describe('Settings section icons (t86)', () => {
       appearance: 'palette', shortcuts: 'keyboard', notifications: 'bell', time: 'clock',
       nextcloud: 'nextcloud', packages: 'package', access: 'key',
       metadata: 'serverMetadata', 'product-security':'info',
+      assistant: 'assistant', // the Assistant section (0dfd1ae06)
     });
   });
 });
