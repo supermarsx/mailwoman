@@ -27,7 +27,7 @@ import type {EditorSlots} from './EditorRibbon.tsx';
 import type {RichTextApi} from './RichTextEditor.tsx';
 
 export interface NativeHtmlBookmark {start:number;end:number;answer?:boolean}
-export interface NativeHtmlVisualApi {capture:()=>Promise<string>;focus:()=>void;refreshImages:()=>void;undo:()=>void;redo:()=>void;historyDepth:()=>{undo:number;redo:number};bookmark:()=>NativeHtmlBookmark|null}
+export interface NativeHtmlVisualApi {capture:()=>Promise<string>;focus:()=>void;insertHtml:(html:string)=>void;refreshImages:()=>void;undo:()=>void;redo:()=>void;historyDepth:()=>{undo:number;redo:number};bookmark:()=>NativeHtmlBookmark|null}
 import type {LinkEdit} from './insert/linkEdit.ts';
 const FRAME_DOCUMENT='<!doctype html><html data-mw-native-document="true"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; style-src \'none\'; img-src data:; font-src data:; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"></head><body></body></html>';
 
@@ -173,7 +173,10 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
    const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
    if(props.htmlLimit&&clipboardHtml&&editorBodyBytes(clipboardHtml)>props.htmlLimit)throw new Error('HTML too large');
    let raw=clipboardHtml||`<p>${escape(plain).replace(/\n/g,'<br>')}</p>`;
-   if(!clipboardHtml&&!plain&&files.length){
+   // An image copied from a page or a message comes with its markup, whose
+   // remote source the policy removes: the image file is what is inserted.
+   const imagesOnly=files.length>0&&files.every(file=>file.type.startsWith('image/'))&&(clipboardHtml?(new window.DOMParser().parseFromString(clipboardHtml,'text/html').body.textContent??'').trim()==='':!plain.trim());
+   if(imagesOnly||(!clipboardHtml&&!plain&&files.length)){
     if(files.some(file=>!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)))throw new Error('Unsupported image');
     if(props.upload){const images=await props.upload(files);if(!images.length)throw new Error('Image upload failed');raw=images.map(image=>`<img src="cid:${escape(image.cid)}" alt="${escape(image.alt)}">`).join('');}
     else if(props.embedded){
@@ -215,7 +218,14 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
   });
   void pending.catch(()=>{if(!disposed)setFailed(true);});
  }
- function imageFiles(files:File[]):void {commands.restore();insert({preventDefault(){},clipboardData:{files,getData:()=>''}} as unknown as ClipboardEvent);}
+ /** The caret for an insertion from outside the frame: the user's last one, or
+  * with none yet, where the user writes: above a quoted original (its first
+  * paragraph), else the end. */
+ function restoreForInsert():void {
+  if(editor&&!commands.range()){const answer=editor.querySelector('blockquote,.mw-quote-body')?editor.querySelector(':scope > p'):null;if(answer){const range=editor.ownerDocument.createRange();range.selectNodeContents(answer);range.collapse(true);commands.setRange(range);}}
+  commands.restore();
+ }
+ function imageFiles(files:File[]):void {restoreForInsert();insert({preventDefault(){},clipboardData:{files,getData:()=>''}} as unknown as ClipboardEvent);}
  async function performClipboard(action:'copy'|'cut'|'paste',mode:PasteMode='keep'):Promise<void> {
   const host=editor;if(!host)return;commands.restore();const revision=documentRevision,range=commands.range();
   try{
@@ -259,7 +269,7 @@ export function NativeHtmlVisualEditor(props:{mentions?:MentionSource;html:strin
  createEffect(on(()=>props.revision,()=>{if(ready()){const prior=bookmark();loadDocument();record(props.html);if(prior)restoreBookmark(prior);}},{defer:true}));
  createEffect(()=>{background();app?.theme();app?.appearance();markers();if(ready())queueMicrotask(()=>{if(!disposed&&editor)installStyles(editor.ownerDocument);});});
  onMount(()=>{const root=frame.ownerDocument.documentElement,observer=new MutationObserver(()=>{if(!disposed&&editor)installStyles(editor.ownerDocument);});observer.observe(root,{attributes:true});onCleanup(()=>observer.disconnect());});
- onMount(()=>{const editorApi:NativeHtmlVisualApi={async capture(){await admitted;let latest:Promise<void>;do{latest=pending;await latest;}while(latest!==pending);if(disposed)throw new DOMException('Editor closed','AbortError');return changed?serialize():stripEditorMarkers(props.html);},focus:focusEditor,refreshImages:()=>previewImages(documentRevision),undo:()=>moveHistory(-1),redo:()=>moveHistory(1),historyDepth:()=>({undo:historyIndex(),redo:historyLength()-historyIndex()-1}),bookmark};setApi({...editorApi,appendHtml:value=>{commands.restore();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);},setHtml:value=>{pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(safe=>{if(disposed)return;loadDocument(safe.html);emit();});void pending.catch(()=>setFailed(true));}});props.onReady(editorApi);});
+ onMount(()=>{const editorApi:NativeHtmlVisualApi={async capture(){await admitted;let latest:Promise<void>;do{latest=pending;await latest;}while(latest!==pending);if(disposed)throw new DOMException('Editor closed','AbortError');return changed?serialize():stripEditorMarkers(props.html);},focus:focusEditor,refreshImages:()=>previewImages(documentRevision),undo:()=>moveHistory(-1),redo:()=>moveHistory(1),historyDepth:()=>({undo:historyIndex(),redo:historyLength()-historyIndex()-1}),bookmark,insertHtml:value=>{restoreForInsert();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);}};setApi({...editorApi,appendHtml:value=>{commands.restore();insert({preventDefault(){},clipboardData:{files:[],getData:(type:string)=>type==='text/html'?value:''}} as unknown as ClipboardEvent);},setHtml:value=>{pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(safe=>{if(disposed)return;loadDocument(safe.html);emit();});void pending.catch(()=>setFailed(true));}});props.onReady(editorApi);});
  onCleanup(()=>{disposed=true;if(viewTimer!==undefined)clearTimeout(viewTimer);finishReady();undoListeners();});
  return <div class={css.visual}><NativeHtmlRibbon commands={commands} version={version} ready={ready} {...(props.ribbonSlots?{ribbonSlots:props.ribbonSlots}:{})} {...(props.externalHistory===undefined?{}:{externalHistory:props.externalHistory})} history={api} fontDialogRequest={fontRequest} format={format} painter={painter} clipboard={clipboard} images={imageFiles} canImages={Boolean(props.upload||props.embedded)} report={setError} zoom={value=>{if(editor)editor.style.zoom=String(value/100);}} view={()=>({dark:dark(),markers:markers()})} toggleView={kind=>{if(kind==='dark')toggleBackground();else setMarkers(value=>!value);}}/><iframe ref={frame} class={css.frame} data-surface={background()} title={t('mail-compose-html-visual')} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcdoc={FRAME_DOCUMENT} onLoad={loaded}/><span role="status">{error()|| (failed()?t('mail-compose-html-failed'):'')}</span></div>;
 }
