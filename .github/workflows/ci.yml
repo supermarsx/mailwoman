@@ -959,7 +959,14 @@ jobs:
           RADICALE_URL: "http://127.0.0.1:5232"
           RADICALE_USER: testuser
           RADICALE_PASS: testpass
-        run: cargo test -p mw-dav -p mw-carddav -p mw-engine -- --ignored
+        # mw-engine is scoped to its Radicale test file (tests/pim.rs). A bare
+        # `-p mw-engine -- --ignored` also ran every other ignored mw-engine test:
+        # the PostgreSQL legs (MW_TEST_PG is not set here; store-dual-backend runs
+        # them), serial cost diagnostics and a documented known-bug case, none of
+        # which is a CalDAV/CardDAV conformance check.
+        run: |
+          cargo test -p mw-dav -p mw-carddav -- --ignored
+          cargo test -p mw-engine --test pim -- --ignored
       - name: server logs on failure
         if: failure()
         run: docker compose -f docker-compose.dev.yml logs --no-color radicale
