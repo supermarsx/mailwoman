@@ -259,7 +259,13 @@ pub struct AdminBackendAdapter {
     store: Store,
     /// The engine whose account runtimes a disable stops. `None` in proxy mode
     /// and for the `mailwoman admin` CLI, which run no engine in their process.
-    engine: Option<Arc<mw_engine::Engine>>,
+    ///
+    /// Weak: the engine holds this adapter itself (its audit feed is the
+    /// [`AdminAuditFeed`] over the same `Admin`), so a strong reference made a
+    /// cycle that kept every engine, its store pool and its search index alive
+    /// after the app was dropped. A disable after the engine is gone has no
+    /// runtime to stop.
+    engine: Option<std::sync::Weak<mw_engine::Engine>>,
 }
 
 impl AdminBackendAdapter {
@@ -273,7 +279,7 @@ impl AdminBackendAdapter {
     /// Give the adapter the running engine, so that disabling an account drops
     /// its runtime at the moment the flag is written.
     pub fn with_engine(mut self, engine: Option<Arc<mw_engine::Engine>>) -> Self {
-        self.engine = engine;
+        self.engine = engine.as_ref().map(Arc::downgrade);
         self
     }
 
@@ -282,7 +288,7 @@ impl AdminBackendAdapter {
     /// for an account with no runtime. Call before the account's sessions are
     /// deleted: a session is one of the places a name is read from.
     async fn stop_engine_work(&self, name: &str) -> Result<(), AdminError> {
-        let Some(engine) = &self.engine else {
+        let Some(engine) = self.engine.as_ref().and_then(std::sync::Weak::upgrade) else {
             return Ok(());
         };
         for id in self
@@ -1138,5 +1144,71 @@ mod oauth_single_use_tests {
             )
             .await;
         }
+    }
+}
+
+/// t142: an engine-mode app must not keep its engine (and with it the store's
+/// connection pool, the search index's writer threads and the index publisher
+/// thread) alive after the app and its runtime are gone. The engine's audit
+/// feed holds the `Admin`, and the `Admin`'s backend used to hold the engine:
+/// a reference cycle that leaked one engine per app built in a process.
+#[cfg(test)]
+mod engine_release_tests {
+    use std::cell::RefCell;
+
+    #[test]
+    fn a_dropped_engine_mode_app_releases_its_engine() {
+        // `build_app` is a large future in a debug build; give it room.
+        let worker = std::thread::Builder::new()
+            .stack_size(32 << 20)
+            .spawn(|| {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .thread_stack_size(32 << 20)
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                let path = std::env::temp_dir()
+                    .join(format!("mw-engine-release-{}.db", uuid::Uuid::new_v4()));
+                let engine = runtime.block_on(async {
+                    let (router, state) = crate::websocket_actions::test_control::STATE
+                        .scope(RefCell::new(None), async {
+                            let (router, _push) = crate::build_app_full(
+                                crate::AppConfig {
+                                    db_path: path.to_string_lossy().into_owned(),
+                                    server_key_hex: Some(mw_store::ServerKey::generate().to_hex()),
+                                    web_dir: None,
+                                    cookie_secure: false,
+                                    mode: crate::ServerMode::Engine,
+                                    hardening: Default::default(),
+                                    security: Default::default(),
+                                },
+                                crate::V6Config {
+                                    admin_enabled: true,
+                                    ..Default::default()
+                                },
+                            )
+                            .await
+                            .unwrap();
+                            let state = crate::websocket_actions::test_control::STATE
+                                .with(|slot| slot.borrow_mut().take().expect("built state"));
+                            (router, state)
+                        })
+                        .await;
+                    let engine = std::sync::Arc::downgrade(state.engine.as_ref().expect("engine mode"));
+                    drop(router);
+                    drop(state);
+                    engine
+                });
+                // Tasks spawned by the app hold clones until their runtime stops.
+                drop(runtime);
+                let released = engine.upgrade().is_none();
+                let _ = std::fs::remove_file(&path);
+                released
+            })
+            .unwrap();
+        assert!(
+            worker.join().unwrap(),
+            "the engine outlived its app and runtime: something still holds it"
+        );
     }
 }

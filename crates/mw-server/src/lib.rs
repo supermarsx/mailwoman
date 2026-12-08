@@ -1434,7 +1434,7 @@ async fn build_app_inner(
     // engine); proxy mode has no engine, so inbound stays a no-op there.
     if let Some(engine) = &engine {
         webhooks::set_inbound_dispatcher(Some(Arc::new(EngineWebhookActionSink {
-            engine: engine.clone(),
+            engine: Arc::downgrade(engine),
         })));
     }
 
@@ -2089,7 +2089,9 @@ fn router(
 ///     (`Copy`/`Forward`/`ReplyTemplate`/`Notify`/`Stop`) are recognized as a no-op
 ///     (`fired: 0`), mirroring the engine's own ingest-time rule application.
 struct EngineWebhookActionSink {
-    engine: Arc<Engine>,
+    /// Weak: the sink lives in a process-wide slot, so a strong reference kept
+    /// the last app's engine (and its store) alive after that app was dropped.
+    engine: std::sync::Weak<Engine>,
 }
 
 #[async_trait::async_trait]
@@ -2102,7 +2104,7 @@ impl webhooks::WebhookActionSink for EngineWebhookActionSink {
         match action {
             webhooks::InboundAction::RunRules { envelope } => {
                 let rules = self
-                    .engine
+                    .engine()?
                     .get_rules(account)
                     .await
                     .map_err(|e| e.to_string())?;
@@ -2132,6 +2134,12 @@ impl webhooks::WebhookActionSink for EngineWebhookActionSink {
 }
 
 impl EngineWebhookActionSink {
+    fn engine(&self) -> Result<Arc<Engine>, String> {
+        self.engine
+            .upgrade()
+            .ok_or_else(|| "the mail engine has stopped".to_string())
+    }
+
     /// Apply one Sieve [`Action`](mw_sieve::Action) to `message_id` via the engine's
     /// JMAP surface. Returns the fired count (`1` when a mutation was issued).
     async fn apply_sieve_action(
@@ -2160,7 +2168,7 @@ impl EngineWebhookActionSink {
                 "wh0"
             ]]
         });
-        let resp = self.engine.handle_jmap(account, &request).await;
+        let resp = self.engine()?.handle_jmap(account, &request).await;
         if jmap_updated(&resp, message_id) {
             Ok(webhooks::WebhookDispatch { fired: 1 })
         } else {
@@ -2176,7 +2184,7 @@ impl EngineWebhookActionSink {
         let request = json!({
             "methodCalls": [["Mailbox/get", { "accountId": account, "ids": null }, "mb0"]]
         });
-        let resp = self.engine.handle_jmap(account, &request).await;
+        let resp = self.engine()?.handle_jmap(account, &request).await;
         let list = resp
             .get("methodResponses")
             .and_then(Value::as_array)
