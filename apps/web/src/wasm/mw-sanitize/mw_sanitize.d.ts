@@ -41,17 +41,16 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly sanitizeEmailHtml: (a: number, b: number) => [number, number];
-    readonly sanitizeEmailHtmlReader: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly sanitizeEmailHtmlReaderSafe: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly sanitizeEmailHtmlReaderSafeStrip: (a: number, b: number) => [number, number];
-    readonly sanitizeEmailHtmlReaderStrip: (a: number, b: number) => [number, number];
-    readonly sanitizeSignatureHtml: (a: number, b: number) => [number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_start: () => void;
+    readonly sanitizeEmailHtml: (a: number, b: number, c: number) => void;
+    readonly sanitizeEmailHtmlReader: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly sanitizeEmailHtmlReaderSafe: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly sanitizeEmailHtmlReaderSafeStrip: (a: number, b: number, c: number) => void;
+    readonly sanitizeEmailHtmlReaderStrip: (a: number, b: number, c: number) => void;
+    readonly sanitizeSignatureHtml: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_export: (a: number, b: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
