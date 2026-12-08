@@ -316,7 +316,13 @@ limits() {
     got=$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$1" | awk '{printf "%d %.2f", $1, $2 / 1e9}')
     [[ $got == "$2 $3" ]] || fail "$4: memory and CPU limits are '$got', expected '$2 $3'"
 }
-limits "$CID" 1073741824 2.00 'a new installation'
+# init writes MEMORY_LIMIT=4g CPU_LIMIT=4 (017a1a838). deploy lowers the CPU
+# limit to what Docker can use, and lowers memory only on hosts under about
+# 7 GiB (the app's share of the host: stack_app_memory_limit in
+# deploy-stack.sh). The hosted runner has 4 CPUs and 16 GiB, so 4 GiB stands.
+HOST_CPUS=$(docker info --format '{{.NCPU}}')
+DEFAULT_CPUS=$((HOST_CPUS < 4 ? HOST_CPUS : 4))
+limits "$CID" 4294967296 "$DEFAULT_CPUS.00" 'a new installation'
 app_env "$CID" | grep -E '^MW_IMAGE_DIGEST=([^@]+@)?sha256:[0-9a-f]{64}$' >/dev/null || fail "MW_IMAGE_DIGEST is not in the app's environment: $(app_env "$CID" | grep IMAGE_DIGEST)"
 [[ $(docker inspect --format '{{.State.Health.Status}}' "$CID") == healthy ]] || fail 'not healthy'
 [[ $(docker inspect --format '{{.Config.User}}' "$CID") == 65532:65532 ]] || fail 'not nonroot'
@@ -443,7 +449,6 @@ cat "$STATE/app.env.saved" > "$STATE/app.env"
 rm -- "$STATE/app.env.saved"
 # A config deploy takes another backup and preserves the key and data. It also
 # applies edited limits; a CPU limit above what Docker can use is lowered to that.
-HOST_CPUS=$(docker info --format '{{.NCPU}}')
 set_config MEMORY_LIMIT=768m CPU_LIMIT=999
 run deploy --no-build 2> "$STATE/limits.log" || { cat "$STATE/limits.log" >&2; fail 'config deploy failed'; }
 app_env "$(dc ps -q mailwoman)" | grep -Fx "MW_UPSTREAM_DEFAULT=$JMAP_UPSTREAM" >/dev/null || fail 'UPSTREAM_DEFAULT did not reach the app as MW_UPSTREAM_DEFAULT'
@@ -464,7 +469,7 @@ docker volume inspect "$OLD_VOLUME" >/dev/null || fail 'restore deleted old data
 CID=$(dc ps -q mailwoman)
 docker cp "$CID:/data/uploads/deploy-test-object" "$STATE/restored-object"
 [[ $(cat "$STATE/restored-object") == before-snapshot ]] || fail 'upload object did not restore'
-limits "$CID" 1073741824 2.00 'after rolling back the limit change'
+limits "$CID" 4294967296 "$DEFAULT_CPUS.00" 'after rolling back the limit change'
 if app_env "$CID" | grep -F 'MW_UPSTREAM_DEFAULT=' >/dev/null; then fail 'the rollback kept the UPSTREAM_DEFAULT the snapshot did not have'; fi
 
 # Corrupt snapshots are refused before taking down the live application.
