@@ -2162,7 +2162,24 @@ jobs:
         # while re-exposing this job to the same artifact. `--include-ignored` is
         # unaffected: the live-Postgres `#[ignore]`d tests are lib and integration
         # tests, which is precisely what `--lib --tests` selects.
-        run: cargo test -p mw-store -p mw-engine -p mw-server-core -p mw-server --no-fail-fast --lib --tests -- --include-ignored --test-threads=1
+        #
+        # --skip (t121-cifix): with MW_TEST_PG exported, `--include-ignored` also
+        # starts four PostgreSQL MEASUREMENTS that are ignored for that reason and
+        # are run by hand with `-- --ignored --nocapture`. They are not contracts:
+        # m5_postgres_index_rebuild seeds 100,000 messages and asserts an EMPTY
+        # database (this step's database is shared, so it fails here);
+        # projection_triggers_per_row_cost_is_flat_postgres gates on a timing ratio
+        # (<= 1.2) that a shared runner cannot hold; the two *_cost_postgres tests
+        # only print timings. The correctness legs beside them
+        # (migration_0122_recount_matches_rows_postgres, the projection drift,
+        # oracle and trigger tests) still run. Substring match: each name is unique.
+        run: >-
+          cargo test -p mw-store -p mw-engine -p mw-server-core -p mw-server --no-fail-fast --lib --tests --
+          --include-ignored --test-threads=1
+          --skip m5_postgres_index_rebuild
+          --skip migration_0125_backfill_cost_postgres
+          --skip projection_triggers_per_row_cost_is_flat_postgres
+          --skip migration_0122_recount_cost_postgres
       # MARKER ONLY — never fails the job. A skip whose reason names no gate
       # variable cannot be asserted by a list, so it is invisible to
       # MW_REQUIRE_LIVE; t24-e18's UNMATCHED line makes those countable, and this
