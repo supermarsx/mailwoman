@@ -184,6 +184,8 @@ fn route_eligibility_table() {
     ] {
         assert!(!ok(&Method::GET, custom, Some(query)), "{query}");
     }
+    let console = mw_admin::config::admin_path();
+    let console_users = mw_admin::config::admin_route("/api/users");
     for path in [
         "/api/accounts",
         "/api/login",
@@ -192,8 +194,8 @@ fn route_eligibility_table() {
         "/api/login/2fa",
         "/api/account/2fa",
         "/api/sso/providers",
-        "/admin",
-        "/admin/api/users",
+        &console,
+        &console_users,
         "/api/account/sessions",
         "/api/account/security/history",
         "/api/public-config",
@@ -316,7 +318,10 @@ fn excluded_routes_keep_the_original_readers() {
             ("sign-in challenge", get(&f, "/api/signin/challenge")),
             ("account 2fa", get(&f, "/api/account/2fa")),
             ("sessions list", get(&f, "/api/account/sessions")),
-            ("console", get(&f, "/admin/api/users")),
+            (
+                "console",
+                get(&f, &mw_admin::config::admin_route("/api/users")),
+            ),
             (
                 "write",
                 request(&f, "PUT", "/api/account/preferences", Some(json!({}))),

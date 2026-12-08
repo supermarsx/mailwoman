@@ -221,7 +221,11 @@ async fn probe_policy_refresh_observes_writes_from_an_independent_store() {
 
 #[tokio::test]
 async fn admitted_probe_requests_do_not_read_the_database() {
-    use axum::{body::Body, extract::ConnectInfo, http::Request};
+    use axum::{
+        body::Body,
+        extract::ConnectInfo,
+        http::{Request, header},
+    };
     use tower::ServiceExt;
 
     let (app, _) = app_with_store(
@@ -235,6 +239,8 @@ async fn admitted_probe_requests_do_not_read_the_database() {
     for path in ["/healthz", "/readyz"] {
         let request = Request::builder()
             .uri(path)
+            // A missing HTTP/1.1 Host is itself a protocol anomaly and is audited.
+            .header(header::HOST, "probe.example")
             .extension(ConnectInfo(
                 "203.0.113.1:40000".parse::<SocketAddr>().unwrap(),
             ))
