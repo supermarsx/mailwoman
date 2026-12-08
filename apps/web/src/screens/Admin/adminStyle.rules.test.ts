@@ -43,7 +43,7 @@ interface Allowed {
   rule: AdminRule;
   text: string;
   /** The lane that owns the fix. */
-  owner: 'f33' | 'diagnostics-tables';
+  owner: 'f33' | 'diagnostics-tables' | 'admin-shell';
   reason: string;
 }
 
@@ -53,6 +53,11 @@ const ALLOWLIST: Allowed[] = [{
   text: 'checkTable: minInlineSize 56rem without max-width',
   owner: 'diagnostics-tables',
   reason: 'Five-column data table is inside the named, keyboard-focusable checkTableScroll region with maxInlineSize 100% and overflowX auto. diagnostics-table-live verifies containment at 390px; shrinking the table would make its columns unreadable.',
+}, {
+  file: 'shell/AdminAccountButtons.tsx', rule: 'inline-style',
+  text: 'style= attribute',
+  owner: 'admin-shell',
+  reason: "The avatar background and ink are colours the user chose (ff8b12020), so no class can hold them. The value is a Solid style object, applied through style.setProperty (CSSOM), which style-src 'self' allows; no literal style attribute reaches the markup. components/accounts/MailboxAvatar.tsx applies the same look the same way.",
 }];
 
 // ── source handling ─────────────────────────────────────────────────────────
