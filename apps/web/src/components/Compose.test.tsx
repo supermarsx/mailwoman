@@ -120,7 +120,10 @@ const IDENTITIES: Identity[] = [
 ];
 
 describe('Compose', () => {
-  beforeEach(async () => { localStorage.clear();clearDrafts(); await allowSendChecks(); });
+  // The composer's own JMAP client uses the global fetch; a case that does not stub it gets a
+  // network failure, which marks the module-level offline state. Offline, every API request first
+  // waits for a revalidation that belongs to the earlier case's app, so reset it for each case.
+  beforeEach(async () => { localStorage.clear();clearDrafts();reportOffline(false); await allowSendChecks(); });
   afterEach(() => clearSettings());
 
   /**
