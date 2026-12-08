@@ -500,3 +500,61 @@ fn a_decode_error_is_returned_and_not_cached() {
         assert!(!cache.contains(key));
     });
 }
+
+// ---------------------------------------------------------------------------
+// In-process cost of one GET (router, one thread): memory answer, 304, and the
+// database path. Measurement only: `cargo test ... in_process_cost -- --ignored --nocapture`.
+// ---------------------------------------------------------------------------
+
+async fn in_process_cost(url: String, label: &'static str) {
+    let f = Fixture::new(url).await;
+    let authority = authority(&f.writer, &f.session).await;
+    f.ready(&f.b, SHORT).await;
+    f.mirror(&f.b).await;
+    let saved = call(&f.b, put(&f.writer, &f.session, PREFS, &authority, "\"0\"", prefs("vim")), SHORT).await;
+    assert_eq!(saved.status, StatusCode::OK);
+    let uri = customization_uri(&f.account);
+    let rounds = 400u32;
+    for (route, path) in [("account-preferences", PREFS.to_owned()), ("appearance-customization", uri)] {
+        let tag = until_memory(&f.b, || get(&f.session, &path, None)).await.etag();
+        for (arm, mode, inm) in [("memory", SHORT, None), ("304", SHORT, Some(tag.clone())), ("off-mode", OFF, None)] {
+            let (mut reads, started) = (0u64, std::time::Instant::now());
+            for _ in 0..rounds {
+                let reply = call(&f.b, get(&f.session, &path, inm.as_deref()), mode).await;
+                assert!(reply.status == StatusCode::OK || reply.status == StatusCode::NOT_MODIFIED);
+                reads += reply.reads;
+            }
+            let micros = started.elapsed().as_micros() as f64 / f64::from(rounds);
+            eprintln!("{}", json!({"kind":"t135-in-process","backend":label,"route":route,"arm":arm,"usPerRequest":micros.round(),"readsPerRequest":reads as f64 / f64::from(rounds)}));
+        }
+    }
+    // The cache's own load, without the router.
+    let key = personal_storage::key("ui-preferences", &authority);
+    let mirror = f.mirror(&f.b).await;
+    for (arm, with_mirror) in [("cache-load-memory", true), ("cache-load-revalidate", false)] {
+        let started = std::time::Instant::now();
+        for _ in 0..rounds {
+            f.b.state.settings_cache.load(with_mirror.then_some(&*mirror), &f.b.state.store, &key, ui_preferences::encode).await.unwrap().unwrap();
+        }
+        eprintln!("{}", json!({"kind":"t135-in-process","backend":label,"route":"account-preferences","arm":arm,"usPerRequest":(started.elapsed().as_micros() as f64 / f64::from(rounds)).round()}));
+    }
+    let disabled = SettingsCache::with_bytes(0);
+    let started = std::time::Instant::now();
+    for _ in 0..rounds {
+        disabled.load(None, &f.b.state.store, &key, ui_preferences::encode).await.unwrap().unwrap();
+    }
+    eprintln!("{}", json!({"kind":"t135-in-process","backend":label,"route":"account-preferences","arm":"cache-load-size-0","usPerRequest":(started.elapsed().as_micros() as f64 / f64::from(rounds)).round()}));
+}
+
+#[test]
+#[ignore = "measurement"]
+fn sqlite_in_process_cost() {
+    pg::run(|| async { in_process_cost(pg::sqlite_db(), "sqlite").await });
+}
+
+#[test]
+#[ignore = "measurement"]
+fn postgres_in_process_cost() {
+    let Some(dsn) = pg::pg_dsn() else { return };
+    pg::run(move || async move { in_process_cost(pg::pg_schema(&dsn).await, "postgres").await });
+}
