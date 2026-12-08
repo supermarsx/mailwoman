@@ -97,7 +97,9 @@ export function analyzeFile(ts, fileName, src) {
   const candidates = []; // { id, line, why }
   const literals = []; // { id, line }
   const arrays = new Map(); // const NAME = ['a', 'b'] -> strings
-  const loopedArrays = []; // NAME in NAME.map((c) => loadCatalog(c))
+  const loopedArrays = []; // NAME in NAME.map((c) => loadCatalog(c)) or for (const c of NAME) loadCatalog(c)
+  const exportedArrays = new Map(); // export const NAME = ['a', 'b'] -> strings
+  const bindings = new Map(); // local imported name -> { spec, name } (the exported name)
   const lineOf = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
   const ignored = (line) => {
     const lines = src.split(/\r?\n/);
@@ -138,6 +140,9 @@ export function analyzeFile(ts, fileName, src) {
           if (c && !c.name && c.namedBindings && ts.isNamedImports(c.namedBindings)) {
             names = c.namedBindings.elements.filter((e) => !e.isTypeOnly).map((e) => (e.propertyName ?? e.name).text);
           }
+          if (c?.namedBindings && ts.isNamedImports(c.namedBindings)) {
+            for (const e of c.namedBindings.elements) if (!e.isTypeOnly) bindings.set(e.name.text, { spec, name: (e.propertyName ?? e.name).text });
+          }
           if (names === null || names.length > 0) imports.push({ spec, names });
         }
       } else if (!n.isTypeOnly) {
@@ -176,11 +181,30 @@ export function analyzeFile(ts, fileName, src) {
         if (callsLoad) loopedArrays.push(n.expression.expression.text);
       }
     }
+    // for (const c of NAME) loadCatalog(c)  — the loop variable must be what is loaded.
+    if (ts.isForOfStatement(n) && ts.isIdentifier(n.expression) && ts.isVariableDeclarationList(n.initializer)
+      && n.initializer.declarations.length === 1 && ts.isIdentifier(n.initializer.declarations[0].name)) {
+      const loopVar = n.initializer.declarations[0].name.text;
+      let callsLoad = false;
+      const scan = (x) => {
+        if (ts.isCallExpression(x) && LOAD_FNS.has(calleeName(ts, x.expression) ?? '')
+          && x.arguments[0] && ts.isIdentifier(x.arguments[0]) && x.arguments[0].text === loopVar) callsLoad = true;
+        ts.forEachChild(x, scan);
+      };
+      scan(n.statement);
+      if (callsLoad) loopedArrays.push(n.expression.text);
+    }
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
       let init = n.initializer;
       while (ts.isAsExpression(init) || ts.isSatisfiesExpression?.(init)) init = init.expression;
       if (ts.isArrayLiteralExpression(init)) {
-        arrays.set(n.name.text, init.elements.map((el) => stringOf(ts, el)).filter((s) => s !== undefined));
+        const strings = init.elements.map((el) => stringOf(ts, el)).filter((s) => s !== undefined);
+        arrays.set(n.name.text, strings);
+        const statement = n.parent?.parent;
+        const exported = statement && ts.isVariableStatement(statement) && statement.parent === sf
+          && (statement.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        // Only a fully literal array can be followed from another file.
+        if (exported && strings.length === init.elements.length) exportedArrays.set(n.name.text, strings);
       }
     }
     if (ts.isPropertyAssignment(n)) {
@@ -194,11 +218,15 @@ export function analyzeFile(ts, fileName, src) {
   };
   visit(sf);
   for (const name of loopedArrays) for (const s of arrays.get(name) ?? []) loads.add(s);
+  // A looped array imported from another file: resolved across files in checkLoaded.
+  const importedLoops = loopedArrays.filter((name) => !arrays.has(name) && bindings.has(name)).map((name) => bindings.get(name));
 
   return {
     imports,
     reexports,
     loads,
+    exportedArrays,
+    importedLoops,
     candidates: candidates.filter((c) => !ignored(c.line)),
     literals: literals.filter((l) => !ignored(l.line)).map(({ id, line, node }) => ({ id, line, node, direct: tArgs.has(node) })),
     sf,
@@ -328,8 +356,20 @@ export async function checkLoaded(ts, { srcDir, enDir, repoRoot, allowlist = [] 
   const info = new Map();
   for (const f of files) {
     const a = analyzeFile(ts, f, await readFile(f, 'utf8'));
-    if (UNGUARANTEED_LOADERS.has(relative(srcDir, f).split(sep).join('/'))) a.loads = new Set();
     info.set(f, a);
+  }
+  // `for (const c of LIST) loadCatalog(c)` where LIST is a literal array exported
+  // by an imported module: the file loads every catalog that array names.
+  const fileSet = new Set(files);
+  for (const f of files) {
+    const a = info.get(f);
+    for (const { spec, name } of a.importedLoops) {
+      const target = resolveImport(f, spec, fileSet);
+      for (const s of (target && info.get(target).exportedArrays.get(name)) ?? []) a.loads.add(s);
+    }
+  }
+  for (const f of files) {
+    if (UNGUARANTEED_LOADERS.has(relative(srcDir, f).split(sep).join('/'))) info.get(f).loads = new Set();
   }
   // A file nothing reaches from the entry is never shown; it is checked once
   // something mounts it.

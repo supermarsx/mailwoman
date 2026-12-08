@@ -1,7 +1,6 @@
 {
   "_comment": "Literals accepted by no-hardcoded-strings.mjs without t(). Matched on the exact text in any in-scope file. Every entry needs a reason. Prefer t() or a `// i18n-ignore: <reason>` comment at the site; add an entry here only for text that is the same in every language or cannot be translated where it renders. BASELINE DEBT entries are pre-t32 untranslated copy that the t32 i18n pass removes; delete an entry once its text is gone (the script lists unused entries).",
   "entries": [
-    {"text": "Loading…", "reason": "BOOTSTRAP: App.tsx outer Suspense fallback renders before any catalog has loaded, so t() would show the id."},
     {"text": "https://stats.example.com", "reason": "RFC 2606 example origin used as a placeholder (Admin/AnalyticsTag.tsx origin fields); reserved names are left as they are in every language."},
     {"text": "https://cloud.example.com", "reason": "RFC 2606 example origin used as a placeholder (Admin/ConfigBackupNextcloud.tsx server URL); reserved names are left as they are in every language."},
     {"text": "https://cdn.example.com/tag.js", "reason": "RFC 2606 example URL used as a placeholder (Admin/AnalyticsTag.tsx script URL); reserved names are left as they are in every language."},
@@ -51,8 +50,6 @@
     {"text": "DKIM · SPF · DMARC", "reason": "Protocol, record type or algorithm name (IETF/standard acronym); the same in every language."},
     {"text": "HTTP CONNECT", "reason": "Protocol, record type or algorithm name (IETF/standard acronym); the same in every language."},
     {"text": "SOCKS5", "reason": "Protocol, record type or algorithm name (IETF/standard acronym); the same in every language."},
-    {"text": "MIME", "reason": "Protocol, record type or algorithm name (IETF/standard acronym); the same in every language."},
-    {"text": "SHA-256", "reason": "Protocol, record type or algorithm name (IETF/standard acronym); the same in every language."},
     {"text": "client_secret_basic", "reason": "OAuth 2.0 token endpoint auth method identifiers (RFC 7591); shown verbatim because admins must match the IdP config."},
     {"text": "client_secret_post", "reason": "OAuth 2.0 token endpoint auth method identifiers (RFC 7591); shown verbatim because admins must match the IdP config."},
     {"text": "example.org", "reason": "RFC 2606 reserved example domain/URL used as a placeholder (JMAP well-known path per RFC 8620, Webmin's default port); left as is in every language."},
@@ -63,6 +60,20 @@
     {"text": "mbox", "reason": "Mailbox file format name with its file extension; format names are not translated."},
     {"text": "EML (.eml)", "reason": "Mailbox file format name with its file extension; format names are not translated."},
     {"text": "Maildir (.tar)", "reason": "Mailbox file format name with its file extension; format names are not translated."},
-    {"text": "application/octet-stream", "reason": "MIME media type shown as the fallback content type; a protocol token, not language text."}
+    {"text": "application/octet-stream", "reason": "MIME media type shown as the fallback content type; a protocol token, not language text."},
+    {"text": "a@example.org, b@example.org", "reason": "RFC 2606 example addresses used as a placeholder (compose insert EventDialog attendees); reserved names are left as they are in every language."},
+    {"text": "https://, mailto:, tel:, #anchor", "reason": "URI schemes and a fragment marker listed as a placeholder (compose LinkDialog); protocol tokens, not language text."},
+    {"text": "https://", "reason": "URI scheme prefix used as a placeholder (OnlinePictureDialog, Compliance DpiaTab); a protocol token, not language text."},
+    {"text": "Aa", "reason": "Type specimen shown on font and style swatches (LayoutGroups, StylesGallery); it shows letter shapes, not words."},
+    {"text": "<id@example.com>", "reason": "RFC 5322 Message-ID example with an RFC 2606 domain, used as a placeholder (compose MessageOptions); a protocol value."},
+    {"text": "X-Ticket", "reason": "Example custom header field name used as a placeholder (compose MessageOptions); header names are protocol tokens."},
+    {"text": "--purge-search-index", "reason": "Command-line option of `deploy.sh maintenance` quoted in the admin console (CleanupMaintenance); options are typed as shown in every language."},
+    {"text": "--logs-older-than-days N", "reason": "Command-line option of `deploy.sh maintenance` quoted in the admin console (CleanupMaintenance); options are typed as shown in every language."},
+    {"text": "--skip-backup", "reason": "Command-line option of `deploy.sh maintenance` quoted in the admin console (CleanupMaintenance); options are typed as shown in every language."},
+    {"text": "en", "reason": "BCP 47 language tag shown as a document language label in Compliance (DpiaTab, RecordsTab); a code, not a word."},
+    {"text": "pt-PT", "reason": "BCP 47 language tag shown as a document language label in Compliance (DpiaTab, RecordsTab); a code, not a word."},
+    {"text": "NTLMv2", "reason": "Authentication protocol name (EWS connector fields); the same in every language."},
+    {"text": "PT", "reason": "ISO 3166-1 alpha-2 country code used as a placeholder (ProtectionPolicyEditor); a code, not a word."},
+    {"text": "PT, ES", "reason": "ISO 3166-1 alpha-2 country codes used as a placeholder (Settings SigninGeography); codes, not words."}
   ]
 }

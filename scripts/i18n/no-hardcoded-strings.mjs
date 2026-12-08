@@ -121,6 +121,8 @@ function isIgnorableText(s) {
   if (!hasWord(t)) return true;
   if (/^\{.*\}$/.test(t)) return true;
   if (/^&[a-zA-Z]+;$/.test(t)) return true;
+  // Between two generics (`A<X>,b:C<Y>`): JSX text does not start with a comma.
+  if (/^[,;]/.test(t)) return true;
   // A `>text<` match on a code line is often a generic or an expression.
   if (/[=|&;()?`]|=>|[A-Za-z]\.[A-Za-z]/.test(t)) return true;
   return false;
@@ -131,7 +133,8 @@ function lineCandidates(line) {
   const attrRe = /\b(aria-label|placeholder|title|alt|aria-description|aria-roledescription)\s*=\s*(['"])([^'"]*)\2/g;
   let m;
   while ((m = attrRe.exec(line)) !== null) {
-    if (hasWord(m[3])) found.push({ kind: m[1], text: m[3].trim() });
+    // `alt="${escape(x)}"` inside generated HTML: the whole value is an interpolation.
+    if (hasWord(m[3]) && !/^\$\{[^}]*\}$/.test(m[3].trim())) found.push({ kind: m[1], text: m[3].trim() });
   }
   const textRe = /(?<!=)>([^<>{}]+)</g;
   while ((m = textRe.exec(line)) !== null) {

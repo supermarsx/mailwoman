@@ -134,3 +134,33 @@ test('a pane reached through shared demand and idle loaders must own its shared 
   app['src/Settings.tsx']="import {loadCatalog} from './i18n';import {Editor} from './Editor.tsx';loadCatalog('mail');loadCatalog('workspace-mail');export const Settings=Editor;";
   const loaded=await run(app);assert.deepEqual(loaded.unloaded,[]);assert.deepEqual(loaded.missing,[]);assert.deepEqual(loaded.stale,[]);
 });
+
+// t136: `for (const c of LIST) loadCatalog(c)` over a literal array exported by
+// another module (Settings.tsx over SETTINGS_PANE_CATALOGS) loads those catalogs;
+// a loop that loads something else, or a list that is not literal, does not.
+const loopApp = (loop, list = "['common', 'features']") => ({
+  'en/common.ftl': 'common-ok-label = OK\n',
+  'en/features.ftl': 'features-page-title = Feature profiles\n',
+  'src/main.tsx': "import { Pane } from './Pane.tsx';\nexport default Pane;\n",
+  'src/catalogs.ts': `export const PANE_CATALOGS = ${list} as const;\n`,
+  'src/Pane.tsx': [
+    "import { loadCatalog, t } from './i18n';",
+    "import { PANE_CATALOGS as LIST } from './catalogs.ts';",
+    `export function Pane() { ${loop} return t('features-page-title'); }`,
+  ].join('\n'),
+});
+
+test('a for-of over an imported literal catalog list loads those catalogs', async () => {
+  const r = await run(loopApp('for (const name of LIST) void loadCatalog(name);'));
+  assert.deepEqual(r.unloaded, []);
+});
+
+test('a for-of that does not load its loop variable loads nothing', async () => {
+  const r = await run(loopApp("for (const name of LIST) void loadCatalog('common'); void name;"));
+  assert.deepEqual(r.unloaded.map((u) => u.id), ['features-page-title']);
+});
+
+test('a for-of over a list that is not all literals loads nothing from it', async () => {
+  const r = await run(loopApp('for (const name of LIST) void loadCatalog(name);', "['common', String('features')]"));
+  assert.deepEqual(r.unloaded.map((u) => u.id), ['features-page-title']);
+});
