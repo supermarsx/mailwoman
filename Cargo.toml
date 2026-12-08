@@ -588,6 +588,19 @@ strip = true
 # packaging.yml. Do NOT set panic="abort": it breaks the test harness and
 # catch_unwind. Full table + caveats: docs/perf/build-profile.md.
 
+# Measurement only (user decision 2026-12-07): `cargo build --profile perf` gives a
+# fat-LTO, single-codegen-unit build of the release profile so the runtime effect
+# can be measured (the LTO table above covers size and build time only). It is NOT
+# the shipped build: release, the Dockerfiles and packaging do not use it.
+# overflow-checks, panic and strip come from release unchanged; the moka exemption
+# is restated so the measured build matches release apart from LTO/codegen-units.
+[profile.perf]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+[profile.perf.package.moka]
+overflow-checks = false
+
 # SQLCipher without OpenSSL: see vendor/libsqlite3-sys-0.30.1/MAILWOMAN-PATCH.md
 [patch.crates-io]
 libsqlite3-sys = { path = "vendor/libsqlite3-sys-0.30.1" }
