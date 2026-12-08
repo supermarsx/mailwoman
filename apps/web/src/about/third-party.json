@@ -2,8 +2,8 @@
   "schema": "mailwoman-third-party/2",
   "generator": "scripts/about/gen-third-party.mjs",
   "generatedFrom": {
-    "cargoLock": "1fb7beb6341c7a50feccd306199deae0796be97c284f49eeec91316c8bf46b1d",
-    "mediaWasmLock": "6eef6da84b3c199105c1addf17bff57aada1abc3457f8eac546c841bdfb7db87",
+    "cargoLock": "8dd6d0b36d36c913e20b194565eea0c517d8fdddeed50059b9152a67358f87ac",
+    "mediaWasmLock": "cf0d3b5a90c5cda8130b3592ef65c466dfe32f8cf63a93b9c64ffb08cf5616d3",
     "pnpmLock": "959843e30d18f57bfff09633d820a44498e1410e4242ed36484778aa172a8f11"
   },
   "images": {
@@ -263,6 +263,42 @@
     },
     {
       "kind": "crate",
+      "name": "alloc-no-stdlib",
+      "version": "2.0.4",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "6c91ec82929f91ff"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "alloc-stdlib",
+      "version": "0.2.4",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
+      "texts": [
+        {
+          "standard": "BSD-3-Clause",
+          "id": "15964c6fcc035277"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "allocator-api2",
       "version": "0.2.21",
       "licence": "MIT OR Apache-2.0",
@@ -299,36 +335,8 @@
     },
     {
       "kind": "crate",
-      "name": "ambient-authority",
-      "version": "0.0.2",
-      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/sunfishcode/ambient-authority",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "b6ca90f6c89944eb"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
-          "id": "2f213ec6b1355dc8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "ammonia",
-      "version": "4.1.8",
+      "version": "4.1.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-ammonia/ammonia",
       "texts": [
@@ -573,6 +581,22 @@
     },
     {
       "kind": "crate",
+      "name": "async-stream",
+      "version": "0.3.6",
+      "licence": "MIT",
+      "repository": "https://github.com/tokio-rs/async-stream",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "557930f3a6b34832"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "atoi",
       "version": "2.0.0",
       "licence": "MIT",
@@ -791,6 +815,26 @@
         {
           "file": "LICENSE-MIT",
           "id": "90d5e01b115edfd1"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "bit_field",
+      "version": "0.10.4",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/phil-opp/rust-bit-field",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "6dc0e068dcf3a5bc"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "3e772b5088084b86"
         }
       ],
       "artifacts": [
@@ -1104,6 +1148,46 @@
     },
     {
       "kind": "crate",
+      "name": "brotli",
+      "version": "8.0.4",
+      "licence": "BSD-3-Clause AND MIT",
+      "repository": "https://github.com/dropbox/rust-brotli",
+      "texts": [
+        {
+          "file": "LICENSE.BSD-3-Clause",
+          "id": "6c91ec82929f91ff"
+        },
+        {
+          "file": "LICENSE.MIT",
+          "id": "2a57418d6b10947f"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "brotli-decompressor",
+      "version": "5.0.3",
+      "licence": "BSD-3-Clause OR MIT",
+      "repository": "https://github.com/dropbox/rust-brotli-decompressor",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "6c91ec82929f91ff"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "bs58",
       "version": "0.5.1",
       "licence": "MIT OR Apache-2.0",
@@ -1339,34 +1423,6 @@
       "artifacts": [
         "server",
         "web"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "cap-primitives",
-      "version": "4.0.3",
-      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/bytecodealliance/cap-std",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "226fc6da9df7de76"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
-          "id": "2f213ec6b1355dc8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
       ]
     },
     {
@@ -1920,7 +1976,7 @@
     {
       "kind": "crate",
       "name": "cookie",
-      "version": "0.18.1",
+      "version": "0.18.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/SergioBenitez/cookie-rs",
       "texts": [
@@ -2062,7 +2118,7 @@
     {
       "kind": "crate",
       "name": "cranelift-assembler-x64",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "texts": [
         {
@@ -2077,7 +2133,7 @@
     {
       "kind": "crate",
       "name": "cranelift-bforest",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2093,7 +2149,7 @@
     {
       "kind": "crate",
       "name": "cranelift-bitset",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2109,7 +2165,7 @@
     {
       "kind": "crate",
       "name": "cranelift-codegen",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2125,7 +2181,7 @@
     {
       "kind": "crate",
       "name": "cranelift-codegen-shared",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2141,7 +2197,7 @@
     {
       "kind": "crate",
       "name": "cranelift-control",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2157,7 +2213,7 @@
     {
       "kind": "crate",
       "name": "cranelift-entity",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2173,7 +2229,7 @@
     {
       "kind": "crate",
       "name": "cranelift-frontend",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2189,7 +2245,7 @@
     {
       "kind": "crate",
       "name": "cranelift-native",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -2688,14 +2744,14 @@
     {
       "kind": "crate",
       "name": "curve25519-dalek",
-      "version": "5.0.0",
+      "version": "5.1.0",
       "licence": "BSD-3-Clause",
       "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
       "homepage": "https://github.com/dalek-cryptography/curve25519-dalek",
       "texts": [
         {
           "file": "LICENSE",
-          "id": "db7e563b03fa70fa"
+          "id": "75681f7a0b762fa3"
         }
       ],
       "artifacts": [
@@ -3532,6 +3588,22 @@
     },
     {
       "kind": "crate",
+      "name": "exr",
+      "version": "1.74.2",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/johannesvollmer/exrs",
+      "texts": [
+        {
+          "file": "LICENSE.md",
+          "id": "330abe188e3a2828"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "fastdivide",
       "version": "0.4.2",
       "licence": "zlib-acknowledgement OR MIT",
@@ -3780,7 +3852,7 @@
     {
       "kind": "crate",
       "name": "form_urlencoded",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
       "texts": [
@@ -3834,34 +3906,6 @@
         {
           "file": "LICENSE-SNOWBALL",
           "id": "eeb8d6b516b3b5ed"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "fs-set-times",
-      "version": "0.20.3",
-      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/bytecodealliance/fs-set-times",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "8b6ab48f07c0e247"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
-          "id": "2f213ec6b1355dc8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
         }
       ],
       "artifacts": [
@@ -4586,7 +4630,7 @@
     {
       "kind": "crate",
       "name": "hickory-net",
-      "version": "0.26.1",
+      "version": "0.26.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hickory-dns/hickory-dns",
       "homepage": "https://hickory-dns.org",
@@ -4607,7 +4651,7 @@
     {
       "kind": "crate",
       "name": "hickory-proto",
-      "version": "0.26.1",
+      "version": "0.26.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hickory-dns/hickory-dns",
       "homepage": "https://hickory-dns.org",
@@ -4628,7 +4672,7 @@
     {
       "kind": "crate",
       "name": "hickory-resolver",
-      "version": "0.26.1",
+      "version": "0.26.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/hickory-dns/hickory-dns",
       "homepage": "https://hickory-dns.org",
@@ -5424,90 +5468,6 @@
     },
     {
       "kind": "crate",
-      "name": "io-extras",
-      "version": "0.19.0",
-      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/sunfishcode/io-extras",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "0121f38fa0e3fc83"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
-          "id": "2f213ec6b1355dc8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "io-lifetimes",
-      "version": "2.0.4",
-      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/sunfishcode/io-lifetimes",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "ced9d1e3612fb118"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
-          "id": "2f213ec6b1355dc8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "io-lifetimes",
-      "version": "3.0.1",
-      "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/sunfishcode/io-lifetimes",
-      "texts": [
-        {
-          "file": "COPYRIGHT",
-          "id": "ced9d1e3612fb118"
-        },
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
-          "id": "2f213ec6b1355dc8"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "30fefc3a7d6a0041"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
       "name": "ipnet",
       "version": "2.12.0",
       "licence": "MIT OR Apache-2.0",
@@ -5847,6 +5807,22 @@
         {
           "file": "LICENSE-MIT",
           "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "lebe",
+      "version": "0.5.3",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/johannesvollmer/lebe",
+      "texts": [
+        {
+          "file": "LICENSE-BSD-3-Clause",
+          "id": "2ac8da4536fb7a22"
         }
       ],
       "artifacts": [
@@ -6287,26 +6263,6 @@
         {
           "file": "LICENSE",
           "id": "385ad303361da198"
-        }
-      ],
-      "artifacts": [
-        "server"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "maybe-owned",
-      "version": "0.3.4",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rustonaut/maybe-owned",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "16233b557b61fe0b"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "ace289579c42b749"
         }
       ],
       "artifacts": [
@@ -6881,6 +6837,27 @@
       "artifacts": [
         "server",
         "web"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "num-complex",
+      "version": "0.4.6",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-num/num-complex",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "14435fbcd271e278"
+        }
+      ],
+      "artifacts": [
+        "server",
+        "desktop"
       ]
     },
     {
@@ -7744,7 +7721,7 @@
     {
       "kind": "crate",
       "name": "pin-project-lite",
-      "version": "0.2.17",
+      "version": "0.2.19",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/taiki-e/pin-project-lite",
       "texts": [
@@ -8271,13 +8248,45 @@
     {
       "kind": "crate",
       "name": "pulley-interpreter",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime/tree/main/pulley",
       "texts": [
         {
           "standard": "Apache-2.0",
           "id": "6dc0e068dcf3a5bc"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "pulp",
+      "version": "0.22.3",
+      "licence": "MIT",
+      "repository": "https://github.com/sarah-quinones/pulp",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "5c04b92aec59ceb5"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "pulp-wasm-simd-flag",
+      "version": "0.1.1",
+      "licence": "MIT",
+      "repository": "https://github.com/sarah-quinones/pulp",
+      "texts": [
+        {
+          "standard": "MIT",
+          "id": "c3b1b78bc8bd3ea1"
         }
       ],
       "artifacts": [
@@ -8298,6 +8307,26 @@
         {
           "file": "LICENSE.md",
           "id": "2aa92cada6431e75"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "qoi",
+      "version": "0.4.1",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/aldanor/qoi-rust",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "7e1b38c60796dd99"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "f2b5bb9279268df6"
         }
       ],
       "artifacts": [
@@ -8382,7 +8411,7 @@
     {
       "kind": "crate",
       "name": "quinn-proto",
-      "version": "0.11.16",
+      "version": "0.11.19",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/quinn-rs/quinn",
       "texts": [
@@ -8402,7 +8431,7 @@
     {
       "kind": "crate",
       "name": "quinn-udp",
-      "version": "0.5.15",
+      "version": "0.5.16",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/quinn-rs/quinn",
       "texts": [
@@ -8790,6 +8819,22 @@
         {
           "file": "LICENSE",
           "id": "acce84ab5a3a9cf7"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "reborrow",
+      "version": "0.5.5",
+      "licence": "MIT",
+      "repository": "https://github.com/sarah-ek/reborrow",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "f3d5a6ab65e673b7"
         }
       ],
       "artifacts": [
@@ -9760,6 +9805,26 @@
         }
       ],
       "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "serde_json",
+      "version": "1.0.157",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/json",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "85ad950cce8752f7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
         "server",
         "web",
         "plugins",
@@ -10360,6 +10425,26 @@
         "web",
         "desktop",
         "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "smallvec",
+      "version": "1.16.5",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/servo/rust-smallvec",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "954f335b8baf5e1a"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "7f194ae45c2525a5"
+        }
+      ],
+      "artifacts": [
+        "server"
       ]
     },
     {
@@ -12017,7 +12102,7 @@
     {
       "kind": "crate",
       "name": "url",
-      "version": "2.5.8",
+      "version": "2.5.9",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/servo/rust-url",
       "texts": [
@@ -12259,7 +12344,7 @@
     {
       "kind": "crate",
       "name": "wasm-encoder",
-      "version": "0.258.3",
+      "version": "0.261.0",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder",
       "texts": [
@@ -12283,7 +12368,7 @@
     {
       "kind": "crate",
       "name": "wasmparser",
-      "version": "0.258.3",
+      "version": "0.261.0",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasmparser",
       "texts": [
@@ -12307,7 +12392,7 @@
     {
       "kind": "crate",
       "name": "wasmprinter",
-      "version": "0.258.3",
+      "version": "0.261.0",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasmprinter",
       "texts": [
@@ -12331,7 +12416,7 @@
     {
       "kind": "crate",
       "name": "wasmtime",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12347,7 +12432,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-environ",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12363,7 +12448,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-component-util",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12379,7 +12464,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-core",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "texts": [
         {
@@ -12394,7 +12479,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-cranelift",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12410,7 +12495,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-fiber",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12426,7 +12511,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-jit-debug",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12442,7 +12527,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-jit-icache-coherence",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12458,7 +12543,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-unwinder",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12474,7 +12559,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-wasi",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12490,7 +12575,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-wasi-io",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -12915,6 +13000,30 @@
     },
     {
       "kind": "crate",
+      "name": "zerocopy",
+      "version": "0.8.63",
+      "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/google/zerocopy",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "98ed0ad9db8a7295"
+        },
+        {
+          "file": "LICENSE-BSD",
+          "id": "47248d1ec833e077"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "a03d4daa4f46496a"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "zerofrom",
       "version": "0.1.8",
       "licence": "Unicode-3.0",
@@ -13142,6 +13251,30 @@
     },
     {
       "kind": "crate",
+      "name": "zune-inflate",
+      "version": "0.2.54",
+      "licence": "MIT OR Apache-2.0 OR Zlib",
+      "homepage": "https://github.com/etemesi254/zune-image/tree/main/zune-inflate",
+      "texts": [
+        {
+          "standard": "MIT",
+          "id": "c3b1b78bc8bd3ea1"
+        },
+        {
+          "standard": "Apache-2.0",
+          "id": "6dc0e068dcf3a5bc"
+        },
+        {
+          "standard": "Zlib",
+          "id": "84c569dc52a34c25"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "zune-jpeg",
       "version": "0.5.15",
       "licence": "MIT OR Apache-2.0 OR Zlib",
@@ -13166,40 +13299,6 @@
     }
   ],
   "shells": [
-    {
-      "kind": "crate",
-      "name": "alloc-no-stdlib",
-      "version": "2.0.4",
-      "licence": "BSD-3-Clause",
-      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "6c91ec82929f91ff"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "alloc-stdlib",
-      "version": "0.2.4",
-      "licence": "BSD-3-Clause",
-      "repository": "https://github.com/dropbox/rust-alloc-no-stdlib",
-      "texts": [
-        {
-          "standard": "BSD-3-Clause",
-          "id": "15964c6fcc035277"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
     {
       "kind": "crate",
       "name": "android_system_properties",
@@ -13263,7 +13362,7 @@
     {
       "kind": "crate",
       "name": "async-executor",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "licence": "Apache-2.0 OR MIT",
       "repository": "https://github.com/smol-rs/async-executor",
       "texts": [
@@ -13495,44 +13594,6 @@
       ],
       "artifacts": [
         "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "brotli",
-      "version": "8.0.4",
-      "licence": "BSD-3-Clause AND MIT",
-      "repository": "https://github.com/dropbox/rust-brotli",
-      "texts": [
-        {
-          "file": "LICENSE.BSD-3-Clause",
-          "id": "6c91ec82929f91ff"
-        },
-        {
-          "file": "LICENSE.MIT",
-          "id": "2a57418d6b10947f"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "brotli-decompressor",
-      "version": "5.0.3",
-      "licence": "BSD-3-Clause OR MIT",
-      "repository": "https://github.com/dropbox/rust-brotli-decompressor",
-      "texts": [
-        {
-          "file": "LICENSE",
-          "id": "6c91ec82929f91ff"
-        }
-      ],
-      "artifacts": [
-        "desktop",
-        "mobile"
       ]
     },
     {
@@ -15026,26 +15087,6 @@
       "version": "0.4.3",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-num/num",
-      "texts": [
-        {
-          "file": "LICENSE-APACHE",
-          "id": "954f335b8baf5e1a"
-        },
-        {
-          "file": "LICENSE-MIT",
-          "id": "14435fbcd271e278"
-        }
-      ],
-      "artifacts": [
-        "desktop"
-      ]
-    },
-    {
-      "kind": "crate",
-      "name": "num-complex",
-      "version": "0.4.6",
-      "licence": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-num/num-complex",
       "texts": [
         {
           "file": "LICENSE-APACHE",
@@ -17782,6 +17823,32 @@
     },
     {
       "kind": "npm",
+      "name": "rrule",
+      "version": "2.8.1",
+      "licence": "BSD-3-Clause",
+      "repository": "https://github.com/jakubroztocil/rrule",
+      "texts": [
+        {
+          "file": "LICENCE",
+          "id": "9056b9bdfdc283fd"
+        }
+      ]
+    },
+    {
+      "kind": "npm",
+      "name": "saxes",
+      "version": "6.0.0",
+      "licence": "ISC",
+      "repository": "https://github.com/lddubeau/saxes",
+      "texts": [
+        {
+          "standard": "ISC",
+          "id": "8606b257f43f3344"
+        }
+      ]
+    },
+    {
+      "kind": "npm",
       "name": "solid-js",
       "version": "1.9.14",
       "licence": "MIT",
@@ -17809,6 +17876,20 @@
     },
     {
       "kind": "npm",
+      "name": "tslib",
+      "version": "2.8.1",
+      "licence": "0BSD",
+      "repository": "https://github.com/Microsoft/tslib",
+      "homepage": "https://www.typescriptlang.org",
+      "texts": [
+        {
+          "file": "LICENSE.txt",
+          "id": "0e8d2550baea17eb"
+        }
+      ]
+    },
+    {
+      "kind": "npm",
       "name": "w3c-keyname",
       "version": "2.2.8",
       "licence": "MIT",
@@ -17818,6 +17899,19 @@
         {
           "file": "LICENSE",
           "id": "4c54c0a6cedf9284"
+        }
+      ]
+    },
+    {
+      "kind": "npm",
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "licence": "MIT",
+      "repository": "https://github.com/lddubeau/xmlchars",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "700e990091f60c6a"
         }
       ]
     }
@@ -18314,6 +18408,22 @@
     },
     {
       "kind": "crate",
+      "name": "async-stream-impl",
+      "version": "0.3.6",
+      "licence": "MIT",
+      "repository": "https://github.com/tokio-rs/async-stream",
+      "texts": [
+        {
+          "file": "LICENSE",
+          "id": "557930f3a6b34832"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "async-trait",
       "version": "0.1.89",
       "licence": "MIT OR Apache-2.0",
@@ -18533,7 +18643,7 @@
     {
       "kind": "crate",
       "name": "cranelift-assembler-x64-meta",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "texts": [
         {
@@ -18548,7 +18658,7 @@
     {
       "kind": "crate",
       "name": "cranelift-codegen-meta",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -18564,7 +18674,7 @@
     {
       "kind": "crate",
       "name": "cranelift-isle",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime/tree/main/cranelift/isle",
       "texts": [
@@ -18580,7 +18690,7 @@
     {
       "kind": "crate",
       "name": "cranelift-srcgen",
-      "version": "0.136.4",
+      "version": "0.137.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -19364,6 +19474,26 @@
     },
     {
       "kind": "crate",
+      "name": "paste",
+      "version": "1.0.15",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/paste",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "85ad950cce8752f7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
       "name": "phf_codegen",
       "version": "0.13.1",
       "licence": "MIT",
@@ -19644,7 +19774,7 @@
     {
       "kind": "crate",
       "name": "pulley-macros",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime/tree/main/pulley/macros",
       "texts": [
@@ -20019,6 +20149,26 @@
       "kind": "crate",
       "name": "syn",
       "version": "2.0.119",
+      "licence": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/syn",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "85ad950cce8752f7"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "30fefc3a7d6a0041"
+        }
+      ],
+      "artifacts": [
+        "server"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "syn",
+      "version": "3.0.10",
       "licence": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/syn",
       "texts": [
@@ -20690,7 +20840,7 @@
     {
       "kind": "crate",
       "name": "wasm-metadata",
-      "version": "0.258.3",
+      "version": "0.261.0",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-metadata",
       "texts": [
@@ -20734,7 +20884,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-component-macro",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -20750,7 +20900,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-versioned-export-macros",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -20766,7 +20916,7 @@
     {
       "kind": "crate",
       "name": "wasmtime-internal-wit-bindgen",
-      "version": "49.0.4",
+      "version": "50.0.4",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "texts": [
@@ -20962,7 +21112,7 @@
     {
       "kind": "crate",
       "name": "wit-component",
-      "version": "0.258.3",
+      "version": "0.261.0",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wit-component",
       "texts": [
@@ -21006,7 +21156,7 @@
     {
       "kind": "crate",
       "name": "wit-parser",
-      "version": "0.258.3",
+      "version": "0.261.0",
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "repository": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wit-parser",
       "texts": [
@@ -21103,6 +21253,30 @@
         "web",
         "desktop",
         "mobile"
+      ]
+    },
+    {
+      "kind": "crate",
+      "name": "zerocopy-derive",
+      "version": "0.8.63",
+      "licence": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/google/zerocopy",
+      "texts": [
+        {
+          "file": "LICENSE-APACHE",
+          "id": "98ed0ad9db8a7295"
+        },
+        {
+          "file": "LICENSE-BSD",
+          "id": "47248d1ec833e077"
+        },
+        {
+          "file": "LICENSE-MIT",
+          "id": "a03d4daa4f46496a"
+        }
+      ],
+      "artifacts": [
+        "server"
       ]
     },
     {
