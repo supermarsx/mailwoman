@@ -39,6 +39,11 @@ describe('idle fill (t52w)', () => {
     expect(fillList(document)).toEqual(['./assets/settings-C.js', './assets/pim-D.js', './assets/settings-E.css'].map(abs));
   });
 
+  it('the extra pack (Settings and PIM strings, t138) right after the app pack', () => {
+    install({ ...MANIFEST, extraPacks: { de: './assets/catalog.de.extra-F.json' } });
+    expect(fillList(document)).toEqual(['./assets/catalog.de.app-B.json', './assets/catalog.de.extra-F.json', './assets/settings-C.js', './assets/pim-D.js', './assets/settings-E.css'].map(abs));
+  });
+
   it('one file at a time with a pause between files', async () => {
     const h = host();
     await idleFill(h);

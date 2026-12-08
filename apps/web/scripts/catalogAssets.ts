@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {normalizePath,type Plugin} from 'vite';
 import {PACK_TABLE_ID} from '../src/i18n/catalogAssetLoaders.ts';
 import type {CatalogManifest} from '../src/i18n/catalogAssetSources.ts';
-import {buildPacks, packAssetName, packKind, packNamespaces, readLocaleSources, serializePack, type PackKind} from './catalogPacks.ts';
+import {buildPacks, PACK_KINDS, packAssetName, packKind, packNamespaces, readLocaleSources, serializePack, type PackKind} from './catalogPacks.ts';
 
 
 /** `<locale>/<kind>` -> `./assets/<file>` from the emitted assets, as the page resolves them. */
@@ -16,7 +16,7 @@ export function packTable(bundle: Record<string, {type: string; fileName: string
   }
   const table: Record<string, string> = {};
   for (const locale of locales) {
-    for (const kind of ['app', 'admin'] as const) {
+    for (const kind of PACK_KINDS) {
       const file = byName.get(packAssetName(locale, kind));
       if (file === undefined) throw new Error(`Translation pack ${locale}/${kind} was not emitted`);
       table[`${locale}/${kind}`] = `./${file}`;
@@ -48,7 +48,7 @@ export function catalogAssets(root=fileURLToPath(new URL('../',import.meta.url))
    const manifest:CatalogManifest={lists:[],locales:[]};
    const indices=new Map<string,number>();
    for(const locale of sources.keys()){
-    const list:Record<PackKind,string[]>={app:[],admin:[]};
+    const list:Record<PackKind,string[]>={app:[],admin:[],extra:[]};
     for(const namespace of packNamespaces(sources,locale))list[packKind(namespace)].push(namespace);
     const signature=JSON.stringify(list);
     let index=indices.get(signature);

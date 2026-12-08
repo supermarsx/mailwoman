@@ -1,5 +1,10 @@
-/** Production wire format: one JSON pack per locale and kind (`app`, `admin`), `{namespace: ftl text}`. */
-export type PackKind = 'app' | 'admin';
+/**
+ * Production wire format: one JSON pack per locale and kind, `{namespace: ftl text}`: `app` (what a
+ * mail session loads), `extra` (Settings, PIM and other screens a session may never open; t138)
+ * and `admin` (the admin console).
+ */
+export const PACK_KINDS = ['app', 'admin', 'extra'] as const;
+export type PackKind = typeof PACK_KINDS[number];
 export interface CatalogEntry { locale: string; namespace: string; kind: PackKind }
 /** `<locale>/<kind>` -> URL of the hashed pack, relative to the page. */
 export type PackTable = Record<string, string>;

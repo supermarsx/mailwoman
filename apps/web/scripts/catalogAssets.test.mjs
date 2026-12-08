@@ -29,7 +29,7 @@ function load(root){
 test('manifest lists every namespace of every locale in its pack and shares equal lists',()=>{
  const {manifest,code}=load(fixture());
  assert.deepEqual(manifest.locales,[['empty',0],['en',0],['zz',0]]);
- assert.deepEqual(manifest.lists,[{app:['a','only-en'],admin:['admin-cache']}]);
+ assert.deepEqual(manifest.lists,[{app:['a','only-en'],admin:['admin-cache'],extra:[]}]);
  assert.deepEqual(Object.keys(catalogAssetSources(manifest)),['empty','en','zz'].flatMap(locale=>['a','only-en','admin-cache'].map(name=>`../../locales/${locale}/${name}.ftl`)).sort());
  assert.ok(!/\.json|assets\//.test(JSON.stringify(manifest)),'no hashed file name in the manifest');
  assert.ok(!code.includes('catalogAssetUrls'));
@@ -37,7 +37,7 @@ test('manifest lists every namespace of every locale in its pack and shares equa
 test('buildStart emits one asset per locale and kind with the English fallback merged',()=>{
  const {plugin}=load(fixture());const emitted=[];
  plugin.buildStart.call({emitFile:file=>emitted.push(file)});
- assert.deepEqual(emitted.map(file=>file.name),['empty','en','zz'].flatMap(locale=>['app','admin'].map(kind=>packAssetName(locale,kind))));
+ assert.deepEqual(emitted.map(file=>file.name),['empty','en','zz'].flatMap(locale=>['app','admin','extra'].map(kind=>packAssetName(locale,kind))));
  const pack=name=>JSON.parse(emitted.find(file=>file.name===name).source);
  assert.deepEqual(pack('catalog.zz.app.json'),{a:'a = A zz\n\nb = B en\n','only-en':'\noe = OE\n'});
  assert.deepEqual(pack('catalog.zz.admin.json'),{'admin-cache':'\nx = X en\n'});
@@ -45,12 +45,12 @@ test('buildStart emits one asset per locale and kind with the English fallback m
 });
 test('the table goes into index.html, not into a script, and a missing pack fails the build',()=>{
  const {plugin}=load(fixture());plugin.buildStart.call({emitFile(){}});
- const bundle={};for(const locale of ['empty','en','zz'])for(const kind of ['app','admin'])bundle[`assets/c-${locale}-${kind}.json`]={type:'asset',fileName:`assets/catalog.${locale}.${kind}-H${locale}${kind}.json`,names:[packAssetName(locale,kind)]};
+ const bundle={};for(const locale of ['empty','en','zz'])for(const kind of ['app','admin','extra'])bundle[`assets/c-${locale}-${kind}.json`]={type:'asset',fileName:`assets/catalog.${locale}.${kind}-H${locale}${kind}.json`,names:[packAssetName(locale,kind)]};
  bundle['assets/index.js']={type:'chunk',fileName:'assets/index.js'};
  const html=plugin.transformIndexHtml.handler('<html><head><title>x</title></head><body></body></html>',{bundle});
  const block=html.match(/<script type="application\/json" id="mw-catalog-packs">(.*)<\/script>/);assert.ok(block);
  const table=JSON.parse(block[1]);
- assert.deepEqual(Object.keys(table),['empty','en','zz'].flatMap(locale=>['app','admin'].map(kind=>`${locale}/${kind}`)));
+ assert.deepEqual(Object.keys(table),['empty','en','zz'].flatMap(locale=>['app','admin','extra'].map(kind=>`${locale}/${kind}`)));
  assert.equal(table['zz/app'],'./assets/catalog.zz.app-Hzzapp.json');
  assert.ok(html.indexOf('mw-catalog-packs')<html.indexOf('</head>'));
  delete bundle['assets/c-zz-admin.json'];

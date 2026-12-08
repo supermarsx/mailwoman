@@ -2,7 +2,7 @@ import {assetCompression} from './scripts/assetCompression.ts';
 import {buildTimings} from './scripts/buildTimings.ts';
 import {bundleGraph} from './scripts/bundleGraph.ts';
 import {catalogAssets} from './scripts/catalogAssets.ts';
-import {isAppCatalogPack} from './scripts/catalogPacks.ts';
+import {isOfflineCatalogPack} from './scripts/catalogPacks.ts';
 import {chunkPlan,touchPlugin} from './scripts/chunkPlan.ts';
 import {build as bundleWorker} from 'esbuild';
 import { defineConfig } from 'vitest/config';
@@ -170,7 +170,7 @@ export function assetIntegrity(): Plugin {
       // t52w: the install set of precacheMode "app" and the idle fill list
       // (src/sw/offlineTiers.ts). Without the chunk graph (unit fixtures) the
       // app set is the full offline list.
-      const offline = Object.keys(digests).filter(path=>(path.startsWith('/pdfjs/')||/\.(?:js|mjs|css|wasm)$/.test(path)||isAppCatalogPack(path))&&!/^\/assets\/(?:admin|offline-background)/.test(path));
+      const offline = Object.keys(digests).filter(path=>(path.startsWith('/pdfjs/')||/\.(?:js|mjs|css|wasm)$/.test(path)||isOfflineCatalogPack(path))&&!/^\/assets\/(?:admin|offline-background)/.test(path));
       const tiers = chunks === null ? { app: offline, idle: [] } : offlineTiers(chunks, Object.keys(digests).filter((path) => path.startsWith('/assets/')), (path) => readFileSync(join(outDir, path.slice(1)), 'utf8'));
       // (A shell without one is refused by scripts/check-build-assets.mjs.)
       const boot = readManifestTag(html);

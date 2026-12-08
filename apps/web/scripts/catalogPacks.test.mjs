@@ -2,12 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
-import {join, relative} from 'node:path';
+import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {FluentBundle, FluentResource} from '@fluent/bundle';
 import {
   ADMIN_NAMESPACES, ADMIN_PACK_NAMESPACES_LOADED_OUTSIDE_ADMIN, APP_RESIDENT_ADMIN_NAMESPACES,
-  buildPacks, isAppCatalogPack, mergeEnglishFallback, packKind, packNamespaces, readLocaleSources, splitEntries,
+  buildPacks, EXTRA_NAMESPACES, isAppCatalogPack, isOfflineCatalogPack, mergeEnglishFallback, packKind, packNamespaces, readLocaleSources, splitEntries,
 } from './catalogPacks.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -48,13 +48,16 @@ test('every namespace is in exactly one pack of every locale, and the lists have
   assert.deepEqual(unclassified, [], 'admin* namespaces must be in ADMIN_NAMESPACES or APP_RESIDENT_ADMIN_NAMESPACES');
   assert.deepEqual(ADMIN_NAMESPACES.filter((name) => !name.startsWith('admin')), []);
   const packs = buildPacks(sources);
-  assert.equal(packs.length, sources.size * 2);
+  assert.equal(packs.length, sources.size * 3);
   for (const locale of sources.keys()) {
     const mine = packs.filter((pack) => pack.locale === locale);
     const app = Object.keys(mine.find((pack) => pack.kind === 'app').files);
     const admin = Object.keys(mine.find((pack) => pack.kind === 'admin').files);
-    assert.deepEqual(app.filter((name) => admin.includes(name)), [], `${locale}: a namespace is in both packs`);
-    assert.deepEqual([...app, ...admin].sort(), packNamespaces(sources, locale), `${locale}: packs do not cover the namespaces`);
+    const extra = Object.keys(mine.find((pack) => pack.kind === 'extra').files);
+    assert.deepEqual(app.filter((name) => admin.includes(name) || extra.includes(name)), [], `${locale}: a namespace is in two packs`);
+    assert.deepEqual(admin.filter((name) => extra.includes(name)), [], `${locale}: a namespace is in two packs`);
+    assert.deepEqual([...app, ...admin, ...extra].sort(), packNamespaces(sources, locale), `${locale}: packs do not cover the namespaces`);
+    assert.ok(extra.every((name) => packKind(name) === 'extra'));
     assert.deepEqual(packNamespaces(sources, locale), allNamespaces, `${locale}: every locale carries every namespace`);
     assert.ok(admin.every((name) => name.startsWith('admin')) && app.every((name) => packKind(name) === 'app'));
   }
@@ -79,6 +82,24 @@ test('admin-pack namespaces are loaded by name only inside the admin console, ex
   assert.deepEqual(offenders, [], 'a screen outside the admin console loads an admin-pack namespace: classify it as app or list it');
   for (const name of ADMIN_PACK_NAMESPACES_LOADED_OUTSIDE_ADMIN) assert.ok(outside.has(name), `${name} is no longer loaded outside the admin console; remove it from the list`);
   for (const name of outside) assert.ok(allNamespaces.includes(name), `loaded namespace ${name} has no .ftl file`);
+});
+
+// t138: the extra pack holds namespaces a mail session never loads, so the session fetches
+// only the app pack. Their loads must stay in Settings, the PIM / keys / API key / password
+// modules, About and the admin console.
+const EXTRA_LOADERS = /^src\/(?:screens\/Settings\/|screens\/Admin\/|modules\/(?:apikeys|keys|notes|tasks|passwd)\/|about\/)/;
+test('extra-pack namespaces are loaded by name only from Settings, PIM, About and console code', () => {
+  const offenders = [];
+  for (const file of sourceFiles(join(root, 'src'))) {
+    const path = relative(root, file).split(sep).join('/');
+    for (const match of readFileSync(file, 'utf8').matchAll(/(?:loadCatalog|useCatalog)\(\s*['"]([a-z0-9-]+)['"]/g)) {
+      if (packKind(match[1]) === 'extra' && !EXTRA_LOADERS.test(path)) offenders.push(`${path}: ${match[1]}`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'a module outside Settings, PIM, About or the console loads an extra-pack namespace: move the namespace to EXTRA_NAMESPACES only if no mail session loads it');
+  for (const name of EXTRA_NAMESPACES) { assert.ok(allNamespaces.includes(name), `${name} has no .ftl file`); assert.ok(!ADMIN_NAMESPACES.includes(name)); }
+  assert.ok(isOfflineCatalogPack('/assets/catalog.en.extra-AbC_123.json') && isOfflineCatalogPack('/assets/catalog.en.app-AbC_123.json'));
+  assert.ok(!isOfflineCatalogPack('/assets/catalog.en.admin-AbC_123.json') && !isAppCatalogPack('/assets/catalog.en.extra-AbC_123.json'));
 });
 
 test('app pack file names are recognised for precache and admin packs are not', () => {

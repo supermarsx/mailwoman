@@ -157,7 +157,7 @@ const referencedPacks = new Set(
 );
 const packs = []; // { name, locale, modules: Map<module, Set<line>> }
 for (const name of allAssetFiles) {
-  const m = name.match(/^catalog\.([^.]+)\.(?:app|admin)-[^.]+\.json$/);
+  const m = name.match(/^catalog\.([^.]+)\.(?:app|admin|extra)-[^.]+\.json$/);
   if (!m || !referencedPacks.has(name)) continue;
   const files = JSON.parse(await readFile(join(assetsDir, name), 'utf8'));
   const modules = new Map();

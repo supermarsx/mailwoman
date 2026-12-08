@@ -49,7 +49,7 @@ export function staticClosure(chunks, roots) {
 }
 
 /** `assets/catalog.<locale>.<kind>-<hash>.json`: the translation packs. */
-const PACK = /^assets\/catalog\.([^./]+)\.(app|admin)-[^/]+\.json$/;
+const PACK = /^assets\/catalog\.([^./]+)\.(app|admin|extra)-[^/]+\.json$/;
 
 /** The table of pack URLs the build writes into index.html, or null. */
 function packTableOf(html) {

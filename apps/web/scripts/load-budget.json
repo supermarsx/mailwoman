@@ -10,6 +10,7 @@
     "Probes: hashed files a one-line change in the module renames. basePath.ts (core) renames every app chunk, including the 66 admin sections, and the network worker (it bundles basePath).",
     "Translations (t52w-e3, 2026-11-24): two JSON packs per locale (app, admin) = 28 files, English fallback merged at build time. The pack URL table is a JSON block in index.html, so a .ftl edit renames only its pack (probe `catalog`).",
     "catalogPacks: caps are 5% above the measured .br / gzip bytes of each pack, rounded up to 1 KiB.",
+    "Third translation pack (t138, user decision 2026-12-08): three packs per locale (app, admin, extra) = 42 files; catalogFiles 28 -> 42 is exactly the 14 extra packs added. extra holds the namespaces only Settings, PIM, About and two console sections load (scripts/catalogPacks.ts EXTRA_NAMESPACES); moving those two out of the admin pack gives it room under its unchanged cap. No existing cap changed; extra caps are 5% above the LF-measured .br / gzip bytes, rounded up to 1 KiB.",
     "Service worker (t52w-e5, 2026-11-24): precache* is the default install, precacheMode \"app\" (OFFLINE_APP_ASSETS, src/sw/offlineTiers.ts), measured 29 files, 5,235,056 B raw, 1,540,467 B br (at e00ee3ee0 + this change); allPrecache* is precacheMode \"all\", measured 460 files, 33,006,087 B raw; sw.js measured 133,446 B. Caps about 5% above the first measurement (29 / 5,321,326 / 1,558,928 / 459 / 33,005,661 / 133,311)."
   ],
   "critical": { "maxJs": 3, "maxBrBytes": 304128, "maxGzipBytes": 335872, "forbidChunks": ["brand-index", "brand-paths"] },
@@ -23,7 +24,7 @@
   },
   "totals": {
     "nonAdminChunks": 26,
-    "catalogFiles": 28,
+    "catalogFiles": 42,
     "precacheEntries": 31,
     "precacheBytes": 5588000,
     "precacheBrBytes": 1637000,
@@ -32,20 +33,20 @@
     "swBytes": 140000
   },
   "catalogPacks": {
-    "ar": { "admin": { "maxBrBytes": 203776, "maxGzBytes": 222208 }, "app": { "maxBrBytes": 181248, "maxGzBytes": 197632 } },
-    "de": { "admin": { "maxBrBytes": 192512, "maxGzBytes": 212992 }, "app": { "maxBrBytes": 172032, "maxGzBytes": 187392 } },
-    "en": { "admin": { "maxBrBytes": 173056, "maxGzBytes": 186368 }, "app": { "maxBrBytes": 158720, "maxGzBytes": 169984 } },
-    "es": { "admin": { "maxBrBytes": 187392, "maxGzBytes": 204800 }, "app": { "maxBrBytes": 164864, "maxGzBytes": 180224 } },
-    "fr": { "admin": { "maxBrBytes": 192512, "maxGzBytes": 211968 }, "app": { "maxBrBytes": 169984, "maxGzBytes": 186368 } },
-    "it": { "admin": { "maxBrBytes": 187392, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 164864, "maxGzBytes": 178176 } },
-    "ja": { "admin": { "maxBrBytes": 189440, "maxGzBytes": 219136 }, "app": { "maxBrBytes": 165888, "maxGzBytes": 190464 } },
-    "nl": { "admin": { "maxBrBytes": 189440, "maxGzBytes": 205824 }, "app": { "maxBrBytes": 168960, "maxGzBytes": 182272 } },
-    "pl": { "admin": { "maxBrBytes": 193536, "maxGzBytes": 215040 }, "app": { "maxBrBytes": 174080, "maxGzBytes": 192512 } },
-    "pt-BR": { "admin": { "maxBrBytes": 186368, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 166912, "maxGzBytes": 181248 } },
-    "pt-PT": { "admin": { "maxBrBytes": 186368, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 166912, "maxGzBytes": 181248 } },
-    "ru": { "admin": { "maxBrBytes": 212992, "maxGzBytes": 246784 }, "app": { "maxBrBytes": 200704, "maxGzBytes": 219136 } },
-    "uk": { "admin": { "maxBrBytes": 210944, "maxGzBytes": 243712 }, "app": { "maxBrBytes": 198656, "maxGzBytes": 217088 } },
-    "zh": { "admin": { "maxBrBytes": 176128, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 157696, "maxGzBytes": 180224 } }
+    "ar": { "admin": { "maxBrBytes": 203776, "maxGzBytes": 222208 }, "app": { "maxBrBytes": 181248, "maxGzBytes": 197632 }, "extra": { "maxBrBytes": 29696, "maxGzBytes": 31744 } },
+    "de": { "admin": { "maxBrBytes": 192512, "maxGzBytes": 212992 }, "app": { "maxBrBytes": 172032, "maxGzBytes": 187392 }, "extra": { "maxBrBytes": 29696, "maxGzBytes": 30720 } },
+    "en": { "admin": { "maxBrBytes": 173056, "maxGzBytes": 186368 }, "app": { "maxBrBytes": 158720, "maxGzBytes": 169984 }, "extra": { "maxBrBytes": 25600, "maxGzBytes": 26624 } },
+    "es": { "admin": { "maxBrBytes": 187392, "maxGzBytes": 204800 }, "app": { "maxBrBytes": 164864, "maxGzBytes": 180224 }, "extra": { "maxBrBytes": 28672, "maxGzBytes": 29696 } },
+    "fr": { "admin": { "maxBrBytes": 192512, "maxGzBytes": 211968 }, "app": { "maxBrBytes": 169984, "maxGzBytes": 186368 }, "extra": { "maxBrBytes": 29696, "maxGzBytes": 30720 } },
+    "it": { "admin": { "maxBrBytes": 187392, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 164864, "maxGzBytes": 178176 }, "extra": { "maxBrBytes": 28672, "maxGzBytes": 29696 } },
+    "ja": { "admin": { "maxBrBytes": 189440, "maxGzBytes": 219136 }, "app": { "maxBrBytes": 165888, "maxGzBytes": 190464 }, "extra": { "maxBrBytes": 28672, "maxGzBytes": 31744 } },
+    "nl": { "admin": { "maxBrBytes": 189440, "maxGzBytes": 205824 }, "app": { "maxBrBytes": 168960, "maxGzBytes": 182272 }, "extra": { "maxBrBytes": 28672, "maxGzBytes": 29696 } },
+    "pl": { "admin": { "maxBrBytes": 193536, "maxGzBytes": 215040 }, "app": { "maxBrBytes": 174080, "maxGzBytes": 192512 }, "extra": { "maxBrBytes": 29696, "maxGzBytes": 30720 } },
+    "pt-BR": { "admin": { "maxBrBytes": 186368, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 166912, "maxGzBytes": 181248 }, "extra": { "maxBrBytes": 28672, "maxGzBytes": 29696 } },
+    "pt-PT": { "admin": { "maxBrBytes": 186368, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 166912, "maxGzBytes": 181248 }, "extra": { "maxBrBytes": 28672, "maxGzBytes": 28672 } },
+    "ru": { "admin": { "maxBrBytes": 212992, "maxGzBytes": 246784 }, "app": { "maxBrBytes": 200704, "maxGzBytes": 219136 }, "extra": { "maxBrBytes": 33792, "maxGzBytes": 35840 } },
+    "uk": { "admin": { "maxBrBytes": 210944, "maxGzBytes": 243712 }, "app": { "maxBrBytes": 198656, "maxGzBytes": 217088 }, "extra": { "maxBrBytes": 33792, "maxGzBytes": 34816 } },
+    "zh": { "admin": { "maxBrBytes": 176128, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 157696, "maxGzBytes": 180224 }, "extra": { "maxBrBytes": 26624, "maxGzBytes": 29696 } }
   },
   "otherJs": ["^assets/boot-", "^assets/offline-background-", "^assets/worker\\.entry-", "^assets/networkWorker-", "^assets/calendarWorker-", "^assets/pbkdf2-", "^assets/hash\\.worker-", "^assets/officePreview\\.worker-"],
   "probes": [

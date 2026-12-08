@@ -12,8 +12,9 @@
 // locale when any of its namespaces defines it, otherwise from English.
 import {readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {PACK_KINDS, type PackKind} from '../src/i18n/catalogAssetLoaders.ts';
 
-export type PackKind = 'app' | 'admin';
+export {PACK_KINDS, type PackKind};
 export const SOURCE_LOCALE = 'en';
 
 /**
@@ -22,9 +23,9 @@ export const SOURCE_LOCALE = 'en';
  * pack until it is added here (catalogPacks.test.mjs lists the unclassified names).
  */
 export const ADMIN_NAMESPACES: readonly string[] = [
-  'admin', 'admin-admins', 'admin-assist', 'admin-analytics', 'admin-branding', 'admin-breaches', 'admin-cache',
+  'admin', 'admin-admins', 'admin-assist', 'admin-analytics', 'admin-branding', 'admin-cache',
   'admin-compliance', 'admin-consents', 'admin-console-url-mail', 'admin-cookies', 'admin-dashboard', 'admin-data-requests',
-  'admin-database', 'admin-diagnostics', 'admin-directory', 'admin-domain-backends', 'admin-domain-guided',
+  'admin-database', 'admin-diagnostics', 'admin-directory', 'admin-domain-guided',
   'admin-domains', 'admin-encryption', 'admin-erasure', 'admin-features', 'admin-geoip', 'admin-governance',
   'admin-hosting', 'admin-http-limits', 'admin-identity', 'admin-inbound', 'admin-maintenance', 'admin-metrics-persisted',
   'admin-passkeys', 'admin-personal', 'admin-policy', 'admin-privacy-speed', 'admin-requests',
@@ -42,9 +43,22 @@ export const ADMIN_NAMESPACES: readonly string[] = [
 export const APP_RESIDENT_ADMIN_NAMESPACES: readonly string[] = ['admin-shell'];
 export const ADMIN_PACK_NAMESPACES_LOADED_OUTSIDE_ADMIN: readonly string[] = ['admin-settings'];
 
+/**
+ * Namespaces no module of the chunks a mail session loads (entry, core, core-lazy, login, mail,
+ * shared, mail-lazy, compose, editor, shared-lazy, admin-lazy, dialogs, viewers) loads by name:
+ * Settings sections, the PIM and keys modules, About and the like. They ship in a third pack per
+ * locale, `extra`, fetched on the first request for one of them and by the idle fill, so the
+ * `app` pack a session fetches first stays within its cap (t138, user decision 2026-12-08).
+ * catalogPacks.test.mjs checks that the session chunks' modules never load one of them.
+ * Two admin console sections' namespaces (breach alerts, domain backends: each loaded by its
+ * own section only) are here too, so the admin pack keeps room under its cap.
+ */
+export const EXTRA_NAMESPACES: readonly string[] = ['admin-breaches', 'admin-domain-backends', 'about', 'account-activity', 'apikeys', 'attachment-preview', 'client-errors', 'data-requests', 'keys', 'labels', 'mail-transfer', 'notes', 'original-html-settings', 'packages', 'passwd', 'regional', 'resilience', 'search-scope', 'settings-transfer', 'tasks'];
+
 const adminSet = new Set(ADMIN_NAMESPACES);
+const extraSet = new Set(EXTRA_NAMESPACES);
 export function packKind(namespace: string): PackKind {
-  return adminSet.has(namespace) ? 'admin' : 'app';
+  return adminSet.has(namespace) ? 'admin' : extraSet.has(namespace) ? 'extra' : 'app';
 }
 
 const ENTRY_START = /^(-?[A-Za-z][A-Za-z0-9_-]*)[ \t]*=/;
@@ -137,12 +151,12 @@ export interface Pack {
   files: Record<string, string>;
 }
 
-/** The packs of every locale: app and admin, in locale order. */
+/** The packs of every locale: app, admin and extra, in locale order. */
 export function buildPacks(sources: LocaleSources): Pack[] {
   const packs: Pack[] = [];
   for (const locale of sources.keys()) {
     const merged = mergeEnglishFallback(sources, locale);
-    for (const kind of ['app', 'admin'] as const) {
+    for (const kind of PACK_KINDS) {
       const files: Record<string, string> = {};
       for (const namespace of [...merged.keys()].sort()) if (packKind(namespace) === kind) {
         // First-column comments are source documentation, not Fluent patterns.
@@ -168,4 +182,9 @@ export function packAssetName(locale: string, kind: PackKind): string {
 /** Build output of an app pack (`assets/catalog.<locale>.app-<hash>.json`): precached; admin packs are not. */
 export function isAppCatalogPack(path: string): boolean {
   return /^\/assets\/catalog\.[^./]+\.app-[^/]+\.json$/.test(path);
+}
+
+/** Packs in the full offline list (precacheMode "all"): app and extra, never admin (t138). */
+export function isOfflineCatalogPack(path: string): boolean {
+  return isAppCatalogPack(path) || /^\/assets\/catalog\.[^./]+\.extra-[^/]+\.json$/.test(path);
 }

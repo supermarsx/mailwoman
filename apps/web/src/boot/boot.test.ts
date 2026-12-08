@@ -330,15 +330,17 @@ describe('the boot manifest (t52w, bootManifest.ts)', () => {
     { type: 'asset', fileName: 'assets/lora-latin-wght-normal-1.woff2' },
     { type: 'asset', fileName: 'assets/catalog.pt-BR.app-1.json' },
     { type: 'asset', fileName: 'assets/catalog.pt-BR.admin-1.json' },
+    { type: 'asset', fileName: 'assets/catalog.pt-BR.extra-1.json' },
   ];
 
-  it('lists each first screen beyond the entry, the UI latin fonts and the app packs', () => {
+  it('lists each first screen beyond the entry, the UI latin fonts, the app packs and the extra packs', () => {
     expect(buildBootManifest(bundle)).toEqual({
       v: 1,
       mail: ['./assets/mail-1.js', './assets/shared-1.js', './assets/mail-1.css', './assets/shared-1.css'],
       login: ['./assets/login-1.js', './assets/login-1.css'],
       fonts: { jost: './assets/jost-latin-wght-normal-1.woff2' },
       packs: { 'pt-BR': './assets/catalog.pt-BR.app-1.json' },
+      extraPacks: { 'pt-BR': './assets/catalog.pt-BR.extra-1.json' },
       sri: {},
     });
   });

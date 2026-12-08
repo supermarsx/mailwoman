@@ -2,7 +2,8 @@
 // has passed (App.tsx -> scheduleIdlePrefetch, first step), the page downloads
 // what the service worker's install set leaves out but a later offline start
 // is likely to want:
-//   1. the active locale's app translation pack. The worker cannot know the
+//   1. the active locale's app translation pack, then its extra pack (the
+//      Settings and PIM strings, t138). The worker cannot know the
 //      locale when it installs; the page fetched the pack before the worker
 //      controlled it, so this request goes through the worker (cache-first,
 //      digest-checked, stored) and is normally an HTTP cache hit;
@@ -47,7 +48,9 @@ export function fillList(doc: Document): string[] {
   if (manifest === null) return [];
   const lang = doc.documentElement.lang;
   const pack = Object.prototype.hasOwnProperty.call(manifest.packs, lang) ? manifest.packs[lang] : undefined;
-  return [...(pack === undefined ? [] : [pack]), ...(manifest.idle ?? [])]
+  const extras = manifest.extraPacks ?? {};
+  const extra = Object.prototype.hasOwnProperty.call(extras, lang) ? extras[lang] : undefined;
+  return [...(pack === undefined ? [] : [pack]), ...(extra === undefined ? [] : [extra]), ...(manifest.idle ?? [])]
     .filter((href) => href.startsWith('./assets/'))
     .map((href) => new URL(href, doc.baseURI).href);
 }

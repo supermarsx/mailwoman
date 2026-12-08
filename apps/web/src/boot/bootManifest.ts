@@ -37,6 +37,8 @@ export interface BootManifest {
   fonts: Record<string, string>;
   /** Locale -> its app translation pack. */
   packs: Record<string, string>;
+  /** Locale -> its extra translation pack (Settings, PIM; t138): fetched by the idle fill, never preloaded. */
+  extraPacks?: Record<string, string>;
   /** Subresource Integrity for the JS files, filled after the files are written. */
   sri: Record<string, string>;
   /** Files the idle fill downloads after the mailbox is up (sw/offlineTiers.ts), filled with `sri`. */
@@ -89,13 +91,16 @@ export function buildBootManifest(items: readonly ManifestChunk[]): BootManifest
   };
   const fonts: Record<string, string> = {};
   const packs: Record<string, string> = {};
+  const extraPacks: Record<string, string> = {};
   for (const item of items) {
     const font = /^assets\/([a-z0-9-]+)-latin-wght-normal-[A-Za-z0-9_-]+\.woff2$/.exec(item.fileName);
     if (font && UI_FONT_SLUGS.includes(font[1]!)) fonts[font[1]!] = href(item.fileName);
     const pack = /^assets\/catalog\.([A-Za-z-]+)\.app-[A-Za-z0-9_-]+\.json$/.exec(item.fileName);
     if (pack) packs[pack[1]!] = href(item.fileName);
+    const extra = /^assets\/catalog\.([A-Za-z-]+)\.extra-[A-Za-z0-9_-]+\.json$/.exec(item.fileName);
+    if (extra) extraPacks[extra[1]!] = href(item.fileName);
   }
-  return { v: 1, mail: screen('mail'), login: screen('login'), fonts: sortKeys(fonts), packs: sortKeys(packs), sri: {} };
+  return { v: 1, mail: screen('mail'), login: screen('login'), fonts: sortKeys(fonts), packs: sortKeys(packs), extraPacks: sortKeys(extraPacks), sri: {} };
 }
 
 function sortKeys(value: Record<string, string>): Record<string, string> {
