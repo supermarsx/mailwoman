@@ -188,6 +188,10 @@ admin_login() {
     [[ -n $CSRF ]] || fail 'admin login set no mw_csrf cookie'
     req_json --header "x-csrf-token: $CSRF" --data "{\"password\":\"$ADMIN_PASSWORD\"}" "$BASE$ADMIN_PATH/step-up"
     [[ $CODE == 200 && $BODY == *'"ok":true'* ]] || fail "admin step-up answered $CODE: $BODY"
+    # A successful step-up rotates the admin session id and reissues mw_csrf,
+    # which is derived from it (admin_rotation.rs); the old token is refused.
+    CSRF=$("${JAR_CAT[@]}" | awk '$6 == "mw_csrf" {print $7}')
+    [[ -n $CSRF ]] || fail 'admin step-up left no mw_csrf cookie'
 }
 
 # Ban BAN_IP through the admin API under strict CSRF: refused without X-CSRF-Token,
