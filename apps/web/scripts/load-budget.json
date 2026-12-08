@@ -47,7 +47,7 @@
     "uk": { "admin": { "maxBrBytes": 210944, "maxGzBytes": 243712 }, "app": { "maxBrBytes": 198656, "maxGzBytes": 217088 } },
     "zh": { "admin": { "maxBrBytes": 176128, "maxGzBytes": 203776 }, "app": { "maxBrBytes": 157696, "maxGzBytes": 180224 } }
   },
-  "otherJs": ["^assets/boot-", "^assets/offline-background-", "^assets/worker\\.entry-", "^assets/networkWorker-", "^assets/calendarWorker-", "^assets/pbkdf2-"],
+  "otherJs": ["^assets/boot-", "^assets/offline-background-", "^assets/worker\\.entry-", "^assets/networkWorker-", "^assets/calendarWorker-", "^assets/pbkdf2-", "^assets/hash\\.worker-", "^assets/officePreview\\.worker-"],
   "probes": [
     { "module": "src/components/MessageList.tsx", "maxRenamed": 3, "forbid": ["vendor-core", "vendor-altcha", "brand-paths", "licences"] },
     { "module": "src/screens/Settings.tsx", "maxRenamed": 6, "forbid": ["vendor-core", "vendor-altcha", "brand-paths", "licences"] },

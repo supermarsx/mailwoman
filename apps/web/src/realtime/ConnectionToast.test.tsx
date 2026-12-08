@@ -40,7 +40,7 @@ function renderToast(controller: RealtimeController) {
 
 describe('ConnectionToast', () => {
   it('retries a status probe in place even when an earlier failure created the toast',async()=>{
-    const retry=vi.spyOn(await import('./mailboxStatus.ts'),'retryMailboxStatus');
+    const retry=vi.spyOn(await import('./mailboxStatusRetry.ts'),'retryMailboxStatus');await import('./mailboxStatus.ts');
     const switchLinkedMailbox=vi.fn(),root='root-store',child={accountId:'other',username:'Other',storageAuthority:'child-store'};
     try{
       setPrimaryMailboxAuthority(root);

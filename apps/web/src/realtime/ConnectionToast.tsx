@@ -2,6 +2,7 @@ import {actionConnectionUnstable} from './connectionStability.ts';
 import {backgroundReplayState} from '../sw/register.ts';
 import {connectionToastAllowed} from '../api/notificationRuntime.ts';
 import {accountHealth} from './accountHealth.ts';
+import {retryMailboxStatus} from './mailboxStatusRetry.ts';
 import {primaryMailboxAuthority} from '../api/linkedMailboxSession.ts';
 // Connection-status banner (plan §3 e6). Renders a single PERSISTENT banner off
 // the realtime controller's connection model: connecting / offline / degraded
@@ -85,7 +86,7 @@ export function ConnectionToast(): JSX.Element {
       else if(row.state!=='syncing')toast.warning(t('common-conn-account-problem',{account:row.label,status:t(`common-conn-account-${row.state}`)}),{id,action:{label:t('common-conn-reconnect'),run:()=>{
         const current=accountHealth().find(item=>item.id===row.id&&item.root===primaryMailboxAuthority()&&item.authority===row.authority&&item.accountId===row.accountId);
         if(!current)return;
-        if(current.probeFailure){void import('./mailboxStatus.ts').then(module=>module.retryMailboxStatus(current));return;}
+        if(current.probeFailure){retryMailboxStatus(current);return;}
         void app?.switchLinkedMailbox(row.linkId).then(()=>app.refreshCurrentMailbox()).catch(()=>{location.hash='#/settings/linked-accounts';});
       }}});
     }

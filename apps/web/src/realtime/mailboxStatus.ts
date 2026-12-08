@@ -3,6 +3,7 @@ import {observePreferenceAccount,preferenceAccountIsCurrent} from '../api/accoun
 import {probeWorkspaceMailbox,type WorkspaceMailbox} from '../api/workspaceMail.ts';
 import type {Mailbox} from '../api/jmap-types.ts';
 import {accountHealth,reportAccountHealth,type AccountHealthState,type FolderSnapshot,type ProbeBaseline} from './accountHealth.ts';
+import {registerMailboxStatusRetry} from './mailboxStatusRetry.ts';
 
 const INTERVAL_MS=60_000;
 const TIMEOUT_MS=25_000;
@@ -100,6 +101,7 @@ export function retryMailboxStatus(row:{root:string;linkId:string|null;accountId
   const tracker=shared?.value;
   if(tracker?.targets[0]?.storageAuthority===row.root&&tracker.targets.some(target=>target.linkId===row.linkId&&target.accountId===row.accountId&&target.storageAuthority===row.authority))tracker.refresh(row.linkId);
 }
+registerMailboxStatusRetry(retryMailboxStatus);
 /** Each tab has one bounded sweep of its currently authorized inventory, shared by its pickers. */
 export function watchMailboxStatus(targets:readonly WorkspaceMailbox[],baseline:Baseline){
   const owner=targets[0]?.owner;
