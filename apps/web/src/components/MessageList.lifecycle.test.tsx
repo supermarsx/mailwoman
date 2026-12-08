@@ -26,7 +26,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, waitFor, fireEvent } from '@solidjs/testing-library';
-import { MessageList, rowRefCount } from './MessageList.tsx';
+import { MessageList, messageRowHeight, rowRefCount } from './MessageList.tsx';
 import { makeClient, mkEmail } from './appHarness.tsx';
 import { AppContext } from '../state/context.ts';
 import { createAppState, type AppState } from '../state/store.ts';
@@ -308,7 +308,8 @@ async function mountPaged(size: number, alwaysFirstPage = false): Promise<PagedM
 
 /** The subjects currently rendered as real rows. */
 function renderedSubjects(root: ParentNode): string[] {
-  return Array.from(root.querySelectorAll('.list__subject')).map((el) => el.textContent ?? '');
+  // A table row (761a8ffdd) shows the subject in its own column cell.
+  return Array.from(root.querySelectorAll('.list__subject, [data-column="subject"]')).map((el) => el.textContent ?? '');
 }
 
 /** `Email/query` calls that asked for anything past the first page. */
@@ -459,7 +460,8 @@ describe('MessageList describes the folder, not the page (t22-e5b, L4)', () => {
     try{
       await app.login(CREDS);await waitFor(()=>expect(app.messages()).toHaveLength(50));
       if(table)await loadSettings({refresh:true,fetcher:async()=>new Response(JSON.stringify({settings:{'mail.messageListStyle':{value:'table',source:'user',locked:false}}}))});
-      const height=table?44:ROW;const scroller=result.container.querySelector('.list__scroll') as HTMLElement;makeScrollable(scroller);
+      // Since 761a8ffdd a table row also holds the preview lines, so its height is read from the list.
+      const height=table?messageRowHeight(app.density(),true):ROW;const scroller=result.container.querySelector('.list__scroll') as HTMLElement;makeScrollable(scroller);
       fireEvent.click(result.container.querySelector('.list__row')!,{ctrlKey:true});expect(app.selectedIds()).toEqual(new Set(['m1']));
       scrollTo(scroller,40*height);await waitFor(()=>expect(app.loadingMore()).toBe(true));scrollTo(scroller,50*height);
       const held=result.container.querySelector('[data-email-id="m45"]');expect(held).not.toBeNull();const top=scroller.scrollTop;
