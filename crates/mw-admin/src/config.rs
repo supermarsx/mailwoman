@@ -17,7 +17,7 @@
 //! a deployment that sets one is refused at start rather than left believing it
 //! took effect.
 
-use std::sync::RwLock;
+use std::sync::{Arc, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -188,20 +188,34 @@ pub const DEFAULT_SESSION_COOKIE: &str = "mw_admin_session";
 /// other.
 const RESERVED_COOKIES: &[&str] = &["mw_session", "mw_csrf"];
 
-static SESSION_COOKIE: RwLock<String> = RwLock::new(String::new());
+/// `None`: the default is in force. Held as a shared string so a request reads
+/// it without copying it ([`session_cookie_name_shared`]).
+static SESSION_COOKIE: RwLock<Option<Arc<str>>> = RwLock::new(None);
+
+/// One shared copy of a default name, made on first use.
+fn shared_default(cell: &'static OnceLock<Arc<str>>, value: &str) -> Arc<str> {
+    Arc::clone(cell.get_or_init(|| Arc::from(value)))
+}
 
 /// The name of the admin session cookie in force: `MW_ADMIN_SESSION_COOKIE` as
 /// applied at start ([`set_session_cookie_name`]), or [`DEFAULT_SESSION_COOKIE`].
 /// Every site in `mw-server` that sets, reads or clears the admin cookie, and the
 /// CSRF guard's list of authorising cookies, calls this.
 pub fn session_cookie_name() -> String {
+    session_cookie_name_shared().to_string()
+}
+
+/// [`session_cookie_name`] without copying the name: the same value, read at
+/// the time of the call, as a shared string (cloning it is a reference-count
+/// increment). A later [`set_session_cookie_name`] is seen by the next call.
+pub fn session_cookie_name_shared() -> Arc<str> {
+    static DEFAULT: OnceLock<Arc<str>> = OnceLock::new();
     let g = SESSION_COOKIE
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if g.is_empty() {
-        DEFAULT_SESSION_COOKIE.to_string()
-    } else {
-        g.clone()
+    match g.as_ref() {
+        Some(name) => Arc::clone(name),
+        None => shared_default(&DEFAULT, DEFAULT_SESSION_COOKIE),
     }
 }
 
@@ -211,7 +225,8 @@ pub fn session_cookie_name() -> String {
 pub fn set_session_cookie_name(name: Option<&str>) {
     *SESSION_COOKIE
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = name.unwrap_or("").to_string();
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        name.filter(|name| !name.is_empty()).map(Arc::from);
 }
 
 /// The path the console had before it had to be configured (t76): what an
@@ -316,7 +331,8 @@ pub const RESERVED_ADMIN_SEGMENTS: &[&str] = &[
     "workspace-popup.html",
 ];
 
-static ADMIN_PATH: RwLock<String> = RwLock::new(String::new());
+/// `None`: the default is in force (see [`SESSION_COOKIE`]).
+static ADMIN_PATH: RwLock<Option<Arc<str>>> = RwLock::new(None);
 
 /// The admin console's path in force, relative to the deploy prefix
 /// (`MW_BASE_PATH`): the path `mw-server` resolved at start ([`set_admin_path`]:
@@ -330,13 +346,20 @@ static ADMIN_PATH: RwLock<String> = RwLock::new(String::new());
 /// literal is used for any of them (`mw-server`'s `tests/t32_h15_admin_path.rs`
 /// fails on one).
 pub fn admin_path() -> String {
+    admin_path_shared().to_string()
+}
+
+/// [`admin_path`] without copying the path: the same value, read at the time of
+/// the call, as a shared string (cloning it is a reference-count increment). A
+/// later [`set_admin_path`] is seen by the next call.
+pub fn admin_path_shared() -> Arc<str> {
+    static DEFAULT: OnceLock<Arc<str>> = OnceLock::new();
     let g = ADMIN_PATH
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if g.is_empty() {
-        DEFAULT_ADMIN_PATH.to_string()
-    } else {
-        g.clone()
+    match g.as_ref() {
+        Some(path) => Arc::clone(path),
+        None => shared_default(&DEFAULT, DEFAULT_ADMIN_PATH),
     }
 }
 
@@ -352,7 +375,8 @@ pub fn admin_route(suffix: &str) -> String {
 pub fn set_admin_path(path: Option<&str>) {
     *ADMIN_PATH
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = path.unwrap_or("").to_string();
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        path.filter(|path| !path.is_empty()).map(Arc::from);
 }
 
 /// Check an `MW_ADMIN_PATH` value: `/` followed by one to four segments of
@@ -582,21 +606,40 @@ mod tests {
     #[test]
     fn the_cookie_name_defaults_and_can_be_set_and_restored() {
         assert_eq!(session_cookie_name(), DEFAULT_SESSION_COOKIE);
+        assert_eq!(&*session_cookie_name_shared(), DEFAULT_SESSION_COOKIE);
         set_session_cookie_name(Some("corp_admin"));
         assert_eq!(session_cookie_name(), "corp_admin");
+        // The shared getter sees a change at the next call (t121-p2).
+        assert_eq!(&*session_cookie_name_shared(), "corp_admin");
+        set_session_cookie_name(Some(""));
+        assert_eq!(session_cookie_name(), DEFAULT_SESSION_COOKIE);
         set_session_cookie_name(None);
         assert_eq!(session_cookie_name(), DEFAULT_SESSION_COOKIE);
+        assert_eq!(&*session_cookie_name_shared(), DEFAULT_SESSION_COOKIE);
     }
 
     #[test]
     fn the_admin_path_defaults_and_can_be_set_and_restored() {
         assert_eq!(admin_path(), DEFAULT_ADMIN_PATH);
         assert_eq!(admin_route("/login"), "/admin/login");
+        assert_eq!(&*admin_path_shared(), DEFAULT_ADMIN_PATH);
         set_admin_path(Some("/ops-7f3k"));
         assert_eq!(admin_path(), "/ops-7f3k");
+        // The shared getter sees a change at the next call (t121-p2).
+        let before = admin_path_shared();
+        assert_eq!(&*before, "/ops-7f3k");
         assert_eq!(admin_route("/users/a1/flags"), "/ops-7f3k/users/a1/flags");
+        set_admin_path(Some("/ops-other-path"));
+        assert_eq!(&*admin_path_shared(), "/ops-other-path");
+        assert_eq!(
+            &*before, "/ops-7f3k",
+            "a value already read is not changed under its holder"
+        );
+        set_admin_path(Some(""));
+        assert_eq!(admin_path(), DEFAULT_ADMIN_PATH);
         set_admin_path(None);
         assert_eq!(admin_path(), DEFAULT_ADMIN_PATH);
+        assert_eq!(&*admin_path_shared(), DEFAULT_ADMIN_PATH);
     }
 
     #[test]

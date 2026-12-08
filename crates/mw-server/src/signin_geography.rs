@@ -421,9 +421,9 @@ fn session_surface(path: &str, headers: &HeaderMap) -> Option<AuthSurface> {
     {
         return None;
     }
-    let admin = mw_admin::config::admin_path();
+    let admin = mw_admin::config::admin_path_shared();
     if let Some(suffix) = path
-        .strip_prefix(&admin)
+        .strip_prefix(&*admin)
         .filter(|s| s.is_empty() || s.starts_with('/'))
     {
         if suffix.is_empty()
@@ -433,7 +433,8 @@ fn session_surface(path: &str, headers: &HeaderMap) -> Option<AuthSurface> {
         {
             return None;
         }
-        let cookie = crate::hardening::cookie(headers, &mw_admin::config::session_cookie_name());
+        let cookie =
+            crate::hardening::cookie(headers, &mw_admin::config::session_cookie_name_shared());
         return (cookie.is_some() || crate::push_relay::bearer_token(headers).is_some())
             .then_some(AuthSurface::Admin);
     }

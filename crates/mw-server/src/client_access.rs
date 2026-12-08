@@ -454,10 +454,10 @@ fn exempt(path: &str) -> bool {
     {
         return true;
     }
-    let admin = mw_admin::config::admin_path();
-    if path == admin
+    let admin = mw_admin::config::admin_path_shared();
+    if path == &*admin
         || path
-            .strip_prefix(&admin)
+            .strip_prefix(&*admin)
             .is_some_and(|p| p.starts_with('/'))
     {
         return true;

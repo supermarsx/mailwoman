@@ -32,9 +32,9 @@ use std::{net::IpAddr, sync::Arc};
 
 /// Coarse path class for logs: never the path itself.
 fn path_class(path: &str) -> &'static str {
-    let admin = mw_admin::config::admin_path();
+    let admin = mw_admin::config::admin_path_shared();
     if path
-        .strip_prefix(admin.as_str())
+        .strip_prefix(&*admin)
         .is_some_and(|r| r.is_empty() || r.starts_with('/'))
     {
         "admin"
@@ -106,7 +106,7 @@ async fn run(
     let admin_path = request
         .headers()
         .contains_key(header::UPGRADE)
-        .then(mw_admin::config::admin_path);
+        .then(mw_admin::config::admin_path_shared);
     let view = check::View {
         method: request.method(),
         uri: request.uri(),

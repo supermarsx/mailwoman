@@ -338,11 +338,11 @@ fn shape(method: &Method, path: &str, headers: &HeaderMap, policy: &Policy) -> S
     if method == Method::OPTIONS {
         return Shape::Other;
     }
-    let console = mw_admin::config::admin_path();
-    let suffix = if path == console {
+    let console = mw_admin::config::admin_path_shared();
+    let suffix = if path == &*console {
         Some("")
     } else {
-        path.strip_prefix(console.as_str())
+        path.strip_prefix(&*console)
             .filter(|rest| rest.starts_with('/'))
     };
     if let Some(suffix) = suffix {
@@ -650,7 +650,7 @@ async fn geo_gate(
         Some(CountryVerdict::Unknown) => {}
     }
     // A request with a valid admin session is an administrator, not discovery.
-    if cookie_value(headers, &mw_admin::config::session_cookie_name()).is_some()
+    if cookie_value(headers, &mw_admin::config::session_cookie_name_shared()).is_some()
         && crate::admin_ctx::AdminCtx::resolve(state, headers)
             .await
             .is_ok()

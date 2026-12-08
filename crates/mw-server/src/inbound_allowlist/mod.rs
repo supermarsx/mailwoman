@@ -23,10 +23,10 @@ use axum::{
 };
 
 fn surface(path: &str) -> Option<bool> {
-    let admin = mw_admin::config::admin_path();
-    if path == admin
+    let admin = mw_admin::config::admin_path_shared();
+    if path == &*admin
         || path
-            .strip_prefix(&admin)
+            .strip_prefix(&*admin)
             .is_some_and(|tail| tail.starts_with('/'))
     {
         return Some(true);
