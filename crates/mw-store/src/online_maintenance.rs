@@ -326,8 +326,7 @@ impl Store {
             // completed copy or any generation selected by CURRENT.
             if report.phase != "completed"
                 && report.source_generation.as_deref() == Some(active.id.as_str())
-            {
-                if let Some(id) = report
+                && let Some(id) = report
                     .target_generation
                     .as_deref()
                     .filter(|id| *id != active.id)
@@ -337,7 +336,6 @@ impl Store {
                         .discard_closed_generation(&active, &target)
                         .map_err(|e| e.to_string())?;
                 }
-            }
             if !terminal(&report.phase) {
                 if report.target_generation.as_deref() == Some(active.id.as_str()) {
                     report.phase = "completed".into();
@@ -355,14 +353,12 @@ impl Store {
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .get(live.logical_path())
-                {
-                    if !job.running.load(Ordering::Acquire) {
+                    && !job.running.load(Ordering::Acquire) {
                         let mut cached = job.report.lock().unwrap_or_else(|p| p.into_inner());
                         if cached.id == report.id {
                             *cached = report.clone();
                         }
                     }
-                }
                 generation_files::private_atomic_write(
                     &status_path(live.logical_path()),
                     &serde_json::to_vec(&report).map_err(|_| "Could not encode recovery status")?,

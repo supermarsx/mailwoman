@@ -119,11 +119,10 @@ impl Capacity {
             let notified = self.released.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            if self.high_waiting.load(Ordering::Relaxed) == 0 {
-                if let Ok(permit) = self.try_acquire() {
+            if self.high_waiting.load(Ordering::Relaxed) == 0
+                && let Ok(permit) = self.try_acquire() {
                     return Ok(permit);
                 }
-            }
             // The timeout covers a release that raced the check above.
             let _ = tokio::time::timeout(std::time::Duration::from_millis(25), notified).await;
         }
@@ -150,12 +149,11 @@ impl Drop for Permit {
     fn drop(&mut self) {
         let _wake = Wake(&self.capacity);
         let mut sizing = self.capacity.sizing.lock().expect("image capacity lock");
-        if sizing.retiring > 0 {
-            if let Some(permit) = self.permit.take() {
+        if sizing.retiring > 0
+            && let Some(permit) = self.permit.take() {
                 permit.forget();
                 sizing.retiring -= 1;
             }
-        }
         // Keep the sizing lock until returning the permit, so a concurrent
         // shrink cannot miss a permit between debt accounting and release.
         drop(self.permit.take());

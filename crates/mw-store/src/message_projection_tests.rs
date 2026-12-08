@@ -1280,8 +1280,7 @@ async fn builders_contract(s: Store) {
     let flagged_kw = ["$flagged".to_owned()];
     let within: Vec<String> = ids.iter().step_by(3).cloned().collect();
     let base = ProjectionQuery::account(&w.account);
-    let mut cases: Vec<(&str, ProjectionQuery<'_>)> = Vec::new();
-    cases.push(("account", base.clone()));
+    let mut cases: Vec<(&str, ProjectionQuery<'_>)> = vec![("account", base.clone())];
     cases.push((
         "unread in folder",
         ProjectionQuery {

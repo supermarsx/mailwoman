@@ -232,7 +232,7 @@ struct World {
 
 async fn flag_job(w: &World, i: usize, round: usize) -> Result<(), crate::StoreError> {
     let id = &w.ids[i];
-    let flags = if round % 2 == 0 { r#"["Seen"]"# } else { "[]" };
+    let flags = if round.is_multiple_of(2) { r#"["Seen"]"# } else { "[]" };
     let now = "2026-11-25T00:00:00Z";
     write_job!(w.backend, super::Lane::Normal, |tx| async {
         let t = Instant::now();

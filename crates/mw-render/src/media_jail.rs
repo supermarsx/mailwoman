@@ -457,7 +457,7 @@ mod bench {
         let mut raw = Vec::new();
         let mut seed = 0x1234_5678u32;
         for _ in 0..height {
-            raw.push(0);
+            raw.extend_from_slice(&[0]); // filter type 0 (None) opens each row
             for _ in 0..width * 3 {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 raw.push((seed >> 24) as u8 & 0xE0);

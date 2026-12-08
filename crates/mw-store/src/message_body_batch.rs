@@ -80,12 +80,11 @@ impl Store {
             let result = self.upsert_prepared_body_tx(message, raw, body, false, &mut tx).await?;
             results.push((result.stable_id, result.existed));
             #[cfg(test)]
-            if results.len() == 1 {
-                if let Ok((entered, release)) = ROW_PAUSE.try_with(Clone::clone) {
+            if results.len() == 1
+                && let Ok((entered, release)) = ROW_PAUSE.try_with(Clone::clone) {
                     entered.notify_one();
                     release.notified().await;
                 }
-            }
         }
         tx.commit().await?;
         Ok(results)

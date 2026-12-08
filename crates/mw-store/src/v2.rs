@@ -1244,13 +1244,13 @@ pub(crate) fn record_changes_insert(
                  RETURNING state"
             }
         };
-        let insert = q(sql)
+        
+    q(sql)
             .bind(account_id)
             .bind(kind)
-            .bind(id_list_json(&ids))
+            .bind(id_list_json(ids))
             .bind(op)
-            .bind(&now);
-    insert
+            .bind(&now)
 }
 
 /// Run a change-log `INSERT … MAX(state)+1 … RETURNING state` so concurrent

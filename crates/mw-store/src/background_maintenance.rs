@@ -302,8 +302,8 @@ async fn run(
     .await;
     // Checkpoint only bounded WAL input, even when the SQL work budget expired.
     // Otherwise idle-only GC could grow a WAL without any foreground writer to checkpoint it.
-    if let Backend::Sqlite(pool) = &backend {
-        if let Ok(mut connection) = pool.acquire().await {
+    if let Backend::Sqlite(pool) = &backend
+        && let Ok(mut connection) = pool.acquire().await {
             if let Ok(mut handle) = connection.lock_handle().await {
                 handle.remove_progress_handler();
             }
@@ -315,7 +315,6 @@ async fn run(
                     .await;
             }
         }
-    }
     match &backend {
         Backend::Sqlite(pool) => pool.close().await,
         Backend::Postgres(pool) => pool.close().await,
@@ -461,11 +460,10 @@ pub(crate) async fn recover_wal_pressure(
         .execute(&mut *connection)
         .await;
     result.after_bytes = wal_bytes(backend).unwrap_or(before);
-    if let Ok(changed) = pulse {
-        if changed.rows_affected() == 1 && result.after_bytes <= max_bytes {
+    if let Ok(changed) = pulse
+        && changed.rows_affected() == 1 && result.after_bytes <= max_bytes {
             result.status = "recycled".into();
         }
-    }
     // A busy, reader-pinned or genuinely pending oversized WAL stays deferred.
     // PASSIVE has no frame budget and is deliberately not attempted here.
     Ok(result)

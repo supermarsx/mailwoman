@@ -85,12 +85,11 @@ impl Store {
             .bind(&binding.account_id)
             .execute_tx(&mut tx)
             .await?;
-        if let Some(session) = session {
-            if session.account_id!=binding.account_id || q("UPDATE sessions SET last_seen=last_seen WHERE id=?1 AND account_id=?2 AND linked_internal=0 AND username=?3 AND jmap_url=?4 AND api_url=?5")
-                .bind(&session.id).bind(&session.account_id).bind(&session.username).bind(&session.jmap_url).bind(&session.api_url).execute_tx(&mut tx).await?!=1 {
+        if let Some(session) = session
+            && (session.account_id!=binding.account_id || q("UPDATE sessions SET last_seen=last_seen WHERE id=?1 AND account_id=?2 AND linked_internal=0 AND username=?3 AND jmap_url=?4 AND api_url=?5")
+                .bind(&session.id).bind(&session.account_id).bind(&session.username).bind(&session.jmap_url).bind(&session.api_url).execute_tx(&mut tx).await?!=1) {
                 return Ok(false);
             }
-        }
         let held = q(
             "SELECT account_id,bridge_id,oauth_ref,extra FROM bridge_accounts WHERE account_id=?1",
         )

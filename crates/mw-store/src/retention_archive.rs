@@ -38,9 +38,9 @@ pub const GENESIS: &str = "genesis";
 
 fn segment_path(dir:&Path,location:&str)->Result<PathBuf,StoreError>{
     let mut components=Path::new(location).components();
-    if !matches!(components.next(),Some(std::path::Component::Normal(_)))||components.next().is_some(){return Err(StoreError::Invalid("archive filename must stay in its directory".into()));}
+    if !matches!(components.next(),Some(std::path::Component::Normal(_)))||components.next().is_some(){return Err(StoreError::Invalid("archive filename must stay in its directory"));}
     let path=dir.join(location);
-    if let Ok(metadata)=std::fs::symlink_metadata(&path){if !metadata.file_type().is_file(){return Err(StoreError::Invalid("archive segment must be a regular file".into()));}}
+    if let Ok(metadata)=std::fs::symlink_metadata(&path)&& !metadata.file_type().is_file(){return Err(StoreError::Invalid("archive segment must be a regular file"));}
     Ok(path)
 }
 
@@ -599,15 +599,15 @@ impl Store {
         let seg = self
             .archive_segment_by_id(segment_id)
             .await?
-            .ok_or_else(|| StoreError::Invalid("no such segment".into()))?;
+            .ok_or_else(|| StoreError::Invalid("no such segment"))?;
         if seg.state == "purged" {
-            return Err(StoreError::Invalid("segment was purged".into()));
+            return Err(StoreError::Invalid("segment was purged"));
         }
         let bytes = std::fs::read(segment_path(dir,&seg.location)?).map_err(io)?;
         if self.archive_seal(&seg)!=seg.seal{return Err(StoreError::Corrupt("archive seal mismatch".into()));}
         let compressed=self.archive_decode_file(&seg,&bytes)?;
         let plain = decompress(&compressed)?;
-        let text = String::from_utf8(plain).map_err(|_| StoreError::Invalid("segment is not UTF-8".into()))?;
+        let text = String::from_utf8(plain).map_err(|_| StoreError::Invalid("segment is not UTF-8"))?;
         let mut rows = Vec::new();
         for (i, line) in text.lines().enumerate() {
             if i == 0 || line.is_empty() {
@@ -630,8 +630,8 @@ impl Store {
         let seg = self
             .archive_segment_by_id(segment_id)
             .await?
-            .ok_or_else(|| StoreError::Invalid("no such segment".into()))?;
-        let t = archive_table(&seg.store_id).ok_or_else(|| StoreError::Invalid("unknown store".into()))?;
+            .ok_or_else(|| StoreError::Invalid("no such segment"))?;
+        let t = archive_table(&seg.store_id).ok_or_else(|| StoreError::Invalid("unknown store"))?;
         let rows = self.archive_read(segment_id, dir).await?;
         let names: Vec<&str> = t.cols.iter().map(|c| c.name).collect();
         let marks: Vec<String> = (1..=names.len()).map(|i| format!("?{i}")).collect();
@@ -679,7 +679,7 @@ impl Store {
             }
             _ => return Ok(Vec::new()),
         };
-        let t = archive_table(store_id).ok_or_else(|| StoreError::Invalid("unknown store".into()))?;
+        let t = archive_table(store_id).ok_or_else(|| StoreError::Invalid("unknown store"))?;
         let mut cache: std::collections::HashMap<String, Vec<Value>> = Default::default();
         let mut hits = Vec::new();
         for r in &idx {

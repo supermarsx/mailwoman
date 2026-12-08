@@ -146,7 +146,7 @@ async fn legacy_dangling_body_reference_still_exposes_owned_metadata_not_body() 
         .await
         .unwrap();
     let rows = store
-        .get_account_messages(&account, &[id.clone()])
+        .get_account_messages(&account, std::slice::from_ref(&id))
         .await
         .unwrap();
     let message = rows[0].as_ref().unwrap();

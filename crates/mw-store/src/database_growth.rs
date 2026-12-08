@@ -7,9 +7,13 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
+/// `(statements, rows, bytes)` for one statement label or one operation.
+type WriteTally = (u64, u64, u64);
+/// One minute: its start, per-label tallies and INSERT/UPDATE/DELETE/REPLACE totals.
+type WriteBucket = (i64, BTreeMap<String, WriteTally>, [WriteTally; 4]);
 #[derive(Default)]
 struct Writes {
-    buckets: VecDeque<(i64, BTreeMap<String, (u64, u64, u64)>, [(u64, u64, u64); 4])>,
+    buckets: VecDeque<WriteBucket>,
 }
 static WRITES: LazyLock<Mutex<Writes>> = LazyLock::new(|| Mutex::new(Writes::default()));
 
@@ -247,6 +251,7 @@ pub(crate) fn observe(
         chrono::Utc::now().timestamp(),
     )
 }
+#[allow(clippy::too_many_arguments)] // one measurement: sizes, generation, threshold and clock
 fn observe_at(
     id: uuid::Uuid,
     db: Option<u64>,
@@ -281,8 +286,8 @@ fn observe_at(
         growth.rapid = 0;
         growth.generation = generation.to_owned();
     }
-    if db.is_some() || occupied.is_some() {
-        if break_reason.is_some() || growth.samples.back().is_none_or(|s| now - s.at >= 30) {
+    if (db.is_some() || occupied.is_some())
+        && (break_reason.is_some() || growth.samples.back().is_none_or(|s| now - s.at >= 30)) {
             if let Some(previous) = growth
                 .samples
                 .back()
@@ -310,7 +315,6 @@ fn observe_at(
                 growth.samples.pop_front();
             }
         }
-    }
     let interval = growth
         .samples
         .iter()
@@ -528,8 +532,7 @@ mod tests {
         );
         let after = operation_snapshot(chrono::Utc::now().timestamp());
         assert!(
-            after[2]["statements"].as_u64().unwrap()
-                >= before[2]["statements"].as_u64().unwrap() + 1
+            after[2]["statements"].as_u64().unwrap() > before[2]["statements"].as_u64().unwrap()
         );
         assert!(
             after[2]["affectedRows"].as_u64().unwrap()

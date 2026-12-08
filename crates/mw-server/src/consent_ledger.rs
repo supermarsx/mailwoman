@@ -201,13 +201,11 @@ pub(crate) async fn allowed(store: &Store, account_id: &str, purpose_id: &str) -
     }
     let c = &cfg.purposes[p.id];
     // The more specific decision first: a feature the person switched off.
-    if base != purpose_id {
-        if let Ok(Some(r)) = store.consent_latest(account_id, purpose_id).await {
-            if r.decision == "withdrawn" {
+    if base != purpose_id
+        && let Ok(Some(r)) = store.consent_latest(account_id, purpose_id).await
+            && r.decision == "withdrawn" {
                 return false;
             }
-        }
-    }
     let latest = store.consent_latest(account_id, base).await;
     match latest {
         Ok(l) => match state_of(l.as_ref(), c.version) {

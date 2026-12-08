@@ -246,7 +246,7 @@ const PAGE_CSS: &str = r#"
 fn page_html(sections: &[policy::Section], heading: &str, version: i64, date: &str, lang: &str) -> String {
     let label = if lang == "pt-PT" { "Nesta página" } else { "On this page" };
     let script = PAGE_THEME_JS.replace("\r\n", "\n");
-    let links = sections.iter().map(|section| format!("<a href=\"#{}\">{}</a>", policy::html_escape(&section.id), policy::html_escape(&section.title))).collect::<String>();
+    let links = sections.iter().map(|section| format!("<a href=\"#{}\">{}</a>", policy::html_escape(section.id), policy::html_escape(&section.title))).collect::<String>();
     policy::to_html(sections, heading, version, date, lang)
         .replacen("</head>", &format!("<style>{PAGE_CSS}</style><script>{script}</script></head>"), 1)
         .replacen("<section", &format!("<nav aria-label=\"{label}\">{links}</nav><section"), 1)

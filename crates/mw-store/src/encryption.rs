@@ -321,8 +321,8 @@ pub fn resolve_key_from_env(
             }),
         ));
     }
-    if let Some(t) = test_var {
-        if let Some(v) = env_nonempty(t) {
+    if let Some(t) = test_var
+        && let Some(v) = env_nonempty(t) {
             return Ok((
                 Some(DbKey::from_secret(&v)?),
                 Some(KeySourceInfo {
@@ -332,7 +332,6 @@ pub fn resolve_key_from_env(
                 }),
             ));
         }
-    }
     Ok((None, None))
 }
 
@@ -764,8 +763,8 @@ pub async fn transform(
 /// Overwrite then delete (best effort: flash storage and journaling filesystems can keep old blocks).
 pub fn purge_file(path: &Path) -> Result<(), EncryptionError> {
     use std::io::{Seek, Write};
-    if let Ok(meta) = std::fs::metadata(path) {
-        if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(path) {
+    if let Ok(meta) = std::fs::metadata(path)
+        && let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(path) {
             let zeros = vec![0u8; 64 * 1024];
             let mut left = meta.len();
             let _ = f.seek(std::io::SeekFrom::Start(0));
@@ -778,7 +777,6 @@ pub fn purge_file(path: &Path) -> Result<(), EncryptionError> {
             }
             let _ = f.sync_all();
         }
-    }
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

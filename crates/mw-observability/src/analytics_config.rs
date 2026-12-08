@@ -152,6 +152,9 @@ impl Update {
         Ok(config)
     }
 }
+/// `Err(())`: the stored configuration could not be read or is invalid; the
+/// callers treat analytics as switched off.
+#[allow(clippy::result_unit_err)]
 pub async fn load(store: &mw_store::Store) -> Result<Config, ()> {
     let config: Config = match store.get_setting(KEY).await.map_err(|_| ())? {
         Some(raw) => serde_json::from_str(&raw).map_err(|_| ())?,

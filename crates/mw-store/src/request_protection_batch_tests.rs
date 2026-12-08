@@ -154,7 +154,7 @@ fn precomputed_subject_hmac_equals_the_plain_hmac() {
     let key=ServerKey::generate();
     let subkey=key.derive("mw-request-protection-subject-v1");
     let keyer=SubjectKeyer::new(subkey);
-    for (kind,value,message) in [("account","a","account\0a"),("client","::ffff:192.0.2.1","client\0192.0.2.1"),
+    for (kind,value,message) in [("account","a","account\x00a"),("client","::ffff:192.0.2.1","client\x00192.0.2.1"),
         ("client","probe-path:2001:DB8::1","client\0probe-path:2001:db8::1"),("admin","root","admin\0root")] {
         let plain:String=crate::seal::hmac_sha256(&subkey,message.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(keyer.subject(kind,value).unwrap(),plain,"{kind} {value}");
@@ -261,7 +261,10 @@ async fn a_writer_that_cannot_join_marks_its_write_and_retries_later() {
     assert!(after.join_failures>before.join_failures&&after.unjoined_writes>=before.unjoined_writes+3,"{after:?}");
     assert!(after.last_failure.is_some());
     assert!(store.request_protection_join().await.is_err(),"start-up join reports the failure");
-    permissions.set_readonly(false);std::fs::set_permissions(&lock,permissions).unwrap();
+    // Restores the test's own temporary lock file so the directory can be removed.
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&lock,permissions).unwrap();
 }
 #[tokio::test]
 async fn a_database_name_without_a_file_is_located_by_its_parent_and_joins() {

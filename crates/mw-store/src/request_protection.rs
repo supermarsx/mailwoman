@@ -1978,6 +1978,7 @@ impl Store {
         self.request_protection_keyer().prepare(kind, value, policy, now, signal, source)
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn apply_request_protection(
         &self, tx: &mut Tx, kind: &str, policy: &Policy, now: i64,
         signal: Option<Signal>, source: ProtectionSource<'_>, prepared: PreparedProtection,

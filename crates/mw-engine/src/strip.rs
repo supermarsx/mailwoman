@@ -231,13 +231,12 @@ fn pct_decode(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+        if b[i] == b'%' && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
                 out.push(h * 16 + l);
                 i += 3;
                 continue;
             }
-        }
         out.push(b[i]);
         i += 1;
     }
@@ -458,11 +457,10 @@ fn walk(buf: &[u8], path: &str, depth: usize, ctx: &mut Ctx) -> Result<Option<Ve
     // A leaf.
     if ty == "text/plain" || ty == "text/html" {
         let disp = header(&head, "content-disposition").map(|v| structured(v).0);
-        if disp.as_deref() != Some("attachment") {
-            if body.windows(15).any(|w| w == b"-----BEGIN PGP ") {
+        if disp.as_deref() != Some("attachment")
+            && body.windows(15).any(|w| w == b"-----BEGIN PGP ") {
                 return Err(SkipReason::Encrypted);
             }
-        }
     }
     if path.is_empty() {
         // A message that is itself one attachment: leave it whole.
@@ -573,14 +571,13 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Split<'a> {
         }
         let end = marks.get(i + 1).map_or(body.len(), |n| n.0);
         let mut content_end = end;
-        if marks.get(i + 1).is_some() {
-            if content_end > m.1 && body[content_end - 1] == b'\n' {
+        if marks.get(i + 1).is_some()
+            && content_end > m.1 && body[content_end - 1] == b'\n' {
                 content_end -= 1;
                 if content_end > m.1 && body[content_end - 1] == b'\r' {
                     content_end -= 1;
                 }
             }
-        }
         parts.push(PartSlice {
             delimiter: &body[m.0..m.1],
             content: &body[m.1..content_end.max(m.1)],

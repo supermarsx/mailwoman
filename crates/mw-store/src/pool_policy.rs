@@ -325,7 +325,7 @@ impl Store {
                         })
                     }).connect_lazy_with(options);
                     exclusive.replace_with_page_cache(pool.clone(),cache_plan.per_connection_kib);
-                    let opened = pool.acquire().await.map(|connection| drop(connection));
+                    let opened = pool.acquire().await.map(drop);
                     if let Err(error) = opened {
                         pool.close().await;
                         let restored = previous.connect_lazy_with(connection);

@@ -357,11 +357,10 @@ pub fn check_move(from: &str, to: &str, g: &Gate<'_>) -> Result<(), &'static str
                 return Err("needsCloseReasoning");
             }
         }
-        "assessing" | "contained" | "detected" => {
-            if matches!(from, "closed" | "not-notifiable") && reason.is_empty() {
+        "assessing" | "contained" | "detected"
+            if matches!(from, "closed" | "not-notifiable") && reason.is_empty() => {
                 return Err("needsReopenReason");
             }
-        }
         _ => {}
     }
     Ok(())
@@ -1348,12 +1347,14 @@ mod tests {
 
     #[test]
     fn authority_notice_has_the_art_33_3_items_and_escapes_markup() {
-        let mut body = Body::default();
-        body.description = "A <script>alert(1)</script> leak".into();
-        body.data_categories = vec!["email addresses".into()];
-        body.approx_subjects = Some(40);
-        body.consequences = "phishing".into();
-        body.measures_taken = "sessions revoked".into();
+        let body = Body {
+            description: "A <script>alert(1)</script> leak".into(),
+            data_categories: vec!["email addresses".into()],
+            approx_subjects: Some(40),
+            consequences: "phishing".into(),
+            measures_taken: "sessions revoked".into(),
+            ..Default::default()
+        };
         let cfg = AuthorityCfg {
             name: "Authority".into(),
             dpo_email: "dpo@example.test".into(),

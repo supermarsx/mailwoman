@@ -45,8 +45,6 @@
 //! routes require a mailbox session.
 #![allow(dead_code)]
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
 
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, Method, StatusCode};

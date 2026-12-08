@@ -108,7 +108,7 @@ async fn contract(store: Store) {
     );
     assert!(
         store
-            .get_security_verdicts(&b, &[id.clone()])
+            .get_security_verdicts(&b, std::slice::from_ref(&id))
             .await
             .unwrap()
             .is_empty()
@@ -135,7 +135,7 @@ async fn contract(store: Store) {
             .unwrap(),
         b"derived"
     );
-    let before = store.get_account_messages(&a, &[id.clone()]).await.unwrap()[0]
+    let before = store.get_account_messages(&a, std::slice::from_ref(&id)).await.unwrap()[0]
         .clone()
         .unwrap();
     store.set_flags(&id, "[\"\\Seen\"]").await.unwrap();
@@ -167,7 +167,7 @@ async fn contract(store: Store) {
     );
     assert_eq!(
         store
-            .get_security_verdicts(&a, &[id.clone()])
+            .get_security_verdicts(&a, std::slice::from_ref(&id))
             .await
             .unwrap()[&id],
         b"derived"
@@ -211,7 +211,7 @@ async fn contract(store: Store) {
     );
     assert!(
         store
-            .get_security_verdicts(&a, &[id.clone()])
+            .get_security_verdicts(&a, std::slice::from_ref(&id))
             .await
             .unwrap()
             .is_empty()
@@ -287,7 +287,7 @@ async fn contract(store: Store) {
     assert!(!store.security_verdict_source_current(&next).await.unwrap());
     assert!(
         store
-            .get_security_verdicts(&a, &[id.clone()])
+            .get_security_verdicts(&a, std::slice::from_ref(&id))
             .await
             .unwrap()
             .is_empty()
@@ -301,7 +301,7 @@ async fn contract(store: Store) {
     assert!(!store.security_verdict_source_current(&next).await.unwrap());
     assert!(
         store
-            .get_security_verdicts(&a, &[id.clone()])
+            .get_security_verdicts(&a, std::slice::from_ref(&id))
             .await
             .unwrap()
             .is_empty()
@@ -418,14 +418,14 @@ async fn account_reassignment_and_legacy_cached_foreign_rows_never_authorize_a_s
         .unwrap();
     assert!(
         store
-            .get_security_verdicts(&b, &[id.clone()])
+            .get_security_verdicts(&b, std::slice::from_ref(&id))
             .await
             .unwrap()
             .is_empty()
     );
     assert!(
         store
-            .get_security_verdicts(&a, &[id.clone()])
+            .get_security_verdicts(&a, std::slice::from_ref(&id))
             .await
             .unwrap()
             .is_empty()

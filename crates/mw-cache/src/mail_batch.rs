@@ -524,7 +524,7 @@ mod tests {
             foreign
                 .probe_mail_bytes_batch(
                     CacheClass::HeaderWindows,
-                    &[key.clone()],
+                    std::slice::from_ref(&key),
                     AccountPosture::Standard,
                     128,
                 )
@@ -537,7 +537,7 @@ mod tests {
             second
                 .probe_mail_bytes_batch(
                     CacheClass::HeaderWindows,
-                    &[key.clone()],
+                    std::slice::from_ref(&key),
                     AccountPosture::ZeroAccess,
                     128,
                 )
@@ -571,7 +571,7 @@ mod tests {
             second
                 .probe_mail_bytes_batch(
                     CacheClass::HeaderWindows,
-                    &[key.clone()],
+                    std::slice::from_ref(&key),
                     AccountPosture::Standard,
                     2,
                 )
@@ -589,7 +589,7 @@ mod tests {
             second
                 .probe_mail_bytes_batch(
                     CacheClass::HeaderWindows,
-                    &[key.clone()],
+                    std::slice::from_ref(&key),
                     AccountPosture::Standard,
                     128,
                 )
@@ -673,7 +673,7 @@ mod tests {
             first
                 .probe_mail_bytes_batch(
                     CacheClass::HeaderWindows,
-                    &[key.clone()],
+                    std::slice::from_ref(&key),
                     AccountPosture::Standard,
                     128,
                 )

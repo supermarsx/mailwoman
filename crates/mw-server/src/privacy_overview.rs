@@ -127,7 +127,7 @@ async fn build(state: &AppState, session: &mw_store::Session, headers: &HeaderMa
             })
         });
         let processors: Vec<&str> = if rows > 0 || c.id == "assistant" {
-            c.processors.iter().copied().filter(|_| c.purpose.is_none_or(|p| granted(p))).collect()
+            c.processors.iter().copied().filter(|_| c.purpose.is_none_or(&granted)).collect()
         } else {
             Vec::new()
         };

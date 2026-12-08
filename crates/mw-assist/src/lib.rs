@@ -473,10 +473,6 @@ impl AssistGateway {
         }
     }
 
-    fn require_adapter(&self) -> Result<&Arc<dyn EndpointAdapter>> {
-        self.require_adapter_via(None)
-    }
-
     /// The adapter a call dispatches to: `via` (a resolved provider profile) when
     /// given, else the gateway's own. Either way the gateway must be switched on.
     fn require_adapter_via<'a>(

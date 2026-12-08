@@ -161,11 +161,10 @@ pub(super) fn target(input: &str) -> Option<Target> {
     if path.split('/').any(|s| matches!(s, "." | "..")) {
         return None;
     }
-    if let Some(query) = uri.query() {
-        if decode(query)?.chars().any(char::is_control) {
+    if let Some(query) = uri.query()
+        && decode(query)?.chars().any(char::is_control) {
             return None;
         }
-    }
     Some(Target { uri, path })
 }
 fn decode(input: &str) -> Option<String> {

@@ -170,6 +170,7 @@ async fn maintain_with_options(
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
     maintain_with_options_incremental(path, apply, orphans, log_days, compact, options, false).await
 }
+#[cfg(test)]
 async fn maintain_with_options_incremental(
     path: &Path,
     apply: bool,
@@ -191,6 +192,7 @@ async fn maintain_with_options_incremental(
     )
     .await
 }
+#[allow(clippy::too_many_arguments)] // the maintenance switches, each a separate operator option
 async fn maintain_with_options_control(
     path: &Path,
     apply: bool,
@@ -321,6 +323,55 @@ async fn maintain_with_options_control(
     progress.finish();
     report["phaseTimings"] = json!(&progress.timings);
     Ok(report)
+}
+/// Purge the default sibling search directory only, refusing symlinks and unknown
+/// files. Custom index locations continue to use the online rebuild facility.
+pub fn purge_default_search_index(
+    database: &Path,
+    apply: bool,
+) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+    let database = database.canonicalize()?;
+    let index = std::path::PathBuf::from(format!("{}.search-index", database.display()));
+    if !index.exists() {
+        return Ok(json!({"path":index,"files":0,"bytes":0,"applied":apply}));
+    }
+    let parent = database
+        .parent()
+        .ok_or("database has no parent directory")?;
+    if std::fs::symlink_metadata(&index)?.file_type().is_symlink()
+        || index.canonicalize()?.parent() != Some(parent)
+    {
+        return Err("refusing a redirected search-index directory".into());
+    }
+    let mut files = Vec::new();
+    let mut bytes = 0u64;
+    for entry in std::fs::read_dir(&index)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name();
+        let name = name.to_str().ok_or("invalid index filename")?;
+        let stem = name.split('.').next().unwrap_or("");
+        let known = matches!(
+            name,
+            "meta.json" | ".managed.json" | ".tantivy-meta.lock" | ".tantivy-writer.lock"
+        ) || (stem.len() == 32
+            && stem.bytes().all(|b| b.is_ascii_hexdigit())
+            && name.len() > 33);
+        if !kind.is_file() || !known {
+            return Err("unexpected file or directory in search index; nothing removed".into());
+        }
+        bytes = bytes.saturating_add(entry.metadata()?.len());
+        files.push(entry.path());
+    }
+    if apply {
+        for file in &files {
+            std::fs::remove_file(file)?
+        }
+        std::fs::remove_dir(&index)?;
+    }
+    Ok(
+        json!({"path":index,"files":files.len(),"bytes":bytes,"applied":apply,"rebuildRequired":apply}),
+    )
 }
 
 #[cfg(test)]
@@ -594,53 +645,4 @@ mod tests {
         c.close().await.unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
-}
-/// Purge the default sibling search directory only, refusing symlinks and unknown
-/// files. Custom index locations continue to use the online rebuild facility.
-pub fn purge_default_search_index(
-    database: &Path,
-    apply: bool,
-) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-    let database = database.canonicalize()?;
-    let index = std::path::PathBuf::from(format!("{}.search-index", database.display()));
-    if !index.exists() {
-        return Ok(json!({"path":index,"files":0,"bytes":0,"applied":apply}));
-    }
-    let parent = database
-        .parent()
-        .ok_or("database has no parent directory")?;
-    if std::fs::symlink_metadata(&index)?.file_type().is_symlink()
-        || index.canonicalize()?.parent() != Some(parent)
-    {
-        return Err("refusing a redirected search-index directory".into());
-    }
-    let mut files = Vec::new();
-    let mut bytes = 0u64;
-    for entry in std::fs::read_dir(&index)? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        let name = entry.file_name();
-        let name = name.to_str().ok_or("invalid index filename")?;
-        let stem = name.split('.').next().unwrap_or("");
-        let known = matches!(
-            name,
-            "meta.json" | ".managed.json" | ".tantivy-meta.lock" | ".tantivy-writer.lock"
-        ) || (stem.len() == 32
-            && stem.bytes().all(|b| b.is_ascii_hexdigit())
-            && name.len() > 33);
-        if !kind.is_file() || !known {
-            return Err("unexpected file or directory in search index; nothing removed".into());
-        }
-        bytes = bytes.saturating_add(entry.metadata()?.len());
-        files.push(entry.path());
-    }
-    if apply {
-        for file in &files {
-            std::fs::remove_file(file)?
-        }
-        std::fs::remove_dir(&index)?;
-    }
-    Ok(
-        json!({"path":index,"files":files.len(),"bytes":bytes,"applied":apply,"rebuildRequired":apply}),
-    )
 }

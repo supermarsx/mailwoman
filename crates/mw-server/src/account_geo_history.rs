@@ -103,7 +103,7 @@ fn key(account: &str) -> String {
 }
 
 pub(crate) async fn retention_days(store: &Store) -> i64 {
-    crate::settings_registry::effective_for(&store, DAYS_KEY, &Default::default())
+    crate::settings_registry::effective_for(store, DAYS_KEY, &Default::default())
         .await
         .ok()
         .flatten()

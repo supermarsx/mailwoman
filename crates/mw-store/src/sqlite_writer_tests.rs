@@ -1156,7 +1156,7 @@ fn writer_child_process() {
         for worker in 0..16i64 {
             let backend = backend.clone();
             tasks.push(tokio::spawn(async move {
-                for n in 0.. {
+                for n in 0..i64::MAX {
                     let id = worker * 1_000_000 + n;
                     let result: Result<(), StoreError> = async {
                         write_job!(backend, Lane::Normal, |tx| async {
@@ -1207,11 +1207,10 @@ async fn a_killed_process_loses_no_answered_job_and_half_applies_none() {
     let (lines, receiver) = std::sync::mpsc::channel::<i64>();
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Some(id) = line.strip_prefix("E19CHILD ANSWERED ") {
-                if lines.send(id.trim().parse().unwrap()).is_err() {
+            if let Some(id) = line.strip_prefix("E19CHILD ANSWERED ")
+                && lines.send(id.trim().parse().unwrap()).is_err() {
                     break;
                 }
-            }
         }
     });
     let mut answered = Vec::new();

@@ -33,8 +33,10 @@ pub struct FocusContactCard {
     pub id: String,
     pub vcard_raw: String,
 }
+/// Sent-mail recipients: the sender address and each `(address, display name)`.
+pub type SentRecipients = (String, Vec<(String, Option<String>)>);
 pub struct FocusSources {
-    pub sent: Option<(String, Vec<(String, Option<String>)>)>,
+    pub sent: Option<SentRecipients>,
     pub contacts: FocusContactLookup,
 }
 impl std::fmt::Debug for FocusContactLookup {

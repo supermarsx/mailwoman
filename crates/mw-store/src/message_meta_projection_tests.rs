@@ -131,7 +131,7 @@ async fn joined_contract(store: &Store) {
         .unwrap();
     assert_eq!(
         store
-            .get_account_messages_with_metas(&owner, &[own.clone()])
+            .get_account_messages_with_metas(&owner, std::slice::from_ref(&own))
             .await
             .unwrap()[0]
             .as_ref()
@@ -146,7 +146,7 @@ async fn joined_contract(store: &Store) {
         .unwrap();
     assert!(
         store
-            .get_account_messages_with_metas(&owner, &[own.clone()])
+            .get_account_messages_with_metas(&owner, std::slice::from_ref(&own))
             .await
             .unwrap()[0]
             .as_ref()

@@ -133,7 +133,7 @@ pub(crate) async fn kinds_for(state: &AppState, session: &mw_store::Session) -> 
     let subject = identity.as_subject();
     let on = |key| {
         let store = state.store.clone();
-        let subject = subject.clone();
+        let subject = subject;
         async move {
             crate::settings_registry::effective_for(&store, key, &subject)
                 .await

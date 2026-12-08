@@ -151,5 +151,5 @@ async fn a_linked_mailbox_never_puts_its_owner_into_the_linking_persons_export_o
     expected.remove("linked_account");
     assert_eq!(after, expected, "Alfa's erasure changed Bravo's rows other than Alfa's link");
     assert!(store.get_session(&bravo_own).await.is_ok(), "Bravo's own session survives");
-    assert_eq!(export_text(&store, &bravo_person).await.matches("bravo-").count() >= 3, true);
+    assert!(export_text(&store, &bravo_person).await.matches("bravo-").count() >= 3);
 }

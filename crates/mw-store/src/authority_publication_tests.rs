@@ -112,7 +112,7 @@ async fn postgres_primary_hint_revision_is_same_fence_bound_and_missing_is_unsup
     postgres(primary_hint_revision_contract).await;
 }
 async fn current(s: &Store, scope: &AuthorityScope) -> AuthorityStamp {
-    s.authority_versions(&[scope.clone()])
+    s.authority_versions(std::slice::from_ref(scope))
         .await
         .unwrap()
         .stamps
@@ -316,7 +316,7 @@ async fn claim_aba_contract(s: Store) {
             .unwrap()
             .is_none()
     );
-    s.seed_authority_scopes(&[scope.clone()]).await.unwrap();
+    s.seed_authority_scopes(std::slice::from_ref(&scope)).await.unwrap();
     let recreated = current(&s, &scope).await;
     assert_ne!(recreated.incarnation, original.incarnation);
     assert_eq!(recreated.version, 1);
@@ -324,7 +324,7 @@ async fn claim_aba_contract(s: Store) {
     // Missing source cannot be manufactured into a live scope by the seed API.
     let absent =
         AuthorityScope::new(AuthorityKind::Account, "nonexistent-fixture-account").unwrap();
-    s.seed_authority_scopes(&[absent.clone()]).await.unwrap();
+    s.seed_authority_scopes(std::slice::from_ref(&absent)).await.unwrap();
     assert!(
         s.authority_versions(&[absent])
             .await
@@ -338,7 +338,7 @@ async fn claim_aba_contract(s: Store) {
     ack_all(&s).await;
     assert!(s.cleanup_obsolete_authority_scopes(128).await.unwrap() > 0);
     assert!(
-        s.authority_versions(&[session_scope.clone()])
+        s.authority_versions(std::slice::from_ref(&session_scope))
             .await
             .unwrap()
             .stamps
@@ -592,7 +592,7 @@ async fn erasure_contract(s: Store) {
     let address_scope =
         AuthorityScope::new(AuthorityKind::Subject, "person@authority.test").unwrap();
     assert_eq!(
-        s.authority_versions(&[address_scope.clone()])
+        s.authority_versions(std::slice::from_ref(&address_scope))
             .await
             .unwrap()
             .stamps
@@ -603,7 +603,7 @@ async fn erasure_contract(s: Store) {
         .bind(&account).execute(&s.backend).await.unwrap();
     let owner_scope = AuthorityScope::new(AuthorityKind::Subject, &account).unwrap();
     assert_eq!(
-        s.authority_versions(&[owner_scope.clone()])
+        s.authority_versions(std::slice::from_ref(&owner_scope))
             .await
             .unwrap()
             .stamps

@@ -1071,7 +1071,8 @@ pub async fn test_subscription(adapter:&dyn EndpointAdapter,timeout:Duration)->T
     let operation=async{
         let mut stream=adapter.chat(&ChatPayload{max_output_tokens:Some(32),system:Some(TEST_SYSTEM.into()),prompt:TEST_PROMPT.into()}).await?;
         let mut reply=String::new();let mut done=false;
-        while let Some(item)=stream.next().await{let chunk=item?;if reply.chars().count()<TEST_REPLY_PREVIEW{reply.extend(chunk.delta.chars().take(TEST_REPLY_PREVIEW-reply.chars().count()));}if chunk.done{done=true;break;}}
+        while let Some(item)=stream.next().await{let chunk=item?;if reply.chars().count()<TEST_REPLY_PREVIEW{reply.extend(chunk.delta.chars().take(TEST_REPLY_PREVIEW-reply.chars().count()));}
+        if chunk.done{done=true;break;}}
         if !done{return Err(AssistError::Endpoint("subscription: incomplete-response".into()));}Ok(reply)
     };
     let result=tokio::time::timeout(timeout,operation).await;

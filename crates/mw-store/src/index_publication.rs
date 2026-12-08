@@ -592,12 +592,8 @@ fn build_publication_sql(dialect: Dialect, include_body: bool) -> String {
     // primary keys must not be materialized before the aggregate budget check.
     // Locators are statement-local; they never escape this SQL snapshot.
     let restriction_rows = match dialect {
-        Dialect::Sqlite => format!(
-            "SELECT ar.rowid AS row_locator,ra.requested_account AS account_id,CASE WHEN typeof(ar.created_at)='integer' THEN ar.created_at ELSE 0 END AS created_at,octet_length(ar.id) AS id_bytes,octet_length(ar.account_id) AS account_bytes,octet_length(ar.scopes_json) AS scope_bytes,CASE WHEN typeof(ar.id)!='text' OR typeof(ar.scopes_json)!='text' OR typeof(ar.created_at)!='integer' OR typeof(ar.expires_at) NOT IN ('integer','null') THEN 1 ELSE 0 END AS invalid_shape FROM account_restriction ar JOIN requested_accounts ra ON ra.requested_account=ar.account_id WHERE ar.lifted_at IS NULL ORDER BY ar.account_id,CASE WHEN typeof(ar.created_at)='integer' THEN ar.created_at ELSE 0 END DESC LIMIT 4097"
-        ),
-        Dialect::Postgres => format!(
-            "SELECT ar.ctid AS row_locator,ra.requested_account AS account_id,ar.created_at,octet_length(ar.id) AS id_bytes,octet_length(ar.account_id) AS account_bytes,octet_length(ar.scopes_json) AS scope_bytes,0 AS invalid_shape FROM account_restriction ar JOIN requested_accounts ra ON ra.requested_account=ar.account_id WHERE ar.lifted_at IS NULL ORDER BY ar.account_id,ar.created_at DESC LIMIT 4097"
-        ),
+        Dialect::Sqlite => "SELECT ar.rowid AS row_locator,ra.requested_account AS account_id,CASE WHEN typeof(ar.created_at)='integer' THEN ar.created_at ELSE 0 END AS created_at,octet_length(ar.id) AS id_bytes,octet_length(ar.account_id) AS account_bytes,octet_length(ar.scopes_json) AS scope_bytes,CASE WHEN typeof(ar.id)!='text' OR typeof(ar.scopes_json)!='text' OR typeof(ar.created_at)!='integer' OR typeof(ar.expires_at) NOT IN ('integer','null') THEN 1 ELSE 0 END AS invalid_shape FROM account_restriction ar JOIN requested_accounts ra ON ra.requested_account=ar.account_id WHERE ar.lifted_at IS NULL ORDER BY ar.account_id,CASE WHEN typeof(ar.created_at)='integer' THEN ar.created_at ELSE 0 END DESC LIMIT 4097".to_string(),
+        Dialect::Postgres => "SELECT ar.ctid AS row_locator,ra.requested_account AS account_id,ar.created_at,octet_length(ar.id) AS id_bytes,octet_length(ar.account_id) AS account_bytes,octet_length(ar.scopes_json) AS scope_bytes,0 AS invalid_shape FROM account_restriction ar JOIN requested_accounts ra ON ra.requested_account=ar.account_id WHERE ar.lifted_at IS NULL ORDER BY ar.account_id,ar.created_at DESC LIMIT 4097".to_string(),
     };
     let body_join = if include_body {
         "LEFT JOIN bodies b ON b.blob_ref=m.blob_ref AND b.account_id=m.account_id AND m.account_id=r.requested_account"

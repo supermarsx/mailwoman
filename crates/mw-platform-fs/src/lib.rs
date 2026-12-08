@@ -96,8 +96,16 @@ pub fn available_space(path: &Path) -> io::Result<u64> {
     }
     // SAFETY: statvfs succeeded and initialized the output.
     let stats = unsafe { stats.assume_init() };
-    (stats.f_bavail as u64)
-        .checked_mul(stats.f_frsize as u64)
+    // The statvfs field types differ by target: `fsblkcnt_t` is u32 on macOS and
+    // 32-bit Linux, u64 on 64-bit Linux, so the casts are lossless widenings on
+    // some targets and no-ops on others.
+    #[allow(
+        clippy::unnecessary_cast,
+        reason = "statvfs field widths depend on the target"
+    )]
+    let (available, fragment) = (stats.f_bavail as u64, stats.f_frsize as u64);
+    available
+        .checked_mul(fragment)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "filesystem size overflow"))
 }
 #[cfg(windows)]

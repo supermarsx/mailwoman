@@ -638,7 +638,7 @@ pub(crate) async fn erase(state: &AppState, s: &Subj, request_id: Option<&str>) 
             Err(e) => out.errors.push(format!("sessions: {e}")),
         }
         match store.delete_account_message_embeddings(id).await {
-            Ok(n) => add(&mut out, "message_embeddings", n as u64),
+            Ok(n) => add(&mut out, "message_embeddings", n),
             Err(e) => out.errors.push(format!("message_embeddings: {e}")),
         }
     }

@@ -533,11 +533,10 @@ async fn finish_draft_save(
     let parts = state.engine.as_ref()?.account_draft_parts(account, email).await.ok()?;
     rebind(&mut draft, &parts).ok()?;
     let rebound = serde_json::to_vec(&draft).ok()?;
-    if state.store.rebind_account_draft_state(owner, id, operation, &rebound).await.ok()? {
-        if let Some(row) = state.store.complete_account_draft(owner, id, operation, email, chrono::Utc::now().timestamp()).await.ok()? {
+    if state.store.rebind_account_draft_state(owner, id, operation, &rebound).await.ok()?
+        && let Some(row) = state.store.complete_account_draft(owner, id, operation, email, chrono::Utc::now().timestamp()).await.ok()? {
             return Some(row);
         }
-    }
     // The PUT and a confirmation read can observe the same accepted copy.
     state.store.account_draft(owner, id).await.ok()?.filter(|row| row.status == "saved" && row.operation_id == operation && row.email_id.as_deref() == Some(email))
 }

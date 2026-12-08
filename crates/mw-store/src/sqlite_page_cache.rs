@@ -70,15 +70,14 @@ impl Registry {
             .map_err(|_| sqlx::Error::Protocol("SQLite diagnostic epoch exhausted".into()))?
             + 1;
         let mut entries = self.epochs.lock().unwrap_or_else(|e| e.into_inner());
-        if entries.len() >= 64 && !entries.contains_key(&address) {
-            if let Some(old) = entries
+        if entries.len() >= 64 && !entries.contains_key(&address)
+            && let Some(old) = entries
                 .iter()
                 .min_by_key(|(_, epoch)| **epoch)
                 .map(|(key, _)| *key)
             {
                 entries.remove(&old);
             }
-        }
         entries.insert(address, epoch);
         Ok(())
     }

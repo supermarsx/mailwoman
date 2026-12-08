@@ -200,11 +200,10 @@ pub(crate) async fn raise(state: &AppState, alert: Alert, prefs: &UserPrefs) {
         )
         .await;
     }
-    if matches!(prefs.channels, Channels::App | Channels::Both) {
-        if let Some(owner) = &owner {
+    if matches!(prefs.channels, Channels::App | Channels::Both)
+        && let Some(owner) = &owner {
             add_notice(state, &alert, owner).await;
         }
-    }
     if matches!(prefs.channels, Channels::Email | Channels::Both) && prefs.email_allowed {
         let state = state.clone();
         tokio::spawn(async move {
@@ -277,7 +276,7 @@ async fn add_notice(state: &AppState, alert: &Alert, owner: &str) {
         .num("security.alerts.noticeRetentionDays")
         .clamp(1, 3650) as i64;
     let oldest_kept = alert.ts - retention * 86_400;
-    if let Ok(rows) = state.store.personal_records(&owner, &prefix).await {
+    if let Ok(rows) = state.store.personal_records(owner, &prefix).await {
         let excess = rows.len().saturating_sub(MAX_NOTICES);
         for (index, (key, value)) in rows.iter().enumerate() {
             let ts = serde_json::from_str::<Value>(value)

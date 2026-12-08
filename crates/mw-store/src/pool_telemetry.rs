@@ -407,7 +407,7 @@ mod tests {
         assert_eq!(snapshot.write.calls, 6);
         // The process-wide counters move by at least the same amounts.
         let process_after = process_snapshot();
-        assert!(process_after.commits.sqlite.calls >= process_before.commits.sqlite.calls + 1);
+        assert!(process_after.commits.sqlite.calls > process_before.commits.sqlite.calls);
         assert!(process_after.autocommit_writes >= process_before.autocommit_writes + 2);
         let json = serde_json::to_value(snapshot).unwrap();
         assert_eq!(json["commits"]["sqlite"]["calls"], 1);

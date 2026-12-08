@@ -117,7 +117,9 @@ pub(crate) enum Location {
     /// An in-memory SQLite database: private to its pool, so no other process
     /// can write it.
     Private,
-    /// No witness and never owned.
+    /// No witness and never owned. Only tests build it today; the matches
+    /// that handle it keep a future caller from being treated as owned.
+    #[cfg_attr(not(test), allow(dead_code))]
     Shared,
     /// PostgreSQL: session advisory locks; `id` is derived from the server key
     /// (see `request_protection_pg_owner.rs`).

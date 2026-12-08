@@ -501,8 +501,8 @@ pub fn plan_message(
     let today = now.div_euclid(DAY);
 
     // 1. The undo window of a message a rule put in Trash.
-    if role == "trash" {
-        if let Some(day) = m.trashed_day() {
+    if role == "trash"
+        && let Some(day) = m.trashed_day() {
             return if today - day >= p.undo_days {
                 Decision {
                     outcome: Outcome::Destroy,
@@ -512,17 +512,15 @@ pub fn plan_message(
                 skip(Skip::UndoWindow, "trash-undo")
             };
         }
-    }
 
     // 2. Mandatory organisation rules.
-    if let Some((_, days)) = p.mandatory.iter().find(|(r, _)| r == role) {
-        if now - m.received_at >= days * DAY {
+    if let Some((_, days)) = p.mandatory.iter().find(|(r, _)| r == role)
+        && now - m.received_at >= days * DAY {
             return Decision {
                 outcome: Outcome::Destroy,
                 source: format!("mandatory:{role}"),
             };
         }
-    }
 
     // 3. Protected folders.
     if tree.is_protected(&m.mailbox_id, &p.protected) {
@@ -1222,7 +1220,7 @@ mod tests {
             ..rule("m", Scope::default(), ActionKind::Move, 5)
         };
         let m = msg("a", "inbox", 20, &["$seen"]);
-        let d = plan_message(&m, NOW, &tree, &[mv.clone()], &[], &p, &acct);
+        let d = plan_message(&m, NOW, &tree, std::slice::from_ref(&mv), &[], &p, &acct);
         assert_eq!(
             d.outcome,
             Outcome::Move {

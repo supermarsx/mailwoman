@@ -299,7 +299,6 @@ pub struct MetricsStats {
     pub instances: u64,
 }
 
-const COLUMNS: &str = "instance_id,metric,bucket_start,resolution_seconds,dim_domain,dim_folder_class,dim_client_kind,dim_device_class,dim_backend,sample_count,sum_value,min_value,max_value,sketch";
 
 fn to_row(r: &crate::backend::Row) -> Result<MetricRow, StoreError> {
     let agg = Agg {

@@ -1728,7 +1728,7 @@ impl ImageTier {
                 let read = tokio::task::spawn_blocking(move || {
                     io.read(&name)
                         .ok()
-                        .and_then(|b| decode_file(&b, size, |p| crate::etag_for(p)))
+                        .and_then(|b| decode_file(&b, size, crate::etag_for))
                 })
                 .await
                 .ok()

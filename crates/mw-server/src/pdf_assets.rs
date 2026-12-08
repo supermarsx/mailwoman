@@ -119,15 +119,14 @@ fn manifest_matches(dir: &Path) -> bool {
             && disk == embedded.as_ref()
     });
     if let Ok(mut map) = cache.lock() {
-        if map.len() >= 32 && !map.contains_key(&file) {
-            if let Some(old) = map
+        if map.len() >= 32 && !map.contains_key(&file)
+            && let Some(old) = map
                 .iter()
                 .min_by_key(|(_, value)| value.2)
                 .map(|(key, _)| key.clone())
             {
                 map.remove(&old);
             }
-        }
         map.insert(file, (stamp.0, stamp.1, Instant::now(), ok));
     }
     ok

@@ -170,9 +170,8 @@ impl PreparedMail {
         cell.used=Instant::now();Some(cell.ready.clone())
     }
     fn recertified(&self,key:&Key,ready:&Arc<Ready>){
-        if let Ok(mut memory)=self.memory.lock(){if let Some(cell)=memory.entries.get_mut(key){
-            if Arc::ptr_eq(&cell.ready,ready){cell.invalidated=false;}
-        }}
+        if let Ok(mut memory)=self.memory.lock()&& let Some(cell)=memory.entries.get_mut(key)
+            && Arc::ptr_eq(&cell.ready,ready){cell.invalidated=false;}
     }
     fn evict_same(&self,key:&Key,ready:&Arc<Ready>)->bool {
         let Ok(mut memory)=self.memory.lock() else{return false};
@@ -184,9 +183,8 @@ impl PreparedMail {
             let mut memory=self.memory.try_lock().ok()?;
             if !memory.config.enabled{return None}
             let charged=(MAX_TOKENS-self.bytes.available_permits()) as u64*1024;
-            if charged+(tokens(BUILD_RESERVATION)*1024) as u64<=memory.config.budget_bytes() {
-                if let Ok(charge)=self.bytes.clone().try_acquire_many_owned(tokens(BUILD_RESERVATION) as u32){return Some(charge)}
-            }
+            if charged+(tokens(BUILD_RESERVATION)*1024) as u64<=memory.config.budget_bytes()
+                && let Ok(charge)=self.bytes.clone().try_acquire_many_owned(tokens(BUILD_RESERVATION) as u32){return Some(charge)}
             let oldest=memory.entries.iter().min_by_key(|(_,entry)|entry.used).map(|(key,_)|key.clone())?;
             memory.entries.remove(&oldest);
             self.stats.evictions.fetch_add(1,Ordering::Relaxed);

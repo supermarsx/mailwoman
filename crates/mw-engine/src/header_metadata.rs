@@ -16,7 +16,7 @@ impl crate::engine::Engine {
         for _ in 0..2 {
             let rows = match self
                 .store()
-                .get_account_messages(&source.account_id, &[source.stable_id.clone()])
+                .get_account_messages(&source.account_id, std::slice::from_ref(&source.stable_id))
                 .await
             {
                 Ok(rows) => rows,

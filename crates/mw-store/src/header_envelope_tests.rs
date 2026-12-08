@@ -90,7 +90,7 @@ async fn contract(store: &Store) {
     assert_eq!(projected["_mailwomanHeaderProjection"]["version"], 1);
     assert_eq!(
         store
-            .get_account_envelopes(&account, &[id.clone()])
+            .get_account_envelopes(&account, std::slice::from_ref(&id))
             .await
             .unwrap()[0],
         Some(full.clone())
@@ -291,7 +291,7 @@ async fn current_light_sql_cannot_read_full_envelope_or_body() {
     let plan = q(Box::leak(
         format!("EXPLAIN {LIGHT_SQLITE}").into_boxed_str(),
     ))
-    .bind(serde_json::to_string(&[id.clone()]).unwrap())
+    .bind(serde_json::to_string(std::slice::from_ref(&id)).unwrap())
     .bind(&account)
     .bind((MAX_HEADER_ENVELOPE_BYTES + 44) as i64)
     .fetch_all(&store.backend)
@@ -362,7 +362,7 @@ async fn projection_write_failure_rolls_back_the_full_envelope_update() {
     );
     assert_eq!(
         store
-            .get_account_envelopes(&account, &[id.clone()])
+            .get_account_envelopes(&account, std::slice::from_ref(&id))
             .await
             .unwrap()[0],
         Some(full)

@@ -687,8 +687,7 @@ async fn migrate_store_round_trip_carries_intents_and_resolves_claims() {
 
     for f in fixtures().await {
         // Same server key: the sealed error detail must open on the destination.
-        let dest = if f.pg.is_some() {
-            let (mut admin, schema) = f.pg.unwrap();
+        if let Some((mut admin, schema)) = f.pg {
             f.store.close().await;
             let dsn = std::env::var("MW_TEST_PG").unwrap();
             let mut scoped = url::Url::parse(&dsn).unwrap();
@@ -707,7 +706,6 @@ async fn migrate_store_round_trip_carries_intents_and_resolves_claims() {
             dest.close().await;
             check
         };
-        let _ = dest;
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

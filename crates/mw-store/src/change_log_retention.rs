@@ -189,8 +189,8 @@ async fn run(
         }
     }
     .await;
-    if let Backend::Sqlite(pool) = &backend {
-        if let Ok(mut c) = pool.acquire().await {
+    if let Backend::Sqlite(pool) = &backend
+        && let Ok(mut c) = pool.acquire().await {
             if let Ok(mut handle) = c.lock_handle().await {
                 handle.remove_progress_handler();
             }
@@ -204,7 +204,6 @@ async fn run(
                     .await;
             }
         }
-    }
     match &backend {
         Backend::Sqlite(p) => p.close().await,
         Backend::Postgres(p) => p.close().await,

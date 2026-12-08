@@ -293,8 +293,8 @@ pub(crate) async fn refresh_tx(
     Ok(())
 }
 pub(crate) async fn lock_parent(tx: &mut Tx, account: &str) -> Result<(), StoreError> {
-    if matches!(tx, Tx::Postgres(_)) {
-        if q("SELECT id FROM accounts WHERE id=?1 FOR KEY SHARE")
+    if matches!(tx, Tx::Postgres(_))
+        && q("SELECT id FROM accounts WHERE id=?1 FOR KEY SHARE")
             .bind(account)
             .fetch_all_tx(tx)
             .await?
@@ -302,7 +302,6 @@ pub(crate) async fn lock_parent(tx: &mut Tx, account: &str) -> Result<(), StoreE
         {
             return Err(StoreError::NotFound);
         }
-    }
     Ok(())
 }
 

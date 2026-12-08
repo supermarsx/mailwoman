@@ -384,11 +384,10 @@ impl SubscriptionAdapter {
                     .and_then(Value::as_str)
                     .filter(|email| safe_text(email, 254))
                     .map(str::to_owned);
-                if status.authenticated {
-                    if let Ok(value) = rpc.call("account/rateLimits/read", json!({})).await {
+                if status.authenticated
+                    && let Ok(value) = rpc.call("account/rateLimits/read", json!({})).await {
                         status.rate_limits = Some(sanitize_limits(&value["rateLimits"]));
                     }
-                }
                 rpc.stop().await;
             }
         }
@@ -523,8 +522,7 @@ impl SubscriptionAdapter {
             if value["type"] == "stream_event"
                 && value.pointer("/event/type").and_then(Value::as_str)
                     == Some("content_block_delta")
-            {
-                if let Some(delta) = value.pointer("/event/delta/text").and_then(Value::as_str) {
+                && let Some(delta) = value.pointer("/event/delta/text").and_then(Value::as_str) {
                     output = output.saturating_add(delta.len());
                     if output > MAX_OUTPUT {
                         return Err(failure("output-limit"));
@@ -538,13 +536,12 @@ impl SubscriptionAdapter {
                     .await
                     .map_err(|_| failure("cancelled"))?;
                 }
-            }
             if value["type"] == "result" {
                 if value["is_error"].as_bool() == Some(true) || value["subtype"] != "success" {
                     return Err(failure("provider-request-failed"));
                 }
-                if !saw_delta {
-                    if let Some(text) = value["result"].as_str() {
+                if !saw_delta
+                    && let Some(text) = value["result"].as_str() {
                         if text.len() > MAX_OUTPUT {
                             return Err(failure("output-limit"));
                         }
@@ -556,7 +553,6 @@ impl SubscriptionAdapter {
                         .await
                         .map_err(|_| failure("cancelled"))?;
                     }
-                }
                 let usage = &value["usage"];
                 let input = usage["input_tokens"].as_u64().map(|n| {
                     n.saturating_add(usage["cache_read_input_tokens"].as_u64().unwrap_or(0))
@@ -984,7 +980,7 @@ mod tests {
                 "p",
                 "m".into(),
                 "SECRET".into(),
-                &[config.program.clone()],
+                std::slice::from_ref(&config.program),
                 "someone-else"
             )
             .is_err()

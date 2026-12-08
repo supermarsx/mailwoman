@@ -86,12 +86,12 @@ async fn contract(store: Store) {
     let current = before.message(&a, &id).unwrap();
     assert_eq!(
         current.message.as_ref(),
-        store.get_account_messages(&a, &[id.clone()]).await.unwrap()[0].as_ref()
+        store.get_account_messages(&a, std::slice::from_ref(&id)).await.unwrap()[0].as_ref()
     );
     assert_eq!(
         current.meta.as_ref(),
         store
-            .get_account_message_metas(&a, &[id.clone()])
+            .get_account_message_metas(&a, std::slice::from_ref(&id))
             .await
             .unwrap()[0]
             .as_ref()
@@ -617,7 +617,7 @@ async fn publication_source_budget_precedes_decrypt_and_does_not_renew_lease() {
         .unwrap();
     let (a, _, id) = fixture(&store).await;
     let source = store
-        .get_account_messages(&a, &[id.clone()])
+        .get_account_messages(&a, std::slice::from_ref(&id))
         .await
         .unwrap()
         .pop()
@@ -648,7 +648,7 @@ async fn publication_source_budget_precedes_decrypt_and_does_not_renew_lease() {
     // 0110 binds content to the body: the update advances content_revision and
     // with it cache_revision, so the pre-update witness no longer matches.
     let source = store
-        .get_account_messages(&a, &[id.clone()])
+        .get_account_messages(&a, std::slice::from_ref(&id))
         .await
         .unwrap()
         .pop()
@@ -730,7 +730,7 @@ async fn metadata_variants_ignore_corrupt_raw_and_envelope_guard_precedes_decryp
         .await
         .unwrap();
     let current = store
-        .get_account_messages(&a, &[id.clone()])
+        .get_account_messages(&a, std::slice::from_ref(&id))
         .await
         .unwrap()
         .pop()

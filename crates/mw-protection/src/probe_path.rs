@@ -901,7 +901,9 @@ mod differential_tests {
     #[test]
     #[ignore = "manual release benchmark; run without concurrent builds"]
     fn request_probe_single_normalization_benchmark() {
-        assert!(!cfg!(debug_assertions), "use cargo test --release");
+        if cfg!(debug_assertions) {
+            panic!("use cargo test --release");
+        }
         let admin = "/Private-Control";
         let normalized_admin = normalized_path(admin).unwrap();
         let inputs = [
@@ -962,10 +964,9 @@ mod differential_tests {
     #[test]
     #[ignore = "manual release benchmark; run without concurrent builds"]
     fn policy_match_benchmark_paths() {
-        assert!(
-            !cfg!(debug_assertions),
-            "use cargo test --release for performance measurements"
-        );
+        if cfg!(debug_assertions) {
+            panic!("use cargo test --release for performance measurements");
+        }
         let ordinary = [
             "/",
             "/assets/index-Ab12.js",

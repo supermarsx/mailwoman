@@ -60,6 +60,9 @@ pub struct Rules {
     exceptions: RegexSet,
 }
 impl Rules {
+    /// `Err(())` means a value in this settings block is not valid; the caller
+    /// rejects the whole request-protection configuration, naming no field.
+    #[allow(clippy::result_unit_err)]
     pub fn parse(values: &BTreeMap<String, Value>) -> Result<Self, ()> {
         let get = |key: &str| {
             values
@@ -492,10 +495,9 @@ mod differential_tests {
     #[test]
     #[ignore = "manual release benchmark; run without concurrent builds"]
     fn policy_match_benchmark_user_agents() {
-        assert!(
-            !cfg!(debug_assertions),
-            "use cargo test --release for performance measurements"
-        );
+        if cfg!(debug_assertions) {
+            panic!("use cargo test --release for performance measurements");
+        }
         let ordinary=["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/145.0.0.0 Safari/537.36","Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0","Mailwoman/1.0","Thunderbird/145.0","Microsoft Office/16.0",""].map(String::from);
         crate::probe_path::benchmark::compare("ua/ordinary", &ordinary, legacy::classify, classify);
         let hostile = [

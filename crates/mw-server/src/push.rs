@@ -830,18 +830,17 @@ impl ScopedChanges {
             .await
         {
             rows.sort_by(|a, b| a.handle.cmp(&b.handle));
-            if let Ok(token) = session_metadata_token(&rows) {
-                if scope
+            if let Ok(token) = session_metadata_token(&rows)
+                && scope
                     .metadata
                     .insert("Session".into(), token.clone())
                     .is_some_and(|old| old != token)
                 {
                     changed.insert("Session".into(), token.into());
                 }
-            }
         }
-        if let Some(owner) = &scope.personal_owner {
-            if let Ok(mut rows) = scope
+        if let Some(owner) = &scope.personal_owner
+            && let Ok(mut rows) = scope
                 .state
                 .store
                 .personal_records(owner, "notification-center:v1:")
@@ -859,7 +858,6 @@ impl ScopedChanges {
                     }
                 }
             }
-        }
         if !changed.is_empty() {
             self.pending.push_back(serde_json::json!({"@type":"StateChange", "changed":{scope.parent.account_id.clone():changed}}).to_string());
         }

@@ -429,6 +429,7 @@ impl Store {
         self.put_linked_layout_with_visibility(parent, expected, order_json, nicknames_json, avatars_json, None, now).await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn put_linked_layout_with_visibility(
         &self, parent: &str, expected: &str, order_json: &str, nicknames_json: &str,
         avatars_json: Option<&str>, hidden_json: Option<&str>, now: i64,

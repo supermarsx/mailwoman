@@ -171,8 +171,8 @@ fn deadlines(body: &Incident, trust_service: bool) -> Value {
         .map(|r| r.submitted_at)
         .min();
     let mut value = json!({"early-warning":aware.saturating_add(24*3600),"notification":aware.saturating_add(if trust_service{24}else{72}*3600)});
-    if let Some(sent) = notification {
-        if let Some(initial) = month_after(sent) {
+    if let Some(sent) = notification
+        && let Some(initial) = month_after(sent) {
             match body.resolved_at {
                 None => value["progress"] = json!(initial),
                 Some(handled) if handled > initial => {
@@ -182,7 +182,6 @@ fn deadlines(body: &Incident, trust_service: bool) -> Value {
                 Some(_) => value["final"] = json!(initial),
             }
         }
-    }
     value
 }
 fn view(row: &ComplianceRecord, body: &Incident, trust: bool) -> Value {
@@ -681,8 +680,8 @@ async fn health_pass(state: &AppState, snapshot: &Value) -> Result<(), AdminApiE
                 .await
                 .map_err(internal)?;
             audit(state, &incident_id, "operational-incident-detected").await;
-        } else if let Some(incident_id) = active_id {
-            if let Ok((row, mut body)) = load(state, &incident_id).await {
+        } else if let Some(incident_id) = active_id
+            && let Ok((row, mut body)) = load(state, &incident_id).await {
                 if !matches!(body.status.as_str(), "resolved" | "closed") {
                     body.samples = body.samples.saturating_add(1);
                     body.last_sample_at = at;
@@ -714,7 +713,6 @@ async fn health_pass(state: &AppState, snapshot: &Value) -> Result<(), AdminApiE
                         .await;
                 }
             }
-        }
     }
     Ok(())
 }
@@ -754,8 +752,8 @@ async fn pass(state: &AppState) -> Result<(), AdminApiError> {
                 .await
                 .map_err(internal)?
         };
-        if won {
-            if let Some(old) = previous.filter(|old| at.saturating_sub(old.updated_at) > 180) {
+        if won
+            && let Some(old) = previous.filter(|old| at.saturating_sub(old.updated_at) > 180) {
                 let id = format!("operational-gap:{}", old.updated_at);
                 let mut body=Incident{title:"Service monitoring gap".into(),category:"service-disruption".into(),source:"monitoring-gap".into(),component:"monitor".into(),status:"detected".into(),significance:"unassessed".into(),detected_at:old.updated_at,last_sample_at:at,impact:"No heartbeat was recorded during this interval. It can indicate planned downtime, a stopped monitor, database unavailability or an outage; service availability is unknown.".into(),..Default::default()};
                 body.event(
@@ -770,7 +768,6 @@ async fn pass(state: &AppState) -> Result<(), AdminApiError> {
                     .await
                     .map_err(internal)?;
             }
-        }
         // The audit ID breaks equal-timestamp ties; unlike a time-only cursor this
         // cannot skip events at a page boundary. The first pass starts from now.
         let cursor_id = "operational:audit-cursor";

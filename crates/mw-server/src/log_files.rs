@@ -132,7 +132,7 @@ fn encrypt_legacy_logs_direct(policy: &Policy, key: &mw_store::ServerKey) -> io:
             || (name.starts_with("mailwoman-")
                 && (name.ends_with(".log") || name.ends_with(".log.gz")))
         {
-            migrate_log(&entry.path(), &key)?;
+            migrate_log(&entry.path(), key)?;
             count += 1;
         }
     }
@@ -352,7 +352,7 @@ pub fn list_rotated(dir: &Path) -> Vec<Rotated> {
 pub fn enforce_limits(dir: &Path, p: &Policy, now: i64, current_bytes: u64) -> Vec<String> {
     let mut files = list_rotated(dir);
     let mut removed = Vec::new();
-    let mut drop = |files: &mut Vec<Rotated>, i: usize, removed: &mut Vec<String>| {
+    let drop = |files: &mut Vec<Rotated>, i: usize, removed: &mut Vec<String>| {
         let f = files.remove(i);
         if fs::remove_file(dir.join(&f.name)).is_ok() {
             removed.push(f.name);
@@ -418,7 +418,7 @@ impl FileSink {
     fn open(&mut self, now: i64) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(CURRENT);
-        if let Some(key)=&self.key {if path.exists(){migrate_log(&path,key)?;}}
+        if let Some(key)=&self.key&& path.exists(){migrate_log(&path,key)?;}
         let f = OpenOptions::new().create(true).append(true).open(&path)?;
         let meta = f.metadata()?;
         self.size = meta.len();
@@ -574,12 +574,12 @@ fn maintain_direct(rotate: bool, snapshot: &OutputSnapshot) -> io::Result<serde_
                 .clone()
                 .ok_or_else(|| crypto_error("server key unavailable for log maintenance"))?;
             let sink = prepare_sink(&mut cell, snapshot, key);
-            sink.rotate(now, &p)?;
+            sink.rotate(now, p)?;
         }
         let current = fs::metadata(p.directory.join(CURRENT))
             .map(|m| m.len())
             .unwrap_or(0);
-        enforce_limits(&p.directory, &p, now, current).len()
+        enforce_limits(&p.directory, p, now, current).len()
     };
     Ok(
         serde_json::json!({"removedFiles":removed,"rotationRequested":rotate&&p.file_enabled,"compressionMayBeRunning":false,"status":status()}),
@@ -941,11 +941,10 @@ async fn stop_output_worker(
                 std::thread::JoinHandle::is_finished,
             );
         if finished {
-            if let Some(join) = worker.join.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                if join.join().is_err() {
+            if let Some(join) = worker.join.lock().unwrap_or_else(|e| e.into_inner()).take()
+                && join.join().is_err() {
                     return false;
                 }
-            }
             return stats.queued.load(Ordering::Relaxed) == 0
                 && !stats.processing.load(Ordering::Relaxed)
                 && stats.worker_panics.load(Ordering::Relaxed) == 0;

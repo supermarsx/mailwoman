@@ -1047,9 +1047,18 @@ async fn a_large_upload_succeeds_and_an_oversize_one_gets_the_apps_json_413() {
         cell.kind
     );
     let body: Value = too_big.json().await.unwrap();
-    assert_eq!(body["error"], "payload too large", "[{}]", cell.kind);
-    assert_eq!(body["limit"], "maxSizeUpload", "[{}]", cell.kind);
-    assert!(body["maxBytes"].is_number(), "[{}]", cell.kind);
+    // Two app refusals can answer first, and both are JSON only the app writes:
+    // the per-account `limit.attachment_bytes` (default 50 MB, checked from
+    // Content-Length by feature_gate.rs before the body is read) or the upload
+    // route's own `maxSizeUpload` (lib.rs `payload_too_large`, same 50 MB).
+    if body["limit"] == "limit.attachment_bytes" {
+        assert_eq!(body["code"], "limit_exceeded", "[{}] {body}", cell.kind);
+        assert!(body["max"].is_number(), "[{}] {body}", cell.kind);
+    } else {
+        assert_eq!(body["error"], "payload too large", "[{}] {body}", cell.kind);
+        assert_eq!(body["limit"], "maxSizeUpload", "[{}] {body}", cell.kind);
+        assert!(body["maxBytes"].is_number(), "[{}] {body}", cell.kind);
+    }
 }
 
 /// `Accept-Ranges` is advertised and a single `Range` is answered with `206` and

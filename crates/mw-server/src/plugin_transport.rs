@@ -102,11 +102,10 @@ pub(crate) fn authentication_connection(
             );
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(30)).await;
-                if let Ok(mut held) = connections().lock() {
-                    if held.get(&key).is_some_and(|value| value.created == now) {
+                if let Ok(mut held) = connections().lock()
+                    && held.get(&key).is_some_and(|value| value.created == now) {
                         held.remove(&key);
                     }
-                }
             });
             Ok(Some(connection))
         }

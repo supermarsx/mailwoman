@@ -27,7 +27,7 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Query, State},
     http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -152,8 +152,8 @@ pub(crate) async fn apply(
         .await;
         out.push(row);
     }
-    if policy.notify_user {
-        if let Some(first) = out.first() {
+    if policy.notify_user
+        && let Some(first) = out.first() {
             let text = format!(
                 "Processing of your account data has been restricted. We keep your data, but pause: {}. You can still read and delete your mail.{}",
                 first.scopes.join(", "),
@@ -161,7 +161,6 @@ pub(crate) async fn apply(
             );
             notify(state, &first.account_id, a.locale, "Processing of your data is restricted", &text);
         }
-    }
     Ok(out)
 }
 
@@ -192,8 +191,8 @@ pub(crate) async fn lift(
             out.push(row);
         }
     }
-    if policy.notify_user {
-        if let Some(first) = out.first() {
+    if policy.notify_user
+        && let Some(first) = out.first() {
             notify(
                 state,
                 &first.account_id,
@@ -202,7 +201,6 @@ pub(crate) async fn lift(
                 "The restriction on your account data was lifted. The paused features work again.",
             );
         }
-    }
     Ok(out)
 }
 
@@ -328,11 +326,10 @@ async fn admin_apply(
     if reason.is_empty() {
         return Err(AdminApiError::invalid("invalid", "A reason is required.", "/reason"));
     }
-    if let Some(s) = &req.scopes {
-        if s.is_empty() || s.iter().any(|x| !RESTRICTION_SCOPES.contains(&x.as_str())) {
+    if let Some(s) = &req.scopes
+        && (s.is_empty() || s.iter().any(|x| !RESTRICTION_SCOPES.contains(&x.as_str()))) {
             return Err(AdminApiError::invalid("invalid", "Unknown or empty scope list.", "/scopes"));
         }
-    }
     if req.mail_delivery.as_ref().is_some_and(|d| !MAIL_DELIVERY.contains(&d.as_str())) {
         return Err(AdminApiError::invalid("invalid", "Unknown mail delivery mode.", "/mailDelivery"));
     }

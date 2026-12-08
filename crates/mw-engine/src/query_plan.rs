@@ -77,6 +77,7 @@ static IDS_MATERIALISED: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 
 /// Id rows the planner has read from SQL for id sets, process-wide (tests and
 /// diagnostics: the F2 memory bound).
+#[cfg(test)]
 pub(crate) fn ids_materialised() -> u64 {
     IDS_MATERIALISED.load(std::sync::atomic::Ordering::Relaxed)
 }

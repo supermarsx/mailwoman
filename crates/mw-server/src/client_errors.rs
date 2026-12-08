@@ -188,11 +188,10 @@ pub(crate) fn strip_queries(s: &str) -> String {
             Some(p) => {
                 out.push_str(&word[..p]);
                 // Keep a closing bracket or location suffix after the removed part.
-                if let Some(rest) = word[p..].find([')', ':']) {
-                    if word[p..p + rest].chars().all(|c| !c.is_whitespace()) {
+                if let Some(rest) = word[p..].find([')', ':'])
+                    && word[p..p + rest].chars().all(|c| !c.is_whitespace()) {
                         out.push_str(&word[p + rest..]);
                     }
-                }
             }
             None => out.push_str(word),
         }

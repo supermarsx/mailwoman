@@ -525,7 +525,11 @@ pub(crate) struct WriteLease(LeaseKind);
 enum LeaseKind {
     /// The transaction, and (fast path) the in-flight mark that makes later
     /// arrivals queue for a batch while it runs.
-    Solo(Option<Tx>, Option<InFlight>),
+    Solo(
+        Option<Tx>,
+        // Held for its Drop: leaving the in-flight count when the lease ends.
+        #[allow(dead_code)] Option<InFlight>,
+    ),
     Grouped(Grant),
 }
 
@@ -878,13 +882,12 @@ impl Turns {
         normal: &mut mpsc::Receiver<Ticket>,
         priority_only: bool,
     ) -> Option<Ticket> {
-        if self.priority_run >= PRIORITY_RUN {
-            if let Ok(ticket) = normal.try_recv() {
+        if self.priority_run >= PRIORITY_RUN
+            && let Ok(ticket) = normal.try_recv() {
                 self.granted(Lane::Normal);
                 self.shared_turn = true;
                 return Some(ticket);
             }
-        }
         if let Ok(ticket) = priority.try_recv() {
             self.granted(Lane::Priority);
             return Some(ticket);

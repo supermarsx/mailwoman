@@ -265,7 +265,7 @@ async fn audit_chain_survives_a_scrub_and_the_anchor_maps_old_head_to_new() {
     // The pseudonym is stable: scrubbing again changes nothing.
     let again = store.scrub_person(&p, &[], &[], &ScrubOptions::default(), None, 300).await.unwrap();
     assert_eq!(again.pseudonym, report.pseudonym);
-    assert!(again.counts.get("audit_log").is_none());
+    assert!(!again.counts.contains_key("audit_log"));
 
     let anchors = store.audit_rechains(10).await.unwrap();
     assert_eq!(anchors.len(), 1);

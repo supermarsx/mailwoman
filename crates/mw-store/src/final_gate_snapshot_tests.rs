@@ -452,7 +452,7 @@ async fn sqlite_size_guard_uses_column_metadata_and_skips_payload_inspection_whe
     // Domain config storage columns are upstream_json, allowlist, blocklist,
     // settings_json. SQLCipher's direct-column octet_length sets both flags;
     // wrapping a column in CAST would force payload before the size decision.
-    let columns = vec![1, 2, 3, 6];
+    let columns = [1, 2, 3, 6];
     let config_columns = plan
         .iter()
         .filter(|row| {

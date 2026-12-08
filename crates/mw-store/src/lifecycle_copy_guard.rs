@@ -25,8 +25,8 @@ impl CopyFence {
 }
 impl Drop for CopyFence {
     fn drop(&mut self) {
-        if !self.complete {
-            if let Some(lease) = self.lease.take() {
+        if !self.complete
+            && let Some(lease) = self.lease.take() {
                 // Intentionally retain the OS lease and its owner. Normal work
                 // through the current process's pool remains available; another
                 // process/conversion must wait for a complete process restart.
@@ -35,7 +35,6 @@ impl Drop for CopyFence {
                     "[mw-store] SQLite conversion workers were not confirmed closed; lifecycle exclusivity is retained until process restart"
                 );
             }
-        }
     }
 }
 

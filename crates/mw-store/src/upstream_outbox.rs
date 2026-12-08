@@ -1114,11 +1114,10 @@ impl Store {
             if created > 0 && head.backlog - removed + created > cap {
                 return Ok(OutboxWrite::AtCap { backlog: head.backlog, cap });
             }
-            if let Some(copy) = server_copy {
-                if base_taken(tx, account_id, copy, (&expected.stable_id, FIELD_EXPUNGE_COPY)).await? {
+            if let Some(copy) = server_copy
+                && base_taken(tx, account_id, copy, (&expected.stable_id, FIELD_EXPUNGE_COPY)).await? {
                     return Err(StoreError::Invalid("that server copy already has an intent"));
                 }
-            }
             let gone = q("DELETE FROM messages WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json")
                 .bind(&expected.stable_id).bind(account_id).bind(&expected.mailbox_id)
                 .bind(i64::from(expected.uidvalidity)).bind(i64::from(expected.uid)).bind(&expected.cache_revision)
@@ -1275,13 +1274,12 @@ impl Store {
             if is_pg(tx) {
                 let mut boxes: BTreeSet<String> = BTreeSet::new();
                 for (stable_id, field, _) in items {
-                    if field == FIELD_LOCATION {
-                        if let Some(sent) = q("SELECT sent FROM upstream_outbox WHERE account_id=?1 AND stable_id=?2 AND field=?3")
+                    if field == FIELD_LOCATION
+                        && let Some(sent) = q("SELECT sent FROM upstream_outbox WHERE account_id=?1 AND stable_id=?2 AND field=?3")
                             .bind(account_id).bind(stable_id).bind(field).fetch_all_tx(tx).await?
                             .first().and_then(|r| r.get_opt_string("sent")) {
                             boxes.insert(sent);
                         }
-                    }
                 }
                 if !boxes.is_empty() {
                     let boxes: Vec<String> = boxes.into_iter().collect();
@@ -1485,11 +1483,10 @@ impl Store {
             let Some(row) = read_intent(tx, account_id, stable_id, field).await? else {
                 return Ok(Reverted::Missing);
             };
-            if let Some(token) = token {
-                if row.state != IntentState::Inflight || row.claim.as_deref() != Some(token) {
+            if let Some(token) = token
+                && (row.state != IntentState::Inflight || row.claim.as_deref() != Some(token)) {
                     return Ok(Reverted::Stale);
                 }
-            }
             let mut head = read_head(tx, account_id).await?.unwrap_or_else(default_head);
             let message = rows.into_iter().next();
             let mut email_state = None;

@@ -405,9 +405,9 @@ impl Recorder {
         {
             let t = r.start as u64;
             if let Some(i) = OUTCOME_METRICS.iter().position(|m| *m == r.metric) {
-                sets.entry(t).or_insert_with(Set::new).outcomes[i].merge(&Hist::from_agg(&r.agg));
+                sets.entry(t).or_default().outcomes[i].merge(&Hist::from_agg(&r.agg));
             } else if let Some(i) = PHASE_METRICS.iter().position(|m| *m == r.metric) {
-                sets.entry(t).or_insert_with(Set::new).phases[i].merge(&Hist::from_agg(&r.agg));
+                sets.entry(t).or_default().phases[i].merge(&Hist::from_agg(&r.agg));
             }
         }
         let live_t = self.live.as_ref().map(|l| l.t);

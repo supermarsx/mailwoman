@@ -328,8 +328,8 @@ impl LiveSqlite {
                 entry.generation.upgrade(),
             )
         };
-        if existing.is_none() {
-            if let Some(generation) = generation {
+        if existing.is_none()
+            && let Some(generation) = generation {
                 // Last-owner Drop drains workers asynchronously. Shared process
                 // leases alone do not exclude a new same-process header probe:
                 // closing its std File could release the old workers' POSIX
@@ -338,7 +338,6 @@ impl LiveSqlite {
                 let closing = generation.write().await;
                 closing.pool.close().await;
             }
-        }
         let files = match existing.as_ref().and_then(Self::files) {
             Some(files) => files,
             None => Arc::new(

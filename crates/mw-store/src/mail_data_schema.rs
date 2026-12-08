@@ -171,9 +171,9 @@ fn functions() -> Vec<Function> {
                 .split_once("$$;")?
                 .0
                 .trim()
-                .replace("
-", "
-");
+                // Escapes, not literal line breaks: a CRLF checkout turned
+                // both literal breaks into CRLF and made this a no-op.
+                .replace("\r\n", "\n");
             Some(Function {
                 name: name.trim().into(),
                 args: if args.trim().is_empty() {

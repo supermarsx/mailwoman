@@ -577,14 +577,13 @@ impl Cache {
         if memory && let Some(entry) = self.inner.memory_get(Layer::Mail, &nk).await {
             return Ok(PlaintextDerived(Some((*entry.bytes).clone())));
         }
-        if redis && let Some(sealed) = self.redis_get(&nk).await {
-            if let Some(bytes) = self.open_mail_value(&nk, &sealed) {
+        if redis && let Some(sealed) = self.redis_get(&nk).await
+            && let Some(bytes) = self.open_mail_value(&nk, &sealed) {
                 if memory {
                     self.mail_put(&nk, bytes.clone(), ttl).await;
                 }
                 return Ok(PlaintextDerived(Some(bytes)));
             }
-        }
         let value = loader().await?;
         if let Some(bytes) = &value
             && bytes.len() <= MAIL_ENTRY_BYTES
