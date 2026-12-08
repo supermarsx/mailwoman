@@ -6,6 +6,8 @@ import {LoadTimePreferences} from '../LoadTimePreferences.tsx';
 import {ErrorReportPreferences} from '../ErrorReportPreferences.tsx';
 import {YourData} from '../YourData.tsx';
 import {DataRequests} from '../DataRequests.tsx';
+import {MailingListPreferences} from '../MailingListPreferences.tsx';
+import {AppContext} from '../../../state/context.ts';
 import {clearSettings} from '../../../api/settings.ts';
 import * as privacyApi from '../../../api/privacy.ts';
 import * as requestsApi from '../../../api/dataRequests.ts';
@@ -34,8 +36,9 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();clearSettings();});
 // Rows that exist only for some policy values.
 const CONDITIONAL=new Set(['privacy-strip-mailer-headers','dr-include-mail','dr-erasure-sure']);
 
+// Settings shows the remembered mailing lists card in Privacy beside these (0dfd1ae06); with no lists it reads only the account id.
 it('Privacy and data: every card renders once, is registered, and every row label appears once',async()=>{
- render(()=><><Privacy/><AnalyticsConsent loadTag={async()=>null}/><LoadTimePreferences/><ErrorReportPreferences/><YourData load={async()=>overview()}/><DataRequests/></>);
+ render(()=><><Privacy/><AnalyticsConsent loadTag={async()=>null}/><LoadTimePreferences/><ErrorReportPreferences/><YourData load={async()=>overview()}/><DataRequests/><AppContext.Provider value={{accountId:()=>null} as never}><MailingListPreferences/></AppContext.Provider></>);
  await screen.findByLabelText(t('privacy-remote-mode'));
  await screen.findByTestId('yd-categories');
  await screen.findByLabelText(t('dr-kind'));
