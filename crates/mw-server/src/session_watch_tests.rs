@@ -630,6 +630,47 @@ fn a_dropped_settings_revision_trigger_disables_preference_reuse() {
     });
 }
 
+/// Under load a session has many requests in flight. When its record falls
+/// due (every SAVE_EVERY_SECS, or on a change they all observe), only ONE of
+/// them writes the `sess-sec` row; the rest see the claim. Before, each wrote
+/// the same `settings` row (and its `watch` epoch row): a lock convoy.
+#[test]
+fn concurrent_requests_write_the_due_watch_record_once() {
+    run(|| async {
+        let f = Fixture::new().await;
+        f.ready().await;
+        let hash = crate::push_relay::hash_token(&f.session);
+        for round in 0..3 {
+            // Make the record due, as SAVE_EVERY_SECS after its last write.
+            cache_lock().get_mut(&hash).expect("watched").saved_at -= SAVE_EVERY_SECS + 1;
+            let sent =
+                futures_util::future::join_all((0..8).map(|_| f.get(HOME, CHROME, OFF))).await;
+            let writes: u64 = sent.iter().map(|reply| reply.watch.writes).sum();
+            for reply in &sent {
+                assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            }
+            assert_eq!(
+                writes, 1,
+                "round {round}: one write for 8 concurrent due requests"
+            );
+            // Not due again right after.
+            assert_eq!(
+                f.get(HOME, CHROME, OFF).await.watch.writes,
+                0,
+                "round {round}"
+            );
+        }
+        // The row holds the record (the claimed write committed).
+        assert!(
+            f.writer
+                .get_setting(&state_key(&hash))
+                .await
+                .unwrap()
+                .is_some()
+        );
+    });
+}
+
 #[test]
 fn cached_preferences_fold_exactly_like_user_prefs() {
     run(|| async {

@@ -577,7 +577,9 @@ async fn load(state: &AppState, hash: &str) -> Option<SessionSec> {
     Some(sec)
 }
 fn remember(hash: &str, sec: &SessionSec, saved_at: i64) {
-    let mut c = cache_lock();
+    insert_locked(&mut cache_lock(), hash, sec, saved_at);
+}
+fn insert_locked(c: &mut HashMap<String, Cached>, hash: &str, sec: &SessionSec, saved_at: i64) {
     if c.len() >= CACHE_MAX && !c.contains_key(hash) {
         let mut ages: Vec<_> = c.iter().map(|(k, v)| (v.sec.last_ts, k.clone())).collect();
         ages.sort_unstable();
@@ -594,14 +596,55 @@ fn remember(hash: &str, sec: &SessionSec, saved_at: i64) {
     );
 }
 async fn save(state: &AppState, hash: &str, sec: &SessionSec) {
-    if let Ok(raw) = serde_json::to_string(sec)
-        && state
+    if persist(state, hash, sec).await {
+        remember(hash, sec, now());
+    }
+}
+async fn persist(state: &AppState, hash: &str, sec: &SessionSec) -> bool {
+    match serde_json::to_string(sec) {
+        Ok(raw) => state
             .store
             .set_setting(&state_key(hash), &raw)
             .await
-            .is_ok()
+            .is_ok(),
+        Err(_) => false,
+    }
+}
+
+/// Decide whether this request writes the session's record, and claim the
+/// write in the same critical section: the cache takes `sec` with
+/// `saved_at = t` BEFORE the write, so the session's other in-flight requests
+/// that reach the same state compare against the claim and write nothing.
+/// One writer per change (or per [`SAVE_EVERY_SECS`]), instead of one per
+/// concurrent request, which convoyed on this one `settings` row and its
+/// `watch` epoch row under load. `Some(previous saved_at)`: this request
+/// writes; a failed write puts the earlier time back ([`release_save`]).
+fn claim_save(hash: &str, sec: &SessionSec, t: i64) -> Option<Option<i64>> {
+    let mut c = cache_lock();
+    let previous = c.get(hash).map(|cached| cached.saved_at);
+    let changed = c.get(hash).is_none_or(|c| {
+        t - c.saved_at >= SAVE_EVERY_SECS
+            || c.sec.flagged != sec.flagged
+            || c.sec.alerted != sec.alerted
+            || c.sec.last_country != sec.last_country
+            || c.sec.noted != sec.noted
+            || c.sec.fp != sec.fp
+    });
+    insert_locked(
+        &mut c,
+        hash,
+        sec,
+        if changed { t } else { previous.unwrap_or(t) },
+    );
+    changed.then_some(previous)
+}
+/// The claimed write failed: unless a later claim replaced it, make the record
+/// due again so the next request retries.
+fn release_save(hash: &str, t: i64, previous: Option<i64>) {
+    if let Some(cached) = cache_lock().get_mut(hash)
+        && cached.saved_at == t
     {
-        remember(hash, sec, now());
+        cached.saved_at = previous.filter(|at| *at != t).unwrap_or(0);
     }
 }
 async fn forget(state: &AppState, hash: &str) {
@@ -957,23 +1000,17 @@ async fn inspect(
         }
     }
 
-    let changed = cache_lock().get(&hash).is_none_or(|c| {
-        t - c.saved_at >= SAVE_EVERY_SECS
-            || c.sec.flagged != sec.flagged
-            || c.sec.alerted != sec.alerted
-            || c.sec.last_country != sec.last_country
-            || c.sec.noted != sec.noted
-            || c.sec.fp != sec.fp
-    });
-    if changed {
+    // The in-memory history is always current; the row is written only by the
+    // request that claims the change (see claim_save), after the effect
+    // boundary that the write needs.
+    if let Some(previous) = claim_save(&hash, &sec, t) {
         if let Err(response) = watch_effect(state, &mut observed).await {
+            release_save(&hash, t, previous);
             return Some(response);
         }
-        save(state, &hash, &sec).await;
-    } else {
-        // Keep the in-memory history current without a write.
-        let saved_at = cache_lock().get(&hash).map_or(t, |c| c.saved_at);
-        remember(&hash, &sec, saved_at);
+        if !persist(state, &hash, &sec).await {
+            release_save(&hash, t, previous);
+        }
     }
     if sweep_due() {
         if let Err(response) = watch_effect(state, &mut observed).await {
