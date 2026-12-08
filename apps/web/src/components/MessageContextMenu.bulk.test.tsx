@@ -9,12 +9,15 @@ import * as focus from './messageFocus.ts';
 import * as download from './messageAttachmentDownload.ts';
 import * as bulk from './messageAttachmentsBulk.ts';
 import type {Email} from '../api/jmap-types.ts';
+import {clearSettings,loadSettings} from '../api/settings.ts';
 
 // Menu entries added after the single-message menu: attachments of a selection,
 // a conversation head acting on its messages, and the hand-set answered /
 // forwarded marks.
 
-afterEach(()=>{cleanup();vi.restoreAllMocks();});
+afterEach(()=>{cleanup();vi.restoreAllMocks();clearSettings();});
+// Conversation grouping is opt-in since 9c00aa490.
+const conversationsOn=()=>loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'mail.conversations.enabled':{value:true,source:'user',locked:false}}})});
 const part=(name:string,size=10)=>({blobId:`b-${name}`,type:'application/pdf',name,size,partId:name,cid:null,disposition:'attachment'}) as never;
 const SENT={id:'sent',name:'Sent',parentId:null,role:'sent',sortOrder:3,totalEmails:0,unreadEmails:0};
 async function mount(emails:Email[]){
@@ -83,6 +86,7 @@ describe('message menu: a conversation head acts on the conversation',()=>{
   vi.spyOn(relations,'fetchMessageExtras').mockImplementation(async(_client,_account,email)=>email.id==='t1'
    ?{attachments:[part('a.pdf')],replies:[reply('r1')],forwards:[]}
    :{attachments:[part('b.pdf'),part('c.pdf')],replies:[],forwards:[reply('f1')]});
+  await conversationsOn();
   const app=await mount(members());
   const head=await screen.findByTestId('thread-head');
   fireEvent.contextMenu(head);
@@ -108,6 +112,7 @@ describe('message menu: a conversation head acts on the conversation',()=>{
  it('with several targets the submenu names the message each one answers',async()=>{
   vi.spyOn(relations,'fetchMessageExtras').mockImplementation(async(_client,_account,email)=>email.id==='t1'
    ?{attachments:[],replies:[reply('r1')],forwards:[]}:{attachments:[],replies:[reply('r2')],forwards:[]});
+  await conversationsOn();
   const emails=members().map(email=>({...email,keywords:{$seen:true,$answered:true}}));
   const app=createAppState(makeClient({emails,mailboxes:[...MAILBOXES,SENT]}));
   render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);
