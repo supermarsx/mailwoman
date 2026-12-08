@@ -7,7 +7,7 @@ vi.mock('../api/accountPreferenceLifecycle.ts', () => ({
 const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
 vi.mock('../components/toast/index.ts', () => ({ toast }));
 
-import { listDrafts } from '../components/compose/drafts-store.ts';
+import { clearDrafts, listDrafts } from '../components/compose/drafts-store.ts';
 import { draftFromSend, recallQueued, sendQueuedNow, updateApplied, type QueuedSend } from './queuedSend.ts';
 import { recalledDraftId, takeRecalledDraft } from './recalledDraft.ts';
 
@@ -29,6 +29,9 @@ function queued(res: JmapResponse, extra: Partial<QueuedSend> = {}): QueuedSend 
 }
 
 beforeEach(() => {
+  // Drafts live in memory and the encrypted vault since eefa8ee9f, so clearing
+  // localStorage no longer removes the previous test's recalled draft.
+  clearDrafts();
   localStorage.clear();
   toast.info.mockClear(); toast.error.mockClear(); toast.success.mockClear();
   takeRecalledDraft();
