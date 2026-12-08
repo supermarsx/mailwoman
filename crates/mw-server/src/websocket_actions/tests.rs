@@ -865,20 +865,28 @@ fn receiver_cancellation_keeps_bounded_owned_action_and_rotation_receipt() {
                 id: "cancelled-receiver".into(),
                 method: "POST".into(),
                 path: format!("{}/actions-test/pause", mw_admin::config::admin_path()),
-                headers: HashMap::new(),
+                // 0dfd1ae06 moved this fixture to strict CSRF; the upgrade
+                // carries no x-csrf-token, so the frame states it (as
+                // `activity_frame` does), or the POST is refused with 403.
+                headers: HashMap::from([(
+                    "x-csrf-token".into(),
+                    fixture.headers["x-csrf-token"].to_str().unwrap().into(),
+                )]),
                 body: None,
             },
             Arc::new(AtomicBool::new(false)),
             Some(slot),
         );
-        let wrapper = tokio::spawn(owned_admin(
+        let mut wrapper = tokio::spawn(owned_admin(
             actor,
             "cancelled-receiver".into(),
             test_control::PAUSE.scope(pause.clone(), actual),
         ));
-        tokio::time::timeout(std::time::Duration::from_secs(5), pause.entered.notified())
-            .await
-            .unwrap();
+        tokio::select! {
+            _ = pause.entered.notified() => {}
+            reply = &mut wrapper => panic!("the action finished without reaching its handler: {reply:?}"),
+            _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => panic!("the action neither reached its handler nor finished"),
+        }
         wrapper.abort();
         assert!(wrapper.await.unwrap_err().is_cancelled());
         pause.release.notify_one();
