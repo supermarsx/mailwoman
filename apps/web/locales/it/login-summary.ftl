@@ -1,3 +1,4 @@
+# it login-summary: the new-mail summary shown after sign-in.
 # Translation is awaiting native review.
 
 mail-login-summary = { $account }: { $counts } dall’ultimo controllo

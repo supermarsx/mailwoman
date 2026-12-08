@@ -17,7 +17,13 @@ async function check(options = {}) {
     }
     await writeFile(join(root, 'locales/en/common.ftl'), common);
     await writeFile(join(root, 'locales/pt/mail.ftl'), mail);
-    await writeFile(join(root, 'dist/index.html'), '<script type="module" src="./assets/entry.js"></script>');
+    const packTable = options.pack && !options.packUnreferenced
+      ? `<script type="application/json" id="mw-catalog-packs">${JSON.stringify({'pt/app':'./catalog.pt.app-Hash1.json','pt/admin':'./catalog.pt.admin-Hash2.json'})}</script>` : '';
+    await writeFile(join(root, 'dist/index.html'), packTable + '<script type="module" src="./assets/entry.js"></script>');
+    if (options.pack) {
+      await writeFile(join(root, 'dist/assets/catalog.pt.app-Hash1.json'), JSON.stringify({[options.packModule ?? 'mail']: mail}));
+      await writeFile(join(root, 'dist/assets/catalog.pt.admin-Hash2.json'), JSON.stringify({}));
+    }
     const entry = (options.missingCommon ? '' : `const common=${JSON.stringify(common)};`) +
       (options.leak ? `const mail=${JSON.stringify(mail)};` : '') + 'import("./lazy.js");';
     await writeFile(join(root, 'dist/assets/entry.js'), entry);
@@ -25,7 +31,7 @@ async function check(options = {}) {
       `export default ${JSON.stringify(mail)};` :
       `export default ${JSON.stringify(options.assetLiteral ?? (options.unreferenced ? 'missing.ftl' : './mail-hash.ftl'))};` +
       (options.commentReference ? '/* ./mail-hash.ftl */' : ''));
-    if (!options.legacy) {
+    if (!options.legacy && !options.pack) {
       await writeFile(join(root, 'dist/assets/mail-hash.ftl'), options.tampered ? mail + 'changed = Stale artifact\n' : mail);
     }
     if (options.missingCommon) await writeFile(join(root, 'dist/assets/common-hash.ftl'), common);
@@ -82,3 +88,23 @@ for (const [label, options] of [
     assert.match(result.text, /NOT FOUND/);
   });
 }
+test('a catalog in a translation pack the index.html table names is placed', async () => {
+  const result = await check({pack:true});
+  assert.equal(result.status, 0, result.text);
+  assert.match(result.text, /mail \(1 locale\): 1 in lazy chunks, exact referenced text assets or translation packs/);
+});
+test('a pack index.html does not name is no placement evidence', async () => {
+  const result = await check({pack:true, packUnreferenced:true});
+  assert.equal(result.status, 1);
+  assert.match(result.text, /NOT FOUND — pt\/mail\.ftl/);
+});
+test('a pack carries a catalog only under its own module', async () => {
+  const result = await check({pack:true, packModule:'reader'});
+  assert.equal(result.status, 1);
+  assert.match(result.text, /NOT FOUND — pt\/mail\.ftl/);
+});
+test('a catalog text in a pack does not hide a leak into the entry', async () => {
+  const result = await check({pack:true, leak:true});
+  assert.equal(result.status, 1);
+  assert.match(result.text, /LEAK — pt\/mail\.ftl/);
+});

@@ -4,7 +4,8 @@
 // login→inbox critical path. i18n catalogs must NOT silently ride it: per
 // src/i18n/catalog.ts only `en/common.ftl` is statically imported (rides the
 // entry, intended), while every other `locales/<loc>/<module>.ftl` is a lazy
-// raw chunk or byte-exact FTL text asset pulled on demand. If a translator adds a
+// raw chunk, byte-exact FTL text asset or translation pack (JSON data, never JS)
+// fetched at run time. If a translator adds a
 // static import — or a feature area eagerly bundles its catalog — a dozen
 // locales of strings can quietly inflate the entry.
 //
@@ -143,6 +144,28 @@ if (!chunkByName.has(entryName)) {
   console.error(`check-catalog-weight: entry ${entryName} named by index.html is not in dist/assets`);
   process.exit(1);
 }
+// Translation packs (b4b94e200): production ships each locale as two JSON
+// assets, `catalog.<locale>.app-<hash>.json` and `.admin-…`, each
+// `{module: ftl text}`, named by a JSON table in index.html
+// (`<script type="application/json" id="mw-catalog-packs">`). A pack is data
+// fetched at run time, never part of a JS chunk, so it cannot ride the critical
+// path checked below. Placement evidence is a pack that the table names AND
+// whose entry for the catalog's module carries the catalog's own lines.
+const packTable = html.match(/<script type="application\/json" id="mw-catalog-packs">([\s\S]*?)<\/script>/);
+const referencedPacks = new Set(
+  packTable ? Object.values(JSON.parse(packTable[1])).map((url) => toAssetName(String(url))) : [],
+);
+const packs = []; // { name, locale, modules: Map<module, Set<line>> }
+for (const name of allAssetFiles) {
+  const m = name.match(/^catalog\.([^.]+)\.(?:app|admin)-[^.]+\.json$/);
+  if (!m || !referencedPacks.has(name)) continue;
+  const files = JSON.parse(await readFile(join(assetsDir, name), 'utf8'));
+  const modules = new Map();
+  for (const [module, text] of Object.entries(files)) {
+    if (typeof text === 'string') modules.set(module, new Set(text.split(/\r?\n/).map((l) => l.trimEnd())));
+  }
+  packs.push({ name, locale: m[1], modules });
+}
 
 // --- critical path: the roots plus everything they statically import ---------
 // `import x from"./a.js"`, `import"./a.js"` and `export … from"./a.js"` are
@@ -197,6 +220,7 @@ if (catalogs.length === 0) {
 // chooses, so lines containing them are not used.
 const usable = (line) => line.length >= MIN_FINGERPRINT_LENGTH && !/[`'"\\$]/.test(line);
 const owners = new Map(); // line -> Set of the catalog keys that contain it
+const packOwners = new Map(); // the same for the Fluent lines a pack keeps
 for (const c of catalogs) {
   c.key = `${c.locale}/${c.module}`;
   const source = await readFile(c.path);
@@ -206,6 +230,13 @@ for (const c of catalogs) {
   );
   const lines = source.toString('utf8').split(/\r?\n/).map((l) => l.trimEnd());
   c.lines = [...new Set(lines)].filter(usable);
+  // Pack text is parsed JSON, so no character is escaped there; only the
+  // first-column comments the pack build drops are left out.
+  c.packLines = [...new Set(lines)].filter((l) => l.length >= MIN_FINGERPRINT_LENGTH && !l.startsWith('#'));
+  for (const line of c.packLines) {
+    if (!packOwners.has(line)) packOwners.set(line, new Set());
+    packOwners.get(line).add(c.key);
+  }
   for (const line of c.lines) {
     if (!owners.has(line)) owners.set(line, new Set());
     owners.get(line).add(c.key);
@@ -228,9 +259,20 @@ for (const c of catalogs) {
   }
   c.carrying = chunks.filter((ch) => c.fingerprints.some((fp) => ch.text.includes(fp))).map((ch) => ch.f);
   c.inCritical = c.carrying.filter((f) => criticalNames.has(f));
+  // The pack of this catalog's own locale, under this catalog's own module. The
+  // pack build drops first-column `#` comments (catalogPacks.ts buildPacks), so
+  // the evidence is the catalog's Fluent lines: its own unique ones when it has
+  // any, else any of its Fluent lines (the pack and module are already its own).
+  const own = c.packLines.filter((l) => packOwners.get(l).size === 1);
+  const packPrints = (own.length > 0 ? own : c.packLines).slice(0, FINGERPRINT_LINES);
+  c.assetCarrying.push(
+    ...packs
+      .filter((p) => p.locale === c.locale && packPrints.some((fp) => p.modules.get(c.module)?.has(fp)))
+      .map((p) => p.name),
+  );
   if (c.carrying.length === 0 && c.assetCarrying.length === 0) {
     fail(
-      `NOT FOUND — ${c.key}.ftl is in no built chunk or byte-exact referenced text asset. Every catalog is bundled, so either ` +
+      `NOT FOUND — ${c.key}.ftl is in no built chunk, byte-exact referenced text asset or referenced translation pack. Every catalog is bundled, so either ` +
         `dist/ is older than locales/ (rebuild) or this guard can no longer see that catalog.`,
     );
   }
@@ -266,7 +308,7 @@ for (const [module, files] of [...byModule].sort(([a], [b]) => a.localeCompare(b
   const critical = files.filter((c) => c.inCritical.length > 0);
   const lazy = files.filter((c) => c.assetCarrying.length > 0 || c.carrying.some((f) => !criticalNames.has(f)));
   const unplaced = files.filter((c) => c.carrying.length === 0 && c.assetCarrying.length === 0);
-  const parts = [`${lazy.length} in lazy chunks or exact referenced text assets`];
+  const parts = [`${lazy.length} in lazy chunks, exact referenced text assets or translation packs`];
   if (critical.length > 0) {
     parts.push(`CRITICAL: ${critical.map((c) => `${c.locale} in ${c.inCritical.join(', ')}`).join('; ')}`);
   }
@@ -298,4 +340,4 @@ if (failed) {
   console.error('\ncheck-catalog-weight: FAIL — see the messages above (SPEC §23 catalog invariant).');
   process.exit(1);
 }
-console.log('\ncheck-catalog-weight: OK — en/common is the only catalog on the critical path; every other one is lazy.');
+console.log('\ncheck-catalog-weight: OK — en/common is the only catalog on the critical JS path; every other one is in a lazy chunk, a referenced text asset or a translation pack.');
