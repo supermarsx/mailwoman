@@ -162,6 +162,9 @@ export function createMailReadCache<T>(options:{policy:()=>MailCachePolicy;curre
   const captured=options.currentOwner();invalidate(predicate,{abort:false});
   return captured&&options.persistent?options.persistent.clear(captured,predicate).catch(()=>undefined):Promise.resolve();
  }
- function remember(captured:PreferenceAccount,key:string,kind:MailCacheKind,value:T):void{syncPolicy();store({publish:true,epoch,owner:captured,controller:new AbortController(),kind,key},value);}
- return {peek,load,prefetch,remember,invalidate,clear,purge,restore,dispose,syncPolicy,stats:()=>({entries:entries.size,bytes,queued:[...jobs.values()].filter(j=>!j.started).length,inflight:[...jobs.values()].filter(j=>j.started).length})};
+ /** `since`: a `generation()` read when the value's request was sent. When the cache was
+  * invalidated or cleared after it (a mutation, a refresh, an owner or policy change), the
+  * value may predate that change and is not kept, like an in-flight load's result. */
+ function remember(captured:PreferenceAccount,key:string,kind:MailCacheKind,value:T,since?:number):void{syncPolicy();if(since!==undefined&&since!==restoreEpoch)return;store({publish:true,epoch,owner:captured,controller:new AbortController(),kind,key},value);}
+ return {peek,load,prefetch,remember,generation:()=>restoreEpoch,invalidate,clear,purge,restore,dispose,syncPolicy,stats:()=>({entries:entries.size,bytes,queued:[...jobs.values()].filter(j=>!j.started).length,inflight:[...jobs.values()].filter(j=>j.started).length})};
 }

@@ -2503,6 +2503,9 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
         }
       }
       let res:JmapResponse;
+      // A mutation or refresh that invalidates the cache while this request is in
+      // flight makes its response older than the change: it is shown, not kept.
+      readCache.syncPolicy();const cacheGeneration=readCache.generation();
       if(owner){const result=await readCache.load(owner,key,'mailbox',async signal=>{
         const baseline=cached&&readMailCachePolicy().deltaUpdates?captureQuery(request,cached):undefined;
         const delta=baseline?await reconcileQuery(baseline,jmapCall,signal):undefined;
@@ -2516,7 +2519,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if (!isCurrent(req)) return;
       batch(()=>{apply(res);rowsKept=false;firstListPending=false;});
       markFolderRows('network');
-      if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct));
+      if(owner)readCache.remember(owner,key,'mailbox',mailboxReadResponse(res,acct),cacheGeneration);
       if(networkChecked&&src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
     } catch (err) {
       // A superseded request's failure is not the user's problem: the request
@@ -2792,6 +2795,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
   async function refreshCurrentList(includeSearch: boolean,countsCurrent=false,onChecked?:((ok:boolean)=>void)|undefined): Promise<void> {
     if(refreshRetry){clearTimeout(refreshRetry);refreshRetry=undefined;}
     readCache.invalidate(undefined,{abort:false});
+    const cacheGeneration=readCache.generation();
     const current = captureMailAuthority();
     void syncOpenMessages();
     if(!countsCurrent)void reconcileCounts();
@@ -2857,7 +2861,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       if(owner&&range.start===0&&querySnapshot){
         const initial=pageRequest(acct,src,0,pageSize(),true);
         const snapshot={...querySnapshot,ids:querySnapshot.ids.slice(0,pageSize()),rows:querySnapshot.rows.slice(0,pageSize())};
-        readCache.remember(owner,JSON.stringify(initial),'mailbox',mailboxReadResponse(queryResponse(snapshot),acct));
+        readCache.remember(owner,JSON.stringify(initial),'mailbox',mailboxReadResponse(queryResponse(snapshot),acct),cacheGeneration);
       }
       if(src.kind==='mailbox')window.dispatchEvent(new CustomEvent('mw:mail-network-checked',{detail:{accountId:acct}}));
     } catch {

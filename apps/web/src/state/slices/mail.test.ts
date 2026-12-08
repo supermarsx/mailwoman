@@ -2236,7 +2236,9 @@ describe('session mail cache integration',()=>{
   await withInbox([email('a')],async(mail,{jmap})=>{
    let finish!:(response:JmapResponse)=>void;
    jmap.mockImplementationOnce(()=>new Promise<JmapResponse>(resolve=>{finish=resolve;}));
-   const loading=mail.selectMailbox('archive');await Promise.resolve();
+   // The list request is sent after the stored first-page read (0dfd1ae06): wait
+   // for it, so the held response is the list's and not the flag's Email/set.
+   const loading=mail.selectMailbox('archive');await vi.waitFor(()=>expect(finish).toBeDefined());
    await mail.flagMessage('a',true);
    finish({methodResponses:[['Email/query',{accountId:'acct1',ids:['b']},'q'],['Email/get',{accountId:'acct1',list:[email('b')]},'g']],sessionState:'s'});
    await loading;expect(mail.messages().map(v=>v.id)).toEqual(['b']);expect(mail.mailCacheStats().entries).toBe(0);
@@ -2246,7 +2248,8 @@ describe('session mail cache integration',()=>{
   let online=true;
   await withDeps([email('a')],{online:()=>online,searchOffline:()=>[email('offline')]},async(mail,{jmap})=>{
    let finish!:(response:JmapResponse)=>void;jmap.mockImplementationOnce(()=>new Promise<JmapResponse>(resolve=>{finish=resolve;}));
-   const previous=mail.searchMessages('older');await Promise.resolve();online=false;await mail.searchMessages('newer');
+   // Wait until the online request is in flight before going offline.
+   const previous=mail.searchMessages('older');await vi.waitFor(()=>expect(finish).toBeDefined());online=false;await mail.searchMessages('newer');
    finish({methodResponses:[['Email/query',{accountId:'acct1',ids:['old']},'q'],['Email/get',{accountId:'acct1',list:[email('old')]},'g']],sessionState:'s'});
    await previous;expect(mail.messages().map(v=>v.id)).toEqual(['offline']);expect(mail.listLoading()).toBe(false);
   });
