@@ -64,6 +64,11 @@ it('confirms notification actions and keeps search fields accessible without a m
 });
 it('refreshes the current principal on notification pushes keyed by the sign-in parent and after reconnecting',async()=>{
  await waitFor(()=>expect(notificationNotices()).toHaveLength(2));
+ // The stream's first Notification state and first online right after the load
+ // do not repeat the load's read (3983b1762); a moved state and a reconnect do.
+ const loads=()=>fixture.fetch.mock.calls.filter(call=>(call[1] as RequestInit|undefined)?.method!=='POST').length,initial=loads();
+ fixture.stateChange?.({changed:{parent:{Notification:'n1'}}});fixture.connection?.('online');
+ await Promise.resolve();expect(loads()).toBe(initial);
  fixture.rows.push({...fixture.rows[0]!,id:'pushed-notice'});fixture.stateChange?.({changed:{parent:{Notification:'n2'}}});
  await waitFor(()=>expect(notificationNotices()).toHaveLength(3));
  fixture.rows.push({...fixture.rows[0]!,id:'offline-notice'});fixture.connection?.('connecting');fixture.connection?.('online');
