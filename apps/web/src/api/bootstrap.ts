@@ -75,7 +75,7 @@ const CUSTOMIZATION_PATH = '/api/account/appearance/customization';
 /** Sections the server answers the same way to every visitor. */
 const PUBLIC_SECTIONS = new Set(['publicConfig', 'cookiesConfig']);
 /** Sections whose `etag` is the route's own ETag (a validator its If-None-Match accepts). */
-const ROUTE_ETAGS = new Set(['me', 'jmapSession', 'settings', 'appearance', 'notifications', 'assistConfig', 'uiPlugins']);
+const ROUTE_ETAGS = new Set(['me', 'jmapSession', 'settings', 'appearance', 'notifications', 'assistConfig', 'uiPlugins', 'preferences', 'appearanceCustomization']);
 /** Request headers a seeded answer may ignore or check; any other header means "ask the route". */
 const SEEDABLE_HEADERS = new Set(['accept', 'accept-language', 'content-type', 'if-none-match', 'x-mailwoman-account', 'x-mailwoman-storage-authority', 'x-mailwoman-client']);
 

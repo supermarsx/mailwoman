@@ -192,3 +192,35 @@ it('does not let the caller change a kept document after handing it over',()=>{
  expect(publish.mock.calls.at(-1)?.[0]).toEqual({folderPinned:['one'],direction:'rtl'});
  sync.dispose();
 });
+it('revalidates the held document with its etag and keeps it on a 304 (t135)',async()=>{
+ const load=vi.fn<AccountPreferencesApi['load']>()
+  .mockResolvedValueOnce({preferences:{direction:'rtl'},etag:'"7"'})
+  .mockResolvedValueOnce('unchanged')
+  .mockResolvedValueOnce({preferences:{direction:'ltr'},etag:'"8"'});
+ const publish=vi.fn(),report=vi.fn(),save=vi.fn(async(value:AccountUiPreferences,etag:string)=>({preferences:value,etag:etag==='"8"'?'"9"':'"x"'}));
+ const sync=createAccountPreferencesSync({load,save},publish,report,()=>true);
+ try{
+  sync.bind(owner);await vi.waitFor(()=>expect(report).toHaveBeenLastCalledWith('synced'));
+  expect(load).toHaveBeenNthCalledWith(1,undefined);
+  await sync.refresh();
+  expect(load).toHaveBeenNthCalledWith(2,'"7"');
+  expect(publish.mock.calls.at(-1)?.[0]).toEqual({direction:'rtl'});
+  expect(report).toHaveBeenLastCalledWith('synced');
+  await sync.refresh();
+  expect(load).toHaveBeenNthCalledWith(3,'"7"');
+  expect(publish.mock.calls.at(-1)?.[0]).toEqual({direction:'ltr'});
+  // The etag of the 200 answer is the one the next save names.
+  sync.update({markRead:'never'});await sync.flush();
+  expect(save).toHaveBeenCalledWith({direction:'ltr',markRead:'never'},'"8"',undefined);
+ }finally{sync.dispose();}
+});
+it('loads without a validator after a conflict dropped the etag (t135)',async()=>{
+ let loads=0;
+ const load=vi.fn<AccountPreferencesApi['load']>(async()=>({preferences:{direction:'ltr'},etag:`"${++loads}"`}));
+ const sync=createAccountPreferencesSync({load,save:async()=>{throw new PreferenceConflict();}},vi.fn(),vi.fn(),()=>true);
+ try{
+  sync.bind(owner);await vi.waitFor(()=>expect(load).toHaveBeenCalledTimes(1));await Promise.resolve();
+  sync.update({markRead:'never'});await sync.flush();
+  expect(load).toHaveBeenNthCalledWith(2,undefined);
+ }finally{sync.dispose();}
+});

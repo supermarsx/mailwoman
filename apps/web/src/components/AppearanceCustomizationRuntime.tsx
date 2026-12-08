@@ -19,6 +19,8 @@ export function AppearanceCustomizationRuntime(props: {owner: Accessor<Appearanc
     let removeCss = () => {};
     let removeScript = () => {};
     let lastTag = '';
+    /** The last answer, revalidated by the next read (t135). */
+    let last: Awaited<ReturnType<typeof loadCustomization>> | undefined;
     let loading = false;
     const clear = () => { execution.abort(); removeCss(); removeScript(); removeCss = removeScript = () => {}; };
     const refresh = async () => {
@@ -29,7 +31,8 @@ export function AppearanceCustomizationRuntime(props: {owner: Accessor<Appearanc
       lifetime.signal.addEventListener('abort', cancel, {once: true});
       const deadline = setTimeout(cancel, 5000);
       try {
-        const snapshot = await loadCustomization(owner, request.signal);
+        const snapshot = await loadCustomization(owner, request.signal, last);
+        last = snapshot;
         const fingerprint = JSON.stringify([snapshot.etag, snapshot.value.cssEnabled, snapshot.value.scriptEnabled, snapshot.value.cssAllowed, snapshot.value.lockedFields, document.documentElement.dataset.theme]);
         if (lifetime.signal.aborted || fingerprint === lastTag) return;
         clear(); lastTag = fingerprint;
@@ -52,7 +55,7 @@ export function AppearanceCustomizationRuntime(props: {owner: Accessor<Appearanc
             },
           });
         }
-      } catch { if (!lifetime.signal.aborted) {clear(); lastTag = '';} }
+      } catch { if (!lifetime.signal.aborted) {clear(); lastTag = ''; last = undefined;} }
       finally { clearTimeout(deadline); lifetime.signal.removeEventListener('abort', cancel); loading = false; }
     };
     void refresh();

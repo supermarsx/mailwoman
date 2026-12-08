@@ -32,6 +32,17 @@ describe('appearance runtime authority refresh',()=>{
   await waitFor(()=>expect(remove).toHaveBeenCalledTimes(1));
   expect(loadCustomization).toHaveBeenCalledTimes(2);view.unmount();
  });
+ it('revalidates with the snapshot it holds and applies it as before (t135)',async()=>{
+  vi.mocked(mountAppearanceCss).mockReturnValue(vi.fn());vi.mocked(loadCustomization).mockResolvedValue(initial);
+  const view=render(()=><AppearanceCustomizationRuntime owner={()=>({kind:'mailbox',accountId:'one'})}/>);
+  await waitFor(()=>expect(mountAppearanceCss).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(loadCustomization).mock.calls[0]?.[2]).toBeUndefined();
+  window.dispatchEvent(new Event(CUSTOMIZATION_CHANGED));
+  await waitFor(()=>expect(loadCustomization).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(loadCustomization).mock.calls[1]?.[2]).toBe(initial);
+  await waitFor(()=>expect(mountAppearanceCss).toHaveBeenCalledTimes(2));
+  view.unmount();
+ });
  it('removes customizations on failed revalidation and on unmount',async()=>{
   const remove=vi.fn();vi.mocked(mountAppearanceCss).mockReturnValue(remove);vi.mocked(loadCustomization).mockResolvedValue(initial);
   const view=render(()=><AppearanceCustomizationRuntime owner={()=>({kind:'mailbox',accountId:'one'})}/>);

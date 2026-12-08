@@ -88,7 +88,9 @@ export function normalizeAccountUiPreferences(preferences:AccountUiPreferences):
 }
 interface Snapshot { preferences: AccountUiPreferences; etag: string }
 export interface AccountPreferencesApi {
-  load(): Promise<Snapshot>;
+  /** With `ifNoneMatch` (the etag of the document already held), `'unchanged'`
+   *  when the server answers 304: that document is still current. */
+  load(ifNoneMatch?: string): Promise<Snapshot | 'unchanged'>;
   /** `keepalive` lets the PUT outlive the page (sent from `pagehide`). */
   save(preferences: AccountUiPreferences, etag: string, options?: { keepalive?: boolean }): Promise<Snapshot>;
 }
@@ -115,7 +117,11 @@ async function snapshot(response: Response): Promise<Snapshot> {
   return {preferences: body.preferences, etag};
 }
 const api: AccountPreferencesApi = {
-  async load() { return snapshot(await apiFetch(withBase(endpoint), {headers:storageAuthorityHeaders()})); },
+  async load(ifNoneMatch) {
+    const response = await apiFetch(withBase(endpoint), {headers:{...storageAuthorityHeaders(), ...(ifNoneMatch ? {'if-none-match':ifNoneMatch} : {})}});
+    if (ifNoneMatch && response.status === 304) return 'unchanged';
+    return snapshot(response);
+  },
   async save(preferences, etag, options) {
     // t82: a PUT of the whole document under If-Match: retried on a transient
     // failure; a replay after a lost answer meets 412 and the field merge below.
@@ -181,9 +187,11 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
     if(busy){refreshRequested=true;return;}
     busy = true;
     try {
-      const answer = await transport.load();
+      // t135: a document already held is revalidated (304: still current).
+      const answer = await transport.load(loaded && etag ? etag : undefined);
       if (!active(owner)) return;
-      base = normalizeAccountUiPreferences(answer.preferences); etag = answer.etag; kept = null; loaded = true; emit();
+      if (answer !== 'unchanged') { base = normalizeAccountUiPreferences(answer.preferences); etag = answer.etag; }
+      kept = null; loaded = true; emit();
       reportShown(true);
       report(Object.keys(dirty).length ? 'saving' : 'synced');
     } catch { if (active(owner)) report('error'); }
@@ -339,6 +347,7 @@ export async function importAccountUiPreferences(patch:Partial<AccountUiPreferen
   const transport=activeTransport;
   const latest=await transport.load();
   if(!current())throw new Error('Preference account changed');
+  if(latest==='unchanged')throw new Error('Preference refresh failed');
   const saved=await transport.save({...latest.preferences,...patch},latest.etag);
   const matches=()=>Object.keys(patch).every(key=>JSON.stringify(accountUiPreferences()[key as keyof AccountUiPreferences])===JSON.stringify(saved.preferences[key as keyof AccountUiPreferences]));
   for(let attempt=0;attempt<40&&current();attempt++) {

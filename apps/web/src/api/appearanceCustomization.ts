@@ -34,9 +34,12 @@ async function snapshot(response: Response): Promise<CustomizationSnapshot> {
   if (!etag || value.document?.version !== 1 || typeof value.ownerId !== 'string' || typeof value.compiledCss !== 'string' || !Array.isArray(value.lockedFields)) throw new Error('Invalid appearance customization response.');
   return {value, etag};
 }
-export async function loadCustomization(owner: AppearanceOwner, signal: AbortSignal): Promise<CustomizationSnapshot> {
+/** With `previous` (the snapshot already held for this owner), a 304 answer
+ *  returns `previous`: the server says it is still current (t135). */
+export async function loadCustomization(owner: AppearanceOwner, signal: AbortSignal, previous?: CustomizationSnapshot): Promise<CustomizationSnapshot> {
   const headers = owner.kind === 'mailbox' ? storageAuthorityHeaders() : {};
-  const result = await snapshot(await apiFetch(endpoint(owner), {signal, headers}));
+  const response = await apiFetch(endpoint(owner), {signal, headers: previous ? {...headers, 'if-none-match': previous.etag} : headers});
+  const result = previous && response.status === 304 ? previous : await snapshot(response);
   if (owner.kind === 'mailbox' && result.value.storageAuthority !== headers['x-mailwoman-storage-authority']) throw new Error('The signed-in account changed.');
   return result;
 }

@@ -81,6 +81,16 @@ describe('bootstrap seed', () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it('keeps the preferences and customization route tags, which their If-None-Match accepts (t135)', async () => {
+    adoptBootstrap(Promise.resolve(answer({ ...signedIn(), preferences: section({ version: 1, preferences: {} }, 200, '"0"'), appearanceCustomization: section({ css: '' }, 200, '"d.a"') })));
+    const preferences = await apiFetch('/api/account/preferences');
+    expect(preferences.status).toBe(200);
+    expect(preferences.headers.get('etag')).toBe('"0"');
+    const customization = await apiFetch('/api/account/appearance/customization?accountId=acct-a', { headers: { 'If-None-Match': '"d.a"' } });
+    expect(customization.status).toBe(304);
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it('carries empty and text bodies as the route sent them', async () => {
     adoptBootstrap(Promise.resolve(answer(signedIn())));
     const drafts = await apiFetch('/api/account/drafts');
