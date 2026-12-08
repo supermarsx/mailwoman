@@ -40,10 +40,10 @@ async function detached(){
  return {child,handle:handle!,grant,doc:child.document};
 }
 
-it('keeps a detached message window open for Flag, Read, Pin and zoom',async()=>{
+// Since e4b573678 Flag in the reader opens the follow-up menu (a menu renders in
+// the main window), so it is no longer an in-place action here.
+it('keeps a detached message window open for Read, Pin and zoom',async()=>{
  const {child,handle,doc}=await detached();
- click(doc.querySelector('[data-testid="reader-flag"]')!);
- expect(state.flag).toHaveBeenCalledWith('m1',true);
  click(doc.querySelector('[data-testid="reader-toggle-read"]')!);
  expect(state.read).toHaveBeenCalledWith('m1',false);
  click(doc.querySelector('[data-reader-item="pin"] button')!);
