@@ -67,7 +67,9 @@ describe('MessageLoading (Loading…)', () => {
     const { container,unmount } = render(() => <MessageLoading variant="skeleton" delayMs={150} />);
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(container.textContent).toContain('Loading');expect(container.querySelector('[data-skeleton="viewer"]')).toBeNull();
-    vi.advanceTimersByTime(160);expect(container.querySelector('[data-skeleton="viewer"]')).not.toBeNull();expect(container.querySelector('[data-mw-spinner]')).toBeNull();unmount();
+    vi.advanceTimersByTime(160);expect(container.querySelector('[data-skeleton="viewer"]')).not.toBeNull();
+    // Since 0dfd1ae06 the skeleton carries one status line with its own spinner; no second indicator.
+    expect(container.querySelectorAll('[data-mw-spinner]')).toHaveLength(1);expect(container.querySelector('[data-skeleton="viewer"] [data-mw-spinner]')).not.toBeNull();unmount();
     const indicator=render(()=><MessageLoading variant="indicator" delayMs={0}/>);expect(indicator.container.querySelector('[data-mw-spinner]')).not.toBeNull();indicator.unmount();
     const quiet=render(()=><MessageLoading variant="none" delayMs={0}/>);vi.advanceTimersByTime(1000);expect(quiet.container.querySelector('[data-skeleton]')).toBeNull();expect(quiet.container.querySelector('[data-mw-spinner]')).toBeNull();
   });
