@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach } from 'vitest';
+import { afterEach, beforeEach } from 'vitest';
 import { configure } from '@solidjs/testing-library';
 import { setupI18nForTests } from './i18n.ts';
 import { resetToasts } from '../components/toast/toast.ts';
 import { forgetSession } from '../state/sessionRestore.ts';
 import { WORKSPACE_STORAGE_KEY } from '../realtime/workspaceStorage.ts';
 import { resetRateState } from '../api/rateAware.ts';
+import { reportOffline } from '../offline/runtime.ts';
 
 // Seed the i18n registry with the `en` catalogs so `t(id)` resolves to English
 // synchronously — keeps literal-text assertions green as strings get wrapped.
@@ -28,6 +29,13 @@ afterEach(() => {
 // keeps backoff state at module level: a request one test left pending, or a
 // Retry-After window it opened, must not reach the next test.
 afterEach(() => resetRateState());
+
+// The offline flag (offline/runtime) is module state too. A request a test does
+// not stub reaches Node's fetch, which rejects a relative URL; the app reads
+// that as "network down" and sets the flag, and since 15a62f95e every later API
+// call first re-checks /api/me and waits. Each test starts online. (Reset before
+// rather than after, so no app of the previous test is still mounted to react.)
+beforeEach(() => reportOffline(false));
 
 // A parallel run of ~760 files slows jsdom rendering well past the 1 s default of
 // findBy*/waitFor; a test that is right fails only when the machine is busy.
