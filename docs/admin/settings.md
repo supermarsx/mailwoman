@@ -32,6 +32,20 @@ and process RSS memory are separate; defaults are not sized for 10,000 users.
 The read-only `/admin/maintenance/prepared-mail` status requires unscoped
 `maintenance.read`, returns aggregate counters only and uses `no-store`.
 
+## Search index RAM cache
+
+The server can build a RAM copy of an account's search-index files for repeated
+indexed searches. The total limit applies per server process. The three
+per-account controls can be set by an administrator globally, by domain or
+for one account.
+
+| Key | Behaviour | Default |
+| --- | --- | --- |
+| <a id="search.ramCache.totalMiB"></a>`search.ramCache.totalMiB` | Total budget in MiB, from 0 to 4096. Set to 0 to disable the cache. Global only. | 256 |
+| <a id="search.ramCache.accountMiB"></a>`search.ramCache.accountMiB` | Limit per account in MiB, from 0 to 1024. Set to 0 to disable the cache for the account. | 0 |
+| <a id="search.ramCache.idleSeconds"></a>`search.ramCache.idleSeconds` | Idle time before eviction, from 15 to 3600 seconds. | 300 |
+| <a id="search.ramCache.minQueries"></a>`search.ramCache.minQueries` | Number of indexed searches required before building a RAM copy, from 2 to 32. | 2 |
+
 ## Linked mailbox accounts
 
 <a id="accounts.linkingEnabled"></a>
@@ -2220,6 +2234,10 @@ These keys support global and domain defaults, administrator locks and user over
 | <a id="reader.loadingDelayMs"></a>`reader.loadingDelayMs` | 0–1000 milliseconds | 120 |
 | <a id="reader.zoom"></a>`reader.zoom` | 50–500 percent (the reader snaps to 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500) | 100 |
 | <a id="reader.autoHideHeader"></a>`reader.autoHideHeader` | true, false (start each message with sender, recipient and metadata details collapsed; Show header reveals them while subject, actions and receipt prompts remain available) | false |
+| <a id="reader.scrollHideHeader"></a>`reader.scrollHideHeader` | Compact sender, recipient and message details when scrolling down and restore them when scrolling up. | true |
+| <a id="reader.scrollHideAttachments"></a>`reader.scrollHideAttachments` | Hide the attachment bar when scrolling down and restore it when scrolling up. | true |
+| <a id="reader.scrollHideRemoteImages"></a>`reader.scrollHideRemoteImages` | Hide remote image controls when scrolling down and restore them when scrolling up. | true |
+| <a id="reader.scrollHideLinkedFiles"></a>`reader.scrollHideLinkedFiles` | Hide external link and linked file controls when scrolling down and restore them when scrolling up. | true |
 | <a id="reader.attachmentsCollapsed"></a>`reader.attachmentsCollapsed` | true, false (the reader's attachments bar starts collapsed; the user's last toggle is saved here) | false |
 | <a id="attachments.bar.clickToToggle"></a>`attachments.bar.clickToToggle` | true, false (clicking anywhere on the reader's attachments bar header expands or collapses it; when false only the arrow button does) | true |
 | <a id="attachments.bar.showDownloadButtons"></a>`attachments.bar.showDownloadButtons` | always, hover, never (when each attachment in the bar shows its download button; touch screens always show it in hover mode) | hover |
@@ -3671,6 +3689,8 @@ The remote-image menu keeps its per-sender and per-domain grants available after
 `mail.send.recallDelayMaxSeconds` defaults and is capped at 1800. The longest window a user may choose. The engine shortens a longer request to this value when the submission is created. Global/domain policy.
 <a id="mail.send.allowRecall"></a>
 `mail.send.allowRecall` defaults true. When false, new messages are sent immediately (no hold) and cannot be recalled; scheduled sends remain cancellable until their time. Global/domain policy.
+<a id="mail.send.presets"></a>
+`mail.send.presets` defines up to 32 editable scheduled-send shortcuts. The defaults are in one hour, today at 17:00, tomorrow at 09:00 and Monday at 09:00. Users can always choose a custom date and time when scheduling is available. Administrators can set or lock the list globally or by domain. Users can edit their own list when it is unlocked.
 <a id="mail.send.maxDelayedSeconds"></a>
 `mail.send.maxDelayedSeconds` defaults 7776000 (90 days) and accepts 0 to 31536000 (1 year). How far ahead a message may be scheduled; a later `sendAt` is refused. 0 turns scheduled sending off. Global/domain policy.
 <a id="mail.send.maxQueued"></a>
@@ -4191,6 +4211,9 @@ Queued changes and unsent drafts do not participate in read-cache eviction. Remo
 
 `accounts.showConnectionStatus` shows a small connection-status icon beside mailbox names and in the mailbox switcher. Default: disabled. Hovering the icon reveals the observed mailbox status. The status also appears as text in Settings → Linked mailboxes even while icons are hidden. A saved credential alone is shown as not checked, rather than assumed healthy. This describes mailbox requests, separately from the Mailwoman server's realtime connection. Users can opt in; administrators can set or lock the preference globally, by domain, group/profile or individual user through the normal settings policy.
 
+<a id="accounts.showFolderCountsOnHover"></a>
+
+`accounts.showFolderCountsOnHover` shows Inbox, Spam and notification folder counts when hovering over a mailbox in the account picker. It is off by default. Administrators can set or lock it globally or by domain. Users can change their own preference when it is unlocked.
 
 ## Notification channels, local cache and action transport
 
@@ -4652,6 +4675,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="mail.send.recalldelayseconds"></a>[`mail.send.recallDelaySeconds`](#mail.send.recallDelaySeconds) | integer, 0 to 1800 | `10` | server, domain, user |  | Applied by the server and the web app. |
 | <a id="mail.send.recalldelaymaxseconds"></a>[`mail.send.recallDelayMaxSeconds`](#mail.send.recallDelayMaxSeconds) | integer, 0 to 1800 | `1800` | server, domain |  | Applied by the server and the web app. |
 | <a id="mail.send.allowrecall"></a>[`mail.send.allowRecall`](#mail.send.allowRecall) | on or off | `true` | server, domain |  | Applied by the server and the web app. |
+| [`mail.send.presets`](#mail.send.presets) | list of up to 32 scheduled-send presets | built-in list of presets | server, domain, user |  | Applied by the web app only. |
 | <a id="mail.send.maxdelayedseconds"></a>[`mail.send.maxDelayedSeconds`](#mail.send.maxDelayedSeconds) | integer, 0 to 31,536,000 | `7776000` | server, domain |  | Applied by the server and the web app. |
 | <a id="mail.send.maxqueued"></a>[`mail.send.maxQueued`](#mail.send.maxQueued) | integer, 1 to 5000 | `200` | server, domain |  | Applied by the server. |
 | <a id="mail.resumetabs"></a>[`mail.resumeTabs`](#mail.resumeTabs) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
@@ -4813,6 +4837,10 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="reader.loadingdelayms"></a>[`reader.loadingDelayMs`](#reader.loadingDelayMs) | integer, 0 to 1000 | `120` | server, domain, user |  | Applied by the web app only. Until the setting has loaded, the reader uses its own fallback of 150 ms. |
 | [`reader.zoom`](#reader.zoom) | integer, 50 to 500 | `100` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.autohideheader"></a>[`reader.autoHideHeader`](#reader.autoHideHeader) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="reader.scrollhideheader"></a>[`reader.scrollHideHeader`](#reader.scrollHideHeader) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="reader.scrollhideattachments"></a>[`reader.scrollHideAttachments`](#reader.scrollHideAttachments) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="reader.scrollhideremoteimages"></a>[`reader.scrollHideRemoteImages`](#reader.scrollHideRemoteImages) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
+| <a id="reader.scrollhidelinkedfiles"></a>[`reader.scrollHideLinkedFiles`](#reader.scrollHideLinkedFiles) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="reader.attachmentscollapsed"></a>[`reader.attachmentsCollapsed`](#reader.attachmentsCollapsed) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.clicktotoggle"></a>[`attachments.bar.clickToToggle`](#attachments.bar.clickToToggle) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="attachments.bar.showdownloadbuttons"></a>[`attachments.bar.showDownloadButtons`](#attachments.bar.showDownloadButtons) | one of `always`, `hover`, `never` | `"hover"` | server, domain, user |  | Applied by the web app only. |
@@ -4835,6 +4863,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="accounts.storelinkedcredentials"></a>[`accounts.storeLinkedCredentials`](#accounts.storeLinkedCredentials) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |
 | <a id="accounts.preloadlinked"></a>[`accounts.preloadLinked`](#accounts.preloadLinked) | on or off | `true` | server, domain, user |  | Applied by the web app only. |
 | <a id="accounts.showconnectionstatus"></a>[`accounts.showConnectionStatus`](#accounts.showConnectionStatus) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
+| <a id="accounts.showfoldercountsonhover"></a>[`accounts.showFolderCountsOnHover`](#accounts.showFolderCountsOnHover) | on or off | `false` | server, domain, user |  | Applied by the web app only. |
 
 ### Folders keys
 
@@ -5393,6 +5422,10 @@ Every key in the settings registry, generated from the registry and checked agai
 | <a id="server.http.adaptivefloor"></a>[`server.http.adaptiveFloor`](#server.http.adaptiveFloor) | integer, 1 to 16384, or null (Auto) | `null` | server |  | Applied by the server. |
 | <a id="server.http.raiseopenfilelimit"></a>[`server.http.raiseOpenFileLimit`](#server.http.raiseOpenFileLimit) | boolean | `true` | server | `MW_HTTP_RAISE_OPEN_FILES` | Applied by the server. |
 | <a id="performance.preparedmail"></a>[`performance.preparedMail`](#performance.preparedMail) | object (see Prepared mail metadata cache) | `{"enabled":false,"budgetMiB":64,"maxEntries":256,"maxAccounts":128,"idleSeconds":30}` | server |  | Applied by the server. |
+| <a id="search.ramcache.totalmib"></a>[`search.ramCache.totalMiB`](#search.ramCache.totalMiB) | integer, 0 to 4096 MiB | `256` | server |  | Applied by the server. |
+| <a id="search.ramcache.accountmib"></a>[`search.ramCache.accountMiB`](#search.ramCache.accountMiB) | integer, 0 to 1024 MiB | `0` | server, domain, one user (administrator only) |  | Applied by the server. |
+| <a id="search.ramcache.idleseconds"></a>[`search.ramCache.idleSeconds`](#search.ramCache.idleSeconds) | integer, 15 to 3600 seconds | `300` | server, domain, one user (administrator only) |  | Applied by the server. |
+| <a id="search.ramcache.minqueries"></a>[`search.ramCache.minQueries`](#search.ramCache.minQueries) | integer, 2 to 32 | `2` | server, domain, one user (administrator only) |  | Applied by the server. |
 
 ### Sieve keys
 
