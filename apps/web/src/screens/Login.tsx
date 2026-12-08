@@ -17,7 +17,7 @@ import { LoginEnrolment, enrolMethods } from './LoginEnrolment.tsx';
 import { authCard, authPage } from '../styles/authCard.css.ts';
 import { PasswordInput } from '../components/PasswordInput.tsx';
 import { publicConfig, type PublicConfig } from '../api/publicConfig.ts';
-import { CookiePreferencesLink } from '../cookies/ConsentLayer.tsx';
+import { CookiePreferencesLink } from '../cookies/CookiePreferencesLink.tsx';
 import { policyLinks } from '../cookies/policyLinks.ts';
 import {themedPolicyUrl} from '../theme/publicPolicyTheme.ts';
 import * as legalCss from './loginPolicy.css.ts';

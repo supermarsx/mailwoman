@@ -1,4 +1,4 @@
-import {assistPolicy} from '../modules/assist/policy.ts';
+import {currentAssistPolicy} from './assistPolicyProvider.ts';
 import {setActiveFolderViewId} from '../components/folderViewPreferences.ts';
 import {createPreferenceRefresh} from '../realtime/preferenceSync.ts';
 import {networkCoordinationMode} from '../worker/networkProxy.ts';
@@ -213,7 +213,7 @@ export function createAppState(client: Client, deps: AppStateDeps = {}): AppStat
   // network status, the reduced offline search, and the peer-sync broadcast.
   const mailCtx: SliceContext = {
     ...ctx,
-    archiveAssistant:()=>({service:assist.service,policy:assistPolicy(),onDisclosure:value=>assist.recordDisclosure('assistant',value)}),
+    archiveAssistant:()=>{const policy=currentAssistPolicy();return policy?{service:assist.service,policy,onDisclosure:value=>assist.recordDisclosure('assistant',value)}:undefined;},
     online: core.online,
     enqueueOffline: offline.enqueueOffline,
     dequeueOffline: offline.dequeueOffline,

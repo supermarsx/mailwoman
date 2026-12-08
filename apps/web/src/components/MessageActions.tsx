@@ -8,7 +8,7 @@ import {followUpActions,followUpCompletionAction} from './followUpActions.ts';
 import {createContextMenu} from './ContextMenu.tsx';
 import {requestDraftMessagePreview} from './compose/draftPreview.ts';
 import {configuredSnoozePresets,resolveSnooze,snoozePresetLabel,snoozeZone,snoozeWeekStart,type SnoozePreset} from '../state/snooze.ts';
-import {requestCustomSnooze} from './SnoozeDialog.tsx';
+import {requestCustomSnooze} from './snoozeRequest.ts';
 import { Icon, tagIconName } from './Icon.tsx';
 import { createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { useApp } from '../state/context.ts';

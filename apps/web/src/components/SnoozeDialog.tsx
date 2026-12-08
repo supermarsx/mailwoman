@@ -1,20 +1,16 @@
 void loadCatalog('mail');
 import {createEffect,createSignal,createUniqueId,For,onCleanup,Show,type JSX} from 'solid-js';
 import {Portal} from 'solid-js/web';
-import {preferenceAccount,preferenceAccountIsCurrent,observePreferenceAccount,type PreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
+import {preferenceAccountIsCurrent,observePreferenceAccount} from '../api/accountPreferenceLifecycle.ts';
 import {formatDateWith,loadCatalog,t} from '../i18n';
 import {wallTimeCandidates} from '../i18n/timezones.ts';
 import {snoozeWallInput,snoozeZone} from '../state/snooze.ts';
 import {createFocusTrap} from './a11y';
 import * as css from '../screens/Settings/styles.css.ts';
 import * as layout from '../screens/Settings/editor.css.ts';
-interface Request {kind:'snooze'|'followUp';owner:PreferenceAccount;save:(until:string)=>Promise<void>;trigger:HTMLElement|null}
-const [request,setRequest]=createSignal<Request>();
-export function requestCustomSnooze(save:(until:string)=>Promise<void>,kind:'snooze'|'followUp'='snooze'):void{
- const owner=preferenceAccount();if(!owner)return;
- setRequest({kind,owner,save,trigger:document.activeElement instanceof HTMLElement?document.activeElement:null});
-}
-export function requestCustomFollowUp(save:(until:string)=>Promise<void>):void{requestCustomSnooze(save,'followUp');}
+// The request API is in snoozeRequest.ts, so menus do not load this dialog, which App.tsx loads on the first request (t138).
+import {snoozeRequest as request,setSnoozeRequest as setRequest,type SnoozeRequest as Request} from './snoozeRequest.ts';
+export {requestCustomSnooze,requestCustomFollowUp} from './snoozeRequest.ts';
 export function SnoozeDialog():JSX.Element{
  onCleanup(observePreferenceAccount(()=>{if(request()&&!preferenceAccountIsCurrent(request()!.owner))setRequest(undefined);}));
  return <Show when={request()} keyed>{value=><Picker request={value}/>}</Show>;

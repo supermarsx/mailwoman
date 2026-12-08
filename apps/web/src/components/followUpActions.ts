@@ -2,7 +2,7 @@ import {loadCatalog} from '../i18n/catalog.ts';
 void loadCatalog('snooze');
 import {configuredSnoozePresets,FOLLOW_UP_PRESETS_KEY,resolveSnooze,snoozePresetLabel,snoozeZone,snoozeWeekStart,type SnoozePreset} from '../state/snooze.ts';
 import {t} from '../i18n';
-import {requestCustomFollowUp} from './SnoozeDialog.tsx';
+import {requestCustomFollowUp} from './snoozeRequest.ts';
 import type {ContextAction} from './ContextMenu.tsx';
 import type {Email} from '../api/jmap-types.ts';
 import type {MailSlice} from '../state/slices/mail.ts';

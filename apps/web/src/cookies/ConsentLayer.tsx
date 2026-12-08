@@ -14,7 +14,7 @@ import { createFocusTrap } from '../components/a11y';
 import * as css from './consent.css.ts';
 import { policyLinks } from './policyLinks.ts';
 import {
-  bootConsent, closeCookiePreferences, consentConfig, consentEffective, consentStored, decide, openCookiePreferences, preferencesVisible, previewing,
+  bootConsent, closeCookiePreferences, consentConfig, consentEffective, consentStored, decide, preferencesVisible, previewing,
 } from './runtime.ts';
 import { localized, OPTIONAL, type Category, type Choices, type InventoryEntry } from './policy.ts';
 
@@ -171,15 +171,5 @@ function ItemList(props: { items: InventoryEntry[] }): JSX.Element {
   );
 }
 
-/** A link that reopens the preferences dialog (Settings, sign-in page, footer). */
-export function CookiePreferencesLink(props: { class?: string }): JSX.Element {
-  const [shown, setShown] = createSignal(false);
-  onMount(() => { void loadCatalog('cookies'); void bootConsent().then(() => setShown(consentConfig()?.enabled === true)); });
-  return (
-    <Show when={shown() || consentConfig()?.enabled === true}>
-      <button type="button" class={props.class ?? `${css.quiet} ${css.quietFocus}`} data-testid="cookie-preferences-link" onClick={() => openCookiePreferences()}>
-        {t('cookies-preferences-link')}
-      </button>
-    </Show>
-  );
-}
+// The link lives in its own module so the sign-in screen does not pull this layer in (t138).
+export { CookiePreferencesLink } from './CookiePreferencesLink.tsx';

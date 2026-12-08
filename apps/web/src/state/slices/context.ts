@@ -16,7 +16,8 @@ import type { ToastExtra, ToastKind } from '../store.ts';
 /** Cross-slice dependencies handed to each slice factory by `store.ts`. */
 export interface SliceContext {
   readonly client: Client;
-  archiveAssistant?():SmartArchiveAssistant;
+  /** Undefined while the assistant policy module is not loaded (state/assistPolicyProvider.ts). */
+  archiveAssistant?():SmartArchiveAssistant|undefined;
   /** Transient toast (auto-clears after `ttlMs`). Owned by the store core. */
   showToast(kind: ToastKind, message: string, ttlMs?: number, extra?: ToastExtra): void;
 

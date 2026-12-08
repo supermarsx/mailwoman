@@ -1,5 +1,7 @@
 import {effectiveAssistantConfiguration,configurationInstructions,configurationRequiresConfirmation,validAssistantConfigurations,type AssistantConfiguration} from './assistantConfigurations.ts';
 import {settings,settingsConfirmed,type SettingEntry} from '../../api/settings.ts';
+import {provideAssistPolicy} from '../../state/assistPolicyProvider.ts';
+import {senderArchiveInstructions} from './archiveInstructions.ts';
 
 export function automaticTranslationEnabled(entry: SettingEntry | undefined = settings()['assistant.autoTranslateMessages']): boolean {
  return entry?.value === true && (entry.source === 'user' || entry.userValue === true);
@@ -29,6 +31,8 @@ export function assistPolicy(map:Record<string,{value:unknown}|undefined>=settin
  policy.triggers=validTriggers(policy.triggers)?policy.triggers:[];
  return policy;
 }
+// The store's Smart Archive seam reads the policy through this registration (t138).
+provideAssistPolicy(()=>assistPolicy());
 const text=(value:unknown,max:number):value is string=>typeof value==='string'&&[...value].length<=max&&[...value].every(char=>char.charCodeAt(0)>=32||['\n','\r','\t'].includes(char));
 export function validArchiveRules(value:unknown):value is ArchiveRule[]{
  if(!Array.isArray(value)||value.length>32)return false;
@@ -60,10 +64,7 @@ export function allowedTool(tool:string,policy=assistPolicy()):tool is AssistToo
 /** The assistant may adjust presentation preferences, never its own grants,
  * credentials, privacy ceilings, delivery policy, or administrator controls. */
 export const ASSIST_WRITABLE_SETTINGS=['reader.zoom','privacy.bodyImageCacheEnabled','privacy.bodyImageCacheTtlSecs','mail.smartArchive.enabled','mail.smartArchive.replaceArchive','mail.smartArchive.strategy','mail.smartArchive.confirmation','mail.smartArchive.multipleFolders','mail.smartArchive.fallback','mail.smartArchive.historyLimit','mail.smartArchive.includeSubdomains','mail.smartArchive.excludedFolders','appearance.theme','appearance.density'] as const;
-export function archiveInstructions(sender:string,policy=assistPolicy()):string{
- const address=sender.trim().toLowerCase(),domain=address.slice(address.lastIndexOf('@')+1);
- return [policy.archiveInstructions,...policy.archiveRules.filter(rule=>rule.enabled&&(rule.match==='all'||rule.match==='sender'&&address===rule.pattern.trim().toLowerCase()||rule.match==='domain'&&domain===rule.pattern.trim().toLowerCase())).map(rule=>rule.prompt)].filter(Boolean).join('\n').slice(0,16000);
-}
+export function archiveInstructions(sender:string,policy=assistPolicy()):string{return senderArchiveInstructions(sender,policy);}
 export function assistantPrompt(prompt:string,policy=assistPolicy()):string{
  return [configurationInstructions(effectiveAssistantConfiguration(policy.configurations,policy.activeConfiguration)),policy.instructions,'Available tools (proposals only): '+ASSIST_TOOLS.filter(tool=>allowedTool(tool,policy)).join(', '),
  'Tool arguments: drafts.create {subject,body,to}; mail.search {query}; mail.read {id}; folders.list {}; mail.archive/mail.smartArchive {ids:[message IDs]}; mail.related {id}; mail.move {ids:[message IDs],folderId}; mail.markRead {ids:[message IDs],read:true}; mail.delete {ids:[message IDs]}; mail.unsubscribe {id}; selection.set {ids:[message IDs]}; selection.all {}; selection.clear {}; folders.empty {folderId}; outbox.list {}; settings.list {}; settings.set {key,value}; index.status {}; index.rebuild {}; triggers.list {}; triggers.run {id}; todo.list {}; todo.plan {tasks:[{id,title,status,dependsOn:[]}]}; todo.update {id,status}; goal.status {}. Task statuses: pending, running, completed, blocked. Only start/complete tasks when dependencies are completed.',

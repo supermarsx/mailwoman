@@ -1,9 +1,9 @@
 import {withBase} from '../api/basePath.ts';
 import {Show,createEffect,createSignal,onCleanup,onMount,type JSX} from 'solid-js';
-import {Portal,delegateEvents,clearDelegatedEvents,DelegatedEvents} from 'solid-js/web';
+import {Dynamic,Portal,delegateEvents,clearDelegatedEvents,DelegatedEvents} from 'solid-js/web';
 import {observePreferenceAccount,preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
 import {toast} from './toast/index.ts';
-import {TooltipLayer} from './TooltipLayer.tsx';
+import {tooltipLayer} from './lazyLayers.ts';
 import {isolate,loadCatalog,t} from '../i18n/index.ts';
 import './detachedWorkspace.css.ts';
 
@@ -118,5 +118,5 @@ export function DetachedWorkspacePane(props:{title:()=>string;register:(handle:D
   const parentLeaving=(event:BeforeUnloadEvent):void=>{if(child&&!child.closed){event.preventDefault();event.returnValue='';}};
   onMount(()=>{void loadCatalog('bars');setMount(home);window.addEventListener('beforeunload',parentLeaving);window.addEventListener('pagehide',reattach);});
   onCleanup(()=>{disposed=true;stop();reattach();window.removeEventListener('beforeunload',parentLeaving);window.removeEventListener('pagehide',reattach);});
-  return <><div class="detached-workspace__home" ref={home} hidden={detached()}/><Show when={mount()}><Portal mount={mount()!} ref={element=>element.classList.add('detached-workspace__portal')}>{props.children()}</Portal></Show><Show when={detached()&&mount()?.ownerDocument!==document?mount()?.ownerDocument:undefined}>{doc=><TooltipLayer document={doc()}/>}</Show><Show when={detached()}><div class="detached-workspace__placeholder"><p>{t('mail-popup-detached')}</p><button type="button" class="btn btn--ghost" onClick={reattach}>{t('mail-popup-reattach')}</button></div></Show></>;
+  return <><div class="detached-workspace__home" ref={home} hidden={detached()}/><Show when={mount()}><Portal mount={mount()!} ref={element=>element.classList.add('detached-workspace__portal')}>{props.children()}</Portal></Show><Show when={detached()&&mount()?.ownerDocument!==document?mount()?.ownerDocument:undefined}>{doc=><Dynamic component={tooltipLayer()} document={doc()}/>}</Show><Show when={detached()}><div class="detached-workspace__placeholder"><p>{t('mail-popup-detached')}</p><button type="button" class="btn btn--ghost" onClick={reattach}>{t('mail-popup-reattach')}</button></div></Show></>;
 }

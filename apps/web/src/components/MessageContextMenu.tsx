@@ -5,7 +5,7 @@ import {smartArchivePolicy} from '../state/smartArchive.ts';
 import {requestDraftPreview,requestDraftMessagePreview} from './compose/draftPreview.ts';
 import {isDraftMessage} from './draftMessage.ts';
 import {resolveSnooze,snoozePresetLabel} from '../state/snooze.ts';
-import {requestCustomSnooze} from './SnoozeDialog.tsx';
+import {requestCustomSnooze} from './snoozeRequest.ts';
 import {hasFileAttachments} from './attachmentMetadata.ts';
 import {createEffect,createSignal,onCleanup,untrack,type Accessor} from 'solid-js';
 import {useApp} from '../state/context.ts';

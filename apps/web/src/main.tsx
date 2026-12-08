@@ -1,9 +1,8 @@
 import {ThemedSelects} from './components/ThemedSelects.tsx';
-import { render } from 'solid-js/web';
+import { Dynamic, render } from 'solid-js/web';
 import { App } from './App.tsx';
 import {installPublicPolicyThemeBridge} from './theme/publicPolicyTheme.ts';
-import { TooltipLayer } from './components/TooltipLayer.tsx';
-import { ConsentLayer } from './cookies/ConsentLayer.tsx';
+import { consentLayer, tooltipLayer } from './components/lazyLayers.ts';
 import { bootConsent } from './cookies/runtime.ts';
 import { LocaleProvider } from './i18n/index.ts';
 import { installTrustedTypesPolicy } from './security/trustedTypes.ts';
@@ -62,8 +61,8 @@ else render(
     <LocaleProvider {...(startLocale !== null ? { locale: startLocale } : {})}>
       <App />
       <ThemedSelects/>
-      <TooltipLayer />
-      <ConsentLayer />
+      <Dynamic component={tooltipLayer()} />
+      <Dynamic component={consentLayer()} />
     </LocaleProvider>
   ),
   root,
