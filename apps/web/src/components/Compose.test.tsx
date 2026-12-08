@@ -1574,7 +1574,8 @@ describe('Compose', () => {
         expect(image?.getAttribute('alt')).toBe('logo.png');
         expect(image?.hasAttribute('data-mw-filename')).toBe(false);
         expect(body).not.toContain('data:');
-      });
+      // Measured 4-7 s on this host: a visual HTML editor, the signature image upload and a send.
+      },20_000);
     }
 
     it('refuses an SVG for the body and uploads nothing', async () => {
