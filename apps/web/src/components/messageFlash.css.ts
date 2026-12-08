@@ -10,6 +10,7 @@ globalStyle(':root[data-reduced-motion] .list__row[data-flash="true"]',{animatio
 // The folder indicator on a cross-folder row: a real button beside (never inside) the row button.
 globalStyle('.list__folder-chip',{
  position:'absolute',insetInlineEnd:vars.space[2],bottom:vars.space[1],display:'inline-flex',alignItems:'center',gap:vars.space[1],maxWidth:'40%',
+ boxSizing:'border-box',minInlineSize:'24px',minBlockSize:'24px',
  overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',font:'inherit',fontSize:'0.75em',padding:`0 ${vars.space[2]}`,
  color:vars.color.textDim,background:vars.color.bgSink,border:`1px solid ${vars.color.borderStrong}`,borderRadius:vars.radius.sm,cursor:'pointer',
 });
