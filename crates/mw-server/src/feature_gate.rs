@@ -782,7 +782,7 @@ impl Needs {
 async fn read_json(
     req: Request,
     limit: usize,
-) -> Result<(Request, Option<Value>, usize), Response> {
+) -> Result<(Request, crate::jmap_body::JmapBody), Response> {
     let (parts, body) = req.into_parts();
     let bytes = match axum::body::to_bytes(body, limit).await {
         Ok(b) => b,
@@ -796,11 +796,15 @@ async fn read_json(
                 .into_response());
         }
     };
-    let value = serde_json::from_slice(&bytes).ok();
-    crate::published_guard_context::validate_parsed_body(&bytes, value.as_ref())?;
-    crate::request_inputs::body_boundary(&bytes).await?;
-    let length = bytes.len();
-    Ok((Request::from_parts(parts, Body::from(bytes)), value, length))
+    // t121-p2: one parse and at most one SHA-256 for this body; the JMAP
+    // handler reuses both (`crate::jmap_body`).
+    let read = crate::jmap_body::JmapBody::parse(bytes);
+    crate::published_guard_context::validate_parsed_body(&read)?;
+    crate::request_inputs::body_boundary(&read).await?;
+    Ok((
+        Request::from_parts(parts, Body::from(read.bytes().clone())),
+        read,
+    ))
 }
 
 /// A read failure counts as "in use", so the full check runs (and fails closed).
@@ -923,34 +927,37 @@ pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Nex
             .and_then(|v| v.parse::<usize>().ok());
         // An over-size request is the handler's to refuse; never inspected here.
         if declared.is_none_or(|n| n <= mw_engine::jmap::core::MAX_SIZE_REQUEST) {
-            let (rebuilt, body, bytes) =
+            let (rebuilt, read) =
                 match read_json(req, mw_engine::jmap::core::MAX_SIZE_REQUEST).await {
                     Ok(v) => v,
                     Err(r) => return r,
                 };
             req = rebuilt;
-            if let Some(body) = body {
+            if let Some(body) = read.value() {
                 metadata_read =
-                    native_metadata_admission::eligible_parsed_request(&body, bytes).is_some();
-                needs.features.extend(jmap_features(&body));
-                needs.recipients = jmap_max_recipients(&body);
-                needs.submissions = jmap_submission_creates(&body);
+                    native_metadata_admission::eligible_parsed_request(body, read.bytes().len())
+                        .is_some();
+                needs.features.extend(jmap_features(body));
+                needs.recipients = jmap_max_recipients(body);
+                needs.submissions = jmap_submission_creates(body);
                 if needs.submissions > 0 {
                     needs.sends = Some(Default::default());
                 }
-                if jmap_sends(&body) {
+                if jmap_sends(body) {
                     needs.required.push("mail.allowSend");
                 }
             }
+            // For the handler, which uses it only for this same buffer.
+            req.extensions_mut().insert(read);
         }
     }
     if layout {
-        let (rebuilt, body, _) = match read_json(req, 256 * 1024).await {
+        let (rebuilt, read) = match read_json(req, 256 * 1024).await {
             Ok(v) => v,
             Err(r) => return r,
         };
         req = rebuilt;
-        needs.avatars = body.and_then(|b| b.get("avatars").cloned());
+        needs.avatars = read.value().and_then(|b| b.get("avatars").cloned());
         needs.features.remove("avatars");
     }
     // Body parsing above may have waited while an administrator changed policy.

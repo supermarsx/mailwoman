@@ -294,6 +294,7 @@ mod health_probes;
 mod hosting_connections;
 mod hosting_operations;
 mod hosting_transport;
+mod jmap_body;
 mod jmap_submission;
 mod message_headers;
 mod retention_rules;
@@ -3777,12 +3778,11 @@ async fn jmap_api_route(
     state: State<AppState>,
     source: Option<Extension<scope_mw::RestSessionSource>>,
     deferred_features: Option<Extension<feature_gate::DeferredJmapFeatures>>,
-    headers: HeaderMap,
-    body: Body,
+    request: Request,
 ) -> Response {
     fixture_profile::measure(
         fixture_profile::Phase::Handler,
-        jmap_api(state, source, deferred_features, headers, body),
+        jmap_api(state, source, deferred_features, request),
     )
     .await
 }
@@ -3791,9 +3791,18 @@ async fn jmap_api(
     State(state): State<AppState>,
     source: Option<Extension<scope_mw::RestSessionSource>>,
     deferred_features: Option<Extension<feature_gate::DeferredJmapFeatures>>,
-    headers: HeaderMap,
-    body: Body,
+    request: Request,
 ) -> Response {
+    // t121-p2: the headers are moved out of the request, not copied, and the
+    // feature guard's reading of the body (parse + digest) is taken along.
+    let (parts, body) = request.into_parts();
+    let axum::http::request::Parts {
+        headers,
+        mut extensions,
+        ..
+    } = parts;
+    let guarded = extensions.remove::<jmap_body::JmapBody>();
+    drop(extensions);
     let body = match axum::body::to_bytes(body, mw_engine::jmap::core::MAX_SIZE_REQUEST).await {
         Ok(body) => body,
         Err(error) => {
@@ -3808,10 +3817,13 @@ async fn jmap_api(
             };
         }
     };
-    if let Err(response) = published_guard_context::validate_body(&body) {
+    // The guard's parse and digest, only if they are of this very buffer.
+    let read = jmap_body::JmapBody::for_handler(guarded, body);
+    let body = read.bytes().clone();
+    if let Err(response) = published_guard_context::validate_parsed_body(&read) {
         return response;
     }
-    if let Err(response) = request_inputs::body_boundary(&body).await {
+    if let Err(response) = request_inputs::body_boundary(&read).await {
         return response;
     }
     #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
@@ -3821,7 +3833,7 @@ async fn jmap_api(
             && let Some(Extension(features)) = &deferred_features
             && let Some(response) = fixture_profile::measure(
                 fixture_profile::Phase::AfterBody,
-                feature_gate::try_composite_metadata(&state, &headers, &body, features),
+                feature_gate::try_composite_metadata(&state, &headers, &read, features),
             )
             .await
         {
@@ -3834,7 +3846,7 @@ async fn jmap_api(
             && !request_inputs::active()
             && let Some(Extension(features)) = &deferred_features
             && let Some(response) =
-                feature_gate::try_composite_metadata(&state, &headers, &body, features).await
+                feature_gate::try_composite_metadata(&state, &headers, &read, features).await
         {
             return response;
         }
@@ -3902,9 +3914,9 @@ async fn jmap_api(
     }
     // Authorize the entire batch before connecting an account or forwarding
     // any call. A disabled feature cannot hide behind a permitted first call.
-    let mut request: Value = match serde_json::from_slice(&body) {
-        Ok(value) => value,
-        Err(_) => {
+    let mut request: Value = match read.into_value() {
+        Some(value) => value,
+        None => {
             request_protection::observe(mw_store::request_protection_model::Signal::Malformed);
             return if state.engine.is_some() {
                 jmap_limits::problem(

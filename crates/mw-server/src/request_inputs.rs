@@ -1399,12 +1399,13 @@ pub(crate) async fn seal() -> Result<(), Response> {
     crate::security_center::enforce_session_clock(&scope.state, &current.session).await
 }
 
-pub(crate) async fn body_boundary(body: &[u8]) -> Result<(), Response> {
-    use sha2::{Digest, Sha256};
+/// Binds this request's input frame to one body. `read` carries the body's
+/// SHA-256, computed once for the guard and the handler (t121-p2).
+pub(crate) async fn body_boundary(read: &crate::jmap_body::JmapBody) -> Result<(), Response> {
     let Ok(scope) = SCOPE.try_with(Arc::clone) else {
         return Ok(());
     };
-    let digest: [u8; 32] = Sha256::digest(body).into();
+    let digest = read.digest();
     let previous = *scope.body.lock().map_err(|_| refused())?;
     if let Some(previous) = previous {
         return if previous == digest {

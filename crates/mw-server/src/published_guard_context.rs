@@ -13,7 +13,6 @@ use axum::{
 use mw_store::authority_publication::NativeAuthorityFence;
 use serde::Deserialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{AtomicU32, Ordering},
@@ -237,29 +236,35 @@ pub(crate) async fn fallback_refusal(state: &AppState, headers: &HeaderMap) -> O
         Ok(_) => refused(),
     })
 }
-pub(crate) fn validate_body(body: &[u8]) -> Result<(), Response> {
-    validate_using(body, || {
-        serde_json::from_slice::<Value>(body)
-            .ok()
-            .is_some_and(|request| exact_shape(&request, body.len()))
-    })
+/// The declared-read shape check of one JMAP body: the feature guard's body
+/// reader calls it right after parsing, the handler again for the bytes it
+/// dispatches. Both pass a [`crate::jmap_body::JmapBody`]: the parse is
+/// `serde_json::from_slice` of exactly those bytes, and the handler reuses the
+/// guard's reading only for the same buffer (t121-p2), so the digest below and
+/// the shape are those of the bytes being dispatched.
+pub(crate) fn validate_parsed_body(read: &crate::jmap_body::JmapBody) -> Result<(), Response> {
+    let body = read.bytes();
+    validate_using(
+        body,
+        || read.digest(),
+        || {
+            read.value()
+                .is_some_and(|request| exact_shape(request, body.len()))
+        },
+    )
 }
-/// Only the existing feature body reader calls this, immediately after parsing
-/// these SAME bytes. The parsed value is never authority or request-extension
-/// state; actual bytes still bind the declaration and the handler rechecks it.
-pub(crate) fn validate_parsed_body(body: &[u8], parsed: Option<&Value>) -> Result<(), Response> {
-    validate_using(body, || {
-        parsed.is_some_and(|request| exact_shape(request, body.len()))
-    })
-}
-fn validate_using(body: &[u8], valid_shape: impl FnOnce() -> bool) -> Result<(), Response> {
+fn validate_using(
+    body: &[u8],
+    digest: impl FnOnce() -> [u8; 32],
+    valid_shape: impl FnOnce() -> bool,
+) -> Result<(), Response> {
     let Ok(scope) = SCOPE.try_with(Clone::clone) else {
         return Ok(());
     };
     if body.len() > contract().max_body_bytes {
         return Err(bad_shape());
     }
-    let digest: [u8; 32] = Sha256::digest(body).into();
+    let digest = digest();
     if scope
         .body
         .lock()

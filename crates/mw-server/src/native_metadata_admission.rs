@@ -813,9 +813,10 @@ async fn observe_published_guard(
 pub(crate) async fn try_dispatch(
     state: &AppState,
     headers: &HeaderMap,
-    body: &[u8],
+    read: &crate::jmap_body::JmapBody,
     deferred: &DeferredJmapFeatures,
 ) -> Option<Response> {
+    let body: &[u8] = read.bytes();
     #[cfg(test)]
     if test_control::force_original() {
         return None;
@@ -826,7 +827,10 @@ pub(crate) async fn try_dispatch(
     {
         return None;
     }
-    let request = eligible_request(body)?;
+    // `eligible_request(body)` without a second parse: `read` holds this
+    // body's `serde_json::from_slice` (t121-p2).
+    let request = read.value()?;
+    eligible_parsed_request(request, body.len())?;
     let id = crate::cookie_value(headers)?;
     // Exact removed work control for an already-warm router regression only.
     // This test-only arm uses the real Store hint, never an auth/result mock.
@@ -980,7 +984,7 @@ pub(crate) async fn try_dispatch(
     if let Err(response) = crate::feature_jmap::admit(state, &first.session, &request).await {
         return Some(response);
     }
-    let mut checked = request.clone();
+    let mut checked = Value::clone(request);
     if let Err(response) = crate::message_headers::apply(state, &first.session, &mut checked).await
     {
         return Some(response);
