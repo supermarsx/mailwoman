@@ -40,7 +40,7 @@ describe('Admin › Server metadata (page states)', () => {
     const { container } = renderInShell(() => <ServerMetadata api={api(async () => [ALICE])} jmap={noJmap} />);
     const picker = await screen.findByRole('combobox', { name: 'Account' });
     expect(picker).toHaveAccessibleDescription(/decides what the account may set/);
-    expect(screen.getByRole('link', { name: 'Learn more about Account' }).getAttribute('href')).toMatch(/docs\/admin\/server-metadata\.md#account$/);
+    expect(screen.getByRole('link', { name: 'Learn more about Account' }).getAttribute('href')).toMatch(/\/admin\/server-metadata#account$/); // the published manual, not the Markdown source (af4128fb9)
     await waitFor(() => expect(screen.getByRole('option', { name: 'alice@example.com' })).toBeInTheDocument());
     await expectNoAxeViolations(container);
     expectNoInlineStyle(container);

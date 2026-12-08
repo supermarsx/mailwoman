@@ -62,7 +62,7 @@ describe('Security policy screen', () => {
     expect(tls).toHaveValue('1.2');
     expect(tls).toHaveAccessibleDescription(/HTTPS listener/);
     const link = screen.getByRole('link', { name: 'Learn more about Lowest TLS version' });
-    expect(link.getAttribute('href')).toMatch(/docs\/admin\/security-policy\.md#minTls$/);
+    expect(link.getAttribute('href')).toMatch(/\/admin\/security-policy#minTls$/); // the published manual, not the Markdown source (af4128fb9)
     expect(within(screen.getByTestId('setting-minTls')).getByText('Applies within 30 seconds on every server process.')).toBeInTheDocument();
     expect(within(screen.getByTestId('setting-minTls')).getByTestId('source-badge')).toHaveTextContent('Default');
     expect(screen.getByRole('spinbutton', { name: /Argon2 memory/ })).toHaveValue(19456);

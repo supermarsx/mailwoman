@@ -103,7 +103,8 @@ describe('Protocol guard counters', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide zero rows' }));
     expect(within(group).getAllByRole('row')).toHaveLength(2);
     expect(screen.getByTestId('protocol-group-headers')).toHaveTextContent('Nothing detected');
-    expect(container.querySelector('a[href*="protocol-guard.md"]')).not.toBeNull();
+    // The published manual's page, not the Markdown source (af4128fb9).
+    expect(container.querySelector('a[href$="/admin/protocol-guard"]')).not.toBeNull();
   });
   it('shows an empty state without counters', () => {
     renderInShell(() => <ProtocolGuardStats rows={[]} />);
