@@ -745,8 +745,9 @@ describe('retained mailbox workspace',()=>{
     app.setSelection(['a','b']);
     const summary=await screen.findByTestId('bulk-selection-summary');
     expect(within(summary).getByRole('button',{name:'Delete'})).toBeInTheDocument();
+    // Since 0dfd1ae06 the summary uses the selection bar's actions: one read toggle, here Mark unread (both are read).
     expect(within(summary).getByRole('button',{name:'Mark unread'})).toBeInTheDocument();
-    expect(within(summary).getByRole('button',{name:'Mark read'})).toBeInTheDocument();
+    expect(within(summary).queryByRole('button',{name:'Mark read'})).toBeNull();
     fireEvent.click(within(summary).getByRole('button',{name:'Cancel'}));
     expect(app.selectedIds().size).toBe(0);
     await app.trashMessage('a');
