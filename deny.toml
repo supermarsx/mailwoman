@@ -383,6 +383,8 @@ ignore = [
 version = 2
 allow = [
     "MIT",
+    # 0BSD: permissive with fewer conditions than MIT; arrives through tslib via rrule (web, since 53e3f2171). User-approved 2026-12-08.
+    "0BSD",
     "Apache-2.0",
     # Permissive-with-exception SPDX. Carried by the LLVM/wasm ecosystem: it covered
     # a V4 transitive originally, and in V7 it is the license of the WASM plugin-host
