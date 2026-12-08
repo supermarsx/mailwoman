@@ -19,7 +19,8 @@ afterEach(()=>{jmap.mockReset();takeRuleDraft();});
 describe('message actions no other menu offered',()=>{
  it('lists Move to, View source, Create filter and Block sender for an inbox message',()=>{
   const ids=messageActionRows(app(),email()).map(r=>r.id);
-  expect(ids).toEqual(['move-to','view-source','create-filter','block-sender']);
+  // 7f7faa478 added Create task (tasks feature on, an account signed in).
+  expect(ids).toEqual(['move-to','create-task','view-source','create-filter','block-sender']);
  });
  it('adds Not spam only for a message in the junk folder, and moves it to the inbox',async()=>{
   const a=app();
@@ -30,7 +31,7 @@ describe('message actions no other menu offered',()=>{
  });
  it('leaves out a sender-based action when the message has no sender',()=>{
   const ids=messageActionRows(app(),email({from:[]})).map(r=>r.id);
-  expect(ids).toEqual(['move-to','view-source']);
+  expect(ids).toEqual(['move-to','create-task','view-source']);
  });
  it('Create filter queues a rule for the sender and asks for the Rules section',()=>{
   const before=settingsRequest();
