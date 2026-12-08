@@ -761,7 +761,6 @@ pub(crate) fn pool_refusal(class: &'static str, limit: usize) -> Refused {
 
 /// The route class of a path, for a refusal no limiter described. Never keeps the path.
 fn route_class(path: &str) -> &'static str {
-    let admin = mw_admin::config::admin_path();
     if path.starts_with("/jmap/") {
         "jmap"
     } else if path == "/api/sanitize" {
@@ -773,7 +772,7 @@ fn route_class(path: &str) -> &'static str {
     } else if path.starts_with("/api/cookie") || path.starts_with("/api/consent") {
         "cookieConsent"
     } else if path
-        .strip_prefix(&admin)
+        .strip_prefix(&*mw_admin::config::admin_path_shared())
         .is_some_and(|s| s.starts_with('/'))
     {
         "admin"
@@ -787,7 +786,9 @@ fn route_class(path: &str) -> &'static str {
 /// Outermost: every `429` and every limiter `503` leaves with `Retry-After` and
 /// the `RateLimit-*` fields, and is listed on the request-protection page.
 pub(crate) async fn observe(request: Request, next: Next) -> Response {
-    let path = request.uri().path().to_owned();
+    // The class is all a refusal keeps of the path, so it is decided here
+    // instead of copying the path for every request (t121-p2).
+    let class = route_class(request.uri().path());
     let mut response = next.run(request).await;
     let status = response.status();
     let refused = response.extensions().get::<Refused>().cloned();
@@ -817,7 +818,6 @@ pub(crate) async fn observe(request: Request, next: Next) -> Response {
         Some(r) => (r.class, r.reason, r.key_type),
         None => {
             // A limiter that did not describe itself: count it here.
-            let class = route_class(&path);
             note(class, Outcome::Rejected);
             (class, "unspecified", "unknown")
         }

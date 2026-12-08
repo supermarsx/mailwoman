@@ -505,8 +505,9 @@ pub(crate) async fn guard(
     mut request: Request,
     next: Next,
 ) -> Response {
-    let path = request.uri().path().to_owned();
-    if exempt(&path) || path == UNLOCK {
+    // t121-p2: the path is copied only once the gate is on (below); the
+    // configuration read needs the request mutably.
+    if exempt(request.uri().path()) || request.uri().path() == UNLOCK {
         return next.run(request).await;
     }
     let prepared = crate::published_guard_context::current()
@@ -540,6 +541,7 @@ pub(crate) async fn guard(
     if !cfg.enabled() {
         return next.run(request).await;
     }
+    let path = request.uri().path().to_owned();
     let document = matches!(*request.method(), Method::GET | Method::HEAD)
         && (path == "/"
             || path == "/index.html"

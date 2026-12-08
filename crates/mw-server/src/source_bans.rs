@@ -24,7 +24,7 @@ pub(crate) async fn guard(
         // forwarding header as a substitute. Production installs ConnectInfo.
         return next.run(request).await;
     };
-    let status = match banned(&state, &ip.to_string(), &mut request).await {
+    let status = match banned(&state, ip, &mut request).await {
         Ok(false) => return next.run(request).await,
         Ok(true) => StatusCode::FORBIDDEN,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,
@@ -49,7 +49,7 @@ pub(crate) async fn guard(
 /// `v6:admin:bans` bumps it), see [`crate::settings_request_revision::RevisionMemo`].
 async fn banned(
     state: &AppState,
-    ip: &str,
+    ip: std::net::IpAddr,
     request: &mut Request,
 ) -> Result<bool, mw_admin::AdminError> {
     let Some(worker) = state
@@ -66,10 +66,7 @@ async fn banned(
             state.v6.admin.list_bans(),
         )
         .await?;
-        let now = chrono::Utc::now();
-        return Ok(bans
-            .iter()
-            .any(|ban| ban.matches_ip(ip) && ban.active_at(now)));
+        return Ok(any_active(&bans, ip));
     };
     let bans = Box::pin(
         worker
@@ -77,8 +74,17 @@ async fn banned(
             .get_or_load(state, state.v6.admin.list_bans()),
     )
     .await?;
+    Ok(any_active(&bans, ip))
+}
+
+/// Whether an entry bans `ip` now. The address is formatted only when there is
+/// an entry to compare it with (t121-p2: no per-request string otherwise).
+fn any_active(bans: &[mw_admin::BanEntry], ip: std::net::IpAddr) -> bool {
+    if bans.is_empty() {
+        return false;
+    }
+    let ip = ip.to_string();
     let now = chrono::Utc::now();
-    Ok(bans
-        .iter()
-        .any(|ban| ban.matches_ip(ip) && ban.active_at(now)))
+    bans.iter()
+        .any(|ban| ban.matches_ip(&ip) && ban.active_at(now))
 }

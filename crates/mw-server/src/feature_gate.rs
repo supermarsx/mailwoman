@@ -880,7 +880,11 @@ async fn policy_boundary(state: &AppState, req: &mut Request) -> Result<(), Resp
 /// The guard (see the module docs). Layered innermost on the user router.
 pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let method = req.method().clone();
-    let path = req.uri().path().to_string();
+    // t121-p2: every use of the path is decided here, from the borrowed path,
+    // before the body reads below take the request; nothing copies it.
+    let path = req.uri().path();
+    let jmap_api = method == Method::POST && path == "/jmap/api";
+    let layout = method == Method::PUT && path == "/api/accounts/layout";
     let mut needs = Needs {
         features: rest_features(&method, &path),
         native: subject_wide(&path) && native_bearer(req.headers()),
@@ -911,7 +915,7 @@ pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Nex
     }
     let mut req = req;
     let mut metadata_read = false;
-    if method == Method::POST && path == "/jmap/api" {
+    if jmap_api {
         let declared = req
             .headers()
             .get(axum::http::header::CONTENT_LENGTH)
@@ -940,7 +944,7 @@ pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Nex
             }
         }
     }
-    if method == Method::PUT && path == "/api/accounts/layout" {
+    if layout {
         let (rebuilt, body, _) = match read_json(req, 256 * 1024).await {
             Ok(v) => v,
             Err(r) => return r,
