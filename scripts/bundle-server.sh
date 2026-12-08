@@ -10,14 +10,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "[bundle-server] building release mw-server…"
-cargo build --release -p mw-server
+# MW_EMBED_SPA=0: the shell shows its own embedded web client and uses this server
+# only as an API server over loopback, so the server's copy of apps/web/dist
+# would be unused bytes (~67 MB, t141 2026-12-08; crates/mw-web-assets/build.rs).
+echo "[bundle-server] building release mw-server (MW_EMBED_SPA=0: no second web client copy)…"
+MW_EMBED_SPA=0 cargo build --release -p mw-server
 
 # The `mw-server` crate's binary is named `mailwoman` ([[bin]] name); rename it to
 # the stable resource name `mw-server[.exe]` the shell resolves at runtime.
-BIN="target/release/mailwoman"
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+BIN="$TARGET_DIR/release/mailwoman"
 OUT="mw-server"
-if [ "${OS:-}" = "Windows_NT" ]; then BIN="target/release/mailwoman.exe"; OUT="mw-server.exe"; fi
+if [ "${OS:-}" = "Windows_NT" ]; then BIN="$TARGET_DIR/release/mailwoman.exe"; OUT="mw-server.exe"; fi
 if [ ! -f "$BIN" ]; then
   echo "[bundle-server] ERROR: $BIN not found after build" >&2
   exit 1

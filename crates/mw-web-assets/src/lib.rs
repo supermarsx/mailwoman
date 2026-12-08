@@ -8,6 +8,8 @@
 
 use std::borrow::Cow;
 
+// `MW_EMBED_SPA=0` at build time leaves the web client out (see build.rs).
+#[cfg(not(mw_no_embedded_spa))]
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../apps/web/dist"]
 struct EmbeddedWebAssets;
@@ -22,13 +24,27 @@ struct EmbeddedPdfAssets;
 ///
 /// A checkout or Docker build may intentionally have only `dist/.gitkeep`.
 /// Runtime `MW_WEB_DIR` selection and path validation belong to the server.
+#[cfg(not(mw_no_embedded_spa))]
 pub fn web(path: &str) -> Option<Cow<'static, [u8]>> {
     EmbeddedWebAssets::get(path).map(|asset| asset.data)
 }
 
+/// Built with `MW_EMBED_SPA=0`: no web client is embedded.
+#[cfg(mw_no_embedded_spa)]
+pub fn web(_path: &str) -> Option<Cow<'static, [u8]>> {
+    None
+}
+
 /// Filenames of the same web asset set, with rust-embed's existing ordering.
+#[cfg(not(mw_no_embedded_spa))]
 pub fn web_paths() -> impl Iterator<Item = Cow<'static, str>> {
     EmbeddedWebAssets::iter()
+}
+
+/// Built with `MW_EMBED_SPA=0`: no web client is embedded.
+#[cfg(mw_no_embedded_spa)]
+pub fn web_paths() -> impl Iterator<Item = Cow<'static, str>> {
+    std::iter::empty()
 }
 
 /// Bytes of the pinned PDF viewer library, worker, or coupled viewer document.
@@ -86,6 +102,15 @@ mod tests {
     }
 
     #[test]
+    #[cfg(mw_no_embedded_spa)]
+    fn web_lookup_is_empty_when_built_without_the_spa() {
+        assert!(web("index.html").is_none());
+        assert_eq!(web_paths().count(), 0);
+        assert!(pdf("pdfjs/manifest.json").is_some());
+    }
+
+    #[test]
+    #[cfg(not(mw_no_embedded_spa))]
     fn web_lookup_keeps_the_optional_dist_contract() {
         let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/dist");
         match fs::read(dist.join("index.html")) {

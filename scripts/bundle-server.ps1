@@ -6,8 +6,17 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-Write-Host '[bundle-server] building release mw-server...'
-cargo build --release -p mw-server
+# MW_EMBED_SPA=0: the shell shows its own embedded web client and uses this server
+# only as an API server over loopback, so the server's copy of apps/web/dist
+# would be unused bytes (~67 MB, t141 2026-12-08; crates/mw-web-assets/build.rs).
+Write-Host '[bundle-server] building release mw-server (MW_EMBED_SPA=0: no second web client copy)...'
+$previousEmbed = $env:MW_EMBED_SPA
+$env:MW_EMBED_SPA = '0'
+try {
+    cargo build --release -p mw-server
+} finally {
+    $env:MW_EMBED_SPA = $previousEmbed
+}
 # `$ErrorActionPreference = 'Stop'` does not act on a native command's exit code,
 # so a failed build would fall through to a stale binary from an earlier run.
 if ($LASTEXITCODE -ne 0) {
@@ -16,7 +25,8 @@ if ($LASTEXITCODE -ne 0) {
 
 # The `mw-server` crate's binary is named `mailwoman` ([[bin]] name); rename it to
 # the stable resource name `mw-server.exe` the shell resolves at runtime.
-$bin = 'target/release/mailwoman.exe'
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+$bin = Join-Path $targetDir 'release/mailwoman.exe'
 if (-not (Test-Path $bin)) { throw "[bundle-server] $bin not found after build" }
 
 $dest = 'apps/desktop/src-tauri/resources'
