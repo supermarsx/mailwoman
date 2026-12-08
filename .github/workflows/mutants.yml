@@ -154,6 +154,14 @@ jobs:
         id: run
         run: |
           set +e
+          # Cap each process's address space at 8 GiB (the runner has 16 GiB).
+          # A mutant that turns a loop counter around (`i += 3` -> `i -= 3` in
+          # mw-sanitize mentions::decode) pushes onto a Vec until the machine
+          # runs out of memory; uncapped, that took the runner down with it
+          # ("The runner has received a shutdown signal") and lost the whole
+          # shard. Capped, the allocation fails, the test dies, and the mutant
+          # is reported as caught or timed out like any other.
+          ulimit -v 8388608
           cargo mutants --in-place \
             --package "${{ matrix.package }}" \
             --shard "${{ matrix.shard }}"
