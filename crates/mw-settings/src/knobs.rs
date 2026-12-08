@@ -816,8 +816,8 @@ pub static CATALOGUE: &[Knob] = &[
         Gr::Storage,
         Plain,
         R::Boot,
-        "off",
-        "request guard snapshot: off, or bounded to reuse checked authority state while a database poll shows no change, at most MW_GUARD_SNAPSHOT_MAX_STALENESS_MS old (SQLite and PostgreSQL; on PostgreSQL one extra connection per process, and bounded refuses startup when a database precondition fails); another value refuses startup",
+        "unset",
+        "request guard snapshot: off, or bounded to reuse checked authority state while a database poll shows no change, at most MW_GUARD_SNAPSHOT_MAX_STALENESS_MS old (SQLite and PostgreSQL; on PostgreSQL one extra connection per process, and bounded refuses startup when a database precondition fails); unset is bounded on PostgreSQL when every precondition holds (else off with one warning) and off on SQLite; another value refuses startup",
     ),
     boot(
         "MW_GUARD_SNAPSHOT_MAX_STALENESS_MS",

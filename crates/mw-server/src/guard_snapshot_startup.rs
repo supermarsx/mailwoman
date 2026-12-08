@@ -143,8 +143,9 @@ pub(crate) async fn validate_with(
 }
 
 /// Whether an unset `MW_GUARD_SNAPSHOT` turns the snapshot on for PostgreSQL
-/// when every precondition holds.
-pub(crate) const DEFAULT_ON_POSTGRES: bool = false;
+/// when every precondition holds (t121-p1-e1: on, after review t49pg-e5's
+/// findings were fixed; user decision t121 Q3, 2026-12-06).
+pub(crate) const DEFAULT_ON_POSTGRES: bool = true;
 
 /// The start-up decision: the effective mode, and the one warning to log when
 /// an unset value fell back to `off` on PostgreSQL.

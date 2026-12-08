@@ -3,13 +3,13 @@ title: Optional consistency trade-off modes
 ---
 # Optional consistency trade-off modes
 
-Three start-up switches let the server do less database work per request. Each one changes a consistency guarantee, which is stated below. All three are **off by default**. With none of the variables set, the server behaves as it did before these switches existed.
+Three start-up switches let the server do less database work per request. Each one changes a consistency guarantee, which is stated below. On SQLite all three are **off by default**. On PostgreSQL the guard snapshot is **on by default** when every database precondition holds (see [Guard snapshot](#guard-snapshot)); the other two are off by default there too.
 
 No throughput figures are published for these modes yet. Do not turn them on to reach a capacity target; turn one on only when you accept the trade described for it.
 
 | Switch | Default | What it changes |
 |---|---|---|
-| [`MW_GUARD_SNAPSHOT`](configuration.md#mw-guard-snapshot) | `off` | Reuses a recent authority check instead of reading it again on every request. |
+| [`MW_GUARD_SNAPSHOT`](configuration.md#mw-guard-snapshot) | `bounded` on PostgreSQL when its preconditions hold, else `off` | Reuses a recent authority check instead of reading it again on every request. |
 | [`MW_INDEX_PUBLICATION_ACK`](configuration.md#mw-index-publication-ack) | `commit` | `Email/set` returns after the database commit instead of after the search-index commit. |
 | [`MW_REQUEST_PROTECTION_ACCOUNTING`](configuration.md#mw-request-protection-accounting) | `synchronous` | Request-protection counters are written in batches instead of on every request. |
 
@@ -38,6 +38,8 @@ A background task polls the database for authority changes every quarter of the 
 The bound is measured on two clocks, the process's monotonic clock and the wall clock, and both must agree that the last complete poll is recent. A host that was suspended or a virtual machine that was paused therefore reads fresh after it resumes until its next poll completes. When polls keep failing or keep finding that they must start over (for example because each poll takes longer than half the bound), the poller waits longer between attempts, up to twice the bound, instead of polling the database continuously; every request reads fresh meanwhile.
 
 What is never reused: bearer tokens, API keys, administrator requests, linked-mailbox selections, request-protection counters and the final check of mail data. Session clocks (idle and absolute expiry) are re-checked; when a reused session would come within two minutes of a deadline, the request reads fresh. A session's activity update (`last_seen`) no longer forces a fresh read: the request records it in memory and the server writes it within 5 seconds. So a revocation made **by another process** is honoured only through the staleness bound (and, for revocations made through this server, the immediate fresh read described above); a busy session is not otherwise sent back to a fresh read.
+
+**Default on PostgreSQL.** When `MW_GUARD_SNAPSHOT` is not set and the database is PostgreSQL, the server checks the preconditions below once the database is open, before it accepts connections. When all hold it runs with `bounded` and the default bound and logs `t34 modes: guard snapshot bounded (…) (MW_GUARD_SNAPSHOT not set)`. When one fails it logs one warning naming it (`guard snapshot stays off on PostgreSQL …`) and runs with the snapshot off; it does not refuse to start. Set `MW_GUARD_SNAPSHOT=off` to keep it off, or `bounded` to make a failed precondition stop start-up. On SQLite an unset value means `off`.
 
 **PostgreSQL.** The snapshot works with several server processes on one database: each process runs its own poller and honours a change made by any of them within the bound. Each process keeps one extra database connection for the poller (count it against `max_connections`); it must reach the primary directly or through a session-mode pooler. At start-up, with `MW_GUARD_SNAPSHOT=bounded`, the server refuses to start, naming what failed, when any of these does not hold: PostgreSQL 13 or later; the database URL points at the primary (`pg_is_in_recovery()` is false); the migrations are applied; the authority triggers are present and enabled ALWAYS (`ALTER TABLE … ENABLE TRIGGER` without `ALWAYS` counts as changed); the poll connection opens and one complete poll succeeds.
 

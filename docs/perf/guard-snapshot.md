@@ -5,7 +5,7 @@ This note records the mechanism and its coverage. No throughput figures are publ
 
 ## The bound
 
-`off` (default) is unchanged: every eligible request reads the native publication fence (one SQL statement) and the guard inputs fresh.
+`off` (the default on SQLite) is unchanged: every eligible request reads the native publication fence (one SQL statement) and the guard inputs fresh. On PostgreSQL an unset `MW_GUARD_SNAPSHOT` resolves to `bounded` at start-up when every precondition holds, else to `off` with one warning (t121-p1-e1).
 
 In `bounded` mode a request may reuse a fence that an earlier request of the same published entry read. Reuse requires the process `EpochMirror` (`crates/mw-store/src/authority_publication/mirror.rs`) to prove that no authority change applied since that fence was read: the caller takes the mirror generation `G` before the fence statement starts and stores it with the fence; `still_valid(fence, G)` fails once any scope the fence observed has `changed_gen > G`.
 
@@ -38,7 +38,7 @@ PostgreSQL (t49pg, t121-p1): the log sequence is not commit-ordered, so the poll
 - Pruning: the poller deletes rows below a mark recorded at least 60 s earlier. A statement-level `AFTER DELETE` trigger (0139) records the largest deleted xid in `authority_change_log_pruned`, in the deleting transaction, for every DELETE. A poll reads it in its own snapshot and starts over when it is at or above the previous snapshot's xmin, so a poller whose clock stood still while another process pruned rows it needed does not keep a revoked session's fence (review t49pg-e5 A-PG-1).
 - Triggers: every authority and change-log trigger is enabled ALWAYS (0140), so writes under `session_replication_role = replica` and logical-replication apply bump epochs too; the validator requires `tgenabled = 'A'` (A-PG-2).
 - Primary: each publication fence returns `pg_is_in_recovery()` and its snapshot xmax; a fence is reused only when it came from the primary with an xmax at or above that of the poll it was stamped at (A-PG-3). Global-only memos (source bans, settings-revision memos) carry no such position: a read-routing proxy that sends autocommit reads to a lagging standby is outside the contract for them.
-- Start-up refuses an explicit `bounded` when a precondition fails (`guard_snapshot_startup.rs`); an unset value is resolved there (`resolve`).
+- Start-up refuses an explicit `bounded` when a precondition fails (`guard_snapshot_startup.rs`); an unset value is resolved there (`resolve`): `bounded` when all hold, else `off` with no mirror and no published inputs on PostgreSQL.
 
 ## Relationship to the other publication notes
 
