@@ -256,10 +256,14 @@ describe('push client — backoff', () => {
     for (let i = 0; i < 60; i++) {
       const before = h.ws.length;
       h.ws.at(-1)!.closeWith(1006);
+      // Jump from timer to timer on the fake clock instead of stepping 1 ms at a
+      // time: 60 outages at the cap were ~1.8 million steps, ~4.7 s of CPU, and
+      // timed out at 5 s on a busy host. The delay measured is the same.
+      const start = Date.now();
       let waited = 0;
       while (h.ws.length === before && waited <= RECONNECT_CAP_MS + 1) {
-        vi.advanceTimersByTime(1);
-        waited += 1;
+        vi.advanceTimersToNextTimer();
+        waited = Date.now() - start;
       }
       expect(h.ws.length).toBe(before + 1);
       last = waited;
