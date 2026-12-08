@@ -550,6 +550,11 @@ opt-level = 3
 
 [profile.release]
 overflow-checks = true
+# Strip debug symbols from the release binary; the reasoning is in the comment
+# above `[profile.release.package.moka]` further down. This line must stay inside
+# `[profile.release]`: placed after a package override header it belongs to that
+# override instead, and the release binary keeps its symbols (226 MB vs 133 MB).
+strip = true
 
 # t55: moka (0.12.15, also 0.12.16) computes its frequency-sketch reset as
 # `(size >> 1) - (count >> 2)` (src/common/frequency_sketch.rs:177; Caffeine,
@@ -575,7 +580,7 @@ overflow-checks = false
 # numbers). The §23 budget revision is the path that was taken, in 26.9 —
 # docs/perf/size-budget-revision.md — and the perf.yml gates are green against the
 # revised, measured numbers rather than red against the original ones.
-strip = true
+# (`strip = true` itself is set at the top of `[profile.release]`.)
 #
 # LTO: MEASURED IN 26.19 AND DECLINED (t19-e1, DQ-8 — this line closes the
 # deferral this block used to carry). Three variants, back-to-back on one host:

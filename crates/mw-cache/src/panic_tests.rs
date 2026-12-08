@@ -108,10 +108,28 @@ async fn a_mostly_unique_working_set_keeps_the_memory_layer_working() {
 fn moka_alone_is_built_without_overflow_checks() {
     let manifest = include_str!("../../../Cargo.toml").replace("\r\n", "\n");
     assert!(manifest.contains("[profile.release]\noverflow-checks = true"), "release hardening kept");
-    for profile in ["release", "dev"] {
+    // `perf` inherits release and restates the moka exemption so the measured
+    // build matches release apart from LTO and codegen units.
+    for profile in ["release", "dev", "perf"] {
         let block = format!("[profile.{profile}.package.moka]\noverflow-checks = false");
         assert!(manifest.contains(&block), "missing {block}");
     }
     let overrides = manifest.matches("overflow-checks = false").count();
-    assert_eq!(overrides, 2, "no other package loses its overflow checks");
+    assert_eq!(overrides, 3, "no other package loses its overflow checks");
+}
+
+/// The moka override headers sit right after `[profile.release]`; a key written
+/// below them belongs to the override, not to release. `strip = true` once ended
+/// up there and the release binary kept its symbols (226 MB against a 133 MB
+/// budget), so pin it inside the `[profile.release]` table itself.
+#[test]
+fn the_release_profile_itself_strips_symbols() {
+    let manifest = include_str!("../../../Cargo.toml").replace("\r\n", "\n");
+    let start = manifest.find("\n[profile.release]\n").expect("[profile.release] table") + 1;
+    let body = &manifest[start + "[profile.release]\n".len()..];
+    let table = &body[..body.find("\n[").map_or(body.len(), |end| end + 1)];
+    assert!(
+        table.lines().any(|line| line.trim() == "strip = true"),
+        "strip = true is not inside [profile.release]:\n{table}"
+    );
 }
