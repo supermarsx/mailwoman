@@ -14,7 +14,7 @@ name: perf
 #                        chose measured + ~10% over slower LTO builds).
 #   • image-size       — deployed runtime-static image < 290 MB (2026-12-08 /
 #                        t141: measured 263.4 MB after the web-image cuts, +~10%);
-#                        the distroless runtime image is reported, not gated.
+#                        the distroless runtime image is not built in CI.
 #                        Budgets live in the scripts (scripts/perf/*-size.sh).
 #   • bundle-catalog   — i18n Fluent catalogs stay lazy (only en/common is eager),
 #                        entry stays < 250 KB gzip (complements ci.yml `bundle-size`).
@@ -185,14 +185,17 @@ jobs:
   # ---------------------------------------------------------------------------
   # container image size — builds the Dockerfile `runtime-static` target (the image
   # deploy.sh builds and supply-chain.yml publishes) and gates it < 290 MB
-  # (2026-12-08 / t141: measured 263.4 MB + ~10%); also builds `runtime` and reports
-  # its size without gating it. Budget in scripts/perf/image-size.sh.
+  # (2026-12-08 / t141: measured 263.4 MB + ~10%). Only that image is built here
+  # (PERF_IMAGE_REPORT_RUNTIME=0); locally the script also reports `runtime`.
+  # Budget in scripts/perf/image-size.sh.
   # ---------------------------------------------------------------------------
   image-size:
     name: deployed image (runtime-static) < 290 MB
     runs-on: ubuntu-latest
     env:
       DOCKER_BUILDKIT: "1"
+      # Build only the gated image: the user prefers fast builds (2026-12-08).
+      PERF_IMAGE_REPORT_RUNTIME: "0"
     steps:
       - uses: actions/checkout@v4
       - name: container image size gate
