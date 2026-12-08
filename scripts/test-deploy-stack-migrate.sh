@@ -46,7 +46,9 @@ render() {
 }
 source "$ROOT/scripts/deploy-stack.sh"
 # shellcheck source=/dev/null
-source <(awk '/^cleanup\(\)/ { copy=1 } /^trap cleanup EXIT/ { copy=0 } copy { print }' "$ROOT/deploy.sh")
+# From maintenance_rpc, not cleanup: cleanup resumes the app through
+# maintenance_rpc and calls the maintenance_* helpers defined between the two.
+source <(awk '/^maintenance_rpc\(\)/ { copy=1 } /^trap cleanup EXIT/ { copy=0 } copy { print }' "$ROOT/deploy.sh")
 trap cleanup EXIT
 stack_migrate_sqlite
 [[ $RESUME_CONTAINER == original-app ]] || exit 96
