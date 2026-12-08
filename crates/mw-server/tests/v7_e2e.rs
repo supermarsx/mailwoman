@@ -402,6 +402,26 @@ impl GraphFixtureHttp {
             };
             fixtures.push((method, url_contains, status, body));
         }
+        // `messages_delta_initial.json` matches the delta URL of every folder,
+        // but its messages are Inbox messages (its deltaLink names the Inbox).
+        // A Graph message id lives in one folder, and since 2f87e0a71 the store
+        // treats an opaque id seen in another folder as a provider move, so
+        // serving those ids for Archive and Projects too moved them out of the
+        // Inbox. The other folders get an empty initial delta here.
+        for folder in ["archive", "AAMk-projects"] {
+            fixtures.push((
+                "GET".into(),
+                format!("/me/mailFolders/{folder}/messages/delta?$select"),
+                200,
+                serde_json::to_vec(&json!({
+                    "value": [],
+                    "@odata.deltaLink": format!(
+                        "https://graph.microsoft.com/v1.0/me/mailFolders/{folder}/messages/delta?$deltatoken=EMPTY"
+                    ),
+                }))
+                .unwrap(),
+            ));
+        }
         // Longest url_contains first so the specific deltaLink beats the broad prefix.
         fixtures.sort_by_key(|f| std::cmp::Reverse(f.1.len()));
         assert!(!fixtures.is_empty(), "graph fixtures loaded");
