@@ -907,6 +907,27 @@ impl EpochMirror {
             }
         }
     }
+
+    /// For data read from one change-log scope that is not an authority epoch
+    /// (t135: a personal settings row, scope kind `personal-setting`, migration
+    /// 0141): true iff `built` came from this mirror, the mirror is fresh,
+    /// nothing was flushed since `built`, and no row of `(kind, incarnation)`
+    /// was applied after `built`. Take `built` with [`Self::stamp_gen`] strictly
+    /// BEFORE the read, as for a fence. Global epochs, the settings revision and
+    /// expedites are not consulted (the caller invalidates its own writes in
+    /// process). Does not count hits or misses.
+    pub fn scope_unchanged(&self, kind: &str, incarnation: &str, built: MirrorGen) -> bool {
+        self.state.lock().is_ok_and(|state| {
+            built.instance == self.instance
+                && self.fresh(&state, Instant::now())
+                && built.generation <= state.poll_gen
+                && state.evicted_floor_gen <= built.generation
+                && state
+                    .changed
+                    .get(&(kind.to_owned(), incarnation.to_owned()))
+                    .is_none_or(|changed| *changed <= built.generation)
+        })
+    }
 }
 
 /// Deletes at most `$2` rows below the mark, only while holding this schema's
