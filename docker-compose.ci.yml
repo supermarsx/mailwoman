@@ -27,6 +27,14 @@ services:
   # is opt-in via DSN. Ephemeral (no volume): CI starts from an empty database.
   postgres:
     image: postgres:16
+    # max_connections (t121-cifix): the mw-server-core lib's PostgreSQL legs run
+    # in ONE test process, and the AppStates/engines that tests build outlive their
+    # tests (a known leak, tracked in .orchestration/logs/t121-cifix.md), so their
+    # pools keep connections open until the process exits. Measured peak for that
+    # binary: 655 client connections (2026-12-08). At the default 100 the later
+    # PG legs failed with "too many clients already" / pool timeouts; 1000 leaves
+    # headroom. It only raises a limit; no test asserts on it.
+    command: ["postgres", "-c", "max_connections=1000"]
     environment:
       POSTGRES_USER: mailwoman
       POSTGRES_PASSWORD: mailwoman
