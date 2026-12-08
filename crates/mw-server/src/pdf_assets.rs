@@ -401,10 +401,7 @@ fn holds_library_files(dir: &Path) -> bool {
             let path = entry.path();
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => depth < 16 && walk(&path, depth + 1),
-                Ok(_) => !matches!(
-                    path.extension().and_then(|e| e.to_str()),
-                    Some("gz" | "br")
-                ),
+                Ok(_) => !matches!(path.extension().and_then(|e| e.to_str()), Some("gz" | "br")),
                 Err(_) => true,
             }
         })

@@ -1118,7 +1118,10 @@ mod tests {
         let plain = |p: &str| (p == "assets/a.js.map").then(|| map.clone());
         assert_eq!(load_source_map(plain, "assets/a.js.map"), Some(map.clone()));
         let compressed = |p: &str| (p == "assets/a.js.map.br").then(|| packed.clone());
-        assert_eq!(load_source_map(compressed, "assets/a.js.map"), Some(map.clone()));
+        assert_eq!(
+            load_source_map(compressed, "assets/a.js.map"),
+            Some(map.clone())
+        );
         // Only maps fall back to a `.br` file, and corrupt input reads as absent.
         assert_eq!(load_source_map(compressed, "assets/a.js"), None);
         let corrupt = |p: &str| p.ends_with(".br").then(|| b"not brotli".to_vec());
