@@ -55,7 +55,7 @@ describe('resync after the stream returns', () => {
     const r = createChangeReconciler(onChanged);
     r.seed('acc', { Email: '1' });
     r.resync();
-    expect(onChanged).toHaveBeenCalledWith('acc', ['Email', 'Mailbox', 'EmailSubmission', 'Thread']);
+    expect(onChanged).toHaveBeenCalledWith('acc', ['Email', 'Mailbox', 'EmailSubmission', 'Thread', 'Settings']);
   });
 
   it('the controller resyncs on reconnecting -> open, not on a first open', () => {
@@ -90,7 +90,7 @@ describe('resync after the stream returns', () => {
       vi.advanceTimersByTime(20);
       sockets[1]!.onopen?.({});
       expect(onChanged).toHaveBeenCalledTimes(1);
-      expect(onChanged).toHaveBeenCalledWith('acc', ['Email', 'Mailbox', 'EmailSubmission', 'Thread']);
+      expect(onChanged).toHaveBeenCalledWith('acc', ['Email', 'Mailbox', 'EmailSubmission', 'Thread', 'Settings']);
       controller.stop();
     } finally {
       vi.useRealTimers();
