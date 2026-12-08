@@ -1222,7 +1222,8 @@ describe('Compose', () => {
     await waitFor(()=>expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('Work signature'));
     expect(screen.queryByTestId('compose-auto-signature')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Send'}));await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
-    expect(sentBody(client)).toEqual({body:{value:'hi\n\n-- \nWork signature'}});
+    // The picker leaves two writable lines above the delimiter (bbab536a3).
+    expect(sentBody(client)).toEqual({body:{value:'hi\n\n\n-- \nWork signature'}});
   });
 
   it('does not append a signature the picker already put in the body', async () => {
@@ -1241,7 +1242,8 @@ describe('Compose', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(sentBody(client)).toEqual({
-      body: { value: 'hi\n\n-- \nSent from Mailwoman' },
+      // One signature, with the picker's two writable lines above the delimiter (bbab536a3).
+      body: { value: 'hi\n\n\n-- \nSent from Mailwoman' },
     });
   });
 
