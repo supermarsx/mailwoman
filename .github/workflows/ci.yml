@@ -466,13 +466,13 @@ jobs:
             imap: "127.0.0.1:3143"
             pop3: "127.0.0.1:3110"
             smtp: "127.0.0.1:3025"
-            crates: "-p mw-imap -p mw-pop3 -p mw-smtp -p mw-server"
+            crates: "-p mw-imap -p mw-pop3 -p mw-smtp"
             required: "true"
           - backend: dovecot
             imap: "127.0.0.1:2143"
             pop3: "127.0.0.1:2110"
             smtp: ""
-            crates: "-p mw-imap -p mw-pop3 -p mw-server"
+            crates: "-p mw-imap -p mw-pop3"
             required: "false"
     # Dovecot is the fidelity leg — informational, never fails the pipeline.
     #
@@ -530,6 +530,10 @@ jobs:
             export GREENMAIL_SMTP="${{ matrix.smtp }}"
           fi
           cargo test ${{ matrix.crates }} --test '*' -- --ignored
+          # mw-server: only its live mail-server files. A bare `--test '*' --ignored`
+          # built ~250 test binaries (the dovecot leg ran out of disk) and ran every
+          # ignored test there: load fixtures, benchmarks, manual browser fixtures.
+          cargo test -p mw-server --test engine_live --test engine_download --test folder_export_live -- --ignored
       - name: server logs on failure
         if: failure()
         run: docker compose -f docker-compose.dev.yml logs --no-color ${{ matrix.backend }}
