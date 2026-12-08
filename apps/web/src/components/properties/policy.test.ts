@@ -11,7 +11,9 @@ describe('policy readers',()=>{
  it('default to everything on when nothing is set',()=>{
   expect(folderSections(reader({}))).toHaveLength(7);
   expect(messageSections(reader({}))).toHaveLength(5);
-  expect(allowedOverrides(reader({}))).toHaveLength(13);
+  // 761a8ffdd added the 'view' override (folder views).
+  expect(allowedOverrides(reader({}))).toHaveLength(14);
+  expect(allowedOverrides(reader({}))).toContain('view');
   expect(allowedOverrides(reader({}))).toContain('hideWhenEmpty');
   expect(permanentDeletePolicy(reader({}))).toBe('allow');
   expect(remoteVisibility(reader({}))).toBe('masked-host');
