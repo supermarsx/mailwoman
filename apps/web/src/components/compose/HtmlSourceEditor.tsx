@@ -22,7 +22,7 @@ export default function HtmlSourceEditor(props:{mentions?:MentionSource;initialH
  onCleanup(()=>{disposed=true;revision++;});
  function publish(value:string,updateVisual=true):void{
   const current=++revision;setProcessing(true);setFailed(false);
-  pending=normalizeHtmlSource(value,props.owned(),props.embedded===true).then(result=>{
+  pending=normalizeHtmlSource(value,props.owned(),props.embedded===true,props.externalText!==undefined).then(result=>{
    if(disposed||current!==revision)return;
    lastText=result.text;setText(lastText);setNormalized(result.html);if(updateVisual)setVisualRevision(current=>current+1);props.onChange(result.html,lastText,value);
   }).catch(error=>{if(!disposed&&current===revision)setFailed(true);throw error;}).finally(()=>{if(!disposed&&current===revision)setProcessing(false);});

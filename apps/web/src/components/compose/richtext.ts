@@ -328,6 +328,13 @@ export function docFromElement(root: HTMLElement, owned?: ReadonlySet<string>, e
   boundTableHtml(root);
   // `<p><br></p>` is how mail clients spell a blank line; in the editor it is an empty paragraph.
   for (const p of Array.from(root.querySelectorAll('p'))) if (p.childNodes.length === 1 && p.firstChild?.nodeName === 'BR') p.firstChild.remove();
+  // This schema has no image placeholder: a source-less image (a quoted
+  // original's picture the reply did not include) keeps its alt text only.
+  for (const img of Array.from(root.querySelectorAll('img'))) {
+    if ((img.getAttribute('src') ?? '').trim() !== '' || (img.getAttribute('srcset') ?? '').trim() !== '') continue;
+    const alt = (img.getAttribute('alt') ?? '').trim();
+    if (alt !== '') img.replaceWith(alt); else img.remove();
+  }
   const extra: TagParseRule[] = [];
   if (owned !== undefined && owned.size > 0) extra.push(ownedImageRule(owned));
   if (embedded) extra.push(embeddedImageRule);
@@ -349,12 +356,37 @@ export function quoteDocFromElement(root: HTMLElement): PMNode {
   return DOMParser.fromSchema(quoteSchema).parse(root);
 }
 
+/** `text` with every line behind the plain-text quote marker (`>` alone on an
+ *  empty line; a line already quoted gets one more `>`). */
+export function quotePlainLines(text: string): string {
+  return text.split('\n').map((line) => (line === '' ? '>' : line.startsWith('>') ? `>${line}` : `> ${line}`)).join('\n');
+}
+
 /** Plain-text projection of a document: blocks joined by blank lines, hard breaks
- *  as single newlines. This is what the crypto / DLP / dictation paths read. */
+ *  as single newlines; a blockquote's lines behind `>` markers. This is what the
+ *  crypto / DLP / dictation paths read. */
 export function textFromDoc(doc: PMNode): string {
-  return doc.textBetween(0, doc.content.size, '\n\n', (leaf) =>
+  const text = (node: PMNode): string => node.textBetween(0, node.content.size, '\n\n', (leaf) =>
     leaf.type.name === 'hard_break' ? '\n' : '',
   );
+  const quotes = (node: PMNode): boolean => { let found = false; node.descendants((inner) => { if (inner.type.name === 'blockquote') found = true; return !found; }); return found; };
+  if (!quotes(doc)) return text(doc);
+  // A quote (a reply's quoted original) is written behind `>` markers, as the
+  // plain-text form of a reply quotes it.
+  const blocks = (parent: PMNode): string[] => {
+    const out: string[] = [];
+    parent.forEach((child) => {
+      if (child.type.name !== 'blockquote') {
+        if (!child.isTextblock && quotes(child)) out.push(...blocks(child));
+        else if (child.isTextblock || child.textContent !== '' || child.childCount > 0) out.push(text(child));
+        return;
+      }
+      const inner = blocks(child).join('\n\n').trim();
+      out.push(inner === '' ? '>' : quotePlainLines(inner));
+    });
+    return out;
+  };
+  return blocks(doc).join('\n\n');
 }
 
 /** Build a document from plain text: newlines become hard breaks inside one

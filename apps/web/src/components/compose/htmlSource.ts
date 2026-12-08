@@ -1,4 +1,4 @@
-import { hydrateInlineStyles, renameStyleAttributes } from './richtext.ts';
+import { hydrateInlineStyles, quotePlainLines, renameStyleAttributes } from './richtext.ts';
 
 type Sanitizer = typeof import('../../wasm/mw-sanitize/mw_sanitize.js');
 let ready: Promise<Sanitizer> | undefined;
@@ -103,20 +103,41 @@ function collapseContainer(body: HTMLElement): void {
   }
 }
 
-function plainText(body: HTMLElement): string {
+function flatText(element: HTMLElement): string {
+  element.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  element.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr,blockquote,pre').forEach((block) => block.append('\n'));
+  element.querySelectorAll('td,th').forEach((cell) => cell.append('\t'));
+  return (element.textContent ?? '').replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+}
+
+const QUOTE_START = '\uE000';
+
+/** The plain text of `body`. A `<blockquote>` (a quoted original, and the
+ *  quotes nested in it) is written behind `>` markers, so the quote stays a
+ *  quote when the message is read, switched to plain text or encrypted as
+ *  text. `leadingLines` keeps the empty paragraphs above the content (a
+ *  reply's answer lines); otherwise the text is trimmed. */
+function plainText(body: HTMLElement, leadingLines = false): string {
   const copy = body.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('style,[hidden]').forEach((element) => element.remove());
-  copy.querySelectorAll('br').forEach((element) => element.replaceWith('\n'));
-  copy.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,tr,blockquote,pre').forEach((element) => element.append('\n'));
-  copy.querySelectorAll('td,th').forEach((element) => element.append('\t'));
-  return (copy.textContent ?? '').replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Innermost first: an outer quote then adds its marker to the inner lines.
+  // QUOTE_START marks where a quote begins: it starts on a line of its own,
+  // without a blank line after the block before it.
+  const lineStart = (text: string): string => text.split(QUOTE_START).reduce((out, part) => (out === '' || out.endsWith('\n') ? out : `${out}\n`) + part);
+  for (const quote of Array.from(copy.querySelectorAll('blockquote')).reverse()) {
+    const inner = lineStart(flatText(quote.cloneNode(true) as HTMLElement)).trim();
+    quote.replaceWith(`${QUOTE_START}${inner === '' ? '>' : quotePlainLines(inner)}\n`);
+  }
+  const text = lineStart(flatText(copy));
+  return leadingLines ? text.replace(/^[^\S\n]+/, '').replace(/\s+$/, '') : text.trim();
 }
 
 /** Native source editing uses the same Rust policy as stored mail/signatures,
  * without reducing tables and styling through the visual editor's schema.
  * Embedded raster images are allowed only when the signature caller opts in.
+ * `leadingLines` keeps the empty lines above the text (a reply's answer lines).
  * Loading/sanitizing errors reject so callers never publish unchecked HTML. */
-export async function normalizeHtmlSource(html: string, owned: ReadonlySet<string> = new Set(), embedded = false): Promise<{ html: string; text: string }> {
+export async function normalizeHtmlSource(html: string, owned: ReadonlySet<string> = new Set(), embedded = false, leadingLines = false): Promise<{ html: string; text: string }> {
   if (html.length > 8 * 1024 * 1024) throw new Error('HTML source is too large');
   const module = await sanitizer();
   const body = nativeHtmlBody(embedded ? module.sanitizeSignatureHtml(html) : module.sanitizeEmailHtml(html));
@@ -132,7 +153,25 @@ export async function normalizeHtmlSource(html: string, owned: ReadonlySet<strin
   }
   stripLocalUrls(body);
   collapseContainer(body);
-  return { html: body.innerHTML, text: plainText(body) };
+  return { html: body.innerHTML, text: plainText(body, leadingLines) };
+}
+
+/** An image with no source left in an outgoing body: a quoted original's
+ *  picture the reply did not include (blocked remote content, a part this
+ *  reply does not own). The editor shows it as a placeholder; a recipient gets
+ *  its alt text in its place, or nothing when it has none. The fragment is
+ *  parsed again only when it holds such an image. */
+export function withoutImagePlaceholders(fragment: string): string {
+  if (!/<img\b/i.test(fragment)) return fragment;
+  const template = document.createElement('template');
+  template.innerHTML = fragment;
+  const placeholders = Array.from(template.content.querySelectorAll('img')).filter((img) => (img.getAttribute('src') ?? '').trim() === '');
+  if (placeholders.length === 0) return fragment;
+  for (const img of placeholders) {
+    const alt = (img.getAttribute('alt') ?? '').trim();
+    if (alt !== '') img.replaceWith(alt); else img.remove();
+  }
+  return template.innerHTML;
 }
 
 /** Class of the container that holds a quoted original in a reply or forward.

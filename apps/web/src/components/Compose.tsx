@@ -2036,7 +2036,8 @@ export function Compose(props: DraftAttachmentHandlers & {
           }
           htmlBody=appendNoticeHtml(htmlBody,notices);
         }else textBody+=noticePlaintext();
-        if (rich) htmlBody = htmlMessageDocument(stripSignatureMarker(htmlBody).replace(/\sdata-mw-shape="[^"]*"/g, ''));
+        // A quoted image the reply did not include is a placeholder in the editor; it never goes out.
+        if (rich) htmlBody = htmlMessageDocument((await import('./compose/htmlSource.ts')).withoutImagePlaceholders(stripSignatureMarker(htmlBody).replace(/\sdata-mw-shape="[^"]*"/g, '')));
       }
       const subjectToSend =
         enc !== null && cs !== null && cs.protectSubject && enc.encryptedSubjectApplied

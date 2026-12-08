@@ -51,11 +51,15 @@ describe('the quote of a hostile original', () => {
     const { html } = await quoteForReply({ html: HOSTILE }, 'A wrote:');
     const body = inertBody(html);
     const tags = new Set(Array.from(body.querySelectorAll('*')).map((el) => el.tagName.toLowerCase()));
-    expect([...tags].sort()).toEqual(['a', 'b', 'blockquote', 'br', 'div', 'p', 'table', 'tbody', 'td', 'tr']);
+    expect([...tags].sort()).toEqual(['a', 'b', 'blockquote', 'br', 'div', 'img', 'p', 'table', 'tbody', 'td', 'tr']);
     const names = new Set(Array.from(body.querySelectorAll('*')).flatMap((el) => Array.from(el.attributes).map((a) => a.name)));
     expect([...names].sort()).toEqual(['class', 'href', 'id', 'rel', 'style']);
+    // The unowned inline image stays as a placeholder with no source of any
+    // kind; the 1x1 tracker, which the reader does not show, is dropped.
+    expect(body.querySelectorAll('img')).toHaveLength(1);
+    expect(body.querySelectorAll('img[src], img[srcset]')).toHaveLength(0);
     expect(Array.from(body.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(['https://ok.example/page']);
-    expect(html).not.toMatch(/evil\.example|tracker\.example|javascript:|data:|cid:|url\(|<img|<script|<style|<link|<iframe|\son\w+=/i);
+    expect(html).not.toMatch(/evil\.example|tracker\.example|javascript:|data:|cid:|url\(|\ssrc(?:set)?=|<script|<style|<link|<iframe|\son\w+=/i);
     // Content of the removed elements is gone with them, not left behind as text.
     expect(html).not.toMatch(/S-SCRIPT|S-STYLE|T-TITLE|F-FALLBACK|O-FALLBACK|S-SVG|I-VALUE|B-LABEL|V-FALLBACK/);
   });
@@ -63,7 +67,7 @@ describe('the quote of a hostile original', () => {
   it('the plain-text form holds the same text behind quote markers', async () => {
     const { text } = await quoteForReply({ html: HOSTILE }, 'A wrote:');
     expect(text).toBe(
-      '\n\nA wrote:\n> Hello bold js-link ok-link data-link\n> cell text\n> earlier quote',
+      '\n\nA wrote:\n> Hello bold js-link ok-link data-link\n> cell text\n>> earlier quote',
     );
   });
 
@@ -77,7 +81,7 @@ describe('the quote of a hostile original', () => {
         'From: Mallory &lt;img src=x onerror=steal()&gt; &lt;m@evil.example&gt;<br>' +
         'Subject: &lt;script&gt;alert(1)&lt;/script&gt;</p><div class="mw-quote-body">')).toBe(true);
     expect(inertBody(quote.html).querySelectorAll('table')).toHaveLength(1);
-    expect(inertBody(quote.html).querySelectorAll('img, script').length).toBe(0);
+    expect(inertBody(quote.html).querySelectorAll('img[src], img[srcset], script').length).toBe(0);
   });
 });
 
@@ -114,7 +118,7 @@ describe('inert parsing', () => {
     expect(quote.html).toContain('<strong>From:</strong> Alice &lt;alice@example.test&gt;');
     expect(quote.html).toContain('<strong>Subject:</strong> &lt;script&gt;Invoice&lt;/script&gt;');
     expect(quote.html).not.toContain('<script>');
-    expect(quote.html).not.toContain('<img');
+    expect(inertBody(quote.html).querySelectorAll('img[src], img[srcset]')).toHaveLength(0);
     expect(quote.text).toContain('From: Alice <alice@example.test>\nSent:');
     expect(quote.text).not.toContain('Bcc:');
   });

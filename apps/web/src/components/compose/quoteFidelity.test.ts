@@ -36,7 +36,8 @@ describe('local and dangerous URL schemes never reach the quote', () => {
       expect(text).toContain('the doc');
       expect(html).toMatch(/<a [^>]*href="https:\/\/ok\.example\/x"/);
       expect(html).not.toMatch(/<a [^>]*href="(?:file|ms-help|mk)/i);
-      expect(html).not.toContain('<img');
+      // Images stay as source-less placeholders (alt text kept on them).
+      expect(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img[src], img[srcset]')).toHaveLength(0);
       expect(html).not.toContain('<video');
     });
   }
@@ -58,11 +59,12 @@ describe('local and dangerous URL schemes never reach the quote', () => {
 });
 
 describe('the quote keeps the original layout', () => {
-  it('newsletter tables, inline styles, and fonts survive; unowned images are dropped; owned ones stay', async () => {
+  it('newsletter tables, inline styles, and fonts survive; unowned images lose their source; owned ones stay', async () => {
     const plain = await quoteForReply({ html: NEWSLETTER }, 'Bob wrote:');
     const a = new DOMParser().parseFromString(plain.html, 'text/html');
     expect(a.querySelectorAll('table')).toHaveLength(2);
-    expect(a.querySelectorAll('img')).toHaveLength(0);
+    expect(a.querySelectorAll('img[src], img[srcset]')).toHaveLength(0);
+    expect(a.querySelector('img')?.getAttribute('alt')).toBe('Hero');
     expect(plain.html).toContain('font-family');
     expect(plain.html).toMatch(/background-color:\s*(?:#f4f4f4|rgb\(244, 244, 244\))/);
     expect(plain.html).toMatch(/margin:\s*0(?:px)?\s+0(?:px)?\s+1em/);

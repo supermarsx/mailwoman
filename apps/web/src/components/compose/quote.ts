@@ -11,6 +11,8 @@
 // ProseMirror is imported on demand: this module is reached from the reader,
 // which is on the entry chunk, and the schema's libraries are not.
 
+import { blockedImageKind } from '../../viewers/imagePlaceholders.ts';
+
 /** What the reader displayed for the message being quoted. `html` wins when
  *  both are given; neither (an encrypted message not yet decrypted) quotes
  *  nothing. */
@@ -55,11 +57,17 @@ export function fitQuoteHtml(safeHtml: string): string {
   for (const span of Array.from(template.content.querySelectorAll('span'))) if (span.attributes.length === 0 && span.childNodes.length === 0) span.remove();
   // A link whose href the policy removed is plain text.
   for (const a of Array.from(template.content.querySelectorAll('a:not([href])'))) a.replaceWith(...Array.from(a.childNodes));
-  // An image whose source the policy removed is dead: keep its alt text only.
+  // An image whose source the policy removed (remote, or a part this reply
+  // does not own) stays where it was, without any source: the visual editor
+  // shows it as the reader's placeholder until the user includes the images,
+  // and the send path replaces whatever is still a placeholder by its alt text
+  // (`withoutImagePlaceholders`).
+  // One the reader would not show at all (a tracker-sized or hidden image) is
+  // dropped.
   for (const img of Array.from(template.content.querySelectorAll('img'))) {
     if ((img.getAttribute('src') ?? '').trim() !== '') continue;
-    const alt = (img.getAttribute('alt') ?? '').trim();
-    if (alt !== '') img.replaceWith(alt); else img.remove();
+    if (blockedImageKind(img).kind === 'hidden') { img.remove(); continue; }
+    img.removeAttribute('src'); img.removeAttribute('srcset');
   }
   for (const el of Array.from(template.content.querySelectorAll('img,table')) as HTMLElement[]) {
     const style = el.getAttribute('style') ?? '';
@@ -95,14 +103,6 @@ async function reduce(source: QuoteSource): Promise<Quote> {
   return { html: rt.htmlFromDoc(rt.docFromText(text)), text };
 }
 
-/** Each line of `text` behind the plain-text quote marker. */
-function quoteLines(text: string): string {
-  return text
-    .split('\n')
-    .map((line) => (line === '' ? '>' : `> ${line}`))
-    .join('\n');
-}
-
 /** Empty paragraphs the answer is written in, above the quote. Real
  * paragraphs, not CSS spacing, so Enter makes ordinary ones; the caret opens
  * in the first. */
@@ -117,9 +117,11 @@ export const REPLY_SPACER_HTML = '<p><br></p>'.repeat(REPLY_SPACER_PARAGRAPHS);
 export async function quoteForReply(source: QuoteSource, attribution: string): Promise<Quote> {
   const original = await reduce(source);
   if (original.html === '') return original;
+  // The same markers the editors write when the reply's body becomes text.
+  const { quotePlainLines } = await import('./richtext.ts');
   return {
     html: `${REPLY_SPACER_HTML}<p>${escapeHtml(attribution)}</p><blockquote style="${QUOTE_BLOCKQUOTE_STYLE}">${original.html}</blockquote>`,
-    text: `\n\n${attribution}\n${quoteLines(original.text)}`,
+    text: `\n\n${attribution}\n${quotePlainLines(original.text)}`,
   };
 }
 
