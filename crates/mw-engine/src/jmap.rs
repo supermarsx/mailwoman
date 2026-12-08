@@ -2491,7 +2491,15 @@ impl Engine {
             // a second change in that window answers with the same error.
             Err(e) if header_read_raced(&e) => {
                 repairs.clear();
-                match self.build_emails(account_id, &requested, &fill, reader.then_some(&mut repairs)).await {
+                match self
+                    .build_emails(
+                        account_id,
+                        &requested,
+                        &fill,
+                        reader.then_some(&mut repairs),
+                    )
+                    .await
+                {
                     Ok(v) => v,
                     Err(e) => return server_fail(&e),
                 }
@@ -2512,10 +2520,12 @@ impl Engine {
             // scoped snapshot and posture before constructing the response.
             assembly = match self.build_emails(account_id, &requested, &fill, None).await {
                 Ok(v) => v,
-                Err(e) if header_read_raced(&e) => match self.build_emails(account_id, &requested, &fill, None).await {
-                    Ok(v) => v,
-                    Err(e) => return server_fail(&e),
-                },
+                Err(e) if header_read_raced(&e) => {
+                    match self.build_emails(account_id, &requested, &fill, None).await {
+                        Ok(v) => v,
+                        Err(e) => return server_fail(&e),
+                    }
+                }
                 Err(e) => return server_fail(&e),
             };
         }

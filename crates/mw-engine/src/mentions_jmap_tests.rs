@@ -172,10 +172,15 @@ async fn mentions_me_queries_all_pages_and_authorized_aliases_without_recipient_
     for id in &ids {
         let work = engine.reader_body_work(&account, id);
         tokio::time::timeout(std::time::Duration::from_secs(10), async {
-            while work.attachment_repair.load(std::sync::atomic::Ordering::Acquire) {
+            while work
+                .attachment_repair
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
-        }).await.expect("attachment repair should finish");
+        })
+        .await
+        .expect("attachment repair should finish");
     }
     assert_eq!(rows[0]["mailwomanMentions"], json!(["me@example.org"]));
     assert_eq!(rows[1]["mailwomanMentions"], json!(["alias@example.org"]));

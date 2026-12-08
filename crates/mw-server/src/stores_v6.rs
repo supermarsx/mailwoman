@@ -1194,7 +1194,8 @@ mod engine_release_tests {
                             (router, state)
                         })
                         .await;
-                    let engine = std::sync::Arc::downgrade(state.engine.as_ref().expect("engine mode"));
+                    let engine =
+                        std::sync::Arc::downgrade(state.engine.as_ref().expect("engine mode"));
                     drop(router);
                     drop(state);
                     engine

@@ -678,14 +678,25 @@ mod reference_tests {
             .await
             .unwrap();
         let schema = format!("client_errors_{}", rand::random::<u64>());
-        sqlx::query(&format!("CREATE SCHEMA {schema}")).execute(&admin).await.unwrap();
+        sqlx::query(&format!("CREATE SCHEMA {schema}"))
+            .execute(&admin)
+            .await
+            .unwrap();
         let sep = if dsn.contains('?') { '&' } else { '?' };
         let scoped = format!("{dsn}{sep}options=-c%20search_path%3D{schema}");
         let result = tokio::spawn(async move {
-            inactivity_resolution(Store::open_postgres(&scoped, ServerKey::generate()).await.unwrap()).await;
+            inactivity_resolution(
+                Store::open_postgres(&scoped, ServerKey::generate())
+                    .await
+                    .unwrap(),
+            )
+            .await;
         })
         .await;
-        sqlx::query(&format!("DROP SCHEMA {schema} CASCADE")).execute(&admin).await.unwrap();
+        sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+            .execute(&admin)
+            .await
+            .unwrap();
         admin.close().await;
         result.unwrap();
     }
