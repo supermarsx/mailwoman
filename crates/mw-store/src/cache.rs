@@ -231,6 +231,44 @@ struct OpaqueIngestTarget {
     message: Option<Row>,
 }
 
+/// How many odd UIDs after the derived one an engine-local ingest tries.
+const LOCAL_UID_PROBES: u32 = 64;
+
+/// The coordinate for an engine-local message (uidvalidity 0: a local draft
+/// or Sent copy, an `Email/import`, a POP3 message). Its UID is derived from
+/// a 31-bit hash (Message-ID, bytes or UIDL), so two different messages can
+/// derive the same one (t134). The row found there is this message only when
+/// its Message-ID and size match; otherwise the next odd UID is tried, so a
+/// different message is never written over that row. A re-ingest of the same
+/// message walks the same sequence and finds its own row again. Callers hold
+/// the account's ingest lock, so the free slot cannot be taken concurrently.
+/// UIDs stay odd, hence non-zero, and within 32 bits.
+async fn local_ingest_target(tx: &mut crate::backend::Tx, m: &MessageUpsert<'_>) -> Result<(u32, Option<Row>), StoreError> {
+    let mut uid = m.uid;
+    for _ in 0..LOCAL_UID_PROBES {
+        let row = q("SELECT stable_id, flags_json, message_id, size FROM messages
+             WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = 0 AND uid = ?3")
+            .bind(m.account_id)
+            .bind(m.mailbox_id)
+            .bind(i64::from(uid))
+            .fetch_all_tx(tx)
+            .await?
+            .into_iter()
+            .next();
+        match row {
+            None => return Ok((uid, None)),
+            Some(row)
+                if row.get_opt_string("message_id").as_deref() == m.message_id
+                    && row.get_i64("size") == to_i64(m.size) =>
+            {
+                return Ok((uid, Some(row)));
+            }
+            Some(_) => uid = uid.wrapping_add(2) | 1,
+        }
+    }
+    Err(StoreError::Corrupt("no free local UID in the mailbox".into()))
+}
+
 async fn opaque_ingest_target(
     tx: &mut crate::backend::Tx,
     m: &MessageUpsert<'_>,
@@ -1304,16 +1342,25 @@ impl Store {
             {
                 return Err(StoreError::NotFound);
             }
-            let existing = q("SELECT stable_id, flags_json FROM messages
-             WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = ?3 AND uid = ?4")
-                .bind(m.account_id)
-                .bind(m.mailbox_id)
-                .bind(m.uidvalidity as i64)
-                .bind(m.uid as i64)
-                .fetch_all_tx(tx)
-                .await?
-                .into_iter()
-                .next();
+            let existing = if m.uidvalidity == 0 {
+                // Engine-local coordinate: the UID is a hash and may repeat.
+                let (uid, row) = local_ingest_target(tx, m).await?;
+                allocated = MessageUpsert { uid, ..m.clone() };
+                row
+            } else {
+                allocated = m.clone();
+                q("SELECT stable_id, flags_json FROM messages
+                 WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = ?3 AND uid = ?4")
+                    .bind(m.account_id)
+                    .bind(m.mailbox_id)
+                    .bind(m.uidvalidity as i64)
+                    .bind(m.uid as i64)
+                    .fetch_all_tx(tx)
+                    .await?
+                    .into_iter()
+                    .next()
+            };
+            let m = &allocated;
 
             // Identity match across a UIDVALIDITY change.
             let existing = match existing {
