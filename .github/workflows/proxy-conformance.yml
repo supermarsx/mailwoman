@@ -193,8 +193,12 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          # Four rustc jobs, not the Dockerfile default eight: run 5df042aff's build
+          # was SIGKILLed compiling mw-server-core ("cannot allocate memory") while
+          # the web bundle built beside it on the 16 GB runner.
           build-args: |
             MW_BUILD_REVISION=${{ github.sha }}
+            MW_BUILD_JOBS=4
           target: runtime
           push: false
           load: true
@@ -208,6 +212,7 @@ jobs:
           context: .
           build-args: |
             MW_BUILD_REVISION=${{ github.sha }}
+            MW_BUILD_JOBS=4
           target: mock
           push: false
           load: true
