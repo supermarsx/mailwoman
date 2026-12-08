@@ -180,6 +180,9 @@ static FROZEN: std::sync::OnceLock<Option<Arc<ProcessEnvironment>>> = std::sync:
 #[allow(dead_code)] // called from main.rs serve() / the load fixture (handed over)
 pub fn freeze_environment() {
     let _ = FROZEN.get_or_init(ProcessEnvironment::capture);
+    // t121-p2: the trusted-proxy posture (`MW_FORWARDED_MODE`,
+    // `MW_TRUSTED_PROXIES`) is read once here instead of per client address.
+    crate::scope_mw::proxy::ProxyConfig::freeze();
 }
 
 /// `None`: not frozen (scan). `Some(None)`: frozen, but the environment could

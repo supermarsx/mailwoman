@@ -518,7 +518,7 @@ pub(crate) async fn guard(
     };
     if !policy.enabled
         || policy.allowlisted(ip)
-        || crate::scope_mw::proxy::ProxyConfig::from_env().is_trusted(ip.to_canonical())
+        || crate::scope_mw::proxy::ProxyConfig::current().is_trusted(ip.to_canonical())
     {
         return next.run(request).await;
     }

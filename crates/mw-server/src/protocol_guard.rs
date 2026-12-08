@@ -101,7 +101,8 @@ async fn run(
     let Some(peer) = proxy::peer_ip(request.extensions()) else {
         return next.run(request).await;
     };
-    let proxies = proxy::ProxyConfig::from_env();
+    // Frozen with the process environment in production (t121-p2).
+    let proxies = proxy::ProxyConfig::current();
     let admin_path = request
         .headers()
         .contains_key(header::UPGRADE)

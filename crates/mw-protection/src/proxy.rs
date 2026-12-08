@@ -25,10 +25,12 @@
 //!   identifier) stops the walk at the last verified address rather than being
 //!   skipped over.
 //!
-//! Config is read from the environment per call rather than held in `AppState`,
-//! matching the rest of the crate's env-driven settings (`MW_HEADER_AUTH_*`,
-//! `MW_MCP_RESOURCE`, `MW_RENDER_JAIL`). The work is two `getenv`s and a parse of a
-//! short list, against a guard that already does a database lookup.
+//! Config is read from the environment rather than held in `AppState`, matching
+//! the rest of the crate's env-driven settings (`MW_HEADER_AUTH_*`,
+//! `MW_MCP_RESOURCE`, `MW_RENDER_JAIL`). [`ProxyConfig::current`] reads it per call
+//! until the server freezes it ([`ProxyConfig::freeze`], called where the server
+//! declares its environment immutable); after that every request uses the one
+//! reading instead of two `getenv`s and a list parse per call.
 //!
 //! The server supplies the socket peer; this module never invents an address
 //! from an untrusted header and contains no HTTP routes or middleware.
@@ -207,7 +209,30 @@ impl ProxyConfig {
     pub fn is_trusted(&self, ip: IpAddr) -> bool {
         self.trusted.contains(ip)
     }
+
+    /// Read the configuration once and keep it for the rest of the process.
+    /// The server's production entry point calls this (through
+    /// `freeze_environment`) after start-up configuration and before serving,
+    /// at the point where it declares the process environment immutable.
+    /// Idempotent: the first call's reading wins.
+    pub fn freeze() {
+        let _ = FROZEN.get_or_init(Self::from_env);
+    }
+
+    /// The configuration in force: the frozen one after [`ProxyConfig::freeze`],
+    /// otherwise a fresh [`ProxyConfig::from_env`] reading, exactly as before
+    /// (processes that change the environment at run time, such as tests, never
+    /// freeze).
+    pub fn current() -> std::borrow::Cow<'static, Self> {
+        match FROZEN.get() {
+            Some(frozen) => std::borrow::Cow::Borrowed(frozen),
+            None => std::borrow::Cow::Owned(Self::from_env()),
+        }
+    }
 }
+
+/// Set once by [`ProxyConfig::freeze`].
+static FROZEN: std::sync::OnceLock<ProxyConfig> = std::sync::OnceLock::new();
 
 /// Log a configuration complaint once per process — `ProxyConfig` is built per
 /// request, so an unguarded warning would be per-request noise.

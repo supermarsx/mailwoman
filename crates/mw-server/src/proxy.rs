@@ -14,7 +14,9 @@ use std::net::{IpAddr, SocketAddr};
 /// than falling back to a header.
 pub(crate) fn client_ip(headers: &HeaderMap, ext: &Extensions) -> Option<IpAddr> {
     let peer = peer_ip(ext)?;
-    let cfg = ProxyConfig::from_env();
+    // Frozen with the process environment in production (`freeze_environment`);
+    // read per call in processes that never freeze it.
+    let cfg = ProxyConfig::current();
     // Report-only (t56): warns when a private peer's forwarded header goes unused.
     crate::proxy_posture::observe(&cfg, peer, headers);
     Some(resolve(&cfg, peer, headers))
