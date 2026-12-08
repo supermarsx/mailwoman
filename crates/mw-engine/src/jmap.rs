@@ -2486,6 +2486,16 @@ impl Engine {
             .await
         {
             Ok(v) => v,
+            // A write landed between the row read and the header read (a flag
+            // change, a background metadata repair). Take one fresh snapshot;
+            // a second change in that window answers with the same error.
+            Err(e) if header_read_raced(&e) => {
+                repairs.clear();
+                match self.build_emails(account_id, &requested, &fill, reader.then_some(&mut repairs)).await {
+                    Ok(v) => v,
+                    Err(e) => return server_fail(&e),
+                }
+            }
             Err(e) => return server_fail(&e),
         };
         if !repairs.is_empty() {
@@ -2502,6 +2512,10 @@ impl Engine {
             // scoped snapshot and posture before constructing the response.
             assembly = match self.build_emails(account_id, &requested, &fill, None).await {
                 Ok(v) => v,
+                Err(e) if header_read_raced(&e) => match self.build_emails(account_id, &requested, &fill, None).await {
+                    Ok(v) => v,
+                    Err(e) => return server_fail(&e),
+                },
                 Err(e) => return server_fail(&e),
             };
         }
@@ -7892,6 +7906,12 @@ fn compose_set_error(e: &EngineError) -> Value {
 
 /// A whole-method server failure result. The error is logged; the client gets
 /// [`SERVER_FAIL_TEXT`] (see [`set_error`]).
+/// The message row changed between the snapshot read and its header read
+/// (`build_emails`); a fresh snapshot can answer.
+fn header_read_raced(error: &EngineError) -> bool {
+    matches!(error, EngineError::Protocol(message) if message.contains("message changed during header read"))
+}
+
 fn server_fail(e: &dyn std::error::Error) -> Value {
     tracing::warn!("JMAP method failed: {e}");
     json!({ "type": "serverFail", "description": SERVER_FAIL_TEXT })
