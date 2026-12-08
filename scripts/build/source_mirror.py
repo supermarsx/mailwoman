@@ -563,6 +563,9 @@ if __name__=="__main__":
     try:
         sys.exit(main())
     except (MirrorError,OSError,ValueError,subprocess.SubprocessError) as error:
-        # Fixed class only; do not echo command args/env or arbitrary FS paths.
-        print("source mirror failed: "+type(error).__name__,file=sys.stderr)
+        # Fixed text only; do not echo command args/env or arbitrary FS paths.
+        # Every MirrorError is raised with a constant message (no path or data),
+        # so that message is printed; any other error prints its class alone.
+        detail=": "+str(error) if type(error) in (MirrorError,MirrorBusy) and error.args and isinstance(error.args[0],str) else ""
+        print("source mirror failed: "+type(error).__name__+detail,file=sys.stderr)
         sys.exit(75 if isinstance(error,MirrorBusy) else 1)
