@@ -5,6 +5,8 @@ scripts/dovecot-t13/certs/
 node_modules/
 apps/web/dist/*
 !apps/web/dist/.gitkeep
+# Shell copy of dist without sidecars/maps, written by scripts/emit-bundle-hash.mjs.
+apps/web/dist-shell/
 .orchestration/
 .env
 *.local

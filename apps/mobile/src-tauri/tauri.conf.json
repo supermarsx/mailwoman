@@ -4,7 +4,7 @@
   "version": "26.19.0",
   "identifier": "com.mailwoman.mobile",
   "build": {
-    "frontendDist": "../../web/dist",
+    "frontendDist": "../../web/dist-shell",
     "devUrl": "http://localhost:5173"
   },
   "app": {
