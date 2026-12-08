@@ -4273,6 +4273,70 @@ mod tests {
         assert_eq!(x.stable_id, y.stable_id);
     }
 
+    /// t134: a move without a server-assigned UID keeps the row engine-local
+    /// (uidvalidity 0). Two such rows whose pseudo-UID seeds collide must both
+    /// move, at different UIDs, and the moved rows must keep their content.
+    async fn assert_local_relocation_takes_a_free_uid(s: &Store) {
+        let account = seed_account(s).await;
+        let first_box = seed_mailbox(s, &account, "Drafts", 0).await;
+        let second_box = seed_mailbox(s, &account, "Outbox", 0).await;
+        let target = seed_mailbox(s, &account, "Trash", 100).await;
+        let local = |mailbox, message_id| MessageUpsert {
+            account_id: &account,
+            mailbox_id: mailbox,
+            uid: 7,
+            uidvalidity: 0,
+            message_id: Some(message_id),
+            thread_id: None,
+            internaldate: Some("2026-12-08T10:00:00Z"),
+            size: 5,
+            flags_json: "[]",
+            envelope: None,
+            blob_ref: None,
+        };
+        let a = s.ingest_message_with_index_debt(&local(&first_box, "<a@local.test>"), b"aaaaa", false).await.unwrap();
+        let b = s.ingest_message_with_index_debt(&local(&second_box, "<b@local.test>"), b"bbbbb", false).await.unwrap();
+        for id in [&a.stable_id, &b.stable_id] {
+            let current = s.get_message(id).await.unwrap();
+            let moved = s
+                .relocate_message_with_index_debt_state(&current, &target, 7, 0, false)
+                .await
+                .expect("a colliding engine-local move must not fail on the unique index");
+            assert!(moved.is_some());
+        }
+        let ra = s.get_message(&a.stable_id).await.unwrap();
+        let rb = s.get_message(&b.stable_id).await.unwrap();
+        assert_eq!((ra.mailbox_id.as_str(), rb.mailbox_id.as_str()), (target.as_str(), target.as_str()));
+        assert_eq!((ra.uidvalidity, rb.uidvalidity), (0, 0));
+        assert_ne!(ra.uid, rb.uid);
+        assert!(ra.uid % 2 == 1 && rb.uid % 2 == 1);
+        assert_eq!(ra.message_id.as_deref(), Some("<a@local.test>"));
+        assert_eq!(rb.message_id.as_deref(), Some("<b@local.test>"));
+        assert_eq!(s.get_mailbox(&target).await.unwrap().total, 2);
+        // Moving a row within its own mailbox keeps its own coordinate.
+        let again = s.relocate_message_with_index_debt_state(&rb, &target, 7, 0, false).await.unwrap();
+        assert!(again.is_some());
+        assert_eq!(s.get_message(&b.stable_id).await.unwrap().uid, rb.uid);
+        // A server-assigned coordinate is used as given.
+        let back = s.relocate_message_with_index_debt_state(&ra, &first_box, 41, 100, false).await.unwrap();
+        assert!(back.is_some());
+        let ra = s.get_message(&a.stable_id).await.unwrap();
+        assert_eq!((ra.uidvalidity, ra.uid), (100, 41));
+    }
+
+    #[tokio::test]
+    async fn sqlite_local_relocation_takes_a_free_uid() {
+        assert_local_relocation_takes_a_free_uid(&store().await).await;
+    }
+
+    #[tokio::test]
+    async fn postgres_local_relocation_takes_a_free_uid() {
+        let Some(s) = live_pg("local relocation UID").await else {
+            return;
+        };
+        assert_local_relocation_takes_a_free_uid(&s).await;
+    }
+
     #[tokio::test]
     async fn sqlite_local_message_pseudo_uid_collision_keeps_both() {
         assert_local_pseudo_uid_collision_keeps_both(&store().await).await;
