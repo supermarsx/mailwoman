@@ -216,7 +216,8 @@ describe('retained mailbox workspace',()=>{
     const {app,realtime,show,client}=setup();vi.mocked(client.login).mockResolvedValue({username:'me@example.org',accountId:'acct1'});
     await app.login({username:'me@example.org',password:'p'});show();
     fireEvent.click(await screen.findByText('Subject a'));
-    const reply=await screen.findByTestId('reader-reply');await waitFor(()=>expect(reply).toBeEnabled());fireEvent.click(reply);
+    // Since 0dfd1ae06 the reader chrome shows the list row (inert) while the body loads; Reply acts once the message is open.
+    const reply=await screen.findByTestId('reader-reply');await waitFor(()=>expect(app.openEmail()?.id).toBe('a'));await waitFor(()=>expect(reply).toBeEnabled());fireEvent.click(reply);
     await waitFor(()=>expect(realtime.subTabs.activeId()).not.toBe('mail'));const composer=await screen.findByRole('tabpanel',{name:/Re: Subject a/}),id=realtime.subTabs.activeId();
     fireEvent.input(await within(composer).findByLabelText('Subject'),{target:{value:'Unsaved protected workspace'}});
     realtime.subTabs.activate('mail');
@@ -627,7 +628,9 @@ describe('retained mailbox workspace',()=>{
     await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('message:acct1:b'));
     expect(messageTabs()).toHaveLength(1);expect(gets('b')).toBe(loads);
     expect(await within(screen.getByRole('tabpanel',{name:'Subject b'})).findByRole('heading',{name:'Subject b'})).toBeInTheDocument();
-    expect(app.openEmail()?.id).toBe('b');
+    // Since 0dfd1ae06 the header shows the list row while the body loads, so
+    // the heading comes before the open message.
+    await waitFor(()=>expect(app.openEmail()?.id).toBe('b'));
     // Again: the tab is reused, not duplicated.
     fireEvent.dblClick(screen.getByText('Subject b',{selector:'.list__subject'}));
     expect(messageTabs()).toHaveLength(1);
@@ -769,7 +772,8 @@ describe('retained mailbox workspace',()=>{
     app.setLayout(layout);try{setReadingPane('right');
     fireEvent.click(await screen.findByText('Subject a',{selector:'.list__subject'}));
     const pane=screen.getByTestId('reading-pane');await within(pane).findByRole('heading',{name:'Subject a'});
-    fireEvent.click(screen.getByTestId('workspace-close-message'));
+    // The heading shows the list row while the body loads (0dfd1ae06); Close is offered once the message is open.
+    fireEvent.click(await screen.findByTestId('workspace-close-message'));
     await waitFor(()=>expect(pane.querySelector('.reader__subject')).toBeNull());
     expect(realtime.subTabs.activeId()).toBe('mail');expect(screen.getByText('Subject a',{selector:'.list__subject'})).toBeVisible();expect(screen.queryByTestId('workspace-close-message')).toBeNull();}finally{app.setLayout('default');}
   });
