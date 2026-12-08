@@ -1118,8 +1118,19 @@ mod hydration_tests {
         let policy = Policy::default();
         for _ in 0..5 {
             let store = adopted_store().await;
-            // Polled once (the store read is pending), then dropped.
-            let _ = tokio::time::timeout(Duration::ZERO, hydrate_once(&store, &policy)).await;
+            // Polled exactly once (the store read is pending), then dropped.
+            // `timeout(Duration::ZERO, ..)` did not do this: its deadline rounds
+            // up to the next timer tick, and until the timer fires every wake
+            // polls the hydration again, so a fast in-memory read could finish
+            // it before the drop (t142).
+            let pending = {
+                let mut hydration = std::pin::pin!(hydrate_once(&store, &policy));
+                let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                hydration.as_mut().poll(&mut cx).is_pending()
+            };
+            if !pending {
+                continue;
+            }
             let Some(after_drop) = state(&store) else {
                 continue;
             };
