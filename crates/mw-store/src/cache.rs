@@ -223,6 +223,92 @@ pub struct MessageIngestOutcome {
     pub stable_id: String,
     pub existed: bool,
     pub changed: bool,
+    /// The Email state of the change row this ingest wrote, when it wrote one.
+    pub email_state: Option<u64>,
+    /// Role of the target mailbox, read by the owner check inside the
+    /// transaction (`None` for opaque provider ids and for a mailbox without
+    /// a role).
+    pub mailbox_role: Option<String>,
+    /// The thread id the row was written with.
+    pub thread_id: Option<String>,
+}
+
+/// Thread assignment made inside the ingest transaction, so the `threads` row
+/// commits with the message (or not at all) instead of in a commit of its own.
+pub struct IngestThread<'a> {
+    /// JWZ root Message-ID computed by the engine.
+    pub root: &'a str,
+    /// The root is a Message-ID this process generated for this message, so a
+    /// row for it normally does not exist: insert first, read only on conflict.
+    pub generated_root: bool,
+    /// Encodes the envelope for a thread id. Called only when the resolved id
+    /// differs from the candidate in `MessageUpsert::thread_id`.
+    pub envelope_for: &'a (dyn Fn(&str) -> Vec<u8> + Send + Sync),
+}
+
+impl IngestThread<'_> {
+    /// A fresh thread id, as [`Store::assign_thread`] makes for a new root.
+    pub fn new_thread_id() -> String {
+        seal::random_token()
+    }
+}
+
+/// What `put_body_tx` established about the body in this transaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BodyCheck {
+    /// Nothing: the message write checks the body itself.
+    Unchecked,
+    /// The account's body row exists in this transaction, and the per-account
+    /// lock is held. `inserted`: this transaction wrote it, so no collection
+    /// candidate can exist for it (`body_gc_candidate` references `bodies`).
+    Ensured { inserted: bool },
+}
+
+/// The thread id for `thread.root` inside the ingest transaction: the existing
+/// row's id, or `candidate` inserted as a new row. Same result as
+/// [`Store::assign_thread`], without a commit of its own. On PostgreSQL the
+/// caller holds the per-account body lock, which every ingest and every
+/// message delete of the account also takes, so the read and the insert do
+/// not race a writer of the same account.
+async fn resolve_thread_tx(
+    tx: &mut crate::backend::Tx,
+    account_id: &str,
+    thread: &IngestThread<'_>,
+    candidate: Option<&str>,
+) -> Result<String, StoreError> {
+    let generated;
+    let candidate = match candidate {
+        Some(candidate) => candidate,
+        None => {
+            generated = seal::random_token();
+            &generated
+        }
+    };
+    let select = async |tx: &mut crate::backend::Tx| {
+        q("SELECT thread_id FROM threads WHERE account_id = ?1 AND root_message_id = ?2")
+            .bind(account_id)
+            .bind(thread.root)
+            .fetch_opt_scalar_string_tx(tx)
+            .await
+    };
+    if !thread.generated_root
+        && let Some(existing) = select(tx).await?
+    {
+        return Ok(existing);
+    }
+    let inserted = q("INSERT INTO threads (thread_id, account_id, root_message_id) VALUES (?1, ?2, ?3)
+         ON CONFLICT(account_id, root_message_id) DO NOTHING RETURNING thread_id")
+        .bind(candidate)
+        .bind(account_id)
+        .bind(thread.root)
+        .fetch_all_tx(tx)
+        .await?;
+    if let Some(row) = inserted.first() {
+        return Ok(row.get_string("thread_id"));
+    }
+    select(tx)
+        .await?
+        .ok_or_else(|| StoreError::Corrupt("thread row vanished during ingest".into()))
 }
 
 struct OpaqueIngestTarget {
@@ -1215,7 +1301,7 @@ impl Store {
 
     /// Store the immutable MIME body and attach it atomically against background GC.
     pub async fn upsert_message_with_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(String, bool), StoreError> {
-        self.upsert_body(m, raw, false, false).await.map(|outcome| (outcome.stable_id, outcome.existed))
+        self.upsert_body(m, raw, false, false, None).await.map(|outcome| (outcome.stable_id, outcome.existed))
     }
 
     /// Engine ingestion atomically records real Email and Mailbox changes with
@@ -1225,7 +1311,19 @@ impl Store {
     }
 
     pub async fn ingest_message_with_index_debt(&self, m: &MessageUpsert<'_>, raw: &[u8], defer_index: bool) -> Result<MessageIngestOutcome, StoreError> {
-        self.upsert_body(m, raw, true, defer_index).await
+        self.upsert_body(m, raw, true, defer_index, None).await
+    }
+
+    /// As [`Store::ingest_message_with_index_debt`], with the thread row
+    /// resolved (read or inserted) inside the same transaction.
+    pub async fn ingest_message_threaded(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+        defer_index: bool,
+        thread: Option<IngestThread<'_>>,
+    ) -> Result<MessageIngestOutcome, StoreError> {
+        self.upsert_body(m, raw, true, defer_index, thread).await
     }
 
     /// Opaque provider IDs establish identity independently of numeric coordinates.
@@ -1237,6 +1335,19 @@ impl Store {
         raw: &[u8],
         defer_index: bool,
     ) -> Result<MessageIngestOutcome, StoreError> {
+        self.ingest_opaque_message_threaded(m, opaque_id, raw, defer_index, None).await
+    }
+
+    /// As [`Store::ingest_opaque_message_with_index_debt`], with the thread
+    /// row resolved inside the same transaction.
+    pub async fn ingest_opaque_message_threaded(
+        &self,
+        m: &MessageUpsert<'_>,
+        opaque_id: &str,
+        raw: &[u8],
+        defer_index: bool,
+        thread: Option<IngestThread<'_>>,
+    ) -> Result<MessageIngestOutcome, StoreError> {
         if m.uidvalidity != 0 || opaque_id.is_empty() {
             return Err(StoreError::Invalid("opaque message coordinates"));
         }
@@ -1244,14 +1355,14 @@ impl Store {
         let blob_ref = self.body_reference(m.account_id, raw);
         let sealed = self.prepare_body_seal(m.account_id, raw, &blob_ref).await?;
         let mut tx = self.backend.begin().await?;
-        self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, &mut tx)
+        let body = self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, &mut tx)
             .await?;
         let message = MessageUpsert {
             blob_ref: Some(&blob_ref),
             ..m.clone()
         };
         let outcome = self
-            .upsert_message_in_tx(&message, &mut tx, true, Some(opaque_id))
+            .upsert_message_in_tx(&message, &mut tx, true, Some(opaque_id), body, thread)
             .await?;
         if defer_index {
             crate::publication_mutations::record_index_debt(
@@ -1268,6 +1379,14 @@ impl Store {
 
     pub(crate) async fn prepare_message_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(Option<String>, Option<Vec<u8>>), StoreError> {
         let blob_ref=self.body_reference(m.account_id,raw);
+        // An engine-local message (UIDVALIDITY 0, or no UID) never has a body
+        // lease: `register_refetchable_cached_body` refuses those coordinates,
+        // so the expiry read below cannot match. Its body is sealed without
+        // asking whether a copy exists; `put_body_tx` checks again inside the
+        // transaction and keeps an existing copy.
+        if m.uidvalidity == 0 || m.uid == 0 {
+            return Ok((Some(blob_ref.clone()), Some(self.key.seal(raw)?)));
+        }
         // A header/full-sync replay must not refill an intentionally expired
         // immutable body and immediately expire it again. Changed content or
         // coordinates still get a normal cache fill; explicit reader refills use
@@ -1280,21 +1399,25 @@ impl Store {
     }
 
     pub(crate) async fn upsert_prepared_body_tx(&self, m: &MessageUpsert<'_>, raw: &[u8], prepared: (Option<String>, Option<Vec<u8>>), record_changes: bool, tx: &mut crate::backend::Tx) -> Result<MessageIngestOutcome, StoreError> {
+        self.upsert_prepared_body_threaded_tx(m, raw, prepared, record_changes, tx, None).await
+    }
+
+    async fn upsert_prepared_body_threaded_tx(&self, m: &MessageUpsert<'_>, raw: &[u8], prepared: (Option<String>, Option<Vec<u8>>), record_changes: bool, tx: &mut crate::backend::Tx, thread: Option<IngestThread<'_>>) -> Result<MessageIngestOutcome, StoreError> {
         let (blob_ref, sealed) = prepared;
         if let Some(blob_ref) = blob_ref {
-            self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, tx).await?;
-            self.upsert_message_in_tx(&MessageUpsert { blob_ref: Some(&blob_ref), ..m.clone() }, tx, record_changes, None).await
+            let body = self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, tx).await?;
+            self.upsert_message_in_tx(&MessageUpsert { blob_ref: Some(&blob_ref), ..m.clone() }, tx, record_changes, None, body, thread).await
         } else {
             // An identical background replay preserves an expired body's cleaned
             // envelope, including a concurrent explicit reader refill.
-            self.upsert_message_in_tx(&MessageUpsert { blob_ref: None, envelope: None, ..m.clone() }, tx, record_changes, None).await
+            self.upsert_message_in_tx(&MessageUpsert { blob_ref: None, envelope: None, ..m.clone() }, tx, record_changes, None, BodyCheck::Unchecked, thread).await
         }
     }
 
-    async fn upsert_body(&self, m: &MessageUpsert<'_>, raw: &[u8], record_changes: bool, defer_index: bool) -> Result<MessageIngestOutcome, StoreError> {
+    async fn upsert_body(&self, m: &MessageUpsert<'_>, raw: &[u8], record_changes: bool, defer_index: bool, thread: Option<IngestThread<'_>>) -> Result<MessageIngestOutcome, StoreError> {
         let prepared = self.prepare_message_body(m, raw).await?;
         let mut tx = self.backend.begin().await?;
-        let outcome = self.upsert_prepared_body_tx(m, raw, prepared, record_changes, &mut tx).await?;
+        let outcome = self.upsert_prepared_body_threaded_tx(m, raw, prepared, record_changes, &mut tx, thread).await?;
         if defer_index {
             crate::publication_mutations::record_index_debt(&mut tx, m.account_id, std::slice::from_ref(&outcome.stable_id), "reconcile").await?;
         }
@@ -1303,7 +1426,7 @@ impl Store {
     }
 
     async fn upsert_message_tx(&self, m: &MessageUpsert<'_>, mut tx: crate::backend::Tx, skip_unchanged: bool) -> Result<MessageIngestOutcome, StoreError> {
-        let outcome = self.upsert_message_in_tx(m, &mut tx, skip_unchanged, None).await?;
+        let outcome = self.upsert_message_in_tx(m, &mut tx, skip_unchanged, None, BodyCheck::Unchecked, None).await?;
         tx.commit().await?;
         Ok(outcome)
     }
@@ -1314,16 +1437,27 @@ impl Store {
         tx: &mut crate::backend::Tx,
         skip_unchanged: bool,
         opaque_id: Option<&str>,
+        body: BodyCheck,
+        thread: Option<IngestThread<'_>>,
     ) -> Result<MessageIngestOutcome, StoreError> {
-        crate::background_maintenance::lock_body_account(tx, m.account_id).await?;
+        // `put_body_tx` already took the per-account body lock in this
+        // transaction and confirmed the body row of this account.
+        let body = if m.blob_ref.is_some() { body } else { BodyCheck::Unchecked };
+        if body == BodyCheck::Unchecked {
+            crate::background_maintenance::lock_body_account(tx, m.account_id).await?;
+        }
         crate::header_envelope::lock_parent(tx,m.account_id).await?;
         if let Some(blob) = m.blob_ref {
-            if q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(blob).bind(m.account_id).fetch_opt_scalar_string_tx(tx).await?.is_none() {
+            if body == BodyCheck::Unchecked
+                && q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(blob).bind(m.account_id).fetch_opt_scalar_string_tx(tx).await?.is_none() {
                 return Err(StoreError::NotFound);
             }
-            q("DELETE FROM body_gc_candidate WHERE blob_ref=?1").bind(blob).execute_tx(tx).await?;
+            if body != (BodyCheck::Ensured { inserted: true }) {
+                q("DELETE FROM body_gc_candidate WHERE blob_ref=?1").bind(blob).execute_tx(tx).await?;
+            }
         }
         let allocated;
+        let mut mailbox_role = None;
         let (m, existing, previous_alias) = if let Some(opaque_id) = opaque_id {
             let target = opaque_ingest_target(tx, m, opaque_id).await?;
             allocated = MessageUpsert {
@@ -1332,16 +1466,19 @@ impl Store {
             };
             (&allocated, target.message, target.previous_alias)
         } else {
-            // A missing mailbox and a foreign one have the same outcome.
-            if q("UPDATE mailboxes SET id=id WHERE id=?1 AND account_id=?2")
+            // A missing mailbox and a foreign one have the same outcome. The
+            // statement also locks the mailbox row and reads its role.
+            let Some(mailbox) = q("UPDATE mailboxes SET id=id WHERE id=?1 AND account_id=?2 RETURNING role")
                 .bind(m.mailbox_id)
                 .bind(m.account_id)
-                .execute_tx(tx)
+                .fetch_all_tx(tx)
                 .await?
-                == 0
-            {
+                .into_iter()
+                .next()
+            else {
                 return Err(StoreError::NotFound);
-            }
+            };
+            mailbox_role = mailbox.get_opt_string("role");
             let existing = if m.uidvalidity == 0 {
                 // Engine-local coordinate: the UID is a hash and may repeat.
                 let (uid, row) = local_ingest_target(tx, m).await?;
@@ -1384,6 +1521,25 @@ impl Store {
                 },
             };
             (m, existing, None)
+        };
+        // The thread row, after the mailbox lock and before the message row
+        // (lock order: body lock, account, mailbox, thread, message).
+        let resolved_thread;
+        let reencoded;
+        let threaded;
+        let m = match &thread {
+            None => m,
+            Some(thread) => {
+                resolved_thread = resolve_thread_tx(tx, m.account_id, thread, m.thread_id).await?;
+                reencoded = (m.thread_id != Some(resolved_thread.as_str()) && m.envelope.is_some())
+                    .then(|| (thread.envelope_for)(&resolved_thread));
+                threaded = MessageUpsert {
+                    thread_id: Some(&resolved_thread),
+                    envelope: reencoded.as_deref().or(m.envelope),
+                    ..m.clone()
+                };
+                &threaded
+            }
         };
         // Existing opaque IDs can follow a provider move between mailboxes.
         let source_mailbox = opaque_id
@@ -1430,7 +1586,7 @@ impl Store {
                     if let Some(opaque_id) = opaque_id {
                         publish_opaque_alias(tx, m.account_id, opaque_id, &stable_id, previous_alias.as_deref()).await?;
                     }
-                    return Ok(MessageIngestOutcome { stable_id, existed, changed: false });
+                    return Ok(MessageIngestOutcome { stable_id, existed, changed: false, email_state: None, mailbox_role, thread_id: m.thread_id.map(str::to_owned) });
                 }
             }
         }
@@ -1487,6 +1643,7 @@ impl Store {
         };
         shift_counters_tx(tx, m.account_id, m.mailbox_id, total_delta, unread_delta).await?;
 
+        let mut email_state = None;
         if skip_unchanged {
             crate::header_envelope::refresh_tx(tx,&self.key,m.account_id,&stable_id,m.envelope).await?;
             let now = chrono::Utc::now().to_rfc3339();
@@ -1497,19 +1654,22 @@ impl Store {
             .into_iter()
             .chain(source_mailbox.as_deref().map(|source| ("Mailbox", source, "updated")))
             {
-                q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
+                let rows = q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
                    VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
                      SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
                      UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
-                   ) heads),?3,?4,?5)")
+                   ) heads),?3,?4,?5) RETURNING state")
                     .bind(m.account_id).bind(kind).bind(id).bind(op).bind(&now)
-                    .execute_tx(tx).await?;
+                    .fetch_all_tx(tx).await?;
+                if kind == "Email" {
+                    email_state = rows.first().and_then(|row| u64::try_from(row.get_i64("state")).ok());
+                }
             }
         }
         if !skip_unchanged {
             crate::header_envelope::refresh_tx(tx,&self.key,m.account_id,&stable_id,m.envelope).await?;
         }
-        Ok(MessageIngestOutcome { stable_id, existed, changed: true })
+        Ok(MessageIngestOutcome { stable_id, existed, changed: true, email_state, mailbox_role, thread_id: m.thread_id.map(str::to_owned) })
     }
 
     /// Fetch a message row by stable id.
@@ -2898,17 +3058,23 @@ impl Store {
         let exists=q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(reference).bind(account_id).fetch_optional(&self.backend).await?.is_some();
         Ok(if exists {None}else{Some(self.key.seal(plaintext)?)} )
     }
-    async fn put_body_tx(&self,account_id:&str,blob_ref:&str,plaintext:&[u8],prepared:Option<Vec<u8>>,lease:bool,tx:&mut crate::backend::Tx)->Result<(),StoreError>{
+    /// Ensure the account's body row inside `tx` (taking the per-account body
+    /// lock). The result says whether the row is known to exist for this
+    /// account, and whether this call inserted it; a conflicting row of another
+    /// account leaves it `Unchecked`, and the message write then refuses.
+    async fn put_body_tx(&self,account_id:&str,blob_ref:&str,plaintext:&[u8],prepared:Option<Vec<u8>>,lease:bool,tx:&mut crate::backend::Tx)->Result<BodyCheck,StoreError>{
         crate::background_maintenance::lock_body_account(tx,account_id).await?;
+        let mut check = BodyCheck::Ensured { inserted: false };
         if q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(blob_ref).bind(account_id).fetch_opt_scalar_string_tx(tx).await?.is_none(){
             // GC may have removed an old unreferenced copy since prepare_body.
             let sealed=match prepared {Some(bytes)=>bytes,None=>self.key.seal(plaintext)?};
-            q("INSERT INTO bodies(blob_ref,account_id,sealed_bytes) VALUES(?1,?2,?3) ON CONFLICT(blob_ref) DO NOTHING").bind(blob_ref).bind(account_id).bind(sealed).execute_tx(tx).await?;
+            let inserted = q("INSERT INTO bodies(blob_ref,account_id,sealed_bytes) VALUES(?1,?2,?3) ON CONFLICT(blob_ref) DO NOTHING").bind(blob_ref).bind(account_id).bind(sealed).execute_tx(tx).await? == 1;
+            check = if inserted { BodyCheck::Ensured { inserted: !lease } } else { BodyCheck::Unchecked };
         }
         if lease {
             q("INSERT INTO body_gc_candidate(blob_ref,first_seen) VALUES(?1,?2) ON CONFLICT(blob_ref) DO UPDATE SET first_seen=excluded.first_seen").bind(blob_ref).bind(Utc::now().timestamp()).execute_tx(tx).await?;
         }
-        Ok(())
+        Ok(check)
     }
 
     /// Open a stored body blob.
@@ -3072,6 +3238,15 @@ impl Store {
                 .fetch_opt_scalar_string(&self.backend)
                 .await?,
         )
+    }
+
+    /// Number of `threads` rows of an account (tests and diagnostics).
+    pub async fn thread_row_count(&self, account_id: &str) -> Result<u64, StoreError> {
+        let n = q("SELECT CAST(COUNT(*) AS BIGINT) AS n FROM threads WHERE account_id = ?1")
+            .bind(account_id)
+            .fetch_scalar_i64(&self.backend)
+            .await?;
+        Ok(u64::try_from(n).unwrap_or(0))
     }
 
     // ---- pop3 uidl ------------------------------------------------------

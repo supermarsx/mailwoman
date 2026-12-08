@@ -28,6 +28,27 @@ pub(crate) async fn record_index_debt(tx: &mut Tx, account: &str, ids: &[String]
     Ok(())
 }
 
+/// Delete the `threads` rows among `threads` that no message of the account
+/// carries any more and no sender control (a muted thread) names. Without it
+/// every draft save left one row behind (a new draft has a new Message-ID and
+/// so a new thread root, and the draft is deleted when replaced or sent).
+/// Runs in the delete transaction, after the message rows are gone. On
+/// PostgreSQL the caller holds the per-account body lock, which every ingest
+/// takes before it reads or inserts a thread row, so a concurrent ingest
+/// cannot attach a message to a row deleted here.
+pub(crate) async fn prune_orphan_threads(tx: &mut Tx, account: &str, threads: &[String]) -> Result<u64, StoreError> {
+    let sql = if matches!(tx, Tx::Postgres(_)) {
+        "DELETE FROM threads WHERE account_id=?1 AND thread_id IN (SELECT value FROM json_array_elements_text(?2::json))
+           AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id=threads.thread_id)
+           AND NOT EXISTS (SELECT 1 FROM sender_controls s WHERE s.account_id=?1 AND s.thread_id=threads.thread_id)"
+    } else {
+        "DELETE FROM threads WHERE account_id=?1 AND thread_id IN (SELECT value FROM json_each(?2))
+           AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id=threads.thread_id)
+           AND NOT EXISTS (SELECT 1 FROM sender_controls s WHERE s.account_id=?1 AND s.thread_id=threads.thread_id)"
+    };
+    Ok(q(sql).bind(account).bind(crate::cache::id_list_json(threads)).execute_tx(tx).await?)
+}
+
 pub(crate) async fn lock_mailboxes(
     tx: &mut Tx,
     account: &str,
@@ -143,6 +164,7 @@ impl Store {
             let mut deleted = vec![false; items.len()];
             let mut gone: Vec<String> = Vec::new();
             let mut boxes: Vec<String> = Vec::new();
+            let mut threads: Vec<String> = Vec::new();
             for &at in &order {
                 let expected = &items[at];
                 if expected.account_id != account_id {
@@ -151,9 +173,14 @@ impl Store {
                 if lock_mailboxes(tx, &expected.account_id, &expected.mailbox_id, &expected.mailbox_id).await? != 1 {
                     continue;
                 }
-                let row=q("DELETE FROM messages WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json")
+                let row=q("DELETE FROM messages WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json, thread_id")
                     .bind(&expected.stable_id).bind(&expected.account_id).bind(&expected.mailbox_id).bind(i64::from(expected.uidvalidity)).bind(i64::from(expected.uid)).bind(&expected.cache_revision).bind(expected.blob_ref.as_deref()).fetch_all_tx(tx).await?;
                 let Some(row) = row.first() else { continue };
+                if let Some(thread) = row.get_opt_string("thread_id")
+                    && !threads.contains(&thread)
+                {
+                    threads.push(thread);
+                }
                 q("DELETE FROM message_embeddings WHERE stable_id=?1 AND account_id=?2")
                     .bind(&expected.stable_id)
                     .bind(&expected.account_id)
@@ -172,6 +199,9 @@ impl Store {
                 if !boxes.contains(&expected.mailbox_id) {
                     boxes.push(expected.mailbox_id.clone());
                 }
+            }
+            if !threads.is_empty() {
+                prune_orphan_threads(tx, account_id, &threads).await?;
             }
             if !gone.is_empty() {
                 if defer_index { record_index_debt(tx, account_id, &gone, "delete").await?; }
