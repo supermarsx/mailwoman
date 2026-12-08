@@ -102,10 +102,12 @@ describe('Settings › language', () => {
     await loadSettings({ fetcher });
     const onLocale = vi.fn();
     render(() => <Language onLocale={onLocale} />);
-    const select = screen.getByLabelText(t('settings-policy-language'));
-    expect(select).toHaveValue('browser');
+    // A searchable combobox since ba3978551: it shows the choice's name and picks from its list.
+    const select = screen.getByRole('combobox', { name: t('settings-policy-language') });
+    expect(select).toHaveValue(t('settings-policy-language-browser'));
     expect(select).toBeEnabled();
-    fireEvent.change(select, { target: { value: 'de' } });
+    fireEvent.focus(select);
+    fireEvent.click(screen.getByRole('option', { name: 'Deutsch' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('settings-policy-language-saved')));
     expect(onLocale).toHaveBeenLastCalledWith('de');
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('de');
@@ -120,8 +122,8 @@ describe('Settings › language', () => {
     });
     const onLocale = vi.fn();
     render(() => <Language onLocale={onLocale} />);
-    const select = screen.getByLabelText(t('settings-policy-language'));
-    expect(select).toHaveValue('fr');
+    const select = screen.getByRole('combobox', { name: t('settings-policy-language') });
+    expect(select).toHaveValue('Français');
     expect(select).toBeDisabled();
     expect(screen.getByTestId('setting-lock-note')).toHaveAttribute('id', 'settings-language-lock');
     expect(onLocale).toHaveBeenLastCalledWith('fr');
