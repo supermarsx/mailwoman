@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { chromiumAs } from '../chromiumUserAgent.ts';
 
 /**
  * Playwright config for the admin console flows (t32-admin §3.4 e15/e16, t32-fast
@@ -50,12 +51,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', use: { ...chromiumAs(devices['Desktop Chrome']) } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     {
       name: 'phone',
       grep: /@phone/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true },
+      use: { ...chromiumAs(devices['Desktop Chrome']), viewport: { width: 390, height: 844 }, hasTouch: true },
     },
   ],
 });

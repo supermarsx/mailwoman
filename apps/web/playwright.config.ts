@@ -88,14 +88,14 @@ export default defineConfig({
     navigationTimeout: 15_000,
   },
   projects: [
-    {name:'assistant-browser',testMatch:['assistant.spec.ts'],use:{...devices['Desktop Chrome']}},
+    {name:'assistant-browser',testMatch:['assistant.spec.ts'],use:{...chromiumAs(devices['Desktop Chrome'])}},
     {name:'assistant-firefox',testMatch:['assistant.spec.ts'],use:{...devices['Desktop Firefox']}},
     {name:'contacts-notices-firefox',testMatch:['contacts-notices.spec.ts','ribbon-docs.spec.ts'],use:{...devices['Desktop Firefox']}},
-    {name:'contacts-notices-browser',testMatch:['contacts-notices.spec.ts','ribbon-docs.spec.ts'],use:{...devices['Desktop Chrome']}},
-    {name:'pdf-theme-browser',testMatch:['pdf-theme.spec.ts'],use:{...devices['Desktop Chrome']}},
-    {name:'floating-browser',testMatch:['floating-layers.spec.ts'],use:{...devices['Desktop Chrome']}},
+    {name:'contacts-notices-browser',testMatch:['contacts-notices.spec.ts','ribbon-docs.spec.ts'],use:{...chromiumAs(devices['Desktop Chrome'])}},
+    {name:'pdf-theme-browser',testMatch:['pdf-theme.spec.ts'],use:{...chromiumAs(devices['Desktop Chrome'])}},
+    {name:'floating-browser',testMatch:['floating-layers.spec.ts'],use:{...chromiumAs(devices['Desktop Chrome'])}},
     {name:'floating-firefox',testMatch:['floating-layers.spec.ts'],use:{...devices['Desktop Firefox']}},
-    {name:'sync-browser',testMatch:['sync-offline.spec.ts'],use:{...devices['Desktop Chrome'],launchOptions:{ignoreDefaultArgs:['--disable-background-networking']}}},
+    {name:'sync-browser',testMatch:['sync-offline.spec.ts'],use:{...chromiumAs(devices['Desktop Chrome']),launchOptions:{...chromiumAs(devices['Desktop Chrome']).launchOptions,ignoreDefaultArgs:['--disable-background-networking']}}},
     {
       name: 'mock',
       testMatch: ['happy-path.spec.ts', 'sanitizer.spec.ts', 'settings-optional-methods.spec.ts', 'csrf-strict.spec.ts', 't32-h10-errors.spec.ts', 'pdf-attachment.spec.ts', 'folder-dnd.spec.ts'],
@@ -188,7 +188,7 @@ export default defineConfig({
       name: 'editor-frame-chromium',
       // Self-contained (starts its own Vite server): the HTML editor's iframe stylesheet regression.
       testMatch: ['editor-frame.spec.ts'],
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...chromiumAs(devices['Desktop Chrome']) },
     },
     {
       name: 'frame-layout-firefox',
@@ -228,7 +228,7 @@ export default defineConfig({
       // longer dispatch timing stay isolated; e8 wires an `e2e-push` job (or adds
       // `--project=push` to the engine job). See apps/web/e2e/README-push.md.
       testMatch: ['push.spec.ts', 'csrf-strict.spec.ts'],
-      use: { ...devices['Desktop Chrome'], baseURL: engineBaseURL },
+      use: { ...chromiumAs(devices['Desktop Chrome']), baseURL: engineBaseURL },
     },
     {
       name: 'v6',
@@ -253,7 +253,7 @@ export default defineConfig({
         'cache-posture.spec.ts',
         'csrf-strict.spec.ts',
       ],
-      use: { ...devices['Desktop Chrome'], baseURL: v6BaseURL },
+      use: { ...chromiumAs(devices['Desktop Chrome']), baseURL: v6BaseURL },
     },
     {
       name: 'v7',
@@ -275,7 +275,7 @@ export default defineConfig({
         'bridges.spec.ts',
         'csrf-strict.spec.ts',
       ],
-      use: { ...devices['Desktop Chrome'], baseURL: v7BaseURL },
+      use: { ...chromiumAs(devices['Desktop Chrome']), baseURL: v7BaseURL },
     },
     {
       name: 't12',
@@ -292,7 +292,7 @@ export default defineConfig({
       // up -d --build --wait greenmail mailwoman-engine`; added to the t12-conformance.yml
       // workflow by e-e2e-backend. Sibling of the other engine projects — all must stay green.
       testMatch: ['t12-*.spec.ts', 'csrf-strict.spec.ts'],
-      use: { ...devices['Desktop Chrome'], baseURL: engineBaseURL },
+      use: { ...chromiumAs(devices['Desktop Chrome']), baseURL: engineBaseURL },
     },
     {
       name: 't10',
@@ -305,7 +305,7 @@ export default defineConfig({
       // `t10-*` / `ui-plugin`/`masked`/`dcr` spec slots into this project with no further
       // config edit.
       testMatch: ['ui-plugin.spec.ts', 'masked.spec.ts', 'dcr.spec.ts'],
-      use: { ...devices['Desktop Chrome'], baseURL: v7BaseURL },
+      use: { ...chromiumAs(devices['Desktop Chrome']), baseURL: v7BaseURL },
     },
     {
       name: 'deploy',
@@ -317,7 +317,7 @@ export default defineConfig({
       // covers the admin panel and none of the mailbox app.
       testMatch: ['deploy-admin.spec.ts'],
       use: {
-        ...devices['Desktop Chrome'],
+        ...chromiumAs(devices['Desktop Chrome']),
         ...(deployBaseURL !== undefined ? { baseURL: deployBaseURL } : {}),
       },
     },

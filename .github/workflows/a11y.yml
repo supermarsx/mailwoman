@@ -110,6 +110,7 @@ jobs:
         run: |
           cat > apps/web/playwright.a11y.config.ts <<'EOF'
           import { defineConfig, devices } from '@playwright/test';
+          import { chromiumAs } from './e2e/chromiumUserAgent.ts';
 
           // Engine-mode stack the a11y.yml job boots (mock/local override via env).
           const baseURL = process.env['PLAYWRIGHT_ENGINE_BASE_URL'] ?? 'http://localhost:8090';
@@ -126,7 +127,8 @@ jobs:
             timeout: 90_000,
             expect: { timeout: 15_000 },
             use: {
-              ...devices['Desktop Chrome'],
+              // Workers (/sw.js) must send the page's user agent too; see chromiumUserAgent.ts.
+              ...chromiumAs(devices['Desktop Chrome']),
               baseURL,
               trace: 'on-first-retry',
               screenshot: 'only-on-failure',

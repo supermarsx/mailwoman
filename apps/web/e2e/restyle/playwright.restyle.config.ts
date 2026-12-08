@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { chromiumAs } from '../chromiumUserAgent.ts';
 import type { RestyleOptions } from './probes.ts';
 
 /**
@@ -34,8 +35,8 @@ process.env['T32_LABEL'] ??= 'scratch';
 
 const baseURL = process.env['PLAYWRIGHT_ENGINE_BASE_URL'] ?? 'http://localhost:37290';
 
-const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } };
-const phone = { ...devices['Pixel 7'] };
+const desktop = { ...chromiumAs(devices['Desktop Chrome']), viewport: { width: 1280, height: 800 } };
+const phone = { ...chromiumAs(devices['Pixel 7']) };
 
 export default defineConfig<RestyleOptions>({
   testDir: here,
