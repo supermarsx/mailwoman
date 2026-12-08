@@ -6,6 +6,9 @@ TEST_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 DEPLOY=$TEST_ROOT/deploy.sh
 # shellcheck source=/dev/null
 source <(awk '/^usage\(\)/ {exit} {print}' "$DEPLOY")
+# The variables assigned below without a visible reader are read by the
+# functions sourced from deploy.sh and deploy-stack.sh (render and its helpers).
+# shellcheck disable=SC2034
 ROOT=$TEST_ROOT
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 die() { fail "$*"; }
@@ -29,6 +32,7 @@ docker() {
     esac
 }
 IMAGE_ID=sha256:$(printf '0%.0s' {1..64}) DATA_VOLUME=fixture-resources PROJECT=fixture-resources
+# shellcheck disable=SC2034 # read by render()
 GEOIP_FILE=dbip-country-lite.mmdb
 mkdir "$work/active"
 printf 'MW_SERVER_KEY=fixture-only\n' > "$work/active/app.env"
@@ -59,6 +63,7 @@ grep -q 'more than the 2 CPUs' "$work/clamp.log" || fail 'CPU adjustment was not
 [[ $(stack_app_memory_limit 768m 2048 full 1) == 768m ]] || fail 'a limit below the share must stay'
 [[ $(stack_app_memory_limit 4g 1024 single 0) == 768m ]] || fail 'app share on a 1 GiB single-container host'
 [[ $(stack_app_memory_limit 4g 16384 single 0) == 4g ]] || fail 'a large host keeps the configured limit'
+# shellcheck disable=SC2034 # read by render()
 STACK=single EXPOSURE=local MEMORY_LIMIT=4g CPU_LIMIT=4 TEST_HOST_CPUS=2 TEST_HOST_MEMORY=$((1024 * 1024 * 1024))
 render "$work/active" 2> "$work/memory.log"
 grep -qx '    mem_limit: 768m' "$work/active/compose.yaml" || fail 'the 4 GiB default was not lowered to the share of a 1 GiB host'

@@ -22,7 +22,7 @@ for action in start status cancel; do
  bash "$fixture/case.sh" "$ROOT" "$fixture/$action" "$action"
  trace=$fixture/$action/trace
  grep -q 'compose exec -T mailwoman /usr/local/bin/mailwoman db online' "$trace"
- ! grep -q 'ERROR' "$trace"
+ if grep -q 'ERROR' "$trace"; then false; fi
  if [[ $action == status ]]; then grep -q 'db online --status' "$trace";fi
  if [[ $action == cancel ]]; then grep -q 'db online --cancel' "$trace";fi
 done

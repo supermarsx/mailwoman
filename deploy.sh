@@ -660,7 +660,7 @@ maintenance_run() {
     kill "$MAINTENANCE_LOG_PID" 2>/dev/null || true; wait "$MAINTENANCE_LOG_PID" 2>/dev/null || true; MAINTENANCE_LOG_PID=
     # rm without -f cannot terminate a writer that unexpectedly became active.
     maintenance_rpc docker rm "$MAINTENANCE_ID" >/dev/null 2>&1 || return 1
-    MAINTENANCE_CONTAINER= MAINTENANCE_ID= MAINTENANCE_TOKEN=
+    MAINTENANCE_CONTAINER='' MAINTENANCE_ID='' MAINTENANCE_TOKEN=''
     log "Offline maintenance worker exited after $((SECONDS - started))s (exit $result)"
     return "$result"
 }
@@ -1346,6 +1346,7 @@ snapshot() {
         snapshot_progress "Stopping app for a consistent snapshot" "" docker stop -t 60 "$cid" >/dev/null
     fi
     log "Snapshotting /data to $destination"
+    # shellcheck disable=SC2094 # the helper only stats the archive to report progress
     snapshot_progress "Copying app data" "$destination/data.tar" docker cp -a "$cid:/data/." - > "$destination/data.tar"
     if grep -qx 'STACK=full' "$ACTIVE/deploy.env"; then stack_dump "$destination"; fi
     snapshot_progress "Validating snapshot archive" "" tar -tf "$destination/data.tar" >/dev/null

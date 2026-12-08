@@ -34,12 +34,15 @@ awk '/^image_repository\(\)/ {copy=1} /^check_signature\(\)/ {copy=0} copy{print
 awk '/^image_digest\(\)/ {copy=1} /^load_active\(\)/ {copy=0} copy{print}' "$ROOT/deploy.sh" > "$work/digest.sh"
 awk '/^        built=false$/ {copy=1} copy && /^        if \[\[ \$EXPOSURE == caddy/ {exit} copy{print}' "$ROOT/deploy.sh" > "$work/image.sh"
 log(){ printf '%s\n' "$*" >> "$work/trace"; }
+# The fragments below are cut from deploy.sh at test time, so there is no file to follow.
+# shellcheck source=/dev/null
 source "$work/repository.sh"
+# shellcheck source=/dev/null
 source "$work/digest.sh"
 image_id=sha256:$(printf '1%.0s' {1..64})
 digest=sha256:$(printf '2%.0s' {1..64})
 docker(){
-    printf 'docker' >> "$work/trace"; printf ' <%s>' "$@" >> "$work/trace"; printf '\n' >> "$work/trace"
+    { printf 'docker'; printf ' <%s>' "$@"; printf '\n'; } >> "$work/trace"
     case "$1 $2" in
         'pull '*) [[ ${REGISTRY_FAIL:-false} == false ]] || return 9 ;;
         'image inspect')
@@ -56,13 +59,18 @@ check_signature(){
     if [[ ${SIGNED:-true} == true ]]; then IMAGE="$repository@$digest"; fi
 }
 build_local_image(){ fail 'prebuilt attempted source build'; }
+# shellcheck disable=SC2034 # read by the deploy.sh fragments sourced in the loop
 NO_BUILD=false PREBUILT=true PULL=true
 for repository in ghcr.io/supermarsx/mailwoman registry.example.test:5000/custom/mailwoman; do
-    if [[ $repository == ghcr.io/supermarsx/mailwoman ]]; then IMAGE_REPOSITORY=; else IMAGE_REPOSITORY=$repository; fi
-    IMAGE= IMAGE_ID= IMAGE_DIGEST= SIGNED=true
+    # shellcheck disable=SC2034 # IMAGE_REPOSITORY is read by select.sh
+    if [[ $repository == ghcr.io/supermarsx/mailwoman ]]; then IMAGE_REPOSITORY=''; else IMAGE_REPOSITORY=$repository; fi
+    IMAGE='' IMAGE_ID='' IMAGE_DIGEST='' SIGNED=true
+    # shellcheck source=/dev/null
     source "$work/select.sh"
     [[ $IMAGE == "$repository:master" ]] || fail 'prebuilt reference/default/override differs'
+    # shellcheck source=/dev/null
     source "$work/image.sh"
+    # shellcheck disable=SC2154 # built is set by image.sh
     [[ $IMAGE == "$repository@$digest" && $IMAGE_ID == "$image_id" && $IMAGE_DIGEST == "$repository@$digest" && $built == false ]] || fail 'verified pulled image was not pinned'
     grep -qF "docker <pull> <$repository@$digest>" "$work/trace" || fail 'verified immutable reference not pulled'
 done

@@ -9,7 +9,8 @@ finish() {
     local status=$?
     trap - EXIT
     if [[ $probe_mode == 1 ]]; then
-        local retained="$probe_log_root/metadata-boundary-probe-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+        local retained
+        retained="$probe_log_root/metadata-boundary-probe-$(date -u +%Y%m%dT%H%M%SZ)-$$"
         (umask 077; mkdir -p -- "$probe_log_root"; mkdir -- "$retained") || { printf 'Could not retain tiny probe logs\n' >&2; exit 1; }
         local part
         for part in probe warm runtime; do
@@ -131,6 +132,7 @@ bash "$work/parser/deploy.sh" deploy --no-pull > "$work/default.log" 2>&1
 grep -qx 'profile=release' "$work/default.log" || fail 'release default changed'
 grep -qx 'BUILD_JOBS=8' "$ROOT/deploy.sh" || fail 'deployment job default changed'
 [[ $(grep -c '^ARG MW_BUILD_JOBS=8$' "$ROOT/Dockerfile") == 2 ]] || fail 'GNU/musl job defaults differ'
+# shellcheck disable=SC2016 # the Dockerfile line is matched literally, $ included
 [[ $(grep -Fc 'export CARGO_BUILD_JOBS="${MW_BUILD_JOBS:-8}"' "$ROOT/Dockerfile") == 2 ]] || fail 'GNU/musl empty job fallbacks differ'
 bash "$work/parser/deploy.sh" deploy --no-pull --build-profile fast > "$work/fast.log" 2>&1
 grep -qx 'profile=fast' "$work/fast.log" || fail 'fast CLI selection lost'
@@ -141,6 +143,7 @@ source <(awk '/^build_local_image\(\)/{copy=1} /^initialize\(\)/{copy=0} copy{pr
 docker() { printf '%s\n' "$@" > "$work/docker.args"; }
 log() { printf '%s\n' "$*" >> "$work/build.log"; }
 die() { fail "$@"; }
+# shellcheck disable=SC2034 # read by build_local_image, sourced from deploy.sh above
 BUILD_INCREMENTAL=0 BUILD_JOBS=8 IMAGE=fixture:build ROOT_CONTEXT=$ROOT
 ROOT="$work/context with spaces"
 MW_BUILD_REVISION=0123456789abcdef0123456789abcdef01234567
@@ -153,7 +156,7 @@ for BUILD_PROFILE in release fast; do
 done
 cp "$work/docker.args" "$work/last-valid-docker.args"
 for invalid_revision in short 'fffffffffffffffffffffffffffffffffffffffz' ''; do
-    if (MW_BUILD_REVISION=$invalid_revision MW_BUILD_SHA= build_local_image) > "$work/revision-invalid.log" 2>&1; then
+    if (MW_BUILD_REVISION=$invalid_revision MW_BUILD_SHA='' build_local_image) > "$work/revision-invalid.log" 2>&1; then
         fail 'invalid or missing archive revision accepted'
     fi
     cmp -s "$work/docker.args" "$work/last-valid-docker.args" || fail 'invalid provenance reached Docker'

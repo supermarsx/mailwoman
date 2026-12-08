@@ -70,6 +70,7 @@ stack_postgres_settings() {
 stack_render() {
     local directory=$1 db_password cache_password public_network=default extra_network='  default: {}' postgres_command setting host caddy=0 shares valkey_mib
     if [[ $EXPOSURE == network ]]; then public_network=proxy; extra_network=; fi
+    # shellcheck disable=SC2153 # STACK is a deploy.sh global, not a misspelt local
     [[ $STACK == full ]] || return 0
     db_password=$(sed -n 's/^MW_STACK_DB_PASSWORD=//p' "$directory/app.env")
     cache_password=$(sed -n 's/^MW_STACK_CACHE_PASSWORD=//p' "$directory/app.env")
@@ -197,6 +198,7 @@ stack_dump() {
     local destination=$1
     grep -qx 'STACK=full' "$ACTIVE/deploy.env" || return 0
     mkdir "$destination/.postgres"
+    # shellcheck disable=SC2094 # the helper only stats the dump file to report progress
     snapshot_progress "Backing up PostgreSQL" "$destination/.postgres/.deploy-postgres.dump" \
         compose "$ACTIVE" exec -T postgres pg_dump -U mailwoman -d mailwoman --format=custom > "$destination/.postgres/.deploy-postgres.dump"
     [[ -s $destination/.postgres/.deploy-postgres.dump ]] || die "PostgreSQL backup was empty"

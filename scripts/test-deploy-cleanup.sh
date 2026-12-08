@@ -96,28 +96,31 @@ for name in skip-deploy preview apply failure cancel cancel-int stuck-cancel unk
  result=0
  bash "$fixture/case.sh" "$ROOT" "$fixture/$name" "$name" || result=$?
  trace=$fixture/$name/trace
- ! grep -q 'UNEXPECTED SNAPSHOT' "$trace"
- ! grep -q 'docker rm -f\|docker stop .*maintenance\|--signal KILL' "$trace"
+ # Docker calls are traced as lines that start with "docker "; the recovery
+ # message also names commands ("wait ... before 'docker start fixture-app'"),
+ # so the command checks are anchored to the start of the line.
+ if grep -q 'UNEXPECTED SNAPSHOT' "$trace"; then false; fi
+ if grep -q '^docker rm -f\|^docker stop .*maintenance\|^docker .*--signal KILL' "$trace"; then false; fi
  case "$name" in
-  failure) [[ $result == 7 ]];grep -q 'docker start fixture-app' "$trace";;
+  failure) [[ $result == 7 ]];grep -qx 'docker start fixture-app' "$trace";;
   apply)
-   [[ $result == 0 ]];grep -q 'docker stop -t 60 fixture-app' "$trace"
+   [[ $result == 0 ]];grep -qx 'docker stop -t 60 fixture-app' "$trace"
    grep -q 'run -d .*--label mailwoman.deploy.maintenance=' "$trace"
    grep -q 'cleanup --apply --offline --orphan-bodies --compact' "$trace"
-   grep -q 'docker start fixture-app' "$trace";;
+   grep -qx 'docker start fixture-app' "$trace";;
   cancel|cancel-int)
    if [[ $name == cancel-int ]];then [[ $result == 130 ]];else [[ $result == 143 ]];fi
-   grep -q 'docker kill --signal TERM' "$trace"
-   grep -q 'docker start fixture-app' "$trace"
-   [[ $(grep -n 'docker kill --signal TERM' "$trace"|head -1|cut -d: -f1) -lt $(grep -n 'docker start fixture-app' "$trace"|head -1|cut -d: -f1) ]];;
+   grep -q '^docker kill --signal TERM' "$trace"
+   grep -qx 'docker start fixture-app' "$trace"
+   [[ $(grep -n '^docker kill --signal TERM' "$trace"|head -1|cut -d: -f1) -lt $(grep -nx 'docker start fixture-app' "$trace"|head -1|cut -d: -f1) ]];;
   stuck-cancel|unknown-cancel|foreign|unknown-exit|launch-unknown|stale-pid|rm-unknown)
-   [[ $result != 0 ]];! grep -q 'docker start fixture-app' "$trace"
+   [[ $result != 0 ]];if grep -qx 'docker start fixture-app' "$trace";then false;fi
    grep -q 'app remains stopped' "$trace"
    grep -q 'No forced worker kill was attempted' "$trace";;
-  preview) [[ $result == 0 ]];! grep -q 'docker stop\|--apply\|--offline' "$trace";;
+  preview) [[ $result == 0 ]];if grep -q '^docker stop\|--apply\|--offline' "$trace";then false;fi;;
   rpc-timeout) [[ $result == 0 ]];grep -q 'bounded RPC returned' "$trace";;
   *) [[ $result == 0 ]];;
  esac
- if [[ $name == foreign ]];then ! grep -q 'docker kill --signal' "$trace";fi
+ if [[ $name == foreign ]];then if grep -q '^docker kill --signal' "$trace";then false;fi;fi
 done
 printf 'PASS: preview/skip-backup, detached worker, cooperative cancellation, bounded RPC and unknown/live/foreign writer resume fences\n'
