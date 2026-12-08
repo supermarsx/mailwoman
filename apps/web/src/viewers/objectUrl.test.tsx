@@ -173,8 +173,9 @@ describe('object-URL ownership — the balance (t22 L6)', () => {
   });
   it('AttachmentsPane: opening 12 attachments in turn keeps at most one live', async () => {
     // Non-image parts, so the strip mints nothing and `live` counts only the
-    // opened-attachment path.
-    const parts = items(12, 'application/zip');
+    // opened-attachment path. PDF, not ZIP: since 47e59ba2c a type with no viewer
+    // opens no preview (and fetches nothing).
+    const parts = items(12, 'application/pdf');
     const { container, unmount } = render(() => (
       <AppContext.Provider value={appDouble()}>
         <AttachmentsPane email={emailWith(parts)} />
@@ -205,7 +206,7 @@ describe('object-URL ownership — the balance (t22 L6)', () => {
   });
 
   it('AttachmentsPane: closing the message (unmount) with an attachment open balances', async () => {
-    const parts = items(4, 'application/zip');
+    const parts = items(4, 'application/pdf');
     const { container, unmount } = render(() => (
       <AppContext.Provider value={appDouble()}>
         <AttachmentsPane email={emailWith(parts)} />
