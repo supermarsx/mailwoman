@@ -113,6 +113,7 @@ impl SettingsCache {
     }
 
     /// Answers so far: (from memory, revalidated, loaded).
+    #[cfg(test)]
     pub(crate) fn counts(&self) -> (u64, u64, u64) {
         let get = |index: usize| self.counts[index].load(Ordering::Relaxed);
         (get(0), get(1), get(2))
