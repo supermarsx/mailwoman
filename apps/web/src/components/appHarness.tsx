@@ -87,13 +87,25 @@ export function makeClient(opts: HarnessOpts = {}): Client {
       };
     }
     if (names.includes('Email/get')) {
+      // A real Email/query answer echoes its position and carries a queryState;
+      // Select all (captureMatchingMessages, 0dfd1ae06) pages on until an empty page
+      // and refuses an answer without them.
+      const query = body.methodCalls.find((c) => c[0] === 'Email/query')?.[1];
+      const position = typeof query?.['position'] === 'number' ? query['position'] : 0;
       return {
         methodResponses: [
-          ['Email/query', { accountId: 'acct1', ids: emails.map((e) => e.id) }, 'q'],
+          ['Email/query', { accountId: 'acct1', queryState: 's', position, ids: emails.slice(position).map((e) => e.id) }, 'q'],
           ['Email/get', { accountId: 'acct1', state: 's', list: emails, notFound: [] }, 'g'],
         ],
         sessionState: 's',
       };
+    }
+    if (names.includes('Email/query')) {
+      // A lone query (Select all re-checks its snapshot with limit 0).
+      const call = body.methodCalls.find((c) => c[0] === 'Email/query')!;
+      const position = typeof call[1]['position'] === 'number' ? call[1]['position'] : 0;
+      const limit = typeof call[1]['limit'] === 'number' ? call[1]['limit'] : emails.length;
+      return { methodResponses: [['Email/query', { accountId: 'acct1', queryState: 's', position, ids: emails.slice(position, position + limit).map((e) => e.id) }, call[2]]], sessionState: 's' };
     }
     return { methodResponses: body.methodCalls.map((c) => [c[0], {}, c[2]] as JmapResponse['methodResponses'][number]), sessionState: 's' };
   });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi, type MockedFunction } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi, type MockedFunction } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { MessageList,messageRowHeight } from './MessageList.tsx';
 import { makeClient, mkEmail } from './appHarness.tsx';
@@ -108,8 +108,9 @@ describe('MessageList selection', () => {
     fireEvent.click(row('Subject a'));
     expect(app.selectedIds().size).toBe(0);
     expect(screen.getByTestId('bulk-bar')).toBeInTheDocument();
+    // Since 0dfd1ae06 Select all asks the server for every matching message, so it settles asynchronously.
     fireEvent.click(screen.getByTestId('bulk-select-all'));
-    expect(app.selectedIds().size).toBe(EMAILS.length);
+    await waitFor(()=>expect(app.selectedIds().size).toBe(EMAILS.length));
     fireEvent.click(screen.getByTestId('bulk-select-all'));
     expect(app.selectedIds().size).toBe(0);
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -184,6 +185,11 @@ describe('MessageList selection', () => {
   });
 
   it('keyboard: Space toggles, Shift+ArrowDown extends, Ctrl+A selects all, Escape clears', async () => {
+    // Since 0dfd1ae06 Ctrl+A goes through the select-all router, which takes only a
+    // pane with a layout box and a measured height (both empty in jsdom), and asks the server.
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 400, 600)] as unknown as DOMRectList);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    onTestFinished(() => { rects.mockRestore(); height.mockRestore(); });
     await setup();
     const first = row('Subject a');
     first.focus();
@@ -193,7 +199,7 @@ describe('MessageList selection', () => {
     fireEvent.keyDown(first, { key: 'ArrowDown', shiftKey: true });
     expect(selectedSubjects()).toEqual(['Subject a', 'Subject b', 'Subject c']);
     fireEvent.keyDown(first, { key: 'a', ctrlKey: true });
-    expect(selectedSubjects()).toHaveLength(5);
+    await waitFor(() => expect(selectedSubjects()).toHaveLength(5));
     fireEvent.keyDown(first, { key: 'Escape' });
     expect(selectedSubjects()).toEqual([]);
   });
@@ -251,7 +257,7 @@ describe('MessageList selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select none' }));
     fireEvent.click(row('Subject b'),{ctrlKey:true});
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
-    expect(app.selectedIds().size).toBe(5);
+    await waitFor(() => expect(app.selectedIds().size).toBe(5));
     fireEvent.click(screen.getByRole('button', { name: 'Select none' }));
     expect(app.selectedIds().size).toBe(0);
     expect(screen.queryByTestId('bulk-bar')).toBeNull();
