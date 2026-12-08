@@ -63,20 +63,66 @@ struct Counting;
 static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
 static ALLOCATED_BYTES: AtomicU64 = AtomicU64::new(0);
 
+/// `MW_REQUEST_PATH_COST_SIZES=1`: a count per exact allocation size of at
+/// least `SIZE_FLOOR` bytes during the timed batches, to find large buffers of
+/// one size allocated again and again (candidates for reuse). A fixed
+/// open-addressed table, so recording allocates nothing.
+static RECORD_SIZES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const SIZE_FLOOR: usize = 1024;
+const SIZE_SLOTS: usize = 4096;
+static SIZE_KEYS: [AtomicU64; SIZE_SLOTS] = [const { AtomicU64::new(0) }; SIZE_SLOTS];
+static SIZE_COUNTS: [AtomicU64; SIZE_SLOTS] = [const { AtomicU64::new(0) }; SIZE_SLOTS];
+
+fn record_size(size: usize) {
+    if size < SIZE_FLOOR || !RECORD_SIZES.load(Ordering::Relaxed) {
+        return;
+    }
+    let key = size as u64;
+    let mut slot = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 52) as usize % SIZE_SLOTS;
+    for _ in 0..SIZE_SLOTS {
+        match SIZE_KEYS[slot].compare_exchange(0, key, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => {}
+            Err(existing) if existing == key => {}
+            Err(_) => {
+                slot = (slot + 1) % SIZE_SLOTS;
+                continue;
+            }
+        }
+        SIZE_COUNTS[slot].fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+}
+
+fn take_sizes() -> Vec<(u64, u64)> {
+    let mut sizes: Vec<(u64, u64)> = (0..SIZE_SLOTS)
+        .filter_map(|slot| {
+            let key = SIZE_KEYS[slot].swap(0, Ordering::Relaxed);
+            let count = SIZE_COUNTS[slot].swap(0, Ordering::Relaxed);
+            (key != 0).then_some((key, count))
+        })
+        .collect();
+    sizes.sort_by_key(|(size, count)| std::cmp::Reverse(size * count));
+    sizes.truncate(12);
+    sizes
+}
+
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
         ALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
+        record_size(layout.size());
         unsafe { System.alloc(layout) }
     }
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
         ALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
+        record_size(layout.size());
         unsafe { System.alloc_zeroed(layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
         ALLOCATED_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
+        record_size(new_size);
         unsafe { System.realloc(ptr, layout, new_size) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
@@ -457,6 +503,9 @@ async fn measure(
         let mut bytes = Vec::new();
         let mut micros = Vec::new();
         let mut cpu_micros = Vec::new();
+        let sizes_wanted = std::env::var_os("MW_REQUEST_PATH_COST_SIZES").is_some();
+        let _ = take_sizes();
+        RECORD_SIZES.store(sizes_wanted, Ordering::Relaxed);
         for _ in 0..BATCHES {
             let requests: Vec<_> = (0..class.per_batch)
                 .map(|_| {
@@ -492,8 +541,19 @@ async fn measure(
                 cpu_micros.push((b - a) * 1e6 / per);
             }
         }
+        RECORD_SIZES.store(false, Ordering::Relaxed);
+        let requests_measured = (BATCHES * class.per_batch) as f64;
+        let large_sizes: Vec<Value> = if sizes_wanted {
+            take_sizes()
+                .into_iter()
+                .map(|(size, count)| json!({"size": size, "perRequest": count as f64 / requests_measured}))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let row = json!({
             "class": class.name,
+            "largeAllocationSizes": large_sizes,
             "allocationsPerRequest": median(allocations.clone()),
             "allocatedBytesPerRequest": median(bytes.clone()),
             "microsPerRequest": median(micros.clone()),
