@@ -43,10 +43,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::AppState;
-#[path = "jobs_window.rs"]
-mod window;
 #[path = "retention_schedule.rs"]
 pub(crate) mod retention_schedule;
+#[path = "jobs_window.rs"]
+mod window;
 
 // ─── job kinds ──────────────────────────────────────────────────────────────────
 
@@ -1027,9 +1027,12 @@ pub(crate) async fn observe(
 /// `FULL`).
 async fn vacuum(ctx: JobCtx) -> Result<JobOutput, String> {
     let state = ctx.state()?;
-    if state.store.uses_sqlite(){
-        let report=crate::background_maintenance::run_once(state).await?;
-        return Ok(JobOutput::new("bounded SQLite maintenance batch finished",report));
+    if state.store.uses_sqlite() {
+        let report = crate::background_maintenance::run_once(state).await?;
+        return Ok(JobOutput::new(
+            "bounded SQLite maintenance batch finished",
+            report,
+        ));
     }
     state
         .store

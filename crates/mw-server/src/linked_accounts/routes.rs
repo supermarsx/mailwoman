@@ -5,17 +5,20 @@ use axum::{
     http::Extensions,
     routing::{get, post},
 };
+use futures_util::{StreamExt, stream};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use futures_util::{StreamExt, stream};
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/accounts", get(list))
         .route("/api/accounts/link", post(link))
         .route("/api/accounts/primary", axum::routing::put(set_primary))
-        .route("/api/accounts/unified-primary",axum::routing::put(set_unified_primary))
+        .route(
+            "/api/accounts/unified-primary",
+            axum::routing::put(set_unified_primary),
+        )
         .route("/api/accounts/layout", axum::routing::put(set_layout))
         .route("/api/accounts/challenges/{id}/confirm", post(confirm))
         .route("/api/accounts/{id}/renew", post(renew))
@@ -24,7 +27,10 @@ pub(crate) fn router() -> Router<AppState> {
             post(confirm_renew),
         )
         .route("/api/accounts/{id}/switch", post(switch))
-        .route("/api/accounts/{id}/login-policy",axum::routing::put(login_policy).delete(reset_login_policy))
+        .route(
+            "/api/accounts/{id}/login-policy",
+            axum::routing::put(login_policy).delete(reset_login_policy),
+        )
         .route("/api/accounts/{id}", axum::routing::delete(unlink))
 }
 async fn parent(
@@ -57,16 +63,23 @@ async fn entry(
         Err(response) => return Err(response),
     };
     if let Some((_, source)) = found {
-        if let Some(policy)=crate::settings_routes::effective_for_session(state,&source,crate::linked_login::KEY).await.map_err(unavailable)? {
-            let may_change=crate::linked_login::user_control(state,&source).await.map_err(unavailable)?;
-            value["directLogin"]=json!({"allowed":policy.value.as_bool().unwrap_or(true),"editable":may_change&&policy.user_may_override,"source":policy.source.as_str(),"overridden":policy.user_value.is_some()});
+        if let Some(policy) =
+            crate::settings_routes::effective_for_session(state, &source, crate::linked_login::KEY)
+                .await
+                .map_err(unavailable)?
+        {
+            let may_change = crate::linked_login::user_control(state, &source)
+                .await
+                .map_err(unavailable)?;
+            value["directLogin"] = json!({"allowed":policy.value.as_bool().unwrap_or(true),"editable":may_change&&policy.user_may_override,"source":policy.source.as_str(),"overridden":policy.user_value.is_some()});
         }
         value["address"] = json!(source.username);
         {
             let gate = crate::account_gate::for_session(&state.store, &source)
                 .await
                 .map_err(unavailable)?;
-            let permitted = owner_enabled && enabled(state, &source).await?
+            let permitted = owner_enabled
+                && enabled(state, &source).await?
                 && !gate.disabled
                 && !gate.password_change_required;
             value["status"] = json!(if permitted { "ready" } else { "disabled" });
@@ -104,12 +117,19 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Respo
     // finish before returning a sibling's error.
     let mut entries = stream::iter(rows.into_iter().enumerate())
         .map(|(index, row)| async move {
-            (index, entry(state_ref, parent_ref, &row, linking_enabled).await)
+            (
+                index,
+                entry(state_ref, parent_ref, &row, linking_enabled).await,
+            )
         })
         .buffer_unordered(4)
-        .collect::<Vec<_>>().await;
+        .collect::<Vec<_>>()
+        .await;
     entries.sort_unstable_by_key(|(index, _)| *index);
-    let accounts = entries.into_iter().map(|(_, account)| account).collect::<Result<Vec<_>, _>>()?;
+    let accounts = entries
+        .into_iter()
+        .map(|(_, account)| account)
+        .collect::<Result<Vec<_>, _>>()?;
     // The stored first mailbox counts only while it is still one of these links
     // and ready to open; otherwise the primary account opens and the client is
     // told once (it clears the mark after telling the user).
@@ -136,22 +156,36 @@ async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Respo
         &keys,
     );
     const UNIFIED_KEYS: &[&str] = &[
-        "mail.unifiedAccount", "mail.unifiedAccount.accounts", "mail.unifiedAccount.folders",
-        "mail.unifiedAccount.allowedAccounts", "mail.unifiedAccount.allowedFolders",
-        "mail.unifiedAccount.name", "mail.unifiedAccount.avatar", "mail.unifiedAccount.openFirst",
-        "mail.unifiedAccount.groups", "mail.unifiedAccount.primaryGroup",
+        "mail.unifiedAccount",
+        "mail.unifiedAccount.accounts",
+        "mail.unifiedAccount.folders",
+        "mail.unifiedAccount.allowedAccounts",
+        "mail.unifiedAccount.allowedFolders",
+        "mail.unifiedAccount.name",
+        "mail.unifiedAccount.avatar",
+        "mail.unifiedAccount.openFirst",
+        "mail.unifiedAccount.groups",
+        "mail.unifiedAccount.primaryGroup",
     ];
-    let entries = crate::settings_routes::effective_selected_for_session(&state, &parent, UNIFIED_KEYS)
-        .await.map_err(unavailable)?;
+    let entries =
+        crate::settings_routes::effective_selected_for_session(&state, &parent, UNIFIED_KEYS)
+            .await
+            .map_err(unavailable)?;
     let mut unified_config = serde_json::Map::new();
     for (key, entry) in UNIFIED_KEYS.iter().zip(entries) {
         if let Some(suffix) = key.strip_prefix("mail.unifiedAccount.") {
-            if let Some(entry) = entry { unified_config.insert(suffix.into(), entry.value); }
+            if let Some(entry) = entry {
+                unified_config.insert(suffix.into(), entry.value);
+            }
         } else {
-            unified_config.insert("enabled".into(), json!(entry.and_then(|e| e.value.as_bool()).unwrap_or(false)));
+            unified_config.insert(
+                "enabled".into(),
+                json!(entry.and_then(|e| e.value.as_bool()).unwrap_or(false)),
+            );
         }
     }
-    let virtual_primary = linking_enabled && accounts.iter().any(|a| a["status"] == "ready")
+    let virtual_primary = linking_enabled
+        && accounts.iter().any(|a| a["status"] == "ready")
         && unified_config.get("enabled").and_then(Value::as_bool) == Some(true)
         && unified_config.get("openFirst").and_then(Value::as_bool) == Some(true);
     Ok(([(axum::http::header::CACHE_CONTROL,"private, no-store")],Json(json!({
@@ -721,9 +755,23 @@ struct PrimaryRequest {
 /// `PUT /api/accounts/primary` — which mailbox opens first: one of the owner's
 /// ready links, or `null` for the primary account. A preference only; opening
 /// the link still needs `/switch` and every check behind it.
-async fn set_unified_primary(State(state):State<AppState>,headers:HeaderMap,ext:Extensions,body:Result<Json<crate::settings_routes::UserValue>,axum::extract::rejection::JsonRejection>)->Response {
-    if let Err(response)=parent(&state,&headers,true).await{return response;}
-    crate::settings_routes::user_put(State(state),headers,ext,Path("mail.unifiedAccount.openFirst".into()),body).await
+async fn set_unified_primary(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ext: Extensions,
+    body: Result<Json<crate::settings_routes::UserValue>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    if let Err(response) = parent(&state, &headers, true).await {
+        return response;
+    }
+    crate::settings_routes::user_put(
+        State(state),
+        headers,
+        ext,
+        Path("mail.unifiedAccount.openFirst".into()),
+        body,
+    )
+    .await
 }
 async fn set_primary(
     State(state): State<AppState>,
@@ -992,7 +1040,10 @@ fn layout_view(
         .collect();
     let avatars = avatars_view(&stored.avatars_json, keys);
     let hidden: Vec<String> = serde_json::from_str(&stored.hidden_json).unwrap_or_default();
-    let hidden: Vec<_> = hidden.into_iter().filter(|key| key != "main" && keys.contains(key)).collect();
+    let hidden: Vec<_> = hidden
+        .into_iter()
+        .filter(|key| key != "main" && keys.contains(key))
+        .collect();
     json!({"revision":stored.revision,"order":normalized_order(&order,keys),"nicknames":nicknames,"avatars":avatars,"hidden":hidden})
 }
 
@@ -1055,8 +1106,17 @@ async fn set_layout(
             Some(out)
         }
     };
-    let hidden: Option<Vec<_>> = body.hidden.as_ref().map(|ids| keys.iter().filter(|key| key.as_str() != "main" && ids.contains(key)).cloned().collect());
-    let hidden_json = hidden.as_ref().map(serde_json::to_string).transpose().map_err(unavailable)?;
+    let hidden: Option<Vec<_>> = body.hidden.as_ref().map(|ids| {
+        keys.iter()
+            .filter(|key| key.as_str() != "main" && ids.contains(key))
+            .cloned()
+            .collect()
+    });
+    let hidden_json = hidden
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(unavailable)?;
     let order_json = serde_json::to_string(&order).map_err(unavailable)?;
     let nicknames_json = serde_json::to_string(&nicknames).map_err(unavailable)?;
     let avatars_json = avatars
@@ -1080,7 +1140,11 @@ async fn set_layout(
     else {
         return Err(failure(StatusCode::CONFLICT, "layoutConflict"));
     };
-    let stored = state.store.linked_layout(&parent.id).await.map_err(unavailable)?;
+    let stored = state
+        .store
+        .linked_layout(&parent.id)
+        .await
+        .map_err(unavailable)?;
     Ok((
         [(axum::http::header::CACHE_CONTROL, "private, no-store")],
         Json(json!({"layout":layout_view(stored, &keys)})),
@@ -1088,30 +1152,88 @@ async fn set_layout(
         .into_response())
 }
 
-fn headers_for_parent(headers:&HeaderMap)->HeaderMap {let mut value=headers.clone();value.remove(SELECTOR);value}
-async fn reset_login_policy(State(state):State<AppState>,headers:HeaderMap,Path(id):Path<String>)->Response {
-    if let Err(response)=parent(&state,&headers,true).await{return response;}
-    let mut selected=headers;
-    let Ok(value)=id.parse() else{return failure(StatusCode::BAD_REQUEST,"invalidLinkedContext");};
-    selected.insert(SELECTOR,value);
-    let parent=match parent(&state,&headers_for_parent(&selected),false).await {Ok(value)=>value,Err(response)=>return response};
-    let child=match resolve(&state,&selected,&parent).await {Ok(Some(value))=>value,Ok(None)=>return crate::unauthorized(),Err(response)=>return response};
-    let authority=match state.store.session_storage_authority(&child.id).await {Ok(Some(value))=>value,_=>return unavailable("linked authority")};
-    let Ok(authority)=authority.parse() else{return unavailable("linked authority");};
-    selected.insert("x-mailwoman-storage-authority",authority);
-    crate::settings_routes::user_delete(State(state),selected,Path(crate::linked_login::KEY.into())).await
+fn headers_for_parent(headers: &HeaderMap) -> HeaderMap {
+    let mut value = headers.clone();
+    value.remove(SELECTOR);
+    value
 }
-async fn login_policy(State(state):State<AppState>,headers:HeaderMap,ext:Extensions,Path(id):Path<String>,body:Result<Json<crate::settings_routes::UserValue>,axum::extract::rejection::JsonRejection>)->Response {
-    if let Err(response)=parent(&state,&headers,true).await{return response;}
-    let mut selected=headers;
-    let Ok(value)=id.parse() else{return failure(StatusCode::BAD_REQUEST,"invalidLinkedContext");};
-    selected.insert(SELECTOR,value);
-    let parent=match parent(&state,&headers_for_parent(&selected),false).await {Ok(value)=>value,Err(response)=>return response};
-    let child=match resolve(&state,&selected,&parent).await {Ok(Some(value))=>value,Ok(None)=>return crate::unauthorized(),Err(response)=>return response};
-    let authority=match state.store.session_storage_authority(&child.id).await {Ok(Some(value))=>value,_=>return unavailable("linked authority")};
-    let Ok(authority)=authority.parse() else{return unavailable("linked authority");};
-    selected.insert("x-mailwoman-storage-authority",authority);
-    crate::settings_routes::user_put(State(state),selected,ext,Path(crate::linked_login::KEY.into()),body).await
+async fn reset_login_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if let Err(response) = parent(&state, &headers, true).await {
+        return response;
+    }
+    let mut selected = headers;
+    let Ok(value) = id.parse() else {
+        return failure(StatusCode::BAD_REQUEST, "invalidLinkedContext");
+    };
+    selected.insert(SELECTOR, value);
+    let parent = match parent(&state, &headers_for_parent(&selected), false).await {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let child = match resolve(&state, &selected, &parent).await {
+        Ok(Some(value)) => value,
+        Ok(None) => return crate::unauthorized(),
+        Err(response) => return response,
+    };
+    let authority = match state.store.session_storage_authority(&child.id).await {
+        Ok(Some(value)) => value,
+        _ => return unavailable("linked authority"),
+    };
+    let Ok(authority) = authority.parse() else {
+        return unavailable("linked authority");
+    };
+    selected.insert("x-mailwoman-storage-authority", authority);
+    crate::settings_routes::user_delete(
+        State(state),
+        selected,
+        Path(crate::linked_login::KEY.into()),
+    )
+    .await
+}
+async fn login_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ext: Extensions,
+    Path(id): Path<String>,
+    body: Result<Json<crate::settings_routes::UserValue>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    if let Err(response) = parent(&state, &headers, true).await {
+        return response;
+    }
+    let mut selected = headers;
+    let Ok(value) = id.parse() else {
+        return failure(StatusCode::BAD_REQUEST, "invalidLinkedContext");
+    };
+    selected.insert(SELECTOR, value);
+    let parent = match parent(&state, &headers_for_parent(&selected), false).await {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let child = match resolve(&state, &selected, &parent).await {
+        Ok(Some(value)) => value,
+        Ok(None) => return crate::unauthorized(),
+        Err(response) => return response,
+    };
+    let authority = match state.store.session_storage_authority(&child.id).await {
+        Ok(Some(value)) => value,
+        _ => return unavailable("linked authority"),
+    };
+    let Ok(authority) = authority.parse() else {
+        return unavailable("linked authority");
+    };
+    selected.insert("x-mailwoman-storage-authority", authority);
+    crate::settings_routes::user_put(
+        State(state),
+        selected,
+        ext,
+        Path(crate::linked_login::KEY.into()),
+        body,
+    )
+    .await
 }
 async fn switch(
     State(state): State<AppState>,

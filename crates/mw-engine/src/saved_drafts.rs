@@ -25,11 +25,17 @@ pub(super) struct DraftKept {
 }
 impl DraftKept {
     fn new(code: &'static str, why: impl Into<String>) -> Self {
-        Self { code, why: why.into() }
+        Self {
+            code,
+            why: why.into(),
+        }
     }
     /// The submission note: "sent, but …", with the code in brackets.
     pub(super) fn note(&self) -> String {
-        format!("sent, but the saved draft was kept [{}]: {}; inspect Drafts", self.code, self.why)
+        format!(
+            "sent, but the saved draft was kept [{}]: {}; inspect Drafts",
+            self.code, self.why
+        )
     }
 }
 
@@ -70,21 +76,30 @@ impl Engine {
     ) -> Result<(mw_store::Message, Value)> {
         self.account_draft_support(account_id).await?;
         let view = self.mailbox_role_view(account_id).await?;
-        let drafts = view.mailboxes.iter().find(|mailbox| mailbox.role.as_deref() == Some("drafts"))
+        let drafts = view
+            .mailboxes
+            .iter()
+            .find(|mailbox| mailbox.role.as_deref() == Some("drafts"))
             .ok_or_else(|| EngineError::Store(mw_store::StoreError::NotFound))?;
         for _ in 0..2 {
             let source = self.store().get_message(email_id).await?;
-            if source.account_id != account_id || source.mailbox_id != drafts.id
-                || source.uid == 0 || source.uidvalidity == 0 || source.uidvalidity != drafts.uidvalidity
+            if source.account_id != account_id
+                || source.mailbox_id != drafts.id
+                || source.uid == 0
+                || source.uidvalidity == 0
+                || source.uidvalidity != drafts.uidvalidity
                 || !flags_from_json(&source.flags_json).contains(&Flag::Draft)
             {
                 return Err(EngineError::Store(mw_store::StoreError::NotFound));
             }
             if source.size > DRAFT_RENDERED_BYTES as u64 {
-                return Err(EngineError::Unsupported("draft exceeds editor size limits".into()));
+                return Err(EngineError::Unsupported(
+                    "draft exceeds editor size limits".into(),
+                ));
             }
             if source.blob_ref.is_none() {
-                self.message_raw(account_id, email_id).await?
+                self.message_raw(account_id, email_id)
+                    .await?
                     .ok_or_else(|| EngineError::Store(mw_store::StoreError::NotFound))?;
             }
             let result = self.email_get(account_id, &json!({
@@ -99,7 +114,10 @@ impl Engine {
                 // editor data again against that new source revision.
                 continue;
             }
-            let email = result.get("list").and_then(Value::as_array).and_then(|list| list.first())
+            let email = result
+                .get("list")
+                .and_then(Value::as_array)
+                .and_then(|list| list.first())
                 .filter(|email| email["id"] == email_id && email["mailwomanInlineParts"].is_array())
                 .cloned()
                 .ok_or_else(|| EngineError::Protocol("draft editor source unavailable".into()))?;
@@ -160,7 +178,9 @@ impl Engine {
             tracing::warn!("account draft save refused before any upstream write: {error}");
             error
         };
-        self.account_draft_support(account_id).await.map_err(refused)?;
+        self.account_draft_support(account_id)
+            .await
+            .map_err(refused)?;
         let runtime = self
             .runtime(account_id)
             .ok_or_else(|| EngineError::Unsupported("account is not connected".into()))?;
@@ -194,7 +214,8 @@ impl Engine {
         spec: &Value,
         identity_id: Option<&str>,
     ) -> Result<Vec<u8>> {
-        self.render_draft_mime(account_id, spec, identity_id, &gen_message_id()).await
+        self.render_draft_mime(account_id, spec, identity_id, &gen_message_id())
+            .await
     }
 
     async fn render_draft_mime(
@@ -426,10 +447,16 @@ impl Engine {
             .map_err(|e| failed(e.into()))?
             .ok_or_else(|| DraftKept::new("draftOwnerChanged", "the draft owner is unavailable"))?;
         if value.get("owner").and_then(Value::as_str) != Some(owner.as_str()) {
-            return Err(DraftKept::new("draftOwnerChanged", "the draft owner changed"));
+            return Err(DraftKept::new(
+                "draftOwnerChanged",
+                "the draft owner changed",
+            ));
         }
         let (Some(id), Some(revision)) = (value["id"].as_str(), value["revision"].as_str()) else {
-            return Err(DraftKept::new("draftCleanupFailed", "the draft reference is incomplete"));
+            return Err(DraftKept::new(
+                "draftCleanupFailed",
+                "the draft reference is incomplete",
+            ));
         };
         // An old copy left by a save is removed first, then the claim is
         // tried again once: that marker alone does not keep the draft.
@@ -469,18 +496,22 @@ impl Engine {
                 }
             }
         };
-        let email = row
-            .email_id
-            .as_deref()
-            .ok_or_else(|| DraftKept::new("draftCleanupFailed", "the draft message is unavailable"))?;
-        self.cleanup_account_draft(account_id, email).await.map_err(failed)?;
+        let email = row.email_id.as_deref().ok_or_else(|| {
+            DraftKept::new("draftCleanupFailed", "the draft message is unavailable")
+        })?;
+        self.cleanup_account_draft(account_id, email)
+            .await
+            .map_err(failed)?;
         if !self
             .store()
             .complete_account_draft_discard(&owner, id, revision, email)
             .await
             .map_err(|e| failed(e.into()))?
         {
-            return Err(DraftKept::new("draftCleanupFailed", "the removal could not be confirmed"));
+            return Err(DraftKept::new(
+                "draftCleanupFailed",
+                "the removal could not be confirmed",
+            ));
         }
         Ok(())
     }
@@ -488,12 +519,21 @@ impl Engine {
     /// Remove the old copy a save left behind and clear its marker.
     async fn finish_old_draft_copy(&self, account_id: &str, owner: &str, id: &str) -> Result<()> {
         let row = self.store().account_draft(owner, id).await?;
-        let Some(old) = row.and_then(|row| row.cleanup_email_id.filter(|old| Some(old) != row.email_id.as_ref())) else {
+        let Some(old) = row.and_then(|row| {
+            row.cleanup_email_id
+                .filter(|old| Some(old) != row.email_id.as_ref())
+        }) else {
             return Ok(());
         };
         self.cleanup_account_draft(account_id, &old).await?;
-        if !self.store().account_draft_cleanup_done(owner, id, &old).await? {
-            return Err(EngineError::Protocol("the earlier copy's removal could not be confirmed".into()));
+        if !self
+            .store()
+            .account_draft_cleanup_done(owner, id, &old)
+            .await?
+        {
+            return Err(EngineError::Protocol(
+                "the earlier copy's removal could not be confirmed".into(),
+            ));
         }
         Ok(())
     }
@@ -519,26 +559,45 @@ impl Engine {
         message_id: &str,
     ) -> Result<Option<String>> {
         let view = self.mailbox_role_view(account_id).await?;
-        let Some(mailbox) = view.mailboxes.iter().find(|mailbox| mailbox.role.as_deref() == Some("drafts")) else {
+        let Some(mailbox) = view
+            .mailboxes
+            .iter()
+            .find(|mailbox| mailbox.role.as_deref() == Some("drafts"))
+        else {
             return Ok(None);
         };
-        let mut ids = self.store().draft_append_candidates(account_id, &mailbox.id, message_id).await?;
+        let mut ids = self
+            .store()
+            .draft_append_candidates(account_id, &mailbox.id, message_id)
+            .await?;
         if ids.is_empty() {
             self.refresh_mailbox(account_id, Some(&mailbox.id)).await?;
             // Re-read the effective role and UIDVALIDITY after the upstream refresh.
             let view = self.mailbox_role_view(account_id).await?;
-            let Some(current) = view.mailboxes.iter().find(|row| row.role.as_deref() == Some("drafts")) else {
+            let Some(current) = view
+                .mailboxes
+                .iter()
+                .find(|row| row.role.as_deref() == Some("drafts"))
+            else {
                 return Ok(None);
             };
             if current.id != mailbox.id || current.uidvalidity != mailbox.uidvalidity {
                 return Ok(None);
             }
-            ids = self.store().draft_append_candidates(account_id, &mailbox.id, message_id).await?;
+            ids = self
+                .store()
+                .draft_append_candidates(account_id, &mailbox.id, message_id)
+                .await?;
         }
-        let [id] = ids.as_slice() else { return Ok(None); };
+        let [id] = ids.as_slice() else {
+            return Ok(None);
+        };
         let row = self.store().get_message(id).await?;
-        if row.account_id != account_id || row.mailbox_id != mailbox.id || row.uidvalidity != mailbox.uidvalidity
-            || row.uid == 0 || !flags_from_json(&row.flags_json).contains(&Flag::Draft)
+        if row.account_id != account_id
+            || row.mailbox_id != mailbox.id
+            || row.uidvalidity != mailbox.uidvalidity
+            || row.uid == 0
+            || !flags_from_json(&row.flags_json).contains(&Flag::Draft)
         {
             return Ok(None);
         }
@@ -592,9 +651,18 @@ impl Engine {
             uid: row.uid,
         };
         runtime.backend.expunge_messages(&[at]).await?;
-        match self.remove_local_email(account_id, email_id, &row.mailbox_id).await {
+        match self
+            .remove_local_email(account_id, email_id, &row.mailbox_id)
+            .await
+        {
             Err(EngineError::Store(mw_store::StoreError::NotFound))
-                if matches!(self.store().get_message(email_id).await, Err(mw_store::StoreError::NotFound)) => Ok(()),
+                if matches!(
+                    self.store().get_message(email_id).await,
+                    Err(mw_store::StoreError::NotFound)
+                ) =>
+            {
+                Ok(())
+            }
             result => result,
         }
     }

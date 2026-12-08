@@ -47,7 +47,12 @@ async fn set(store: &Store, key: &str, value: Value) {
 }
 
 async fn apply_policies(store: &Store) {
-    set(store, "compose.headers.forced", json!([format!("{FORCED_NAME}={FORCED_VALUE}")])).await;
+    set(
+        store,
+        "compose.headers.forced",
+        json!([format!("{FORCED_NAME}={FORCED_VALUE}")]),
+    )
+    .await;
     set(store, "compose.sentFolder.skipCopy", json!(true)).await;
 }
 
@@ -66,7 +71,11 @@ async fn serve(app: axum::Router) -> String {
 }
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder().no_proxy().cookie_store(true).build().unwrap()
+    reqwest::Client::builder()
+        .no_proxy()
+        .cookie_store(true)
+        .build()
+        .unwrap()
 }
 
 async fn post(client: &reqwest::Client, base: &str, calls: Value) -> (u16, Value) {
@@ -78,7 +87,10 @@ async fn post(client: &reqwest::Client, base: &str, calls: Value) -> (u16, Value
         .unwrap();
     let status = response.status().as_u16();
     let text = response.text().await.unwrap();
-    (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    (
+        status,
+        serde_json::from_str(&text).unwrap_or(Value::String(text)),
+    )
 }
 
 fn result<'a>(response: &'a Value, call_id: &str) -> &'a Value {
@@ -115,7 +127,9 @@ async fn engine_mode_dispatches_the_policy_edited_request() {
         .join("db.sqlite")
         .to_string_lossy()
         .into_owned();
-    let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap()).await.unwrap();
+    let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap())
+        .await
+        .unwrap();
     set(&store, "signin.retryCooldownSecs", json!(0)).await;
     store
         .put_domain_config(&DomainConfigRow {
@@ -138,7 +152,10 @@ async fn engine_mode_dispatches_the_policy_edited_request() {
             cookie_secure: false,
             web_dir: None,
             hardening: Default::default(),
-            security: SecurityConfig { upstream_default: Some(fallback.url()), ..Default::default() },
+            security: SecurityConfig {
+                upstream_default: Some(fallback.url()),
+                ..Default::default()
+            },
         })
         .await
         .unwrap(),
@@ -157,7 +174,12 @@ async fn engine_mode_dispatches_the_policy_edited_request() {
     let account = signed["accountId"].as_str().expect("signed in").to_string();
     apply_policies(&store).await;
 
-    let (status, boxes) = post(&user, &base, json!([["Mailbox/get", {"accountId": account}, "m"]])).await;
+    let (status, boxes) = post(
+        &user,
+        &base,
+        json!([["Mailbox/get", {"accountId": account}, "m"]]),
+    )
+    .await;
     assert_eq!(status, 200, "{boxes}");
     let drafts = result(&boxes, "m")["list"]
         .as_array()
@@ -234,8 +256,11 @@ impl Proxy {
                     {
                         capture.lock().unwrap().push(value);
                     }
-                    next.run(axum::extract::Request::from_parts(parts, axum::body::Body::from(bytes)))
-                        .await
+                    next.run(axum::extract::Request::from_parts(
+                        parts,
+                        axum::body::Body::from(bytes),
+                    ))
+                    .await
                 }
             },
         )))
@@ -244,7 +269,9 @@ impl Proxy {
             .join("db.sqlite")
             .to_string_lossy()
             .into_owned();
-        let store = Store::open(&db, ServerKey::from_hex(key).unwrap()).await.unwrap();
+        let store = Store::open(&db, ServerKey::from_hex(key).unwrap())
+            .await
+            .unwrap();
         let base = serve(
             build_app(AppConfig {
                 db_path: db,
@@ -340,7 +367,12 @@ async fn proxy_mode_forwards_the_policy_edited_request() {
         .send()
         .await
         .unwrap();
-    assert_eq!(response.status().as_u16(), 200, "{}", response.text().await.unwrap());
+    assert_eq!(
+        response.status().as_u16(),
+        200,
+        "{}",
+        response.text().await.unwrap()
+    );
     proxy.assert_edited();
 }
 
@@ -376,7 +408,12 @@ async fn proxy_mode_bearer_session_forwards_the_policy_edited_request() {
         .send()
         .await
         .unwrap();
-    assert_eq!(response.status().as_u16(), 200, "{}", response.text().await.unwrap());
+    assert_eq!(
+        response.status().as_u16(),
+        200,
+        "{}",
+        response.text().await.unwrap()
+    );
     proxy.assert_edited();
 }
 

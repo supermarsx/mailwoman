@@ -42,11 +42,10 @@ pub struct FolderStats {
 impl Store {
     /// Aggregates over one folder's cached messages.
     pub async fn folder_stats(&self, mailbox_id: &str) -> Result<FolderStats, StoreError> {
-        let count = |sql: &'static str| {
-            q(sql).bind(mailbox_id).fetch_scalar_i64(&self.backend)
-        };
+        let count = |sql: &'static str| q(sql).bind(mailbox_id).fetch_scalar_i64(&self.backend);
         let cached = count("SELECT COUNT(*) FROM messages WHERE mailbox_id = ?1").await?;
-        let size = count("SELECT COALESCE(SUM(size), 0) FROM messages WHERE mailbox_id = ?1").await?;
+        let size =
+            count("SELECT COALESCE(SUM(size), 0) FROM messages WHERE mailbox_id = ?1").await?;
         let flagged = count(
             "SELECT COUNT(*) FROM messages WHERE mailbox_id = ?1 AND flags_json LIKE '%\"Flagged\"%'",
         )
@@ -59,10 +58,9 @@ impl Store {
             "SELECT COUNT(*) FROM messages WHERE mailbox_id = ?1 AND flags_json NOT LIKE '%\"Seen\"%'",
         )
         .await?;
-        let bodies_cached = count(
-            "SELECT COUNT(*) FROM messages WHERE mailbox_id = ?1 AND blob_ref IS NOT NULL",
-        )
-        .await?;
+        let bodies_cached =
+            count("SELECT COUNT(*) FROM messages WHERE mailbox_id = ?1 AND blob_ref IS NOT NULL")
+                .await?;
         let oldest = q("SELECT MIN(internaldate) FROM messages WHERE mailbox_id = ?1")
             .bind(mailbox_id)
             .fetch_opt_scalar_string(&self.backend)

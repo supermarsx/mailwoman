@@ -134,7 +134,9 @@ fn limiter(session: bool) -> &'static Mutex<KeyedRateLimiter> {
     static SESSION: OnceLock<Mutex<KeyedRateLimiter>> = OnceLock::new();
     static ANON: OnceLock<Mutex<KeyedRateLimiter>> = OnceLock::new();
     if session {
-        SESSION.get_or_init(|| Mutex::new(KeyedRateLimiter::new(SESSION_BURST, SESSION_REFILL, 20_000)))
+        SESSION.get_or_init(|| {
+            Mutex::new(KeyedRateLimiter::new(SESSION_BURST, SESSION_REFILL, 20_000))
+        })
     } else {
         ANON.get_or_init(|| Mutex::new(KeyedRateLimiter::new(ANON_BURST, ANON_REFILL, 20_000)))
     }
@@ -151,7 +153,10 @@ fn now() -> i64 {
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/observability/client-errors/policy", get(public_policy))
+        .route(
+            "/api/observability/client-errors/policy",
+            get(public_policy),
+        )
         .route(
             "/api/observability/client-errors",
             post(ingest_anonymous).layer(DefaultBodyLimit::max(ANON_BODY_CAP)),
@@ -163,11 +168,36 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/client-errors", C::ObservabilityRead, list_groups);
-    r.admin_endpoint(Method::GET, "/client-errors/export", C::ObservabilityRead, export);
-    r.admin_endpoint(Method::GET, "/client-errors/{id}", C::ObservabilityRead, group_detail);
-    r.admin_endpoint(Method::POST, "/client-errors/{id}/status", C::SettingsWrite, set_status);
-    r.admin_endpoint(Method::DELETE, "/client-errors/{id}", C::SettingsWrite, delete_group);
+    r.admin_endpoint(
+        Method::GET,
+        "/client-errors",
+        C::ObservabilityRead,
+        list_groups,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/client-errors/export",
+        C::ObservabilityRead,
+        export,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/client-errors/{id}",
+        C::ObservabilityRead,
+        group_detail,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/client-errors/{id}/status",
+        C::SettingsWrite,
+        set_status,
+    );
+    r.admin_endpoint(
+        Method::DELETE,
+        "/client-errors/{id}",
+        C::SettingsWrite,
+        delete_group,
+    );
 }
 
 // ---- scrubbing ------------------------------------------------------------
@@ -189,9 +219,10 @@ pub(crate) fn strip_queries(s: &str) -> String {
                 out.push_str(&word[..p]);
                 // Keep a closing bracket or location suffix after the removed part.
                 if let Some(rest) = word[p..].find([')', ':'])
-                    && word[p..p + rest].chars().all(|c| !c.is_whitespace()) {
-                        out.push_str(&word[p + rest..]);
-                    }
+                    && word[p..p + rest].chars().all(|c| !c.is_whitespace())
+                {
+                    out.push_str(&word[p + rest..]);
+                }
             }
             None => out.push_str(word),
         }
@@ -209,7 +240,9 @@ pub(crate) fn strip_origins(s: &str) -> String {
             .map_or(0, |p| p + 1);
         let after = &rest[i + 3..];
         let end = after
-            .find(|c: char| c == '/' || c.is_whitespace() || matches!(c, ')' | '(' | '"' | '\'' | '?' | '#'))
+            .find(|c: char| {
+                c == '/' || c.is_whitespace() || matches!(c, ')' | '(' | '"' | '\'' | '?' | '#')
+            })
             .unwrap_or(after.len());
         out.push_str(&rest[..scheme_start]);
         rest = &after[end..];
@@ -260,14 +293,21 @@ fn truncate(s: &str, max: usize) -> String {
 /// A message: no queries or hashes, no addresses, no long tokens, bounded.
 pub(crate) fn scrub_message(s: &str, max: usize) -> String {
     let no_addr = crate::errors::scrub_addresses(s).unwrap_or_else(|| s.to_owned());
-    truncate(&redact_tokens(&strip_queries(&strip_origins(&no_addr))), max)
+    truncate(
+        &redact_tokens(&strip_queries(&strip_origins(&no_addr))),
+        max,
+    )
 }
 
 /// A stack: queries, hashes and addresses removed; tokens are left alone because
 /// hashed chunk names look like tokens.
 pub(crate) fn scrub_stack(s: &str, max: usize) -> String {
     let no_addr = crate::errors::scrub_addresses(s).unwrap_or_else(|| s.to_owned());
-    let lines: Vec<String> = no_addr.lines().take(60).map(|l| strip_queries(&strip_origins(l.trim_end()))).collect();
+    let lines: Vec<String> = no_addr
+        .lines()
+        .take(60)
+        .map(|l| strip_queries(&strip_origins(l.trim_end())))
+        .collect();
     truncate(&lines.join("\n"), max)
 }
 
@@ -317,8 +357,15 @@ struct Raw {
 }
 
 /// Validate and re-scrub one report. `Err` is a short reason, never echoed input.
-fn accept(raw: &Raw, time: i64, account_hash: Option<String>) -> Result<NewClientError, &'static str> {
-    let kind = KINDS.iter().find(|k| **k == raw.kind).ok_or("unknown kind")?;
+fn accept(
+    raw: &Raw,
+    time: i64,
+    account_hash: Option<String>,
+) -> Result<NewClientError, &'static str> {
+    let kind = KINDS
+        .iter()
+        .find(|k| **k == raw.kind)
+        .ok_or("unknown kind")?;
     if raw.stack.len() > MAX_REPORT || raw.message.len() > MAX_REPORT {
         return Err("report too large");
     }
@@ -327,7 +374,8 @@ fn accept(raw: &Raw, time: i64, account_hash: Option<String>) -> Result<NewClien
         return Err("missing name");
     }
     let fingerprint = raw.fingerprint.to_ascii_lowercase();
-    if !(8..=40).contains(&fingerprint.len()) || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !(8..=40).contains(&fingerprint.len()) || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return Err("bad fingerprint");
     }
     let id = if raw.id.len() == 36 && raw.id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
@@ -369,7 +417,11 @@ fn accept(raw: &Raw, time: i64, account_hash: Option<String>) -> Result<NewClien
 
 /// A route template: path segments only; an id-looking segment becomes `:id`.
 pub(crate) fn scrub_route(route: &str) -> String {
-    let path = route.trim_start_matches(['#', '/']).split(['?', '#']).next().unwrap_or("");
+    let path = route
+        .trim_start_matches(['#', '/'])
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("");
     let segs: Vec<String> = path
         .split('/')
         .filter(|s| !s.is_empty())
@@ -377,7 +429,11 @@ pub(crate) fn scrub_route(route: &str) -> String {
         .map(|s| {
             let clean = token(s, 40, &['-', '_', ':']);
             let digits = clean.bytes().filter(u8::is_ascii_digit).count();
-            if clean.len() > 16 || digits >= 3 || (digits >= 1 && clean.len() >= 8) || clean.contains('%') {
+            if clean.len() > 16
+                || digits >= 3
+                || (digits >= 1 && clean.len() >= 8)
+                || clean.contains('%')
+            {
                 ":id".to_owned()
             } else {
                 clean
@@ -406,13 +462,19 @@ async fn ingest_anonymous(
     ingest(&state, &key, false, None, &body).await
 }
 
-async fn ingest_session(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+async fn ingest_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let session = match crate::authed(&state, &headers).await {
         Ok(session) => session,
         Err(response) => return response,
     };
     // The person's own choice (admin default and lock, then the person).
-    if let Ok(identity) = crate::settings_routes::UserSubject::resolved(&state.store, &session).await {
+    if let Ok(identity) =
+        crate::settings_routes::UserSubject::resolved(&state.store, &session).await
+    {
         let subject = identity.as_subject();
         let off = crate::settings_registry::effective_for(&state.store, USER_KEY, &subject)
             .await
@@ -431,7 +493,15 @@ async fn ingest_session(State(state): State<AppState>, headers: HeaderMap, body:
     let response = ingest(&state, &session.id, true, hash, &body).await;
     // The browser learns the person's choice from the answer, and shows it.
     if response.status() == StatusCode::NO_CONTENT {
-        let reporting=if response.headers().get("x-mailwoman-reporting").is_some_and(|value|value=="off"){"off"}else{"on"};
+        let reporting = if response
+            .headers()
+            .get("x-mailwoman-reporting")
+            .is_some_and(|value| value == "off")
+        {
+            "off"
+        } else {
+            "on"
+        };
         return Json(json!({ "reporting": reporting })).into_response();
     }
     response
@@ -439,7 +509,13 @@ async fn ingest_session(State(state): State<AppState>, headers: HeaderMap, body:
 
 async fn account_hash(store: &Store, account_id: &str) -> Option<String> {
     let (generation, key) = store.scrub_key_current(now()).await.ok()?;
-    let p = mw_store::scrub::pseudonym(&key, generation, "client-error-account", account_id, "hmac-sha256-16");
+    let p = mw_store::scrub::pseudonym(
+        &key,
+        generation,
+        "client-error-account",
+        account_id,
+        "hmac-sha256-16",
+    );
     Some(p.rsplit('-').next().unwrap_or(&p).to_owned())
 }
 
@@ -454,7 +530,7 @@ async fn ingest(
 ) -> Response {
     let policy = Policy::load(&state.store).await;
     if !policy.enabled {
-        return ([("x-mailwoman-reporting","off")],StatusCode::NO_CONTENT).into_response();
+        return ([("x-mailwoman-reporting", "off")], StatusCode::NO_CONTENT).into_response();
     }
     let cap = if session { BODY_CAP } else { ANON_BODY_CAP };
     if body.len() > cap {
@@ -466,11 +542,19 @@ async fn ingest(
         .check(key);
     crate::rate_leeway::note(
         "clientErrors",
-        if allowed { crate::rate_leeway::Outcome::Allowed } else { crate::rate_leeway::Outcome::Rejected },
+        if allowed {
+            crate::rate_leeway::Outcome::Allowed
+        } else {
+            crate::rate_leeway::Outcome::Rejected
+        },
     );
     if !allowed {
         let wait = if session { 6 } else { 20 };
-        return (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, wait.to_string())]).into_response();
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, wait.to_string())],
+        )
+            .into_response();
     }
     let Ok(batch) = serde_json::from_slice::<Batch>(body) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -486,7 +570,9 @@ async fn ingest(
             return StatusCode::BAD_REQUEST.into_response();
         };
         // CSP and console reports are separate switches.
-        if (report.kind == "csp" && !policy.capture_csp) || (report.kind == "console" && !policy.capture_console) {
+        if (report.kind == "csp" && !policy.capture_csp)
+            || (report.kind == "console" && !policy.capture_console)
+        {
             continue;
         }
         if policy.source_maps {
@@ -495,7 +581,11 @@ async fn ingest(
         accepted.push(report);
     }
     for report in accepted {
-        match state.store.record_client_error(&report, MAX_EVENTS_PER_HOUR).await {
+        match state
+            .store
+            .record_client_error(&report, MAX_EVENTS_PER_HOUR)
+            .await
+        {
             Ok(recorded) => {
                 note(&report, recorded.new_group);
                 if recorded.new_group || recorded.regressed {
@@ -518,7 +608,8 @@ async fn ingest(
 async fn symbolicate_stack(state: &AppState, stack: &str) -> Option<String> {
     let (state, stack) = (state.clone(), stack.to_owned());
     tokio::task::spawn_blocking(move || {
-        sym::symbolicate(&stack, map_cache(), |path| crate::read_asset(&state, path)).map(|(text, _)| text)
+        sym::symbolicate(&stack, map_cache(), |path| crate::read_asset(&state, path))
+            .map(|(text, _)| text)
     })
     .await
     .ok()
@@ -527,11 +618,20 @@ async fn symbolicate_stack(state: &AppState, stack: &str) -> Option<String> {
 
 fn boundary_label(boundary: &str) -> String {
     static SEEN: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    let first: String = boundary.split(['/', '>']).next().unwrap_or("").chars().take(32).collect();
+    let first: String = boundary
+        .split(['/', '>'])
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take(32)
+        .collect();
     if first.is_empty() {
         return "none".into();
     }
-    let mut seen = SEEN.get_or_init(Default::default).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut seen = SEEN
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if seen.contains(&first) || seen.len() < 40 && seen.insert(first.clone()) {
         first
     } else {
@@ -540,7 +640,11 @@ fn boundary_label(boundary: &str) -> String {
 }
 
 fn note(report: &NewClientError, new_group: bool) {
-    let kind: &'static str = KINDS.iter().find(|k| **k == report.kind).copied().unwrap_or("boundary");
+    let kind: &'static str = KINDS
+        .iter()
+        .find(|k| **k == report.kind)
+        .copied()
+        .unwrap_or("boundary");
     metrics::counter!("mw_client_errors_total", "kind" => kind, "boundary" => boundary_label(&report.boundary))
         .increment(report.occurrences.max(1).unsigned_abs());
     tracing::info!(
@@ -614,20 +718,40 @@ fn filter_of(q: &ListQuery) -> Result<(GroupFilter, i64), AdminApiError> {
     if let Some(s) = &q.status
         && !["open", "resolved", "ignored", ""].contains(&s.as_str())
     {
-        return Err(AdminApiError::invalid("invalidStatus", "Unknown status.", "/status"));
+        return Err(AdminApiError::invalid(
+            "invalidStatus",
+            "Unknown status.",
+            "/status",
+        ));
     }
     let hours = q.range_hours.unwrap_or(24 * 7).clamp(1, 24 * 400);
-    let reference=q.reference.as_deref().map(str::trim).filter(|value|!value.is_empty()).map(|value| {
-        if value.len()==8&&value.bytes().all(|byte|byte.is_ascii_hexdigit()){return Ok(value.to_ascii_lowercase());}
-        uuid::Uuid::parse_str(value).map(|id|id.to_string()).map_err(|_|AdminApiError::invalid("invalidReference","Enter an eight-character error reference or a full report ID.","/reference"))
-    }).transpose()?;
-    let lookup=reference.is_some();
-    let since = if lookup {0} else {now() - hours * 3600};
+    let reference = q
+        .reference
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            if value.len() == 8 && value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Ok(value.to_ascii_lowercase());
+            }
+            uuid::Uuid::parse_str(value)
+                .map(|id| id.to_string())
+                .map_err(|_| {
+                    AdminApiError::invalid(
+                        "invalidReference",
+                        "Enter an eight-character error reference or a full report ID.",
+                        "/reference",
+                    )
+                })
+        })
+        .transpose()?;
+    let lookup = reference.is_some();
+    let since = if lookup { 0 } else { now() - hours * 3600 };
     Ok((
         GroupFilter {
-            status: q.status.clone().filter(|s| !lookup&&!s.is_empty()),
-            build: q.build.clone().filter(|s| !lookup&&!s.is_empty()),
-            boundary: q.boundary.clone().filter(|s| !lookup&&!s.is_empty()),
+            status: q.status.clone().filter(|s| !lookup && !s.is_empty()),
+            build: q.build.clone().filter(|s| !lookup && !s.is_empty()),
+            boundary: q.boundary.clone().filter(|s| !lookup && !s.is_empty()),
             reference,
             since: Some(since),
             limit: q.limit.unwrap_or(200),
@@ -643,10 +767,18 @@ async fn list_groups(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::ObservabilityRead)?;
     let (filter, since) = filter_of(&q)?;
-    let groups = state.store.list_client_error_groups(&filter).await.map_err(AdminApiError::internal)?;
+    let groups = state
+        .store
+        .list_client_error_groups(&filter)
+        .await
+        .map_err(AdminApiError::internal)?;
     let mut rows = Vec::with_capacity(groups.len());
     for g in groups.iter().take(100) {
-        let series = state.store.client_error_series(&g.id, since).await.map_err(AdminApiError::internal)?;
+        let series = state
+            .store
+            .client_error_series(&g.id, since)
+            .await
+            .map_err(AdminApiError::internal)?;
         let mut row = group_json(g);
         row["series"] = json!(series);
         rows.push(row);
@@ -673,7 +805,11 @@ async fn group_detail(
         .await
         .map_err(AdminApiError::internal)?
         .ok_or_else(|| AdminApiError::not_found("No such error group."))?;
-    let events = state.store.client_error_events(&id, 100).await.map_err(AdminApiError::internal)?;
+    let events = state
+        .store
+        .client_error_events(&id, 100)
+        .await
+        .map_err(AdminApiError::internal)?;
     let policy = Policy::load(&state.store).await;
     let mut out = Vec::with_capacity(events.len());
     for (i, e) in events.iter().enumerate() {
@@ -691,8 +827,17 @@ async fn group_detail(
         .await
         .map_err(AdminApiError::internal)?;
     let mut breakdown = serde_json::Map::new();
-    for (name, dim) in [("browser", "ua_family"), ("os", "os_family"), ("build", "build"), ("viewport", "viewport")] {
-        let rows = state.store.client_error_breakdown(&id, dim).await.map_err(AdminApiError::internal)?;
+    for (name, dim) in [
+        ("browser", "ua_family"),
+        ("os", "os_family"),
+        ("build", "build"),
+        ("viewport", "viewport"),
+    ] {
+        let rows = state
+            .store
+            .client_error_breakdown(&id, dim)
+            .await
+            .map_err(AdminApiError::internal)?;
         breakdown.insert(name.into(), json!(rows));
     }
     let mut routes: std::collections::BTreeMap<String, i64> = Default::default();
@@ -703,10 +848,16 @@ async fn group_detail(
             .unwrap_or_default();
         *routes.entry(route).or_default() += e.occurrences;
     }
-    breakdown.insert("route".into(), json!(routes.into_iter().collect::<Vec<_>>()));
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({
-        "group": group_json(&group), "events": out, "series": series, "breakdown": breakdown,
-    })))
+    breakdown.insert(
+        "route".into(),
+        json!(routes.into_iter().collect::<Vec<_>>()),
+    );
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "group": group_json(&group), "events": out, "series": series, "breakdown": breakdown,
+        })),
+    )
         .into_response())
 }
 
@@ -724,14 +875,30 @@ async fn set_status(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
     if !["open", "resolved", "ignored"].contains(&body.status.as_str()) {
-        return Err(AdminApiError::invalid("invalidStatus", "Unknown status.", "/status"));
+        return Err(AdminApiError::invalid(
+            "invalidStatus",
+            "Unknown status.",
+            "/status",
+        ));
     }
-    if !state.store.set_client_error_status(&id, &body.status, now()).await.map_err(AdminApiError::internal)? {
+    if !state
+        .store
+        .set_client_error_status(&id, &body.status, now())
+        .await
+        .map_err(AdminApiError::internal)?
+    {
         return Err(AdminApiError::not_found("No such error group."));
     }
     refresh_open_gauge(&state.store).await;
-    crate::admin_accounts::audit(&state, &ctx, "client-error-status", "observability:client-errors", None,
-        Some(json!({"group": id, "status": body.status}))).await;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "client-error-status",
+        "observability:client-errors",
+        None,
+        Some(json!({"group": id, "status": body.status})),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -741,12 +908,24 @@ async fn delete_group(
     Path(id): Path<String>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
-    if !state.store.delete_client_error_group(&id).await.map_err(AdminApiError::internal)? {
+    if !state
+        .store
+        .delete_client_error_group(&id)
+        .await
+        .map_err(AdminApiError::internal)?
+    {
         return Err(AdminApiError::not_found("No such error group."));
     }
     refresh_open_gauge(&state.store).await;
-    crate::admin_accounts::audit(&state, &ctx, "client-error-deleted", "observability:client-errors", None,
-        Some(json!({"group": id}))).await;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "client-error-deleted",
+        "observability:client-errors",
+        None,
+        Some(json!({"group": id})),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -758,22 +937,46 @@ async fn export(
     ctx.require_unscoped(C::ObservabilityRead)?;
     let (mut filter, _) = filter_of(&q)?;
     filter.limit = 1000;
-    let groups = state.store.list_client_error_groups(&filter).await.map_err(AdminApiError::internal)?;
+    let groups = state
+        .store
+        .list_client_error_groups(&filter)
+        .await
+        .map_err(AdminApiError::internal)?;
     if q.format.as_deref() == Some("csv") {
-        let mut text = String::from("id,status,kind,name,boundary,route,count,sessions,firstSeen,lastSeen,lastBuild,message\r\n");
+        let mut text = String::from(
+            "id,status,kind,name,boundary,route,count,sessions,firstSeen,lastSeen,lastBuild,message\r\n",
+        );
         for g in &groups {
             let cells = [
-                g.id.clone(), g.status.clone(), g.kind.clone(), g.name.clone(), g.boundary.clone(),
-                g.route_template.clone(), g.count.to_string(), g.visits.to_string(),
-                g.first_seen.to_string(), g.last_seen.to_string(), g.last_build.clone(), g.message.clone(),
+                g.id.clone(),
+                g.status.clone(),
+                g.kind.clone(),
+                g.name.clone(),
+                g.boundary.clone(),
+                g.route_template.clone(),
+                g.count.to_string(),
+                g.visits.to_string(),
+                g.first_seen.to_string(),
+                g.last_seen.to_string(),
+                g.last_build.clone(),
+                g.message.clone(),
             ];
-            text.push_str(&cells.iter().map(|c| crate::cookie_consent::csv_field(c)).collect::<Vec<_>>().join(","));
+            text.push_str(
+                &cells
+                    .iter()
+                    .map(|c| crate::cookie_consent::csv_field(c))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
             text.push_str("\r\n");
         }
         return Ok((
             [
                 (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-                (header::CONTENT_DISPOSITION, "attachment; filename=\"client-errors.csv\""),
+                (
+                    header::CONTENT_DISPOSITION,
+                    "attachment; filename=\"client-errors.csv\"",
+                ),
                 (header::CACHE_CONTROL, "no-store"),
             ],
             text,
@@ -782,7 +985,10 @@ async fn export(
     }
     Ok((
         [
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"client-errors.json\""),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"client-errors.json\"",
+            ),
             (header::CACHE_CONTROL, "no-store"),
         ],
         Json(json!({ "groups": groups.iter().map(group_json).collect::<Vec<_>>() })),
@@ -793,7 +999,11 @@ async fn export(
 // ---- retention ------------------------------------------------------------
 
 /// Resolve inactive groups and prune reports past their retention.
-pub(crate) async fn prune(store: &Store, now: i64, dry_run: bool) -> Result<u64, mw_store::StoreError> {
+pub(crate) async fn prune(
+    store: &Store,
+    now: i64,
+    dry_run: bool,
+) -> Result<u64, mw_store::StoreError> {
     async fn days(store: &Store, key: &str, default: i64, max: i64) -> i64 {
         match store.get_setting_policy(key).await {
             Ok(Some(row)) => row
@@ -810,9 +1020,13 @@ pub(crate) async fn prune(store: &Store, now: i64, dry_run: bool) -> Result<u64,
     if dry_run {
         return Ok(0);
     }
-    let n = store.prune_client_errors(now - event_days * 86400, now - group_days * 86400).await?;
+    let n = store
+        .prune_client_errors(now - event_days * 86400, now - group_days * 86400)
+        .await?;
     const INACTIVITY_SECONDS: i64 = 7 * 86400;
-    store.resolve_inactive_client_errors(now - INACTIVITY_SECONDS, now).await?;
+    store
+        .resolve_inactive_client_errors(now - INACTIVITY_SECONDS, now)
+        .await?;
     refresh_open_gauge(store).await;
     Ok(n)
 }
@@ -827,25 +1041,40 @@ mod tests {
             strip_queries("at f (https://h/assets/a.js?v=1&t=SECRET#frag:1:2)"),
             "at f (https://h/assets/a.js:1:2)"
         );
-        assert_eq!(strip_queries("GET /api/x?token=abc failed"), "GET /api/x failed");
+        assert_eq!(
+            strip_queries("GET /api/x?token=abc failed"),
+            "GET /api/x failed"
+        );
         assert_eq!(strip_queries("what? really"), "what? really");
     }
 
     #[test]
     fn messages_lose_addresses_and_tokens() {
-        let m = scrub_message("bad mail alice@example.com key eyJhbGciOiJIUzI1NiJ9abcdef123456789 ok", 300);
-        assert!(!m.contains("alice@example.com") && !m.contains("eyJhbG"), "{m}");
+        let m = scrub_message(
+            "bad mail alice@example.com key eyJhbGciOiJIUzI1NiJ9abcdef123456789 ok",
+            300,
+        );
+        assert!(
+            !m.contains("alice@example.com") && !m.contains("eyJhbG"),
+            "{m}"
+        );
         assert!(m.contains("[token]"));
         assert!(scrub_message(&"x".repeat(2000), 300).len() <= 304);
     }
 
     #[test]
     fn origins_are_dropped_from_frames() {
-        assert_eq!(strip_origins("at f (https://mail.example.test/assets/a.js:1:2)"), "at f (/assets/a.js:1:2)");
+        assert_eq!(
+            strip_origins("at f (https://mail.example.test/assets/a.js:1:2)"),
+            "at f (/assets/a.js:1:2)"
+        );
         assert_eq!(strip_origins("no urls here"), "no urls here");
         assert_eq!(
-            scrub_stack("E
-    at f (https://h.test:8443/assets/a.js?v=1:3:4)", 1000),
+            scrub_stack(
+                "E
+    at f (https://h.test:8443/assets/a.js?v=1:3:4)",
+                1000
+            ),
             "E
     at f (/assets/a.js:3:4)"
         );
@@ -853,7 +1082,10 @@ mod tests {
 
     #[test]
     fn routes_become_templates() {
-        assert_eq!(scrub_route("#/mail/INBOX/m-0a1b2c3d4e5f6a7b?q=secret"), "/mail/INBOX/:id");
+        assert_eq!(
+            scrub_route("#/mail/INBOX/m-0a1b2c3d4e5f6a7b?q=secret"),
+            "/mail/INBOX/:id"
+        );
         assert_eq!(scrub_route("/settings/privacy"), "/settings/privacy");
         assert_eq!(scrub_route("#/message/12345"), "/message/:id");
     }

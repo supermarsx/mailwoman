@@ -118,7 +118,9 @@ impl EditorState {
         let body = |kind: &str, content_type: &str| -> Result<(bool, String), &'static str> {
             let mut chunks = Vec::new();
             let parts = email[kind].as_array().into_iter().flatten().filter(|part| {
-                part["type"].as_str().is_none_or(|value| value.eq_ignore_ascii_case(content_type))
+                part["type"]
+                    .as_str()
+                    .is_none_or(|value| value.eq_ignore_ascii_case(content_type))
             });
             for part in parts {
                 let part_id = part["partId"].as_str().ok_or("draftStateUnavailable")?;
@@ -132,24 +134,56 @@ impl EditorState {
         };
         let (html, body_html) = body("htmlBody", "text/html")?;
         let (_, body_text) = body("textBody", "text/plain")?;
-        let inline = email["mailwomanInlineParts"].as_array().ok_or("draftStateUnavailable")?;
-        let attachments = email["attachments"].as_array().ok_or("draftStateUnavailable")?;
+        let inline = email["mailwomanInlineParts"]
+            .as_array()
+            .ok_or("draftStateUnavailable")?;
+        let attachments = email["attachments"]
+            .as_array()
+            .ok_or("draftStateUnavailable")?;
         // The reader lists inline images among attachments too. Match those
         // to the CID descriptors while keeping explicit downloadable files.
-        let downloadable: std::collections::HashSet<&str> = attachments.iter()
-            .filter(|part| part["disposition"].as_str() == Some("attachment")
-                || part["type"].as_str().is_none_or(|value| !value.starts_with("image/")))
-            .filter_map(|part| part["blobId"].as_str()).collect();
-        let inline = inline.iter().filter(|part| part["blobId"].as_str().is_none_or(|blob| !downloadable.contains(blob)))
+        let downloadable: std::collections::HashSet<&str> = attachments
+            .iter()
+            .filter(|part| {
+                part["disposition"].as_str() == Some("attachment")
+                    || part["type"]
+                        .as_str()
+                        .is_none_or(|value| !value.starts_with("image/"))
+            })
+            .filter_map(|part| part["blobId"].as_str())
+            .collect();
+        let inline = inline
+            .iter()
+            .filter(|part| {
+                part["blobId"]
+                    .as_str()
+                    .is_none_or(|blob| !downloadable.contains(blob))
+            })
             .collect::<Vec<_>>();
-        let inline_blobs: std::collections::HashSet<&str> =
-            inline.iter().filter_map(|part| part["blobId"].as_str()).collect();
-        let attachments = attachments.iter().filter(|part| part["blobId"].as_str().is_none_or(|blob| !inline_blobs.contains(blob)))
-            .map(|part| json!({"blobId":part["blobId"],"name":part["name"].as_str().unwrap_or("Attachment"),
-                "size":part["size"],"contentType":part["type"]})).collect::<Vec<_>>();
-        let inline = inline.iter().map(|part| json!({"blobId":part["blobId"],"cid":part["cid"],
+        let inline_blobs: std::collections::HashSet<&str> = inline
+            .iter()
+            .filter_map(|part| part["blobId"].as_str())
+            .collect();
+        let attachments = attachments
+            .iter()
+            .filter(|part| {
+                part["blobId"]
+                    .as_str()
+                    .is_none_or(|blob| !inline_blobs.contains(blob))
+            })
+            .map(|part| {
+                json!({"blobId":part["blobId"],"name":part["name"].as_str().unwrap_or("Attachment"),
+                "size":part["size"],"contentType":part["type"]})
+            })
+            .collect::<Vec<_>>();
+        let inline = inline
+            .iter()
+            .map(|part| {
+                json!({"blobId":part["blobId"],"cid":part["cid"],
             "name":part["name"].as_str().or_else(|| part["cid"].as_str()).unwrap_or("Image"),
-            "size":part["size"],"type":part["type"]})).collect::<Vec<_>>();
+            "size":part["size"],"type":part["type"]})
+            })
+            .collect::<Vec<_>>();
         let reply_to = draft_addresses(&email["replyTo"]);
         // Keep the existing message body when the composer resumes, including
         // drafts that deliberately omit the current automatic signature.
@@ -193,7 +227,10 @@ impl EditorState {
                 .from_override
                 .as_ref()
                 .is_some_and(|value| !header(value, 254))
-            || self.reply_to.as_ref().is_some_and(|value| value.len() > 16384 || value.chars().any(|c| c.is_control()))
+            || self
+                .reply_to
+                .as_ref()
+                .is_some_and(|value| value.len() > 16384 || value.chars().any(|c| c.is_control()))
             || self.message_options.as_ref().is_some_and(|value| {
                 value.len() > 16384
                     || !serde_json::from_str::<Value>(value).is_ok_and(|v| v.is_object())
@@ -203,8 +240,11 @@ impl EditorState {
                 .any(|s| s.len() > 16384)
             || self.body_html.len() > 786432
             || self.body_text.len() > 786432
-            || self.notice_mode.as_deref().is_some_and(|mode| !matches!(mode,"auto"|"none"|"manual"))
-            || !ids(&self.notice_ids,20)
+            || self
+                .notice_mode
+                .as_deref()
+                .is_some_and(|mode| !matches!(mode, "auto" | "none" | "manual"))
+            || !ids(&self.notice_ids, 20)
             || !ids(&self.inserted_signatures, 128)
             || !ids(&self.in_reply_to, 100)
             || !ids(&self.references, 100)
@@ -271,17 +311,27 @@ impl EditorState {
     }
 }
 fn draft_addresses(values: &Value) -> String {
-    values.as_array().into_iter().flatten().filter_map(|address| {
-        let email = address["email"].as_str()?;
-        let name: String = address["name"].as_str().unwrap_or_default()
-            .chars().filter(|character| !character.is_control()).collect();
-        if name.trim().is_empty() {
-            Some(email.to_owned())
-        } else {
-            let name = name.replace('\\', "\\\\").replace('"', "\\\"");
-            Some(format!("\"{name}\" <{email}>"))
-        }
-    }).collect::<Vec<_>>().join(", ")
+    values
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|address| {
+            let email = address["email"].as_str()?;
+            let name: String = address["name"]
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .filter(|character| !character.is_control())
+                .collect();
+            if name.trim().is_empty() {
+                Some(email.to_owned())
+            } else {
+                let name = name.replace('\\', "\\\\").replace('"', "\\\"");
+                Some(format!("\"{name}\" <{email}>"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 /// Preserve partial recipient text in sealed editor state. Only complete valid
 /// mailbox tokens enter the unsent MIME projection; names are intentionally not
@@ -361,11 +411,16 @@ mod tests {
     }
 
     #[test]
-    fn notices_choices_roundtrip_without_entering_draft_mime(){
-      let mut state:EditorState=serde_json::from_value(json!({"version":1,"bodyFormat":"plain","bodyText":"Unsent","noticeMode":"manual","noticeIds":["legal"]})).unwrap();
-      state.validate().unwrap();assert_eq!(serde_json::to_value(&state).unwrap()["noticeIds"],json!(["legal"]));
-      assert!(state.compose_spec().get("noticeIds").is_none());
-      state.notice_mode=Some("unknown".into());assert!(state.validate().is_err());
+    fn notices_choices_roundtrip_without_entering_draft_mime() {
+        let mut state:EditorState=serde_json::from_value(json!({"version":1,"bodyFormat":"plain","bodyText":"Unsent","noticeMode":"manual","noticeIds":["legal"]})).unwrap();
+        state.validate().unwrap();
+        assert_eq!(
+            serde_json::to_value(&state).unwrap()["noticeIds"],
+            json!(["legal"])
+        );
+        assert!(state.compose_spec().get("noticeIds").is_none());
+        state.notice_mode = Some("unknown".into());
+        assert!(state.validate().is_err());
     }
     #[test]
     fn quoted_utf8_draft_recipients_remain_complete_and_separate() {
@@ -419,7 +474,10 @@ mod tests {
         assert_eq!(encoded["messageOptions"], options);
         // Only the complete address enters the unsent MIME; the options stay editor state.
         let spec = state.compose_spec();
-        assert_eq!(spec["replyTo"], json!([{"name":null,"email":"help@example.org"}]));
+        assert_eq!(
+            spec["replyTo"],
+            json!([{"name":null,"email":"help@example.org"}])
+        );
         assert!(spec.get("header:Sensitivity:asText").is_none());
         // Refused: control characters in Reply-To, and options that are not a JSON object.
         state.reply_to = Some("a@example.org\r\nBcc: x@example.org".into());
@@ -431,7 +489,8 @@ mod tests {
         }
         state.message_options = Some("x".repeat(16385));
         assert_eq!(state.validate(), Err("invalidDraftState"));
-        let none: EditorState = serde_json::from_value(json!({"version":1,"bodyFormat":"plain"})).unwrap();
+        let none: EditorState =
+            serde_json::from_value(json!({"version":1,"bodyFormat":"plain"})).unwrap();
         assert!(none.compose_spec().get("replyTo").is_none());
     }
     #[test]

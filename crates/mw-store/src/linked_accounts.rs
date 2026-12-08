@@ -115,14 +115,24 @@ impl Store {
     /// Only retained source sessions (kind 1) bypass the mailbox's link policy.
     /// Passed session/account coordinates retain their existing independent
     /// meaning; this helper neither authenticates nor substitutes an account.
-    pub async fn linked_direct_login_policy_required(&self, session: &str, account: &str) -> Result<bool, StoreError> {
+    pub async fn linked_direct_login_policy_required(
+        &self,
+        session: &str,
+        account: &str,
+    ) -> Result<bool, StoreError> {
         Ok(q("SELECT CAST(CASE WHEN (SELECT linked_internal FROM sessions WHERE id=?1)=1 THEN 0 WHEN EXISTS(SELECT 1 FROM linked_account WHERE account_id=?2) THEN 1 ELSE 0 END AS BIGINT) AS required")
             .bind(session).bind(account).fetch_one(&self.backend).await?.get_i64("required") != 0)
     }
 
     /// Whether this mailbox is a target of a verified primary-account link.
     pub async fn is_linked_mailbox(&self, account: &str) -> Result<bool, StoreError> {
-        Ok(q("SELECT id FROM linked_account WHERE account_id=?1 LIMIT 1").bind(account).fetch_optional(&self.backend).await?.is_some())
+        Ok(
+            q("SELECT id FROM linked_account WHERE account_id=?1 LIMIT 1")
+                .bind(account)
+                .fetch_optional(&self.backend)
+                .await?
+                .is_some(),
+        )
     }
 
     /// Bound retained private sessions during active use. A logout may cascade
@@ -426,13 +436,28 @@ impl Store {
         avatars_json: Option<&str>,
         now: i64,
     ) -> Result<Option<String>, StoreError> {
-        self.put_linked_layout_with_visibility(parent, expected, order_json, nicknames_json, avatars_json, None, now).await
+        self.put_linked_layout_with_visibility(
+            parent,
+            expected,
+            order_json,
+            nicknames_json,
+            avatars_json,
+            None,
+            now,
+        )
+        .await
     }
 
     #[allow(clippy::too_many_arguments)]
     pub async fn put_linked_layout_with_visibility(
-        &self, parent: &str, expected: &str, order_json: &str, nicknames_json: &str,
-        avatars_json: Option<&str>, hidden_json: Option<&str>, now: i64,
+        &self,
+        parent: &str,
+        expected: &str,
+        order_json: &str,
+        nicknames_json: &str,
+        avatars_json: Option<&str>,
+        hidden_json: Option<&str>,
+        now: i64,
     ) -> Result<Option<String>, StoreError> {
         let mut tx = self.backend.begin().await?;
         serialize(&mut tx).await?;

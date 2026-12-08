@@ -146,7 +146,9 @@ impl Default for DirectoryOptions {
 #[async_trait]
 pub trait DirectorySource: Send + Sync {
     /// Whether the mounted source has a configured directory, without network I/O.
-    fn configured(&self) -> bool { true }
+    fn configured(&self) -> bool {
+        true
+    }
 
     /// Opaque startup configuration revision for truthful restart diagnostics.
     fn configuration_revision(&self) -> Option<&str> {
@@ -450,7 +452,9 @@ impl Directory {
 
 #[async_trait]
 impl DirectorySource for Directory {
-    fn configured(&self) -> bool { !self.runtimes.is_empty() }
+    fn configured(&self) -> bool {
+        !self.runtimes.is_empty()
+    }
 
     fn configuration_revision(&self) -> Option<&str> {
         self.revision.as_deref()

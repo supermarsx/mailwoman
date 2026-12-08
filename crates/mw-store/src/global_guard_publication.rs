@@ -15,7 +15,8 @@ pub struct GlobalGuardConfigFence {
 }
 impl fmt::Debug for GlobalGuardConfigFence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GlobalGuardConfigFence").finish_non_exhaustive()
+        f.debug_struct("GlobalGuardConfigFence")
+            .finish_non_exhaustive()
     }
 }
 impl GlobalGuardConfigFence {
@@ -32,20 +33,35 @@ pub struct GlobalGuardConfigSource {
 }
 impl fmt::Debug for GlobalGuardConfigSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GlobalGuardConfigSource").field("sections", &self.sections.len()).finish_non_exhaustive()
+        f.debug_struct("GlobalGuardConfigSource")
+            .field("sections", &self.sections.len())
+            .finish_non_exhaustive()
     }
 }
 impl GlobalGuardConfigSource {
-    pub fn fence(&self) -> &GlobalGuardConfigFence { &self.fence }
+    pub fn fence(&self) -> &GlobalGuardConfigFence {
+        &self.fence
+    }
     /// Parse/validate at the owning guard's original semantic boundary. Values
     /// can contain secrets; no Debug/Serialize implementation exposes them.
-    pub fn raw(&self, store: &Store, section: GuardInputSection) -> Result<Option<&str>, StoreError> {
-        if self.fence.versions.store != store.cache_scope() { return Err(invalid("foreign global guard source")); }
-        self.sections.get(&section).map(|value| value.as_deref()).ok_or_else(|| invalid("missing global guard section"))
+    pub fn raw(
+        &self,
+        store: &Store,
+        section: GuardInputSection,
+    ) -> Result<Option<&str>, StoreError> {
+        if self.fence.versions.store != store.cache_scope() {
+            return Err(invalid("foreign global guard source"));
+        }
+        self.sections
+            .get(&section)
+            .map(|value| value.as_deref())
+            .ok_or_else(|| invalid("missing global guard section"))
     }
     /// Keep a cloned fence and parse raw sections before moving these inputs
     /// into the existing resolver. No settings memo/Session is certified here.
-    pub fn into_settings(self) -> SettingsResolutionInputs { self.settings }
+    pub fn into_settings(self) -> SettingsResolutionInputs {
+        self.settings
+    }
 }
 
 fn fence_sql(dialect: Dialect) -> &'static str {
@@ -72,23 +88,45 @@ fn raw_sql(dialect: Dialect) -> &'static str {
 impl Store {
     // No public constructor mints an unvalidated source. This observation is
     // private so a schema stamp alone cannot certify installed definitions.
-    async fn observe_global_guard_config(&self) -> Result<Option<GlobalGuardConfigFence>, StoreError> {
+    async fn observe_global_guard_config(
+        &self,
+    ) -> Result<Option<GlobalGuardConfigFence>, StoreError> {
         let generation = self.authority_generation().await;
-        let rows = q(fence_sql(self.backend.dialect())).fetch_all(&self.backend).await?;
-        if generation != self.authority_generation().await { return Err(StoreError::SourceChanged); }
-        if rows.len() != 3 { return Ok(None); }
+        let rows = q(fence_sql(self.backend.dialect()))
+            .fetch_all(&self.backend)
+            .await?;
+        if generation != self.authority_generation().await {
+            return Err(StoreError::SourceChanged);
+        }
+        if rows.len() != 3 {
+            return Ok(None);
+        }
         let mut schema = None;
         let mut stamps = BTreeMap::new();
         for row in rows {
-            let Some(value) = row.try_get_opt_string("publication_schema")? else { return Ok(None); };
-            if value.len() > 128 || schema.as_ref().is_some_and(|old| old != &value) { return Ok(None); }
+            let Some(value) = row.try_get_opt_string("publication_schema")? else {
+                return Ok(None);
+            };
+            if value.len() > 128 || schema.as_ref().is_some_and(|old| old != &value) {
+                return Ok(None);
+            }
             schema = Some(value);
-            if row.try_get_opt_string("incarnation")?.is_none() || number(&row, "version")?.is_none() { return Ok(None); }
+            if row.try_get_opt_string("incarnation")?.is_none()
+                || number(&row, "version")?.is_none()
+            {
+                return Ok(None);
+            }
             let value = stamp(&row)?;
-            if stamps.insert(value.scope.clone(), value).is_some() { return Ok(None); }
+            if stamps.insert(value.scope.clone(), value).is_some() {
+                return Ok(None);
+            }
         }
         Ok(Some(GlobalGuardConfigFence {
-            versions: AuthorityVersions { store: self.cache_scope(), generation, stamps },
+            versions: AuthorityVersions {
+                store: self.cache_scope(),
+                generation,
+                stamps,
+            },
             schema: schema.ok_or_else(|| corrupt("missing global guard schema"))?,
         }))
     }
@@ -97,17 +135,42 @@ impl Store {
     /// session. Missing derived epochs remain unsupported; no seeding occurs.
     /// Definitions and cold sources are bounded before transfer. Concurrent
     /// source changes fail the before/after observation, never install old DATA.
-    pub async fn global_guard_config_source(&self) -> Result<Option<GlobalGuardConfigSource>, StoreError> {
-        let Some(before) = self.observe_global_guard_config().await? else { return Ok(None); };
-        if !self.validate_publication_schema_source(&before.versions, &before.schema, SQLITE_EXTRA, PG_EXTRA).await? { return Ok(None); }
-        let settings = self.settings_publication_inputs(&CanonicalSettingSubject {
-            personal_owner: None, domain: String::new(), account_id: String::new(), address: String::new(),
-        }).await?;
-        let rows = q(raw_sql(self.backend.dialect())).fetch_all(&self.backend).await?;
-        if rows.len() != 4 { return Ok(None); }
+    pub async fn global_guard_config_source(
+        &self,
+    ) -> Result<Option<GlobalGuardConfigSource>, StoreError> {
+        let Some(before) = self.observe_global_guard_config().await? else {
+            return Ok(None);
+        };
+        if !self
+            .validate_publication_schema_source(
+                &before.versions,
+                &before.schema,
+                SQLITE_EXTRA,
+                PG_EXTRA,
+            )
+            .await?
+        {
+            return Ok(None);
+        }
+        let settings = self
+            .settings_publication_inputs(&CanonicalSettingSubject {
+                personal_owner: None,
+                domain: String::new(),
+                account_id: String::new(),
+                address: String::new(),
+            })
+            .await?;
+        let rows = q(raw_sql(self.backend.dialect()))
+            .fetch_all(&self.backend)
+            .await?;
+        if rows.len() != 4 {
+            return Ok(None);
+        }
         let mut sections = BTreeMap::new();
         for row in rows {
-            if row.get_i64("invalid") != 0 { return Ok(None); }
+            if row.get_i64("invalid") != 0 {
+                return Ok(None);
+            }
             let section = match text(&row, "section_key")?.as_str() {
                 "security.inbound-allowlist.v1" => GuardInputSection::InboundAllowlist,
                 "security.clientAccess.v1" => GuardInputSection::ClientAccess,
@@ -115,21 +178,46 @@ impl Store {
                 "v6:admin:bans" => GuardInputSection::SourceBans,
                 _ => return Err(corrupt("unknown global guard section")),
             };
-            if sections.insert(section, row.try_get_opt_string("value")?).is_some() { return Ok(None); }
+            if sections
+                .insert(section, row.try_get_opt_string("value")?)
+                .is_some()
+            {
+                return Ok(None);
+            }
         }
-        #[cfg(test)] testing::wait().await;
-        let Some(after) = self.global_guard_config_fence(&before).await? else { return Ok(None); };
-        if !before.matches(&after)? { return Err(StoreError::SourceChanged); }
-        Ok(Some(GlobalGuardConfigSource { fence: after, settings, sections }))
+        #[cfg(test)]
+        testing::wait().await;
+        let Some(after) = self.global_guard_config_fence(&before).await? else {
+            return Ok(None);
+        };
+        if !before.matches(&after)? {
+            return Err(StoreError::SourceChanged);
+        }
+        Ok(Some(GlobalGuardConfigSource {
+            fence: after,
+            settings,
+            sections,
+        }))
     }
 
     /// HOT one-statement observation of current GLOBAL DATA versions under a
     /// previously validated schema. It authenticates nobody and grants nothing.
     /// Compare its result with the preparation fence at the owning late seam.
-    pub async fn global_guard_config_fence(&self, validated: &GlobalGuardConfigFence) -> Result<Option<GlobalGuardConfigFence>, StoreError> {
-        if validated.versions.store != self.cache_scope() { return Err(invalid("foreign global guard fence")); }
-        let Some(fresh) = self.observe_global_guard_config().await? else { return Ok(None); };
-        if fresh.schema != validated.schema || fresh.versions.generation != validated.versions.generation { return Ok(None); }
+    pub async fn global_guard_config_fence(
+        &self,
+        validated: &GlobalGuardConfigFence,
+    ) -> Result<Option<GlobalGuardConfigFence>, StoreError> {
+        if validated.versions.store != self.cache_scope() {
+            return Err(invalid("foreign global guard fence"));
+        }
+        let Some(fresh) = self.observe_global_guard_config().await? else {
+            return Ok(None);
+        };
+        if fresh.schema != validated.schema
+            || fresh.versions.generation != validated.versions.generation
+        {
+            return Ok(None);
+        }
         Ok(Some(fresh))
     }
 }
@@ -137,9 +225,17 @@ impl Store {
 #[cfg(test)]
 mod testing {
     use std::sync::Arc;
-    pub struct Pause { pub entered: tokio::sync::Notify, pub release: tokio::sync::Notify }
+    pub struct Pause {
+        pub entered: tokio::sync::Notify,
+        pub release: tokio::sync::Notify,
+    }
     tokio::task_local! { pub static PAUSE: Arc<Pause>; }
-    pub async fn wait() { if let Ok(pause) = PAUSE.try_with(Clone::clone) { pause.entered.notify_one(); pause.release.notified().await; } }
+    pub async fn wait() {
+        if let Ok(pause) = PAUSE.try_with(Clone::clone) {
+            pause.entered.notify_one();
+            pause.release.notified().await;
+        }
+    }
 }
 #[cfg(test)]
 #[path = "global_guard_publication_tests.rs"]

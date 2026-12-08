@@ -149,7 +149,13 @@ pub(crate) async fn build_section(
             }
             count = rows.len();
             files.push(("settings.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "settings", &rows, &["key", "value", "updatedAt"]);
+            with_csv(
+                &mut files,
+                opts,
+                "settings",
+                &rows,
+                &["key", "value", "updatedAt"],
+            );
         }
         "identities" => {
             let mut rows = Vec::new();
@@ -170,7 +176,13 @@ pub(crate) async fn build_section(
             }
             count = rows.len();
             files.push(("identities.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "identities", &rows, &["id", "name", "email", "replyTo", "organization", "source"]);
+            with_csv(
+                &mut files,
+                opts,
+                "identities",
+                &rows,
+                &["id", "name", "email", "replyTo", "organization", "source"],
+            );
         }
         "contacts" => {
             let mut rows = Vec::new();
@@ -190,7 +202,13 @@ pub(crate) async fn build_section(
             count = rows.len();
             files.push(("contacts.vcf".into(), vcf.into_bytes()));
             files.push(("contacts.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "contacts", &rows, &["id", "addressBook", "uid", "fullName", "isFavorite"]);
+            with_csv(
+                &mut files,
+                opts,
+                "contacts",
+                &rows,
+                &["id", "addressBook", "uid", "fullName", "isFavorite"],
+            );
         }
         "calendars" => {
             let mut rows = Vec::new();
@@ -204,7 +222,10 @@ pub(crate) async fn build_section(
                         ics.push_str("\r\n");
                     }
                     n += events.len();
-                    files.push((format!("calendars/{}-{}.ics", safe(&cal.name), safe(&cal.id)), ics.into_bytes()));
+                    files.push((
+                        format!("calendars/{}-{}.ics", safe(&cal.name), safe(&cal.id)),
+                        ics.into_bytes(),
+                    ));
                     rows.push(json!({
                         "id": cal.id, "name": cal.name, "component": cal.component,
                         "events": events.len(),
@@ -213,7 +234,13 @@ pub(crate) async fn build_section(
             }
             count = n;
             files.push(("calendars.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "calendars", &rows, &["id", "name", "component", "events"]);
+            with_csv(
+                &mut files,
+                opts,
+                "calendars",
+                &rows,
+                &["id", "name", "component", "events"],
+            );
         }
         "notes" => {
             let mut rows = Vec::new();
@@ -234,14 +261,33 @@ pub(crate) async fn build_section(
             }
             count = rows.len();
             files.push(("notes.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "notes", &rows, &["id", "notebook", "title", "pinned", "createdAt", "updatedAt", "bodyText"]);
+            with_csv(
+                &mut files,
+                opts,
+                "notes",
+                &rows,
+                &[
+                    "id",
+                    "notebook",
+                    "title",
+                    "pinned",
+                    "createdAt",
+                    "updatedAt",
+                    "bodyText",
+                ],
+            );
         }
         "rules" => {
             let mut rows = Vec::new();
             for acct in &s.account_ids {
                 for sc in store.list_sieve_scripts(acct).await.map_err(err)? {
-                    files.push((format!("rules/sieve-{}.sieve", safe(&sc.name)), sc.content.clone().into_bytes()));
-                    rows.push(json!({"name": sc.name, "active": sc.active, "updatedAt": sc.updated_at}));
+                    files.push((
+                        format!("rules/sieve-{}.sieve", safe(&sc.name)),
+                        sc.content.clone().into_bytes(),
+                    ));
+                    rows.push(
+                        json!({"name": sc.name, "active": sc.active, "updatedAt": sc.updated_at}),
+                    );
                 }
             }
             count = rows.len();
@@ -252,19 +298,42 @@ pub(crate) async fn build_section(
             let mut devices = Vec::new();
             let mut history = Vec::new();
             for acct in &s.account_ids {
-                for x in store.list_security_sessions(Some(acct), 200).await.map_err(err)? {
+                for x in store
+                    .list_security_sessions(Some(acct), 200)
+                    .await
+                    .map_err(err)?
+                {
                     sessions.push(serde_json::to_value(&x).unwrap_or(Value::Null));
                 }
                 for d in store.remembered_devices(acct, 0).await.map_err(err)? {
                     devices.push(serde_json::to_value(&d).unwrap_or(Value::Null));
                 }
-                for e in store.signin_history(acct, i64::MAX / 2, None, 500).await.map_err(err)? {
+                for e in store
+                    .signin_history(acct, i64::MAX / 2, None, 500)
+                    .await
+                    .map_err(err)?
+                {
                     history.push(serde_json::to_value(&e).unwrap_or(Value::Null));
                 }
             }
             count = sessions.len() + devices.len() + history.len();
             files.push(("sessions.json".into(), pretty(&json!({"sessions": sessions, "rememberedDevices": devices, "signInHistory": history}))));
-            with_csv(&mut files, opts, "signin-history", &history, &["id", "ts", "result", "method", "ip", "userAgent", "geoCountry", "reason"]);
+            with_csv(
+                &mut files,
+                opts,
+                "signin-history",
+                &history,
+                &[
+                    "id",
+                    "ts",
+                    "result",
+                    "method",
+                    "ip",
+                    "userAgent",
+                    "geoCountry",
+                    "reason",
+                ],
+            );
         }
         "consent" => {
             let rows = match store.dsr_consent_records(&s.account_ids).await {
@@ -276,23 +345,59 @@ pub(crate) async fn build_section(
             };
             count = rows.len();
             files.push(("consent.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "consent", &rows, &["id", "domain", "policyVersion", "decision", "region", "signal", "createdAt"]);
+            with_csv(
+                &mut files,
+                opts,
+                "consent",
+                &rows,
+                &[
+                    "id",
+                    "domain",
+                    "policyVersion",
+                    "decision",
+                    "region",
+                    "signal",
+                    "createdAt",
+                ],
+            );
         }
         "audit" => {
-            let rows = store.dsr_audit_entries(&s.account_ids, 5000).await.map_err(err)?;
+            let rows = store
+                .dsr_audit_entries(&s.account_ids, 5000)
+                .await
+                .map_err(err)?;
             count = rows.len();
             files.push(("audit.json".into(), pretty(&json!(rows))));
-            with_csv(&mut files, opts, "audit", &rows, &["id", "ts", "actor", "actorKind", "action", "target"]);
+            with_csv(
+                &mut files,
+                opts,
+                "audit",
+                &rows,
+                &["id", "ts", "actor", "actorKind", "action", "target"],
+            );
         }
-        "mailstate" | "tasks" | "security" | "integrations" | "delegation" | "usage" | "records" => {
+        "mailstate" | "tasks" | "security" | "integrations" | "delegation" | "usage"
+        | "records" => {
             // Table-driven sections come from the data map. Sealed secrets are
             // listed as "present, not exported" markers, never their content.
             let p = person_ids(state, s).await.map_err(err)?;
-            let rows = store.dsr_export_table_section(name, &p).await.map_err(err)?;
-            let notifications=if name=="records"{crate::compliance_mail::subject_records(state,&s.address,false).await?}else{Vec::new()};
-            count=rows.len()+notifications.len();
+            let rows = store
+                .dsr_export_table_section(name, &p)
+                .await
+                .map_err(err)?;
+            let notifications = if name == "records" {
+                crate::compliance_mail::subject_records(state, &s.address, false).await?
+            } else {
+                Vec::new()
+            };
+            count = rows.len() + notifications.len();
             files.push((format!("{name}.json"), pretty(&json!(rows))));
-            if name=="records"{files.push(("records/compliance-notifications.json".into(),pretty(&json!(notifications))));}
+            if name == "records" {
+                files.push((
+                    "records/compliance-notifications.json".into(),
+                    pretty(&json!(notifications)),
+                ));
+            }
         }
         "requests" => {
             count = requests.len();
@@ -312,7 +417,10 @@ pub(crate) async fn build_section(
             for acct in &s.account_ids {
                 let ids = store.dsr_message_ids(acct, 100_000).await.map_err(err)?;
                 for sid in ids {
-                    let blob = engine.fetch_blob(acct, &sid).await.map_err(|e| format!("mail: {e}"))?;
+                    let blob = engine
+                        .fetch_blob(acct, &sid)
+                        .await
+                        .map_err(|e| format!("mail: {e}"))?;
                     let Some(blob) = blob else { continue };
                     if used + blob.bytes.len() > opts.mail_cap_bytes {
                         note = Some("mail stopped at the export size cap".into());
@@ -622,7 +730,11 @@ pub(crate) async fn erase(state: &AppState, s: &Subj, request_id: Option<&str>) 
         if let Some(engine) = &state.engine {
             match engine.erase_account_index(id).await {
                 Ok(erasure) => {
-                    add(&mut out, "search_index_documents", erasure.removed_documents);
+                    add(
+                        &mut out,
+                        "search_index_documents",
+                        erasure.removed_documents,
+                    );
                     index_erasures.push(erasure);
                 }
                 Err(error) => out.errors.push(format!("search_index_documents: {error}")),
@@ -642,7 +754,10 @@ pub(crate) async fn erase(state: &AppState, s: &Subj, request_id: Option<&str>) 
             Err(e) => out.errors.push(format!("message_embeddings: {e}")),
         }
     }
-    match crate::compliance_mail::subject_records(state,&s.address,true).await{Ok(rows)=>add(&mut out,"compliance_notifications",rows.len() as u64),Err(error)=>out.errors.push(error)}
+    match crate::compliance_mail::subject_records(state, &s.address, true).await {
+        Ok(rows) => add(&mut out, "compliance_notifications", rows.len() as u64),
+        Err(error) => out.errors.push(error),
+    }
     let (counts, errors) = store.dsr_purge_person(&people).await;
     for (k, n) in counts {
         add(&mut out, &k, n);
@@ -651,7 +766,10 @@ pub(crate) async fn erase(state: &AppState, s: &Subj, request_id: Option<&str>) 
     match store.user_lifecycle(&s.address).await {
         Ok(Some(l)) if l.status != "deleted" => {
             let now = chrono::Utc::now().timestamp();
-            match store.change_user_lifecycle(&l, "deleted", "dsr-erasure", now).await {
+            match store
+                .change_user_lifecycle(&l, "deleted", "dsr-erasure", now)
+                .await
+            {
                 Ok(mw_store::user_lifecycle::LifecycleChange::Applied { sessions, .. }) => {
                     for id in sessions {
                         state.sessions.forget(&id);
@@ -670,7 +788,10 @@ pub(crate) async fn erase(state: &AppState, s: &Subj, request_id: Option<&str>) 
     let (left, verify_errors) = store.dsr_verify_checked(&people).await;
     out.errors.extend(verify_errors);
     out.remaining = left.values().sum();
-    match crate::compliance_mail::subject_records(state,&s.address,false).await{Ok(rows)=>out.remaining+=rows.len() as u64,Err(error)=>out.errors.push(error)}
+    match crate::compliance_mail::subject_records(state, &s.address, false).await {
+        Ok(rows) => out.remaining += rows.len() as u64,
+        Err(error) => out.errors.push(error),
+    }
     if out.errors.is_empty() && out.remaining == 0 {
         for erasure in index_erasures {
             if let Err(error) = erasure.complete().await {
@@ -680,7 +801,10 @@ pub(crate) async fn erase(state: &AppState, s: &Subj, request_id: Option<&str>) 
     }
     if out.errors.is_empty() && out.remaining == 0 {
         let now = chrono::Utc::now().timestamp();
-        match store.erasure_record(&s.address, "erasure", request_id, now).await {
+        match store
+            .erasure_record(&s.address, "erasure", request_id, now)
+            .await
+        {
             Ok(_) => add(&mut out, "erasure_tombstone", 1),
             Err(e) => out.errors.push(format!("tombstone: {e}")),
         }
@@ -757,7 +881,10 @@ mod tests {
     fn csv_quotes_and_neutralises_formulas() {
         let rows = [json!({"a": "=cmd|' /C calc'!A0", "b": "say \"hi\", ok", "c": 3, "d": null})];
         let out = String::from_utf8(csv(&rows, &["a", "b", "c", "d"])).unwrap();
-        assert_eq!(out, "a,b,c,d\r\n\"'=cmd|' /C calc'!A0\",\"say \"\"hi\"\", ok\",\"3\",\"\"\r\n");
+        assert_eq!(
+            out,
+            "a,b,c,d\r\n\"'=cmd|' /C calc'!A0\",\"say \"\"hi\"\", ok\",\"3\",\"\"\r\n"
+        );
     }
 
     /// dsr.rs reads `dsr.export.include.<section>` and an unregistered key reads
@@ -765,13 +892,20 @@ mod tests {
     /// default, and every section the data map feeds must be built.
     #[test]
     fn every_switchable_section_has_a_registered_switch_that_is_on_by_default() {
-        for name in SECTIONS.iter().filter(|n| !matches!(**n, "profile" | "requests" | "mail")) {
+        for name in SECTIONS
+            .iter()
+            .filter(|n| !matches!(**n, "profile" | "requests" | "mail"))
+        {
             let key = format!("dsr.export.include.{name}");
-            let def = crate::settings_registry::lookup(&key).unwrap_or_else(|| panic!("{key} is not registered"));
+            let def = crate::settings_registry::lookup(&key)
+                .unwrap_or_else(|| panic!("{key} is not registered"));
             assert_eq!(def.default_value(), json!(true), "{key}");
         }
         for name in mw_store::data_map::TABLE_SECTIONS {
-            assert!(SECTIONS.contains(name), "data map section {name} is never built");
+            assert!(
+                SECTIONS.contains(name),
+                "data map section {name} is never built"
+            );
         }
     }
 

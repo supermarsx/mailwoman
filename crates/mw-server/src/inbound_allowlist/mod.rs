@@ -56,18 +56,27 @@ pub(crate) async fn guard(
     // t50hp: the revision this request's middleware share; without one
     // (published inputs, read failure) the guard keeps its own direct read.
     let revision = crate::settings_request_revision::shared(&state.store, &mut request).await;
-    match state.inbound_allowlist.admit_at(&state.store, admin, ip, revision.as_ref()).await {
+    match state
+        .inbound_allowlist
+        .admit_at(&state.store, admin, ip, revision.as_ref())
+        .await
+    {
         Ok(true) => next.run(request).await,
-        result => crate::request_inputs::terminal((
-            if result.is_err() {
-                StatusCode::SERVICE_UNAVAILABLE
-            } else {
-                StatusCode::FORBIDDEN
-            },
-            [("cache-control", "no-store")],
-            Json(serde_json::json!({"code":"sourceUnavailable","error":"Request unavailable."})),
+        result => crate::request_inputs::terminal(
+            (
+                if result.is_err() {
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::FORBIDDEN
+                },
+                [("cache-control", "no-store")],
+                Json(
+                    serde_json::json!({"code":"sourceUnavailable","error":"Request unavailable."}),
+                ),
+            )
+                .into_response(),
         )
-            .into_response()).await,
+        .await,
     }
 }
 
@@ -115,9 +124,19 @@ mod published_input_tests {
     use super::*;
     #[test]
     fn immutable_inbound_configuration_reuses_original_validation_without_dns() {
-        for raw in [None,Some("{}"),Some(r#"{"webmail":{"enabled":true,"cidrs":["127.0.0.1/32"]}}"#),Some("["),Some(r#"{"dns":{"concurrency":0}}"#)] {
-            let old=config::Config::parse(raw);let prepared=prepare_published_inputs(raw);assert_eq!(old.is_ok(),prepared.is_ok());
-            if let (Ok(old),Ok(prepared))=(old,prepared){assert_eq!(&old,prepared.0.as_ref());}
+        for raw in [
+            None,
+            Some("{}"),
+            Some(r#"{"webmail":{"enabled":true,"cidrs":["127.0.0.1/32"]}}"#),
+            Some("["),
+            Some(r#"{"dns":{"concurrency":0}}"#),
+        ] {
+            let old = config::Config::parse(raw);
+            let prepared = prepare_published_inputs(raw);
+            assert_eq!(old.is_ok(), prepared.is_ok());
+            if let (Ok(old), Ok(prepared)) = (old, prepared) {
+                assert_eq!(&old, prepared.0.as_ref());
+            }
         }
     }
 }

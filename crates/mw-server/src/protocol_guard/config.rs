@@ -205,7 +205,10 @@ impl Config {
     pub fn parse(rows: Vec<settings_registry::Effective>) -> Self {
         Self::parse_from(Self::default(), rows)
     }
-    pub(crate) fn parse_captured(rows: Vec<settings_registry::Effective>, public_url: Option<&str>) -> Self {
+    pub(crate) fn parse_captured(
+        rows: Vec<settings_registry::Effective>,
+        public_url: Option<&str>,
+    ) -> Self {
         Self::parse_from(Self::defaults_for_public_url(public_url), rows)
     }
     fn parse_from(mut config: Self, rows: Vec<settings_registry::Effective>) -> Self {
@@ -289,7 +292,12 @@ impl Cache {
     pub fn invalidate(&self) {
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
-    fn cached(&self, store: &Store, max_age: Duration, matches_revision: impl FnOnce(i64) -> bool) -> Option<Arc<Config>> {
+    fn cached(
+        &self,
+        store: &Store,
+        max_age: Duration,
+        matches_revision: impl FnOnce(i64) -> bool,
+    ) -> Option<Arc<Config>> {
         let epoch = self.epoch.load(std::sync::atomic::Ordering::Acquire);
         self.value
             .read()
@@ -308,7 +316,9 @@ impl Cache {
     }
 
     pub(crate) fn probe_snapshot(&self, store: &Store) -> Option<Arc<Config>> {
-        self.cached(store, crate::health_probes::PROBE_SNAPSHOT_MAX_AGE, |_| true)
+        self.cached(store, crate::health_probes::PROBE_SNAPSHOT_MAX_AGE, |_| {
+            true
+        })
     }
     pub async fn get(&self, store: &Store) -> Arc<Config> {
         match store.settings_read_revision().await {
@@ -368,28 +378,50 @@ mod revision_cache_tests {
     use super::*;
 
     async fn cache_store() -> Store {
-        Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap()
     }
     async fn cache_policy(store: &Store, value: &str) {
-        store.put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
-            key: "security.protocol.framingMode".into(), global_value: Some(serde_json::to_string(value).unwrap()),
-            allow_user_override: false, global_locked: false,
-            updated_by: "revision-cache-test".into(), updated_at: 1,
-        }).await.unwrap();
+        store
+            .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+                key: "security.protocol.framingMode".into(),
+                global_value: Some(serde_json::to_string(value).unwrap()),
+                allow_user_override: false,
+                global_locked: false,
+                updated_by: "revision-cache-test".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
     }
     async fn raw_cache_fixture() -> (Store, sqlx::SqlitePool, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("mw-protocol-revision-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("mw-protocol-revision-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("store.sqlite");
-        let store = Store::open_with_encryption(path.to_str().unwrap(), mw_store::ServerKey::generate(),
-            &mw_store::encryption::EncryptionConfig::off()).await.unwrap();
-        let raw = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1)
-            .connect_with(mw_store::encryption::connect_options(&path, None, false)).await.unwrap();
+        let store = Store::open_with_encryption(
+            path.to_str().unwrap(),
+            mw_store::ServerKey::generate(),
+            &mw_store::encryption::EncryptionConfig::off(),
+        )
+        .await
+        .unwrap();
+        let raw = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(mw_store::encryption::connect_options(&path, None, false))
+            .await
+            .unwrap();
         (store, raw, dir)
     }
     async fn raw_cache_value(raw: &sqlx::SqlitePool, value: &str) {
-        sqlx::query("UPDATE setting_policy SET global_value=?1 WHERE key='security.protocol.framingMode'")
-            .bind(serde_json::to_string(value).unwrap()).execute(raw).await.unwrap();
+        sqlx::query(
+            "UPDATE setting_policy SET global_value=?1 WHERE key='security.protocol.framingMode'",
+        )
+        .bind(serde_json::to_string(value).unwrap())
+        .execute(raw)
+        .await
+        .unwrap();
     }
     async fn close_raw_fixture(store: Store, raw: sqlx::SqlitePool, dir: std::path::PathBuf) {
         raw.close().await;
@@ -438,7 +470,10 @@ mod revision_cache_tests {
         let cache = Cache::default();
         let value = cache.get(&store).await;
         assert_eq!(value.mode(Class::Framing), Mode::Off);
-        sqlx::query("DELETE FROM settings_revision WHERE id=1").execute(&raw).await.unwrap();
+        sqlx::query("DELETE FROM settings_revision WHERE id=1")
+            .execute(&raw)
+            .await
+            .unwrap();
         assert_eq!(store.settings_revision().await.unwrap(), None);
         raw_cache_value(&raw, "detect").await;
         let value = cache.get(&store).await;

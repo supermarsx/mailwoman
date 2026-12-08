@@ -1345,10 +1345,9 @@ pub struct DavAccountRow {
     pub updated_at: i64,
 }
 
-
 /// Shared exact escaping for Focus and the legacy Compose/contact reader.
-pub(crate) fn contact_autocomplete_pattern(prefix:&str)->String {
-    format!("%{}%",prefix.replace('%',"\\%").replace('_',"\\_"))
+pub(crate) fn contact_autocomplete_pattern(prefix: &str) -> String {
+    format!("%{}%", prefix.replace('%', "\\%").replace('_', "\\_"))
 }
 
 #[cfg(test)]

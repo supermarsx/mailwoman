@@ -779,14 +779,41 @@ mod tests {
 
     #[test]
     fn jmap_submission_has_a_bounded_typed_mail_ceiling() {
-        let operation=|method|crate::PluginHttp {connection:None,method,headers:&[],additional_roots:&[]};
-        for class in [TrafficClass::Plugins,TrafficClass::SystemMail] {
-            assert!(Request::mail_submission(class,operation("GET"),None).is_ok());
-            assert!(Request::mail_submission(class,operation("POST"),Some(OutBody{content_type:"message/rfc822",bytes:b"mime"})).is_ok());
-            assert!(Request::mail_submission(class,operation("GET"),Some(OutBody{content_type:"message/rfc822",bytes:b"mime"})).is_err());
+        let operation = |method| crate::PluginHttp {
+            connection: None,
+            method,
+            headers: &[],
+            additional_roots: &[],
+        };
+        for class in [TrafficClass::Plugins, TrafficClass::SystemMail] {
+            assert!(Request::mail_submission(class, operation("GET"), None).is_ok());
+            assert!(
+                Request::mail_submission(
+                    class,
+                    operation("POST"),
+                    Some(OutBody {
+                        content_type: "message/rfc822",
+                        bytes: b"mime"
+                    })
+                )
+                .is_ok()
+            );
+            assert!(
+                Request::mail_submission(
+                    class,
+                    operation("GET"),
+                    Some(OutBody {
+                        content_type: "message/rfc822",
+                        bytes: b"mime"
+                    })
+                )
+                .is_err()
+            );
         }
-        assert!(Request::mail_submission(TrafficClass::Push,operation("POST"),None).is_err());
-        assert!(Request::mail_submission(TrafficClass::Plugins,operation("DELETE"),None).is_err());
+        assert!(Request::mail_submission(TrafficClass::Push, operation("POST"), None).is_err());
+        assert!(
+            Request::mail_submission(TrafficClass::Plugins, operation("DELETE"), None).is_err()
+        );
     }
     use super::*;
     use crate::proxy::ProxyScheme;

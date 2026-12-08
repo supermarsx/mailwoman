@@ -40,11 +40,16 @@ impl Store {
             return Err(StoreError::Invalid("personal layer key budget"));
         }
         let sql = match self.backend.dialect() {
-            crate::backend::Dialect::Sqlite => "SELECT 's' AS tag,key AS k,value AS v,CAST(NULL AS BIGINT) AS enabled FROM settings WHERE key IN (SELECT value FROM json_each(?1)) UNION ALL SELECT 'r' AS tag,CAST(NULL AS TEXT) AS k,CAST(NULL AS TEXT) AS v,CAST(enabled AS BIGINT) AS enabled FROM personal_notification_rules WHERE owner_subject=?2 AND ?3=1",
-            crate::backend::Dialect::Postgres => "SELECT 's' AS tag,key AS k,value AS v,CAST(NULL AS BIGINT) AS enabled FROM settings WHERE key IN (SELECT value FROM json_array_elements_text(?1::json)) UNION ALL SELECT 'r' AS tag,CAST(NULL AS TEXT) AS k,CAST(NULL AS TEXT) AS v,CAST(enabled AS BIGINT) AS enabled FROM personal_notification_rules WHERE owner_subject=?2 AND ?3=1",
+            crate::backend::Dialect::Sqlite => {
+                "SELECT 's' AS tag,key AS k,value AS v,CAST(NULL AS BIGINT) AS enabled FROM settings WHERE key IN (SELECT value FROM json_each(?1)) UNION ALL SELECT 'r' AS tag,CAST(NULL AS TEXT) AS k,CAST(NULL AS TEXT) AS v,CAST(enabled AS BIGINT) AS enabled FROM personal_notification_rules WHERE owner_subject=?2 AND ?3=1"
+            }
+            crate::backend::Dialect::Postgres => {
+                "SELECT 's' AS tag,key AS k,value AS v,CAST(NULL AS BIGINT) AS enabled FROM settings WHERE key IN (SELECT value FROM json_array_elements_text(?1::json)) UNION ALL SELECT 'r' AS tag,CAST(NULL AS TEXT) AS k,CAST(NULL AS TEXT) AS v,CAST(enabled AS BIGINT) AS enabled FROM personal_notification_rules WHERE owner_subject=?2 AND ?3=1"
+            }
         };
-        let encoded = serde_json::to_string(keys)
-            .map_err(|error| StoreError::Corrupt(format!("setting keys could not serialize: {error}")))?;
+        let encoded = serde_json::to_string(keys).map_err(|error| {
+            StoreError::Corrupt(format!("setting keys could not serialize: {error}"))
+        })?;
         let rows = q(sql)
             .bind(encoded)
             .bind(rules_owner.unwrap_or(""))
@@ -458,27 +463,50 @@ mod personal_layer_tests {
     use crate::{NotificationRulesRow, ServerKey, Store};
     async fn exercise(store: Store) {
         let suffix = uuid::Uuid::new_v4().simple().to_string();
-        let (a, b, owner) = (format!("e9:a:{suffix}"), format!("e9:b:{suffix}"), format!("owner-{suffix}"));
+        let (a, b, owner) = (
+            format!("e9:a:{suffix}"),
+            format!("e9:b:{suffix}"),
+            format!("owner-{suffix}"),
+        );
         let (values, rules) = store.personal_layer(&[&a, &b], Some(&owner)).await.unwrap();
         assert!(values.is_empty() && rules.is_none(), "nothing stored");
         store.set_setting(&a, "{\"x\":1}").await.unwrap();
         let (values, rules) = store.personal_layer(&[&a, &b], Some(&owner)).await.unwrap();
-        assert_eq!(values.get(&a), store.get_setting(&a).await.unwrap().as_ref());
+        assert_eq!(
+            values.get(&a),
+            store.get_setting(&a).await.unwrap().as_ref()
+        );
         assert!(!values.contains_key(&b) && rules.is_none());
         for enabled in [true, false] {
-            store.put_personal_notification_rules(&NotificationRulesRow {
-                account_id: owner.clone(), rule_json: "{}".into(), quiet_hours_json: "{}".into(),
-                enabled, updated_at: "2026-11-25T00:00:00Z".into(),
-            }).await.unwrap();
+            store
+                .put_personal_notification_rules(&NotificationRulesRow {
+                    account_id: owner.clone(),
+                    rule_json: "{}".into(),
+                    quiet_hours_json: "{}".into(),
+                    enabled,
+                    updated_at: "2026-11-25T00:00:00Z".into(),
+                })
+                .await
+                .unwrap();
             let (_, rules) = store.personal_layer(&[&a], Some(&owner)).await.unwrap();
-            assert_eq!(rules, store.get_personal_notification_rules(&owner).await.unwrap().map(|r| r.enabled));
+            assert_eq!(
+                rules,
+                store
+                    .get_personal_notification_rules(&owner)
+                    .await
+                    .unwrap()
+                    .map(|r| r.enabled)
+            );
             assert_eq!(rules, Some(enabled));
         }
         // No owner: the rules are not read.
         let (_, rules) = store.personal_layer(&[&a], None).await.unwrap();
         assert_eq!(rules, None);
         // Another owner's rules never answer.
-        let (_, rules) = store.personal_layer(&[], Some("someone-else")).await.unwrap();
+        let (_, rules) = store
+            .personal_layer(&[], Some("someone-else"))
+            .await
+            .unwrap();
         assert_eq!(rules, None);
     }
     #[tokio::test]
@@ -487,7 +515,12 @@ mod personal_layer_tests {
     }
     #[tokio::test]
     async fn postgres_personal_layer_equals_the_separate_reads() {
-        let Some(url) = std::env::var("MW_TEST_PG").ok().filter(|url| !url.is_empty()) else { return };
+        let Some(url) = std::env::var("MW_TEST_PG")
+            .ok()
+            .filter(|url| !url.is_empty())
+        else {
+            return;
+        };
         exercise(Store::open(&url, ServerKey::generate()).await.unwrap()).await;
     }
 }

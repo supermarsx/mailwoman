@@ -9,7 +9,12 @@ async fn fixture(backend: &Backend) {
         .execute(backend)
         .await
         .unwrap();
-    for (id, label, owner) in [(1i64, "a", Some("x")), (2, "b", None), (3, "c", Some("x")), (4, "d", Some("y"))] {
+    for (id, label, owner) in [
+        (1i64, "a", Some("x")),
+        (2, "b", None),
+        (3, "c", Some("x")),
+        (4, "d", Some("y")),
+    ] {
         q("INSERT INTO unit_probe(id,label,owner) VALUES(?1,?2,?3)")
             .bind(id)
             .bind(label)
@@ -123,7 +128,10 @@ SELECT '?' || ?;
     );
     assert_eq!(unit.slots, vec![vec![0, 1, 0], vec![0, 9], vec![0]]);
     // Cached: the same text is returned for the same statements.
-    assert_eq!(sqlite_unit_text(&[A, B, C]).text.as_ptr(), unit.text.as_ptr());
+    assert_eq!(
+        sqlite_unit_text(&[A, B, C]).text.as_ptr(),
+        unit.text.as_ptr()
+    );
 }
 
 /// Reused, gapped and out-of-order numbers bind the right values when a
@@ -139,7 +147,10 @@ async fn sqlite_unit_binds_reused_and_late_numbers() {
     let set = || {
         vec![
             q("SELECT ?2 AS a, ?1 AS b, ?2 AS c").bind(1i64).bind(2i64),
-            q("SELECT ?3 AS a, ?1 AS b").bind(10i64).bind(20i64).bind(30i64),
+            q("SELECT ?3 AS a, ?1 AS b")
+                .bind(10i64)
+                .bind(20i64)
+                .bind(30i64),
             q("SELECT ?1 AS a").bind(7i64),
             // ?2 has no argument: NULL, as for a separate statement.
             q("SELECT ?2 IS NULL AS a").bind(1i64),
@@ -211,7 +222,10 @@ async fn cancelled_begin_waiting_for_the_write_lock_leaves_no_transaction() {
     for _ in 0..4 {
         let holder = backend.begin().await.unwrap();
         let waiting = tokio::time::timeout(Duration::from_millis(60), backend.begin()).await;
-        assert!(waiting.is_err(), "the second BEGIN IMMEDIATE must wait for the lock");
+        assert!(
+            waiting.is_err(),
+            "the second BEGIN IMMEDIATE must wait for the lock"
+        );
         drop(holder);
         // The cancelled waiter must not keep or later take the write lock.
         let next = tokio::time::timeout(Duration::from_secs(2), backend.begin())
@@ -255,4 +269,3 @@ async fn cancelled_begin_waiting_for_the_write_lock_leaves_no_transaction() {
     );
     pool.close().await;
 }
-

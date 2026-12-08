@@ -109,7 +109,7 @@ pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
         .unwrap_or_default()
         .to_string();
     let next = chrono::Utc::now().timestamp() + interval as i64;
-    let cached_days=number("maintenance.database.cachedBodyRetentionDays");
+    let cached_days = number("maintenance.database.cachedBodyRetentionDays");
     let expiry_options = mw_store::body_cache_expiry::CachedBodyExpiryOptions {
         enabled: enabled
             && settings.get("maintenance.database.expireCachedBodies") == Some(&Value::Bool(true))
@@ -155,18 +155,18 @@ pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
                 current["lastError"] = json!("cache-expiry-unavailable");
             }
         }
-        let change_options=mw_store::change_log_retention::ChangeLogRetentionOptions{
-            enabled:number("maintenance.database.changeLogRetentionDays")>0,
-            retention_days:number("maintenance.database.changeLogRetentionDays") as u32,
-            batch_rows:number("maintenance.database.changeLogBatchRows") as u32,
-            max_run_ms:number("maintenance.database.maxRunMs"),
-            max_wal_bytes:number("maintenance.database.maxWalMiB")*1024*1024,
+        let change_options = mw_store::change_log_retention::ChangeLogRetentionOptions {
+            enabled: number("maintenance.database.changeLogRetentionDays") > 0,
+            retention_days: number("maintenance.database.changeLogRetentionDays") as u32,
+            batch_rows: number("maintenance.database.changeLogBatchRows") as u32,
+            max_run_ms: number("maintenance.database.maxRunMs"),
+            max_wal_bytes: number("maintenance.database.maxWalMiB") * 1024 * 1024,
         };
-        match store.expire_change_log_resumable(change_options).await{
-            Ok(report)=>current["changeLogRetention"]=serde_json::to_value(report).unwrap(),
-            Err(error)=>{
+        match store.expire_change_log_resumable(change_options).await {
+            Ok(report) => current["changeLogRetention"] = serde_json::to_value(report).unwrap(),
+            Err(error) => {
                 tracing::warn!(%error,"Sync history retention deferred");
-                current["lastError"]=json!("change-log-retention-unavailable");
+                current["lastError"] = json!("change-log-retention-unavailable");
             }
         }
     }

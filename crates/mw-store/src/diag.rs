@@ -84,10 +84,15 @@ impl Store {
     pub async fn dashboard_session_clocks(&self) -> Result<Vec<DashboardSessionClock>, StoreError> {
         let rows = q("SELECT account_id,username,created_at,COALESCE(activity_at,created_at) AS last_activity FROM sessions WHERE linked_internal=0 ORDER BY account_id,id LIMIT 10001")
             .fetch_all(&self.backend).await?;
-        Ok(rows.into_iter().map(|row| DashboardSessionClock {
-            account_id: row.get_string("account_id"), username: row.get_string("username"),
-            created_at: row.get_string("created_at"), last_activity: row.get_string("last_activity"),
-        }).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| DashboardSessionClock {
+                account_id: row.get_string("account_id"),
+                username: row.get_string("username"),
+                created_at: row.get_string("created_at"),
+                last_activity: row.get_string("last_activity"),
+            })
+            .collect())
     }
 
     pub async fn dashboard_snapshot(
@@ -489,15 +494,43 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn clock_summary_does_not_decode_or_count_private_linked_sessions() {
-        let store=Store::open_in_memory(crate::ServerKey::generate()).await.unwrap();
-        let credentials=crate::Credentials{username:"one@example.test".into(),password:"private".into()};
-        let normal=store.create_session("account","one@example.test","https://example.test/session","https://example.test/api",&credentials).await.unwrap();
-        let linked=store.create_session("linked","two@example.test","https://example.test/session","https://example.test/api",&credentials).await.unwrap();
-        q("UPDATE sessions SET linked_internal=1,sealed_creds=?1 WHERE id=?2").bind(vec![0_u8;3]).bind(linked).execute(&store.backend).await.unwrap();
-        let rows=store.dashboard_session_clocks().await.unwrap();
-        assert_eq!(rows.len(),1);
-        assert_eq!(rows[0].account_id,"account");
-        assert_eq!(rows[0].username,"one@example.test");
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        let credentials = crate::Credentials {
+            username: "one@example.test".into(),
+            password: "private".into(),
+        };
+        let normal = store
+            .create_session(
+                "account",
+                "one@example.test",
+                "https://example.test/session",
+                "https://example.test/api",
+                &credentials,
+            )
+            .await
+            .unwrap();
+        let linked = store
+            .create_session(
+                "linked",
+                "two@example.test",
+                "https://example.test/session",
+                "https://example.test/api",
+                &credentials,
+            )
+            .await
+            .unwrap();
+        q("UPDATE sessions SET linked_internal=1,sealed_creds=?1 WHERE id=?2")
+            .bind(vec![0_u8; 3])
+            .bind(linked)
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        let rows = store.dashboard_session_clocks().await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].account_id, "account");
+        assert_eq!(rows[0].username, "one@example.test");
         assert!(store.get_session(&normal).await.is_ok());
     }
 

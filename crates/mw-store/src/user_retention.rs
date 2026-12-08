@@ -124,11 +124,13 @@ impl Store {
     }
 
     pub async fn retention_rule_count(&self, account_id: &str) -> Result<i64, StoreError> {
-        Ok(q("SELECT COUNT(*) AS n FROM user_retention_rule WHERE account_id=?1")
-            .bind(account_id)
-            .fetch_one(&self.backend)
-            .await?
-            .get_i64("n"))
+        Ok(
+            q("SELECT COUNT(*) AS n FROM user_retention_rule WHERE account_id=?1")
+                .bind(account_id)
+                .fetch_one(&self.backend)
+                .await?
+                .get_i64("n"),
+        )
     }
 
     /// Insert or replace one rule of the account named in the row. A row id that
@@ -150,7 +152,11 @@ impl Store {
     }
 
     /// Delete one rule; false when the account has no such rule.
-    pub async fn retention_rule_delete(&self, account_id: &str, id: &str) -> Result<bool, StoreError> {
+    pub async fn retention_rule_delete(
+        &self,
+        account_id: &str,
+        id: &str,
+    ) -> Result<bool, StoreError> {
         let n = q("DELETE FROM user_retention_rule WHERE account_id=?1 AND id=?2")
             .bind(account_id)
             .bind(id)
@@ -176,7 +182,9 @@ impl Store {
             .bind(account_id)
             .fetch_optional(&self.backend)
             .await?;
-        Ok(r.as_ref().map(account).unwrap_or_else(|| AccountRow::fresh(account_id)))
+        Ok(r.as_ref()
+            .map(account)
+            .unwrap_or_else(|| AccountRow::fresh(account_id)))
     }
 
     pub async fn retention_account_put(&self, a: &AccountRow) -> Result<(), StoreError> {
@@ -195,7 +203,10 @@ impl Store {
     }
 
     /// Accounts with at least one enabled rule, for the scheduled run.
-    pub async fn retention_accounts_with_rules(&self, limit: i64) -> Result<Vec<String>, StoreError> {
+    pub async fn retention_accounts_with_rules(
+        &self,
+        limit: i64,
+    ) -> Result<Vec<String>, StoreError> {
         let rows = q("SELECT DISTINCT account_id FROM user_retention_rule WHERE enabled=1 ORDER BY account_id LIMIT ?1")
             .bind(limit)
             .fetch_all(&self.backend)
@@ -221,7 +232,11 @@ impl Store {
     }
 
     /// An account's newest runs, newest first.
-    pub async fn retention_runs(&self, account_id: &str, limit: i64) -> Result<Vec<RunRow>, StoreError> {
+    pub async fn retention_runs(
+        &self,
+        account_id: &str,
+        limit: i64,
+    ) -> Result<Vec<RunRow>, StoreError> {
         let rows = q("SELECT id,account_id,started_at,finished_at,dry_run,triggered_by,matched,acted,errors,counts_json FROM user_retention_run WHERE account_id=?1 ORDER BY started_at DESC, id LIMIT ?2")
             .bind(account_id)
             .bind(limit.clamp(1, 200))
@@ -297,12 +312,23 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].name.as_str(), got[0].enabled), ("News 2", false));
         assert_eq!(s.retention_rule_count("a2").await.unwrap(), 0);
-        assert!(s.retention_accounts_with_rules(10).await.unwrap().is_empty());
+        assert!(
+            s.retention_accounts_with_rules(10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         r.enabled = true;
         s.retention_rule_put(&r).await.unwrap();
-        assert_eq!(s.retention_accounts_with_rules(10).await.unwrap(), vec!["a1"]);
+        assert_eq!(
+            s.retention_accounts_with_rules(10).await.unwrap(),
+            vec!["a1"]
+        );
 
-        assert_eq!(s.retention_account("a1").await.unwrap(), AccountRow::fresh("a1"));
+        assert_eq!(
+            s.retention_account("a1").await.unwrap(),
+            AccountRow::fresh("a1")
+        );
         let mut a = AccountRow::fresh("a1");
         a.undo_days = 3;
         s.retention_account_put(&a).await.unwrap();
@@ -325,7 +351,10 @@ mod tests {
             .unwrap();
         }
         let st = s.retention_rule_stats(0).await.unwrap();
-        assert_eq!((st.users_with_rules, st.rules, st.runs_since, st.acted_since), (1, 1, 1, 7));
+        assert_eq!(
+            (st.users_with_rules, st.rules, st.runs_since, st.acted_since),
+            (1, 1, 1, 7)
+        );
         assert_eq!(s.retention_runs("a1", 10).await.unwrap()[0].id, "run2");
         assert_eq!(s.retention_runs_prune(150).await.unwrap(), 1);
         s.retention_forget_account("a1").await.unwrap();

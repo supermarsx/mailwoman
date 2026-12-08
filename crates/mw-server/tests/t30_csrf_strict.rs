@@ -205,7 +205,8 @@ async fn admin_step_up(c: &reqwest::Client, base: &str, admin: &mut Signed) {
     assert_eq!(status, 200, "admin step-up must be granted: {body}");
     // A granted step-up replaces the admin session id (and with it the CSRF
     // token, which is derived from the id): hold the new ones, as a browser does.
-    let rotated = cookie_value(&set, "mw_admin_session").expect("step-up rotates the admin session id");
+    let rotated =
+        cookie_value(&set, "mw_admin_session").expect("step-up rotates the admin session id");
     admin.session = format!("mw_admin_session={rotated}");
     admin.token = cookie_value(&set, "mw_csrf").expect("step-up reissues mw_csrf");
 }
@@ -905,8 +906,16 @@ async fn routes_no_cookie_authorises_answer_as_with_strict_off() {
             Some(json!({ "pendingToken": "none", "method": "totp", "code": "000000" })),
         ),
         // Cookie consent: anonymous, no cookie read.
-        call("POST", "/api/cookies/consent", Some(json!({ "version": 1, "decision": "rejectAll" }))),
-        call("POST", "/api/cookies/detected", Some(json!({ "items": [] }))),
+        call(
+            "POST",
+            "/api/cookies/consent",
+            Some(json!({ "version": 1, "decision": "rejectAll" })),
+        ),
+        call(
+            "POST",
+            "/api/cookies/detected",
+            Some(json!({ "items": [] })),
+        ),
     ];
 
     for call in &machine {

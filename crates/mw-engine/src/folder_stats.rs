@@ -110,7 +110,12 @@ impl Engine {
         let mut list = Vec::new();
         let mut not_found = Vec::new();
         for id in ids.iter().filter_map(Value::as_str) {
-            let message = self.store().get_message(id).await.ok().filter(|m| m.account_id == account_id);
+            let message = self
+                .store()
+                .get_message(id)
+                .await
+                .ok()
+                .filter(|m| m.account_id == account_id);
             let Some(message) = message else {
                 not_found.push(json!(id));
                 continue;

@@ -57,17 +57,50 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     {
         use mw_store::account_drafts::{DraftClaim, DraftSave};
         let account_id = login["accountId"].as_str().unwrap();
-        let store = mw_store::Store::open(root.join("db.sqlite").to_str().unwrap(), mw_store::ServerKey::from_hex(KEY_HEX).unwrap()).await.unwrap();
-        let owner = store.native_personal_subject(account_id).await.unwrap().unwrap();
+        let store = mw_store::Store::open(
+            root.join("db.sqlite").to_str().unwrap(),
+            mw_store::ServerKey::from_hex(KEY_HEX).unwrap(),
+        )
+        .await
+        .unwrap();
+        let owner = store
+            .native_personal_subject(account_id)
+            .await
+            .unwrap()
+            .unwrap();
         let id = "interrupted-before-append";
         let operation = "interrupted";
-        let claim = DraftSave { owner: &owner, account_id, id, operation_id: operation,
-            expected_revision: None, state: b"{}", summary: b"{}", now: 1 };
-        assert!(matches!(store.claim_account_draft(&claim).await.unwrap(), DraftClaim::Claimed));
-        let recovered: Value = client.get(format!("{base}/api/account/drafts/{id}")).send().await.unwrap()
-            .error_for_status().unwrap().json().await.unwrap();
+        let claim = DraftSave {
+            owner: &owner,
+            account_id,
+            id,
+            operation_id: operation,
+            expected_revision: None,
+            state: b"{}",
+            summary: b"{}",
+            now: 1,
+        };
+        assert!(matches!(
+            store.claim_account_draft(&claim).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        let recovered: Value = client
+            .get(format!("{base}/api/account/drafts/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         assert_eq!(recovered["status"], "refused");
-        assert!(!store.record_account_draft_append_id(&owner, id, operation, "late@test").await.unwrap());
+        assert!(
+            !store
+                .record_account_draft_append_id(&owner, id, operation, "late@test")
+                .await
+                .unwrap()
+        );
         assert!(mail.messages.lock().await.is_empty());
     }
     let eml = concat!(
@@ -82,10 +115,22 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         "--outer--\r\n"
     );
     let import = format!("{base}/api/account/drafts/import");
-    let response = client.post(&import).header("content-type", "message/rfc822").body(eml).send().await.unwrap();
+    let response = client
+        .post(&import)
+        .header("content-type", "message/rfc822")
+        .body(eml)
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), 428);
-    let response = client.post(&import).header("content-type", "message/rfc822")
-        .header("x-mailwoman-storage-authority", authority).body(eml).send().await.unwrap();
+    let response = client
+        .post(&import)
+        .header("content-type", "message/rfc822")
+        .header("x-mailwoman-storage-authority", authority)
+        .body(eml)
+        .send()
+        .await
+        .unwrap();
     let status = response.status();
     let imported: Value = response.json().await.unwrap();
     assert_eq!(status, 200, "{imported}");
@@ -95,37 +140,83 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     assert_eq!(draft["cc"], "copy@example.org");
     assert_eq!(draft["bcc"], "blind@example.org");
     assert!(draft.get("fromOverride").is_none());
-    assert!(draft["bodyHtml"].as_str().unwrap().contains("cid:chart@test"));
+    assert!(
+        draft["bodyHtml"]
+            .as_str()
+            .unwrap()
+            .contains("cid:chart@test")
+    );
     assert_eq!(draft["inline"][0]["cid"], "chart@test");
     assert_eq!(draft["attachments"][0]["name"], "notes.txt");
     let image_blob = draft["inline"][0]["blobId"].as_str().unwrap();
-    let image = client.get(format!("{base}/jmap/download/{}/{image_blob}/chart.png", login["accountId"].as_str().unwrap()))
-        .send().await.unwrap().error_for_status().unwrap().bytes().await.unwrap();
+    let image = client
+        .get(format!(
+            "{base}/jmap/download/{}/{image_blob}/chart.png",
+            login["accountId"].as_str().unwrap()
+        ))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
     assert_eq!(image.as_ref(), &[1, 2, 3]);
-    assert!(mail.messages.lock().await.is_empty(), "opening an EML must not APPEND");
+    assert!(
+        mail.messages.lock().await.is_empty(),
+        "opening an EML must not APPEND"
+    );
     let roundtrip = format!("{base}/api/account/drafts/import-roundtrip");
     mail.refuse_next_append();
-    let response = client.put(&roundtrip).header("x-mailwoman-storage-authority", authority)
+    let response = client
+        .put(&roundtrip)
+        .header("x-mailwoman-storage-authority", authority)
         .json(&json!({"operationId":"refused-imported-copy","expectedRevision":null,"state":draft}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), 422);
-    assert_eq!(response.json::<Value>().await.unwrap()["code"], "draftSaveRefused");
+    assert_eq!(
+        response.json::<Value>().await.unwrap()["code"],
+        "draftSaveRefused"
+    );
     assert!(mail.messages.lock().await.is_empty());
 
     mail.omit_next_append_uid();
-    let response = client.put(&roundtrip).header("x-mailwoman-storage-authority", authority)
+    let response = client
+        .put(&roundtrip)
+        .header("x-mailwoman-storage-authority", authority)
         .json(&json!({"operationId":"save-imported-copy","expectedRevision":null,"state":draft}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), 409);
-    assert_eq!(response.json::<Value>().await.unwrap()["code"], "draftSaveUncertain");
-    let saved_import: Value = client.get(&roundtrip).send().await.unwrap()
-        .error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(
+        response.json::<Value>().await.unwrap()["code"],
+        "draftSaveUncertain"
+    );
+    let saved_import: Value = client
+        .get(&roundtrip)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     assert_eq!(saved_import["status"], "saved");
     assert_eq!(saved_import["state"]["attachments"][0]["name"], "notes.txt");
     assert_eq!(saved_import["state"]["inline"][0]["cid"], "chart@test");
     assert_eq!(mail.messages.lock().await.len(), 1);
-    let response = client.delete(&roundtrip).header("x-mailwoman-storage-authority", authority)
-        .json(&json!({"expectedRevision":saved_import["revision"]})).send().await.unwrap();
+    let response = client
+        .delete(&roundtrip)
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"expectedRevision":saved_import["revision"]}))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
     assert!(mail.messages.lock().await.is_empty());
     let upload: Value = client
@@ -438,15 +529,41 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     let status = response.status();
     let previous: Value = response.json().await.unwrap();
     assert_eq!(status, 200, "{previous}");
-    let store = mw_store::Store::open(root.join("db.sqlite").to_str().unwrap(), mw_store::ServerKey::from_hex(KEY_HEX).unwrap()).await.unwrap();
-    let owner = store.native_personal_subject(login["accountId"].as_str().unwrap()).await.unwrap().unwrap();
+    let store = mw_store::Store::open(
+        root.join("db.sqlite").to_str().unwrap(),
+        mw_store::ServerKey::from_hex(KEY_HEX).unwrap(),
+    )
+    .await
+    .unwrap();
+    let owner = store
+        .native_personal_subject(login["accountId"].as_str().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
     let revision = previous["revision"].as_str().unwrap();
     let email_id = previous["emailId"].as_str().unwrap();
-    assert!(matches!(store.claim_account_draft_discard(&owner, "pre-existing", Some(revision)).await.unwrap(),
-        mw_store::account_drafts::DraftDiscard::Ready(_)));
-    assert!(store.complete_account_draft_discard(&owner, "pre-existing", revision, email_id).await.unwrap());
-    let resolve: Value = client.get(format!("{base}/api/account/drafts/resolve"))
-        .query(&[("emailId", email_id)]).send().await.unwrap().json().await.unwrap();
+    assert!(matches!(
+        store
+            .claim_account_draft_discard(&owner, "pre-existing", Some(revision))
+            .await
+            .unwrap(),
+        mw_store::account_drafts::DraftDiscard::Ready(_)
+    ));
+    assert!(
+        store
+            .complete_account_draft_discard(&owner, "pre-existing", revision, email_id)
+            .await
+            .unwrap()
+    );
+    let resolve: Value = client
+        .get(format!("{base}/api/account/drafts/resolve"))
+        .query(&[("emailId", email_id)])
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     assert!(resolve["draft"].is_null());
 
     // Emulate an APPEND observed by sync after the request lost confirmation.
@@ -457,42 +574,107 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         let id = "unconfirmed-saved-copy";
         let operation = "confirmed-after-poll";
         let pending = serde_json::to_vec(&previous["state"]).unwrap();
-        let claim = DraftSave { owner: &owner, account_id, id, operation_id: operation,
-            expected_revision: None, state: &pending, summary: b"{}", now: 1 };
-        assert!(matches!(store.claim_account_draft(&claim).await.unwrap(), DraftClaim::Claimed));
-        let marker = store.get_message(email_id).await.unwrap().message_id.unwrap();
-        assert!(store.record_account_draft_append_id(&owner, id, operation, &marker).await.unwrap());
-        assert!(store.uncertain_account_draft(&owner, id, operation).await.unwrap());
-        let recovered: Value = client.get(format!("{base}/api/account/drafts/{id}")).send().await.unwrap()
-            .error_for_status().unwrap().json().await.unwrap();
+        let claim = DraftSave {
+            owner: &owner,
+            account_id,
+            id,
+            operation_id: operation,
+            expected_revision: None,
+            state: &pending,
+            summary: b"{}",
+            now: 1,
+        };
+        assert!(matches!(
+            store.claim_account_draft(&claim).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        let marker = store
+            .get_message(email_id)
+            .await
+            .unwrap()
+            .message_id
+            .unwrap();
+        assert!(
+            store
+                .record_account_draft_append_id(&owner, id, operation, &marker)
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .uncertain_account_draft(&owner, id, operation)
+                .await
+                .unwrap()
+        );
+        let recovered: Value = client
+            .get(format!("{base}/api/account/drafts/{id}"))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         assert_eq!(recovered["status"], "saved");
         assert_eq!(recovered["emailId"], email_id);
         assert_eq!(recovered["state"]["attachments"][0]["name"], "notes.txt");
         assert_eq!(mail.messages.lock().await.len(), 1);
         let revision = recovered["revision"].as_str().unwrap();
-        assert!(matches!(store.claim_account_draft_discard(&owner, id, Some(revision)).await.unwrap(),
-            mw_store::account_drafts::DraftDiscard::Ready(_)));
-        assert!(store.complete_account_draft_discard(&owner, id, revision, email_id).await.unwrap());
+        assert!(matches!(
+            store
+                .claim_account_draft_discard(&owner, id, Some(revision))
+                .await
+                .unwrap(),
+            mw_store::account_drafts::DraftDiscard::Ready(_)
+        ));
+        assert!(
+            store
+                .complete_account_draft_discard(&owner, id, revision, email_id)
+                .await
+                .unwrap()
+        );
     }
 
     let mut adopted_id = None;
     for _ in 0..2 {
-        let response = client.post(format!("{base}/api/account/drafts/adopt"))
+        let response = client
+            .post(format!("{base}/api/account/drafts/adopt"))
             .header("x-mailwoman-storage-authority", authority)
-            .json(&json!({"emailId":email_id})).send().await.unwrap();
+            .json(&json!({"emailId":email_id}))
+            .send()
+            .await
+            .unwrap();
         let status = response.status();
         let body: Value = response.json().await.unwrap();
         assert_eq!(status, 200, "{body}");
         assert_eq!(body["emailId"], email_id);
         assert_eq!(body["state"]["subject"], "Upstream draft");
         assert_eq!(body["state"]["to"], "older@example.org");
-        assert!(body["state"]["bodyHtml"].as_str().unwrap().contains("Existing draft body"));
+        assert!(
+            body["state"]["bodyHtml"]
+                .as_str()
+                .unwrap()
+                .contains("Existing draft body")
+        );
         assert_eq!(body["state"]["attachments"][0]["name"], "notes.txt");
-        assert!(body["state"]["attachments"][0]["blobId"].as_str().unwrap().starts_with(&format!("{email_id}.")));
+        assert!(
+            body["state"]["attachments"][0]["blobId"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("{email_id}."))
+        );
         let current_id = body["id"].as_str().unwrap().to_owned();
-        assert_eq!(adopted_id.get_or_insert(current_id.clone()).as_str(), current_id.as_str());
+        assert_eq!(
+            adopted_id.get_or_insert(current_id.clone()).as_str(),
+            current_id.as_str()
+        );
     }
-    assert_eq!(mail.messages.lock().await.len(), 1, "adoption never appends a copy");
+    assert_eq!(
+        mail.messages.lock().await.len(),
+        1,
+        "adoption never appends a copy"
+    );
 
     // The old copy is already absent upstream, but its cleanup marker may
     // survive an interrupted save. One Discard must finish both operations.
@@ -504,23 +686,44 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     for (operation_id, email_id) in [("old", old_email_id), ("replacement", email_id)] {
         use mw_store::account_drafts::{DraftClaim, DraftSave};
         let claim = DraftSave {
-            owner: &owner, account_id, id, operation_id, expected_revision: revision.as_deref(),
-            state, summary: b"{}", now: 1,
+            owner: &owner,
+            account_id,
+            id,
+            operation_id,
+            expected_revision: revision.as_deref(),
+            state,
+            summary: b"{}",
+            now: 1,
         };
-        assert!(matches!(store.claim_account_draft(&claim).await.unwrap(), DraftClaim::Claimed));
-        let row = store.complete_account_draft(&owner, id, operation_id, email_id, 1).await.unwrap().unwrap();
+        assert!(matches!(
+            store.claim_account_draft(&claim).await.unwrap(),
+            DraftClaim::Claimed
+        ));
+        let row = store
+            .complete_account_draft(&owner, id, operation_id, email_id, 1)
+            .await
+            .unwrap()
+            .unwrap();
         revision = row.revision;
     }
     let row = store.account_draft(&owner, id).await.unwrap().unwrap();
     assert_eq!(row.cleanup_email_id.as_deref(), Some(old_email_id));
-    let response = client.delete(format!("{base}/api/account/drafts/{id}"))
+    let response = client
+        .delete(format!("{base}/api/account/drafts/{id}"))
         .header("x-mailwoman-storage-authority", authority)
-        .json(&json!({"expectedRevision":"stale"})).send().await.unwrap();
+        .json(&json!({"expectedRevision":"stale"}))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), 409);
     assert_eq!(mail.messages.lock().await.len(), 1);
-    let discard = || client.delete(format!("{base}/api/account/drafts/{id}"))
-        .header("x-mailwoman-storage-authority", authority)
-        .json(&json!({"expectedRevision":revision})).send();
+    let discard = || {
+        client
+            .delete(format!("{base}/api/account/drafts/{id}"))
+            .header("x-mailwoman-storage-authority", authority)
+            .json(&json!({"expectedRevision":revision}))
+            .send()
+    };
     let (first, retry) = tokio::join!(discard(), discard());
     for response in [first.unwrap(), retry.unwrap()] {
         let status = response.status();

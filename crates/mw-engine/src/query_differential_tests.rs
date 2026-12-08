@@ -194,7 +194,11 @@ fn content(n: u32) -> Content {
         calendar_end: (n % 9 == 4).then(|| BASE + i64::from(n) * 86_400),
         // Undated mail (n % 11 == 5): no internaldate and no Date header, as a
         // POP3 server can deliver it; both sides date it epoch 0.
-        sent_at: if n % 11 == 5 { 0 } else { BASE - 3_600 * i64::from((n * 37) % 50) },
+        sent_at: if n % 11 == 5 {
+            0
+        } else {
+            BASE - 3_600 * i64::from((n * 37) % 50)
+        },
         has_attachment: false,
     }
 }
@@ -540,16 +544,21 @@ impl World {
             return;
         }
         self.engine
-            .publish_current_index(&acct.id, ids.clone(), crate::index_publication::PublicationMode::Rebuild)
+            .publish_current_index(
+                &acct.id,
+                ids.clone(),
+                crate::index_publication::PublicationMode::Rebuild,
+            )
             .await
             .unwrap();
         let messages = store.get_messages(&ids).await.unwrap();
         let mut sticky = self.sticky.lock().unwrap();
         for m in messages.into_iter().flatten() {
-            let derived: BTreeSet<String> = crate::mapping::flags_to_keywords(&crate::mapping::flags_from_json(&m.flags_json))
-                .into_keys()
-                .filter(|k| derived_name(k))
-                .collect();
+            let derived: BTreeSet<String> =
+                crate::mapping::flags_to_keywords(&crate::mapping::flags_from_json(&m.flags_json))
+                    .into_keys()
+                    .filter(|k| derived_name(k))
+                    .collect();
             sticky.insert(m.stable_id, derived);
         }
     }
@@ -582,7 +591,10 @@ impl World {
                     .as_deref()
                     .and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok())
                     .map(|d| d.timestamp());
-                let c = content.get(&m.stable_id).cloned().expect("generated content");
+                let c = content
+                    .get(&m.stable_id)
+                    .cloned()
+                    .expect("generated content");
                 // The index's date: internaldate, else the Date header.
                 let date = parsed.unwrap_or(c.sent_at);
                 out.push(Row {
@@ -1201,19 +1213,44 @@ pub(crate) fn fill(template: &str, w: &World, acct: &Account) -> String {
 /// An account with no folder and no saved search, registered with the engine.
 pub(crate) async fn empty_account(w: &World) -> Account {
     let store = w.engine.store();
-    let login = format!("e31c-{}-{}", std::process::id(), chrono::Utc::now().timestamp_micros());
+    let login = format!(
+        "e31c-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    );
     let id = store
         .create_account(
-            &NewAccount { kind: AccountKind::Imap, host: "fixture.invalid", port: 993, tls: "implicit", username: &login, sync_policy_json: "{}" },
-            &Credentials { username: login.clone(), password: "x".into() },
+            &NewAccount {
+                kind: AccountKind::Imap,
+                host: "fixture.invalid",
+                port: 993,
+                tls: "implicit",
+                username: &login,
+                sync_policy_json: "{}",
+            },
+            &Credentials {
+                username: login.clone(),
+                password: "x".into(),
+            },
         )
         .await
         .unwrap();
     w.engine.register_backend(
         id.clone(),
-        AccountRuntime::new(Arc::new(Remote { next_uid: AtomicU32::new(100_000) }), Arc::new(NoSend), "o0@fixture.invalid"),
+        AccountRuntime::new(
+            Arc::new(Remote {
+                next_uid: AtomicU32::new(100_000),
+            }),
+            Arc::new(NoSend),
+            "o0@fixture.invalid",
+        ),
     );
-    Account { id, folders: Vec::new(), saved: "e31-no-saved-search".into(), tag: "c" }
+    Account {
+        id,
+        folders: Vec::new(),
+        saved: "e31-no-saved-search".into(),
+        tag: "c",
+    }
 }
 
 /// The oracle: the expected ordered result of `filter` with `sort` for `acct`,
@@ -1390,14 +1427,19 @@ pub(crate) async fn check_path(
     let resp = r["methodResponses"][0].clone();
     // Was the answer ordered by SQL? The planner's R1, the unread count's
     // limit-1 id (planner only), or the plain folder / account listing.
-    let sql_route = crate::query_plan::TAKEN.with(|t| t.borrow()[taken_before..].contains(&crate::query_plan::Taken::Sql));
-    let shortcut = !legacy && w.engine.unread_count_shortcut_status().taken_limit1 > shortcut_before;
-    let default_sort = sort.json.is_null() || sort.json == json!([{"property": "receivedAt", "isAscending": false}]);
+    let sql_route = crate::query_plan::TAKEN
+        .with(|t| t.borrow()[taken_before..].contains(&crate::query_plan::Taken::Sql));
+    let shortcut =
+        !legacy && w.engine.unread_count_shortcut_status().taken_limit1 > shortcut_before;
+    let default_sort = sort.json.is_null()
+        || sort.json == json!([{"property": "receivedAt", "isAscending": false}]);
     let plain_listing = default_sort
         && serde_json::from_str::<serde_json::Map<String, Value>>(&filter)
             .unwrap()
             .iter()
-            .all(|(k, v)| k == "semantic" || (k == "inMailbox" && acct.folders.iter().any(|(_, id)| v == id)));
+            .all(|(k, v)| {
+                k == "semantic" || (k == "inMailbox" && acct.folders.iter().any(|(_, id)| v == id))
+            });
     let want = if sql_route || shortcut || plain_listing {
         expected(w, acct, rows, &filter, sort, true).0
     } else {
@@ -1514,7 +1556,15 @@ pub(crate) async fn run_matrix(w: &World, which: char, full: bool, context: &str
     let acct = w.account(which);
     w.rebuild_index(acct).await;
     let rows = w.rows(acct).await;
-    let mut n = run_matrix_leg(w, acct, &rows, full, &format!("{context} [stale index]"), true).await;
+    let mut n = run_matrix_leg(
+        w,
+        acct,
+        &rows,
+        full,
+        &format!("{context} [stale index]"),
+        true,
+    )
+    .await;
     w.engine.rebuild_search_index(&acct.id).await.unwrap();
     {
         // A rebuild writes each document from current SQL: an ingest-time
@@ -1531,15 +1581,32 @@ pub(crate) async fn run_matrix(w: &World, which: char, full: bool, context: &str
 
 /// One pass over the matrix: `planner_only` compares the planner with the
 /// oracle; otherwise both paths ([`check_one`]).
-async fn run_matrix_leg(w: &World, acct: &Account, rows: &[Row], full: bool, context: &str, planner_only: bool) -> usize {
+async fn run_matrix_leg(
+    w: &World,
+    acct: &Account,
+    rows: &[Row],
+    full: bool,
+    context: &str,
+    planner_only: bool,
+) -> usize {
     let rows = rows.to_vec();
     let one = |f: String, s: SortSpec, win: Window| {
         let rows = rows.clone();
         async move {
             if planner_only {
-                check_path(w, acct, &rows, &f, &s, win, &format!("{context} [planner]"), false, false)
-                    .await
-                    .expect("no unsupportedFilter");
+                check_path(
+                    w,
+                    acct,
+                    &rows,
+                    &f,
+                    &s,
+                    win,
+                    &format!("{context} [planner]"),
+                    false,
+                    false,
+                )
+                .await
+                .expect("no unsupportedFilter");
             } else {
                 check_one(w, acct, &rows, &f, &s, win, context).await;
             }

@@ -161,10 +161,22 @@ async fn token_allows_a_public_client() {
             r.send().await.unwrap().status().as_u16()
         }
     };
-    assert_eq!(get("/healthz".into(), Some("x-health-token"), TOKEN.into()).await, 200);
-    assert_eq!(get(format!("/healthz?token={TOKEN}"), None, String::new()).await, 200);
-    assert_eq!(get("/healthz".into(), Some("x-health-token"), "wrong".into()).await, 404);
-    assert_eq!(get("/healthz?token=wrong".into(), None, String::new()).await, 404);
+    assert_eq!(
+        get("/healthz".into(), Some("x-health-token"), TOKEN.into()).await,
+        200
+    );
+    assert_eq!(
+        get(format!("/healthz?token={TOKEN}"), None, String::new()).await,
+        200
+    );
+    assert_eq!(
+        get("/healthz".into(), Some("x-health-token"), "wrong".into()).await,
+        404
+    );
+    assert_eq!(
+        get("/healthz?token=wrong".into(), None, String::new()).await,
+        404
+    );
 }
 
 #[tokio::test]
@@ -201,7 +213,9 @@ async fn probe_policy_refresh_observes_writes_from_an_independent_store() {
         while via_proxy(addr, "/healthz", "8.8.8.8").await.0 != 404 {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
-    }).await.expect("the public probe must lose access after the settings change");
+    })
+    .await
+    .expect("the public probe must lose access after the settings change");
     assert_eq!(via_proxy(addr, "/healthz", "10.0.0.1").await.0, 200);
 }
 
@@ -210,14 +224,20 @@ async fn admitted_probe_requests_do_not_read_the_database() {
     use axum::{body::Body, extract::ConnectInfo, http::Request};
     use tower::ServiceExt;
 
-    let (app, _) = app_with_store("probe-request-io", &[
-        ("security.health.mode", json!("open")),
-        ("health.diskFreeMinPercent", json!(1)),
-    ]).await;
+    let (app, _) = app_with_store(
+        "probe-request-io",
+        &[
+            ("security.health.mode", json!("open")),
+            ("health.diskFreeMinPercent", json!(1)),
+        ],
+    )
+    .await;
     for path in ["/healthz", "/readyz"] {
         let request = Request::builder()
             .uri(path)
-            .extension(ConnectInfo("203.0.113.1:40000".parse::<SocketAddr>().unwrap()))
+            .extension(ConnectInfo(
+                "203.0.113.1:40000".parse::<SocketAddr>().unwrap(),
+            ))
             .body(Body::empty())
             .unwrap();
         let (response, queries) =
@@ -233,7 +253,10 @@ async fn admitted_probe_requests_do_not_read_the_database() {
 async fn raw_bad_host(addr: SocketAddr, from: u8, client_ip: &str) -> String {
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket
-        .bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, from)), 0))
+        .bind(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::new(127, 0, 0, from)),
+            0,
+        ))
         .unwrap();
     let mut stream = socket.connect(addr).await.unwrap();
     let request = format!(

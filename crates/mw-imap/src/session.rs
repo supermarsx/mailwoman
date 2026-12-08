@@ -416,8 +416,11 @@ impl Session {
         // Bound each group so a large hierarchy does not monopolize the wire.
         if !want_status {
             const STATUS_BATCH_SIZE: usize = 8;
-            let selectable: Vec<_> = entries.iter().filter(|e| e.selectable)
-                .map(|e| e.name.as_str()).collect();
+            let selectable: Vec<_> = entries
+                .iter()
+                .filter(|e| e.selectable)
+                .map(|e| e.name.as_str())
+                .collect();
             for batch in selectable.chunks(STATUS_BATCH_SIZE) {
                 for (mailbox, attrs) in self.conn.status_batch(batch, &status_items).await? {
                     status.insert(mailbox, StatusCounts::from_attrs(&attrs));
@@ -702,7 +705,11 @@ impl Session {
         }
         self.ensure_selected_ref(mailbox).await?;
         let set = format_uid_set(uids);
-        let tagged = self.conn.execute(&format!("UID FETCH {set} (UID RFC822.SIZE)")).await?.ok()?;
+        let tagged = self
+            .conn
+            .execute(&format!("UID FETCH {set} (UID RFC822.SIZE)"))
+            .await?
+            .ok()?;
         for item in collect_fetches(tagged) {
             if let (Some(uid), Some(size)) = (item.uid, item.size) {
                 out.insert(uid, u64::from(size));
@@ -2717,9 +2724,18 @@ mod forwarded_flag_tests {
 
     #[test]
     fn forwarded_keyword_is_case_normalised_both_ways() {
-        assert_eq!(imap_to_flag("$Forwarded"), Flag::Keyword("$forwarded".into()));
-        assert_eq!(imap_to_flag("$FORWARDED"), Flag::Keyword("$forwarded".into()));
-        assert_eq!(flag_to_imap(&Flag::Keyword("$forwarded".into())), "$Forwarded");
+        assert_eq!(
+            imap_to_flag("$Forwarded"),
+            Flag::Keyword("$forwarded".into())
+        );
+        assert_eq!(
+            imap_to_flag("$FORWARDED"),
+            Flag::Keyword("$forwarded".into())
+        );
+        assert_eq!(
+            flag_to_imap(&Flag::Keyword("$forwarded".into())),
+            "$Forwarded"
+        );
         assert_eq!(flag_to_imap(&Flag::Keyword("$other".into())), "$other");
     }
 }

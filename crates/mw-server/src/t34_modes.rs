@@ -120,7 +120,9 @@ pub(crate) fn validate_from(
     // from 1 to 86400 (an empty value is not the default there either).
     if !postgres
         && let Some(raw) = var("MW_SQLITE_STARTUP_TIMEOUT_SECONDS")
-        && !raw.parse::<u64>().is_ok_and(|seconds| (1..=86_400).contains(&seconds))
+        && !raw
+            .parse::<u64>()
+            .is_ok_and(|seconds| (1..=86_400).contains(&seconds))
     {
         // The same text mw-store reports (docs/admin/database-startup.md).
         return Err("MW_SQLITE_STARTUP_TIMEOUT_SECONDS must be an integer from 1 to 86400".into());
@@ -131,7 +133,15 @@ pub(crate) fn validate_from(
         mw_store::parse_sqlite_writer_mode(var("MW_SQLITE_WRITER").as_deref())?;
     }
 
-    Ok(Modes { guard, guard_live, postgres, index, accounting, accounting_effective, warnings })
+    Ok(Modes {
+        guard,
+        guard_live,
+        postgres,
+        index,
+        accounting,
+        accounting_effective,
+        warnings,
+    })
 }
 
 impl Modes {
@@ -255,7 +265,9 @@ pub(crate) fn held_store() -> Option<mw_store::Store> {
 /// (PostgreSQL only; a no-op in mode off and on SQLite). Call after
 /// [`hold_for_shutdown`]. `Err` names what failed: refuse to start.
 pub async fn validate_guard_snapshot_store() -> Result<(), String> {
-    let Some(store) = held_store() else { return Ok(()) };
+    let Some(store) = held_store() else {
+        return Ok(());
+    };
     crate::guard_snapshot_startup::validate(&store, snapshot::mode()).await
 }
 
@@ -271,7 +283,13 @@ impl Held {
         request_history: Arc<crate::request_history::Recorder>,
         client_timing: Arc<crate::client_timing::Recorder>,
     ) -> Self {
-        Self { store, engine, protection, request_history, client_timing }
+        Self {
+            store,
+            engine,
+            protection,
+            request_history,
+            client_timing,
+        }
     }
 
     /// Index publication first (its jobs were accepted by requests that have
@@ -293,26 +311,49 @@ impl Held {
                 false
             }
         };
-        let saved = |what: &str, result: Result<Result<(), mw_store::StoreError>, tokio::time::error::Elapsed>| match result {
+        let saved = |what: &str,
+                     result: Result<
+            Result<(), mw_store::StoreError>,
+            tokio::time::error::Elapsed,
+        >| match result {
             Ok(Ok(())) => true,
             _ => {
-                tracing::warn!("{what}: shutdown save did not complete; the last interval is not stored");
+                tracing::warn!(
+                    "{what}: shutdown save did not complete; the last interval is not stored"
+                );
                 false
             }
         };
-        let _ = tokio::time::timeout(RECORDER_SAVE_BUDGET, self.store.flush_session_touches()).await; // t50hp-e22: buffered last_seen
+        let _ =
+            tokio::time::timeout(RECORDER_SAVE_BUDGET, self.store.flush_session_touches()).await; // t50hp-e22: buffered last_seen
         let request_history_saved = saved(
             "request history",
-            tokio::time::timeout(RECORDER_SAVE_BUDGET, self.request_history.flush_now(&self.store)).await,
+            tokio::time::timeout(
+                RECORDER_SAVE_BUDGET,
+                self.request_history.flush_now(&self.store),
+            )
+            .await,
         );
         let client_timing_saved = saved(
             "client timing",
-            tokio::time::timeout(RECORDER_SAVE_BUDGET, self.client_timing.flush_now(&self.store)).await,
+            tokio::time::timeout(
+                RECORDER_SAVE_BUDGET,
+                self.client_timing.flush_now(&self.store),
+            )
+            .await,
         );
         // MW_SQLITE_WRITER=group: every write submitted by now (including the
         // flushes above) is answered before the handles drop. No-op otherwise.
-        let _ = self.store.drain_sqlite_writer(tokio::time::Instant::now() + RECORDER_SAVE_BUDGET).await;
-        DrainReport { index_drained, accounting_flushed, request_history_saved, client_timing_saved }
+        let _ = self
+            .store
+            .drain_sqlite_writer(tokio::time::Instant::now() + RECORDER_SAVE_BUDGET)
+            .await;
+        DrainReport {
+            index_drained,
+            accounting_flushed,
+            request_history_saved,
+            client_timing_saved,
+        }
     }
 }
 

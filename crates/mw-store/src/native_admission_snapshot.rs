@@ -65,31 +65,57 @@ impl std::fmt::Debug for NativeAdmissionSnapshot {
             .finish_non_exhaustive()
     }
 }
-#[derive(Clone,Copy,PartialEq,Eq,PartialOrd,Ord,Hash,Debug)]
-pub enum NativeAdmissionSharedKind { Directory,Domain,Account,Flags }
-pub struct NativeAdmissionSharedPart {
-    scope:uuid::Uuid,
-    kind:NativeAdmissionSharedKind,
-    input:String,
-    rows:Vec<Row>,
-    retained:usize,
-    binding:NativeAdmissionPartBinding,
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum NativeAdmissionSharedKind {
+    Directory,
+    Domain,
+    Account,
+    Flags,
 }
-#[derive(PartialEq,Eq)]
-struct NativeAdmissionPartBinding {account:Option<String>,keys:Vec<String>}
+pub struct NativeAdmissionSharedPart {
+    scope: uuid::Uuid,
+    kind: NativeAdmissionSharedKind,
+    input: String,
+    rows: Vec<Row>,
+    retained: usize,
+    binding: NativeAdmissionPartBinding,
+}
+#[derive(PartialEq, Eq)]
+struct NativeAdmissionPartBinding {
+    account: Option<String>,
+    keys: Vec<String>,
+}
 impl std::fmt::Debug for NativeAdmissionSharedPart {
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.debug_struct("NativeAdmissionSharedPart").field("kind",&self.kind).field("rows",&self.rows.len()).finish_non_exhaustive()}
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NativeAdmissionSharedPart")
+            .field("kind", &self.kind)
+            .field("rows", &self.rows.len())
+            .finish_non_exhaustive()
+    }
 }
 impl NativeAdmissionSharedPart {
-    pub fn kind(&self)->NativeAdmissionSharedKind {self.kind}
-    pub fn input(&self)->&str {&self.input}
+    pub fn kind(&self) -> NativeAdmissionSharedKind {
+        self.kind
+    }
+    pub fn input(&self) -> &str {
+        &self.input
+    }
     /// Conservative logical retained-data accounting, not RSS/allocator proof.
-    pub fn retained_bytes(&self)->usize {self.retained}
+    pub fn retained_bytes(&self) -> usize {
+        self.retained
+    }
 }
-fn publication_row_bytes(row:&Row)->usize {row.retained_data_bytes().saturating_add(1024)}
+fn publication_row_bytes(row: &Row) -> usize {
+    row.retained_data_bytes().saturating_add(1024)
+}
 pub(crate) struct NativeAuthoritySeedSource {
-    pub session:String,pub account:String,pub username:String,pub account_username:String,
-    pub principal:String,pub binding:String,pub sealed:Vec<u8>,
+    pub session: String,
+    pub account: String,
+    pub username: String,
+    pub account_username: String,
+    pub principal: String,
+    pub binding: String,
+    pub sealed: Vec<u8>,
 }
 pub struct NativeSessionSource {
     pub session: Session,
@@ -173,61 +199,135 @@ fn check(r: &Row) -> Result<(), StoreError> {
     Ok(())
 }
 impl NativeAdmissionSnapshot {
-    fn iter_rows(&self) -> impl Iterator<Item=&Row> {
-        self.rows.iter().chain(self.shared.iter().flat_map(|part|part.rows.iter()))
+    fn iter_rows(&self) -> impl Iterator<Item = &Row> {
+        self.rows
+            .iter()
+            .chain(self.shared.iter().flat_map(|part| part.rows.iter()))
     }
-    fn iter_tag<'a>(&'a self,tag:&'static str)->impl Iterator<Item=&'a Row> {
-        let kind=match tag {
-            "hold"=>Some(NativeAdmissionSharedKind::Directory),
-            "domain"=>Some(NativeAdmissionSharedKind::Domain),
-            "flag"=>Some(NativeAdmissionSharedKind::Flags),
-            "account"|"account-credentials"|"names"|"account-session"|"zero"|"restriction"=>Some(NativeAdmissionSharedKind::Account),
-            _=>None,
+    fn iter_tag<'a>(&'a self, tag: &'static str) -> impl Iterator<Item = &'a Row> {
+        let kind = match tag {
+            "hold" => Some(NativeAdmissionSharedKind::Directory),
+            "domain" => Some(NativeAdmissionSharedKind::Domain),
+            "flag" => Some(NativeAdmissionSharedKind::Flags),
+            "account"
+            | "account-credentials"
+            | "names"
+            | "account-session"
+            | "zero"
+            | "restriction" => Some(NativeAdmissionSharedKind::Account),
+            _ => None,
         };
-        self.rows.iter().filter(move |r|r.get_string("tag")==tag).chain(
-            self.shared.iter().filter(move |p|Some(p.kind)==kind).flat_map(|p|p.rows.iter()).filter(move |r|r.get_string("tag")==tag))
+        self.rows
+            .iter()
+            .filter(move |r| r.get_string("tag") == tag)
+            .chain(
+                self.shared
+                    .iter()
+                    .filter(move |p| Some(p.kind) == kind)
+                    .flat_map(|p| p.rows.iter())
+                    .filter(move |r| r.get_string("tag") == tag),
+            )
     }
     /// Cold publication only: share already bounded source rows hierarchically.
     /// Parts contain sealed bytes/metadata, never a decoded Session/password or
     /// allow predicate. Version matching remains the caller's separate duty.
     pub fn split_publication_parts(&mut self) {
-        if !self.shared.is_empty() { return; }
-        let account=self.rows.iter().find(|r|r.get_string("tag")=="session")
-            .and_then(|r|r.try_get_opt_string("account_id").ok().flatten());
-        let mut groups: BTreeMap<(NativeAdmissionSharedKind,String),Vec<Row>>=BTreeMap::new();
-        let mut own=Vec::new();
-        for row in std::mem::take(&mut self.rows) {
-            let tag=row.get_string("tag");
-            let group=match tag.as_str() {
-                "hold"=>Some((NativeAdmissionSharedKind::Directory,String::new())),
-                "domain"=>Some((NativeAdmissionSharedKind::Domain,row.get_string("input"))),
-                "account"|"account-credentials"|"names"|"account-session"|"zero"|"restriction"=>Some((NativeAdmissionSharedKind::Account,String::new())),
-                "flag"=>Some((NativeAdmissionSharedKind::Flags,String::new())),
-                _=>None,
-            };
-            if let Some(key)=group { groups.entry(key).or_default().push(row); } else {own.push(row);}
+        if !self.shared.is_empty() {
+            return;
         }
-        self.rows=own;
-        self.shared=groups.into_iter().map(|((kind,input),rows)|{
-            let binding=NativeAdmissionPartBinding {
-                account:if matches!(kind,NativeAdmissionSharedKind::Account|NativeAdmissionSharedKind::Flags) {account.clone()}else{None},
-                keys:if kind==NativeAdmissionSharedKind::Flags {self.requested.keys.clone()}else{Vec::new()},
+        let account = self
+            .rows
+            .iter()
+            .find(|r| r.get_string("tag") == "session")
+            .and_then(|r| r.try_get_opt_string("account_id").ok().flatten());
+        let mut groups: BTreeMap<(NativeAdmissionSharedKind, String), Vec<Row>> = BTreeMap::new();
+        let mut own = Vec::new();
+        for row in std::mem::take(&mut self.rows) {
+            let tag = row.get_string("tag");
+            let group = match tag.as_str() {
+                "hold" => Some((NativeAdmissionSharedKind::Directory, String::new())),
+                "domain" => Some((NativeAdmissionSharedKind::Domain, row.get_string("input"))),
+                "account"
+                | "account-credentials"
+                | "names"
+                | "account-session"
+                | "zero"
+                | "restriction" => Some((NativeAdmissionSharedKind::Account, String::new())),
+                "flag" => Some((NativeAdmissionSharedKind::Flags, String::new())),
+                _ => None,
             };
-            let retained=rows.iter().map(publication_row_bytes).sum::<usize>()+input.len()
-                +binding.account.as_ref().map_or(0,String::len)+binding.keys.iter().map(|s|s.len()+32).sum::<usize>()+128;
-            std::sync::Arc::new(NativeAdmissionSharedPart {scope:self.scope,kind,input,rows,retained,binding})
-        }).collect();
+            if let Some(key) = group {
+                groups.entry(key).or_default().push(row);
+            } else {
+                own.push(row);
+            }
+        }
+        self.rows = own;
+        self.shared = groups
+            .into_iter()
+            .map(|((kind, input), rows)| {
+                let binding = NativeAdmissionPartBinding {
+                    account: if matches!(
+                        kind,
+                        NativeAdmissionSharedKind::Account | NativeAdmissionSharedKind::Flags
+                    ) {
+                        account.clone()
+                    } else {
+                        None
+                    },
+                    keys: if kind == NativeAdmissionSharedKind::Flags {
+                        self.requested.keys.clone()
+                    } else {
+                        Vec::new()
+                    },
+                };
+                let retained = rows.iter().map(publication_row_bytes).sum::<usize>()
+                    + input.len()
+                    + binding.account.as_ref().map_or(0, String::len)
+                    + binding.keys.iter().map(|s| s.len() + 32).sum::<usize>()
+                    + 128;
+                std::sync::Arc::new(NativeAdmissionSharedPart {
+                    scope: self.scope,
+                    kind,
+                    input,
+                    rows,
+                    retained,
+                    binding,
+                })
+            })
+            .collect();
     }
-    pub fn publication_flag_keys(&self)->Vec<String> { self.requested.keys.clone() }
-    pub fn publication_parts(&self)->&[std::sync::Arc<NativeAdmissionSharedPart>] { &self.shared }
-    pub fn replace_publication_part(&mut self,index:usize,part:std::sync::Arc<NativeAdmissionSharedPart>)->Result<(),StoreError> {
-        let Some(old)=self.shared.get(index) else {return Err(corrupt("shared part index"));};
-        if part.scope!=self.scope || old.kind!=part.kind || old.input!=part.input || old.binding!=part.binding
-            || (matches!(part.kind,NativeAdmissionSharedKind::Account|NativeAdmissionSharedKind::Flags) && part.binding.account.is_none())
-        {return Err(corrupt("foreign shared part"));}
-        self.shared[index]=part;Ok(())
+    pub fn publication_flag_keys(&self) -> Vec<String> {
+        self.requested.keys.clone()
     }
-    pub fn publication_own_bytes(&self)->usize { self.rows.iter().map(publication_row_bytes).sum() }
+    pub fn publication_parts(&self) -> &[std::sync::Arc<NativeAdmissionSharedPart>] {
+        &self.shared
+    }
+    pub fn replace_publication_part(
+        &mut self,
+        index: usize,
+        part: std::sync::Arc<NativeAdmissionSharedPart>,
+    ) -> Result<(), StoreError> {
+        let Some(old) = self.shared.get(index) else {
+            return Err(corrupt("shared part index"));
+        };
+        if part.scope != self.scope
+            || old.kind != part.kind
+            || old.input != part.input
+            || old.binding != part.binding
+            || (matches!(
+                part.kind,
+                NativeAdmissionSharedKind::Account | NativeAdmissionSharedKind::Flags
+            ) && part.binding.account.is_none())
+        {
+            return Err(corrupt("foreign shared part"));
+        }
+        self.shared[index] = part;
+        Ok(())
+    }
+    pub fn publication_own_bytes(&self) -> usize {
+        self.rows.iter().map(publication_row_bytes).sum()
+    }
     fn one(&self, tag: &'static str) -> Result<Option<&Row>, StoreError> {
         let row = self.iter_tag(tag).next();
         if let Some(r) = row {
@@ -235,15 +335,46 @@ impl NativeAdmissionSnapshot {
         }
         Ok(row)
     }
-    pub(crate) fn authority_seed_source(&self,store:&Store)->Result<Option<NativeAuthoritySeedSource>,StoreError> {
+    pub(crate) fn authority_seed_source(
+        &self,
+        store: &Store,
+    ) -> Result<Option<NativeAuthoritySeedSource>, StoreError> {
         self.scoped(store)?;
-        let Some(row)=self.one("session")? else {return Ok(None);};
-        let Some(account)=self.account()? else {return Ok(None);};
-        let Some(principal)=self.principal()? else {return Ok(None);};
-        let sealed=row.get_blob("sealed_creds");
-        if sealed.len()>64*1024 {return Ok(None);}
-        let source=NativeAuthoritySeedSource {session:text(row,"id")?,account:account.id,username:text(row,"username")?,account_username:account.username,principal:principal.principal_id,binding:principal.binding_id,sealed};
-        if [&source.session,&source.account,&source.username,&source.account_username,&source.principal,&source.binding].iter().any(|s|s.len()>1024) {return Ok(None);}
+        let Some(row) = self.one("session")? else {
+            return Ok(None);
+        };
+        let Some(account) = self.account()? else {
+            return Ok(None);
+        };
+        let Some(principal) = self.principal()? else {
+            return Ok(None);
+        };
+        let sealed = row.get_blob("sealed_creds");
+        if sealed.len() > 64 * 1024 {
+            return Ok(None);
+        }
+        let source = NativeAuthoritySeedSource {
+            session: text(row, "id")?,
+            account: account.id,
+            username: text(row, "username")?,
+            account_username: account.username,
+            principal: principal.principal_id,
+            binding: principal.binding_id,
+            sealed,
+        };
+        if [
+            &source.session,
+            &source.account,
+            &source.username,
+            &source.account_username,
+            &source.principal,
+            &source.binding,
+        ]
+        .iter()
+        .any(|s| s.len() > 1024)
+        {
+            return Ok(None);
+        }
         Ok(Some(source))
     }
     /// Coverage of query shaping ONLY; never an admission/identity decision.
@@ -265,14 +396,31 @@ impl NativeAdmissionSnapshot {
     /// Compare to the request-only completed auth witness using fields from
     /// THIS final composite. No later primary-only SELECT may replace its wider
     /// flags/credential/domain/clock observation as the last source read.
-    pub fn matches_primary_policy_witness(&self,store:&Store,expected:&crate::primary_policy_snapshot::PrimaryPolicyWitness)->Result<bool,StoreError> {
+    pub fn matches_primary_policy_witness(
+        &self,
+        store: &Store,
+        expected: &crate::primary_policy_snapshot::PrimaryPolicyWitness,
+    ) -> Result<bool, StoreError> {
         self.scoped(store)?;
-        let Some(row)=self.one("session")? else {return Ok(false);};
-        let Some(account)=self.account()? else {return Ok(false);};
-        let id=text(row,"id")?;let owner=text(row,"account_id")?;let username=text(row,"username")?;
-        let jmap=text(row,"jmap_url")?;let api=text(row,"api_url")?;
-        let identity=self.principal()?;
-        let witness=store.primary_policy_witness_from_parts([&id,&owner,&username,&jmap,&api],&row.get_blob("sealed_creds"),Some(account.kind.as_str()),identity.as_ref(),self.revision(store)?.number());
+        let Some(row) = self.one("session")? else {
+            return Ok(false);
+        };
+        let Some(account) = self.account()? else {
+            return Ok(false);
+        };
+        let id = text(row, "id")?;
+        let owner = text(row, "account_id")?;
+        let username = text(row, "username")?;
+        let jmap = text(row, "jmap_url")?;
+        let api = text(row, "api_url")?;
+        let identity = self.principal()?;
+        let witness = store.primary_policy_witness_from_parts(
+            [&id, &owner, &username, &jmap, &api],
+            &row.get_blob("sealed_creds"),
+            Some(account.kind.as_str()),
+            identity.as_ref(),
+            self.revision(store)?.number(),
+        );
         Ok(expected.matches(&witness))
     }
     pub fn revision(&self, store: &Store) -> Result<SettingsReadRevision, StoreError> {
@@ -344,18 +492,33 @@ impl NativeAdmissionSnapshot {
     }
     /// Native namespace derivation from this observation's active, owner-bound
     /// primary identity. This does not authenticate or approve the request.
-    pub fn native_subjects(&self, store: &Store) -> Result<Option<crate::identity_principal::VerifiedSessionSubjects>, StoreError> {
+    pub fn native_subjects(
+        &self,
+        store: &Store,
+    ) -> Result<Option<crate::identity_principal::VerifiedSessionSubjects>, StoreError> {
         self.scoped(store)?;
-        let Some(source) = self.session(store)? else { return Ok(None); };
-        let Some(account) = self.account()? else { return Ok(None); };
-        let Some(principal) = self.principal()? else { return Ok(None); };
-        if source.session.jmap_url != "engine" || source.session.api_url != "engine"
+        let Some(source) = self.session(store)? else {
+            return Ok(None);
+        };
+        let Some(account) = self.account()? else {
+            return Ok(None);
+        };
+        let Some(principal) = self.principal()? else {
+            return Ok(None);
+        };
+        if source.session.jmap_url != "engine"
+            || source.session.api_url != "engine"
             || account.id != source.session.account_id
             || principal.primary_account_id != account.id
             || principal.principal_id != principal.binding_principal_id
-            || principal.state != "active" || principal.retired_at.is_some()
-        { return Ok(None); }
-        Ok(Some(store.native_subjects_for_verified_account(&account.id)))
+            || principal.state != "active"
+            || principal.retired_at.is_some()
+        {
+            return Ok(None);
+        }
+        Ok(Some(
+            store.native_subjects_for_verified_account(&account.id),
+        ))
     }
     pub fn names(&self) -> Result<Vec<String>, StoreError> {
         match self.one("names")? {
@@ -373,17 +536,27 @@ impl NativeAdmissionSnapshot {
     /// ordinary reader. A 33rd row requires its complete original fallback.
     /// Sealed credentials never leave this Store-bound snapshot as ciphertext
     /// or password: only the same optional login-name projection is returned.
-    pub fn account_session_names(&self, store: &Store) -> Result<Option<Vec<crate::SessionNames>>, StoreError> {
+    pub fn account_session_names(
+        &self,
+        store: &Store,
+    ) -> Result<Option<Vec<crate::SessionNames>>, StoreError> {
         self.scoped(store)?;
         let rows = self.iter_tag("account-session").collect::<Vec<_>>();
-        if rows.len() > 32 { return Ok(None); }
-        rows.into_iter().map(|row| {
-            check(row)?;
-            Ok(crate::SessionNames {
-                username: text(row, "sibling_username")?,
-                login_name: store.open_session_creds(&row.get_blob("sibling_sealed_creds")).map(|creds| creds.username),
+        if rows.len() > 32 {
+            return Ok(None);
+        }
+        rows.into_iter()
+            .map(|row| {
+                check(row)?;
+                Ok(crate::SessionNames {
+                    username: text(row, "sibling_username")?,
+                    login_name: store
+                        .open_session_creds(&row.get_blob("sibling_sealed_creds"))
+                        .map(|creds| creds.username),
+                })
             })
-        }).collect::<Result<Vec<_>, StoreError>>().map(Some)
+            .collect::<Result<Vec<_>, StoreError>>()
+            .map(Some)
     }
     pub fn principal(&self) -> Result<Option<NativePrincipalSource>, StoreError> {
         let Some(r) = self.one("principal")? else {
@@ -462,8 +635,7 @@ impl NativeAdmissionSnapshot {
             .unwrap_or(false))
     }
     pub fn restrictions(&self) -> Result<Vec<crate::privacy::RestrictionRow>, StoreError> {
-        let rows = self.iter_tag("restriction")
-            .collect::<Vec<_>>();
+        let rows = self.iter_tag("restriction").collect::<Vec<_>>();
         if rows.len() > 64 {
             return Err(corrupt("restriction count requires fallback"));
         }
@@ -655,11 +827,25 @@ fn build_sql(pg: bool) -> String {
             vec![n("enabled", "z.enabled")],
         ),
     ];
-    let mut account_sessions = section("account-session", "FROM account_sessions a_names LEFT JOIN sessions a_s ON a_s.id=a_names.source_id", vec![
-        t("sibling_username", "a_s.username"),
-        Field { name: "sibling_sealed_creds", expr: "a_s.sealed_creds".into(), kind: Kind::Blob, nullable: false },
-    ]);
-    account_sessions.order = if pg { "LPAD(CAST(a_names.ordinal AS TEXT),3,'0')" } else { "printf('%03d',a_names.ordinal)" }.into();
+    let mut account_sessions = section(
+        "account-session",
+        "FROM account_sessions a_names LEFT JOIN sessions a_s ON a_s.id=a_names.source_id",
+        vec![
+            t("sibling_username", "a_s.username"),
+            Field {
+                name: "sibling_sealed_creds",
+                expr: "a_s.sealed_creds".into(),
+                kind: Kind::Blob,
+                nullable: false,
+            },
+        ],
+    );
+    account_sessions.order = if pg {
+        "LPAD(CAST(a_names.ordinal AS TEXT),3,'0')"
+    } else {
+        "printf('%03d',a_names.ordinal)"
+    }
+    .into();
     sections.push(account_sessions);
     let mut domains = section(
         "domain",
@@ -779,7 +965,7 @@ impl Store {
         Ok(NativeAdmissionSnapshot {
             scope: self.cache_scope(),
             rows,
-            shared:Vec::new(),
+            shared: Vec::new(),
             requested: request.clone(),
         })
     }

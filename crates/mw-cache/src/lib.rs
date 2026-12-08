@@ -476,10 +476,14 @@ impl Cache {
         let nk = namespaced(class, key);
         let key_ref = nk.as_str();
         self.inner
-            .guarded(Layer::General, |cache| async move { cache.invalidate(key_ref).await })
+            .guarded(Layer::General, |cache| async move {
+                cache.invalidate(key_ref).await
+            })
             .await;
         self.inner
-            .guarded(Layer::Mail, |cache| async move { cache.invalidate(key_ref).await })
+            .guarded(Layer::Mail, |cache| async move {
+                cache.invalidate(key_ref).await
+            })
             .await;
         if policy.has(CacheLayer::Redis)
             && let Some(client) = &self.inner.redis
@@ -577,13 +581,15 @@ impl Cache {
         if memory && let Some(entry) = self.inner.memory_get(Layer::Mail, &nk).await {
             return Ok(PlaintextDerived(Some((*entry.bytes).clone())));
         }
-        if redis && let Some(sealed) = self.redis_get(&nk).await
-            && let Some(bytes) = self.open_mail_value(&nk, &sealed) {
-                if memory {
-                    self.mail_put(&nk, bytes.clone(), ttl).await;
-                }
-                return Ok(PlaintextDerived(Some(bytes)));
+        if redis
+            && let Some(sealed) = self.redis_get(&nk).await
+            && let Some(bytes) = self.open_mail_value(&nk, &sealed)
+        {
+            if memory {
+                self.mail_put(&nk, bytes.clone(), ttl).await;
             }
+            return Ok(PlaintextDerived(Some(bytes)));
+        }
         let value = loader().await?;
         if let Some(bytes) = &value
             && bytes.len() <= MAIL_ENTRY_BYTES
@@ -702,7 +708,9 @@ impl Cache {
     }
 
     async fn mem_put(&self, nk: &str, bytes: Vec<u8>, ttl_secs: u64) {
-        self.inner.memory_put(Layer::General, nk, bytes, ttl_secs).await;
+        self.inner
+            .memory_put(Layer::General, nk, bytes, ttl_secs)
+            .await;
     }
 
     async fn redis_get(&self, nk: &str) -> Option<Vec<u8>> {
@@ -755,8 +763,15 @@ impl Cache {
     /// the cache's own inspection, no live server required — that a zero-access
     /// `PlaintextDerived` value never lands in memory.
     pub fn memory_contains(&self, class: CacheClass, key: &str) -> bool {
-        self.inner.layer(Layer::General).1.contains_key(&namespaced(class, key))
-            || self.inner.layer(Layer::Mail).1.contains_key(&namespaced(class, key))
+        self.inner
+            .layer(Layer::General)
+            .1
+            .contains_key(&namespaced(class, key))
+            || self
+                .inner
+                .layer(Layer::Mail)
+                .1
+                .contains_key(&namespaced(class, key))
     }
 
     /// Whether the Redis tier holds `key` in `class`. `Ok(false)` when Redis is
@@ -779,10 +794,14 @@ impl Cache {
     /// hook so TTL-expiry assertions are deterministic.
     pub async fn run_pending_memory_tasks(&self) {
         self.inner
-            .guarded(Layer::General, |cache| async move { cache.run_pending_tasks().await })
+            .guarded(Layer::General, |cache| async move {
+                cache.run_pending_tasks().await
+            })
             .await;
         self.inner
-            .guarded(Layer::Mail, |cache| async move { cache.run_pending_tasks().await })
+            .guarded(Layer::Mail, |cache| async move {
+                cache.run_pending_tasks().await
+            })
             .await;
     }
 }
@@ -849,7 +868,10 @@ impl Inner {
 
     /// The current moka instance of `which` (a cheap handle clone).
     fn layer(&self, which: Layer) -> (u64, MokaCache<String, MemEntry>) {
-        let guard = self.slot(which).read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = self
+            .slot(which)
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         (guard.generation, guard.cache.clone())
     }
 
@@ -900,7 +922,10 @@ impl Inner {
     fn contain_panic(&self, which: Layer, generation: u64, payload: &(dyn std::any::Any + Send)) {
         MEMORY_LAYER_PANICS.fetch_add(1, Ordering::Relaxed);
         metrics::counter!("mw_cache_memory_panics_total", "layer" => which.name()).increment(1);
-        let mut slot = self.slot(which).write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut slot = self
+            .slot(which)
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if slot.generation != generation {
             return; // Already replaced after this instance failed.
         }
@@ -931,8 +956,10 @@ impl Inner {
             bytes: Arc::new(bytes),
             ttl: Duration::from_secs(ttl_secs),
         };
-        self.guarded(which, |cache| async move { cache.insert(key.to_owned(), entry).await })
-            .await;
+        self.guarded(which, |cache| async move {
+            cache.insert(key.to_owned(), entry).await
+        })
+        .await;
     }
 }
 

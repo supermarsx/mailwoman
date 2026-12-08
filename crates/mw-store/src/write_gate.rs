@@ -232,7 +232,9 @@ pub(crate) struct WriteGate {
 }
 impl fmt::Debug for WriteGate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WriteGate").field("stats", &self.stats()).finish()
+        f.debug_struct("WriteGate")
+            .field("stats", &self.stats())
+            .finish()
     }
 }
 
@@ -299,7 +301,12 @@ impl WriteGate {
         }
     }
 
-    fn grant(self: &Arc<Self>, permit: OwnedSemaphorePermit, site: Site, waited: Option<Duration>) -> WritePermit {
+    fn grant(
+        self: &Arc<Self>,
+        permit: OwnedSemaphorePermit,
+        site: Site,
+        waited: Option<Duration>,
+    ) -> WritePermit {
         self.each(|c| {
             c.granted.fetch_add(1, Ordering::Relaxed);
             if let Some(waited) = waited {
@@ -322,7 +329,8 @@ impl WriteGate {
         *self.holder.lock().unwrap_or_else(|p| p.into_inner()) = None;
         let held_micros = micros(held);
         self.each(|c| {
-            c.hold_micros_total.fetch_add(held_micros, Ordering::Relaxed);
+            c.hold_micros_total
+                .fetch_add(held_micros, Ordering::Relaxed);
             c.hold_micros_max.fetch_max(held_micros, Ordering::Relaxed);
         });
         if held >= LONG_HOLD {
@@ -382,7 +390,8 @@ impl<'a> Waiting<'a> {
             self.done = true;
             self.gate.each(|c| c.queued.fetch_sub(1, Ordering::Relaxed));
             if cancelled {
-                self.gate.each(|c| c.cancelled.fetch_add(1, Ordering::Relaxed));
+                self.gate
+                    .each(|c| c.cancelled.fetch_add(1, Ordering::Relaxed));
             }
         }
     }
@@ -402,7 +411,9 @@ pub(crate) struct WritePermit {
 }
 impl fmt::Debug for WritePermit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WritePermit").field("site", &self.site).finish_non_exhaustive()
+        f.debug_struct("WritePermit")
+            .field("site", &self.site)
+            .finish_non_exhaustive()
     }
 }
 impl Drop for WritePermit {

@@ -91,7 +91,10 @@ impl RepresentativeBackend {
         {
             let mut state = self.folders.lock().unwrap();
             for name in names {
-                state.entry((*name).to_string()).or_insert(Folder { next: 1, messages: BTreeMap::new() });
+                state.entry((*name).to_string()).or_insert(Folder {
+                    next: 1,
+                    messages: BTreeMap::new(),
+                });
             }
         }
         self
@@ -266,7 +269,12 @@ impl AccountBackend for RepresentativeBackend {
             uids,
         })
     }
-    async fn append(&self, mailbox: &RawMailboxRef, raw: &[u8], flags: &[Flag]) -> Result<MessageRef> {
+    async fn append(
+        &self,
+        mailbox: &RawMailboxRef,
+        raw: &[u8],
+        flags: &[Flag],
+    ) -> Result<MessageRef> {
         // t60: only the goal mix's Drafts folder accepts appends (draft save);
         // everything else keeps the representative profile's refusal.
         let mut state = self.folders.lock().unwrap();
@@ -275,17 +283,40 @@ impl AccountBackend for RepresentativeBackend {
                 count(APPEND, None);
                 let uid = folder.next;
                 folder.next += 1;
-                folder.messages.insert(uid, Message { raw: Arc::new(raw.to_vec()), flags: flags.to_vec() });
-                Ok(MessageRef::Imap { mailbox: RawMailboxRef { name: mailbox.name.clone(), uidvalidity: 1 }, uidvalidity: 1, uid })
+                folder.messages.insert(
+                    uid,
+                    Message {
+                        raw: Arc::new(raw.to_vec()),
+                        flags: flags.to_vec(),
+                    },
+                );
+                Ok(MessageRef::Imap {
+                    mailbox: RawMailboxRef {
+                        name: mailbox.name.clone(),
+                        uidvalidity: 1,
+                    },
+                    uidvalidity: 1,
+                    uid,
+                })
             }
-            _ => Err(EngineError::Unsupported("representative profile does not benchmark append/send".into())),
+            _ => Err(EngineError::Unsupported(
+                "representative profile does not benchmark append/send".into(),
+            )),
         }
     }
     async fn expunge_messages(&self, refs: &[MessageRef]) -> Result<()> {
         // t60: permanent removal only from the goal mix's Drafts and Trash.
-        let coordinates = refs.iter().map(Self::coordinates).collect::<Result<Vec<_>>>()?;
-        if coordinates.iter().any(|(folder, _)| !matches!(*folder, "Drafts" | "Trash")) {
-            return Err(EngineError::Unsupported("representative profile expunges only Drafts and Trash".into()));
+        let coordinates = refs
+            .iter()
+            .map(Self::coordinates)
+            .collect::<Result<Vec<_>>>()?;
+        if coordinates
+            .iter()
+            .any(|(folder, _)| !matches!(*folder, "Drafts" | "Trash"))
+        {
+            return Err(EngineError::Unsupported(
+                "representative profile expunges only Drafts and Trash".into(),
+            ));
         }
         count(EXPUNGE, Some((EXPUNGED, refs.len())));
         let mut state = self.folders.lock().unwrap();

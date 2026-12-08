@@ -139,15 +139,27 @@ async fn step_up_rotates_the_admin_session_id_and_keeps_its_clocks() {
     let stepped = step_up(&c, &base, &a).await;
     assert_eq!(stepped.status(), 200);
     let rotated = cookie_values(&stepped, "mw_admin_session");
-    assert_eq!(rotated.len(), 1, "one new admin cookie: {:?}", stepped.headers());
+    assert_eq!(
+        rotated.len(),
+        1,
+        "one new admin cookie: {:?}",
+        stepped.headers()
+    );
     let b = token_of(&rotated[0]);
     assert_ne!(a, b);
     // Same flags as the sign-in cookie.
     for flag in ["HttpOnly", "SameSite=Strict", "Path=/admin", "Max-Age="] {
         assert!(rotated[0].contains(flag), "{flag} in {}", rotated[0]);
     }
-    assert!(!rotated[0].contains("Secure"), "cookie_secure is off in this fixture");
-    assert_eq!(cookie_values(&stepped, "mw_csrf").len(), 1, "the CSRF cookie follows the id");
+    assert!(
+        !rotated[0].contains("Secure"),
+        "cookie_secure is off in this fixture"
+    );
+    assert_eq!(
+        cookie_values(&stepped, "mw_csrf").len(),
+        1,
+        "the CSRF cookie follows the id"
+    );
 
     // Clocks: one row, same creation time and absolute deadline, never extended.
     let after = store.list_admin_sessions(0).await.unwrap();
@@ -159,9 +171,20 @@ async fn step_up_rotates_the_admin_session_id_and_keeps_its_clocks() {
 
     // The new id works and carries the step-up proof; the old id does not work.
     let status: Value = get(&c, &base, "/step-up", &b).await.json().await.unwrap();
-    assert_eq!(status["active"], true, "the proof followed the session: {status}");
-    assert_eq!(get(&c, &base, "/session", &a).await.status(), 401, "inside the grace window: unauthenticated");
-    assert_eq!(get(&c, &base, "/session", &b).await.status(), 200, "and not theft yet");
+    assert_eq!(
+        status["active"], true,
+        "the proof followed the session: {status}"
+    );
+    assert_eq!(
+        get(&c, &base, "/session", &a).await.status(),
+        401,
+        "inside the grace window: unauthenticated"
+    );
+    assert_eq!(
+        get(&c, &base, "/session", &b).await.status(),
+        200,
+        "and not theft yet"
+    );
 
     // Reuse after the grace window ends the whole family and raises an alert.
     tokio::time::sleep(std::time::Duration::from_millis(3300)).await;
@@ -169,10 +192,21 @@ async fn step_up_rotates_the_admin_session_id_and_keeps_its_clocks() {
     assert_eq!(reused.status(), 401);
     let body: Value = reused.json().await.unwrap();
     assert_eq!(body["code"], "sessionRevoked", "{body}");
-    assert_eq!(get(&c, &base, "/session", &b).await.status(), 401, "the rotated session is revoked with it");
+    assert_eq!(
+        get(&c, &base, "/session", &b).await.status(),
+        401,
+        "the rotated session is revoked with it"
+    );
     assert!(store.list_admin_sessions(0).await.unwrap().is_empty());
-    let ring = store.get_setting("sec-alerts:v1:recent").await.unwrap().unwrap_or_default();
-    assert!(ring.contains("rotationReuse"), "an admin alert was recorded: {ring}");
+    let ring = store
+        .get_setting("sec-alerts:v1:recent")
+        .await
+        .unwrap()
+        .unwrap_or_default();
+    assert!(
+        ring.contains("rotationReuse"),
+        "an admin alert was recorded: {ring}"
+    );
 }
 
 #[tokio::test]

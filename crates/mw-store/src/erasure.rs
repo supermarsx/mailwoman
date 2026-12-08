@@ -136,7 +136,10 @@ impl Store {
     }
 
     /// External subjects (IdP subject ids and the like) bound to the principals.
-    pub async fn dsr_binding_subjects(&self, principals: &[String]) -> Result<Vec<String>, StoreError> {
+    pub async fn dsr_binding_subjects(
+        &self,
+        principals: &[String],
+    ) -> Result<Vec<String>, StoreError> {
         let mut out = Vec::new();
         for p in principals {
             out.extend(
@@ -154,10 +157,7 @@ impl Store {
     /// Run every deleting rule for the person. Returns rows removed per table; a
     /// statement that fails is reported under errors and the rest still run (the
     /// erasure is idempotent and is run again).
-    pub async fn dsr_purge_person(
-        &self,
-        p: &PersonIds,
-    ) -> (BTreeMap<String, u64>, Vec<String>) {
+    pub async fn dsr_purge_person(&self, p: &PersonIds) -> (BTreeMap<String, u64>, Vec<String>) {
         let mut counts = BTreeMap::new();
         let mut errors = Vec::new();
         // Uploaded files live in the upload backend as well as in a row: remove the
@@ -211,7 +211,9 @@ impl Store {
             }
             for id in p.binds(rule.bind) {
                 match q(rule.count).bind(id).fetch_scalar_i64(&self.backend).await {
-                    Ok(n) if n > 0 => *out.entry(rule.table.to_string()).or_insert(0u64) += n as u64,
+                    Ok(n) if n > 0 => {
+                        *out.entry(rule.table.to_string()).or_insert(0u64) += n as u64
+                    }
                     Ok(_) => {}
                     Err(e) => errors.push(format!("{}: {e}", rule.table)),
                 }
@@ -259,7 +261,10 @@ impl Store {
                                     v = serde_json::from_str(s).unwrap_or(Value::Null);
                                 }
                                 if *kind == "u" {
-                                    v = v.as_str().and_then(data_map::export_url).map_or(Value::Null, Value::String);
+                                    v = v
+                                        .as_str()
+                                        .and_then(data_map::export_url)
+                                        .map_or(Value::Null, Value::String);
                                 }
                                 obj.insert((*out_name).into(), v);
                             }
@@ -351,11 +356,13 @@ impl Store {
 
     /// Whether a tombstone for this subject hash exists.
     pub async fn erasure_tombstone_exists(&self, subject_hash: &str) -> Result<bool, StoreError> {
-        Ok(q("SELECT COUNT(*) FROM erasure_tombstone WHERE subject_hash=?1")
-            .bind(subject_hash)
-            .fetch_scalar_i64(&self.backend)
-            .await?
-            > 0)
+        Ok(
+            q("SELECT COUNT(*) FROM erasure_tombstone WHERE subject_hash=?1")
+                .bind(subject_hash)
+                .fetch_scalar_i64(&self.backend)
+                .await?
+                > 0,
+        )
     }
 
     /// Delete tombstones older than `days` (0 keeps them forever). Returns the
@@ -416,7 +423,8 @@ impl Store {
                 created_at: r.get_i64("created_at"),
                 tombstone_watermark: wm,
                 erased_since,
-                manifest: serde_json::from_str(&r.get_string("manifest_json")).unwrap_or(Value::Null),
+                manifest: serde_json::from_str(&r.get_string("manifest_json"))
+                    .unwrap_or(Value::Null),
             });
         }
         Ok(out)
@@ -442,15 +450,21 @@ impl Store {
     ) -> Result<Value, StoreError> {
         let crate::backend::Backend::Sqlite(pool) = &self.backend else {
             return Err(StoreError::Corrupt(
-                "backup-store writes SQLite files; back up Postgres with pg_dump and register it".into(),
+                "backup-store writes SQLite files; back up Postgres with pg_dump and register it"
+                    .into(),
             ));
         };
         if dest.exists() {
-            return Err(StoreError::Corrupt(format!("{} already exists", dest.display())));
+            return Err(StoreError::Corrupt(format!(
+                "{} already exists",
+                dest.display()
+            )));
         }
         let watermark = self.erasure_watermark().await?;
         let literal = dest.to_string_lossy().replace('\'', "''");
-        sqlx::query(&format!("VACUUM INTO '{literal}'")).execute(pool).await?;
+        sqlx::query(&format!("VACUUM INTO '{literal}'"))
+            .execute(pool)
+            .await?;
         let manifest = json!({
             "format": BACKUP_FORMAT,
             "label": label,
@@ -460,10 +474,20 @@ impl Store {
         });
         let mut mpath = dest.as_os_str().to_owned();
         mpath.push(".manifest.json");
-        std::fs::write(&mpath, serde_json::to_vec_pretty(&manifest).unwrap_or_default())
-            .map_err(|e| StoreError::Corrupt(e.to_string()))?;
-        self.backup_register_add("store", label, &dest.to_string_lossy(), now, watermark, &manifest)
-            .await?;
+        std::fs::write(
+            &mpath,
+            serde_json::to_vec_pretty(&manifest).unwrap_or_default(),
+        )
+        .map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        self.backup_register_add(
+            "store",
+            label,
+            &dest.to_string_lossy(),
+            now,
+            watermark,
+            &manifest,
+        )
+        .await?;
         Ok(manifest)
     }
 
@@ -514,9 +538,10 @@ impl Store {
             let key = match self.scrub_key_get(t.key_gen).await {
                 Ok(Some(k)) => k,
                 Ok(None) => {
-                    report
-                        .errors
-                        .push(format!("tombstone {}: key generation {} is not available", t.seq, t.key_gen));
+                    report.errors.push(format!(
+                        "tombstone {}: key generation {} is not available",
+                        t.seq, t.key_gen
+                    ));
                     continue;
                 }
                 Err(e) => {
@@ -530,9 +555,14 @@ impl Store {
                     continue;
                 }
                 hit = true;
-                match self.erase_address_everywhere(addr, &t.scope, t.request_id.as_deref(), now).await {
+                match self
+                    .erase_address_everywhere(addr, &t.scope, t.request_id.as_deref(), now)
+                    .await
+                {
                     Ok(left) if left == 0 => {}
-                    Ok(left) => report.errors.push(format!("tombstone {}: {left} rows remain", t.seq)),
+                    Ok(left) => report
+                        .errors
+                        .push(format!("tombstone {}: {left} rows remain", t.seq)),
                     Err(e) => report.errors.push(format!("tombstone {}: {e}", t.seq)),
                 }
             }
@@ -627,9 +657,20 @@ impl Store {
         if let Ok(Some(l)) = self.user_lifecycle(address).await
             && l.status != "deleted"
         {
-            let _ = self.change_user_lifecycle(&l, "deleted", "restore-replay", now).await;
+            let _ = self
+                .change_user_lifecycle(&l, "deleted", "restore-replay", now)
+                .await;
         }
-        let r = self.scrub_person(&p, &[], &[], &crate::scrub::ScrubOptions::default(), None, now).await;
+        let r = self
+            .scrub_person(
+                &p,
+                &[],
+                &[],
+                &crate::scrub::ScrubOptions::default(),
+                None,
+                now,
+            )
+            .await;
         let _ = r;
         Ok(self.dsr_verify_person(&p).await.values().sum())
     }
@@ -699,9 +740,14 @@ mod tests {
     #[test]
     fn column_names_follow_aliases_and_prefixes() {
         assert_eq!(
-            sql_column_names("SELECT id,'owner' AS role,t.due_utc,CASE WHEN a IS NULL THEN 0 ELSE 1 END AS has_x FROM t WHERE x=?1"),
+            sql_column_names(
+                "SELECT id,'owner' AS role,t.due_utc,CASE WHEN a IS NULL THEN 0 ELSE 1 END AS has_x FROM t WHERE x=?1"
+            ),
             vec!["id", "role", "due_utc", "has_x"]
         );
-        assert_eq!(sql_column_names("SELECT \"user\",name FROM tags"), vec!["user", "name"]);
+        assert_eq!(
+            sql_column_names("SELECT \"user\",name FROM tags"),
+            vec!["user", "name"]
+        );
     }
 }

@@ -19,23 +19,23 @@ use std::{
 
 const MAX_PRINCIPALS: usize = 10_000;
 const FIXTURE_WORKER_ENV: &str = "MW_NATIVE_LOAD_PROXY_WORKER";
-#[path = "common/native_fixture_backend.rs"]
-mod representative;
 #[path = "common/fixture_runtime.rs"]
 mod fixture_runtime;
 #[path = "common/linked_login_preflight.rs"]
 mod linked_login_preflight;
 #[path = "common/native_enforced_policy.rs"]
 mod native_enforced_policy;
-#[path = "common/t34_modes.rs"]
-mod t34_modes;
+#[cfg(feature = "sql-shape-diagnostics")]
+#[path = "common/native_sql_shapes.rs"]
+mod native_sql_shapes;
 #[path = "common/process_cpu.rs"]
 mod process_cpu;
 #[path = "common/process_memory.rs"]
 mod process_memory;
-#[cfg(feature = "sql-shape-diagnostics")]
-#[path = "common/native_sql_shapes.rs"]
-mod native_sql_shapes;
+#[path = "common/native_fixture_backend.rs"]
+mod representative;
+#[path = "common/t34_modes.rs"]
+mod t34_modes;
 
 fn index_ready(status: &mw_engine::maintenance::SearchIndexStatus, expected: u64) -> bool {
     !status.rebuilding
@@ -145,15 +145,26 @@ async fn readiness_waits_for_real_engine_rebuild_and_blocks_paused_indexing() {
     let engine = Arc::new(Engine::new(store.clone()));
     let cold = engine.search_index_status().await.unwrap();
     assert_eq!(cold.documents, 0);
-    assert!(!index_ready(&cold, 2), "a genuinely cold index is not ready");
-    let (expired, queries) = mw_store::pool_telemetry::measure_queries(
-        startup_readiness(&engine, &accounts, &|_| 2, Instant::now(), 0),
-    ).await;
+    assert!(
+        !index_ready(&cold, 2),
+        "a genuinely cold index is not ready"
+    );
+    let (expired, queries) = mw_store::pool_telemetry::measure_queries(startup_readiness(
+        &engine,
+        &accounts,
+        &|_| 2,
+        Instant::now(),
+        0,
+    ))
+    .await;
     assert!(
         expired.unwrap_err().contains("deadline exceeded"),
         "an expired readiness request must not turn into a warmed claim"
     );
-    assert_eq!(queries.read.calls, 0, "zero deadline must not acquire a Store connection");
+    assert_eq!(
+        queries.read.calls, 0,
+        "zero deadline must not acquire a Store connection"
+    );
     assert_eq!(queries.write.calls, 0);
     assert!(store.list_zeroaccess_enabled().await.is_ok());
     let rebuilding = engine.clone();
@@ -330,25 +341,58 @@ impl MailSubmitter for NoSend {
 }
 
 async fn seed(store: &Store, count: usize) -> Vec<Value> {
-    seed_profile(store, count, 2, false, 26, 4, false, false).await.0
+    seed_profile(store, count, 2, false, 26, 4, false, false)
+        .await
+        .0
 }
 // Validation chooses chunks BEFORE a write. A failed write is terminal and is
 // never retried as smaller batches: its commit outcome may be uncertain.
-async fn seed_message_batches(store:&Store,inputs:&[(MessageUpsert<'_>,&[u8])])->Vec<String> {
-    let mut result=Vec::with_capacity(inputs.len());
-    let mut batch=Vec::new();
+async fn seed_message_batches(store: &Store, inputs: &[(MessageUpsert<'_>, &[u8])]) -> Vec<String> {
+    let mut result = Vec::with_capacity(inputs.len());
+    let mut batch = Vec::new();
     for input in inputs {
         batch.push(input.clone());
         if Store::validate_message_body_batch(&batch).is_err() {
-            let next=batch.pop().unwrap();
-            assert!(!batch.is_empty(),"one fixture row exceeds the checked Store batch admission bound");
-            result.extend(store.upsert_message_bodies_batch(&batch).await.expect("fixture message batch write must succeed once").into_iter().map(|(id,existed)|{assert!(!existed,"fresh fixture coordinates must not overwrite messages");id}));
-            batch.clear();batch.push(next);
-            Store::validate_message_body_batch(&batch).expect("a fixture row must fit bounded Store admission before writes");
+            let next = batch.pop().unwrap();
+            assert!(
+                !batch.is_empty(),
+                "one fixture row exceeds the checked Store batch admission bound"
+            );
+            result.extend(
+                store
+                    .upsert_message_bodies_batch(&batch)
+                    .await
+                    .expect("fixture message batch write must succeed once")
+                    .into_iter()
+                    .map(|(id, existed)| {
+                        assert!(
+                            !existed,
+                            "fresh fixture coordinates must not overwrite messages"
+                        );
+                        id
+                    }),
+            );
+            batch.clear();
+            batch.push(next);
+            Store::validate_message_body_batch(&batch)
+                .expect("a fixture row must fit bounded Store admission before writes");
         }
     }
     if !batch.is_empty() {
-        result.extend(store.upsert_message_bodies_batch(&batch).await.expect("fixture message batch write must succeed once").into_iter().map(|(id,existed)|{assert!(!existed,"fresh fixture coordinates must not overwrite messages");id}));
+        result.extend(
+            store
+                .upsert_message_bodies_batch(&batch)
+                .await
+                .expect("fixture message batch write must succeed once")
+                .into_iter()
+                .map(|(id, existed)| {
+                    assert!(
+                        !existed,
+                        "fresh fixture coordinates must not overwrite messages"
+                    );
+                    id
+                }),
+        );
     }
     result
 }
@@ -372,8 +416,20 @@ async fn seed_profile(
     let now = chrono::Utc::now().timestamp();
     for index in 0..count {
         // t60: the large-mailbox profile sizes each user by cohort.
-        let messages = if large_mailbox { large_mailbox_messages(index) } else { messages };
-        let unread = if large_mailbox { (1..=messages).filter(|uid| !large_mailbox_flags(*uid).0).count() as u32 } else if goal_mix { messages - 1 } else { messages };
+        let messages = if large_mailbox {
+            large_mailbox_messages(index)
+        } else {
+            messages
+        };
+        let unread = if large_mailbox {
+            (1..=messages)
+                .filter(|uid| !large_mailbox_flags(*uid).0)
+                .count() as u32
+        } else if goal_mix {
+            messages - 1
+        } else {
+            messages
+        };
         let username = format!("user{index}@native-load.invalid");
         let credentials = Credentials {
             username: username.clone(),
@@ -438,7 +494,17 @@ async fn seed_profile(
         if goal_mix {
             for (name, role) in [("Trash", "trash"), ("Drafts", "drafts")] {
                 let id = store
-                    .upsert_mailbox(&MailboxUpsert { account_id: &account, name, role: Some(role), uidvalidity: 1, uidnext: 1, highestmodseq: 0, total: 0, unread: 0, parent_id: None })
+                    .upsert_mailbox(&MailboxUpsert {
+                        account_id: &account,
+                        name,
+                        role: Some(role),
+                        uidvalidity: 1,
+                        uidnext: 1,
+                        highestmodseq: 0,
+                        total: 0,
+                        unread: 0,
+                        parent_id: None,
+                    })
                     .await
                     .unwrap();
                 goal_folders.insert(format!("{role}Id"), json!(id));
@@ -452,7 +518,11 @@ async fn seed_profile(
         let mut message_ids = Vec::new();
         for uid in 1..=messages {
             let message_id = format!("<{index}-{uid}@native-load.invalid>");
-            let planted = if large_mailbox || goal_mix { large_mailbox_terms(uid) } else { String::new() };
+            let planted = if large_mailbox || goal_mix {
+                large_mailbox_terms(uid)
+            } else {
+                String::new()
+            };
             let raw = format!(
                 "From: sender@native-load.invalid\r\nTo: {username}\r\nSubject: Native fixture {index}/{uid}\r\nMessage-ID: {message_id}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nIsolated seeded message.\r\n{planted}"
             );
@@ -490,17 +560,53 @@ async fn seed_profile(
         // goal-65-35: messageIds[2] (UID 3) starts read and messageIds[3] (UID 4)
         // flagged, so mark-unread-and-restore and unflag-and-restore change state
         // on their first pass too.
-        let flag_rows:Vec<Vec<Flag>>=(1..=messages).map(|uid| if large_mailbox {let (seen,flagged)=large_mailbox_flags(uid);[(seen,Flag::Seen),(flagged,Flag::Flagged)].into_iter().filter(|(on,_)|*on).map(|(_,flag)|flag).collect()} else if goal_mix && uid == 3 {vec![Flag::Seen]} else if goal_mix && uid == 4 {vec![Flag::Flagged]} else {Vec::new()}).collect();
-        let flag_json:Vec<String>=flag_rows.iter().map(|flags|serde_json::to_string(flags).unwrap()).collect();
-        let inputs:Vec<_>=raws.iter().zip(&envelopes).zip(&message_ids).enumerate().map(|(index,((raw,envelope),message_id))| {
-            (MessageUpsert {
-                account_id:&account,mailbox_id:&mailbox,uid:index as u32+1,uidvalidity:1,
-                message_id:Some(message_id),thread_id:None,
-                internaldate:Some("2026-11-01T00:00:00Z"),size:raw.len() as u64,
-                flags_json:&flag_json[index],envelope:Some(envelope),blob_ref:None,
-            },raw.as_slice())
-        }).collect();
-        let ids=seed_message_batches(store,&inputs).await;
+        let flag_rows: Vec<Vec<Flag>> = (1..=messages)
+            .map(|uid| {
+                if large_mailbox {
+                    let (seen, flagged) = large_mailbox_flags(uid);
+                    [(seen, Flag::Seen), (flagged, Flag::Flagged)]
+                        .into_iter()
+                        .filter(|(on, _)| *on)
+                        .map(|(_, flag)| flag)
+                        .collect()
+                } else if goal_mix && uid == 3 {
+                    vec![Flag::Seen]
+                } else if goal_mix && uid == 4 {
+                    vec![Flag::Flagged]
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+        let flag_json: Vec<String> = flag_rows
+            .iter()
+            .map(|flags| serde_json::to_string(flags).unwrap())
+            .collect();
+        let inputs: Vec<_> = raws
+            .iter()
+            .zip(&envelopes)
+            .zip(&message_ids)
+            .enumerate()
+            .map(|(index, ((raw, envelope), message_id))| {
+                (
+                    MessageUpsert {
+                        account_id: &account,
+                        mailbox_id: &mailbox,
+                        uid: index as u32 + 1,
+                        uidvalidity: 1,
+                        message_id: Some(message_id),
+                        thread_id: None,
+                        internaldate: Some("2026-11-01T00:00:00Z"),
+                        size: raw.len() as u64,
+                        flags_json: &flag_json[index],
+                        envelope: Some(envelope),
+                        blob_ref: None,
+                    },
+                    raw.as_slice(),
+                )
+            })
+            .collect();
+        let ids = seed_message_batches(store, &inputs).await;
         drop(inputs);
         let session = store
             .create_session(&account, &username, "engine", "engine", &credentials)
@@ -532,7 +638,11 @@ async fn seed_profile(
         let attachment_blob = attachment_part
             .as_ref()
             .map(|part| format!("{}.{}", ids[0], part));
-        let cohort = if !large_mailbox { "default" } else { ["big-100000", "big-20000", "ordinary"][large_mailbox_cohort(index)] };
+        let cohort = if !large_mailbox {
+            "default"
+        } else {
+            ["big-100000", "big-20000", "ordinary"][large_mailbox_cohort(index)]
+        };
         principals.push(json!({"cohort":cohort,"messageCount":messages,"unreadCount":unread,"flaggedCount":flag_rows.iter().filter(|f|f.contains(&Flag::Flagged)).count(),"plantedQuarterly":if large_mailbox||goal_mix {(1..=messages).filter(|uid|uid%5==0).count()} else {0},"plantedZephyrine":if large_mailbox||goal_mix {(1..=messages).filter(|uid|uid%2000==7).count()} else {0},"cookie":format!("mw_session={session}; mw_csrf={csrf}"),"csrfToken":csrf,"accountId":account,"ownerAccountId":account,"messageIds":ids,"inboxId":mailbox,"archiveId":archive,"attachmentBlobId":attachment_blob,"attachmentSampleBytes":attachment_sample_bytes,"bodySampleBytes":body_sample_bytes,"clientAddress":simulated_client(index).to_string()}));
         if let Some(last) = principals.last_mut() {
             for (key, value) in goal_folders {
@@ -541,7 +651,11 @@ async fn seed_profile(
         }
         if representative {
             let backend = representative::RepresentativeBackend::with_flags(raws, flag_rows);
-            let backend = if goal_mix { backend.with_folders(&["Trash", "Drafts"]) } else { backend };
+            let backend = if goal_mix {
+                backend.with_folders(&["Trash", "Drafts"])
+            } else {
+                backend
+            };
             runtimes.insert(account, Arc::new(backend));
         }
         if (index + 1) % 1000 == 0 {
@@ -553,83 +667,186 @@ async fn seed_profile(
 
 #[tokio::test]
 async fn bounded_batch_seed_keeps_distinct_principals_fifty_owned_messages_and_ready_index() {
-    let store=Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
     // Exercise the maximum permitted sample payloads, not a reduced workload.
-    let (principals,runtimes)=seed_profile(&store,2,50,true,16384,262144,false,false).await;
-    assert_eq!(principals.len(),2);assert_eq!(runtimes.len(),2);
-    let mut passwords=std::collections::HashSet::new();
-    let mut owned_ids=std::collections::HashSet::new();
+    let (principals, runtimes) =
+        seed_profile(&store, 2, 50, true, 16384, 262144, false, false).await;
+    assert_eq!(principals.len(), 2);
+    assert_eq!(runtimes.len(), 2);
+    let mut passwords = std::collections::HashSet::new();
+    let mut owned_ids = std::collections::HashSet::new();
     for principal in &principals {
-        let account=principal["accountId"].as_str().unwrap();
-        let cookie=principal["cookie"].as_str().unwrap();
-        let session=cookie.strip_prefix("mw_session=").unwrap().split(';').next().unwrap();
-        let source=store.get_primary_session(session).await.unwrap();
-        assert_eq!(source.account_id,account);
-        assert_eq!(source.username,store.get_account(account).await.unwrap().username);
+        let account = principal["accountId"].as_str().unwrap();
+        let cookie = principal["cookie"].as_str().unwrap();
+        let session = cookie
+            .strip_prefix("mw_session=")
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let source = store.get_primary_session(session).await.unwrap();
+        assert_eq!(source.account_id, account);
+        assert_eq!(
+            source.username,
+            store.get_account(account).await.unwrap().username
+        );
         assert!(passwords.insert(source.credentials.password));
-        let inbox=store.get_mailbox(principal["inboxId"].as_str().unwrap()).await.unwrap();
-        assert_eq!((inbox.total,inbox.unread),(50,50));
-        assert_eq!(store.get_mailbox(principal["archiveId"].as_str().unwrap()).await.unwrap().total,0);
-        let ids=principal["messageIds"].as_array().unwrap();assert_eq!(ids.len(),50);
-        for (index,id) in ids.iter().enumerate() {
-            let id=id.as_str().unwrap();assert!(owned_ids.insert(id.to_owned()));
-            let message=store.get_message(id).await.unwrap();
-            assert_eq!(message.account_id,account);assert_eq!(message.mailbox_id,inbox.id);
-            assert_eq!((message.uid,message.uidvalidity),(index as u32+1,1));assert_eq!(message.flags_json,"[]");
-            let raw=store.get_body_limited(account,message.blob_ref.as_ref().unwrap(),1024*1024).await.unwrap().unwrap();
-            assert_eq!(raw.len() as u64,message.size);
-            let parsed=mw_mime::parse(&raw).unwrap();
-            assert_eq!(parsed.email.has_attachment,index==0);
-            assert!(store.get_account_header_envelope(account,id).await.unwrap().unwrap().projected);
+        let inbox = store
+            .get_mailbox(principal["inboxId"].as_str().unwrap())
+            .await
+            .unwrap();
+        assert_eq!((inbox.total, inbox.unread), (50, 50));
+        assert_eq!(
+            store
+                .get_mailbox(principal["archiveId"].as_str().unwrap())
+                .await
+                .unwrap()
+                .total,
+            0
+        );
+        let ids = principal["messageIds"].as_array().unwrap();
+        assert_eq!(ids.len(), 50);
+        for (index, id) in ids.iter().enumerate() {
+            let id = id.as_str().unwrap();
+            assert!(owned_ids.insert(id.to_owned()));
+            let message = store.get_message(id).await.unwrap();
+            assert_eq!(message.account_id, account);
+            assert_eq!(message.mailbox_id, inbox.id);
+            assert_eq!((message.uid, message.uidvalidity), (index as u32 + 1, 1));
+            assert_eq!(message.flags_json, "[]");
+            let raw = store
+                .get_body_limited(account, message.blob_ref.as_ref().unwrap(), 1024 * 1024)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(raw.len() as u64, message.size);
+            let parsed = mw_mime::parse(&raw).unwrap();
+            assert_eq!(parsed.email.has_attachment, index == 0);
+            assert!(
+                store
+                    .get_account_header_envelope(account, id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .projected
+            );
         }
-        assert_eq!(store.current_state(account,"Email").await.unwrap(),0);
-        assert_eq!(store.current_state(account,"Mailbox").await.unwrap(),0);
+        assert_eq!(store.current_state(account, "Email").await.unwrap(), 0);
+        assert_eq!(store.current_state(account, "Mailbox").await.unwrap(), 0);
     }
-    let engine=Arc::new(Engine::new(store.clone()));
-    assert_eq!(engine.rebuild_search_index_all().await.unwrap().indexed,100);
+    let engine = Arc::new(Engine::new(store.clone()));
+    assert_eq!(
+        engine.rebuild_search_index_all().await.unwrap().indexed,
+        100
+    );
     for principal in &principals {
-        let account=principal["accountId"].as_str().unwrap();
-        assert_eq!(engine.search().account_doc_count(account).unwrap(),50);
-        let indexed:std::collections::HashSet<_>=engine.search().account_stable_ids(account).unwrap().into_iter().collect();
-        assert!(principal["messageIds"].as_array().unwrap().iter().all(|id|indexed.contains(id.as_str().unwrap())));
+        let account = principal["accountId"].as_str().unwrap();
+        assert_eq!(engine.search().account_doc_count(account).unwrap(), 50);
+        let indexed: std::collections::HashSet<_> = engine
+            .search()
+            .account_stable_ids(account)
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert!(
+            principal["messageIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|id| indexed.contains(id.as_str().unwrap()))
+        );
     }
-    assert_eq!(owned_ids.len(),100);
+    assert_eq!(owned_ids.len(), 100);
 }
 
 // Fixture-only explicit admin-policy experiment; production defaults stay off.
-fn prepared_mail_fixture_options(mode:&str,raw:Option<&str>)->Option<mw_engine::PreparedMailOptions>{
-    assert!(matches!(mode,"off"|"on"),"choose prepared mail off or on");
-    if mode=="off" {assert!(raw.is_none(),"prepared mail JSON requires explicit on");return None;}
-    let value:mw_engine::PreparedMailOptions=match raw {
-        Some(raw)=>{assert!(raw.len()<=4096,"prepared mail JSON bound");serde_json::from_str(raw).expect("strict prepared mail JSON")},
-        None=>mw_engine::PreparedMailOptions {enabled:true,..Default::default()},
+fn prepared_mail_fixture_options(
+    mode: &str,
+    raw: Option<&str>,
+) -> Option<mw_engine::PreparedMailOptions> {
+    assert!(
+        matches!(mode, "off" | "on"),
+        "choose prepared mail off or on"
+    );
+    if mode == "off" {
+        assert!(raw.is_none(), "prepared mail JSON requires explicit on");
+        return None;
+    }
+    let value: mw_engine::PreparedMailOptions = match raw {
+        Some(raw) => {
+            assert!(raw.len() <= 4096, "prepared mail JSON bound");
+            serde_json::from_str(raw).expect("strict prepared mail JSON")
+        }
+        None => mw_engine::PreparedMailOptions {
+            enabled: true,
+            ..Default::default()
+        },
     };
-    assert!(value.enabled&&value.valid(),"prepared mail on requires enabled valid bounded options");Some(value)
+    assert!(
+        value.enabled && value.valid(),
+        "prepared mail on requires enabled valid bounded options"
+    );
+    Some(value)
 }
 
 #[test]
-fn prepared_mail_fixture_configuration_is_opt_in_strict_and_scales_explicitly(){
-    assert!(prepared_mail_fixture_options("off",None).is_none());
-    let default=prepared_mail_fixture_options("on",None).unwrap();assert!(default.enabled);assert_eq!(default.max_accounts,128);
-    let large=r#"{"enabled":true,"budgetMiB":256,"maxEntries":10000,"maxAccounts":10000,"idleSeconds":30}"#;
-    assert_eq!(prepared_mail_fixture_options("on",Some(large)).unwrap().max_accounts,10000);
-    for (mode,raw) in [("unknown",None),("off",Some(large)),("on",Some("{}")),("on",Some(r#"{"enabled":true,"budgetMiB":16,"maxEntries":1,"maxAccounts":10001,"idleSeconds":30}"#))] {
-        assert!(std::panic::catch_unwind(||prepared_mail_fixture_options(mode,raw)).is_err());
+fn prepared_mail_fixture_configuration_is_opt_in_strict_and_scales_explicitly() {
+    assert!(prepared_mail_fixture_options("off", None).is_none());
+    let default = prepared_mail_fixture_options("on", None).unwrap();
+    assert!(default.enabled);
+    assert_eq!(default.max_accounts, 128);
+    let large = r#"{"enabled":true,"budgetMiB":256,"maxEntries":10000,"maxAccounts":10000,"idleSeconds":30}"#;
+    assert_eq!(
+        prepared_mail_fixture_options("on", Some(large))
+            .unwrap()
+            .max_accounts,
+        10000
+    );
+    for (mode, raw) in [
+        ("unknown", None),
+        ("off", Some(large)),
+        ("on", Some("{}")),
+        (
+            "on",
+            Some(
+                r#"{"enabled":true,"budgetMiB":16,"maxEntries":1,"maxAccounts":10001,"idleSeconds":30}"#,
+            ),
+        ),
+    ] {
+        assert!(std::panic::catch_unwind(|| prepared_mail_fixture_options(mode, raw)).is_err());
     }
 }
 
-fn prepared_mail_status_matches(status:&mw_engine::PreparedMailStatus,options:mw_engine::PreparedMailOptions)->bool {
-    status.enabled==Some(true) && status.budget_bytes==Some(u64::from(options.budget_mib)*1024*1024)
-        && status.max_entries==Some(options.max_entries) && status.max_accounts==Some(options.max_accounts)
-        && status.idle_seconds==Some(options.idle_seconds)
+fn prepared_mail_status_matches(
+    status: &mw_engine::PreparedMailStatus,
+    options: mw_engine::PreparedMailOptions,
+) -> bool {
+    status.enabled == Some(true)
+        && status.budget_bytes == Some(u64::from(options.budget_mib) * 1024 * 1024)
+        && status.max_entries == Some(options.max_entries)
+        && status.max_accounts == Some(options.max_accounts)
+        && status.idle_seconds == Some(options.idle_seconds)
 }
 
 // On-only legitimate startup HTTP, not a measured operation or direct cache setter.
-async fn prime_prepared_mail(client:&reqwest::Client,base:&str,principal:&Value,engine:&Engine,options:mw_engine::PreparedMailOptions)->std::result::Result<Value,&'static str>{
-    let contract:Value=serde_json::from_str(include_str!("../../../apps/web/src/api/native-read-intent-contract.json")).map_err(|_|"invalid canonical read contract")?;
-    let ids=principal["messageIds"].as_array().filter(|ids|ids.len()>=2).ok_or("missing startup source IDs")?[..2].to_vec();
-    let body=json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/get",{"accountId":principal["accountId"],"ids":ids,"properties":contract["properties"]},"prepared-startup"]]});
-    let started=Instant::now();
+async fn prime_prepared_mail(
+    client: &reqwest::Client,
+    base: &str,
+    principal: &Value,
+    engine: &Engine,
+    options: mw_engine::PreparedMailOptions,
+) -> std::result::Result<Value, &'static str> {
+    let contract: Value = serde_json::from_str(include_str!(
+        "../../../apps/web/src/api/native-read-intent-contract.json"
+    ))
+    .map_err(|_| "invalid canonical read contract")?;
+    let ids = principal["messageIds"]
+        .as_array()
+        .filter(|ids| ids.len() >= 2)
+        .ok_or("missing startup source IDs")?[..2]
+        .to_vec();
+    let body = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/get",{"accountId":principal["accountId"],"ids":ids,"properties":contract["properties"]},"prepared-startup"]]});
+    let started = Instant::now();
     tokio::time::timeout(Duration::from_secs(10),async {
         for attempt in 1..=40u32 {
             let mut response=client.post(format!("{base}/jmap/api"))
@@ -815,7 +1032,9 @@ fn idle_seconds(name: &str, value: Option<&str>) -> std::result::Result<u64, Str
         None => Ok(0),
         Some(text) => match text.trim().parse::<u64>() {
             Ok(n) if n <= 900 => Ok(n),
-            _ => Err(format!("{name} must be a whole number of seconds from 0 to 900")),
+            _ => Err(format!(
+                "{name} must be a whole number of seconds from 0 to 900"
+            )),
         },
     }
 }
@@ -823,12 +1042,23 @@ async fn idle_hold(phase: &str, seconds: u64, report: &std::path::Path) {
     if seconds == 0 {
         return;
     }
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    };
     let start = now();
     tokio::time::sleep(Duration::from_secs(seconds)).await;
-    let line = json!({"phase": phase, "startMs": start, "endMs": now(), "seconds": seconds}).to_string() + "\n";
+    let line = json!({"phase": phase, "startMs": start, "endMs": now(), "seconds": seconds})
+        .to_string()
+        + "\n";
     use std::io::Write as _;
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(report.join("idle-windows.jsonl")) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(report.join("idle-windows.jsonl"))
+    {
         let _ = file.write_all(line.as_bytes());
     }
 }
@@ -882,10 +1112,18 @@ const LARGE_MAILBOX_COHORTS: [(usize, u32); 3] = [(2, 100_000), (8, 20_000), (99
 /// by 50 and 90 ordinary users, 100 in total. Never a measurement profile.
 const LARGE_MAILBOX_SMOKE_PRINCIPALS: usize = 100;
 fn large_mailbox_cohorts() -> [(usize, u32); 3] {
-    if large_mailbox_scale() == 1 { LARGE_MAILBOX_COHORTS } else { [(2, 100_000 / 50), (8, 20_000 / 50), (90, 50)] }
+    if large_mailbox_scale() == 1 {
+        LARGE_MAILBOX_COHORTS
+    } else {
+        [(2, 100_000 / 50), (8, 20_000 / 50), (90, 50)]
+    }
 }
 fn large_mailbox_principals() -> usize {
-    if large_mailbox_scale() == 1 { LARGE_MAILBOX_PRINCIPALS } else { LARGE_MAILBOX_SMOKE_PRINCIPALS }
+    if large_mailbox_scale() == 1 {
+        LARGE_MAILBOX_PRINCIPALS
+    } else {
+        LARGE_MAILBOX_SMOKE_PRINCIPALS
+    }
 }
 fn large_mailbox_cohort(index: usize) -> usize {
     let mut start = 0;
@@ -895,7 +1133,10 @@ fn large_mailbox_cohort(index: usize) -> usize {
         }
         start += count;
     }
-    panic!("large-mailbox profile has {} users", large_mailbox_principals())
+    panic!(
+        "large-mailbox profile has {} users",
+        large_mailbox_principals()
+    )
 }
 /// Smoke-only divisor for the big cohorts (`MW_NATIVE_LOAD_LARGE_MAILBOX_SCALE`
 /// 1 or 50; ordinary users keep 50 messages). Recorded in the handoff.
@@ -917,8 +1158,12 @@ fn large_mailbox_flags(uid: u32) -> (bool, bool) {
 /// `zephyrine` on every 2000th (UID % 2000 == 7).
 fn large_mailbox_terms(uid: u32) -> String {
     let mut out = String::new();
-    if uid % 5 == 0 { out.push_str("The quarterly figures follow.\r\n"); }
-    if uid % 2000 == 7 { out.push_str("Reference zephyrine attached.\r\n"); }
+    if uid % 5 == 0 {
+        out.push_str("The quarterly figures follow.\r\n");
+    }
+    if uid % 2000 == 7 {
+        out.push_str("Reference zephyrine attached.\r\n");
+    }
     out
 }
 fn large_mailbox_profile(raw: Option<&str>) -> std::result::Result<bool, String> {
@@ -934,13 +1179,36 @@ fn large_mailbox_profile_is_explicit_and_keeps_default_bounds() {
     assert!(!large_mailbox_profile(None).unwrap());
     assert!(!large_mailbox_profile(Some("default")).unwrap());
     assert!(large_mailbox_profile(Some("large-mailbox")).unwrap());
-    for raw in ["", "large", "Large-mailbox", " large-mailbox"] { assert!(large_mailbox_profile(Some(raw)).is_err()); }
-    assert_eq!(LARGE_MAILBOX_COHORTS.iter().map(|(count, _)| count).sum::<usize>(), LARGE_MAILBOX_PRINCIPALS);
-    let total: u64 = (0..LARGE_MAILBOX_PRINCIPALS).map(|i| u64::from(large_mailbox_messages(i))).sum();
+    for raw in ["", "large", "Large-mailbox", " large-mailbox"] {
+        assert!(large_mailbox_profile(Some(raw)).is_err());
+    }
+    assert_eq!(
+        LARGE_MAILBOX_COHORTS
+            .iter()
+            .map(|(count, _)| count)
+            .sum::<usize>(),
+        LARGE_MAILBOX_PRINCIPALS
+    );
+    let total: u64 = (0..LARGE_MAILBOX_PRINCIPALS)
+        .map(|i| u64::from(large_mailbox_messages(i)))
+        .sum();
     assert_eq!(total, 409_500);
     assert!(total <= 500_000);
-    assert_eq!([large_mailbox_messages(0), large_mailbox_messages(1), large_mailbox_messages(2), large_mailbox_messages(9), large_mailbox_messages(10), large_mailbox_messages(999)], [100_000, 100_000, 20_000, 20_000, 50, 50]);
-    assert_eq!((1..=1000).filter(|u| !large_mailbox_flags(*u).0).count(), 300);
+    assert_eq!(
+        [
+            large_mailbox_messages(0),
+            large_mailbox_messages(1),
+            large_mailbox_messages(2),
+            large_mailbox_messages(9),
+            large_mailbox_messages(10),
+            large_mailbox_messages(999)
+        ],
+        [100_000, 100_000, 20_000, 20_000, 50, 50]
+    );
+    assert_eq!(
+        (1..=1000).filter(|u| !large_mailbox_flags(*u).0).count(),
+        300
+    );
     assert_eq!((1..=1000).filter(|u| large_mailbox_flags(*u).1).count(), 20);
 }
 
@@ -957,101 +1225,169 @@ fn index_timing_switch_is_explicit_and_bounded() {
     assert!(!fixture_index_timing(None).unwrap());
     assert!(!fixture_index_timing(Some("0")).unwrap());
     assert!(fixture_index_timing(Some("1")).unwrap());
-    for raw in ["", "true", "yes", "2", "01", " 1"] { assert!(fixture_index_timing(Some(raw)).is_err()); }
-}
-
-fn fixture_writer_options(raw: Option<&str>) -> std::result::Result<mw_search::WriterOptions, String> {
-    let indexing_workers = match raw {
-        None => None,
-        Some(value) if value.len()==1 && matches!(value.as_bytes()[0],b'1'..=b'8') => Some(value.parse().unwrap()),
-        Some(_) => return Err("MW_NATIVE_LOAD_INDEX_WORKERS must be a single integer 1..8".into()),
-    };
-    let options=mw_search::WriterOptions {indexing_workers,..Default::default()};
-    options.validate().map_err(|error|error.to_string())?;
-    Ok(options)
-}
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum FixtureIndexMode { Sealed, Memory }
-fn fixture_index_mode(raw:Option<&str>)->std::result::Result<FixtureIndexMode,String>{
-    match raw {
-        None|Some("sealed")=>Ok(FixtureIndexMode::Sealed),
-        Some("memory")=>Ok(FixtureIndexMode::Memory),
-        Some(_)=>Err("MW_NATIVE_LOAD_INDEX_MODE must be sealed or memory".into()),
+    for raw in ["", "true", "yes", "2", "01", " 1"] {
+        assert!(fixture_index_timing(Some(raw)).is_err());
     }
 }
-fn fixture_storage_proof(engine:&Engine,mode:FixtureIndexMode)->Value{
+
+fn fixture_writer_options(
+    raw: Option<&str>,
+) -> std::result::Result<mw_search::WriterOptions, String> {
+    let indexing_workers = match raw {
+        None => None,
+        Some(value) if value.len() == 1 && matches!(value.as_bytes()[0], b'1'..=b'8') => {
+            Some(value.parse().unwrap())
+        }
+        Some(_) => return Err("MW_NATIVE_LOAD_INDEX_WORKERS must be a single integer 1..8".into()),
+    };
+    let options = mw_search::WriterOptions {
+        indexing_workers,
+        ..Default::default()
+    };
+    options.validate().map_err(|error| error.to_string())?;
+    Ok(options)
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FixtureIndexMode {
+    Sealed,
+    Memory,
+}
+fn fixture_index_mode(raw: Option<&str>) -> std::result::Result<FixtureIndexMode, String> {
+    match raw {
+        None | Some("sealed") => Ok(FixtureIndexMode::Sealed),
+        Some("memory") => Ok(FixtureIndexMode::Memory),
+        Some(_) => Err("MW_NATIVE_LOAD_INDEX_MODE must be sealed or memory".into()),
+    }
+}
+fn fixture_storage_proof(engine: &Engine, mode: FixtureIndexMode) -> Value {
     match mode {
-        FixtureIndexMode::Sealed=>{
+        FixtureIndexMode::Sealed => {
             use std::io::Read;
-            let dir=engine.search_index_dir().expect("sealed engine retains its index directory");
-            let mut marker=[0u8;4];
-            std::fs::File::open(dir.join("meta.json")).unwrap().read_exact(&mut marker).unwrap();
-            assert_eq!(&marker,b"MWB1","sealed index metadata must be authenticated ciphertext");
+            let dir = engine
+                .search_index_dir()
+                .expect("sealed engine retains its index directory");
+            let mut marker = [0u8; 4];
+            std::fs::File::open(dir.join("meta.json"))
+                .unwrap()
+                .read_exact(&mut marker)
+                .unwrap();
+            assert_eq!(
+                &marker, b"MWB1",
+                "sealed index metadata must be authenticated ciphertext"
+            );
             json!({"mode":"sealed-disk","encryptedAtRest":true,"verified":true,"proof":"sealed-constructor-and-encrypted-metadata"})
         }
-        FixtureIndexMode::Memory=>{
+        FixtureIndexMode::Memory => {
             assert!(engine.search_index_dir().is_none());
             json!({"mode":"memory","encryptedAtRest":false,"verified":true,"proof":"explicit-in-memory-constructor"})
         }
     }
 }
 #[test]
-fn diagnostic_index_storage_defaults_sealed_and_rejects_unknown_modes(){
-    assert_eq!(fixture_index_mode(None).unwrap(),FixtureIndexMode::Sealed);
-    assert_eq!(fixture_index_mode(Some("sealed")).unwrap(),FixtureIndexMode::Sealed);
-    assert_eq!(fixture_index_mode(Some("memory")).unwrap(),FixtureIndexMode::Memory);
-    for mode in ["","disk","plain","Memory"," sealed","sealed "]{assert!(fixture_index_mode(Some(mode)).is_err());}
+fn diagnostic_index_storage_defaults_sealed_and_rejects_unknown_modes() {
+    assert_eq!(fixture_index_mode(None).unwrap(), FixtureIndexMode::Sealed);
+    assert_eq!(
+        fixture_index_mode(Some("sealed")).unwrap(),
+        FixtureIndexMode::Sealed
+    );
+    assert_eq!(
+        fixture_index_mode(Some("memory")).unwrap(),
+        FixtureIndexMode::Memory
+    );
+    for mode in ["", "disk", "plain", "Memory", " sealed", "sealed "] {
+        assert!(fixture_index_mode(Some(mode)).is_err());
+    }
 }
 #[test]
 fn diagnostic_index_worker_override_is_strict_and_memory_bounded() {
-    assert_eq!(fixture_writer_options(None).unwrap().indexing_workers,None);
-    for value in ["1","2","3"] {
-        assert_eq!(fixture_writer_options(Some(value)).unwrap().indexing_workers,Some(value.parse().unwrap()));
+    assert_eq!(fixture_writer_options(None).unwrap().indexing_workers, None);
+    for value in ["1", "2", "3"] {
+        assert_eq!(
+            fixture_writer_options(Some(value))
+                .unwrap()
+                .indexing_workers,
+            Some(value.parse().unwrap())
+        );
     }
-    for value in ["","0","4","8","9","01","+1"," 1","1 ","many"] {
-        assert!(fixture_writer_options(Some(value)).is_err(),"{value}");
+    for value in ["", "0", "4", "8", "9", "01", "+1", " 1", "1 ", "many"] {
+        assert!(fixture_writer_options(Some(value)).is_err(), "{value}");
     }
 }
 fn fixture_cache_experiment(raw: Option<&str>) -> std::result::Result<Option<Value>, &'static str> {
-    let Some(raw)=raw else{return Ok(None)};
-    let requested=if raw=="null" {None} else {
-        let valid= !raw.is_empty() && raw.bytes().all(|b|b.is_ascii_digit()) && !raw.starts_with('0');
-        if !valid {return Err("invalid SQLite cache experiment expectation")}
-        let value=raw.parse::<u32>().map_err(|_|"invalid SQLite cache experiment expectation")?;
-        if !(16..=1024).contains(&value) {return Err("invalid SQLite cache experiment expectation")}
+    let Some(raw) = raw else { return Ok(None) };
+    let requested = if raw == "null" {
+        None
+    } else {
+        let valid =
+            !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) && !raw.starts_with('0');
+        if !valid {
+            return Err("invalid SQLite cache experiment expectation");
+        }
+        let value = raw
+            .parse::<u32>()
+            .map_err(|_| "invalid SQLite cache experiment expectation")?;
+        if !(16..=1024).contains(&value) {
+            return Err("invalid SQLite cache experiment expectation");
+        }
         Some(value)
     };
-    Ok(Some(json!({"kind":"sqlite-page-cache","requestedAggregateMiB":requested})))
+    Ok(Some(
+        json!({"kind":"sqlite-page-cache","requestedAggregateMiB":requested}),
+    ))
 }
 #[test]
 fn cache_experiment_expectation_is_explicit_and_bounded() {
-    assert_eq!(fixture_cache_experiment(None).unwrap(),None);
-    assert_eq!(fixture_cache_experiment(Some("null")).unwrap().unwrap()["requestedAggregateMiB"],Value::Null);
-    assert_eq!(fixture_cache_experiment(Some("256")).unwrap().unwrap()["requestedAggregateMiB"],256);
-    for raw in ["","NULL","0","15","1025","0256","256.0","+256"," 256"] {assert!(fixture_cache_experiment(Some(raw)).is_err());}
+    assert_eq!(fixture_cache_experiment(None).unwrap(), None);
+    assert_eq!(
+        fixture_cache_experiment(Some("null")).unwrap().unwrap()["requestedAggregateMiB"],
+        Value::Null
+    );
+    assert_eq!(
+        fixture_cache_experiment(Some("256")).unwrap().unwrap()["requestedAggregateMiB"],
+        256
+    );
+    for raw in [
+        "", "NULL", "0", "15", "1025", "0256", "256.0", "+256", " 256",
+    ] {
+        assert!(fixture_cache_experiment(Some(raw)).is_err());
+    }
 }
 async fn run(workers: usize) {
     mw_server::request_inputs_fixture::initialize_from_environment()
         .expect("valid immutable ordinary request-input fixture mode before all fixture effects");
     mw_server::freeze_environment(); // t34-e6: per-request env scans become one snapshot (5be7dde6)
     // t34 modes: every selector is validated before any database creation or seeding.
-    let t34_selection = t34_modes::T34Selection::from_environment().unwrap_or_else(|error| panic!("invalid t34 fixture mode: {error}"));
-    let t34_publication = t34_selection.publication_options().unwrap_or_else(|error| panic!("invalid t34 index publication options: {error}"));
-    let cache_expectation_env=std::env::var_os("MW_LOAD_FIXTURE_SQLITE_CACHE_EXPECT")
-        .map(|value|value.into_string().unwrap_or_else(|_|panic!("cache experiment expectation must be Unicode")));
-    let cache_experiment=fixture_cache_experiment(cache_expectation_env.as_deref()).expect("valid cache experiment expectation");
-    let audit_cache=cache_experiment.is_some();
+    let t34_selection = t34_modes::T34Selection::from_environment()
+        .unwrap_or_else(|error| panic!("invalid t34 fixture mode: {error}"));
+    let t34_publication = t34_selection
+        .publication_options()
+        .unwrap_or_else(|error| panic!("invalid t34 index publication options: {error}"));
+    let cache_expectation_env =
+        std::env::var_os("MW_LOAD_FIXTURE_SQLITE_CACHE_EXPECT").map(|value| {
+            value
+                .into_string()
+                .unwrap_or_else(|_| panic!("cache experiment expectation must be Unicode"))
+        });
+    let cache_experiment = fixture_cache_experiment(cache_expectation_env.as_deref())
+        .expect("valid cache experiment expectation");
+    let audit_cache = cache_experiment.is_some();
     // Validate diagnostic resources before any database creation or seeding.
-    let index_timing_env = std::env::var_os("MW_NATIVE_LOAD_INDEX_TIMING")
-        .map(|value| value.into_string().expect("index timing switch must be Unicode"));
-    let index_timing = fixture_index_timing(index_timing_env.as_deref()).expect("valid diagnostic index timing switch");
+    let index_timing_env = std::env::var_os("MW_NATIVE_LOAD_INDEX_TIMING").map(|value| {
+        value
+            .into_string()
+            .expect("index timing switch must be Unicode")
+    });
+    let index_timing = fixture_index_timing(index_timing_env.as_deref())
+        .expect("valid diagnostic index timing switch");
     mw_search::timing::set_enabled(index_timing);
-    let index_worker_env=std::env::var_os("MW_NATIVE_LOAD_INDEX_WORKERS")
-        .map(|value|value.into_string().expect("index workers must be Unicode"));
-    let writer_options=fixture_writer_options(index_worker_env.as_deref()).expect("valid diagnostic index writer options");
-    let index_mode_env=std::env::var_os("MW_NATIVE_LOAD_INDEX_MODE")
-        .map(|value|value.into_string().expect("index mode must be Unicode"));
-    let index_mode=fixture_index_mode(index_mode_env.as_deref()).expect("valid diagnostic index storage mode");
+    let index_worker_env = std::env::var_os("MW_NATIVE_LOAD_INDEX_WORKERS")
+        .map(|value| value.into_string().expect("index workers must be Unicode"));
+    let writer_options = fixture_writer_options(index_worker_env.as_deref())
+        .expect("valid diagnostic index writer options");
+    let index_mode_env = std::env::var_os("MW_NATIVE_LOAD_INDEX_MODE")
+        .map(|value| value.into_string().expect("index mode must be Unicode"));
+    let index_mode =
+        fixture_index_mode(index_mode_env.as_deref()).expect("valid diagnostic index storage mode");
     let body_sample_bytes: usize = std::env::var("MW_NATIVE_LOAD_BODY_BYTES")
         .unwrap_or_else(|_| "4096".into())
         .parse()
@@ -1070,7 +1406,10 @@ async fn run(workers: usize) {
     );
     let workload = std::env::var("MW_NATIVE_LOAD_WORKLOAD").unwrap_or_else(|_| "baseline".into());
     assert!(
-        matches!(workload.as_str(), "baseline" | "representative" | "goal-65-35"),
+        matches!(
+            workload.as_str(),
+            "baseline" | "representative" | "goal-65-35"
+        ),
         "choose baseline or representative workload"
     );
     // t60: goal-65-35 seeds as representative does, plus Trash/Drafts and planted terms.
@@ -1078,15 +1417,22 @@ async fn run(workers: usize) {
     let representative = workload == "representative" || goal_mix;
     // t60: separate large-mailbox profile with its own bounds; the default
     // profile keeps 2..100 messages per user and the 500,000 total below.
-    let large_mailbox = large_mailbox_profile(std::env::var("MW_NATIVE_LOAD_PROFILE").ok().as_deref())
-        .expect("valid native load profile");
+    let large_mailbox =
+        large_mailbox_profile(std::env::var("MW_NATIVE_LOAD_PROFILE").ok().as_deref())
+            .expect("valid native load profile");
     let messages: u32 = std::env::var("MW_NATIVE_LOAD_MESSAGES")
         .unwrap_or_else(|_| if representative { "50" } else { "2" }.into())
         .parse()
         .unwrap();
     if large_mailbox {
-        assert!(representative, "the large-mailbox profile requires the representative workload");
-        assert!(std::env::var_os("MW_NATIVE_LOAD_MESSAGES").is_none(), "the large-mailbox profile sizes users by cohort; leave MW_NATIVE_LOAD_MESSAGES unset");
+        assert!(
+            representative,
+            "the large-mailbox profile requires the representative workload"
+        );
+        assert!(
+            std::env::var_os("MW_NATIVE_LOAD_MESSAGES").is_none(),
+            "the large-mailbox profile sizes users by cohort; leave MW_NATIVE_LOAD_MESSAGES unset"
+        );
     } else {
         assert!(
             (2..=100).contains(&messages) && (representative || messages == 2),
@@ -1094,21 +1440,32 @@ async fn run(workers: usize) {
         );
     }
     let policy_mode = std::env::var("MW_NATIVE_LOAD_POLICY").unwrap_or_else(|_| "defaults".into());
-    let security_profile = native_enforced_policy::Profile::from_environment(std::env::var("MW_NATIVE_LOAD_SECURITY_PROFILE")).expect("strict native security profile");
+    let security_profile = native_enforced_policy::Profile::from_environment(std::env::var(
+        "MW_NATIVE_LOAD_SECURITY_PROFILE",
+    ))
+    .expect("strict native security profile");
     assert!(
         matches!(policy_mode.as_str(), "defaults" | "loaded"),
         "choose defaults or loaded policy profile"
     );
-    let prepared_mode=std::env::var("MW_NATIVE_LOAD_PREPARED_MAIL").unwrap_or_else(|_|"off".into());
-    let prepared_json=std::env::var("MW_NATIVE_LOAD_PREPARED_MAIL_CONFIG").ok();
-    let prepared_options=prepared_mail_fixture_options(&prepared_mode,prepared_json.as_deref());
-    assert!(prepared_options.is_none()||(representative&&policy_mode=="loaded"),"prepared mail experiment requires actual representative + loaded policy profile");
+    let prepared_mode =
+        std::env::var("MW_NATIVE_LOAD_PREPARED_MAIL").unwrap_or_else(|_| "off".into());
+    let prepared_json = std::env::var("MW_NATIVE_LOAD_PREPARED_MAIL_CONFIG").ok();
+    let prepared_options = prepared_mail_fixture_options(&prepared_mode, prepared_json.as_deref());
+    assert!(
+        prepared_options.is_none() || (representative && policy_mode == "loaded"),
+        "prepared mail experiment requires actual representative + loaded policy profile"
+    );
     let count: usize = std::env::var("MW_NATIVE_LOAD_PRINCIPALS")
         .unwrap_or_else(|_| "100".into())
         .parse()
         .unwrap();
     if large_mailbox {
-        assert_eq!(count, large_mailbox_principals(), "the large-mailbox profile has 1000 users (MW_NATIVE_LOAD_PRINCIPALS=1000; 100 with the smoke scale)");
+        assert_eq!(
+            count,
+            large_mailbox_principals(),
+            "the large-mailbox profile has 1000 users (MW_NATIVE_LOAD_PRINCIPALS=1000; 100 with the smoke scale)"
+        );
     } else {
         assert!(
             [1, 100, 1000, 10000].contains(&count),
@@ -1119,7 +1476,12 @@ async fn run(workers: usize) {
             "representative seeded messages capped at500000"
         );
     }
-    if let Some(options)=prepared_options {assert!(options.max_accounts>=count&&options.max_entries>=count,"configure prepared mail capacity explicitly for the whole selected principal working set");}
+    if let Some(options) = prepared_options {
+        assert!(
+            options.max_accounts >= count && options.max_entries >= count,
+            "configure prepared mail capacity explicitly for the whole selected principal working set"
+        );
+    }
     let deadline: u64 = std::env::var("MW_LOAD_FIXTURE_DEADLINE_SECONDS")
         .unwrap_or_else(|_| "90".into())
         .parse()
@@ -1146,12 +1508,18 @@ async fn run(workers: usize) {
     } else {
         "sqlite"
     };
-    assert!(!audit_cache||backend=="sqlite","cache experiments require SQLite");
+    assert!(
+        !audit_cache || backend == "sqlite",
+        "cache experiments require SQLite"
+    );
     let key = ServerKey::generate();
     let key_hex = key.to_hex();
     let store = Store::open(&db_path, key).await.unwrap();
     if security_profile == native_enforced_policy::Profile::Enforced {
-        assert_eq!(policy_mode,"loaded","enforced security requires loaded protocol policy");
+        assert_eq!(
+            policy_mode, "loaded",
+            "enforced security requires loaded protocol policy"
+        );
         native_enforced_policy::install(&store).await;
     }
     eprintln!("native fixture: seeding {count} independent users/clients");
@@ -1171,15 +1539,32 @@ async fn run(workers: usize) {
     if policy_mode == "loaded" {
         set_protocol_policy(&store, &["imap"]).await;
     }
-    if let Some(options)=prepared_options {
-        store.put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
-            key:"performance.preparedMail".into(),global_value:Some(serde_json::to_string(&options).unwrap()),
-            allow_user_override:false,global_locked:true,updated_by:"native-load-fixture".into(),updated_at:chrono::Utc::now().timestamp(),
-        }).await.unwrap();
+    if let Some(options) = prepared_options {
+        store
+            .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+                key: "performance.preparedMail".into(),
+                global_value: Some(serde_json::to_string(&options).unwrap()),
+                allow_user_override: false,
+                global_locked: true,
+                updated_by: "native-load-fixture".into(),
+                updated_at: chrono::Utc::now().timestamp(),
+            })
+            .await
+            .unwrap();
     }
-    let prepared_policy=mw_server::settings_registry::effective_for(&store,"performance.preparedMail",&Default::default()).await.unwrap().expect("registered prepared mail policy").value;
-    if let Some(options)=prepared_options {assert_eq!(prepared_policy,serde_json::to_value(options).unwrap());}
-    let mut prepared_experiment=json!({"enabled":prepared_options.is_some(),"requested":prepared_options,"resolvedPolicy":prepared_policy});
+    let prepared_policy = mw_server::settings_registry::effective_for(
+        &store,
+        "performance.preparedMail",
+        &Default::default(),
+    )
+    .await
+    .unwrap()
+    .expect("registered prepared mail policy")
+    .value;
+    if let Some(options) = prepared_options {
+        assert_eq!(prepared_policy, serde_json::to_value(options).unwrap());
+    }
+    let mut prepared_experiment = json!({"enabled":prepared_options.is_some(),"requested":prepared_options,"resolvedPolicy":prepared_policy});
     eprintln!("native fixture: seeding complete");
     let accounts = principals
         .iter()
@@ -1205,7 +1590,11 @@ async fn run(workers: usize) {
     let installed_engine = measured_engine.clone();
     let push_accounts = Arc::new(accounts.clone());
     let startup_started = Instant::now();
-    let fixture_index_dir=dir.join(if pg_cleanup.is_some(){"search-index"}else{"mailwoman.db.search-index"});
+    let fixture_index_dir = dir.join(if pg_cleanup.is_some() {
+        "search-index"
+    } else {
+        "mailwoman.db.search-index"
+    });
     let (router, push) = build_app_with_fixture_engine(
         AppConfig {
             db_path,
@@ -1220,20 +1609,34 @@ async fn run(workers: usize) {
         move |store| {
             assert!(installed_store.set(store.clone()).is_ok());
             let engine = Arc::new(match index_mode {
-                FixtureIndexMode::Sealed=>{
+                FixtureIndexMode::Sealed => {
                     std::fs::create_dir_all(&fixture_index_dir).unwrap();
-                    #[cfg(unix)]{
+                    #[cfg(unix)]
+                    {
                         use std::os::unix::fs::PermissionsExt;
-                        std::fs::set_permissions(&fixture_index_dir,std::fs::Permissions::from_mode(0o700)).unwrap();
+                        std::fs::set_permissions(
+                            &fixture_index_dir,
+                            std::fs::Permissions::from_mode(0o700),
+                        )
+                        .unwrap();
                     }
-                    Engine::open_with_search_and_publication_options(store.clone(),&fixture_index_dir,writer_options,t34_publication.clone())
-                        .expect("construct sealed diagnostic search index")
+                    Engine::open_with_search_and_publication_options(
+                        store.clone(),
+                        &fixture_index_dir,
+                        writer_options,
+                        t34_publication.clone(),
+                    )
+                    .expect("construct sealed diagnostic search index")
                 }
-                FixtureIndexMode::Memory=>{
-                    let index=mw_search::Index::open_in_ram_with_writer_options(writer_options)
+                FixtureIndexMode::Memory => {
+                    let index = mw_search::Index::open_in_ram_with_writer_options(writer_options)
                         .expect("construct explicit memory diagnostic search index");
-                    Engine::with_search_and_publication_options(store.clone(),Arc::new(index),t34_publication.clone())
-                        .expect("validated t34 publication options")
+                    Engine::with_search_and_publication_options(
+                        store.clone(),
+                        Arc::new(index),
+                        t34_publication.clone(),
+                    )
+                    .expect("validated t34 publication options")
                 }
             });
             for account in accounts {
@@ -1282,9 +1685,22 @@ async fn run(workers: usize) {
     }
     // Production starts the journal (trigger capture, startup replay) before serving.
     // Always call it so the fixture matches `engine_mode::start_index_publication`.
-    let t34_startup = measured_engine.get().unwrap().start_index_publication().await.expect("start index publication");
+    let t34_startup = measured_engine
+        .get()
+        .unwrap()
+        .start_index_publication()
+        .await
+        .expect("start index publication");
     eprintln!("native fixture: index publication start: {t34_startup:?}");
-    let seeded_counts: std::collections::HashMap<String, u64> = principals.iter().map(|p| (p["accountId"].as_str().unwrap().to_owned(), p["messageIds"].as_array().unwrap().len() as u64)).collect();
+    let seeded_counts: std::collections::HashMap<String, u64> = principals
+        .iter()
+        .map(|p| {
+            (
+                p["accountId"].as_str().unwrap().to_owned(),
+                p["messageIds"].as_array().unwrap().len() as u64,
+            )
+        })
+        .collect();
     let startup_readiness = startup_readiness(
         measured_engine.get().unwrap(),
         &push_accounts,
@@ -1461,7 +1877,8 @@ async fn run(workers: usize) {
         .timeout(Duration::from_secs(30))
         .build()
         .unwrap();
-    let linked_login_policy_probe = linked_login_preflight::run(&store,&client,&base,&principals).await;
+    let linked_login_policy_probe =
+        linked_login_preflight::run(&store, &client, &base, &principals).await;
     let policy_evidence = if policy_mode == "loaded" {
         // Prime actual authorization caches; the same sessions must immediately
         // observe policy revocation and restoration without a TTL wait.
@@ -1526,22 +1943,57 @@ async fn run(workers: usize) {
     let account = principal["accountId"].as_str().unwrap();
     let message = principal["messageIds"][0].as_str().unwrap();
     let stored = store.get_message(message).await.unwrap();
-    let expected = store.get_account_body(account, stored.blob_ref.as_deref().unwrap())
-        .await.unwrap().unwrap();
-    let download = || client.get(format!("{base}/jmap/download/{account}/{message}/message.eml"))
-        .header("cookie", principal["cookie"].as_str().unwrap())
-        .header("x-forwarded-for", principal["clientAddress"].as_str().unwrap());
-    let background = download().header("x-mailwoman-body-use", "false")
-        .send().await.unwrap();
-    assert_eq!(background.status(), 200, "owned background download must pass normal policy");
-    assert!(background.bytes().await.unwrap().as_ref() == expected.as_slice(),
-        "background intent must preserve the actual message bytes");
-    let invalid = download().header("x-mailwoman-body-use", "invalid")
-        .send().await.unwrap();
-    assert_eq!(invalid.status(), 400, "malformed download intent must be rejected");
-    let duplicate = download().header("x-mailwoman-body-use", "false")
-        .header("x-mailwoman-body-use", "false").send().await.unwrap();
-    assert_eq!(duplicate.status(), 400, "duplicate download intent must be rejected");
+    let expected = store
+        .get_account_body(account, stored.blob_ref.as_deref().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let download = || {
+        client
+            .get(format!(
+                "{base}/jmap/download/{account}/{message}/message.eml"
+            ))
+            .header("cookie", principal["cookie"].as_str().unwrap())
+            .header(
+                "x-forwarded-for",
+                principal["clientAddress"].as_str().unwrap(),
+            )
+    };
+    let background = download()
+        .header("x-mailwoman-body-use", "false")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        background.status(),
+        200,
+        "owned background download must pass normal policy"
+    );
+    assert!(
+        background.bytes().await.unwrap().as_ref() == expected.as_slice(),
+        "background intent must preserve the actual message bytes"
+    );
+    let invalid = download()
+        .header("x-mailwoman-body-use", "invalid")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        invalid.status(),
+        400,
+        "malformed download intent must be rejected"
+    );
+    let duplicate = download()
+        .header("x-mailwoman-body-use", "false")
+        .header("x-mailwoman-body-use", "false")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        duplicate.status(),
+        400,
+        "duplicate download intent must be rejected"
+    );
     assert_eq!(
         client
             .get(format!("{base}/healthz"))
@@ -1553,10 +2005,20 @@ async fn run(workers: usize) {
         "the actual unforwarded loopback peer remains internal"
     );
     let enforced_policy = if security_profile == native_enforced_policy::Profile::Enforced {
-        Some(native_enforced_policy::preflight(&store,&client,&base).await)
-    } else { None };
-    if let Some(options)=prepared_options {
-        prepared_experiment["startup"]=prime_prepared_mail(&client,&base,&principals[0],measured_engine.get().unwrap(),options).await.expect("actual prepared mail startup configuration");
+        Some(native_enforced_policy::preflight(&store, &client, &base).await)
+    } else {
+        None
+    };
+    if let Some(options) = prepared_options {
+        prepared_experiment["startup"] = prime_prepared_mail(
+            &client,
+            &base,
+            &principals[0],
+            measured_engine.get().unwrap(),
+            options,
+        )
+        .await
+        .expect("actual prepared mail startup configuration");
     }
     let root = fixture_runtime::source_root();
     let report = std::env::var_os("MW_LOAD_REPORT_DIR")
@@ -1566,18 +2028,32 @@ async fn run(workers: usize) {
     let handoff = PrivateFile(dir.join("campaign.private.json"));
     let data = json!({"base":base,"cookie":principals[0]["cookie"],"engineMode":"native","fixtureFeatures":["load-test-fixtures"],"uniquePrincipalCount":count,"clientSimulation":{"mode":"fixture-loopback-trusted-proxy","clientCount":count},"principals":principals,"backend":backend,"buildProfile":if cfg!(debug_assertions){"debug"}else{option_env!("MW_CARGO_BUILD_MODE").unwrap_or("release")},"runtimeWorkerThreads":workers,"runtimeWorkerStackBytes":worker_stack_bytes(),"startupReadiness":startup_readiness,"protection":"administrator defaults","budgets":budgets,"diagnostics":{"path":diagnostic_path,"token":diagnostic_token},"pushTrigger":{"path":push_path,"token":push_token}});
     let mut data = data;
-    data["ordinaryRequestInputs"] = serde_json::to_value(mw_server::request_inputs_fixture::snapshot()).unwrap();
-    data["t34Modes"] = t34_modes::handoff(&t34_selection, t34_modes::witness(measured_engine.get().unwrap()));
-    if let Some(experiment)=cache_experiment {data["sqliteCacheExperiment"]=experiment;}
-    data["searchStorage"]=fixture_storage_proof(measured_engine.get().unwrap(),index_mode);
-    let configuration=measured_engine.get().unwrap().search().writer_configuration();
-    data["searchWriter"]=json!({"requestedWorkers":writer_options.indexing_workers,"indexingWorkers":configuration.indexing_workers,"memoryBudgetBytes":configuration.memory_budget_bytes});
+    data["ordinaryRequestInputs"] =
+        serde_json::to_value(mw_server::request_inputs_fixture::snapshot()).unwrap();
+    data["t34Modes"] = t34_modes::handoff(
+        &t34_selection,
+        t34_modes::witness(measured_engine.get().unwrap()),
+    );
+    if let Some(experiment) = cache_experiment {
+        data["sqliteCacheExperiment"] = experiment;
+    }
+    data["searchStorage"] = fixture_storage_proof(measured_engine.get().unwrap(), index_mode);
+    let configuration = measured_engine
+        .get()
+        .unwrap()
+        .search()
+        .writer_configuration();
+    data["searchWriter"] = json!({"requestedWorkers":writer_options.indexing_workers,"indexingWorkers":configuration.indexing_workers,"memoryBudgetBytes":configuration.memory_budget_bytes});
     data["policyEvidence"] = policy_evidence;
     data["enforcedPolicy"] = serde_json::to_value(enforced_policy).unwrap();
     data["preparedMailExperiment"] = prepared_experiment;
     data["linkedLoginPolicyProbe"] = linked_login_policy_probe;
     data["workloadProfile"] = json!({"kind":workload,"messagesPerPrincipal":messages,"seededMessages":count as u64*messages as u64,"seedSeconds":seed_seconds,"transport":if representative {"deterministic-read-flag-move"} else {"read-only"},"sendsMeasured":false,"upstreamNetworkMeasured":false});
-    data["workloadProfile"]["profile"] = json!(if large_mailbox { "large-mailbox" } else { "default" });
+    data["workloadProfile"]["profile"] = json!(if large_mailbox {
+        "large-mailbox"
+    } else {
+        "default"
+    });
     if goal_mix {
         data["workloadProfile"]["goalMixSeed"] = json!({"folders":["INBOX (inbox)","Archive (archive)","Trash (trash, empty)","Drafts (drafts, empty)"],
             "principalFields":["inboxId","archiveId","trashId","draftsId","plantedQuarterly","plantedZephyrine"],
@@ -1586,10 +2062,17 @@ async fn run(workers: usize) {
     if large_mailbox {
         data["workloadProfile"]["messagesPerPrincipal"] = Value::Null;
         data["workloadProfile"]["seededMessages"] = json!(seeded_counts.values().sum::<u64>());
-        data["workloadProfile"]["cohorts"] = json!(large_mailbox_cohorts().iter().map(|(users, messages)| json!({"users":users,"messages":messages})).collect::<Vec<_>>());
+        data["workloadProfile"]["cohorts"] = json!(
+            large_mailbox_cohorts()
+                .iter()
+                .map(|(users, messages)| json!({"users":users,"messages":messages}))
+                .collect::<Vec<_>>()
+        );
         data["workloadProfile"]["smokeScale"] = json!(large_mailbox_scale() != 1);
-        data["workloadProfile"]["flagPattern"] = json!({"unread":"uid % 10 < 3 (30%)","flagged":"uid % 50 == 0 (2%)"});
-        data["workloadProfile"]["plantedTerms"] = json!({"quarterly":"uid % 5 == 0","zephyrine":"uid % 2000 == 7"});
+        data["workloadProfile"]["flagPattern"] =
+            json!({"unread":"uid % 10 < 3 (30%)","flagged":"uid % 50 == 0 (2%)"});
+        data["workloadProfile"]["plantedTerms"] =
+            json!({"quarterly":"uid % 5 == 0","zephyrine":"uid % 2000 == 7"});
     }
     if representative {
         data["workloadProfile"]["bodySampleBytes"] = json!(body_sample_bytes);
@@ -1599,8 +2082,10 @@ async fn run(workers: usize) {
     // t62-n12: optional idle holds around the campaign (bench rig memory preset M3): the
     // server keeps running with every session and nothing is sent; the windows are written
     // to idle-windows.jsonl in the report directory for the rig's samplers.
-    let idle_before = fixture_idle_seconds("MW_LOAD_FIXTURE_IDLE_BEFORE_SECONDS").unwrap_or_else(|error| panic!("{error}"));
-    let idle_after = fixture_idle_seconds("MW_LOAD_FIXTURE_IDLE_AFTER_SECONDS").unwrap_or_else(|error| panic!("{error}"));
+    let idle_before = fixture_idle_seconds("MW_LOAD_FIXTURE_IDLE_BEFORE_SECONDS")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let idle_after = fixture_idle_seconds("MW_LOAD_FIXTURE_IDLE_AFTER_SECONDS")
+        .unwrap_or_else(|error| panic!("{error}"));
     idle_hold("before", idle_before, &report).await;
     let outcome = if std::env::var("MW_LOAD_FIXTURE_EXTERNAL_DRIVER").as_deref() == Ok("1") {
         external_control::run(&data, &format!("native-{count}"), &report, deadline).await
@@ -1610,21 +2095,39 @@ async fn run(workers: usize) {
             // the big accounts run heavy queries). The default generator refuses
             // more than 100 seeded ids per principal.
             Ok("large-mailbox") => {
-                assert!(large_mailbox, "MW_NATIVE_LOAD_DRIVER=large-mailbox requires MW_NATIVE_LOAD_PROFILE=large-mailbox");
+                assert!(
+                    large_mailbox,
+                    "MW_NATIVE_LOAD_DRIVER=large-mailbox requires MW_NATIVE_LOAD_PROFILE=large-mailbox"
+                );
                 let mut command = tokio::process::Command::new("node");
-                command.arg(root.join("scripts/perf/bulk-ops/large-mailbox-driver.mjs")).arg(&handoff.0)
-                    .arg(report.join(format!("native-large-mailbox-{count}.json"))).current_dir(&root).kill_on_drop(true);
+                command
+                    .arg(root.join("scripts/perf/bulk-ops/large-mailbox-driver.mjs"))
+                    .arg(&handoff.0)
+                    .arg(report.join(format!("native-large-mailbox-{count}.json")))
+                    .current_dir(&root)
+                    .kill_on_drop(true);
                 command
             }
             // t60: one pass of each goal-mix write shape (and candidate shapes), validated; a smoke, not a measurement.
             Ok("goal-mix-smoke") => {
-                assert!(goal_mix, "MW_NATIVE_LOAD_DRIVER=goal-mix-smoke requires MW_NATIVE_LOAD_WORKLOAD=goal-65-35");
+                assert!(
+                    goal_mix,
+                    "MW_NATIVE_LOAD_DRIVER=goal-mix-smoke requires MW_NATIVE_LOAD_WORKLOAD=goal-65-35"
+                );
                 let mut command = tokio::process::Command::new("node");
-                command.arg(root.join("scripts/perf/bulk-ops/goal-mix-smoke.mjs")).arg(&handoff.0)
-                    .arg(report.join(format!("native-goal-mix-smoke-{count}.json"))).current_dir(&root).kill_on_drop(true);
+                command
+                    .arg(root.join("scripts/perf/bulk-ops/goal-mix-smoke.mjs"))
+                    .arg(&handoff.0)
+                    .arg(report.join(format!("native-goal-mix-smoke-{count}.json")))
+                    .current_dir(&root)
+                    .kill_on_drop(true);
                 command
             }
-            Err(_) | Ok("default") => fixture_runtime::internal_http_driver(&root, &handoff.0, &report.join(format!("native-{count}.json"))),
+            Err(_) | Ok("default") => fixture_runtime::internal_http_driver(
+                &root,
+                &handoff.0,
+                &report.join(format!("native-{count}.json")),
+            ),
             Ok(other) => panic!("MW_NATIVE_LOAD_DRIVER={other:?} must be default or large-mailbox"),
         };
         match tokio::time::timeout(Duration::from_secs(deadline + 10), command.output()).await {

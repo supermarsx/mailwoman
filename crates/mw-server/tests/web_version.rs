@@ -51,7 +51,10 @@ async fn spawn() -> (String, PathBuf) {
 }
 
 async fn sign_in(server: &str) -> reqwest::Client {
-    let c = reqwest::Client::builder().cookie_store(true).build().unwrap();
+    let c = reqwest::Client::builder()
+        .cookie_store(true)
+        .build()
+        .unwrap();
     let resp = c
         .post(format!("{server}/api/login"))
         .json(&json!({"username": mw_mock_jmap::USER, "password": mw_mock_jmap::PASS}))
@@ -79,8 +82,16 @@ async fn version_needs_a_session_and_tracks_the_served_bundle() {
     assert_eq!(first["version"], env!("CARGO_PKG_VERSION"));
     let build = first["webBuild"].as_str().unwrap().to_owned();
     assert_eq!(build.len(), 16);
-    assert_eq!(get().await["webBuild"], build, "stable while the bundle is unchanged");
+    assert_eq!(
+        get().await["webBuild"],
+        build,
+        "stable while the bundle is unchanged"
+    );
 
     std::fs::write(web_dir.join("assets/index-bbbb.js"), "b").unwrap();
-    assert_ne!(get().await["webBuild"], build, "a redeployed bundle changes the id");
+    assert_ne!(
+        get().await["webBuild"],
+        build,
+        "a redeployed bundle changes the id"
+    );
 }

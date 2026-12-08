@@ -5,12 +5,7 @@
 //! The handler under the admin path stands in for the settings write: it applies
 //! console values to the running listener the way a settings change does.
 use axum::{Router, extract::Query, routing::get};
-use mw_server::inbound_http::{
-    HttpLimits,
-    admission::current_admission,
-    live::Console,
-    serve,
-};
+use mw_server::inbound_http::{HttpLimits, admission::current_admission, live::Console, serve};
 use std::{collections::HashMap, time::Duration};
 use tokio::sync::{oneshot, watch};
 
@@ -58,7 +53,13 @@ async fn a_minimum_console_save_can_be_undone_from_the_console() {
     let get = |path: &str| client.get(format!("http://{addr}{path}")).send();
 
     // The smallest values: one request at a time, no wait.
-    assert_eq!(get("/admin/limits?requests=1&wait=0").await.unwrap().status(), 200);
+    assert_eq!(
+        get("/admin/limits?requests=1&wait=0")
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     let held = {
         let (client, url) = (client.clone(), format!("http://{addr}/slow"));
         tokio::spawn(async move { client.get(url).send().await })
@@ -69,7 +70,10 @@ async fn a_minimum_console_save_can_be_undone_from_the_console() {
         if status == 503 {
             break;
         }
-        assert!(tokio::time::Instant::now() < deadline, "the slot was never taken");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the slot was never taken"
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     // The console still gets in and puts the values back.

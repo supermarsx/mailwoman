@@ -123,10 +123,19 @@ impl Engine {
             for chunk in inserts.chunk_by(|(left, _), (right, _)| {
                 left / mw_cache::MAX_MAIL_BATCH_KEYS == right / mw_cache::MAX_MAIL_BATCH_KEYS
             }) {
-                let entries = chunk.iter().map(|(index, key)| {
-                    (key.as_str(), PlaintextDerived::new(output[*index]
-                        .as_deref().expect("validated projected envelope")))
-                }).collect::<Vec<_>>();
+                let entries = chunk
+                    .iter()
+                    .map(|(index, key)| {
+                        (
+                            key.as_str(),
+                            PlaintextDerived::new(
+                                output[*index]
+                                    .as_deref()
+                                    .expect("validated projected envelope"),
+                            ),
+                        )
+                    })
+                    .collect::<Vec<_>>();
                 cache
                     .insert_mail_bytes_batch(
                         CacheClass::HeaderWindows,

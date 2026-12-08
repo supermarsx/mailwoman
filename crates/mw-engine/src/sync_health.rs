@@ -266,7 +266,12 @@ impl SyncHealth {
                     last_error: entry.last_error.map(|(_, e)| e),
                     consecutive_failures: entry.consecutive_failures,
                     skipped_too_large: entry.skipped_too_large,
-                    last_skipped_too_large: entry.last_skipped.map(|(size_bytes, mailbox)| SkippedMessage { size_bytes, mailbox }),
+                    last_skipped_too_large: entry.last_skipped.map(|(size_bytes, mailbox)| {
+                        SkippedMessage {
+                            size_bytes,
+                            mailbox,
+                        }
+                    }),
                 }
             })
             .collect();

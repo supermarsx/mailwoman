@@ -35,9 +35,18 @@ pub struct PublicationOwnerClaim {
 }
 impl PublicationOwnerClaim {
     pub(crate) fn check(&self, index: &Index) -> Result<()> {
-        if self.index.upgrade().is_some_and(|owner| std::ptr::eq(owner.as_ref(), index))
+        if self
+            .index
+            .upgrade()
+            .is_some_and(|owner| std::ptr::eq(owner.as_ref(), index))
             && index.publication_owner.load(Ordering::Acquire)
-        { Ok(()) } else { Err(SearchError::Io("index publication capability mismatch".into())) }
+        {
+            Ok(())
+        } else {
+            Err(SearchError::Io(
+                "index publication capability mismatch".into(),
+            ))
+        }
     }
 }
 impl Drop for PublicationOwnerClaim {
@@ -160,7 +169,11 @@ impl Index {
         let _change = self.unowned_projection.begin();
         self.publish_batch_impl(changes)
     }
-    pub fn publish_batch_owned(&self, owner: &PublicationOwnerClaim, changes: &[PublicationChange]) -> Result<PublicationReceipt> {
+    pub fn publish_batch_owned(
+        &self,
+        owner: &PublicationOwnerClaim,
+        changes: &[PublicationChange],
+    ) -> Result<PublicationReceipt> {
         owner.check(self)?;
         self.publish_batch_impl(changes)
     }

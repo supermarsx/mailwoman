@@ -13,9 +13,9 @@ use serde_json::{Value, json};
 
 use mw_engine::account::AccountRuntime;
 use mw_engine::backend::{
-    AccountBackend, BackendCaps, ChangeEvent, ChangeSink, EngineError, Flag, MailboxDelta, MailboxRole,
-    MessageRef, MoveOutcome, RawMailbox, RawMailboxRef, RawMessage, Result, SyncCursor,
-    WatchHandle,
+    AccountBackend, BackendCaps, ChangeEvent, ChangeSink, EngineError, Flag, MailboxDelta,
+    MailboxRole, MessageRef, MoveOutcome, RawMailbox, RawMailboxRef, RawMessage, Result,
+    SyncCursor, WatchHandle,
 };
 use mw_engine::{Engine, MailSubmitter};
 use mw_smtp::{Outgoing, SubmissionResult};
@@ -50,8 +50,8 @@ struct FakeBackend {
     held_draft_append: Mutex<Option<Arc<HeldBackendCall>>>,
     list_calls: AtomicUsize,
     next_list_failure: Mutex<Option<(Arc<HeldBackendCall>, EngineError)>>,
-    held_sync:Mutex<Option<(String,Arc<HeldBackendCall>)>>,
-    watch_sink:Mutex<Option<ChangeSink>>,
+    held_sync: Mutex<Option<(String, Arc<HeldBackendCall>)>>,
+    watch_sink: Mutex<Option<ChangeSink>>,
     /// t63: the backend's message size limit and whether it reports sizes.
     max_message: std::sync::atomic::AtomicU64,
     sizes_unreported: AtomicBool,
@@ -104,7 +104,8 @@ impl FakeBackend {
             held_draft_append: Mutex::new(None),
             list_calls: AtomicUsize::new(0),
             next_list_failure: Mutex::new(None),
-            held_sync:Mutex::new(None),watch_sink:Mutex::new(None),
+            held_sync: Mutex::new(None),
+            watch_sink: Mutex::new(None),
             max_message: std::sync::atomic::AtomicU64::new(u64::MAX),
             sizes_unreported: AtomicBool::new(false),
             reported_size: std::sync::atomic::AtomicU64::new(0),
@@ -155,9 +156,20 @@ impl AccountBackend for FakeBackend {
             .collect())
     }
 
-    async fn reconcile_mailbox(&self, mbox: &RawMailboxRef, _cursor: &SyncCursor) -> Result<MailboxDelta> {
+    async fn reconcile_mailbox(
+        &self,
+        mbox: &RawMailboxRef,
+        _cursor: &SyncCursor,
+    ) -> Result<MailboxDelta> {
         self.reconcile_calls.fetch_add(1, Ordering::SeqCst);
-        self.sync_mailbox(mbox, &SyncCursor::UidWindow { uidvalidity: UIDVALIDITY, uidnext: 1 }).await
+        self.sync_mailbox(
+            mbox,
+            &SyncCursor::UidWindow {
+                uidvalidity: UIDVALIDITY,
+                uidnext: 1,
+            },
+        )
+        .await
     }
 
     async fn sync_mailbox(
@@ -165,8 +177,13 @@ impl AccountBackend for FakeBackend {
         mbox: &RawMailboxRef,
         cursor: &SyncCursor,
     ) -> Result<MailboxDelta> {
-        let held={self.held_sync.lock().unwrap().clone()};
-        if let Some((name,gate))=held {if name==mbox.name{gate.entered.notify_one();gate.release.notified().await;}}
+        let held = { self.held_sync.lock().unwrap().clone() };
+        if let Some((name, gate)) = held {
+            if name == mbox.name {
+                gate.entered.notify_one();
+                gate.release.notified().await;
+            }
+        }
         let uidnext_from = match cursor {
             SyncCursor::UidWindow { uidnext, .. } => *uidnext,
             _ => 1,
@@ -252,10 +269,15 @@ impl AccountBackend for FakeBackend {
         let limit = self.max_message.load(Ordering::SeqCst);
         for r in refs {
             if let MessageRef::Imap { mailbox, uid, .. } = r
-                && st.messages.get(&mailbox.name).and_then(|msgs| msgs.iter().find(|(u, ..)| u == uid))
+                && st
+                    .messages
+                    .get(&mailbox.name)
+                    .and_then(|msgs| msgs.iter().find(|(u, ..)| u == uid))
                     .is_some_and(|(_, raw, ..)| raw.len() as u64 > limit)
             {
-                return Err(mw_engine::backend::EngineError::Protocol(mw_engine::backend::MESSAGE_TOO_LARGE.into()));
+                return Err(mw_engine::backend::EngineError::Protocol(
+                    mw_engine::backend::MESSAGE_TOO_LARGE.into(),
+                ));
             }
         }
         let mut out = Vec::new();
@@ -274,7 +296,9 @@ impl AccountBackend for FakeBackend {
                 });
             }
         }
-        if self.incomplete_fetch.load(Ordering::SeqCst) { out.pop(); }
+        if self.incomplete_fetch.load(Ordering::SeqCst) {
+            out.pop();
+        }
         Ok(out)
     }
 
@@ -353,7 +377,9 @@ impl AccountBackend for FakeBackend {
     async fn expunge_messages(&self, refs: &[MessageRef]) -> Result<()> {
         self.expunge_calls.fetch_add(1, Ordering::SeqCst);
         if self.expunge_fails.load(Ordering::SeqCst) {
-            return Err(mw_engine::EngineError::Protocol("connection closed by server".into()));
+            return Err(mw_engine::EngineError::Protocol(
+                "connection closed by server".into(),
+            ));
         }
         if !self.draft_cleanup_supported.load(Ordering::SeqCst) {
             return Err(mw_engine::EngineError::Unsupported(
@@ -377,7 +403,7 @@ impl AccountBackend for FakeBackend {
         Ok(())
     }
     async fn watch(&self, sink: ChangeSink) -> Result<WatchHandle> {
-        *self.watch_sink.lock().unwrap()=Some(sink);
+        *self.watch_sink.lock().unwrap() = Some(sink);
         let (tx, _rx) = tokio::sync::watch::channel(false);
         Ok(WatchHandle::new(tx))
     }
@@ -1096,38 +1122,153 @@ async fn legacy_cursor_upgrade_removes_expunges_and_publishes_flag_changes() {
 #[tokio::test]
 async fn equivalent_flag_delta_does_not_grow_history_but_changes_and_corruption_do() {
     let h = setup().await;
-    h.backend.state.lock().unwrap().messages.get_mut("INBOX").unwrap()[0].2 =
-        vec![Flag::Seen, Flag::Keyword("label".into())];
+    h.backend
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .get_mut("INBOX")
+        .unwrap()[0]
+        .2 = vec![Flag::Seen, Flag::Keyword("label".into())];
     h.engine.resync(&h.account_id).await.unwrap();
-    let inbox = h.engine.store().list_mailboxes(&h.account_id).await.unwrap()
-        .into_iter().find(|mailbox| mailbox.name == "INBOX").unwrap();
-    let ids = h.engine.store().list_message_ids(&inbox.id, 10, 0).await.unwrap();
-    let id = h.engine.store().get_messages(&ids).await.unwrap().into_iter().flatten()
-        .find(|message| message.uid == 1).unwrap().stable_id;
-    let baseline = h.engine.store().current_state(&h.account_id, "Email").await.unwrap();
-    let mailbox_baseline = h.engine.store().current_state(&h.account_id, "Mailbox").await.unwrap();
-    let revision = h.engine.store().get_message(&id).await.unwrap().cache_revision;
+    let inbox = h
+        .engine
+        .store()
+        .list_mailboxes(&h.account_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|mailbox| mailbox.name == "INBOX")
+        .unwrap();
+    let ids = h
+        .engine
+        .store()
+        .list_message_ids(&inbox.id, 10, 0)
+        .await
+        .unwrap();
+    let id = h
+        .engine
+        .store()
+        .get_messages(&ids)
+        .await
+        .unwrap()
+        .into_iter()
+        .flatten()
+        .find(|message| message.uid == 1)
+        .unwrap()
+        .stable_id;
+    let baseline = h
+        .engine
+        .store()
+        .current_state(&h.account_id, "Email")
+        .await
+        .unwrap();
+    let mailbox_baseline = h
+        .engine
+        .store()
+        .current_state(&h.account_id, "Mailbox")
+        .await
+        .unwrap();
+    let revision = h
+        .engine
+        .store()
+        .get_message(&id)
+        .await
+        .unwrap()
+        .cache_revision;
     h.backend.snapshot.store(true, Ordering::SeqCst);
-    h.backend.state.lock().unwrap().messages.get_mut("INBOX").unwrap()[0].2 =
-        vec![Flag::Keyword("label".into()), Flag::Seen, Flag::Seen];
+    h.backend
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .get_mut("INBOX")
+        .unwrap()[0]
+        .2 = vec![Flag::Keyword("label".into()), Flag::Seen, Flag::Seen];
     for _ in 0..2 {
         h.engine.resync(&h.account_id).await.unwrap();
-        assert_eq!(h.engine.store().current_state(&h.account_id, "Email").await.unwrap(), baseline);
-        assert_eq!(h.engine.store().current_state(&h.account_id, "Mailbox").await.unwrap(), mailbox_baseline);
-        assert_eq!(h.engine.store().get_message(&id).await.unwrap().cache_revision, revision);
+        assert_eq!(
+            h.engine
+                .store()
+                .current_state(&h.account_id, "Email")
+                .await
+                .unwrap(),
+            baseline
+        );
+        assert_eq!(
+            h.engine
+                .store()
+                .current_state(&h.account_id, "Mailbox")
+                .await
+                .unwrap(),
+            mailbox_baseline
+        );
+        assert_eq!(
+            h.engine
+                .store()
+                .get_message(&id)
+                .await
+                .unwrap()
+                .cache_revision,
+            revision
+        );
     }
-    h.backend.state.lock().unwrap().messages.get_mut("INBOX").unwrap()[0].2 =
-        vec![Flag::Seen, Flag::Keyword("different".into())];
+    h.backend
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .get_mut("INBOX")
+        .unwrap()[0]
+        .2 = vec![Flag::Seen, Flag::Keyword("different".into())];
     h.engine.resync(&h.account_id).await.unwrap();
-    assert_eq!(h.engine.store().current_state(&h.account_id, "Email").await.unwrap(), baseline + 1);
-    assert_eq!(h.engine.store().current_state(&h.account_id, "Mailbox").await.unwrap(), mailbox_baseline + 1);
+    assert_eq!(
+        h.engine
+            .store()
+            .current_state(&h.account_id, "Email")
+            .await
+            .unwrap(),
+        baseline + 1
+    );
+    assert_eq!(
+        h.engine
+            .store()
+            .current_state(&h.account_id, "Mailbox")
+            .await
+            .unwrap(),
+        mailbox_baseline + 1
+    );
     // A malformed cache must not silently compare equal to an empty server set.
     h.engine.store().set_flags(&id, "not-json").await.unwrap();
-    h.backend.state.lock().unwrap().messages.get_mut("INBOX").unwrap()[0].2 = vec![];
+    h.backend
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .get_mut("INBOX")
+        .unwrap()[0]
+        .2 = vec![];
     h.engine.resync(&h.account_id).await.unwrap();
-    assert_eq!(h.engine.store().get_message(&id).await.unwrap().flags_json, "[]");
-    assert_eq!(h.engine.store().current_state(&h.account_id, "Email").await.unwrap(), baseline + 2);
-    assert_eq!(h.engine.store().current_state(&h.account_id, "Mailbox").await.unwrap(), mailbox_baseline + 2);
+    assert_eq!(
+        h.engine.store().get_message(&id).await.unwrap().flags_json,
+        "[]"
+    );
+    assert_eq!(
+        h.engine
+            .store()
+            .current_state(&h.account_id, "Email")
+            .await
+            .unwrap(),
+        baseline + 2
+    );
+    assert_eq!(
+        h.engine
+            .store()
+            .current_state(&h.account_id, "Mailbox")
+            .await
+            .unwrap(),
+        mailbox_baseline + 2
+    );
     h.engine.store().close().await;
 }
 
@@ -2181,7 +2322,14 @@ async fn account_draft_zero_access_never_appends_plaintext() {
 }
 
 fn strip_fixture() -> Vec<u8> {
-    let body: String = (0..40_000).map(|i| (b'A' + (i % 26) as u8) as char).collect::<String>().as_bytes().chunks(76).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("\r\n");
+    let body: String = (0..40_000)
+        .map(|i| (b'A' + (i % 26) as u8) as char)
+        .collect::<String>()
+        .as_bytes()
+        .chunks(76)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join("\r\n");
     format!("From: Ann <ann@example.org>\r\nTo: me@example.org\r\nSubject: Quarterly\r\nMessage-ID: <strip-1@example.org>\r\nDate: Mon, 1 Jun 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"B1\"\r\n\r\n--B1\r\nContent-Type: text/plain\r\n\r\nSee the deck.\r\n--B1\r\nContent-Type: application/pdf; name=\"deck.pdf\"\r\nContent-Disposition: attachment; filename=\"deck.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{body}\r\n--B1--\r\n").into_bytes()
 }
 
@@ -2197,8 +2345,15 @@ async fn strip_attachments_imports_a_stripped_copy_with_flags_and_date() {
     h.engine.resync(&h.account_id).await.unwrap();
     let boxes = jmap(&h, json!([["Mailbox/get", {}, "mb"]])).await;
     let inbox = mailbox_id(&boxes, "inbox");
-    let q = jmap(&h, json!([["Email/query", {"filter":{"inMailbox":inbox}}, "q"]])).await;
-    let id = method_result(&q, "q")["ids"][0].as_str().unwrap().to_string();
+    let q = jmap(
+        &h,
+        json!([["Email/query", {"filter":{"inMailbox":inbox}}, "q"]]),
+    )
+    .await;
+    let id = method_result(&q, "q")["ids"][0]
+        .as_str()
+        .unwrap()
+        .to_string();
 
     // A dry run reports and changes nothing upstream.
     let dry = jmap(&h, json!([["Email/mailwomanStrip", {"ids":[id], "minAttachmentBytes": 1000, "date":"2026-11-06", "dryRun": true}, "s"]])).await;
@@ -2209,7 +2364,10 @@ async fn strip_attachments_imports_a_stripped_copy_with_flags_and_date() {
 
     let res = jmap(&h, json!([["Email/mailwomanStrip", {"ids":[id], "minAttachmentBytes": 1000, "date":"2026-11-06"}, "s"]])).await;
     let res = method_result(&res, "s");
-    let new_id = res["replaced"][&id]["newId"].as_str().expect("replaced").to_string();
+    let new_id = res["replaced"][&id]["newId"]
+        .as_str()
+        .expect("replaced")
+        .to_string();
     assert_ne!(new_id, id);
     assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 1);
     let server = h.backend.state.lock().unwrap().messages["INBOX"].clone();
@@ -2225,64 +2383,190 @@ async fn strip_attachments_imports_a_stripped_copy_with_flags_and_date() {
     assert_eq!(stored.internaldate.as_deref(), Some("2026-01-05T09:00:00Z"));
 
     // The copy carries the marker keyword; running again skips it.
-    let got = jmap(&h, json!([["Email/get", {"ids":[new_id], "properties":["keywords","hasAttachment"]}, "g"]])).await;
+    let got = jmap(
+        &h,
+        json!([["Email/get", {"ids":[new_id], "properties":["keywords","hasAttachment"]}, "g"]]),
+    )
+    .await;
     let e = &method_result(&got, "g")["list"][0];
     assert_eq!(e["keywords"]["mw-stripped"], true);
     assert_eq!(e["keywords"]["$seen"], true);
     assert_eq!(e["hasAttachment"], false);
-    let again = jmap(&h, json!([["Email/mailwomanStrip", {"ids":[new_id], "minAttachmentBytes": 0}, "s"]])).await;
-    assert_eq!(method_result(&again, "s")["skipped"][&new_id], "alreadyStripped");
+    let again = jmap(
+        &h,
+        json!([["Email/mailwomanStrip", {"ids":[new_id], "minAttachmentBytes": 0}, "s"]]),
+    )
+    .await;
+    assert_eq!(
+        method_result(&again, "s")["skipped"][&new_id],
+        "alreadyStripped"
+    );
     assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn inbox_watch_publishes_before_a_slow_archive_finishes() {
- let backend=Arc::new(FakeBackend::with_inbox(vec![]));
- let h=setup_with(backend.clone()).await;h.engine.resync(&h.account_id).await.unwrap();
- let gate=Arc::new(HeldBackendCall{entered:tokio::sync::Notify::new(),release:tokio::sync::Notify::new()});
- *backend.held_sync.lock().unwrap()=Some(("Archive".into(),gate.clone()));
- let engine=h.engine.clone();let account=h.account_id.clone();let backfill=tokio::spawn(async move{engine.resync(&account).await});
- tokio::time::timeout(std::time::Duration::from_secs(3),gate.entered.notified()).await.unwrap();
- backend.state.lock().unwrap().messages.insert("INBOX".into(),vec![(1,plain_msg("new@x","sender@example.org","Arrived","Body"),vec![],"2026-07-04T09:00:00Z".into())]);
- let mut changes=h.engine.subscribe();h.engine.start_watch(&h.account_id).await.unwrap();
- backend.watch_sink.lock().unwrap().as_ref().unwrap().emit(ChangeEvent::MailboxChanged{mailbox:RawMailboxRef{name:"INBOX".into(),uidvalidity:UIDVALIDITY}}).unwrap();
- let pushed=tokio::time::timeout(std::time::Duration::from_millis(500),changes.recv()).await;
- gate.release.notify_one();backfill.await.unwrap().unwrap();assert!(pushed.is_ok(),"new inbox mail waited for the archive before push");
- assert_eq!(backend.reconcile_calls.load(Ordering::SeqCst),1);
- h.engine.unregister(&h.account_id);
+    let backend = Arc::new(FakeBackend::with_inbox(vec![]));
+    let h = setup_with(backend.clone()).await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    let gate = Arc::new(HeldBackendCall {
+        entered: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    *backend.held_sync.lock().unwrap() = Some(("Archive".into(), gate.clone()));
+    let engine = h.engine.clone();
+    let account = h.account_id.clone();
+    let backfill = tokio::spawn(async move { engine.resync(&account).await });
+    tokio::time::timeout(std::time::Duration::from_secs(3), gate.entered.notified())
+        .await
+        .unwrap();
+    backend.state.lock().unwrap().messages.insert(
+        "INBOX".into(),
+        vec![(
+            1,
+            plain_msg("new@x", "sender@example.org", "Arrived", "Body"),
+            vec![],
+            "2026-07-04T09:00:00Z".into(),
+        )],
+    );
+    let mut changes = h.engine.subscribe();
+    h.engine.start_watch(&h.account_id).await.unwrap();
+    backend
+        .watch_sink
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .emit(ChangeEvent::MailboxChanged {
+            mailbox: RawMailboxRef {
+                name: "INBOX".into(),
+                uidvalidity: UIDVALIDITY,
+            },
+        })
+        .unwrap();
+    let pushed = tokio::time::timeout(std::time::Duration::from_millis(500), changes.recv()).await;
+    gate.release.notify_one();
+    backfill.await.unwrap().unwrap();
+    assert!(
+        pushed.is_ok(),
+        "new inbox mail waited for the archive before push"
+    );
+    assert_eq!(backend.reconcile_calls.load(Ordering::SeqCst), 1);
+    h.engine.unregister(&h.account_id);
 }
 
 #[tokio::test]
-async fn explicit_folder_refresh_reaches_upstream_and_rejects_foreign_folder_ids(){
- let h=setup().await;h.engine.resync(&h.account_id).await.unwrap();
- let inbox=h.engine.store().list_mailboxes(&h.account_id).await.unwrap().into_iter().find(|folder|folder.name=="INBOX").unwrap();
- h.backend.state.lock().unwrap().messages.get_mut("INBOX").unwrap().push((4,plain_msg("manual@x","sender@example.org","Manual refresh","Body"),vec![],"2026-07-05T09:00:00Z".into()));
- h.engine.store().save_cursor(&h.account_id,&inbox.id,&mw_engine::mapping::cursor_to_json(&SyncCursor::UidWindow{uidvalidity:UIDVALIDITY,uidnext:9999})).await.unwrap();
- h.engine.refresh_mailbox(&h.account_id,Some(&inbox.id)).await.unwrap();
- assert_eq!(h.backend.reconcile_calls.load(Ordering::SeqCst),1);
- let response=h.engine.handle_jmap(&h.account_id,&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/query",{"accountId":h.account_id,"filter":{"inMailbox":inbox.id}},"q"]]})).await;
- assert_eq!(response["methodResponses"][0][1]["ids"].as_array().unwrap().len(),4);
- assert!(h.engine.refresh_mailbox(&h.account_id,Some("foreign-folder")).await.is_err());
+async fn explicit_folder_refresh_reaches_upstream_and_rejects_foreign_folder_ids() {
+    let h = setup().await;
+    h.engine.resync(&h.account_id).await.unwrap();
+    let inbox = h
+        .engine
+        .store()
+        .list_mailboxes(&h.account_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|folder| folder.name == "INBOX")
+        .unwrap();
+    h.backend
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .get_mut("INBOX")
+        .unwrap()
+        .push((
+            4,
+            plain_msg("manual@x", "sender@example.org", "Manual refresh", "Body"),
+            vec![],
+            "2026-07-05T09:00:00Z".into(),
+        ));
+    h.engine
+        .store()
+        .save_cursor(
+            &h.account_id,
+            &inbox.id,
+            &mw_engine::mapping::cursor_to_json(&SyncCursor::UidWindow {
+                uidvalidity: UIDVALIDITY,
+                uidnext: 9999,
+            }),
+        )
+        .await
+        .unwrap();
+    h.engine
+        .refresh_mailbox(&h.account_id, Some(&inbox.id))
+        .await
+        .unwrap();
+    assert_eq!(h.backend.reconcile_calls.load(Ordering::SeqCst), 1);
+    let response=h.engine.handle_jmap(&h.account_id,&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/query",{"accountId":h.account_id,"filter":{"inMailbox":inbox.id}},"q"]]})).await;
+    assert_eq!(
+        response["methodResponses"][0][1]["ids"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    assert!(
+        h.engine
+            .refresh_mailbox(&h.account_id, Some("foreign-folder"))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
-async fn incomplete_fetch_does_not_advance_the_checkpoint_and_retry_recovers_mail(){
- let h=setup().await;h.backend.incomplete_fetch.store(true,Ordering::SeqCst);
- assert!(h.engine.resync(&h.account_id).await.is_err());
- let inbox=h.engine.store().list_mailboxes(&h.account_id).await.unwrap().into_iter().find(|folder|folder.name=="INBOX").unwrap();
- assert!(h.engine.store().load_cursor(&h.account_id,&inbox.id).await.unwrap().is_none());
- h.backend.incomplete_fetch.store(false,Ordering::SeqCst);h.engine.resync(&h.account_id).await.unwrap();
- assert_eq!(h.engine.store().list_message_ids(&inbox.id,100,0).await.unwrap().len(),3);
+async fn incomplete_fetch_does_not_advance_the_checkpoint_and_retry_recovers_mail() {
+    let h = setup().await;
+    h.backend.incomplete_fetch.store(true, Ordering::SeqCst);
+    assert!(h.engine.resync(&h.account_id).await.is_err());
+    let inbox = h
+        .engine
+        .store()
+        .list_mailboxes(&h.account_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|folder| folder.name == "INBOX")
+        .unwrap();
+    assert!(
+        h.engine
+            .store()
+            .load_cursor(&h.account_id, &inbox.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    h.backend.incomplete_fetch.store(false, Ordering::SeqCst);
+    h.engine.resync(&h.account_id).await.unwrap();
+    assert_eq!(
+        h.engine
+            .store()
+            .list_message_ids(&inbox.id, 100, 0)
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
 }
 #[tokio::test]
-async fn initial_sync_starts_watching_before_archive_backfill_finishes(){
- let backend=Arc::new(FakeBackend::with_inbox(vec![]));let h=setup_with(backend.clone()).await;
- let gate=Arc::new(HeldBackendCall{entered:tokio::sync::Notify::new(),release:tokio::sync::Notify::new()});
- *backend.held_sync.lock().unwrap()=Some(("Archive".into(),gate.clone()));
- h.engine.start_initial_sync(&h.account_id);
- tokio::time::timeout(std::time::Duration::from_secs(3),gate.entered.notified()).await.unwrap();
- assert!(backend.watch_sink.lock().unwrap().is_some(),"live watch waited for archive backfill");
- gate.release.notify_one();h.engine.unregister(&h.account_id);
+async fn initial_sync_starts_watching_before_archive_backfill_finishes() {
+    let backend = Arc::new(FakeBackend::with_inbox(vec![]));
+    let h = setup_with(backend.clone()).await;
+    let gate = Arc::new(HeldBackendCall {
+        entered: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    *backend.held_sync.lock().unwrap() = Some(("Archive".into(), gate.clone()));
+    h.engine.start_initial_sync(&h.account_id);
+    tokio::time::timeout(std::time::Duration::from_secs(3), gate.entered.notified())
+        .await
+        .unwrap();
+    assert!(
+        backend.watch_sink.lock().unwrap().is_some(),
+        "live watch waited for archive backfill"
+    );
+    gate.release.notify_one();
+    h.engine.unregister(&h.account_id);
 }
 
 // ---- t55: creation-id references and the draft lifecycle -----------------
@@ -2322,7 +2606,11 @@ fn upstream_drafts(h: &Harness) -> Vec<String> {
 async fn cached_drafts(h: &Harness) -> usize {
     let mb = jmap(h, json!([["Mailbox/get", {}, "mb"]])).await;
     let drafts = mailbox_id(&mb, "drafts");
-    let q = jmap(h, json!([["Email/query", { "filter": { "inMailbox": drafts } }, "q"]])).await;
+    let q = jmap(
+        h,
+        json!([["Email/query", { "filter": { "inMailbox": drafts } }, "q"]]),
+    )
+    .await;
     method_result(&q, "q")["ids"].as_array().unwrap().len()
 }
 
@@ -2352,9 +2640,16 @@ async fn creation_ids_resolve_in_later_calls_of_the_same_request() {
     assert_eq!(got["list"][0]["id"], id);
     assert_eq!(got["list"][0]["subject"], "Back-referenced draft");
     let flag = method_result(&resp, "flag");
-    assert!(flag["updated"].as_object().unwrap().contains_key(&id), "{resp}");
+    assert!(
+        flag["updated"].as_object().unwrap().contains_key(&id),
+        "{resp}"
+    );
     assert!(flag.get("notUpdated").is_none(), "{resp}");
-    assert_eq!(method_result(&resp, "discard")["destroyed"], json!([id]), "{resp}");
+    assert_eq!(
+        method_result(&resp, "discard")["destroyed"],
+        json!([id]),
+        "{resp}"
+    );
 }
 
 #[tokio::test]
@@ -2374,7 +2669,11 @@ async fn unknown_creation_ids_are_not_found_and_a_scalar_ids_is_refused() {
         ]),
     )
     .await;
-    assert_eq!(method_result(&resp, "get")["notFound"], json!(["#nope"]), "{resp}");
+    assert_eq!(
+        method_result(&resp, "get")["notFound"],
+        json!(["#nope"]),
+        "{resp}"
+    );
     assert_eq!(
         method_result(&resp, "discard")["notDestroyed"]["#nope"]["type"],
         "notFound",
@@ -2417,7 +2716,11 @@ async fn request_created_ids_seed_and_return_the_creation_map() {
             ]}),
         )
         .await;
-    assert_eq!(method_result(&second, "get")["list"][0]["id"], id, "{second}");
+    assert_eq!(
+        method_result(&second, "get")["list"][0]["id"],
+        id,
+        "{second}"
+    );
     let plain = jmap(&h, json!([["Email/get", { "ids": [] }, "get"]])).await;
     assert!(plain.get("createdIds").is_none(), "{plain}");
 }
@@ -2428,19 +2731,39 @@ async fn request_created_ids_seed_and_return_the_creation_map() {
 #[tokio::test]
 async fn discarding_a_draft_removes_its_upstream_copy() {
     let h = setup().await;
-    h.backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+    h.backend
+        .draft_cleanup_supported
+        .store(true, Ordering::SeqCst);
     h.engine.resync(&h.account_id).await.unwrap();
-    let saved = jmap(&h, json!([["Email/set", { "create": { "d1": draft_spec("Discard me") } }, "save"]])).await;
-    let id = method_result(&saved, "save")["created"]["d1"]["id"].as_str().unwrap().to_string();
+    let saved = jmap(
+        &h,
+        json!([["Email/set", { "create": { "d1": draft_spec("Discard me") } }, "save"]]),
+    )
+    .await;
+    let id = method_result(&saved, "save")["created"]["d1"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 1);
     assert_eq!(upstream_drafts(&h), ["Discard me"]);
 
     let discarded = jmap(&h, json!([["Email/set", { "destroy": [id] }, "discard"]])).await;
-    assert_eq!(method_result(&discarded, "discard")["destroyed"], json!([id]), "{discarded}");
+    assert_eq!(
+        method_result(&discarded, "discard")["destroyed"],
+        json!([id]),
+        "{discarded}"
+    );
     assert_eq!(h.backend.expunge_calls.load(Ordering::SeqCst), 1);
-    assert!(upstream_drafts(&h).is_empty(), "the discarded draft stayed on the server");
+    assert!(
+        upstream_drafts(&h).is_empty(),
+        "the discarded draft stayed on the server"
+    );
     h.engine.resync(&h.account_id).await.unwrap();
-    assert_eq!(cached_drafts(&h).await, 0, "the discarded draft came back on sync");
+    assert_eq!(
+        cached_drafts(&h).await,
+        0,
+        "the discarded draft came back on sync"
+    );
 }
 
 /// A re-save is a new draft plus the destroy of the old one (JMAP Emails are
@@ -2448,16 +2771,29 @@ async fn discarding_a_draft_removes_its_upstream_copy() {
 #[tokio::test]
 async fn re_saving_a_draft_leaves_only_the_latest_upstream_copy() {
     let h = setup().await;
-    h.backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+    h.backend
+        .draft_cleanup_supported
+        .store(true, Ordering::SeqCst);
     h.engine.resync(&h.account_id).await.unwrap();
-    let first = jmap(&h, json!([["Email/set", { "create": { "d1": draft_spec("Version 1") } }, "s1"]])).await;
-    let v1 = method_result(&first, "s1")["created"]["d1"]["id"].as_str().unwrap().to_string();
+    let first = jmap(
+        &h,
+        json!([["Email/set", { "create": { "d1": draft_spec("Version 1") } }, "s1"]]),
+    )
+    .await;
+    let v1 = method_result(&first, "s1")["created"]["d1"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let second = jmap(
         &h,
         json!([["Email/set", { "create": { "d2": draft_spec("Version 2") }, "destroy": [v1] }, "s2"]]),
     )
     .await;
-    assert_eq!(method_result(&second, "s2")["destroyed"], json!([v1]), "{second}");
+    assert_eq!(
+        method_result(&second, "s2")["destroyed"],
+        json!([v1]),
+        "{second}"
+    );
     assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 2);
     assert_eq!(upstream_drafts(&h), ["Version 2"]);
 }
@@ -2469,23 +2805,57 @@ async fn re_saving_a_draft_leaves_only_the_latest_upstream_copy() {
 async fn draft_copy_removal_unsupported_or_failing() {
     let h = setup().await;
     h.engine.resync(&h.account_id).await.unwrap();
-    let saved = jmap(&h, json!([["Email/set", { "create": { "d1": draft_spec("Kept upstream") } }, "save"]])).await;
-    let id = method_result(&saved, "save")["created"]["d1"]["id"].as_str().unwrap().to_string();
+    let saved = jmap(
+        &h,
+        json!([["Email/set", { "create": { "d1": draft_spec("Kept upstream") } }, "save"]]),
+    )
+    .await;
+    let id = method_result(&saved, "save")["created"]["d1"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     // draft_cleanup_supported is false: expunge answers Unsupported.
     let out = jmap(&h, json!([["Email/set", { "destroy": [id] }, "discard"]])).await;
-    assert_eq!(method_result(&out, "discard")["destroyed"], json!([id]), "{out}");
+    assert_eq!(
+        method_result(&out, "discard")["destroyed"],
+        json!([id]),
+        "{out}"
+    );
     assert_eq!(upstream_drafts(&h), ["Kept upstream"]);
 
-    h.backend.state.lock().unwrap().messages.insert("Drafts".into(), vec![]);
-    let saved = jmap(&h, json!([["Email/set", { "create": { "d1": draft_spec("Retry me") } }, "save"]])).await;
-    let id = method_result(&saved, "save")["created"]["d1"]["id"].as_str().unwrap().to_string();
-    h.backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+    h.backend
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .insert("Drafts".into(), vec![]);
+    let saved = jmap(
+        &h,
+        json!([["Email/set", { "create": { "d1": draft_spec("Retry me") } }, "save"]]),
+    )
+    .await;
+    let id = method_result(&saved, "save")["created"]["d1"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    h.backend
+        .draft_cleanup_supported
+        .store(true, Ordering::SeqCst);
     h.backend.expunge_fails.store(true, Ordering::SeqCst);
     let out = jmap(&h, json!([["Email/set", { "destroy": [id] }, "discard"]])).await;
-    assert!(method_result(&out, "discard")["notDestroyed"].get(&id).is_some(), "{out}");
+    assert!(
+        method_result(&out, "discard")["notDestroyed"]
+            .get(&id)
+            .is_some(),
+        "{out}"
+    );
     h.backend.expunge_fails.store(false, Ordering::SeqCst);
     let out = jmap(&h, json!([["Email/set", { "destroy": [id] }, "discard"]])).await;
-    assert_eq!(method_result(&out, "discard")["destroyed"], json!([id]), "{out}");
+    assert_eq!(
+        method_result(&out, "discard")["destroyed"],
+        json!([id]),
+        "{out}"
+    );
     assert!(upstream_drafts(&h).is_empty());
 }
 
@@ -2493,7 +2863,9 @@ async fn draft_copy_removal_unsupported_or_failing() {
 #[tokio::test]
 async fn sending_a_draft_leaves_no_upstream_draft_copy() {
     let h = setup().await;
-    h.backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+    h.backend
+        .draft_cleanup_supported
+        .store(true, Ordering::SeqCst);
     h.engine.resync(&h.account_id).await.unwrap();
     let resp = jmap(
         &h,
@@ -2503,12 +2875,17 @@ async fn sending_a_draft_leaves_no_upstream_draft_copy() {
         ]),
     )
     .await;
-    assert!(method_result(&resp, "send")["created"]["s1"]["id"].is_string(), "{resp}");
-    assert!(upstream_drafts(&h).is_empty(), "the sent draft stayed in Drafts upstream");
+    assert!(
+        method_result(&resp, "send")["created"]["s1"]["id"].is_string(),
+        "{resp}"
+    );
+    assert!(
+        upstream_drafts(&h).is_empty(),
+        "the sent draft stayed in Drafts upstream"
+    );
     h.engine.resync(&h.account_id).await.unwrap();
     assert_eq!(cached_drafts(&h).await, 0);
 }
-
 
 /// t63 F2: a message above the backend's size limit is reported in the sync
 /// health and skipped, with or without a size reported up front; the other
@@ -2516,23 +2893,58 @@ async fn sending_a_draft_leaves_no_upstream_draft_copy() {
 #[tokio::test]
 async fn an_oversized_message_is_reported_and_skipped() {
     for unreported in [false, true] {
-        let big = plain_msg("big@example.org", "a@example.org", "Big", &"x".repeat(20_000));
+        let big = plain_msg(
+            "big@example.org",
+            "a@example.org",
+            "Big",
+            &"x".repeat(20_000),
+        );
         let backend = Arc::new(FakeBackend::with_inbox(vec![
-            (1, plain_msg("one@example.org", "a@example.org", "One", "small"), vec![], "2026-07-01T09:00:00Z".into()),
+            (
+                1,
+                plain_msg("one@example.org", "a@example.org", "One", "small"),
+                vec![],
+                "2026-07-01T09:00:00Z".into(),
+            ),
             (2, big, vec![], "2026-07-02T09:00:00Z".into()),
-            (3, plain_msg("three@example.org", "a@example.org", "Three", "small"), vec![], "2026-07-03T09:00:00Z".into()),
+            (
+                3,
+                plain_msg("three@example.org", "a@example.org", "Three", "small"),
+                vec![],
+                "2026-07-03T09:00:00Z".into(),
+            ),
         ]));
         backend.max_message.store(10_000, Ordering::SeqCst);
         backend.sizes_unreported.store(unreported, Ordering::SeqCst);
         let h = setup_with(backend).await;
-        h.engine.resync(&h.account_id).await.expect("the sync completes");
-        let query = jmap(&h, json!([["Email/query", {"accountId": h.account_id, "filter": {}}, "q"]])).await;
-        let ids = query["methodResponses"][0][1]["ids"].as_array().unwrap().len();
-        assert_eq!(ids, 2, "unreported={unreported}: the two small messages are there: {query}");
+        h.engine
+            .resync(&h.account_id)
+            .await
+            .expect("the sync completes");
+        let query = jmap(
+            &h,
+            json!([["Email/query", {"accountId": h.account_id, "filter": {}}, "q"]]),
+        )
+        .await;
+        let ids = query["methodResponses"][0][1]["ids"]
+            .as_array()
+            .unwrap()
+            .len();
+        assert_eq!(
+            ids, 2,
+            "unreported={unreported}: the two small messages are there: {query}"
+        );
         let health = h.engine.sync_health();
-        let account = health.accounts.iter().find(|a| a.account_id == h.account_id).unwrap();
+        let account = health
+            .accounts
+            .iter()
+            .find(|a| a.account_id == h.account_id)
+            .unwrap();
         assert_eq!(account.skipped_too_large, 1, "unreported={unreported}");
-        assert_eq!(account.last_skipped_too_large.as_ref().unwrap().mailbox, "INBOX");
+        assert_eq!(
+            account.last_skipped_too_large.as_ref().unwrap().mailbox,
+            "INBOX"
+        );
         // A second sync does not stall on it either.
         h.engine.resync(&h.account_id).await.expect("again");
     }
@@ -2542,14 +2954,27 @@ async fn an_oversized_message_is_reported_and_skipped() {
 #[tokio::test]
 async fn fetch_batches_are_sized_by_bytes() {
     let inbox: Vec<ScriptMsg> = (1..=8u32)
-        .map(|n| (n, plain_msg(&format!("m{n}@example.org"), "a@example.org", "M", "body"), vec![], "2026-07-01T09:00:00Z".into()))
+        .map(|n| {
+            (
+                n,
+                plain_msg(&format!("m{n}@example.org"), "a@example.org", "M", "body"),
+                vec![],
+                "2026-07-01T09:00:00Z".into(),
+            )
+        })
         .collect();
     let backend = Arc::new(FakeBackend::with_inbox(inbox));
-    backend.reported_size.store(12 * 1024 * 1024, Ordering::SeqCst);
+    backend
+        .reported_size
+        .store(12 * 1024 * 1024, Ordering::SeqCst);
     let h = setup_with(backend.clone()).await;
     h.engine.resync(&h.account_id).await.unwrap();
     // 8 x 12 MiB with a 32 MiB batch: at least 4 fetch commands (was 1).
-    assert!(backend.fetch_commands.load(Ordering::SeqCst) >= 4, "{}", backend.fetch_commands.load(Ordering::SeqCst));
+    assert!(
+        backend.fetch_commands.load(Ordering::SeqCst) >= 4,
+        "{}",
+        backend.fetch_commands.load(Ordering::SeqCst)
+    );
 }
 
 // ---- t129: sending with a saved account draft reference ---------------------
@@ -2584,12 +3009,19 @@ mod t129_account_draft_send {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        format!("{}_{nanos}_{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst))
+        format!(
+            "{}_{nanos}_{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        )
     }
 
     async fn fixture() -> Fixture {
         let key = ServerKey::generate();
-        let store = match std::env::var("MW_TEST_PG").ok().filter(|dsn| !dsn.is_empty()) {
+        let store = match std::env::var("MW_TEST_PG")
+            .ok()
+            .filter(|dsn| !dsn.is_empty())
+        {
             Some(dsn) => {
                 use sqlx::Connection;
                 let schema = format!("t129_{}", unique());
@@ -2599,14 +3031,18 @@ mod t129_account_draft_send {
                     .await
                     .unwrap();
                 let separator = if dsn.contains('?') { '&' } else { '?' };
-                Store::open(&format!("{dsn}{separator}options=-csearch_path%3D{schema}"), key)
-                    .await
-                    .unwrap()
+                Store::open(
+                    &format!("{dsn}{separator}options=-csearch_path%3D{schema}"),
+                    key,
+                )
+                .await
+                .unwrap()
             }
             None => Store::open_in_memory(key).await.unwrap(),
         };
         let uploads = std::env::temp_dir().join(format!("mw-t129-uploads-{}", unique()));
-        let store = store.with_upload_backend(Arc::new(mw_store::FsUploadBackend::new(uploads.clone())));
+        let store =
+            store.with_upload_backend(Arc::new(mw_store::FsUploadBackend::new(uploads.clone())));
         let account_id = store
             .create_account(
                 &NewAccount {
@@ -2617,7 +3053,10 @@ mod t129_account_draft_send {
                     username: "me@example.org",
                     sync_policy_json: "{}",
                 },
-                &Credentials { username: "me@example.org".into(), password: "pw".into() },
+                &Credentials {
+                    username: "me@example.org".into(),
+                    password: "pw".into(),
+                },
             )
             .await
             .unwrap();
@@ -2632,10 +3071,26 @@ mod t129_account_draft_send {
                 "me@example.org",
             ),
         );
-        backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+        backend
+            .draft_cleanup_supported
+            .store(true, Ordering::SeqCst);
         engine.resync(&account_id).await.unwrap();
-        let owner = engine.store().native_personal_subject(&account_id).await.unwrap().unwrap();
-        Fixture { h: Harness { engine, account_id, backend, submitter }, owner, uploads }
+        let owner = engine
+            .store()
+            .native_personal_subject(&account_id)
+            .await
+            .unwrap()
+            .unwrap();
+        Fixture {
+            h: Harness {
+                engine,
+                account_id,
+                backend,
+                submitter,
+            },
+            owner,
+            uploads,
+        }
     }
 
     fn spec(subject: &str) -> Value {
@@ -2661,24 +3116,51 @@ mod t129_account_draft_send {
 
     /// One successful save, as the handler performs it: claim, prepare,
     /// APPEND, commit, then remove the copy this save replaced.
-    async fn save(f: &Fixture, operation: &str, expected: Option<&str>, spec: &Value) -> AccountDraft {
-        assert!(matches!(claim(f, operation, expected).await, DraftClaim::Claimed));
-        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, spec, None).await.unwrap();
+    async fn save(
+        f: &Fixture,
+        operation: &str,
+        expected: Option<&str>,
+        spec: &Value,
+    ) -> AccountDraft {
+        assert!(matches!(
+            claim(f, operation, expected).await,
+            DraftClaim::Claimed
+        ));
+        let prepared =
+            f.h.engine
+                .prepare_account_draft(&f.h.account_id, spec, None)
+                .await
+                .unwrap();
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
-        let saved = f.h.engine.store()
-            .complete_account_draft(&f.owner, DRAFT, operation, &email, 2)
-            .await
-            .unwrap()
-            .unwrap();
+        let saved =
+            f.h.engine
+                .store()
+                .complete_account_draft(&f.owner, DRAFT, operation, &email, 2)
+                .await
+                .unwrap()
+                .unwrap();
         if let Some(old) = saved.cleanup_email_id.as_deref() {
-            f.h.engine.cleanup_account_draft(&f.h.account_id, old).await.unwrap();
-            assert!(f.h.engine.store().account_draft_cleanup_done(&f.owner, DRAFT, old).await.unwrap());
+            f.h.engine
+                .cleanup_account_draft(&f.h.account_id, old)
+                .await
+                .unwrap();
+            assert!(
+                f.h.engine
+                    .store()
+                    .account_draft_cleanup_done(&f.owner, DRAFT, old)
+                    .await
+                    .unwrap()
+            );
         }
         row(f).await.unwrap()
     }
 
     async fn row(f: &Fixture) -> Option<AccountDraft> {
-        f.h.engine.store().account_draft(&f.owner, DRAFT).await.unwrap()
+        f.h.engine
+            .store()
+            .account_draft(&f.owner, DRAFT)
+            .await
+            .unwrap()
     }
 
     /// The composer's Send: the message and its submission in one request.
@@ -2695,8 +3177,17 @@ mod t129_account_draft_send {
     /// submission, no SMTP call.
     async fn assert_refused(f: &Fixture, response: &Value, reason: &str) {
         let error = &method_result(response, "s")["notCreated"]["send"];
-        assert_eq!(error["description"], format!("backend protocol error: {reason}"), "{response}");
-        assert!(method_result(response, "s")["created"].get("send").is_none(), "{response}");
+        assert_eq!(
+            error["description"],
+            format!("backend protocol error: {reason}"),
+            "{response}"
+        );
+        assert!(
+            method_result(response, "s")["created"]
+                .get("send")
+                .is_none(),
+            "{response}"
+        );
         assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 0);
         let listed = jmap(&f.h, json!([["EmailSubmission/query", {}, "q"]])).await;
         assert_eq!(method_result(&listed, "q")["ids"], json!([]), "{listed}");
@@ -2710,11 +3201,22 @@ mod t129_account_draft_send {
             .unwrap_or_else(|| panic!("{response}"))
             .to_string();
         assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 0);
-        assert!(row(f).await.is_some(), "the saved draft is kept while the send is held");
+        assert!(
+            row(f).await.is_some(),
+            "the saved draft is kept while the send is held"
+        );
         let released = jmap(&f.h, json!([["EmailSubmission/set", {"update": {submission.clone(): {"sendAt": null, "mailwomanHoldSeconds": 0}}}, "s"]])).await;
-        assert!(method_result(&released, "s")["notUpdated"].get(&submission).is_none(), "{released}");
+        assert!(
+            method_result(&released, "s")["notUpdated"]
+                .get(&submission)
+                .is_none(),
+            "{released}"
+        );
         assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 1);
-        assert!(row(f).await.is_none(), "the saved draft record is removed after the send");
+        assert!(
+            row(f).await.is_none(),
+            "the saved draft record is removed after the send"
+        );
     }
 
     /// Cause A. A save that is refused after an earlier good one leaves the
@@ -2726,8 +3228,17 @@ mod t129_account_draft_send {
         let message = spec("Refused later save");
         let saved = save(&f, "save-one", None, &message).await;
         let revision = saved.revision.clone().unwrap();
-        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
-        assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-two").await.unwrap());
+        assert!(matches!(
+            claim(&f, "save-two", Some(&revision)).await,
+            DraftClaim::Claimed
+        ));
+        assert!(
+            f.h.engine
+                .store()
+                .refuse_account_draft_save(&f.owner, DRAFT, "save-two")
+                .await
+                .unwrap()
+        );
         let after = row(&f).await.unwrap();
         assert_eq!(after.status, "refused");
         assert_eq!(after.revision.as_deref(), Some(revision.as_str()));
@@ -2740,17 +3251,57 @@ mod t129_account_draft_send {
     /// One save with an uploaded attachment, as the handler performs it,
     /// including the rebind of the upload to the saved message's own part.
     /// Returns the saved row and the attachment's part id in the saved copy.
-    async fn save_with_attachment(f: &Fixture, operation: &str, expected: Option<&str>, message: &Value) -> (AccountDraft, String) {
-        assert!(matches!(claim(f, operation, expected).await, DraftClaim::Claimed));
-        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, message, None).await.unwrap();
+    async fn save_with_attachment(
+        f: &Fixture,
+        operation: &str,
+        expected: Option<&str>,
+        message: &Value,
+    ) -> (AccountDraft, String) {
+        assert!(matches!(
+            claim(f, operation, expected).await,
+            DraftClaim::Claimed
+        ));
+        let prepared =
+            f.h.engine
+                .prepare_account_draft(&f.h.account_id, message, None)
+                .await
+                .unwrap();
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
-        let parts = f.h.engine.account_draft_parts(&f.h.account_id, &email).await.unwrap();
-        let rebound = parts["attachments"][0]["blobId"].as_str().unwrap_or_else(|| panic!("{parts}")).to_string();
-        assert!(f.h.engine.store().rebind_account_draft_state(&f.owner, DRAFT, operation, b"rebound editor state").await.unwrap());
-        let saved = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, operation, &email, 2).await.unwrap().unwrap();
+        let parts =
+            f.h.engine
+                .account_draft_parts(&f.h.account_id, &email)
+                .await
+                .unwrap();
+        let rebound = parts["attachments"][0]["blobId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{parts}"))
+            .to_string();
+        assert!(
+            f.h.engine
+                .store()
+                .rebind_account_draft_state(&f.owner, DRAFT, operation, b"rebound editor state")
+                .await
+                .unwrap()
+        );
+        let saved =
+            f.h.engine
+                .store()
+                .complete_account_draft(&f.owner, DRAFT, operation, &email, 2)
+                .await
+                .unwrap()
+                .unwrap();
         if let Some(old) = saved.cleanup_email_id.as_deref() {
-            f.h.engine.cleanup_account_draft(&f.h.account_id, old).await.unwrap();
-            assert!(f.h.engine.store().account_draft_cleanup_done(&f.owner, DRAFT, old).await.unwrap());
+            f.h.engine
+                .cleanup_account_draft(&f.h.account_id, old)
+                .await
+                .unwrap();
+            assert!(
+                f.h.engine
+                    .store()
+                    .account_draft_cleanup_done(&f.owner, DRAFT, old)
+                    .await
+                    .unwrap()
+            );
         }
         (row(f).await.unwrap(), rebound)
     }
@@ -2764,18 +3315,28 @@ mod t129_account_draft_send {
     async fn saved_twice_then_sent(size: usize) {
         let f = fixture().await;
         let bytes = vec![b'x'; size];
-        let blob = f.h.engine.store_upload(&f.h.account_id, "application/octet-stream", &bytes).await.unwrap();
+        let blob =
+            f.h.engine
+                .store_upload(&f.h.account_id, "application/octet-stream", &bytes)
+                .await
+                .unwrap();
         drop(bytes);
         let mut message = spec("Large attachment");
         message["attachments"] = json!([{"blobId": blob, "name": "large.bin", "type": "application/octet-stream", "size": size}]);
         let (first, part) = save_with_attachment(&f, "save-one", None, &message).await;
         // The composer now names the saved copy's part, and saves again.
         message["attachments"][0]["blobId"] = json!(part);
-        let (second, part) = save_with_attachment(&f, "save-two", first.revision.as_deref(), &message).await;
+        let (second, part) =
+            save_with_attachment(&f, "save-two", first.revision.as_deref(), &message).await;
         assert_eq!(upstream_drafts(&f.h), ["Large attachment"]);
         message["attachments"][0]["blobId"] = json!(part);
         let response = send(&f, &message, second.revision.as_deref().unwrap()).await;
-        assert!(method_result(&response, "d")["created"].get("outgoing").is_some(), "{response}");
+        assert!(
+            method_result(&response, "d")["created"]
+                .get("outgoing")
+                .is_some(),
+            "{response}"
+        );
         assert_sent_and_cleaned(&f, &response).await;
     }
 
@@ -2795,18 +3356,44 @@ mod t129_account_draft_send {
     #[tokio::test]
     async fn draft_save_and_send_refuse_the_same_oversized_attachment() {
         let f = fixture().await;
-        let revision = save(&f, "save-one", None, &spec("Too large")).await.revision.unwrap();
+        let revision = save(&f, "save-one", None, &spec("Too large"))
+            .await
+            .revision
+            .unwrap();
         let size = 32 * 1024 * 1024 + 1;
         let bytes = vec![b'x'; size];
-        let blob = f.h.engine.store_upload(&f.h.account_id, "application/octet-stream", &bytes).await.unwrap();
+        let blob =
+            f.h.engine
+                .store_upload(&f.h.account_id, "application/octet-stream", &bytes)
+                .await
+                .unwrap();
         drop(bytes);
         let mut message = spec("Too large");
         message["attachments"] = json!([{"blobId": blob, "name": "large.bin", "type": "application/octet-stream", "size": size}]);
-        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
-        assert!(f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.is_err());
-        assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-two").await.unwrap());
+        assert!(matches!(
+            claim(&f, "save-two", Some(&revision)).await,
+            DraftClaim::Claimed
+        ));
+        assert!(
+            f.h.engine
+                .prepare_account_draft(&f.h.account_id, &message, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            f.h.engine
+                .store()
+                .refuse_account_draft_save(&f.owner, DRAFT, "save-two")
+                .await
+                .unwrap()
+        );
         let response = send(&f, &message, &revision).await;
-        assert!(method_result(&response, "d")["notCreated"].get("outgoing").is_some(), "the send path refuses it too: {response}");
+        assert!(
+            method_result(&response, "d")["notCreated"]
+                .get("outgoing")
+                .is_some(),
+            "the send path refuses it too: {response}"
+        );
         assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 0);
         let response = send(&f, &spec("Too large"), &revision).await;
         assert_sent_and_cleaned(&f, &response).await;
@@ -2820,10 +3407,22 @@ mod t129_account_draft_send {
         let f = fixture().await;
         let message = spec("Abandoned save");
         let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
-        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
-        assert!(f.h.engine.store().refuse_stale_account_draft_claim(&f.owner, DRAFT, "save-two", i64::MAX).await.unwrap());
+        assert!(matches!(
+            claim(&f, "save-two", Some(&revision)).await,
+            DraftClaim::Claimed
+        ));
+        assert!(
+            f.h.engine
+                .store()
+                .refuse_stale_account_draft_claim(&f.owner, DRAFT, "save-two", i64::MAX)
+                .await
+                .unwrap()
+        );
         let loaded = row(&f).await.unwrap();
-        assert_eq!((loaded.status.as_str(), loaded.revision.as_deref()), ("refused", Some(revision.as_str())));
+        assert_eq!(
+            (loaded.status.as_str(), loaded.revision.as_deref()),
+            ("refused", Some(revision.as_str()))
+        );
         let response = send(&f, &message, &revision).await;
         assert_sent_and_cleaned(&f, &response).await;
     }
@@ -2836,11 +3435,24 @@ mod t129_account_draft_send {
             .unwrap_or_else(|| panic!("not queued: {response}"))
             .to_string();
         let listed = jmap(&f.h, json!([["EmailSubmission/query", {}, "q"]])).await;
-        assert_eq!(method_result(&listed, "q")["ids"], json!([submission]), "one submission: {listed}");
+        assert_eq!(
+            method_result(&listed, "q")["ids"],
+            json!([submission]),
+            "one submission: {listed}"
+        );
         let released = jmap(&f.h, json!([["EmailSubmission/set", {"update": {submission.clone(): {"sendAt": null, "mailwomanHoldSeconds": 0}}}, "s"]])).await;
-        assert!(method_result(&released, "s")["notUpdated"].get(&submission).is_none(), "{released}");
+        assert!(
+            method_result(&released, "s")["notUpdated"]
+                .get(&submission)
+                .is_none(),
+            "{released}"
+        );
         assert_eq!(f.h.submitter.calls.load(Ordering::SeqCst), 1);
-        let got = jmap(&f.h, json!([["EmailSubmission/get", {"ids": [submission]}, "g"]])).await;
+        let got = jmap(
+            &f.h,
+            json!([["EmailSubmission/get", {"ids": [submission]}, "g"]]),
+        )
+        .await;
         method_result(&got, "g")["list"][0].clone()
     }
 
@@ -2854,12 +3466,23 @@ mod t129_account_draft_send {
         let f = fixture().await;
         let message = spec("Stale revision");
         let first = save(&f, "save-one", None, &message).await.revision.unwrap();
-        let second = save(&f, "save-two", Some(&first), &spec("Newer text")).await.revision.unwrap();
+        let second = save(&f, "save-two", Some(&first), &spec("Newer text"))
+            .await
+            .revision
+            .unwrap();
         assert_ne!(first, second);
         let response = send(&f, &message, &first).await;
         let submission = release_once(&f, &response).await;
-        assert!(submission["mailwomanLastError"].as_str().is_some_and(|e| e.contains("[draftStale]")), "{submission}");
-        assert_eq!(row(&f).await.unwrap().revision.as_deref(), Some(second.as_str()));
+        assert!(
+            submission["mailwomanLastError"]
+                .as_str()
+                .is_some_and(|e| e.contains("[draftStale]")),
+            "{submission}"
+        );
+        assert_eq!(
+            row(&f).await.unwrap().revision.as_deref(),
+            Some(second.as_str())
+        );
         assert_eq!(upstream_drafts(&f.h), ["Newer text"]);
     }
 
@@ -2869,12 +3492,29 @@ mod t129_account_draft_send {
         let f = fixture().await;
         let message = spec("Stale revision");
         let first = save(&f, "save-one", None, &message).await.revision.unwrap();
-        let second = save(&f, "save-two", Some(&first), &message).await.revision.unwrap();
-        assert!(matches!(claim(&f, "save-three", Some(&second)).await, DraftClaim::Claimed));
-        assert!(f.h.engine.store().refuse_account_draft_save(&f.owner, DRAFT, "save-three").await.unwrap());
+        let second = save(&f, "save-two", Some(&first), &message)
+            .await
+            .revision
+            .unwrap();
+        assert!(matches!(
+            claim(&f, "save-three", Some(&second)).await,
+            DraftClaim::Claimed
+        ));
+        assert!(
+            f.h.engine
+                .store()
+                .refuse_account_draft_save(&f.owner, DRAFT, "save-three")
+                .await
+                .unwrap()
+        );
         let response = send(&f, &message, &first).await;
         let submission = release_once(&f, &response).await;
-        assert!(submission["mailwomanLastError"].as_str().is_some_and(|e| e.contains("[draftStale]")), "{submission}");
+        assert!(
+            submission["mailwomanLastError"]
+                .as_str()
+                .is_some_and(|e| e.contains("[draftStale]")),
+            "{submission}"
+        );
         assert!(row(&f).await.is_some());
     }
 
@@ -2887,13 +3527,27 @@ mod t129_account_draft_send {
             let f = fixture().await;
             let message = spec("Unconfirmed save");
             let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
-            assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
+            assert!(matches!(
+                claim(&f, "save-two", Some(&revision)).await,
+                DraftClaim::Claimed
+            ));
             if uncertain {
-                assert!(f.h.engine.store().uncertain_account_draft(&f.owner, DRAFT, "save-two").await.unwrap());
+                assert!(
+                    f.h.engine
+                        .store()
+                        .uncertain_account_draft(&f.owner, DRAFT, "save-two")
+                        .await
+                        .unwrap()
+                );
             }
             let response = send(&f, &message, &revision).await;
             let submission = release_once(&f, &response).await;
-            assert!(submission["mailwomanLastError"].as_str().is_some_and(|e| e.contains("[draftSaveUnconfirmed]")), "{submission}");
+            assert!(
+                submission["mailwomanLastError"]
+                    .as_str()
+                    .is_some_and(|e| e.contains("[draftSaveUnconfirmed]")),
+                "{submission}"
+            );
             assert!(row(&f).await.is_some());
         }
     }
@@ -2907,12 +3561,20 @@ mod t129_account_draft_send {
         let message = spec("Reserved discard");
         let revision = save(&f, "save-one", None, &message).await.revision.unwrap();
         assert!(matches!(
-            f.h.engine.store().claim_account_draft_discard(&f.owner, DRAFT, Some(&revision)).await.unwrap(),
+            f.h.engine
+                .store()
+                .claim_account_draft_discard(&f.owner, DRAFT, Some(&revision))
+                .await
+                .unwrap(),
             DraftDiscard::Ready(_)
         ));
         let response = send(&f, &message, &revision).await;
         let submission = release_once(&f, &response).await;
-        assert_eq!(submission["mailwomanLastError"], Value::Null, "{submission}");
+        assert_eq!(
+            submission["mailwomanLastError"],
+            Value::Null,
+            "{submission}"
+        );
         assert!(row(&f).await.is_none());
         assert_eq!(upstream_drafts(&f.h), Vec::<String>::new());
     }
@@ -2925,15 +3587,32 @@ mod t129_account_draft_send {
         let message = spec("Old copy pending");
         let first = save(&f, "save-one", None, &message).await;
         let revision = first.revision.clone().unwrap();
-        assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
-        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.unwrap();
+        assert!(matches!(
+            claim(&f, "save-two", Some(&revision)).await,
+            DraftClaim::Claimed
+        ));
+        let prepared =
+            f.h.engine
+                .prepare_account_draft(&f.h.account_id, &message, None)
+                .await
+                .unwrap();
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
-        let second = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3).await.unwrap().unwrap();
+        let second =
+            f.h.engine
+                .store()
+                .complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3)
+                .await
+                .unwrap()
+                .unwrap();
         assert_eq!(second.cleanup_email_id, first.email_id);
         assert_eq!(upstream_drafts(&f.h).len(), 2);
         let response = send(&f, &message, second.revision.as_deref().unwrap()).await;
         let submission = release_once(&f, &response).await;
-        assert_eq!(submission["mailwomanLastError"], Value::Null, "{submission}");
+        assert_eq!(
+            submission["mailwomanLastError"],
+            Value::Null,
+            "{submission}"
+        );
         assert!(row(&f).await.is_none());
         assert_eq!(upstream_drafts(&f.h), Vec::<String>::new());
     }
@@ -2950,25 +3629,69 @@ mod t129_account_draft_send {
             let first = save(&f, "save-one", None, &message).await;
             let old = first.email_id.clone().unwrap();
             let revision = first.revision.clone().unwrap();
-            assert!(matches!(claim(&f, "save-two", Some(&revision)).await, DraftClaim::Claimed));
-            let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.unwrap();
+            assert!(matches!(
+                claim(&f, "save-two", Some(&revision)).await,
+                DraftClaim::Claimed
+            ));
+            let prepared =
+                f.h.engine
+                    .prepare_account_draft(&f.h.account_id, &message, None)
+                    .await
+                    .unwrap();
             let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
-            let second = f.h.engine.store().complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3).await.unwrap().unwrap();
+            let second =
+                f.h.engine
+                    .store()
+                    .complete_account_draft(&f.owner, DRAFT, "save-two", &email, 3)
+                    .await
+                    .unwrap()
+                    .unwrap();
             assert_eq!(second.cleanup_email_id.as_deref(), Some(old.as_str()));
             let patch = if moved {
-                let archive = mailbox_id(&jmap(&f.h, json!([["Mailbox/get", {}, "mb"]])).await, "archive");
+                let archive = mailbox_id(
+                    &jmap(&f.h, json!([["Mailbox/get", {}, "mb"]])).await,
+                    "archive",
+                );
                 json!({ "mailboxIds": { archive: true } })
             } else {
                 json!({ "keywords/$draft": null })
             };
-            let out = jmap(&f.h, json!([["Email/set", {"update": {old.clone(): patch}}, "u"]])).await;
-            assert!(method_result(&out, "u")["notUpdated"].get(&old).is_none(), "{out}");
+            let out = jmap(
+                &f.h,
+                json!([["Email/set", {"update": {old.clone(): patch}}, "u"]]),
+            )
+            .await;
+            assert!(
+                method_result(&out, "u")["notUpdated"].get(&old).is_none(),
+                "{out}"
+            );
             let expunges = f.h.backend.expunge_calls.load(Ordering::SeqCst);
-            f.h.engine.cleanup_account_draft(&f.h.account_id, &old).await.unwrap();
-            assert_eq!(f.h.backend.expunge_calls.load(Ordering::SeqCst), expunges, "nothing is removed");
-            assert!(f.h.engine.store().account_draft_cleanup_done(&f.owner, DRAFT, &old).await.unwrap());
-            let got = jmap(&f.h, json!([["Email/get", {"ids": [old.clone()], "properties": ["id"]}, "g"]])).await;
-            assert_eq!(method_result(&got, "g")["list"].as_array().map(Vec::len), Some(1), "the user's message stays: {got}");
+            f.h.engine
+                .cleanup_account_draft(&f.h.account_id, &old)
+                .await
+                .unwrap();
+            assert_eq!(
+                f.h.backend.expunge_calls.load(Ordering::SeqCst),
+                expunges,
+                "nothing is removed"
+            );
+            assert!(
+                f.h.engine
+                    .store()
+                    .account_draft_cleanup_done(&f.owner, DRAFT, &old)
+                    .await
+                    .unwrap()
+            );
+            let got = jmap(
+                &f.h,
+                json!([["Email/get", {"ids": [old.clone()], "properties": ["id"]}, "g"]]),
+            )
+            .await;
+            assert_eq!(
+                method_result(&got, "g")["list"].as_array().map(Vec::len),
+                Some(1),
+                "the user's message stays: {got}"
+            );
         }
     }
 
@@ -2977,14 +3700,32 @@ mod t129_account_draft_send {
         let f = fixture().await;
         let store = f.h.engine.store();
         assert!(matches!(
-            store.claim_account_draft(&DraftSave {
-                owner: &f.owner, account_id: "another-account", id: DRAFT, expected_revision: None,
-                operation_id: "save-one", state: b"editor state", summary: b"subject", now: 1,
-            }).await.unwrap(),
+            store
+                .claim_account_draft(&DraftSave {
+                    owner: &f.owner,
+                    account_id: "another-account",
+                    id: DRAFT,
+                    expected_revision: None,
+                    operation_id: "save-one",
+                    state: b"editor state",
+                    summary: b"subject",
+                    now: 1,
+                })
+                .await
+                .unwrap(),
             DraftClaim::Claimed
         ));
-        let saved = store.complete_account_draft(&f.owner, DRAFT, "save-one", "email-elsewhere", 2).await.unwrap().unwrap();
-        let response = send(&f, &spec("Other account"), saved.revision.as_deref().unwrap()).await;
+        let saved = store
+            .complete_account_draft(&f.owner, DRAFT, "save-one", "email-elsewhere", 2)
+            .await
+            .unwrap()
+            .unwrap();
+        let response = send(
+            &f,
+            &spec("Other account"),
+            saved.revision.as_deref().unwrap(),
+        )
+        .await;
         assert_refused(&f, &response, OTHER_ACCOUNT).await;
         assert!(row(&f).await.is_some());
     }
@@ -3003,17 +3744,45 @@ mod t129_account_draft_send {
     async fn send_accepts_account_draft_after_attachment_rebind() {
         let f = fixture().await;
         let store = f.h.engine.store();
-        let blob = f.h.engine.store_upload(&f.h.account_id, "text/plain", b"attached text").await.unwrap();
+        let blob =
+            f.h.engine
+                .store_upload(&f.h.account_id, "text/plain", b"attached text")
+                .await
+                .unwrap();
         let mut message = spec("Rebound attachment");
-        message["attachments"] = json!([{"blobId": blob, "name": "note.txt", "type": "text/plain", "size": 13}]);
-        assert!(matches!(claim(&f, "save-one", None).await, DraftClaim::Claimed));
-        let prepared = f.h.engine.prepare_account_draft(&f.h.account_id, &message, None).await.unwrap();
+        message["attachments"] =
+            json!([{"blobId": blob, "name": "note.txt", "type": "text/plain", "size": 13}]);
+        assert!(matches!(
+            claim(&f, "save-one", None).await,
+            DraftClaim::Claimed
+        ));
+        let prepared =
+            f.h.engine
+                .prepare_account_draft(&f.h.account_id, &message, None)
+                .await
+                .unwrap();
         let email = f.h.engine.persist_account_draft(prepared).await.unwrap();
-        let parts = f.h.engine.account_draft_parts(&f.h.account_id, &email).await.unwrap();
-        let rebound = parts["attachments"][0]["blobId"].as_str().unwrap_or_else(|| panic!("{parts}")).to_string();
+        let parts =
+            f.h.engine
+                .account_draft_parts(&f.h.account_id, &email)
+                .await
+                .unwrap();
+        let rebound = parts["attachments"][0]["blobId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{parts}"))
+            .to_string();
         assert_ne!(rebound, blob);
-        assert!(store.rebind_account_draft_state(&f.owner, DRAFT, "save-one", b"rebound editor state").await.unwrap());
-        let saved = store.complete_account_draft(&f.owner, DRAFT, "save-one", &email, 2).await.unwrap().unwrap();
+        assert!(
+            store
+                .rebind_account_draft_state(&f.owner, DRAFT, "save-one", b"rebound editor state")
+                .await
+                .unwrap()
+        );
+        let saved = store
+            .complete_account_draft(&f.owner, DRAFT, "save-one", &email, 2)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(saved.state, b"rebound editor state");
         message["attachments"][0]["blobId"] = json!(rebound);
         let response = send(&f, &message, saved.revision.as_deref().unwrap()).await;
@@ -3038,7 +3807,11 @@ mod t130_draft_duplicates {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        format!("{}_{nanos}_{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst))
+        format!(
+            "{}_{nanos}_{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        )
     }
 
     /// A submitter the mail server answers with a permanent refusal.
@@ -3052,7 +3825,10 @@ mod t130_draft_duplicates {
 
     async fn fixture_with(refusing_smtp: bool) -> Harness {
         let key = ServerKey::generate();
-        let store = match std::env::var("MW_TEST_PG").ok().filter(|dsn| !dsn.is_empty()) {
+        let store = match std::env::var("MW_TEST_PG")
+            .ok()
+            .filter(|dsn| !dsn.is_empty())
+        {
             Some(dsn) => {
                 use sqlx::Connection;
                 let schema = format!("t130_{}", unique());
@@ -3062,9 +3838,12 @@ mod t130_draft_duplicates {
                     .await
                     .unwrap();
                 let separator = if dsn.contains('?') { '&' } else { '?' };
-                Store::open(&format!("{dsn}{separator}options=-csearch_path%3D{schema}"), key)
-                    .await
-                    .unwrap()
+                Store::open(
+                    &format!("{dsn}{separator}options=-csearch_path%3D{schema}"),
+                    key,
+                )
+                .await
+                .unwrap()
             }
             None => Store::open_in_memory(key).await.unwrap(),
         };
@@ -3078,7 +3857,10 @@ mod t130_draft_duplicates {
                     username: "me@example.org",
                     sync_policy_json: "{}",
                 },
-                &Credentials { username: "me@example.org".into(), password: "pw".into() },
+                &Credentials {
+                    username: "me@example.org".into(),
+                    password: "pw".into(),
+                },
             )
             .await
             .unwrap();
@@ -3092,11 +3874,22 @@ mod t130_draft_duplicates {
         };
         engine.register_backend(
             account_id.clone(),
-            AccountRuntime::new(backend.clone() as Arc<dyn AccountBackend>, smtp, "me@example.org"),
+            AccountRuntime::new(
+                backend.clone() as Arc<dyn AccountBackend>,
+                smtp,
+                "me@example.org",
+            ),
         );
-        backend.draft_cleanup_supported.store(true, Ordering::SeqCst);
+        backend
+            .draft_cleanup_supported
+            .store(true, Ordering::SeqCst);
         engine.resync(&account_id).await.unwrap();
-        Harness { engine, account_id, backend, submitter }
+        Harness {
+            engine,
+            account_id,
+            backend,
+            submitter,
+        }
     }
 
     async fn fixture() -> Harness {
@@ -3185,7 +3978,12 @@ mod t130_draft_duplicates {
         let mut answers = Vec::new();
         for attempt in ["Attempt 1", "Attempt 2", "Attempt 3"] {
             let resp = send(&h, attempt, refused_before_queueing()).await;
-            assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+            assert!(
+                method_result(&resp, "submit")["notCreated"]
+                    .get("send")
+                    .is_some(),
+                "{resp}"
+            );
             answers.push(resp);
         }
         assert_eq!(h.backend.append_calls.load(Ordering::SeqCst), 3);
@@ -3193,8 +3991,13 @@ mod t130_draft_duplicates {
         assert_eq!(upstream_drafts(&h), Vec::<String>::new());
         // Each answer says that the Email it had created is gone again.
         for resp in &answers {
-            let implicit = implicit_email_set(resp).unwrap_or_else(|| panic!("no implicit Email/set: {resp}"));
-            assert_eq!(implicit["destroyed"], json!([created_email(resp)]), "{resp}");
+            let implicit =
+                implicit_email_set(resp).unwrap_or_else(|| panic!("no implicit Email/set: {resp}"));
+            assert_eq!(
+                implicit["destroyed"],
+                json!([created_email(resp)]),
+                "{resp}"
+            );
         }
         assert_eq!(submissions(&h).await, 0);
         assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
@@ -3208,12 +4011,25 @@ mod t130_draft_duplicates {
     #[tokio::test]
     async fn a_refused_send_keeps_an_email_that_existed_before_the_request() {
         let h = fixture().await;
-        let saved = jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Saved earlier") } }, "set"]])).await;
+        let saved = jmap(
+            &h,
+            json!([["Email/set", { "create": { "draft": draft_spec("Saved earlier") } }, "set"]]),
+        )
+        .await;
         let id = created_email(&saved);
         let mut refusal = refused_before_queueing();
         refusal["emailId"] = json!(id);
-        let by_id = jmap(&h, json!([["EmailSubmission/set", { "create": { "send": refusal } }, "submit"]])).await;
-        assert!(method_result(&by_id, "submit")["notCreated"].get("send").is_some(), "{by_id}");
+        let by_id = jmap(
+            &h,
+            json!([["EmailSubmission/set", { "create": { "send": refusal } }, "submit"]]),
+        )
+        .await;
+        assert!(
+            method_result(&by_id, "submit")["notCreated"]
+                .get("send")
+                .is_some(),
+            "{by_id}"
+        );
         assert!(implicit_email_set(&by_id).is_none(), "{by_id}");
         let mut refusal = refused_before_queueing();
         refusal["emailId"] = json!("#draft");
@@ -3226,7 +4042,12 @@ mod t130_draft_duplicates {
                 ]}),
             )
             .await;
-        assert!(method_result(&seeded, "submit")["notCreated"].get("send").is_some(), "{seeded}");
+        assert!(
+            method_result(&seeded, "submit")["notCreated"]
+                .get("send")
+                .is_some(),
+            "{seeded}"
+        );
         assert!(implicit_email_set(&seeded).is_none(), "{seeded}");
         assert_eq!(listed(&h, "drafts").await, ["Saved earlier"]);
         assert_eq!(upstream_drafts(&h), ["Saved earlier"]);
@@ -3238,7 +4059,12 @@ mod t130_draft_duplicates {
     async fn a_refused_send_without_an_account_draft_keeps_its_email() {
         let h = fixture().await;
         let resp = send(&h, "Keep me", json!({ "identityId": "no-such-identity" })).await;
-        assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+        assert!(
+            method_result(&resp, "submit")["notCreated"]
+                .get("send")
+                .is_some(),
+            "{resp}"
+        );
         assert!(implicit_email_set(&resp).is_none(), "{resp}");
         assert_eq!(submissions(&h).await, 0);
         assert_eq!(listed(&h, "drafts").await, ["Keep me"]);
@@ -3254,7 +4080,8 @@ mod t130_draft_duplicates {
         h.backend.expunge_fails.store(true, Ordering::SeqCst);
         let resp = send(&h, "Copy stays", refused_before_queueing()).await;
         let id = created_email(&resp);
-        let implicit = implicit_email_set(&resp).unwrap_or_else(|| panic!("no implicit Email/set: {resp}"));
+        let implicit =
+            implicit_email_set(&resp).unwrap_or_else(|| panic!("no implicit Email/set: {resp}"));
         assert_eq!(implicit["destroyed"], json!([]), "{resp}");
         assert!(implicit["notDestroyed"].get(&id).is_some(), "{resp}");
         assert_eq!(listed(&h, "drafts").await, ["Copy stays"]);
@@ -3268,11 +4095,24 @@ mod t130_draft_duplicates {
     async fn a_send_that_failed_after_it_was_queued_keeps_its_message() {
         let h = fixture_with(true).await;
         let account_draft = saved_account_draft(&h, "Autosaved copy").await;
-        let resp = send(&h, "Refused by SMTP", json!({ "mailwomanAccountDraft": account_draft })).await;
-        assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+        let resp = send(
+            &h,
+            "Refused by SMTP",
+            json!({ "mailwomanAccountDraft": account_draft }),
+        )
+        .await;
+        assert!(
+            method_result(&resp, "submit")["notCreated"]
+                .get("send")
+                .is_some(),
+            "{resp}"
+        );
         assert!(implicit_email_set(&resp).is_none(), "{resp}");
         assert_eq!(submissions(&h).await, 1);
-        assert_eq!(listed(&h, "drafts").await, ["Autosaved copy", "Refused by SMTP"]);
+        assert_eq!(
+            listed(&h, "drafts").await,
+            ["Autosaved copy", "Refused by SMTP"]
+        );
     }
 
     /// A saved account draft, as the web composer's autosave leaves one; the
@@ -3281,7 +4121,11 @@ mod t130_draft_duplicates {
         use mw_store::account_drafts::{DraftClaim, DraftSave};
         const ID: &str = "t130-account-draft";
         let store = h.engine.store();
-        let owner = store.native_personal_subject(&h.account_id).await.unwrap().unwrap();
+        let owner = store
+            .native_personal_subject(&h.account_id)
+            .await
+            .unwrap()
+            .unwrap();
         let claim = store
             .claim_account_draft(&DraftSave {
                 owner: &owner,
@@ -3296,9 +4140,17 @@ mod t130_draft_duplicates {
             .await
             .unwrap();
         assert!(matches!(claim, DraftClaim::Claimed));
-        let prepared = h.engine.prepare_account_draft(&h.account_id, &draft_spec(subject), None).await.unwrap();
+        let prepared = h
+            .engine
+            .prepare_account_draft(&h.account_id, &draft_spec(subject), None)
+            .await
+            .unwrap();
         let email = h.engine.persist_account_draft(prepared).await.unwrap();
-        let saved = store.complete_account_draft(&owner, ID, "save-1", &email, 2).await.unwrap().unwrap();
+        let saved = store
+            .complete_account_draft(&owner, ID, "save-1", &email, 2)
+            .await
+            .unwrap()
+            .unwrap();
         json!({ "id": ID, "revision": saved.revision.unwrap() })
     }
 
@@ -3320,8 +4172,16 @@ mod t130_draft_duplicates {
             ]),
         )
         .await;
-        assert!(method_result(&resp, "submit")["created"]["held"]["id"].is_string(), "{resp}");
-        assert!(method_result(&resp, "submit")["notCreated"].get("send").is_some(), "{resp}");
+        assert!(
+            method_result(&resp, "submit")["created"]["held"]["id"].is_string(),
+            "{resp}"
+        );
+        assert!(
+            method_result(&resp, "submit")["notCreated"]
+                .get("send")
+                .is_some(),
+            "{resp}"
+        );
         assert!(implicit_email_set(&resp).is_none(), "{resp}");
         assert_eq!(listed(&h, "drafts").await, ["Queued once"]);
     }
@@ -3333,13 +4193,20 @@ mod t130_draft_duplicates {
     #[tokio::test]
     async fn an_email_set_draft_is_listed_once_after_a_sync() {
         let h = fixture().await;
-        jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Saved once") } }, "set"]])).await;
+        jmap(
+            &h,
+            json!([["Email/set", { "create": { "draft": draft_spec("Saved once") } }, "set"]]),
+        )
+        .await;
         assert_eq!(upstream_drafts(&h), ["Saved once"]);
         h.engine.resync(&h.account_id).await.unwrap();
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Saved once"]);
         let drafts = role_id(&h, "drafts").await;
-        h.engine.refresh_mailbox(&h.account_id, Some(&drafts)).await.unwrap();
+        h.engine
+            .refresh_mailbox(&h.account_id, Some(&drafts))
+            .await
+            .unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Saved once"]);
     }
 
@@ -3349,14 +4216,24 @@ mod t130_draft_duplicates {
     async fn an_email_set_draft_is_listed_once_when_its_copy_arrives_as_a_change() {
         let h = fixture().await;
         h.backend.snapshot.store(true, Ordering::SeqCst);
-        jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Saved once") } }, "set"]])).await;
+        jmap(
+            &h,
+            json!([["Email/set", { "create": { "draft": draft_spec("Saved once") } }, "set"]]),
+        )
+        .await;
         h.engine.resync(&h.account_id).await.unwrap();
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Saved once"]);
         // The copy is not part of the saved membership either, so the first
         // sync after its draft is gone reports it as new.
         let drafts = role_id(&h, "drafts").await;
-        let cursor = h.engine.store().load_cursor(&h.account_id, &drafts).await.unwrap().unwrap();
+        let cursor = h
+            .engine
+            .store()
+            .load_cursor(&h.account_id, &drafts)
+            .await
+            .unwrap()
+            .unwrap();
         let cursor: Value = serde_json::from_str(&cursor).unwrap();
         assert_eq!(cursor["known_uids"], json!([]), "{cursor}");
     }
@@ -3366,7 +4243,8 @@ mod t130_draft_duplicates {
     #[tokio::test]
     async fn a_waiting_send_is_listed_once_until_it_is_sent() {
         let h = fixture().await;
-        let later = (chrono::Utc::now() + chrono::Duration::hours(2)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let later = (chrono::Utc::now() + chrono::Duration::hours(2))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let held = send(&h, "Held", json!({ "mailwomanHoldSeconds": 3600 })).await;
         let scheduled = send(&h, "Scheduled", json!({ "sendAt": later })).await;
         let ids: Vec<String> = [&held, &scheduled]
@@ -3383,7 +4261,12 @@ mod t130_draft_duplicates {
         assert_eq!(listed(&h, "drafts").await, ["Held", "Scheduled"]);
         for id in &ids {
             let released = jmap(&h, json!([["EmailSubmission/set", { "update": { id.clone(): { "sendAt": null, "mailwomanHoldSeconds": 0 } } }, "s"]])).await;
-            assert!(method_result(&released, "s")["notUpdated"].get(id).is_none(), "{released}");
+            assert!(
+                method_result(&released, "s")["notUpdated"]
+                    .get(id)
+                    .is_none(),
+                "{released}"
+            );
         }
         assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 2);
         assert_eq!(upstream_drafts(&h), Vec::<String>::new());
@@ -3397,7 +4280,10 @@ mod t130_draft_duplicates {
     async fn an_immediate_send_leaves_nothing_in_drafts_after_a_sync() {
         let h = fixture().await;
         let resp = send(&h, "Sent now", json!({})).await;
-        assert!(method_result(&resp, "submit")["created"]["send"]["id"].is_string(), "{resp}");
+        assert!(
+            method_result(&resp, "submit")["created"]["send"]["id"].is_string(),
+            "{resp}"
+        );
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
         assert_eq!(listed(&h, "sent").await, ["Sent now"]);
@@ -3413,12 +4299,21 @@ mod t130_draft_duplicates {
         let id = created_email(&saved);
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Left on the server"]);
-        h.backend.draft_cleanup_supported.store(false, Ordering::SeqCst);
+        h.backend
+            .draft_cleanup_supported
+            .store(false, Ordering::SeqCst);
         let out = jmap(&h, json!([["Email/set", { "destroy": [id] }, "discard"]])).await;
-        assert_eq!(method_result(&out, "discard")["destroyed"], json!([id]), "{out}");
+        assert_eq!(
+            method_result(&out, "discard")["destroyed"],
+            json!([id]),
+            "{out}"
+        );
         assert_eq!(upstream_drafts(&h), ["Left on the server"]);
         let drafts = role_id(&h, "drafts").await;
-        h.engine.refresh_mailbox(&h.account_id, Some(&drafts)).await.unwrap();
+        h.engine
+            .refresh_mailbox(&h.account_id, Some(&drafts))
+            .await
+            .unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Left on the server"]);
     }
 
@@ -3427,11 +4322,23 @@ mod t130_draft_duplicates {
     #[tokio::test]
     async fn other_messages_in_drafts_are_still_ingested() {
         let h = fixture().await;
-        jmap(&h, json!([["Email/set", { "create": { "draft": draft_spec("Mine") } }, "set"]])).await;
+        jmap(
+            &h,
+            json!([["Email/set", { "create": { "draft": draft_spec("Mine") } }, "set"]]),
+        )
+        .await;
         h.backend
             .append(
-                &RawMailboxRef { name: "Drafts".into(), uidvalidity: UIDVALIDITY },
-                &plain_msg("elsewhere@x", "me@example.org", "From another client", "text"),
+                &RawMailboxRef {
+                    name: "Drafts".into(),
+                    uidvalidity: UIDVALIDITY,
+                },
+                &plain_msg(
+                    "elsewhere@x",
+                    "me@example.org",
+                    "From another client",
+                    "text",
+                ),
                 &[Flag::Draft],
             )
             .await
@@ -3451,15 +4358,37 @@ mod t130_draft_duplicates {
         let h = fixture().await;
         let resp = send(&h, "Recalled", json!({ "mailwomanHoldSeconds": 3600 })).await;
         let email = created_email(&resp);
-        let submission = method_result(&resp, "submit")["created"]["send"]["id"].as_str().unwrap().to_string();
+        let submission = method_result(&resp, "submit")["created"]["send"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let canceled = jmap(&h, json!([["EmailSubmission/set", { "update": { submission.clone(): { "undoStatus": "canceled" } } }, "s"]])).await;
-        assert!(method_result(&canceled, "s")["updated"].as_object().unwrap().contains_key(&submission), "{canceled}");
+        assert!(
+            method_result(&canceled, "s")["updated"]
+                .as_object()
+                .unwrap()
+                .contains_key(&submission),
+            "{canceled}"
+        );
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Recalled"]);
-        let out = jmap(&h, json!([["Email/set", { "destroy": [email] }, "discard"]])).await;
-        assert_eq!(method_result(&out, "discard")["destroyed"], json!([email]), "{out}");
+        let out = jmap(
+            &h,
+            json!([["Email/set", { "destroy": [email] }, "discard"]]),
+        )
+        .await;
+        assert_eq!(
+            method_result(&out, "discard")["destroyed"],
+            json!([email]),
+            "{out}"
+        );
         let released = jmap(&h, json!([["EmailSubmission/set", { "update": { submission.clone(): { "sendAt": null, "mailwomanHoldSeconds": 0 } } }, "s"]])).await;
-        assert!(method_result(&released, "s")["notUpdated"].get(&submission).is_some(), "{released}");
+        assert!(
+            method_result(&released, "s")["notUpdated"]
+                .get(&submission)
+                .is_some(),
+            "{released}"
+        );
         assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 0);
         assert_eq!(upstream_drafts(&h), Vec::<String>::new());
         h.engine.resync(&h.account_id).await.unwrap();
@@ -3477,10 +4406,22 @@ mod t130_draft_duplicates {
         let h = fixture().await;
         h.backend.expunge_fails.store(true, Ordering::SeqCst);
         let resp = send(&h, "Sent once", json!({})).await;
-        let submission = method_result(&resp, "submit")["created"]["send"]["id"].as_str().unwrap_or_else(|| panic!("{resp}")).to_string();
+        let submission = method_result(&resp, "submit")["created"]["send"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{resp}"))
+            .to_string();
         assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1);
-        let got = jmap(&h, json!([["EmailSubmission/get", { "ids": [submission] }, "g"]])).await;
-        assert!(method_result(&got, "g")["list"][0]["mailwomanLastError"].as_str().is_some_and(|e| e.contains("tried again")), "{got}");
+        let got = jmap(
+            &h,
+            json!([["EmailSubmission/get", { "ids": [submission] }, "g"]]),
+        )
+        .await;
+        assert!(
+            method_result(&got, "g")["list"][0]["mailwomanLastError"]
+                .as_str()
+                .is_some_and(|e| e.contains("tried again")),
+            "{got}"
+        );
         assert_eq!(upstream_drafts(&h), ["Sent once"]);
         h.engine.resync(&h.account_id).await.unwrap();
         assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
@@ -3489,7 +4430,11 @@ mod t130_draft_duplicates {
         assert_eq!(upstream_drafts(&h), Vec::<String>::new());
         assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
         assert_eq!(listed(&h, "sent").await, ["Sent once"]);
-        assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1, "the retry never sends");
+        assert_eq!(
+            h.submitter.calls.load(Ordering::SeqCst),
+            1,
+            "the retry never sends"
+        );
     }
 
     /// A removal that keeps failing is given up after five syncs; the copy is
@@ -3504,7 +4449,10 @@ mod t130_draft_duplicates {
             assert_eq!(listed(&h, "drafts").await, Vec::<String>::new());
         }
         let drafts = role_id(&h, "drafts").await;
-        h.engine.refresh_mailbox(&h.account_id, Some(&drafts)).await.unwrap();
+        h.engine
+            .refresh_mailbox(&h.account_id, Some(&drafts))
+            .await
+            .unwrap();
         assert_eq!(listed(&h, "drafts").await, ["Stuck copy"]);
         assert_eq!(h.submitter.calls.load(Ordering::SeqCst), 1);
     }

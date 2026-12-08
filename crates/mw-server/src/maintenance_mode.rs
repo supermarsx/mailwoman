@@ -204,7 +204,11 @@ fn refusal(value: Option<&Config>) -> Response {
     )
         .into_response()
 }
-pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+pub(crate) async fn guard(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     // Router middleware sees the application-relative URI after MW_BASE_PATH nesting.
     if !governed(
         request.uri().path(),
@@ -213,16 +217,27 @@ pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, n
     ) {
         return next.run(request).await;
     }
-    let prepared=crate::published_guard_context::current().await.and_then(|current| {
-        let config=current.inputs.maintenance_arc()?;
-        current.used(crate::published_guard_context::Guard::Maintenance);Some(config)
-    });
+    let prepared = crate::published_guard_context::current()
+        .await
+        .and_then(|current| {
+            let config = current.inputs.maintenance_arc()?;
+            current.used(crate::published_guard_context::Guard::Maintenance);
+            Some(config)
+        });
     // t50hp: parsed once per settings revision (0123: every change of this
     // key bumps it), at the revision this request's middleware share.
     static MEMO: crate::settings_request_revision::RevisionMemo<Config> =
         crate::settings_request_revision::RevisionMemo::new();
-    let config=if let Some(config)=prepared {Ok(config)}else {
-        crate::settings_request_revision::memoised(&MEMO, &state.store, &mut request, config(&state)).await
+    let config = if let Some(config) = prepared {
+        Ok(config)
+    } else {
+        crate::settings_request_revision::memoised(
+            &MEMO,
+            &state.store,
+            &mut request,
+            config(&state),
+        )
+        .await
     };
     match config {
         Ok(value) if !value.enabled => next.run(request).await,
@@ -287,9 +302,18 @@ mod published_input_tests {
     use super::*;
     #[test]
     fn immutable_maintenance_configuration_reuses_original_default_and_validation() {
-        for raw in [None,Some(r#"{"enabled":true,"message":"Planned work","retryAfterSecs":90}"#),Some("["),Some(r#"{"enabled":true,"message":"","retryAfterSecs":0}"#)] {
-            let old=Config::parse(raw);let prepared=prepare_published_inputs(raw);assert_eq!(old.is_ok(),prepared.is_ok());
-            if let (Ok(old),Ok(prepared))=(old,prepared){assert_eq!(&old,prepared.as_ref());}
+        for raw in [
+            None,
+            Some(r#"{"enabled":true,"message":"Planned work","retryAfterSecs":90}"#),
+            Some("["),
+            Some(r#"{"enabled":true,"message":"","retryAfterSecs":0}"#),
+        ] {
+            let old = Config::parse(raw);
+            let prepared = prepare_published_inputs(raw);
+            assert_eq!(old.is_ok(), prepared.is_ok());
+            if let (Ok(old), Ok(prepared)) = (old, prepared) {
+                assert_eq!(&old, prepared.as_ref());
+            }
         }
     }
 }

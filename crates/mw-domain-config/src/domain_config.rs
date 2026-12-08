@@ -297,12 +297,24 @@ impl QualifiedIdentityInput {
         if typed.is_empty() || typed.chars().any(char::is_control) {
             return Err("invalid login name".into());
         }
-        let Some((local, domain)) = typed.rsplit_once('@') else { return Ok(None); };
-        if local.is_empty() || local.contains('@') { return Err("invalid login name".into()); }
-        Ok(Some(Self {typed:typed.into(),local:local.to_lowercase(),domain:normalize_domain(domain)?}))
+        let Some((local, domain)) = typed.rsplit_once('@') else {
+            return Ok(None);
+        };
+        if local.is_empty() || local.contains('@') {
+            return Err("invalid login name".into());
+        }
+        Ok(Some(Self {
+            typed: typed.into(),
+            local: local.to_lowercase(),
+            domain: normalize_domain(domain)?,
+        }))
     }
     pub fn canonical(&self, domain: String) -> Canonical {
-        Canonical {address:format!("{}@{domain}",self.local),domain,login_name:self.typed.clone()}
+        Canonical {
+            address: format!("{}@{domain}", self.local),
+            domain,
+            login_name: self.typed.clone(),
+        }
     }
 }
 
@@ -311,14 +323,27 @@ mod qualified_identity_input_tests {
     use super::*;
     #[test]
     fn shared_qualified_parser_preserves_canonical_identity_and_bare_fallback() {
-        let input=QualifiedIdentityInput::parse("  NÉW+Tag@BÜCHER.Test  ").unwrap().unwrap();
-        assert_eq!(input.domain,"xn--bcher-kva.test");
-        assert_eq!(input.canonical("canonical.test".into()),Canonical {
-            address:"néw+tag@canonical.test".into(),domain:"canonical.test".into(),login_name:"NÉW+Tag@BÜCHER.Test".into(),
-        });
+        let input = QualifiedIdentityInput::parse("  NÉW+Tag@BÜCHER.Test  ")
+            .unwrap()
+            .unwrap();
+        assert_eq!(input.domain, "xn--bcher-kva.test");
+        assert_eq!(
+            input.canonical("canonical.test".into()),
+            Canonical {
+                address: "néw+tag@canonical.test".into(),
+                domain: "canonical.test".into(),
+                login_name: "NÉW+Tag@BÜCHER.Test".into(),
+            }
+        );
         assert!(QualifiedIdentityInput::parse("alice").unwrap().is_none());
-        for name in ["", "a@@example.test", "@example.test", "a@bad/path", "a\n@example.test"] {
-            assert!(QualifiedIdentityInput::parse(name).is_err(),"{name:?}");
+        for name in [
+            "",
+            "a@@example.test",
+            "@example.test",
+            "a@bad/path",
+            "a\n@example.test",
+        ] {
+            assert!(QualifiedIdentityInput::parse(name).is_err(), "{name:?}");
         }
     }
 }
@@ -381,7 +406,12 @@ pub async fn identity_snapshot(store: &Store, typed: &str) -> Result<IdentitySna
         .domain_alias_config_snapshot(&input.domain)
         .await
         .map_err(|_| "domain lookup failed")?;
-    Ok(IdentitySnapshot::from_qualified(input, domain, row, second_alias))
+    Ok(IdentitySnapshot::from_qualified(
+        input,
+        domain,
+        row,
+        second_alias,
+    ))
 }
 
 pub async fn canonical(

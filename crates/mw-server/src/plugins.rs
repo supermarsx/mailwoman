@@ -1131,9 +1131,17 @@ mod registry_lock_tests {
             net_allowlist: vec![],
             limits: Default::default(),
         });
-        assert!(!reg.is_poisoned(), "the poison flag is cleared once recovered");
+        assert!(
+            !reg.is_poisoned(),
+            "the poison flag is cleared once recovered"
+        );
         assert!(lock_registry(&reg).approve(id, "admin").is_ok());
-        assert!(lock_registry(&reg).list().iter().any(|e| e.manifest.id == id));
+        assert!(
+            lock_registry(&reg)
+                .list()
+                .iter()
+                .any(|e| e.manifest.id == id)
+        );
     }
 
     #[test]
@@ -1141,7 +1149,9 @@ mod registry_lock_tests {
         let reg: PluginRegistry = Arc::new(Mutex::new(PluginHost::new()));
         let loader = lock_registry(&reg).loader();
         // The registry stays usable while a loader is out (no lock held).
-        let _held = reg.try_lock().expect("the registry lock is free while loading");
+        let _held = reg
+            .try_lock()
+            .expect("the registry lock is free while loading");
         drop(loader);
     }
 }

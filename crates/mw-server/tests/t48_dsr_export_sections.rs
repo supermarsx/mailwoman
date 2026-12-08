@@ -12,7 +12,15 @@ mod common;
 use common::auth;
 
 const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
-const TABLE_SECTIONS: [&str; 7] = ["mailstate", "tasks", "security", "integrations", "delegation", "usage", "records"];
+const TABLE_SECTIONS: [&str; 7] = [
+    "mailstate",
+    "tasks",
+    "security",
+    "integrations",
+    "delegation",
+    "usage",
+    "records",
+];
 /// Every text value seeded for the second account starts with this.
 const BRAVO: &str = "bravo-only";
 const BRAVO_ADDRESS: &str = "bravo.second@example.test";
@@ -21,9 +29,12 @@ async fn serve(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
     format!("http://{addr}")
 }
@@ -52,10 +63,12 @@ static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new
 /// Insert one row; NOT NULL columns without a default that `set` does not name
 /// get `<tag>-<column>-<n>` (text), 1 (integer) or one zero byte (blob).
 async fn seed(pool: &SqlitePool, table: &str, set: &[(&str, &str)], tag: &str) {
-    let cols = sqlx::query(&format!("SELECT name,type,\"notnull\",dflt_value,pk FROM pragma_table_info('{table}')"))
-        .fetch_all(pool)
-        .await
-        .unwrap();
+    let cols = sqlx::query(&format!(
+        "SELECT name,type,\"notnull\",dflt_value,pk FROM pragma_table_info('{table}')"
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap();
     assert!(!cols.is_empty(), "{table} is not a table");
     let mut names = Vec::new();
     let mut vals = Vec::new();
@@ -65,7 +78,10 @@ async fn seed(pool: &SqlitePool, table: &str, set: &[(&str, &str)], tag: &str) {
         let notnull: i64 = c.get("notnull");
         let dflt: Option<String> = c.get("dflt_value");
         let pk: i64 = c.get("pk");
-        let hint = HINTS.iter().find(|(t, c, _)| *t == table && *c == name).map(|(_, c, v)| (*c, *v));
+        let hint = HINTS
+            .iter()
+            .find(|(t, c, _)| *t == table && *c == name)
+            .map(|(_, c, v)| (*c, *v));
         let given = set.iter().find(|(k, _)| *k == name).copied().or(hint);
         if given.is_none() && pk == 0 && (notnull == 0 || dflt.is_some()) {
             continue;
@@ -75,11 +91,21 @@ async fn seed(pool: &SqlitePool, table: &str, set: &[(&str, &str)], tag: &str) {
             Some((_, v)) => format!("'{}'", v.replace('\'', "''")),
             None if ty.contains("INT") => "1".into(),
             None if ty.contains("BLOB") => "x'00'".into(),
-            None => format!("'{tag}-{name}-{}'", SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)),
+            None => format!(
+                "'{tag}-{name}-{}'",
+                SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ),
         });
     }
-    let sql = format!("INSERT INTO \"{table}\" ({}) VALUES ({})", names.join(","), vals.join(","));
-    sqlx::query(&sql).execute(pool).await.unwrap_or_else(|e| panic!("{table}: {e}"));
+    let sql = format!(
+        "INSERT INTO \"{table}\" ({}) VALUES ({})",
+        names.join(","),
+        vals.join(",")
+    );
+    sqlx::query(&sql)
+        .execute(pool)
+        .await
+        .unwrap_or_else(|e| panic!("{table}: {e}"));
 }
 
 struct Fixture {
@@ -93,9 +119,12 @@ struct Fixture {
 async fn fixture() -> Fixture {
     let upstream = serve(mw_mock_jmap::router()).await;
     let db = common::test_db::unique_db_path("t48-dsr-export-sections");
-    let store = mw_store::Store::open(db.to_str().unwrap(), mw_store::ServerKey::from_hex(KEY).unwrap())
-        .await
-        .unwrap();
+    let store = mw_store::Store::open(
+        db.to_str().unwrap(),
+        mw_store::ServerKey::from_hex(KEY).unwrap(),
+    )
+    .await
+    .unwrap();
     set(&store, "signin.retryCooldownSecs", json!(0)).await;
     set(&store, "dsr.admin.stepUp", json!(false)).await;
     set(&store, "dsr.confirmation.required", json!(false)).await;
@@ -129,9 +158,17 @@ async fn fixture() -> Fixture {
     if let Some(a) = &signed.storage_authority {
         headers.insert(auth::STORAGE_AUTHORITY_HEADER, a.parse().unwrap());
     }
-    let user = reqwest::Client::builder().no_proxy().default_headers(headers).build().unwrap();
+    let user = reqwest::Client::builder()
+        .no_proxy()
+        .default_headers(headers)
+        .build()
+        .unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(3100)).await;
-    let admin = reqwest::Client::builder().no_proxy().cookie_store(true).build().unwrap();
+    let admin = reqwest::Client::builder()
+        .no_proxy()
+        .cookie_store(true)
+        .build()
+        .unwrap();
     let r = admin
         .post(format!("{base}/admin/login"))
         .json(&json!({"username":"root","password":"hunter2"}))
@@ -162,7 +199,10 @@ impl Fixture {
                     username,
                     sync_policy_json: "{}",
                 },
-                &mw_store::Credentials { username: username.into(), password: "x".into() },
+                &mw_store::Credentials {
+                    username: username.into(),
+                    password: "x".into(),
+                },
             )
             .await
             .unwrap();
@@ -184,9 +224,13 @@ impl Fixture {
     }
 
     async fn raw(&self) -> SqlitePool {
-        SqlitePool::connect_with(SqliteConnectOptions::new().filename(&self.db).foreign_keys(false))
-            .await
-            .unwrap()
+        SqlitePool::connect_with(
+            SqliteConnectOptions::new()
+                .filename(&self.db)
+                .foreign_keys(false),
+        )
+        .await
+        .unwrap()
     }
 
     /// File an export as the signed-in person and run it; the request id.
@@ -202,17 +246,31 @@ impl Fixture {
         assert_eq!(r.status(), 201);
         let body: Value = r.json().await.unwrap();
         let id = body["request"]["id"].as_str().unwrap().to_string();
-        let r = self.admin.post(format!("{}/admin/dsr/{id}/run", self.base)).json(&json!({})).send().await.unwrap();
+        let r = self
+            .admin
+            .post(format!("{}/admin/dsr/{id}/run", self.base))
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
         let body: Value = r.json().await.unwrap();
         assert_eq!(body["request"]["status"], "ready", "{body}");
         id
     }
 
     async fn sections(&self, id: &str) -> Vec<Value> {
-        let r = self.admin.get(format!("{}/admin/dsr/{id}", self.base)).send().await.unwrap();
+        let r = self
+            .admin
+            .get(format!("{}/admin/dsr/{id}", self.base))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), 200);
         let body: Value = r.json().await.unwrap();
-        body["request"]["export"]["sections"].as_array().cloned().unwrap_or_default()
+        body["request"]["export"]["sections"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
     }
 
     async fn part(&self, id: &str, name: &str) -> Option<Value> {
@@ -224,23 +282,51 @@ impl Fixture {
 /// Seed one row per section table for `acct`, with text values tagged `tag`.
 async fn seed_person(pool: &SqlitePool, acct: &str, address: &str, tag: &str) {
     let cal = format!("{tag}-cal");
-    seed(pool, "tags", &[("user", acct), ("name", &format!("{tag}-tag"))], tag).await;
+    seed(
+        pool,
+        "tags",
+        &[("user", acct), ("name", &format!("{tag}-tag"))],
+        tag,
+    )
+    .await;
     seed(pool, "masked_email", &[("account_id", acct)], tag).await;
-    seed(pool, "calendars", &[("id", &cal), ("account_id", acct)], tag).await;
+    seed(
+        pool,
+        "calendars",
+        &[("id", &cal), ("account_id", acct)],
+        tag,
+    )
+    .await;
     seed(pool, "tasks", &[("list_id", &cal)], tag).await;
     seed(pool, "api_keys", &[("account_id", acct)], tag).await;
     seed(pool, "signin_identity", &[("account_id", acct)], tag).await;
     seed(
         pool,
         "webhooks",
-        &[("account_id", acct), ("url", &format!("https://hooks.example.test/in/{tag}-path-secret?token={tag}-hook-token#frag"))],
+        &[
+            ("account_id", acct),
+            (
+                "url",
+                &format!(
+                    "https://hooks.example.test/in/{tag}-path-secret?token={tag}-hook-token#frag"
+                ),
+            ),
+        ],
         tag,
     )
     .await;
     seed(
         pool,
         "account_provider",
-        &[("account_id", acct), ("endpoint_url", &format!("https://{tag}-user:{tag}-pass@ews.example.test/EWS/Exchange.asmx?sig={tag}-sig"))],
+        &[
+            ("account_id", acct),
+            (
+                "endpoint_url",
+                &format!(
+                    "https://{tag}-user:{tag}-pass@ews.example.test/EWS/Exchange.asmx?sig={tag}-sig"
+                ),
+            ),
+        ],
         tag,
     )
     .await;
@@ -262,61 +348,152 @@ async fn a_default_export_holds_the_seven_sections_with_only_the_persons_rows() 
     seed_person(&pool, &bravo, BRAVO_ADDRESS, BRAVO).await;
     // Delegations: bravo gave alfa access (alfa received it), and alfa gave a
     // third account access. The received grant must not name bravo.
-    seed(&pool, "delegation_grant", &[("id", "grant-received"), ("owner_account_id", &bravo), ("delegate_owner_account_id", &alfa), ("mailbox_ids_json", "[]"), ("permissions_json", "[\"read\"]")], "grant").await;
-    seed(&pool, "delegation_grant", &[("id", "grant-given"), ("owner_account_id", &alfa), ("delegate_owner_account_id", "acct-charlie-third"), ("mailbox_ids_json", "[]"), ("permissions_json", "[\"read\"]")], "grant").await;
+    seed(
+        &pool,
+        "delegation_grant",
+        &[
+            ("id", "grant-received"),
+            ("owner_account_id", &bravo),
+            ("delegate_owner_account_id", &alfa),
+            ("mailbox_ids_json", "[]"),
+            ("permissions_json", "[\"read\"]"),
+        ],
+        "grant",
+    )
+    .await;
+    seed(
+        &pool,
+        "delegation_grant",
+        &[
+            ("id", "grant-given"),
+            ("owner_account_id", &alfa),
+            ("delegate_owner_account_id", "acct-charlie-third"),
+            ("mailbox_ids_json", "[]"),
+            ("permissions_json", "[\"read\"]"),
+        ],
+        "grant",
+    )
+    .await;
     // A grant between bravo and a third account has nothing to do with alfa.
-    seed(&pool, "delegation_grant", &[("id", "grant-bravo-only"), ("owner_account_id", &bravo), ("delegate_owner_account_id", "acct-charlie-third"), ("mailbox_ids_json", "[]"), ("permissions_json", "[]")], BRAVO).await;
+    seed(
+        &pool,
+        "delegation_grant",
+        &[
+            ("id", "grant-bravo-only"),
+            ("owner_account_id", &bravo),
+            ("delegate_owner_account_id", "acct-charlie-third"),
+            ("mailbox_ids_json", "[]"),
+            ("permissions_json", "[]"),
+        ],
+        BRAVO,
+    )
+    .await;
     pool.close().await;
 
     let id = f.export().await;
     let sections = f.sections(&id).await;
     for name in TABLE_SECTIONS {
-        let s = sections.iter().find(|s| s["name"] == name).unwrap_or_else(|| panic!("{name} missing: {sections:?}"));
+        let s = sections
+            .iter()
+            .find(|s| s["name"] == name)
+            .unwrap_or_else(|| panic!("{name} missing: {sections:?}"));
         assert_eq!(s["included"], true, "{s}");
         assert!(s["records"].as_u64().unwrap() >= 1, "{s}");
     }
 
     let mut all = String::new();
     for name in TABLE_SECTIONS {
-        let part = f.part(&id, &format!("{name}.json")).await.unwrap_or_else(|| panic!("{name}.json"));
+        let part = f
+            .part(&id, &format!("{name}.json"))
+            .await
+            .unwrap_or_else(|| panic!("{name}.json"));
         let text = part.to_string();
-        assert!(text.contains("alfa"), "{name}: the person's own rows are exported: {text}");
+        assert!(
+            text.contains("alfa"),
+            "{name}: the person's own rows are exported: {text}"
+        );
         all.push_str(&text);
     }
     if let Some(n) = f.part(&id, "records/compliance-notifications.json").await {
         all.push_str(&n.to_string());
     }
-    assert!(!all.contains(BRAVO), "the second account's rows are in the export: {all}");
-    assert!(!all.contains(&bravo), "the second account's id is in the export");
-    assert!(!all.contains(BRAVO_ADDRESS), "the second account's address is in the export");
+    assert!(
+        !all.contains(BRAVO),
+        "the second account's rows are in the export: {all}"
+    );
+    assert!(
+        !all.contains(&bravo),
+        "the second account's id is in the export"
+    );
+    assert!(
+        !all.contains(BRAVO_ADDRESS),
+        "the second account's address is in the export"
+    );
     assert!(!all.contains("grant-bravo-only"));
 
     // Delegation: the given grant names the delegate, the received one names nobody.
     let delegation = f.part(&id, "delegation.json").await.unwrap();
     let rows = delegation.as_array().unwrap();
-    let given = rows.iter().find(|r| r["id"] == "grant-given").expect("given grant");
+    let given = rows
+        .iter()
+        .find(|r| r["id"] == "grant-given")
+        .expect("given grant");
     assert_eq!(given["role"], "owner");
     assert_eq!(given["delegateAccountId"], "acct-charlie-third");
-    let received = rows.iter().find(|r| r["id"] == "grant-received").expect("received grant");
+    let received = rows
+        .iter()
+        .find(|r| r["id"] == "grant-received")
+        .expect("received grant");
     assert_eq!(received["role"], "delegate");
     assert_eq!(received["permissions"], json!(["read"]));
-    assert!(received.get("ownerAccountId").is_none() && received.get("delegateAccountId").is_none(), "{received}");
+    assert!(
+        received.get("ownerAccountId").is_none() && received.get("delegateAccountId").is_none(),
+        "{received}"
+    );
 
     // URLs keep scheme, host and port only.
     let integrations = f.part(&id, "integrations.json").await.unwrap();
-    let hook = integrations.as_array().unwrap().iter().find(|r| r["table"] == "webhooks").unwrap();
+    let hook = integrations
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["table"] == "webhooks")
+        .unwrap();
     assert_eq!(hook["url"], "https://hooks.example.test");
-    let provider = integrations.as_array().unwrap().iter().find(|r| r["table"] == "account_provider").unwrap();
+    let provider = integrations
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["table"] == "account_provider")
+        .unwrap();
     assert_eq!(provider["endpointUrl"], "https://ews.example.test");
     let text = integrations.to_string();
-    for secret in ["path-secret", "hook-token", "alfa-pass", "alfa-user", "alfa-sig", "frag", "Exchange.asmx"] {
+    for secret in [
+        "path-secret",
+        "hook-token",
+        "alfa-pass",
+        "alfa-user",
+        "alfa-sig",
+        "frag",
+        "Exchange.asmx",
+    ] {
         assert!(!text.contains(secret), "{secret} is in the export: {text}");
     }
     // No sealed value or secret column reaches the export.
     let security = f.part(&id, "security.json").await.unwrap();
-    let key = security.as_array().unwrap().iter().find(|r| r["table"] == "api_keys").unwrap();
+    let key = security
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["table"] == "api_keys")
+        .unwrap();
     let fields: Vec<&String> = key.as_object().unwrap().keys().collect();
-    assert!(!fields.iter().any(|k| k.contains("hash") || k.contains("secret")), "{fields:?}");
+    assert!(
+        !fields
+            .iter()
+            .any(|k| k.contains("hash") || k.contains("secret")),
+        "{fields:?}"
+    );
 }
 
 #[tokio::test]
@@ -330,7 +507,10 @@ async fn a_section_switched_off_is_listed_as_switched_off_and_not_stored() {
 
     let id = f.export().await;
     let sections = f.sections(&id).await;
-    let off = sections.iter().find(|s| s["name"] == "integrations").unwrap();
+    let off = sections
+        .iter()
+        .find(|s| s["name"] == "integrations")
+        .unwrap();
     assert_eq!(off["included"], false);
     assert_eq!(off["reason"], "switchedOff");
     assert!(f.part(&id, "integrations.json").await.is_none());

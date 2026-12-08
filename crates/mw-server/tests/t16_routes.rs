@@ -217,7 +217,10 @@ fn attachment_text_is_full_text_searchable() {
         list_signal: None,
         source_content_ref: None,
         content_incomplete: false,
-        address_version: 0,from_addresses: vec![],to_addresses: vec![],cc_addresses: vec![],
+        address_version: 0,
+        from_addresses: vec![],
+        to_addresses: vec![],
+        cc_addresses: vec![],
     };
     idx.upsert(&doc).expect("index");
 

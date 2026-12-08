@@ -197,10 +197,10 @@ fn record_at(now: u64, class: RouteClass, status: u16, elapsed_ms: u64) {
     record_measurement(now, class, status, elapsed_ms, false);
 }
 pub fn record_us(class: RouteClass, status: u16, elapsed_us: u64) {
-    record_us_at(now_secs(),class,status,elapsed_us);
+    record_us_at(now_secs(), class, status, elapsed_us);
 }
-pub(crate) fn record_us_at(now:u64,class:RouteClass,status:u16,elapsed_us:u64) {
-    record_measurement(now,class,status,elapsed_us,true);
+pub(crate) fn record_us_at(now: u64, class: RouteClass, status: u16, elapsed_us: u64) {
+    record_measurement(now, class, status, elapsed_us, true);
 }
 fn record_measurement(now: u64, class: RouteClass, status: u16, elapsed: u64, microseconds: bool) {
     let seconds = elapsed as f64 / if microseconds { 1_000_000.0 } else { 1000.0 };
@@ -244,9 +244,14 @@ pub(crate) async fn layer(
     req: Request,
     next: Next,
 ) -> Response {
-    with_recorders(&state.http_telemetry,&state.request_history,req,next).await
+    with_recorders(&state.http_telemetry, &state.request_history, req, next).await
 }
-pub(crate) async fn with_recorders(worker:&crate::http_telemetry::Worker,history:&std::sync::Arc<crate::request_history::Recorder>,req:Request,next:Next)->Response {
+pub(crate) async fn with_recorders(
+    worker: &crate::http_telemetry::Worker,
+    history: &std::sync::Arc<crate::request_history::Recorder>,
+    req: Request,
+    next: Next,
+) -> Response {
     let class = classify(req.uri().path());
     // Cheap clones (shared bytes); the path is read again only for a counted 404.
     let (method, uri) = (req.method().clone(), req.uri().clone());
@@ -261,7 +266,14 @@ pub(crate) async fn with_recorders(worker:&crate::http_telemetry::Worker,history
     span.record("status", resp.status().as_u16());
     // Quantize only once, at one microsecond; never truncate sub-ms durations to zero.
     let micros = start.elapsed().as_micros().clamp(1, u64::MAX as u128) as u64;
-    worker.submit(history,class,resp.status().as_u16(),micros,&method,uri.path());
+    worker.submit(
+        history,
+        class,
+        resp.status().as_u16(),
+        micros,
+        &method,
+        uri.path(),
+    );
     resp
 }
 
@@ -457,9 +469,13 @@ mod tests {
     #[test]
     fn live_p99_uses_merged_sample_rank_and_preserves_empty_wire_compatibility() {
         let mut fast = Cell::default();
-        for _ in 0..98 { fast.add_us(200, 123); }
+        for _ in 0..98 {
+            fast.add_us(200, 123);
+        }
         let mut tail = Cell::default();
-        for _ in 0..2 { tail.add_us(503, 999); }
+        for _ in 0..2 {
+            tail.add_us(503, 999);
+        }
         fast.merge(&tail);
         let point = Point::from(&fast);
         assert_eq!(point.p95_ms, 0.123);
@@ -469,10 +485,12 @@ mod tests {
         assert_eq!(wire["p99Ms"], serde_json::json!(0.999));
         assert_eq!(wire["p99ResolutionMs"], serde_json::json!(0.001));
         let empty = Point::from(&Cell::default());
-        assert_eq!(empty.p99_ms, 0.0, "existing live point empty-zero convention is additive");
+        assert_eq!(
+            empty.p99_ms, 0.0,
+            "existing live point empty-zero convention is additive"
+        );
         assert_eq!(empty.p99_resolution_ms, None);
     }
-
 
     #[test]
     fn classes_follow_the_path_on_segment_boundaries() {

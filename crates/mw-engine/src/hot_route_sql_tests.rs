@@ -157,7 +157,10 @@ fn properties(name: &str) -> Vec<String> {
         .find_map(|line| line.strip_prefix(&prefix))
         .and_then(|line| line.strip_suffix(");"))
         .expect("known property declaration");
-    let body = body.strip_prefix('[').and_then(|v| v.strip_suffix(']')).expect("array");
+    let body = body
+        .strip_prefix('[')
+        .and_then(|v| v.strip_suffix(']'))
+        .expect("array");
     if !body.contains("...") {
         return serde_json::from_str(&format!("[{body}]").replace('\'', "\"")).expect("literal");
     }
@@ -188,7 +191,11 @@ async fn seed_account(store: &Store, name: &str) -> (String, Vec<String>) {
         "{name}-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() * 1000
+            + std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                * 1000
     );
     let account = store
         .create_account(
@@ -200,7 +207,10 @@ async fn seed_account(store: &Store, name: &str) -> (String, Vec<String>) {
                 username: &login,
                 sync_policy_json: "{}",
             },
-            &Credentials { username: login.clone(), password: "p".into() },
+            &Credentials {
+                username: login.clone(),
+                password: "p".into(),
+            },
         )
         .await
         .unwrap();
@@ -257,8 +267,14 @@ async fn seed_account(store: &Store, name: &str) -> (String, Vec<String>) {
         put(&boxes[1], 1000 + uid, "owner@hot.invalid").await;
     }
     // A change-log history so state tokens are not all zero.
-    store.record_change(&account, "Email", &ids[0], "created").await.unwrap();
-    store.record_change(&account, "Mailbox", &boxes[0], "updated").await.unwrap();
+    store
+        .record_change(&account, "Email", &ids[0], "created")
+        .await
+        .unwrap();
+    store
+        .record_change(&account, "Mailbox", &boxes[0], "updated")
+        .await
+        .unwrap();
     store.save_cursor(&account, &boxes[0], "{}").await.unwrap();
     ids.reverse();
     (account, ids)
@@ -269,24 +285,46 @@ impl Hot {
         let threads = db_threads(&store).await;
         let (a, a_ids) = seed_account(&store, "hot-a").await;
         let (b, b_ids) = seed_account(&store, "hot-b").await;
-        for (account, name, as_folder) in [(&a, "Unread", true), (&a, "Hidden", false), (&b, "Foreign", true)] {
-            let owner = store.native_personal_subject(account).await.unwrap().unwrap();
-            assert!(store.upsert_personal_saved_search(&mw_store::SavedSearchRow {
-                id: format!("{account}-{name}"),
-                user: owner,
-                name: name.into(),
-                query_json: r#"{"notKeyword":"$seen"}"#.into(),
-                as_folder,
-            }).await.unwrap());
+        for (account, name, as_folder) in [
+            (&a, "Unread", true),
+            (&a, "Hidden", false),
+            (&b, "Foreign", true),
+        ] {
+            let owner = store
+                .native_personal_subject(account)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                store
+                    .upsert_personal_saved_search(&mw_store::SavedSearchRow {
+                        id: format!("{account}-{name}"),
+                        user: owner,
+                        name: name.into(),
+                        query_json: r#"{"notKeyword":"$seen"}"#.into(),
+                        as_folder,
+                    })
+                    .await
+                    .unwrap()
+            );
         }
         // One cached verdict per account, so `mailwomanAuth` has something to
         // show (and to hide under zero-access).
         for (account, id) in [(&a, &a_ids[0]), (&b, &b_ids[0])] {
-            let (source, raw) = store.security_verdict_source(account, id).await.unwrap().unwrap();
-            let verdict = crate::security::verdict::compute_verdict(id, &raw, None, None, false).await;
+            let (source, raw) = store
+                .security_verdict_source(account, id)
+                .await
+                .unwrap()
+                .unwrap();
+            let verdict =
+                crate::security::verdict::compute_verdict(id, &raw, None, None, false).await;
             assert!(
                 store
-                    .security_verdict_cache_if_current(&source, "fixture", &serde_json::to_vec(&verdict).unwrap())
+                    .security_verdict_cache_if_current(
+                        &source,
+                        "fixture",
+                        &serde_json::to_vec(&verdict).unwrap()
+                    )
                     .await
                     .unwrap()
             );
@@ -303,7 +341,15 @@ impl Hot {
             );
         }
         let cache = mw_cache::Cache::default();
-        let hot = Self { engine, threads, a, b, a_ids, b_ids, cache };
+        let hot = Self {
+            engine,
+            threads,
+            a,
+            b,
+            a_ids,
+            b_ids,
+            cache,
+        };
         hot.attach(true);
         hot
     }
@@ -329,7 +375,9 @@ impl Hot {
             Arc::new(OpaqueLive(self.store().clone()))
         };
         self.engine.attach_v6(
-            crate::v6::V6Hooks::new().with_cache(self.cache.clone()).with_posture_source(source),
+            crate::v6::V6Hooks::new()
+                .with_cache(self.cache.clone())
+                .with_posture_source(source),
         );
     }
 
@@ -371,15 +419,21 @@ fn header_props() -> Value {
 
 /// The hot routes at one page size, as the router harness sends them.
 fn routes(account: &str, ids: &[String], page: usize) -> Vec<(&'static str, Vec<Value>)> {
-    let get_by_ref = |id: &str, query: &str| {
-        json!(["Email/get", {"accountId":account,"#ids":{"resultOf":query,"name":"Email/query","path":"/ids"},"properties":header_props()}, id])
-    };
+    let get_by_ref = |id: &str, query: &str| json!(["Email/get", {"accountId":account,"#ids":{"resultOf":query,"name":"Email/query","path":"/ids"},"properties":header_props()}, id]);
     vec![
-        ("mailbox-get", vec![json!(["Mailbox/get", {"accountId":account}, "m"])]),
-        ("email-query", vec![json!(["Email/query", {"accountId":account,"limit":page}, "q"])]),
+        (
+            "mailbox-get",
+            vec![json!(["Mailbox/get", {"accountId":account}, "m"])],
+        ),
+        (
+            "email-query",
+            vec![json!(["Email/query", {"accountId":account,"limit":page}, "q"])],
+        ),
         (
             "email-get",
-            vec![json!(["Email/get", {"accountId":account,"ids":ids[..page],"properties":header_props()}, "g"])],
+            vec![
+                json!(["Email/get", {"accountId":account,"ids":ids[..page],"properties":header_props()}, "g"]),
+            ],
         ),
         (
             "batch-2",
@@ -399,7 +453,9 @@ fn routes(account: &str, ids: &[String], page: usize) -> Vec<(&'static str, Vec<
         ),
         (
             "mailbox-sync-status",
-            vec![json!(["Mailbox/get", {"accountId":account,"properties":["id","role","mailwomanSynced"]}, "m"])],
+            vec![
+                json!(["Mailbox/get", {"accountId":account,"properties":["id","role","mailwomanSynced"]}, "m"]),
+            ],
         ),
     ]
 }
@@ -410,7 +466,11 @@ fn assert_answered(what: &str, response: &Value, page: usize) {
     for method in response["methodResponses"].as_array().unwrap() {
         assert_ne!(method[0], "error", "{what}: {response}");
         if method[0] == "Email/get" {
-            assert_eq!(method[1]["list"].as_array().unwrap().len(), page, "{what}: {method}");
+            assert_eq!(
+                method[1]["list"].as_array().unwrap().len(),
+                page,
+                "{what}: {method}"
+            );
         }
     }
 }
@@ -420,7 +480,15 @@ fn families(stmts: &Stmts) -> Vec<String> {
     stmts
         .0
         .iter()
-        .map(|s| s.sql.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(140).collect())
+        .map(|s| {
+            s.sql
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(140)
+                .collect()
+        })
         .collect()
 }
 
@@ -437,16 +505,24 @@ async fn measure(hot: &Hot, page: usize) -> Vec<(&'static str, usize, Stmts)> {
         assert_answered(name, &response, page);
         if let Some(control) = control {
             control.set_syncing_for_test(false);
-            let list = response["methodResponses"][0][1]["list"].as_array().unwrap();
+            let list = response["methodResponses"][0][1]["list"]
+                .as_array()
+                .unwrap();
             let synced = |role: &str| {
                 &list.iter().find(|mailbox| mailbox["role"] == role).unwrap()["mailwomanSynced"]
             };
             assert_eq!(synced("inbox"), true);
             assert_eq!(synced("sent"), false);
-            let searches: Vec<_> = list.iter().filter(|row| row.get("mailwomanSearchQuery").is_some()).collect();
+            let searches: Vec<_> = list
+                .iter()
+                .filter(|row| row.get("mailwomanSearchQuery").is_some())
+                .collect();
             assert_eq!(searches.len(), 1);
             assert_eq!(searches[0]["id"], format!("{}-Unread", hot.a));
-            assert_eq!(searches[0]["mailwomanSearchQuery"], r#"{"notKeyword":"$seen"}"#);
+            assert_eq!(
+                searches[0]["mailwomanSearchQuery"],
+                r#"{"notKeyword":"$seen"}"#
+            );
             assert_eq!(searches[0]["mailwomanSynced"], false);
         }
         out.push((name, stmts.len(), stmts));
@@ -479,13 +555,19 @@ async fn assert_page_independent_budgets(hot_small: &Hot, hot_large: &Hot, backe
             eprintln!("t34-e12 {backend} {name}   {f}");
         }
         assert_eq!(
-            s, l,
+            s,
+            l,
             "{backend} {name}: statement count grows with page size (5 -> 50): {:#?} vs {:#?}",
             families(s_stmts),
             families(l_stmts)
         );
         let budget = BUDGET.iter().find(|(n, _)| n == name).unwrap().1;
-        assert_eq!(*l, budget, "{backend} {name}: measured {l}, expected {budget}: {:#?}", families(l_stmts));
+        assert_eq!(
+            *l,
+            budget,
+            "{backend} {name}: measured {l}, expected {budget}: {:#?}",
+            families(l_stmts)
+        );
     }
 }
 
@@ -499,7 +581,9 @@ async fn hot_routes_cost_the_same_statements_at_five_and_fifty_items_sqlite() {
 #[tokio::test]
 async fn hot_routes_cost_the_same_statements_at_five_and_fifty_items_postgres() {
     let (Some(small), Some(large)) = (Hot::pg().await, Hot::pg().await) else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: hot route statement budgets on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: hot route statement budgets on PostgreSQL",
+        );
         return;
     };
     assert_page_independent_budgets(&small, &large, "postgres").await;
@@ -541,31 +625,51 @@ async fn oracle(hot: &Hot, account: &str, calls: &[Value]) -> (Vec<Value>, Strin
 async fn assert_matches_oracle(hot: &Hot, what: &str, account: &str, calls: Vec<Value>) -> Value {
     let response = hot.send(account, calls.clone()).await;
     let (expected, session) = oracle(hot, account, &calls).await;
-    assert_eq!(method_responses(&response), expected, "{what}: batched response differs from the oracle");
-    assert_eq!(response["sessionState"], json!(session), "{what}: sessionState");
+    assert_eq!(
+        method_responses(&response),
+        expected,
+        "{what}: batched response differs from the oracle"
+    );
+    assert_eq!(
+        response["sessionState"],
+        json!(session),
+        "{what}: sessionState"
+    );
     response
 }
 
 async fn differential(hot: &Hot, backend: &str) {
     for page in [5, 50] {
         for (name, calls) in routes(&hot.a, &hot.a_ids, page) {
-            assert_matches_oracle(hot, &format!("{backend} {name} page {page}"), &hot.a, calls).await;
+            assert_matches_oracle(hot, &format!("{backend} {name} page {page}"), &hot.a, calls)
+                .await;
         }
     }
     // The fixture must exercise what the shared posture gates: a cached
     // verdict summary on the first message of the page.
-    let response = hot.send(&hot.a, routes(&hot.a, &hot.a_ids, 5)[2].1.clone()).await;
+    let response = hot
+        .send(&hot.a, routes(&hot.a, &hot.a_ids, 5)[2].1.clone())
+        .await;
     let first = &response["methodResponses"][0][1]["list"][0];
-    assert!(first[crate::security::list_auth::AUTH_PROPERTY].is_object(), "{first}");
+    assert!(
+        first[crate::security::list_auth::AUTH_PROPERTY].is_object(),
+        "{first}"
+    );
 
     // Zero-access: the projection is skipped exactly as before, on every route.
     hot.set_zero_access(&hot.a, true).await;
     for (name, calls) in routes(&hot.a, &hot.a_ids, 5) {
-        let response = assert_matches_oracle(hot, &format!("{backend} {name} zero-access"), &hot.a, calls).await;
+        let response =
+            assert_matches_oracle(hot, &format!("{backend} {name} zero-access"), &hot.a, calls)
+                .await;
         for method in method_responses(&response) {
             if method[0] == "Email/get" {
                 for email in method[1]["list"].as_array().unwrap() {
-                    assert_eq!(email[crate::security::list_auth::AUTH_PROPERTY], Value::Null, "{email}");
+                    assert_eq!(
+                        email[crate::security::list_auth::AUTH_PROPERTY],
+                        Value::Null,
+                        "{email}"
+                    );
                     assert_eq!(email["mailwomanMentions"], json!([]), "{email}");
                 }
             }
@@ -573,8 +677,17 @@ async fn differential(hot: &Hot, backend: &str) {
     }
     // An explicit `enabled=0` row is standard again.
     hot.set_zero_access(&hot.a, false).await;
-    let response = assert_matches_oracle(hot, &format!("{backend} zero-access off"), &hot.a, routes(&hot.a, &hot.a_ids, 5)[2].1.clone()).await;
-    assert!(response["methodResponses"][0][1]["list"][0][crate::security::list_auth::AUTH_PROPERTY].is_object());
+    let response = assert_matches_oracle(
+        hot,
+        &format!("{backend} zero-access off"),
+        &hot.a,
+        routes(&hot.a, &hot.a_ids, 5)[2].1.clone(),
+    )
+    .await;
+    assert!(
+        response["methodResponses"][0][1]["list"][0][crate::security::list_auth::AUTH_PROPERTY]
+            .is_object()
+    );
 }
 
 #[tokio::test]
@@ -585,7 +698,9 @@ async fn shared_reads_answer_exactly_as_the_unshared_oracle_sqlite() {
 #[tokio::test]
 async fn shared_reads_answer_exactly_as_the_unshared_oracle_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: hot route differential on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: hot route differential on PostgreSQL",
+        );
         return;
     };
     differential(&hot, "postgres").await;
@@ -595,33 +710,84 @@ async fn isolation(hot: &Hot, backend: &str) {
     // Account B is zero-access; A is not. A's request must neither see B's
     // rows nor take B's posture, and B's must not take A's.
     hot.set_zero_access(&hot.b, true).await;
-    let mixed: Vec<String> = hot.a_ids[..3].iter().chain(&hot.b_ids[..3]).cloned().collect();
-    let calls = vec![json!(["Email/get", {"accountId":hot.a,"ids":mixed,"properties":header_props()}, "g"])];
+    let mixed: Vec<String> = hot.a_ids[..3]
+        .iter()
+        .chain(&hot.b_ids[..3])
+        .cloned()
+        .collect();
+    let calls = vec![
+        json!(["Email/get", {"accountId":hot.a,"ids":mixed,"properties":header_props()}, "g"]),
+    ];
     let response = assert_matches_oracle(hot, &format!("{backend} mixed ids"), &hot.a, calls).await;
     let answer = &response["methodResponses"][0][1];
-    let listed: Vec<&str> = answer["list"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
-    assert_eq!(listed, hot.a_ids[..3].iter().map(String::as_str).collect::<Vec<_>>(), "{answer}");
-    assert_eq!(answer["notFound"], json!(hot.b_ids[..3]), "foreign ids are notFound: {answer}");
-    assert!(answer["list"][0][crate::security::list_auth::AUTH_PROPERTY].is_object(), "A keeps its own standard posture");
-    assert!(!answer.to_string().contains("hot-b "), "no field of B's messages: {answer}");
+    let listed: Vec<&str> = answer["list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        listed,
+        hot.a_ids[..3]
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        "{answer}"
+    );
+    assert_eq!(
+        answer["notFound"],
+        json!(hot.b_ids[..3]),
+        "foreign ids are notFound: {answer}"
+    );
+    assert!(
+        answer["list"][0][crate::security::list_auth::AUTH_PROPERTY].is_object(),
+        "A keeps its own standard posture"
+    );
+    assert!(
+        !answer.to_string().contains("hot-b "),
+        "no field of B's messages: {answer}"
+    );
 
     // B's own request: zero-access applies to it.
-    let calls = vec![json!(["Email/get", {"accountId":hot.b,"ids":hot.b_ids[..3],"properties":header_props()}, "g"])];
-    let response = assert_matches_oracle(hot, &format!("{backend} zero-access B"), &hot.b, calls).await;
-    assert_eq!(response["methodResponses"][0][1]["list"][0][crate::security::list_auth::AUTH_PROPERTY], Value::Null);
+    let calls = vec![
+        json!(["Email/get", {"accountId":hot.b,"ids":hot.b_ids[..3],"properties":header_props()}, "g"]),
+    ];
+    let response =
+        assert_matches_oracle(hot, &format!("{backend} zero-access B"), &hot.b, calls).await;
+    assert_eq!(
+        response["methodResponses"][0][1]["list"][0][crate::security::list_auth::AUTH_PROPERTY],
+        Value::Null
+    );
 
     // Only ids of another account: nothing owned, so nothing is listed and no
     // posture is inferred from a row that does not exist.
-    let calls = vec![json!(["Email/get", {"accountId":hot.a,"ids":hot.b_ids[..2],"properties":header_props()}, "g"])];
-    let response = assert_matches_oracle(hot, &format!("{backend} only foreign ids"), &hot.a, calls).await;
+    let calls = vec![
+        json!(["Email/get", {"accountId":hot.a,"ids":hot.b_ids[..2],"properties":header_props()}, "g"]),
+    ];
+    let response =
+        assert_matches_oracle(hot, &format!("{backend} only foreign ids"), &hot.a, calls).await;
     assert_eq!(response["methodResponses"][0][1]["list"], json!([]));
 
     // State tokens are per account: B's counters never answer A's request.
-    hot.store().record_change(&hot.b, "Email", "b-only", "created").await.unwrap();
-    let response = hot.send(&hot.a, vec![json!(["Email/query", {"accountId":hot.a,"limit":5}, "q"])]).await;
+    hot.store()
+        .record_change(&hot.b, "Email", "b-only", "created")
+        .await
+        .unwrap();
+    let response = hot
+        .send(
+            &hot.a,
+            vec![json!(["Email/query", {"accountId":hot.a,"limit":5}, "q"])],
+        )
+        .await;
     assert_eq!(
         response["methodResponses"][0][1]["queryState"],
-        json!(hot.store().current_state(&hot.a, "Email").await.unwrap().to_string())
+        json!(
+            hot.store()
+                .current_state(&hot.a, "Email")
+                .await
+                .unwrap()
+                .to_string()
+        )
     );
     hot.set_zero_access(&hot.b, false).await;
 }
@@ -634,7 +800,9 @@ async fn shared_reads_stay_inside_their_account_sqlite() {
 #[tokio::test]
 async fn shared_reads_stay_inside_their_account_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: hot route isolation on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: hot route isolation on PostgreSQL",
+        );
         return;
     };
     isolation(&hot, "postgres").await;
@@ -650,31 +818,87 @@ async fn writes_inside_the_batch(hot: &Hot, backend: &str) {
         .await;
     let methods = method_responses(&response);
     assert_eq!(methods[1][0], "Email/set", "{backend}: {response}");
-    assert!(methods[1][1]["updated"].as_object().unwrap().contains_key(id), "{backend}: {response}");
-    assert_eq!(methods[0][1]["list"][0]["keywords"].get("$flagged"), None, "{response}");
-    assert_eq!(methods[2][1]["list"][0]["keywords"]["$flagged"], json!(true), "{response}");
+    assert!(
+        methods[1][1]["updated"]
+            .as_object()
+            .unwrap()
+            .contains_key(id),
+        "{backend}: {response}"
+    );
+    assert_eq!(
+        methods[0][1]["list"][0]["keywords"].get("$flagged"),
+        None,
+        "{response}"
+    );
+    assert_eq!(
+        methods[2][1]["list"][0]["keywords"]["$flagged"],
+        json!(true),
+        "{response}"
+    );
     let before: u64 = methods[0][1]["state"].as_str().unwrap().parse().unwrap();
     let after: u64 = methods[2][1]["state"].as_str().unwrap().parse().unwrap();
-    assert!(after > before, "{backend}: the read after the write carries a fresh state: {response}");
-    assert_eq!(methods[2][1]["state"], methods[1][1]["newState"], "{backend}: {response}");
-    assert_eq!(response["sessionState"], json!(hot.engine.session_state(a).await), "{backend}: fresh sessionState after a write");
+    assert!(
+        after > before,
+        "{backend}: the read after the write carries a fresh state: {response}"
+    );
+    assert_eq!(
+        methods[2][1]["state"], methods[1][1]["newState"],
+        "{backend}: {response}"
+    );
+    assert_eq!(
+        response["sessionState"],
+        json!(hot.engine.session_state(a).await),
+        "{backend}: fresh sessionState after a write"
+    );
 
     // A non-mail write (PIM) between reads: the closing sessionState sees it.
     let response = hot
-        .send(a, vec![get("before"), json!(["Note/set", {"accountId":a,"create":{"n":{"title":"in-batch"}}}, "note"]), get("after")])
+        .send(
+            a,
+            vec![
+                get("before"),
+                json!(["Note/set", {"accountId":a,"create":{"n":{"title":"in-batch"}}}, "note"]),
+                get("after"),
+            ],
+        )
         .await;
-    assert!(method_responses(&response)[1][1]["created"]["n"].is_object(), "{backend}: {response}");
-    assert_eq!(response["sessionState"], json!(hot.engine.session_state(a).await), "{backend}: {response}");
-    assert!(response["sessionState"].as_str().unwrap().contains("p1"), "{backend}: {response}");
+    assert!(
+        method_responses(&response)[1][1]["created"]["n"].is_object(),
+        "{backend}: {response}"
+    );
+    assert_eq!(
+        response["sessionState"],
+        json!(hot.engine.session_state(a).await),
+        "{backend}: {response}"
+    );
+    assert!(
+        response["sessionState"].as_str().unwrap().contains("p1"),
+        "{backend}: {response}"
+    );
 
     // Nothing is kept between requests: an out-of-band write between two
     // requests is visible in the second.
     let first = hot.send(a, vec![get("g")]).await;
-    let state = hot.engine.record_change(a, ChangeType::Email, "elsewhere", ChangeOp::Updated).await.unwrap();
+    let state = hot
+        .engine
+        .record_change(a, ChangeType::Email, "elsewhere", ChangeOp::Updated)
+        .await
+        .unwrap();
     let second = hot.send(a, vec![get("g")]).await;
-    assert_ne!(first["methodResponses"][0][1]["state"], second["methodResponses"][0][1]["state"]);
-    assert_eq!(second["methodResponses"][0][1]["state"], json!(state.to_string()), "{backend}");
-    assert_eq!(second["sessionState"], json!(hot.engine.session_state(a).await), "{backend}");
+    assert_ne!(
+        first["methodResponses"][0][1]["state"],
+        second["methodResponses"][0][1]["state"]
+    );
+    assert_eq!(
+        second["methodResponses"][0][1]["state"],
+        json!(state.to_string()),
+        "{backend}"
+    );
+    assert_eq!(
+        second["sessionState"],
+        json!(hot.engine.session_state(a).await),
+        "{backend}"
+    );
 }
 
 #[tokio::test]
@@ -685,7 +909,9 @@ async fn a_write_in_the_batch_is_seen_by_later_reads_sqlite() {
 #[tokio::test]
 async fn a_write_in_the_batch_is_seen_by_later_reads_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: in-batch writes on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: in-batch writes on PostgreSQL",
+        );
         return;
     };
     writes_inside_the_batch(&hot, "postgres").await;
@@ -697,8 +923,14 @@ async fn a_write_in_the_batch_is_seen_by_later_reads_postgres() {
 async fn without_a_request_frame_every_state_read_is_fresh() {
     let hot = Hot::sqlite().await;
     let (_, stmts) = counted(&hot.threads, async {
-        hot.engine.response_type_state(&hot.a, ChangeType::Email).await.unwrap();
-        hot.engine.response_type_state(&hot.a, ChangeType::Email).await.unwrap();
+        hot.engine
+            .response_type_state(&hot.a, ChangeType::Email)
+            .await
+            .unwrap();
+        hot.engine
+            .response_type_state(&hot.a, ChangeType::Email)
+            .await
+            .unwrap();
     })
     .await;
     assert_eq!(stmts.len(), 2, "{stmts:#?}");
@@ -710,7 +942,12 @@ async fn without_a_request_frame_every_state_read_is_fresh() {
 /// `Email/queryChanges` over the open folder plus `Email/changes`, from the
 /// states the last list read returned.
 async fn refresh_pair(hot: &Hot, account: &str) -> Vec<Value> {
-    let boxes = hot.send(account, vec![json!(["Mailbox/get", {"accountId":account}, "m"])]).await;
+    let boxes = hot
+        .send(
+            account,
+            vec![json!(["Mailbox/get", {"accountId":account}, "m"])],
+        )
+        .await;
     let inbox = boxes["methodResponses"][0][1]["list"]
         .as_array()
         .unwrap()
@@ -748,27 +985,53 @@ async fn refresh_pair_budget(hot: &Hot, backend: &str) {
     }
     let methods = method_responses(&response);
     assert_eq!(methods[0][0], "Email/queryChanges", "{response}");
-    assert_eq!(methods[0][1]["oldQueryState"], methods[0][1]["newQueryState"], "{response}");
+    assert_eq!(
+        methods[0][1]["oldQueryState"], methods[0][1]["newQueryState"],
+        "{response}"
+    );
     assert_eq!(methods[0][1]["removed"], json!([]), "{response}");
     assert_eq!(methods[0][1]["total"], json!(SEEDED), "{response}");
     assert_eq!(methods[1][0], "Email/changes", "{response}");
-    assert_eq!(methods[1][1]["oldState"], methods[1][1]["newState"], "{response}");
+    assert_eq!(
+        methods[1][1]["oldState"], methods[1][1]["newState"],
+        "{response}"
+    );
     assert_eq!(methods[1][1]["hasMoreChanges"], json!(false), "{response}");
-    assert_eq!(stmts.len(), REFRESH_PAIR_UNCHANGED, "{backend}: {:#?}", families(&stmts));
-    let total_read = stmts.0.iter().find(|stmt| stmt.sql.contains("WITH owned AS"))
+    assert_eq!(
+        stmts.len(),
+        REFRESH_PAIR_UNCHANGED,
+        "{backend}: {:#?}",
+        families(&stmts)
+    );
+    let total_read = stmts
+        .0
+        .iter()
+        .find(|stmt| stmt.sql.contains("WITH owned AS"))
         .expect("refresh reads the total from the owned mailbox");
-    assert!(total_read.sql.contains("CAST(m.total AS BIGINT)") && !total_read.sql.contains("COUNT("),
-        "{backend}: {}", total_read.sql);
+    assert!(
+        total_read.sql.contains("CAST(m.total AS BIGINT)") && !total_read.sql.contains("COUNT("),
+        "{backend}: {}",
+        total_read.sql
+    );
 
     let mut refresh = refresh_pair(hot, &hot.a).await;
     let filter = refresh[0][1]["filter"].clone();
-    refresh[0][1].as_object_mut().unwrap().remove("sinceQueryState");
-    refresh[0][1]["#sinceQueryState"] = json!({"resultOf":"base","name":"Email/query","path":"/queryState"});
+    refresh[0][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("sinceQueryState");
+    refresh[0][1]["#sinceQueryState"] =
+        json!({"resultOf":"base","name":"Email/query","path":"/queryState"});
     refresh.insert(0, json!(["Email/query", {"accountId":hot.a,"filter":filter,"limit":1,"calculateTotal":true}, "base"]));
     let (response, statements) = hot.warm(&hot.a, refresh).await;
     assert_eq!(method_responses(&response)[1][1]["total"], json!(SEEDED));
     assert_eq!(method_responses(&response)[1][1]["added"], json!([]));
-    assert_eq!(statements.len(), REFRESH_PAIR_UNCHANGED, "{backend}: {:#?}", families(&statements));
+    assert_eq!(
+        statements.len(),
+        REFRESH_PAIR_UNCHANGED,
+        "{backend}: {:#?}",
+        families(&statements)
+    );
 }
 
 #[tokio::test]
@@ -779,7 +1042,9 @@ async fn the_unchanged_refresh_pair_reads_state_once_sqlite() {
 #[tokio::test]
 async fn the_unchanged_refresh_pair_reads_state_once_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: refresh pair budget on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: refresh pair budget on PostgreSQL",
+        );
         return;
     };
     refresh_pair_budget(&hot, "postgres").await;
@@ -791,37 +1056,95 @@ async fn the_unchanged_refresh_pair_reads_state_once_postgres() {
 async fn refresh_pair_differential(hot: &Hot, backend: &str) {
     let a = &hot.a;
     let calls = refresh_pair(hot, a).await;
-    assert_matches_oracle(hot, &format!("{backend} refresh unchanged"), a, calls.clone()).await;
+    assert_matches_oracle(
+        hot,
+        &format!("{backend} refresh unchanged"),
+        a,
+        calls.clone(),
+    )
+    .await;
     let mut without_total = calls.clone();
     without_total[0][1]["calculateTotal"] = json!(false);
-    let response = assert_matches_oracle(hot, &format!("{backend} refresh without total"), a, without_total).await;
-    assert!(method_responses(&response)[0][1].get("total").is_none(), "{response}");
+    let response = assert_matches_oracle(
+        hot,
+        &format!("{backend} refresh without total"),
+        a,
+        without_total,
+    )
+    .await;
+    assert!(
+        method_responses(&response)[0][1].get("total").is_none(),
+        "{response}"
+    );
     let mut foreign_folder = calls.clone();
     foreign_folder[0][1]["filter"] = refresh_pair(hot, &hot.b).await[0][1]["filter"].clone();
-    let response = assert_matches_oracle(hot, &format!("{backend} refresh foreign folder"), a, foreign_folder).await;
-    assert_eq!(method_responses(&response)[0][1]["total"], json!(0), "{response}");
-    hot.store().record_change(&hot.b, "Email", "b-only", "created").await.unwrap();
-    assert_matches_oracle(hot, &format!("{backend} refresh other account"), a, calls.clone()).await;
-    hot.engine.record_change(a, ChangeType::Email, &hot.a_ids[3], ChangeOp::Updated).await.unwrap();
-    hot.engine.record_change(a, ChangeType::Email, "gone", ChangeOp::Destroyed).await.unwrap();
-    let response = assert_matches_oracle(hot, &format!("{backend} refresh changed"), a, calls.clone()).await;
+    let response = assert_matches_oracle(
+        hot,
+        &format!("{backend} refresh foreign folder"),
+        a,
+        foreign_folder,
+    )
+    .await;
+    assert_eq!(
+        method_responses(&response)[0][1]["total"],
+        json!(0),
+        "{response}"
+    );
+    hot.store()
+        .record_change(&hot.b, "Email", "b-only", "created")
+        .await
+        .unwrap();
+    assert_matches_oracle(
+        hot,
+        &format!("{backend} refresh other account"),
+        a,
+        calls.clone(),
+    )
+    .await;
+    hot.engine
+        .record_change(a, ChangeType::Email, &hot.a_ids[3], ChangeOp::Updated)
+        .await
+        .unwrap();
+    hot.engine
+        .record_change(a, ChangeType::Email, "gone", ChangeOp::Destroyed)
+        .await
+        .unwrap();
+    let response =
+        assert_matches_oracle(hot, &format!("{backend} refresh changed"), a, calls.clone()).await;
     let methods = method_responses(&response);
-    assert_eq!(methods[0][1]["added"], json!([{"id": hot.a_ids[3], "index": 3}]), "{response}");
-    assert_eq!(methods[1][1]["updated"], json!([hot.a_ids[3]]), "{response}");
+    assert_eq!(
+        methods[0][1]["added"],
+        json!([{"id": hot.a_ids[3], "index": 3}]),
+        "{response}"
+    );
+    assert_eq!(
+        methods[1][1]["updated"],
+        json!([hot.a_ids[3]]),
+        "{response}"
+    );
     assert_eq!(methods[1][1]["destroyed"], json!(["gone"]), "{response}");
-    assert_ne!(methods[1][1]["oldState"], methods[1][1]["newState"], "{response}");
+    assert_ne!(
+        methods[1][1]["oldState"], methods[1][1]["newState"],
+        "{response}"
+    );
     // A state from the future is refused, as before.
     let mut future = calls.clone();
     future[0][1]["sinceQueryState"] = json!("999999");
     future[1][1]["sinceState"] = json!("999999");
-    let response = assert_matches_oracle(hot, &format!("{backend} refresh unknown state"), a, future).await;
+    let response =
+        assert_matches_oracle(hot, &format!("{backend} refresh unknown state"), a, future).await;
     for method in method_responses(&response) {
         assert_eq!(method[0], "error", "{response}");
         assert_eq!(method[1]["type"], "cannotCalculateChanges", "{response}");
     }
     // A write earlier in the same request: the changes read after it is fresh.
     let id = &hot.a_ids[0];
-    let current = hot.store().current_state(a, "Email").await.unwrap().to_string();
+    let current = hot
+        .store()
+        .current_state(a, "Email")
+        .await
+        .unwrap()
+        .to_string();
     let response = hot
         .send(a, vec![
             json!(["Email/set", {"accountId":a,"update":{id.clone():{"keywords/$seen":true}}}, "write"]),
@@ -829,9 +1152,20 @@ async fn refresh_pair_differential(hot: &Hot, backend: &str) {
         ])
         .await;
     let methods = method_responses(&response);
-    assert_eq!(methods[1][1]["updated"], json!([id]), "{backend}: {response}");
-    assert_eq!(methods[1][1]["newState"], methods[0][1]["newState"], "{backend}: {response}");
-    assert_eq!(response["sessionState"], json!(hot.engine.session_state(a).await), "{backend}: {response}");
+    assert_eq!(
+        methods[1][1]["updated"],
+        json!([id]),
+        "{backend}: {response}"
+    );
+    assert_eq!(
+        methods[1][1]["newState"], methods[0][1]["newState"],
+        "{backend}: {response}"
+    );
+    assert_eq!(
+        response["sessionState"],
+        json!(hot.engine.session_state(a).await),
+        "{backend}: {response}"
+    );
 }
 
 #[tokio::test]
@@ -842,7 +1176,9 @@ async fn the_refresh_pair_answers_as_the_unshared_oracle_sqlite() {
 #[tokio::test]
 async fn the_refresh_pair_answers_as_the_unshared_oracle_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: refresh pair differential on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: refresh pair differential on PostgreSQL",
+        );
         return;
     };
     refresh_pair_differential(&hot, "postgres").await;
@@ -884,7 +1220,12 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         .find(|m| m.role.as_deref() == Some("inbox"))
         .unwrap()
         .id;
-    let state = hot.store().record_change(&hot.a, "Email", &hot.a_ids[0], "updated").await.unwrap().to_string();
+    let state = hot
+        .store()
+        .record_change(&hot.a, "Email", &hot.a_ids[0], "updated")
+        .await
+        .unwrap()
+        .to_string();
     let session_state = hot.engine.session_state(&hot.a).await;
     let generic_only = |on: bool| crate::unread_count_shortcut::GENERIC_ONLY.with(|g| g.set(on));
     for page in [5, 50] {
@@ -896,15 +1237,35 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
         assert_eq!(response["methodResponses"][0][1]["queryState"], state);
         assert_eq!(response["methodResponses"][1][1]["state"], state);
         assert_eq!(response["sessionState"], session_state);
-        eprintln!("t50hp-e26 {backend} list-batch page{page}: generic={} shortcut={}", before.len(), after.len());
+        eprintln!(
+            "t50hp-e26 {backend} list-batch page{page}: generic={} shortcut={}",
+            before.len(),
+            after.len()
+        );
         for f in families(&after) {
             eprintln!("t50hp-e26 {backend} list-batch   {f}");
         }
-        assert!(before.len() <= LIST_BATCH_GENERIC, "{backend} generic list batch: {:#?}", families(&before));
-        assert!(after.len() <= LIST_BATCH_SHORTCUT, "{backend} list batch with the shortcut: {:#?}", families(&after));
-        assert_eq!(before.len() - after.len(), 1, "{backend}: unread shortcut saves one statement");
+        assert!(
+            before.len() <= LIST_BATCH_GENERIC,
+            "{backend} generic list batch: {:#?}",
+            families(&before)
+        );
+        assert!(
+            after.len() <= LIST_BATCH_SHORTCUT,
+            "{backend} list batch with the shortcut: {:#?}",
+            families(&after)
+        );
+        assert_eq!(
+            before.len() - after.len(),
+            1,
+            "{backend}: unread shortcut saves one statement"
+        );
         // Every seeded inbox message is unread; the counter says so.
-        assert_eq!(response["methodResponses"][2][1]["total"], json!(SEEDED), "{response}");
+        assert_eq!(
+            response["methodResponses"][2][1]["total"],
+            json!(SEEDED),
+            "{response}"
+        );
     }
     let mut count_only = list_batch(&hot.a, &inbox, 25);
     count_only[2][1]["limit"] = json!(0);
@@ -912,22 +1273,43 @@ async fn list_batch_budget(hot: &Hot, backend: &str) {
     let unread = &response["methodResponses"][2][1];
     assert_eq!(unread["ids"], json!([]));
     assert_eq!(unread["total"], json!(SEEDED));
-    assert!(statements.matching("AS first_unread").is_empty(), "{statements:#?}");
-    assert!(statements.len() < LIST_BATCH_SHORTCUT && statements.matching("LEFT JOIN zeroaccess_accounts z ON z.account_id = m.account_id").is_empty(),
-        "count-only reads reuse the page's mailbox snapshot: {:#?}", families(&statements));
+    assert!(
+        statements.matching("AS first_unread").is_empty(),
+        "{statements:#?}"
+    );
+    assert!(
+        statements.len() < LIST_BATCH_SHORTCUT
+            && statements
+                .matching("LEFT JOIN zeroaccess_accounts z ON z.account_id = m.account_id")
+                .is_empty(),
+        "count-only reads reuse the page's mailbox snapshot: {:#?}",
+        families(&statements)
+    );
     // Zero-access: the same read sees the posture and the generic path answers.
     hot.set_zero_access(&hot.a, true).await;
     let response = hot.send(&hot.a, list_batch(&hot.a, &inbox, 5)).await;
     generic_only(true);
     let generic = hot.send(&hot.a, list_batch(&hot.a, &inbox, 5)).await;
     generic_only(false);
-    assert_eq!(response["methodResponses"][2], generic["methodResponses"][2], "zero-access keeps the generic answer");
+    assert_eq!(
+        response["methodResponses"][2], generic["methodResponses"][2],
+        "zero-access keeps the generic answer"
+    );
     hot.set_zero_access(&hot.a, false).await;
 
-    let ordered = hot.store().list_account_message_ids(&hot.a, i64::MAX, 0).await.unwrap();
-    let (page, reads) = hot.warm(&hot.a, vec![json!(["Email/query", {
+    let ordered = hot
+        .store()
+        .list_account_message_ids(&hot.a, i64::MAX, 0)
+        .await
+        .unwrap();
+    let (page, reads) = hot
+        .warm(
+            &hot.a,
+            vec![json!(["Email/query", {
         "accountId":hot.a,"anchor":ordered[4],"anchorOffset":-1,"limit":3,"calculateTotal":true
-    },"account-page"])]).await;
+    },"account-page"])],
+        )
+        .await;
     let page = &page["methodResponses"][0][1];
     assert_eq!(page["ids"], json!(ordered[3..6]));
     assert_eq!(page["position"], 3);
@@ -943,7 +1325,9 @@ async fn list_batch_unread_count_statements_sqlite() {
 #[tokio::test]
 async fn list_batch_unread_count_statements_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: list batch statements on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: list batch statements on PostgreSQL",
+        );
         return;
     };
     list_batch_budget(&hot, "postgres").await;
@@ -967,34 +1351,76 @@ async fn planner_route_statements(hot: &Hot, backend: &str) {
         .id;
     let legacy = |on: bool| crate::query_plan::LEGACY.with(|l| l.set(on));
     for (name, filter) in [
-        ("R1 unread in folder", json!({"inMailbox": inbox, "notKeyword": "$seen"})),
+        (
+            "R1 unread in folder",
+            json!({"inMailbox": inbox, "notKeyword": "$seen"}),
+        ),
         ("R1 flagged account-wide", json!({"hasKeyword": "$flagged"})),
-        ("R1 label in folder", json!({"inMailbox": inbox, "hasKeyword": "work"})),
+        (
+            "R1 label in folder",
+            json!({"inMailbox": inbox, "hasKeyword": "work"}),
+        ),
         ("R1 label account-wide", json!({"hasKeyword": "work"})),
-        ("R2 text in folder", json!({"inMailbox": inbox, "text": "body"})),
+        (
+            "R2 text in folder",
+            json!({"inMailbox": inbox, "text": "body"}),
+        ),
         ("R2 text account-wide", json!({"text": "body"})),
-        ("R3 unread + text in folder", json!({"inMailbox": inbox, "notKeyword": "$seen", "text": "body"})),
-        ("R3 unread + text account-wide", json!({"notKeyword": "$seen", "text": "body"})),
-        ("R3 is:unread OR from: in folder", json!({"inMailbox": inbox, "text": "is:unread OR from:nobody"})),
-        ("R3 is:unread OR from: account-wide", json!({"text": "is:unread OR from:nobody"})),
+        (
+            "R3 unread + text in folder",
+            json!({"inMailbox": inbox, "notKeyword": "$seen", "text": "body"}),
+        ),
+        (
+            "R3 unread + text account-wide",
+            json!({"notKeyword": "$seen", "text": "body"}),
+        ),
+        (
+            "R3 is:unread OR from: in folder",
+            json!({"inMailbox": inbox, "text": "is:unread OR from:nobody"}),
+        ),
+        (
+            "R3 is:unread OR from: account-wide",
+            json!({"text": "is:unread OR from:nobody"}),
+        ),
     ] {
-      for (limit, total) in [(5, true), (50, true), (50, false)] {
-        let calls = vec![json!(["Email/query", {"accountId": hot.a, "filter": filter, "limit": limit, "position": 0, "calculateTotal": total}, "q"])];
-        legacy(true);
-        let (old, before) = hot.warm(&hot.a, calls.clone()).await;
-        legacy(false);
-        let (new, after) = hot.warm(&hot.a, calls).await;
-        assert_eq!(new["methodResponses"][0][0], json!("Email/query"), "{name}: {new}");
-        // This fixture's index is empty (rows are seeded into the store only),
-        // so the old path's answers are not compared; its statements are.
-        assert_eq!(old["methodResponses"][0][0], json!("Email/query"), "{name}: {old}");
-        eprintln!("t50hp-e31 {backend} {name} limit {limit} total {total}: old path {} statements, planner {}", before.len(), after.len());
-        for f in families(&after) {
-            eprintln!("t50hp-e31 {backend}   {f}");
+        for (limit, total) in [(5, true), (50, true), (50, false)] {
+            let calls = vec![
+                json!(["Email/query", {"accountId": hot.a, "filter": filter, "limit": limit, "position": 0, "calculateTotal": total}, "q"]),
+            ];
+            legacy(true);
+            let (old, before) = hot.warm(&hot.a, calls.clone()).await;
+            legacy(false);
+            let (new, after) = hot.warm(&hot.a, calls).await;
+            assert_eq!(
+                new["methodResponses"][0][0],
+                json!("Email/query"),
+                "{name}: {new}"
+            );
+            // This fixture's index is empty (rows are seeded into the store only),
+            // so the old path's answers are not compared; its statements are.
+            assert_eq!(
+                old["methodResponses"][0][0],
+                json!("Email/query"),
+                "{name}: {old}"
+            );
+            eprintln!(
+                "t50hp-e31 {backend} {name} limit {limit} total {total}: old path {} statements, planner {}",
+                before.len(),
+                after.len()
+            );
+            for f in families(&after) {
+                eprintln!("t50hp-e31 {backend}   {f}");
+            }
+            // No shape may cost more SQL statements than the old path.
+            assert!(
+                after.len() <= before.len(),
+                "{backend} {name} limit {limit}: {} > {}: {:#?} old {:#?}",
+                after.len(),
+                before.len(),
+                families(&after),
+                families(&before)
+            );
         }
-        // No shape may cost more SQL statements than the old path.
-        assert!(after.len() <= before.len(), "{backend} {name} limit {limit}: {} > {}: {:#?} old {:#?}", after.len(), before.len(), families(&after), families(&before));
-      }
     }
 }
 
@@ -1006,7 +1432,9 @@ async fn planner_route_statements_sqlite() {
 #[tokio::test]
 async fn planner_route_statements_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: planner route statements on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: planner route statements on PostgreSQL",
+        );
         return;
     };
     planner_route_statements(&hot, "postgres").await;
@@ -1030,13 +1458,27 @@ async fn membership_readback_cost() {
     let read = async |membership_only| {
         let fill = super::EmailFill {
             reader_attachments: false,
-            prepared_only: false, prepared_source: None, membership_only, metadata_only: true,
-            headers: Vec::new(), threading: false, raw_derived: false, calendar: false,
-            focus: false, mentions: false,
+            prepared_only: false,
+            prepared_source: None,
+            membership_only,
+            metadata_only: true,
+            headers: Vec::new(),
+            threading: false,
+            raw_derived: false,
+            calendar: false,
+            focus: false,
+            mentions: false,
         };
-        let page = hot.engine.build_emails(&hot.a, &[id], &fill, None).await.unwrap();
+        let page = hot
+            .engine
+            .build_emails(&hot.a, &[id], &fill, None)
+            .await
+            .unwrap();
         let mut email = page.emails.into_iter().next().unwrap().unwrap();
-        email.as_object_mut().unwrap().retain(|key, _| matches!(key.as_str(), "id" | "mailboxIds" | "keywords"));
+        email
+            .as_object_mut()
+            .unwrap()
+            .retain(|key, _| matches!(key.as_str(), "id" | "mailboxIds" | "keywords"));
         email
     };
     let expected = read(false).await;
@@ -1047,9 +1489,12 @@ async fn membership_readback_cost() {
         for _ in 0..READS {
             assert_eq!(read(membership_only).await, expected);
         }
-        println!("MEMBERSHIP_COST {}", json!({
-            "backend":backend, "narrow":membership_only, "reads":READS,
-            "elapsedMicros":started.elapsed().as_micros(),
-        }));
+        println!(
+            "MEMBERSHIP_COST {}",
+            json!({
+                "backend":backend, "narrow":membership_only, "reads":READS,
+                "elapsedMicros":started.elapsed().as_micros(),
+            })
+        );
     }
 }

@@ -44,16 +44,29 @@ impl Store {
         offset: i64,
     ) -> Result<(Vec<String>, u64), StoreError> {
         static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let rows = q(SQL.get_or_init(|| format!("WITH page AS ({ACCOUNT_PAGE})
+        let rows = q(SQL.get_or_init(|| {
+            format!(
+                "WITH page AS ({ACCOUNT_PAGE})
             SELECT p.stable_id,c.total
             FROM (SELECT COUNT(*) AS total FROM messages WHERE account_id=?1) c
             LEFT JOIN page p ON 1=1
-            ORDER BY p.internaldate DESC NULLS LAST,p.uid DESC,p.stable_id")))
-            .bind(account).bind(limit.max(0)).bind(offset.max(0))
-            .fetch_all(&self.backend).await?;
-        let total = rows.first().ok_or(StoreError::Invalid("account page total missing"))?
-            .get_i64("total").max(0) as u64;
-        let ids = rows.iter().filter_map(|row| row.get_opt_string("stable_id")).collect();
+            ORDER BY p.internaldate DESC NULLS LAST,p.uid DESC,p.stable_id"
+            )
+        }))
+        .bind(account)
+        .bind(limit.max(0))
+        .bind(offset.max(0))
+        .fetch_all(&self.backend)
+        .await?;
+        let total = rows
+            .first()
+            .ok_or(StoreError::Invalid("account page total missing"))?
+            .get_i64("total")
+            .max(0) as u64;
+        let ids = rows
+            .iter()
+            .filter_map(|row| row.get_opt_string("stable_id"))
+            .collect();
         Ok((ids, total))
     }
 
@@ -82,18 +95,33 @@ impl Store {
             ]
         });
         let rows = q(&sql[usize::from(want_total)])
-            .bind(account).bind(limit.max(0)).bind(offset.max(0))
-            .fetch_all(&self.backend).await?;
-        let (page, counters): (Vec<_>, Vec<_>) = rows.into_iter()
+            .bind(account)
+            .bind(limit.max(0))
+            .bind(offset.max(0))
+            .fetch_all(&self.backend)
+            .await?;
+        let (page, counters): (Vec<_>, Vec<_>) = rows
+            .into_iter()
             .partition(|row| row.get_string("family") == "page");
         let total = if want_total {
-            Some(page.first().ok_or(StoreError::Invalid("account page total missing"))?
-                .get_i64("state").max(0) as u64)
+            Some(
+                page.first()
+                    .ok_or(StoreError::Invalid("account page total missing"))?
+                    .get_i64("state")
+                    .max(0) as u64,
+            )
         } else {
             None
         };
-        let ids = page.iter().filter_map(|row| row.get_opt_string("type")).collect();
-        Ok((ids, total, crate::state_counters::read_session_states(counters)))
+        let ids = page
+            .iter()
+            .filter_map(|row| row.get_opt_string("type"))
+            .collect();
+        Ok((
+            ids,
+            total,
+            crate::state_counters::read_session_states(counters),
+        ))
     }
 
     /// Anchor lookup uses the same total order and refuses foreign-account IDs.

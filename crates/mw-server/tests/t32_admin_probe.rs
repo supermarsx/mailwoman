@@ -161,7 +161,11 @@ async fn only_unmatched_admin_discovery_is_an_opt_in_signal() {
     assert_eq!(events[0].snapshot.short.anomalous, 2);
     // The throttle follows the signed-in administrator (a valid session is charged to its identity,
     // not to the source address), so the next console request is the one refused.
-    let blocked = browser.get(format!("{base}/ops-probe-test/settings")).send().await.unwrap();
+    let blocked = browser
+        .get(format!("{base}/ops-probe-test/settings"))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(blocked.status(), 429);
     assert!(blocked.headers().contains_key("retry-after"));
 }

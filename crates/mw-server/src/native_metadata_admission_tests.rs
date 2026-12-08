@@ -1,13 +1,13 @@
 //! Real router/data-path oracle. No authentication, policy, store or response
 //! getter is mocked; the installed transport refuses external network/sending.
-#[path = "request_inputs_tests.rs"]
-mod ordinary_request_input_tests;
 #[path = "jmap_session_once_tests.rs"]
 mod jmap_session_once_tests;
-#[path = "request_inputs_route_tests.rs"]
-mod request_inputs_route_tests;
+#[path = "request_inputs_tests.rs"]
+mod ordinary_request_input_tests;
 #[path = "request_inputs_revocation_matrix_tests.rs"]
 mod request_inputs_revocation_matrix_tests;
+#[path = "request_inputs_route_tests.rs"]
+mod request_inputs_route_tests;
 use super::*;
 use axum::{
     Router,
@@ -147,9 +147,7 @@ impl Fixture {
             .unwrap()
             .cloned();
         let db_path = url.unwrap_or_else(|| db.to_string_lossy().into_owned());
-        let writer = Store::open(&db_path, key.clone())
-            .await
-            .unwrap();
+        let writer = Store::open(&db_path, key.clone()).await.unwrap();
         let user = "person@native-composite.test";
         let credentials = Credentials {
             username: user.into(),
@@ -330,9 +328,13 @@ impl Fixture {
             // These fixture-only records contain hashes and fixed token/phase
             // labels, never SQL text, parameters, identities or credentials.
             let (result, report) = mw_store::pool_telemetry::shapes::measure(measured).await;
-            report.require_valid().expect("whole-router attribution must be complete");
-            eprintln!("native-admission-query-phases original={original} {}",
-                serde_json::to_string(&report).unwrap());
+            report
+                .require_valid()
+                .expect("whole-router attribution must be complete");
+            eprintln!(
+                "native-admission-query-phases original={original} {}",
+                serde_json::to_string(&report).unwrap()
+            );
             (result, report.query_counts)
         };
         #[cfg(not(feature = "sql-shape-diagnostics"))]
@@ -621,12 +623,17 @@ fn actual_default_properties_are_metadata_eligible_but_reader_and_result_referen
     let bytes = serde_json::to_vec(&request).unwrap();
     assert!(eligible_request(&bytes).is_some());
     assert!(eligible_parsed_request(&request, bytes.len()).is_some());
-    assert!(eligible_parsed_request(&request, mw_engine::jmap::core::MAX_SIZE_REQUEST + 1).is_none());
+    assert!(
+        eligible_parsed_request(&request, mw_engine::jmap::core::MAX_SIZE_REQUEST + 1).is_none()
+    );
     let mut mutation = request.clone();
     mutation["methodCalls"][0][0] = json!("Email/set");
     assert!(eligible_parsed_request(&mutation, bytes.len()).is_none());
     let mut mixed = request.clone();
-    mixed["methodCalls"].as_array_mut().unwrap().push(json!(["Mailbox/get",{},"m"]));
+    mixed["methodCalls"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(["Mailbox/get", {}, "m"]));
     assert!(eligible_parsed_request(&mixed, bytes.len()).is_none());
     request["methodCalls"][0][1]["fetchAllBodyValues"] = json!(true);
     assert!(eligible_request(&serde_json::to_vec(&request).unwrap()).is_none());
@@ -649,19 +656,31 @@ include!("native_guard_consumer_tests.rs");
 #[test]
 #[ignore = "run exact/single-thread in a child with MW_FIXTURE_REQUEST_PROFILE=1"]
 fn native_jmap_runtime_profile_records_real_dispatch_and_prepared_return() {
-    assert_eq!(std::env::var("MW_FIXTURE_REQUEST_PROFILE").as_deref(), Ok("1"),
-        "this explicit profiler oracle requires the flag before process startup");
-    assert!(crate::fixture_profile::enabled(), "profiler was initialized without its required flag");
+    assert_eq!(
+        std::env::var("MW_FIXTURE_REQUEST_PROFILE").as_deref(),
+        Ok("1"),
+        "this explicit profiler oracle requires the flag before process startup"
+    );
+    assert!(
+        crate::fixture_profile::enabled(),
+        "profiler was initialized without its required flag"
+    );
     fn calls(snapshot: &Value, phase: &str) -> u64 {
         let rows = snapshot["phases"].as_array().unwrap();
-        assert_eq!(rows.len(), 29, "the fixed phase schema must remain unchanged");
+        assert_eq!(
+            rows.len(),
+            29,
+            "the fixed phase schema must remain unchanged"
+        );
         let matching: Vec<_> = rows.iter().filter(|row| row["phase"] == phase).collect();
         assert_eq!(matching.len(), 1);
         matching[0]["inclusive"]["count"].as_u64().unwrap()
     }
-    async fn send(fixture: &Fixture, request: Request<Body>, published: bool)
-        -> (StatusCode, Value, test_control::Counts, Value)
-    {
+    async fn send(
+        fixture: &Fixture,
+        request: Request<Body>,
+        published: bool,
+    ) -> (StatusCode, Value, test_control::Counts, Value) {
         let pending = fixture.router.clone().oneshot(request);
         let (response, counts) = if published {
             test_control::count_published(pending).await
@@ -670,7 +689,9 @@ fn native_jmap_runtime_profile_records_real_dispatch_and_prepared_return() {
         };
         let response = response.unwrap();
         let status = response.status();
-        let body = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+        let body = to_bytes(response.into_body(), 4 * 1024 * 1024)
+            .await
+            .unwrap();
         let value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         (status, value, counts, crate::fixture_profile::snapshot())
     }
@@ -687,28 +708,48 @@ fn native_jmap_runtime_profile_records_real_dispatch_and_prepared_return() {
         // A legitimate real-peer read with bodyValues is ineligible for the
         // metadata optimization and must execute the ordinary JMAP handler.
         let mut ordinary_request = fixture.declared_request();
-        ordinary_request.headers_mut().remove("x-mailwoman-read-shape");
+        ordinary_request
+            .headers_mut()
+            .remove("x-mailwoman-read-shape");
         let mut properties = default_properties();
         properties.push(json!("bodyValues"));
-        *ordinary_request.body_mut() = Body::from(serde_json::to_vec(&json!({
-            "using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],
-            "methodCalls":[["Email/get",{"accountId":fixture.account,"ids":fixture.ids,
-                "properties":properties,"fetchAllBodyValues":true},"headers"]]
-        })).unwrap());
-        fixture.writer.touch_session(&fixture.session).await.unwrap();
+        *ordinary_request.body_mut() = Body::from(
+            serde_json::to_vec(&json!({
+                "using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],
+                "methodCalls":[["Email/get",{"accountId":fixture.account,"ids":fixture.ids,
+                    "properties":properties,"fetchAllBodyValues":true},"headers"]]
+            }))
+            .unwrap(),
+        );
+        fixture
+            .writer
+            .touch_session(&fixture.session)
+            .await
+            .unwrap();
         crate::fixture_profile::reset();
         let ordinary = send(&fixture, ordinary_request, false).await;
         assert_eq!(ordinary.0, StatusCode::OK);
         owned_fifty(&fixture, &ordinary.1);
-        assert!(ordinary.1["methodResponses"][0][1]["list"][0]["bodyValues"]
-            .as_object().is_some_and(|values| !values.is_empty()));
+        assert!(
+            ordinary.1["methodResponses"][0][1]["list"][0]["bodyValues"]
+                .as_object()
+                .is_some_and(|values| !values.is_empty())
+        );
         assert_eq!(ordinary.2.ordinary_dispatches, 1);
         assert_eq!(ordinary.2.dispatches + ordinary.2.prepared_results, 0);
         for phase in ["jmap.handler", "jmap.after-body", "jmap.engine"] {
-            assert_eq!(calls(&ordinary.3, phase), 1, "ordinary real route did not reach {phase}");
+            assert_eq!(
+                calls(&ordinary.3, phase),
+                1,
+                "ordinary real route did not reach {phase}"
+            );
         }
         // The actual metadata-native Engine await is a distinct call site.
-        fixture.writer.touch_session(&fixture.session).await.unwrap();
+        fixture
+            .writer
+            .touch_session(&fixture.session)
+            .await
+            .unwrap();
         crate::fixture_profile::reset();
         let native = send(&fixture, fixture.declared_request(), false).await;
         assert_eq!(native.0, StatusCode::OK);
@@ -716,42 +757,89 @@ fn native_jmap_runtime_profile_records_real_dispatch_and_prepared_return() {
         assert_eq!(native.2.dispatches, 1);
         assert_eq!(native.2.ordinary_dispatches + native.2.prepared_results, 0);
         for phase in ["jmap.handler", "jmap.after-body", "jmap.engine"] {
-            assert_eq!(calls(&native.3, phase), 1, "native real route did not reach {phase}");
+            assert_eq!(
+                calls(&native.3, phase),
+                1,
+                "native real route did not reach {phase}"
+            );
         }
-        policy(&fixture.writer, "performance.preparedMail", serde_json::to_value(
-            mw_engine::PreparedMailOptions {enabled:true,..Default::default()}
-        ).unwrap()).await;
+        policy(
+            &fixture.writer,
+            "performance.preparedMail",
+            serde_json::to_value(mw_engine::PreparedMailOptions {
+                enabled: true,
+                ..Default::default()
+            })
+            .unwrap(),
+        )
+        .await;
         // Every warm-up is the same real-peer/default36 production request.
         let warm = tokio::time::timeout(Duration::from_secs(10), async {
             for _ in 0..200 {
-                fixture.writer.touch_session(&fixture.session).await.unwrap();
+                fixture
+                    .writer
+                    .touch_session(&fixture.session)
+                    .await
+                    .unwrap();
                 let reply = send(&fixture, fixture.declared_request(), true).await;
                 assert_eq!(reply.0, StatusCode::OK);
-                if reply.2.prepared_results == 1 {return reply;}
+                if reply.2.prepared_results == 1 {
+                    return reply;
+                }
                 tokio::time::sleep(Duration::from_millis(25)).await;
             }
             panic!("actual DEFAULT36 prepared result never became ready");
-        }).await.expect("bounded real-router prepared warmup");
-        fixture.writer.touch_session(&fixture.session).await.unwrap();
+        })
+        .await
+        .expect("bounded real-router prepared warmup");
+        fixture
+            .writer
+            .touch_session(&fixture.session)
+            .await
+            .unwrap();
         let index = fixture.engine.search();
-        let index_before = (index.list_projection_search_count(), index.list_projection_doc_read_count(), index.doc_fetch_count());
+        let index_before = (
+            index.list_projection_search_count(),
+            index.list_projection_doc_read_count(),
+            index.doc_fetch_count(),
+        );
         // Prior response bodies are fully drained; no HTTP task is in flight.
         crate::fixture_profile::reset();
         let ready = send(&fixture, fixture.declared_request(), true).await;
         assert_eq!(ready.0, StatusCode::OK);
         owned_fifty(&fixture, &ready.1);
-        assert_eq!(ready.1, warm.1, "timing hooks must not alter the prepared reply");
+        assert_eq!(
+            ready.1, warm.1,
+            "timing hooks must not alter the prepared reply"
+        );
         assert_eq!(ready.2.prepared_results, 1);
-        assert_eq!(ready.2.dispatches + ready.2.ordinary_dispatches + ready.2.restart_dispatches, 0);
+        assert_eq!(
+            ready.2.dispatches + ready.2.ordinary_dispatches + ready.2.restart_dispatches,
+            0
+        );
         assert_eq!(calls(&ready.3, "jmap.handler"), 1);
         assert_eq!(calls(&ready.3, "jmap.after-body"), 1);
-        assert_eq!(calls(&ready.3, "jmap.engine"), 0,
-            "synchronous prepared emission must not invent an Engine dispatch await");
-        assert_eq!(index_before, (index.list_projection_search_count(), index.list_projection_doc_read_count(), index.doc_fetch_count()));
+        assert_eq!(
+            calls(&ready.3, "jmap.engine"),
+            0,
+            "synchronous prepared emission must not invent an Engine dispatch await"
+        );
+        assert_eq!(
+            index_before,
+            (
+                index.list_projection_search_count(),
+                index.list_projection_doc_read_count(),
+                index.doc_fetch_count()
+            )
+        );
         // Preserve the final authority boundary: real independent-writer session
         // revocation while the prepared request is actually waiting may not emit
         // bytes or enter Engine, even with the new surrounding timing frames.
-        fixture.writer.touch_session(&fixture.session).await.unwrap();
+        fixture
+            .writer
+            .touch_session(&fixture.session)
+            .await
+            .unwrap();
         let pause = test_control::pause(test_control::Stage::BeforeConnector, &fixture.session);
         crate::fixture_profile::reset();
         let pending = send(&fixture, fixture.declared_request(), true);
@@ -761,18 +849,31 @@ fn native_jmap_runtime_profile_records_real_dispatch_and_prepared_return() {
             response = &mut pending => panic!("prepared request did not wait at final authority boundary: {}", response.0),
             _ = tokio::time::sleep(Duration::from_secs(10)) => panic!("prepared authority pause was not reached"),
         }
-        fixture.writer.delete_session(&fixture.session).await.unwrap();
+        fixture
+            .writer
+            .delete_session(&fixture.session)
+            .await
+            .unwrap();
         pause.release.notify_one();
         let revoked = pending.await;
         assert!(!revoked.0.is_success());
-        assert_eq!(revoked.2.prepared_results + revoked.2.dispatches + revoked.2.ordinary_dispatches + revoked.2.restart_dispatches, 0);
+        assert_eq!(
+            revoked.2.prepared_results
+                + revoked.2.dispatches
+                + revoked.2.ordinary_dispatches
+                + revoked.2.restart_dispatches,
+            0
+        );
         assert_eq!(calls(&revoked.3, "jmap.engine"), 0);
-        eprintln!("{}", json!({"kind":"actual-load-only-jmap-profile-hooks",
+        eprintln!(
+            "{}",
+            json!({"kind":"actual-load-only-jmap-profile-hooks",
             "sqlShapeFeature":false,"ordinaryEngineCalls":calls(&ordinary.3,"jmap.engine"),
             "nativeEngineCalls":calls(&native.3,"jmap.engine"),
             "readyHandlerCalls":calls(&ready.3,"jmap.handler"),
             "readyAfterBodyCalls":calls(&ready.3,"jmap.after-body"),
             "readyEngineCalls":calls(&ready.3,"jmap.engine"),
-            "readyRows":50,"revokedDispatches":0,"realPeerGuardsIncluded":true}));
+            "readyRows":50,"revokedDispatches":0,"realPeerGuardsIncluded":true})
+        );
     });
 }

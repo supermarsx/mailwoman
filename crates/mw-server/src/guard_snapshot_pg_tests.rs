@@ -7,8 +7,8 @@
 //! worker and EpochMirror, on one database. Nothing is shared between them in
 //! memory: a commit through A reaches B only through the database.
 use super::{Mode, test_control as snap};
-use crate::request_inputs::test_control as inputs;
 use crate::AppState;
+use crate::request_inputs::test_control as inputs;
 use axum::{
     body::{Body, to_bytes},
     extract::Request,
@@ -27,7 +27,9 @@ pub(crate) const HOME: &str = "127.0.0.1:41000";
 const DOMAIN: &str = "t49pg-snapshot.test";
 
 pub(crate) fn pg_dsn() -> Option<String> {
-    let dsn = std::env::var("MW_TEST_PG").ok().filter(|dsn| !dsn.is_empty());
+    let dsn = std::env::var("MW_TEST_PG")
+        .ok()
+        .filter(|dsn| !dsn.is_empty());
     if dsn.is_none() {
         eprintln!("[guard_snapshot_pg] MW_TEST_PG unset: PostgreSQL leg not run");
     }
@@ -39,10 +41,15 @@ pub(crate) async fn pg_schema(dsn: &str) -> String {
     use sqlx::Connection;
     let schema = format!("t49pg_e2_{}", uuid::Uuid::new_v4().simple());
     let mut admin = sqlx::PgConnection::connect(dsn).await.unwrap();
-    sqlx::query(&format!("CREATE SCHEMA {schema}")).execute(&mut admin).await.unwrap();
+    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
     admin.close().await.unwrap();
     let mut scoped = url::Url::parse(dsn).unwrap();
-    scoped.query_pairs_mut().append_pair("options", &format!("-csearch_path={schema}"));
+    scoped
+        .query_pairs_mut()
+        .append_pair("options", &format!("-csearch_path={schema}"));
     scoped.to_string()
 }
 
@@ -62,7 +69,11 @@ where
         .name("mw-t49pg-e2-test".into())
         .stack_size(16 * 1024 * 1024)
         .spawn(move || {
-            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(factory());
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(factory());
         })
         .unwrap();
     if let Err(panic) = test.join() {
@@ -108,14 +119,29 @@ pub(crate) async fn send(node: &Node, request: Request, mode: Mode) -> Sent {
     send_capturing(&node.router, request, mode).await.0
 }
 
-async fn send_capturing(router: &axum::Router, request: Request, mode: Mode) -> (Sent, Option<AppState>) {
-    let measured = crate::session_watch::test_control::measure(snap::measure(snap::with_mode(mode,
-        inputs::measure(true, router.clone().oneshot(request)))));
+async fn send_capturing(
+    router: &axum::Router,
+    request: Request,
+    mode: Mode,
+) -> (Sent, Option<AppState>) {
+    let measured = crate::session_watch::test_control::measure(snap::measure(snap::with_mode(
+        mode,
+        inputs::measure(true, router.clone().oneshot(request)),
+    )));
     let (((result, inputs), snap), watch, state) = measured.await;
     let response = result.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (Sent { status, body: serde_json::from_slice(&bytes).unwrap_or(Value::Null), inputs, snap, watch }, state)
+    (
+        Sent {
+            status,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            inputs,
+            snap,
+            watch,
+        },
+        state,
+    )
 }
 
 impl Fixture {
@@ -124,20 +150,50 @@ impl Fixture {
     pub(crate) async fn new(url: String) -> Self {
         let key = ServerKey::generate();
         let writer = Store::open(&url, key.clone()).await.unwrap();
-        let user = format!("p{}@{DOMAIN}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
-        let credentials = Credentials { username: user.clone(), password: "fixture-secret-never-log".into() };
+        let user = format!(
+            "p{}@{DOMAIN}",
+            &uuid::Uuid::new_v4().simple().to_string()[..12]
+        );
+        let credentials = Credentials {
+            username: user.clone(),
+            password: "fixture-secret-never-log".into(),
+        };
         writer.put_domain_config(&DomainConfigRow { name: DOMAIN.into(), upstream_json: json!({"imap":{"host":"127.0.0.1","port":9,"tls":"starttls","auth":"password","allowPrivate":true}}).to_string(), allowlist_json: "[]".into(), blocklist_json: "[]".into(), enabled: true, preferred: false, settings_json: "{}".into(), updated_at: 1 }).await.unwrap();
         let account = writer
-            .create_account(&NewAccount { kind: AccountKind::Imap, host: "127.0.0.1", port: 9, tls: "starttls", username: &user, sync_policy_json: "{}" }, &credentials)
+            .create_account(
+                &NewAccount {
+                    kind: AccountKind::Imap,
+                    host: "127.0.0.1",
+                    port: 9,
+                    tls: "starttls",
+                    username: &user,
+                    sync_policy_json: "{}",
+                },
+                &credentials,
+            )
             .await
             .unwrap();
-        writer.remember_account_names(&account, &[user.as_str()]).await.unwrap();
-        let session = writer.create_session(&account, &user, "engine", "engine", &credentials).await.unwrap();
-        writer.set_session_authentication(&session, "password").await.unwrap();
+        writer
+            .remember_account_names(&account, &[user.as_str()])
+            .await
+            .unwrap();
+        let session = writer
+            .create_session(&account, &user, "engine", "engine", &credentials)
+            .await
+            .unwrap();
+        writer
+            .set_session_authentication(&session, "password")
+            .await
+            .unwrap();
         writer
             .bind_verified_primary(
                 &session,
-                mw_store::identity_principal::VerifiedPrimary { account_id: &account, kind: "mailbox", authority: "fixture-native", subject: &user },
+                mw_store::identity_principal::VerifiedPrimary {
+                    account_id: &account,
+                    kind: "mailbox",
+                    authority: "fixture-native",
+                    subject: &user,
+                },
                 chrono::Utc::now().timestamp(),
             )
             .await
@@ -147,8 +203,19 @@ impl Fixture {
         policy(&writer, "access.protocols", json!(["imap"])).await;
         let a = Self::node(&url, &key, &session).await;
         let b = Self::node(&url, &key, &session).await;
-        assert_ne!(a.state.store.cache_scope(), b.state.store.cache_scope(), "two Stores");
-        Self { url, writer, session, account, a, b }
+        assert_ne!(
+            a.state.store.cache_scope(),
+            b.state.store.cache_scope(),
+            "two Stores"
+        );
+        Self {
+            url,
+            writer,
+            session,
+            account,
+            a,
+            b,
+        }
     }
     async fn node(url: &str, key: &ServerKey, session: &str) -> Node {
         let (router, _) = crate::build_app_inner(
@@ -161,7 +228,10 @@ impl Fixture {
                 hardening: Default::default(),
                 security: Default::default(),
             },
-            crate::V6Config { admin_enabled: false, ..Default::default() },
+            crate::V6Config {
+                admin_enabled: false,
+                ..Default::default()
+            },
             crate::sso::SsoProviderSource::Store,
             None,
             crate::core_test_build_info::info().unwrap(),
@@ -171,7 +241,10 @@ impl Fixture {
         // The AppState, captured by the session watch of one off-mode request.
         let (reply, state) = send_capturing(&router, me_request(session, HOME, CHROME), OFF).await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
-        Node { router, state: state.expect("the watch ran") }
+        Node {
+            router,
+            state: state.expect("the watch ran"),
+        }
     }
     pub(crate) fn me(&self) -> Request {
         me_request(&self.session, HOME, CHROME)
@@ -187,11 +260,16 @@ impl Fixture {
             .header("host", "localhost")
             .header("origin", "http://localhost")
             .header("user-agent", CHROME)
-            .header("cookie", format!("mw_session={}; mw_csrf={csrf}", self.session))
+            .header(
+                "cookie",
+                format!("mw_session={}; mw_csrf={csrf}", self.session),
+            )
             .header("x-csrf-token", csrf)
             .body(Body::empty())
             .unwrap();
-        request.extensions_mut().insert(axum::extract::ConnectInfo(HOME.parse::<SocketAddr>().unwrap()));
+        request.extensions_mut().insert(axum::extract::ConnectInfo(
+            HOME.parse::<SocketAddr>().unwrap(),
+        ));
         request
     }
     /// Requests in `mode` until one ran on this session's published inputs.
@@ -207,8 +285,16 @@ impl Fixture {
         panic!("request inputs never published");
     }
     /// The node's mirror (started by an earlier bounded request), once fresh.
-    pub(crate) async fn mirror(&self, node: &Node) -> Arc<mw_store::authority_publication::mirror::EpochMirror> {
-        let mirror = node.state.native_publication.as_ref().unwrap().existing_guard_mirror()
+    pub(crate) async fn mirror(
+        &self,
+        node: &Node,
+    ) -> Arc<mw_store::authority_publication::mirror::EpochMirror> {
+        let mirror = node
+            .state
+            .native_publication
+            .as_ref()
+            .unwrap()
+            .existing_guard_mirror()
             .expect("a bounded request started the mirror");
         assert!(mirror.is_live());
         tokio::time::timeout(Duration::from_secs(10), async {
@@ -226,7 +312,10 @@ impl Fixture {
         for _ in 0..400 {
             let reply = send(node, self.me(), mode).await;
             assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
-            if reply.snap.reused > 0 && reply.snap.fresh == 0 && (!globals || reply.snap.globals_reused > 0) {
+            if reply.snap.reused > 0
+                && reply.snap.fresh == 0
+                && (!globals || reply.snap.globals_reused > 0)
+            {
                 return reply;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -236,13 +325,22 @@ impl Fixture {
     /// This node's published request-input entry for the session, if any.
     pub(crate) fn entry(&self, node: &Node) -> bool {
         let environment = crate::request_inputs::Environment::capture().unwrap();
-        node.state.native_publication.as_ref().unwrap().request_inputs(&self.session, &environment).is_some()
+        node.state
+            .native_publication
+            .as_ref()
+            .unwrap()
+            .request_inputs(&self.session, &environment)
+            .is_some()
     }
     /// One statement on a connection of its own (PostgreSQL fixtures only).
     pub(crate) async fn pg(&self, sql: &str) -> u64 {
         use sqlx::Connection;
         let mut conn = sqlx::PgConnection::connect(&self.url).await.unwrap();
-        let changed = sqlx::query(sql).execute(&mut conn).await.unwrap().rows_affected();
+        let changed = sqlx::query(sql)
+            .execute(&mut conn)
+            .await
+            .unwrap()
+            .rows_affected();
         conn.close().await.unwrap();
         changed
     }
@@ -258,7 +356,9 @@ pub(crate) fn me_request(session: &str, peer: &str, agent: &str) -> Request {
         .header("cookie", format!("mw_session={session}"))
         .body(Body::empty())
         .unwrap();
-    request.extensions_mut().insert(axum::extract::ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+    request.extensions_mut().insert(axum::extract::ConnectInfo(
+        peer.parse::<SocketAddr>().unwrap(),
+    ));
     request
 }
 
@@ -278,14 +378,39 @@ fn postgres_off_mode_publishes_nothing_and_bounded_mode_publishes_and_reuses() {
         for _ in 0..6 {
             let reply = send(&f.b, f.me(), OFF).await;
             assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
-            assert_eq!((reply.inputs.first_fences, reply.inputs.refresh_fences, reply.inputs.stored_reader_hits), (0, 0, 0));
-            assert_eq!((reply.snap.reused, reply.snap.fresh, reply.snap.globals_reused), (0, 0, 0));
-            assert!(reply.inputs.legacy_session_reads > 0, "original session reader");
+            assert_eq!(
+                (
+                    reply.inputs.first_fences,
+                    reply.inputs.refresh_fences,
+                    reply.inputs.stored_reader_hits
+                ),
+                (0, 0, 0)
+            );
+            assert_eq!(
+                (
+                    reply.snap.reused,
+                    reply.snap.fresh,
+                    reply.snap.globals_reused
+                ),
+                (0, 0, 0)
+            );
+            assert!(
+                reply.inputs.legacy_session_reads > 0,
+                "original session reader"
+            );
             off_body = reply.body;
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
         assert!(!snap::with_mode(OFF, async { super::published_inputs(&f.b.state) }).await);
-        assert!(f.b.state.native_publication.as_ref().unwrap().existing_guard_mirror().is_none(), "off never starts a mirror");
+        assert!(
+            f.b.state
+                .native_publication
+                .as_ref()
+                .unwrap()
+                .existing_guard_mirror()
+                .is_none(),
+            "off never starts a mirror"
+        );
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(!f.entry(&f.b), "off mode: no request-input entry published");
         // Bounded: the first request starts the mirror and queues the build.
@@ -295,15 +420,32 @@ fn postgres_off_mode_publishes_nothing_and_bounded_mode_publishes_and_reuses() {
         assert!(snap::with_mode(SHORT, async { super::published_inputs(&f.b.state) }).await);
         let hit = f.reusing(&f.b, SHORT, true).await;
         assert_eq!(hit.body, off_body, "same reply from reused DATA");
-        assert_eq!((hit.inputs.first_fences, hit.inputs.refresh_fences, hit.inputs.legacy_session_reads), (0, 0, 0));
+        assert_eq!(
+            (
+                hit.inputs.first_fences,
+                hit.inputs.refresh_fences,
+                hit.inputs.legacy_session_reads
+            ),
+            (0, 0, 0)
+        );
         assert!(mirror.counters().hits > 0 && mirror.counters().connects >= 1);
         let witness = snap::with_mode(SHORT, async { super::witness() }).await;
-        assert!(witness["liveByBackend"]["postgres"].as_u64().unwrap() >= 1, "{witness}");
+        assert!(
+            witness["liveByBackend"]["postgres"].as_u64().unwrap() >= 1,
+            "{witness}"
+        );
         assert_eq!(witness["mode"], "bounded");
         // Off again in the same process: the original readers, no reuse.
         let again = send(&f.b, f.me(), OFF).await;
         assert_eq!(again.status, StatusCode::OK);
-        assert_eq!((again.inputs.first_fences, again.snap.reused, again.snap.fresh), (0, 0, 0));
+        assert_eq!(
+            (
+                again.inputs.first_fences,
+                again.snap.reused,
+                again.snap.fresh
+            ),
+            (0, 0, 0)
+        );
         assert_eq!(again.body, off_body);
     });
 }
@@ -324,7 +466,10 @@ fn postgres_mirror_not_fresh_means_no_reuse_and_fresh_reads() {
         let (connects, failures) = (mirror.counters().connects, mirror.counters().failures);
         let mut lock = sqlx::PgConnection::connect(&f.url).await.unwrap();
         sqlx::query("BEGIN").execute(&mut lock).await.unwrap();
-        sqlx::query("LOCK TABLE authority_change_log IN ACCESS EXCLUSIVE MODE").execute(&mut lock).await.unwrap();
+        sqlx::query("LOCK TABLE authority_change_log IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut lock)
+            .await
+            .unwrap();
         tokio::time::timeout(Duration::from_secs(5), async {
             while mirror.is_fresh() {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -338,8 +483,14 @@ fn postgres_mirror_not_fresh_means_no_reuse_and_fresh_reads() {
                 let reply = send(&fr.b, fr.me(), SHORT).await;
                 assert_eq!(reply.status, StatusCode::OK, "{label}: {}", reply.body);
                 assert_eq!(reply.snap.reused, 0, "{label}: no reuse while not fresh");
-                assert_eq!(reply.snap.globals_reused, 0, "{label}: no global reuse while not fresh");
-                assert!(reply.snap.fresh >= 1 && reply.inputs.first_fences == 1, "{label}: fresh fence on published inputs");
+                assert_eq!(
+                    reply.snap.globals_reused, 0,
+                    "{label}: no global reuse while not fresh"
+                );
+                assert!(
+                    reply.snap.fresh >= 1 && reply.inputs.first_fences == 1,
+                    "{label}: fresh fence on published inputs"
+                );
             }
         };
         check("blocked poll").await;
@@ -366,8 +517,14 @@ fn postgres_mirror_not_fresh_means_no_reuse_and_fresh_reads() {
         // Recovery: a new poll connection, a complete poll, reuse again.
         let recovered = f.reusing(&f.b, SHORT, false).await;
         assert!(recovered.snap.reused > 0);
-        assert!(mirror.counters().connects > connects, "the poll connection was reopened");
-        assert!(mirror.counters().failures > failures, "polls failed while blocked");
+        assert!(
+            mirror.counters().connects > connects,
+            "the poll connection was reopened"
+        );
+        assert!(
+            mirror.counters().failures > failures,
+            "polls failed while blocked"
+        );
     });
 }
 
@@ -385,11 +542,23 @@ fn postgres_disabled_or_dropped_required_trigger_stops_reuse_and_publication() {
         f.reusing(&f.b, SHORT, false).await;
         let mut conn = sqlx::PgConnection::connect(&f.url).await.unwrap();
         let triggers = |table: &'static str| {
-            format!("SELECT t.tgname::text FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relname='{table}' AND NOT t.tgisinternal ORDER BY 1")
+            format!(
+                "SELECT t.tgname::text FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relname='{table}' AND NOT t.tgisinternal ORDER BY 1"
+            )
         };
-        let epoch: Vec<String> = sqlx::query_scalar(&triggers("authority_epoch")).fetch_all(&mut conn).await.unwrap();
-        let log = epoch.iter().find(|name| name.contains("change_log")).expect("0120 change-log trigger").clone();
-        let sessions: Vec<String> = sqlx::query_scalar(&triggers("sessions")).fetch_all(&mut conn).await.unwrap();
+        let epoch: Vec<String> = sqlx::query_scalar(&triggers("authority_epoch"))
+            .fetch_all(&mut conn)
+            .await
+            .unwrap();
+        let log = epoch
+            .iter()
+            .find(|name| name.contains("change_log"))
+            .expect("0120 change-log trigger")
+            .clone();
+        let sessions: Vec<String> = sqlx::query_scalar(&triggers("sessions"))
+            .fetch_all(&mut conn)
+            .await
+            .unwrap();
         let session_trigger = sessions.first().expect("0111 sessions trigger").clone();
         conn.close().await.unwrap();
         let (fr, mr) = (&f, &mirror);
@@ -402,22 +571,35 @@ fn postgres_disabled_or_dropped_required_trigger_stops_reuse_and_publication() {
                 assert_eq!(reply.status, StatusCode::OK, "{label}: {}", reply.body);
                 if reply.snap.reused == 0 && reply.inputs.first_fences == 0 && !fr.entry(&fr.b) {
                     quiet += 1;
-                    if quiet == 20 { break; }
+                    if quiet == 20 {
+                        break;
+                    }
                 } else {
                     quiet = 0;
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            assert_eq!(quiet, 20, "{label}: 20 requests over 1 s without reuse, published inputs or an entry");
-            assert!(mr.counters().schema_flushes > flushes, "{label}: the stamp change flushed the mirror");
+            assert_eq!(
+                quiet, 20,
+                "{label}: 20 requests over 1 s without reuse, published inputs or an entry"
+            );
+            assert!(
+                mr.counters().schema_flushes > flushes,
+                "{label}: the stamp change flushed the mirror"
+            );
         };
-        f.pg(&format!("ALTER TABLE authority_epoch DISABLE TRIGGER {log}")).await;
+        f.pg(&format!(
+            "ALTER TABLE authority_epoch DISABLE TRIGGER {log}"
+        ))
+        .await;
         stopped(format!("disabled {log}")).await;
-        f.pg(&format!("ALTER TABLE authority_epoch ENABLE TRIGGER {log}")).await;
+        f.pg(&format!("ALTER TABLE authority_epoch ENABLE TRIGGER {log}"))
+            .await;
         f.ready(&f.b, SHORT).await;
         assert!(f.entry(&f.b), "re-enabled: published again");
         f.reusing(&f.b, SHORT, false).await;
-        f.pg(&format!("DROP TRIGGER {session_trigger} ON sessions")).await;
+        f.pg(&format!("DROP TRIGGER {session_trigger} ON sessions"))
+            .await;
         stopped(format!("dropped {session_trigger}")).await;
     });
 }
@@ -439,57 +621,112 @@ async fn cross_process(url: String, case: &'static str) {
     match case {
         "sign-out" => {
             let out = send(&f.a, f.logout(), SHORT).await;
-            assert!(out.status.is_success(), "{case}: {} {}", out.status, out.body);
+            assert!(
+                out.status.is_success(),
+                "{case}: {} {}",
+                out.status,
+                out.body
+            );
         }
         "session-revoke" => {
             f.a.state.store.delete_session(&f.session).await.unwrap();
             super::expedite(&f.a.state);
         }
         "account-disable" => {
-            crate::account_gate::update_flags(&f.a.state.store, &f.account, |flags| flags.disabled = true).await.unwrap();
+            crate::account_gate::update_flags(&f.a.state.store, &f.account, |flags| {
+                flags.disabled = true
+            })
+            .await
+            .unwrap();
         }
         "password-change" => {
-            crate::account_gate::update_flags(&f.a.state.store, &f.account, |flags| flags.force_password_change = true).await.unwrap();
+            crate::account_gate::update_flags(&f.a.state.store, &f.account, |flags| {
+                flags.force_password_change = true
+            })
+            .await
+            .unwrap();
         }
         "policy" => policy(&f.a.state.store, "session.absoluteSecs", json!(86_400 * 29)).await,
-        "ban" => f.a.state.v6.admin.ban_ip("t49pg-e2", "127.0.0.1", "fixture", None).await.unwrap(),
+        "ban" => {
+            f.a.state
+                .v6
+                .admin
+                .ban_ip("t49pg-e2", "127.0.0.1", "fixture", None)
+                .await
+                .unwrap()
+        }
         _ => unreachable!(),
     }
     // The mirror's own clock: monotonic, this process.
     let committed = tokio::time::Instant::now();
     tokio::time::sleep_until(committed + BOUND).await;
     let after = send(&f.b, f.me(), SHORT).await;
-    assert_eq!(mirror.counters().expedites, expedites, "{case}: B was never expedited");
-    assert_eq!(after.snap.reused, 0, "{case}: no fence reuse in B at commit + bound");
+    assert_eq!(
+        mirror.counters().expedites,
+        expedites,
+        "{case}: B was never expedited"
+    );
+    assert_eq!(
+        after.snap.reused, 0,
+        "{case}: no fence reuse in B at commit + bound"
+    );
     // Global guard inputs (ban lists, guard settings) are keyed by the settings
     // revision. Since 0123 a session or account change no longer bumps it, so
     // reusing them after such a change is correct; only a change to the global
     // state itself must stop that reuse. The session fence above is the
     // revocation check.
     if matches!(case, "policy" | "ban") {
-        assert_eq!(after.snap.globals_reused, 0, "{case}: no global reuse in B at commit + bound");
+        assert_eq!(
+            after.snap.globals_reused, 0,
+            "{case}: no global reuse in B at commit + bound"
+        );
     }
     match case {
         "sign-out" | "session-revoke" | "account-disable" => {
-            assert_eq!(after.status, StatusCode::UNAUTHORIZED, "{case}: {}", after.body);
+            assert_eq!(
+                after.status,
+                StatusCode::UNAUTHORIZED,
+                "{case}: {}",
+                after.body
+            );
         }
         "password-change" => {
             assert_eq!(after.status, StatusCode::OK, "{case}: {}", after.body);
-            assert_eq!(after.body["passwordChangeRequired"], true, "{case}: {}", after.body);
+            assert_eq!(
+                after.body["passwordChangeRequired"], true,
+                "{case}: {}",
+                after.body
+            );
         }
         "policy" => {
             assert_eq!(after.status, StatusCode::OK, "{case}: {}", after.body);
             // Fresh either way: a fresh fence on the published path, or the
             // original readers when the outbox hint already evicted the entry.
-            assert!(after.snap.fresh >= 1 || after.inputs.legacy_session_reads > 0,
-                "{case}: read fresh ({:?}, {:?})", after.snap, after.inputs);
+            assert!(
+                after.snap.fresh >= 1 || after.inputs.legacy_session_reads > 0,
+                "{case}: read fresh ({:?}, {:?})",
+                after.snap,
+                after.inputs
+            );
         }
-        "ban" => assert_eq!(after.status, StatusCode::FORBIDDEN, "{case}: {}", after.body),
+        "ban" => assert_eq!(
+            after.status,
+            StatusCode::FORBIDDEN,
+            "{case}: {}",
+            after.body
+        ),
         _ => unreachable!(),
     }
 }
 
-const CASES: [&str; 6] = ["sign-out", "session-revoke", "account-disable", "password-change", "policy", "ban"];
+const CASES: [&str; 6] = [
+    "sign-out",
+    "session-revoke",
+    "account-disable",
+    "password-change",
+    "policy",
+    "ban",
+];
 
 // One runtime per case: dropping it ends every task that holds a Store, so
 // each case's connections are closed before the next one opens its own.
@@ -521,17 +758,24 @@ fn postgres_warm_identity_round_trips() {
         for _ in 0..3 {
             assert_eq!(send(&f.b, f.me(), OFF).await.status, StatusCode::OK);
         }
-        let (off, off_sql) = mw_store::pool_telemetry::measure_queries(send(&f.b, f.me(), OFF)).await;
+        let (off, off_sql) =
+            mw_store::pool_telemetry::measure_queries(send(&f.b, f.me(), OFF)).await;
         assert_eq!(off.status, StatusCode::OK, "{}", off.body);
         f.ready(&f.b, SHORT).await;
         f.reusing(&f.b, SHORT, true).await;
-        let (on, on_sql) = mw_store::pool_telemetry::measure_queries(send(&f.b, f.me(), SHORT)).await;
+        let (on, on_sql) =
+            mw_store::pool_telemetry::measure_queries(send(&f.b, f.me(), SHORT)).await;
         assert_eq!(on.status, StatusCode::OK, "{}", on.body);
         assert_eq!(on.body, off.body);
-        let trips = |sql: &mw_store::pool_telemetry::QuerySnapshot| sql.read.calls + sql.write.calls + sql.other.calls;
-        eprintln!("{}", json!({"kind":"t50hp-e9-pg-identity-round-trips",
+        let trips = |sql: &mw_store::pool_telemetry::QuerySnapshot| {
+            sql.read.calls + sql.write.calls + sql.other.calls
+        };
+        eprintln!(
+            "{}",
+            json!({"kind":"t50hp-e9-pg-identity-round-trips",
             "off":{"reads":off_sql.read.calls,"writes":off_sql.write.calls,"other":off_sql.other.calls,"roundTrips":trips(&off_sql)},
             "bounded":{"reads":on_sql.read.calls,"writes":on_sql.write.calls,"other":on_sql.other.calls,"roundTrips":trips(&on_sql),
-                "fresh":on.snap.fresh,"reused":on.snap.reused,"deferred":on.inputs.deferred_boundaries}}));
+                "fresh":on.snap.fresh,"reused":on.snap.reused,"deferred":on.inputs.deferred_boundaries}})
+        );
     });
 }

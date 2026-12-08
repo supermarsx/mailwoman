@@ -123,7 +123,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: false,
         local: false,
         verification: Verification::MockWire,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -136,7 +136,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::MockWire,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -149,7 +149,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -162,7 +162,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -175,7 +175,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -188,7 +188,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -201,7 +201,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -214,7 +214,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -227,7 +227,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -240,7 +240,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -253,7 +253,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -266,7 +266,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: true,
         local: false,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -279,7 +279,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: false,
         local: true,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -292,7 +292,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: false,
         local: true,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -305,7 +305,7 @@ pub static PRESETS: &[Preset] = &[
         key_required: false,
         local: true,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
@@ -318,38 +318,192 @@ pub static PRESETS: &[Preset] = &[
         key_required: false,
         local: true,
         verification: Verification::Unverified,
-        capabilities: &["chat","chat-streaming"],
+        capabilities: &["chat", "chat-streaming"],
         documentation: "",
         notes: "",
     },
-    Preset{id:"xai",label:"xAI / Grok",dialect:Dialect::Openai,endpoint:"https://api.x.ai/v1",models:&["grok-4.7"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://docs.x.ai/developers/model-capabilities/text/comparison",notes:"Chat Completions is documented as legacy/deprecated; Responses is recommended for new integrations. No hidden protocol fallback."},
-
-    Preset{id:"cerebras",label:"Cerebras",dialect:Dialect::Openai,endpoint:"https://api.cerebras.ai/v1",models:&["qwen-3.8-27b"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://inference-docs.cerebras.ai/resources/openai",notes:"OpenAI-compatible chat and streaming. Model access depends on account."},
-
-    Preset{id:"sambanova",label:"SambaNova",dialect:Dialect::Openai,endpoint:"https://api.sambanova.ai/v1",models:&["GLM-5.3"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://cloud.sambanova.ai/dashboard",notes:"Official console documents OpenAI-compatible chat and streaming."},
-
-    Preset{id:"cohere",label:"Cohere",dialect:Dialect::Openai,endpoint:"https://api.cohere.ai/compatibility/v1",models:&[],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://docs.cohere.com/docs/compatibility-api",notes:"Uses Cohere Compatibility API. Choose a currently available model with Discover models or the Cohere console."},
-
-    Preset{id:"nvidia",label:"NVIDIA NIM",dialect:Dialect::Openai,endpoint:"https://integrate.api.nvidia.com/v1",models:&["deepseek-ai/deepseek-v4-flash"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://docs.api.nvidia.com/nim/reference/llm-apis",notes:"Hosted NVIDIA NIM API, not a local NIM installation; model availability may vary."},
-
-    Preset{id:"dashscope",label:"Alibaba Cloud Model Studio",dialect:Dialect::Openai,endpoint:"https://<workspace>.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",models:&["qwen4-max"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope",notes:"Replace <workspace> and select the region matching your API key. Current docs prefer workspace-specific domains over legacy DashScope domains."},
-
-    Preset{id:"moonshot",label:"Moonshot / Kimi",dialect:Dialect::Openai,endpoint:"https://api.moonshot.ai/v1",models:&["kimi-k3.1-pro"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://platform.kimi.ai/docs/get-your-api-key.md",notes:"Uses the Kimi standard API, separate from a Kimi Code subscription endpoint."},
-
-    Preset{id:"zai",label:"Z.AI / GLM",dialect:Dialect::Openai,endpoint:"https://api.z.ai/api/paas/v4",models:&["glm-5.3"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://docs.z.ai/guides/overview/quick-start",notes:"Standard API key endpoint. Z.AI Coding Plan uses a different endpoint and allowance."},
-
-    Preset{id:"novita",label:"Novita AI",dialect:Dialect::Openai,endpoint:"https://api.novita.ai/openai",models:&["qwen/qwen4-max"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://novita.ai/models/model-detail/qwen-qwen4-max",notes:"Current official model console explicitly supplies base_url https://api.novita.ai/openai to OpenAI SDK, which appends /chat/completions. Older official references mention /openai/v1; keep endpoint editable and require Test profile."},
-
-    Preset{id:"siliconflow",label:"SiliconFlow",dialect:Dialect::Openai,endpoint:"https://api.siliconflow.com/v1",models:&[],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://docs.siliconflow.com/en/userguide/quickstart",notes:"Global SiliconFlow endpoint. Do not silently switch to China region; model and API key availability differ."},
-
-    Preset{id:"huggingface",label:"Hugging Face Inference Providers",dialect:Dialect::Openai,endpoint:"https://router.huggingface.co/v1",models:&["reflection/Beam-1.0-501B-A23B:baseten"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://huggingface.co/docs/inference-providers/tasks/chat-completion",notes:"Routing model IDs may include a provider suffix. This profile provides chat; image inputs are not forwarded by the assistant workspace."},
-
-    Preset{id:"minimax",label:"MiniMax",dialect:Dialect::Openai,endpoint:"https://api.minimax.io/v1",models:&["MiniMax-M3.1-Flash"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://platform.minimax.io/docs/api-reference/text-openai-api",notes:"Standard API billing, separate from a MiniMax M Plan subscription. Uses OpenAI-compatible chat."},
-
-    Preset{id:"cloudflare",label:"Cloudflare Workers AI",dialect:Dialect::Openai,endpoint:"https://api.cloudflare.com/client/v4/accounts/<account>/ai/v1",models:&["@cf/meta/llama-3.1-8b-instruct"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",notes:"Replace <account> with the Cloudflare account ID. Chat Completions supports streaming; Responses support is model-specific and non-streaming."},
-
-    Preset{id:"nebius",label:"Nebius Token Factory",dialect:Dialect::Openai,endpoint:"https://api.tokenfactory.nebius.com/v1",models:&["moonshotai/Kimi-K3.1-Pro"],key_required:true,local:false,verification:Verification::Unverified,capabilities:&["chat","chat-streaming"],documentation:"https://dev.nebius.com/cookbook/kimi-k3-1-pro-token-factory",notes:"Current Token Factory domain replaces old api.studio.nebius.ai endpoint. Use account model discovery to confirm access."},
-
+    Preset {
+        id: "xai",
+        label: "xAI / Grok",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.x.ai/v1",
+        models: &["grok-4.7"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://docs.x.ai/developers/model-capabilities/text/comparison",
+        notes: "Chat Completions is documented as legacy/deprecated; Responses is recommended for new integrations. No hidden protocol fallback.",
+    },
+    Preset {
+        id: "cerebras",
+        label: "Cerebras",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.cerebras.ai/v1",
+        models: &["qwen-3.8-27b"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://inference-docs.cerebras.ai/resources/openai",
+        notes: "OpenAI-compatible chat and streaming. Model access depends on account.",
+    },
+    Preset {
+        id: "sambanova",
+        label: "SambaNova",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.sambanova.ai/v1",
+        models: &["GLM-5.3"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://cloud.sambanova.ai/dashboard",
+        notes: "Official console documents OpenAI-compatible chat and streaming.",
+    },
+    Preset {
+        id: "cohere",
+        label: "Cohere",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.cohere.ai/compatibility/v1",
+        models: &[],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://docs.cohere.com/docs/compatibility-api",
+        notes: "Uses Cohere Compatibility API. Choose a currently available model with Discover models or the Cohere console.",
+    },
+    Preset {
+        id: "nvidia",
+        label: "NVIDIA NIM",
+        dialect: Dialect::Openai,
+        endpoint: "https://integrate.api.nvidia.com/v1",
+        models: &["deepseek-ai/deepseek-v4-flash"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://docs.api.nvidia.com/nim/reference/llm-apis",
+        notes: "Hosted NVIDIA NIM API, not a local NIM installation; model availability may vary.",
+    },
+    Preset {
+        id: "dashscope",
+        label: "Alibaba Cloud Model Studio",
+        dialect: Dialect::Openai,
+        endpoint: "https://<workspace>.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        models: &["qwen4-max"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope",
+        notes: "Replace <workspace> and select the region matching your API key. Current docs prefer workspace-specific domains over legacy DashScope domains.",
+    },
+    Preset {
+        id: "moonshot",
+        label: "Moonshot / Kimi",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.moonshot.ai/v1",
+        models: &["kimi-k3.1-pro"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://platform.kimi.ai/docs/get-your-api-key.md",
+        notes: "Uses the Kimi standard API, separate from a Kimi Code subscription endpoint.",
+    },
+    Preset {
+        id: "zai",
+        label: "Z.AI / GLM",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.z.ai/api/paas/v4",
+        models: &["glm-5.3"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://docs.z.ai/guides/overview/quick-start",
+        notes: "Standard API key endpoint. Z.AI Coding Plan uses a different endpoint and allowance.",
+    },
+    Preset {
+        id: "novita",
+        label: "Novita AI",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.novita.ai/openai",
+        models: &["qwen/qwen4-max"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://novita.ai/models/model-detail/qwen-qwen4-max",
+        notes: "Current official model console explicitly supplies base_url https://api.novita.ai/openai to OpenAI SDK, which appends /chat/completions. Older official references mention /openai/v1; keep endpoint editable and require Test profile.",
+    },
+    Preset {
+        id: "siliconflow",
+        label: "SiliconFlow",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.siliconflow.com/v1",
+        models: &[],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://docs.siliconflow.com/en/userguide/quickstart",
+        notes: "Global SiliconFlow endpoint. Do not silently switch to China region; model and API key availability differ.",
+    },
+    Preset {
+        id: "huggingface",
+        label: "Hugging Face Inference Providers",
+        dialect: Dialect::Openai,
+        endpoint: "https://router.huggingface.co/v1",
+        models: &["reflection/Beam-1.0-501B-A23B:baseten"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://huggingface.co/docs/inference-providers/tasks/chat-completion",
+        notes: "Routing model IDs may include a provider suffix. This profile provides chat; image inputs are not forwarded by the assistant workspace.",
+    },
+    Preset {
+        id: "minimax",
+        label: "MiniMax",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.minimax.io/v1",
+        models: &["MiniMax-M3.1-Flash"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://platform.minimax.io/docs/api-reference/text-openai-api",
+        notes: "Standard API billing, separate from a MiniMax M Plan subscription. Uses OpenAI-compatible chat.",
+    },
+    Preset {
+        id: "cloudflare",
+        label: "Cloudflare Workers AI",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.cloudflare.com/client/v4/accounts/<account>/ai/v1",
+        models: &["@cf/meta/llama-3.1-8b-instruct"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+        notes: "Replace <account> with the Cloudflare account ID. Chat Completions supports streaming; Responses support is model-specific and non-streaming.",
+    },
+    Preset {
+        id: "nebius",
+        label: "Nebius Token Factory",
+        dialect: Dialect::Openai,
+        endpoint: "https://api.tokenfactory.nebius.com/v1",
+        models: &["moonshotai/Kimi-K3.1-Pro"],
+        key_required: true,
+        local: false,
+        verification: Verification::Unverified,
+        capabilities: &["chat", "chat-streaming"],
+        documentation: "https://dev.nebius.com/cookbook/kimi-k3-1-pro-token-factory",
+        notes: "Current Token Factory domain replaces old api.studio.nebius.ai endpoint. Use account model discovery to confirm access.",
+    },
 ];
 
 /// The preset with this id.
@@ -376,23 +530,49 @@ pub const DEFAULT_ANTHROPIC_VERSION: &str = "2023-06-01";
 pub const DEFAULT_AZURE_API_VERSION: &str = "2024-10-21";
 
 /// Application quotas, independent of a provider subscription's own allowance.
-#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
-#[serde(rename_all="camelCase",deny_unknown_fields,default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct UsageLimits {
- pub requests_per_minute:u64,
- pub requests_per5h:u64,
- pub requests_per_week:u64,
- pub tokens_per5h:u64,
- pub tokens_per_week:u64,
- pub max_output_tokens:u32,
+    pub requests_per_minute: u64,
+    pub requests_per5h: u64,
+    pub requests_per_week: u64,
+    pub tokens_per5h: u64,
+    pub tokens_per_week: u64,
+    pub max_output_tokens: u32,
 }
-impl Default for UsageLimits{fn default()->Self{Self{requests_per_minute:0,requests_per5h:0,requests_per_week:0,tokens_per5h:0,tokens_per_week:0,max_output_tokens:16000}}}
-impl UsageLimits{
- pub fn is_default(&self)->bool{self==&Self::default()}
- pub fn validate(&self)->std::result::Result<(),String>{if self.requests_per_minute>1_000_000||self.requests_per5h>1_000_000_000||self.requests_per_week>1_000_000_000||self.tokens_per5h>1_000_000_000_000||self.tokens_per_week>1_000_000_000_000||!(1..=1_000_000).contains(&self.max_output_tokens){return Err("limits are outside supported request/token bounds".into());}Ok(())}
+impl Default for UsageLimits {
+    fn default() -> Self {
+        Self {
+            requests_per_minute: 0,
+            requests_per5h: 0,
+            requests_per_week: 0,
+            tokens_per5h: 0,
+            tokens_per_week: 0,
+            max_output_tokens: 16000,
+        }
+    }
+}
+impl UsageLimits {
+    pub fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+    pub fn validate(&self) -> std::result::Result<(), String> {
+        if self.requests_per_minute > 1_000_000
+            || self.requests_per5h > 1_000_000_000
+            || self.requests_per_week > 1_000_000_000
+            || self.tokens_per5h > 1_000_000_000_000
+            || self.tokens_per_week > 1_000_000_000_000
+            || !(1..=1_000_000).contains(&self.max_output_tokens)
+        {
+            return Err("limits are outside supported request/token bounds".into());
+        }
+        Ok(())
+    }
 }
 
-fn is_false(value:&bool)->bool{!*value}
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 
 /// The optional request options of a profile. Unset fields are not sent (the
 /// provider's default applies), except `maxTokens` on the Anthropic dialect, which
@@ -400,11 +580,11 @@ fn is_false(value:&bool)->bool{!*value}
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct ProfileParams {
-    #[serde(skip_serializing_if="Option::is_none")]
-    pub subscription:Option<crate::subscriptions::SubscriptionConfig>,
-    #[serde(skip_serializing_if="is_false")]
-    pub include_usage:bool,
-    #[serde(skip_serializing_if="UsageLimits::is_default")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subscription: Option<crate::subscriptions::SubscriptionConfig>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub include_usage: bool,
+    #[serde(skip_serializing_if = "UsageLimits::is_default")]
     pub limits: UsageLimits,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
@@ -432,7 +612,9 @@ impl ProfileParams {
     /// A message naming the field.
     pub fn validate(&self) -> std::result::Result<(), String> {
         self.limits.validate()?;
-        if let Some(subscription)=&self.subscription{subscription.validate()?;}
+        if let Some(subscription) = &self.subscription {
+            subscription.validate()?;
+        }
         if let Some(n) = self.max_tokens
             && !(1..=1_000_000).contains(&n)
         {
@@ -883,9 +1065,22 @@ impl ProfileAdapter {
                 if !self.spec.model.is_empty() {
                     body["model"] = json!(self.spec.model);
                 }
-                let n=p.max_tokens.unwrap_or(p.limits.max_output_tokens).min(p.limits.max_output_tokens).min(payload.max_output_tokens.unwrap_or(u32::MAX));
-                body[if self.spec.endpoint.starts_with("https://api.openai.com/"){"max_completion_tokens"}else{"max_tokens"}]=json!(n);
-                if stream && (p.include_usage||self.spec.endpoint.starts_with("https://api.openai.com/")){body["stream_options"]=json!({"include_usage":true});}
+                let n = p
+                    .max_tokens
+                    .unwrap_or(p.limits.max_output_tokens)
+                    .min(p.limits.max_output_tokens)
+                    .min(payload.max_output_tokens.unwrap_or(u32::MAX));
+                body[if self.spec.endpoint.starts_with("https://api.openai.com/") {
+                    "max_completion_tokens"
+                } else {
+                    "max_tokens"
+                }] = json!(n);
+                if stream
+                    && (p.include_usage
+                        || self.spec.endpoint.starts_with("https://api.openai.com/"))
+                {
+                    body["stream_options"] = json!({"include_usage":true});
+                }
                 if let Some(t) = p.temperature {
                     body["temperature"] = json!(t);
                 }
@@ -970,15 +1165,33 @@ impl ProfileAdapter {
 
     /// Query the provider's current catalog using the same pinned egress and
     /// write-only credential as chat. No mailbox content is sent.
-    pub async fn model_ids(&self)->std::result::Result<Vec<String>,ProfileError>{
-        if self.spec.dialect==Dialect::AzureOpenai{return Err(ProfileError::of(ProfileErrorKind::Unsupported));}
-        let url=self.url(if self.spec.dialect==Dialect::Anthropic{"/v1/models"}else{"/models"})?;
-        let response=self.send(url,|client,url|client.get(url)).await?;
-        let body=read_limited(response,512*1024).await;
-        let value:Value=serde_json::from_str(&body).map_err(|_|ProfileError::of(ProfileErrorKind::BadResponse))?;
-        let rows=value.get("data").and_then(Value::as_array).ok_or_else(||ProfileError::of(ProfileErrorKind::BadResponse))?;
-        let mut ids:Vec<String>=rows.iter().filter_map(|row|row.get("id").and_then(Value::as_str)).filter(|id|!id.is_empty()&&id.len()<=200&&!id.chars().any(char::is_control)).take(500).map(str::to_string).collect();
-        ids.sort();ids.dedup();Ok(ids)
+    pub async fn model_ids(&self) -> std::result::Result<Vec<String>, ProfileError> {
+        if self.spec.dialect == Dialect::AzureOpenai {
+            return Err(ProfileError::of(ProfileErrorKind::Unsupported));
+        }
+        let url = self.url(if self.spec.dialect == Dialect::Anthropic {
+            "/v1/models"
+        } else {
+            "/models"
+        })?;
+        let response = self.send(url, |client, url| client.get(url)).await?;
+        let body = read_limited(response, 512 * 1024).await;
+        let value: Value = serde_json::from_str(&body)
+            .map_err(|_| ProfileError::of(ProfileErrorKind::BadResponse))?;
+        let rows = value
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or_else(|| ProfileError::of(ProfileErrorKind::BadResponse))?;
+        let mut ids: Vec<String> = rows
+            .iter()
+            .filter_map(|row| row.get("id").and_then(Value::as_str))
+            .filter(|id| !id.is_empty() && id.len() <= 200 && !id.chars().any(char::is_control))
+            .take(500)
+            .map(str::to_string)
+            .collect();
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
     }
 }
 
@@ -998,7 +1211,15 @@ async fn read_limited(resp: reqwest::Response, limit: usize) -> String {
 
 #[async_trait]
 impl EndpointAdapter for ProfileAdapter {
-    fn hard_output_limit(&self)->Option<u32>{Some(self.spec.params.max_tokens.unwrap_or(self.spec.params.limits.max_output_tokens).min(self.spec.params.limits.max_output_tokens))}
+    fn hard_output_limit(&self) -> Option<u32> {
+        Some(
+            self.spec
+                .params
+                .max_tokens
+                .unwrap_or(self.spec.params.limits.max_output_tokens)
+                .min(self.spec.params.limits.max_output_tokens),
+        )
+    }
     async fn chat(&self, payload: &ChatPayload) -> Result<ChatStream> {
         self.chat_classified(payload)
             .await
@@ -1066,20 +1287,73 @@ pub const TEST_REPLY_PREVIEW: usize = 200;
 
 /// A fixed, bounded diagnostic for an official-client subscription transport.
 /// It never switches to the HTTP API or uses mailbox content.
-pub async fn test_subscription(adapter:&dyn EndpointAdapter,timeout:Duration)->TestOutcome{
-    let start=Instant::now();
-    let operation=async{
-        let mut stream=adapter.chat(&ChatPayload{max_output_tokens:Some(32),system:Some(TEST_SYSTEM.into()),prompt:TEST_PROMPT.into()}).await?;
-        let mut reply=String::new();let mut done=false;
-        while let Some(item)=stream.next().await{let chunk=item?;if reply.chars().count()<TEST_REPLY_PREVIEW{reply.extend(chunk.delta.chars().take(TEST_REPLY_PREVIEW-reply.chars().count()));}
-        if chunk.done{done=true;break;}}
-        if !done{return Err(AssistError::Endpoint("subscription: incomplete-response".into()));}Ok(reply)
+pub async fn test_subscription(adapter: &dyn EndpointAdapter, timeout: Duration) -> TestOutcome {
+    let start = Instant::now();
+    let operation = async {
+        let mut stream = adapter
+            .chat(&ChatPayload {
+                max_output_tokens: Some(32),
+                system: Some(TEST_SYSTEM.into()),
+                prompt: TEST_PROMPT.into(),
+            })
+            .await?;
+        let mut reply = String::new();
+        let mut done = false;
+        while let Some(item) = stream.next().await {
+            let chunk = item?;
+            if reply.chars().count() < TEST_REPLY_PREVIEW {
+                reply.extend(
+                    chunk
+                        .delta
+                        .chars()
+                        .take(TEST_REPLY_PREVIEW - reply.chars().count()),
+                );
+            }
+            if chunk.done {
+                done = true;
+                break;
+            }
+        }
+        if !done {
+            return Err(AssistError::Endpoint(
+                "subscription: incomplete-response".into(),
+            ));
+        }
+        Ok(reply)
     };
-    let result=tokio::time::timeout(timeout,operation).await;
-    let elapsed=u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-    match result{
-        Ok(Ok(reply))=>TestOutcome{ok:true,latency_ms:elapsed,reply:Some(reply),error:None},
-        error=>{let kind=match error{Err(_)=>ProfileErrorKind::Timeout,Ok(Err(error))=>{let code=error.to_string();if code.contains("not-authenticated"){ProfileErrorKind::Unauthorized}else if code.contains("model-unavailable"){ProfileErrorKind::NotFound}else if code.contains("unsupported")||code.contains("program-not-allowed"){ProfileErrorKind::Unsupported}else{ProfileErrorKind::Connect}},_=>ProfileErrorKind::BadResponse};TestOutcome{ok:false,latency_ms:elapsed,reply:None,error:Some(ProfileError::of(kind))}}
+    let result = tokio::time::timeout(timeout, operation).await;
+    let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    match result {
+        Ok(Ok(reply)) => TestOutcome {
+            ok: true,
+            latency_ms: elapsed,
+            reply: Some(reply),
+            error: None,
+        },
+        error => {
+            let kind = match error {
+                Err(_) => ProfileErrorKind::Timeout,
+                Ok(Err(error)) => {
+                    let code = error.to_string();
+                    if code.contains("not-authenticated") {
+                        ProfileErrorKind::Unauthorized
+                    } else if code.contains("model-unavailable") {
+                        ProfileErrorKind::NotFound
+                    } else if code.contains("unsupported") || code.contains("program-not-allowed") {
+                        ProfileErrorKind::Unsupported
+                    } else {
+                        ProfileErrorKind::Connect
+                    }
+                }
+                _ => ProfileErrorKind::BadResponse,
+            };
+            TestOutcome {
+                ok: false,
+                latency_ms: elapsed,
+                reply: None,
+                error: Some(ProfileError::of(kind)),
+            }
+        }
     }
 }
 
@@ -1100,7 +1374,7 @@ pub struct TestOutcome {
 pub async fn test_profile(adapter: &ProfileAdapter) -> TestOutcome {
     let start = Instant::now();
     let payload = ChatPayload {
-            max_output_tokens: None,
+        max_output_tokens: None,
         system: Some(TEST_SYSTEM.to_string()),
         prompt: TEST_PROMPT.to_string(),
     };

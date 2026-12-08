@@ -180,15 +180,30 @@ impl Store {
         &self,
         keys: &[(&str, &str)],
     ) -> Result<Vec<(String, String, i64)>, StoreError> {
-        if keys.is_empty() { return Ok(Vec::new()); }
-        if keys.len() > MAX_INDEX_JOURNAL_BATCH { return Err(invalid("too many journal keys")); }
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        if keys.len() > MAX_INDEX_JOURNAL_BATCH {
+            return Err(invalid("too many journal keys"));
+        }
         let payload = serde_json::to_string(keys).map_err(|_| invalid("invalid journal keys"))?;
         let rows = q("SELECT j.account_id,j.stable_id,MAX(j.seq) AS seq
             FROM json_array_elements(?1::json) e
             JOIN index_publication_journal j ON j.account_id=(e->>0) AND j.stable_id=(e->>1)
             GROUP BY j.account_id,j.stable_id")
-            .bind(payload).fetch_all(&self.backend).await?;
-        Ok(rows.into_iter().map(|row|(row.get_string("account_id"),row.get_string("stable_id"),row.get_i64("seq"))).collect())
+        .bind(payload)
+        .fetch_all(&self.backend)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    row.get_string("account_id"),
+                    row.get_string("stable_id"),
+                    row.get_i64("seq"),
+                )
+            })
+            .collect())
     }
 
     /// Delete every row with `seq <= upto_seq`, for a full rebuild that captured

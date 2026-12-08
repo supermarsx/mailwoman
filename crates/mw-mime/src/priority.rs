@@ -98,14 +98,23 @@ mod tests {
     #[test]
     fn precedence_is_not_priority_and_garbage_is_ignored() {
         assert_eq!(of(&[("Precedence", "bulk")]), None);
-        assert_eq!(of(&[("Precedence", "junk"), ("Importance", "high")]), Some("high"));
-        assert_eq!(of(&[("X-Priority", "banana"), ("Importance", "low")]), Some("low"));
+        assert_eq!(
+            of(&[("Precedence", "junk"), ("Importance", "high")]),
+            Some("high")
+        );
+        assert_eq!(
+            of(&[("X-Priority", "banana"), ("Importance", "low")]),
+            Some("low")
+        );
         assert_eq!(of(&[]), None);
     }
 
     #[test]
     fn x_priority_wins_over_importance() {
         assert_eq!(of(&[("X-Priority", "3"), ("Importance", "high")]), None);
-        assert_eq!(of(&[("X-Priority", "1"), ("Importance", "low")]), Some("high"));
+        assert_eq!(
+            of(&[("X-Priority", "1"), ("Importance", "low")]),
+            Some("high")
+        );
     }
 }

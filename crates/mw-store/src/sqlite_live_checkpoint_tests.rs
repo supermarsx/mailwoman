@@ -1,7 +1,11 @@
 //! Background WAL checkpointing: request commits never checkpoint, the WAL stays
 //! bounded under sustained writes, and close still checkpoints and removes it.
 use super::*;
-use crate::{Store, backend::{Backend, q}, encryption::EncryptionConfig};
+use crate::{
+    Store,
+    backend::{Backend, q},
+    encryption::EncryptionConfig,
+};
 
 async fn file_store(dir: &Path) -> (Store, PathBuf) {
     let path = dir.join("mail.db");
@@ -21,7 +25,9 @@ fn live(store: &Store) -> &LiveSqlite {
     live
 }
 fn wal_len(path: &Path) -> u64 {
-    std::fs::metadata(wal_file(path)).map(|m| m.len()).unwrap_or(0)
+    std::fs::metadata(wal_file(path))
+        .map(|m| m.len())
+        .unwrap_or(0)
 }
 fn db_len(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
@@ -76,7 +82,10 @@ async fn request_connections_never_auto_checkpoint_and_background_bounds_the_wal
             .fetch_one(&mut *connection)
             .await
             .unwrap();
-        assert_eq!(autocheckpoint, 0, "a request commit must not run the WAL checkpoint");
+        assert_eq!(
+            autocheckpoint, 0,
+            "a request commit must not run the WAL checkpoint"
+        );
         let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous")
             .fetch_one(&mut *connection)
             .await
@@ -146,10 +155,12 @@ async fn untracked_writes_are_found_by_the_wal_modification_time() {
     let size = db_len(&path);
     // Raw SQLx writes bypass the store's write counter. 1 MiB stays in the WAL
     // until a checkpoint copies it into the database file.
-    sqlx::query("CREATE TABLE raw_write(payload BLOB); INSERT INTO raw_write VALUES(zeroblob(1048576))")
-        .execute(live)
-        .await
-        .unwrap();
+    sqlx::query(
+        "CREATE TABLE raw_write(payload BLOB); INSERT INTO raw_write VALUES(zeroblob(1048576))",
+    )
+    .execute(live)
+    .await
+    .unwrap();
     let mut settled = false;
     for _ in 0..40 {
         tokio::time::sleep(WAL_CHECKPOINT_TICK).await;
@@ -222,7 +233,9 @@ async fn close_checkpoints_removes_the_wal_and_stops_the_checkpointer() {
 
 #[tokio::test]
 async fn private_and_in_memory_pools_keep_sqlite_auto_checkpoint() {
-    let store = Store::open_in_memory(crate::ServerKey::generate()).await.unwrap();
+    let store = Store::open_in_memory(crate::ServerKey::generate())
+        .await
+        .unwrap();
     let live = live(&store);
     assert_eq!(live.wal_checkpoint_stats(), WalCheckpointStats::default());
     let mut connection = live.acquire().await.unwrap();

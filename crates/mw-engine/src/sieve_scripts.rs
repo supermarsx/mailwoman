@@ -244,7 +244,8 @@ impl Engine {
                         continue;
                     }
                     if !copy && !keep && last_move == Some(index) {
-                        self.move_email(account_id, &rt, stable_id, &dest.id).await?;
+                        self.move_email(account_id, &rt, stable_id, &dest.id)
+                            .await?;
                     } else {
                         rt.backend
                             .append(
@@ -339,7 +340,8 @@ impl Engine {
                 .ok_or_else(|| {
                     EngineError::Unsupported("local discard requires a Trash mailbox".into())
                 })?;
-            self.move_email(account_id, &rt, stable_id, &trash.id).await?;
+            self.move_email(account_id, &rt, stable_id, &trash.id)
+                .await?;
         }
         Ok(true)
     }

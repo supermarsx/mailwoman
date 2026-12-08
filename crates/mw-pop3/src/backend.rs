@@ -288,7 +288,10 @@ impl AccountBackend for Pop3Backend {
         Ok(refs
             .iter()
             .map(|r| match r {
-                MessageRef::Pop3 { uidl } => by_uidl.get(uidl.as_str()).and_then(|num| sizes.get(num)).copied(),
+                MessageRef::Pop3 { uidl } => by_uidl
+                    .get(uidl.as_str())
+                    .and_then(|num| sizes.get(num))
+                    .copied(),
                 _ => None,
             })
             .collect())

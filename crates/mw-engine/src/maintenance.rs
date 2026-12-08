@@ -356,20 +356,29 @@ async fn stored_message_count(engine: &Engine, account_id: &str) -> Result<u64> 
 
 /// Match stable IDs before trusting a retained index. Counts alone can hide a
 /// missing message behind a stale document, even within the same account.
-pub(crate) async fn mismatched_index_accounts(engine: &Engine, accounts: &[String]) -> Result<Vec<String>> {
+pub(crate) async fn mismatched_index_accounts(
+    engine: &Engine,
+    accounts: &[String],
+) -> Result<Vec<String>> {
     let search = engine.search_handle();
     let mut mismatches = Vec::new();
     for account in accounts {
         if !engine.index_allowed(account).await {
             continue;
         }
-        let stored = engine.store().list_account_message_ids(account, i64::MAX, 0).await?;
+        let stored = engine
+            .store()
+            .list_account_message_ids(account, i64::MAX, 0)
+            .await?;
         let scoped = account.clone();
         let index = std::sync::Arc::clone(search);
-        let matches = tokio::task::spawn_blocking(move || index.account_membership_matches(&scoped, &stored))
-            .await
-            .map_err(|error| EngineError::Protocol(format!("search membership worker failed: {error}")))?
-            .map_err(index_err)?;
+        let matches =
+            tokio::task::spawn_blocking(move || index.account_membership_matches(&scoped, &stored))
+                .await
+                .map_err(|error| {
+                    EngineError::Protocol(format!("search membership worker failed: {error}"))
+                })?
+                .map_err(index_err)?;
         engine.index_rebuild.record_membership(account, matches);
         if !matches {
             mismatches.push(account.clone());
@@ -402,12 +411,27 @@ pub(crate) async fn search_index_status(engine: &Engine) -> Result<SearchIndexSt
     Ok(status)
 }
 
-pub(crate) async fn account_search_index_status(engine:&Engine,account_id:&str)->Result<serde_json::Value>{
-    let allowed=engine.index_allowed(account_id).await;
-    let documents=engine.search_handle().account_doc_count(account_id).map_err(index_err)?;
-    let content_documents = engine.search_handle().account_content_doc_count(account_id).map_err(index_err)?;
-    let messages=if allowed{stored_message_count(engine,account_id).await?}else{0};
-    Ok(serde_json::json!({"documents":documents,"messages":messages,"partialDocuments":documents.saturating_sub(content_documents),"addressDocuments":engine.search_handle().account_address_doc_count(account_id).map_err(index_err)?,"indexAllowed":allowed,"membershipVerified":engine.index_rebuild.membership_verified(account_id),"persistent":engine.search_index_dir().is_some(),"busy":engine.index_rebuild.running.load(Ordering::SeqCst)}))
+pub(crate) async fn account_search_index_status(
+    engine: &Engine,
+    account_id: &str,
+) -> Result<serde_json::Value> {
+    let allowed = engine.index_allowed(account_id).await;
+    let documents = engine
+        .search_handle()
+        .account_doc_count(account_id)
+        .map_err(index_err)?;
+    let content_documents = engine
+        .search_handle()
+        .account_content_doc_count(account_id)
+        .map_err(index_err)?;
+    let messages = if allowed {
+        stored_message_count(engine, account_id).await?
+    } else {
+        0
+    };
+    Ok(
+        serde_json::json!({"documents":documents,"messages":messages,"partialDocuments":documents.saturating_sub(content_documents),"addressDocuments":engine.search_handle().account_address_doc_count(account_id).map_err(index_err)?,"indexAllowed":allowed,"membershipVerified":engine.index_rebuild.membership_verified(account_id),"persistent":engine.search_index_dir().is_some(),"busy":engine.index_rebuild.running.load(Ordering::SeqCst)}),
+    )
 }
 
 /// Rebuild the search index for `accounts`, one after another.
@@ -435,7 +459,8 @@ pub(crate) async fn rebuild_accounts(
         let status = engine.index_publication_status();
         // Backfilling a clean but incomplete index can run alongside mail
         // changes. Actual unverified publications still require a barrier.
-        let pause = status.poisoned || status.requires_full_rebuild || status.pending_repair_messages != 0;
+        let pause =
+            status.poisoned || status.requires_full_rebuild || status.pending_repair_messages != 0;
         let epoch = engine.index_publisher.begin_full_rebuild(pause);
         Some((epoch, engine.index_publisher.journal_capture().await?))
     } else {
@@ -448,7 +473,9 @@ pub(crate) async fn rebuild_accounts(
     // Always release the visible running state when this future is dropped.
     struct Running<'a>(&'a std::sync::atomic::AtomicBool);
     impl Drop for Running<'_> {
-        fn drop(&mut self) { self.0.store(false, Ordering::SeqCst); }
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
     }
     let _running = Running(&state.running);
 
@@ -473,8 +500,11 @@ pub(crate) async fn rebuild_accounts(
             engine.index_publisher.journal_trim(upto).await?;
         }
     }
-    if full && state.membership_validation_pending()
-        && mismatched_index_accounts(engine, accounts).await?.is_empty()
+    if full
+        && state.membership_validation_pending()
+        && mismatched_index_accounts(engine, accounts)
+            .await?
+            .is_empty()
         && summary.failed == 0
     {
         state.finish_membership_validation();
@@ -507,7 +537,13 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
     if !engine.index_allowed(account_id).await {
         engine.search_ram.forget(account_id);
         summary.zero_access = 1;
-        let receipt = engine.publish_current_index(account_id, vec![], crate::index_publication::PublicationMode::Rebuild).await?;
+        let receipt = engine
+            .publish_current_index(
+                account_id,
+                vec![],
+                crate::index_publication::PublicationMode::Rebuild,
+            )
+            .await?;
         summary.removed = receipt.removed_account_documents as usize;
         return Ok(summary);
     }
@@ -524,8 +560,11 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
 
     // Snapshot the IDs in one read. Offset paging over moving folders can skip
     // rows when a rebuild runs alongside sync and moves.
-    let stored: HashSet<String> = store.list_account_message_ids(account_id, i64::MAX, 0)
-        .await?.into_iter().collect();
+    let stored: HashSet<String> = store
+        .list_account_message_ids(account_id, i64::MAX, 0)
+        .await?
+        .into_iter()
+        .collect();
     let chunk_size = REINDEX_CHUNK.min(engine.index_publication_status().max_batch_documents);
     let mut batch: Vec<String> = Vec::with_capacity(chunk_size);
     for sid in &stored {
@@ -539,7 +578,8 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
         }
         // The dedicated owner rechecks ownership and source before publishing.
         batch.push(sid.clone());
-        if batch.len() == chunk_size && !flush(engine, account_id, &mut batch, &mut summary).await? {
+        if batch.len() == chunk_size && !flush(engine, account_id, &mut batch, &mut summary).await?
+        {
             return Ok(summary);
         }
     }
@@ -552,7 +592,13 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
         // This is a rebuild barrier even when the enumerated ID is absent:
         // ordinary admission remains closed throughout global repair. The
         // owner still checks current ownership/source before deleting anything.
-        let receipt = engine.publish_current_index(account_id, chunk.to_vec(), crate::index_publication::PublicationMode::Rebuild).await?;
+        let receipt = engine
+            .publish_current_index(
+                account_id,
+                chunk.to_vec(),
+                crate::index_publication::PublicationMode::Rebuild,
+            )
+            .await?;
         // A row inserted/moved after enumeration is reconciled, never blindly
         // deleted. Do not count suppressed/restricted work as removed.
         summary.removed += receipt.removed_account_documents as usize;
@@ -567,8 +613,8 @@ async fn rebuild_account(engine: &Engine, account_id: &str) -> Result<ReindexSum
 /// `false` when the account turned zero-access since the rebuild of it began:
 /// the chunk is discarded, the account's documents are removed, `summary` is
 /// rewritten to say so, and the caller stops.
-pub(crate) fn is_missing_index_source(error:&EngineError)->bool {
- matches!(error,EngineError::Protocol(message) if message.contains("source bytes are unavailable")||message.contains("legacy index content witness")||message.contains("source MIME is invalid")||message.contains("source envelope is invalid"))
+pub(crate) fn is_missing_index_source(error: &EngineError) -> bool {
+    matches!(error,EngineError::Protocol(message) if message.contains("source bytes are unavailable")||message.contains("legacy index content witness")||message.contains("source MIME is invalid")||message.contains("source envelope is invalid"))
 }
 async fn flush(
     engine: &Engine,
@@ -580,42 +626,103 @@ async fn flush(
         batch.clear();
         summary.indexed = 0;
         summary.zero_access = 1;
-        let receipt = engine.publish_current_index(account_id, vec![], crate::index_publication::PublicationMode::Rebuild).await?;
+        let receipt = engine
+            .publish_current_index(
+                account_id,
+                vec![],
+                crate::index_publication::PublicationMode::Rebuild,
+            )
+            .await?;
         summary.removed = receipt.removed_account_documents as usize;
         return Ok(false);
     }
-    let mut pending=vec![std::mem::take(batch)];
-    while let Some(ids)=pending.pop(){
-        if ids.is_empty(){continue;}
-        let result=engine.publish_current_index(account_id,ids.clone(),crate::index_publication::PublicationMode::Rebuild).await;
-        let receipt=match result {
-            Ok(receipt)=>receipt,
-            Err(error) if crate::index_publication::exceeds_rebuild_budget(&error)=>{
-                if ids.len()>1 {
-                    let half=ids.len()/2;
+    let mut pending = vec![std::mem::take(batch)];
+    while let Some(ids) = pending.pop() {
+        if ids.is_empty() {
+            continue;
+        }
+        let result = engine
+            .publish_current_index(
+                account_id,
+                ids.clone(),
+                crate::index_publication::PublicationMode::Rebuild,
+            )
+            .await;
+        let receipt = match result {
+            Ok(receipt) => receipt,
+            Err(error) if crate::index_publication::exceeds_rebuild_budget(&error) => {
+                if ids.len() > 1 {
+                    let half = ids.len() / 2;
                     pending.push(ids[half..].to_vec());
                     pending.push(ids[..half].to_vec());
                 } else {
-                    summary.failed+=1;
+                    summary.failed += 1;
                     tracing::warn!(account=%account_id,message=%ids[0],%error,"search rebuild source exceeds the per-message budget");
                 }
                 continue;
             }
-            Err(error) if is_missing_index_source(&error)=>{
-                if ids.len()>1 {let half=ids.len()/2;pending.push(ids[half..].to_vec());pending.push(ids[..half].to_vec());continue;}
-                let id=ids[0].clone();
+            Err(error) if is_missing_index_source(&error) => {
+                if ids.len() > 1 {
+                    let half = ids.len() / 2;
+                    pending.push(ids[half..].to_vec());
+                    pending.push(ids[..half].to_vec());
+                    continue;
+                }
+                let id = ids[0].clone();
                 // Reuse the authenticated ownership-fenced body recovery path;
                 // background repair never renews cached-body inactivity age.
-                let size_allowed=engine.store().get_message(&id).await.is_ok_and(|message|message.account_id==account_id&&message.size<=64*1024*1024);
-                let recovered=size_allowed&&!engine.index_paused(account_id).await&&engine.index_allowed(account_id).await&&engine.body_refetchable_accounts().iter().any(|account|account==account_id)&&matches!(tokio::time::timeout(std::time::Duration::from_secs(30),engine.fetch_blob_with_body_use(account_id,&id,false)).await,Ok(Ok(Some(_))));
-                if recovered {match engine.publish_current_index(account_id,ids,crate::index_publication::PublicationMode::Rebuild).await {Ok(receipt)=>receipt,Err(error) if is_missing_index_source(&error)=>{summary.failed+=1;tracing::warn!(account=%account_id,message=%id,error=%error,"search rebuild source remains pending after recovery");continue;},Err(error)=>return Err(error)}}
-                else {summary.failed+=1;tracing::warn!(account=%account_id,message=%id,error=%error,"search rebuild skipped unavailable source; other messages continue");continue;}
+                let size_allowed = engine.store().get_message(&id).await.is_ok_and(|message| {
+                    message.account_id == account_id && message.size <= 64 * 1024 * 1024
+                });
+                let recovered = size_allowed
+                    && !engine.index_paused(account_id).await
+                    && engine.index_allowed(account_id).await
+                    && engine
+                        .body_refetchable_accounts()
+                        .iter()
+                        .any(|account| account == account_id)
+                    && matches!(
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(30),
+                            engine.fetch_blob_with_body_use(account_id, &id, false)
+                        )
+                        .await,
+                        Ok(Ok(Some(_)))
+                    );
+                if recovered {
+                    match engine
+                        .publish_current_index(
+                            account_id,
+                            ids,
+                            crate::index_publication::PublicationMode::Rebuild,
+                        )
+                        .await
+                    {
+                        Ok(receipt) => receipt,
+                        Err(error) if is_missing_index_source(&error) => {
+                            summary.failed += 1;
+                            tracing::warn!(account=%account_id,message=%id,error=%error,"search rebuild source remains pending after recovery");
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                    }
+                } else {
+                    summary.failed += 1;
+                    tracing::warn!(account=%account_id,message=%id,error=%error,"search rebuild skipped unavailable source; other messages continue");
+                    continue;
+                }
             }
-            Err(error)=>return Err(error),
+            Err(error) => return Err(error),
         };
-        summary.removed+=receipt.removed_account_documents as usize;
-        if receipt.suppressed {if !engine.index_allowed(account_id).await{summary.indexed=0;summary.zero_access=1;}return Ok(false);}
-        summary.indexed+=receipt.considered_messages;
+        summary.removed += receipt.removed_account_documents as usize;
+        if receipt.suppressed {
+            if !engine.index_allowed(account_id).await {
+                summary.indexed = 0;
+                summary.zero_access = 1;
+            }
+            return Ok(false);
+        }
+        summary.indexed += receipt.considered_messages;
     }
 
     Ok(true)
@@ -868,18 +975,45 @@ mod tests {
     /// documents the store has no message for: one of a live account, and one of
     /// an account the store no longer has. A second pass finds nothing to do.
     #[tokio::test]
-    async fn account_index_status_never_returns_another_mailbox_counts(){
-        let store=Store::open_in_memory(ServerKey::generate()).await.unwrap();
-        let (account,mailbox)=account_with_inbox(&store,"first@x").await;
-        let (other,other_box)=account_with_inbox(&store,"second@x").await;
-        seed(&store,&account,&mailbox,1,"a@x",&raw_msg("a@x",&[],None,"First")).await;
-        for uid in 1..=3{seed(&store,&other,&other_box,uid,&format!("b{uid}@x"),&raw_msg(&format!("b{uid}@x"),&[],None,"Second")).await;}
-        let engine=Engine::new(store);
-        engine.search().upsert_batch(&[index_doc("a",&account),index_doc("b",&other),index_doc("c",&other)]).unwrap();
-        let first=engine.account_search_index_status(&account).await.unwrap();
-        let second=engine.account_search_index_status(&other).await.unwrap();
-        assert_eq!(first["messages"],1);assert_eq!(first["documents"],1);
-        assert_eq!(second["messages"],3);assert_eq!(second["documents"],2);
+    async fn account_index_status_never_returns_another_mailbox_counts() {
+        let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+        let (account, mailbox) = account_with_inbox(&store, "first@x").await;
+        let (other, other_box) = account_with_inbox(&store, "second@x").await;
+        seed(
+            &store,
+            &account,
+            &mailbox,
+            1,
+            "a@x",
+            &raw_msg("a@x", &[], None, "First"),
+        )
+        .await;
+        for uid in 1..=3 {
+            seed(
+                &store,
+                &other,
+                &other_box,
+                uid,
+                &format!("b{uid}@x"),
+                &raw_msg(&format!("b{uid}@x"), &[], None, "Second"),
+            )
+            .await;
+        }
+        let engine = Engine::new(store);
+        engine
+            .search()
+            .upsert_batch(&[
+                index_doc("a", &account),
+                index_doc("b", &other),
+                index_doc("c", &other),
+            ])
+            .unwrap();
+        let first = engine.account_search_index_status(&account).await.unwrap();
+        let second = engine.account_search_index_status(&other).await.unwrap();
+        assert_eq!(first["messages"], 1);
+        assert_eq!(first["documents"], 1);
+        assert_eq!(second["messages"], 3);
+        assert_eq!(second["documents"], 2);
         assert!(first.get("rebuild_total").is_none());
     }
 
@@ -941,7 +1075,15 @@ mod tests {
         let raw = raw_msg("current@x", &[], None, "Current membership");
         let id = seed(&store, &account, &mailbox, 1, "current@x", &raw).await;
         let (healthy_account, healthy_mailbox) = account_with_inbox(&store, "healthy@x").await;
-        let healthy_id = seed(&store, &healthy_account, &healthy_mailbox, 1, "healthy@x", &raw).await;
+        let healthy_id = seed(
+            &store,
+            &healthy_account,
+            &healthy_mailbox,
+            1,
+            "healthy@x",
+            &raw,
+        )
+        .await;
         let dir = std::env::temp_dir().join(format!(
             "mw-retained-membership-{}-{}",
             std::process::id(),
@@ -949,21 +1091,25 @@ mod tests {
         ));
         {
             let index = mw_search::Index::open_sealed(&dir, store.search_file_key()).unwrap();
-            index.upsert(&mw_search::IndexDoc {
-                stable_id: "stale".into(),
-                account_id: account.clone(),
-                mailbox_id: mailbox,
-                subject: "Stale membership".into(),
-                address_version: 1,
-                ..Default::default()
-            }).unwrap();
-            index.upsert(&mw_search::IndexDoc {
-                stable_id: healthy_id,
-                account_id: healthy_account,
-                mailbox_id: healthy_mailbox,
-                address_version: 1,
-                ..Default::default()
-            }).unwrap();
+            index
+                .upsert(&mw_search::IndexDoc {
+                    stable_id: "stale".into(),
+                    account_id: account.clone(),
+                    mailbox_id: mailbox,
+                    subject: "Stale membership".into(),
+                    address_version: 1,
+                    ..Default::default()
+                })
+                .unwrap();
+            index
+                .upsert(&mw_search::IndexDoc {
+                    stable_id: healthy_id,
+                    account_id: healthy_account,
+                    mailbox_id: healthy_mailbox,
+                    address_version: 1,
+                    ..Default::default()
+                })
+                .unwrap();
         }
         let engine = Engine::open_with_search(store, &dir).unwrap();
         let status = engine.search_index_status().await.unwrap();
@@ -971,11 +1117,17 @@ mod tests {
         assert!(!status.ready());
         assert!(!engine.index_rebuild.membership_verified(&account));
         let request = serde_json::json!({"filter":{"subject":"Current membership"}});
-        assert_eq!(engine.query_ids(&account, &request).await.unwrap(), [id.clone()]);
+        assert_eq!(
+            engine.query_ids(&account, &request).await.unwrap(),
+            [id.clone()]
+        );
 
         let repaired = engine.reconcile_search_index().await.unwrap().unwrap();
         assert_eq!(repaired.accounts, 1);
-        assert_eq!((repaired.indexed, repaired.removed, repaired.failed), (1, 1, 0));
+        assert_eq!(
+            (repaired.indexed, repaired.removed, repaired.failed),
+            (1, 1, 0)
+        );
         assert!(engine.index_rebuild.membership_verified(&account));
         assert!(engine.search_index_status().await.unwrap().ready());
         assert!(engine.search().fetch_doc("stale").unwrap().is_none());
@@ -997,12 +1149,32 @@ mod tests {
         let ticket = engine.reserve_index_publication(&account, 2).await.unwrap();
         engine.store().delete_message(&retired).await.unwrap();
         let replacement = raw_msg("replacement@x", &[], None, "New membership");
-        let added = seed(engine.store(), &account, &mailbox, 2, "replacement@x", &replacement).await;
+        let added = seed(
+            engine.store(),
+            &account,
+            &mailbox,
+            2,
+            "replacement@x",
+            &replacement,
+        )
+        .await;
         assert_eq!(engine.search().account_doc_count(&account).unwrap(), 1);
-        assert_eq!(engine.store().count_account_messages(&account).await.unwrap(), 1);
+        assert_eq!(
+            engine
+                .store()
+                .count_account_messages(&account)
+                .await
+                .unwrap(),
+            1
+        );
         assert!(engine.search().fetch_doc(&added).unwrap().is_none());
-        let found = engine.query_ids(&account, &serde_json::json!({"filter":{"subject":"New membership"}}))
-            .await.unwrap();
+        let found = engine
+            .query_ids(
+                &account,
+                &serde_json::json!({"filter":{"subject":"New membership"}}),
+            )
+            .await
+            .unwrap();
         assert_eq!(found, [added]);
         drop(ticket);
     }
@@ -1071,7 +1243,10 @@ mod tests {
                 engine.rebuild_search_index(&account).await,
                 Err(EngineError::Unsupported(_))
             ));
-            assert!(matches!(engine.rebuild_search_index_all().await, Err(EngineError::Unsupported(_))));
+            assert!(matches!(
+                engine.rebuild_search_index_all().await,
+                Err(EngineError::Unsupported(_))
+            ));
             assert!(!engine.index_publication_poisoned());
         }
         assert!(engine.rebuild_search_index(&account).await.is_ok());
@@ -1093,8 +1268,12 @@ mod tests {
         let engine = Engine::with_search_and_publication_options(
             store,
             std::sync::Arc::new(mw_search::Index::open_in_ram().unwrap()),
-            crate::PublicationOptions { max_source_bytes: 65536, ..Default::default() },
-        ).unwrap();
+            crate::PublicationOptions {
+                max_source_bytes: 65536,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let summary = engine.rebuild_search_index_all().await.unwrap();
         assert_eq!(summary.failed, 0);
         assert_eq!(summary.indexed, ids.len());
@@ -1119,26 +1298,33 @@ mod tests {
         email.body_values.clear();
         let envelope = serde_json::to_vec(&email).unwrap();
         let blob = store.put_body(&account, &raw).await.unwrap();
-        let oversized = store.upsert_message(&MessageUpsert {
-            account_id: &account,
-            mailbox_id: &mailbox,
-            uid: 1,
-            uidvalidity: 1,
-            message_id: Some("large@x"),
-            thread_id: None,
-            internaldate: Some("2026-07-01T09:00:00Z"),
-            size: raw.len() as u64,
-            flags_json: "[]",
-            envelope: Some(&envelope),
-            blob_ref: Some(&blob),
-        }).await.unwrap();
+        let oversized = store
+            .upsert_message(&MessageUpsert {
+                account_id: &account,
+                mailbox_id: &mailbox,
+                uid: 1,
+                uidvalidity: 1,
+                message_id: Some("large@x"),
+                thread_id: None,
+                internaldate: Some("2026-07-01T09:00:00Z"),
+                size: raw.len() as u64,
+                flags_json: "[]",
+                envelope: Some(&envelope),
+                blob_ref: Some(&blob),
+            })
+            .await
+            .unwrap();
         let normal_raw = raw_msg("ordinary@x", &[], None, "An ordinary message");
         let normal = seed(&store, &account, &mailbox, 2, "ordinary@x", &normal_raw).await;
         let engine = Engine::with_search_and_publication_options(
             store,
             std::sync::Arc::new(mw_search::Index::open_in_ram().unwrap()),
-            crate::PublicationOptions { max_source_bytes: 65536, ..Default::default() },
-        ).unwrap();
+            crate::PublicationOptions {
+                max_source_bytes: 65536,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         engine.index_publisher.begin_full_rebuild(true);
         assert!(engine.index_publication_poisoned());
 
@@ -1151,13 +1337,25 @@ mod tests {
         assert!(doc.content_incomplete);
         assert_eq!(doc.subject, "A large message");
         assert!(doc.body.is_empty());
-        assert!(!engine.search().fetch_doc(&normal).unwrap().unwrap().content_incomplete);
+        assert!(
+            !engine
+                .search()
+                .fetch_doc(&normal)
+                .unwrap()
+                .unwrap()
+                .content_incomplete
+        );
         let status = engine.search_index_status().await.unwrap();
         assert_eq!(status.partial_documents, 1);
         assert!(!status.ready());
         assert!(engine.reconcile_search_index().await.unwrap().is_none());
-        let found = engine.query_ids(&account, &serde_json::json!({"filter":{"body":"searchwitness"}}))
-            .await.unwrap();
+        let found = engine
+            .query_ids(
+                &account,
+                &serde_json::json!({"filter":{"body":"searchwitness"}}),
+            )
+            .await
+            .unwrap();
         assert_eq!(found, [oversized]);
     }
 
@@ -1167,16 +1365,27 @@ mod tests {
         use tokio::sync::Notify;
         let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
         let (account, mailbox) = account_with_inbox(&store, "me@x").await;
-        let id = seed(&store, &account, &mailbox, 1, "a@x", &raw_msg("a@x", &[], None, "Retained publication")).await;
+        let id = seed(
+            &store,
+            &account,
+            &mailbox,
+            1,
+            "a@x",
+            &raw_msg("a@x", &[], None, "Retained publication"),
+        )
+        .await;
         let engine = Arc::new(Engine::new(store));
         let entered = Arc::new(Notify::new());
         let release = Arc::new(Notify::new());
         let once = Arc::new(AtomicBool::new(true));
         let (hook_entered, hook_release) = (entered.clone(), release.clone());
         engine.set_publication_test_hook(Some(Arc::new(move |phase| {
-            let (entered, release, once) = (hook_entered.clone(), hook_release.clone(), once.clone());
+            let (entered, release, once) =
+                (hook_entered.clone(), hook_release.clone(), once.clone());
             Box::pin(async move {
-                if phase == crate::index_publication::PublicationTestPhase::BeforeExecution && once.swap(false, Ordering::SeqCst) {
+                if phase == crate::index_publication::PublicationTestPhase::BeforeExecution
+                    && once.swap(false, Ordering::SeqCst)
+                {
                     entered.notify_one();
                     release.notified().await;
                 }
@@ -1184,7 +1393,9 @@ mod tests {
         })));
         let task_engine = engine.clone();
         let task = tokio::spawn(async move { task_engine.rebuild_search_index(&account).await });
-        tokio::time::timeout(std::time::Duration::from_secs(10), entered.notified()).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), entered.notified())
+            .await
+            .unwrap();
         assert!(engine.index_rebuild.running.load(Ordering::SeqCst));
         task.abort();
         assert!(task.await.unwrap_err().is_cancelled());
@@ -1194,8 +1405,13 @@ mod tests {
             while engine.index_publication_status().pending_jobs != 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
             }
-        }).await.unwrap();
-        assert_eq!(engine.search().fetch_doc(&id).unwrap().unwrap().subject, "Retained publication");
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            engine.search().fetch_doc(&id).unwrap().unwrap().subject,
+            "Retained publication"
+        );
     }
 
     #[test]
@@ -1225,13 +1441,49 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rebuild_missing_source_does_not_abort_other_cached_messages(){
-      let store=Store::open_in_memory(ServerKey::generate()).await.unwrap();let(account,mailbox)=account_with_inbox(&store,"recover@x").await;
-      store.upsert_message(&MessageUpsert{account_id:&account,mailbox_id:&mailbox,uid:1,uidvalidity:1,message_id:Some("missing@x"),thread_id:None,internaldate:None,size:50,flags_json:"[]",envelope:None,blob_ref:None}).await.unwrap();
-      let good=seed(&store,&account,&mailbox,2,"good@x",&raw_msg("good@x",&[],None,"uniquecachedrecovery")).await;
-      let engine=Engine::new(store);let report=engine.reconcile_search_index().await.unwrap().unwrap();assert_eq!(report.failed,1);assert_eq!(report.indexed,1);assert_eq!(engine.search().search(&mw_search::parse_query("subject:uniquecachedrecovery").unwrap(),10).unwrap(),[good]);
-      assert!(!engine.index_publication_poisoned());
-      assert!(engine.reserve_index_publication(&account, 1).await.is_ok());
+    async fn rebuild_missing_source_does_not_abort_other_cached_messages() {
+        let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+        let (account, mailbox) = account_with_inbox(&store, "recover@x").await;
+        store
+            .upsert_message(&MessageUpsert {
+                account_id: &account,
+                mailbox_id: &mailbox,
+                uid: 1,
+                uidvalidity: 1,
+                message_id: Some("missing@x"),
+                thread_id: None,
+                internaldate: None,
+                size: 50,
+                flags_json: "[]",
+                envelope: None,
+                blob_ref: None,
+            })
+            .await
+            .unwrap();
+        let good = seed(
+            &store,
+            &account,
+            &mailbox,
+            2,
+            "good@x",
+            &raw_msg("good@x", &[], None, "uniquecachedrecovery"),
+        )
+        .await;
+        let engine = Engine::new(store);
+        let report = engine.reconcile_search_index().await.unwrap().unwrap();
+        assert_eq!(report.failed, 1);
+        assert_eq!(report.indexed, 1);
+        assert_eq!(
+            engine
+                .search()
+                .search(
+                    &mw_search::parse_query("subject:uniquecachedrecovery").unwrap(),
+                    10
+                )
+                .unwrap(),
+            [good]
+        );
+        assert!(!engine.index_publication_poisoned());
+        assert!(engine.reserve_index_publication(&account, 1).await.is_ok());
     }
-
 }

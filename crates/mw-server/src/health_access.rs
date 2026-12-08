@@ -153,13 +153,23 @@ fn simple_get(request: &Request) -> bool {
     request.method() == axum::http::Method::GET
         && request.uri().query().is_none()
         && request.body().is_end_stream()
-        && request.headers().keys().all(|name| matches!(
-            name.as_str(),
-            "host" | "connection" | "user-agent" | "accept" | "accept-encoding"
-                | "forwarded" | "x-forwarded-for" | "x-forwarded-host"
-                | "x-forwarded-port" | "x-forwarded-proto" | "x-real-ip"
-                | TOKEN_HEADER
-        ))
+        && request.headers().keys().all(|name| {
+            matches!(
+                name.as_str(),
+                "host"
+                    | "connection"
+                    | "user-agent"
+                    | "accept"
+                    | "accept-encoding"
+                    | "forwarded"
+                    | "x-forwarded-for"
+                    | "x-forwarded-host"
+                    | "x-forwarded-port"
+                    | "x-forwarded-proto"
+                    | "x-real-ip"
+                    | TOKEN_HEADER
+            )
+        })
 }
 
 /// The decision, separate from the request plumbing.
@@ -231,7 +241,10 @@ pub(crate) async fn layer(
     let state = &dispatch.state;
     if is_internal(ip)
         || token_ok(&request)
-        || state.request_protection.health.snapshot(&state.store)
+        || state
+            .request_protection
+            .health
+            .snapshot(&state.store)
             .is_some_and(|config| admits(&config, ip, false))
     {
         if simple_get(&request) {
@@ -288,7 +301,12 @@ impl Cache {
             })
             .map(|c| c.value.clone())
     }
-    fn confirm_snapshot(&self, store: &Store, revision: Option<i64>, epoch: u64) -> Option<Arc<Config>> {
+    fn confirm_snapshot(
+        &self,
+        store: &Store,
+        revision: Option<i64>,
+        epoch: u64,
+    ) -> Option<Arc<Config>> {
         let revision = revision?;
         let mut guard = self.value.write().unwrap_or_else(|p| p.into_inner());
         let cached = guard.as_mut().filter(|cached| {
@@ -426,28 +444,47 @@ mod tests {
         assert!(admits(&c, ip("9.9.9.9"), false));
     }
     async fn cache_store() -> Store {
-        Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap()
     }
     async fn cache_policy(store: &Store, value: &str) {
-        store.put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
-            key: "security.health.mode".into(), global_value: Some(serde_json::to_string(value).unwrap()),
-            allow_user_override: false, global_locked: false,
-            updated_by: "revision-cache-test".into(), updated_at: 1,
-        }).await.unwrap();
+        store
+            .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+                key: "security.health.mode".into(),
+                global_value: Some(serde_json::to_string(value).unwrap()),
+                allow_user_override: false,
+                global_locked: false,
+                updated_by: "revision-cache-test".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
     }
     async fn raw_cache_fixture() -> (Store, sqlx::SqlitePool, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("mw-health-revision-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("store.sqlite");
-        let store = Store::open_with_encryption(path.to_str().unwrap(), mw_store::ServerKey::generate(),
-            &mw_store::encryption::EncryptionConfig::off()).await.unwrap();
-        let raw = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1)
-            .connect_with(mw_store::encryption::connect_options(&path, None, false)).await.unwrap();
+        let store = Store::open_with_encryption(
+            path.to_str().unwrap(),
+            mw_store::ServerKey::generate(),
+            &mw_store::encryption::EncryptionConfig::off(),
+        )
+        .await
+        .unwrap();
+        let raw = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(mw_store::encryption::connect_options(&path, None, false))
+            .await
+            .unwrap();
         (store, raw, dir)
     }
     async fn raw_cache_value(raw: &sqlx::SqlitePool, value: &str) {
         sqlx::query("UPDATE setting_policy SET global_value=?1 WHERE key='security.health.mode'")
-            .bind(serde_json::to_string(value).unwrap()).execute(raw).await.unwrap();
+            .bind(serde_json::to_string(value).unwrap())
+            .execute(raw)
+            .await
+            .unwrap();
     }
     async fn close_raw_fixture(store: Store, raw: sqlx::SqlitePool, dir: std::path::PathBuf) {
         raw.close().await;
@@ -509,7 +546,10 @@ mod tests {
         let cache = Cache::default();
         let value = cache.get(&store).await;
         assert_eq!(value.mode, Mode::Open);
-        sqlx::query("DELETE FROM settings_revision WHERE id=1").execute(&raw).await.unwrap();
+        sqlx::query("DELETE FROM settings_revision WHERE id=1")
+            .execute(&raw)
+            .await
+            .unwrap();
         assert_eq!(store.settings_revision().await.unwrap(), None);
         raw_cache_value(&raw, "internal-only").await;
         let value = cache.get(&store).await;
@@ -532,5 +572,4 @@ mod tests {
         let value = cache.get(&store).await;
         assert_eq!(value.mode, Mode::InternalOnly);
     }
-
 }

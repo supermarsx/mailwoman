@@ -91,8 +91,18 @@ impl Policy {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(d.enabled),
             sample_rate_percent: int(read(store, SAMPLE_KEY).await, 1, 100, d.sample_rate_percent),
-            min_samples: int(read(store, MIN_SAMPLES_KEY).await, 1, 100_000, d.min_samples),
-            retention_days: int(read(store, "metrics.rollupDays").await, 1, 1095, d.retention_days),
+            min_samples: int(
+                read(store, MIN_SAMPLES_KEY).await,
+                1,
+                100_000,
+                d.min_samples,
+            ),
+            retention_days: int(
+                read(store, "metrics.rollupDays").await,
+                1,
+                1095,
+                d.retention_days,
+            ),
         }
     }
 }
@@ -202,7 +212,9 @@ impl Recorder {
             return Ok(());
         }
         let policy = Policy::load(store).await;
-        store.save_client_timing(&self.instance, &buckets, now(), policy.retention_days).await
+        store
+            .save_client_timing(&self.instance, &buckets, now(), policy.retention_days)
+            .await
     }
     /// Current and previous hour only: older hours were flushed long ago.
     fn snapshot(&self, time: i64) -> Vec<TimingBucket> {
@@ -264,10 +276,16 @@ impl Recorder {
     /// limiters are rebuilt when it changes (a change forgets the spent budgets).
     fn allow_with(&self, session: &str, interaction: bool, burst: u32, per_minute: u32) -> bool {
         {
-            let mut tuned = self.tuned.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut tuned = self
+                .tuned
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if *tuned != Some((burst, per_minute)) {
                 let refill = f64::from(per_minute) / 60.0;
-                *self.limiter.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+                *self
+                    .limiter
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
                     KeyedRateLimiter::new(f64::from(burst), refill, 20_000);
                 *self
                     .interaction_limiter
@@ -378,12 +396,21 @@ async fn ingest(State(state): State<AppState>, headers: HeaderMap, body: Bytes) 
         crate::rate_leeway::domain_of(&session.username),
     )
     .await;
-    if !recorder.allow_with(&session.id, interaction, knobs.session_burst, knobs.session_per_minute) {
+    if !recorder.allow_with(
+        &session.id,
+        interaction,
+        knobs.session_burst,
+        knobs.session_per_minute,
+    ) {
         crate::rate_leeway::note("clientTiming", crate::rate_leeway::Outcome::Rejected);
         // One token comes back after `60 / perMinute` seconds.
         let wait = (60 / u64::from(knobs.session_per_minute.max(1))).clamp(1, 60);
         return crate::rate_leeway::tag(
-            (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, wait.to_string())]).into_response(),
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, wait.to_string())],
+            )
+                .into_response(),
             crate::rate_leeway::Refused {
                 class: "clientTiming",
                 reason: "sessionBudget",
@@ -403,7 +430,11 @@ async fn ingest(State(state): State<AppState>, headers: HeaderMap, body: Bytes) 
         Ok(mut accepted) => {
             // Metrics of a feature this person (or the admin) turned off are dropped,
             // not an error: a stale client stays quiet.
-            if accepted.values.iter().any(|(m, _)| kind_of(m) != Kind::PageLoad) {
+            if accepted
+                .values
+                .iter()
+                .any(|(m, _)| kind_of(m) != Kind::PageLoad)
+            {
                 let (folders, messages) = kinds_for(&state, &session).await;
                 accepted.values.retain(|(m, _)| match kind_of(m) {
                     Kind::PageLoad => true,
@@ -614,16 +645,32 @@ mod tests {
     #[test]
     fn p99_series_merges_unequal_device_samples_and_respects_minimum_and_gaps() {
         let mut fast = Hist::default();
-        for _ in 0..100 { fast.record(10); }
-        let mut slow = Hist::default(); slow.record(100_000);
+        for _ in 0..100 {
+            fast.record(10);
+        }
+        let mut slow = Hist::default();
+        slow.record(100_000);
         let rows = [
-            TimingBucket {start:0,metric:"ttfb".into(),device:"desktop".into(),hist:fast},
-            TimingBucket {start:3600,metric:"ttfb".into(),device:"mobile".into(),hist:slow},
+            TimingBucket {
+                start: 0,
+                metric: "ttfb".into(),
+                device: "desktop".into(),
+                hist: fast,
+            },
+            TimingBucket {
+                start: 3600,
+                metric: "ttfb".into(),
+                device: "mobile".into(),
+                hist: slow,
+            },
         ];
         let summary = summarize(&rows, 0, 14400, 7200, 1);
         let merged = &summary["ttfb"]["series"][0];
         assert_eq!(merged["count"], 101);
-        assert!(merged["p99Ms"].as_f64().unwrap() < 20.0, "the one slow device does not receive half the sample weight");
+        assert!(
+            merged["p99Ms"].as_f64().unwrap() < 20.0,
+            "the one slow device does not receive half the sample weight"
+        );
         assert_eq!(merged["p99Ms"], summary["ttfb"]["all"]["p99Ms"]);
         assert!(summary["ttfb"]["series"][1]["p99Ms"].is_null());
         let insufficient = summarize(&rows, 0, 7200, 3600, 2);
@@ -631,7 +678,6 @@ mod tests {
         let single = summarize(&rows[1..], 0, 7200, 3600, 1);
         assert!(single["ttfb"]["series"][1]["p99Ms"].is_number());
     }
-
 
     #[test]
     fn a_valid_beacon_is_clamped_and_classified() {
@@ -641,7 +687,12 @@ mod tests {
         .unwrap();
         assert_eq!(ok.device, "mobile");
         assert_eq!(ok.values, vec![("timeToUsable", 120_000), ("ttfb", 0)]);
-        assert_eq!(parse(br#"{"metrics":[{"name":"fcp","ms":5}]}"#).unwrap().device, "unknown");
+        assert_eq!(
+            parse(br#"{"metrics":[{"name":"fcp","ms":5}]}"#)
+                .unwrap()
+                .device,
+            "unknown"
+        );
     }
 
     #[test]
@@ -661,7 +712,10 @@ mod tests {
         }
         let many = format!(
             r#"{{"metrics":[{}]}}"#,
-            (0..17).map(|_| r#"{"name":"folderLoadCold","ms":1}"#).collect::<Vec<_>>().join(",")
+            (0..17)
+                .map(|_| r#"{"name":"folderLoadCold","ms":1}"#)
+                .collect::<Vec<_>>()
+                .join(",")
         );
         assert!(parse(many.as_bytes()).is_err());
         assert!(parse(&vec![b' '; BODY_CAP + 1]).is_err());
@@ -679,8 +733,16 @@ mod tests {
         assert_eq!(kind_of("folderOpen"), Kind::Folder);
         assert_eq!(kind_of("messageLoadCached"), Kind::Message);
         assert_eq!(kind_of("fcp"), Kind::PageLoad);
-        assert_eq!(parse_kinds(br#"{"metrics":[{"name":"messageLoadCold","ms":1}]}"#), Some(true));
-        assert_eq!(parse_kinds(br#"{"metrics":[{"name":"fcp","ms":1},{"name":"messageLoadCold","ms":1}]}"#), Some(false));
+        assert_eq!(
+            parse_kinds(br#"{"metrics":[{"name":"messageLoadCold","ms":1}]}"#),
+            Some(true)
+        );
+        assert_eq!(
+            parse_kinds(
+                br#"{"metrics":[{"name":"fcp","ms":1},{"name":"messageLoadCold","ms":1}]}"#
+            ),
+            Some(false)
+        );
         assert_eq!(parse_kinds(b"x"), None);
         // Folder or message identity has nowhere to go.
         for body in [
@@ -698,7 +760,11 @@ mod tests {
             instance: String::new(),
             memory: Mutex::new(BTreeMap::new()),
             policy: Mutex::new(None),
-            limiter: Mutex::new(KeyedRateLimiter::new(BEACON_BURST, BEACON_REFILL_PER_SEC, 10)),
+            limiter: Mutex::new(KeyedRateLimiter::new(
+                BEACON_BURST,
+                BEACON_REFILL_PER_SEC,
+                10,
+            )),
             interaction_limiter: Mutex::new(KeyedRateLimiter::new(
                 INTERACTION_BURST,
                 INTERACTION_REFILL_PER_SEC,
@@ -706,9 +772,15 @@ mod tests {
             )),
             tuned: Mutex::new(None),
         };
-        assert_eq!((0..40).filter(|_| recorder.allow("s", true)).count(), INTERACTION_BURST as usize);
+        assert_eq!(
+            (0..40).filter(|_| recorder.allow("s", true)).count(),
+            INTERACTION_BURST as usize
+        );
         // Page-load beacons are unaffected by interaction traffic.
-        assert_eq!((0..40).filter(|_| recorder.allow("s", false)).count(), BEACON_BURST as usize);
+        assert_eq!(
+            (0..40).filter(|_| recorder.allow("s", false)).count(),
+            BEACON_BURST as usize
+        );
     }
 
     #[tokio::test]
@@ -723,7 +795,10 @@ mod tests {
         let snap = recorder.snapshot(t);
         assert_eq!(snap.len(), 2);
         let tti = snap.iter().find(|b| b.metric == "timeToUsable").unwrap();
-        assert_eq!((tti.start, tti.hist.count, tti.hist.sum_ms), (3600 * 500, 2, 2000));
+        assert_eq!(
+            (tti.start, tti.hist.count, tti.hist.sum_ms),
+            (3600 * 500, 2, 2000)
+        );
         store.save_client_timing("i", &snap, t, 30).await.unwrap();
         let rows = store.client_timing_history(0, t + 3600).await.unwrap();
         assert_eq!(rows.len(), 2);
@@ -738,7 +813,8 @@ mod tests {
 
     #[test]
     fn the_default_reports_a_single_sample_without_inventing_empty_percentiles() {
-        let mut histogram = Hist::default(); histogram.record(500);
+        let mut histogram = Hist::default();
+        histogram.record(500);
         let value = stats(&histogram, Policy::default().min_samples as u64);
         assert_eq!(value["count"], 1);
         assert_eq!(value["sufficient"], true);
@@ -757,9 +833,24 @@ mod tests {
         let mut few = Hist::default();
         few.record(500);
         let rows = vec![
-            TimingBucket { start: 0, metric: "ttfb".into(), device: "desktop".into(), hist: h.clone() },
-            TimingBucket { start: 3600, metric: "ttfb".into(), device: "desktop".into(), hist: h },
-            TimingBucket { start: 3600, metric: "load".into(), device: "mobile".into(), hist: few },
+            TimingBucket {
+                start: 0,
+                metric: "ttfb".into(),
+                device: "desktop".into(),
+                hist: h.clone(),
+            },
+            TimingBucket {
+                start: 3600,
+                metric: "ttfb".into(),
+                device: "desktop".into(),
+                hist: h,
+            },
+            TimingBucket {
+                start: 3600,
+                metric: "load".into(),
+                device: "mobile".into(),
+                hist: few,
+            },
         ];
         let v = summarize(&rows, 0, 7200, 3600, 20);
         assert_eq!(v["ttfb"]["all"]["count"], 60);
@@ -770,7 +861,12 @@ mod tests {
         assert_eq!(v["load"]["all"]["meanMs"], 500.0);
         assert_eq!(v["lcp"]["all"]["count"], 0);
         // Interaction metrics summarize like any other and start empty.
-        for m in ["folderLoadCold", "folderLoadCached", "messageLoadCold", "messageLoadCached"] {
+        for m in [
+            "folderLoadCold",
+            "folderLoadCached",
+            "messageLoadCold",
+            "messageLoadCached",
+        ] {
             assert_eq!(v[m]["all"]["count"], 0, "{m}");
         }
     }

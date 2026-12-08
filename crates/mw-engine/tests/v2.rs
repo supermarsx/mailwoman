@@ -1008,7 +1008,10 @@ async fn expired_change_history_requires_resync_for_all_mail_delta_methods() {
     let dir = std::env::temp_dir().join(format!(
         "mw-engine-change-retention-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     ));
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("fixture.db");
@@ -1050,7 +1053,11 @@ async fn expired_change_history_requires_resync_for_all_mail_delta_methods() {
     };
     h.engine.register_backend(
         h.account_id.clone(),
-        AccountRuntime::new(Arc::new(FakeBackend::new()), h.submitter.clone(), "fixture@example.invalid"),
+        AccountRuntime::new(
+            Arc::new(FakeBackend::new()),
+            h.submitter.clone(),
+            "fixture@example.invalid",
+        ),
     );
     for kind in ["Email", "Mailbox", "EmailSubmission"] {
         h.engine
@@ -1119,7 +1126,7 @@ async fn expired_change_history_requires_resync_for_all_mail_delta_methods() {
     for attempt in 0..20 {
         match std::fs::remove_dir_all(&dir) {
             Ok(()) => break,
-            Err(error) if attempt==19 => panic!("fixture cleanup: {error}"),
+            Err(error) if attempt == 19 => panic!("fixture cleanup: {error}"),
             Err(_) => tokio::time::sleep(std::time::Duration::from_millis(25)).await,
         }
     }

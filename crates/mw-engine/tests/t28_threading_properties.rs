@@ -556,7 +556,10 @@ async fn a_row_stored_before_the_properties_existed_is_completed_from_its_messag
     for key in ["messageId", "inReplyTo", "references"] {
         assert!(after.get(key).is_none(), "{key} written back: {after}");
     }
-    assert_eq!((&after["subject"], &after["size"]), (&stored["subject"], &stored["size"]));
+    assert_eq!(
+        (&after["subject"], &after["size"]),
+        (&stored["subject"], &stored["size"])
+    );
 }
 
 /// A request that names its properties and none of the three is not charged

@@ -600,10 +600,22 @@ async fn sequence(prefix: &str, rounds: usize) -> Vec<Seen> {
         for (method, path, headers, body) in [
             (reqwest::Method::GET, String::new(), NAVIGATION, None),
             (reqwest::Method::GET, "/users".to_string(), PAGE_FETCH, None),
-            (reqwest::Method::POST, "/login".to_string(), PAGE_FETCH, Some(login.clone())),
+            (
+                reqwest::Method::POST,
+                "/login".to_string(),
+                PAGE_FETCH,
+                Some(login.clone()),
+            ),
         ] {
             let started = std::time::Instant::now();
-            let a = send(method, &format!("{}{prefix}{path}", s.url), headers, None, body).await;
+            let a = send(
+                method,
+                &format!("{}{prefix}{path}", s.url),
+                headers,
+                None,
+                body,
+            )
+            .await;
             let held = started.elapsed() >= std::time::Duration::from_millis(1400);
             seen.push((a.status, a.comparable_headers(), a.body, held));
         }
@@ -627,12 +639,20 @@ async fn repeated_requests_to_the_old_admin_path_are_accounted_like_an_unknown_p
     let other = sequence(&unknown, rounds).await;
     for (index, (a, b)) in old.iter().zip(&other).enumerate() {
         let what = format!("request {index} (/admin vs {unknown})");
-        assert_eq!(a.0, b.0, "{what}: status ({})", String::from_utf8_lossy(&a.2));
+        assert_eq!(
+            a.0,
+            b.0,
+            "{what}: status ({})",
+            String::from_utf8_lossy(&a.2)
+        );
         assert_eq!(a.1, b.1, "{what}: headers");
         assert_eq!(a.2, b.2, "{what}: body");
         assert_eq!(a.3, b.3, "{what}: held back");
     }
-    assert!(old.iter().all(|seen| seen.0 != 429), "no block reveals the move");
+    assert!(
+        old.iter().all(|seen| seen.0 != 429),
+        "no block reveals the move"
+    );
 }
 
 // ── 3: no leak ──────────────────────────────────────────────────────────────────
@@ -966,7 +986,9 @@ fn shipped_lines() -> Vec<(String, usize, String)> {
     rust_files(&src, &mut files);
     let test_files = test_module_files(&files);
     assert!(
-        test_files.iter().any(|f| f.ends_with("websocket_actions/tests.rs")),
+        test_files
+            .iter()
+            .any(|f| f.ends_with("websocket_actions/tests.rs")),
         "the test-module resolution found {} files, not websocket_actions/tests.rs",
         test_files.len()
     );

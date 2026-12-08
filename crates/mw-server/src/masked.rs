@@ -544,7 +544,10 @@ mod tests {
         // Process-wide; the gate runs with --test-threads=1.
         unsafe { std::env::remove_var(var) };
         let store = store().await;
-        assert_eq!(masked_domain(&store, "Alice@Corp.Example").await, "corp.example");
+        assert_eq!(
+            masked_domain(&store, "Alice@Corp.Example").await,
+            "corp.example"
+        );
         assert_eq!(masked_domain(&store, "no-domain").await, "masked.local");
         crate::newly_effective::test_support::put_global(
             &store,
@@ -552,9 +555,15 @@ mod tests {
             "\"Mask.Example\"",
         )
         .await;
-        assert_eq!(masked_domain(&store, "alice@corp.example").await, "mask.example");
+        assert_eq!(
+            masked_domain(&store, "alice@corp.example").await,
+            "mask.example"
+        );
         unsafe { std::env::set_var(var, "env.example") };
-        assert_eq!(masked_domain(&store, "alice@corp.example").await, "env.example");
+        assert_eq!(
+            masked_domain(&store, "alice@corp.example").await,
+            "env.example"
+        );
         unsafe {
             match old {
                 Some(v) => std::env::set_var(var, v),

@@ -835,9 +835,9 @@ impl ScopedChanges {
                     .metadata
                     .insert("Session".into(), token.clone())
                     .is_some_and(|old| old != token)
-                {
-                    changed.insert("Session".into(), token.into());
-                }
+            {
+                changed.insert("Session".into(), token.into());
+            }
         }
         if let Some(owner) = &scope.personal_owner
             && let Ok(mut rows) = scope
@@ -845,19 +845,19 @@ impl ScopedChanges {
                 .store
                 .personal_records(owner, "notification-center:v1:")
                 .await
-            {
-                rows.sort();
-                if let Ok(json) = serde_json::to_string(&rows) {
-                    let token = crate::push_relay::hash_token(&json);
-                    if scope
-                        .metadata
-                        .insert("Notification".into(), token.clone())
-                        .is_some_and(|old| old != token)
-                    {
-                        changed.insert("Notification".into(), token.into());
-                    }
+        {
+            rows.sort();
+            if let Ok(json) = serde_json::to_string(&rows) {
+                let token = crate::push_relay::hash_token(&json);
+                if scope
+                    .metadata
+                    .insert("Notification".into(), token.clone())
+                    .is_some_and(|old| old != token)
+                {
+                    changed.insert("Notification".into(), token.into());
                 }
             }
+        }
         if !changed.is_empty() {
             self.pending.push_back(serde_json::json!({"@type":"StateChange", "changed":{scope.parent.account_id.clone():changed}}).to_string());
         }

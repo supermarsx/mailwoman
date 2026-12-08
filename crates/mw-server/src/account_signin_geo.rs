@@ -28,9 +28,9 @@
 //! loaded, address not in the database) follow `security.geo.noDatabase` /
 //! `security.geo.notFound` and the older `security.signin.accountGeoLookupFailure`
 //! (`deny` = block); the stricter of the two applies. Default: allowed and logged.
+use crate::geo_lookup::{self, Failure, Outcome, Shared};
 use crate::{AppState, scope_mw::proxy::Cidr};
 use axum::{Json, http::StatusCode, response::IntoResponse, response::Response};
-use crate::geo_lookup::{self, Failure, Outcome, Shared};
 use mw_engine::security::{CountryLookup, country_lookup};
 use mw_store::settings_policy::SettingSubject;
 use serde_json::{Value, json};
@@ -54,7 +54,7 @@ pub(crate) const USER_KEYS: [&str; 3] = [KEYS[0], KEYS[1], KEYS[2]];
 /// Shown wherever the policy is enabled or edited; the clients carry translations.
 pub(crate) const ACCURACY_NOTICE: &str = "Country detection uses an IP geolocation database that can be wrong or out of date. VPNs, mobile carriers, proxies and travel can block a legitimate sign-in or let a foreign one through. Add trusted IP addresses or countries to the allowlist.";
 
-pub(crate) use mw_protection::geography::{valid_country,parse_ip_entry};
+pub(crate) use mw_protection::geography::{parse_ip_entry, valid_country};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
@@ -143,14 +143,22 @@ pub(crate) fn evaluate(
     }
     match policy.mode {
         Mode::Off => Decision::Allow("off"),
-        Mode::Foreign => Decision::Deny(if country.is_some() { "foreign-country" } else { "unknown-country" }),
+        Mode::Foreign => Decision::Deny(if country.is_some() {
+            "foreign-country"
+        } else {
+            "unknown-country"
+        }),
         Mode::Unusual => {
             if prior.countries.is_empty() {
                 Decision::Allow("first-sign-in")
             } else if country.is_some_and(|c| prior.countries.contains(c)) {
                 Decision::Allow("usual-country")
             } else {
-                Decision::Deny(if country.is_some() { "unusual-country" } else { "unknown-country" })
+                Decision::Deny(if country.is_some() {
+                    "unusual-country"
+                } else {
+                    "unknown-country"
+                })
             }
         }
     }
@@ -216,10 +224,9 @@ async fn load(
     subject: &SettingSubject<'_>,
     candidate: Option<(&str, &Value)>,
 ) -> Result<AccountPolicy, ()> {
-    let rows =
-        crate::settings_registry::effective_all(&state.store, subject, |d| wanted(d.key))
-            .await
-            .map_err(|_| ())?;
+    let rows = crate::settings_registry::effective_all(&state.store, subject, |d| wanted(d.key))
+        .await
+        .map_err(|_| ())?;
     from_rows(rows, candidate)
 }
 
@@ -338,7 +345,10 @@ pub(crate) async fn history_view(
         Ok(s) => s,
         Err(r) => return r,
     };
-    private(Json(crate::account_geo_history::view(&state.store, &session.account_id).await).into_response())
+    private(
+        Json(crate::account_geo_history::view(&state.store, &session.account_id).await)
+            .into_response(),
+    )
 }
 pub(crate) async fn history_forget(
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -353,14 +363,22 @@ pub(crate) async fn history_forget(
     }
     crate::audit::security_event(
         &state,
-        crate::audit::SecurityEvent::user(&session.account_id, "signin-geography-history-forgotten"),
+        crate::audit::SecurityEvent::user(
+            &session.account_id,
+            "signin-geography-history-forgotten",
+        ),
     )
     .await;
-    private(Json(crate::account_geo_history::view(&state.store, &session.account_id).await).into_response())
+    private(
+        Json(crate::account_geo_history::view(&state.store, &session.account_id).await)
+            .into_response(),
+    )
 }
 fn private(mut r: Response) -> Response {
-    r.headers_mut()
-        .insert(axum::http::header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+    r.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        "private, no-store".parse().unwrap(),
+    );
     r
 }
 
@@ -528,7 +546,12 @@ mod tests {
             Decision::AllowUnresolved("not-found")
         );
         assert_eq!(
-            evaluate(&p, ip("203.0.113.1"), &CountryLookup::DatabaseUnavailable, &prior(&[])),
+            evaluate(
+                &p,
+                ip("203.0.113.1"),
+                &CountryLookup::DatabaseUnavailable,
+                &prior(&[])
+            ),
             Decision::AllowUnresolved("no-database")
         );
         p.lookup_failure = Failure::Block;
@@ -544,25 +567,48 @@ mod tests {
         use CountryLookup::{DatabaseUnavailable as NoDb, Unknown as NotFound};
         let src = ip("203.0.113.7");
         for mode in [Mode::Foreign, Mode::Unusual] {
-            for (lookup, cause, deny_rule) in
-                [(NoDb, "no-database", "database-unavailable"), (NotFound, "not-found", "country-not-found")]
-            {
+            for (lookup, cause, deny_rule) in [
+                (NoDb, "no-database", "database-unavailable"),
+                (NotFound, "not-found", "country-not-found"),
+            ] {
                 let mut p = policy(mode);
                 // Defaults allow.
-                assert_eq!(evaluate(&p, src, &lookup, &prior(&["PT"])), Decision::AllowUnresolved(cause));
+                assert_eq!(
+                    evaluate(&p, src, &lookup, &prior(&["PT"])),
+                    Decision::AllowUnresolved(cause)
+                );
                 // The shared setting applies to its own cause only.
                 p.shared = if cause == "no-database" {
-                    Shared { no_database: Failure::Block, not_found: Failure::Allow }
+                    Shared {
+                        no_database: Failure::Block,
+                        not_found: Failure::Allow,
+                    }
                 } else {
-                    Shared { no_database: Failure::Allow, not_found: Failure::Block }
+                    Shared {
+                        no_database: Failure::Allow,
+                        not_found: Failure::Block,
+                    }
                 };
-                assert_eq!(evaluate(&p, src, &lookup, &prior(&["PT"])), Decision::Deny(deny_rule));
-                let other = if cause == "no-database" { NotFound } else { NoDb };
-                assert!(matches!(evaluate(&p, src, &other, &prior(&["PT"])), Decision::AllowUnresolved(_)));
+                assert_eq!(
+                    evaluate(&p, src, &lookup, &prior(&["PT"])),
+                    Decision::Deny(deny_rule)
+                );
+                let other = if cause == "no-database" {
+                    NotFound
+                } else {
+                    NoDb
+                };
+                assert!(matches!(
+                    evaluate(&p, src, &other, &prior(&["PT"])),
+                    Decision::AllowUnresolved(_)
+                ));
                 // The feature's own key and the shared key combine as the stricter.
                 p.shared = Shared::default();
                 p.lookup_failure = Failure::Block;
-                assert_eq!(evaluate(&p, src, &lookup, &prior(&["PT"])), Decision::Deny(deny_rule));
+                assert_eq!(
+                    evaluate(&p, src, &lookup, &prior(&["PT"])),
+                    Decision::Deny(deny_rule)
+                );
                 // treat-as-unknown: handled as a country on no list.
                 p.lookup_failure = Failure::Unknown;
                 let expected = match mode {
@@ -575,11 +621,17 @@ mod tests {
         // treat-as-unknown never blocks a first sign-in in unusual mode.
         let mut p = policy(Mode::Unusual);
         p.lookup_failure = Failure::Unknown;
-        assert_eq!(evaluate(&p, src, &NotFound, &prior(&[])), Decision::Allow("first-sign-in"));
+        assert_eq!(
+            evaluate(&p, src, &NotFound, &prior(&[])),
+            Decision::Allow("first-sign-in")
+        );
         // Allowlisted IPs still pass, whatever the failure setting.
         p.lookup_failure = Failure::Block;
         p.ips.push(parse_ip_entry("203.0.113.0/24").unwrap());
-        assert_eq!(evaluate(&p, src, &NoDb, &prior(&["PT"])), Decision::Allow("ip-allowlist"));
+        assert_eq!(
+            evaluate(&p, src, &NoDb, &prior(&["PT"])),
+            Decision::Allow("ip-allowlist")
+        );
     }
 
     #[test]
@@ -587,8 +639,17 @@ mod tests {
         for mode in [Mode::Foreign, Mode::Unusual] {
             let mut p = policy(mode);
             p.lookup_failure = Failure::Block;
-            p.shared = Shared { no_database: Failure::Block, not_found: Failure::Block };
-            for a in ["10.0.0.5", "192.168.1.20", "127.0.0.1", "fd00::1", "169.254.1.1"] {
+            p.shared = Shared {
+                no_database: Failure::Block,
+                not_found: Failure::Block,
+            };
+            for a in [
+                "10.0.0.5",
+                "192.168.1.20",
+                "127.0.0.1",
+                "fd00::1",
+                "169.254.1.1",
+            ] {
                 for l in [CountryLookup::Unknown, CountryLookup::DatabaseUnavailable] {
                     assert_eq!(
                         evaluate(&p, ip(a), &l, &prior(&["PT"])),
@@ -614,7 +675,14 @@ mod tests {
         let net = parse_ip_entry("2001:db8::/32").unwrap();
         assert!(net.contains("2001:db8:ffff::1".parse().unwrap()));
         assert!(!net.contains("2001:db9::1".parse().unwrap()));
-        for bad in ["", "office", "300.1.1.1", "1.2.3.4/33", "::1/129", "1.2.3.4/x"] {
+        for bad in [
+            "",
+            "office",
+            "300.1.1.1",
+            "1.2.3.4/33",
+            "::1/129",
+            "1.2.3.4/x",
+        ] {
             assert!(parse_ip_entry(bad).is_none(), "{bad}");
         }
     }
@@ -673,7 +741,11 @@ mod tests {
         };
         assert_eq!(load("acc-0").await.mode, Mode::Off, "off by default");
         put("acc-1", json!("block-foreign-countries")).await;
-        assert_eq!(load("acc-1").await.mode, Mode::Foreign, "a user value applies");
+        assert_eq!(
+            load("acc-1").await.mode,
+            Mode::Foreign,
+            "a user value applies"
+        );
         // A write that would lock the writer out is visible to the guard's evaluate.
         let mut candidate = load("acc-1").await;
         candidate.countries.insert("PT".into());

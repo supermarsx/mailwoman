@@ -191,13 +191,21 @@ async fn drive(store: Store, root: &std::path::Path, dialect: &str) {
         result(&resp, "c2")["created"]["sub"]["id"].is_string(),
         "[{dialect}] scheduled submission accepted: {resp}"
     );
-    assert_eq!(capture.calls.load(Ordering::SeqCst), 0, "[{dialect}] not sent yet");
+    assert_eq!(
+        capture.calls.load(Ordering::SeqCst),
+        0,
+        "[{dialect}] not sent yet"
+    );
 
     // The sweep runs with its cutoff past both uploads.
     let past_all = chrono::Duration::seconds(-5);
     let removed = store.sweep_uploads(past_all).await.unwrap();
     assert!(
-        store.get_upload(&account_id, &unused).await.unwrap().is_none(),
+        store
+            .get_upload(&account_id, &unused)
+            .await
+            .unwrap()
+            .is_none(),
         "[{dialect}] the unattached upload is removed ({removed} removed)"
     );
 
@@ -216,7 +224,10 @@ async fn drive(store: Store, root: &std::path::Path, dialect: &str) {
     let flat: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
     use base64::Engine as _;
     let b64 = base64::engine::general_purpose::STANDARD.encode(PAYLOAD);
-    assert!(raw.contains("report.bin"), "[{dialect}] attachment name on the wire: {raw}");
+    assert!(
+        raw.contains("report.bin"),
+        "[{dialect}] attachment name on the wire: {raw}"
+    );
     assert!(
         flat.contains(&b64),
         "[{dialect}] attachment bytes on the wire after the sweep: {raw}"

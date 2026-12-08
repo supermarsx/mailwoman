@@ -136,21 +136,25 @@ impl Store {
             .execute(&self.backend)
             .await?;
         let scopes = serde_json::to_string(&row.scopes).unwrap_or_else(|_| "[]".into());
-        q(concat!("INSERT INTO account_restriction(", rcols!(), ") VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,NULL,NULL,NULL)"))
-            .bind(row.id.as_str())
-            .bind(row.account_id.as_str())
-            .bind(row.address.as_str())
-            .bind(row.domain.as_str())
-            .bind(scopes)
-            .bind(row.mail_delivery.as_str())
-            .bind(row.reason.as_str())
-            .bind(row.source.as_str())
-            .bind(row.request_id.clone())
-            .bind(row.created_by.as_str())
-            .bind(row.created_at)
-            .bind(row.expires_at)
-            .execute(&self.backend)
-            .await?;
+        q(concat!(
+            "INSERT INTO account_restriction(",
+            rcols!(),
+            ") VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,NULL,NULL,NULL)"
+        ))
+        .bind(row.id.as_str())
+        .bind(row.account_id.as_str())
+        .bind(row.address.as_str())
+        .bind(row.domain.as_str())
+        .bind(scopes)
+        .bind(row.mail_delivery.as_str())
+        .bind(row.reason.as_str())
+        .bind(row.source.as_str())
+        .bind(row.request_id.clone())
+        .bind(row.created_by.as_str())
+        .bind(row.created_at)
+        .bind(row.expires_at)
+        .execute(&self.backend)
+        .await?;
         Ok(())
     }
 
@@ -176,14 +180,16 @@ impl Store {
     }
 
     pub async fn restriction_get(&self, id: &str) -> Result<Option<RestrictionRow>, StoreError> {
-        Ok(
-            q(concat!("SELECT ", rcols!(), " FROM account_restriction WHERE id=?1"))
-                .bind(id)
-                .fetch_optional(&self.backend)
-                .await?
-                .as_ref()
-                .map(restriction),
-        )
+        Ok(q(concat!(
+            "SELECT ",
+            rcols!(),
+            " FROM account_restriction WHERE id=?1"
+        ))
+        .bind(id)
+        .fetch_optional(&self.backend)
+        .await?
+        .as_ref()
+        .map(restriction))
     }
 
     /// The restriction in force for an account at `now`, if any.
@@ -218,21 +224,28 @@ impl Store {
         active_only: bool,
         now: i64,
     ) -> Result<Vec<RestrictionRow>, StoreError> {
-        let rows = match domain {
-            Some(d) => {
-                q(concat!("SELECT ", rcols!(), " FROM account_restriction WHERE domain=?1 ORDER BY created_at DESC LIMIT ?2"))
-                    .bind(d)
+        let rows =
+            match domain {
+                Some(d) => q(concat!(
+                    "SELECT ",
+                    rcols!(),
+                    " FROM account_restriction WHERE domain=?1 ORDER BY created_at DESC LIMIT ?2"
+                ))
+                .bind(d)
+                .bind(MAX_ROWS)
+                .fetch_all(&self.backend)
+                .await?,
+                None => {
+                    q(concat!(
+                        "SELECT ",
+                        rcols!(),
+                        " FROM account_restriction ORDER BY created_at DESC LIMIT ?1"
+                    ))
                     .bind(MAX_ROWS)
                     .fetch_all(&self.backend)
                     .await?
-            }
-            None => {
-                q(concat!("SELECT ", rcols!(), " FROM account_restriction ORDER BY created_at DESC LIMIT ?1"))
-                    .bind(MAX_ROWS)
-                    .fetch_all(&self.backend)
-                    .await?
-            }
-        };
+                }
+            };
         Ok(rows
             .iter()
             .map(restriction)
@@ -254,18 +267,22 @@ impl Store {
     // ── consent ledger ──────────────────────────────────────────────────────
 
     pub async fn consent_append(&self, row: &ConsentRecord) -> Result<(), StoreError> {
-        q(concat!("INSERT INTO consent_record(", ccols!(), ") VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)"))
-            .bind(row.id.as_str())
-            .bind(row.account_id.as_str())
-            .bind(row.domain.as_str())
-            .bind(row.purpose.as_str())
-            .bind(row.decision.as_str())
-            .bind(row.version)
-            .bind(row.basis.as_str())
-            .bind(row.source.as_str())
-            .bind(row.created_at)
-            .execute(&self.backend)
-            .await?;
+        q(concat!(
+            "INSERT INTO consent_record(",
+            ccols!(),
+            ") VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)"
+        ))
+        .bind(row.id.as_str())
+        .bind(row.account_id.as_str())
+        .bind(row.domain.as_str())
+        .bind(row.purpose.as_str())
+        .bind(row.decision.as_str())
+        .bind(row.version)
+        .bind(row.basis.as_str())
+        .bind(row.source.as_str())
+        .bind(row.created_at)
+        .execute(&self.backend)
+        .await?;
         Ok(())
     }
 
@@ -289,11 +306,15 @@ impl Store {
         &self,
         account_id: &str,
     ) -> Result<Vec<ConsentRecord>, StoreError> {
-        let rows = q(concat!("SELECT ", ccols!(), " FROM consent_record WHERE account_id=?1 ORDER BY created_at, id LIMIT ?2"))
-            .bind(account_id)
-            .bind(MAX_ROWS)
-            .fetch_all(&self.backend)
-            .await?;
+        let rows = q(concat!(
+            "SELECT ",
+            ccols!(),
+            " FROM consent_record WHERE account_id=?1 ORDER BY created_at, id LIMIT ?2"
+        ))
+        .bind(account_id)
+        .bind(MAX_ROWS)
+        .fetch_all(&self.backend)
+        .await?;
         Ok(rows.iter().map(consent).collect())
     }
 
@@ -335,20 +356,62 @@ impl Store {
     /// tracked per row.
     pub async fn privacy_footprint(&self, account_id: &str) -> Result<Footprint, StoreError> {
         const COUNTS: &[(&str, &str)] = &[
-            ("mail", "SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS b FROM messages WHERE account_id=?1"),
-            ("contacts", "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(vcard_raw)),0) AS b FROM contacts WHERE address_book_id IN (SELECT id FROM address_books WHERE account_id=?1)"),
-            ("calendars", "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(ical_raw)),0) AS b FROM events WHERE calendar_id IN (SELECT id FROM calendars WHERE account_id=?1)"),
-            ("notes", "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(body_text_sealed)),0) AS b FROM notes WHERE account_id=?1"),
-            ("sessions", "SELECT COUNT(*) AS n, 0 AS b FROM sessions WHERE account_id=?1"),
-            ("devices", "SELECT COUNT(*) AS n, 0 AS b FROM remembered_device WHERE account_id=?1"),
-            ("signInHistory", "SELECT COUNT(*) AS n, 0 AS b FROM signin_event WHERE account_id=?1"),
-            ("push", "SELECT COUNT(*) AS n, 0 AS b FROM push_subscriptions WHERE account_id=?1"),
-            ("apiKeys", "SELECT COUNT(*) AS n, 0 AS b FROM api_keys WHERE account_id=?1 AND revoked_at IS NULL"),
-            ("rules", "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(content)),0) AS b FROM sieve_script WHERE account_id=?1"),
-            ("searchEmbeddings", "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(vector_sealed)),0) AS b FROM message_embeddings WHERE account_id=?1"),
-            ("tracking", "SELECT COUNT(*) AS n, 0 AS b FROM open_tracking WHERE account_id=?1"),
-            ("consents", "SELECT COUNT(*) AS n, 0 AS b FROM consent_record WHERE account_id=?1"),
-            ("requests", "SELECT COUNT(*) AS n, 0 AS b FROM dsr_request WHERE account_id=?1"),
+            (
+                "mail",
+                "SELECT COUNT(*) AS n, COALESCE(SUM(size),0) AS b FROM messages WHERE account_id=?1",
+            ),
+            (
+                "contacts",
+                "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(vcard_raw)),0) AS b FROM contacts WHERE address_book_id IN (SELECT id FROM address_books WHERE account_id=?1)",
+            ),
+            (
+                "calendars",
+                "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(ical_raw)),0) AS b FROM events WHERE calendar_id IN (SELECT id FROM calendars WHERE account_id=?1)",
+            ),
+            (
+                "notes",
+                "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(body_text_sealed)),0) AS b FROM notes WHERE account_id=?1",
+            ),
+            (
+                "sessions",
+                "SELECT COUNT(*) AS n, 0 AS b FROM sessions WHERE account_id=?1",
+            ),
+            (
+                "devices",
+                "SELECT COUNT(*) AS n, 0 AS b FROM remembered_device WHERE account_id=?1",
+            ),
+            (
+                "signInHistory",
+                "SELECT COUNT(*) AS n, 0 AS b FROM signin_event WHERE account_id=?1",
+            ),
+            (
+                "push",
+                "SELECT COUNT(*) AS n, 0 AS b FROM push_subscriptions WHERE account_id=?1",
+            ),
+            (
+                "apiKeys",
+                "SELECT COUNT(*) AS n, 0 AS b FROM api_keys WHERE account_id=?1 AND revoked_at IS NULL",
+            ),
+            (
+                "rules",
+                "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(content)),0) AS b FROM sieve_script WHERE account_id=?1",
+            ),
+            (
+                "searchEmbeddings",
+                "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(vector_sealed)),0) AS b FROM message_embeddings WHERE account_id=?1",
+            ),
+            (
+                "tracking",
+                "SELECT COUNT(*) AS n, 0 AS b FROM open_tracking WHERE account_id=?1",
+            ),
+            (
+                "consents",
+                "SELECT COUNT(*) AS n, 0 AS b FROM consent_record WHERE account_id=?1",
+            ),
+            (
+                "requests",
+                "SELECT COUNT(*) AS n, 0 AS b FROM dsr_request WHERE account_id=?1",
+            ),
         ];
         let mut items = BTreeMap::new();
         for (name, sql) in COUNTS {
@@ -360,11 +423,12 @@ impl Store {
             items.insert((*name).to_string(), (n, b));
         }
         let target = format!("account:{account_id}");
-        if let Ok(Some(r)) = q("SELECT COUNT(*) AS n, 0 AS b FROM audit_log WHERE actor=?1 OR target=?2")
-            .bind(account_id)
-            .bind(target)
-            .fetch_optional(&self.backend)
-            .await
+        if let Ok(Some(r)) =
+            q("SELECT COUNT(*) AS n, 0 AS b FROM audit_log WHERE actor=?1 OR target=?2")
+                .bind(account_id)
+                .bind(target)
+                .fetch_optional(&self.backend)
+                .await
         {
             items.insert("audit".into(), (r.get_i64("n"), 0));
         }

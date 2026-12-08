@@ -20,7 +20,11 @@ pub fn dsn_ssl_mode(dsn: &str) -> String {
         })
     });
     from_dsn
-        .or_else(|| std::env::var("PGSSLMODE").ok().map(|v| v.to_ascii_lowercase()))
+        .or_else(|| {
+            std::env::var("PGSSLMODE")
+                .ok()
+                .map(|v| v.to_ascii_lowercase())
+        })
         .unwrap_or_else(|| "prefer".into())
 }
 
@@ -32,7 +36,12 @@ pub fn ssl_mode_requires_tls(mode: &str) -> bool {
 /// Refuse a Postgres DSN that does not force TLS when `MW_DB_REQUIRE_TLS` is set.
 pub fn enforce_tls_policy(dsn: &str) -> Result<(), StoreError> {
     let on = std::env::var("MW_DB_REQUIRE_TLS")
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false);
     if on && !ssl_mode_requires_tls(&dsn_ssl_mode(dsn)) {
         return Err(StoreError::Encryption(
@@ -54,39 +63,154 @@ pub struct ColumnCoverage {
     pub sealed: bool,
 }
 
-const fn c(table: &'static str, column: &'static str, what: &'static str, sealed: bool) -> ColumnCoverage {
-    ColumnCoverage { table, column, what, sealed }
+const fn c(
+    table: &'static str,
+    column: &'static str,
+    what: &'static str,
+    sealed: bool,
+) -> ColumnCoverage {
+    ColumnCoverage {
+        table,
+        column,
+        what,
+        sealed,
+    }
 }
 
 /// Sensitive columns, from a search of the `seal(` call sites and the table definitions.
 /// A column absent from this list is not a claim that it is plaintext or sealed.
 pub const SEALED_COLUMN_COVERAGE: &[ColumnCoverage] = &[
-    c("sessions", "sealed_creds", "mailbox credentials of a session", true),
-    c("accounts", "sealed_creds", "stored mailbox credentials", true),
+    c(
+        "sessions",
+        "sealed_creds",
+        "mailbox credentials of a session",
+        true,
+    ),
+    c(
+        "accounts",
+        "sealed_creds",
+        "stored mailbox credentials",
+        true,
+    ),
     c("bodies", "sealed_bytes", "cached message bodies", true),
     c("mailboxes", "sealed_env", "cached message envelopes", true),
-    c("notes", "title_sealed, body_*_sealed, tags_json_sealed", "note content and metadata", true),
-    c("message_embeddings", "vector_sealed", "search embeddings", true),
-    c("totp_secrets", "sealed_secret", "mailbox second-factor secrets", true),
-    c("admin_totp", "sealed_secret", "admin second-factor secrets", true),
-    c("sso_config", "secret_sealed", "identity provider client secret", true),
-    c("ssh_tunnel", "sealed_private_key", "SSH tunnel private keys", true),
-    c("push_config", "vapid_private_sealed", "push signing key", true),
+    c(
+        "notes",
+        "title_sealed, body_*_sealed, tags_json_sealed",
+        "note content and metadata",
+        true,
+    ),
+    c(
+        "message_embeddings",
+        "vector_sealed",
+        "search embeddings",
+        true,
+    ),
+    c(
+        "totp_secrets",
+        "sealed_secret",
+        "mailbox second-factor secrets",
+        true,
+    ),
+    c(
+        "admin_totp",
+        "sealed_secret",
+        "admin second-factor secrets",
+        true,
+    ),
+    c(
+        "sso_config",
+        "secret_sealed",
+        "identity provider client secret",
+        true,
+    ),
+    c(
+        "ssh_tunnel",
+        "sealed_private_key",
+        "SSH tunnel private keys",
+        true,
+    ),
+    c(
+        "push_config",
+        "vapid_private_sealed",
+        "push signing key",
+        true,
+    ),
     c("webhooks", "secret_sealed", "webhook signing secrets", true),
-    c("inbound_webhooks", "secret_sealed", "inbound webhook secrets", true),
+    c(
+        "inbound_webhooks",
+        "secret_sealed",
+        "inbound webhook secrets",
+        true,
+    ),
     c("plugin_kv", "sealed_value", "plugin key-value data", true),
-    c("hosting_connection", "sealed_credential", "hosting provider credentials", true),
-    c("directory_config", "sealed_bind_password", "directory bind password", true),
-    c("egress_proxy", "sealed_refresh_token", "egress proxy tokens", true),
-    c("bridge_oauth_tokens", "sealed_access, sealed_refresh", "bridge OAuth tokens", true),
-    c("dav_account", "sealed_password", "DAV account passwords", true),
-    c("open_tracking", "subject_sealed, recipients_sealed", "tracked-message subject and recipients", true),
-    c("settings", "value", "configuration values (secrets are sealed by their own tables)", false),
+    c(
+        "hosting_connection",
+        "sealed_credential",
+        "hosting provider credentials",
+        true,
+    ),
+    c(
+        "directory_config",
+        "sealed_bind_password",
+        "directory bind password",
+        true,
+    ),
+    c(
+        "egress_proxy",
+        "sealed_refresh_token",
+        "egress proxy tokens",
+        true,
+    ),
+    c(
+        "bridge_oauth_tokens",
+        "sealed_access, sealed_refresh",
+        "bridge OAuth tokens",
+        true,
+    ),
+    c(
+        "dav_account",
+        "sealed_password",
+        "DAV account passwords",
+        true,
+    ),
+    c(
+        "open_tracking",
+        "subject_sealed, recipients_sealed",
+        "tracked-message subject and recipients",
+        true,
+    ),
+    c(
+        "settings",
+        "value",
+        "configuration values (secrets are sealed by their own tables)",
+        false,
+    ),
     c("audit_log", "detail", "administrator action details", false),
-    c("auth_logs", "ip, username", "sign-in attempts with source address", false),
-    c("sessions", "username, ip", "who is signed in and from where", false),
-    c("contacts / events", "all columns", "address book and calendar entries", false),
-    c("data_requests", "subject, notes", "privacy request records", false),
+    c(
+        "auth_logs",
+        "ip, username",
+        "sign-in attempts with source address",
+        false,
+    ),
+    c(
+        "sessions",
+        "username, ip",
+        "who is signed in and from where",
+        false,
+    ),
+    c(
+        "contacts / events",
+        "all columns",
+        "address book and calendar entries",
+        false,
+    ),
+    c(
+        "data_requests",
+        "subject, notes",
+        "privacy request records",
+        false,
+    ),
 ];
 
 impl Store {
@@ -110,11 +234,7 @@ impl Store {
             None => (None, None, None),
         };
         let setting = |sql: &'static str| async move {
-            q(sql)
-                .fetch_one(b)
-                .await
-                .ok()
-                .map(|r| r.get_string_idx(0))
+            q(sql).fetch_one(b).await.ok().map(|r| r.get_string_idx(0))
         };
         let server_ssl = setting("SHOW ssl").await;
         let checksums = setting("SHOW data_checksums").await;
@@ -125,11 +245,12 @@ impl Store {
             .await
             .map(|r| r.get_i64_idx(0) > 0)
             .ok();
-        let pgcrypto_available = q("SELECT count(*) FROM pg_available_extensions WHERE name = 'pgcrypto'")
-            .fetch_one(b)
-            .await
-            .map(|r| r.get_i64_idx(0) > 0)
-            .ok();
+        let pgcrypto_available =
+            q("SELECT count(*) FROM pg_available_extensions WHERE name = 'pgcrypto'")
+                .fetch_one(b)
+                .await
+                .map(|r| r.get_i64_idx(0) > 0)
+                .ok();
         let tde_settings: Vec<String> = q("SELECT name FROM pg_settings WHERE name ILIKE '%tde%' OR name ILIKE '%encrypt%' ORDER BY name LIMIT 20")
             .fetch_all(b)
             .await
@@ -179,7 +300,10 @@ mod tests {
     #[test]
     fn ssl_mode_is_read_from_the_dsn() {
         assert_eq!(dsn_ssl_mode("postgres://u@h/db?sslmode=Require"), "require");
-        assert_eq!(dsn_ssl_mode("postgres://u@h/db?application_name=x&sslmode=verify-full"), "verify-full");
+        assert_eq!(
+            dsn_ssl_mode("postgres://u@h/db?application_name=x&sslmode=verify-full"),
+            "verify-full"
+        );
         assert!(ssl_mode_requires_tls("verify-ca"));
         assert!(!ssl_mode_requires_tls("prefer"));
         assert!(!ssl_mode_requires_tls("disable"));

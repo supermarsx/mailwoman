@@ -38,7 +38,6 @@ mod quoted_addresses;
 pub use build::{Attachment, ComposeExtras, ComposeRequest, InlinePart, build, build_with};
 pub use check::{generate_content_id, validate_content_id, validate_mailbox};
 pub use cid_references::html_cid_references;
-pub use priority::priority_from_headers;
 pub use dsn::{DsnRecipient, DsnReport, parse_dsn};
 pub use header_privacy::{HeaderPrivacyError, strip_mailer_headers};
 pub use mdn::{
@@ -47,8 +46,10 @@ pub use mdn::{
 };
 pub use mdn_standard::{MdnDocument, parse_mdn_document};
 pub use parse::{
-    Parsed, ParsedEnvelope, PartBlob, ReceiptHeaders, decode_charset, parse, parse_draft_import, part_blob,
+    Parsed, ParsedEnvelope, PartBlob, ReceiptHeaders, decode_charset, parse, parse_draft_import,
+    part_blob,
 };
+pub use priority::priority_from_headers;
 
 // Re-export the frozen JMAP types callers map to/from, so downstream crates
 // (mw-smtp, mw-engine) need not depend on `mw-jmap` directly for these.

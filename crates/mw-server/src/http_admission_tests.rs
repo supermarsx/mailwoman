@@ -301,7 +301,10 @@ async fn adaptive_off_has_no_state_and_samples_nothing() {
 
 #[tokio::test]
 async fn with_trusted_forwarding_one_client_holds_at_most_its_share_of_the_queue() {
-    let forwarding = crate::scope_mw::proxy::ProxyConfig::new(crate::scope_mw::proxy::ForwardedMode::Xff, "10.0.0.0/8");
+    let forwarding = crate::scope_mw::proxy::ProxyConfig::new(
+        crate::scope_mw::proxy::ForwardedMode::Xff,
+        "10.0.0.0/8",
+    );
     let admission = Admission::with_forwarding(
         &HttpLimits {
             requests: 1,

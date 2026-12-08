@@ -5,7 +5,11 @@ pub(super) fn source_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-pub(super) fn internal_http_driver(root: &Path, handoff: &Path, report: &Path) -> tokio::process::Command {
+pub(super) fn internal_http_driver(
+    root: &Path,
+    handoff: &Path,
+    report: &Path,
+) -> tokio::process::Command {
     let mut command = tokio::process::Command::new("node");
     command
         .arg(root.join("scripts/perf/http-real-fixture.mjs"))
@@ -33,10 +37,17 @@ async fn internal_node_driver_uses_runtime_source_root_after_build_mount_release
     let root = source_root();
     let mut command = internal_http_driver(&root, &handoff, &report);
     let output = tokio::time::timeout(std::time::Duration::from_secs(10), command.output())
-        .await.expect("bounded internal driver path probe timed out")
+        .await
+        .expect("bounded internal driver path probe timed out")
         .expect("actual Node driver must start from the compiled source root");
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
-    assert_eq!(String::from_utf8(output.stderr).unwrap().trim(), "Invalid URL");
-    assert!(!report.exists(), "pre-dispatch rejection cannot create a campaign report");
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap().trim(),
+        "Invalid URL"
+    );
+    assert!(
+        !report.exists(),
+        "pre-dispatch rejection cannot create a campaign report"
+    );
 }

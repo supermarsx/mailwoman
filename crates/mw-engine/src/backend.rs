@@ -14,7 +14,10 @@
 //!   support; the engine persists whatever the backend returns.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -83,7 +86,9 @@ pub trait AccountBackend: Send + Sync {
 
     /// Explicit opt-in for expiring cached MIME with durable remote coordinates.
     /// Local-only, destructive-retrieval and opaque plugin sources default safe.
-    fn supports_cached_body_refetch(&self) -> bool { false }
+    fn supports_cached_body_refetch(&self) -> bool {
+        false
+    }
     /// Probe capabilities & special-use folders; called once per connect.
     async fn capabilities(&self) -> Result<BackendCaps>;
 
@@ -96,10 +101,13 @@ pub trait AccountBackend: Send + Sync {
 
     /// Explicit user refresh may require a fresh membership/flags baseline.
     /// Providers without a separate baseline operation retain their delta sync.
-    async fn reconcile_mailbox(&self, mbox: &RawMailboxRef, cursor: &SyncCursor) -> Result<MailboxDelta> {
+    async fn reconcile_mailbox(
+        &self,
+        mbox: &RawMailboxRef,
+        cursor: &SyncCursor,
+    ) -> Result<MailboxDelta> {
         self.sync_mailbox(mbox, cursor).await
     }
-
 
     /// Fetch full raw RFC822 bytes for a set of message refs
     /// (handed to `mw-mime` for parsing inside the render jail).
@@ -719,7 +727,11 @@ impl ChangeStream {
 
     /// Mailboxes waiting now.
     pub fn pending(&self) -> usize {
-        self.queue.state.lock().map(|state| state.order.len()).unwrap_or(0)
+        self.queue
+            .state
+            .lock()
+            .map(|state| state.order.len())
+            .unwrap_or(0)
     }
 }
 
@@ -736,14 +748,18 @@ impl Drop for ChangeStream {
 impl ChangeSink {
     /// Wrap a channel sender as a sink (no coalescing; backend tests).
     pub fn new(tx: mpsc::UnboundedSender<ChangeEvent>) -> Self {
-        Self { inner: SinkInner::Channel(tx) }
+        Self {
+            inner: SinkInner::Channel(tx),
+        }
     }
 
     /// A coalescing sink and its stream (see the type docs).
     pub fn coalescing() -> (Self, ChangeStream) {
         let queue = Arc::new(ChangeQueue::default());
         (
-            Self { inner: SinkInner::Coalescing(Arc::new(SenderGuard(queue.clone()))) },
+            Self {
+                inner: SinkInner::Coalescing(Arc::new(SenderGuard(queue.clone()))),
+            },
             ChangeStream { queue },
         )
     }
@@ -810,7 +826,12 @@ mod change_queue_tests {
     use super::*;
 
     fn changed(name: &str) -> ChangeEvent {
-        ChangeEvent::MailboxChanged { mailbox: RawMailboxRef { name: name.into(), uidvalidity: 1 } }
+        ChangeEvent::MailboxChanged {
+            mailbox: RawMailboxRef {
+                name: name.into(),
+                uidvalidity: 1,
+            },
+        }
     }
 
     /// t63 (8): a flood from the upstream server costs at most one pending
@@ -837,7 +858,11 @@ mod change_queue_tests {
         sink.emit(changed("INBOX")).unwrap();
         sink.emit(ChangeEvent::Disconnected).unwrap();
         sink.emit(ChangeEvent::Disconnected).unwrap();
-        assert_eq!(stream.recv().await, Some(ChangeEvent::Disconnected), "a disconnect goes first");
+        assert_eq!(
+            stream.recv().await,
+            Some(ChangeEvent::Disconnected),
+            "a disconnect goes first"
+        );
         let mut rest = 0;
         while stream.pending() > 0 {
             stream.recv().await.unwrap();
@@ -855,9 +880,15 @@ mod change_queue_tests {
         tokio::task::yield_now().await;
         sink.emit(changed("INBOX")).unwrap();
         assert_eq!(
-            tokio::time::timeout(std::time::Duration::from_secs(5), waiter).await.unwrap().unwrap(),
+            tokio::time::timeout(std::time::Duration::from_secs(5), waiter)
+                .await
+                .unwrap()
+                .unwrap(),
             Some(changed("INBOX"))
         );
-        assert!(sink.emit(changed("INBOX")).is_err(), "receiver dropped: the backend stops");
+        assert!(
+            sink.emit(changed("INBOX")).is_err(),
+            "receiver dropped: the backend stops"
+        );
     }
 }

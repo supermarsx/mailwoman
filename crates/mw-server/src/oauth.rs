@@ -921,7 +921,11 @@ async fn pair_envelope_get(
         Ok(session) => session,
         Err(resp) => return resp,
     };
-    match state.v6.pairing.take(&id, &session.id, std::time::Instant::now()) {
+    match state
+        .v6
+        .pairing
+        .take(&id, &session.id, std::time::Instant::now())
+    {
         Ok(envelope) => Json(json!({ "envelopeB64": envelope })).into_response(),
         Err(e) => pairing_error(e),
     }

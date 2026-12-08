@@ -148,8 +148,11 @@ impl Engine {
             self.receipt_policy_action(account, &request).await?
         };
         let scheduled_at = self.store().scheduled_mdn_time(account, email_id).await?;
-        let schedule_allowed = action != Action::None && self.scheduled_mdn_allowed(account).await?;
-        let schedule_sender = if schedule_allowed && request.same_as_sender && !request.from_list
+        let schedule_allowed =
+            action != Action::None && self.scheduled_mdn_allowed(account).await?;
+        let schedule_sender = if schedule_allowed
+            && request.same_as_sender
+            && !request.from_list
             && self.held_mdn_policy(account).await?.is_none()
         {
             normalize_sender(&request.to).ok()
@@ -157,7 +160,9 @@ impl Engine {
             None
         };
         let sender_schedule_at = if let Some(sender) = schedule_sender.as_deref() {
-            self.store().mdn_sender_schedule(account, sender, chrono::Utc::now().timestamp()).await?
+            self.store()
+                .mdn_sender_schedule(account, sender, chrono::Utc::now().timestamp())
+                .await?
         } else {
             None
         };

@@ -693,7 +693,10 @@ async fn a_client_cannot_choose_the_receipt_address() {
     )
     .await;
     assert_invalid(&set, "header");
-    assert!(h.backend.appended.lock().unwrap().is_empty(), "a refused create stores nothing");
+    assert!(
+        h.backend.appended.lock().unwrap().is_empty(),
+        "a refused create stores nothing"
+    );
 
     // Other properties a client might hope are written as headers are not.
     let set = create(
@@ -734,21 +737,40 @@ async fn a_client_cannot_choose_the_receipt_address() {
 #[tokio::test]
 async fn draft_export_renders_attachment_bytes_without_appending_or_sending() {
     let h = setup().await;
-    let image = h.engine.store_upload(&h.account_id, "image/png", PNG).await.unwrap();
-    let file = h.engine.store_upload(&h.account_id, "text/plain", b"Draft attachment").await.unwrap();
+    let image = h
+        .engine
+        .store_upload(&h.account_id, "image/png", PNG)
+        .await
+        .unwrap();
+    let file = h
+        .engine
+        .store_upload(&h.account_id, "text/plain", b"Draft attachment")
+        .await
+        .unwrap();
     let cid = "chart-1@inline.invalid";
-    let spec = with(html_with(&[cid]), json!({
-        "subject": "Draft export",
-        "attachments": [
-            {"blobId":image,"cid":cid,"disposition":"inline","type":"image/png","name":"chart.png"},
-            {"blobId":file,"disposition":"attachment","type":"text/plain","name":"notes.txt"}
-        ],
-    }));
-    let raw = h.engine.render_draft_message(&h.account_id, &spec, None).await.unwrap();
+    let spec = with(
+        html_with(&[cid]),
+        json!({
+            "subject": "Draft export",
+            "attachments": [
+                {"blobId":image,"cid":cid,"disposition":"inline","type":"image/png","name":"chart.png"},
+                {"blobId":file,"disposition":"attachment","type":"text/plain","name":"notes.txt"}
+            ],
+        }),
+    );
+    let raw = h
+        .engine
+        .render_draft_message(&h.account_id, &spec, None)
+        .await
+        .unwrap();
     let message = mail_parser::MessageParser::default().parse(&raw).unwrap();
     assert!(message.body_html(0).unwrap().contains(cid));
     assert!(message.parts.iter().any(|part| part.contents() == PNG));
-    assert!(message.attachments().any(|part| part.contents() == b"Draft attachment"));
+    assert!(
+        message
+            .attachments()
+            .any(|part| part.contents() == b"Draft attachment")
+    );
     assert!(h.backend.appended.lock().unwrap().is_empty());
     assert!(h.submitter.handed().is_empty());
 }
@@ -2303,15 +2325,29 @@ async fn delivery_headers_are_returned_as_address_lists_when_named() {
     )
     .await;
     let got = &result(&resp, "g")["list"][0];
-    assert_eq!(got["header:Delivered-To:asAddresses"][0]["email"], "sales@example.org", "{got}");
-    assert_eq!(got["header:X-Original-To:asAddresses:all"][0][0]["email"], "sales+promo@example.org", "{got}");
+    assert_eq!(
+        got["header:Delivered-To:asAddresses"][0]["email"], "sales@example.org",
+        "{got}"
+    );
+    assert_eq!(
+        got["header:X-Original-To:asAddresses:all"][0][0]["email"], "sales+promo@example.org",
+        "{got}"
+    );
     assert_eq!(got["header:Envelope-To:asAddresses"], Value::Null, "{got}");
     assert!(got.get("header:Received:asAddresses").is_none(), "{got}");
     assert!(got.get("header:Subject:asText").is_none(), "{got}");
 
     // Not asked for: not there, and no body read for it.
-    let plain = jmap(&h, json!([["Email/get", { "ids": [id], "properties": ["subject"] }, "g"]])).await;
-    assert!(result(&plain, "g")["list"][0].get("header:Delivered-To:asAddresses").is_none());
+    let plain = jmap(
+        &h,
+        json!([["Email/get", { "ids": [id], "properties": ["subject"] }, "g"]]),
+    )
+    .await;
+    assert!(
+        result(&plain, "g")["list"][0]
+            .get("header:Delivered-To:asAddresses")
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -2321,23 +2357,53 @@ async fn scheduled_receipts_require_admin_opt_in_and_dispatch_once_at_the_due_ti
     let _ = email(&h, &id).await;
     let now = chrono::Utc::now();
     let due = now + chrono::Duration::minutes(10);
-    assert!(!h.engine.schedule_read_receipt(&h.account_id, &id, "message", Some(due.timestamp())).await.unwrap());
-    h.store.put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
-        key: "receipts.scheduleAllowed".into(),
-        global_value: Some("true".into()),
-        global_locked: false,
-        allow_user_override: false,
-        updated_by: "test".into(),
-        updated_at: now.timestamp(),
-    }).await.unwrap();
-    assert!(h.engine.schedule_read_receipt(&h.account_id, &id, "sender", Some(due.timestamp())).await.unwrap());
-    assert_eq!(h.store.mdn_sender_schedule(&h.account_id, ANN, now.timestamp()).await.unwrap(), Some(due.timestamp()));
+    assert!(
+        !h.engine
+            .schedule_read_receipt(&h.account_id, &id, "message", Some(due.timestamp()))
+            .await
+            .unwrap()
+    );
+    h.store
+        .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+            key: "receipts.scheduleAllowed".into(),
+            global_value: Some("true".into()),
+            global_locked: false,
+            allow_user_override: false,
+            updated_by: "test".into(),
+            updated_at: now.timestamp(),
+        })
+        .await
+        .unwrap();
+    assert!(
+        h.engine
+            .schedule_read_receipt(&h.account_id, &id, "sender", Some(due.timestamp()))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        h.store
+            .mdn_sender_schedule(&h.account_id, ANN, now.timestamp())
+            .await
+            .unwrap(),
+        Some(due.timestamp())
+    );
     let unrelated = find(&h, "plain").await;
-    assert!(!h.engine.schedule_read_receipt(&h.account_id, &unrelated, "enrol", None).await.unwrap());
+    assert!(
+        !h.engine
+            .schedule_read_receipt(&h.account_id, &unrelated, "enrol", None)
+            .await
+            .unwrap()
+    );
     h.engine.dispatch_tick_at(now).await.unwrap();
     assert!(h.submitter.handed().is_empty());
     h.engine.dispatch_tick_at(due).await.unwrap();
     h.engine.dispatch_tick_at(due).await.unwrap();
     assert_eq!(h.submitter.handed().len(), 1);
-    assert_eq!(h.store.scheduled_mdn_time(&h.account_id, &id).await.unwrap(), None);
+    assert_eq!(
+        h.store
+            .scheduled_mdn_time(&h.account_id, &id)
+            .await
+            .unwrap(),
+        None
+    );
 }

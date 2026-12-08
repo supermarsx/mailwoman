@@ -96,7 +96,10 @@ pub(crate) async fn checks(
         .await
         .map(|v| v.as_bool().unwrap_or(true))
         .unwrap_or(true);
-    let enc_db = enc["stores"][0]["state"].as_str().unwrap_or("unknown").to_string();
+    let enc_db = enc["stores"][0]["state"]
+        .as_str()
+        .unwrap_or("unknown")
+        .to_string();
     Ok(vec![
         row(
             "httpAdmission",
@@ -234,7 +237,6 @@ pub(crate) async fn checks(
             json!({"database": enc_db, "warnings": enc_warnings}),
             &["encryption.rotationDays", "encryption.warnings.enabled"],
         ),
-
         row(
             "renderIsolation",
             if state.render_jail_required && state.render_bin.is_none() {

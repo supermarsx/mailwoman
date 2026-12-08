@@ -96,7 +96,9 @@ pub(crate) fn stale_on_error<'a>(
         if max_stale_secs == 0 {
             return None;
         }
-        let found = tier.lookup_swr(&key.route, &key.url, key.ctx, max_stale_secs).await?;
+        let found = tier
+            .lookup_swr(&key.route, &key.url, key.ctx, max_stale_secs)
+            .await?;
         STALE_ON_ERROR.fetch_add(1, Relaxed);
         Some((found.etag, found.png))
     })
@@ -217,7 +219,10 @@ async fn run(job: Revalidate) {
         .response_limit(policy.max_bytes)
         .accept(job.accept);
     if !validators.is_empty() {
-        request = request.conditional(validators.etag.as_deref(), validators.last_modified.as_deref());
+        request = request.conditional(
+            validators.etag.as_deref(),
+            validators.last_modified.as_deref(),
+        );
     }
     let fetched = remote_content::guarded_fetch(
         &job.state,
@@ -234,11 +239,20 @@ async fn run(job: Revalidate) {
     .await;
     let tier = tier::prepare(&policy.image_tier).await;
     match fetched {
-        Ok(Fetched::NotModified { upstream, directives }) => {
+        Ok(Fetched::NotModified {
+            upstream,
+            directives,
+        }) => {
             tier.renew(&job.key.route, &job.key.url, upstream, directives);
             NOT_MODIFIED.fetch_add(1, Relaxed);
         }
-        Ok(Fetched::Body(FetchedBody { raw, content_type, admission, upstream, directives })) => {
+        Ok(Fetched::Body(FetchedBody {
+            raw,
+            content_type,
+            admission,
+            upstream,
+            directives,
+        })) => {
             if raw.len() > policy.max_bytes
                 || remote_content::type_refusal(content_type.as_deref(), &raw).is_some()
             {
@@ -275,7 +289,10 @@ mod tests {
     fn one_revalidation_per_image_and_the_claim_is_released() {
         let h: Hash = 0xfeed_0001;
         let first = claim(h).expect("first claim");
-        assert!(claim(h).is_none(), "a second revalidation of the same image joins the first");
+        assert!(
+            claim(h).is_none(),
+            "a second revalidation of the same image joins the first"
+        );
         assert!(claim(h + 1).is_some(), "another image is independent");
         drop(first);
         assert!(claim(h).is_some(), "released on drop");
@@ -287,7 +304,9 @@ mod tests {
     #[test]
     fn revalidation_slots_are_bounded() {
         let sem = Arc::new(tokio::sync::Semaphore::new(MAX_REVALIDATIONS));
-        let held: Vec<_> = (0..MAX_REVALIDATIONS).map(|_| sem.clone().try_acquire_owned().unwrap()).collect();
+        let held: Vec<_> = (0..MAX_REVALIDATIONS)
+            .map(|_| sem.clone().try_acquire_owned().unwrap())
+            .collect();
         assert!(sem.clone().try_acquire_owned().is_err());
         drop(held);
         assert!(sem.clone().try_acquire_owned().is_ok());

@@ -1245,32 +1245,80 @@ async fn builders_contract(s: Store) {
     // t50hp-e31: the folder read with its first unread id equals the read
     // alone plus the projection's first unread row.
     for mb in w.boxes.iter().chain([&w.other_box]) {
-        let (m, zero, first) = s.mailbox_with_zero_access_and_first_unread(mb).await.unwrap();
+        let (m, zero, first) = s
+            .mailbox_with_zero_access_and_first_unread(mb)
+            .await
+            .unwrap();
         let (alone, zero_alone) = s.get_mailbox_with_zero_access(mb).await.unwrap();
-        assert_eq!((m.id.clone(), m.account_id.clone(), m.unread, m.total, zero), (alone.id, alone.account_id, alone.unread, alone.total, zero_alone));
+        assert_eq!(
+            (m.id.clone(), m.account_id.clone(), m.unread, m.total, zero),
+            (
+                alone.id,
+                alone.account_id,
+                alone.unread,
+                alone.total,
+                zero_alone
+            )
+        );
         let one = [mb.clone()];
-        let q = ProjectionQuery { mailboxes: MailboxScope::In(&one), seen: Some(false), ..ProjectionQuery::account(&m.account_id) };
-        assert_eq!(first, s.projection_ids(&q, 1, 0).await.unwrap().into_iter().next(), "{mb}");
+        let q = ProjectionQuery {
+            mailboxes: MailboxScope::In(&one),
+            seen: Some(false),
+            ..ProjectionQuery::account(&m.account_id)
+        };
+        assert_eq!(
+            first,
+            s.projection_ids(&q, 1, 0).await.unwrap().into_iter().next(),
+            "{mb}"
+        );
     }
-    assert!(matches!(s.mailbox_with_zero_access_and_first_unread("no-such-folder").await, Err(StoreError::NotFound)));
+    assert!(matches!(
+        s.mailbox_with_zero_access_and_first_unread("no-such-folder")
+            .await,
+        Err(StoreError::NotFound)
+    ));
     // Slice 2: folder owner and the members of an id list in one statement.
     for mb in w.boxes.iter().chain([&w.other_box]) {
         let owner = s.get_mailbox(mb).await.unwrap().account_id;
         let one = [mb.clone()];
-        let in_folder = s.projection_ids(&ProjectionQuery { mailboxes: MailboxScope::In(&one), ..ProjectionQuery::account(&owner) }, 1000, 0).await.unwrap();
+        let in_folder = s
+            .projection_ids(
+                &ProjectionQuery {
+                    mailboxes: MailboxScope::In(&one),
+                    ..ProjectionQuery::account(&owner)
+                },
+                1000,
+                0,
+            )
+            .await
+            .unwrap();
         let mut probe: Vec<String> = ids.clone();
         probe.push("no-such-id".into());
-        let (got_owner, mut members) = s.mailbox_owner_and_members(mb, &owner, &probe).await.unwrap();
+        let (got_owner, mut members) = s
+            .mailbox_owner_and_members(mb, &owner, &probe)
+            .await
+            .unwrap();
         assert_eq!(got_owner.as_deref(), Some(owner.as_str()));
-        let mut want: Vec<String> = in_folder.into_iter().filter(|id| probe.contains(id)).collect();
+        let mut want: Vec<String> = in_folder
+            .into_iter()
+            .filter(|id| probe.contains(id))
+            .collect();
         members.sort();
         want.sort();
         assert_eq!(members, want, "{mb}");
         // Another account asking about this folder: owner told, no members.
-        let (_, foreign) = s.mailbox_owner_and_members(mb, "another-account", &probe).await.unwrap();
+        let (_, foreign) = s
+            .mailbox_owner_and_members(mb, "another-account", &probe)
+            .await
+            .unwrap();
         assert!(foreign.is_empty());
     }
-    assert_eq!(s.mailbox_owner_and_members("no-such-folder", &w.account, &ids).await.unwrap(), (None, Vec::new()));
+    assert_eq!(
+        s.mailbox_owner_and_members("no-such-folder", &w.account, &ids)
+            .await
+            .unwrap(),
+        (None, Vec::new())
+    );
     let one = std::slice::from_ref(&w.boxes[0]);
     let two = [w.boxes[0].clone(), w.boxes[1].clone(), w.other_box.clone()];
     let foreign = std::slice::from_ref(&w.other_box);
@@ -1503,22 +1551,48 @@ async fn builders_contract(s: Store) {
         // t50hp-e31: page and total in one statement, at every window, also
         // past the end and with limit 0.
         for (limit, offset) in [(5i64, 3i64), (1, 0), (1000, 0), (0, 0), (5, 10_000)] {
-            let (ids, total) = s.projection_page_counted(query, limit, offset).await.unwrap();
-            assert_eq!(total, expected.len() as u64, "{name}: counted total at {limit}/{offset}");
+            let (ids, total) = s
+                .projection_page_counted(query, limit, offset)
+                .await
+                .unwrap();
+            assert_eq!(
+                total,
+                expected.len() as u64,
+                "{name}: counted total at {limit}/{offset}"
+            );
             assert_eq!(
                 ids,
-                expected.iter().skip(offset as usize).take(limit as usize).cloned().collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .skip(offset as usize)
+                    .take(limit as usize)
+                    .cloned()
+                    .collect::<Vec<_>>(),
                 "{name}: counted page at {limit}/{offset}"
             );
         }
         // t49pg-e5b F2: the anchor's position without reading the ids.
         for (i, anchor) in expected.iter().enumerate().step_by(7) {
-            assert_eq!(s.projection_anchor_position(query, anchor).await.unwrap(), Some(i as u64), "{name}: anchor {i}");
+            assert_eq!(
+                s.projection_anchor_position(query, anchor).await.unwrap(),
+                Some(i as u64),
+                "{name}: anchor {i}"
+            );
         }
         if let Some(outside) = ids.iter().find(|id| !expected.contains(id)) {
-            assert_eq!(s.projection_anchor_position(query, outside).await.unwrap(), None, "{name}: non-member anchor");
+            assert_eq!(
+                s.projection_anchor_position(query, outside).await.unwrap(),
+                None,
+                "{name}: non-member anchor"
+            );
         }
-        assert_eq!(s.projection_anchor_position(query, "no-such-id").await.unwrap(), None, "{name}: unknown anchor");
+        assert_eq!(
+            s.projection_anchor_position(query, "no-such-id")
+                .await
+                .unwrap(),
+            None,
+            "{name}: unknown anchor"
+        );
         // t50hp-e31: the account's folders and the ids in one statement.
         let (boxes, ids) = s
             .projection_ids_with_mailboxes(query.account_id, query, 1000)

@@ -8,22 +8,26 @@
 //! [`backend`] seam; the orchestration itself is filled in by e6.
 
 mod attachment_metadata;
-mod header_projection;
 mod header_metadata;
+mod header_projection;
 mod index_publication;
-mod mail_projection_proof;
-mod request_scope;
 mod mail_data_publication;
-mod unread_count_shortcut;
+mod mail_projection_proof;
 mod query_plan;
+mod request_scope;
+mod unread_count_shortcut;
+pub use index_publication::{
+    AccountIndexErasure, IndexPublicationReceipt, JournalStartup, PublicationAck,
+    PublicationOptions, PublicationStatus,
+};
+pub use mail_data_publication::{
+    PreparedMailOptions, PreparedMailStatus, PreparedMetadataBytes, PreparedMetadataCandidate,
+};
 pub use query_plan::QueryPlanStatus;
 pub use unread_count_shortcut::UnreadCountShortcutStatus;
-pub use mail_data_publication::{PreparedMetadataCandidate,PreparedMetadataBytes,PreparedMailStatus,PreparedMailOptions};
-pub use index_publication::{PublicationOptions, PublicationStatus, IndexPublicationReceipt, AccountIndexErasure, PublicationAck, JournalStartup};
 #[cfg(test)]
 mod index_publication_tests;
 pub use attachment_metadata::encode_message_envelope;
-mod mentions;
 pub mod account;
 pub mod acl;
 pub mod backend;
@@ -37,6 +41,7 @@ mod header_privacy;
 pub mod identity;
 mod initial_sync;
 mod mailbox_status;
+mod mentions;
 pub use mailbox_status::FolderStatus;
 pub mod jmap;
 pub mod maintenance;
@@ -45,9 +50,9 @@ pub mod meta;
 pub mod pim;
 pub mod query;
 pub mod rules;
+mod search_fallback;
 pub mod search_index;
 pub mod search_ram;
-mod search_fallback;
 /// A8 (26.19): opt-in cosine re-rank of `Email/query` hits. Inert unless a
 /// deployment attaches an [`search_semantic::EmbeddingProvider`] AND the request
 /// carries `filter.semantic == true`.
@@ -70,8 +75,8 @@ pub use backend::{
     SyncCursor, WatchHandle,
 };
 pub use engine::{BlobData, Engine};
-pub use mw_search::WriterOptions as SearchWriterOptions;
 pub use jmap::session_json;
+pub use mw_search::WriterOptions as SearchWriterOptions;
 
 // ── V2 frozen types (§2.1/§2.2) authored by e0; logic filled by e9/e10. ──
 pub use change::{ChangeOp, ChangeRecord, ChangeType, Changes, StateChange, StateToken};

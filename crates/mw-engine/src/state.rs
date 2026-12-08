@@ -106,8 +106,10 @@ impl Engine {
         account_id: &str,
         kind: ChangeType,
     ) -> Result<String> {
-        if matches!(kind, ChangeType::Email | ChangeType::Mailbox | ChangeType::EmailSubmission)
-            && let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
+        if matches!(
+            kind,
+            ChangeType::Email | ChangeType::Mailbox | ChangeType::EmailSubmission
+        ) && let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
             && let Some(counters) = frame.mail_counters(self.store()).await
         {
             return Ok(counter(&counters.mail, kind).to_string());
@@ -121,13 +123,18 @@ impl Engine {
     /// otherwise (or when the joint read failed) exactly
     /// [`mw_store::Store::current_state`] (t50hp-e7).
     pub(crate) async fn change_counter(&self, account_id: &str, kind: ChangeType) -> Result<u64> {
-        if matches!(kind, ChangeType::Email | ChangeType::Mailbox | ChangeType::EmailSubmission)
-            && let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
+        if matches!(
+            kind,
+            ChangeType::Email | ChangeType::Mailbox | ChangeType::EmailSubmission
+        ) && let Some(frame) = crate::request_scope::RequestFrame::current(account_id)
             && let Some(counters) = frame.mail_counters(self.store()).await
         {
             return Ok(counter(&counters.mail, kind));
         }
-        Ok(self.store().current_state(account_id, kind.as_str()).await?)
+        Ok(self
+            .store()
+            .current_state(account_id, kind.as_str())
+            .await?)
     }
 
     // ── PIM state tokens + `*/changes` (plan §1.8/§2.2) ─────────────────────
@@ -990,9 +997,10 @@ pub(crate) mod session_state_tests {
                 1,
                 "{what}: one PIM statement; got {folded:#?}"
             );
-            assert!(folded.0[0].sql.contains("change_log_checkpoint"),
-                "{what}: the same statement retains mail checkpoints");
-
+            assert!(
+                folded.0[0].sql.contains("change_log_checkpoint"),
+                "{what}: the same statement retains mail checkpoints"
+            );
         }
 
         /// The end-to-end instrument, through the public entry point: an empty
@@ -1125,27 +1133,30 @@ pub(crate) mod session_state_tests {
 
     #[tokio::test]
     async fn response_state_frame_keeps_sequential_method_tokens_before_and_after_mutation() {
-        let p=Probe::sqlite().await;
-        let account=p.account("state-order").await;
+        let p = Probe::sqlite().await;
+        let account = p.account("state-order").await;
         p.connect(&account);
         let response=p.engine.handle_jmap(&account,&serde_json::json!({"methodCalls":[
             ["Note/get",{"accountId":account},"before"],
             ["Note/set",{"accountId":account,"create":{"n":{"title":"real local mutation"}}},"write"],
             ["Note/get",{"accountId":account},"after"]
         ]})).await;
-        let methods=response["methodResponses"].as_array().unwrap();
-        assert_eq!(methods.len(),3,"{response}");
-        assert_eq!(methods[0][0],"Note/get");
-        assert_eq!(methods[0][1]["state"],"0");
-        assert_eq!(methods[0][1]["list"].as_array().unwrap().len(),0);
-        assert_eq!(methods[1][0],"Note/set");
-        assert!(methods[1][1]["created"]["n"]["id"].is_string(),"{response}");
-        assert_eq!(methods[1][1]["oldState"],"0");
-        assert_eq!(methods[1][1]["newState"],"1");
-        assert_eq!(methods[2][0],"Note/get");
-        assert_eq!(methods[2][1]["state"],"1");
-        assert_eq!(methods[2][1]["list"].as_array().unwrap().len(),1);
-        assert_eq!(response["sessionState"],"e0m0s0p1c0");
+        let methods = response["methodResponses"].as_array().unwrap();
+        assert_eq!(methods.len(), 3, "{response}");
+        assert_eq!(methods[0][0], "Note/get");
+        assert_eq!(methods[0][1]["state"], "0");
+        assert_eq!(methods[0][1]["list"].as_array().unwrap().len(), 0);
+        assert_eq!(methods[1][0], "Note/set");
+        assert!(
+            methods[1][1]["created"]["n"]["id"].is_string(),
+            "{response}"
+        );
+        assert_eq!(methods[1][1]["oldState"], "0");
+        assert_eq!(methods[1][1]["newState"], "1");
+        assert_eq!(methods[2][0], "Note/get");
+        assert_eq!(methods[2][1]["state"], "1");
+        assert_eq!(methods[2][1]["list"].as_array().unwrap().len(), 1);
+        assert_eq!(response["sessionState"], "e0m0s0p1c0");
     }
 
     // ── the connected-account harness (t22-e-perf item 1) ──────────────────
@@ -1317,12 +1328,20 @@ pub(crate) mod session_state_tests {
              (one fresh revision validates the shared resolution inputs). \
              Got {stmts:#?}"
         );
-        assert_eq!(stmts.against("FROM settings_revision"), 1, "one fresh policy revision: {stmts:#?}");
+        assert_eq!(
+            stmts.against("FROM settings_revision"),
+            1,
+            "one fresh policy revision: {stmts:#?}"
+        );
         assert_eq!(
             session_state, 1,
             "one joint change-log statement serves the method state and sessionState; got {stmts:#?}"
         );
-        assert_eq!(stmts.against("FROM changes"), 1, "no separate method state read: {stmts:#?}");
+        assert_eq!(
+            stmts.against("FROM changes"),
+            1,
+            "no separate method state read: {stmts:#?}"
+        );
 
         assert_eq!(
             stmts.against("FROM setting_policy"),

@@ -3,7 +3,11 @@
 use std::sync::Mutex;
 
 #[derive(Default)]
-struct State { epoch: u64, pending: usize, unsupported: bool }
+struct State {
+    epoch: u64,
+    pending: usize,
+    unsupported: bool,
+}
 #[derive(Default)]
 pub(crate) struct Observation(Mutex<State>);
 pub(crate) struct Change<'a>(&'a Observation);
@@ -11,8 +15,11 @@ pub(crate) struct Change<'a>(&'a Observation);
 impl Observation {
     pub(crate) fn begin(&self) -> Change<'_> {
         if let Ok(mut state) = self.0.lock() {
-            if let Some(next) = state.pending.checked_add(1) { state.pending = next; }
-            else { state.unsupported = true; }
+            if let Some(next) = state.pending.checked_add(1) {
+                state.pending = next;
+            } else {
+                state.unsupported = true;
+            }
         }
         Change(self)
     }
@@ -21,7 +28,9 @@ impl Observation {
         (!state.unsupported && state.pending == 0).then_some(state.epoch)
     }
     pub(crate) fn unsupported(&self) {
-        if let Ok(mut state) = self.0.lock() { state.unsupported = true; }
+        if let Ok(mut state) = self.0.lock() {
+            state.unsupported = true;
+        }
     }
 }
 impl Drop for Change<'_> {
@@ -45,7 +54,12 @@ mod tests {
     use std::sync::Arc;
 
     fn doc(id: &str, account: &str) -> IndexDoc {
-        IndexDoc { stable_id:id.into(), account_id:account.into(), body:"unique prepared body".into(), ..Default::default() }
+        IndexDoc {
+            stable_id: id.into(),
+            account_id: account.into(),
+            body: "unique prepared body".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -53,7 +67,12 @@ mod tests {
         let index = Arc::new(Index::open_in_ram().unwrap());
         let owner = index.claim_publication_owner().unwrap();
         let original = index.unowned_projection_stamp().unwrap();
-        index.publish_batch_owned(&owner, &[PublicationChange::Upsert(Arc::new(doc("a", "one")))]).unwrap();
+        index
+            .publish_batch_owned(
+                &owner,
+                &[PublicationChange::Upsert(Arc::new(doc("a", "one")))],
+            )
+            .unwrap();
         assert_eq!(index.unowned_projection_stamp(), Some(original));
         assert_eq!(index.fetch_doc("a").unwrap().unwrap().account_id, "one");
         index.upsert(&doc("b", "two")).unwrap();
@@ -68,7 +87,14 @@ mod tests {
         let first = Arc::new(Index::open_in_ram().unwrap());
         let second = Arc::new(Index::open_in_ram().unwrap());
         let owner = first.claim_publication_owner().unwrap();
-        assert!(second.publish_batch_owned(&owner, &[PublicationChange::Upsert(Arc::new(doc("foreign", "two")))]).is_err());
+        assert!(
+            second
+                .publish_batch_owned(
+                    &owner,
+                    &[PublicationChange::Upsert(Arc::new(doc("foreign", "two")))]
+                )
+                .is_err()
+        );
         assert!(second.fetch_doc("foreign").unwrap().is_none());
         let _raw = first.tantivy();
         assert!(first.unowned_projection_stamp().is_none());

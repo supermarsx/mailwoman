@@ -117,10 +117,19 @@ fn unhex(s: &str) -> anyhow::Result<Vec<u8>> {
 
 pub async fn run(args: ErasureArgs) -> anyhow::Result<()> {
     match args.command {
-        ErasureCommand::ScrubLogs { dir, address, dry_run } => {
+        ErasureCommand::ScrubLogs {
+            dir,
+            address,
+            dry_run,
+        } => {
             let person = scrub_pseudonym(&args.db_path, &address).await?;
             let r = crate::scrub_admin::scrub_log_dir(&dir, &[(address, person)], dry_run);
-            println!("{} line(s) in {} file(s){}", r.lines, r.files, if dry_run { " would change" } else { " changed" });
+            println!(
+                "{} line(s) in {} file(s){}",
+                r.lines,
+                r.files,
+                if dry_run { " would change" } else { " changed" }
+            );
             for e in &r.errors {
                 eprintln!("error: {e}");
             }
@@ -144,10 +153,20 @@ pub async fn run(args: ErasureArgs) -> anyhow::Result<()> {
             let store = Store::open(&args.db_path, server_key()?).await?;
             let h = handover(&store, since).await?;
             std::fs::write(&out, serde_json::to_vec_pretty(&h)?)?;
-            println!("{} tombstone(s) written to {}", h.tombstones.len(), out.display());
+            println!(
+                "{} tombstone(s) written to {}",
+                h.tombstones.len(),
+                out.display()
+            );
             Ok(())
         }
-        ErasureCommand::Restore { backup, to, live_db, tombstones, no_propagate } => {
+        ErasureCommand::Restore {
+            backup,
+            to,
+            live_db,
+            tombstones,
+            no_propagate,
+        } => {
             if to.exists() {
                 bail!("{} already exists", to.display());
             }
@@ -171,7 +190,8 @@ pub async fn run(args: ErasureArgs) -> anyhow::Result<()> {
                 Some(p) => Some(Store::open(p, key.clone()).await?),
                 None => None,
             };
-            let propagate = !no_propagate && propagate_enabled(live.as_ref().unwrap_or(&restored)).await;
+            let propagate =
+                !no_propagate && propagate_enabled(live.as_ref().unwrap_or(&restored)).await;
             if !propagate {
                 println!("restored; erasure replay is off");
                 return Ok(());
@@ -180,7 +200,9 @@ pub async fn run(args: ErasureArgs) -> anyhow::Result<()> {
                 (Some(l), _) => handover(l, watermark).await?,
                 (None, Some(f)) => serde_json::from_slice(&std::fs::read(f)?)?,
                 (None, None) => {
-                    println!("restored; no live database or tombstone file given, so nothing was replayed");
+                    println!(
+                        "restored; no live database or tombstone file given, so nothing was replayed"
+                    );
                     return Ok(());
                 }
             };
@@ -197,7 +219,11 @@ pub async fn run(args: ErasureArgs) -> anyhow::Result<()> {
                     })
                 })
                 .collect::<anyhow::Result<_>>()?;
-            let newer: Vec<Tombstone> = h.tombstones.into_iter().filter(|t| t.seq > watermark).collect();
+            let newer: Vec<Tombstone> = h
+                .tombstones
+                .into_iter()
+                .filter(|t| t.seq > watermark)
+                .collect();
             let report = restored.erasure_replay(&newer, &keys, now()).await;
             println!("{}", serde_json::to_string_pretty(&report)?);
             if !report.errors.is_empty() {

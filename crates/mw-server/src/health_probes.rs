@@ -597,11 +597,25 @@ fn submission_backends(row: &mw_store::DomainConfigRow) -> Vec<crate::domain_sel
             .into_iter()
             .collect();
     }
-    let Ok(config)=crate::domain_config::UpstreamConfig::parse(&row.upstream_json)else{return Vec::new();};
-    if let Some(endpoint)=config.jmap_submission {
-        return vec![Backend{id:"jmap-submission".into(),role:ServiceRole::Submission,protocol:Protocol::Jmap,enabled:true,preferred:false,priority:100,endpoint:None,session_url:Some(endpoint.session_url),ews:None,username:Default::default()}];
+    let Ok(config) = crate::domain_config::UpstreamConfig::parse(&row.upstream_json) else {
+        return Vec::new();
+    };
+    if let Some(endpoint) = config.jmap_submission {
+        return vec![Backend {
+            id: "jmap-submission".into(),
+            role: ServiceRole::Submission,
+            protocol: Protocol::Jmap,
+            enabled: true,
+            preferred: false,
+            priority: 100,
+            endpoint: None,
+            session_url: Some(endpoint.session_url),
+            ews: None,
+            username: Default::default(),
+        }];
     }
-    config.smtp
+    config
+        .smtp
         .map(|endpoint| Backend {
             id: "smtp".into(),
             role: ServiceRole::Submission,
@@ -926,14 +940,23 @@ async fn probe_search(state: &AppState) -> Value {
     } else if status.rebuilding {
         ("warn", "A rebuild is running.".to_string())
     } else if status.validating_membership {
-        ("warn", "The saved search index is being validated. Search can use stored mail.".to_string())
+        (
+            "warn",
+            "The saved search index is being validated. Search can use stored mail.".to_string(),
+        )
     } else if pending > SEARCH_PENDING_WARN {
         (
             "warn",
             format!("{pending} stored message(s) are not in the index yet."),
         )
     } else if status.partial_documents > 0 {
-        ("warn", format!("{} message(s) exceeded the index source budget. Search can use stored mail for those accounts.", status.partial_documents))
+        (
+            "warn",
+            format!(
+                "{} message(s) exceeded the index source budget. Search can use stored mail for those accounts.",
+                status.partial_documents
+            ),
+        )
     } else if !status.persistent {
         ("ok", "Present, kept in memory: it is rebuilt from the store at every start. Set MW_SEARCH_DIR to a directory to keep it on disk.".to_string())
     } else {
@@ -1241,7 +1264,7 @@ pub(crate) fn spawn_metrics_refresher(state: AppState, reg: PluginRegistry) {
         loop {
             tick.tick().await;
             let snapshot = health(&state, Some(&reg), false).await;
-            crate::operational_incidents::observe_health(&state,&snapshot).await;
+            crate::operational_incidents::observe_health(&state, &snapshot).await;
         }
     });
 }
@@ -1260,11 +1283,16 @@ fn below_floor(total: u64, available: u64, floor_percent: u64) -> bool {
 /// The labels of the directories whose filesystem is below the floor. A path
 /// that cannot be measured is skipped for optional paths. The data volume
 /// must be measured to publish a fresh sample.
-fn directories_below_floor(dirs: &[(&'static str, std::path::PathBuf)], floor_percent: u64) -> Option<Vec<&'static str>> {
+fn directories_below_floor(
+    dirs: &[(&'static str, std::path::PathBuf)],
+    floor_percent: u64,
+) -> Option<Vec<&'static str>> {
     let mut low = Vec::new();
     for (label, dir) in dirs {
         match mw_observability::resource_snapshot::disk_space(dir) {
-            Some((total, available)) if below_floor(total, available, floor_percent) => low.push(*label),
+            Some((total, available)) if below_floor(total, available, floor_percent) => {
+                low.push(*label)
+            }
             None if *label == "data" => return None,
             _ => {}
         }
@@ -1281,10 +1309,16 @@ async fn disk_free_floor(state: &AppState) -> Result<u64, mw_store::StoreError> 
         address: "",
         domain: "",
     };
-    Ok(crate::settings_registry::effective_for(&state.store, "health.diskFreeMinPercent", &subject)
+    Ok(
+        crate::settings_registry::effective_for(
+            &state.store,
+            "health.diskFreeMinPercent",
+            &subject,
+        )
         .await?
         .and_then(|e| e.value.as_u64())
-        .map_or(DEFAULT_DISK_FREE_MIN_PERCENT, |v| v.clamp(1, 100)))
+        .map_or(DEFAULT_DISK_FREE_MIN_PERCENT, |v| v.clamp(1, 100)),
+    )
 }
 
 /// The data directory, the upload directory and the on-disk search index
@@ -1340,7 +1374,10 @@ impl ProbeTraffic {
                     self.first_request.notified().await;
                 }
             };
-            if tokio::time::timeout_at(started + interval, traffic).await.is_ok() {
+            if tokio::time::timeout_at(started + interval, traffic)
+                .await
+                .is_ok()
+            {
                 tokio::time::sleep_until(started + BUSY_PROBE_INTERVAL).await;
             }
         } else {
@@ -1372,8 +1409,12 @@ impl Default for Readiness {
 
 impl Readiness {
     pub(crate) async fn refresh(&self, state: &AppState) {
-        let Ok(permit) = self.sample_slot.clone().try_acquire_owned() else { return };
-        let Ok(floor) = disk_free_floor(state).await else { return };
+        let Ok(permit) = self.sample_slot.clone().try_acquire_owned() else {
+            return;
+        };
+        let Ok(floor) = disk_free_floor(state).await else {
+            return;
+        };
         let dirs = readiness_dirs(state);
         let work = tokio::task::spawn_blocking(move || {
             let _permit = permit;
@@ -1389,7 +1430,10 @@ impl Readiness {
 
     fn failure(&self) -> Option<String> {
         let sample = self.sample.read().unwrap_or_else(|p| p.into_inner());
-        match sample.as_ref().filter(|sample| sample.sampled_at.elapsed() < PROBE_SNAPSHOT_MAX_AGE) {
+        match sample
+            .as_ref()
+            .filter(|sample| sample.sampled_at.elapsed() < PROBE_SNAPSHOT_MAX_AGE)
+        {
             Some(sample) if sample.below_floor.is_empty() => None,
             Some(sample) => Some(format!(
                 "not ready: free disk space is below the floor for: {}",
@@ -1413,7 +1457,8 @@ pub(crate) async fn readyz(
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
     if refused.is_some() {
-        return crate::static_handler(axum::extract::State(state), method, original, uri, headers).await;
+        return crate::static_handler(axum::extract::State(state), method, original, uri, headers)
+            .await;
     }
     state.probe_traffic.record();
     let Some(failure) = state.readiness.failure() else {
@@ -1473,9 +1518,15 @@ mod tests {
     #[test]
     fn disk_floor_arithmetic() {
         assert!(!below_floor(0, 0, 50), "no capacity reported is not low");
-        assert!(!below_floor(1000, 50, 5), "exactly 5 percent is at the floor, not below");
+        assert!(
+            !below_floor(1000, 50, 5),
+            "exactly 5 percent is at the floor, not below"
+        );
         assert!(below_floor(1000, 49, 5));
-        assert!(below_floor(1000, 1000, 101), "floor above 100 percent is always below");
+        assert!(
+            below_floor(1000, 1000, 101),
+            "floor above 100 percent is always below"
+        );
         assert!(!below_floor(u64::MAX, u64::MAX, 50));
     }
 
@@ -1488,9 +1539,18 @@ mod tests {
 
     #[test]
     fn probe_interval_depends_on_rate_and_backs_off_without_traffic() {
-        assert_eq!(ProbeTraffic::interval(0, Duration::from_secs(1)), IDLE_PROBE_INTERVAL);
-        assert_eq!(ProbeTraffic::interval(2, Duration::from_secs(1)), NORMAL_PROBE_INTERVAL);
-        assert_eq!(ProbeTraffic::interval(2, Duration::from_millis(250)), BUSY_PROBE_INTERVAL);
+        assert_eq!(
+            ProbeTraffic::interval(0, Duration::from_secs(1)),
+            IDLE_PROBE_INTERVAL
+        );
+        assert_eq!(
+            ProbeTraffic::interval(2, Duration::from_secs(1)),
+            NORMAL_PROBE_INTERVAL
+        );
+        assert_eq!(
+            ProbeTraffic::interval(2, Duration::from_millis(250)),
+            BUSY_PROBE_INTERVAL
+        );
     }
 
     #[test]
@@ -1502,7 +1562,13 @@ mod tests {
             below_floor: Vec::new(),
         });
         assert!(readiness.failure().is_some());
-        readiness.sample.get_mut().unwrap().as_mut().unwrap().sampled_at = Instant::now();
+        readiness
+            .sample
+            .get_mut()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .sampled_at = Instant::now();
         assert!(readiness.failure().is_none());
     }
 

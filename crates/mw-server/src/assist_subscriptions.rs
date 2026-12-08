@@ -139,9 +139,10 @@ fn current_job(key: &str) -> Option<LoginJob> {
         .collect();
     for key in expired {
         if let Some(job) = jobs.remove(&key)
-            && let Some(abort) = job.abort {
-                abort.abort();
-            }
+            && let Some(abort) = job.abort
+        {
+            abort.abort();
+        }
     }
     jobs.get(key).cloned()
 }
@@ -162,15 +163,16 @@ async fn status(State(state): State<AppState>, headers: HeaderMap) -> Response {
         Err(r) => return r,
     };
     if let Some(job) = current_job(&client.owner_key())
-        && (job.state == "pending" || job.state == "failed") {
-            let mut status = SubscriptionStatus::disconnected(client.provider());
-            status.login_status = job.state.into();
-            status.login = job.details;
-            if job.state == "failed" {
-                status.error = Some("login-failed");
-            }
-            return response(status);
+        && (job.state == "pending" || job.state == "failed")
+    {
+        let mut status = SubscriptionStatus::disconnected(client.provider());
+        status.login_status = job.state.into();
+        status.login = job.details;
+        if job.state == "failed" {
+            status.error = Some("login-failed");
         }
+        return response(status);
+    }
     match tokio::time::timeout(Duration::from_secs(30), client.account_status()).await {
         Ok(Ok(status)) => response(status),
         _ => {
@@ -243,12 +245,13 @@ async fn login(
         };
         let key = client.owner_key();
         if let Some(job) = current_job(&key)
-            && job.state == "pending" {
-                let mut status = SubscriptionStatus::disconnected(client.provider());
-                status.login_status = "pending".into();
-                status.login = job.details;
-                return response(status);
-            }
+            && job.state == "pending"
+        {
+            let mut status = SubscriptionStatus::disconnected(client.provider());
+            status.login_status = "pending".into();
+            status.login = job.details;
+            return response(status);
+        }
         let generation = Arc::new(());
         {
             let Ok(mut jobs) = jobs().lock() else {
@@ -279,9 +282,9 @@ async fn login(
                         && jobs
                             .get(&key)
                             .is_some_and(|job| Arc::ptr_eq(&job.generation, &generation))
-                        {
-                            jobs.remove(&key);
-                        }
+                    {
+                        jobs.remove(&key);
+                    }
                     return problem(StatusCode::CONFLICT, "subscriptionClientUnavailable");
                 }
             };
@@ -305,11 +308,11 @@ async fn login(
                     && let Some(job) = jobs
                         .get_mut(&task_key)
                         .filter(|job| Arc::ptr_eq(&job.generation, &task_generation))
-                    {
-                        job.state = if success { "connected" } else { "failed" };
-                        job.details = None;
-                        job.expires = chrono::Utc::now().timestamp() + 60;
-                    }
+                {
+                    job.state = if success { "connected" } else { "failed" };
+                    job.details = None;
+                    job.expires = chrono::Utc::now().timestamp() + 60;
+                }
             });
             job.abort = Some(task.abort_handle());
         }
@@ -333,9 +336,10 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
     };
     if let Ok(mut jobs) = jobs().lock()
         && let Some(job) = jobs.remove(&client.owner_key())
-            && let Some(abort) = job.abort {
-                abort.abort();
-            }
+        && let Some(abort) = job.abort
+    {
+        abort.abort();
+    }
     // Clear the application's sealed token before asking the native client to forget
     // its own login. A native client failure cannot retain the server-side token.
     row.updated_by = session.account_id;

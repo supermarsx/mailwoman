@@ -241,7 +241,7 @@ pub(crate) async fn gate_login(
     ext: &axum::http::Extensions,
     mut args: SessionArgs,
 ) -> Response {
-    args.linked_access=ext.get::<crate::linked_accounts::PasswordProof>().is_some();
+    args.linked_access = ext.get::<crate::linked_accounts::PasswordProof>().is_some();
     let device = crate::security_center::device(headers, ext, args.client_type.as_deref());
     let policy = match crate::security_center::policy(state, &args.account_id, &args.username).await
     {
@@ -856,7 +856,7 @@ async fn passwordless_finish(
             Err(error) => return server_error("resolve primary identity", error),
         };
     let args = SessionArgs {
-        linked_access:false,
+        linked_access: false,
         authentication_method: "passkey",
         primary_identity,
         account_id: account.id.clone(),
@@ -1965,7 +1965,11 @@ fn mask_local_part(email: &str) -> String {
 /// session is only ever placed in the caller's own listing, shaped by
 /// `privacy.sessions.showLinkedOrigin` (`full` | `masked-local-part` | `hidden`).
 /// The origin account id never leaves the server.
-fn session_view(m: &mw_store::SecuritySession, current: &str, origin_mode: &str) -> serde_json::Value {
+fn session_view(
+    m: &mw_store::SecuritySession,
+    current: &str,
+    origin_mode: &str,
+) -> serde_json::Value {
     let mut row = json!({
         "handle": m.handle,
         "username": m.username,
@@ -1982,7 +1986,11 @@ fn session_view(m: &mw_store::SecuritySession, current: &str, origin_mode: &str)
             object.insert("targetEmail".into(), json!(m.username));
             object.insert("originRemoved".into(), json!(linked.origin_email.is_none()));
             if let Some(email) = &linked.origin_email {
-                let shown = if origin_mode == "masked-local-part" { mask_local_part(email) } else { email.clone() };
+                let shown = if origin_mode == "masked-local-part" {
+                    mask_local_part(email)
+                } else {
+                    email.clone()
+                };
                 object.insert("originEmail".into(), json!(shown));
             }
             if let Some(created) = linked.link_created_at {
@@ -2684,7 +2692,12 @@ mod tests {
         assert_eq!(masked["originEmail"], "a***@example.test");
         let hidden = session_view(&row, "x", "hidden");
         assert_eq!(hidden["linkKind"], "linked");
-        for field in ["originEmail", "targetEmail", "originRemoved", "linkCreatedAt"] {
+        for field in [
+            "originEmail",
+            "targetEmail",
+            "originRemoved",
+            "linkCreatedAt",
+        ] {
             assert!(hidden.get(field).is_none(), "{field}");
         }
     }
@@ -2744,7 +2757,7 @@ mod tests {
 
     fn args() -> SessionArgs {
         SessionArgs {
-            linked_access:false,
+            linked_access: false,
             authentication_method: "password",
             primary_identity: crate::primary_identity::VerifiedLoginIdentity::proxy(
                 "https://fixture.example",

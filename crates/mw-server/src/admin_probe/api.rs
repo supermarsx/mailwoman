@@ -64,13 +64,15 @@ async fn forget_trust_table(
     crate::step_up::require_admin(&state, &ctx, crate::step_up::StepUpAction::BanManage).await?;
     // Keep the table adopted for this store before it is cleared.
     let _ = crate::trust_tier::policy(&state.store).await;
-    crate::trust_tier::forget_all(&state.store).await.map_err(|_| {
-        AdminApiError::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "trustTableUnavailable",
-            "The saved known sources could not be cleared",
-        )
-    })?;
+    crate::trust_tier::forget_all(&state.store)
+        .await
+        .map_err(|_| {
+            AdminApiError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "trustTableUnavailable",
+                "The saved known sources could not be cleared",
+            )
+        })?;
     crate::admin_accounts::audit(
         &state,
         &ctx,

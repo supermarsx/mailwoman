@@ -82,7 +82,10 @@ pub(crate) async fn ensure_default_tasks(
             lease_until: None,
         };
         let value = json!({"at": now, "taskId": row.id, "armAfter": arm_after}).to_string();
-        if store.seed_scheduled_task(&marker(kind), &value, &row).await? {
+        if store
+            .seed_scheduled_task(&marker(kind), &value, &row)
+            .await?
+        {
             tracing::info!(
                 kind,
                 arm_after,
@@ -135,8 +138,18 @@ use axum::{
 };
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/retention/jobs", Capability::SettingsRead, list_route);
-    r.admin_endpoint(Method::PUT, "/retention/jobs/{kind}", Capability::SettingsWrite, put_route);
+    r.admin_endpoint(
+        Method::GET,
+        "/retention/jobs",
+        Capability::SettingsRead,
+        list_route,
+    );
+    r.admin_endpoint(
+        Method::PUT,
+        "/retention/jobs/{kind}",
+        Capability::SettingsWrite,
+        put_route,
+    );
 }
 
 fn no_store(v: Value) -> Response {
@@ -199,12 +212,19 @@ pub(crate) async fn job_json(store: &Store, kind: &str, now: i64) -> Result<Valu
     }))
 }
 
-async fn list_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn list_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsRead)?;
     let now = chrono::Utc::now().timestamp();
     let mut jobs = Vec::new();
     for kind in KINDS {
-        jobs.push(job_json(&state.store, kind, now).await.map_err(AdminApiError::internal)?);
+        jobs.push(
+            job_json(&state.store, kind, now)
+                .await
+                .map_err(AdminApiError::internal)?,
+        );
     }
     Ok(no_store(json!({"jobs": jobs, "now": now})))
 }
@@ -265,7 +285,12 @@ pub(crate) async fn set_enabled(
                 })
                 .await?;
             // Seeding must not add a second task later.
-            let _ = store.set_setting(&marker(kind), &json!({"at": now, "by": "console"}).to_string()).await;
+            let _ = store
+                .set_setting(
+                    &marker(kind),
+                    &json!({"at": now, "by": "console"}).to_string(),
+                )
+                .await;
             Ok(true)
         }
     }
@@ -291,7 +316,12 @@ async fn put_route(
             ts: chrono::Utc::now().to_rfc3339(),
             actor: ctx.username.clone(),
             actor_kind: mw_admin::ActorKind::Admin,
-            action: if input.enabled { "retention-job-enabled" } else { "retention-job-disabled" }.into(),
+            action: if input.enabled {
+                "retention-job-enabled"
+            } else {
+                "retention-job-disabled"
+            }
+            .into(),
             target: Some(format!("job:{kind}")),
             detail_json: mw_admin::redact_detail(&json!({"kind": kind, "enabled": input.enabled})),
             ip: None,
@@ -300,7 +330,9 @@ async fn put_route(
             tracing::warn!("retention job audit entry not recorded: {e}");
         }
     }
-    let job = job_json(&state.store, kind, now).await.map_err(AdminApiError::internal)?;
+    let job = job_json(&state.store, kind, now)
+        .await
+        .map_err(AdminApiError::internal)?;
     Ok(no_store(job))
 }
 

@@ -74,7 +74,10 @@ pub(crate) fn native_personal_owner(account: &str) -> String {
 }
 
 impl Store {
-    pub(crate) fn native_subjects_for_verified_account(&self, account: &str) -> VerifiedSessionSubjects {
+    pub(crate) fn native_subjects_for_verified_account(
+        &self,
+        account: &str,
+    ) -> VerifiedSessionSubjects {
         let parts = ["native", account];
         VerifiedSessionSubjects {
             policy: VerifiedPolicySubject {

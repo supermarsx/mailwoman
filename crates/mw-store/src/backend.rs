@@ -111,7 +111,9 @@ impl Backend {
     }
 }
 
-pub(crate) use crate::sqlite_live::sqlite_writer::{Finished, Lane as WriteLane, LaneRequest, WriteLease};
+pub(crate) use crate::sqlite_live::sqlite_writer::{
+    Finished, Lane as WriteLane, LaneRequest, WriteLease,
+};
 
 /// Run one write job: `write_job!(backend, lane, |tx| async { … })`.
 ///
@@ -611,23 +613,39 @@ impl Row {
     /// Logical owned result bytes for the bounded cold publication budget. No
     /// values/SQL leave this method. Driver/allocator overhead is accounted
     /// separately by a conservative fixed per-row charge at the caller.
-    pub(crate) fn retained_data_bytes(&self)->usize {
-        use sqlx::{Column as _,Row as _,TypeInfo as _,ValueRef as _};
-        macro_rules! size { ($row:expr)=>{{
-            let row=$row; let mut total=0usize;
-            for c in row.columns() {
-                let Ok(raw)=row.try_get_raw(c.ordinal()) else {continue;};
-                if raw.is_null() {continue;}
-                let bytes=match c.type_info().name() {
-                    "TEXT"|"VARCHAR"=>row.try_get::<String,_>(c.ordinal()).map(|v|v.len()).unwrap_or(0),
-                    "BLOB"|"BYTEA"=>row.try_get::<Vec<u8>,_>(c.ordinal()).map(|v|v.len()).unwrap_or(0),
-                    _=>16,
-                };
-                total=total.saturating_add(bytes);
-            }
-            total
-        }};}
-        match self {Self::Sqlite(r)=>size!(r),Self::Postgres(r)=>size!(r)}
+    pub(crate) fn retained_data_bytes(&self) -> usize {
+        use sqlx::{Column as _, Row as _, TypeInfo as _, ValueRef as _};
+        macro_rules! size {
+            ($row:expr) => {{
+                let row = $row;
+                let mut total = 0usize;
+                for c in row.columns() {
+                    let Ok(raw) = row.try_get_raw(c.ordinal()) else {
+                        continue;
+                    };
+                    if raw.is_null() {
+                        continue;
+                    }
+                    let bytes = match c.type_info().name() {
+                        "TEXT" | "VARCHAR" => row
+                            .try_get::<String, _>(c.ordinal())
+                            .map(|v| v.len())
+                            .unwrap_or(0),
+                        "BLOB" | "BYTEA" => row
+                            .try_get::<Vec<u8>, _>(c.ordinal())
+                            .map(|v| v.len())
+                            .unwrap_or(0),
+                        _ => 16,
+                    };
+                    total = total.saturating_add(bytes);
+                }
+                total
+            }};
+        }
+        match self {
+            Self::Sqlite(r) => size!(r),
+            Self::Postgres(r) => size!(r),
+        }
     }
     pub(crate) fn get_string(&self, col: &str) -> String {
         match self {
@@ -804,14 +822,19 @@ fn build_unit_text(parts: &[&'static str]) -> UnitText {
                 i += c.len_utf8();
             }
         }
-        text.push_str(";
-");
+        text.push_str(
+            ";
+",
+        );
         slots.push(used);
     }
     UnitText { text, slots }
 }
 fn sqlite_unit_text(parts: &[&'static str]) -> std::borrow::Cow<'static, UnitText> {
-    let key: Vec<(usize, usize)> = parts.iter().map(|s| (s.as_ptr() as usize, s.len())).collect();
+    let key: Vec<(usize, usize)> = parts
+        .iter()
+        .map(|s| (s.as_ptr() as usize, s.len()))
+        .collect();
     if let Some(hit) = READ_UNITS.with(|cache| cache.borrow().get(&key).copied()) {
         return std::borrow::Cow::Borrowed(hit);
     }
@@ -847,7 +870,10 @@ impl Backend {
     /// (SELECT / WITH / VALUES) are accepted. Use it for small sets of reads
     /// that do not depend on each other's results. Telemetry still counts each
     /// statement; the unit's elapsed time is recorded for every statement.
-    pub(crate) async fn fetch_all_unit(&self, reads: Vec<Sql>) -> Result<Vec<Vec<Row>>, sqlx::Error> {
+    pub(crate) async fn fetch_all_unit(
+        &self,
+        reads: Vec<Sql>,
+    ) -> Result<Vec<Vec<Row>>, sqlx::Error> {
         if reads.is_empty() {
             return Ok(Vec::new());
         }
@@ -884,9 +910,10 @@ impl Backend {
                 while let Some(item) = stream.try_next().await? {
                     match item {
                         sqlx::Either::Left(_) => out.push(Vec::new()),
-                        sqlx::Either::Right(row) => {
-                            out.last_mut().expect("current statement").push(Row::Sqlite(row))
-                        }
+                        sqlx::Either::Right(row) => out
+                            .last_mut()
+                            .expect("current statement")
+                            .push(Row::Sqlite(row)),
                     }
                 }
                 drop(stream);
@@ -946,10 +973,16 @@ impl Tx {
     /// Identity of the generation pinned by this transaction, without another
     /// read-lock acquisition (which could wait behind a queued cutover writer).
     pub(crate) fn generation_path(&self) -> Option<std::path::PathBuf> {
-        match self { Self::Sqlite(tx) => Some(tx.generation_path()), Self::Postgres(_) => None }
+        match self {
+            Self::Sqlite(tx) => Some(tx.generation_path()),
+            Self::Postgres(_) => None,
+        }
     }
     pub(crate) async fn rollback(self) -> Result<(), sqlx::Error> {
-        match self { Self::Sqlite(tx) => tx.rollback().await, Self::Postgres(tx) => tx.rollback().await }
+        match self {
+            Self::Sqlite(tx) => tx.rollback().await,
+            Self::Postgres(tx) => tx.rollback().await,
+        }
     }
     /// The group writer's broken batches: close the connection on drop.
     pub(crate) fn close_on_drop(&mut self) {
@@ -964,8 +997,14 @@ impl Tx {
     pub(crate) async fn commit_or_close(self) -> Result<(), sqlx::Error> {
         use crate::pool_telemetry::{CommitBackend, CommitTimer};
         let (mut timer, result) = match self {
-            Tx::Sqlite(t) => (CommitTimer::start(CommitBackend::Sqlite), t.commit_or_close().await),
-            Tx::Postgres(t) => (CommitTimer::start(CommitBackend::Postgres), t.commit().await),
+            Tx::Sqlite(t) => (
+                CommitTimer::start(CommitBackend::Sqlite),
+                t.commit_or_close().await,
+            ),
+            Tx::Postgres(t) => (
+                CommitTimer::start(CommitBackend::Postgres),
+                t.commit().await,
+            ),
         };
         if result.is_ok() {
             timer.success();
@@ -976,7 +1015,10 @@ impl Tx {
         use crate::pool_telemetry::{CommitBackend, CommitTimer};
         let (mut timer, result) = match self {
             Tx::Sqlite(t) => (CommitTimer::start(CommitBackend::Sqlite), t.commit().await),
-            Tx::Postgres(t) => (CommitTimer::start(CommitBackend::Postgres), t.commit().await),
+            Tx::Postgres(t) => (
+                CommitTimer::start(CommitBackend::Postgres),
+                t.commit().await,
+            ),
         };
         if result.is_ok() {
             timer.success();

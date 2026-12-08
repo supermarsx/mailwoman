@@ -486,13 +486,15 @@ fn field_variants_are_read_leniently() {
 fn duplicate_fields_cannot_choose_a_receipt_disposition_or_recipient() {
     let read = |fields: &str| parse_mdn(&report_with(fields));
     // Contradictory dispositions cannot produce an authoritative read status.
-    assert!(read(
-        "Disposition: manual-action/MDN-sent-manually; displayed\r\n\
+    assert!(
+        read(
+            "Disposition: manual-action/MDN-sent-manually; displayed\r\n\
          Disposition: manual-action/MDN-sent-manually; deleted\r\n\
          Final-Recipient: rfc822; first@example.net\r\n\
          Final-Recipient: rfc822; second@example.net\r\n",
-    )
-    .is_none());
+        )
+        .is_none()
+    );
 
     let valid = read("Disposition: displayed\r\nFinal-Recipient: rfc822; first@example.net\r\n")
         .expect("single recipient");

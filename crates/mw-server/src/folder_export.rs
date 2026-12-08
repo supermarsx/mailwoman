@@ -89,8 +89,17 @@ fn problem(status: StatusCode, code: &str, extra: Value) -> Response {
     (status, Json(body)).into_response()
 }
 
-pub(crate) async fn policy(state: &AppState, session: &mw_store::Session) -> Result<Policy, Response> {
-    let unavailable = || problem(StatusCode::SERVICE_UNAVAILABLE, "exportPolicyUnavailable", json!({}));
+pub(crate) async fn policy(
+    state: &AppState,
+    session: &mw_store::Session,
+) -> Result<Policy, Response> {
+    let unavailable = || {
+        problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "exportPolicyUnavailable",
+            json!({}),
+        )
+    };
     let identity = crate::settings_routes::UserSubject::resolved(&state.store, session)
         .await
         .map_err(|_| unavailable())?;
@@ -108,8 +117,12 @@ pub(crate) async fn policy(state: &AppState, session: &mw_store::Session) -> Res
     let enabled = get("export.folder.enabled").await.and_then(|v| v.as_bool());
     let format = get("export.folder.format").await;
     let max_bytes = get("export.folder.maxBytes").await.and_then(|v| v.as_u64());
-    let max_messages = get("export.folder.maxMessages").await.and_then(|v| v.as_u64());
-    let subfolders = get("export.folder.includeSubfolders").await.and_then(|v| v.as_bool());
+    let max_messages = get("export.folder.maxMessages")
+        .await
+        .and_then(|v| v.as_u64());
+    let subfolders = get("export.folder.includeSubfolders")
+        .await
+        .and_then(|v| v.as_bool());
     match (enabled, format, max_bytes, max_messages, subfolders) {
         (Some(enabled), Some(format), Some(bytes), Some(messages), Some(subfolders)) => {
             Ok(Policy::from_values(
@@ -136,15 +149,28 @@ struct Part {
 fn safe_segment(segment: &str) -> String {
     let cleaned: String = segment
         .chars()
-        .map(|c| if c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = cleaned.trim().trim_matches('.');
-    if trimmed.is_empty() { "_".to_string() } else { trimmed.chars().take(120).collect() }
+    if trimmed.is_empty() {
+        "_".to_string()
+    } else {
+        trimmed.chars().take(120).collect()
+    }
 }
 
 /// The exported folder and, when asked, every folder below it.
 fn parts_of(all: &[mw_store::Mailbox], target: &mw_store::Mailbox, subfolders: bool) -> Vec<Part> {
-    let mut parts = vec![Part { mailbox_id: target.id.clone(), dir: String::new() }];
+    let mut parts = vec![Part {
+        mailbox_id: target.id.clone(),
+        dir: String::new(),
+    }];
     if !subfolders {
         return parts;
     }
@@ -171,7 +197,10 @@ fn parts_of(all: &[mw_store::Mailbox], target: &mw_store::Mailbox, subfolders: b
         })
         .collect();
     below.sort_by(|a, b| a.1.cmp(&b.1));
-    parts.extend(below.into_iter().map(|(m, dir)| Part { mailbox_id: m.id.clone(), dir }));
+    parts.extend(below.into_iter().map(|(m, dir)| Part {
+        mailbox_id: m.id.clone(),
+        dir,
+    }));
     parts
 }
 
@@ -194,7 +223,13 @@ pub(crate) fn over_cap(totals: Totals, policy: &Policy) -> Option<&'static str> 
     }
 }
 
-async fn audit(state: &AppState, session: &mw_store::Session, mailbox_id: &str, outcome: &str, detail: Value) {
+async fn audit(
+    state: &AppState,
+    session: &mw_store::Session,
+    mailbox_id: &str,
+    outcome: &str,
+    detail: Value,
+) {
     let mut detail = detail;
     detail["outcome"] = json!(outcome);
     let row = mw_store::AuditRow {
@@ -226,7 +261,11 @@ pub(crate) async fn export_folder(
         return problem(StatusCode::NOT_FOUND, "folderNotFound", json!({}));
     };
     let Some(engine) = state.engine.clone() else {
-        return problem(StatusCode::NOT_IMPLEMENTED, "exportRequiresEngine", json!({}));
+        return problem(
+            StatusCode::NOT_IMPLEMENTED,
+            "exportRequiresEngine",
+            json!({}),
+        );
     };
     let policy = match policy(&state, &session).await {
         Ok(p) => p,
@@ -260,7 +299,10 @@ pub(crate) async fn export_folder(
         return problem(StatusCode::NOT_FOUND, "folderNotFound", json!({}));
     };
     let parts = parts_of(&all, target, subfolders);
-    let mut totals = Totals { folders: parts.len() as u64, ..Totals::default() };
+    let mut totals = Totals {
+        folders: parts.len() as u64,
+        ..Totals::default()
+    };
     for part in &parts {
         match state.store.folder_stats(&part.mailbox_id).await {
             Ok(stats) => {
@@ -299,7 +341,8 @@ pub(crate) async fn export_folder(
     // Taking a whole folder out is a data export: it needs the same fresh password
     // proof as exporting one message (the web client's request wrapper asks for it).
     if let Err(response) =
-        crate::step_up::require_user(&state, &session, crate::step_up::StepUpAction::DataExport).await
+        crate::step_up::require_user(&state, &session, crate::step_up::StepUpAction::DataExport)
+            .await
     {
         return response;
     }
@@ -334,7 +377,10 @@ pub(crate) async fn export_folder(
     }));
     let mut response = Response::new(body);
     let h = response.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/zip"),
+    );
     let name = format!("{top}.zip");
     if let Ok(v) = HeaderValue::from_str(&format!(
         "attachment; filename=\"{}\"; filename*=UTF-8''{}",
@@ -385,8 +431,13 @@ fn mbox_entry_name(top: &str, dir: &str) -> String {
 /// and be copied again into the entry (twice the folder size in memory).
 /// `None` when the message cannot be written as mbox (it is skipped).
 fn mbox_chunk(zip: &mut ZipWriter, open: &mut bool, name: &str, raw: Vec<u8>) -> Option<Vec<u8>> {
-    let entry = mw_export::export_one(&mw_export::RawEmail::new(raw), mw_export::Format::Mbox).ok()?;
-    let mut chunk = if *open { Vec::new() } else { zip.begin_entry(name) };
+    let entry =
+        mw_export::export_one(&mw_export::RawEmail::new(raw), mw_export::Format::Mbox).ok()?;
+    let mut chunk = if *open {
+        Vec::new()
+    } else {
+        zip.begin_entry(name)
+    };
     *open = true;
     zip.entry_data(&entry);
     if chunk.is_empty() {
@@ -476,7 +527,12 @@ fn stream(st: StreamState) -> impl futures_util::Stream<Item = Chunk> {
                 return Some((Ok(axum::body::Bytes::from(chunk)), st));
             }
             if !cur.exhausted {
-                match st.state.store.list_message_ids(&cur.part.mailbox_id, PAGE, cur.offset).await {
+                match st
+                    .state
+                    .store
+                    .list_message_ids(&cur.part.mailbox_id, PAGE, cur.offset)
+                    .await
+                {
                     Ok(ids) => {
                         cur.exhausted = (ids.len() as i64) < PAGE;
                         cur.offset += ids.len() as i64;
@@ -508,7 +564,8 @@ async fn finish(st: &StreamState, outcome: &str) {
         actor_kind: "user".to_string(),
         action: "user-folder-export".to_string(),
         target: Some(st.mailbox_id.clone()),
-        detail_json: json!({ "outcome": outcome, "messages": st.messages, "bytes": st.bytes }).to_string(),
+        detail_json: json!({ "outcome": outcome, "messages": st.messages, "bytes": st.bytes })
+            .to_string(),
         ip: None,
     };
     if let Err(e) = st.state.store.append_audit(&row).await {
@@ -545,8 +602,14 @@ mod tests {
             mailbox("5", "Other"),
         ];
         let parts = parts_of(&all, &all[0], true);
-        let dirs: Vec<_> = parts.iter().map(|p| (p.mailbox_id.as_str(), p.dir.as_str())).collect();
-        assert_eq!(dirs, vec![("1", ""), ("2", "Invoices"), ("3", "Invoices/2026")]);
+        let dirs: Vec<_> = parts
+            .iter()
+            .map(|p| (p.mailbox_id.as_str(), p.dir.as_str()))
+            .collect();
+        assert_eq!(
+            dirs,
+            vec![("1", ""), ("2", "Invoices"), ("3", "Invoices/2026")]
+        );
         assert_eq!(parts_of(&all, &all[0], false).len(), 1);
     }
 
@@ -562,10 +625,37 @@ mod tests {
     fn caps_refuse_by_messages_then_bytes_and_never_exceed_the_zip_entry_limit() {
         let policy = Policy::from_values(true, "both", 1000, 1_000_000, true);
         assert_eq!(policy.max_messages, ZIP_ENTRY_CEILING);
-        assert_eq!(over_cap(Totals { folders: 1, messages: 10, bytes: 1000 }, &policy), None);
-        assert_eq!(over_cap(Totals { folders: 1, messages: 10, bytes: 1001 }, &policy), Some("exportTooLarge"));
         assert_eq!(
-            over_cap(Totals { folders: 1, messages: ZIP_ENTRY_CEILING + 1, bytes: 1 }, &policy),
+            over_cap(
+                Totals {
+                    folders: 1,
+                    messages: 10,
+                    bytes: 1000
+                },
+                &policy
+            ),
+            None
+        );
+        assert_eq!(
+            over_cap(
+                Totals {
+                    folders: 1,
+                    messages: 10,
+                    bytes: 1001
+                },
+                &policy
+            ),
+            Some("exportTooLarge")
+        );
+        assert_eq!(
+            over_cap(
+                Totals {
+                    folders: 1,
+                    messages: ZIP_ENTRY_CEILING + 1,
+                    bytes: 1
+                },
+                &policy
+            ),
             Some("exportTooManyMessages")
         );
     }
@@ -581,7 +671,12 @@ mod tests {
         let mut out = Vec::new();
         for _ in 0..count {
             assert_eq!(u32_at(at), 0x0201_4b50);
-            let (crc, size, name_len, local) = (u32_at(at + 16), u32_at(at + 24), u16_at(at + 28), u32_at(at + 42));
+            let (crc, size, name_len, local) = (
+                u32_at(at + 16),
+                u32_at(at + 24),
+                u16_at(at + 28),
+                u32_at(at + 42),
+            );
             let name = String::from_utf8(zip[at + 46..at + 46 + name_len].to_vec()).unwrap();
             assert_eq!(u32_at(local), 0x0403_4b50);
             let data_at = local + 30 + u16_at(local + 26) + u16_at(local + 28);
@@ -622,7 +717,11 @@ mod tests {
                 let raw = message(folder * MESSAGES + i, BODY);
                 expected.push((
                     name.clone(),
-                    mw_export::export_one(&mw_export::RawEmail::new(raw.clone()), mw_export::Format::Mbox).unwrap(),
+                    mw_export::export_one(
+                        &mw_export::RawEmail::new(raw.clone()),
+                        mw_export::Format::Mbox,
+                    )
+                    .unwrap(),
                 ));
                 let chunk = mbox_chunk(&mut zip, &mut open, &name, raw).unwrap();
                 largest = largest.max(chunk.len());
@@ -631,15 +730,26 @@ mod tests {
             sent.extend_from_slice(&zip.end_entry());
         }
         sent.extend_from_slice(&zip.finish());
-        assert!(sent.len() > 2 * MESSAGES * BODY, "the folders are large: {}", sent.len());
-        assert!(largest < BODY + 1024, "a chunk held more than one message: {largest} bytes");
+        assert!(
+            sent.len() > 2 * MESSAGES * BODY,
+            "the folders are large: {}",
+            sent.len()
+        );
+        assert!(
+            largest < BODY + 1024,
+            "a chunk held more than one message: {largest} bytes"
+        );
         let entries = read_zip(&sent);
         assert_eq!(
             entries.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
             vec!["Top.mbox", "Sub/Sub.mbox"]
         );
         for (name, data) in &entries {
-            let want: Vec<u8> = expected.iter().filter(|(n, _)| n == name).flat_map(|(_, e)| e.clone()).collect();
+            let want: Vec<u8> = expected
+                .iter()
+                .filter(|(n, _)| n == name)
+                .flat_map(|(_, e)| e.clone())
+                .collect();
             assert_eq!(data, &want, "{name}");
         }
     }
@@ -665,8 +775,17 @@ mod tests {
 
     #[test]
     fn the_format_setting_limits_what_is_offered() {
-        assert_eq!(Policy::from_values(true, "zip-eml", 1, 1, true).formats, vec!["eml"]);
-        assert_eq!(Policy::from_values(true, "zip-mbox", 1, 1, true).formats, vec!["mbox"]);
-        assert_eq!(Policy::from_values(true, "both", 1, 1, true).formats, vec!["eml", "mbox"]);
+        assert_eq!(
+            Policy::from_values(true, "zip-eml", 1, 1, true).formats,
+            vec!["eml"]
+        );
+        assert_eq!(
+            Policy::from_values(true, "zip-mbox", 1, 1, true).formats,
+            vec!["mbox"]
+        );
+        assert_eq!(
+            Policy::from_values(true, "both", 1, 1, true).formats,
+            vec!["eml", "mbox"]
+        );
     }
 }

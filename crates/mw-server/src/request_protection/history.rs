@@ -37,7 +37,12 @@ const RULES: [&str; 6] = [
     "botUserAgent",
 ];
 /// Observed and enforced throttles and blocks, in this order.
-const ACTIONS: [&str; 4] = ["throttleObserved", "throttleEnforced", "blockObserved", "blockEnforced"];
+const ACTIONS: [&str; 4] = [
+    "throttleObserved",
+    "throttleEnforced",
+    "blockObserved",
+    "blockEnforced",
+];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Bucket {
@@ -93,7 +98,10 @@ impl Ring {
             while self.buckets.len() >= KEEP_MINUTES {
                 self.buckets.pop_front();
             }
-            self.buckets.push_back(Bucket { minute, ..Bucket::default() });
+            self.buckets.push_back(Bucket {
+                minute,
+                ..Bucket::default()
+            });
         }
         // A clock that stepped back keeps counting into the newest bucket.
         self.buckets.back_mut().expect("a bucket was just pushed")
@@ -121,13 +129,21 @@ impl Ring {
         }
     }
     fn class_count(b: &mut Bucket, class: &str, which: usize) {
-        let at = b.classes.iter().position(|(name, _)| name == class).or_else(|| {
-            let name = if b.classes.len() < MAX_CLASSES { class } else { "other" };
-            b.classes.iter().position(|(n, _)| n == name).or_else(|| {
-                b.classes.push((name.to_owned(), [0; 3]));
-                Some(b.classes.len() - 1)
-            })
-        });
+        let at = b
+            .classes
+            .iter()
+            .position(|(name, _)| name == class)
+            .or_else(|| {
+                let name = if b.classes.len() < MAX_CLASSES {
+                    class
+                } else {
+                    "other"
+                };
+                b.classes.iter().position(|(n, _)| n == name).or_else(|| {
+                    b.classes.push((name.to_owned(), [0; 3]));
+                    Some(b.classes.len() - 1)
+                })
+            });
         if let Some(at) = at {
             b.classes[at].1[which] = b.classes[at].1[which].saturating_add(1);
         }
@@ -158,7 +174,11 @@ impl Ring {
         let mut tiers = [0u64; 3];
         let mut rules = [0u64; 6];
         let mut action_points = vec![[0u32; 4]; n];
-        for b in self.buckets.iter().filter(|b| b.minute * 60 >= start && b.minute * 60 < end) {
+        for b in self
+            .buckets
+            .iter()
+            .filter(|b| b.minute * 60 >= start && b.minute * 60 < end)
+        {
             let at = ((b.minute * 60 - start) / step) as usize;
             for k in 0..3 {
                 points[at][k] = points[at][k].saturating_add(b.total[k]);
@@ -195,9 +215,16 @@ impl Ring {
             let sum = |x: &[u64; 3]| x.iter().sum::<u64>();
             sum(&b.1).cmp(&sum(&a.1)).then_with(|| a.0.cmp(&b.0))
         });
-        let mut ranked: Vec<(usize, u64)> = rules.iter().copied().enumerate().filter(|(_, n)| *n > 0).collect();
+        let mut ranked: Vec<(usize, u64)> = rules
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, n)| *n > 0)
+            .collect();
         ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        let action_totals: Vec<u64> = (0..4).map(|k| action_points.iter().map(|p| u64::from(p[k])).sum()).collect();
+        let action_totals: Vec<u64> = (0..4)
+            .map(|k| action_points.iter().map(|p| u64::from(p[k])).sum())
+            .collect();
         json!({
             "rangeSecs": range_secs,
             "stepSecs": step,
@@ -256,7 +283,10 @@ pub(crate) fn note_tier(tier: usize) {
 }
 /// The history for the last `range_secs` seconds.
 pub(crate) fn summary(range_secs: i64) -> Value {
-    ring().lock().map(|r| r.summary(now(), range_secs)).unwrap_or(Value::Null)
+    ring()
+        .lock()
+        .map(|r| r.summary(now(), range_secs))
+        .unwrap_or(Value::Null)
 }
 
 #[cfg(test)]
@@ -264,7 +294,12 @@ mod tests {
     use super::*;
 
     fn d(action: Action, reason: Option<Reason>, enforced: bool) -> Decision {
-        Decision { action, reason, enforced, retry_after_secs: 0 }
+        Decision {
+            action,
+            reason,
+            enforced,
+            retry_after_secs: 0,
+        }
     }
 
     #[test]
@@ -272,18 +307,39 @@ mod tests {
         let mut ring = Ring::default();
         let t = 1_800_000_000;
         ring.decision(t, "client", &d(Action::Allow, None, false));
-        ring.decision(t, "client", &d(Action::Throttle, Some(Reason::RequestRate), true));
-        ring.decision(t + 1, "ua-ai-training", &d(Action::Block, Some(Reason::BotUserAgent), true));
-        ring.decision(t + 2, "account", &d(Action::Throttle, Some(Reason::ShortRatio), false));
+        ring.decision(
+            t,
+            "client",
+            &d(Action::Throttle, Some(Reason::RequestRate), true),
+        );
+        ring.decision(
+            t + 1,
+            "ua-ai-training",
+            &d(Action::Block, Some(Reason::BotUserAgent), true),
+        );
+        ring.decision(
+            t + 2,
+            "account",
+            &d(Action::Throttle, Some(Reason::ShortRatio), false),
+        );
         ring.class_refused(t + 3, "ai-training");
         ring.tier(t, 0);
         ring.tier(t, 7);
         let v = ring.summary(t + 5, 900);
-        assert_eq!(v["totals"], json!({"evaluated": 5, "allowed": 2, "throttled": 1, "blocked": 2}));
+        assert_eq!(
+            v["totals"],
+            json!({"evaluated": 5, "allowed": 2, "throttled": 1, "blocked": 2})
+        );
         assert_eq!(v["budgets"][0]["throttled"], 1);
         assert_eq!(v["budgets"][3]["blocked"], 2);
-        assert_eq!(v["userAgents"][0], json!({"class": "ai-training", "allowed": 0, "throttled": 0, "blocked": 2}));
-        assert_eq!(v["tiers"], json!({"unknown": 1, "known": 0, "authenticated": 1}));
+        assert_eq!(
+            v["userAgents"][0],
+            json!({"class": "ai-training", "allowed": 0, "throttled": 0, "blocked": 2})
+        );
+        assert_eq!(
+            v["tiers"],
+            json!({"unknown": 1, "known": 0, "authenticated": 1})
+        );
         assert_eq!(v["rules"][0]["count"], 1);
         assert_eq!(v["actions"]["blockEnforced"], 1);
         assert_eq!(v["actions"]["throttleObserved"], 1);
@@ -301,7 +357,10 @@ mod tests {
         assert_eq!(ring.buckets.len(), KEEP_MINUTES);
         let day = ring.summary(t + (KEEP_MINUTES as i64 + 99) * 60, 86_400);
         assert!(day["points"].as_array().unwrap().len() <= POINTS as usize + 1);
-        assert_eq!(day["totals"]["evaluated"].as_u64().unwrap(), KEEP_MINUTES as u64);
+        assert_eq!(
+            day["totals"]["evaluated"].as_u64().unwrap(),
+            KEEP_MINUTES as u64
+        );
         let quarter = ring.summary(t + (KEEP_MINUTES as i64 + 99) * 60, 900);
         assert_eq!(quarter["stepSecs"], 60);
         let seen = quarter["totals"]["evaluated"].as_u64().unwrap();
@@ -312,7 +371,11 @@ mod tests {
     fn user_agent_classes_are_capped_per_bucket() {
         let mut ring = Ring::default();
         for i in 0..40 {
-            ring.decision(1_800_000_000, &format!("ua-c{i}"), &d(Action::Allow, None, false));
+            ring.decision(
+                1_800_000_000,
+                &format!("ua-c{i}"),
+                &d(Action::Allow, None, false),
+            );
         }
         assert!(ring.buckets[0].classes.len() <= MAX_CLASSES + 1);
         assert!(ring.buckets[0].classes.iter().any(|(n, _)| n == "other"));

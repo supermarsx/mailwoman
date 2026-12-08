@@ -1,9 +1,7 @@
 //! Conditional `GET` for the image proxy's revalidation: validators go out as
 //! `If-None-Match` / `If-Modified-Since`, a `304` is `Refusal::Status(304)`, and the
 //! caching headers of the answer are captured (bounded) beside the `ETag`.
-use mw_egress::{
-    Conditional, Hop, Outgoing, Refusal, ResponseMetadata, Target, send_hop,
-};
+use mw_egress::{Conditional, Hop, Outgoing, Refusal, ResponseMetadata, Target, send_hop};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn out<'a>(metadata: &'a ResponseMetadata, conditional: Option<Conditional<'a>>) -> Outgoing<'a> {
@@ -59,10 +57,16 @@ async fn validators_are_sent_and_a_304_is_not_a_redirect_refusal() {
     assert!(matches!(result, Err(Refusal::Status(304))), "{result:?}");
     let head = request.await.unwrap().to_ascii_lowercase();
     assert!(head.contains("if-none-match: \"v1\""), "{head}");
-    assert!(head.contains("if-modified-since: tue, 20 oct 2026 07:28:00 gmt"), "{head}");
+    assert!(
+        head.contains("if-modified-since: tue, 20 oct 2026 07:28:00 gmt"),
+        "{head}"
+    );
     let cache = metadata.cache_headers().expect("cache headers captured");
     assert_eq!(cache.cache_control.as_deref(), Some("max-age=120"));
-    assert_eq!(cache.last_modified.as_deref(), Some("Wed, 21 Oct 2026 07:28:00 GMT"));
+    assert_eq!(
+        cache.last_modified.as_deref(),
+        Some("Wed, 21 Oct 2026 07:28:00 GMT")
+    );
     assert_eq!(metadata.snapshot().unwrap().etag.as_deref(), Some("\"v2\""));
 }
 
@@ -76,8 +80,14 @@ async fn an_unconditional_request_sends_no_validators_and_a_304_stays_a_refusal(
     let body = send_hop(&target, &out(&metadata, None)).await.unwrap();
     assert!(matches!(body, Hop::Body(ref b) if b == b"abc"));
     let head = request.await.unwrap().to_ascii_lowercase();
-    assert!(!head.contains("if-none-match") && !head.contains("if-modified-since"), "{head}");
-    assert_eq!(metadata.cache_headers().unwrap().cache_control.as_deref(), Some("no-store"));
+    assert!(
+        !head.contains("if-none-match") && !head.contains("if-modified-since"),
+        "{head}"
+    );
+    assert_eq!(
+        metadata.cache_headers().unwrap().cache_control.as_deref(),
+        Some("no-store")
+    );
 
     // Without validators a 304 has no meaning to the caller: it is not reported as one.
     let (target, _request) = origin("HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\n\r\n").await;
@@ -90,7 +100,10 @@ async fn an_unconditional_request_sends_no_validators_and_a_304_stays_a_refusal(
 async fn validators_with_control_characters_are_not_sent() {
     let (target, request) = origin("HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\n\r\n").await;
     let metadata = ResponseMetadata::default();
-    let conditional = Conditional { etag: Some("\"x\"\r\nCookie: stolen"), last_modified: None };
+    let conditional = Conditional {
+        etag: Some("\"x\"\r\nCookie: stolen"),
+        last_modified: None,
+    };
     let _ = send_hop(&target, &out(&metadata, Some(conditional))).await;
     let head = request.await.unwrap().to_ascii_lowercase();
     assert!(!head.contains("cookie"), "{head}");

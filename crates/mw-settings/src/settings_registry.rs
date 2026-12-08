@@ -31,15 +31,15 @@
 
 use serde_json::{Value, json};
 
-pub mod link_trust;
-#[path = "file_preview_preferences.rs"]
-mod file_preview_preferences;
-#[path = "snooze_presets.rs"]
-mod snooze_presets;
-#[path = "smart_archive_rules.rs"]
-mod smart_archive_rules;
 #[path = "assistant_configurations.rs"]
 mod assistant_configurations;
+#[path = "file_preview_preferences.rs"]
+mod file_preview_preferences;
+pub mod link_trust;
+#[path = "smart_archive_rules.rs"]
+mod smart_archive_rules;
+#[path = "snooze_presets.rs"]
+mod snooze_presets;
 
 #[path = "regional_format.rs"]
 mod regional_format;
@@ -226,31 +226,50 @@ pub enum Kind {
 mod prepared_mail_registry_tests {
     use super::*;
     #[test]
-    fn default_is_disabled_global_and_exact_runtime_wire_schema(){
-        let def=lookup("performance.preparedMail").unwrap();
-        assert_eq!(def.scopes,Scopes::Global);assert!(!def.user_override);
-        assert_eq!(def.kind.describe(),json!({"type":"preparedMail"}));
-        let value=def.default_value();
-        assert_eq!(value,json!({"enabled":false,"budgetMiB":64,"maxEntries":256,"maxAccounts":128,"idleSeconds":30}));
-        assert_eq!(validate(def,&value,"value").unwrap(),value);
+    fn default_is_disabled_global_and_exact_runtime_wire_schema() {
+        let def = lookup("performance.preparedMail").unwrap();
+        assert_eq!(def.scopes, Scopes::Global);
+        assert!(!def.user_override);
+        assert_eq!(def.kind.describe(), json!({"type":"preparedMail"}));
+        let value = def.default_value();
+        assert_eq!(
+            value,
+            json!({"enabled":false,"budgetMiB":64,"maxEntries":256,"maxAccounts":128,"idleSeconds":30})
+        );
+        assert_eq!(validate(def, &value, "value").unwrap(), value);
     }
     #[test]
-    fn finite_target_profile_caps_and_lower_bounds_are_accepted(){
-        let def=lookup("performance.preparedMail").unwrap();
-        for value in [json!({"enabled":true,"budgetMiB":16,"maxEntries":1,"maxAccounts":1,"idleSeconds":1}),json!({"enabled":true,"budgetMiB":16384,"maxEntries":100000,"maxAccounts":10000,"idleSeconds":3600})] {
-            assert_eq!(validate(def,&value,"value").unwrap(),value);
+    fn finite_target_profile_caps_and_lower_bounds_are_accepted() {
+        let def = lookup("performance.preparedMail").unwrap();
+        for value in [
+            json!({"enabled":true,"budgetMiB":16,"maxEntries":1,"maxAccounts":1,"idleSeconds":1}),
+            json!({"enabled":true,"budgetMiB":16384,"maxEntries":100000,"maxAccounts":10000,"idleSeconds":3600}),
+        ] {
+            assert_eq!(validate(def, &value, "value").unwrap(), value);
         }
     }
     #[test]
-    fn malformed_missing_extra_and_overlimit_policy_cannot_be_saved(){
-        let def=lookup("performance.preparedMail").unwrap();
-        for (key,value) in [("enabled",json!("true")),("budgetMiB",json!(15)),("budgetMiB",json!(16385)),("budgetMiB",json!(16.5)),("maxEntries",json!(0)),("maxEntries",json!(100001)),("maxAccounts",json!(10001)),("idleSeconds",json!(3601)),("unknown",json!(false))] {
-            let mut changed=def.default_value();changed[key]=value;
-            assert!(validate(def,&changed,"value").is_err(),"{key}");
+    fn malformed_missing_extra_and_overlimit_policy_cannot_be_saved() {
+        let def = lookup("performance.preparedMail").unwrap();
+        for (key, value) in [
+            ("enabled", json!("true")),
+            ("budgetMiB", json!(15)),
+            ("budgetMiB", json!(16385)),
+            ("budgetMiB", json!(16.5)),
+            ("maxEntries", json!(0)),
+            ("maxEntries", json!(100001)),
+            ("maxAccounts", json!(10001)),
+            ("idleSeconds", json!(3601)),
+            ("unknown", json!(false)),
+        ] {
+            let mut changed = def.default_value();
+            changed[key] = value;
+            assert!(validate(def, &changed, "value").is_err(), "{key}");
         }
-        let mut missing=def.default_value();missing.as_object_mut().unwrap().remove("enabled");
-        assert!(validate(def,&missing,"value").is_err());
-        assert!(validate(def,&Value::Null,"value").is_err());
+        let mut missing = def.default_value();
+        missing.as_object_mut().unwrap().remove("enabled");
+        assert!(validate(def, &missing, "value").is_err());
+        assert!(validate(def, &Value::Null, "value").is_err());
     }
 }
 
@@ -258,10 +277,12 @@ impl Kind {
     /// The wire description the admin UI validates against (UX5).
     pub fn describe(&self) -> Value {
         match *self {
-            Kind::AssistantLimits=>json!({"type":"assistantLimits"}),
+            Kind::AssistantLimits => json!({"type":"assistantLimits"}),
             Kind::SmartArchiveRules => json!({"type":"smartArchiveRules","maxItems":100}),
             Kind::AssistantRules => json!({"type":"assistantRules","maxItems":32}),
-            Kind::AssistantConfigurations => json!({"type":"assistantConfigurations","maxItems":20}),
+            Kind::AssistantConfigurations => {
+                json!({"type":"assistantConfigurations","maxItems":20})
+            }
             Kind::AssistantTriggers => json!({"type":"assistantTriggers","maxItems":20}),
             Kind::PreparedMail => json!({"type":"preparedMail"}),
             Kind::DatabasePool => json!({"type":"databasePool","restartRequired":true}),
@@ -575,7 +596,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail",
         "Offer original folder for reply copies"
     ),
-    def!("mail.signaturePosition", Kind::Enum(&["above-quote", "end"]), "\"above-quote\"", GDU, "mail", "Default signature placement: after your text before quoted content, or at the end of the entire message"),
+    def!(
+        "mail.signaturePosition",
+        Kind::Enum(&["above-quote", "end"]),
+        "\"above-quote\"",
+        GDU,
+        "mail",
+        "Default signature placement: after your text before quoted content, or at the end of the entire message"
+    ),
     def!(
         "mail.forwardMode",
         Kind::Enum(&["inline", "attachment"]),
@@ -648,26 +676,184 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail",
         "Close the open message when it is deleted"
     ),
-    def!("mail.cache.persistLists",Kind::Bool,"true",GDU,"mail","Persist encrypted message-list header records in this browser by default; body persistence remains separately opt-in"),
-    def!("mail.cache.listRetentionSeconds",int(3600,94608000),"2592000",GDU,"mail","Browser message-list header retention in seconds, from one hour to three years; default thirty days"),
-    def!("mail.cache.deltaUpdates",Kind::Bool,"true",GDU,"mail","Reconcile cached message lists with delta updates on reopen; fall back to a full query when necessary"),
-    def!("ui.contextMenus",Kind::StringList{max_len:256,max_item:256},"[]",GDU,"appearance","Sparse context menu order and visibility preferences: show:family/item or hide:family/item; current authorization still applies"),
-    def!("mail.selectAllMode",Kind::Enum(&["context","list","message","native"]),"\"context\"",GDU,"mail","Ctrl+A destination: context follows the focused or hovered mail surface; list selects messages, message selects body text, native preserves browser behavior"),
-    def!("mail.selectAllPreferHovered",Kind::Bool,"true",GDU,"mail","In context select-all mode, prefer the mail surface under the pointer when focus is not in an editable field"),
-    def!("mail.bulkActions",Kind::StringList{max_len:19,max_item:32},r#"["quick:archive","quick:delete","quick:move","quick:read","quick:flag","quick:spam","quick:labels","quick:forward","quick:download","quick:download-attachments","more:properties"]"#,GDU,"mail","Ordered bulk selection actions using quick: or more: placement; omitted actions are hidden, all-folder presets hidden by default"),
-    def!("mail.rowActions",Kind::StringList{max_len:8,max_item:32},r#"["quick:view-draft","quick:pin","quick:snooze","quick:label","quick:flag","quick:archive","quick:delete"]"#,GDU,"mail","Ordered message-list quick actions: quick: or more: placement; omitted actions are hidden"),
-    def!("mail.smartArchive.rules",Kind::SmartArchiveRules,"[]",GDU,"mail","Ordered explicit Smart Archive rules bound to a mailbox and storage authority; first match wins, with literal sender, domain, subject and complete body criteria"),
-    def!("mail.smartArchive.enabled",Kind::Bool,"false",GDU,"mail","Enable sender, domain and conversation based Smart Archive suggestions"),
-    def!("mail.smartArchive.replaceArchive",Kind::Bool,"false",GDU,"mail","Replace the main Archive action with Smart Archive; ordinary Archive remains in context menus"),
-    def!("mail.smartArchive.strategy",Kind::Enum(&["sender","domain","conversation","sender-frequency","ai-context"]),"\"sender\"",GDU,"mail","Default Smart Archive matching strategy"),
-    def!("mail.smartArchive.multipleFolders",Kind::Enum(&["ask","latest","most-used"]),"\"ask\"",GDU,"mail","How Smart Archive resolves multiple matching destination folders"),
-    def!("mail.smartArchive.confirmation",Kind::Enum(&["always","when-needed","never"]),"\"when-needed\"",GDU,"mail","Smart Archive confirmation policy; required folder choices still ask"),
-    def!("mail.smartArchive.fallback",Kind::Enum(&["archive","choose","cancel"]),"\"archive\"",GDU,"mail","Smart Archive behavior when no matching filed messages are found"),
-    def!("mail.smartArchive.historyLimit",int(10,100000),"1000",GDU,"mail","Maximum history metadata records inspected per eligible Smart Archive folder; scan-limit warnings distinguish incomplete history"),
-    def!("mail.smartArchive.historyDays",int(0,36500),"0",GDU,"mail","Smart Archive history age in days; 0 includes every date, applied independently in every eligible folder"),
-    def!("mail.smartArchive.includeSubdomains",Kind::Bool,"false",GDU,"mail","Include subdomains when Smart Archive matches a sender domain"),
-    def!("mail.smartArchive.excludedFolders",Kind::StringList{max_len:100,max_item:256},r#"["role:inbox","role:sent","role:drafts","role:junk","role:trash"]"#,GDU,"mail","Folders excluded from Smart Archive suggestions: role:name or id:folder-id"),
-    def!("reader.actions.smart-archive",Kind::Enum(&["toolbar","menu","hidden"]),"\"toolbar\"",GDU,"reader","Smart Archive placement while enabled and not replacing Archive"),
+    def!(
+        "mail.cache.persistLists",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Persist encrypted message-list header records in this browser by default; body persistence remains separately opt-in"
+    ),
+    def!(
+        "mail.cache.listRetentionSeconds",
+        int(3600, 94608000),
+        "2592000",
+        GDU,
+        "mail",
+        "Browser message-list header retention in seconds, from one hour to three years; default thirty days"
+    ),
+    def!(
+        "mail.cache.deltaUpdates",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Reconcile cached message lists with delta updates on reopen; fall back to a full query when necessary"
+    ),
+    def!(
+        "ui.contextMenus",
+        Kind::StringList {
+            max_len: 256,
+            max_item: 256
+        },
+        "[]",
+        GDU,
+        "appearance",
+        "Sparse context menu order and visibility preferences: show:family/item or hide:family/item; current authorization still applies"
+    ),
+    def!(
+        "mail.selectAllMode",
+        Kind::Enum(&["context", "list", "message", "native"]),
+        "\"context\"",
+        GDU,
+        "mail",
+        "Ctrl+A destination: context follows the focused or hovered mail surface; list selects messages, message selects body text, native preserves browser behavior"
+    ),
+    def!(
+        "mail.selectAllPreferHovered",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "In context select-all mode, prefer the mail surface under the pointer when focus is not in an editable field"
+    ),
+    def!(
+        "mail.bulkActions",
+        Kind::StringList {
+            max_len: 19,
+            max_item: 32
+        },
+        r#"["quick:archive","quick:delete","quick:move","quick:read","quick:flag","quick:spam","quick:labels","quick:forward","quick:download","quick:download-attachments","more:properties"]"#,
+        GDU,
+        "mail",
+        "Ordered bulk selection actions using quick: or more: placement; omitted actions are hidden, all-folder presets hidden by default"
+    ),
+    def!(
+        "mail.rowActions",
+        Kind::StringList {
+            max_len: 8,
+            max_item: 32
+        },
+        r#"["quick:view-draft","quick:pin","quick:snooze","quick:label","quick:flag","quick:archive","quick:delete"]"#,
+        GDU,
+        "mail",
+        "Ordered message-list quick actions: quick: or more: placement; omitted actions are hidden"
+    ),
+    def!(
+        "mail.smartArchive.rules",
+        Kind::SmartArchiveRules,
+        "[]",
+        GDU,
+        "mail",
+        "Ordered explicit Smart Archive rules bound to a mailbox and storage authority; first match wins, with literal sender, domain, subject and complete body criteria"
+    ),
+    def!(
+        "mail.smartArchive.enabled",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Enable sender, domain and conversation based Smart Archive suggestions"
+    ),
+    def!(
+        "mail.smartArchive.replaceArchive",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Replace the main Archive action with Smart Archive; ordinary Archive remains in context menus"
+    ),
+    def!(
+        "mail.smartArchive.strategy",
+        Kind::Enum(&[
+            "sender",
+            "domain",
+            "conversation",
+            "sender-frequency",
+            "ai-context"
+        ]),
+        "\"sender\"",
+        GDU,
+        "mail",
+        "Default Smart Archive matching strategy"
+    ),
+    def!(
+        "mail.smartArchive.multipleFolders",
+        Kind::Enum(&["ask", "latest", "most-used"]),
+        "\"ask\"",
+        GDU,
+        "mail",
+        "How Smart Archive resolves multiple matching destination folders"
+    ),
+    def!(
+        "mail.smartArchive.confirmation",
+        Kind::Enum(&["always", "when-needed", "never"]),
+        "\"when-needed\"",
+        GDU,
+        "mail",
+        "Smart Archive confirmation policy; required folder choices still ask"
+    ),
+    def!(
+        "mail.smartArchive.fallback",
+        Kind::Enum(&["archive", "choose", "cancel"]),
+        "\"archive\"",
+        GDU,
+        "mail",
+        "Smart Archive behavior when no matching filed messages are found"
+    ),
+    def!(
+        "mail.smartArchive.historyLimit",
+        int(10, 100000),
+        "1000",
+        GDU,
+        "mail",
+        "Maximum history metadata records inspected per eligible Smart Archive folder; scan-limit warnings distinguish incomplete history"
+    ),
+    def!(
+        "mail.smartArchive.historyDays",
+        int(0, 36500),
+        "0",
+        GDU,
+        "mail",
+        "Smart Archive history age in days; 0 includes every date, applied independently in every eligible folder"
+    ),
+    def!(
+        "mail.smartArchive.includeSubdomains",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Include subdomains when Smart Archive matches a sender domain"
+    ),
+    def!(
+        "mail.smartArchive.excludedFolders",
+        Kind::StringList {
+            max_len: 100,
+            max_item: 256
+        },
+        r#"["role:inbox","role:sent","role:drafts","role:junk","role:trash"]"#,
+        GDU,
+        "mail",
+        "Folders excluded from Smart Archive suggestions: role:name or id:folder-id"
+    ),
+    def!(
+        "reader.actions.smart-archive",
+        Kind::Enum(&["toolbar", "menu", "hidden"]),
+        "\"toolbar\"",
+        GDU,
+        "reader",
+        "Smart Archive placement while enabled and not replacing Archive"
+    ),
     def!(
         "mail.rowActionsMode",
         Kind::Enum(&["open", "hover", "click", "off"]),
@@ -855,8 +1041,22 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail",
         "Browser session mail cache: excludedFolders"
     ),
-    def!("mail.notices.enabled",Kind::Bool,"true",GDU,"mail","Enable separate post-signature message notices"),
-    def!("mail.notices.templates",Kind::MessageNotices,"[]",GDU,"mail","Notice templates and automatic applicability rules"),
+    def!(
+        "mail.notices.enabled",
+        Kind::Bool,
+        "true",
+        GDU,
+        "mail",
+        "Enable separate post-signature message notices"
+    ),
+    def!(
+        "mail.notices.templates",
+        Kind::MessageNotices,
+        "[]",
+        GDU,
+        "mail",
+        "Notice templates and automatic applicability rules"
+    ),
     def!(
         "mail.templates.enabled",
         Kind::Bool,
@@ -929,39 +1129,273 @@ pub static REGISTRY: &[SettingDef] = &[
         "accounts",
         "Allow verified linked mailbox accounts; global false is a hard ceiling"
     ),
-    def!("mail.attachmentWarnings",Kind::Bool,"true",GDU,"reader","Show a warning bar for suspicious attachment filenames and risky extensions"),
-    def!("mail.attachmentWarningsRequired",Kind::Bool,"false",GDA,"reader","Require all attachment warning categories regardless of user visibility choices; download and preview policies remain authoritative"),
-    def!("mail.attachmentWarningTypes",Kind::StringList{max_len:5,max_item:32},r#"["executable","macro","disguisedName","typeMismatch","activeDocument"]"#,GDU,"reader","Attachment warning categories shown to this user unless warnings are required by administrator policy"),
-    def!("views.assistant.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Assistant sidebar visibility; capability and provider policy remain a ceiling"),
-    def!("views.assistant.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom assistant sidebar name; empty uses the translated default"),
-    def!("views.assistant.showCount",Kind::Bool,"true",GDU,"folders","Show the assistant notable-item count"),
-    def!("views.notifications.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for notifications: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.notifications.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for notifications; empty uses the translated default"),
-    def!("views.notifications.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside notifications"),
-    def!("views.calendar.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for calendar: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.calendar.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for calendar; empty uses the translated default"),
-    def!("views.calendar.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside calendar"),
-    def!("views.tasks.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for tasks: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.tasks.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for tasks; empty uses the translated default"),
-    def!("views.tasks.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside tasks"),
-    def!("views.notes.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for notes: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.notes.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for notes; empty uses the translated default"),
-    def!("views.notes.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside notes"),
-    def!("views.contacts.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for contacts: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.contacts.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for contacts; empty uses the translated default"),
-    def!("views.contacts.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside contacts"),
-    def!("views.keys.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for keys: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.keys.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for keys; empty uses the translated default"),
-    def!("views.keys.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside keys"),
-    def!("views.attachments.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for attachments: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.attachments.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for attachments; empty uses the translated default"),
-    def!("views.attachments.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside attachments"),
-    def!("views.outbox.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for outbox: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.outbox.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for outbox; empty uses the translated default"),
-    def!("views.outbox.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside outbox"),
-    def!("views.templates.visibility",Kind::Enum(&["visible","hidden","notable"]),"\"visible\"",GDU,"folders","Sidebar visibility for templates: visible, hidden, or only when notable; feature policy remains a ceiling"),
-    def!("views.templates.name",text(Text::Plain,128),r#""""#,GDU,"folders","Custom sidebar name for templates; empty uses the translated default"),
-    def!("views.templates.showCount",Kind::Bool,"true",GDU,"folders","Show the notable-item count beside templates"),
+    def!(
+        "mail.attachmentWarnings",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Show a warning bar for suspicious attachment filenames and risky extensions"
+    ),
+    def!(
+        "mail.attachmentWarningsRequired",
+        Kind::Bool,
+        "false",
+        GDA,
+        "reader",
+        "Require all attachment warning categories regardless of user visibility choices; download and preview policies remain authoritative"
+    ),
+    def!(
+        "mail.attachmentWarningTypes",
+        Kind::StringList {
+            max_len: 5,
+            max_item: 32
+        },
+        r#"["executable","macro","disguisedName","typeMismatch","activeDocument"]"#,
+        GDU,
+        "reader",
+        "Attachment warning categories shown to this user unless warnings are required by administrator policy"
+    ),
+    def!(
+        "views.assistant.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Assistant sidebar visibility; capability and provider policy remain a ceiling"
+    ),
+    def!(
+        "views.assistant.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom assistant sidebar name; empty uses the translated default"
+    ),
+    def!(
+        "views.assistant.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the assistant notable-item count"
+    ),
+    def!(
+        "views.notifications.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for notifications: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.notifications.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for notifications; empty uses the translated default"
+    ),
+    def!(
+        "views.notifications.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside notifications"
+    ),
+    def!(
+        "views.calendar.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for calendar: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.calendar.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for calendar; empty uses the translated default"
+    ),
+    def!(
+        "views.calendar.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside calendar"
+    ),
+    def!(
+        "views.tasks.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for tasks: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.tasks.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for tasks; empty uses the translated default"
+    ),
+    def!(
+        "views.tasks.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside tasks"
+    ),
+    def!(
+        "views.notes.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for notes: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.notes.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for notes; empty uses the translated default"
+    ),
+    def!(
+        "views.notes.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside notes"
+    ),
+    def!(
+        "views.contacts.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for contacts: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.contacts.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for contacts; empty uses the translated default"
+    ),
+    def!(
+        "views.contacts.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside contacts"
+    ),
+    def!(
+        "views.keys.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for keys: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.keys.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for keys; empty uses the translated default"
+    ),
+    def!(
+        "views.keys.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside keys"
+    ),
+    def!(
+        "views.attachments.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for attachments: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.attachments.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for attachments; empty uses the translated default"
+    ),
+    def!(
+        "views.attachments.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside attachments"
+    ),
+    def!(
+        "views.outbox.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for outbox: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.outbox.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for outbox; empty uses the translated default"
+    ),
+    def!(
+        "views.outbox.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside outbox"
+    ),
+    def!(
+        "views.templates.visibility",
+        Kind::Enum(&["visible", "hidden", "notable"]),
+        "\"visible\"",
+        GDU,
+        "folders",
+        "Sidebar visibility for templates: visible, hidden, or only when notable; feature policy remains a ceiling"
+    ),
+    def!(
+        "views.templates.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "folders",
+        "Custom sidebar name for templates; empty uses the translated default"
+    ),
+    def!(
+        "views.templates.showCount",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Show the notable-item count beside templates"
+    ),
     def!(
         "accounts.useLinked",
         Kind::Bool,
@@ -970,8 +1404,22 @@ pub static REGISTRY: &[SettingDef] = &[
         "accounts",
         "Use linked mailboxes when permitted by the administrator"
     ),
-    def!("accounts.linked.directLogin",Kind::Bool,"true",GDU,"accounts","Allow this linked mailbox to sign in to Mailwoman directly; false requires a verified primary-account link; administrator locks override user choices"),
-    def!("accounts.linked.allowUserLoginPolicy",Kind::Bool,"false",GDA,"accounts","Allow users to change direct-login policy for verified linked mailboxes; disabled by default; administrator locks on the direct-login setting always win"),
+    def!(
+        "accounts.linked.directLogin",
+        Kind::Bool,
+        "true",
+        GDU,
+        "accounts",
+        "Allow this linked mailbox to sign in to Mailwoman directly; false requires a verified primary-account link; administrator locks override user choices"
+    ),
+    def!(
+        "accounts.linked.allowUserLoginPolicy",
+        Kind::Bool,
+        "false",
+        GDA,
+        "accounts",
+        "Allow users to change direct-login policy for verified linked mailboxes; disabled by default; administrator locks on the direct-login setting always win"
+    ),
     def!(
         "accounts.maxLinked",
         int(1, 16),
@@ -1287,8 +1735,12 @@ pub static REGISTRY: &[SettingDef] = &[
         "Allow the isolated original HTML reader option; does not authorize scripts or unrestricted remote resources"
     ),
     def!(
-        "cap.reading.delete_sender", Kind::Bool, "false", Scopes::GlobalDomain,
-        "features", "Allow the optional reader action that moves all messages from a sender to Trash after confirmation"
+        "cap.reading.delete_sender",
+        Kind::Bool,
+        "false",
+        Scopes::GlobalDomain,
+        "features",
+        "Allow the optional reader action that moves all messages from a sender to Trash after confirmation"
     ),
     def!(
         "mail.reader.allowOriginalHtml",
@@ -1511,7 +1963,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "privacy.bodyImageCacheTtlSecs",
-        Kind::Int { min: 60, max: 94_608_000 },
+        Kind::Int {
+            min: 60,
+            max: 94_608_000
+        },
         "600",
         GDU,
         "privacy",
@@ -1587,7 +2042,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "links.trustedSenderDomains",
-        Kind::StringList { max_len: 100, max_item: 253 },
+        Kind::StringList {
+            max_len: 100,
+            max_item: 253
+        },
         "[]",
         GDU,
         "privacy",
@@ -2171,46 +2629,61 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     // t57: listener limits. null = Auto (derived at start from the resources);
     // a set environment variable pins the key. Each process applies them itself.
-    nullable(pin(def!(
-        "server.http.maxConnections",
-        int(16, 65536),
-        "null",
-        G,
-        "maintenance",
-        "Open HTTP connections one server process accepts, WebSockets included; null = Auto (from the open-file limit and memory, at least 1024). Applies to new connections; held to the open-file safety bound."
-    ), "MW_HTTP_MAX_CONNECTIONS")),
-    nullable(pin(def!(
-        "server.http.maxRequests",
-        int(1, 16384),
-        "null",
-        G,
-        "maintenance",
-        "Requests one server process runs at once, each until its response is sent; null = Auto (64 per CPU or 16 per database connection, 256 to 16384, bounded by memory). Raising applies at once, lowering as requests finish."
-    ), "MW_HTTP_MAX_REQUESTS")),
-    nullable(pin(def!(
-        "server.http.http2MaxStreams",
-        int(1, 128),
-        "null",
-        G,
-        "maintenance",
-        "HTTP/2 requests one connection may run at once; null = Auto (an eighth of the request limit, 32 to 100). Applies to new connections."
-    ), "MW_HTTP2_MAX_STREAMS")),
-    pin(def!(
-        "server.http.requestQueueMs",
-        int(0, 2000),
-        "200",
-        G,
-        "maintenance",
-        "How long a request waits for a free slot at the request limit before 503 with Retry-After, in milliseconds; 0 refuses at once. Applies at once."
-    ), "MW_HTTP_REQUEST_QUEUE_MS"),
-    nullable(pin(def!(
-        "server.http.requestQueueMax",
-        int(1, 65536),
-        "null",
-        G,
-        "maintenance",
-        "Requests that may wait for a slot at once; more are refused at once. null = Auto (the request limit). Applies at once."
-    ), "MW_HTTP_REQUEST_QUEUE_MAX")),
+    nullable(pin(
+        def!(
+            "server.http.maxConnections",
+            int(16, 65536),
+            "null",
+            G,
+            "maintenance",
+            "Open HTTP connections one server process accepts, WebSockets included; null = Auto (from the open-file limit and memory, at least 1024). Applies to new connections; held to the open-file safety bound."
+        ),
+        "MW_HTTP_MAX_CONNECTIONS",
+    )),
+    nullable(pin(
+        def!(
+            "server.http.maxRequests",
+            int(1, 16384),
+            "null",
+            G,
+            "maintenance",
+            "Requests one server process runs at once, each until its response is sent; null = Auto (64 per CPU or 16 per database connection, 256 to 16384, bounded by memory). Raising applies at once, lowering as requests finish."
+        ),
+        "MW_HTTP_MAX_REQUESTS",
+    )),
+    nullable(pin(
+        def!(
+            "server.http.http2MaxStreams",
+            int(1, 128),
+            "null",
+            G,
+            "maintenance",
+            "HTTP/2 requests one connection may run at once; null = Auto (an eighth of the request limit, 32 to 100). Applies to new connections."
+        ),
+        "MW_HTTP2_MAX_STREAMS",
+    )),
+    pin(
+        def!(
+            "server.http.requestQueueMs",
+            int(0, 2000),
+            "200",
+            G,
+            "maintenance",
+            "How long a request waits for a free slot at the request limit before 503 with Retry-After, in milliseconds; 0 refuses at once. Applies at once."
+        ),
+        "MW_HTTP_REQUEST_QUEUE_MS",
+    ),
+    nullable(pin(
+        def!(
+            "server.http.requestQueueMax",
+            int(1, 65536),
+            "null",
+            G,
+            "maintenance",
+            "Requests that may wait for a slot at once; more are refused at once. null = Auto (the request limit). Applies at once."
+        ),
+        "MW_HTTP_REQUEST_QUEUE_MAX",
+    )),
     def!(
         "server.http.adaptiveConcurrency",
         Kind::Bool,
@@ -3011,8 +3484,22 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail",
         "Reader header: when the spam score badge shows (always, only when notable, never)"
     ),
-    def!("mail.badge.auth.sent",Kind::Enum(&["always","notable","never"]),r#""never""#,GDU,"mail","Authentication classifications on messages in Sent; hidden by default because recipient authentication results are usually unavailable"),
-    def!("mail.badge.spam.sent",Kind::Enum(&["always","notable","never"]),r#""never""#,GDU,"mail","Spam classifications on messages in Sent; hidden by default because recipient spam scores are usually unavailable"),
+    def!(
+        "mail.badge.auth.sent",
+        Kind::Enum(&["always", "notable", "never"]),
+        r#""never""#,
+        GDU,
+        "mail",
+        "Authentication classifications on messages in Sent; hidden by default because recipient authentication results are usually unavailable"
+    ),
+    def!(
+        "mail.badge.spam.sent",
+        Kind::Enum(&["always", "notable", "never"]),
+        r#""never""#,
+        GDU,
+        "mail",
+        "Spam classifications on messages in Sent; hidden by default because recipient spam scores are usually unavailable"
+    ),
     def!(
         "mail.badge.sanitized",
         Kind::Enum(&["always", "notable", "never"]),
@@ -3281,7 +3768,9 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "export.defaultFormat",
-        Kind::Enum(&["eml", "mbox", "txt", "md", "msg", "docx", "csv", "json", "pdf"]),
+        Kind::Enum(&[
+            "eml", "mbox", "txt", "md", "msg", "docx", "csv", "json", "pdf"
+        ]),
         r#""eml""#,
         GDU,
         "mail",
@@ -3561,7 +4050,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "reader.actions.delete-sender",
-        Kind::Enum(&["toolbar", "menu", "hidden"]), "\"hidden\"", GDU, "reader",
+        Kind::Enum(&["toolbar", "menu", "hidden"]),
+        "\"hidden\"",
+        GDU,
+        "reader",
         "where the delete sender reader action appears; hidden by default and requires the administrator capability"
     ),
     def!(
@@ -3574,7 +4066,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "reader.actions.finish-followup",
-        Kind::Enum(&["toolbar", "menu", "hidden"]), "\"menu\"", GDU, "reader",
+        Kind::Enum(&["toolbar", "menu", "hidden"]),
+        "\"menu\"",
+        GDU,
+        "reader",
         "where the finish follow-up reader action appears: toolbar, More menu, or hidden"
     ),
     def!(
@@ -3769,10 +4264,38 @@ pub static REGISTRY: &[SettingDef] = &[
         "reader",
         "open messages with sender, recipient and metadata details collapsed; the subject and actions stay visible and details can be expanded"
     ),
-    def!("reader.scrollHideHeader",Kind::Bool,"true",GDU,"reader","Compact sender, recipient and message details on downward reader scroll and restore them on upward scroll"),
-    def!("reader.scrollHideAttachments",Kind::Bool,"true",GDU,"reader","Hide the attachment bar on downward reader scroll and restore it on upward scroll"),
-    def!("reader.scrollHideRemoteImages",Kind::Bool,"true",GDU,"reader","Hide remote image controls on downward reader scroll and restore them on upward scroll"),
-    def!("reader.scrollHideLinkedFiles",Kind::Bool,"true",GDU,"reader","Hide external link and linked file controls on downward reader scroll and restore them on upward scroll"),
+    def!(
+        "reader.scrollHideHeader",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Compact sender, recipient and message details on downward reader scroll and restore them on upward scroll"
+    ),
+    def!(
+        "reader.scrollHideAttachments",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Hide the attachment bar on downward reader scroll and restore it on upward scroll"
+    ),
+    def!(
+        "reader.scrollHideRemoteImages",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Hide remote image controls on downward reader scroll and restore them on upward scroll"
+    ),
+    def!(
+        "reader.scrollHideLinkedFiles",
+        Kind::Bool,
+        "true",
+        GDU,
+        "reader",
+        "Hide external link and linked file controls on downward reader scroll and restore them on upward scroll"
+    ),
     def!(
         "reader.attachmentsCollapsed",
         Kind::Bool,
@@ -3837,28 +4360,182 @@ pub static REGISTRY: &[SettingDef] = &[
         "reader",
         "Show the reported file type in each attachment tooltip"
     ),
-    def!("web.i18n.retainedLocales",int(2,8),"3",G,"interface","Maximum parsed translation locales retained in browser RAM, including pinned active and English fallback; applies on fresh bootstrap/foreground refresh"),
-    def!("web.i18n.concurrentLoads",int(1,8),"4",G,"interface","Maximum simultaneous lazy translation loads; identical pending catalog loads share one result"),
-    def!("web.assets.cache.compression.enabled",Kind::Bool,"true",G,"interface","Negotiate public static gzip/Brotli variants; codec work occurs only in bounded cache-miss workers; private HTML, APIs and streams are excluded"),
-    def!("web.assets.cache.compression.brotli",Kind::Bool,"true",G,"interface","Allow Brotli for public static assets, preferring it on equal client quality; gzip and identity remain available"),
-    def!("web.assets.cache.compression.minBytes",int(256,65536),"1024",G,"interface","Minimum raw static size for encoded variants; only variants saving at least five percent and 128 bytes are retained under the existing cache budget"),
-    def!("web.assets.cache.enabled",Kind::Bool,"true",G,"interface","Retain only public static representations in bounded process RAM; never cache mail/API or dynamic final HTML"),
-    def!("web.assets.cache.budgetMiB",int(8,512),"128",G,"interface","Owned resident cache payload budget in MiB, excluding in-flight responses and already embedded static bytes; not a process RSS limit"),
-    def!("web.assets.cache.maxFileMiB",int(1,16),"8",G,"interface","Largest owned static payload retained per entry; capped by the aggregate budget; larger files still use bounded loader admission"),
-    def!("web.assets.cache.maxEntries",int(16,4096),"4096",G,"interface","Maximum retained static representation entries, including metadata-only references to embedded files"),
-    def!("web.assets.cache.revalidateSeconds",int(1,60),"1",G,"interface","Maximum age of deployed unhashed and retained asset bytes before a length/mtime check or reload, including shell and service worker; content-hashed and embedded build bytes remain immutable"),
-    def!("web.assets.cache.preload",Kind::Enum(&["off","shell","core","app"]),"\"app\"",G,"interface","Background preload: off, shell only, shell plus bounded core assets, or app (shell, service worker, manifest, every content-hashed script, stylesheet and WebAssembly module, and the en catalogs); foreground loads take priority"),
-    def!("performance.preparedMail",Kind::PreparedMail,r#"{"enabled":false,"budgetMiB":64,"maxEntries":256,"maxAccounts":128,"idleSeconds":30}"#,G,"maintenance","Bounded prepared metadata DATA cache; apply from published global policy before preparation and verify with final policy fence; defaults are not a sizing claim for 10,000 users"),
-    def!("search.ramCache.totalMiB",int(0,4096),"256",G,"maintenance","Total RAM search-index file budget per server process in MiB; zero disables the cache"),
-    def!("search.ramCache.accountMiB",int(0,1024),"0",GDA,"maintenance","RAM search-index file limit per account in MiB; zero disables it for this account"),
-    def!("search.ramCache.idleSeconds",int(15,3600),"300",GDA,"maintenance","Seconds a RAM search index may remain idle before eviction"),
-    def!("search.ramCache.minQueries",int(2,32),"2",GDA,"maintenance","Number of repeated indexed searches required before building a RAM copy"),
-    def!("web.prefetch.enabled",Kind::Bool,"true",G,"interface","Allow speculative mailbox/module/catalog prefetch; demanded navigation remains available"),
-    def!("web.prefetch.modules",Kind::Bool,"false",G,"interface","Preload unopened Settings, Compose/editor and PIM modules while idle; off by default to reduce startup JavaScript. Reader catalog and mail-data prefetch keep their own controls"),
-    def!("web.prefetch.idleDelayMs",int(0,30000),"2500",G,"interface","Milliseconds after an authenticated mail session before scheduling optional idle prefetch"),
-    def!("web.offline.precacheMode",Kind::Enum(&["app","all","core"]),"\"app\"",G,"offline","Service worker install set: app (default) installs what an offline start into the mailbox needs (sign-in, mailbox, reading, compose, their workers and the sanitizer); all also installs every other script, stylesheet, app translation pack and PDF.js file; core is the former name of app. Other files are stored on first use"),
-    def!("web.offline.precacheConcurrency",int(1,4),"4",G,"offline","Maximum parallel service worker install asset fetches; changed values apply at the next worker installation"),
-    def!("web.offline.respectSaveData",Kind::Bool,"true",G,"offline","Use core prewarm when the browser advertises SaveData; cached bytes retain manifest integrity checks"),
+    def!(
+        "web.i18n.retainedLocales",
+        int(2, 8),
+        "3",
+        G,
+        "interface",
+        "Maximum parsed translation locales retained in browser RAM, including pinned active and English fallback; applies on fresh bootstrap/foreground refresh"
+    ),
+    def!(
+        "web.i18n.concurrentLoads",
+        int(1, 8),
+        "4",
+        G,
+        "interface",
+        "Maximum simultaneous lazy translation loads; identical pending catalog loads share one result"
+    ),
+    def!(
+        "web.assets.cache.compression.enabled",
+        Kind::Bool,
+        "true",
+        G,
+        "interface",
+        "Negotiate public static gzip/Brotli variants; codec work occurs only in bounded cache-miss workers; private HTML, APIs and streams are excluded"
+    ),
+    def!(
+        "web.assets.cache.compression.brotli",
+        Kind::Bool,
+        "true",
+        G,
+        "interface",
+        "Allow Brotli for public static assets, preferring it on equal client quality; gzip and identity remain available"
+    ),
+    def!(
+        "web.assets.cache.compression.minBytes",
+        int(256, 65536),
+        "1024",
+        G,
+        "interface",
+        "Minimum raw static size for encoded variants; only variants saving at least five percent and 128 bytes are retained under the existing cache budget"
+    ),
+    def!(
+        "web.assets.cache.enabled",
+        Kind::Bool,
+        "true",
+        G,
+        "interface",
+        "Retain only public static representations in bounded process RAM; never cache mail/API or dynamic final HTML"
+    ),
+    def!(
+        "web.assets.cache.budgetMiB",
+        int(8, 512),
+        "128",
+        G,
+        "interface",
+        "Owned resident cache payload budget in MiB, excluding in-flight responses and already embedded static bytes; not a process RSS limit"
+    ),
+    def!(
+        "web.assets.cache.maxFileMiB",
+        int(1, 16),
+        "8",
+        G,
+        "interface",
+        "Largest owned static payload retained per entry; capped by the aggregate budget; larger files still use bounded loader admission"
+    ),
+    def!(
+        "web.assets.cache.maxEntries",
+        int(16, 4096),
+        "4096",
+        G,
+        "interface",
+        "Maximum retained static representation entries, including metadata-only references to embedded files"
+    ),
+    def!(
+        "web.assets.cache.revalidateSeconds",
+        int(1, 60),
+        "1",
+        G,
+        "interface",
+        "Maximum age of deployed unhashed and retained asset bytes before a length/mtime check or reload, including shell and service worker; content-hashed and embedded build bytes remain immutable"
+    ),
+    def!(
+        "web.assets.cache.preload",
+        Kind::Enum(&["off", "shell", "core", "app"]),
+        "\"app\"",
+        G,
+        "interface",
+        "Background preload: off, shell only, shell plus bounded core assets, or app (shell, service worker, manifest, every content-hashed script, stylesheet and WebAssembly module, and the en catalogs); foreground loads take priority"
+    ),
+    def!(
+        "performance.preparedMail",
+        Kind::PreparedMail,
+        r#"{"enabled":false,"budgetMiB":64,"maxEntries":256,"maxAccounts":128,"idleSeconds":30}"#,
+        G,
+        "maintenance",
+        "Bounded prepared metadata DATA cache; apply from published global policy before preparation and verify with final policy fence; defaults are not a sizing claim for 10,000 users"
+    ),
+    def!(
+        "search.ramCache.totalMiB",
+        int(0, 4096),
+        "256",
+        G,
+        "maintenance",
+        "Total RAM search-index file budget per server process in MiB; zero disables the cache"
+    ),
+    def!(
+        "search.ramCache.accountMiB",
+        int(0, 1024),
+        "0",
+        GDA,
+        "maintenance",
+        "RAM search-index file limit per account in MiB; zero disables it for this account"
+    ),
+    def!(
+        "search.ramCache.idleSeconds",
+        int(15, 3600),
+        "300",
+        GDA,
+        "maintenance",
+        "Seconds a RAM search index may remain idle before eviction"
+    ),
+    def!(
+        "search.ramCache.minQueries",
+        int(2, 32),
+        "2",
+        GDA,
+        "maintenance",
+        "Number of repeated indexed searches required before building a RAM copy"
+    ),
+    def!(
+        "web.prefetch.enabled",
+        Kind::Bool,
+        "true",
+        G,
+        "interface",
+        "Allow speculative mailbox/module/catalog prefetch; demanded navigation remains available"
+    ),
+    def!(
+        "web.prefetch.modules",
+        Kind::Bool,
+        "false",
+        G,
+        "interface",
+        "Preload unopened Settings, Compose/editor and PIM modules while idle; off by default to reduce startup JavaScript. Reader catalog and mail-data prefetch keep their own controls"
+    ),
+    def!(
+        "web.prefetch.idleDelayMs",
+        int(0, 30000),
+        "2500",
+        G,
+        "interface",
+        "Milliseconds after an authenticated mail session before scheduling optional idle prefetch"
+    ),
+    def!(
+        "web.offline.precacheMode",
+        Kind::Enum(&["app", "all", "core"]),
+        "\"app\"",
+        G,
+        "offline",
+        "Service worker install set: app (default) installs what an offline start into the mailbox needs (sign-in, mailbox, reading, compose, their workers and the sanitizer); all also installs every other script, stylesheet, app translation pack and PDF.js file; core is the former name of app. Other files are stored on first use"
+    ),
+    def!(
+        "web.offline.precacheConcurrency",
+        int(1, 4),
+        "4",
+        G,
+        "offline",
+        "Maximum parallel service worker install asset fetches; changed values apply at the next worker installation"
+    ),
+    def!(
+        "web.offline.respectSaveData",
+        Kind::Bool,
+        "true",
+        G,
+        "offline",
+        "Use core prewarm when the browser advertises SaveData; cached bytes retain manifest integrity checks"
+    ),
     def!(
         "ui.language",
         Kind::Locale,
@@ -3891,21 +4568,120 @@ pub static REGISTRY: &[SettingDef] = &[
         "interface",
         "most recent mail actions any user may keep in the Undo and Redo history"
     ),
-    def!("mail.unifiedAccount.accounts",Kind::StringList{max_len:32,max_item:128},r#"["*"]"#,GDU,"mail","Included virtual-account keys: primary or verified link IDs; * includes all accounts within administrator bounds"),
-    def!("mail.unifiedAccount.folders",Kind::StringList{max_len:512,max_item:512},r#"["*"]"#,GDU,"mail","Included folders as JSON [account key, folder ID], or role:inbox etc; * includes all folders within administrator bounds"),
-    def!("mail.unifiedAccount.allowedAccounts",Kind::StringList{max_len:32,max_item:128},r#"["*"]"#,GDA,"mail","Administrator bound for unified accounts: primary or verified link IDs; * allows all; empty allows none"),
-    def!("mail.unifiedAccount.allowedFolders",Kind::StringList{max_len:512,max_item:512},r#"["*"]"#,GDA,"mail","Administrator bound for unified folders: JSON [account key,folder ID] or role:inbox etc; * allows all; empty allows none"),
-    def!("mail.unifiedAccount.openFirst",Kind::Bool,"false",GDU,"mail","Open the unified virtual account first when linked mailboxes are available and more than one account is usable"),
-    def!("mail.unifiedAccount.name",text(Text::Plain,128),r#""""#,GDU,"mail","Display name of the unified virtual account; empty uses the translated default"),
-    def!("mail.unifiedAccount.avatar",text(Text::Plain,512),r#""""#,GDU,"mail","Unified virtual-account avatar as a bounded JSON letter or icon specification; empty uses the default"),
-    def!("accounts.preloadLinked",Kind::Bool,"true",GDU,"accounts","Preload verified linked mailbox folders and recent messages within the session cache for faster switching; requires mail.cache.enabled"),
-    def!("accounts.showConnectionStatus",Kind::Bool,"false",GDU,"accounts","Show a compact connection status icon beside mailbox names; status remains available in Linked mailboxes settings when hidden"),
-    def!("accounts.showFolderCountsOnHover",Kind::Bool,"false",GDU,"accounts","Show Inbox, Spam, and notification folder counts after hovering over a mailbox in the account picker"),
-    def!("mail.unifiedAccount.groups",text(Text::Plain,65536),r#""[]""#,GDU,"mail","Up to 16 named virtual mailbox groups with independent account and folder selections, bounded by administrator policy"),
-    def!("mail.unifiedAccount.primaryGroup",text(Text::Plain,64),r#""""#,GDU,"mail","Virtual mailbox group to open first; empty selects the default virtual mailbox"),
+    def!(
+        "mail.unifiedAccount.accounts",
+        Kind::StringList {
+            max_len: 32,
+            max_item: 128
+        },
+        r#"["*"]"#,
+        GDU,
+        "mail",
+        "Included virtual-account keys: primary or verified link IDs; * includes all accounts within administrator bounds"
+    ),
+    def!(
+        "mail.unifiedAccount.folders",
+        Kind::StringList {
+            max_len: 512,
+            max_item: 512
+        },
+        r#"["*"]"#,
+        GDU,
+        "mail",
+        "Included folders as JSON [account key, folder ID], or role:inbox etc; * includes all folders within administrator bounds"
+    ),
+    def!(
+        "mail.unifiedAccount.allowedAccounts",
+        Kind::StringList {
+            max_len: 32,
+            max_item: 128
+        },
+        r#"["*"]"#,
+        GDA,
+        "mail",
+        "Administrator bound for unified accounts: primary or verified link IDs; * allows all; empty allows none"
+    ),
+    def!(
+        "mail.unifiedAccount.allowedFolders",
+        Kind::StringList {
+            max_len: 512,
+            max_item: 512
+        },
+        r#"["*"]"#,
+        GDA,
+        "mail",
+        "Administrator bound for unified folders: JSON [account key,folder ID] or role:inbox etc; * allows all; empty allows none"
+    ),
+    def!(
+        "mail.unifiedAccount.openFirst",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "Open the unified virtual account first when linked mailboxes are available and more than one account is usable"
+    ),
+    def!(
+        "mail.unifiedAccount.name",
+        text(Text::Plain, 128),
+        r#""""#,
+        GDU,
+        "mail",
+        "Display name of the unified virtual account; empty uses the translated default"
+    ),
+    def!(
+        "mail.unifiedAccount.avatar",
+        text(Text::Plain, 512),
+        r#""""#,
+        GDU,
+        "mail",
+        "Unified virtual-account avatar as a bounded JSON letter or icon specification; empty uses the default"
+    ),
+    def!(
+        "accounts.preloadLinked",
+        Kind::Bool,
+        "true",
+        GDU,
+        "accounts",
+        "Preload verified linked mailbox folders and recent messages within the session cache for faster switching; requires mail.cache.enabled"
+    ),
+    def!(
+        "accounts.showConnectionStatus",
+        Kind::Bool,
+        "false",
+        GDU,
+        "accounts",
+        "Show a compact connection status icon beside mailbox names; status remains available in Linked mailboxes settings when hidden"
+    ),
+    def!(
+        "accounts.showFolderCountsOnHover",
+        Kind::Bool,
+        "false",
+        GDU,
+        "accounts",
+        "Show Inbox, Spam, and notification folder counts after hovering over a mailbox in the account picker"
+    ),
+    def!(
+        "mail.unifiedAccount.groups",
+        text(Text::Plain, 65536),
+        r#""[]""#,
+        GDU,
+        "mail",
+        "Up to 16 named virtual mailbox groups with independent account and folder selections, bounded by administrator policy"
+    ),
+    def!(
+        "mail.unifiedAccount.primaryGroup",
+        text(Text::Plain, 64),
+        r#""""#,
+        GDU,
+        "mail",
+        "Virtual mailbox group to open first; empty selects the default virtual mailbox"
+    ),
     def!(
         "accounts.settings.inheritGroups",
-        Kind::StringList { max_len: 8, max_item: 16 },
+        Kind::StringList {
+            max_len: 8,
+            max_item: 16
+        },
         "[]",
         GDU,
         "folders",
@@ -4140,7 +4916,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "appearance",
         "self-hosted interface font; account choice or administrator default/lock"
     ),
-    def!("appearance.uiScale", int(50, 200), "100", GDU, "appearance", "App-wide interface scale in percent, including buttons, spacing and text; independent of message zoom"),
+    def!(
+        "appearance.uiScale",
+        int(50, 200),
+        "100",
+        GDU,
+        "appearance",
+        "App-wide interface scale in percent, including buttons, spacing and text; independent of message zoom"
+    ),
     def!(
         "appearance.fontSize",
         int(12, 24),
@@ -4183,7 +4966,20 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "mail.messageListOrder",
-        Kind::Enum(&["newest", "oldest", "sender", "sender-desc", "subject", "subject-desc", "sent-newest", "sent-oldest", "importance", "importance-asc", "size", "size-asc"]),
+        Kind::Enum(&[
+            "newest",
+            "oldest",
+            "sender",
+            "sender-desc",
+            "subject",
+            "subject-desc",
+            "sent-newest",
+            "sent-oldest",
+            "importance",
+            "importance-asc",
+            "size",
+            "size-asc"
+        ]),
         "\"newest\"",
         GDU,
         "mail",
@@ -4207,7 +5003,15 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "mail.messageListGroup",
-        Kind::Enum(&["none", "received", "sent", "sender", "subject", "importance", "size"]),
+        Kind::Enum(&[
+            "none",
+            "received",
+            "sent",
+            "sender",
+            "subject",
+            "importance",
+            "size"
+        ]),
         "\"none\"",
         GDU,
         "mail",
@@ -4229,24 +5033,163 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail",
         "Default scope for a new normal mail search: current folder or all folders; explicit search scope choices remain available"
     ),
-    def!("mail.messageListColumns", Kind::StringList { max_len: 7, max_item: 20 }, r#"["sender","subject","received"]"#, GDU, "mail", "Visible message table columns in display order"),
-    def!("mail.messageListFilterQuery",Kind::Text {shape:Text::Plain,max:2000},r#""""#,GDU,"mail","Mail search expression applied with the folder view filter; never widens folder or account authority"),
-    def!("mail.messageListFilter", Kind::Enum(&["all","unread","read","flagged","attachments","mentions"]), r#""all""#, GDU, "mail", "Default folder view filter; applies to server queries"),
-    def!("mail.messageListFont", Kind::Enum(&["inherit","sans","serif","mono"]), r#""inherit""#, GDU, "mail", "Message list font family"),
-    def!("mail.messageListFontSize", int(11, 24), r#"14"#, GDU, "mail", "Message list font size in CSS pixels"),
-    def!("mail.messageListRowSpacing", int(0, 16), r#"0"#, GDU, "mail", "Additional vertical padding on each side of message rows"),
-    def!("mail.messageListHighlight", Kind::Enum(&["default","unread","flagged","important","none"]), r#""default""#, GDU, "mail", "Which messages receive a background highlight"),
-    def!("mail.readingPane", Kind::Enum(&["right","bottom","off"]), r#""right""#, GDU, "mail", "Reading pane position; can be overridden per folder unless locked"),
-    def!("mail.messageListWidth", int(180, 1200), r#"340"#, GDU, "mail", "Message list width next to the reading pane in CSS pixels"),
-    def!("mail.messageListHeight", int(160, 1200), r#"320"#, GDU, "mail", "Message list height above the reading pane in CSS pixels"),
-    def!("mail.messageListColumnWidth.sender", int(64, 800), r#"180"#, GDU, "mail", "Message table sender column width in CSS pixels"),
-    def!("mail.messageListColumnWidth.subject", int(64, 800), r#"300"#, GDU, "mail", "Message table subject column width in CSS pixels"),
-    def!("mail.messageListColumnWidth.received", int(64, 800), r#"180"#, GDU, "mail", "Message table received column width in CSS pixels"),
-    def!("mail.messageListColumnWidth.sent", int(64, 800), r#"180"#, GDU, "mail", "Message table sent column width in CSS pixels"),
-    def!("mail.messageListColumnWidth.to", int(64, 800), r#"180"#, GDU, "mail", "Message table to column width in CSS pixels"),
-    def!("mail.messageListColumnWidth.size", int(64, 800), r#"90"#, GDU, "mail", "Message table size column width in CSS pixels"),
-    def!("mail.messageListColumnWidth.importance", int(64, 800), r#"90"#, GDU, "mail", "Message table importance column width in CSS pixels"),
-    def!("folders.userSectionCollapsible",Kind::Bool,"true",GDU,"folders","Allow collapsing the user-folders section; disabled keeps it expanded"),
+    def!(
+        "mail.messageListColumns",
+        Kind::StringList {
+            max_len: 7,
+            max_item: 20
+        },
+        r#"["sender","subject","received"]"#,
+        GDU,
+        "mail",
+        "Visible message table columns in display order"
+    ),
+    def!(
+        "mail.messageListFilterQuery",
+        Kind::Text {
+            shape: Text::Plain,
+            max: 2000
+        },
+        r#""""#,
+        GDU,
+        "mail",
+        "Mail search expression applied with the folder view filter; never widens folder or account authority"
+    ),
+    def!(
+        "mail.messageListFilter",
+        Kind::Enum(&[
+            "all",
+            "unread",
+            "read",
+            "flagged",
+            "attachments",
+            "mentions"
+        ]),
+        r#""all""#,
+        GDU,
+        "mail",
+        "Default folder view filter; applies to server queries"
+    ),
+    def!(
+        "mail.messageListFont",
+        Kind::Enum(&["inherit", "sans", "serif", "mono"]),
+        r#""inherit""#,
+        GDU,
+        "mail",
+        "Message list font family"
+    ),
+    def!(
+        "mail.messageListFontSize",
+        int(11, 24),
+        r#"14"#,
+        GDU,
+        "mail",
+        "Message list font size in CSS pixels"
+    ),
+    def!(
+        "mail.messageListRowSpacing",
+        int(0, 16),
+        r#"0"#,
+        GDU,
+        "mail",
+        "Additional vertical padding on each side of message rows"
+    ),
+    def!(
+        "mail.messageListHighlight",
+        Kind::Enum(&["default", "unread", "flagged", "important", "none"]),
+        r#""default""#,
+        GDU,
+        "mail",
+        "Which messages receive a background highlight"
+    ),
+    def!(
+        "mail.readingPane",
+        Kind::Enum(&["right", "bottom", "off"]),
+        r#""right""#,
+        GDU,
+        "mail",
+        "Reading pane position; can be overridden per folder unless locked"
+    ),
+    def!(
+        "mail.messageListWidth",
+        int(180, 1200),
+        r#"340"#,
+        GDU,
+        "mail",
+        "Message list width next to the reading pane in CSS pixels"
+    ),
+    def!(
+        "mail.messageListHeight",
+        int(160, 1200),
+        r#"320"#,
+        GDU,
+        "mail",
+        "Message list height above the reading pane in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.sender",
+        int(64, 800),
+        r#"180"#,
+        GDU,
+        "mail",
+        "Message table sender column width in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.subject",
+        int(64, 800),
+        r#"300"#,
+        GDU,
+        "mail",
+        "Message table subject column width in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.received",
+        int(64, 800),
+        r#"180"#,
+        GDU,
+        "mail",
+        "Message table received column width in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.sent",
+        int(64, 800),
+        r#"180"#,
+        GDU,
+        "mail",
+        "Message table sent column width in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.to",
+        int(64, 800),
+        r#"180"#,
+        GDU,
+        "mail",
+        "Message table to column width in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.size",
+        int(64, 800),
+        r#"90"#,
+        GDU,
+        "mail",
+        "Message table size column width in CSS pixels"
+    ),
+    def!(
+        "mail.messageListColumnWidth.importance",
+        int(64, 800),
+        r#"90"#,
+        GDU,
+        "mail",
+        "Message table importance column width in CSS pixels"
+    ),
+    def!(
+        "folders.userSectionCollapsible",
+        Kind::Bool,
+        "true",
+        GDU,
+        "folders",
+        "Allow collapsing the user-folders section; disabled keeps it expanded"
+    ),
     def!(
         "mail.messageListPreviewLines",
         int(0, 5),
@@ -4390,11 +5333,46 @@ pub static REGISTRY: &[SettingDef] = &[
         "notifications",
         "account-authorized push registration and delivery"
     ),
-    def!("sync.headersWindow",Kind::Enum(&["30","90","365","all"]),"\"90\"",GDU,"offline","Headers to synchronize for offline use: 30, 90 or 365 days, or all available mail within the storage budget"),
-    def!("sync.bodies",Kind::Enum(&["on-demand","prefetch"]),"\"on-demand\"",GDU,"offline","Fetch message bodies when opened or prefetch them for offline reading"),
-    def!("sync.attachments",Kind::Enum(&["on-demand","inline","all"]),"\"on-demand\"",GDU,"offline","Cache attachments when opened, prefetch inline images, or prefetch all permitted attachments"),
-    def!("offline.eviction",Kind::Enum(&["lru","oldest","manual"]),"\"lru\"",GDU,"offline","Evict least recently used or oldest read-cache entries, or keep existing entries until explicitly purged"),
-    def!("offline.enabled",Kind::Bool,"false",GDU,"privacy","Keep encrypted mail and PIM snapshots on this device for offline startup, reading and queued work"),
+    def!(
+        "sync.headersWindow",
+        Kind::Enum(&["30", "90", "365", "all"]),
+        "\"90\"",
+        GDU,
+        "offline",
+        "Headers to synchronize for offline use: 30, 90 or 365 days, or all available mail within the storage budget"
+    ),
+    def!(
+        "sync.bodies",
+        Kind::Enum(&["on-demand", "prefetch"]),
+        "\"on-demand\"",
+        GDU,
+        "offline",
+        "Fetch message bodies when opened or prefetch them for offline reading"
+    ),
+    def!(
+        "sync.attachments",
+        Kind::Enum(&["on-demand", "inline", "all"]),
+        "\"on-demand\"",
+        GDU,
+        "offline",
+        "Cache attachments when opened, prefetch inline images, or prefetch all permitted attachments"
+    ),
+    def!(
+        "offline.eviction",
+        Kind::Enum(&["lru", "oldest", "manual"]),
+        "\"lru\"",
+        GDU,
+        "offline",
+        "Evict least recently used or oldest read-cache entries, or keep existing entries until explicitly purged"
+    ),
+    def!(
+        "offline.enabled",
+        Kind::Bool,
+        "false",
+        GDU,
+        "privacy",
+        "Keep encrypted mail and PIM snapshots on this device for offline startup, reading and queued work"
+    ),
     def!(
         "offline.persistentStorageAllowed",
         Kind::Bool,
@@ -4403,43 +5381,308 @@ pub static REGISTRY: &[SettingDef] = &[
         "offline",
         "explicit browser persistent-storage permission request"
     ),
-    def!("realtime.actions.enabled",Kind::Bool,"true",GD,"notifications","Allow authenticated JSON mailbox and settings actions over WebSocket; HTTP remains available and all normal security checks apply"),
-    def!("realtime.actions.preferWebSocket",Kind::Bool,"true",GDU,"notifications","Prefer WebSocket for supported JSON actions, with HTTP fallback before dispatch when unavailable"),
-    def!("notifications.loginSummary.enabled", Kind::Bool, "true", GDU, "notifications", "Show new Inbox and Spam counts since the last successful mail check. The first check establishes a baseline silently."),
-    def!("notifications.loginSummary.inbox", Kind::Bool, "true", GDU, "notifications", "Count messages received in the Inbox since the previous check."),
-    def!("notifications.loginSummary.spam", Kind::Bool, "true", GDU, "notifications", "Include a separate Spam count, independently of live spam alerts."),
-    def!("notifications.loginSummary.unreadOnly", Kind::Bool, "false", GDU, "notifications", "Exclude messages already marked as read from the summary."),
-    def!("notifications.loginSummary.linkedAccounts", Kind::Bool, "true", GDU, "notifications", "Also check linked mailboxes. Each mailbox uses its own summary preferences and policy."),
-    def!("notifications.loginSummary.quietHours", Kind::Bool, "true", GDU, "notifications", "Suppress this summary during configured quiet hours. The check is still recorded."),
-    def!("notifications.loginSummary.showEmpty", Kind::Bool, "false", GDU, "notifications", "Show the summary even when no new messages were found."),
-    def!("notifications.loginSummary.durationSeconds", int(2, 120), "15", GDU, "notifications", "Seconds the summary stays visible; hover or focus pauses dismissal."),
-    def!("notifications.loginSummary.minimumAwayMinutes", int(0, 1440), "1", GDU, "notifications", "Skip the summary after brief reloads or account switches. Zero allows every successful return."),
-    def!("notifications.loginSummary.lookbackDays", int(1, 365), "60", GDU, "notifications", "Count at most this many days of received mail after a long absence."),
-    def!("notifications.incoming.onlyMatchingRules",Kind::Bool,"false",GDU,"notifications","Only notify received mail matching a Notify content rule; matching mute rules and folder limits always take priority"),
-    def!("notifications.incoming.toast", Kind::Bool, "true", GDU, "notifications", "Show an in-app alert when matching mail arrives."),
-    def!("notifications.incoming.native", Kind::Bool, "true", GDU, "notifications", "Use browser or operating-system notifications. Browser permission is required."),
-    def!("notifications.incoming.tab", Kind::Bool, "false", GDU, "notifications", "Alternate the tab title until focused or the alert timeout expires. Reduced motion uses a steady indicator."),
-    def!("notifications.incoming.highlight", Kind::Bool, "true", GDU, "notifications", "Briefly highlight newly received rows without changing selection."),
-    def!("notifications.incoming.foreground", Kind::Bool, "false", GDU, "notifications", "Also show native alerts while this window is being used."),
-    def!("notifications.incoming.includeJunk", Kind::Bool, "false", GDU, "notifications", "Spam is muted unless this is enabled. Folder scope and mute rules still apply."),
-    def!("notifications.incoming.durationSeconds", int(2, 120), "15", GDU, "notifications", "Seconds before tab attention and row highlights stop (2-120)."),
-    def!("notifications.incoming.scope", Kind::Enum(&["received", "inbox", "selected"]), "\"received\"", GDU, "notifications", "Choose Inbox only, all received folders, or selected folders. Drafts, Sent and Trash never trigger new-mail alerts."),
-    def!("notifications.events.queued", Kind::Enum(&["none", "toast", "native", "both"]), "\"toast\"", GDU, "notifications", "Choose alerts after a message is successfully queued or scheduled."),
-    def!("notifications.events.sent", Kind::Enum(&["none", "toast", "native", "both"]), "\"toast\"", GDU, "notifications", "Choose alerts after successful submission. This does not prove recipient delivery."),
-    def!("notifications.events.failed", Kind::Enum(&["none", "toast", "native", "both"]), "\"toast\"", GDU, "notifications", "Choose alerts for send failures and uncertain outcomes; the Outbox retains the status."),
-    def!("notifications.events.security", Kind::Enum(&["none", "toast", "native", "both"]), "\"toast\"", GDU, "notifications", "Choose alerts for new security-centre records. Records remain available when alerts are muted."),
-    def!("notifications.events.update", Kind::Enum(&["none", "toast", "native", "both"]), "\"toast\"", GDU, "notifications", "Choose alerts when a new application version becomes available."),
-    def!("notifications.toasts.enabled", Kind::Bool, "true", GDU, "notifications", "Enable transient in-app alerts. Persistent progress and undo controls stay available."),
-    def!("notifications.toasts.success", Kind::Bool, "true", GDU, "notifications", "Show success confirmations."),
-    def!("notifications.toasts.info", Kind::Bool, "true", GDU, "notifications", "Show informational alerts."),
-    def!("notifications.toasts.warning", Kind::Bool, "true", GDU, "notifications", "Show transient warnings."),
-    def!("notifications.toasts.error", Kind::Bool, "true", GDU, "notifications", "Show transient error alerts. Errors still remain in their owning views."),
-    def!("notifications.toasts.durationSeconds", int(1, 60), "5", GDU, "notifications", "Default duration in seconds for ordinary alerts. Timed actions keep their own deadlines."),
-    def!("notifications.toasts.limit", int(1, 8), "3", GDU, "notifications", "Maximum number of ordinary toasts visible together (1-8)."),
-    def!("notifications.toasts.swipe", Kind::Bool, "true", GDU, "notifications", "Allow dismissing toasts with a horizontal touch or pen gesture."),
-    def!("offline.requestPersistence", Kind::Bool, "true", GDU, "offline", "When encrypted offline mail is enabled, offer a browser persistence request to protect the cache from automatic eviction."),
-    def!("notifications.incoming.folders", Kind::StringList { max_len: 256, max_item: 512 }, "[]", GDU, "notifications", "Folder IDs included when selected-folder scope is used."),
-    def!("notifications.incoming.mutedFolders", Kind::StringList { max_len: 256, max_item: 512 }, "[]", GDU, "notifications", "Never alert for messages in these folders, including when a notify rule matches."),
+    def!(
+        "realtime.actions.enabled",
+        Kind::Bool,
+        "true",
+        GD,
+        "notifications",
+        "Allow authenticated JSON mailbox and settings actions over WebSocket; HTTP remains available and all normal security checks apply"
+    ),
+    def!(
+        "realtime.actions.preferWebSocket",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Prefer WebSocket for supported JSON actions, with HTTP fallback before dispatch when unavailable"
+    ),
+    def!(
+        "notifications.loginSummary.enabled",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Show new Inbox and Spam counts since the last successful mail check. The first check establishes a baseline silently."
+    ),
+    def!(
+        "notifications.loginSummary.inbox",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Count messages received in the Inbox since the previous check."
+    ),
+    def!(
+        "notifications.loginSummary.spam",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Include a separate Spam count, independently of live spam alerts."
+    ),
+    def!(
+        "notifications.loginSummary.unreadOnly",
+        Kind::Bool,
+        "false",
+        GDU,
+        "notifications",
+        "Exclude messages already marked as read from the summary."
+    ),
+    def!(
+        "notifications.loginSummary.linkedAccounts",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Also check linked mailboxes. Each mailbox uses its own summary preferences and policy."
+    ),
+    def!(
+        "notifications.loginSummary.quietHours",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Suppress this summary during configured quiet hours. The check is still recorded."
+    ),
+    def!(
+        "notifications.loginSummary.showEmpty",
+        Kind::Bool,
+        "false",
+        GDU,
+        "notifications",
+        "Show the summary even when no new messages were found."
+    ),
+    def!(
+        "notifications.loginSummary.durationSeconds",
+        int(2, 120),
+        "15",
+        GDU,
+        "notifications",
+        "Seconds the summary stays visible; hover or focus pauses dismissal."
+    ),
+    def!(
+        "notifications.loginSummary.minimumAwayMinutes",
+        int(0, 1440),
+        "1",
+        GDU,
+        "notifications",
+        "Skip the summary after brief reloads or account switches. Zero allows every successful return."
+    ),
+    def!(
+        "notifications.loginSummary.lookbackDays",
+        int(1, 365),
+        "60",
+        GDU,
+        "notifications",
+        "Count at most this many days of received mail after a long absence."
+    ),
+    def!(
+        "notifications.incoming.onlyMatchingRules",
+        Kind::Bool,
+        "false",
+        GDU,
+        "notifications",
+        "Only notify received mail matching a Notify content rule; matching mute rules and folder limits always take priority"
+    ),
+    def!(
+        "notifications.incoming.toast",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Show an in-app alert when matching mail arrives."
+    ),
+    def!(
+        "notifications.incoming.native",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Use browser or operating-system notifications. Browser permission is required."
+    ),
+    def!(
+        "notifications.incoming.tab",
+        Kind::Bool,
+        "false",
+        GDU,
+        "notifications",
+        "Alternate the tab title until focused or the alert timeout expires. Reduced motion uses a steady indicator."
+    ),
+    def!(
+        "notifications.incoming.highlight",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Briefly highlight newly received rows without changing selection."
+    ),
+    def!(
+        "notifications.incoming.foreground",
+        Kind::Bool,
+        "false",
+        GDU,
+        "notifications",
+        "Also show native alerts while this window is being used."
+    ),
+    def!(
+        "notifications.incoming.includeJunk",
+        Kind::Bool,
+        "false",
+        GDU,
+        "notifications",
+        "Spam is muted unless this is enabled. Folder scope and mute rules still apply."
+    ),
+    def!(
+        "notifications.incoming.durationSeconds",
+        int(2, 120),
+        "15",
+        GDU,
+        "notifications",
+        "Seconds before tab attention and row highlights stop (2-120)."
+    ),
+    def!(
+        "notifications.incoming.scope",
+        Kind::Enum(&["received", "inbox", "selected"]),
+        "\"received\"",
+        GDU,
+        "notifications",
+        "Choose Inbox only, all received folders, or selected folders. Drafts, Sent and Trash never trigger new-mail alerts."
+    ),
+    def!(
+        "notifications.events.queued",
+        Kind::Enum(&["none", "toast", "native", "both"]),
+        "\"toast\"",
+        GDU,
+        "notifications",
+        "Choose alerts after a message is successfully queued or scheduled."
+    ),
+    def!(
+        "notifications.events.sent",
+        Kind::Enum(&["none", "toast", "native", "both"]),
+        "\"toast\"",
+        GDU,
+        "notifications",
+        "Choose alerts after successful submission. This does not prove recipient delivery."
+    ),
+    def!(
+        "notifications.events.failed",
+        Kind::Enum(&["none", "toast", "native", "both"]),
+        "\"toast\"",
+        GDU,
+        "notifications",
+        "Choose alerts for send failures and uncertain outcomes; the Outbox retains the status."
+    ),
+    def!(
+        "notifications.events.security",
+        Kind::Enum(&["none", "toast", "native", "both"]),
+        "\"toast\"",
+        GDU,
+        "notifications",
+        "Choose alerts for new security-centre records. Records remain available when alerts are muted."
+    ),
+    def!(
+        "notifications.events.update",
+        Kind::Enum(&["none", "toast", "native", "both"]),
+        "\"toast\"",
+        GDU,
+        "notifications",
+        "Choose alerts when a new application version becomes available."
+    ),
+    def!(
+        "notifications.toasts.enabled",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Enable transient in-app alerts. Persistent progress and undo controls stay available."
+    ),
+    def!(
+        "notifications.toasts.success",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Show success confirmations."
+    ),
+    def!(
+        "notifications.toasts.info",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Show informational alerts."
+    ),
+    def!(
+        "notifications.toasts.warning",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Show transient warnings."
+    ),
+    def!(
+        "notifications.toasts.error",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Show transient error alerts. Errors still remain in their owning views."
+    ),
+    def!(
+        "notifications.toasts.durationSeconds",
+        int(1, 60),
+        "5",
+        GDU,
+        "notifications",
+        "Default duration in seconds for ordinary alerts. Timed actions keep their own deadlines."
+    ),
+    def!(
+        "notifications.toasts.limit",
+        int(1, 8),
+        "3",
+        GDU,
+        "notifications",
+        "Maximum number of ordinary toasts visible together (1-8)."
+    ),
+    def!(
+        "notifications.toasts.swipe",
+        Kind::Bool,
+        "true",
+        GDU,
+        "notifications",
+        "Allow dismissing toasts with a horizontal touch or pen gesture."
+    ),
+    def!(
+        "offline.requestPersistence",
+        Kind::Bool,
+        "true",
+        GDU,
+        "offline",
+        "When encrypted offline mail is enabled, offer a browser persistence request to protect the cache from automatic eviction."
+    ),
+    def!(
+        "notifications.incoming.folders",
+        Kind::StringList {
+            max_len: 256,
+            max_item: 512
+        },
+        "[]",
+        GDU,
+        "notifications",
+        "Folder IDs included when selected-folder scope is used."
+    ),
+    def!(
+        "notifications.incoming.mutedFolders",
+        Kind::StringList {
+            max_len: 256,
+            max_item: 512
+        },
+        "[]",
+        GDU,
+        "notifications",
+        "Never alert for messages in these folders, including when a notify rule matches."
+    ),
     def!(
         "notifications.askPermission",
         Kind::Bool,
@@ -4496,47 +5739,334 @@ pub static REGISTRY: &[SettingDef] = &[
         "assistant",
         "below the assist_config deployment ceiling and kill switch"
     ),
-    def!("assistant.showSettingsWhenDisabled",Kind::Bool,"false",GDA,"assistant","Show the Assistant section in user settings when the Assistant is disabled or unavailable. This does not grant access to the Assistant."),
-    def!("assistant.instructions", text(Text::Plain, 8000), "\"\"", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.archiveInstructions", text(Text::Plain, 8000), "\"\"", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.includeMessageContext", Kind::Bool, "true", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.contextLimit", int(1, 50), "10", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.historyLimit", int(0, 30), "12", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.allowSearch", Kind::Bool, "true", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.allowArchive", Kind::Bool, "false", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.allowSettings", Kind::Bool, "false", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.allowIndexing", Kind::Bool, "false", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.allowTriggers", Kind::Bool, "false", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.archiveRules", Kind::AssistantRules, "[]", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.triggers", Kind::AssistantTriggers, "[]", GDU, "assistant", "User assistant policy; administrator defaults and locks apply"),
-    def!("assistant.limits",Kind::AssistantLimits,r#"{"requestsPerMinute":0,"requestsPer5h":0,"requestsPerWeek":0,"tokensPer5h":0,"tokensPerWeek":0,"maxOutputTokens":16000}"#,GDA,"assistant","Per-user assistant request and token budgets; fixed UTC five-hour windows and Monday weeks; zero means unlimited"),
-    def!("assistant.streaming",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.chatHistory",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.chatHistoryDays",int(1,3650),"30",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.maxChatTabs",int(1,20),"8",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowDictation",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowFloating",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.agentMode",Kind::Bool,"true",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.agentGoals",Kind::Bool,"true",GDU,"assistant","Bounded assistant goal continuation; existing tool rights and confirmations still apply"),
-    def!("assistant.agentPersistence",Kind::Bool,"true",GDU,"assistant","Encrypted account-scoped assistant goal persistence; restored work requires explicit resume"),
-    def!("assistant.activitySummaries",Kind::Bool,"true",GDU,"assistant","Show host-recorded assistant activity and task progress, never private reasoning"),
-    def!("assistant.allowTaskTools",Kind::Bool,"true",GDU,"assistant","Allow local assistant todo and task-chain tools without granting mailbox permissions"),
-    def!("assistant.agentGoalMaxTurns",int(1,100),"20",GDU,"assistant","Maximum model turns per assistant goal"),
-    def!("assistant.agentGoalMaxRetries",int(0,3),"1",GDU,"assistant","Maximum transient-failure retries per assistant goal"),
-    def!("assistant.agentGoalRetentionDays",int(1,3650),"30",GDU,"assistant","Encrypted assistant goal retention in days"),
-    def!("assistant.configurations",Kind::AssistantConfigurations,"[]",GDU,"assistant","Named assistant modes, personalities and requested tool policies; no permission grants or provider reassignment"),
-    def!("assistant.activeConfiguration",text(Text::Plain,128),"\"preset:triage\"",GDU,"assistant","Active built-in or custom assistant configuration; unknown IDs use the triage preset"),
-    def!("assistant.skipConfirmations",Kind::Bool,"false",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowBypass",Kind::Bool,"false",GDA,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowDestructive",Kind::Bool,"false",GDA,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowDelete",Kind::Bool,"false",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowOrganize",Kind::Bool,"false",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowUnsubscribe",Kind::Bool,"false",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.agentMaxSteps",int(1,20),"5",GDU,"assistant","Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"),
-    def!("assistant.allowDraft",Kind::Bool,"true",GDU,"assistant","Assistant tool permission; capability ceilings and mailbox access rights still apply"),
-    def!("assistant.allowOutbox",Kind::Bool,"true",GDU,"assistant","Assistant tool permission; capability ceilings and mailbox access rights still apply"),
-    def!("assistant.allowReadBody",Kind::Bool,"false",GDU,"assistant","Assistant tool permission; capability ceilings and mailbox access rights still apply"),
-    def!("assistant.autoTranslateMessages",Kind::Bool,"false",GDU,"assistant","Automatically translate opened messages after the user opts in; assistant sharing permissions still apply"),
+    def!(
+        "assistant.showSettingsWhenDisabled",
+        Kind::Bool,
+        "false",
+        GDA,
+        "assistant",
+        "Show the Assistant section in user settings when the Assistant is disabled or unavailable. This does not grant access to the Assistant."
+    ),
+    def!(
+        "assistant.instructions",
+        text(Text::Plain, 8000),
+        "\"\"",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.archiveInstructions",
+        text(Text::Plain, 8000),
+        "\"\"",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.includeMessageContext",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.contextLimit",
+        int(1, 50),
+        "10",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.historyLimit",
+        int(0, 30),
+        "12",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.allowSearch",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.allowArchive",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.allowSettings",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.allowIndexing",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.allowTriggers",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.archiveRules",
+        Kind::AssistantRules,
+        "[]",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.triggers",
+        Kind::AssistantTriggers,
+        "[]",
+        GDU,
+        "assistant",
+        "User assistant policy; administrator defaults and locks apply"
+    ),
+    def!(
+        "assistant.limits",
+        Kind::AssistantLimits,
+        r#"{"requestsPerMinute":0,"requestsPer5h":0,"requestsPerWeek":0,"tokensPer5h":0,"tokensPerWeek":0,"maxOutputTokens":16000}"#,
+        GDA,
+        "assistant",
+        "Per-user assistant request and token budgets; fixed UTC five-hour windows and Monday weeks; zero means unlimited"
+    ),
+    def!(
+        "assistant.streaming",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.chatHistory",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.chatHistoryDays",
+        int(1, 3650),
+        "30",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.maxChatTabs",
+        int(1, 20),
+        "8",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowDictation",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowFloating",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.agentMode",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.agentGoals",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Bounded assistant goal continuation; existing tool rights and confirmations still apply"
+    ),
+    def!(
+        "assistant.agentPersistence",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Encrypted account-scoped assistant goal persistence; restored work requires explicit resume"
+    ),
+    def!(
+        "assistant.activitySummaries",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Show host-recorded assistant activity and task progress, never private reasoning"
+    ),
+    def!(
+        "assistant.allowTaskTools",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Allow local assistant todo and task-chain tools without granting mailbox permissions"
+    ),
+    def!(
+        "assistant.agentGoalMaxTurns",
+        int(1, 100),
+        "20",
+        GDU,
+        "assistant",
+        "Maximum model turns per assistant goal"
+    ),
+    def!(
+        "assistant.agentGoalMaxRetries",
+        int(0, 3),
+        "1",
+        GDU,
+        "assistant",
+        "Maximum transient-failure retries per assistant goal"
+    ),
+    def!(
+        "assistant.agentGoalRetentionDays",
+        int(1, 3650),
+        "30",
+        GDU,
+        "assistant",
+        "Encrypted assistant goal retention in days"
+    ),
+    def!(
+        "assistant.configurations",
+        Kind::AssistantConfigurations,
+        "[]",
+        GDU,
+        "assistant",
+        "Named assistant modes, personalities and requested tool policies; no permission grants or provider reassignment"
+    ),
+    def!(
+        "assistant.activeConfiguration",
+        text(Text::Plain, 128),
+        "\"preset:triage\"",
+        GDU,
+        "assistant",
+        "Active built-in or custom assistant configuration; unknown IDs use the triage preset"
+    ),
+    def!(
+        "assistant.skipConfirmations",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowBypass",
+        Kind::Bool,
+        "false",
+        GDA,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowDestructive",
+        Kind::Bool,
+        "false",
+        GDA,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowDelete",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowOrganize",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowUnsubscribe",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.agentMaxSteps",
+        int(1, 20),
+        "5",
+        GDU,
+        "assistant",
+        "Assistant chat and agent policy; administrator ceilings and mailbox rights still apply"
+    ),
+    def!(
+        "assistant.allowDraft",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant tool permission; capability ceilings and mailbox access rights still apply"
+    ),
+    def!(
+        "assistant.allowOutbox",
+        Kind::Bool,
+        "true",
+        GDU,
+        "assistant",
+        "Assistant tool permission; capability ceilings and mailbox access rights still apply"
+    ),
+    def!(
+        "assistant.allowReadBody",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "Assistant tool permission; capability ceilings and mailbox access rights still apply"
+    ),
+    def!(
+        "assistant.autoTranslateMessages",
+        Kind::Bool,
+        "false",
+        GDU,
+        "assistant",
+        "Automatically translate opened messages after the user opts in; assistant sharing permissions still apply"
+    ),
     // t39-e11 (N8): which AI provider profile serves a user. Empty = the
     // deployment endpoint of PUT /admin/assist. Per-user values are the admin's.
     def!(
@@ -6725,7 +8255,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "observability",
         "split saved statistics by client kind and device class"
     ),
-    def!("retention.requestMetrics.detailDays", int(0, 1095), "30", G, "privacy", "Keep normalized not-found path samples for this many days, then remove the paths while retaining request/404 counts and latency histograms for metrics.rollupDays. 0 keeps counters only after each hourly bucket closes."),
+    def!(
+        "retention.requestMetrics.detailDays",
+        int(0, 1095),
+        "30",
+        G,
+        "privacy",
+        "Keep normalized not-found path samples for this many days, then remove the paths while retaining request/404 counts and latency histograms for metrics.rollupDays. 0 keeps counters only after each hourly bucket closes."
+    ),
     def!(
         "retention.metrics.minuteBucketsHours",
         int(1, 8760),
@@ -6768,12 +8305,31 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     SettingDef {
         env: Some(("MW_DB_POOL", Precedence::Pin)),
-        ..def!("database.pool", Kind::DatabasePool,
+        ..def!(
+            "database.pool",
+            Kind::DatabasePool,
             r#"{"minimumConnections":1,"sqliteMaxConnections":null,"sqlitePageCacheMiB":null,"postgresMaxConnections":null,"acquireTimeoutMs":30000,"idleTimeoutSeconds":60,"maxLifetimeSeconds":1800,"postgresConnectionBudget":100,"postgresReservedConnections":20,"replicaCount":1}"#,
-            G, "observability", "Startup SQLx pool budgets. Physical connections grow and retire with demand inside a bounded ceiling. Saved changes take effect after a complete process restart.")
+            G,
+            "observability",
+            "Startup SQLx pool budgets. Physical connections grow and retire with demand inside a bounded ceiling. Saved changes take effect after a complete process restart."
+        )
     },
-    def!("observability.database.growthAlerts", Kind::Bool, "true", G, "observability", "Alert in audit and server logs after two consecutive rapid database growth samples; at most once per 30 minutes."),
-    def!("observability.database.growthMiBPerMinute", int(1, 1048576), "64", G, "observability", "Database file growth threshold in MiB per minute. WAL is measured separately. History is bounded and held in memory."),
+    def!(
+        "observability.database.growthAlerts",
+        Kind::Bool,
+        "true",
+        G,
+        "observability",
+        "Alert in audit and server logs after two consecutive rapid database growth samples; at most once per 30 minutes."
+    ),
+    def!(
+        "observability.database.growthMiBPerMinute",
+        int(1, 1048576),
+        "64",
+        G,
+        "observability",
+        "Database file growth threshold in MiB per minute. WAL is measured separately. History is bounded and held in memory."
+    ),
     def!(
         "observability.clientTiming.minSamples",
         int(1, 100000),
@@ -7048,7 +8604,11 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "dsr.sla.reminderDays",
-        Kind::IntList { min: 1, max: 90, max_len: 5 },
+        Kind::IntList {
+            min: 1,
+            max: 90,
+            max_len: 5
+        },
         "[1,3,7]",
         G,
         "privacy",
@@ -7246,31 +8806,212 @@ pub static REGISTRY: &[SettingDef] = &[
         "privacy",
         "days a finished request is kept"
     ),
-    def!("incidents.auto.enabled",Kind::Bool,"true",G,"privacy","Automatically record operational incident candidates from existing health and session-security signals"),
-    def!("incidents.auto.failureSamples",int(2,30),"3",G,"privacy","Consecutive failed health samples before opening an incident"),
-    def!("incidents.nis2.trustService",Kind::Bool,"false",G,"privacy","Use the 24-hour incident notification deadline for relevant trust-service incidents"),
-    def!("incidents.notify.email",Kind::Bool,"false",G,"privacy","Email operational incident and reporting reminders using the compliance relay"),
-    def!("incidents.notify.operatorAddresses",Kind::StringList{max_len:20,max_item:254},"[]",G,"privacy","Operational incident email recipients"),
-    def!("incidents.auto.resolveTransient",Kind::Bool,"true",G,"privacy","Automatically verify recovery and resolve brief health-generated service disruptions; never submits a regulatory report or classifies legal significance"),
-    def!("incidents.auto.transientMinutes",int(1,1440),"15",G,"privacy","Failures lasting longer than this threshold remain open for operator review; brief automatic episodes do not send escalation email"),
-    def!("incidents.auto.recoverySamples",int(2,100),"2",G,"privacy","Consecutive healthy samples required for automatic recovery verification"),
-    def!("incidents.retention.days",int(1,3650),"2555",G,"privacy","Days to keep closed operational incident records; open incidents are retained"),
-    def!("retention.complianceMail.days",int(1,3650),"730",G,"privacy","Days to retain completed outbound compliance notifications"),
-    def!("compliance.mail.enabled", Kind::Bool, "false", G, "privacy", "Send compliance notifications through the configured SMTP or JMAP submission service"),
-    def!("compliance.mail.protocol",Kind::Enum(&["smtp","jmap"]),"\"smtp\"",G,"privacy","Compliance notification submission protocol"),
-    nullable(def!("compliance.mail.jmapSessionUrl",text(Text::HttpsUrl,2048),"null",G,"privacy","JMAP HTTPS discovery endpoint for system notifications; use MW_COMPLIANCE_JMAP_PASSWORD or its _FILE variable")),
-    def!("compliance.mail.host", text(Text::Plain, 253), "\"\"", G, "privacy", "SMTP relay hostname"),
-    def!("compliance.mail.port", int(1, 65535), "587", G, "privacy", "SMTP relay port"),
-    def!("compliance.mail.security", Kind::Enum(&["starttls", "implicit"]), "\"starttls\"", G, "privacy", "Verified TLS is required"),
-    def!("compliance.mail.from", text(Text::Plain, 254), "\"\"", G, "privacy", "Sender mailbox address"),
-    def!("compliance.mail.username", text(Text::Plain, 254), "\"\"", G, "privacy", "Submission username; SMTP uses MW_COMPLIANCE_SMTP_PASSWORD(_FILE), JMAP uses MW_COMPLIANCE_JMAP_PASSWORD(_FILE)"),
-    def!("compliance.mail.requireProxy",Kind::Bool,"true",G,"privacy","Require an explicit system_mail proxy route; disable only to allow direct relay connections"),
-    def!("compliance.mail.allowPrivate", Kind::Bool, "false", G, "privacy", "Allow an operator-owned private SMTP relay; metadata and reserved addresses remain blocked"),
-    def!("dsr.notify.emailAdmins", Kind::Bool, "false", G, "privacy", "Email operators about incoming requests and deadlines"),
-    def!("dsr.notify.operatorAddresses", Kind::StringList { max_len: 20, max_item: 254 }, "[]", G, "privacy", "Operator email recipients"),
-    def!("dsr.notify.emailRequester", Kind::Bool, "false", G, "privacy", "Email requester progress notices"),
-    def!("breach.notify.email", Kind::Bool, "false", G, "privacy", "Email configured breach operator addresses"),
-    def!("breach.subjects.email", Kind::Bool, "false", G, "privacy", "Email explicitly selected breach notice recipients"),
+    def!(
+        "incidents.auto.enabled",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Automatically record operational incident candidates from existing health and session-security signals"
+    ),
+    def!(
+        "incidents.auto.failureSamples",
+        int(2, 30),
+        "3",
+        G,
+        "privacy",
+        "Consecutive failed health samples before opening an incident"
+    ),
+    def!(
+        "incidents.nis2.trustService",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Use the 24-hour incident notification deadline for relevant trust-service incidents"
+    ),
+    def!(
+        "incidents.notify.email",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Email operational incident and reporting reminders using the compliance relay"
+    ),
+    def!(
+        "incidents.notify.operatorAddresses",
+        Kind::StringList {
+            max_len: 20,
+            max_item: 254
+        },
+        "[]",
+        G,
+        "privacy",
+        "Operational incident email recipients"
+    ),
+    def!(
+        "incidents.auto.resolveTransient",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Automatically verify recovery and resolve brief health-generated service disruptions; never submits a regulatory report or classifies legal significance"
+    ),
+    def!(
+        "incidents.auto.transientMinutes",
+        int(1, 1440),
+        "15",
+        G,
+        "privacy",
+        "Failures lasting longer than this threshold remain open for operator review; brief automatic episodes do not send escalation email"
+    ),
+    def!(
+        "incidents.auto.recoverySamples",
+        int(2, 100),
+        "2",
+        G,
+        "privacy",
+        "Consecutive healthy samples required for automatic recovery verification"
+    ),
+    def!(
+        "incidents.retention.days",
+        int(1, 3650),
+        "2555",
+        G,
+        "privacy",
+        "Days to keep closed operational incident records; open incidents are retained"
+    ),
+    def!(
+        "retention.complianceMail.days",
+        int(1, 3650),
+        "730",
+        G,
+        "privacy",
+        "Days to retain completed outbound compliance notifications"
+    ),
+    def!(
+        "compliance.mail.enabled",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Send compliance notifications through the configured SMTP or JMAP submission service"
+    ),
+    def!(
+        "compliance.mail.protocol",
+        Kind::Enum(&["smtp", "jmap"]),
+        "\"smtp\"",
+        G,
+        "privacy",
+        "Compliance notification submission protocol"
+    ),
+    nullable(def!(
+        "compliance.mail.jmapSessionUrl",
+        text(Text::HttpsUrl, 2048),
+        "null",
+        G,
+        "privacy",
+        "JMAP HTTPS discovery endpoint for system notifications; use MW_COMPLIANCE_JMAP_PASSWORD or its _FILE variable"
+    )),
+    def!(
+        "compliance.mail.host",
+        text(Text::Plain, 253),
+        "\"\"",
+        G,
+        "privacy",
+        "SMTP relay hostname"
+    ),
+    def!(
+        "compliance.mail.port",
+        int(1, 65535),
+        "587",
+        G,
+        "privacy",
+        "SMTP relay port"
+    ),
+    def!(
+        "compliance.mail.security",
+        Kind::Enum(&["starttls", "implicit"]),
+        "\"starttls\"",
+        G,
+        "privacy",
+        "Verified TLS is required"
+    ),
+    def!(
+        "compliance.mail.from",
+        text(Text::Plain, 254),
+        "\"\"",
+        G,
+        "privacy",
+        "Sender mailbox address"
+    ),
+    def!(
+        "compliance.mail.username",
+        text(Text::Plain, 254),
+        "\"\"",
+        G,
+        "privacy",
+        "Submission username; SMTP uses MW_COMPLIANCE_SMTP_PASSWORD(_FILE), JMAP uses MW_COMPLIANCE_JMAP_PASSWORD(_FILE)"
+    ),
+    def!(
+        "compliance.mail.requireProxy",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Require an explicit system_mail proxy route; disable only to allow direct relay connections"
+    ),
+    def!(
+        "compliance.mail.allowPrivate",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Allow an operator-owned private SMTP relay; metadata and reserved addresses remain blocked"
+    ),
+    def!(
+        "dsr.notify.emailAdmins",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Email operators about incoming requests and deadlines"
+    ),
+    def!(
+        "dsr.notify.operatorAddresses",
+        Kind::StringList {
+            max_len: 20,
+            max_item: 254
+        },
+        "[]",
+        G,
+        "privacy",
+        "Operator email recipients"
+    ),
+    def!(
+        "dsr.notify.emailRequester",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Email requester progress notices"
+    ),
+    def!(
+        "breach.notify.email",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Email configured breach operator addresses"
+    ),
+    def!(
+        "breach.subjects.email",
+        Kind::Bool,
+        "false",
+        G,
+        "privacy",
+        "Email explicitly selected breach notice recipients"
+    ),
     def!(
         "dsr.notify.admins",
         Kind::Bool,
@@ -7425,7 +9166,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "dsr.legalHold.subjects",
-        Kind::StringList { max_len: 500, max_item: 254 },
+        Kind::StringList {
+            max_len: 500,
+            max_item: 254
+        },
         "[]",
         G,
         "privacy",
@@ -7529,7 +9273,11 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "breach.reminders.hours",
-        Kind::IntList { min: 1, max: 720, max_len: 6 },
+        Kind::IntList {
+            min: 1,
+            max: 720,
+            max_len: 6
+        },
         "[6,24,48]",
         GD,
         "privacy",
@@ -7617,7 +9365,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "breach.notify.webhookUrls",
-        Kind::StringList { max_len: 10, max_item: 2048 },
+        Kind::StringList {
+            max_len: 10,
+            max_item: 2048
+        },
         "[]",
         G,
         "privacy",
@@ -7625,7 +9376,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "breach.notify.operatorAddresses",
-        Kind::StringList { max_len: 20, max_item: 254 },
+        Kind::StringList {
+            max_len: 20,
+            max_item: 254
+        },
         "[]",
         G,
         "privacy",
@@ -7881,7 +9635,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.analytics.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"consent\"",
         GD,
         "privacy",
@@ -7897,7 +9656,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.analyticsTag.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"consent\"",
         GD,
         "privacy",
@@ -7913,7 +9677,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.assistant.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"contract\"",
         GD,
         "privacy",
@@ -7937,7 +9706,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.push.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"contract\"",
         GD,
         "privacy",
@@ -7961,7 +9735,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.openTracking.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"contract\"",
         GD,
         "privacy",
@@ -7985,7 +9764,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.remoteContent.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"consent\"",
         GD,
         "privacy",
@@ -8001,7 +9785,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.integrations.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"contract\"",
         GD,
         "privacy",
@@ -8025,7 +9814,12 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "consent.telemetry.basis",
-        Kind::Enum(&["consent", "legitimateInterest", "contract", "legalObligation"]),
+        Kind::Enum(&[
+            "consent",
+            "legitimateInterest",
+            "contract",
+            "legalObligation"
+        ]),
         "\"legitimateInterest\"",
         GD,
         "privacy",
@@ -8095,21 +9889,126 @@ pub static REGISTRY: &[SettingDef] = &[
         "privacy",
         "Spread of the daily start time"
     ),
-    def!("maintenance.database.enabled",Kind::Bool,"true",G,"privacy","Enable bounded background database maintenance"),
-    def!("maintenance.database.orphanBodies",Kind::Bool,"true",G,"privacy","Collect unreferenced cached MIME bodies after a grace period; live message bodies are preserved"),
-    def!("maintenance.database.expireCachedBodies",Kind::Bool,"true",G,"privacy","Expire inactive cached MIME bodies only when the active backend can fetch another durable copy; local originals, POP3 mail, drafts and queued messages are protected"),
-    def!("maintenance.database.cachedBodyRetentionDays",int(1,3650),"60",G,"privacy","Days since explicit message-body use before a remotely recoverable cached body can expire; headers, sync and prefetch do not renew this lease"),
-    def!("maintenance.database.changeLogRetentionDays",int(0,3650),"60",G,"privacy","Days of mail delta history to retain; older client tokens require a full resync. Zero retains history indefinitely"),
-    def!("maintenance.database.changeLogBatchRows",int(1,10000),"1000",G,"privacy","Maximum change rows removed per maintenance batch; large states expire in bounded chunks after older client tokens are fenced out"),
-    def!("maintenance.database.incrementalVacuum",Kind::Bool,"true",G,"privacy","Reclaim free SQLite pages incrementally; existing databases require offline conversion once"),
-    def!("maintenance.database.intervalSeconds",int(15,86400),"60",G,"privacy","Idle seconds between maintenance batches"),
-    def!("maintenance.database.batchRows",int(1,512),"64",G,"privacy","Maximum bodies scanned and collected per batch"),
-    def!("maintenance.database.batchMiB",int(1,256),"16",G,"privacy","Maximum sealed body payload deleted per batch; larger bodies require offline cleanup"),
-    def!("maintenance.database.graceHours",int(1,720),"24",G,"privacy","Minimum hours an unreferenced body remains eligible before deletion"),
-    def!("maintenance.database.batchPages",int(8,16384),"1024",G,"privacy","Maximum SQLite pages reclaimed per batch in eight-page steps"),
-    def!("maintenance.database.maxRunMs",int(25,2000),"250",G,"privacy","SQL execution budget per batch; lock waits and bounded passive checkpoints can add time"),
-    def!("maintenance.database.minFreeMiB",int(0,65536),"16",G,"privacy","Minimum SQLite free space before reclaiming pages"),
-    def!("maintenance.database.maxWalMiB",int(1,1024),"32",G,"privacy","Defer body collection, incremental vacuum and passive checkpoints when WAL files exceed this size"),
+    def!(
+        "maintenance.database.enabled",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Enable bounded background database maintenance"
+    ),
+    def!(
+        "maintenance.database.orphanBodies",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Collect unreferenced cached MIME bodies after a grace period; live message bodies are preserved"
+    ),
+    def!(
+        "maintenance.database.expireCachedBodies",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Expire inactive cached MIME bodies only when the active backend can fetch another durable copy; local originals, POP3 mail, drafts and queued messages are protected"
+    ),
+    def!(
+        "maintenance.database.cachedBodyRetentionDays",
+        int(1, 3650),
+        "60",
+        G,
+        "privacy",
+        "Days since explicit message-body use before a remotely recoverable cached body can expire; headers, sync and prefetch do not renew this lease"
+    ),
+    def!(
+        "maintenance.database.changeLogRetentionDays",
+        int(0, 3650),
+        "60",
+        G,
+        "privacy",
+        "Days of mail delta history to retain; older client tokens require a full resync. Zero retains history indefinitely"
+    ),
+    def!(
+        "maintenance.database.changeLogBatchRows",
+        int(1, 10000),
+        "1000",
+        G,
+        "privacy",
+        "Maximum change rows removed per maintenance batch; large states expire in bounded chunks after older client tokens are fenced out"
+    ),
+    def!(
+        "maintenance.database.incrementalVacuum",
+        Kind::Bool,
+        "true",
+        G,
+        "privacy",
+        "Reclaim free SQLite pages incrementally; existing databases require offline conversion once"
+    ),
+    def!(
+        "maintenance.database.intervalSeconds",
+        int(15, 86400),
+        "60",
+        G,
+        "privacy",
+        "Idle seconds between maintenance batches"
+    ),
+    def!(
+        "maintenance.database.batchRows",
+        int(1, 512),
+        "64",
+        G,
+        "privacy",
+        "Maximum bodies scanned and collected per batch"
+    ),
+    def!(
+        "maintenance.database.batchMiB",
+        int(1, 256),
+        "16",
+        G,
+        "privacy",
+        "Maximum sealed body payload deleted per batch; larger bodies require offline cleanup"
+    ),
+    def!(
+        "maintenance.database.graceHours",
+        int(1, 720),
+        "24",
+        G,
+        "privacy",
+        "Minimum hours an unreferenced body remains eligible before deletion"
+    ),
+    def!(
+        "maintenance.database.batchPages",
+        int(8, 16384),
+        "1024",
+        G,
+        "privacy",
+        "Maximum SQLite pages reclaimed per batch in eight-page steps"
+    ),
+    def!(
+        "maintenance.database.maxRunMs",
+        int(25, 2000),
+        "250",
+        G,
+        "privacy",
+        "SQL execution budget per batch; lock waits and bounded passive checkpoints can add time"
+    ),
+    def!(
+        "maintenance.database.minFreeMiB",
+        int(0, 65536),
+        "16",
+        G,
+        "privacy",
+        "Minimum SQLite free space before reclaiming pages"
+    ),
+    def!(
+        "maintenance.database.maxWalMiB",
+        int(1, 1024),
+        "32",
+        G,
+        "privacy",
+        "Defer body collection, incremental vacuum and passive checkpoints when WAL files exceed this size"
+    ),
     def!(
         "retention.sweeper.vacuumAfterRows",
         int(0, 100000000),
@@ -8182,8 +10081,22 @@ pub static REGISTRY: &[SettingDef] = &[
         "privacy",
         "Days an expired token, remembered device, sign-in challenge or image link is kept after it expired; 0 removes it at once"
     ),
-    def!("retention.rememberedDevices.graceDays",int(0,3650),"365",G,"privacy","Days to keep remembered-device records after expiry"),
-    def!("retention.sourceFailures.graceDays",int(0,3650),"365",G,"privacy","Days to keep per-source authentication failure records after expiry"),
+    def!(
+        "retention.rememberedDevices.graceDays",
+        int(0, 3650),
+        "365",
+        G,
+        "privacy",
+        "Days to keep remembered-device records after expiry"
+    ),
+    def!(
+        "retention.sourceFailures.graceDays",
+        int(0, 3650),
+        "365",
+        G,
+        "privacy",
+        "Days to keep per-source authentication failure records after expiry"
+    ),
     def!(
         "retention.imageHandles.graceDays",
         int(0, 3650),
@@ -8579,7 +10492,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "logging.componentLevels",
-        Kind::StringList { max_len: 50, max_item: 80 },
+        Kind::StringList {
+            max_len: 50,
+            max_item: 80
+        },
         "[]",
         G,
         "observability",
@@ -8636,7 +10552,10 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "cookies.strictRegions",
-        Kind::StringList { max_len: 80, max_item: 8 },
+        Kind::StringList {
+            max_len: 80,
+            max_item: 8
+        },
         "[\"AT\",\"BE\",\"BG\",\"HR\",\"CY\",\"CZ\",\"DK\",\"EE\",\"FI\",\"FR\",\"DE\",\"GR\",\"HU\",\"IE\",\"IT\",\"LV\",\"LT\",\"LU\",\"MT\",\"NL\",\"PL\",\"PT\",\"RO\",\"SK\",\"SI\",\"ES\",\"SE\",\"IS\",\"LI\",\"NO\",\"GB\",\"CH\"]",
         GD,
         "privacy",
@@ -8915,7 +10834,6 @@ pub static REGISTRY: &[SettingDef] = &[
         "privacy",
         "Report plaintext stores and overdue key rotation in the security assessment"
     ),
-
     // ── Composer features (layout agent): one Bool per composer control ───────
     def!(
         "compose.feature.*",
@@ -8983,7 +10901,13 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "compose.sentFolder.mode",
-        Kind::Enum(&["default", "fixed", "byRecipient", "byIdentity", "bySubjectRule"]),
+        Kind::Enum(&[
+            "default",
+            "fixed",
+            "byRecipient",
+            "byIdentity",
+            "bySubjectRule"
+        ]),
         r#""default""#,
         GDU,
         "mail",
@@ -9026,7 +10950,6 @@ pub static REGISTRY: &[SettingDef] = &[
         GDU,
         "mail",
         "Never save a copy of sent messages"
-
     ),
     def!(
         "compose.headers.allowAutoSubmitted",
@@ -9079,7 +11002,6 @@ pub static REGISTRY: &[SettingDef] = &[
         "mail",
         "How expired messages (Expires header) are shown"
     ),
-
     def!(
         "compose.insert.maxInlineImageMB",
         int(1, 50),
@@ -9096,7 +11018,6 @@ pub static REGISTRY: &[SettingDef] = &[
         "interface",
         "Size preset the composer's Picture from file dialog starts with"
     ),
-
     // ── Server text (e70c seam) ──────────────────────────────────────────────
     def!(
         "serverText.*",
@@ -9223,9 +11144,11 @@ fn is_url(s: &str, schemes: &[&str]) -> bool {
 fn check_text(shape: Text, s: &str) -> Result<(), &'static str> {
     let ok = match shape {
         Text::Plain => no_controls(s),
-        Text::HexColour => s.is_empty() || s.strip_prefix('#').is_some_and(|hex| {
-            hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())
-        }),
+        Text::HexColour => {
+            s.is_empty()
+                || s.strip_prefix('#')
+                    .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        }
         Text::Slug => s
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
@@ -9320,49 +11243,252 @@ fn valid_shortcut(value: &str) -> bool {
 }
 
 pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, Refusal> {
-    if def.key=="mail.bulkActions" {
-        let mut ids=std::collections::HashSet::new();
-        let valid=value.as_array().is_some_and(|rows|rows.len()<=19&&rows.iter().all(|row|row.as_str().and_then(|row|row.split_once(':')).is_some_and(|(place,id)|["quick","more"].contains(&place)&&["archive","smart-archive","delete","move","read","flag","spam","labels","forward","download","download-attachments","properties","all-archive","all-smart-archive","all-delete","all-download","all-read","all-unread","all-spam"].contains(&id)&&ids.insert(id))));
-        if !valid{return Err(Refusal::invalid(field,"expected distinct quick: or more: bulk action identifiers"));}
+    if def.key == "mail.bulkActions" {
+        let mut ids = std::collections::HashSet::new();
+        let valid = value.as_array().is_some_and(|rows| {
+            rows.len() <= 19
+                && rows.iter().all(|row| {
+                    row.as_str()
+                        .and_then(|row| row.split_once(':'))
+                        .is_some_and(|(place, id)| {
+                            ["quick", "more"].contains(&place)
+                                && [
+                                    "archive",
+                                    "smart-archive",
+                                    "delete",
+                                    "move",
+                                    "read",
+                                    "flag",
+                                    "spam",
+                                    "labels",
+                                    "forward",
+                                    "download",
+                                    "download-attachments",
+                                    "properties",
+                                    "all-archive",
+                                    "all-smart-archive",
+                                    "all-delete",
+                                    "all-download",
+                                    "all-read",
+                                    "all-unread",
+                                    "all-spam",
+                                ]
+                                .contains(&id)
+                                && ids.insert(id)
+                        })
+                })
+        });
+        if !valid {
+            return Err(Refusal::invalid(
+                field,
+                "expected distinct quick: or more: bulk action identifiers",
+            ));
+        }
     }
-    if def.key=="ui.contextMenus" {
-        let mut paths=std::collections::HashSet::new();
-        let valid=value.as_array().is_some_and(|rows|rows.len()<=256&&rows.iter().all(|row|{
-            let Some(entry)=row.as_str() else{return false;};
-            if entry.len()>256{return false;}
-            let Some((mode,path))=entry.split_once(':') else{return false;};
-            let parts:Vec<_>=path.split('/').collect();
-            ["show","hide"].contains(&mode)&&(2..=6).contains(&parts.len())&&["message","message-more","folder","folder-list","attachment","address","badge","sidebar","outbox","notes","tasks","task-lists","contacts","contact-books","contact-groups","calendars","events","dates","keys","files","workspace","reader-actions","linked-files","linked-consent","remote-images"].contains(&parts[0])&&parts.iter().all(|part|!part.is_empty()&&part.len()<=160&&part.bytes().all(|b|b.is_ascii_alphanumeric()||b"_.%~-".contains(&b)))&&paths.insert(path)
-        }));
-        if !valid{return Err(Refusal::invalid(field,"expected at most 256 distinct show: or hide: context menu paths in known families, with at most five item levels"));}
+    if def.key == "ui.contextMenus" {
+        let mut paths = std::collections::HashSet::new();
+        let valid = value.as_array().is_some_and(|rows| {
+            rows.len() <= 256
+                && rows.iter().all(|row| {
+                    let Some(entry) = row.as_str() else {
+                        return false;
+                    };
+                    if entry.len() > 256 {
+                        return false;
+                    }
+                    let Some((mode, path)) = entry.split_once(':') else {
+                        return false;
+                    };
+                    let parts: Vec<_> = path.split('/').collect();
+                    ["show", "hide"].contains(&mode)
+                        && (2..=6).contains(&parts.len())
+                        && [
+                            "message",
+                            "message-more",
+                            "folder",
+                            "folder-list",
+                            "attachment",
+                            "address",
+                            "badge",
+                            "sidebar",
+                            "outbox",
+                            "notes",
+                            "tasks",
+                            "task-lists",
+                            "contacts",
+                            "contact-books",
+                            "contact-groups",
+                            "calendars",
+                            "events",
+                            "dates",
+                            "keys",
+                            "files",
+                            "workspace",
+                            "reader-actions",
+                            "linked-files",
+                            "linked-consent",
+                            "remote-images",
+                        ]
+                        .contains(&parts[0])
+                        && parts.iter().all(|part| {
+                            !part.is_empty()
+                                && part.len() <= 160
+                                && part
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b"_.%~-".contains(&b))
+                        })
+                        && paths.insert(path)
+                })
+        });
+        if !valid {
+            return Err(Refusal::invalid(
+                field,
+                "expected at most 256 distinct show: or hide: context menu paths in known families, with at most five item levels",
+            ));
+        }
     }
-    if def.key=="mail.rowActions" {
-        let mut ids=std::collections::HashSet::new();
-        let valid=value.as_array().is_some_and(|rows|rows.len()<=8&&rows.iter().all(|row|row.as_str().and_then(|row|row.split_once(':')).is_some_and(|(place,id)|["quick","more"].contains(&place)&&["view-draft","pin","snooze","label","flag","archive","smart-archive","delete"].contains(&id)&&ids.insert(id))));
-        if !valid{return Err(Refusal::invalid(field,"expected distinct quick: or more: row action identifiers"));}
+    if def.key == "mail.rowActions" {
+        let mut ids = std::collections::HashSet::new();
+        let valid = value.as_array().is_some_and(|rows| {
+            rows.len() <= 8
+                && rows.iter().all(|row| {
+                    row.as_str()
+                        .and_then(|row| row.split_once(':'))
+                        .is_some_and(|(place, id)| {
+                            ["quick", "more"].contains(&place)
+                                && [
+                                    "view-draft",
+                                    "pin",
+                                    "snooze",
+                                    "label",
+                                    "flag",
+                                    "archive",
+                                    "smart-archive",
+                                    "delete",
+                                ]
+                                .contains(&id)
+                                && ids.insert(id)
+                        })
+                })
+        });
+        if !valid {
+            return Err(Refusal::invalid(
+                field,
+                "expected distinct quick: or more: row action identifiers",
+            ));
+        }
     }
-    if def.key == "session.absoluteSecs" && value.as_u64().is_some_and(|value| value > 0 && value < 300) {
-        return Err(Refusal::invalid(field,"absolute session limit must be 0 or at least 300 seconds"));
+    if def.key == "session.absoluteSecs"
+        && value.as_u64().is_some_and(|value| value > 0 && value < 300)
+    {
+        return Err(Refusal::invalid(
+            field,
+            "absolute session limit must be 0 or at least 300 seconds",
+        ));
     }
     if def.key == "mail.unifiedAccount.groups" {
-        let valid = value.as_str().and_then(|raw| serde_json::from_str::<Value>(raw).ok()).and_then(|value| value.as_array().cloned()).is_some_and(|groups| {
-            let mut ids=std::collections::HashSet::new();
-            groups.len()<=16 && groups.iter().all(|group| {
-                let Some(object)=group.as_object() else{return false;};
-                let string=|key:&str,max:usize|object.get(key).and_then(Value::as_str).is_some_and(|text|!text.trim().is_empty()&&text.len()<=max&&!text.chars().any(char::is_control));
-                let list=|key:&str,max:usize,item:usize|object.get(key).and_then(Value::as_array).is_some_and(|rows|rows.len()<=max&&rows.iter().all(|row|row.as_str().is_some_and(|text|!text.is_empty()&&text.len()<=item&&!text.chars().any(char::is_control))));
-                string("id",64)&&object["id"].as_str().is_some_and(|id|id.bytes().all(|byte|byte.is_ascii_alphanumeric()||byte==b'_'||byte==b'-')&&ids.insert(id.to_owned()))&&string("name",128)&&list("accounts",32,128)&&list("folders",512,512)&&object.get("avatar").is_none_or(|avatar|avatar.as_str().is_some_and(|value|value.len()<=512))&&object.keys().all(|key|["id","name","accounts","folders","avatar"].contains(&key.as_str()))
-            })
-        });
-        if !valid {return Err(Refusal::invalid(field,"invalid unified account groups"));}
+        let valid = value
+            .as_str()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .and_then(|value| value.as_array().cloned())
+            .is_some_and(|groups| {
+                let mut ids = std::collections::HashSet::new();
+                groups.len() <= 16
+                    && groups.iter().all(|group| {
+                        let Some(object) = group.as_object() else {
+                            return false;
+                        };
+                        let string = |key: &str, max: usize| {
+                            object.get(key).and_then(Value::as_str).is_some_and(|text| {
+                                !text.trim().is_empty()
+                                    && text.len() <= max
+                                    && !text.chars().any(char::is_control)
+                            })
+                        };
+                        let list = |key: &str, max: usize, item: usize| {
+                            object
+                                .get(key)
+                                .and_then(Value::as_array)
+                                .is_some_and(|rows| {
+                                    rows.len() <= max
+                                        && rows.iter().all(|row| {
+                                            row.as_str().is_some_and(|text| {
+                                                !text.is_empty()
+                                                    && text.len() <= item
+                                                    && !text.chars().any(char::is_control)
+                                            })
+                                        })
+                                })
+                        };
+                        string("id", 64)
+                            && object["id"].as_str().is_some_and(|id| {
+                                id.bytes().all(|byte| {
+                                    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                                }) && ids.insert(id.to_owned())
+                            })
+                            && string("name", 128)
+                            && list("accounts", 32, 128)
+                            && list("folders", 512, 512)
+                            && object.get("avatar").is_none_or(|avatar| {
+                                avatar.as_str().is_some_and(|value| value.len() <= 512)
+                            })
+                            && object.keys().all(|key| {
+                                ["id", "name", "accounts", "folders", "avatar"]
+                                    .contains(&key.as_str())
+                            })
+                    })
+            });
+        if !valid {
+            return Err(Refusal::invalid(field, "invalid unified account groups"));
+        }
     }
 
-    if def.key=="mail.attachmentWarningTypes" && !value.as_array().is_some_and(|values|values.iter().all(|value|value.as_str().is_some_and(|kind|["executable","macro","disguisedName","typeMismatch","activeDocument"].contains(&kind)))) {return Err(Refusal::invalid(field,"unsupported attachment warning category"));}
+    if def.key == "mail.attachmentWarningTypes"
+        && !value.as_array().is_some_and(|values| {
+            values.iter().all(|value| {
+                value.as_str().is_some_and(|kind| {
+                    [
+                        "executable",
+                        "macro",
+                        "disguisedName",
+                        "typeMismatch",
+                        "activeDocument",
+                    ]
+                    .contains(&kind)
+                })
+            })
+        })
+    {
+        return Err(Refusal::invalid(
+            field,
+            "unsupported attachment warning category",
+        ));
+    }
 
-    if def.key=="accounts.settings.inheritGroups" && !value.as_array().is_some_and(|values|{
-        let allowed=["reader","compose","mail","folders","notifications","time","interface","privacy"];
-        values.len()<=allowed.len() && values.iter().enumerate().all(|(index,value)|value.as_str().is_some_and(|group|allowed.contains(&group))&&!values[..index].contains(value))
-    }) { return Err(Refusal::invalid(field,"must contain unique supported linked preference groups")); }
+    if def.key == "accounts.settings.inheritGroups"
+        && !value.as_array().is_some_and(|values| {
+            let allowed = [
+                "reader",
+                "compose",
+                "mail",
+                "folders",
+                "notifications",
+                "time",
+                "interface",
+                "privacy",
+            ];
+            values.len() <= allowed.len()
+                && values.iter().enumerate().all(|(index, value)| {
+                    value.as_str().is_some_and(|group| allowed.contains(&group))
+                        && !values[..index].contains(value)
+                })
+        })
+    {
+        return Err(Refusal::invalid(
+            field,
+            "must contain unique supported linked preference groups",
+        ));
+    }
     if value.is_null() {
         return if def.nullable {
             Ok(Value::Null)
@@ -9407,7 +11533,9 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
         return bad("must be auto or an uppercase two-letter region code".into());
     }
     if matches!(def.key, "time.dateFormat" | "time.timeFormat")
-        && !value.as_str().is_some_and(|pattern| regional_format::valid_format(pattern, def.key == "time.dateFormat"))
+        && !value.as_str().is_some_and(|pattern| {
+            regional_format::valid_format(pattern, def.key == "time.dateFormat")
+        })
     {
         return bad("must be auto, a date/time style, or a valid bounded display pattern with quoted literals".into());
     }
@@ -9420,7 +11548,8 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
     {
         return bad("must be a valid IANA time zone; displayZone also accepts local, comparisonZone also accepts an empty value".into());
     }
-    if def.key.starts_with("shortcuts.") && def.key!="shortcuts.activationToast"
+    if def.key.starts_with("shortcuts.")
+        && def.key != "shortcuts.activationToast"
         && def.key != "shortcuts.enabled"
         && !value.as_str().is_some_and(valid_shortcut)
     {
@@ -9435,71 +11564,146 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
             | "security.signin.accountGeoAllowCountries"
             | "security.signin.accountGeoGlobalAllowCountries"
     ) && !value.as_array().is_some_and(|items| {
-            items.iter().all(|item| {
-                item.as_str().is_some_and(|code| {
-                    code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase())
-                })
-            })
+        items.iter().all(|item| {
+            item.as_str()
+                .is_some_and(|code| code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()))
         })
-    {
+    }) {
         return bad("must contain uppercase two-letter country codes".into());
     }
-    if matches!(def.key,"mail.cache.excludedFolders"|"mail.smartArchive.excludedFolders")
-        && !value.as_array().is_some_and(|items| {
-            items.iter().all(|item| {
-                item.as_str().is_some_and(|v| {
-                    v.strip_prefix("id:").is_some_and(|id| !id.is_empty())
-                        || v.strip_prefix("role:").is_some_and(|role| {
-                            matches!(
-                                role,
-                                "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive"
-                            )
-                        })
-                })
+    if matches!(
+        def.key,
+        "mail.cache.excludedFolders" | "mail.smartArchive.excludedFolders"
+    ) && !value.as_array().is_some_and(|items| {
+        items.iter().all(|item| {
+            item.as_str().is_some_and(|v| {
+                v.strip_prefix("id:").is_some_and(|id| !id.is_empty())
+                    || v.strip_prefix("role:").is_some_and(|role| {
+                        matches!(
+                            role,
+                            "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive"
+                        )
+                    })
             })
         })
-    {
+    }) {
         return bad("use id:<folder ID> or role:inbox/drafts/sent/trash/junk/archive".into());
     }
-    if def.key=="mail.messageListColumns" && !value.as_array().is_some_and(|columns|{
-        !columns.is_empty()&&columns.len()<=7
-        &&columns.iter().all(|c|c.as_str().is_some_and(|c|["sender","subject","received","sent","to","size","importance"].contains(&c)))
-        &&columns.iter().filter_map(Value::as_str).collect::<std::collections::BTreeSet<_>>().len()==columns.len()
-    }) {return bad("choose one to seven distinct supported message columns".into());}
+    if def.key == "mail.messageListColumns"
+        && !value.as_array().is_some_and(|columns| {
+            !columns.is_empty()
+                && columns.len() <= 7
+                && columns.iter().all(|c| {
+                    c.as_str().is_some_and(|c| {
+                        [
+                            "sender",
+                            "subject",
+                            "received",
+                            "sent",
+                            "to",
+                            "size",
+                            "importance",
+                        ]
+                        .contains(&c)
+                    })
+                })
+                && columns
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    == columns.len()
+        })
+    {
+        return bad("choose one to seven distinct supported message columns".into());
+    }
     match def.kind {
         Kind::PreparedMail => {
-            let valid=value.as_object().is_some_and(|object|object.len()==5
-                && object.get("enabled").is_some_and(Value::is_boolean)
-                && [("budgetMiB",16,16384),("maxEntries",1,100000),("maxAccounts",1,10000),("idleSeconds",1,3600)].into_iter().all(|(key,min,max)|object.get(key).and_then(Value::as_u64).is_some_and(|value|(min..=max).contains(&value))));
-            if !valid{return bad("expected enabled:boolean, budgetMiB 16..16384, maxEntries 1..100000, maxAccounts 1..10000 and idleSeconds 1..3600, with no additional fields".into())}
+            let valid = value.as_object().is_some_and(|object| {
+                object.len() == 5
+                    && object.get("enabled").is_some_and(Value::is_boolean)
+                    && [
+                        ("budgetMiB", 16, 16384),
+                        ("maxEntries", 1, 100000),
+                        ("maxAccounts", 1, 10000),
+                        ("idleSeconds", 1, 3600),
+                    ]
+                    .into_iter()
+                    .all(|(key, min, max)| {
+                        object
+                            .get(key)
+                            .and_then(Value::as_u64)
+                            .is_some_and(|value| (min..=max).contains(&value))
+                    })
+            });
+            if !valid {
+                return bad("expected enabled:boolean, budgetMiB 16..16384, maxEntries 1..100000, maxAccounts 1..10000 and idleSeconds 1..3600, with no additional fields".into());
+            }
             Ok(value.clone())
         }
         Kind::DatabasePool => {
-            let policy = match serde_json::from_value::<mw_store::pool_policy::PoolPolicy>(value.clone()) {
-                Ok(policy) => policy,
-                Err(error) => return bad(format!("expected a bounded database pool policy: {error}")),
-            };
-            if let Err(error) = policy.validate() { return bad(error); }
+            let policy =
+                match serde_json::from_value::<mw_store::pool_policy::PoolPolicy>(value.clone()) {
+                    Ok(policy) => policy,
+                    Err(error) => {
+                        return bad(format!("expected a bounded database pool policy: {error}"));
+                    }
+                };
+            if let Err(error) = policy.validate() {
+                return bad(error);
+            }
             Ok(value.clone())
         }
-        Kind::AssistantLimits=>{
-            let Some(object)=value.as_object()else{return bad("expected an assistant limit policy".into());};
-            let fields=[("requestsPerMinute",1_000_000), ("requestsPer5h",1_000_000_000),("requestsPerWeek",1_000_000_000),("tokensPer5h",1_000_000_000_000),("tokensPerWeek",1_000_000_000_000),("maxOutputTokens",1_000_000)];
-            if object.len()!=6||fields.iter().any(|(key,max)|!object.get(*key).and_then(Value::as_u64).is_some_and(|n|n<=*max&&(n>0||*key!="maxOutputTokens"))){return bad("invalid assistant request/token limits".into());}Ok(value.clone())
+        Kind::AssistantLimits => {
+            let Some(object) = value.as_object() else {
+                return bad("expected an assistant limit policy".into());
+            };
+            let fields = [
+                ("requestsPerMinute", 1_000_000),
+                ("requestsPer5h", 1_000_000_000),
+                ("requestsPerWeek", 1_000_000_000),
+                ("tokensPer5h", 1_000_000_000_000),
+                ("tokensPerWeek", 1_000_000_000_000),
+                ("maxOutputTokens", 1_000_000),
+            ];
+            if object.len() != 6
+                || fields.iter().any(|(key, max)| {
+                    !object
+                        .get(*key)
+                        .and_then(Value::as_u64)
+                        .is_some_and(|n| n <= *max && (n > 0 || *key != "maxOutputTokens"))
+                })
+            {
+                return bad("invalid assistant request/token limits".into());
+            }
+            Ok(value.clone())
         }
         Kind::SmartArchiveRules => {
-            if !smart_archive_rules::valid(value) { return bad("expected up to 100 uniquely identified mailbox/authority-scoped literal Smart Archive rules".into()); }
+            if !smart_archive_rules::valid(value) {
+                return bad("expected up to 100 uniquely identified mailbox/authority-scoped literal Smart Archive rules".into());
+            }
             Ok(value.clone())
         }
         Kind::AssistantConfigurations => {
-            if !assistant_configurations::valid(value) { return bad("expected up to 20 unique custom assistant configurations with known modes, personalities, requested tools and stricter confirmation policies".into()); }
+            if !assistant_configurations::valid(value) {
+                return bad("expected up to 20 unique custom assistant configurations with known modes, personalities, requested tools and stricter confirmation policies".into());
+            }
             Ok(value.clone())
         }
         Kind::AssistantRules | Kind::AssistantTriggers => {
-            if !valid_assistant_rows(value, matches!(def.kind, Kind::AssistantTriggers)) {return bad("expected bounded assistant rules with unique IDs, valid fields and explicit enablement".into());}
+            if !valid_assistant_rows(value, matches!(def.kind, Kind::AssistantTriggers)) {
+                return bad("expected bounded assistant rules with unique IDs, valid fields and explicit enablement".into());
+            }
             Ok(value.clone())
         }
-        Kind::FilePreviews => { if !file_preview_preferences::valid(value){return bad("expected bounded file preview preferences and known tool placements".into());} Ok(value.clone()) },
+        Kind::FilePreviews => {
+            if !file_preview_preferences::valid(value) {
+                return bad(
+                    "expected bounded file preview preferences and known tool placements".into(),
+                );
+            }
+            Ok(value.clone())
+        }
         Kind::SnoozePresets => {
             if !snooze_presets::valid(value) {
                 return bad("expected up to 32 unique snooze presets with a bounded interval or calendar rule and HH:MM time".into());
@@ -9513,7 +11717,11 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
             Ok(value.clone())
         }
         Kind::MessageNotices => {
-            if !valid_message_notices(value){return bad("expected up to 20 bounded notice templates and applicability rules".into());}
+            if !valid_message_notices(value) {
+                return bad(
+                    "expected up to 20 bounded notice templates and applicability rules".into(),
+                );
+            }
             Ok(value.clone())
         }
         Kind::MessageTemplates => {
@@ -9532,8 +11740,12 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                     )
                 };
                 let object = item.as_object().ok_or_else(invalid)?;
-                if object.keys().any(|key| !matches!(key.as_str(), "id" | "title" | "body" | "html" | "subject" | "to" | "cc" | "bcc"))
-                    || !object.contains_key("id")
+                if object.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "id" | "title" | "body" | "html" | "subject" | "to" | "cc" | "bcc"
+                    )
+                }) || !object.contains_key("id")
                     || !object.contains_key("title")
                     || !object.contains_key("body")
                 {
@@ -9549,7 +11761,13 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                 }
                 if let Some(html) = object.get("html") {
                     let html = html.as_str().ok_or_else(invalid)?;
-                    if html.chars().count()>32000 || html.chars().any(|c|c.is_control()&&!matches!(c,'\n'|'\r'|'\t')) { return Err(invalid()); }
+                    if html.chars().count() > 32000
+                        || html
+                            .chars()
+                            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                    {
+                        return Err(invalid());
+                    }
                 }
                 let id = object["id"].as_str().ok_or_else(invalid)?;
                 let title = object["title"].as_str().ok_or_else(invalid)?;
@@ -9704,7 +11922,7 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                 if text.is_empty()
                     || text.len() > max_item
                     || !text.bytes().all(|b| {
-                        if def.key=="mail.attachmentWarningTypes" {
+                        if def.key == "mail.attachmentWarningTypes" {
                             b.is_ascii_alphanumeric()
                         } else if matches!(
                             def.key,
@@ -9725,7 +11943,8 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                             !b.is_ascii_control()
                         } else if matches!(
                             def.key,
-                            "mail.cache.excludedFolders" | "mail.smartArchive.excludedFolders"
+                            "mail.cache.excludedFolders"
+                                | "mail.smartArchive.excludedFolders"
                                 | "retention.user.mandatory"
                                 | "retention.user.protectedFolders"
                                 | "security.protection.exemptClients"
@@ -9740,12 +11959,17 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                                 | "security.protocol.exemptPrefixes"
                         ) {
                             !b.is_ascii_control()
-                        } else if matches!(def.key, "mail.replyFrom.headerPriority" | "mail.priority.sendHeaders" | "properties.folder.overrides.allowed") {
+                        } else if matches!(
+                            def.key,
+                            "mail.replyFrom.headerPriority"
+                                | "mail.priority.sendHeaders"
+                                | "properties.folder.overrides.allowed"
+                        ) {
                             // Header names: Delivered-To, X-Original-To, X-MSMail-Priority, ...
                             b.is_ascii_alphanumeric() || b == b'-'
                         } else if def.key == "ui.contextMenus" {
                             b.is_ascii_alphanumeric() || b":/_.%~-".contains(&b)
-                        } else if matches!(def.key,"mail.rowActions"|"mail.bulkActions") {
+                        } else if matches!(def.key, "mail.rowActions" | "mail.bulkActions") {
                             b.is_ascii_lowercase() || b == b'-' || b == b':'
                         } else if def.key == "security.adminProbe.probePaths" {
                             b.is_ascii_alphanumeric() || b"/._~-%+@:!".contains(&b)
@@ -9760,7 +11984,8 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                             | "security.health.networks"
                     ) && mw_protection::proxy::Cidr::parse(text).is_none())
                     || (def.key == "retention.user.mandatory"
-                        && mw_compliance::retention_rules::parse_mandatory(&[text.to_string()]).is_empty())
+                        && mw_compliance::retention_rules::parse_mandatory(&[text.to_string()])
+                            .is_empty())
                     || (def.key == "retention.user.templates"
                         && mw_compliance::retention_rules::template(text).is_none())
                     || (def.key == "security.adminProbe.probePaths"
@@ -9791,10 +12016,21 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
                     ) && !mw_protection::geography::valid_country(text))
                     || (matches!(
                         def.key,
-                        "links.trustedDomains" | "links.trustedSenderDomains" | "images.trustedHosts" | "images.blockedHosts"
+                        "links.trustedDomains"
+                            | "links.trustedSenderDomains"
+                            | "images.trustedHosts"
+                            | "images.blockedHosts"
                     ) && !link_trust::is_canonical(text))
                     || (def.key == "links.trustedSenders" && !link_trust::is_canonical_sender(text))
-                    || (def.key == "mail.attachmentWarningTypes" && !matches!(text,"executable"|"macro"|"disguisedName"|"typeMismatch"|"activeDocument"))
+                    || (def.key == "mail.attachmentWarningTypes"
+                        && !matches!(
+                            text,
+                            "executable"
+                                | "macro"
+                                | "disguisedName"
+                                | "typeMismatch"
+                                | "activeDocument"
+                        ))
                     || (def.key == "security.protection.userAgentCategories"
                         && !mw_protection::user_agent::CATEGORIES.contains(&text))
                     || (def.key == "security.protection.signals"
@@ -9882,7 +12118,9 @@ pub fn validate(def: &SettingDef, value: &Value, field: &str) -> Result<Value, R
 fn parse_env(def: &SettingDef, raw: &str) -> Value {
     let raw = raw.trim();
     match def.kind {
-        Kind::PreparedMail | Kind::DatabasePool => serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.to_string())),
+        Kind::PreparedMail | Kind::DatabasePool => {
+            serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.to_string()))
+        }
         Kind::Bool => match raw.to_ascii_lowercase().as_str() {
             "1" | "true" | "yes" | "on" => Value::Bool(true),
             "0" | "false" | "no" | "off" | "" => Value::Bool(false),
@@ -9995,7 +12233,9 @@ impl Effective {
             "source": self.source.as_str(),
             "locked": self.locked(),
         });
-        if self.inherited { v["inherited"] = Value::Bool(true); }
+        if self.inherited {
+            v["inherited"] = Value::Bool(true);
+        }
         if let Some(by) = self.locked_by {
             v["lockedBy"] = Value::String(by.as_str().to_string());
         }
@@ -10140,7 +12380,14 @@ fn effective_one_from_inputs(
     let policy = inputs.policies.iter().find(|row| row.key == key);
     let mut values = inputs.values;
     values.extend_from_slice(extra);
-    Some(resolve_loaded(def, key, subject, policy, &values, &process_env))
+    Some(resolve_loaded(
+        def,
+        key,
+        subject,
+        policy,
+        &values,
+        &process_env,
+    ))
 }
 
 /// Resolve a bounded ordered selection with the strict single-key collector.
@@ -10154,14 +12401,22 @@ pub async fn effective_selected_for(
     subject: &SettingSubject<'_>,
     extra: &[SettingValueRow],
 ) -> Result<Vec<Option<Effective>>, StoreError> {
-    let Some(inputs) = store.settings_resolution_inputs_selected(subject, keys).await? else {
+    let Some(inputs) = store
+        .settings_resolution_inputs_selected(subject, keys)
+        .await?
+    else {
         let mut out = Vec::with_capacity(keys.len());
         for key in keys {
             out.push(effective_for_with(store, key, subject, extra).await?);
         }
         return Ok(out);
     };
-    Ok(effective_selected_from_inputs(inputs, keys, extra, &process_env))
+    Ok(effective_selected_from_inputs(
+        inputs,
+        keys,
+        extra,
+        &process_env,
+    ))
 }
 
 fn effective_selected_from_inputs(
@@ -10173,9 +12428,20 @@ fn effective_selected_from_inputs(
     let subject = &inputs.canonical.as_subject();
     let mut values = inputs.values;
     values.extend_from_slice(extra);
-    keys.iter().map(|key| lookup(key).map(|def| {
-        resolve_loaded(def, key, subject, inputs.policies.iter().find(|row| row.key == *key), &values, lookup_env)
-    })).collect()
+    keys.iter()
+        .map(|key| {
+            lookup(key).map(|def| {
+                resolve_loaded(
+                    def,
+                    key,
+                    subject,
+                    inputs.policies.iter().find(|row| row.key == *key),
+                    &values,
+                    lookup_env,
+                )
+            })
+        })
+        .collect()
 }
 
 /// The effective values of every registered (non-family) key that `filter`
@@ -10248,12 +12514,7 @@ pub fn effective_all_from_inputs_with_env(
     for def in REGISTRY.iter().filter(|d| !d.is_family() && filter(d)) {
         let policy = policies.iter().find(|p| p.key == def.key);
         out.push(resolve_loaded(
-            def,
-            def.key,
-            subject,
-            policy,
-            &values,
-            lookup_env,
+            def, def.key, subject, policy, &values, lookup_env,
         ));
     }
     let mut family_keys: Vec<&str> = policies
@@ -10268,12 +12529,7 @@ pub fn effective_all_from_inputs_with_env(
         if let Some(def) = lookup(key) {
             let policy = policies.iter().find(|p| p.key == key);
             out.push(resolve_loaded(
-                def,
-                key,
-                subject,
-                policy,
-                &values,
-                lookup_env,
+                def, key, subject, policy, &values, lookup_env,
             ));
         }
     }
@@ -10410,22 +12666,93 @@ impl From<StoreError> for CeilingError {
     }
 }
 
-fn valid_message_notices(value:&Value)->bool {
- let Some(rows)=value.as_array() else{return false;};
- if rows.len()>20||value.to_string().len()>262144{return false;}
- let mut ids=std::collections::HashSet::new();
- rows.iter().all(|row|{
-  let Some(obj)=row.as_object() else{return false;};
-  if obj.keys().any(|key|!matches!(key.as_str(),"id"|"title"|"text"|"html"|"enabled"|"automatic"|"identities"|"kinds"|"audience"|"domains"|"subjectContains"|"bodyContains")){return false;}
-  let text=|key:&str,max:usize,required:bool|row.get(key).and_then(Value::as_str).is_some_and(|s|s.chars().count()<=max&&(!required||!s.trim().is_empty()));
-  let list=|key:&str,max:usize,length:usize|row.get(key).and_then(Value::as_array).is_some_and(|items|items.len()<=max&&items.iter().all(|item|item.as_str().is_some_and(|s|!s.is_empty()&&s.chars().count()<=length&&!s.chars().any(char::is_control))));
-  let Some(id)=row.get("id").and_then(Value::as_str) else{return false;};
-  !id.is_empty()&&id.len()<=80&&id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'||b==b'-')&&ids.insert(id.to_owned())&&
-  text("title",80,true)&&text("text",8000,true)&&text("html",32000,false)&&text("subjectContains",200,false)&&text("bodyContains",500,false)&&
-  row.get("enabled").is_some_and(Value::is_boolean)&&row.get("automatic").is_some_and(Value::is_boolean)&&
-  list("identities",50,512)&&list("kinds",3,10)&&row["kinds"].as_array().is_some_and(|items|!items.is_empty()&&items.iter().all(|v|matches!(v.as_str(),Some("new"|"reply"|"forward"))))&&
-  matches!(row["audience"].as_str(),Some("all"|"internal"|"external"))&&list("domains",50,253)&&row["domains"].as_array().is_some_and(|items|items.iter().all(|v|v.as_str().is_some_and(|s|s.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'.'||b==b'-')&&s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)&&s.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric))))
- })
+fn valid_message_notices(value: &Value) -> bool {
+    let Some(rows) = value.as_array() else {
+        return false;
+    };
+    if rows.len() > 20 || value.to_string().len() > 262144 {
+        return false;
+    }
+    let mut ids = std::collections::HashSet::new();
+    rows.iter().all(|row| {
+        let Some(obj) = row.as_object() else {
+            return false;
+        };
+        if obj.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "id" | "title"
+                    | "text"
+                    | "html"
+                    | "enabled"
+                    | "automatic"
+                    | "identities"
+                    | "kinds"
+                    | "audience"
+                    | "domains"
+                    | "subjectContains"
+                    | "bodyContains"
+            )
+        }) {
+            return false;
+        }
+        let text = |key: &str, max: usize, required: bool| {
+            row.get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.chars().count() <= max && (!required || !s.trim().is_empty()))
+        };
+        let list = |key: &str, max: usize, length: usize| {
+            row.get(key).and_then(Value::as_array).is_some_and(|items| {
+                items.len() <= max
+                    && items.iter().all(|item| {
+                        item.as_str().is_some_and(|s| {
+                            !s.is_empty()
+                                && s.chars().count() <= length
+                                && !s.chars().any(char::is_control)
+                        })
+                    })
+            })
+        };
+        let Some(id) = row.get("id").and_then(Value::as_str) else {
+            return false;
+        };
+        !id.is_empty()
+            && id.len() <= 80
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            && ids.insert(id.to_owned())
+            && text("title", 80, true)
+            && text("text", 8000, true)
+            && text("html", 32000, false)
+            && text("subjectContains", 200, false)
+            && text("bodyContains", 500, false)
+            && row.get("enabled").is_some_and(Value::is_boolean)
+            && row.get("automatic").is_some_and(Value::is_boolean)
+            && list("identities", 50, 512)
+            && list("kinds", 3, 10)
+            && row["kinds"].as_array().is_some_and(|items| {
+                !items.is_empty()
+                    && items
+                        .iter()
+                        .all(|v| matches!(v.as_str(), Some("new" | "reply" | "forward")))
+            })
+            && matches!(
+                row["audience"].as_str(),
+                Some("all" | "internal" | "external")
+            )
+            && list("domains", 50, 253)
+            && row["domains"].as_array().is_some_and(|items| {
+                items.iter().all(|v| {
+                    v.as_str().is_some_and(|s| {
+                        s.bytes().all(|b| {
+                            b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-'
+                        }) && s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+                            && s.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
+                    })
+                })
+            })
+    })
 }
 
 #[cfg(test)]
@@ -10445,23 +12772,42 @@ mod tests {
 
     #[test]
     fn sender_domain_link_trust_is_exact_and_bounded() {
-        let def=lookup("links.trustedSenderDomains").unwrap();
-        assert_eq!(def.scopes,Scopes::GlobalDomainUser);
-        assert_eq!(def.default_value(),json!([]));
-        assert!(validate(def,&json!(["example.test","sub.example.test"]),"/value").is_ok());
-        for value in [json!(["*.example.test"]),json!(["EXAMPLE.TEST"]),json!(["https://example.test"]),json!(["alice@example.test"]),json!(["com"]),json!(vec!["example.test";101])]{assert!(validate(def,&value,"/value").is_err(),"{value}");}
+        let def = lookup("links.trustedSenderDomains").unwrap();
+        assert_eq!(def.scopes, Scopes::GlobalDomainUser);
+        assert_eq!(def.default_value(), json!([]));
+        assert!(validate(def, &json!(["example.test", "sub.example.test"]), "/value").is_ok());
+        for value in [
+            json!(["*.example.test"]),
+            json!(["EXAMPLE.TEST"]),
+            json!(["https://example.test"]),
+            json!(["alice@example.test"]),
+            json!(["com"]),
+            json!(vec!["example.test"; 101]),
+        ] {
+            assert!(validate(def, &value, "/value").is_err(), "{value}");
+        }
     }
 
     #[test]
-    fn message_notices_are_bounded_and_user_admin_configurable(){
-      let row=json!({"id":"legal","title":"Legal","text":"Notice","html":"","enabled":true,"automatic":true,"identities":[],"kinds":["new","reply","forward"],"audience":"external","domains":[],"subjectContains":"private","bodyContains":""});
-      let def=lookup("mail.notices.templates").unwrap();assert_eq!(def.scopes,Scopes::GlobalDomainUser);
-      assert!(validate(def,&json!([row.clone()]),"/value").is_ok());
-      assert!(validate(def,&json!([row.clone(),row.clone()]),"/value").is_err());
-      let mut invalid=row.clone();invalid["unknown"]=json!(true);assert!(validate(def,&json!([invalid]),"/value").is_err());
-      let mut invalid=row.clone();invalid["text"]=json!("");assert!(validate(def,&json!([invalid]),"/value").is_err());
-      let mut invalid=row.clone();invalid["domains"]=json!(["https://example.test"]);assert!(validate(def,&json!([invalid]),"/value").is_err());
-      assert_eq!(lookup("mail.notices.enabled").unwrap().default_value(),json!(true));
+    fn message_notices_are_bounded_and_user_admin_configurable() {
+        let row = json!({"id":"legal","title":"Legal","text":"Notice","html":"","enabled":true,"automatic":true,"identities":[],"kinds":["new","reply","forward"],"audience":"external","domains":[],"subjectContains":"private","bodyContains":""});
+        let def = lookup("mail.notices.templates").unwrap();
+        assert_eq!(def.scopes, Scopes::GlobalDomainUser);
+        assert!(validate(def, &json!([row.clone()]), "/value").is_ok());
+        assert!(validate(def, &json!([row.clone(), row.clone()]), "/value").is_err());
+        let mut invalid = row.clone();
+        invalid["unknown"] = json!(true);
+        assert!(validate(def, &json!([invalid]), "/value").is_err());
+        let mut invalid = row.clone();
+        invalid["text"] = json!("");
+        assert!(validate(def, &json!([invalid]), "/value").is_err());
+        let mut invalid = row.clone();
+        invalid["domains"] = json!(["https://example.test"]);
+        assert!(validate(def, &json!([invalid]), "/value").is_err());
+        assert_eq!(
+            lookup("mail.notices.enabled").unwrap().default_value(),
+            json!(true)
+        );
     }
 
     #[test]
@@ -10491,11 +12837,32 @@ mod tests {
             assert_eq!(def.scopes, Scopes::GlobalDomainUser);
             assert!(validate(def, &def.default_value(), "/value").is_ok());
         }
-        assert_eq!(lookup("mail.cache.keepIndefinitely").unwrap().default_value(), json!(false));
-        assert_eq!(lookup("mail.conversations.enabled").unwrap().default_value(), json!(false));
-        assert_eq!(lookup("mail.conversations.enabled").unwrap().scopes, Scopes::GlobalDomainUser);
-        assert_eq!(lookup("mail.conversations.allowed").unwrap().default_value(), json!(true));
-        assert_eq!(lookup("mail.conversations.allowed").unwrap().scopes, Scopes::GlobalDomain);
+        assert_eq!(
+            lookup("mail.cache.keepIndefinitely")
+                .unwrap()
+                .default_value(),
+            json!(false)
+        );
+        assert_eq!(
+            lookup("mail.conversations.enabled")
+                .unwrap()
+                .default_value(),
+            json!(false)
+        );
+        assert_eq!(
+            lookup("mail.conversations.enabled").unwrap().scopes,
+            Scopes::GlobalDomainUser
+        );
+        assert_eq!(
+            lookup("mail.conversations.allowed")
+                .unwrap()
+                .default_value(),
+            json!(true)
+        );
+        assert_eq!(
+            lookup("mail.conversations.allowed").unwrap().scopes,
+            Scopes::GlobalDomain
+        );
         assert!(lookup("mail.conversations.allowed").unwrap().user_visible());
         assert_eq!(
             lookup("mail.cache.prefetchEnabled")
@@ -10542,7 +12909,7 @@ mod tests {
         let message = json!([{"id":"welcome","title":"Welcome","body":"Hello","subject":"Welcome!","to":"person@example.test","bcc":"copy@example.test"}]);
         assert_eq!(validate(def, &message, "/value").unwrap(), message);
         let rich = json!([{"id":"rich","title":"Rich response","body":"Hello","html":"<p><strong>Hello</strong></p>"}]);
-        assert_eq!(validate(def,&rich,"/value").unwrap(),rich);
+        assert_eq!(validate(def, &rich, "/value").unwrap(), rich);
         let injected = json!([{"id":"welcome","title":"Welcome","body":"Hello","subject":"Hello\r\nBcc: injected@example.test"}]);
         assert!(validate(def, &injected, "/value").is_err());
         for bad in [
@@ -10619,7 +12986,9 @@ mod tests {
         let mut errors = Vec::new();
         for d in REGISTRY {
             assert!(seen.insert(d.key), "duplicate key {}", d.key);
-            if let Err(error) = validate(d, &d.default_value(), "/value") { errors.push(format!("{} default refused: {error:?}", d.key)); }
+            if let Err(error) = validate(d, &d.default_value(), "/value") {
+                errors.push(format!("{} default refused: {error:?}", d.key));
+            }
             assert!(
                 serde_json::from_str::<Value>(d.default).is_ok(),
                 "{} default is JSON",
@@ -10763,7 +13132,11 @@ mod tests {
                 if c.is_ascii_uppercase() && (prev.is_ascii_lowercase() || prev.is_ascii_digit()) {
                     out.push('-');
                 }
-                out.push(if c == '.' || c == '_' { '-' } else { c.to_ascii_lowercase() });
+                out.push(if c == '.' || c == '_' {
+                    '-'
+                } else {
+                    c.to_ascii_lowercase()
+                });
                 prev = c;
             }
             out
@@ -10823,7 +13196,10 @@ mod tests {
                 || d.key.starts_with("privacy.imageAccount")
                 || d.key == "privacy.imageMaxAgeSecs";
             if cacheish && !IMAGE_CACHE_KEYS.contains(&d.key) {
-                problems.push(format!("{}: cache key missing from IMAGE_CACHE_KEYS", d.key));
+                problems.push(format!(
+                    "{}: cache key missing from IMAGE_CACHE_KEYS",
+                    d.key
+                ));
             }
             if d.category == "imageProxy"
                 && !IMAGE_CACHE_KEYS.contains(&d.key)
@@ -10834,7 +13210,10 @@ mod tests {
                     "privacy.ratePerMin" | "privacy.rateBurst" | "privacy.imageLatencyTracking"
                 )
             {
-                problems.push(format!("{}: in the Image proxy section but unlisted", d.key));
+                problems.push(format!(
+                    "{}: in the Image proxy section but unlisted",
+                    d.key
+                ));
             }
         }
         // The defaults the registry declares are the defaults the tier uses.
@@ -10850,7 +13229,10 @@ mod tests {
         );
         let mut expected = mw_remote_content::tier::TierConfig::default();
         expected.disk.path = from_registry.disk.path.clone();
-        assert_eq!(from_registry, expected, "registry defaults match the code defaults");
+        assert_eq!(
+            from_registry, expected,
+            "registry defaults match the code defaults"
+        );
         assert!(problems.is_empty(), "{problems:#?}");
     }
 
@@ -10878,11 +13260,17 @@ mod tests {
 
     #[test]
     fn attachment_preview_preferences_are_user_scoped_and_opt_in() {
-        let thumbnails = REGISTRY.iter().find(|d| d.key == "reader.attachmentThumbnails").unwrap();
+        let thumbnails = REGISTRY
+            .iter()
+            .find(|d| d.key == "reader.attachmentThumbnails")
+            .unwrap();
         assert_eq!(thumbnails.default, "false");
         assert!(matches!(thumbnails.scopes, Scopes::GlobalDomainUser));
         assert!(thumbnails.user_visible());
-        let actions = REGISTRY.iter().find(|d| d.key == "reader.attachmentActionStyle").unwrap();
+        let actions = REGISTRY
+            .iter()
+            .find(|d| d.key == "reader.attachmentActionStyle")
+            .unwrap();
         assert_eq!(actions.default, "\"icons\"");
         assert!(matches!(actions.scopes, Scopes::GlobalDomainUser));
         assert!(actions.user_visible());
@@ -10895,13 +13283,45 @@ mod tests {
     #[test]
     fn message_order_and_group_choices_are_user_and_admin_configurable() {
         for (key, values) in [
-            ("mail.messageListOrder", &["newest", "oldest", "sender", "sender-desc", "subject", "subject-desc", "sent-newest", "sent-oldest", "importance", "importance-asc", "size", "size-asc"][..]),
-            ("mail.messageListGroup", &["none", "received", "sent", "sender", "subject", "importance", "size"][..]),
+            (
+                "mail.messageListOrder",
+                &[
+                    "newest",
+                    "oldest",
+                    "sender",
+                    "sender-desc",
+                    "subject",
+                    "subject-desc",
+                    "sent-newest",
+                    "sent-oldest",
+                    "importance",
+                    "importance-asc",
+                    "size",
+                    "size-asc",
+                ][..],
+            ),
+            (
+                "mail.messageListGroup",
+                &[
+                    "none",
+                    "received",
+                    "sent",
+                    "sender",
+                    "subject",
+                    "importance",
+                    "size",
+                ][..],
+            ),
         ] {
-            let definition = REGISTRY.iter().find(|definition| definition.key == key).unwrap();
+            let definition = REGISTRY
+                .iter()
+                .find(|definition| definition.key == key)
+                .unwrap();
             assert!(matches!(definition.scopes, Scopes::GlobalDomainUser));
             assert!(definition.user_visible());
-            for value in values { assert!(validate(definition, &serde_json::json!(value), "/value").is_ok()); }
+            for value in values {
+                assert!(validate(definition, &serde_json::json!(value), "/value").is_ok());
+            }
             assert!(validate(definition, &serde_json::json!("arbitrary"), "/value").is_err());
         }
     }
@@ -10929,18 +13349,35 @@ mod tests {
         assert_eq!(default("cookies.regionMode"), json!("optIn"));
         assert_eq!(default("cookies.unknownRegion"), json!("strict"));
         for c in ["analytics", "marketing"] {
-            assert_eq!(default(&format!("cookies.{c}.enabled")), json!(false), "{c}");
-            assert_eq!(default(&format!("cookies.{c}.default")), json!(false), "{c}");
+            assert_eq!(
+                default(&format!("cookies.{c}.enabled")),
+                json!(false),
+                "{c}"
+            );
+            assert_eq!(
+                default(&format!("cookies.{c}.default")),
+                json!(false),
+                "{c}"
+            );
         }
         assert_eq!(default("cookies.rejectProminent"), json!(true));
         assert_eq!(default("cookies.honourGpc"), json!(true));
         assert_eq!(default("cookies.policyUrl"), Value::Null);
         let regions = default("cookies.strictRegions");
-        let regions: Vec<&str> = regions.as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        let regions: Vec<&str> = regions
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
         for code in ["DE", "PT", "GB", "CH", "IS"] {
             assert!(regions.contains(&code), "{code}");
         }
-        assert!(regions.iter().all(|c| c.len() == 2 && c.chars().all(|x| x.is_ascii_uppercase())));
+        assert!(
+            regions
+                .iter()
+                .all(|c| c.len() == 2 && c.chars().all(|x| x.is_ascii_uppercase()))
+        );
         // Bounds: a lifetime of zero or a version below one is refused.
         let bad = |k: &str, v: Value| validate(lookup(k).unwrap(), &v, "/value").is_err();
         assert!(bad("cookies.lifetimeDays", json!(0)));
@@ -10949,7 +13386,10 @@ mod tests {
         assert!(bad("cookies.mode", json!("always")));
         assert!(bad("cookies.policyUrl", json!("http://example.org/p")));
         assert!(!bad("cookies.policyUrl", json!("https://example.org/p")));
-        assert!(!bad("cookies.text.title", json!({"en": "Cookies", "pt-PT": "Cookies"})));
+        assert!(!bad(
+            "cookies.text.title",
+            json!({"en": "Cookies", "pt-PT": "Cookies"})
+        ));
         assert!(bad("cookies.text.title", json!({"xx": "Cookies"})));
     }
 
@@ -11127,7 +13567,10 @@ mod tests {
     #[test]
     fn appearance_font_accepts_manrope() {
         let font = lookup("appearance.font").unwrap();
-        assert_eq!(validate(font, &json!("manrope"), "/value").unwrap(), json!("manrope"));
+        assert_eq!(
+            validate(font, &json!("manrope"), "/value").unwrap(),
+            json!("manrope")
+        );
         assert!(validate(font, &json!("unsupported-font"), "/value").is_err());
     }
 
@@ -11675,29 +14118,52 @@ mod folder_role_validation_tests {
     }
 }
 
-#[cfg(test)]mod linked_preference_group_tests{
- use super::*;
- #[test]fn validates_supported_unique_inheritance_groups(){
-  let def=lookup("accounts.settings.inheritGroups").unwrap();
-  assert!(validate(def,&serde_json::json!([]),"/value").is_ok());
-  assert!(validate(def,&serde_json::json!(["reader","mail","privacy"]),"/value").is_ok());
-  for value in [serde_json::json!(["security"]),serde_json::json!(["reader","reader"]),serde_json::json!([1])]{assert!(validate(def,&value,"/value").is_err());}
- }
+#[cfg(test)]
+mod linked_preference_group_tests {
+    use super::*;
+    #[test]
+    fn validates_supported_unique_inheritance_groups() {
+        let def = lookup("accounts.settings.inheritGroups").unwrap();
+        assert!(validate(def, &serde_json::json!([]), "/value").is_ok());
+        assert!(
+            validate(
+                def,
+                &serde_json::json!(["reader", "mail", "privacy"]),
+                "/value"
+            )
+            .is_ok()
+        );
+        for value in [
+            serde_json::json!(["security"]),
+            serde_json::json!(["reader", "reader"]),
+            serde_json::json!([1]),
+        ] {
+            assert!(validate(def, &value, "/value").is_err());
+        }
+    }
 }
 
 #[cfg(test)]
 mod unified_group_tests {
- use super::*;
- #[test] fn groups_are_bounded_structured_and_policy_configurable() {
-  let def=lookup("mail.unifiedAccount.groups").unwrap();
-  let valid=json!([{"id":"work","name":"Work","accounts":["link"],"folders":["role:inbox"]}]);
-  assert!(validate(def,&json!(valid.to_string()),"value").is_ok());
-  for invalid in [json!([{"id":"bad/id","name":"Bad","accounts":[],"folders":[]}]),json!([{"id":"work","name":" ","accounts":[],"folders":[]}]),json!([{"id":"work","name":"Work","accounts":[],"folders":[],"extra":true}]),json!([valid[0].clone(),valid[0].clone()])] {
-   assert!(validate(def,&json!(invalid.to_string()),"value").is_err());
-  }
-  assert!(validate(def,&json!("not JSON"),"value").is_err());
-  let defaults=lookup("accounts.preloadLinked").unwrap();assert!(validate(defaults,&json!(true),"value").is_ok());
- }
+    use super::*;
+    #[test]
+    fn groups_are_bounded_structured_and_policy_configurable() {
+        let def = lookup("mail.unifiedAccount.groups").unwrap();
+        let valid =
+            json!([{"id":"work","name":"Work","accounts":["link"],"folders":["role:inbox"]}]);
+        assert!(validate(def, &json!(valid.to_string()), "value").is_ok());
+        for invalid in [
+            json!([{"id":"bad/id","name":"Bad","accounts":[],"folders":[]}]),
+            json!([{"id":"work","name":" ","accounts":[],"folders":[]}]),
+            json!([{"id":"work","name":"Work","accounts":[],"folders":[],"extra":true}]),
+            json!([valid[0].clone(), valid[0].clone()]),
+        ] {
+            assert!(validate(def, &json!(invalid.to_string()), "value").is_err());
+        }
+        assert!(validate(def, &json!("not JSON"), "value").is_err());
+        let defaults = lookup("accounts.preloadLinked").unwrap();
+        assert!(validate(defaults, &json!(true), "value").is_ok());
+    }
 }
 
 #[cfg(test)]
@@ -11718,23 +14184,54 @@ mod rolling_session_tests {
     use super::*;
     #[test]
     fn rolling_session_defaults_and_explicit_absolute_limits_validate() {
-        let idle=lookup("session.idleSecs").unwrap();
-        assert_eq!(idle.default_value(),json!(604800));
-        assert!(validate(idle,&json!(604800),"value").is_ok());
-        assert!(validate(idle,&json!(604801),"value").is_err());
-        let absolute=lookup("session.absoluteSecs").unwrap();
-        assert_eq!(absolute.default_value(),json!(0));
-        for valid in [0,300,1296000] {assert!(validate(absolute,&json!(valid),"value").is_ok());}
-        for invalid in [1,299,1296001] {assert!(validate(absolute,&json!(invalid),"value").is_err());}
-        assert_eq!(lookup("admin.session.idleSecs").unwrap().default_value(),json!(1800));
-        assert_eq!(lookup("admin.session.absoluteSecs").unwrap().default_value(),json!(43200));
+        let idle = lookup("session.idleSecs").unwrap();
+        assert_eq!(idle.default_value(), json!(604800));
+        assert!(validate(idle, &json!(604800), "value").is_ok());
+        assert!(validate(idle, &json!(604801), "value").is_err());
+        let absolute = lookup("session.absoluteSecs").unwrap();
+        assert_eq!(absolute.default_value(), json!(0));
+        for valid in [0, 300, 1296000] {
+            assert!(validate(absolute, &json!(valid), "value").is_ok());
+        }
+        for invalid in [1, 299, 1296001] {
+            assert!(validate(absolute, &json!(invalid), "value").is_err());
+        }
+        assert_eq!(
+            lookup("admin.session.idleSecs").unwrap().default_value(),
+            json!(1800)
+        );
+        assert_eq!(
+            lookup("admin.session.absoluteSecs")
+                .unwrap()
+                .default_value(),
+            json!(43200)
+        );
     }
 }
 
 #[cfg(test)]
 mod row_action_layout_tests {
- use super::*;
- #[test] fn validates_order_placement_and_unique_actions(){let def=lookup("mail.rowActions").unwrap();assert_eq!(def.scopes,GDU);for value in [json!([]),json!(["quick:delete","quick:pin","more:flag"]),def.default_value()]{assert!(validate(def,&value,"value").is_ok());}for value in [json!(["quick:pin","more:pin"]),json!(["quick:unknown"]),json!(["hidden:delete"]),json!([1])]{assert!(validate(def,&value,"value").is_err());}}
+    use super::*;
+    #[test]
+    fn validates_order_placement_and_unique_actions() {
+        let def = lookup("mail.rowActions").unwrap();
+        assert_eq!(def.scopes, GDU);
+        for value in [
+            json!([]),
+            json!(["quick:delete", "quick:pin", "more:flag"]),
+            def.default_value(),
+        ] {
+            assert!(validate(def, &value, "value").is_ok());
+        }
+        for value in [
+            json!(["quick:pin", "more:pin"]),
+            json!(["quick:unknown"]),
+            json!(["hidden:delete"]),
+            json!([1]),
+        ] {
+            assert!(validate(def, &value, "value").is_err());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -11750,22 +14247,34 @@ mod web_performance_tests {
     use super::*;
     #[test]
     fn public_web_controls_are_global_and_validate_actual_limits() {
-        for (key,min,max,default) in [
-            ("web.i18n.retainedLocales",2,8,3),
-            ("web.i18n.concurrentLoads",1,8,4),
-            ("web.prefetch.idleDelayMs",0,30000,2500),
-            ("web.offline.precacheConcurrency",1,4,4),
+        for (key, min, max, default) in [
+            ("web.i18n.retainedLocales", 2, 8, 3),
+            ("web.i18n.concurrentLoads", 1, 8, 4),
+            ("web.prefetch.idleDelayMs", 0, 30000, 2500),
+            ("web.offline.precacheConcurrency", 1, 4, 4),
         ] {
-            let def=lookup(key).unwrap();assert_eq!(def.scopes,G);assert_eq!(def.default_value(),json!(default));
-            for value in [min,max,default]{assert!(validate(def,&json!(value),"value").is_ok());}
-            for value in [json!(min-1),json!(max+1),json!(1.5),json!("4")]{assert!(validate(def,&value,"value").is_err());}
+            let def = lookup(key).unwrap();
+            assert_eq!(def.scopes, G);
+            assert_eq!(def.default_value(), json!(default));
+            for value in [min, max, default] {
+                assert!(validate(def, &json!(value), "value").is_ok());
+            }
+            for value in [json!(min - 1), json!(max + 1), json!(1.5), json!("4")] {
+                assert!(validate(def, &value, "value").is_err());
+            }
         }
-        let mode=lookup("web.offline.precacheMode").unwrap();assert_eq!(mode.default_value(),json!("app"));
-        for value in ["app","all","core"]{assert!(validate(mode,&json!(value),"value").is_ok());}
-        assert!(validate(mode,&json!("https://bad.test/"),"value").is_err());
-        for key in ["web.prefetch.enabled","web.offline.respectSaveData"]{
-            let def=lookup(key).unwrap();assert_eq!(def.scopes,G);assert_eq!(def.default_value(),json!(true));
-            assert!(validate(def,&json!(false),"value").is_ok());assert!(validate(def,&json!("false"),"value").is_err());
+        let mode = lookup("web.offline.precacheMode").unwrap();
+        assert_eq!(mode.default_value(), json!("app"));
+        for value in ["app", "all", "core"] {
+            assert!(validate(mode, &json!(value), "value").is_ok());
+        }
+        assert!(validate(mode, &json!("https://bad.test/"), "value").is_err());
+        for key in ["web.prefetch.enabled", "web.offline.respectSaveData"] {
+            let def = lookup(key).unwrap();
+            assert_eq!(def.scopes, G);
+            assert_eq!(def.default_value(), json!(true));
+            assert!(validate(def, &json!(false), "value").is_ok());
+            assert!(validate(def, &json!("false"), "value").is_err());
         }
     }
 }
@@ -11776,24 +14285,75 @@ mod feature_inputs_resolution_tests {
 
     #[tokio::test]
     async fn prepared_all_keeps_extras_locks_families_unknowns_and_order() {
-        let store = Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
-        let subject = SettingSubject { personal_owner:None, domain:"example.test", account_id:"", address:"" };
-        store.put_setting_policy(&SettingPolicyRow {
-            key:"mail.allowSend".into(), global_value:Some("false".into()), allow_user_override:false,
-            global_locked:true, updated_by:"test".into(), updated_at:1,
-        }).await.unwrap();
+        let store = Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
+        let subject = SettingSubject {
+            personal_owner: None,
+            domain: "example.test",
+            account_id: "",
+            address: "",
+        };
+        store
+            .put_setting_policy(&SettingPolicyRow {
+                key: "mail.allowSend".into(),
+                global_value: Some("false".into()),
+                allow_user_override: false,
+                global_locked: true,
+                updated_by: "test".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
         let extras = [
-            SettingValueRow { scope:SettingScope::Domain, scope_id:"example.test".into(), key:"serverText.z-last".into(), value:"\"last\"".into(), locked:false, updated_by:"test".into(), updated_at:1 },
-            SettingValueRow { scope:SettingScope::Domain, scope_id:"example.test".into(), key:"unregistered.ignored".into(), value:"true".into(), locked:false, updated_by:"test".into(), updated_at:1 },
-            SettingValueRow { scope:SettingScope::Domain, scope_id:"example.test".into(), key:"mail.allowSend".into(), value:"true".into(), locked:false, updated_by:"test".into(), updated_at:1 },
-            SettingValueRow { scope:SettingScope::Domain, scope_id:"example.test".into(), key:"serverText.a-first".into(), value:"\"first\"".into(), locked:false, updated_by:"test".into(), updated_at:1 },
+            SettingValueRow {
+                scope: SettingScope::Domain,
+                scope_id: "example.test".into(),
+                key: "serverText.z-last".into(),
+                value: "\"last\"".into(),
+                locked: false,
+                updated_by: "test".into(),
+                updated_at: 1,
+            },
+            SettingValueRow {
+                scope: SettingScope::Domain,
+                scope_id: "example.test".into(),
+                key: "unregistered.ignored".into(),
+                value: "true".into(),
+                locked: false,
+                updated_by: "test".into(),
+                updated_at: 1,
+            },
+            SettingValueRow {
+                scope: SettingScope::Domain,
+                scope_id: "example.test".into(),
+                key: "mail.allowSend".into(),
+                value: "true".into(),
+                locked: false,
+                updated_by: "test".into(),
+                updated_at: 1,
+            },
+            SettingValueRow {
+                scope: SettingScope::Domain,
+                scope_id: "example.test".into(),
+                key: "serverText.a-first".into(),
+                value: "\"first\"".into(),
+                locked: false,
+                updated_by: "test".into(),
+                updated_at: 1,
+            },
         ];
-        let filter = |d:&SettingDef| d.key=="mail.allowSend" || d.key=="serverText.*";
-        let old = effective_all_with(&store, &subject, filter, &extras).await.unwrap();
+        let filter = |d: &SettingDef| d.key == "mail.allowSend" || d.key == "serverText.*";
+        let old = effective_all_with(&store, &subject, filter, &extras)
+            .await
+            .unwrap();
         let inputs = store.settings_resolution_inputs(&subject).await.unwrap();
         let prepared = effective_all_from_inputs(inputs, filter, &extras);
         assert_eq!(old, prepared);
-        assert_eq!(prepared.iter().map(|e|e.key.as_str()).collect::<Vec<_>>(), vec!["mail.allowSend", "serverText.a-first", "serverText.z-last"]);
+        assert_eq!(
+            prepared.iter().map(|e| e.key.as_str()).collect::<Vec<_>>(),
+            vec!["mail.allowSend", "serverText.a-first", "serverText.z-last"]
+        );
         assert_eq!(prepared[0].value, json!(false));
         assert!(prepared[0].locked());
     }
@@ -11804,16 +14364,18 @@ mod message_date_policy_tests {
     use super::*;
     #[test]
     fn message_date_preferences_support_user_and_admin_policy() {
-        let year=lookup("time.messageYear").unwrap();
-        assert_eq!(year.scopes,GDU);
-        assert_eq!(year.default_value(),serde_json::json!("auto"));
-        for value in ["auto","always","never"] { assert!(validate(year,&serde_json::json!(value),"value").is_ok()); }
-        assert!(validate(year,&serde_json::json!("sometimes"),"value").is_err());
-        let clock=lookup("time.messageShowTime").unwrap();
-        assert_eq!(clock.scopes,GDU);
-        assert_eq!(clock.default_value(),serde_json::json!(true));
-        assert!(validate(clock,&serde_json::json!(false),"value").is_ok());
-        assert!(validate(clock,&serde_json::json!("false"),"value").is_err());
+        let year = lookup("time.messageYear").unwrap();
+        assert_eq!(year.scopes, GDU);
+        assert_eq!(year.default_value(), serde_json::json!("auto"));
+        for value in ["auto", "always", "never"] {
+            assert!(validate(year, &serde_json::json!(value), "value").is_ok());
+        }
+        assert!(validate(year, &serde_json::json!("sometimes"), "value").is_err());
+        let clock = lookup("time.messageShowTime").unwrap();
+        assert_eq!(clock.scopes, GDU);
+        assert_eq!(clock.default_value(), serde_json::json!(true));
+        assert!(validate(clock, &serde_json::json!(false), "value").is_ok());
+        assert!(validate(clock, &serde_json::json!("false"), "value").is_err());
     }
 }
 
@@ -11823,22 +14385,78 @@ mod smart_archive_settings_tests {
     use serde_json::json;
     #[test]
     fn smart_archive_defaults_scopes_locks_and_bounds() {
-        for key in ["enabled","replaceArchive","strategy","multipleFolders","confirmation","fallback","historyLimit","historyDays","includeSubdomains","excludedFolders"] {
-            let key=format!("mail.smartArchive.{key}");let def=lookup(&key).unwrap();
-            assert_eq!(def.scopes,Scopes::GlobalDomainUser);assert!(def.user_visible());
-            assert!(validate(def,&def.default_value(),"value").is_ok(),"{key}");
+        for key in [
+            "enabled",
+            "replaceArchive",
+            "strategy",
+            "multipleFolders",
+            "confirmation",
+            "fallback",
+            "historyLimit",
+            "historyDays",
+            "includeSubdomains",
+            "excludedFolders",
+        ] {
+            let key = format!("mail.smartArchive.{key}");
+            let def = lookup(&key).unwrap();
+            assert_eq!(def.scopes, Scopes::GlobalDomainUser);
+            assert!(def.user_visible());
+            assert!(
+                validate(def, &def.default_value(), "value").is_ok(),
+                "{key}"
+            );
         }
-        for key in ["mail.smartArchive.enabled","mail.smartArchive.replaceArchive","mail.smartArchive.includeSubdomains"] {assert_eq!(lookup(key).unwrap().default_value(),json!(false));}
-        for (key,good,bad) in [
-            ("mail.smartArchive.strategy",json!("domain"),json!("anything")),
-            ("mail.smartArchive.multipleFolders",json!("ask"),json!("silent")),
-            ("mail.smartArchive.confirmation",json!("never"),json!(false)),
-            ("mail.smartArchive.historyLimit",json!(100000),json!(100001)),
-            ("mail.smartArchive.historyDays",json!(36500),json!(36501)),
-            ("mail.smartArchive.excludedFolders",json!(["role:trash","id:Projects/One"]),json!(["role:unknown"])),
-        ] {let def=lookup(key).unwrap();assert!(validate(def,&good,"value").is_ok(),"{key}");assert!(validate(def,&bad,"value").is_err(),"{key}");}
-        assert!(validate(lookup("mail.rowActions").unwrap(),&json!(["quick:archive","quick:smart-archive"]),"value").is_ok());
-        assert_eq!(lookup("reader.actions.smart-archive").unwrap().scopes,Scopes::GlobalDomainUser);
+        for key in [
+            "mail.smartArchive.enabled",
+            "mail.smartArchive.replaceArchive",
+            "mail.smartArchive.includeSubdomains",
+        ] {
+            assert_eq!(lookup(key).unwrap().default_value(), json!(false));
+        }
+        for (key, good, bad) in [
+            (
+                "mail.smartArchive.strategy",
+                json!("domain"),
+                json!("anything"),
+            ),
+            (
+                "mail.smartArchive.multipleFolders",
+                json!("ask"),
+                json!("silent"),
+            ),
+            (
+                "mail.smartArchive.confirmation",
+                json!("never"),
+                json!(false),
+            ),
+            (
+                "mail.smartArchive.historyLimit",
+                json!(100000),
+                json!(100001),
+            ),
+            ("mail.smartArchive.historyDays", json!(36500), json!(36501)),
+            (
+                "mail.smartArchive.excludedFolders",
+                json!(["role:trash", "id:Projects/One"]),
+                json!(["role:unknown"]),
+            ),
+        ] {
+            let def = lookup(key).unwrap();
+            assert!(validate(def, &good, "value").is_ok(), "{key}");
+            assert!(validate(def, &bad, "value").is_err(), "{key}");
+        }
+        assert!(
+            validate(
+                lookup("mail.rowActions").unwrap(),
+                &json!(["quick:archive", "quick:smart-archive"]),
+                "value"
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            lookup("reader.actions.smart-archive").unwrap().scopes,
+            Scopes::GlobalDomainUser
+        );
     }
 }
 
@@ -11848,11 +14466,15 @@ mod reader_settings_tests {
     use serde_json::json;
     #[test]
     fn reader_zoom_allows_500_percent_with_user_and_admin_policy() {
-        let def=lookup("reader.zoom").unwrap();
-        assert_eq!(def.scopes,Scopes::GlobalDomainUser);
-        assert_eq!(def.default_value(),json!(100));
-        for value in [50,200,250,400,500] {assert!(validate(def,&json!(value),"value").is_ok());}
-        for value in [json!(49),json!(501),json!(500.5),json!("500")] {assert!(validate(def,&value,"value").is_err());}
+        let def = lookup("reader.zoom").unwrap();
+        assert_eq!(def.scopes, Scopes::GlobalDomainUser);
+        assert_eq!(def.default_value(), json!(100));
+        for value in [50, 200, 250, 400, 500] {
+            assert!(validate(def, &json!(value), "value").is_ok());
+        }
+        for value in [json!(49), json!(501), json!(500.5), json!("500")] {
+            assert!(validate(def, &value, "value").is_err());
+        }
     }
     #[test]
     fn attachment_layout_and_tooltip_fields_support_user_and_admin_policy() {
@@ -11877,31 +14499,93 @@ mod reader_settings_tests {
     }
 }
 
-fn valid_assistant_rows(value:&Value,triggers:bool)->bool {
- let Some(rows)=value.as_array() else{return false;};
- if rows.len()>if triggers{20}else{32}||value.to_string().len()>160_000{return false;}
- let mut ids=std::collections::HashSet::new();
- let text=|v:Option<&Value>,max:usize,required:bool|v.and_then(Value::as_str).is_some_and(|s|s.chars().count()<=max&&(!required||!s.trim().is_empty())&&!s.chars().any(|c|c.is_control()&&c!='\n'&&c!='\r'&&c!='\t'));
- rows.iter().all(|row|{
-  let Some(r)=row.as_object() else{return false;};
-  if !text(r.get("id"),64,true)||!ids.insert(r["id"].as_str().unwrap())||r.get("enabled").and_then(Value::as_bool).is_none()||!text(r.get("prompt"),4000,true){return false;}
-  if triggers {
-   r.len()==6&&r.keys().all(|k|["id","enabled","name","event","prompt","cooldownMinutes"].contains(&k.as_str()))&&text(r.get("name"),80,true)&&r.get("event").and_then(Value::as_str).is_some_and(|s|["manual","incoming"].contains(&s))&&r.get("cooldownMinutes").and_then(Value::as_i64).is_some_and(|n|(1..=10080).contains(&n))
-  }else{
-   r.len()==5&&r.keys().all(|k|["id","enabled","match","pattern","prompt"].contains(&k.as_str()))&&r.get("match").and_then(Value::as_str).is_some_and(|s|["all","sender","domain"].contains(&s))&&text(r.get("pattern"),254,r.get("match").and_then(Value::as_str)!=Some("all"))
-  }
- })
+fn valid_assistant_rows(value: &Value, triggers: bool) -> bool {
+    let Some(rows) = value.as_array() else {
+        return false;
+    };
+    if rows.len() > if triggers { 20 } else { 32 } || value.to_string().len() > 160_000 {
+        return false;
+    }
+    let mut ids = std::collections::HashSet::new();
+    let text = |v: Option<&Value>, max: usize, required: bool| {
+        v.and_then(Value::as_str).is_some_and(|s| {
+            s.chars().count() <= max
+                && (!required || !s.trim().is_empty())
+                && !s
+                    .chars()
+                    .any(|c| c.is_control() && c != '\n' && c != '\r' && c != '\t')
+        })
+    };
+    rows.iter().all(|row| {
+        let Some(r) = row.as_object() else {
+            return false;
+        };
+        if !text(r.get("id"), 64, true)
+            || !ids.insert(r["id"].as_str().unwrap())
+            || r.get("enabled").and_then(Value::as_bool).is_none()
+            || !text(r.get("prompt"), 4000, true)
+        {
+            return false;
+        }
+        if triggers {
+            r.len() == 6
+                && r.keys().all(|k| {
+                    [
+                        "id",
+                        "enabled",
+                        "name",
+                        "event",
+                        "prompt",
+                        "cooldownMinutes",
+                    ]
+                    .contains(&k.as_str())
+                })
+                && text(r.get("name"), 80, true)
+                && r.get("event")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| ["manual", "incoming"].contains(&s))
+                && r.get("cooldownMinutes")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|n| (1..=10080).contains(&n))
+        } else {
+            r.len() == 5
+                && r.keys()
+                    .all(|k| ["id", "enabled", "match", "pattern", "prompt"].contains(&k.as_str()))
+                && r.get("match")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| ["all", "sender", "domain"].contains(&s))
+                && text(
+                    r.get("pattern"),
+                    254,
+                    r.get("match").and_then(Value::as_str) != Some("all"),
+                )
+        }
+    })
 }
-#[cfg(test)] mod assistant_policy_tests{
- use super::*;
- #[test]fn assistant_grants_are_user_overridable_and_mutations_default_off(){for key in ["allowSearch","allowArchive","allowSettings","allowIndexing","allowTriggers"]{let d=lookup(&format!("assistant.{key}")).unwrap();assert_eq!(d.scopes,GDU);assert_eq!(d.default_value(),json!(key=="allowSearch"));}}
- #[test]
- fn automatic_translation_is_off_by_default_and_user_overridable() {
-     let setting = lookup("assistant.autoTranslateMessages").unwrap();
-     assert_eq!(setting.scopes, GDU);
-     assert_eq!(setting.default_value(), json!(false));
-     assert!(validate(setting, &json!(true), "value").is_ok());
- }
+#[cfg(test)]
+mod assistant_policy_tests {
+    use super::*;
+    #[test]
+    fn assistant_grants_are_user_overridable_and_mutations_default_off() {
+        for key in [
+            "allowSearch",
+            "allowArchive",
+            "allowSettings",
+            "allowIndexing",
+            "allowTriggers",
+        ] {
+            let d = lookup(&format!("assistant.{key}")).unwrap();
+            assert_eq!(d.scopes, GDU);
+            assert_eq!(d.default_value(), json!(key == "allowSearch"));
+        }
+    }
+    #[test]
+    fn automatic_translation_is_off_by_default_and_user_overridable() {
+        let setting = lookup("assistant.autoTranslateMessages").unwrap();
+        assert_eq!(setting.scopes, GDU);
+        assert_eq!(setting.default_value(), json!(false));
+        assert!(validate(setting, &json!(true), "value").is_ok());
+    }
 
     #[test]
     fn assistant_settings_visibility_is_an_administrator_policy() {
@@ -11910,19 +14594,75 @@ fn valid_assistant_rows(value:&Value,triggers:bool)->bool {
         assert!(!definition.user_override);
         assert_eq!(definition.default_value(), json!(false));
     }
- #[test]fn assistant_rules_reject_unknown_fields_and_invalid_triggers(){let d=lookup("assistant.archiveRules").unwrap();let row=json!({"id":"r","enabled":true,"match":"domain","pattern":"example.com","prompt":"Use Project folders"});assert!(validate(d,&json!([row.clone()]),"value").is_ok());assert!(validate(d,&json!([row.clone(),row]),"value").is_err());let d=lookup("assistant.triggers").unwrap();assert!(validate(d,&json!([{"id":"r","enabled":false,"name":"Recap","event":"incoming","prompt":"Summarize","cooldownMinutes":30}]),"value").is_ok());assert!(validate(d,&json!([{"id":"r","enabled":true,"name":"Recap","event":"incoming","prompt":"Summarize","cooldownMinutes":0}]),"value").is_err());}
+    #[test]
+    fn assistant_rules_reject_unknown_fields_and_invalid_triggers() {
+        let d = lookup("assistant.archiveRules").unwrap();
+        let row = json!({"id":"r","enabled":true,"match":"domain","pattern":"example.com","prompt":"Use Project folders"});
+        assert!(validate(d, &json!([row.clone()]), "value").is_ok());
+        assert!(validate(d, &json!([row.clone(), row]), "value").is_err());
+        let d = lookup("assistant.triggers").unwrap();
+        assert!(validate(d,&json!([{"id":"r","enabled":false,"name":"Recap","event":"incoming","prompt":"Summarize","cooldownMinutes":30}]),"value").is_ok());
+        assert!(validate(d,&json!([{"id":"r","enabled":true,"name":"Recap","event":"incoming","prompt":"Summarize","cooldownMinutes":0}]),"value").is_err());
+    }
 }
 
-#[cfg(test)]mod context_menu_layout_tests {
- use super::*;use serde_json::json;
- #[test]fn accepts_bounded_sparse_preferences_and_rejects_ambiguous_or_unknown_scopes(){
-  let def=lookup("ui.contextMenus").unwrap();assert_eq!(def.scopes,GDU);
-  for value in [json!([]),json!(["show:message/reply","hide:message/delete","show:message/smart-archive/sender","hide:folder/more/empty"])]{assert!(validate(def,&value,"value").is_ok());}
-  for value in [json!(["hide:message/delete","show:message/delete"]),json!(["show:unknown/open"]),json!(["enable:message/delete"]),json!(["show:message"]),json!(["hide:message//delete"]),json!(["hide:message/a/b/c/d/e/f"]),json!(["hide:message/<script>"]),json!([0]),json!(vec!["hide:message/delete";257])]{assert!(validate(def,&value,"value").is_err(),"{value}");}
- }
+#[cfg(test)]
+mod context_menu_layout_tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn accepts_bounded_sparse_preferences_and_rejects_ambiguous_or_unknown_scopes() {
+        let def = lookup("ui.contextMenus").unwrap();
+        assert_eq!(def.scopes, GDU);
+        for value in [
+            json!([]),
+            json!([
+                "show:message/reply",
+                "hide:message/delete",
+                "show:message/smart-archive/sender",
+                "hide:folder/more/empty"
+            ]),
+        ] {
+            assert!(validate(def, &value, "value").is_ok());
+        }
+        for value in [
+            json!(["hide:message/delete", "show:message/delete"]),
+            json!(["show:unknown/open"]),
+            json!(["enable:message/delete"]),
+            json!(["show:message"]),
+            json!(["hide:message//delete"]),
+            json!(["hide:message/a/b/c/d/e/f"]),
+            json!(["hide:message/<script>"]),
+            json!([0]),
+            json!(vec!["hide:message/delete"; 257]),
+        ] {
+            assert!(validate(def, &value, "value").is_err(), "{value}");
+        }
+    }
 }
 
-#[cfg(test)]mod bulk_action_layout_tests {
- use super::*;use serde_json::json;
- #[test]fn validates_placements_and_unique_known_ids(){let def=lookup("mail.bulkActions").unwrap();assert_eq!(def.scopes,GDU);for value in [def.default_value(),json!([]),json!(["quick:smart-archive","more:all-delete"])]{assert!(validate(def,&value,"value").is_ok());}for value in [json!(["quick:archive","more:archive"]),json!(["hidden:delete"]),json!(["quick:unknown"]),json!([1])]{assert!(validate(def,&value,"value").is_err());}}
+#[cfg(test)]
+mod bulk_action_layout_tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn validates_placements_and_unique_known_ids() {
+        let def = lookup("mail.bulkActions").unwrap();
+        assert_eq!(def.scopes, GDU);
+        for value in [
+            def.default_value(),
+            json!([]),
+            json!(["quick:smart-archive", "more:all-delete"]),
+        ] {
+            assert!(validate(def, &value, "value").is_ok());
+        }
+        for value in [
+            json!(["quick:archive", "more:archive"]),
+            json!(["hidden:delete"]),
+            json!(["quick:unknown"]),
+            json!([1]),
+        ] {
+            assert!(validate(def, &value, "value").is_err());
+        }
+    }
 }

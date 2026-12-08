@@ -329,7 +329,15 @@ impl Sort {
     pub fn for_field(field: SortField) -> Self {
         Sort {
             field,
-            ascending: !matches!(field, SortField::ReceivedAt | SortField::SentAt | SortField::Importance | SortField::GroupReceived | SortField::GroupSent | SortField::GroupSize),
+            ascending: !matches!(
+                field,
+                SortField::ReceivedAt
+                    | SortField::SentAt
+                    | SortField::Importance
+                    | SortField::GroupReceived
+                    | SortField::GroupSent
+                    | SortField::GroupSize
+            ),
             time_zone: None,
         }
     }
@@ -958,31 +966,55 @@ mod tests {
 
     #[test]
     fn list_operator_matches_the_index_only_keyword() {
-        assert_eq!(cl("list:Users.Rust-Lang.org"), Expr::Clause(Clause::Keyword("$list:users.rust-lang.org".into())));
-        assert_eq!(cl("list:<news.example.net>"), Expr::Clause(Clause::Keyword("$list:news.example.net".into())));
+        assert_eq!(
+            cl("list:Users.Rust-Lang.org"),
+            Expr::Clause(Clause::Keyword("$list:users.rust-lang.org".into()))
+        );
+        assert_eq!(
+            cl("list:<news.example.net>"),
+            Expr::Clause(Clause::Keyword("$list:news.example.net".into()))
+        );
         assert_eq!(
             cl("NOT list:news.example.net"),
-            Expr::Not(Box::new(Expr::Clause(Clause::Keyword("$list:news.example.net".into()))))
+            Expr::Not(Box::new(Expr::Clause(Clause::Keyword(
+                "$list:news.example.net".into()
+            ))))
         );
     }
 
     #[test]
     fn supersedes_operator_matches_the_index_only_keyword() {
-        assert_eq!(cl("supersedes:<Old.1@Example.org>"), Expr::Clause(Clause::Keyword("$supersedes:old.1@example.org".into())));
-        assert_eq!(cl("supersedes:old@example.org"), Expr::Clause(Clause::Keyword("$supersedes:old@example.org".into())));
+        assert_eq!(
+            cl("supersedes:<Old.1@Example.org>"),
+            Expr::Clause(Clause::Keyword("$supersedes:old.1@example.org".into()))
+        );
+        assert_eq!(
+            cl("supersedes:old@example.org"),
+            Expr::Clause(Clause::Keyword("$supersedes:old@example.org".into()))
+        );
     }
 
     #[test]
     fn priority_operators() {
-        assert_eq!(cl("is:high-priority"), Expr::Clause(Clause::Keyword("$priority-high".into())));
-        assert_eq!(cl("is:Low-Priority"), Expr::Clause(Clause::Keyword("$priority-low".into())));
+        assert_eq!(
+            cl("is:high-priority"),
+            Expr::Clause(Clause::Keyword("$priority-high".into()))
+        );
+        assert_eq!(
+            cl("is:Low-Priority"),
+            Expr::Clause(Clause::Keyword("$priority-low".into()))
+        );
         assert_eq!(
             cl("NOT is:high-priority"),
-            Expr::Not(Box::new(Expr::Clause(Clause::Keyword("$priority-high".into()))))
+            Expr::Not(Box::new(Expr::Clause(Clause::Keyword(
+                "$priority-high".into()
+            ))))
         );
         assert_eq!(
             cl("-is:low-priority"),
-            Expr::Not(Box::new(Expr::Clause(Clause::Keyword("$priority-low".into()))))
+            Expr::Not(Box::new(Expr::Clause(Clause::Keyword(
+                "$priority-low".into()
+            ))))
         );
     }
 

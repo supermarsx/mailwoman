@@ -29,9 +29,12 @@ async fn serve(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap()
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap()
     });
     format!("http://{addr}")
 }
@@ -68,7 +71,13 @@ fn parse(raw: &str) -> SetCookie {
             max_age = v.parse().ok();
         }
     }
-    SetCookie { name: name.to_owned(), value: value.to_owned(), http_only, max_age, raw: raw.to_owned() }
+    SetCookie {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        http_only,
+        max_age,
+        raw: raw.to_owned(),
+    }
 }
 
 /// Every cookie the server set, in order, across all the flows.
@@ -88,7 +97,10 @@ impl Jar {
         names
     }
     fn first(&self, name: &str) -> &SetCookie {
-        self.0.iter().find(|c| c.name == name && c.max_age != Some(0)).unwrap_or_else(|| panic!("{name} was not set"))
+        self.0
+            .iter()
+            .find(|c| c.name == name && c.max_age != Some(0))
+            .unwrap_or_else(|| panic!("{name} was not set"))
     }
 }
 
@@ -104,11 +116,21 @@ async fn boot() -> Fixture {
     let dir = common::test_db::unique_dir("t48-cookies");
     let web = dir.join("web");
     std::fs::create_dir_all(&web).unwrap();
-    std::fs::write(web.join("index.html"), "<!doctype html><title>Mail shell</title><main>MAIL_SHELL</main>").unwrap();
+    std::fs::write(
+        web.join("index.html"),
+        "<!doctype html><title>Mail shell</title><main>MAIL_SHELL</main>",
+    )
+    .unwrap();
     let key = ServerKey::generate();
     let db = dir.join("store.db");
-    let store = Store::open(db.to_str().unwrap(), key.clone()).await.unwrap();
-    for (setting, value) in [("signin.retryCooldownSecs", "0"), ("cookies.enabled", "true"), ("twofa.rememberDays", "7")] {
+    let store = Store::open(db.to_str().unwrap(), key.clone())
+        .await
+        .unwrap();
+    for (setting, value) in [
+        ("signin.retryCooldownSecs", "0"),
+        ("cookies.enabled", "true"),
+        ("twofa.rememberDays", "7"),
+    ] {
         store
             .put_setting_policy(&SettingPolicyRow {
                 key: setting.into(),
@@ -122,9 +144,15 @@ async fn boot() -> Fixture {
             .unwrap();
     }
     let issuer = "https://issuer.example/oidc";
-    store.put_oidc_provider_config(issuer, true, None, 1).await.unwrap();
+    store
+        .put_oidc_provider_config(issuer, true, None, 1)
+        .await
+        .unwrap();
     let (pem, jwk) = mw_sso::issuer::generate_rs256_key("k").unwrap();
-    store.rotate_oidc_signing_key("k", issuer, pem.as_bytes(), &jwk, 1).await.unwrap();
+    store
+        .rotate_oidc_signing_key("k", issuer, pem.as_bytes(), &jwk, 1)
+        .await
+        .unwrap();
     store
         .create_oidc_client(
             &OidcClientRow {
@@ -165,7 +193,12 @@ async fn boot() -> Fixture {
     .unwrap()
     .0;
     let base = serve(app).await;
-    Fixture { base, store, upstream, dir }
+    Fixture {
+        base,
+        store,
+        upstream,
+        dir,
+    }
 }
 
 /// The inventory entries the server publishes (only the cookie ones when `cookies_only`).
@@ -178,13 +211,18 @@ async fn published(base: &str) -> Vec<Value> {
         .json()
         .await
         .unwrap();
-    body["inventory"].as_array().unwrap_or_else(|| panic!("no inventory in {body}")).clone()
+    body["inventory"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no inventory in {body}"))
+        .clone()
 }
 
 fn glob(pattern: &str, name: &str) -> bool {
     match pattern.split_once('*') {
         None => pattern == name,
-        Some((head, tail)) => name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail),
+        Some((head, tail)) => {
+            name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail)
+        }
     }
 }
 
@@ -205,7 +243,10 @@ async fn admin_sign_in(base: &str, client: &reqwest::Client, jar: &mut Jar) -> S
         .unwrap();
     assert_eq!(response.status(), 200);
     jar.take(&response);
-    response.json::<Value>().await.unwrap()["csrfToken"].as_str().unwrap().to_owned()
+    response.json::<Value>().await.unwrap()["csrfToken"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 
 async fn mailbox_flows(f: &Fixture, jar: &mut Jar) -> reqwest::Client {
@@ -218,14 +259,30 @@ async fn mailbox_flows(f: &Fixture, jar: &mut Jar) -> reqwest::Client {
         .unwrap();
     assert_eq!(login.status(), 200);
     jar.take(&login);
-    let csrf = login.json::<Value>().await.unwrap()["csrfToken"].as_str().unwrap().to_owned();
+    let csrf = login.json::<Value>().await.unwrap()["csrfToken"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     // A plain authenticated read sets the CSRF cookie again without an expiry when it is missing; the
     // refresh below sets it with one.
-    let me = client.get(format!("{}/api/me", f.base)).send().await.unwrap();
+    let me = client
+        .get(format!("{}/api/me", f.base))
+        .send()
+        .await
+        .unwrap();
     jar.take(&me);
-    common::auth::user_step_up_with(&client, &f.base, mw_mock_jmap::PASS, &[("x-csrf-token", &csrf)]).await;
+    common::auth::user_step_up_with(
+        &client,
+        &f.base,
+        mw_mock_jmap::PASS,
+        &[("x-csrf-token", &csrf)],
+    )
+    .await;
     let remembered = client
-        .post(format!("{}/api/account/security/remembered-devices", f.base))
+        .post(format!(
+            "{}/api/account/security/remembered-devices",
+            f.base
+        ))
         .header("x-csrf-token", &csrf)
         .json(&json!({"label":"t48 browser"}))
         .send()
@@ -246,7 +303,8 @@ async fn mailbox_flows(f: &Fixture, jar: &mut Jar) -> reqwest::Client {
 
 async fn oidc_authorize(f: &Fixture, client: &reqwest::Client, jar: &mut Jar) {
     let verifier = "a".repeat(43);
-    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(Sha256::digest(verifier.as_bytes()));
     let response = client
         .get(format!("{}/oidc/authorize", f.base))
         .query(&[
@@ -287,7 +345,11 @@ async fn client_access_flows(f: &Fixture, admin: &reqwest::Client, csrf: &str, j
         .map(|v| v.split(';').next().unwrap().to_owned())
         .expect("step-up reissues mw_csrf");
     jar.take(&stepped);
-    let current = admin.get(format!("{base}/admin/client-access")).send().await.unwrap();
+    let current = admin
+        .get(format!("{base}/admin/client-access"))
+        .send()
+        .await
+        .unwrap();
     let etag = current.headers()["etag"].clone();
     let saved = admin
         .put(format!("{base}/admin/client-access"))
@@ -299,10 +361,22 @@ async fn client_access_flows(f: &Fixture, admin: &reqwest::Client, csrf: &str, j
         .unwrap();
     assert_eq!(saved.status(), 200);
     let guest = browser();
-    let page = guest.get(format!("{base}/anywhere")).header("accept", "text/html").send().await.unwrap();
+    let page = guest
+        .get(format!("{base}/anywhere"))
+        .header("accept", "text/html")
+        .send()
+        .await
+        .unwrap();
     jar.take(&page);
     let html = page.text().await.unwrap();
-    let nonce = html.split("name=\"nonce\" value=\"").nth(1).unwrap().split('"').next().unwrap().to_owned();
+    let nonce = html
+        .split("name=\"nonce\" value=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
     let unlocked = guest
         .post(format!("{base}/api/client-access/unlock"))
         .form(&[("psk", PSK), ("nonce", &nonce)])
@@ -323,15 +397,33 @@ fn check_lifetimes(jar: &Jar, inventory: &[Value]) {
     ] {
         assert_eq!(jar.first(name).max_age, Some(max_age), "{name} Max-Age");
     }
-    let admin = inventory.iter().find(|e| e["id"] == "admin-session").unwrap();
+    let admin = inventory
+        .iter()
+        .find(|e| e["id"] == "admin-session")
+        .unwrap();
     let admin_name = admin["pattern"].as_str().unwrap();
-    assert_eq!(jar.first(admin_name).max_age, Some(43_200), "the admin cookie carries admin.session.absoluteSecs");
+    assert_eq!(
+        jar.first(admin_name).max_age,
+        Some(43_200),
+        "the admin cookie carries admin.session.absoluteSecs"
+    );
     for name in ["mw_session", "mw_client_access", "mw_client_access_pending"] {
-        assert!(jar.first(name).max_age.is_some_and(|v| v > 0), "{name} is set with a Max-Age: {}", jar.first(name).raw);
+        assert!(
+            jar.first(name).max_age.is_some_and(|v| v > 0),
+            "{name} is set with a Max-Age: {}",
+            jar.first(name).raw
+        );
     }
     let texts: BTreeMap<&str, &str> = ["mw_browser_device", "mw_admin_browser", "mw_oidc_flow"]
         .iter()
-        .map(|n| (*n, entry_for(inventory, n).unwrap()["duration"].as_str().unwrap()))
+        .map(|n| {
+            (
+                *n,
+                entry_for(inventory, n).unwrap()["duration"]
+                    .as_str()
+                    .unwrap(),
+            )
+        })
         .collect();
     assert_eq!(texts["mw_browser_device"], "365 days");
     assert_eq!(texts["mw_admin_browser"], "400 days");
@@ -345,15 +437,24 @@ fn check_against_inventory(jar: &Jar, inventory: &[Value]) {
         match entry_for(inventory, &cookie.name) {
             None => unlisted.push(cookie.name.clone()),
             Some(entry) if entry["httpOnly"] != json!(cookie.http_only) => {
-                wrong_flag.push(format!("{} (set: {}, inventory: {})", cookie.name, cookie.http_only, entry["httpOnly"]));
+                wrong_flag.push(format!(
+                    "{} (set: {}, inventory: {})",
+                    cookie.name, cookie.http_only, entry["httpOnly"]
+                ));
             }
             Some(_) => {}
         }
     }
     unlisted.sort();
     unlisted.dedup();
-    assert!(unlisted.is_empty(), "cookies the server sets that the inventory does not list: {unlisted:?}");
-    assert!(wrong_flag.is_empty(), "HttpOnly differs from the inventory: {wrong_flag:?}");
+    assert!(
+        unlisted.is_empty(),
+        "cookies the server sets that the inventory does not list: {unlisted:?}"
+    );
+    assert!(
+        wrong_flag.is_empty(),
+        "HttpOnly differs from the inventory: {wrong_flag:?}"
+    );
 }
 
 const EXPECTED: [&str; 9] = [
@@ -370,18 +471,40 @@ const EXPECTED: [&str; 9] = [
 
 fn assert_flows_ran(jar: &Jar, admin_name: &str) {
     let seen = jar.names();
-    for name in EXPECTED.iter().map(|n| if *n == "mw_admin_session" { admin_name } else { n }) {
-        assert!(seen.contains(&name), "the flows never set {name}; saw {seen:?}");
+    for name in EXPECTED.iter().map(|n| {
+        if *n == "mw_admin_session" {
+            admin_name
+        } else {
+            n
+        }
+    }) {
+        assert!(
+            seen.contains(&name),
+            "the flows never set {name}; saw {seen:?}"
+        );
     }
     assert!(
-        !jar.first("mw_csrf").http_only && jar.0.iter().filter(|c| c.name == "mw_csrf").any(|c| c.max_age.is_some()),
+        !jar.first("mw_csrf").http_only
+            && jar
+                .0
+                .iter()
+                .filter(|c| c.name == "mw_csrf")
+                .any(|c| c.max_age.is_some()),
         "mw_csrf is readable and is set with a Max-Age at sign-in"
     );
     assert!(
-        jar.0.iter().filter(|c| c.name == "mw_csrf").any(|c| c.max_age.is_none()),
+        jar.0
+            .iter()
+            .filter(|c| c.name == "mw_csrf")
+            .any(|c| c.max_age.is_none()),
         "mw_csrf is also set without an expiry (GET /api/me, admin step-up)"
     );
-    assert!(!jar.0.iter().any(|c| c.value.is_empty() && c.max_age != Some(0)), "an empty cookie without Max-Age=0");
+    assert!(
+        !jar.0
+            .iter()
+            .any(|c| c.value.is_empty() && c.max_age != Some(0)),
+        "an empty cookie without Max-Age=0"
+    );
 }
 
 #[tokio::test]
@@ -419,10 +542,17 @@ async fn a_renamed_admin_cookie_still_matches_its_entry() {
     let inventory = published(&f.base).await;
     let mut jar = Jar::default();
     admin_sign_in(&f.base, &browser(), &mut jar).await;
-    assert!(jar.names().contains(&"corp_admin"), "the console set {:?}", jar.names());
+    assert!(
+        jar.names().contains(&"corp_admin"),
+        "the console set {:?}",
+        jar.names()
+    );
     assert!(!jar.names().contains(&"mw_admin_session"));
     check_against_inventory(&jar, &inventory);
-    assert_eq!(entry_for(&inventory, "corp_admin").unwrap()["id"], "admin-session");
+    assert_eq!(
+        entry_for(&inventory, "corp_admin").unwrap()["id"],
+        "admin-session"
+    );
 }
 
 /// The rows of the first table in `docs/admin/cookies.md` whose header starts with `Cookie`.
@@ -450,7 +580,10 @@ fn docs_rows() -> Vec<Vec<String>> {
         }
         rows.push(cells);
     }
-    assert!(!rows.is_empty(), "docs/admin/cookies.md has no table headed `| Cookie |`");
+    assert!(
+        !rows.is_empty(),
+        "docs/admin/cookies.md has no table headed `| Cookie |`"
+    );
     rows
 }
 
@@ -469,7 +602,12 @@ async fn the_docs_cookie_table_matches_the_inventory() {
                     e["category"].as_str().unwrap().to_owned(),
                     e["purpose"].as_str().unwrap().to_owned(),
                     e["duration"].as_str().unwrap().to_owned(),
-                    if e["httpOnly"] == json!(true) { "Yes" } else { "No" }.to_owned(),
+                    if e["httpOnly"] == json!(true) {
+                        "Yes"
+                    } else {
+                        "No"
+                    }
+                    .to_owned(),
                 ],
             )
         })
@@ -477,7 +615,11 @@ async fn the_docs_cookie_table_matches_the_inventory() {
     let documented: BTreeMap<String, Vec<String>> = docs_rows()
         .into_iter()
         .map(|mut row| {
-            assert_eq!(row.len(), 5, "a cookie row has name, category, purpose, lifetime and HttpOnly: {row:?}");
+            assert_eq!(
+                row.len(),
+                5,
+                "a cookie row has name, category, purpose, lifetime and HttpOnly: {row:?}"
+            );
             let name = row.remove(0);
             // The docs write the category capitalised.
             row[0] = row[0].to_lowercase();
@@ -490,6 +632,9 @@ async fn the_docs_cookie_table_matches_the_inventory() {
         "the documented cookie names differ from the inventory"
     );
     for (name, row) in &served {
-        assert_eq!(&documented[name], row, "docs row of {name} differs from the inventory (category, purpose, lifetime, HttpOnly)");
+        assert_eq!(
+            &documented[name], row,
+            "docs row of {name} differs from the inventory (category, purpose, lifetime, HttpOnly)"
+        );
     }
 }

@@ -53,12 +53,42 @@ const ADMIN_JMAP_METHODS: &[&str] = &[
 
 /// The `/admin/maintenance/*` routes (registered by `admin_router`).
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET,"/maintenance/web-assets",Capability::MaintenanceRead,web_asset_status);
-    r.admin_endpoint(Method::POST,"/maintenance/web-assets/clear",Capability::MaintenanceRun,web_asset_clear);
-    r.admin_endpoint(Method::GET,"/maintenance/prepared-mail",Capability::MaintenanceRead,prepared_mail_status);
-    r.admin_endpoint(Method::GET,"/maintenance/database-online",Capability::MaintenanceRead,online_database_status);
-    r.admin_endpoint(Method::POST,"/maintenance/database-online",Capability::MaintenanceRun,online_database_start);
-    r.admin_endpoint(Method::DELETE,"/maintenance/database-online",Capability::MaintenanceRun,online_database_cancel);
+    r.admin_endpoint(
+        Method::GET,
+        "/maintenance/web-assets",
+        Capability::MaintenanceRead,
+        web_asset_status,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/maintenance/web-assets/clear",
+        Capability::MaintenanceRun,
+        web_asset_clear,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/maintenance/prepared-mail",
+        Capability::MaintenanceRead,
+        prepared_mail_status,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/maintenance/database-online",
+        Capability::MaintenanceRead,
+        online_database_status,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/maintenance/database-online",
+        Capability::MaintenanceRun,
+        online_database_start,
+    );
+    r.admin_endpoint(
+        Method::DELETE,
+        "/maintenance/database-online",
+        Capability::MaintenanceRun,
+        online_database_cancel,
+    );
     r.admin_endpoint(
         Method::POST,
         "/maintenance/rethread",
@@ -77,9 +107,24 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
         Capability::MaintenanceRead,
         search_index_status,
     );
-    r.admin_endpoint(Method::POST,"/maintenance/logs",Capability::MaintenanceRun,maintain_logs);
-    r.admin_endpoint(Method::GET,"/maintenance/database-background",Capability::MaintenanceRead,background_database_status);
-    r.admin_endpoint(Method::POST,"/maintenance/database-background",Capability::MaintenanceRun,background_database);
+    r.admin_endpoint(
+        Method::POST,
+        "/maintenance/logs",
+        Capability::MaintenanceRun,
+        maintain_logs,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/maintenance/database-background",
+        Capability::MaintenanceRead,
+        background_database_status,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/maintenance/database-background",
+        Capability::MaintenanceRun,
+        background_database,
+    );
     // t76: the console's own address for the metadata passthrough. The admin
     // cookie is scoped to the console path, so the browser no longer sends it to
     // `/jmap/api`; the console posts the same JMAP request here instead.
@@ -91,28 +136,74 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
     );
 }
 
-async fn online_database_status(State(state):State<AppState>,ctx:AdminCtx)->Result<Response,crate::admin_ctx::AdminApiError>{
+async fn online_database_status(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
     ctx.require_unscoped(Capability::MaintenanceRead)?;
-    Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(state.store.online_conversion_status())).into_response())
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(state.store.online_conversion_status()),
+    )
+        .into_response())
 }
-async fn online_database_start(State(state):State<AppState>,ctx:AdminCtx,Json(options):Json<mw_store::online_maintenance::ConversionOptions>)->Result<Response,crate::admin_ctx::AdminApiError>{
+async fn online_database_start(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Json(options): Json<mw_store::online_maintenance::ConversionOptions>,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
     ctx.require_unscoped(Capability::MaintenanceRun)?;
-    let actor=ctx.username.clone();
-    let report=tokio::spawn(async move {
-        let report=state.store.start_online_conversion(options).await;
-        if let Ok(value)=&report{audit(&state,&actor,"online-database-conversion-start","database",serde_json::to_value(value).unwrap_or(Value::Null)).await;}
+    let actor = ctx.username.clone();
+    let report = tokio::spawn(async move {
+        let report = state.store.start_online_conversion(options).await;
+        if let Ok(value) = &report {
+            audit(
+                &state,
+                &actor,
+                "online-database-conversion-start",
+                "database",
+                serde_json::to_value(value).unwrap_or(Value::Null),
+            )
+            .await;
+        }
         report
-    }).await.map_err(crate::admin_ctx::AdminApiError::internal)?;
-    Ok(match report{
-        Ok(report)=>(StatusCode::ACCEPTED,[(axum::http::header::CACHE_CONTROL,"no-store")],Json(json!(report))).into_response(),
-        Err(detail)=>(StatusCode::CONFLICT,[(axum::http::header::CACHE_CONTROL,"no-store")],Json(json!({"code":"databaseConversionUnavailable","detail":detail}))).into_response(),
+    })
+    .await
+    .map_err(crate::admin_ctx::AdminApiError::internal)?;
+    Ok(match report {
+        Ok(report) => (
+            StatusCode::ACCEPTED,
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(json!(report)),
+        )
+            .into_response(),
+        Err(detail) => (
+            StatusCode::CONFLICT,
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(json!({"code":"databaseConversionUnavailable","detail":detail})),
+        )
+            .into_response(),
     })
 }
-async fn online_database_cancel(State(state):State<AppState>,ctx:AdminCtx)->Result<Response,crate::admin_ctx::AdminApiError>{
+async fn online_database_cancel(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
     ctx.require_unscoped(Capability::MaintenanceRun)?;
-    let requested=state.store.cancel_online_conversion();
-    audit(&state,&ctx.username,"online-database-conversion-cancel","database",json!({"cancelRequested":requested})).await;
-    Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(json!({"cancelRequested":requested}))).into_response())
+    let requested = state.store.cancel_online_conversion();
+    audit(
+        &state,
+        &ctx.username,
+        "online-database-conversion-cancel",
+        "database",
+        json!({"cancelRequested":requested}),
+    )
+    .await;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(json!({"cancelRequested":requested})),
+    )
+        .into_response())
 }
 
 async fn background_database_status(
@@ -133,28 +224,73 @@ async fn background_database_status(
         .into_response())
 }
 
-async fn background_database(State(state):State<AppState>,ctx:AdminCtx)->Result<Response,crate::admin_ctx::AdminApiError>{
+async fn background_database(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
     ctx.require_unscoped(Capability::MaintenanceRun)?;
-    let actor=ctx.username.clone();
-    let result=tokio::spawn(async move {
-        let result=crate::background_maintenance::run_once(&state).await;
-        if let Ok(report)=&result{audit(&state,&actor,"background-database-maintenance","database",report.clone()).await;}
+    let actor = ctx.username.clone();
+    let result = tokio::spawn(async move {
+        let result = crate::background_maintenance::run_once(&state).await;
+        if let Ok(report) = &result {
+            audit(
+                &state,
+                &actor,
+                "background-database-maintenance",
+                "database",
+                report.clone(),
+            )
+            .await;
+        }
         result
-    }).await.map_err(crate::admin_ctx::AdminApiError::internal)?;
+    })
+    .await
+    .map_err(crate::admin_ctx::AdminApiError::internal)?;
     match result {
-        Ok(report)=>Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(report)).into_response()),
-        Err(_)=>Ok((StatusCode::TOO_MANY_REQUESTS,[(axum::http::header::RETRY_AFTER,"5")],Json(json!({"code":"maintenanceBusy"}))).into_response()),
+        Ok(report) => Ok((
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(report),
+        )
+            .into_response()),
+        Err(_) => Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(axum::http::header::RETRY_AFTER, "5")],
+            Json(json!({"code":"maintenanceBusy"})),
+        )
+            .into_response()),
     }
 }
 
 #[derive(Deserialize)]
-struct LogMaintenance { #[serde(default)] rotate:bool }
-async fn maintain_logs(State(state):State<AppState>,ctx:AdminCtx,Json(request):Json<LogMaintenance>)->Result<Response,crate::admin_ctx::AdminApiError>{
+struct LogMaintenance {
+    #[serde(default)]
+    rotate: bool,
+}
+async fn maintain_logs(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Json(request): Json<LogMaintenance>,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
     ctx.require_unscoped(Capability::MaintenanceRun)?;
-    let result=tokio::task::spawn_blocking(move||crate::observability::log_files::maintain_now(request.rotate)).await
-        .map_err(crate::admin_ctx::AdminApiError::internal)?.map_err(crate::admin_ctx::AdminApiError::internal)?;
-    audit(&state,&ctx.username,"maintain-log-files","application-logs",result.clone()).await;
-    Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(result)).into_response())
+    let result = tokio::task::spawn_blocking(move || {
+        crate::observability::log_files::maintain_now(request.rotate)
+    })
+    .await
+    .map_err(crate::admin_ctx::AdminApiError::internal)?
+    .map_err(crate::admin_ctx::AdminApiError::internal)?;
+    audit(
+        &state,
+        &ctx.username,
+        "maintain-log-files",
+        "application-logs",
+        result.clone(),
+    )
+    .await;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(result),
+    )
+        .into_response())
 }
 
 /// `POST {console}/server-metadata/jmap`: [`try_admin_jmap_passthrough`] at the
@@ -283,10 +419,19 @@ fn search_status_json(s: &mw_engine::maintenance::SearchIndexStatus) -> Value {
 /// holds, how many stored messages it should hold (zero-access accounts are not
 /// indexed and not counted), whether it is on disk, and the progress of a rebuild
 /// if one is running. Admin-session-gated + engine-mode only.
-async fn prepared_mail_status(State(state):State<AppState>,ctx:AdminCtx)->Result<Response,crate::admin_ctx::AdminApiError>{
+async fn prepared_mail_status(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, crate::admin_ctx::AdminApiError> {
     ctx.require_unscoped(Capability::MaintenanceRead)?;
-    let Some(engine)=&state.engine else{return Ok(engine_mode_only("prepared mail DATA"))};
-    Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(engine.prepared_mail_status())).into_response())
+    let Some(engine) = &state.engine else {
+        return Ok(engine_mode_only("prepared mail DATA"));
+    };
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(engine.prepared_mail_status()),
+    )
+        .into_response())
 }
 
 async fn search_index_status(State(state): State<AppState>, _ctx: AdminCtx) -> Response {

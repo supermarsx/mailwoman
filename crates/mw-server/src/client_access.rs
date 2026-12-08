@@ -30,7 +30,9 @@ const GATE_HEADER: &str = "x-mailwoman-client-gate";
 pub(crate) struct PublishedInputs(std::sync::Arc<Config>);
 #[allow(dead_code)]
 pub(crate) fn prepare_published_inputs(raw: Option<&str>) -> Result<PublishedInputs, ()> {
-    Config::parse(raw).map(|value| PublishedInputs(std::sync::Arc::new(value))).map_err(|_| ())
+    Config::parse(raw)
+        .map(|value| PublishedInputs(std::sync::Arc::new(value)))
+        .map_err(|_| ())
 }
 static HASH_WORK: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 #[derive(Clone)]
@@ -498,25 +500,43 @@ fn exempt(path: &str) -> bool {
             | "/service-worker.js"
     ) || crate::is_sso_idp_callback(path)
 }
-pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+pub(crate) async fn guard(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let path = request.uri().path().to_owned();
     if exempt(&path) || path == UNLOCK {
         return next.run(request).await;
     }
-    let prepared=crate::published_guard_context::current().await.and_then(|current| {
-        let value=current.inputs.client().ok()?.0.clone();
-        current.used(crate::published_guard_context::Guard::Client);Some(value)
-    });
+    let prepared = crate::published_guard_context::current()
+        .await
+        .and_then(|current| {
+            let value = current.inputs.client().ok()?.0.clone();
+            current.used(crate::published_guard_context::Guard::Client);
+            Some(value)
+        });
     // t50hp: parsed once per settings revision (0123: every change of this
     // key bumps it), at the revision this request's middleware share.
     static MEMO: crate::settings_request_revision::RevisionMemo<Config> =
         crate::settings_request_revision::RevisionMemo::new();
-    let cfg = if let Some(value)=prepared {value}else {match crate::settings_request_revision::memoised(
-        &MEMO, &state.store, &mut request, async { load(&state.store).await.map(|(_, cfg)| cfg) },
-    ).await {
-        Ok(cfg) => cfg,
-        Err(_) => return crate::request_inputs::terminal(StatusCode::SERVICE_UNAVAILABLE.into_response()).await,
-    }};
+    let cfg = if let Some(value) = prepared {
+        value
+    } else {
+        match crate::settings_request_revision::memoised(&MEMO, &state.store, &mut request, async {
+            load(&state.store).await.map(|(_, cfg)| cfg)
+        })
+        .await
+        {
+            Ok(cfg) => cfg,
+            Err(_) => {
+                return crate::request_inputs::terminal(
+                    StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                )
+                .await;
+            }
+        }
+    };
     if !cfg.enabled() {
         return next.run(request).await;
     }
@@ -557,7 +577,8 @@ pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, n
             mark((StatusCode::NOT_FOUND, "Not found").into_response())
         } else {
             required(StatusCode::FORBIDDEN)
-        }).await;
+        })
+        .await;
     }
     if document && cfg.psk_enabled {
         let proof = pending.unwrap_or_else(|| new_proof(&cfg, false));
@@ -790,10 +811,23 @@ mod published_input_tests {
     use super::*;
     #[test]
     fn immutable_client_configuration_reuses_original_parser_not_a_grant() {
-        for raw in [None,Some(r#"{"pskEnabled":false,"slugEnabled":false,"grantHours":24,"revision":"fixture"}"#),Some("["),Some(r#"{"grantHours":0}"#)] {
-            let old=Config::parse(raw);let prepared=prepare_published_inputs(raw);
-            assert_eq!(old.is_ok(),prepared.is_ok());
-            if let (Ok(old),Ok(prepared))=(old,prepared) {assert_eq!(serde_json::to_value(old).unwrap(),serde_json::to_value(prepared.0.as_ref()).unwrap());}
+        for raw in [
+            None,
+            Some(
+                r#"{"pskEnabled":false,"slugEnabled":false,"grantHours":24,"revision":"fixture"}"#,
+            ),
+            Some("["),
+            Some(r#"{"grantHours":0}"#),
+        ] {
+            let old = Config::parse(raw);
+            let prepared = prepare_published_inputs(raw);
+            assert_eq!(old.is_ok(), prepared.is_ok());
+            if let (Ok(old), Ok(prepared)) = (old, prepared) {
+                assert_eq!(
+                    serde_json::to_value(old).unwrap(),
+                    serde_json::to_value(prepared.0.as_ref()).unwrap()
+                );
+            }
         }
     }
 }

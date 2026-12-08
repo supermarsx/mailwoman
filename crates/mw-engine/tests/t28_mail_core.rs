@@ -1157,6 +1157,12 @@ async fn move_to_trash_is_an_ordinary_mailbox_move() {
         .to_string();
     let set = set_update(&h, &plain, json!({ "mailboxIds": { &trash: true } })).await;
     assert_updated(&set, &plain, "move to trash");
-    assert_eq!(email(&h, &plain).await["mailboxIds"], json!({ &trash: true }));
-    assert_eq!(email(&h, &other).await["mailboxIds"], json!({ &inbox: true }));
+    assert_eq!(
+        email(&h, &plain).await["mailboxIds"],
+        json!({ &trash: true })
+    );
+    assert_eq!(
+        email(&h, &other).await["mailboxIds"],
+        json!({ &inbox: true })
+    );
 }

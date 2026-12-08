@@ -178,7 +178,12 @@ pub(crate) async fn instance_tier_config(
         settings_registry::effective_all(&state.store, &subject, |d| POLICY_KEYS.contains(&d.key))
             .await?;
     Ok(tier_config(
-        &|key| values.iter().find(|v| v.key == key).map(|v| v.value.clone()),
+        &|key| {
+            values
+                .iter()
+                .find(|v| v.key == key)
+                .map(|v| v.value.clone())
+        },
         budget,
     ))
 }

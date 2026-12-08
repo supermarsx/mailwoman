@@ -22,13 +22,13 @@ mod date_upgrade;
 
 use crate::account::AccountRuntime;
 use crate::backend::{
-    AccountBackend, ChangeEvent, ChangeSink, EngineError, MessageRef, RawMailbox,
-    RawMessage, Result, SyncCursor, WatchHandle,
+    AccountBackend, ChangeEvent, ChangeSink, EngineError, MessageRef, RawMailbox, RawMessage,
+    Result, SyncCursor, WatchHandle,
 };
 use crate::change::{ChangeOp, ChangeType, StateChange};
 use crate::mapping::{
-    cached_flags_match, cursor_from_json, cursor_to_json, flags_to_json, flags_to_keywords, initial_cursor,
-    role_to_store,
+    cached_flags_match, cursor_from_json, cursor_to_json, flags_to_json, flags_to_keywords,
+    initial_cursor, role_to_store,
 };
 use crate::search_index;
 use crate::thread::{self, Message as ThreadMessage};
@@ -60,17 +60,33 @@ pub(crate) struct IndexPatch {
 
 impl IndexPatch {
     fn apply(&self, doc: &mut mw_search::IndexDoc) {
-        let reminder = doc.keywords.iter().any(|keyword| keyword == mw_search::KW_FOLLOWUP_ACTIVE);
-        let derived: Vec<String> = doc.keywords.iter().filter(|keyword| {
-            keyword.starts_with("$mw-mention:") || keyword.starts_with("$list:") || keyword.starts_with("$supersedes:")
-                || keyword.as_str() == mw_search::KW_PRIORITY_HIGH || keyword.as_str() == mw_search::KW_PRIORITY_LOW
-        }).cloned().collect();
+        let reminder = doc
+            .keywords
+            .iter()
+            .any(|keyword| keyword == mw_search::KW_FOLLOWUP_ACTIVE);
+        let derived: Vec<String> = doc
+            .keywords
+            .iter()
+            .filter(|keyword| {
+                keyword.starts_with("$mw-mention:")
+                    || keyword.starts_with("$list:")
+                    || keyword.starts_with("$supersedes:")
+                    || keyword.as_str() == mw_search::KW_PRIORITY_HIGH
+                    || keyword.as_str() == mw_search::KW_PRIORITY_LOW
+            })
+            .cloned()
+            .collect();
         if let Some(flags) = &self.flags {
             doc.keywords = flags_to_keywords(flags).into_keys().collect();
         }
-        doc.keywords.retain(|keyword| keyword != mw_search::KW_FOLLOWUP_ACTIVE);
-        if self.flags.is_some() { doc.keywords.extend(derived); }
-        if self.follow_up.unwrap_or(reminder) { doc.keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into()); }
+        doc.keywords
+            .retain(|keyword| keyword != mw_search::KW_FOLLOWUP_ACTIVE);
+        if self.flags.is_some() {
+            doc.keywords.extend(derived);
+        }
+        if self.follow_up.unwrap_or(reminder) {
+            doc.keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
+        }
         if let Some(pinned) = self.pinned {
             doc.pinned = pinned;
         }
@@ -82,19 +98,79 @@ mod followup_index_patch_tests {
     use super::IndexPatch;
     #[test]
     fn flag_updates_preserve_reminder_and_mentions_while_metadata_updates_can_clear_reminder() {
-        let mut doc = mw_search::IndexDoc { keywords: vec![mw_search::KW_FOLLOWUP_ACTIVE.into(), "$mw-mention:alice@example.org".into(), "$seen".into()], ..Default::default() };
-        IndexPatch {stable_id:"id".into(),flags:Some(vec![]),pinned:None,follow_up:None,move_state:None}.apply(&mut doc);
-        assert_eq!(doc.keywords, vec!["$mw-mention:alice@example.org", mw_search::KW_FOLLOWUP_ACTIVE]);
-        IndexPatch {stable_id:"id".into(),flags:None,pinned:None,follow_up:Some(false),move_state:None}.apply(&mut doc);
+        let mut doc = mw_search::IndexDoc {
+            keywords: vec![
+                mw_search::KW_FOLLOWUP_ACTIVE.into(),
+                "$mw-mention:alice@example.org".into(),
+                "$seen".into(),
+            ],
+            ..Default::default()
+        };
+        IndexPatch {
+            stable_id: "id".into(),
+            flags: Some(vec![]),
+            pinned: None,
+            follow_up: None,
+            move_state: None,
+        }
+        .apply(&mut doc);
+        assert_eq!(
+            doc.keywords,
+            vec![
+                "$mw-mention:alice@example.org",
+                mw_search::KW_FOLLOWUP_ACTIVE
+            ]
+        );
+        IndexPatch {
+            stable_id: "id".into(),
+            flags: None,
+            pinned: None,
+            follow_up: Some(false),
+            move_state: None,
+        }
+        .apply(&mut doc);
         assert_eq!(doc.keywords, vec!["$mw-mention:alice@example.org"]);
-        IndexPatch {stable_id:"id".into(),flags:None,pinned:None,follow_up:Some(true),move_state:None}.apply(&mut doc);
-        assert!(doc.keywords.iter().any(|value| value == mw_search::KW_FOLLOWUP_ACTIVE));
+        IndexPatch {
+            stable_id: "id".into(),
+            flags: None,
+            pinned: None,
+            follow_up: Some(true),
+            move_state: None,
+        }
+        .apply(&mut doc);
+        assert!(
+            doc.keywords
+                .iter()
+                .any(|value| value == mw_search::KW_FOLLOWUP_ACTIVE)
+        );
     }
     #[test]
     fn flag_updates_preserve_priority_list_and_supersedes_index_only_keywords() {
-        let mut doc = mw_search::IndexDoc {keywords:vec![mw_search::KW_PRIORITY_HIGH.into(),"$list:news.example".into(),"$supersedes:old@example.org".into(),"$seen".into()],..Default::default()};
-        IndexPatch {stable_id:"id".into(),flags:Some(vec![]),pinned:None,follow_up:None,move_state:None}.apply(&mut doc);
-        assert_eq!(doc.keywords,vec![mw_search::KW_PRIORITY_HIGH,"$list:news.example","$supersedes:old@example.org"]);
+        let mut doc = mw_search::IndexDoc {
+            keywords: vec![
+                mw_search::KW_PRIORITY_HIGH.into(),
+                "$list:news.example".into(),
+                "$supersedes:old@example.org".into(),
+                "$seen".into(),
+            ],
+            ..Default::default()
+        };
+        IndexPatch {
+            stable_id: "id".into(),
+            flags: Some(vec![]),
+            pinned: None,
+            follow_up: None,
+            move_state: None,
+        }
+        .apply(&mut doc);
+        assert_eq!(
+            doc.keywords,
+            vec![
+                mw_search::KW_PRIORITY_HIGH,
+                "$list:news.example",
+                "$supersedes:old@example.org"
+            ]
+        );
     }
 }
 
@@ -110,11 +186,16 @@ pub(crate) const BLOCKING_MIME_BYTES: usize = 64 * 1024;
 
 fn mime_slots() -> &'static tokio::sync::Semaphore {
     static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
-    SLOTS.get_or_init(|| tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(1, usize::from)))
+    SLOTS.get_or_init(|| {
+        tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(1, usize::from))
+    })
 }
 
 pub(crate) async fn mime_permit() -> tokio::sync::SemaphorePermit<'static> {
-    mime_slots().acquire().await.expect("MIME worker semaphore is never closed")
+    mime_slots()
+        .acquire()
+        .await
+        .expect("MIME worker semaphore is never closed")
 }
 
 pub(crate) async fn parse_delivery(raw: Vec<u8>) -> Result<(Vec<u8>, mw_mime::Parsed)> {
@@ -126,12 +207,16 @@ pub(crate) async fn parse_delivery(raw: Vec<u8>) -> Result<(Vec<u8>, mw_mime::Pa
         })?;
         Ok((raw, parsed))
     };
-    if !large { return parse(); }
+    if !large {
+        return parse();
+    }
     let slot = mime_permit().await;
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
         parse()
-    }).await.map_err(|e| EngineError::Protocol(format!("delivery MIME worker failed: {e}")))?
+    })
+    .await
+    .map_err(|e| EngineError::Protocol(format!("delivery MIME worker failed: {e}")))?
 }
 
 #[cfg(test)]
@@ -154,7 +239,10 @@ mod mime_worker_tests {
             let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
             assert!(large.as_mut().poll(&mut cx).is_pending());
             let mut small = Box::pin(parse_delivery(raw(10)));
-            assert!(matches!(small.as_mut().poll(&mut cx), std::task::Poll::Ready(Ok(_))));
+            assert!(matches!(
+                small.as_mut().poll(&mut cx),
+                std::task::Poll::Ready(Ok(_))
+            ));
         }
         drop(held);
         let (raw, parsed) = large.await.unwrap();
@@ -255,7 +343,10 @@ impl IndexRebuild {
 
     pub(crate) fn membership_verified(&self, account: &str) -> bool {
         !self.membership_validation_pending()
-            || self.verified_accounts.lock().is_ok_and(|verified| verified.contains(account))
+            || self
+                .verified_accounts
+                .lock()
+                .is_ok_and(|verified| verified.contains(account))
     }
 
     pub(crate) fn record_membership(&self, account: &str, matches: bool) {
@@ -293,16 +384,28 @@ impl Engine {
     /// Build an engine over a persistent index rooted at `dir`. The index holds
     /// encrypted message terms; its key is derived from the store server key.
     pub fn open_with_search(store: Store, dir: &Path) -> Result<Self> {
-        Self::open_with_search_options(store,dir,mw_search::WriterOptions::default())
+        Self::open_with_search_options(store, dir, mw_search::WriterOptions::default())
     }
 
     /// Persistent encrypted search with explicit constructor resource options.
-    pub fn open_with_search_options(store: Store, dir: &Path, options: mw_search::WriterOptions) -> Result<Self> {
-        Self::open_with_search_and_publication_options(store,dir,options,crate::PublicationOptions::default())
+    pub fn open_with_search_options(
+        store: Store,
+        dir: &Path,
+        options: mw_search::WriterOptions,
+    ) -> Result<Self> {
+        Self::open_with_search_and_publication_options(
+            store,
+            dir,
+            options,
+            crate::PublicationOptions::default(),
+        )
     }
 
     /// [`Engine::new`] with explicit index publication options.
-    pub fn new_with_publication_options(store: Store, publication: crate::PublicationOptions) -> Result<Self> {
+    pub fn new_with_publication_options(
+        store: Store,
+        publication: crate::PublicationOptions,
+    ) -> Result<Self> {
         Self::new_with_search_and_publication_options(store, Default::default(), publication)
     }
 
@@ -318,31 +421,66 @@ impl Engine {
     }
 
     /// [`Engine::open_with_search`] with explicit index publication options.
-    pub fn open_with_search_and_publication(store: Store, dir: &Path, publication: crate::PublicationOptions) -> Result<Self> {
-        Self::open_with_search_and_publication_options(store,dir,mw_search::WriterOptions::default(),publication)
+    pub fn open_with_search_and_publication(
+        store: Store,
+        dir: &Path,
+        publication: crate::PublicationOptions,
+    ) -> Result<Self> {
+        Self::open_with_search_and_publication_options(
+            store,
+            dir,
+            mw_search::WriterOptions::default(),
+            publication,
+        )
     }
 
     /// Persistent encrypted search with explicit writer and publication options.
-    pub fn open_with_search_and_publication_options(store: Store, dir: &Path, options: mw_search::WriterOptions, publication: crate::PublicationOptions) -> Result<Self> {
-        let search = mw_search::Index::open_sealed_with_writer_options(dir,store.search_file_key(),options)
-            .map_err(|e| EngineError::Protocol(format!("open search index: {e}")))?;
+    pub fn open_with_search_and_publication_options(
+        store: Store,
+        dir: &Path,
+        options: mw_search::WriterOptions,
+        publication: crate::PublicationOptions,
+    ) -> Result<Self> {
+        let search = mw_search::Index::open_sealed_with_writer_options(
+            dir,
+            store.search_file_key(),
+            options,
+        )
+        .map_err(|e| EngineError::Protocol(format!("open search index: {e}")))?;
         let membership_pending = search.num_docs() != 0;
-        let mut engine = Self::with_search_and_publication_options(store, Arc::new(search), publication)?;
+        let mut engine =
+            Self::with_search_and_publication_options(store, Arc::new(search), publication)?;
         engine.search_dir = Some(dir.to_path_buf());
-        engine.index_rebuild.membership_pending.store(membership_pending, Ordering::Release);
+        engine
+            .index_rebuild
+            .membership_pending
+            .store(membership_pending, Ordering::Release);
         Ok(engine)
     }
 
     /// Build an engine over an explicit search index (tests / custom wiring).
     pub fn with_search(store: Store, search: Arc<mw_search::Index>) -> Self {
-        Self::with_search_and_publication_options(store,search,crate::PublicationOptions::default())
-            .expect("static bounded index publication options are valid")
+        Self::with_search_and_publication_options(
+            store,
+            search,
+            crate::PublicationOptions::default(),
+        )
+        .expect("static bounded index publication options are valid")
     }
 
-    pub fn with_search_and_publication_options(store:Store,search:Arc<mw_search::Index>,options:crate::PublicationOptions)->Result<Self> {
+    pub fn with_search_and_publication_options(
+        store: Store,
+        search: Arc<mw_search::Index>,
+        options: crate::PublicationOptions,
+    ) -> Result<Self> {
         let (changes, _rx) = broadcast::channel(256);
-        let hooks=Arc::new(std::sync::RwLock::new(crate::v6::V6Hooks::default()));
-        let index_publisher=crate::index_publication::Publisher::new(store.clone(),search.clone(),hooks.clone(),options)?;
+        let hooks = Arc::new(std::sync::RwLock::new(crate::v6::V6Hooks::default()));
+        let index_publisher = crate::index_publication::Publisher::new(
+            store.clone(),
+            search.clone(),
+            hooks.clone(),
+            options,
+        )?;
         Ok(Self {
             store,
             accounts: Mutex::new(HashMap::new()),
@@ -371,18 +509,36 @@ impl Engine {
     }
 
     fn catchup_interval(&self) -> Duration {
-        Duration::from_millis(self.catchup_interval_ms.load(std::sync::atomic::Ordering::Relaxed))
+        Duration::from_millis(
+            self.catchup_interval_ms
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
     }
 
     #[cfg(test)]
     pub(crate) fn set_catchup_interval(&self, interval: Duration) {
-        self.catchup_interval_ms.store(interval.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+        self.catchup_interval_ms.store(
+            interval.as_millis() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
 
-    pub fn index_publication_status(&self)->crate::PublicationStatus {self.index_publisher.status()}
-    pub(crate) fn index_publication_poisoned(&self) -> bool { self.index_publisher.is_poisoned() }
-    pub(crate) async fn reserve_index_publication(&self,account:&str,slots:usize)->Result<crate::index_publication::PublicationTicket>{self.index_publisher.reserve(account,slots).await}
-    pub async fn recover_index_publication(&self)->Result<()> {self.index_publisher.recover().await}
+    pub fn index_publication_status(&self) -> crate::PublicationStatus {
+        self.index_publisher.status()
+    }
+    pub(crate) fn index_publication_poisoned(&self) -> bool {
+        self.index_publisher.is_poisoned()
+    }
+    pub(crate) async fn reserve_index_publication(
+        &self,
+        account: &str,
+        slots: usize,
+    ) -> Result<crate::index_publication::PublicationTicket> {
+        self.index_publisher.reserve(account, slots).await
+    }
+    pub async fn recover_index_publication(&self) -> Result<()> {
+        self.index_publisher.recover().await
+    }
     /// Startup hook: reconcile the publication journal with the configured
     /// acknowledgement mode (see [`crate::PublicationAck`]). Journal mode: enables
     /// trigger capture (an error on PostgreSQL), replays leftover rows, then
@@ -391,20 +547,37 @@ impl Engine {
     /// reads otherwise. Call once, before serving traffic when possible; until it
     /// has run in journal mode, `Email/set` still awaits the index and
     /// index-backed reads are refused after the read-fence timeout.
-    pub async fn start_index_publication(&self)->Result<crate::JournalStartup>{self.index_publisher.start_journal().await}
+    pub async fn start_index_publication(&self) -> Result<crate::JournalStartup> {
+        self.index_publisher.start_journal().await
+    }
     /// Shutdown hook: close index publication admission and wait (at most the
     /// configured `drain_timeout`) for accepted jobs. `true` when drained.
     /// Undrained jobs' journal rows are replayed at the next start.
-    pub async fn drain_index_publication(&self)->bool{self.index_publisher.drain(self.index_publisher.drain_timeout()).await}
+    pub async fn drain_index_publication(&self) -> bool {
+        self.index_publisher
+            .drain(self.index_publisher.drain_timeout())
+            .await
+    }
     /// [`Engine::drain_index_publication`] with an explicit deadline.
-    pub async fn drain_index_publication_within(&self,timeout:std::time::Duration)->bool{self.index_publisher.drain(timeout).await}
+    pub async fn drain_index_publication_within(&self, timeout: std::time::Duration) -> bool {
+        self.index_publisher.drain(timeout).await
+    }
     /// Current journal row count (one SQL read). Index readiness requires 0.
-    pub async fn index_publication_journal_rows(&self)->Result<u64>{self.index_publisher.journal_rows().await}
+    pub async fn index_publication_journal_rows(&self) -> Result<u64> {
+        self.index_publisher.journal_rows().await
+    }
     /// Read-your-writes fence before an index-backed read of `account`; a no-op
     /// in commit mode. See `Publisher::read_fence`.
-    pub(crate) async fn index_read_fence(&self,account:&str)->Result<()>{self.index_publisher.read_fence(account).await}
+    pub(crate) async fn index_read_fence(&self, account: &str) -> Result<()> {
+        self.index_publisher.read_fence(account).await
+    }
     #[cfg(test)]
-    pub(crate) fn set_publication_test_hook(&self,hook:Option<crate::index_publication::PublicationTestHook>){self.index_publisher.set_test_hook(hook);}
+    pub(crate) fn set_publication_test_hook(
+        &self,
+        hook: Option<crate::index_publication::PublicationTestHook>,
+    ) {
+        self.index_publisher.set_test_hook(hook);
+    }
 
     /// The underlying store (so the server can persist accounts/sessions).
     pub fn store(&self) -> &Store {
@@ -528,12 +701,23 @@ impl Engine {
 
     /// Current runtime proofs for automatic cache expiry. Persisted account kind
     /// alone never grants permission to delete a cached original.
-    pub fn body_refetchable_accounts(&self)->Vec<String>{
-        self.accounts.lock().expect("accounts lock").iter().filter(|(_,runtime)|runtime.backend.supports_cached_body_refetch()).map(|(account,_)|account.clone()).collect()
+    pub fn body_refetchable_accounts(&self) -> Vec<String> {
+        self.accounts
+            .lock()
+            .expect("accounts lock")
+            .iter()
+            .filter(|(_, runtime)| runtime.backend.supports_cached_body_refetch())
+            .map(|(account, _)| account.clone())
+            .collect()
     }
     pub(crate) async fn record_cached_body_uses(&self, account: &str, ids: &[&str]) -> Result<()> {
-        if self.runtime(account).is_some_and(|runtime| runtime.backend.supports_cached_body_refetch()) {
-            self.store.record_refetchable_cached_body_uses(account, ids).await?;
+        if self
+            .runtime(account)
+            .is_some_and(|runtime| runtime.backend.supports_cached_body_refetch())
+        {
+            self.store
+                .record_refetchable_cached_body_uses(account, ids)
+                .await?;
         }
         Ok(())
     }
@@ -594,15 +778,23 @@ impl Engine {
 
     /// A late provider reply belongs to the registration that sent the request.
     async fn reject_observed_runtime(&self, account_id: &str, expected: &AccountRuntime) {
-        if self.require_runtime_generation(account_id, expected).is_err() {
+        if self
+            .require_runtime_generation(account_id, expected)
+            .is_err()
+        {
             return;
         }
         if let Some(revision) = &expected.credential_revision {
             self.remember_rejected_credential_revision(account_id, revision);
-            let _ = self.store.reject_account_credential_revision(account_id, revision).await;
+            let _ = self
+                .store
+                .reject_account_credential_revision(account_id, revision)
+                .await;
         }
         let mut accounts = self.accounts.lock().expect("accounts lock");
-        if accounts.get(account_id).is_some_and(|rt| Arc::ptr_eq(&rt.initial_sync, &expected.initial_sync))
+        if accounts
+            .get(account_id)
+            .is_some_and(|rt| Arc::ptr_eq(&rt.initial_sync, &expected.initial_sync))
             && let Some(previous) = accounts.remove(account_id)
         {
             previous.initial_sync.cancel();
@@ -634,8 +826,11 @@ impl Engine {
             MessageRef::Pop3 { .. } => "INBOX",
             MessageRef::Plugin { .. } => "",
         };
-        tracing::warn!("account {account_id}: a message in {mailbox:?} of about {size} bytes exceeds the upstream message size limit and was not downloaded");
-        self.sync_health.record_skipped_too_large(account_id, size, mailbox);
+        tracing::warn!(
+            "account {account_id}: a message in {mailbox:?} of about {size} bytes exceeds the upstream message size limit and was not downloaded"
+        );
+        self.sync_health
+            .record_skipped_too_large(account_id, size, mailbox);
     }
 
     /// Whether an account is currently connected in this engine.
@@ -716,25 +911,37 @@ impl Engine {
 
     pub(crate) async fn resync_runtime(&self, account_id: &str, rt: &AccountRuntime) -> Result<()> {
         let guard = self.sync_health.begin(account_id);
-        let result = self.resync_runtime_untimed(account_id, rt, None, false, false).await;
+        let result = self
+            .resync_runtime_untimed(account_id, rt, None, false, false)
+            .await;
         guard.finish(&result);
         result
     }
 
     /// Query upstream folder status without selecting a message or downloading bodies.
-    pub async fn mailbox_status(&self, account_id: &str, kind: mw_store::AccountKind) -> Result<Arc<Vec<crate::FolderStatus>>> {
+    pub async fn mailbox_status(
+        &self,
+        account_id: &str,
+        kind: mw_store::AccountKind,
+    ) -> Result<Arc<Vec<crate::FolderStatus>>> {
         let rt = self.require_runtime(account_id)?;
-        let folders = rt.folder_status.read(async {
-            self.require_runtime_generation(account_id, &rt)?;
-            let folders = match rt.backend.list_mailboxes().await {
-                Err(error @ EngineError::Auth(_)) => {
-                    self.reject_observed_runtime(account_id, &rt).await;
-                    return Err(error);
-                }
-                result => result?,
-            };
-            Ok(folders.into_iter().map(|folder| crate::FolderStatus::from_mailbox(kind, folder)).collect())
-        }).await?;
+        let folders = rt
+            .folder_status
+            .read(async {
+                self.require_runtime_generation(account_id, &rt)?;
+                let folders = match rt.backend.list_mailboxes().await {
+                    Err(error @ EngineError::Auth(_)) => {
+                        self.reject_observed_runtime(account_id, &rt).await;
+                        return Err(error);
+                    }
+                    result => result?,
+                };
+                Ok(folders
+                    .into_iter()
+                    .map(|folder| crate::FolderStatus::from_mailbox(kind, folder))
+                    .collect())
+            })
+            .await?;
         self.require_runtime_generation(account_id, &rt)?;
         Ok(folders)
     }
@@ -743,20 +950,34 @@ impl Engine {
     /// A folder id is verified against this account; cached rows are reconciled,
     /// never discarded before the upstream confirms their state.
     pub async fn refresh_mailbox(&self, account_id: &str, mailbox_id: Option<&str>) -> Result<()> {
-        let rt=self.require_runtime(account_id)?;
-        let priority=if let Some(id)=mailbox_id {
-            let mailbox=self.store.get_mailbox(id).await?;
-            if mailbox.account_id!=account_id{return Err(EngineError::MailboxNotFound(id.to_owned()));}
+        let rt = self.require_runtime(account_id)?;
+        let priority = if let Some(id) = mailbox_id {
+            let mailbox = self.store.get_mailbox(id).await?;
+            if mailbox.account_id != account_id {
+                return Err(EngineError::MailboxNotFound(id.to_owned()));
+            }
             mailbox.name
-        }else{"INBOX".to_owned()};
-        let guard=self.sync_health.begin(account_id);
-        let result=self.resync_runtime_untimed(account_id,&rt,Some(&priority),mailbox_id.is_some(),true).await;
-        guard.finish(&result);if result.is_ok(){self.broadcast_state(account_id).await;}result
+        } else {
+            "INBOX".to_owned()
+        };
+        let guard = self.sync_health.begin(account_id);
+        let result = self
+            .resync_runtime_untimed(account_id, &rt, Some(&priority), mailbox_id.is_some(), true)
+            .await;
+        guard.finish(&result);
+        if result.is_ok() {
+            self.broadcast_state(account_id).await;
+        }
+        result
     }
-    async fn resync_after_change(&self, account_id:&str, mailbox:&str)->Result<()> {
-        let rt=self.require_runtime(account_id)?;let guard=self.sync_health.begin(account_id);
-        let result=self.resync_runtime_untimed(account_id,&rt,Some(mailbox),true,true).await;
-        guard.finish(&result);result
+    async fn resync_after_change(&self, account_id: &str, mailbox: &str) -> Result<()> {
+        let rt = self.require_runtime(account_id)?;
+        let guard = self.sync_health.begin(account_id);
+        let result = self
+            .resync_runtime_untimed(account_id, &rt, Some(mailbox), true, true)
+            .await;
+        guard.finish(&result);
+        result
     }
 
     /// Sync and send telemetry for every registered account (t103): which
@@ -782,26 +1003,56 @@ impl Engine {
         self.sync_health.snapshot(&registered)
     }
 
-    async fn resync_runtime_untimed(&self, account_id: &str, rt: &AccountRuntime, priority: Option<&str>, only:bool, reconcile:bool) -> Result<()> {
+    async fn resync_runtime_untimed(
+        &self,
+        account_id: &str,
+        rt: &AccountRuntime,
+        priority: Option<&str>,
+        only: bool,
+        reconcile: bool,
+    ) -> Result<()> {
         self.require_runtime_generation(account_id, rt)?;
         // The prompt Inbox publication below is sent only when the pass changed
         // stored mail state (t55): a no-change pass must not reach webhooks or
         // push providers.
-        let state_before = if priority.is_some() { self.mail_state_token(account_id).await } else { None };
+        let state_before = if priority.is_some() {
+            self.mail_state_token(account_id).await
+        } else {
+            None
+        };
         self.ensure_cached_date_upgrade(account_id).await?;
         let mailboxes = rt.backend.list_mailboxes().await?;
         self.require_runtime_generation(account_id, rt)?;
         let mut pairs = self
             .reconcile_mailbox_list(account_id, rt, mailboxes)
             .await?;
-        if let Some(name)=priority {
-            pairs.sort_by_key(|(mailbox,_)|if mailbox.mailbox_ref.name==name{0}else if mailbox.role==crate::backend::MailboxRole::Inbox{1}else{2});
-            if only{pairs.retain(|(mailbox,_)|mailbox.mailbox_ref.name==name);if pairs.is_empty(){return Err(EngineError::MailboxNotFound(name.to_owned()));}}
+        if let Some(name) = priority {
+            pairs.sort_by_key(|(mailbox, _)| {
+                if mailbox.mailbox_ref.name == name {
+                    0
+                } else if mailbox.role == crate::backend::MailboxRole::Inbox {
+                    1
+                } else {
+                    2
+                }
+            });
+            if only {
+                pairs.retain(|(mailbox, _)| mailbox.mailbox_ref.name == name);
+                if pairs.is_empty() {
+                    return Err(EngineError::MailboxNotFound(name.to_owned()));
+                }
+            }
         }
-        for (index,(rm, mailbox_id)) in pairs.iter().enumerate() {
+        for (index, (rm, mailbox_id)) in pairs.iter().enumerate() {
             self.require_runtime_generation(account_id, rt)?;
-            self.sync_one(account_id, rt, rm, mailbox_id, reconcile).await?;
-            if priority.is_some()&&index==0&&state_changed(&state_before,&self.mail_state_token(account_id).await){self.broadcast_state(account_id).await;}
+            self.sync_one(account_id, rt, rm, mailbox_id, reconcile)
+                .await?;
+            if priority.is_some()
+                && index == 0
+                && state_changed(&state_before, &self.mail_state_token(account_id).await)
+            {
+                self.broadcast_state(account_id).await;
+            }
         }
         Ok(())
     }
@@ -841,15 +1092,43 @@ impl Engine {
     /// Upgrade a provider's native reference without replacing cached identity
     /// or user metadata. The caller owns the provider's encoding/version rules.
     /// Retain the old alias so already queued operations remain resolvable.
-    pub async fn migrate_plugin_reference(&self,account:&str,old:&str,new:&str)->Result<()> {
-        if old==new||old.is_empty()||new.is_empty(){return Ok(());}
-        let Some(id)=self.store.stable_id_for_uidl(account,old).await? else{return Ok(());};
-        if self.store.stable_id_for_uidl(account,new).await?.is_some_and(|other|other!=id){return Err(EngineError::Protocol("ambiguous provider reference migration".into()));}
-        let message=match self.store.get_message(&id).await {Ok(message)=>message,Err(mw_store::StoreError::NotFound)=>return Ok(()),Err(error)=>return Err(error.into())};
-        if message.account_id!=account{return Err(EngineError::Protocol("provider reference owner mismatch".into()));}
-        let (validity,uid)=coords(&MessageRef::Plugin{raw:new.into()});
-        self.store.relocate_message(&id,&message.mailbox_id,uid,validity).await?;
-        self.store.record_uidl(account,new,&id).await?;
+    pub async fn migrate_plugin_reference(
+        &self,
+        account: &str,
+        old: &str,
+        new: &str,
+    ) -> Result<()> {
+        if old == new || old.is_empty() || new.is_empty() {
+            return Ok(());
+        }
+        let Some(id) = self.store.stable_id_for_uidl(account, old).await? else {
+            return Ok(());
+        };
+        if self
+            .store
+            .stable_id_for_uidl(account, new)
+            .await?
+            .is_some_and(|other| other != id)
+        {
+            return Err(EngineError::Protocol(
+                "ambiguous provider reference migration".into(),
+            ));
+        }
+        let message = match self.store.get_message(&id).await {
+            Ok(message) => message,
+            Err(mw_store::StoreError::NotFound) => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        if message.account_id != account {
+            return Err(EngineError::Protocol(
+                "provider reference owner mismatch".into(),
+            ));
+        }
+        let (validity, uid) = coords(&MessageRef::Plugin { raw: new.into() });
+        self.store
+            .relocate_message(&id, &message.mailbox_id, uid, validity)
+            .await?;
+        self.store.record_uidl(account, new, &id).await?;
         Ok(())
     }
 
@@ -944,7 +1223,13 @@ impl Engine {
         mailbox_id: &str,
         reconcile: bool,
     ) -> Result<()> {
-        let lock = rt.mail_sync_locks.lock().expect("mailbox sync locks").entry(mailbox_id.to_owned()).or_default().clone();
+        let lock = rt
+            .mail_sync_locks
+            .lock()
+            .expect("mailbox sync locks")
+            .entry(mailbox_id.to_owned())
+            .or_default()
+            .clone();
         let _sync = lock.lock().await;
         self.require_runtime_generation(account_id, rt)?;
         let native_cursor = rt.backend.uses_opaque_sync_cursor();
@@ -956,7 +1241,11 @@ impl Engine {
             .filter(|cursor| !native_cursor || matches!(cursor, SyncCursor::Plugin { .. }))
             .unwrap_or_else(|| self.initial_cursor_for(account_id, native_cursor));
         let cursor = self.with_recorded_uidls(account_id, cursor).await?;
-        let result = if reconcile { rt.backend.reconcile_mailbox(&rm.mailbox_ref, &cursor).await } else { rt.backend.sync_mailbox(&rm.mailbox_ref, &cursor).await };
+        let result = if reconcile {
+            rt.backend.reconcile_mailbox(&rm.mailbox_ref, &cursor).await
+        } else {
+            rt.backend.sync_mailbox(&rm.mailbox_ref, &cursor).await
+        };
         let (mut delta, reset) = match result {
             Err(EngineError::SyncReset) if matches!(cursor, SyncCursor::Plugin { .. }) => {
                 self.require_runtime_generation(account_id, rt)?;
@@ -1044,7 +1333,9 @@ impl Engine {
                         if *uidvalidity == validity && copies.contains(uid))
                 };
                 delta.added.retain(|reference| !is_copy(reference));
-                delta.flag_changes.retain(|(reference, _)| !is_copy(reference));
+                delta
+                    .flag_changes
+                    .retain(|(reference, _)| !is_copy(reference));
                 if let SyncCursor::ImapSnapshot { known_uids, .. } = &mut delta.next_cursor {
                     known_uids.retain(|uid| !copies.contains(uid));
                 }
@@ -1069,7 +1360,9 @@ impl Engine {
                 continue;
             }
             let cost = size.unwrap_or(FETCH_UNKNOWN_SIZE_COST);
-            if !batch.is_empty() && (batch.len() >= FETCH_BATCH_MESSAGES || batch_bytes + cost > FETCH_BATCH_BYTES) {
+            if !batch.is_empty()
+                && (batch.len() >= FETCH_BATCH_MESSAGES || batch_bytes + cost > FETCH_BATCH_BYTES)
+            {
                 batches.push(std::mem::take(&mut batch));
                 batch_bytes = 0;
             }
@@ -1083,15 +1376,23 @@ impl Engine {
             let owned: Vec<MessageRef> = references.iter().map(|r| (*r).clone()).collect();
             let mut skipped: Vec<MessageRef> = Vec::new();
             let raws = match rt.backend.fetch_raw(&owned).await {
-                Err(EngineError::Protocol(message)) if message.starts_with(crate::backend::MESSAGE_TOO_LARGE) => {
+                Err(EngineError::Protocol(message))
+                    if message.starts_with(crate::backend::MESSAGE_TOO_LARGE) =>
+                {
                     // A size the server did not report up front: one at a time,
                     // skipping (and reporting) the ones above the limit.
                     let mut raws = Vec::new();
                     for reference in &owned {
                         match rt.backend.fetch_raw(std::slice::from_ref(reference)).await {
                             Ok(one) => raws.extend(one),
-                            Err(EngineError::Protocol(message)) if message.starts_with(crate::backend::MESSAGE_TOO_LARGE) => {
-                                self.report_too_large(account_id, reference, limit.saturating_add(1));
+                            Err(EngineError::Protocol(message))
+                                if message.starts_with(crate::backend::MESSAGE_TOO_LARGE) =>
+                            {
+                                self.report_too_large(
+                                    account_id,
+                                    reference,
+                                    limit.saturating_add(1),
+                                );
                                 skipped.push(reference.clone());
                             }
                             Err(error) => return Err(error),
@@ -1106,8 +1407,11 @@ impl Engine {
             // Retrying safely reuses stable IDs for already ingested chunks.
             let expected: std::collections::HashSet<_> =
                 owned.iter().filter(|r| !skipped.contains(*r)).collect();
-            let received: std::collections::HashSet<_> = raws.iter().map(|raw| &raw.message_ref).collect();
-            if expected != received { return Err(EngineError::Protocol("incomplete mailbox fetch".into())); }
+            let received: std::collections::HashSet<_> =
+                raws.iter().map(|raw| &raw.message_ref).collect();
+            if expected != received {
+                return Err(EngineError::Protocol("incomplete mailbox fetch".into()));
+            }
             for raw in raws {
                 self.require_runtime_generation(account_id, rt)?;
                 self.ingest(account_id, mailbox_id, raw).await?;
@@ -1119,7 +1423,7 @@ impl Engine {
             // The bridge's empty-cursor response is a complete baseline, never
             // an intermediate page. Retain old mail on failed/incomplete fetches.
             let mut live = std::collections::HashSet::new();
-            let mut removed_ids=std::collections::HashSet::new();
+            let mut removed_ids = std::collections::HashSet::new();
             for reference in &delta.added {
                 if let Some(id) = self.resolve_ref(account_id, mailbox_id, reference).await? {
                     live.insert(id);
@@ -1148,8 +1452,14 @@ impl Engine {
                     self.require_runtime_generation(account_id, rt)?;
                     if !cached_flags_match(&cached.flags_json, flags) {
                         // Flags live in SQL only (t50hp-e32 slice 1): no index publication.
-                        if !self.store.set_flags_if_current(&cached, &next_flags).await? {
-                            return Err(EngineError::Protocol("sync flag source changed before update".into()));
+                        if !self
+                            .store
+                            .set_flags_if_current(&cached, &next_flags)
+                            .await?
+                        {
+                            return Err(EngineError::Protocol(
+                                "sync flag source changed before update".into(),
+                            ));
                         }
                         self.invalidate_message_cache(&sid).await;
                         self.record_change(account_id, ChangeType::Email, &sid, ChangeOp::Updated)
@@ -1165,7 +1475,11 @@ impl Engine {
                 }
                 None => {
                     let raws = rt.backend.fetch_raw(std::slice::from_ref(mref)).await?;
-                    if raws.len()!=1 || raws[0].message_ref!=*mref { return Err(EngineError::Protocol("incomplete changed-message fetch".into())); }
+                    if raws.len() != 1 || raws[0].message_ref != *mref {
+                        return Err(EngineError::Protocol(
+                            "incomplete changed-message fetch".into(),
+                        ));
+                    }
                     for raw in raws {
                         self.require_runtime_generation(account_id, rt)?;
                         self.ingest(account_id, mailbox_id, raw).await?;
@@ -1204,27 +1518,52 @@ impl Engine {
         for mref in &delta.removed {
             if let Some(sid) = self.resolve_ref(account_id, mailbox_id, mref).await? {
                 self.require_runtime_generation(account_id, rt)?;
-                let current = match self.store.get_account_messages(account_id, std::slice::from_ref(&sid)).await?
-                    .into_iter().next().flatten() {
+                let current = match self
+                    .store
+                    .get_account_messages(account_id, std::slice::from_ref(&sid))
+                    .await?
+                    .into_iter()
+                    .next()
+                    .flatten()
+                {
                     Some(message) if message.mailbox_id == mailbox_id => message,
                     None => {
                         // A previous attempt may have committed the atomic delete
                         // before UIDL cleanup failed. Repair that bookkeeping only.
-                        if let MessageRef::Pop3 { uidl } = mref { self.store.forget_uidl(account_id,uidl).await?; }
+                        if let MessageRef::Pop3 { uidl } = mref {
+                            self.store.forget_uidl(account_id, uidl).await?;
+                        }
                         continue;
                     }
                     Some(_) => continue,
                 };
-                if let MessageRef::Imap { uidvalidity, uid, .. } = mref
-                    && (current.uidvalidity != *uidvalidity || current.uid != *uid) { continue; }
-                let publication = self.index_publisher.source_mutation(account_id, vec![sid.clone()], crate::index_publication::PublicationMode::DeleteIfAbsent).await?;
-                if !self.store.delete_synced_message_with_index_debt(&current, publication.deferred()).await? {
+                if let MessageRef::Imap {
+                    uidvalidity, uid, ..
+                } = mref
+                    && (current.uidvalidity != *uidvalidity || current.uid != *uid)
+                {
+                    continue;
+                }
+                let publication = self
+                    .index_publisher
+                    .source_mutation(
+                        account_id,
+                        vec![sid.clone()],
+                        crate::index_publication::PublicationMode::DeleteIfAbsent,
+                    )
+                    .await?;
+                if !self
+                    .store
+                    .delete_synced_message_with_index_debt(&current, publication.deferred())
+                    .await?
+                {
                     publication.complete(Vec::new(), false).await;
                     continue;
                 }
                 let waiter = publication.handoff(vec![sid.clone()]);
                 self.invalidate_message_cache(&sid).await;
-                crate::index_publication::MailMutationPublication::wait_for_publication(waiter).await;
+                crate::index_publication::MailMutationPublication::wait_for_publication(waiter)
+                    .await;
                 self.emit_event(
                     crate::change::EventKind::MessageDeleted,
                     account_id,
@@ -1314,9 +1653,18 @@ impl Engine {
         mailbox_id: &str,
         raw: RawMessage,
     ) -> Result<String> {
-        self.ingest_message(account_id, mailbox_id, raw, IngestOptions { arrival: true, ..IngestOptions::default() }, None)
-            .await
-            .map(|ingested| ingested.stable_id)
+        self.ingest_message(
+            account_id,
+            mailbox_id,
+            raw,
+            IngestOptions {
+                arrival: true,
+                ..IngestOptions::default()
+            },
+            None,
+        )
+        .await
+        .map(|ingested| ingested.stable_id)
     }
 
     /// Historical imports update the cache and change state, but are not new
@@ -1328,9 +1676,15 @@ impl Engine {
         raw: RawMessage,
         parsed: Option<mw_mime::Parsed>,
     ) -> Result<String> {
-        self.ingest_message(account_id, mailbox_id, raw, IngestOptions::default(), parsed)
-            .await
-            .map(|ingested| ingested.stable_id)
+        self.ingest_message(
+            account_id,
+            mailbox_id,
+            raw,
+            IngestOptions::default(),
+            parsed,
+        )
+        .await
+        .map(|ingested| ingested.stable_id)
     }
 
     /// [`Engine::ingest_import`] for a saved draft whose Message-ID this engine
@@ -1345,7 +1699,11 @@ impl Engine {
         raw: RawMessage,
         parsed: Option<mw_mime::Parsed>,
     ) -> Result<String> {
-        let options = IngestOptions { generated_message_id: true, index_after_return: true, ..IngestOptions::default() };
+        let options = IngestOptions {
+            generated_message_id: true,
+            index_after_return: true,
+            ..IngestOptions::default()
+        };
         self.ingest_message(account_id, mailbox_id, raw, options, parsed)
             .await
             .map(|ingested| ingested.stable_id)
@@ -1365,9 +1723,21 @@ impl Engine {
         // written, the thread row included). The reservation below is dropped
         // on that error like on any other.
         let publication = if options.index_after_return {
-            self.index_publisher.journaled_source_mutation(account_id, Vec::new(), crate::index_publication::PublicationMode::Reconcile).await?
+            self.index_publisher
+                .journaled_source_mutation(
+                    account_id,
+                    Vec::new(),
+                    crate::index_publication::PublicationMode::Reconcile,
+                )
+                .await?
         } else {
-            self.index_publisher.source_mutation(account_id, Vec::new(), crate::index_publication::PublicationMode::Reconcile).await?
+            self.index_publisher
+                .source_mutation(
+                    account_id,
+                    Vec::new(),
+                    crate::index_publication::PublicationMode::Reconcile,
+                )
+                .await?
         };
         let parsed = match parsed {
             Some(validated) => validated,
@@ -1406,7 +1776,9 @@ impl Engine {
             .await?;
         // A candidate id for a new thread row; the envelope is re-encoded in
         // the transaction only if the root already has a row.
-        let candidate = thread_root.as_ref().map(|_| mw_store::IngestThread::new_thread_id());
+        let candidate = thread_root
+            .as_ref()
+            .map(|_| mw_store::IngestThread::new_thread_id());
         email.thread_id = candidate.clone();
         // A Message-ID this engine generated for a just-composed message with
         // no ancestors is its own root, and no row for it exists yet.
@@ -1421,17 +1793,18 @@ impl Engine {
         let flags_json = flags_to_json(&raw.flags);
         // Replaces only `threadId` in the encoded envelope (the other fields
         // do not depend on it), so a known root costs no second header pass.
-        let reencode = |thread_id: &str| match serde_json::from_slice::<serde_json::Value>(&env_bytes) {
-            Ok(mut value) if value.is_object() => {
-                value["threadId"] = serde_json::Value::String(thread_id.to_owned());
-                serde_json::to_vec(&value).unwrap_or_default()
-            }
-            _ => {
-                let mut email = email.clone();
-                email.thread_id = Some(thread_id.to_owned());
-                crate::encode_message_envelope(&email, &raw.raw)
-            }
-        };
+        let reencode =
+            |thread_id: &str| match serde_json::from_slice::<serde_json::Value>(&env_bytes) {
+                Ok(mut value) if value.is_object() => {
+                    value["threadId"] = serde_json::Value::String(thread_id.to_owned());
+                    serde_json::to_vec(&value).unwrap_or_default()
+                }
+                _ => {
+                    let mut email = email.clone();
+                    email.thread_id = Some(thread_id.to_owned());
+                    crate::encode_message_envelope(&email, &raw.raw)
+                }
+            };
         let thread = thread_root.as_deref().map(|root| mw_store::IngestThread {
             root,
             generated_root,
@@ -1455,13 +1828,22 @@ impl Engine {
         // the ingest commit (see `ingest_draft_import`).
         let defer_index = publication.deferred() || options.index_after_return;
         let outcome = match &raw.message_ref {
-            MessageRef::Plugin { raw: opaque_id } => self
-                .store
-                .ingest_opaque_message_threaded(&message, opaque_id, &raw.raw, defer_index, thread)
-                .await?,
-            _ => self.store
-                .ingest_message_threaded(&message, &raw.raw, defer_index, thread)
-                .await?,
+            MessageRef::Plugin { raw: opaque_id } => {
+                self.store
+                    .ingest_opaque_message_threaded(
+                        &message,
+                        opaque_id,
+                        &raw.raw,
+                        defer_index,
+                        thread,
+                    )
+                    .await?
+            }
+            _ => {
+                self.store
+                    .ingest_message_threaded(&message, &raw.raw, defer_index, thread)
+                    .await?
+            }
         };
         let sid = outcome.stable_id;
         let existed = outcome.existed;
@@ -1478,8 +1860,15 @@ impl Engine {
         let lease_refused = uidvalidity == 0
             || uid == 0
             || matches!(outcome.mailbox_role.as_deref(), Some("drafts" | "outbox"));
-        if !lease_refused && matches!(raw.message_ref,MessageRef::Imap{..}) && self.runtime(account_id).is_some_and(|runtime|runtime.backend.supports_cached_body_refetch()){
-            self.store.register_refetchable_cached_body(account_id,&sid).await?;
+        if !lease_refused
+            && matches!(raw.message_ref, MessageRef::Imap { .. })
+            && self
+                .runtime(account_id)
+                .is_some_and(|runtime| runtime.backend.supports_cached_body_refetch())
+        {
+            self.store
+                .register_refetchable_cached_body(account_id, &sid)
+                .await?;
         }
 
         if let MessageRef::Pop3 { uidl } = &raw.message_ref {
@@ -1514,8 +1903,10 @@ impl Engine {
                 .apply_local_sieve_at_ingest(account_id, mailbox_id, &sid, &email, &raw.raw)
                 .await?
             {
-                self.apply_rules_at_ingest(account_id, mailbox_id, &sid, &email, &raw.flags, &raw.raw)
-                    .await?;
+                self.apply_rules_at_ingest(
+                    account_id, mailbox_id, &sid, &email, &raw.flags, &raw.raw,
+                )
+                .await?;
             }
             // §10.8 spam classification (fail-soft): a jailed `spam-action` plugin
             // verdict tags $Junk + moves to Junk. Errors are swallowed so a classifier
@@ -1538,7 +1929,10 @@ impl Engine {
                 std::slice::from_ref(&sid),
             );
         }
-        Ok(Ingested { stable_id: sid, email_state: outcome.email_state })
+        Ok(Ingested {
+            stable_id: sid,
+            email_state: outcome.email_state,
+        })
     }
 
     /// Compute the JWZ root Message-ID for a newly-arriving message
@@ -1587,10 +1981,13 @@ impl Engine {
 
     /// Remove every search-index document of `account_id` for a data-subject
     /// erasure; the number of documents removed.
-    pub async fn erase_account_index(&self, account_id: &str) -> Result<crate::AccountIndexErasure> {
+    pub async fn erase_account_index(
+        &self,
+        account_id: &str,
+    ) -> Result<crate::AccountIndexErasure> {
         self.search_ram.forget(account_id);
         self.prepared_mail.clear_account(account_id);
-        let erased=self.index_publisher.begin_erasure(account_id).await?;
+        let erased = self.index_publisher.begin_erasure(account_id).await?;
         self.prepared_mail.clear_account(account_id);
         Ok(erased)
     }
@@ -1602,16 +1999,34 @@ impl Engine {
     pub(crate) async fn drop_account_from_index(&self, account_id: &str) {
         self.search_ram.forget(account_id);
         self.prepared_mail.clear_account(account_id);
-        match self.publish_current_index(account_id,vec![],crate::index_publication::PublicationMode::Reconcile).await {
-            Ok(_) => {},
+        match self
+            .publish_current_index(
+                account_id,
+                vec![],
+                crate::index_publication::PublicationMode::Reconcile,
+            )
+            .await
+        {
+            Ok(_) => {}
             Err(e) => tracing::warn!(
                 "search index: removing the documents of zero-access account {account_id} failed: {e}"
             ),
         }
     }
-    pub(crate) async fn publish_current_index(&self,account:&str,ids:Vec<String>,mode:crate::index_publication::PublicationMode)->Result<crate::IndexPublicationReceipt>{
-        let ticket=if mode==crate::index_publication::PublicationMode::Rebuild{self.index_publisher.reserve_rebuild(account,ids.len()).await?}else{self.reserve_index_publication(account,ids.len()).await?};
-        ticket.submit(ids,mode)?.await
+    pub(crate) async fn publish_current_index(
+        &self,
+        account: &str,
+        ids: Vec<String>,
+        mode: crate::index_publication::PublicationMode,
+    ) -> Result<crate::IndexPublicationReceipt> {
+        let ticket = if mode == crate::index_publication::PublicationMode::Rebuild {
+            self.index_publisher
+                .reserve_rebuild(account, ids.len())
+                .await?
+        } else {
+            self.reserve_index_publication(account, ids.len()).await?
+        };
+        ticket.submit(ids, mode)?.await
     }
 
     /// Best-effort reconciliation through the ordered owner. Acknowledgement
@@ -1625,16 +2040,46 @@ impl Engine {
     /// Reconcile current owned rows, not queued field patches. Publication may
     /// be shared across requests; failures remain best-effort and observable.
     pub(crate) async fn reindex_messages(&self, patches: &[IndexPatch]) {
-        let ids:Vec<_>=patches.iter().map(|patch|patch.stable_id.clone()).collect();
-        let rows=match self.store.get_messages(&ids).await {Ok(rows)=>rows,Err(error)=>{tracing::warn!("index source lookup deferred: {error}");return;}};
-        let mut groups:HashMap<String,Vec<String>>=HashMap::new();
-        for message in rows.into_iter().flatten(){groups.entry(message.account_id).or_default().push(message.stable_id);}
-        for (account,ids) in groups {if let Err(error)=self.publish_current_index(&account,ids,crate::index_publication::PublicationMode::Reconcile).await{tracing::warn!("index publication deferred: {error}");}}
+        let ids: Vec<_> = patches
+            .iter()
+            .map(|patch| patch.stable_id.clone())
+            .collect();
+        let rows = match self.store.get_messages(&ids).await {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::warn!("index source lookup deferred: {error}");
+                return;
+            }
+        };
+        let mut groups: HashMap<String, Vec<String>> = HashMap::new();
+        for message in rows.into_iter().flatten() {
+            groups
+                .entry(message.account_id)
+                .or_default()
+                .push(message.stable_id);
+        }
+        for (account, ids) in groups {
+            if let Err(error) = self
+                .publish_current_index(
+                    &account,
+                    ids,
+                    crate::index_publication::PublicationMode::Reconcile,
+                )
+                .await
+            {
+                tracing::warn!("index publication deferred: {error}");
+            }
+        }
     }
 
     async fn try_reindex_message(&self, stable_id: &str) -> Result<()> {
-        let message=self.store.get_message(stable_id).await?;
-        self.publish_current_index(&message.account_id,vec![stable_id.into()],crate::index_publication::PublicationMode::Reconcile).await?;
+        let message = self.store.get_message(stable_id).await?;
+        self.publish_current_index(
+            &message.account_id,
+            vec![stable_id.into()],
+            crate::index_publication::PublicationMode::Reconcile,
+        )
+        .await?;
         Ok(())
     }
     /// Rebuild a message's [`mw_search::IndexDoc`] from the store. Costs four
@@ -1661,20 +2106,21 @@ impl Engine {
         // get_body), so re-index matches ingest-time indexing (W19).
         // t78: and its calendar content, from the same read; t94: and its
         // list/bulk header signal (the backfill for mail stored before t94).
-        let (filenames, attachment_text, calendar, list_signal, list_keyword, supersedes_kw) = match &msg.blob_ref {
-            Some(blob) => match self.store.get_body(blob).await? {
-                Some(raw) => (
-                    search_index::attachment_filenames(&raw),
-                    search_index::attachment_text(&raw),
-                    crate::calendar_hint::calendar_hint(&raw),
-                    crate::focus::list_signal(&raw),
-                    crate::focus::list_id_keyword(&raw),
-                    crate::focus::supersedes_keyword(&raw),
-                ),
+        let (filenames, attachment_text, calendar, list_signal, list_keyword, supersedes_kw) =
+            match &msg.blob_ref {
+                Some(blob) => match self.store.get_body(blob).await? {
+                    Some(raw) => (
+                        search_index::attachment_filenames(&raw),
+                        search_index::attachment_text(&raw),
+                        crate::calendar_hint::calendar_hint(&raw),
+                        crate::focus::list_signal(&raw),
+                        crate::focus::list_id_keyword(&raw),
+                        crate::focus::supersedes_keyword(&raw),
+                    ),
+                    None => (Vec::new(), String::new(), None, None, None, None),
+                },
                 None => (Vec::new(), String::new(), None, None, None, None),
-            },
-            None => (Vec::new(), String::new(), None, None, None, None),
-        };
+            };
         let mut keywords: Vec<String> =
             flags_to_keywords(&crate::mapping::flags_from_json(&msg.flags_json))
                 .into_keys()
@@ -1686,7 +2132,9 @@ impl Engine {
             .get_message_meta(stable_id)
             .await?
             .unwrap_or_default();
-        if meta.follow_up_at.is_some() { keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into()); }
+        if meta.follow_up_at.is_some() {
+            keywords.push(mw_search::KW_FOLLOWUP_ACTIVE.into());
+        }
         Ok(search_index::build_index_doc(
             stable_id,
             &msg.account_id,
@@ -1767,12 +2215,18 @@ impl Engine {
     /// `U`-prefixed id never collides with one; an unknown or cross-account
     /// upload id resolves to `Ok(None)` exactly like an unknown message id.
     pub async fn fetch_blob(&self, account_id: &str, blob_id: &str) -> Result<Option<BlobData>> {
-        self.fetch_blob_with_body_use(account_id, blob_id, true).await
+        self.fetch_blob_with_body_use(account_id, blob_id, true)
+            .await
     }
 
     /// Explicit background downloads preserve inactivity age. Authorization,
     /// source ownership and response bytes are identical to ordinary downloads.
-    pub async fn fetch_blob_with_body_use(&self, account_id: &str, blob_id: &str, body_use: bool) -> Result<Option<BlobData>> {
+    pub async fn fetch_blob_with_body_use(
+        &self,
+        account_id: &str,
+        blob_id: &str,
+        body_use: bool,
+    ) -> Result<Option<BlobData>> {
         // Reserved `U`-prefix upload namespace (plan §1, decision 4): route to
         // the account-scoped upload store before the message path. An unknown /
         // cross-account id → Ok(None), the same clean not-found the message
@@ -1824,8 +2278,9 @@ impl Engine {
                 }))
             }
         };
-        if body_use && result.as_ref().is_ok_and(|value|value.is_some()) {
-            self.record_cached_body_uses(account_id, &[stable_id]).await?;
+        if body_use && result.as_ref().is_ok_and(|value| value.is_some()) {
+            self.record_cached_body_uses(account_id, &[stable_id])
+                .await?;
         }
         result
     }
@@ -1963,7 +2418,11 @@ impl Engine {
     /// Raw RFC822 bytes for a stable id, scoped to `account_id`: served from the
     /// sealed body cache, else pulled from the backend by the message's server
     /// coordinates. `Ok(None)` when the id is unknown or owned by another account.
-    pub(crate) async fn message_raw(&self, account_id: &str, stable_id: &str) -> Result<Option<Vec<u8>>> {
+    pub(crate) async fn message_raw(
+        &self,
+        account_id: &str,
+        stable_id: &str,
+    ) -> Result<Option<Vec<u8>>> {
         let msg = match self.store.get_message(stable_id).await {
             Ok(m) => m,
             Err(mw_store::StoreError::NotFound) => return Ok(None),
@@ -1981,7 +2440,9 @@ impl Engine {
         }
         // Body not cached (e.g. evicted): re-fetch from the backend if the
         // message still has upstream coordinates.
-        if msg.uidvalidity == 0 { return Ok(None); }
+        if msg.uidvalidity == 0 {
+            return Ok(None);
+        }
         let rt = self.require_runtime(account_id)?;
         let work;
         let _fetch;
@@ -1997,30 +2458,64 @@ impl Engine {
                 Ok(_) | Err(mw_store::StoreError::NotFound) => return Ok(None),
                 Err(e) => return Err(EngineError::Store(e)),
             };
-            if msg.blob_ref.is_some() && let Some(raw) = self.cached_body_for_message(&msg).await? {
+            if msg.blob_ref.is_some()
+                && let Some(raw) = self.cached_body_for_message(&msg).await?
+            {
                 return Ok(Some(raw));
             }
         }
-        if let Some(mref) = self.imap_ref_at(&msg.mailbox_id, msg.uidvalidity, msg.uid).await? {
+        if let Some(mref) = self
+            .imap_ref_at(&msg.mailbox_id, msg.uidvalidity, msg.uid)
+            .await?
+        {
             let raws = rt.backend.fetch_raw(std::slice::from_ref(&mref)).await?;
-            if raws.len()>1 || raws.first().is_some_and(|raw|raw.message_ref!=mref){return Err(EngineError::Protocol("mismatched message-body refetch".into()));}
+            if raws.len() > 1 || raws.first().is_some_and(|raw| raw.message_ref != mref) {
+                return Err(EngineError::Protocol(
+                    "mismatched message-body refetch".into(),
+                ));
+            }
             if let Some(first) = raws.into_iter().next() {
-                if rt.backend.supports_cached_body_refetch(){
-                    let mut candidate=msg;
-                    let mut stored=false;
+                if rt.backend.supports_cached_body_refetch() {
+                    let mut candidate = msg;
+                    let mut stored = false;
                     for _ in 0..2 {
-                        self.require_runtime_generation(account_id,&rt)?;
-                        if self.store.cache_refetched_message_body(&candidate,&first.raw).await? {stored=true;break;}
-                        let current=self.store.get_message(stable_id).await?;
-                        if current.account_id!=account_id || current.mailbox_id!=candidate.mailbox_id || current.uidvalidity!=candidate.uidvalidity || current.uid!=candidate.uid {
-                            return Err(EngineError::Protocol("message moved during body refetch; retry the read".into()));
+                        self.require_runtime_generation(account_id, &rt)?;
+                        if self
+                            .store
+                            .cache_refetched_message_body(&candidate, &first.raw)
+                            .await?
+                        {
+                            stored = true;
+                            break;
                         }
-                        if let Some(raw)=self.cached_body_for_message(&current).await? {return Ok(Some(raw));}
-                        if current.blob_ref!=candidate.blob_ref {return Err(EngineError::Protocol("message body changed during refetch; retry the read".into()));}
-                        candidate=current;
+                        let current = self.store.get_message(stable_id).await?;
+                        if current.account_id != account_id
+                            || current.mailbox_id != candidate.mailbox_id
+                            || current.uidvalidity != candidate.uidvalidity
+                            || current.uid != candidate.uid
+                        {
+                            return Err(EngineError::Protocol(
+                                "message moved during body refetch; retry the read".into(),
+                            ));
+                        }
+                        if let Some(raw) = self.cached_body_for_message(&current).await? {
+                            return Ok(Some(raw));
+                        }
+                        if current.blob_ref != candidate.blob_ref {
+                            return Err(EngineError::Protocol(
+                                "message body changed during refetch; retry the read".into(),
+                            ));
+                        }
+                        candidate = current;
                     }
-                    if !stored{return Err(EngineError::Protocol("message kept changing during body refetch; retry the read".into()));}
-                    self.store.register_refetchable_cached_body(account_id,stable_id).await?;
+                    if !stored {
+                        return Err(EngineError::Protocol(
+                            "message kept changing during body refetch; retry the read".into(),
+                        ));
+                    }
+                    self.store
+                        .register_refetchable_cached_body(account_id, stable_id)
+                        .await?;
                 }
                 return Ok(Some(first.raw));
             }
@@ -2077,8 +2572,8 @@ impl Engine {
     }
 
     /// A mailbox-scoped view, without other users' counts or rebuild progress.
-    pub async fn account_search_index_status(&self, account_id:&str)->Result<serde_json::Value>{
-        crate::maintenance::account_search_index_status(self,account_id).await
+    pub async fn account_search_index_status(&self, account_id: &str) -> Result<serde_json::Value> {
+        crate::maintenance::account_search_index_status(self, account_id).await
     }
 
     /// Reconcile stored message membership and address coverage. Returns
@@ -2088,14 +2583,15 @@ impl Engine {
         &self,
     ) -> Result<Option<crate::maintenance::ReindexSummary>> {
         for attempt in 0..3 {
-            let mut publication=self.index_publication_status();
-            if attempt==0 && !publication.requires_full_rebuild
-                && (publication.poisoned || publication.pending_repair_messages!=0)
+            let mut publication = self.index_publication_status();
+            if attempt == 0
+                && !publication.requires_full_rebuild
+                && (publication.poisoned || publication.pending_repair_messages != 0)
                 && self.recover_index_publication().await.is_ok()
             {
-                publication=self.index_publication_status();
+                publication = self.index_publication_status();
             }
-            let status=self.search_index_status().await?;
+            let status = self.search_index_status().await?;
             if status.documents == status.messages
                 && status.zero_access_documents == 0
                 && !publication.poisoned
@@ -2103,29 +2599,48 @@ impl Engine {
                 && publication.pending_repair_messages == 0
             {
                 let accounts = crate::maintenance::all_account_ids(self).await?;
-                let mismatches = crate::maintenance::mismatched_index_accounts(self, &accounts).await?;
+                let mismatches =
+                    crate::maintenance::mismatched_index_accounts(self, &accounts).await?;
                 if mismatches.is_empty() {
                     self.index_rebuild.finish_membership_validation();
                     return Ok(None);
                 }
                 // Only the mismatching accounts need to reread MIME. Global
                 // recovery still uses its full barrier and repair epoch below.
-                let summary = crate::maintenance::rebuild_accounts(self, &mismatches, false).await?;
+                let summary =
+                    crate::maintenance::rebuild_accounts(self, &mismatches, false).await?;
                 if self.index_rebuild.membership_validation_pending()
                     && summary.failed == 0
-                    && crate::maintenance::mismatched_index_accounts(self, &mismatches).await?.is_empty()
+                    && crate::maintenance::mismatched_index_accounts(self, &mismatches)
+                        .await?
+                        .is_empty()
                 {
                     self.index_rebuild.finish_membership_validation();
                 }
                 return Ok(Some(summary));
             }
             match self.rebuild_search_index_all().await {
-                Err(EngineError::Protocol(message)) if attempt<2&&{let reason=message.strip_prefix("backend protocol error: ").unwrap_or(&message);matches!(reason,"new index repair obligations arose during full rebuild; repeat reconciliation"|"full rebuild repair changed during completion")}=>{tracing::info!("search repair source changed during recovery; reconciling fresh owned source again");}
-                result=>return result.map(Some),
+                Err(EngineError::Protocol(message))
+                    if attempt < 2
+                        && {
+                            let reason = message
+                                .strip_prefix("backend protocol error: ")
+                                .unwrap_or(&message);
+                            matches!(
+                                reason,
+                                "new index repair obligations arose during full rebuild; repeat reconciliation"
+                                    | "full rebuild repair changed during completion"
+                            )
+                        } =>
+                {
+                    tracing::info!(
+                        "search repair source changed during recovery; reconciling fresh owned source again"
+                    );
+                }
+                result => return result.map(Some),
             }
         }
         unreachable!("bounded repair loop returns its final result")
-
     }
 
     // ---- change ingestion ----------------------------------------------
@@ -2168,21 +2683,43 @@ impl Engine {
             };
             current.watch = Some(Arc::new(WatchHandle::new(stop_tx)));
         }
-        let sweep_engine=engine.clone();let sweep_account=acct.clone();let sweep_backend=backend.clone();let mut sweep_stop=stop_rx.clone();
+        let sweep_engine = engine.clone();
+        let sweep_account = acct.clone();
+        let sweep_backend = backend.clone();
+        let mut sweep_stop = stop_rx.clone();
         tokio::spawn(async move {
             loop {
                 tokio::select! { _=sweep_stop.changed()=>return, _=tokio::time::sleep(sweep_engine.catchup_interval())=>{} }
-                let Some(runtime)=sweep_engine.runtime(&sweep_account).filter(|current|Arc::ptr_eq(&current.backend,&sweep_backend)) else{return;};
+                let Some(runtime) = sweep_engine
+                    .runtime(&sweep_account)
+                    .filter(|current| Arc::ptr_eq(&current.backend, &sweep_backend))
+                else {
+                    return;
+                };
                 // Publish only when this pass changed stored mail state (t55).
                 // Every StateChange reaches state-change webhooks and push wakes,
                 // so an unconditional send here woke every subscribed device and
                 // POSTed every webhook once a minute with no mail activity.
-                let before=sweep_engine.mail_state_token(&sweep_account).await;
-                let result=tokio::select! { _=sweep_stop.changed()=>return, result=sweep_engine.resync_runtime_untimed(&sweep_account,&runtime,Some("INBOX"),false,false)=>result };
+                let before = sweep_engine.mail_state_token(&sweep_account).await;
+                let result = tokio::select! { _=sweep_stop.changed()=>return, result=sweep_engine.resync_runtime_untimed(&sweep_account,&runtime,Some("INBOX"),false,false)=>result };
                 match result {
-                    Ok(())=>if state_changed(&before,&sweep_engine.mail_state_token(&sweep_account).await){sweep_engine.broadcast_state(&sweep_account).await},
-                    Err(EngineError::Auth(_))=>{sweep_engine.reject_runtime_credentials(&sweep_account,&sweep_backend).await;return;},
-                    Err(error)=>tracing::warn!(account=%sweep_account,error=%error,"periodic mailbox catch-up failed"),
+                    Ok(()) => {
+                        if state_changed(
+                            &before,
+                            &sweep_engine.mail_state_token(&sweep_account).await,
+                        ) {
+                            sweep_engine.broadcast_state(&sweep_account).await
+                        }
+                    }
+                    Err(EngineError::Auth(_)) => {
+                        sweep_engine
+                            .reject_runtime_credentials(&sweep_account, &sweep_backend)
+                            .await;
+                        return;
+                    }
+                    Err(error) => {
+                        tracing::warn!(account=%sweep_account,error=%error,"periodic mailbox catch-up failed")
+                    }
                 }
             }
         });
@@ -2195,7 +2732,10 @@ impl Engine {
 
 /// Whether mail state moved between two [`Engine::mail_state_token`] reads. A
 /// failed read counts as a change, so a store error never hides a real one.
-fn state_changed(before: &Option<HashMap<String, u64>>, after: &Option<HashMap<String, u64>>) -> bool {
+fn state_changed(
+    before: &Option<HashMap<String, u64>>,
+    after: &Option<HashMap<String, u64>>,
+) -> bool {
     before.is_none() || after.is_none() || before != after
 }
 
@@ -2243,7 +2783,7 @@ async fn watch_loop(
                 handle = new_handle;
                 rx = new_rx;
                 backoff = Duration::from_secs(1); // reconnected — reset backoff
-                if let Err(e) = engine.resync_after_change(&account_id,"INBOX").await {
+                if let Err(e) = engine.resync_after_change(&account_id, "INBOX").await {
                     if matches!(e, EngineError::Auth(_)) {
                         engine
                             .reject_runtime_credentials(&account_id, &backend)

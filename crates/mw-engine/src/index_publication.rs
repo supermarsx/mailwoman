@@ -33,7 +33,9 @@ use crate::{
     backend::{EngineError, Result},
     v6::V6Hooks,
 };
-use mw_store::index_publication::{IndexPublicationMessage, IndexPublicationRequest, IndexPublicationSnapshot};
+use mw_store::index_publication::{
+    IndexPublicationMessage, IndexPublicationRequest, IndexPublicationSnapshot,
+};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -179,7 +181,11 @@ struct PreparedDocumentBudget {
 impl PreparedDocumentBudget {
     fn charge(&mut self, doc: &mw_search::IndexDoc) -> Result<()> {
         serde_json::to_writer(&mut *self, doc).map_err(|_| {
-            error(if self.exhausted { PREPARED_BUDGET } else { "index document could not be sized" })
+            error(if self.exhausted {
+                PREPARED_BUDGET
+            } else {
+                "index document could not be sized"
+            })
         })
     }
 }
@@ -393,7 +399,9 @@ struct Context {
 }
 impl Context {
     fn owner(&self) -> Result<&Arc<mw_search::PublicationOwnerClaim>> {
-        self.claim.get().ok_or_else(|| error("index publication owner unavailable"))
+        self.claim
+            .get()
+            .ok_or_else(|| error("index publication owner unavailable"))
     }
 }
 #[derive(Clone)]
@@ -473,18 +481,25 @@ impl MailMutationPublication {
     pub(crate) fn track(&mut self, ids: Vec<String>) -> Result<()> {
         match self {
             Self::Admitted(ticket, mode) => ticket.track_ids_with_mode(ids, *mode),
-            Self::Deferred(ticket) => { ticket.ids = ids; Ok(()) }
+            Self::Deferred(ticket) => {
+                ticket.ids = ids;
+                Ok(())
+            }
         }
     }
 
     pub(crate) async fn complete(self, ids: Vec<String>, asynchronous: bool) {
         let waiter = self.handoff(ids);
-        if !asynchronous { Self::wait_for_publication(waiter).await; }
+        if !asynchronous {
+            Self::wait_for_publication(waiter).await;
+        }
     }
 
     pub(crate) fn handoff(self, ids: Vec<String>) -> Option<PublicationWaiter> {
         match self {
-            Self::Admitted(mut ticket, mode) if ids.is_empty() => { let _ = ticket.track_ids_with_mode(ids, mode); }
+            Self::Admitted(mut ticket, mode) if ids.is_empty() => {
+                let _ = ticket.track_ids_with_mode(ids, mode);
+            }
             Self::Admitted(ticket, mode) => match ticket.submit(ids, mode) {
                 Ok(waiter) => return Some(waiter),
                 Err(error) => tracing::warn!("handing off mail changes failed: {error}"),
@@ -495,7 +510,9 @@ impl MailMutationPublication {
     }
 
     pub(crate) async fn wait_for_publication(waiter: Option<PublicationWaiter>) {
-        if let Some(waiter) = waiter && let Err(error) = waiter.await {
+        if let Some(waiter) = waiter
+            && let Err(error) = waiter.await
+        {
             tracing::warn!("publishing mail changes failed: {error}");
         }
     }
@@ -678,13 +695,17 @@ impl Publisher {
         }
         let runtime = tokio::runtime::Handle::try_current()
             .map_err(|_| error("index publication requires an active runtime"))?;
-        let claim = Arc::new(self
-            .0
+        let claim = Arc::new(
+            self.0
+                .context
+                .search
+                .claim_publication_owner()
+                .map_err(search_error)?,
+        );
+        self.0
             .context
-            .search
-            .claim_publication_owner()
-            .map_err(search_error)?);
-        self.0.context.claim.set(claim.clone())
+            .claim
+            .set(claim.clone())
             .map_err(|_| error("index publication owner already initialized"))?;
         let (tx, rx) = mpsc::channel(self.0.core.options.max_pending_jobs);
         let context = Arc::clone(&self.0.context);
@@ -749,12 +770,21 @@ impl Publisher {
     pub(crate) async fn reserve(&self, account: &str, slots: usize) -> Result<PublicationTicket> {
         self.reserve_inner(account, slots, false).await
     }
-    pub(crate) async fn mail_mutation(&self, account: &str, ids: Vec<String>) -> Result<MailMutationPublication> {
-        self.source_mutation(account, ids, PublicationMode::Metadata).await
+    pub(crate) async fn mail_mutation(
+        &self,
+        account: &str,
+        ids: Vec<String>,
+    ) -> Result<MailMutationPublication> {
+        self.source_mutation(account, ids, PublicationMode::Metadata)
+            .await
     }
     /// A request may make several authoritative moves before publication. Keep
     /// their journal rows replayable even when it held a valid admission ticket.
-    pub(crate) async fn batched_mail_mutation(&self, account: &str, ids: Vec<String>) -> Result<MailMutationPublication> {
+    pub(crate) async fn batched_mail_mutation(
+        &self,
+        account: &str,
+        ids: Vec<String>,
+    ) -> Result<MailMutationPublication> {
         let publication = self.mail_mutation(account, ids).await?;
         self.0.core.journal.active.store(true, Ordering::Release);
         self.spawn_sweeper();
@@ -766,14 +796,24 @@ impl Publisher {
     /// after publishing, the sweeper resubmits it if the publication fails, and
     /// startup replays it. Same journal activation as
     /// [`Publisher::batched_mail_mutation`].
-    pub(crate) async fn journaled_source_mutation(&self, account: &str, ids: Vec<String>, mode: PublicationMode) -> Result<MailMutationPublication> {
+    pub(crate) async fn journaled_source_mutation(
+        &self,
+        account: &str,
+        ids: Vec<String>,
+        mode: PublicationMode,
+    ) -> Result<MailMutationPublication> {
         let publication = self.source_mutation(account, ids, mode).await?;
         self.0.core.journal.active.store(true, Ordering::Release);
         self.spawn_sweeper();
         Ok(publication)
     }
     /// Ingest reserves one slot before the store assigns its stable ID.
-    pub(crate) async fn source_mutation(&self, account: &str, ids: Vec<String>, mode: PublicationMode) -> Result<MailMutationPublication> {
+    pub(crate) async fn source_mutation(
+        &self,
+        account: &str,
+        ids: Vec<String>,
+        mode: PublicationMode,
+    ) -> Result<MailMutationPublication> {
         match self.reserve(account, ids.len().max(1)).await {
             Ok(mut ticket) => {
                 ticket.track_ids_with_mode(ids, mode)?;
@@ -782,14 +822,22 @@ impl Publisher {
             Err(reason) => {
                 // Account removal retains its existing fence independently of
                 // the availability of the secondary search projection.
-                if self.gate(account)?.closed.load(Ordering::Acquire) { return Err(reason); }
+                if self.gate(account)?.closed.load(Ordering::Acquire) {
+                    return Err(reason);
+                }
                 let core = self.0.core.clone();
                 core.journal.active.store(true, Ordering::Release);
                 self.spawn_sweeper();
                 let projection_write = core.projection_clock.begin(account);
-                if projection_write.is_none() { core.projection_clock.invalidate_all(); }
+                if projection_write.is_none() {
+                    core.projection_clock.invalidate_all();
+                }
                 Ok(MailMutationPublication::Deferred(DeferredMailPublication {
-                    core, account: account.to_owned(), ids, mode, _projection_write: projection_write,
+                    core,
+                    account: account.to_owned(),
+                    ids,
+                    mode,
+                    _projection_write: projection_write,
                 }))
             }
         }
@@ -811,7 +859,13 @@ impl Publisher {
         if let Err(reason) = &admitted {
             // Callers such as Email/set turn this into a client serverFail
             // with a generic text; keep the cause visible server-side.
-            let n = self.0.core.stats.admission_refusals.fetch_add(1, Ordering::Relaxed) + 1;
+            let n = self
+                .0
+                .core
+                .stats
+                .admission_refusals
+                .fetch_add(1, Ordering::Relaxed)
+                + 1;
             if n.is_power_of_two() || n.is_multiple_of(1000) {
                 tracing::warn!(
                     refusals = n,
@@ -822,18 +876,15 @@ impl Publisher {
         }
         admitted
     }
-    async fn admit(
-        &self,
-        account: &str,
-        slots: usize,
-        barrier: bool,
-    ) -> Result<PublicationTicket> {
+    async fn admit(&self, account: &str, slots: usize, barrier: bool) -> Result<PublicationTicket> {
         let core = &self.0.core;
         if slots > core.options.max_batch_documents {
             return Err(error("index publication document limit exceeded"));
         }
         if core.journal.draining.load(Ordering::Acquire) {
-            return Err(error("index publication is shutting down; admission is closed"));
+            return Err(error(
+                "index publication is shutting down; admission is closed",
+            ));
         }
         if !barrier
             && (core.stats.poisoned.load(Ordering::Acquire)
@@ -1025,7 +1076,11 @@ impl Publisher {
         if core.options.ack != PublicationAck::Journal
             && !core.journal.replay_pending.load(Ordering::Acquire)
         {
-            return if core.journal.active.load(Ordering::Acquire) { self.fence_health(account) } else { Ok(()) };
+            return if core.journal.active.load(Ordering::Acquire) {
+                self.fence_health(account)
+            } else {
+                Ok(())
+            };
         }
         let deadline = tokio::time::Instant::now() + core.options.read_fence_timeout;
         let mut waited = false;
@@ -1150,14 +1205,21 @@ impl Publisher {
     /// Journal sequence to trim up to after a full rebuild; `None` when the
     /// journal is not in use in this process. Capture BEFORE the source scan.
     pub(crate) async fn journal_capture(&self) -> Result<Option<i64>> {
-        if !self.0.core.journal.active.load(Ordering::Acquire) || !self.0.context.store.uses_sqlite() {
+        if !self.0.core.journal.active.load(Ordering::Acquire)
+            || !self.0.context.store.uses_sqlite()
+        {
             return Ok(None);
         }
         Ok(Some(self.0.context.store.index_journal_max_seq().await?))
     }
     /// After a successful full rebuild: delete rows `<= upto`.
     pub(crate) async fn journal_trim(&self, upto: i64) -> Result<()> {
-        let removed = self.0.context.store.index_journal_complete_all(upto).await?;
+        let removed = self
+            .0
+            .context
+            .store
+            .index_journal_complete_all(upto)
+            .await?;
         self.0
             .core
             .journal
@@ -1169,7 +1231,11 @@ impl Publisher {
     pub(crate) async fn journal_rows(&self) -> Result<u64> {
         let rows = self.0.context.store.index_journal_len().await?;
         self.0.core.journal.rows.store(rows, Ordering::Release);
-        self.0.core.journal.rows_known.store(true, Ordering::Release);
+        self.0
+            .core
+            .journal
+            .rows_known
+            .store(true, Ordering::Release);
         Ok(rows)
     }
     /// [`Publisher::journal_rows`] while the journal is in use; 0 without a
@@ -1302,7 +1368,11 @@ impl Publisher {
                 }
                 let mut by_mode: BTreeMap<u8, (PublicationMode, Vec<String>)> = BTreeMap::new();
                 for (id, mode) in keys {
-                    by_mode.entry(mode.rank()).or_insert((mode, Vec::new())).1.push(id);
+                    by_mode
+                        .entry(mode.rank())
+                        .or_insert((mode, Vec::new()))
+                        .1
+                        .push(id);
                 }
                 for (mode, ids) in by_mode.into_values() {
                     for ids in ids.chunks(chunk) {
@@ -1351,7 +1421,13 @@ impl Publisher {
     /// startup replay is unfinished it retries every row and opens the fence
     /// after a clean pass. Holds only a weak reference to the producer.
     fn spawn_sweeper(&self) {
-        if self.0.core.journal.sweeper_started.swap(true, Ordering::AcqRel) {
+        if self
+            .0
+            .core
+            .journal
+            .sweeper_started
+            .swap(true, Ordering::AcqRel)
+        {
             return;
         }
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -1362,7 +1438,9 @@ impl Publisher {
             let mut previous = 0i64;
             loop {
                 tokio::time::sleep(JOURNAL_SWEEP_INTERVAL).await;
-                let Some(producer) = weak.upgrade() else { break };
+                let Some(producer) = weak.upgrade() else {
+                    break;
+                };
                 let publisher = Publisher(producer);
                 if publisher.0.core.journal.draining.load(Ordering::Acquire) {
                     break;
@@ -1416,36 +1494,62 @@ impl Publisher {
     pub(crate) fn ram_projection_proof(&self, account: &str) -> Option<ProjectionObservation> {
         self.projection_proof_inner(account, None)
     }
-    fn projection_proof_inner(&self, account: &str, ids: Option<&[String]>) -> Option<ProjectionObservation> {
+    fn projection_proof_inner(
+        &self,
+        account: &str,
+        ids: Option<&[String]>,
+    ) -> Option<ProjectionObservation> {
         self.sender().ok()?;
         let core = &self.0.core;
-        let gate=self.gate(account).ok()?;
-        let epoch=gate.epoch.load(Ordering::Acquire);
+        let gate = self.gate(account).ok()?;
+        let epoch = gate.epoch.load(Ordering::Acquire);
         let unowned = self.0.context.search.unowned_projection_stamp()?;
         let clean = || {
             if core.stats.poisoned.load(Ordering::Acquire)
                 || core.stats.requires_full_rebuild.load(Ordering::Acquire)
                 || self.0.context.search.publication_is_poisoned()
                 || !core.stats.running.load(Ordering::Acquire)
-            { return false; }
-            let Ok(erasing) = core.erasing.lock() else { return false; };
-            if erasing.contains_key(account) { return false; }
+            {
+                return false;
+            }
+            let Ok(erasing) = core.erasing.lock() else {
+                return false;
+            };
+            if erasing.contains_key(account) {
+                return false;
+            }
             drop(erasing);
-            let Ok(dirty) = core.dirty.lock() else { return false; };
+            let Ok(dirty) = core.dirty.lock() else {
+                return false;
+            };
             !dirty.keys().any(|(owner, _)| owner == account)
         };
-        if !clean() { return None; }
+        if !clean() {
+            return None;
+        }
         let proof = match ids {
             Some(ids) => core.projection_clock.observe_selected(account, ids)?,
             None => core.projection_clock.observe(account)?,
         };
-        (clean() && proof.is_current() && !gate.closed.load(Ordering::Acquire)
-            && gate.epoch.load(Ordering::Acquire)==epoch
+        (clean()
+            && proof.is_current()
+            && !gate.closed.load(Ordering::Acquire)
+            && gate.epoch.load(Ordering::Acquire) == epoch
             && self.0.context.search.unowned_projection_stamp() == Some(unowned))
-            .then_some(ProjectionObservation { local: proof, unowned,gate,epoch })
+        .then_some(ProjectionObservation {
+            local: proof,
+            unowned,
+            gate,
+            epoch,
+        })
     }
-    pub(crate) fn ram_projection_current(&self, account: &str, proof: &ProjectionObservation) -> bool {
-        self.ram_projection_proof(account).is_some_and(|current| Self::same_projection(proof, &current))
+    pub(crate) fn ram_projection_current(
+        &self,
+        account: &str,
+        proof: &ProjectionObservation,
+    ) -> bool {
+        self.ram_projection_proof(account)
+            .is_some_and(|current| Self::same_projection(proof, &current))
     }
     pub(crate) fn projection_is_current(
         &self,
@@ -1453,11 +1557,17 @@ impl Publisher {
         ids: &[String],
         proof: &ProjectionObservation,
     ) -> bool {
-        self.projection_proof(account,ids).is_some_and(|current| Self::same_projection(proof, &current))
+        self.projection_proof(account, ids)
+            .is_some_and(|current| Self::same_projection(proof, &current))
     }
-    pub(crate) fn same_projection(proof: &ProjectionObservation, current: &ProjectionObservation) -> bool {
-        proof.unowned == current.unowned && proof.epoch == current.epoch
-            && Arc::ptr_eq(&proof.gate, &current.gate) && proof.local.matches(&current.local)
+    pub(crate) fn same_projection(
+        proof: &ProjectionObservation,
+        current: &ProjectionObservation,
+    ) -> bool {
+        proof.unowned == current.unowned
+            && proof.epoch == current.epoch
+            && Arc::ptr_eq(&proof.gate, &current.gate)
+            && proof.local.matches(&current.local)
     }
     #[cfg(test)]
     pub(crate) fn set_test_hook(&self, hook: Option<PublicationTestHook>) {
@@ -1476,7 +1586,9 @@ impl PublicationTicket {
             return Err(error("publication exceeds reserved input"));
         }
         state.tracked_ids = ids;
-        if let Some(write)=&mut state.admission._projection_write {write.touched(&state.tracked_ids);}
+        if let Some(write) = &mut state.admission._projection_write {
+            write.touched(&state.tracked_ids);
+        }
         Ok(())
     }
     pub(crate) fn track_metadata_ids(&mut self, ids: Vec<String>) -> Result<()> {
@@ -1515,9 +1627,11 @@ impl PublicationTicket {
         )
     }
     fn handoff(state: TicketState, kind: Kind) -> Result<PublicationWaiter> {
-        let mut state=state;
-        if let Kind::Reconcile {ids,..}=&kind {
-            if let Some(write)=&mut state.admission._projection_write {write.touched(ids);}
+        let mut state = state;
+        if let Kind::Reconcile { ids, .. } = &kind {
+            if let Some(write) = &mut state.admission._projection_write {
+                write.touched(ids);
+            }
         }
         let (tx, rx) = oneshot::channel();
         let core = state.admission.core.clone();
@@ -1627,8 +1741,11 @@ impl Core {
         if let Ok(mut dirty) = self.dirty.lock() {
             for id in ids {
                 let key = (account.to_owned(), id.clone());
-                if dirty.len() >= self.options.max_pending_repair_keys && !dirty.contains_key(&key) {
-                    self.stats.requires_full_rebuild.store(true, Ordering::Release);
+                if dirty.len() >= self.options.max_pending_repair_keys && !dirty.contains_key(&key)
+                {
+                    self.stats
+                        .requires_full_rebuild
+                        .store(true, Ordering::Release);
                     self.stats.poisoned.store(true, Ordering::Release);
                     break;
                 }
@@ -1647,7 +1764,11 @@ impl Core {
             for (&account, messages) in intents {
                 for (&id, &mode) in messages {
                     let key = (account.to_owned(), id.to_owned());
-                    let completed = if full_source { PublicationMode::Rebuild } else { mode };
+                    let completed = if full_source {
+                        PublicationMode::Rebuild
+                    } else {
+                        mode
+                    };
                     if dirty
                         .get(&key)
                         .is_some_and(|pending| completed.covers(*pending))
@@ -1737,7 +1858,12 @@ async fn run_owner(context: Arc<Context>, core: Arc<Core>, mut receiver: mpsc::R
                 ..
             } => {
                 if context.search.publication_is_poisoned() {
-                    match context.owner().and_then(|owner| context.search.recover_publication_owned(owner).map_err(search_error)) {
+                    match context.owner().and_then(|owner| {
+                        context
+                            .search
+                            .recover_publication_owned(owner)
+                            .map_err(search_error)
+                    }) {
                         Ok(()) => reconcile(&context, &core, &jobs, true).await,
                         Err(reason) => Err(reason),
                     }
@@ -1756,10 +1882,19 @@ async fn run_owner(context: Arc<Context>, core: Arc<Core>, mut receiver: mpsc::R
             }
         };
         if let Err(reason) = &result {
-            let rebuild = matches!(jobs[0].kind, Kind::Reconcile { mode: PublicationMode::Rebuild, .. });
+            let rebuild = matches!(
+                jobs[0].kind,
+                Kind::Reconcile {
+                    mode: PublicationMode::Rebuild,
+                    ..
+                }
+            );
             // Rebuild splits these materialization failures. Revalidation has
             // already recorded the keys if an earlier attempt published.
-            if !rebuild || !(exceeds_rebuild_budget(reason) || crate::maintenance::is_missing_index_source(reason)) {
+            if !rebuild
+                || !(exceeds_rebuild_budget(reason)
+                    || crate::maintenance::is_missing_index_source(reason))
+            {
                 core.remember_dirty(&jobs);
             }
             core.stats
@@ -1799,7 +1934,8 @@ fn publication_intents(jobs: &[Job]) -> PublicationIntents<'_> {
         if let Kind::Reconcile { ids, mode } = &job.kind {
             let messages = intents.entry(job.account.as_str()).or_default();
             for id in ids {
-                messages.entry(id.as_str())
+                messages
+                    .entry(id.as_str())
                     .and_modify(|previous| *previous = previous.strongest(*mode))
                     .or_insert(*mode);
             }
@@ -1843,13 +1979,18 @@ async fn live_postures(
     if matches!(source.prepared_mail_posture(), PreparedMailPosture::Store(scope)
         if scope == *context.store.cache_scope().as_bytes())
     {
-        return requests.iter().map(|request| {
-            let posture = match snapshot.account(&request.account_id) {
-                Some(account) if account.exists && !account.zero_access => AccountPosture::Standard,
-                _ => AccountPosture::ZeroAccess,
-            };
-            (request.account_id.clone(), posture)
-        }).collect();
+        return requests
+            .iter()
+            .map(|request| {
+                let posture = match snapshot.account(&request.account_id) {
+                    Some(account) if account.exists && !account.zero_access => {
+                        AccountPosture::Standard
+                    }
+                    _ => AccountPosture::ZeroAccess,
+                };
+                (request.account_id.clone(), posture)
+            })
+            .collect();
     }
     let mut postures = BTreeMap::new();
     for request in requests {
@@ -1881,10 +2022,13 @@ async fn reconcile(
     let outcome = async {
         current_jobs(jobs)?;
         let intents = publication_intents(jobs);
-        let requests = intents.iter().map(|(&account, messages)| IndexPublicationRequest {
-            account_id: account.to_owned(),
-            stable_ids: messages.keys().map(|&id| id.to_owned()).collect(),
-        }).collect::<Vec<_>>();
+        let requests = intents
+            .iter()
+            .map(|(&account, messages)| IndexPublicationRequest {
+                account_id: account.to_owned(),
+                stable_ids: messages.keys().map(|&id| id.to_owned()).collect(),
+            })
+            .collect::<Vec<_>>();
         let mut force_rebuild = jobs.iter().any(|job| {
             matches!(
                 job.kind,
@@ -1895,11 +2039,15 @@ async fn reconcile(
             )
         });
         let metadata_jobs = jobs.iter().all(|job| {
-            matches!(job.kind, Kind::Reconcile {
-                mode: PublicationMode::Metadata | PublicationMode::AttachmentMetadata
-                    | PublicationMode::MetadataAndAttachment,
-                ..
-            })
+            matches!(
+                job.kind,
+                Kind::Reconcile {
+                    mode: PublicationMode::Metadata
+                        | PublicationMode::AttachmentMetadata
+                        | PublicationMode::MetadataAndAttachment,
+                    ..
+                }
+            )
         });
         let mut require_raw_snapshot = false;
         let mut revalidations = 0;
@@ -1914,7 +2062,9 @@ async fn reconcile(
                 match context.store.index_journal_max_seq().await {
                     Ok(seq) => Some(seq),
                     Err(reason) => {
-                        tracing::warn!("index publication journal: bound unavailable, rows kept: {reason}");
+                        tracing::warn!(
+                            "index publication journal: bound unavailable, rows kept: {reason}"
+                        );
                         None
                     }
                 }
@@ -1922,12 +2072,21 @@ async fn reconcile(
                 None
             };
             let journal_heads = if journal_active && !context.store.uses_sqlite() {
-                let keys = requests.iter().flat_map(|r| r.stable_ids.iter().map(|id| (r.account_id.as_str(), id.as_str()))).collect::<Vec<_>>();
+                let keys = requests
+                    .iter()
+                    .flat_map(|r| {
+                        r.stable_ids
+                            .iter()
+                            .map(|id| (r.account_id.as_str(), id.as_str()))
+                    })
+                    .collect::<Vec<_>>();
                 let mut heads = Vec::new();
                 for chunk in keys.chunks(mw_store::index_publication::MAX_INDEX_JOURNAL_BATCH) {
                     match context.store.index_journal_key_heads(chunk).await {
                         Ok(observed) => heads.extend(observed),
-                        Err(reason) => tracing::warn!("index publication journal: key bounds unavailable, rows kept: {reason}"),
+                        Err(reason) => tracing::warn!(
+                            "index publication journal: key bounds unavailable, rows kept: {reason}"
+                        ),
                     }
                 }
                 heads
@@ -1937,13 +2096,19 @@ async fn reconcile(
             let snapshot = source_snapshot(context, &requests, metadata_snapshot).await?;
             let postures = live_postures(context, &requests, &snapshot).await;
             let erase_account = |account: &str| {
-                snapshot.account(account).is_some_and(|row| !row.exists || row.zero_access)
+                snapshot
+                    .account(account)
+                    .is_some_and(|row| !row.exists || row.zero_access)
                     || postures.get(account) != Some(&mw_cache::AccountPosture::Standard)
             };
             // Start the full observation before a batch that might physically
             // erase an account. A metadata preview can then be discarded
             // without repeating a physical index operation.
-            if metadata_snapshot && requests.iter().any(|request| erase_account(&request.account_id)) {
+            if metadata_snapshot
+                && requests
+                    .iter()
+                    .any(|request| erase_account(&request.account_id))
+            {
                 require_raw_snapshot = true;
                 continue 'observe;
             }
@@ -1952,14 +2117,30 @@ async fn reconcile(
             // so a split does not read and parse the first half twice.
             let source_limit = (core.options.max_source_bytes as u64).min(MAX_SOURCE_READ);
             if force_rebuild {
-                let source_bytes = requests.iter().filter(|request| {
-                    postures.get(&request.account_id) == Some(&mw_cache::AccountPosture::Standard)
-                        && snapshot.account(&request.account_id).is_some_and(|account|
-                            account.exists && !account.zero_access && !account.indexing_restricted)
-                }).map(|request| request.stable_ids.iter()
-                    .filter_map(|id| snapshot.message(&request.account_id, id))
-                    .fold(0u64, |total, observation| total
-                        .saturating_add(bounded_source_cost(observation, source_limit).0)))
+                let source_bytes = requests
+                    .iter()
+                    .filter(|request| {
+                        postures.get(&request.account_id)
+                            == Some(&mw_cache::AccountPosture::Standard)
+                            && snapshot
+                                .account(&request.account_id)
+                                .is_some_and(|account| {
+                                    account.exists
+                                        && !account.zero_access
+                                        && !account.indexing_restricted
+                                })
+                    })
+                    .map(|request| {
+                        request
+                            .stable_ids
+                            .iter()
+                            .filter_map(|id| snapshot.message(&request.account_id, id))
+                            .fold(0u64, |total, observation| {
+                                total.saturating_add(
+                                    bounded_source_cost(observation, source_limit).0,
+                                )
+                            })
+                    })
                     .fold(0u64, u64::saturating_add);
                 if source_bytes > core.options.max_source_bytes as u64 {
                     return Err(error(SOURCE_BUDGET));
@@ -1982,7 +2163,8 @@ async fn reconcile(
                 if erase_account(&request.account_id) {
                     core.projection_clock.focus_changed(&request.account_id);
                     published = true;
-                    removed += context.search
+                    removed += context
+                        .search
                         .delete_account_physical_owned(context.owner()?, &request.account_id)
                         .map_err(|reason| {
                             context.search.poison_publication();
@@ -2009,23 +2191,24 @@ async fn reconcile(
                         continue;
                     };
                     considered += 1;
-                    let (mut current, current_oversized) = match context
-                        .search
-                        .publication_document(
+                    let (mut current, current_oversized) =
+                        match context.search.publication_document(
                             &request.account_id,
                             id,
                             MAX_SOURCE_READ,
                             core.options.max_prepared_bytes,
-                        )
-                    {
-                        Ok(doc) => (doc, false),
-                        // Old full documents can exceed today's read limit.
-                        // Rebuild them from bounded current source.
-                        Err(mw_search::SearchError::OversizedPublicationSource) => (None, true),
-                        Err(reason) => return Err(search_error(reason)),
-                    };
+                        ) {
+                            Ok(doc) => (doc, false),
+                            // Old full documents can exceed today's read limit.
+                            // Rebuild them from bounded current source.
+                            Err(mw_search::SearchError::OversizedPublicationSource) => (None, true),
+                            Err(reason) => return Err(search_error(reason)),
+                        };
                     let mode = intents[request.account_id.as_str()][id.as_str()];
-                    if mode == PublicationMode::AttachmentMetadata && !force_rebuild && !current_oversized {
+                    if mode == PublicationMode::AttachmentMetadata
+                        && !force_rebuild
+                        && !current_oversized
+                    {
                         // Repair only this existing index field; do not create an index or
                         // read raw MIME merely because a display projection was upgraded.
                         if let Some(mut doc) = current {
@@ -2083,10 +2266,22 @@ async fn reconcile(
                             return Err(error(SOURCE_BUDGET));
                         }
                         if oversized {
-                            oversized_document(&context.store, observation, source_limit, current.as_ref(), &content).await?
+                            oversized_document(
+                                &context.store,
+                                observation,
+                                source_limit,
+                                current.as_ref(),
+                                &content,
+                            )
+                            .await?
                         } else {
                             build_document(
-                                &context.store, observation, source_limit, current.as_ref(), &content, false,
+                                &context.store,
+                                observation,
+                                source_limit,
+                                current.as_ref(),
+                                &content,
+                                false,
                             )
                             .await?
                             .0
@@ -2094,7 +2289,8 @@ async fn reconcile(
                     };
                     let mailbox_changed = doc.mailbox_id != message.mailbox_id;
                     let previous_attachment = doc.has_attachment;
-                    let metadata_changed = patch_current(&mut doc, message, observation.meta.as_ref())?;
+                    let metadata_changed =
+                        patch_current(&mut doc, message, observation.meta.as_ref())?;
                     if mode.needs_attachment() && !force_rebuild {
                         doc.has_attachment =
                             attachment_flag(context, core, message, observation, &mut source_bytes)
@@ -2114,8 +2310,10 @@ async fn reconcile(
                             mailbox_changed
                         } else {
                             current.as_ref().is_none_or(|old| {
-                                old.to != doc.to || old.cc != doc.cc
-                                    || old.mailbox_id != doc.mailbox_id || old.account_id != doc.account_id
+                                old.to != doc.to
+                                    || old.cc != doc.cc
+                                    || old.mailbox_id != doc.mailbox_id
+                                    || old.account_id != doc.account_id
                             })
                         };
                         if focus_changed {
@@ -2134,7 +2332,10 @@ async fn reconcile(
                 let change_count = changes.len() as u64;
                 let search = Arc::clone(&context.search);
                 let owner = Arc::clone(context.owner()?);
-                let fences: Vec<_> = jobs.iter().map(|job| (Arc::clone(&job.gate), job.epoch)).collect();
+                let fences: Vec<_> = jobs
+                    .iter()
+                    .map(|job| (Arc::clone(&job.gate), job.epoch))
+                    .collect();
                 // Commit and reader reload do synchronous filesystem work.
                 // The owner waits for this single batch before it takes more
                 // work, so it remains the only writer on the blocking pool.
@@ -2142,8 +2343,11 @@ async fn reconcile(
                     if fences.iter().any(|(gate, epoch)| !gate.is_current(*epoch)) {
                         return Err(error("publication invalidated by account erasure"));
                     }
-                    search.publish_batch_owned(&owner, &changes).map_err(search_error)
-                }).await;
+                    search
+                        .publish_batch_owned(&owner, &changes)
+                        .map_err(search_error)
+                })
+                .await;
                 let receipt = match result {
                     Ok(Ok(receipt)) => receipt,
                     Ok(Err(reason)) => {
@@ -2162,14 +2366,16 @@ async fn reconcile(
                 };
                 published = true;
                 core.stats.batches.fetch_add(1, Ordering::Relaxed);
-                core.stats.changes.fetch_add(change_count, Ordering::Relaxed);
+                core.stats
+                    .changes
+                    .fetch_add(change_count, Ordering::Relaxed);
                 Some(receipt)
             };
             // Metadata updates reuse the indexed body. The second read needs
             // only owner, revision and content identity in that case. SQLite
             // journal acknowledgement still compares matching snapshot shapes.
-            let metadata_recheck = metadata_snapshot
-                || (!force_rebuild && !used_raw_source && journal_upto.is_none());
+            let metadata_recheck =
+                metadata_snapshot || (!force_rebuild && !used_raw_source && journal_upto.is_none());
             let after = source_snapshot(context, &requests, metadata_recheck).await?;
             let after_postures = live_postures(context, &requests, &after).await;
             let unchanged = if metadata_recheck {
@@ -2211,10 +2417,20 @@ async fn reconcile(
             if unchanged || journal_covered {
                 current_jobs(jobs)?;
                 if let Some(upto) = journal_upto {
-                    let keys = requests.iter().flat_map(|r| r.stable_ids.iter().map(|id| (r.account_id.as_str(), id.as_str(), upto))).collect::<Vec<_>>();
+                    let keys = requests
+                        .iter()
+                        .flat_map(|r| {
+                            r.stable_ids
+                                .iter()
+                                .map(|id| (r.account_id.as_str(), id.as_str(), upto))
+                        })
+                        .collect::<Vec<_>>();
                     acknowledge_journal(context, core, &keys).await;
                 } else if !journal_heads.is_empty() {
-                    let keys = journal_heads.iter().map(|(account,id,upto)| (account.as_str(),id.as_str(),*upto)).collect::<Vec<_>>();
+                    let keys = journal_heads
+                        .iter()
+                        .map(|(account, id, upto)| (account.as_str(), id.as_str(), *upto))
+                        .collect::<Vec<_>>();
                     acknowledge_journal(context, core, &keys).await;
                 }
                 core.complete_dirty(&intents, force_rebuild);
@@ -2250,19 +2466,19 @@ async fn reconcile(
 }
 /// Journal protocol step 3, on the owner after a validated index commit. A
 /// failure only leaves rows to replay, which reconcile to current source.
-async fn acknowledge_journal(
-    context: &Context,
-    core: &Core,
-    keys: &[(&str, &str, i64)],
-) {
+async fn acknowledge_journal(context: &Context, core: &Core, keys: &[(&str, &str, i64)]) {
     for chunk in keys.chunks(mw_store::index_publication::MAX_INDEX_JOURNAL_BATCH) {
         match context.store.index_journal_complete(chunk).await {
             Ok(removed) => {
-                core.journal.acknowledged.fetch_add(removed, Ordering::Relaxed);
+                core.journal
+                    .acknowledged
+                    .fetch_add(removed, Ordering::Relaxed);
             }
             Err(reason) => {
                 core.journal.ack_failures.fetch_add(1, Ordering::Relaxed);
-                tracing::warn!("index publication journal: acknowledgement failed, rows kept: {reason}");
+                tracing::warn!(
+                    "index publication journal: acknowledgement failed, rows kept: {reason}"
+                );
             }
         }
     }
@@ -2330,8 +2546,11 @@ pub(crate) fn patch_current(
             .unwrap_or(0)
     });
     let mailbox_changed = doc.mailbox_id != message.mailbox_id;
-    let changed = mailbox_changed || doc.keywords != keywords || doc.pinned != pinned
-        || doc.size != message.size || doc.date != date;
+    let changed = mailbox_changed
+        || doc.keywords != keywords
+        || doc.pinned != pinned
+        || doc.size != message.size
+        || doc.date != date;
     if mailbox_changed {
         doc.mailbox_id.clone_from(&message.mailbox_id);
     }
@@ -2354,18 +2573,25 @@ pub(crate) async fn build_document(
         .as_ref()
         .ok_or_else(|| error("source is no longer owned"))?;
     let limit = limit.min(MAX_SOURCE_READ);
-    let size = observation.envelope_bytes.unwrap_or(0)
+    let size = observation
+        .envelope_bytes
+        .unwrap_or(0)
         .saturating_add(observation.raw_body_bytes.unwrap_or(0));
     let body_over_budget = allow_envelope_only && size > limit;
     let (raw, envelope) = if body_over_budget {
-        let envelope = if observation.envelope_bytes.is_some_and(|bytes| bytes <= limit) {
+        let envelope = if observation
+            .envelope_bytes
+            .is_some_and(|bytes| bytes <= limit)
+        {
             store.index_publication_envelope(message, limit).await?
         } else {
             None
         };
         (None, envelope)
     } else {
-        let source = store.index_publication_source(message, limit).await?
+        let source = store
+            .index_publication_source(message, limit)
+            .await?
             .ok_or_else(|| error("source changed before index materialization"))?;
         (source.raw, source.envelope)
     };
@@ -2377,14 +2603,29 @@ pub(crate) async fn build_document(
         let slot = crate::engine::mime_permit().await;
         let (doc, incomplete) = tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            document_from_source(&message, pinned, raw, envelope, current.as_ref(), &content, true)
+            document_from_source(
+                &message,
+                pinned,
+                raw,
+                envelope,
+                current.as_ref(),
+                &content,
+                true,
+            )
         })
         .await
         .map_err(|reason| error(&format!("search MIME worker failed: {reason}")))??;
         return Ok((doc, incomplete || body_over_budget));
     }
-    let (doc, incomplete) =
-        document_from_source(message, pinned, raw, envelope, current, content, allow_envelope_only)?;
+    let (doc, incomplete) = document_from_source(
+        message,
+        pinned,
+        raw,
+        envelope,
+        current,
+        content,
+        allow_envelope_only,
+    )?;
     Ok((doc, incomplete || body_over_budget))
 }
 
@@ -2395,14 +2636,22 @@ async fn oversized_document(
     current: Option<&mw_search::IndexDoc>,
     content: &str,
 ) -> Result<mw_search::IndexDoc> {
-    if let Some(doc) = current.filter(|doc| {
-        !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content)
-    }) {
+    if let Some(doc) = current
+        .filter(|doc| !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content))
+    {
         return Ok(doc.clone());
     }
-    let message = observation.message.as_ref().ok_or_else(|| error("source is no longer owned"))?;
-    let mut email = if observation.envelope_bytes.is_some_and(|bytes| bytes <= limit) {
-        store.index_publication_envelope(message, limit).await?
+    let message = observation
+        .message
+        .as_ref()
+        .ok_or_else(|| error("source is no longer owned"))?;
+    let mut email = if observation
+        .envelope_bytes
+        .is_some_and(|bytes| bytes <= limit)
+    {
+        store
+            .index_publication_envelope(message, limit)
+            .await?
             .and_then(|bytes| serde_json::from_slice::<mw_jmap::Email>(&bytes).ok())
             .unwrap_or_default()
     } else {
@@ -2411,10 +2660,22 @@ async fn oversized_document(
     email.body_values.clear();
     email.received_at = message.internaldate.clone().or(email.received_at);
     email.size = message.size;
-    let filenames = email.attachments.iter().filter_map(|part| part.name.clone()).collect();
+    let filenames = email
+        .attachments
+        .iter()
+        .filter_map(|part| part.name.clone())
+        .collect();
     let mut doc = crate::search_index::build_index_doc(
-        &message.stable_id, &message.account_id, &message.mailbox_id, &email,
-        Vec::new(), filenames, String::new(), false, None, None,
+        &message.stable_id,
+        &message.account_id,
+        &message.mailbox_id,
+        &email,
+        Vec::new(),
+        filenames,
+        String::new(),
+        false,
+        None,
+        None,
     );
     doc.content_incomplete = true;
     Ok(doc)
@@ -2453,13 +2714,17 @@ fn document_from_source(
     if envelope_only {
         if let Some(doc) = current.filter(|doc| {
             !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content)
-        })
-        {
+        }) {
             let mut doc = doc.clone();
-            doc.from_addresses=email.from.iter().flatten().map(|a|a.email.clone()).collect();
-            doc.to_addresses=email.to.iter().flatten().map(|a|a.email.clone()).collect();
-            doc.cc_addresses=email.cc.iter().flatten().map(|a|a.email.clone()).collect();
-            doc.address_version=1;
+            doc.from_addresses = email
+                .from
+                .iter()
+                .flatten()
+                .map(|a| a.email.clone())
+                .collect();
+            doc.to_addresses = email.to.iter().flatten().map(|a| a.email.clone()).collect();
+            doc.cc_addresses = email.cc.iter().flatten().map(|a| a.email.clone()).collect();
+            doc.address_version = 1;
             doc.has_attachment = email.has_attachment;
             return Ok((doc, false));
         }
@@ -2515,7 +2780,10 @@ async fn erase(context: &Context, core: &Core, job: &Job) -> Result<IndexPublica
         erasing.insert(job.account.clone(), job.gate.clone());
     }
     if context.search.publication_is_poisoned() {
-        context.search.recover_publication_owned(context.owner()?).map_err(search_error)?;
+        context
+            .search
+            .recover_publication_owned(context.owner()?)
+            .map_err(search_error)?;
     }
     let removed = context
         .search
@@ -2617,7 +2885,10 @@ async fn finish_full_rebuild(
     Ok(receipt)
 }
 async fn repair_dirty(context: &Context, core: &Core) -> Result<IndexPublicationReceipt> {
-    context.search.recover_publication_owned(context.owner()?).map_err(search_error)?;
+    context
+        .search
+        .recover_publication_owned(context.owner()?)
+        .map_err(search_error)?;
     let mut dirty: Vec<((String, String), PublicationMode)> = core
         .dirty
         .lock()
@@ -2694,7 +2965,9 @@ async fn repair_dirty(context: &Context, core: &Core) -> Result<IndexPublication
         }
         let mut batches = vec![jobs.as_slice()];
         while let Some(batch) = batches.pop() {
-            if batch.is_empty() { continue; }
+            if batch.is_empty() {
+                continue;
+            }
             match reconcile(context, core, batch, true).await {
                 Ok(_) => {}
                 Err(reason) if exceeds_rebuild_budget(&reason) && batch.len() > 1 => {
@@ -2738,8 +3011,13 @@ mod intent_contract_tests {
         };
         budget.charge(&doc).unwrap();
         assert_eq!(budget.remaining, size - 1);
-        assert!(super::exceeds_rebuild_budget(&budget.charge(&doc).unwrap_err()));
-        let mut exact = super::PreparedDocumentBudget { remaining: size, exhausted: false };
+        assert!(super::exceeds_rebuild_budget(
+            &budget.charge(&doc).unwrap_err()
+        ));
+        let mut exact = super::PreparedDocumentBudget {
+            remaining: size,
+            exhausted: false,
+        };
         exact.charge(&doc).unwrap();
         assert_eq!(exact.remaining, 0);
     }

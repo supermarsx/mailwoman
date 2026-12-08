@@ -421,7 +421,11 @@ impl Admission {
         headers: &axum::http::HeaderMap,
     ) -> Option<std::net::IpAddr> {
         let config = self.forwarding.as_ref()?;
-        Some(crate::scope_mw::proxy::resolve(config, peer?.to_canonical(), headers))
+        Some(crate::scope_mw::proxy::resolve(
+            config,
+            peer?.to_canonical(),
+            headers,
+        ))
     }
 
     /// [`Self::admit`] for a request from `peer` with `headers`.

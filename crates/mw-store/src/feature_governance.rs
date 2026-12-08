@@ -425,7 +425,10 @@ mod tests {
             );
         }
         let registered = store.feature_governance_snapshot().await.unwrap();
-        assert_eq!(registered.revision, current.revision, "raw directory metadata does not create a verified policy target");
+        assert_eq!(
+            registered.revision, current.revision,
+            "raw directory metadata does not create a verified policy target"
+        );
         assert!(registered.native_targets.is_empty());
         assert!(
             registered.user_targets.is_empty(),

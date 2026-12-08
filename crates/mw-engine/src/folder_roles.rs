@@ -144,7 +144,8 @@ impl Engine {
     pub async fn mailbox_role_view(&self, account: &str) -> Result<RoleView> {
         let (identity, mailboxes) = self.store().account_username_and_mailboxes(account).await?;
         let revision = self.store().settings_read_revision().await?;
-        self.resolve_mailbox_role_view(account, &identity, mailboxes, &revision).await
+        self.resolve_mailbox_role_view(account, &identity, mailboxes, &revision)
+            .await
     }
 
     pub(super) async fn mailbox_role_view_for_get(
@@ -152,8 +153,8 @@ impl Engine {
         account: &str,
         with_cursors: bool,
     ) -> Result<MailboxGetView> {
-        let frame =
-            crate::request_scope::RequestFrame::current(account).filter(|frame| frame.get().is_none());
+        let frame = crate::request_scope::RequestFrame::current(account)
+            .filter(|frame| frame.get().is_none());
         if let Ok(snapshot) = self
             .store()
             .account_mailbox_snapshot(account, frame.is_some(), with_cursors)

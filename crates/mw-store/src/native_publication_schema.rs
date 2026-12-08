@@ -224,7 +224,8 @@ impl Store {
         &self,
         fence: &NativeAuthorityFence,
     ) -> Result<bool, StoreError> {
-        self.validate_native_publication_schema_with_extra(fence, "", "").await
+        self.validate_native_publication_schema_with_extra(fence, "", "")
+            .await
     }
     pub(super) async fn validate_native_publication_schema_with_extra(
         &self,
@@ -238,7 +239,13 @@ impl Store {
         let Some(expected) = fence.publication_schema() else {
             return Ok(false);
         };
-        self.validate_publication_schema_source(fence.versions(), expected, sqlite_extra, postgres_extra).await
+        self.validate_publication_schema_source(
+            fence.versions(),
+            expected,
+            sqlite_extra,
+            postgres_extra,
+        )
+        .await
     }
     pub(super) async fn validate_publication_schema_source(
         &self,
@@ -250,7 +257,8 @@ impl Store {
         if versions.store != self.cache_scope() {
             return Err(invalid("foreign publication schema source"));
         }
-        self.validate_publication_schema_stamp(expected, sqlite_extra, postgres_extra).await
+        self.validate_publication_schema_stamp(expected, sqlite_extra, postgres_extra)
+            .await
     }
     /// The required definitions are present and the current stamp equals
     /// `expected`. No fence is needed for either.
@@ -364,7 +372,9 @@ pub struct PostgresSnapshotFacts {
 }
 impl Store {
     /// `None` on SQLite. One bounded statement; used at start-up only.
-    pub async fn postgres_snapshot_facts(&self) -> Result<Option<PostgresSnapshotFacts>, StoreError> {
+    pub async fn postgres_snapshot_facts(
+        &self,
+    ) -> Result<Option<PostgresSnapshotFacts>, StoreError> {
         if self.backend.dialect() != Dialect::Postgres {
             return Ok(None);
         }
@@ -414,7 +424,10 @@ pub(super) fn fixture_restore_trigger(dialect: Dialect) -> &'static str {
 /// `(trigger, table)` of every required trigger of one dialect, without extras.
 #[cfg(test)]
 pub(super) fn required_triggers(pg: bool) -> Vec<(String, String)> {
-    triggers(pg).into_iter().map(|t| (t.name, t.table)).collect()
+    triggers(pg)
+        .into_iter()
+        .map(|t| (t.name, t.table))
+        .collect()
 }
 
 #[cfg(test)]
@@ -439,10 +452,18 @@ mod tests {
             include_str!("../migrations/0114_guard_input_publication.sql"),
         ] {
             for trigger in triggers_from(extra, true) {
-                assert!(TABLES.contains(&trigger.table.as_str()), "{}", trigger.table);
+                assert!(
+                    TABLES.contains(&trigger.table.as_str()),
+                    "{}",
+                    trigger.table
+                );
             }
         }
-        for table in ["authority_epoch", "settings_revision", "authority_change_log"] {
+        for table in [
+            "authority_epoch",
+            "settings_revision",
+            "authority_change_log",
+        ] {
             assert!(TABLES.contains(&table));
         }
     }
@@ -453,7 +474,10 @@ mod tests {
         assert!(pg.len() <= MAX_REQUIRED && triggers(false).len() <= MAX_REQUIRED);
         let kind = |name: &str| pg.iter().find(|t| t.name == name).map(|t| t.kind);
         // 0078: AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ... FOR EACH STATEMENT.
-        assert_eq!(kind("settings_revision_setting_policy"), Some(4 | 8 | 16 | 32));
+        assert_eq!(
+            kind("settings_revision_setting_policy"),
+            Some(4 | 8 | 16 | 32)
+        );
         // 0078's eleven minus its three identity triggers (retired by 0123),
         // plus 0123's guard-key row trigger and its TRUNCATE statement trigger.
         assert_eq!(
@@ -462,8 +486,15 @@ mod tests {
                 .count(),
             10
         );
-        for retired in ["settings_revision_identity_principal", "settings_revision_identity_binding", "settings_revision_session_principal"] {
-            assert!(pg.iter().all(|t| t.name != retired), "{retired} is retired by 0123");
+        for retired in [
+            "settings_revision_identity_principal",
+            "settings_revision_identity_binding",
+            "settings_revision_session_principal",
+        ] {
+            assert!(
+                pg.iter().all(|t| t.name != retired),
+                "{retired} is retired by 0123"
+            );
         }
         assert_eq!(kind("settings_revision_guard_keys"), Some(1 | 4 | 8 | 16));
         assert_eq!(kind("settings_revision_guard_keys_truncate"), Some(32));

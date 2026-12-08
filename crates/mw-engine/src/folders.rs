@@ -874,30 +874,65 @@ impl Engine {
             uidvalidity: m.uidvalidity,
         };
         let chunk = 200usize.min(self.index_publication_status().max_batch_documents);
-        let mut messages = self.folder_removal_page(account_id,id,chunk).await?;
-        let mut publication = if messages.is_empty() { None } else {
-            let ids = messages.iter().map(|message| message.stable_id.clone()).collect();
-            Some(self.index_publisher.mail_mutation(account_id, ids).await.map_err(|e|set_error(&e))?)
+        let mut messages = self.folder_removal_page(account_id, id, chunk).await?;
+        let mut publication = if messages.is_empty() {
+            None
+        } else {
+            let ids = messages
+                .iter()
+                .map(|message| message.stable_id.clone())
+                .collect();
+            Some(
+                self.index_publisher
+                    .mail_mutation(account_id, ids)
+                    .await
+                    .map_err(|e| set_error(&e))?,
+            )
         };
         match rt.backend.delete_mailbox(&mbref).await {
-            Ok(())|Err(EngineError::MailboxNotFound(_))=>{},
-            Err(error)=>return Err(set_error(&error)),
+            Ok(()) | Err(EngineError::MailboxNotFound(_)) => {}
+            Err(error) => return Err(set_error(&error)),
         }
         // Each page is bounded; an atomic empty-only deletion closes the final
         // enumeration/cascade race. Continuous arrivals cannot loop forever.
-        let mut deleted=false;
+        let mut deleted = false;
         for _ in 0..64 {
             if !messages.is_empty() {
-                let failed=self.remove_emails_locally(account_id,&messages,false,publication.take()).await;
-                if let Some((_,why))=failed.into_iter().next() {
-                    return Err(set_err("serverFail",format!("deleted on the mail server, but cached cleanup must be retried: {why}")));
+                let failed = self
+                    .remove_emails_locally(account_id, &messages, false, publication.take())
+                    .await;
+                if let Some((_, why)) = failed.into_iter().next() {
+                    return Err(set_err(
+                        "serverFail",
+                        format!(
+                            "deleted on the mail server, but cached cleanup must be retried: {why}"
+                        ),
+                    ));
                 }
             }
-            if self.store().delete_mailbox_if_empty(account_id,id).await.map_err(|e|server_fail(&e))? {deleted=true;break;}
-            messages=self.folder_removal_page(account_id,id,chunk).await?;
-            if messages.is_empty(){return Err(set_err("serverFail","the cached folder changed ownership during cleanup"));}
+            if self
+                .store()
+                .delete_mailbox_if_empty(account_id, id)
+                .await
+                .map_err(|e| server_fail(&e))?
+            {
+                deleted = true;
+                break;
+            }
+            messages = self.folder_removal_page(account_id, id, chunk).await?;
+            if messages.is_empty() {
+                return Err(set_err(
+                    "serverFail",
+                    "the cached folder changed ownership during cleanup",
+                ));
+            }
         }
-        if !deleted {return Err(set_err("serverFail","the mail server deleted the folder; bounded cache cleanup is pending, retry to continue"));}
+        if !deleted {
+            return Err(set_err(
+                "serverFail",
+                "the mail server deleted the folder; bounded cache cleanup is pending, retry to continue",
+            ));
+        }
         if let Err(e) = self
             .record_change(account_id, ChangeType::Mailbox, id, ChangeOp::Destroyed)
             .await
@@ -919,9 +954,26 @@ impl Engine {
     /// and reported in `notDestroyed` with `mailwomanMovedTo`; when it is
     /// already in Trash, or there is no Trash on the server, it stays where it
     /// is and is reported as `forbidden`.
-    async fn folder_removal_page(&self,account:&str,mailbox:&str,limit:usize)->Result<Vec<mw_store::Message>,Value> {
-        let ids=self.store().list_message_ids(mailbox,limit as i64,0).await.map_err(|e|server_fail(&e))?;
-        Ok(self.store().get_account_messages(account,&ids).await.map_err(|e|server_fail(&e))?.into_iter().flatten().filter(|message|message.mailbox_id==mailbox).collect())
+    async fn folder_removal_page(
+        &self,
+        account: &str,
+        mailbox: &str,
+        limit: usize,
+    ) -> Result<Vec<mw_store::Message>, Value> {
+        let ids = self
+            .store()
+            .list_message_ids(mailbox, limit as i64, 0)
+            .await
+            .map_err(|e| server_fail(&e))?;
+        Ok(self
+            .store()
+            .get_account_messages(account, &ids)
+            .await
+            .map_err(|e| server_fail(&e))?
+            .into_iter()
+            .flatten()
+            .filter(|message| message.mailbox_id == mailbox)
+            .collect())
     }
 
     pub(super) async fn destroy_emails(
@@ -935,7 +987,11 @@ impl Engine {
         let mut upstream: Vec<(mw_store::Message, MessageRef)> = Vec::new();
         let mut names: HashMap<String, String> = HashMap::new();
         let mut seen: HashSet<&str> = HashSet::new();
-        let ids: Vec<String> = ids.iter().filter(|id| seen.insert(id.as_str())).cloned().collect();
+        let ids: Vec<String> = ids
+            .iter()
+            .filter(|id| seen.insert(id.as_str()))
+            .cloned()
+            .collect();
         let mut batch = if ids.len() > 1 {
             match self.store().get_account_messages(account_id, &ids).await {
                 Ok(rows) => Some(rows.into_iter()),
@@ -972,13 +1028,28 @@ impl Engine {
             }
         }
 
-        let owned_ids: Vec<String> = local.iter().map(|message|message.stable_id.clone())
-            .chain(upstream.iter().map(|(message,_)|message.stable_id.clone())).collect();
-        let mut publication = if owned_ids.is_empty() { None } else {
-            match self.index_publisher.mail_mutation(account_id, owned_ids.clone()).await {
+        let owned_ids: Vec<String> = local
+            .iter()
+            .map(|message| message.stable_id.clone())
+            .chain(
+                upstream
+                    .iter()
+                    .map(|(message, _)| message.stable_id.clone()),
+            )
+            .collect();
+        let mut publication = if owned_ids.is_empty() {
+            None
+        } else {
+            match self
+                .index_publisher
+                .mail_mutation(account_id, owned_ids.clone())
+                .await
+            {
                 Ok(ticket) => Some(ticket),
                 Err(error) => {
-                    for id in owned_ids { not_destroyed.insert(id, super::publication_refusal(&error)); }
+                    for id in owned_ids {
+                        not_destroyed.insert(id, super::publication_refusal(&error));
+                    }
                     return (Vec::new(), not_destroyed);
                 }
             }
@@ -993,7 +1064,10 @@ impl Engine {
         // destroy can be retried.
         let mut draft_copies: Vec<(String, MessageRef)> = Vec::new();
         for message in &local {
-            if let Some(at) = self.upstream_draft_ref(account_id, &message.stable_id).await {
+            if let Some(at) = self
+                .upstream_draft_ref(account_id, &message.stable_id)
+                .await
+            {
                 draft_copies.push((message.stable_id.clone(), at));
             }
         }
@@ -1002,10 +1076,14 @@ impl Engine {
             match rt.backend.expunge_messages(&refs).await {
                 Ok(()) => {}
                 Err(EngineError::Unsupported(why)) => {
-                    tracing::info!("the mail server keeps {} discarded draft copies: {why}", refs.len());
+                    tracing::info!(
+                        "the mail server keeps {} discarded draft copies: {why}",
+                        refs.len()
+                    );
                 }
                 Err(e) => {
-                    let failed: HashSet<String> = draft_copies.drain(..).map(|(id, _)| id).collect();
+                    let failed: HashSet<String> =
+                        draft_copies.drain(..).map(|(id, _)| id).collect();
                     local.retain(|message| !failed.contains(&message.stable_id));
                     for id in failed {
                         not_destroyed.insert(id, set_error(&e));
@@ -1017,15 +1095,17 @@ impl Engine {
         if !upstream.is_empty() {
             let refs: Vec<MessageRef> = upstream.iter().map(|(_, r)| r.clone()).collect();
             match rt.backend.expunge_messages(&refs).await {
-                Ok(()) => local.extend(upstream.into_iter().map(|(message,_)|message)),
+                Ok(()) => local.extend(upstream.into_iter().map(|(message, _)| message)),
                 Err(EngineError::Unsupported(why)) => {
                     // The fallback reserves its own move publication. Release
                     // this ticket first even with a one-job admission budget.
-                    if let Some(ticket)=publication.as_mut() { let _=ticket.track(Vec::new()); }
+                    if let Some(ticket) = publication.as_mut() {
+                        let _ = ticket.track(Vec::new());
+                    }
                     drop(publication.take());
                     for (message, _) in upstream {
-                        let id=message.stable_id;
-                        let mailbox_id=message.mailbox_id;
+                        let id = message.stable_id;
+                        let mailbox_id = message.mailbox_id;
                         let outcome = self
                             .destroy_into_trash(account_id, rt, &id, &mailbox_id, &why)
                             .await;
@@ -1040,10 +1120,12 @@ impl Engine {
             }
         }
 
-        let failed = self.remove_emails_locally(account_id, &local, true, publication).await;
+        let failed = self
+            .remove_emails_locally(account_id, &local, true, publication)
+            .await;
         let mut destroyed = Vec::new();
         for message in &local {
-            let id=&message.stable_id;
+            let id = &message.stable_id;
             match failed.iter().find(|(f, _)| f == id) {
                 Some((_, why)) => {
                     not_destroyed.insert(id.clone(), set_err("serverFail", why.clone()));
@@ -1077,7 +1159,8 @@ impl Engine {
             .into_iter()
             .find(|m| m.role.as_deref() == Some("trash") && m.uidvalidity != 0);
         match trash {
-            Some(t) if t.id != mailbox_id => match self.move_email(account_id, rt, id, &t.id).await {
+            Some(t) if t.id != mailbox_id => match self.move_email(account_id, rt, id, &t.id).await
+            {
                 Ok(()) => json!({
                     "type": "forbidden",
                     "description": format!(
@@ -1105,27 +1188,51 @@ impl Engine {
         touch_mailboxes: bool,
         publication: Option<crate::index_publication::MailMutationPublication>,
     ) -> Vec<(String, String)> {
-        if items.is_empty() { return Vec::new(); }
-        let ids = items.iter().map(|message|message.stable_id.clone()).collect::<Vec<_>>();
+        if items.is_empty() {
+            return Vec::new();
+        }
+        let ids = items
+            .iter()
+            .map(|message| message.stable_id.clone())
+            .collect::<Vec<_>>();
         let mut publication = match publication {
             Some(ticket) => ticket,
-            None => match self.index_publisher.mail_mutation(account_id, ids.clone()).await {
+            None => match self
+                .index_publisher
+                .mail_mutation(account_id, ids.clone())
+                .await
+            {
                 Ok(ticket) => ticket,
                 Err(error) => {
                     tracing::warn!("index admission before message removal failed: {error}");
-                    return items.iter().map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string())).collect();
+                    return items
+                        .iter()
+                        .map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string()))
+                        .collect();
                 }
             },
         };
         if let Err(error) = publication.track(ids) {
             tracing::warn!("index admission before message removal failed: {error}");
-            return items.iter().map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string())).collect();
+            return items
+                .iter()
+                .map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string()))
+                .collect();
         }
         let mut gone: Vec<String> = Vec::new();
         let mut failed = Vec::new();
         // W11: every deletion and its Email (and Mailbox) change rows commit in
         // one transaction.
-        match self.store().delete_messages_with_index_debt(account_id, items, touch_mailboxes, publication.deferred()).await {
+        match self
+            .store()
+            .delete_messages_with_index_debt(
+                account_id,
+                items,
+                touch_mailboxes,
+                publication.deferred(),
+            )
+            .await
+        {
             Ok(deleted) => {
                 for (message, done) in items.iter().zip(deleted) {
                     let id = &message.stable_id;
@@ -1139,7 +1246,10 @@ impl Engine {
             }
             Err(e) => {
                 tracing::warn!("removing messages from the cache failed: {e}");
-                return items.iter().map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string())).collect();
+                return items
+                    .iter()
+                    .map(|message| (message.stable_id.clone(), SERVER_FAIL_TEXT.to_string()))
+                    .collect();
             }
         }
         publication.complete(gone.clone(), false).await;

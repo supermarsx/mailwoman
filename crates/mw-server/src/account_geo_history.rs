@@ -21,8 +21,8 @@
 //! authentication log. The user can forget the history; the forgotten
 //! countries are not re-seeded from the log. Entries older than the retention
 //! are ignored and swept; rows are removed when the identity is retired.
-use mw_store::Store;
 use mw_engine::security::{CountryLookup, country_lookup};
+use mw_store::Store;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, net::IpAddr};
 
@@ -74,12 +74,21 @@ impl History {
         {
             self.c.remove(oldest);
         }
-        self.c.push(Entry { cc: cc.to_owned(), first: now, last: now, n: 1 });
+        self.c.push(Entry {
+            cc: cc.to_owned(),
+            first: now,
+            last: now,
+            n: 1,
+        });
     }
     /// Countries last seen within `days` of `now`.
     pub(crate) fn active(&self, now: i64, days: i64) -> BTreeSet<String> {
         let floor = now - days * 86_400;
-        self.c.iter().filter(|e| e.last >= floor).map(|e| e.cc.clone()).collect()
+        self.c
+            .iter()
+            .filter(|e| e.last >= floor)
+            .map(|e| e.cc.clone())
+            .collect()
     }
     /// Drop entries older than `days`; true when anything was removed.
     pub(crate) fn prune(&mut self, now: i64, days: i64) -> bool {
@@ -129,10 +138,17 @@ async fn seed(store: &Store, account: &str, cleared: i64) -> History {
         .signin_history(account, i64::MAX, Some("success"), 200)
         .await
         .unwrap_or_default();
-    let mut history = History { v: 1, seeded: true, cleared, c: Vec::new() };
+    let mut history = History {
+        v: 1,
+        seeded: true,
+        cleared,
+        c: Vec::new(),
+    };
     // Oldest first so first/last come out right.
     for event in events.iter().rev().filter(|e| e.ts > cleared) {
-        let Some(ip) = event.ip.parse::<IpAddr>().ok() else { continue };
+        let Some(ip) = event.ip.parse::<IpAddr>().ok() else {
+            continue;
+        };
         if let CountryLookup::Known(cc) = country_lookup(Some(ip)) {
             history.record(&cc, event.ts);
         }
@@ -196,7 +212,9 @@ fn sweep_if_due(store: &Store, now: i64) {
     static LAST: AtomicI64 = AtomicI64::new(0);
     let last = LAST.load(Ordering::Relaxed);
     if now - last < SWEEP_EVERY_SECS
-        || LAST.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err()
+        || LAST
+            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
     {
         return;
     }
@@ -255,14 +273,21 @@ mod tests {
     fn the_list_is_bounded_and_evicts_the_oldest_last_seen() {
         let mut h = History::default();
         for i in 0..MAX_COUNTRIES {
-            let cc = format!("{}{}", (b'A' + (i / 26) as u8) as char, (b'A' + (i % 26) as u8) as char);
+            let cc = format!(
+                "{}{}",
+                (b'A' + (i / 26) as u8) as char,
+                (b'A' + (i % 26) as u8) as char
+            );
             h.record(&cc, 1000 + i as i64);
         }
         assert_eq!(h.c.len(), MAX_COUNTRIES);
         h.record("ZZ", 5000);
         assert_eq!(h.c.len(), MAX_COUNTRIES, "still bounded");
         assert!(h.c.iter().any(|e| e.cc == "ZZ"));
-        assert!(!h.c.iter().any(|e| e.cc == "AA"), "oldest last-seen went first");
+        assert!(
+            !h.c.iter().any(|e| e.cc == "AA"),
+            "oldest last-seen went first"
+        );
         // Refreshing an old entry protects it.
         h.record("AB", 6000);
         h.record("YY", 7000);
@@ -276,8 +301,14 @@ mod tests {
         h.record("PT", 100 * DAY);
         h.record("DE", 300 * DAY);
         let now = 400 * DAY;
-        assert_eq!(h.active(now, 365), ["DE", "PT"].iter().map(|s| s.to_string()).collect());
-        assert_eq!(h.active(now, 100), ["DE"].iter().map(|s| s.to_string()).collect());
+        assert_eq!(
+            h.active(now, 365),
+            ["DE", "PT"].iter().map(|s| s.to_string()).collect()
+        );
+        assert_eq!(
+            h.active(now, 100),
+            ["DE"].iter().map(|s| s.to_string()).collect()
+        );
         assert!(h.prune(now, 100));
         assert_eq!(h.c.len(), 1);
         assert!(!h.prune(now, 100));
@@ -288,7 +319,10 @@ mod tests {
         let mut h = History::default();
         h.record("PT", 10);
         let raw = serde_json::to_string(&h).unwrap();
-        assert_eq!(raw, r#"{"v":1,"seeded":true,"cleared":0,"c":[{"cc":"PT","first":10,"last":10,"n":1}]}"#);
+        assert_eq!(
+            raw,
+            r#"{"v":1,"seeded":true,"cleared":0,"c":[{"cc":"PT","first":10,"last":10,"n":1}]}"#
+        );
     }
 
     #[test]
@@ -301,7 +335,9 @@ mod tests {
     }
 
     async fn state() -> Store {
-        Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
@@ -317,7 +353,10 @@ mod tests {
         assert_eq!(usual_countries(store, acct).await.len(), 2);
         // Sweep with a window that excludes everything but keeps nothing to remember.
         assert_eq!(sweep(store, now + 400 * DAY, 365).await >= 1, true);
-        assert!(load(store, acct).await.is_none(), "an empty, never-forgotten row is removed");
+        assert!(
+            load(store, acct).await.is_none(),
+            "an empty, never-forgotten row is removed"
+        );
         // Forget keeps a marker and does not reseed from the log.
         record_success(store, acct, "PT").await;
         assert!(forget(store, acct).await);

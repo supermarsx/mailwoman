@@ -7,30 +7,29 @@
 
 pub mod analytics_secret;
 pub mod authority_publication;
-pub mod primary_policy_snapshot;
-pub mod native_admission_snapshot;
 pub mod encryption;
-pub mod header_envelope;
 pub mod focus_contacts;
+pub mod header_envelope;
 pub mod index_publication;
+pub mod mail_data_publication;
 /// t50hp-e30: message_state / message_keyword (0125), query builders and audit.
 pub mod message_projection;
-pub mod mail_data_publication;
-mod settings_limited;
+pub mod native_admission_snapshot;
+pub mod primary_policy_snapshot;
 mod publication_mutations;
-pub use header_envelope::{HeaderEnvelope,HEADER_ENVELOPE_VERSION};
+mod settings_limited;
+pub use header_envelope::{HEADER_ENVELOPE_VERSION, HeaderEnvelope};
 pub mod encryption_report;
 // 0073 (t39-e11 N8): AI provider profiles (sealed key) and local-endpoint egress grants.
 pub mod assist_profiles;
-mod selection_export;
 pub mod auth_failures;
 mod auth_logs;
 pub mod branding;
 pub mod config_backup_secret;
-mod hosting_connections;
-pub mod identity_principal;
 pub mod feature_subjects;
 pub mod final_gate_snapshot;
+mod hosting_connections;
+pub mod identity_principal;
 pub mod linked_accounts;
 pub mod oidc_provider;
 pub mod personal_delivery;
@@ -39,60 +38,63 @@ pub mod personal_records;
 pub mod provider_accounts;
 pub mod request_protection;
 pub mod request_protection_model;
-mod security_center;
 pub mod sec_state;
-pub mod verdict_source;
+mod security_center;
+mod selection_export;
 mod signin_challenges;
+pub mod verdict_source;
 pub use auth_logs::{AuthLogEvent, AuthLogLimits, AuthLogQuery, AuthSurface};
 pub use hosting_connections::{HostingConnectionRow, HostingCredentialChange, HostingMutation};
 pub mod audit_identity;
-pub mod diag;
-pub mod database_observability;
 pub mod database_growth;
-pub mod pool_telemetry;
-pub mod pool_policy;
-pub mod pg_settings_check;
-pub mod sqlite_page_cache;
+pub mod database_observability;
+pub mod diag;
 mod message_cache;
+pub mod pg_settings_check;
+pub mod pool_policy;
+pub mod pool_telemetry;
+pub mod sqlite_page_cache;
 mod websocket_cookie_handoff;
 pub use websocket_cookie_handoff::WebsocketPrimaryActor;
-pub mod database_maintenance;
 pub mod background_maintenance;
 pub mod body_cache_expiry;
+pub mod breach;
 pub mod change_log_retention;
-pub mod folder_target;
-pub mod diagnostics;
-mod directory_display;
-pub mod feature_governance;
-pub mod feature_profiles;
-pub mod groups;
-pub mod jobs;
-pub mod retention_archive;
-pub mod user_retention;
-pub mod user_pim_retention;
-pub mod personal_settings;
-mod smtp_policy_cache;
 pub mod client_errors;
 pub mod client_timing;
-pub mod metrics_bucket;
-pub mod dsr;
-pub mod usage;
-pub mod data_map;
-pub mod erasure;
-pub mod scrub;
-pub mod breach;
 pub mod compliance;
 pub mod cookies;
+pub mod data_map;
+pub mod database_maintenance;
+pub mod diagnostics;
+mod directory_display;
+pub mod dsr;
+pub mod erasure;
+pub mod feature_governance;
+pub mod feature_profiles;
+pub mod folder_target;
+pub mod groups;
+pub mod jobs;
+pub mod metrics_bucket;
+pub mod personal_settings;
 pub mod privacy;
 pub mod rc_handles;
 pub mod request_metrics;
+pub mod retention_archive;
+pub mod scrub;
 pub mod signin_admission;
+mod smtp_policy_cache;
+pub mod usage;
 pub mod user_directory;
 pub mod user_lifecycle;
-pub use security_center::{AuthedSessionUnit, LinkedOrigin, RememberedDevice, SecuritySession, SessionDevice, SigninEvent};
+pub mod user_pim_retention;
+pub mod user_retention;
+pub use security_center::{
+    AuthedSessionUnit, LinkedOrigin, RememberedDevice, SecuritySession, SessionDevice, SigninEvent,
+};
 mod admin_accounts;
-pub mod ephemeral;
 mod admin_passkeys;
+pub mod ephemeral;
 pub use admin_passkeys::{AdminPasskey, AdminSessionFactor};
 pub mod account_drafts;
 pub mod contact_photos;
@@ -110,8 +112,17 @@ pub use domain_config::{
 };
 mod sieve_scripts;
 mod upstream_outbox;
-pub use upstream_outbox::{ClaimOutcome, ClaimedIntent, Confirmation, Confirmed, DraftDeleted, DraftIngested, FlagsWritten, IntentOrigin, IntentState, IntentTally, OutboxHead, OutboxIntent, OutboxWrite, Relocated, Reverted, ServerCoords, UpstreamNotice, DEFAULT_BACKLOG_CAP as UPSTREAM_DEFAULT_BACKLOG_CAP, FIELD_APPEND as UPSTREAM_FIELD_APPEND, FIELD_EXPUNGE_COPY as UPSTREAM_FIELD_EXPUNGE_COPY, FIELD_LOCATION as UPSTREAM_FIELD_LOCATION, MAX_BACKLOG_CAP as UPSTREAM_MAX_BACKLOG_CAP, MIN_BACKLOG_CAP as UPSTREAM_MIN_BACKLOG_CAP, SHADOW_GONE as UPSTREAM_SHADOW_GONE, flag_field as upstream_flag_field, flag_of_field as upstream_flag_of_field};
 pub use sieve_scripts::{SieveReplaceResult, SieveScriptRow};
+pub use upstream_outbox::{
+    ClaimOutcome, ClaimedIntent, Confirmation, Confirmed,
+    DEFAULT_BACKLOG_CAP as UPSTREAM_DEFAULT_BACKLOG_CAP, DraftDeleted, DraftIngested,
+    FIELD_APPEND as UPSTREAM_FIELD_APPEND, FIELD_EXPUNGE_COPY as UPSTREAM_FIELD_EXPUNGE_COPY,
+    FIELD_LOCATION as UPSTREAM_FIELD_LOCATION, FlagsWritten, IntentOrigin, IntentState,
+    IntentTally, MAX_BACKLOG_CAP as UPSTREAM_MAX_BACKLOG_CAP,
+    MIN_BACKLOG_CAP as UPSTREAM_MIN_BACKLOG_CAP, OutboxHead, OutboxIntent, OutboxWrite, Relocated,
+    Reverted, SHADOW_GONE as UPSTREAM_SHADOW_GONE, ServerCoords, UpstreamNotice,
+    flag_field as upstream_flag_field, flag_of_field as upstream_flag_of_field,
+};
 mod account_query;
 mod cache;
 pub use admin_accounts::{AdminAccountRow, AdminRoleGrant, AdminRoleRow, AdminSessionRow};
@@ -126,21 +137,27 @@ mod v5;
 // unchanged so `mw-engine`/`mw-server` are untouched.
 mod backend;
 mod sqlite_live;
-/// `MW_SQLITE_WRITER` (in-process SQLite write gate), for the startup check.
-pub use sqlite_live::write_gate::{Mode as SqliteWriterMode, parse_mode as parse_sqlite_writer_mode};
 /// Queue of a write job in the SQLite group-commit writer (`MW_SQLITE_WRITER=group`).
-pub use sqlite_live::sqlite_writer::{EscalationGuard, Lane as WriteLane, LaneRequest as WriteLaneRequest, WriteEscalation};
-mod sqlite_startup;
+pub use sqlite_live::sqlite_writer::{
+    EscalationGuard, Lane as WriteLane, LaneRequest as WriteLaneRequest, WriteEscalation,
+};
+/// `MW_SQLITE_WRITER` (in-process SQLite write gate), for the startup check.
+pub use sqlite_live::write_gate::{
+    Mode as SqliteWriterMode, parse_mode as parse_sqlite_writer_mode,
+};
 mod generation_files;
-pub use generation_files::retirement::{RetainedDatabase, RetainedDatabaseReport, RetireDatabaseRequest, RetiredDatabase};
-mod lifecycle_copy_guard;
-pub mod online_copy;
-pub mod online_maintenance;
-pub mod online_control;
-pub mod generation_maintenance;
+mod sqlite_startup;
+pub use generation_files::retirement::{
+    RetainedDatabase, RetainedDatabaseReport, RetireDatabaseRequest, RetiredDatabase,
+};
 mod dialect;
+pub mod generation_maintenance;
+mod lifecycle_copy_guard;
 mod migrate;
 mod migrate_complete;
+pub mod online_control;
+pub mod online_copy;
+pub mod online_maintenance;
 // V6 (0007) additive repo methods (t6-e11 MOUNT). New `Store` methods + row
 // structs over the 0007 tables, reusing the frozen dual-backend query layer;
 // no existing query or public item is touched.
@@ -262,8 +279,8 @@ pub use v9_tail::{
 };
 
 pub use cache::{
-    Account, AccountKind, AccountMailboxSnapshot, IngestThread, Mailbox, MailboxUpsert, Message, MessageLocation, MessageMoveCoordinates, MessageUpsert,
-    NewAccount, OwnedMailboxPage,
+    Account, AccountKind, AccountMailboxSnapshot, IngestThread, Mailbox, MailboxUpsert, Message,
+    MessageLocation, MessageMoveCoordinates, MessageUpsert, NewAccount, OwnedMailboxPage,
 };
 pub use redact::Redacted;
 pub use seal::{SealError, ServerKey};
@@ -285,8 +302,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use sqlx::postgres::PgPoolOptions;
 use sqlx::Connection as _;
+use sqlx::postgres::PgPoolOptions;
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
 };
@@ -385,7 +402,9 @@ impl Store {
     }
 
     /// Whether live maintenance must use bounded SQLite reclamation.
-    pub fn uses_sqlite(&self) -> bool { matches!(self.backend, Backend::Sqlite(_)) }
+    pub fn uses_sqlite(&self) -> bool {
+        matches!(self.backend, Backend::Sqlite(_))
+    }
 
     /// Open a store, selecting the backend by DSN (plan §1.1):
     ///
@@ -433,8 +452,14 @@ impl Store {
             Some(live) => Some(live.pin().await),
             None => None,
         };
-        if existing_pin.as_ref().is_some_and(|pin| pin.pool().is_closed()) {
-            if opening.as_ref().is_some_and(|entry| entry.files.conversion_active()) {
+        if existing_pin
+            .as_ref()
+            .is_some_and(|pin| pin.pool().is_closed())
+        {
+            if opening
+                .as_ref()
+                .is_some_and(|entry| entry.files.conversion_active())
+            {
                 return Err(sqlx::Error::Protocol("Cannot reopen a closed SQLite manager while conversion ownership is retained; complete recovery or restart the process".into()).into());
             }
             existing_pin = None;
@@ -450,7 +475,9 @@ impl Store {
             .busy_timeout(Duration::from_secs(5))
             .synchronous(SqliteSynchronous::Normal)
             .pragma("recursive_triggers", "ON");
-        if let Some(file) = &db_file { opts = opts.filename(file); }
+        if let Some(file) = &db_file {
+            opts = opts.filename(file);
+        }
         // PRAGMA key is the first configured statement on every pooled connection.
         encryption::init();
         let mut keyed = false;
@@ -463,9 +490,19 @@ impl Store {
                 use encryption::{EncryptionError as E, EncryptionMode as M};
                 match (cfg.mode, encrypted, cfg.key.as_ref()) {
                     (M::Required, _, None) => return Err(E::KeyMissingButRequired.into()),
-                    (M::Required, false, Some(_)) => return Err(E::PlaintextButRequired(file.display().to_string()).into()),
-                    (M::Off, true, _) => return Err(E::Config("an encrypted live database cannot be opened with encryption off".into()).into()),
-                    (M::Optional, true, None) => return Err(E::EncryptedNoKey(file.display().to_string()).into()),
+                    (M::Required, false, Some(_)) => {
+                        return Err(E::PlaintextButRequired(file.display().to_string()).into());
+                    }
+                    (M::Off, true, _) => {
+                        return Err(E::Config(
+                            "an encrypted live database cannot be opened with encryption off"
+                                .into(),
+                        )
+                        .into());
+                    }
+                    (M::Optional, true, None) => {
+                        return Err(E::EncryptedNoKey(file.display().to_string()).into());
+                    }
                     (_, true, key) => key,
                     _ => None,
                 }
@@ -475,18 +512,30 @@ impl Store {
             if let Some(key) = requested_key {
                 opts = opts.pragma("key", encryption::key_pragma(key));
                 keyed = true;
-                if existing_pin.is_none() && matches!(encryption::probe_file(file)?,encryption::FileState::Missing|encryption::FileState::Empty) {
-                    encryption::note_created(file,key);
+                if existing_pin.is_none()
+                    && matches!(
+                        encryption::probe_file(file)?,
+                        encryption::FileState::Missing | encryption::FileState::Empty
+                    )
+                {
+                    encryption::note_created(file, key);
                 }
             }
         }
         if let Some(pin) = existing_pin {
             // A second Store may share the generation manager, but never bypass
             // the caller's SQLCipher key validation by borrowing an existing pool.
-            let mut check = sqlx::SqliteConnection::connect_with(&opts).await.map_err(|error| {
-                match &db_file {Some(file)=>StoreError::Encryption(encryption::classify_open_error(file,error,keyed)),None=>StoreError::Db(error)}
-            })?;
-            let checked = sqlx::query("SELECT schema_version FROM pragma_schema_version").execute(&mut check).await;
+            let mut check = sqlx::SqliteConnection::connect_with(&opts)
+                .await
+                .map_err(|error| match &db_file {
+                    Some(file) => {
+                        StoreError::Encryption(encryption::classify_open_error(file, error, keyed))
+                    }
+                    None => StoreError::Db(error),
+                })?;
+            let checked = sqlx::query("SELECT schema_version FROM pragma_schema_version")
+                .execute(&mut check)
+                .await;
             let closed = check.close().await;
             checked?;
             closed?;
@@ -497,10 +546,12 @@ impl Store {
             // WAL persists in the file. Only the generation owner sets it;
             // pooled and validation connections inherit it on open.
             let recovery = opts.clone().journal_mode(SqliteJournalMode::Wal);
-            sqlite_startup::prepare(&recovery).await.map_err(|e| match &db_file {
-                Some(f) => StoreError::Encryption(encryption::classify_open_error(f, e, keyed)),
-                None => StoreError::Db(e),
-            })?;
+            sqlite_startup::prepare(&recovery)
+                .await
+                .map_err(|e| match &db_file {
+                    Some(f) => StoreError::Encryption(encryption::classify_open_error(f, e, keyed)),
+                    None => StoreError::Db(e),
+                })?;
         }
         let pool = SqlitePoolOptions::new()
             .max_connections(5)
@@ -536,7 +587,9 @@ impl Store {
         // Populate durable verified feature targets once at startup. A bounded
         // legacy backfill must never make sign-in or the store unavailable.
         if let Err(error) = store.backfill_feature_subjects().await {
-            eprintln!("[mw-store] feature profile targets incomplete until fresh verified sign-in: {error}");
+            eprintln!(
+                "[mw-store] feature profile targets incomplete until fresh verified sign-in: {error}"
+            );
         }
         store.configure_pool_at_startup().await?;
         store.warn_on_postgres_settings().await;
@@ -568,35 +621,63 @@ impl Store {
     pub async fn open_in_memory(key: ServerKey) -> Result<Self, StoreError> {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
-            .connect_with(SqliteConnectOptions::from_str("sqlite::memory:")?.pragma("recursive_triggers", "ON"))
+            .connect_with(
+                SqliteConnectOptions::from_str("sqlite::memory:")?
+                    .pragma("recursive_triggers", "ON"),
+            )
             .await?;
         Self::init_sqlite(pool, key).await
     }
 
     async fn init_sqlite(pool: SqlitePool, key: ServerKey) -> Result<Self, StoreError> {
-        Self::init_sqlite_with_opening(pool,key,None,false).await
+        Self::init_sqlite_with_opening(pool, key, None, false).await
     }
-    async fn init_sqlite_with_opening(pool:SqlitePool,key:ServerKey,opening:Option<&crate::sqlite_live::Opening>,encrypted:bool)->Result<Self,StoreError>{
+    async fn init_sqlite_with_opening(
+        pool: SqlitePool,
+        key: ServerKey,
+        opening: Option<&crate::sqlite_live::Opening>,
+        encrypted: bool,
+    ) -> Result<Self, StoreError> {
         // Only new databases: existing NONE-mode databases need an explicit offline rebuild.
-        let mut initial=pool.acquire().await?;
-        let tables:i64=sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetch_one(&mut *initial).await?;
-        if tables==0 {
-            sqlx::query("PRAGMA auto_vacuum=INCREMENTAL").execute(&mut *initial).await?;
+        let mut initial = pool.acquire().await?;
+        let tables: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+        )
+        .fetch_one(&mut *initial)
+        .await?;
+        if tables == 0 {
+            sqlx::query("PRAGMA auto_vacuum=INCREMENTAL")
+                .execute(&mut *initial)
+                .await?;
             // WAL initializes a database header before any table is created, so
             // SQLite needs this tiny EMPTY-database rebuild to install pointer maps.
             sqlx::query("VACUUM").execute(&mut *initial).await?;
         }
         drop(initial);
-        if opening.is_some() { eprintln!("[mw-store] SQLite startup: normal pool ready; checking schema migrations"); }
+        if opening.is_some() {
+            eprintln!("[mw-store] SQLite startup: normal pool ready; checking schema migrations");
+        }
         sqlx::migrate!("./migrations").run(&pool).await?;
-        if opening.is_some() { eprintln!("[mw-store] SQLite startup: schema ready; initializing metadata"); }
-        let live=match opening {Some(entry)=>entry.register(pool,encrypted),None=>crate::sqlite_live::LiveSqlite::unmanaged(pool)};
-        let mut store = Self::finish_sqlite(live,key).await?;
-        if opening.is_some() { store.configure_pool_at_startup().await?; }
-        if opening.is_some() { eprintln!("[mw-store] SQLite startup: metadata and connection pool ready"); }
+        if opening.is_some() {
+            eprintln!("[mw-store] SQLite startup: schema ready; initializing metadata");
+        }
+        let live = match opening {
+            Some(entry) => entry.register(pool, encrypted),
+            None => crate::sqlite_live::LiveSqlite::unmanaged(pool),
+        };
+        let mut store = Self::finish_sqlite(live, key).await?;
+        if opening.is_some() {
+            store.configure_pool_at_startup().await?;
+        }
+        if opening.is_some() {
+            eprintln!("[mw-store] SQLite startup: metadata and connection pool ready");
+        }
         Ok(store)
     }
-    async fn finish_sqlite(live:crate::sqlite_live::LiveSqlite,key:ServerKey)->Result<Self,StoreError>{
+    async fn finish_sqlite(
+        live: crate::sqlite_live::LiveSqlite,
+        key: ServerKey,
+    ) -> Result<Self, StoreError> {
         let store = Self {
             backend: Backend::Sqlite(live),
             key,
@@ -612,7 +693,9 @@ impl Store {
         // Populate durable verified feature targets once at startup. A bounded
         // legacy backfill must never make sign-in or the store unavailable.
         if let Err(error) = store.backfill_feature_subjects().await {
-            eprintln!("[mw-store] feature profile targets incomplete until fresh verified sign-in: {error}");
+            eprintln!(
+                "[mw-store] feature profile targets incomplete until fresh verified sign-in: {error}"
+            );
         }
         Ok(store)
     }
@@ -736,14 +819,19 @@ impl Store {
     /// Keep this predicate in the original row read, without adding a second
     /// policy/marker query to every ordinary request when linking is disabled.
     pub async fn get_primary_session(&self, id: &str) -> Result<Session, StoreError> {
-        self.get_primary_session_with_activity(id).await.map(|(session, _)| session)
+        self.get_primary_session_with_activity(id)
+            .await
+            .map(|(session, _)| session)
     }
 
     /// Same authoritative primary-session read and credential fences, with a
     /// fresh telemetry timestamp from that SAME row. This is not an auth cache.
     /// Unreadable/null last_seen is returned as None: telemetry must retain its
     /// original UPDATE path instead of changing authentication behavior.
-    pub async fn get_primary_session_with_activity(&self, id: &str) -> Result<(Session, Option<String>), StoreError> {
+    pub async fn get_primary_session_with_activity(
+        &self,
+        id: &str,
+    ) -> Result<(Session, Option<String>), StoreError> {
         let row=q("SELECT id,account_id,username,jmap_url,api_url,sealed_creds,last_seen FROM sessions WHERE id=?1 AND linked_internal=0")
             .bind(id).fetch_optional(&self.backend).await?.ok_or(StoreError::NotFound)?;
         let session = Session {
@@ -881,15 +969,23 @@ impl Store {
     /// Fresh exact-key reads, without policy memoization or name folding.
     /// Bounded chunks avoid an unbounded SQL parameter/document allocation.
     /// Callers retain responsibility for precedence and parse order.
-    pub async fn get_settings_exact(&self, keys: &[String]) -> Result<std::collections::HashMap<String, String>, StoreError> {
+    pub async fn get_settings_exact(
+        &self,
+        keys: &[String],
+    ) -> Result<std::collections::HashMap<String, String>, StoreError> {
         let sql = match self.backend.dialect() {
-            backend::Dialect::Sqlite => "SELECT key,value FROM settings WHERE key IN (SELECT value FROM json_each(?1))",
-            backend::Dialect::Postgres => "SELECT key,value FROM settings WHERE key IN (SELECT value FROM json_array_elements_text(?1::json))",
+            backend::Dialect::Sqlite => {
+                "SELECT key,value FROM settings WHERE key IN (SELECT value FROM json_each(?1))"
+            }
+            backend::Dialect::Postgres => {
+                "SELECT key,value FROM settings WHERE key IN (SELECT value FROM json_array_elements_text(?1::json))"
+            }
         };
         let mut found = std::collections::HashMap::new();
         for chunk in keys.chunks(256) {
-            let encoded = serde_json::to_string(chunk)
-                .map_err(|error| StoreError::Corrupt(format!("setting keys could not serialize: {error}")))?;
+            let encoded = serde_json::to_string(chunk).map_err(|error| {
+                StoreError::Corrupt(format!("setting keys could not serialize: {error}"))
+            })?;
             for row in q(sql).bind(encoded).fetch_all(&self.backend).await? {
                 found.insert(row.get_string("key"), row.get_string("value"));
             }
@@ -1330,32 +1426,61 @@ mod tests {
     #[tokio::test]
     async fn settings_exact_batch_is_fresh_case_sensitive_and_bounded() {
         let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
-        let keys=(0..257).map(|index|format!("exact-{index}")).collect::<Vec<_>>();
-        store.set_setting(&keys[0],"nul\0value").await.unwrap();
-        store.set_setting(&keys[256],"last").await.unwrap();
-        store.set_setting("EXACT-0","different case").await.unwrap();
-        let (found,reads)=crate::pool_telemetry::measure_queries(store.get_settings_exact(&keys)).await;
-        let found=found.unwrap();assert_eq!(found.len(),2);assert_eq!(found[&keys[0]],"nul\0value");
-        assert_eq!(reads.read.calls,2);
-        store.set_setting(&keys[0],"fresh").await.unwrap();
-        assert_eq!(store.get_settings_exact(&keys[..1]).await.unwrap()[&keys[0]],"fresh");
-        let (empty,reads)=crate::pool_telemetry::measure_queries(store.get_settings_exact(&[])).await;
-        assert!(empty.unwrap().is_empty());assert_eq!(reads.read.calls,0);
-        store.close().await;assert!(store.get_settings_exact(&keys[..1]).await.is_err());
+        let keys = (0..257)
+            .map(|index| format!("exact-{index}"))
+            .collect::<Vec<_>>();
+        store.set_setting(&keys[0], "nul\0value").await.unwrap();
+        store.set_setting(&keys[256], "last").await.unwrap();
+        store
+            .set_setting("EXACT-0", "different case")
+            .await
+            .unwrap();
+        let (found, reads) =
+            crate::pool_telemetry::measure_queries(store.get_settings_exact(&keys)).await;
+        let found = found.unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[&keys[0]], "nul\0value");
+        assert_eq!(reads.read.calls, 2);
+        store.set_setting(&keys[0], "fresh").await.unwrap();
+        assert_eq!(
+            store.get_settings_exact(&keys[..1]).await.unwrap()[&keys[0]],
+            "fresh"
+        );
+        let (empty, reads) =
+            crate::pool_telemetry::measure_queries(store.get_settings_exact(&[])).await;
+        assert!(empty.unwrap().is_empty());
+        assert_eq!(reads.read.calls, 0);
+        store.close().await;
+        assert!(store.get_settings_exact(&keys[..1]).await.is_err());
     }
 
     #[tokio::test]
     async fn settings_exact_batch_postgres() {
-        let Ok(url)=std::env::var("MW_TEST_PG") else { eprintln!("SKIP: MW_TEST_PG absent"); return; };
-        let store=Store::open(&url,ServerKey::generate()).await.unwrap();
-        let prefix=format!("exact-fixture-{}",uuid::Uuid::new_v4());
-        let keys=(0..257).map(|index|format!("{prefix}-{index}")).collect::<Vec<_>>();
-        store.set_setting(&keys[0],"quote \" and Unicode é").await.unwrap();
-        store.set_setting(&keys[256],"last").await.unwrap();
-        let (found,reads)=crate::pool_telemetry::measure_queries(store.get_settings_exact(&keys)).await;
-        let found=found.unwrap();assert_eq!(found.len(),2);assert_eq!(found[&keys[0]],"quote \" and Unicode é");assert_eq!(reads.read.calls,2);
-        store.set_setting(&keys[0],"fresh").await.unwrap();
-        assert_eq!(store.get_settings_exact(&keys[..1]).await.unwrap()[&keys[0]],"fresh");
+        let Ok(url) = std::env::var("MW_TEST_PG") else {
+            eprintln!("SKIP: MW_TEST_PG absent");
+            return;
+        };
+        let store = Store::open(&url, ServerKey::generate()).await.unwrap();
+        let prefix = format!("exact-fixture-{}", uuid::Uuid::new_v4());
+        let keys = (0..257)
+            .map(|index| format!("{prefix}-{index}"))
+            .collect::<Vec<_>>();
+        store
+            .set_setting(&keys[0], "quote \" and Unicode é")
+            .await
+            .unwrap();
+        store.set_setting(&keys[256], "last").await.unwrap();
+        let (found, reads) =
+            crate::pool_telemetry::measure_queries(store.get_settings_exact(&keys)).await;
+        let found = found.unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[&keys[0]], "quote \" and Unicode é");
+        assert_eq!(reads.read.calls, 2);
+        store.set_setting(&keys[0], "fresh").await.unwrap();
+        assert_eq!(
+            store.get_settings_exact(&keys[..1]).await.unwrap()[&keys[0]],
+            "fresh"
+        );
         q("DELETE FROM settings WHERE key IN (SELECT value FROM json_array_elements_text(?1::json))")
             .bind(serde_json::to_string(&keys).unwrap()).execute(&store.backend).await.unwrap();
         store.close().await;

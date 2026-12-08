@@ -150,22 +150,29 @@ fn theft_action(s: &str) -> u8 {
     }
 }
 async fn config(state: &AppState) -> std::sync::Arc<Config> {
-    crate::fixture_profile::measure(crate::fixture_profile::Phase::SessionWatchConfig, config_inner(state)).await
+    crate::fixture_profile::measure(
+        crate::fixture_profile::Phase::SessionWatchConfig,
+        config_inner(state),
+    )
+    .await
 }
 async fn config_inner(state: &AppState) -> std::sync::Arc<Config> {
-    if let Some(current)=crate::published_guard_context::current().await {
-        current.used(crate::published_guard_context::Guard::Watch);return current.inputs.watch();
+    if let Some(current) = crate::published_guard_context::current().await {
+        current.used(crate::published_guard_context::Guard::Watch);
+        return current.inputs.watch();
     }
     let b = sec_cfg::values(&state.store, session_binding::PREFIX).await;
     let t = sec_cfg::values(&state.store, "security.theft.").await;
     let a = sec_cfg::values(&state.store, "security.alerts.").await;
-    std::sync::Arc::new(from_values(&b,&t,&a))
+    std::sync::Arc::new(from_values(&b, &t, &a))
 }
-pub(crate) fn prepare_published_inputs(rows:&[crate::settings_registry::Effective])->std::sync::Arc<Config> {
-    let values=sec_cfg::Values::from_pairs(rows.iter().map(|r|(r.key.clone(),r.value.clone())));
-    std::sync::Arc::new(from_values(&values,&values,&values))
+pub(crate) fn prepare_published_inputs(
+    rows: &[crate::settings_registry::Effective],
+) -> std::sync::Arc<Config> {
+    let values = sec_cfg::Values::from_pairs(rows.iter().map(|r| (r.key.clone(), r.value.clone())));
+    std::sync::Arc::new(from_values(&values, &values, &values))
 }
-fn from_values(b:&sec_cfg::Values,t:&sec_cfg::Values,a:&sec_cfg::Values)->Config {
+fn from_values(b: &sec_cfg::Values, t: &sec_cfg::Values, a: &sec_cfg::Values) -> Config {
     Config {
         binding: session_binding::Policy::from_values(b),
         rules: theft::Rules::from_values(t, a),
@@ -222,7 +229,9 @@ fn geo_cache() -> &'static Mutex<HashMap<uuid::Uuid, Certified<bool>>> {
 /// The mirror, when this request may reuse settings rows: bounded mode on
 /// SQLite AND the request runs on published inputs (whose cold validation
 /// requires the settings-revision triggers).
-async fn reuse_mirror(state: &AppState) -> Option<std::sync::Arc<mw_store::authority_publication::mirror::EpochMirror>> {
+async fn reuse_mirror(
+    state: &AppState,
+) -> Option<std::sync::Arc<mw_store::authority_publication::mirror::EpochMirror>> {
     let mirror = crate::request_inputs::snapshot::mirror(state)?;
     crate::published_guard_context::current().await?;
     Some(mirror)
@@ -346,7 +355,10 @@ async fn geo_failure_alerts(state: &AppState) -> bool {
         return crate::geo_lookup::session_alerts_on_failure(state).await;
     };
     let key = state.store.cache_scope();
-    let cached = geo_cache().lock().ok().and_then(|cache| cache.get(&key).copied());
+    let cached = geo_cache()
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&key).copied());
     if let Some((value, built)) = cached
         && mirror.globals_unchanged(built)
     {
@@ -437,7 +449,9 @@ where
     // native_sessions (bearer) has no authority trigger: never certified.
     // Strictly BEFORE the recheck's first read (EpochMirror correctness note).
     let stamped = (!bearer)
-        .then(|| crate::request_inputs::snapshot::mirror(state).and_then(|mirror| mirror.stamp_gen()))
+        .then(|| {
+            crate::request_inputs::snapshot::mirror(state).and_then(|mirror| mirror.stamp_gen())
+        })
         .flatten();
     let verdict = recheck().await?;
     let certificate = match stamped {
@@ -681,7 +695,14 @@ async fn inspect(
     // t50hp-e9: the configuration feeds decisions first; the source is
     // observed once, right before this guard's first effect (record write,
     // alert, revocation, step-up flag, sweep): see `watch_effect`.
-    if let Err(response) = crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::Watch).await { return Some(response); }
+    if let Err(response) = crate::request_inputs::decision_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::Watch,
+    )
+    .await
+    {
+        return Some(response);
+    }
     let mut observed = false;
     let cfg = config(state).await;
     let want_country_alert = cfg.rules.country_alert;
@@ -698,7 +719,9 @@ async fn inspect(
     let fp = session_binding::derive(&secret, &client, country.as_deref(), ip, cfg.binding.attrs);
 
     let Some(mut sec) = load(state, &hash).await else {
-        if let Err(response) = watch_effect(state, &mut observed).await { return Some(response); }
+        if let Err(response) = watch_effect(state, &mut observed).await {
+            return Some(response);
+        }
         return create_or_reuse(
             state, target, &cfg, &hash, fp, country, &net, t, headers, ext,
         )
@@ -879,7 +902,9 @@ async fn inspect(
         && geo_failure_alerts(state).await
         && sec.debounce("countryUnavailable", t, 86_400)
     {
-        if let Err(response) = watch_effect(state, &mut observed).await { return Some(response); }
+        if let Err(response) = watch_effect(state, &mut observed).await {
+            return Some(response);
+        }
         let user = alerts::user_prefs(state, &sec.account).await;
         alerts::raise(
             state,
@@ -901,7 +926,9 @@ async fn inspect(
     }
     if (!events.is_empty() || level > 0)
         && let Err(response) = watch_effect(state, &mut observed).await
-    { return Some(response); }
+    {
+        return Some(response);
+    }
     for e in events {
         alerts::raise(state, e, &prefs).await;
     }
@@ -939,7 +966,9 @@ async fn inspect(
             || c.sec.fp != sec.fp
     });
     if changed {
-        if let Err(response) = watch_effect(state, &mut observed).await { return Some(response); }
+        if let Err(response) = watch_effect(state, &mut observed).await {
+            return Some(response);
+        }
         save(state, &hash, &sec).await;
     } else {
         // Keep the in-memory history current without a write.
@@ -947,7 +976,9 @@ async fn inspect(
         remember(&hash, &sec, saved_at);
     }
     if sweep_due() {
-        if let Err(response) = watch_effect(state, &mut observed).await { return Some(response); }
+        if let Err(response) = watch_effect(state, &mut observed).await {
+            return Some(response);
+        }
         sweep_if_due(state, cfg.rules.retention_days);
     }
     gate
@@ -959,7 +990,11 @@ async fn inspect(
 /// follow it without another wait on the source.
 async fn watch_effect(state: &AppState, observed: &mut bool) -> Result<(), Response> {
     if !*observed {
-        crate::request_inputs::effect_boundary(&state.store, crate::published_guard_context::Guard::Watch).await?;
+        crate::request_inputs::effect_boundary(
+            &state.store,
+            crate::published_guard_context::Guard::Watch,
+        )
+        .await?;
         *observed = true;
     }
     Ok(())
@@ -979,12 +1014,19 @@ async fn step_up_gate(state: &AppState, target: &Target, headers: &HeaderMap) ->
             .map(IntoResponse::into_response);
     }
     let session = match crate::request_inputs::stored_session(
-        &state.store, &target.token, crate::published_guard_context::Guard::Watch,
-    ).await {
+        &state.store,
+        &target.token,
+        crate::published_guard_context::Guard::Watch,
+    )
+    .await
+    {
         Err(response) => return Some(response),
         Ok(Some(session)) => session,
         Ok(None) => {
-            #[cfg(test)] crate::request_inputs::test_control::record(|counts| counts.legacy_guard_session_reads += 1);
+            #[cfg(test)]
+            crate::request_inputs::test_control::record(|counts| {
+                counts.legacy_guard_session_reads += 1
+            });
             match state.store.get_primary_session(&target.token).await {
                 Ok(session) => session,
                 Err(_) => return None,
@@ -1013,13 +1055,25 @@ async fn create_or_reuse(
         state.store.get_admin_session(hash).await.ok().flatten()
     } else {
         match crate::request_inputs::stored_session(
-            &state.store, &target.token, crate::published_guard_context::Guard::Watch,
-        ).await {
+            &state.store,
+            &target.token,
+            crate::published_guard_context::Guard::Watch,
+        )
+        .await
+        {
             Err(response) => return Some(response),
             Ok(Some(session)) => Some(session.account_id),
             Ok(None) => {
-                #[cfg(test)] crate::request_inputs::test_control::record(|counts| counts.legacy_guard_session_reads += 1);
-                state.store.get_primary_session(&target.token).await.ok().map(|session| session.account_id)
+                #[cfg(test)]
+                crate::request_inputs::test_control::record(|counts| {
+                    counts.legacy_guard_session_reads += 1
+                });
+                state
+                    .store
+                    .get_primary_session(&target.token)
+                    .await
+                    .ok()
+                    .map(|session| session.account_id)
             }
         }
     };
@@ -1216,7 +1270,9 @@ pub(crate) mod test_control {
         });
         output
     }
-    pub(crate) async fn measure<F: std::future::Future>(future: F) -> (F::Output, Counts, Option<AppState>) {
+    pub(crate) async fn measure<F: std::future::Future>(
+        future: F,
+    ) -> (F::Output, Counts, Option<AppState>) {
         COUNTS
             .scope(std::cell::RefCell::new(Counts::default()), async {
                 STATE

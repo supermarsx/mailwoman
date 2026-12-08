@@ -23,7 +23,9 @@ impl Store {
     /// Delete one session-security state row. Returns whether a row existed.
     pub async fn delete_sec_state(&self, key: &str) -> Result<bool, StoreError> {
         if !PREFIXES.iter().any(|p| key.starts_with(p)) {
-            return Err(StoreError::Corrupt("not a session-security state key".into()));
+            return Err(StoreError::Corrupt(
+                "not a session-security state key".into(),
+            ));
         }
         Ok(q("DELETE FROM settings WHERE key = ?1")
             .bind(key)

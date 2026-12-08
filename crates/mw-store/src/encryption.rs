@@ -45,7 +45,9 @@ pub enum EncryptionError {
         "db.encryption=required but the database file {0} is not encrypted; run `mailwoman db encrypt` first"
     )]
     PlaintextButRequired(String),
-    #[error("db.encryption=required but no database key is configured (MW_DB_KEY / MW_DB_KEY_FILE / MW_DB_KEY_COMMAND)")]
+    #[error(
+        "db.encryption=required but no database key is configured (MW_DB_KEY / MW_DB_KEY_FILE / MW_DB_KEY_COMMAND)"
+    )]
     KeyMissingButRequired,
     #[error("the database file {0} is encrypted but no database key is configured")]
     EncryptedNoKey(String),
@@ -142,7 +144,8 @@ impl DbKey {
         }
         if s.len() < 16 {
             return Err(EncryptionError::Key(
-                "a passphrase must be at least 16 characters (or give a 64-character hex key)".into(),
+                "a passphrase must be at least 16 characters (or give a 64-character hex key)"
+                    .into(),
             ));
         }
         let mut k = [0u8; 32];
@@ -235,11 +238,11 @@ impl EncryptionConfig {
                 Err(EncryptionError::PlaintextButRequired(shown))
             }
             (EncryptionMode::Required, _, Some(k)) => Ok(Some(k)),
-            (EncryptionMode::Off, FileState::NotPlaintext, _) => Err(EncryptionError::Config(
-                format!(
+            (EncryptionMode::Off, FileState::NotPlaintext, _) => {
+                Err(EncryptionError::Config(format!(
                     "{shown} is not a plain SQLite file but db.encryption=off; set MW_DB_ENCRYPTION=optional|required and provide the key, or run `mailwoman db decrypt`"
-                ),
-            )),
+                )))
+            }
             (EncryptionMode::Off, _, _) => Ok(None),
             (EncryptionMode::Optional, FileState::NotPlaintext, None) => {
                 Err(EncryptionError::EncryptedNoKey(shown))
@@ -322,16 +325,17 @@ pub fn resolve_key_from_env(
         ));
     }
     if let Some(t) = test_var
-        && let Some(v) = env_nonempty(t) {
-            return Ok((
-                Some(DbKey::from_secret(&v)?),
-                Some(KeySourceInfo {
-                    kind: "test-env",
-                    detail: t.into(),
-                    age_secs: None,
-                }),
-            ));
-        }
+        && let Some(v) = env_nonempty(t)
+    {
+        return Ok((
+            Some(DbKey::from_secret(&v)?),
+            Some(KeySourceInfo {
+                kind: "test-env",
+                detail: t.into(),
+                age_secs: None,
+            }),
+        ));
+    }
     Ok((None, None))
 }
 
@@ -395,13 +399,11 @@ pub fn init() {
 }
 
 /// Connection options for a file database, with `PRAGMA key` first when a key is given.
-pub fn connect_options(
-    path: &Path,
-    key: Option<&DbKey>,
-    create: bool,
-) -> SqliteConnectOptions {
+pub fn connect_options(path: &Path, key: Option<&DbKey>, create: bool) -> SqliteConnectOptions {
     init();
-    let mut o = SqliteConnectOptions::new().filename(path).create_if_missing(create);
+    let mut o = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(create);
     if let Some(k) = key {
         o = o.pragma("key", k.pragma_value().as_str().to_owned());
     }
@@ -443,7 +445,10 @@ fn quote_ident(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
 }
 
-async fn table_names(conn: &mut SqliteConnection, schema: &str) -> Result<Vec<String>, EncryptionError> {
+async fn table_names(
+    conn: &mut SqliteConnection,
+    schema: &str,
+) -> Result<Vec<String>, EncryptionError> {
     let sql = format!(
         "SELECT name FROM {}.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
         quote_ident(schema)
@@ -453,7 +458,9 @@ async fn table_names(conn: &mut SqliteConnection, schema: &str) -> Result<Vec<St
 }
 
 /// `(table, row count)` for every user table, in name order.
-pub async fn table_counts(conn: &mut SqliteConnection) -> Result<Vec<(String, i64)>, EncryptionError> {
+pub async fn table_counts(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<(String, i64)>, EncryptionError> {
     let mut out = Vec::new();
     for t in table_names(conn, "main").await? {
         let n: i64 = sqlx::query(&format!("SELECT count(*) FROM {}", quote_ident(&t)))
@@ -482,10 +489,7 @@ async fn table_digest(conn: &mut SqliteConnection, table: &str) -> Result<String
         .map(|c| format!("quote({})", quote_ident(c)))
         .collect::<Vec<_>>()
         .join(" || char(31) || ");
-    let sql = format!(
-        "SELECT {expr} AS r FROM {} ORDER BY 1",
-        quote_ident(table)
-    );
+    let sql = format!("SELECT {expr} AS r FROM {} ORDER BY 1", quote_ident(table));
     let rows = sqlx::query(&sql).fetch_all(&mut *conn).await?;
     let mut h = Sha256::new();
     for r in rows {
@@ -544,7 +548,10 @@ async fn export_copy(
     // The destination is created by ATTACH, which needs the connection to be allowed
     // to create files; the source's existence is checked by every caller.
     if !src.exists() {
-        return Err(EncryptionError::Io(format!("{} does not exist", src.display())));
+        return Err(EncryptionError::Io(format!(
+            "{} does not exist",
+            src.display()
+        )));
     }
     let mut conn = open_verified(src, from, true).await?;
     // Fold any WAL into the main file so the export sees everything.
@@ -576,7 +583,9 @@ async fn export_copy(
         Ok::<(), sqlx::Error>(())
     }
     .await;
-    let detach = sqlx::query("DETACH DATABASE mwexport").execute(&mut conn).await;
+    let detach = sqlx::query("DETACH DATABASE mwexport")
+        .execute(&mut conn)
+        .await;
     exported?;
     detach?;
     conn.close().await.ok();
@@ -649,12 +658,17 @@ pub async fn transform(
         (true, true) => "rekey",
         (true, false) => "decrypt",
         (false, false) => {
-            return Err(EncryptionError::Config("nothing to do: no key on either side".into()));
+            return Err(EncryptionError::Config(
+                "nothing to do: no key on either side".into(),
+            ));
         }
     };
     match (probe_file(path)?, from.is_some()) {
         (FileState::Missing | FileState::Empty, _) => {
-            return Err(EncryptionError::Migration(format!("{} does not exist", path.display())));
+            return Err(EncryptionError::Migration(format!(
+                "{} does not exist",
+                path.display()
+            )));
         }
         (FileState::Plaintext, true) => {
             return Err(EncryptionError::Migration(
@@ -678,21 +692,32 @@ pub async fn transform(
             .await
             .map(|r| r.get(0))
             .map_err(|e| {
-                EncryptionError::Migration(format!("the database is in use (stop the server first): {e}"))
+                EncryptionError::Migration(format!(
+                    "the database is in use (stop the server first): {e}"
+                ))
             })?;
         if !mode.eq_ignore_ascii_case("delete") {
             return Err(EncryptionError::Migration(format!(
                 "the database is in use (journal mode stays {mode}); stop the server first"
             )));
         }
-        sqlx::query("BEGIN EXCLUSIVE").execute(&mut c).await.map_err(|e| {
-            EncryptionError::Migration(format!("the database is in use (stop the server first): {e}"))
-        })?;
+        sqlx::query("BEGIN EXCLUSIVE")
+            .execute(&mut c)
+            .await
+            .map_err(|e| {
+                EncryptionError::Migration(format!(
+                    "the database is in use (stop the server first): {e}"
+                ))
+            })?;
         sqlx::query("ROLLBACK").execute(&mut c).await.ok();
         c.close().await.ok();
     }
     let new_path = sidecar(path, ".mw-new");
-    for p in [&new_path, &sidecar(&new_path, "-wal"), &sidecar(&new_path, "-shm")] {
+    for p in [
+        &new_path,
+        &sidecar(&new_path, "-wal"),
+        &sidecar(&new_path, "-shm"),
+    ] {
         let _ = std::fs::remove_file(p);
     }
     let result = async {
@@ -712,8 +737,16 @@ pub async fn transform(
         operation: op.into(),
         dry_run: opts.dry_run,
         source: path.display().to_string(),
-        from_state: if from.is_some() { "encrypted" } else { "plaintext" },
-        to_state: if to.is_some() { "encrypted" } else { "plaintext" },
+        from_state: if from.is_some() {
+            "encrypted"
+        } else {
+            "plaintext"
+        },
+        to_state: if to.is_some() {
+            "encrypted"
+        } else {
+            "plaintext"
+        },
         tables,
         rows_total,
         integrity,
@@ -736,20 +769,31 @@ pub async fn transform(
     })?;
     if let Err(e) = std::fs::rename(&new_path, path) {
         let _ = std::fs::rename(&rollback, path);
-        return Err(EncryptionError::Migration(format!("cannot move the new file into place (original restored): {e}")));
+        return Err(EncryptionError::Migration(format!(
+            "cannot move the new file into place (original restored): {e}"
+        )));
     }
     // Final proof against the file now at the live path.
     let final_check = async {
         let mut c = open_verified(path, to, false).await?;
-        let ok: String = sqlx::query("PRAGMA quick_check").fetch_one(&mut c).await.map(|r| r.get(0))?;
+        let ok: String = sqlx::query("PRAGMA quick_check")
+            .fetch_one(&mut c)
+            .await
+            .map(|r| r.get(0))?;
         c.close().await.ok();
-        if ok == "ok" { Ok(()) } else { Err(EncryptionError::Migration(format!("quick_check: {ok}"))) }
+        if ok == "ok" {
+            Ok(())
+        } else {
+            Err(EncryptionError::Migration(format!("quick_check: {ok}")))
+        }
     }
     .await;
     if let Err(e) = final_check {
         let _ = std::fs::remove_file(path);
         let _ = std::fs::rename(&rollback, path);
-        return Err(EncryptionError::Migration(format!("post-swap check failed, original restored: {e}")));
+        return Err(EncryptionError::Migration(format!(
+            "post-swap check failed, original restored: {e}"
+        )));
     }
     if opts.keep_rollback_copy {
         report.rollback_copy = Some(rollback.display().to_string());
@@ -764,19 +808,20 @@ pub async fn transform(
 pub fn purge_file(path: &Path) -> Result<(), EncryptionError> {
     use std::io::{Seek, Write};
     if let Ok(meta) = std::fs::metadata(path)
-        && let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(path) {
-            let zeros = vec![0u8; 64 * 1024];
-            let mut left = meta.len();
-            let _ = f.seek(std::io::SeekFrom::Start(0));
-            while left > 0 {
-                let n = left.min(zeros.len() as u64) as usize;
-                if f.write_all(&zeros[..n]).is_err() {
-                    break;
-                }
-                left -= n as u64;
+        && let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(path)
+    {
+        let zeros = vec![0u8; 64 * 1024];
+        let mut left = meta.len();
+        let _ = f.seek(std::io::SeekFrom::Start(0));
+        while left > 0 {
+            let n = left.min(zeros.len() as u64) as usize;
+            if f.write_all(&zeros[..n]).is_err() {
+                break;
             }
-            let _ = f.sync_all();
+            left -= n as u64;
         }
+        let _ = f.sync_all();
+    }
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -843,7 +888,10 @@ fn write_meta(db: &Path, op: &str, to: Option<&DbKey>) -> Result<(), EncryptionE
             m.last_rotated_at = Some(now);
         }
     }
-    std::fs::write(meta_path(db), serde_json::to_vec_pretty(&m).unwrap_or_default())?;
+    std::fs::write(
+        meta_path(db),
+        serde_json::to_vec_pretty(&m).unwrap_or_default(),
+    )?;
     Ok(())
 }
 
@@ -872,7 +920,10 @@ pub async fn backup(
         ));
     }
     if dst.exists() {
-        return Err(EncryptionError::Io(format!("{} already exists", dst.display())));
+        return Err(EncryptionError::Io(format!(
+            "{} already exists",
+            dst.display()
+        )));
     }
     let counts = export_copy(src, src_key, dst, dst_key).await?;
     let (c2, _) = verify_copy(src, src_key, dst, dst_key).await?;
@@ -889,7 +940,10 @@ pub async fn restore(
 ) -> Result<Vec<(String, i64)>, EncryptionError> {
     init();
     if dst.exists() {
-        return Err(EncryptionError::Io(format!("{} already exists", dst.display())));
+        return Err(EncryptionError::Io(format!(
+            "{} already exists",
+            dst.display()
+        )));
     }
     export_copy(backup_file, backup_key, dst, dst_key).await?;
     let (c, _) = verify_copy(backup_file, backup_key, dst, dst_key).await?;
@@ -995,7 +1049,8 @@ pub async fn verify(path: &Path, key: Option<&DbKey>) -> VerifyReport {
                 Ok(Some(m)) if m == marker => Check {
                     name: "row-round-trip",
                     passed: true,
-                    detail: "wrote a marker row, read it back on a new connection, removed it".into(),
+                    detail: "wrote a marker row, read it back on a new connection, removed it"
+                        .into(),
                 },
                 Ok(_) => Check {
                     name: "row-round-trip",
@@ -1076,7 +1131,9 @@ pub fn source_key(path: &Path) -> Result<Option<DbKey>, EncryptionError> {
 pub fn raw_options(path: &str, read_only: bool) -> SqliteConnectOptions {
     init();
     let file = Path::new(path);
-    let mut o = SqliteConnectOptions::new().filename(file).read_only(read_only);
+    let mut o = SqliteConnectOptions::new()
+        .filename(file)
+        .read_only(read_only);
     if let Some(k) = source_key(file).expect("database key for an encrypted file") {
         o = o.pragma("key", key_pragma(&k));
     }

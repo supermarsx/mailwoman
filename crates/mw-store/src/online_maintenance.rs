@@ -24,7 +24,7 @@ use std::{
 #[path = "online_conversion_timing.rs"]
 mod timing;
 pub use timing::ConversionTiming;
-use timing::{JobTiming,Stage};
+use timing::{JobTiming, Stage};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -87,11 +87,21 @@ struct Job {
     timing: Mutex<JobTiming>,
 }
 struct StageGuard<'a>(&'a Job);
-impl Drop for StageGuard<'_>{
-    fn drop(&mut self){self.0.timing.lock().unwrap_or_else(|p|p.into_inner()).enter(Stage::Idle,Instant::now());}
+impl Drop for StageGuard<'_> {
+    fn drop(&mut self) {
+        self.0
+            .timing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .enter(Stage::Idle, Instant::now());
+    }
 }
-fn stage(job:&Job,stage:Stage)->StageGuard<'_>{
-    job.timing.lock().unwrap_or_else(|p|p.into_inner()).enter(stage,Instant::now());StageGuard(job)
+fn stage(job: &Job, stage: Stage) -> StageGuard<'_> {
+    job.timing
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .enter(stage, Instant::now());
+    StageGuard(job)
 }
 static JOBS: LazyLock<Mutex<HashMap<PathBuf, Arc<Job>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -110,9 +120,13 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 fn snapshot(job: &Job) -> ConversionReport {
-    let mut report=job.report.lock().unwrap_or_else(|p|p.into_inner()).clone();
-    if job.running.load(Ordering::Acquire) && !terminal(&report.phase){
-        report.timing=job.timing.lock().unwrap_or_else(|p|p.into_inner()).snapshot(Instant::now(),report.progress.as_ref());
+    let mut report = job.report.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    if job.running.load(Ordering::Acquire) && !terminal(&report.phase) {
+        report.timing = job
+            .timing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .snapshot(Instant::now(), report.progress.as_ref());
     }
     report
 }
@@ -135,22 +149,25 @@ fn publish_status(
             r.progress = progress;
         }
         r.error = error;
-        let mut timing=job.timing.lock().unwrap_or_else(|p|p.into_inner());
-        if terminal(phase){timing.finish(Instant::now(),r.updated_at);}
-        r.timing=timing.snapshot(Instant::now(),r.progress.as_ref());
+        let mut timing = job.timing.lock().unwrap_or_else(|p| p.into_inner());
+        if terminal(phase) {
+            timing.finish(Instant::now(), r.updated_at);
+        }
+        r.timing = timing.snapshot(Instant::now(), r.progress.as_ref());
         r
     };
-    let written = if at.elapsed() < Duration::from_secs(1) && matches!(phase, "copying" | "catching-up") {
-        Ok(())
-    } else {
-        serde_json::to_vec(&report)
-            .map_err(|_| "Could not encode conversion status".to_string())
-            .and_then(|bytes| {
-                generation_files::private_atomic_write(&status_path(path), &bytes)
-                    .map_err(|e| e.to_string())
-            })
-            .map(|()| *at = Instant::now())
-    };
+    let written =
+        if at.elapsed() < Duration::from_secs(1) && matches!(phase, "copying" | "catching-up") {
+            Ok(())
+        } else {
+            serde_json::to_vec(&report)
+                .map_err(|_| "Could not encode conversion status".to_string())
+                .and_then(|bytes| {
+                    generation_files::private_atomic_write(&status_path(path), &bytes)
+                        .map_err(|e| e.to_string())
+                })
+                .map(|()| *at = Instant::now())
+        };
     // Only the fields this call owns; other fields (retained_previous, a
     // catch-up progress tick) may have been set since the copy was taken.
     let mut r = job.report.lock().unwrap_or_else(|p| p.into_inner());
@@ -219,7 +236,7 @@ impl Store {
         }
         // Preserve the recovery record of an unconfirmed shadow. A retry must
         // not overwrite its generation IDs before the retained fence is reset.
-        if live.files().is_some_and(|files|files.conversion_active()) {
+        if live.files().is_some_and(|files| files.conversion_active()) {
             return Err("Conversion still owns this installation; wait for completion or restart the server if worker shutdown was unconfirmed".into());
         }
         let path = live.logical_path().to_path_buf();
@@ -266,9 +283,9 @@ impl Store {
                 report.phase = "failed".into();
                 report.updated_at = now();
                 report.error = Some(error.chars().take(512).collect());
-                let mut timing=job.timing.lock().unwrap_or_else(|p|p.into_inner());
-                timing.finish(Instant::now(),report.updated_at);
-                report.timing=timing.snapshot(Instant::now(),report.progress.as_ref());
+                let mut timing = job.timing.lock().unwrap_or_else(|p| p.into_inner());
+                timing.finish(Instant::now(), report.updated_at);
+                report.timing = timing.snapshot(Instant::now(), report.progress.as_ref());
             }
             job.running.store(false, Ordering::Release);
             return Err(error);
@@ -330,12 +347,12 @@ impl Store {
                     .target_generation
                     .as_deref()
                     .filter(|id| *id != active.id)
-                {
-                    let target = files.reserved_generation(id).map_err(|e| e.to_string())?;
-                    files
-                        .discard_closed_generation(&active, &target)
-                        .map_err(|e| e.to_string())?;
-                }
+            {
+                let target = files.reserved_generation(id).map_err(|e| e.to_string())?;
+                files
+                    .discard_closed_generation(&active, &target)
+                    .map_err(|e| e.to_string())?;
+            }
             if !terminal(&report.phase) {
                 if report.target_generation.as_deref() == Some(active.id.as_str()) {
                     report.phase = "completed".into();
@@ -353,12 +370,13 @@ impl Store {
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .get(live.logical_path())
-                    && !job.running.load(Ordering::Acquire) {
-                        let mut cached = job.report.lock().unwrap_or_else(|p| p.into_inner());
-                        if cached.id == report.id {
-                            *cached = report.clone();
-                        }
+                    && !job.running.load(Ordering::Acquire)
+                {
+                    let mut cached = job.report.lock().unwrap_or_else(|p| p.into_inner());
+                    if cached.id == report.id {
+                        *cached = report.clone();
                     }
+                }
                 generation_files::private_atomic_write(
                     &status_path(live.logical_path()),
                     &serde_json::to_vec(&report).map_err(|_| "Could not encode recovery status")?,
@@ -369,8 +387,12 @@ impl Store {
         Ok(())
     }
 }
-async fn pool(options: SqliteConnectOptions, sizing: SqlitePoolOptions) -> Result<SqlitePool, String> {
-    sizing.connect_with(
+async fn pool(
+    options: SqliteConnectOptions,
+    sizing: SqlitePoolOptions,
+) -> Result<SqlitePool, String> {
+    sizing
+        .connect_with(
             options
                 .foreign_keys(true)
                 .pragma("recursive_triggers", "ON"),
@@ -418,7 +440,12 @@ async fn convert(
     let source = files.resolve_active().map_err(|e| e.to_string())?;
     let (source_options, source_pool_options, auxiliary_source_options, custom_cache) = {
         let pin = live.pin().await;
-        ((*pin.active_options()).clone(), pin.pool().options().clone(),pin.auxiliary_options(),pin.page_cache_policy().is_some())
+        (
+            (*pin.active_options()).clone(),
+            pin.pool().options().clone(),
+            pin.auxiliary_options(),
+            pin.page_cache_policy().is_some(),
+        )
     };
     let mut initial = live.acquire().await.map_err(|e| e.to_string())?;
     let mode = crate::database_observability::sqlite_pragma_i64(&mut initial, "PRAGMA auto_vacuum")
@@ -480,7 +507,7 @@ async fn convert(
     let mut copy_fence = crate::lifecycle_copy_guard::CopyFence::new(conversion_lease);
     let mut session = match CopySession::prepare(
         auxiliary_source_options.clone(),
-        crate::sqlite_page_cache::auxiliary(target_options.clone(),custom_cache),
+        crate::sqlite_page_cache::auxiliary(target_options.clone(), custom_cache),
         CopyOptions {
             batch_rows: options.batch_rows,
             batch_bytes: u64::from(options.batch_mib) * 1024 * 1024,

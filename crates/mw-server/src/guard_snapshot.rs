@@ -49,7 +49,10 @@ use mw_store::{
     },
 };
 use std::{
-    sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -87,7 +90,9 @@ pub(crate) fn parse(mode: Option<&str>, bound: Option<&str>) -> Result<Mode, Str
     match mode.map(str::trim) {
         None | Some("") | Some("off") => Ok(Mode::Off),
         Some("bounded") => Ok(Mode::Bounded(bound)),
-        Some(other) => Err(format!("MW_GUARD_SNAPSHOT must be off or bounded, got {other:?}")),
+        Some(other) => Err(format!(
+            "MW_GUARD_SNAPSHOT must be off or bounded, got {other:?}"
+        )),
     }
 }
 
@@ -127,8 +132,13 @@ pub(crate) fn mode() -> Mode {
 /// Live does not mean fresh: every reuse is still decided by `still_valid` /
 /// `globals_unchanged`, which fail while the mirror is not fresh.
 pub(crate) fn mirror(state: &AppState) -> Option<Arc<EpochMirror>> {
-    let Mode::Bounded(bound) = mode() else { return None };
-    let mirror = state.native_publication.as_ref()?.guard_mirror(&state.store, bound);
+    let Mode::Bounded(bound) = mode() else {
+        return None;
+    };
+    let mirror = state
+        .native_publication
+        .as_ref()?
+        .guard_mirror(&state.store, bound);
     mirror.is_live().then_some(mirror)
 }
 
@@ -160,7 +170,11 @@ pub(crate) fn published_inputs(state: &AppState) -> bool {
 /// starts after this call completes. No-op when no mirror was ever started
 /// (nothing can be cached then).
 pub(crate) fn expedite(state: &AppState) {
-    if let Some(mirror) = state.native_publication.as_ref().and_then(|worker| worker.existing_guard_mirror()) {
+    if let Some(mirror) = state
+        .native_publication
+        .as_ref()
+        .and_then(|worker| worker.existing_guard_mirror())
+    {
         mirror.expedite();
     }
 }
@@ -173,7 +187,8 @@ pub(crate) fn expedite(state: &AppState) {
 pub(crate) fn expedites(method: &axum::http::Method, path: &str) -> bool {
     use axum::http::Method;
     !(matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
-        || (*method == Method::POST && matches!(path, "/jmap/api" | "/api/mail/refresh" | "/api/mail/status")))
+        || (*method == Method::POST
+            && matches!(path, "/jmap/api" | "/api/mail/refresh" | "/api/mail/status")))
 }
 
 /// Whether the request carries a credential that could authorize a
@@ -185,7 +200,9 @@ pub(crate) fn presents_credential(headers: &axum::http::HeaderMap) -> bool {
         return true;
     }
     let admin = mw_admin::config::session_cookie_name();
-    headers.get_all(header::COOKIE).iter()
+    headers
+        .get_all(header::COOKIE)
+        .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
@@ -230,12 +247,26 @@ pub(crate) fn witness() -> serde_json::Value {
         Mode::Off => ("off", None),
         Mode::Bounded(bound) => ("bounded", Some(bound.as_millis() as u64)),
     };
-    let started = WITNESS_MIRRORS.lock().map(|mirrors| mirrors.iter()
-        .filter_map(|(weak, sqlite)| weak.upgrade().map(|mirror| (mirror, *sqlite))).collect::<Vec<_>>())
+    let started = WITNESS_MIRRORS
+        .lock()
+        .map(|mirrors| {
+            mirrors
+                .iter()
+                .filter_map(|(weak, sqlite)| weak.upgrade().map(|mirror| (mirror, *sqlite)))
+                .collect::<Vec<_>>()
+        })
         .unwrap_or_default();
-    let live = |sqlite: bool| started.iter().filter(|(mirror, is)| *is == sqlite && mirror.is_live()).count();
+    let live = |sqlite: bool| {
+        started
+            .iter()
+            .filter(|(mirror, is)| *is == sqlite && mirror.is_live())
+            .count()
+    };
     let backends = serde_json::json!({"sqlite": live(true), "postgres": live(false)});
-    let mirrors = started.into_iter().map(|(mirror, _)| mirror).collect::<Vec<_>>();
+    let mirrors = started
+        .into_iter()
+        .map(|(mirror, _)| mirror)
+        .collect::<Vec<_>>();
     let mut sum = mirror::MirrorCounters::default();
     for counters in mirrors.iter().map(|mirror| mirror.counters()) {
         sum.polls += counters.polls;
@@ -307,7 +338,16 @@ impl Slot {
         allow_reuse: bool,
         reusable: impl Fn(&NativeAuthorityFence) -> bool,
     ) -> Result<Option<Observed>, StoreError> {
-        self.read_preferring(state, cookie, domains, subjects, allow_reuse, (None::<Arc<NativeAuthorityFence>>, None), reusable).await
+        self.read_preferring(
+            state,
+            cookie,
+            domains,
+            subjects,
+            allow_reuse,
+            (None::<Arc<NativeAuthorityFence>>, None),
+            reusable,
+        )
+        .await
     }
     /// As [`Slot::read`], but first tries the caller's own last observation
     /// (`own`, with the generation it was certified at), then the slot.
@@ -319,13 +359,22 @@ impl Slot {
         domains: &[String],
         subjects: &[String],
         allow_reuse: bool,
-        own: (impl Into<Option<Arc<NativeAuthorityFence>>>, Option<MirrorGen>),
+        own: (
+            impl Into<Option<Arc<NativeAuthorityFence>>>,
+            Option<MirrorGen>,
+        ),
         reusable: impl Fn(&NativeAuthorityFence) -> bool,
     ) -> Result<Option<Observed>, StoreError> {
         let Some(mirror) = mirror(state) else {
-            return fresh(&state.store, cookie, domains, subjects).await.map(|fence| {
-                fence.map(|fence| Observed { fence: Arc::new(fence), reused: false, built: None })
-            });
+            return fresh(&state.store, cookie, domains, subjects)
+                .await
+                .map(|fence| {
+                    fence.map(|fence| Observed {
+                        fence: Arc::new(fence),
+                        reused: false,
+                        built: None,
+                    })
+                });
         };
         let own = match own {
             (fence, Some(built)) => fence.into().map(|fence| (fence, built)),
@@ -333,11 +382,18 @@ impl Slot {
         };
         if allow_reuse {
             for (fence, built) in own.into_iter().chain(self.cached()) {
-                if fence.session_id() == cookie && mirror.still_valid(&fence, built) && reusable(&fence) {
+                if fence.session_id() == cookie
+                    && mirror.still_valid(&fence, built)
+                    && reusable(&fence)
+                {
                     WITNESS_REUSED.fetch_add(1, Ordering::Relaxed);
                     #[cfg(test)]
                     test_control::record(|counts| counts.reused += 1);
-                    return Ok(Some(Observed { fence, reused: true, built: Some(built) }));
+                    return Ok(Some(Observed {
+                        fence,
+                        reused: true,
+                        built: Some(built),
+                    }));
                 }
             }
         }
@@ -352,7 +408,11 @@ impl Slot {
         if let (Some(built), Ok(mut slot)) = (built, self.0.lock()) {
             *slot = Some((fence.clone(), built));
         }
-        Ok(Some(Observed { fence, reused: false, built }))
+        Ok(Some(Observed {
+            fence,
+            reused: false,
+            built,
+        }))
     }
 }
 
@@ -364,7 +424,9 @@ async fn fresh(
 ) -> Result<Option<NativeAuthorityFence>, StoreError> {
     #[cfg(test)]
     test_control::record(|counts| counts.fresh += 1);
-    store.native_publication_fence(cookie, domains, subjects).await
+    store
+        .native_publication_fence(cookie, domains, subjects)
+        .await
 }
 
 /// Process DATA keyed only by the global authority epochs and the settings
@@ -422,12 +484,23 @@ pub(crate) fn touch_not_due(store: &Store, fence: &NativeAuthorityFence) -> bool
 
 /// The deadline half: the session deadline from this fence's clocks does not
 /// pass within [`CLOCK_MARGIN`] under the given effective clock policy.
-pub(crate) fn clocks_clear(fence: &NativeAuthorityFence, idle_secs: u64, absolute_secs: u64) -> bool {
+pub(crate) fn clocks_clear(
+    fence: &NativeAuthorityFence,
+    idle_secs: u64,
+    absolute_secs: u64,
+) -> bool {
     let (created, activity) = fence.clocks();
     chrono::Utc::now()
         .checked_add_signed(CLOCK_MARGIN)
-        .is_some_and(|later| !crate::security_center::session_deadline_passed(
-            created, activity, later, idle_secs, absolute_secs))
+        .is_some_and(|later| {
+            !crate::security_center::session_deadline_passed(
+                created,
+                activity,
+                later,
+                idle_secs,
+                absolute_secs,
+            )
+        })
 }
 
 #[cfg(test)]
@@ -456,10 +529,12 @@ pub(crate) mod test_control {
         MODE.scope(mode, future).await
     }
     pub(crate) async fn measure<F: std::future::Future>(future: F) -> (F::Output, Counts) {
-        COUNTS.scope(std::cell::RefCell::new(Counts::default()), async {
-            let output = future.await;
-            (output, COUNTS.with(|counts| *counts.borrow()))
-        }).await
+        COUNTS
+            .scope(std::cell::RefCell::new(Counts::default()), async {
+                let output = future.await;
+                (output, COUNTS.with(|counts| *counts.borrow()))
+            })
+            .await
     }
 }
 
@@ -478,12 +553,29 @@ mod tests {
     fn switch_values_parse_or_fail_clearly() {
         assert_eq!(parse(None, None), Ok(Mode::Off));
         assert_eq!(parse(Some("off"), Some("100")), Ok(Mode::Off));
-        assert_eq!(parse(Some("bounded"), None), Ok(Mode::Bounded(Duration::from_millis(1000))));
-        assert_eq!(parse(Some("bounded"), Some("250")), Ok(Mode::Bounded(Duration::from_millis(250))));
-        assert!(parse(Some("on"), None).unwrap_err().contains("MW_GUARD_SNAPSHOT"));
-        assert!(parse(Some("bounded"), Some("99")).unwrap_err().contains("100 to 5000"));
+        assert_eq!(
+            parse(Some("bounded"), None),
+            Ok(Mode::Bounded(Duration::from_millis(1000)))
+        );
+        assert_eq!(
+            parse(Some("bounded"), Some("250")),
+            Ok(Mode::Bounded(Duration::from_millis(250)))
+        );
+        assert!(
+            parse(Some("on"), None)
+                .unwrap_err()
+                .contains("MW_GUARD_SNAPSHOT")
+        );
+        assert!(
+            parse(Some("bounded"), Some("99"))
+                .unwrap_err()
+                .contains("100 to 5000")
+        );
         assert!(parse(Some("bounded"), Some("5001")).is_err());
-        assert!(parse(Some("off"), Some("1s")).is_err(), "an invalid bound fails even when off");
+        assert!(
+            parse(Some("off"), Some("1s")).is_err(),
+            "an invalid bound fails even when off"
+        );
     }
     /// PostgreSQL (t49pg): `for_store` is live; a fresh mirror stamps a
     /// generation. Outside a runtime or with an invalid bound it stays inert.
@@ -491,11 +583,21 @@ mod tests {
     /// with `MW_TEST_PG`.
     #[tokio::test]
     async fn postgres_store_gets_a_live_mirror() {
-        let Some(dsn) = pg_tests::pg_dsn() else { return };
-        let store = Store::open(&pg_tests::pg_schema(&dsn).await, mw_store::ServerKey::generate()).await.unwrap();
+        let Some(dsn) = pg_tests::pg_dsn() else {
+            return;
+        };
+        let store = Store::open(
+            &pg_tests::pg_schema(&dsn).await,
+            mw_store::ServerKey::generate(),
+        )
+        .await
+        .unwrap();
         assert!(!store.uses_sqlite());
         let inert = EpochMirror::for_store(&store, Duration::from_millis(99));
-        assert!(!inert.is_live() && inert.stamp_gen().is_none(), "invalid bound: inert");
+        assert!(
+            !inert.is_live() && inert.stamp_gen().is_none(),
+            "invalid bound: inert"
+        );
         let mirror = EpochMirror::for_store(&store, Duration::from_millis(100));
         assert!(mirror.is_live());
         // The first poll flushes (nothing cached before it validates); the
@@ -515,7 +617,9 @@ mod tests {
     use super::super::{Environment, test_control as inputs};
 
     fn registry_env_name() -> &'static str {
-        crate::settings_registry::REGISTRY.iter().find_map(|d| d.env.map(|v| v.0))
+        crate::settings_registry::REGISTRY
+            .iter()
+            .find_map(|d| d.env.map(|v| v.0))
             .expect("registry declares environment-backed settings")
     }
 
@@ -530,11 +634,21 @@ mod tests {
         assert_eq!(scanned.unchanged(), scanned.matches());
         // Frozen: the same answer without a scan.
         let frozen_answer = inputs::with_frozen_environment(Some(frozen.clone()), async {
-            (scanned.unchanged(), super::super::process_environment().map(|p| Arc::ptr_eq(&p, &frozen)))
-        }).await;
-        assert_eq!(frozen_answer, (true, Some(true)), "requests reuse the one snapshot");
-        assert!(!inputs::with_frozen_environment(None, async { scanned.unchanged() }).await,
-            "an uncapturable frozen environment never certifies published inputs");
+            (
+                scanned.unchanged(),
+                super::super::process_environment().map(|p| Arc::ptr_eq(&p, &frozen)),
+            )
+        })
+        .await;
+        assert_eq!(
+            frozen_answer,
+            (true, Some(true)),
+            "requests reuse the one snapshot"
+        );
+        assert!(
+            !inputs::with_frozen_environment(None, async { scanned.unchanged() }).await,
+            "an uncapturable frozen environment never certifies published inputs"
+        );
     }
 
     #[tokio::test]
@@ -545,13 +659,20 @@ mod tests {
         // SAFETY: test-only, single-threaded test binary run (--test-threads=1);
         // restored below before any other assertion can observe it.
         unsafe { std::env::set_var(name, "t34-e6-runtime-change") };
-        let changed = (before.matches(), before.unchanged(), Environment::capture().map(|e| e == before));
+        let changed = (
+            before.matches(),
+            before.unchanged(),
+            Environment::capture().map(|e| e == before),
+        );
         match previous {
             Some(value) => unsafe { std::env::set_var(name, value) },
             None => unsafe { std::env::remove_var(name) },
         }
-        assert_eq!(changed, (false, false, Some(false)),
-            "without freeze_environment every boundary still rescans and refuses");
+        assert_eq!(
+            changed,
+            (false, false, Some(false)),
+            "without freeze_environment every boundary still rescans and refuses"
+        );
         assert!(before.unchanged());
     }
 
@@ -568,7 +689,9 @@ mod tests {
         for _ in 0..REQUESTS {
             let process = Environment::capture().unwrap();
             let _ = std::hint::black_box(process.fingerprint());
-            for _ in 0..13 { assert!(std::hint::black_box(&entry).matches()); }
+            for _ in 0..13 {
+                assert!(std::hint::black_box(&entry).matches());
+            }
         }
         let scan = started.elapsed() / REQUESTS;
         let frozen_cost = inputs::with_frozen_environment(Some(frozen), async {
@@ -576,14 +699,20 @@ mod tests {
             for _ in 0..REQUESTS {
                 let process = super::super::process_environment().unwrap();
                 let _ = std::hint::black_box(&process.fingerprint);
-                for _ in 0..13 { assert!(std::hint::black_box(&entry).unchanged()); }
+                for _ in 0..13 {
+                    assert!(std::hint::black_box(&entry).unchanged());
+                }
             }
             started.elapsed() / REQUESTS
-        }).await;
-        eprintln!("{}", serde_json::json!({"kind":"t34-env-check-cost-per-request",
+        })
+        .await;
+        eprintln!(
+            "{}",
+            serde_json::json!({"kind":"t34-env-check-cost-per-request",
             "processEnvVars": std::env::vars_os().count(),
             "scanMicros": scan.as_secs_f64() * 1e6, "frozenMicros": frozen_cost.as_secs_f64() * 1e6,
-            "debugBuild": cfg!(debug_assertions)}));
+            "debugBuild": cfg!(debug_assertions)})
+        );
     }
     #[test]
     fn only_credentialed_committing_requests_expedite() {
@@ -594,9 +723,15 @@ mod tests {
             headers
         };
         assert!(!presents_credential(&HeaderMap::new()));
-        assert!(!presents_credential(&with("cookie", "mw_csrf=x; mw_session=")));
+        assert!(!presents_credential(&with(
+            "cookie",
+            "mw_csrf=x; mw_session="
+        )));
         assert!(!presents_credential(&with("cookie", "other=mw_session=x")));
-        assert!(presents_credential(&with("cookie", "mw_csrf=x; mw_session=abc")));
+        assert!(presents_credential(&with(
+            "cookie",
+            "mw_csrf=x; mw_session=abc"
+        )));
         let admin = format!("{}=abc", mw_admin::config::session_cookie_name());
         assert!(presents_credential(&with("cookie", &admin)));
         assert!(presents_credential(&with("authorization", "Bearer t")));
@@ -604,7 +739,12 @@ mod tests {
         assert!(may_have_committed(StatusCode::NO_CONTENT));
         assert!(may_have_committed(StatusCode::SEE_OTHER));
         assert!(may_have_committed(StatusCode::INTERNAL_SERVER_ERROR));
-        for status in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::TOO_MANY_REQUESTS] {
+        for status in [
+            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+            StatusCode::TOO_MANY_REQUESTS,
+        ] {
             assert!(!may_have_committed(status));
         }
     }
@@ -614,8 +754,12 @@ mod tests {
     fn serve_freezes_the_environment_before_building_the_app() {
         let main = include_str!("main.rs");
         let serve = &main[main.find("async fn serve(").expect("serve entry point")..];
-        let freeze = serve.find("mw_server::freeze_environment();").expect("serve freezes the environment");
-        let build = serve.find("build_app(config)").expect("serve builds the app");
+        let freeze = serve
+            .find("mw_server::freeze_environment();")
+            .expect("serve freezes the environment");
+        let build = serve
+            .find("build_app(config)")
+            .expect("serve builds the app");
         assert!(freeze < build);
     }
     #[test]

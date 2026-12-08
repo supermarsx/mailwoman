@@ -177,7 +177,8 @@ impl BasicCredentialProvider for StoreEwsCredProvider {
                 .await
                 .map_err(|_| "provider credentials unavailable")?
                 .ok_or("provider credentials unavailable")?;
-            let (user,domain,workstation)=selected.config.credential_identity(&credential.username)?;
+            let (user, domain, workstation) =
+                selected.config.credential_identity(&credential.username)?;
             return Ok(BasicCredentials {
                 user,
                 password: credential.password,
@@ -825,7 +826,9 @@ async fn assist_rate_limit(store: &Store) -> Option<u32> {
     match crate::settings_registry::effective_for(store, ASSIST_RATE_LIMIT_KEY, &subject).await {
         Ok(found) => rate_limit_from(found.map(|e| e.value).as_ref()),
         Err(e) => {
-            tracing::warn!("{ASSIST_RATE_LIMIT_KEY} did not load; Assist runs without a rate limit: {e}");
+            tracing::warn!(
+                "{ASSIST_RATE_LIMIT_KEY} did not load; Assist runs without a rate limit: {e}"
+            );
             None
         }
     }
@@ -1078,7 +1081,12 @@ pub(crate) async fn assist_route(
         return Err(AssistError::Disabled);
     }
     match assist_profiles::resolve(state, session).await {
-        assist_profiles::Resolved::Deployment => match gateway.configured_adapter(){Some(adapter)=>assist_profiles::budgets::wrap(state,session,None,adapter).await.map(Some),None=>Ok(None)},
+        assist_profiles::Resolved::Deployment => match gateway.configured_adapter() {
+            Some(adapter) => assist_profiles::budgets::wrap(state, session, None, adapter)
+                .await
+                .map(Some),
+            None => Ok(None),
+        },
         assist_profiles::Resolved::Profile(a) => Ok(Some(guard_profile_adapter(gateway, a))),
         assist_profiles::Resolved::Unavailable => Err(AssistError::Disabled),
     }
@@ -1095,7 +1103,9 @@ async fn assist_enabled_for(state: &AppState, session: &mw_store::Session) -> bo
     match crate::settings_routes::effective_for_session(state, session, ASSIST_ENABLED_KEY).await {
         Ok(found) => found.and_then(|e| e.value.as_bool()).unwrap_or(true),
         Err(e) => {
-            tracing::warn!("{ASSIST_ENABLED_KEY} did not load; Assist is off for this request: {e}");
+            tracing::warn!(
+                "{ASSIST_ENABLED_KEY} did not load; Assist is off for this request: {e}"
+            );
             false
         }
     }
@@ -1212,7 +1222,9 @@ impl StoppableAdapter {
 
 #[async_trait]
 impl EndpointAdapter for StoppableAdapter {
-    fn hard_output_limit(&self)->Option<u32>{self.inner.hard_output_limit()}
+    fn hard_output_limit(&self) -> Option<u32> {
+        self.inner.hard_output_limit()
+    }
     async fn chat(&self, payload: &ChatPayload) -> mw_assist::Result<ChatStream> {
         self.check()?;
         self.inner.chat(payload).await
@@ -1250,7 +1262,11 @@ impl AssistHookAdapter {
     /// the same gateway — its enforcement pipeline is the point. The `mw-server`
     /// mount site passes `&assist`, which is already an `&AssistHandle`, so this is
     /// signature-compatible with the existing call.
-    pub(crate) fn from_gateway(gateway: &AssistHandle, granted: &[AssistCapability],store:&Store) -> Self {
+    pub(crate) fn from_gateway(
+        gateway: &AssistHandle,
+        granted: &[AssistCapability],
+        store: &Store,
+    ) -> Self {
         let semantic = gateway.is_enabled() && granted.contains(&AssistCapability::SearchSemantic);
         Self {
             enabled: gateway.is_enabled(),
@@ -1259,7 +1275,7 @@ impl AssistHookAdapter {
             embeddings: semantic.then(|| {
                 Arc::new(GatewayEmbeddings {
                     gateway: Arc::clone(gateway),
-                    store:store.clone(),
+                    store: store.clone(),
                     model: EMBED_MODEL.read().map(|m| m.clone()).unwrap_or_default(),
                 })
             }),
@@ -1302,7 +1318,7 @@ impl mw_engine::AssistHook for AssistHookAdapter {
 /// endpoint that the gateway would not have allowed.
 pub(crate) struct GatewayEmbeddings {
     gateway: AssistHandle,
-    store:Store,
+    store: Store,
     model: String,
 }
 
@@ -1333,10 +1349,16 @@ impl GatewayEmbeddings {
 #[async_trait::async_trait]
 impl mw_engine::EmbeddingProvider for GatewayEmbeddings {
     async fn embed(&self, account_id: &str, text: &str) -> Result<Vec<f32>, String> {
-        let adapter=self.gateway.configured_adapter().ok_or_else(||"assist disabled".to_string())?;
-        let budgeted=assist_profiles::budgets::wrap_engine_account(&self.store,account_id,adapter).await.map_err(|error|error.to_string())?;
+        let adapter = self
+            .gateway
+            .configured_adapter()
+            .ok_or_else(|| "assist disabled".to_string())?;
+        let budgeted =
+            assist_profiles::budgets::wrap_engine_account(&self.store, account_id, adapter)
+                .await
+                .map_err(|error| error.to_string())?;
         self.gateway
-            .embed_via(Some(&budgeted),self.scope(account_id), text)
+            .embed_via(Some(&budgeted), self.scope(account_id), text)
             .await
             .map_err(|e| e.to_string())
     }
@@ -1404,15 +1426,27 @@ pub(crate) async fn build_plugin_host(store: &Store) -> PluginRegistry {
 const FIRST_PARTY_DIGESTS: &[(&str, [u8; 32])] = &[
     (
         "bridge-graph",
-        [0x3f, 0xa0, 0x3d, 0xa8, 0x7a, 0x6d, 0x73, 0x5b, 0x30, 0xd8, 0x9f, 0x18, 0x09, 0xb9, 0xb0, 0x94, 0x0c, 0x91, 0x31, 0xb7, 0x09, 0x8e, 0x82, 0xff, 0xa0, 0x81, 0xbc, 0x0e, 0xe4, 0xf8, 0x1e, 0xbc],
+        [
+            0x3f, 0xa0, 0x3d, 0xa8, 0x7a, 0x6d, 0x73, 0x5b, 0x30, 0xd8, 0x9f, 0x18, 0x09, 0xb9,
+            0xb0, 0x94, 0x0c, 0x91, 0x31, 0xb7, 0x09, 0x8e, 0x82, 0xff, 0xa0, 0x81, 0xbc, 0x0e,
+            0xe4, 0xf8, 0x1e, 0xbc,
+        ],
     ),
     (
         "bridge-ews",
-        [0x30, 0x40, 0x5b, 0x1c, 0x89, 0x91, 0x16, 0x9d, 0x29, 0xe7, 0x1b, 0x10, 0x2e, 0x1d, 0xb3, 0x6c, 0x7b, 0x7b, 0xa7, 0x24, 0xa1, 0xdb, 0x19, 0x6a, 0xaf, 0xf0, 0xf2, 0x4a, 0x4a, 0x47, 0x8f, 0xb2],
+        [
+            0x30, 0x40, 0x5b, 0x1c, 0x89, 0x91, 0x16, 0x9d, 0x29, 0xe7, 0x1b, 0x10, 0x2e, 0x1d,
+            0xb3, 0x6c, 0x7b, 0x7b, 0xa7, 0x24, 0xa1, 0xdb, 0x19, 0x6a, 0xaf, 0xf0, 0xf2, 0x4a,
+            0x4a, 0x47, 0x8f, 0xb2,
+        ],
     ),
     (
         "bridge-gmail",
-        [0xf4, 0xd7, 0x32, 0x2d, 0xab, 0x7d, 0xb0, 0x2e, 0x1d, 0xdf, 0x4b, 0xa5, 0xa7, 0x84, 0xcb, 0xbb, 0xac, 0x7d, 0x4e, 0x73, 0xc5, 0x8c, 0xb6, 0xfc, 0xe4, 0x97, 0x4c, 0x09, 0x9e, 0x3c, 0x5b, 0xae],
+        [
+            0xf4, 0xd7, 0x32, 0x2d, 0xab, 0x7d, 0xb0, 0x2e, 0x1d, 0xdf, 0x4b, 0xa5, 0xa7, 0x84,
+            0xcb, 0xbb, 0xac, 0x7d, 0x4e, 0x73, 0xc5, 0x8c, 0xb6, 0xfc, 0xe4, 0x97, 0x4c, 0x09,
+            0x9e, 0x3c, 0x5b, 0xae,
+        ],
     ),
     (
         "languagetool",
@@ -2123,7 +2157,11 @@ async fn load_planned(
         Some(account) => loader.load_for_account(&bytes, &plan.manifest, &plan.grant, account),
         None => loader.load(&bytes, &plan.manifest, &plan.grant),
     }))
-    .unwrap_or_else(|_| Err(mw_plugin::PluginError::Load("the component load panicked".into())));
+    .unwrap_or_else(|_| {
+        Err(mw_plugin::PluginError::Load(
+            "the component load panicked".into(),
+        ))
+    });
     loaded.map_err(|e| {
         tracing::error!("plugin '{id}' load failed: {e}");
         NotLoaded::LoadFailed
@@ -3244,7 +3282,9 @@ pub async fn load_plugin_backends(
             runtime.note_failure(&row.id, NotLoaded::NoGrant);
             continue;
         };
-        if b.bridge_id=="bridge-ews" && migrate_ews_references(engine,&b.account_id).await.is_err(){
+        if b.bridge_id == "bridge-ews"
+            && migrate_ews_references(engine, &b.account_id).await.is_err()
+        {
             tracing::warn!("EWS cached reference migration failed; provider not activated");
             continue;
         }
@@ -3301,23 +3341,74 @@ pub async fn load_plugin_backends(
 }
 
 /// Activate a credential-verified OAuth bridge without waiting for a restart.
-pub(crate) async fn activate_oauth(engine:&Arc<mw_engine::Engine>,host:&PluginRegistry,account:&str,bridge:&str)->Result<(),String>{
-    if !matches!(bridge,"bridge-graph"|"bridge-gmail"){return Err("unsupported OAuth provider".into());}
-    let store=engine.store();
-    let row=store.get_plugin(bridge).await.map_err(|_|"provider registry unavailable")?.ok_or("provider unavailable")?;
-    let plan=plan_load(store,&row,Some(account)).await.map_err(|_|"provider grant unavailable")?;
-    let handle=load_planned(host,store,&plan,Some(account)).await.map_err(|_|"provider load failed")?;
-    let backend=handle.as_account_backend().ok_or("provider capability unavailable")?;
-    let mailboxes=backend.list_mailboxes().await.map_err(|_|"provider mailbox list failed")?;
-    let identity=store.get_account(account).await.map_err(|_|"provider identity unavailable")?.username;
-    let mut account_runtime=mw_engine::account::AccountRuntime::new(backend.clone(),Arc::new(BridgeSubmitter{backend,bridge_id:bridge.into()}),identity);
-    account_runtime.credential_revision=Some(store.account_credential_revision(account).await.map_err(|_|"provider credential revision unavailable")?);
-    crate::features::plugin_policy_admit(store,bridge,Some(account)).await?;
-    engine.register_plugin_backend(account.to_owned(),bridge.to_owned(),account_runtime);
-    engine.cache_mailbox_list(account,mailboxes).await.map_err(|_|"provider mailbox metadata unavailable")?;
-    let runtime=plugin_runtime(host);runtime.note_loaded(&row,account,&handle);
-    let slots=probe_bridge_pim(&handle).await;
-    if let Some(source)=runtime.bridge_pim.lock().expect("plugin runtime lock").as_ref(){source.accounts.write().expect("bridge pim lock").insert(account.into(),slots);}
+pub(crate) async fn activate_oauth(
+    engine: &Arc<mw_engine::Engine>,
+    host: &PluginRegistry,
+    account: &str,
+    bridge: &str,
+) -> Result<(), String> {
+    if !matches!(bridge, "bridge-graph" | "bridge-gmail") {
+        return Err("unsupported OAuth provider".into());
+    }
+    let store = engine.store();
+    let row = store
+        .get_plugin(bridge)
+        .await
+        .map_err(|_| "provider registry unavailable")?
+        .ok_or("provider unavailable")?;
+    let plan = plan_load(store, &row, Some(account))
+        .await
+        .map_err(|_| "provider grant unavailable")?;
+    let handle = load_planned(host, store, &plan, Some(account))
+        .await
+        .map_err(|_| "provider load failed")?;
+    let backend = handle
+        .as_account_backend()
+        .ok_or("provider capability unavailable")?;
+    let mailboxes = backend
+        .list_mailboxes()
+        .await
+        .map_err(|_| "provider mailbox list failed")?;
+    let identity = store
+        .get_account(account)
+        .await
+        .map_err(|_| "provider identity unavailable")?
+        .username;
+    let mut account_runtime = mw_engine::account::AccountRuntime::new(
+        backend.clone(),
+        Arc::new(BridgeSubmitter {
+            backend,
+            bridge_id: bridge.into(),
+        }),
+        identity,
+    );
+    account_runtime.credential_revision = Some(
+        store
+            .account_credential_revision(account)
+            .await
+            .map_err(|_| "provider credential revision unavailable")?,
+    );
+    crate::features::plugin_policy_admit(store, bridge, Some(account)).await?;
+    engine.register_plugin_backend(account.to_owned(), bridge.to_owned(), account_runtime);
+    engine
+        .cache_mailbox_list(account, mailboxes)
+        .await
+        .map_err(|_| "provider mailbox metadata unavailable")?;
+    let runtime = plugin_runtime(host);
+    runtime.note_loaded(&row, account, &handle);
+    let slots = probe_bridge_pim(&handle).await;
+    if let Some(source) = runtime
+        .bridge_pim
+        .lock()
+        .expect("plugin runtime lock")
+        .as_ref()
+    {
+        source
+            .accounts
+            .write()
+            .expect("bridge pim lock")
+            .insert(account.into(), slots);
+    }
     engine.start_initial_sync(account);
     Ok(())
 }
@@ -3330,7 +3421,7 @@ pub(crate) async fn activate_ews(
     mailboxes: Vec<mw_engine::RawMailbox>,
 ) -> Result<(), String> {
     let store = engine.store();
-    migrate_ews_references(engine,account).await?;
+    migrate_ews_references(engine, account).await?;
     let selected = crate::domain_provider::stored_selection(store, account)
         .await?
         .ok_or("provider unavailable")?;
@@ -3402,10 +3493,18 @@ pub(crate) async fn activate_ews(
     Ok(())
 }
 
-async fn migrate_ews_references(engine:&mw_engine::Engine,account:&str)->Result<(),String>{
-    for reference in engine.store().seen_uidls(account).await.map_err(|_|"provider reference migration unavailable")?{
-        if let Some((item,_revision))=reference.split_once('\u{1f}'){
-            engine.migrate_plugin_reference(account,&reference,item).await.map_err(|_|"provider reference migration failed")?;
+async fn migrate_ews_references(engine: &mw_engine::Engine, account: &str) -> Result<(), String> {
+    for reference in engine
+        .store()
+        .seen_uidls(account)
+        .await
+        .map_err(|_| "provider reference migration unavailable")?
+    {
+        if let Some((item, _revision)) = reference.split_once('\u{1f}') {
+            engine
+                .migrate_plugin_reference(account, &reference, item)
+                .await
+                .map_err(|_| "provider reference migration failed")?;
         }
     }
     Ok(())
@@ -5028,7 +5127,11 @@ mod tests {
     /// Run `f` with `var` set to `value` (or removed), restoring it afterwards.
     /// `set_var` is `unsafe` in edition 2024 and process-global; the gate runs with
     /// `--test-threads=1`.
-    async fn with_env<T>(var: &str, value: Option<&str>, f: impl std::future::Future<Output = T>) -> T {
+    async fn with_env<T>(
+        var: &str,
+        value: Option<&str>,
+        f: impl std::future::Future<Output = T>,
+    ) -> T {
         let previous = std::env::var(var).ok();
         match value {
             Some(v) => unsafe { std::env::set_var(var, v) },
@@ -5081,7 +5184,10 @@ mod tests {
             for k in ["k1", "k2", "k3"] {
                 put(k).await.unwrap();
             }
-            assert!(put("k4").await.is_err(), "the fourth key is over plugins.kv.maxKeys=3");
+            assert!(
+                put("k4").await.is_err(),
+                "the fourth key is over plugins.kv.maxKeys=3"
+            );
             assert!(
                 kv.put("p", "a", "k1", vec![0; 11]).await.is_err(),
                 "an 11-byte value is over plugins.kv.maxValueBytes=10"
@@ -5121,11 +5227,18 @@ mod tests {
         // The console value, with the environment variable unset.
         put_global(&store, ASSIST_RATE_LIMIT_KEY, serde_json::json!(11)).await;
         let (gateway, _) = with_env(ASSIST_RATE_LIMIT_ENV, None, build_assist(&store)).await;
-        assert_eq!(gateway.rate_limit_per_min(), Some(11), "the console value applies");
+        assert_eq!(
+            gateway.rate_limit_per_min(),
+            Some(11),
+            "the console value applies"
+        );
         // `0` in the environment wins over the console value, and means no limit.
-        let (gateway, _) =
-            with_env(ASSIST_RATE_LIMIT_ENV, Some("0"), build_assist(&store)).await;
-        assert_eq!(gateway.rate_limit_per_min(), None, "env 0 = no limit, and wins");
+        let (gateway, _) = with_env(ASSIST_RATE_LIMIT_ENV, Some("0"), build_assist(&store)).await;
+        assert_eq!(
+            gateway.rate_limit_per_min(),
+            None,
+            "env 0 = no limit, and wins"
+        );
 
         let (gateway, granted) =
             with_env(ASSIST_RATE_LIMIT_ENV, Some("7"), build_assist(&store)).await;
@@ -5154,7 +5267,9 @@ mod tests {
         use mw_engine::EmbeddingProvider;
 
         let provider = GatewayEmbeddings {
-            store: Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap(),
+            store: Store::open_in_memory(mw_store::ServerKey::generate())
+                .await
+                .unwrap(),
             gateway: Arc::new(mw_assist::AssistGateway::new(AssistConfig::default())),
             model: String::new(),
         };

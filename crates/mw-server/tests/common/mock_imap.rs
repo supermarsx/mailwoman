@@ -57,11 +57,25 @@ impl MockImap {
                 let captured = captured.clone();
                 let append_reply = server_reply.clone();
                 tokio::spawn(async move {
-                    let _ = serve(stream, state, captured, &user, &password, trash, drafts, append_reply).await;
+                    let _ = serve(
+                        stream,
+                        state,
+                        captured,
+                        &user,
+                        &password,
+                        trash,
+                        drafts,
+                        append_reply,
+                    )
+                    .await;
                 });
             }
         });
-        Self { addr, messages, append_reply }
+        Self {
+            addr,
+            messages,
+            append_reply,
+        }
     }
     pub fn url(&self) -> String {
         format!("imap://{}", self.addr)
@@ -151,7 +165,9 @@ async fn serve(
         } else if upper.starts_with("APPEND ") {
             let reply = std::mem::take(&mut *append_reply.lock().unwrap());
             if matches!(reply, AppendReply::Refused) {
-                write.write_all(format!("{tag} NO [OVERQUOTA] append refused\r\n").as_bytes()).await?;
+                write
+                    .write_all(format!("{tag} NO [OVERQUOTA] append refused\r\n").as_bytes())
+                    .await?;
                 continue;
             }
             let length = command

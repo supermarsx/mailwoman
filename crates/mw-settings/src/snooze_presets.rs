@@ -182,9 +182,17 @@ mod tests {
     }
     #[test]
     fn snooze_presets_validate_defaults_and_reject_ambiguous_or_unbounded_rules() {
-        let defaults:Value=serde_json::from_str(DEFAULT).unwrap();
+        let defaults: Value = serde_json::from_str(DEFAULT).unwrap();
         assert!(valid(&defaults));
-        assert_eq!(defaults.as_array().unwrap().iter().filter(|p|p["enabled"]==true).count(),3);
+        assert_eq!(
+            defaults
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| p["enabled"] == true)
+                .count(),
+            3
+        );
         assert!(valid(&json!([])));
         for bad in [
             json!([{"id":"a","kind":"weekday","weekday":7,"time":"09:00","enabled":true}]),

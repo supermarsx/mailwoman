@@ -568,7 +568,8 @@ impl PluginHost {
         grant: &Grant,
         account_id: &str,
     ) -> Result<PluginHandle> {
-        self.loader().load_for_account(component_bytes, manifest, grant, account_id)
+        self.loader()
+            .load_for_account(component_bytes, manifest, grant, account_id)
     }
 
     /// Registry: enumerate known plugins.

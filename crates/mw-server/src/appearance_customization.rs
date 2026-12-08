@@ -127,9 +127,10 @@ async fn flags(state: &AppState) -> Result<(bool, bool), AdminApiError> {
     let subject = mw_store::settings_policy::SettingSubject::default();
     // t135: both keys in one resolution (was one per key); same resolver.
     let keys = ["appearance.customCssEnabled", "appearance.customJsEnabled"];
-    let effective = crate::settings_registry::effective_selected_for(&state.store, &keys, &subject, &[])
-        .await
-        .map_err(AdminApiError::internal)?;
+    let effective =
+        crate::settings_registry::effective_selected_for(&state.store, &keys, &subject, &[])
+            .await
+            .map_err(AdminApiError::internal)?;
     let on = |index: usize| {
         effective
             .get(index)
@@ -169,7 +170,12 @@ fn prepare(raw: Option<&str>) -> Result<(Prepared, usize), AdminApiError> {
     // The document twice (kept and rendered) and the stylesheet twice.
     let size = 2 * (document.css.len() + document.script.len() + compiled.len()) + 256;
     Ok((
-        Prepared { document, compiled, tag, rendered: std::sync::Mutex::new(None) },
+        Prepared {
+            document,
+            compiled,
+            tag,
+            rendered: std::sync::Mutex::new(None),
+        },
         size,
     ))
 }
@@ -190,7 +196,11 @@ fn document_tag(tag: &str) -> String {
         Some(rest) => ("W/", rest),
         None => ("", tag),
     };
-    match bare.strip_prefix('"').and_then(|t| t.strip_suffix('"')).and_then(|t| t.split_once('.')) {
+    match bare
+        .strip_prefix('"')
+        .and_then(|t| t.strip_suffix('"'))
+        .and_then(|t| t.split_once('.'))
+    {
         Some((document, _)) => format!("{weak}\"{document}\""),
         None => tag.to_owned(),
     }
@@ -210,12 +220,18 @@ async fn mailbox_response(
         .await
         .map_err(AdminApiError::internal)??;
     let (css_allowed, script_allowed) = flags(state).await?;
-    let variant = Variant { owner: owner.to_owned(), locks, css_allowed, script_allowed };
-    let kept = prepared
-        .rendered
-        .lock()
-        .ok()
-        .and_then(|rendered| rendered.as_ref().filter(|(v, _, _)| *v == variant).map(|(_, tag, body)| (tag.clone(), body.clone())));
+    let variant = Variant {
+        owner: owner.to_owned(),
+        locks,
+        css_allowed,
+        script_allowed,
+    };
+    let kept = prepared.rendered.lock().ok().and_then(|rendered| {
+        rendered
+            .as_ref()
+            .filter(|(v, _, _)| *v == variant)
+            .map(|(_, tag, body)| (tag.clone(), body.clone()))
+    });
     let (tag, body) = match kept {
         Some(kept) => kept,
         None => {
@@ -235,13 +251,17 @@ async fn mailbox_response(
             (tag, body)
         }
     };
-    let not_modified = headers.is_some_and(|headers| crate::prefs_routes::settings_cache::none_match(headers, &tag));
+    let not_modified = headers
+        .is_some_and(|headers| crate::prefs_routes::settings_cache::none_match(headers, &tag));
     let mut response = if not_modified {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
         crate::prefs_routes::settings_cache::json_bytes(body)
     };
-    response.headers_mut().insert("cache-control", axum::http::HeaderValue::from_static("private, no-store"));
+    response.headers_mut().insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
     Ok(with_etag(response, &tag))
 }
 async fn response(
@@ -297,7 +317,12 @@ async fn save(
         let tags = value
             .to_str()
             .ok()
-            .map(|raw| raw.split(',').map(document_tag).collect::<Vec<_>>().join(", "))
+            .map(|raw| {
+                raw.split(',')
+                    .map(document_tag)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
             .and_then(|tags| axum::http::HeaderValue::from_str(&tags).ok())
             .unwrap_or(axum::http::HeaderValue::from_static("\"\""));
         document_headers.append(axum::http::header::IF_MATCH, tags);
@@ -355,9 +380,15 @@ async fn user_read(
             Ok(owner) => owner,
             Err(response) => return response,
         };
-    mailbox_response(&state, &session.account_id, &storage_owner, locks, Some(&headers))
-        .await
-        .unwrap_or_else(IntoResponse::into_response)
+    mailbox_response(
+        &state,
+        &session.account_id,
+        &storage_owner,
+        locks,
+        Some(&headers),
+    )
+    .await
+    .unwrap_or_else(IntoResponse::into_response)
 }
 async fn user_write(
     State(state): State<AppState>,

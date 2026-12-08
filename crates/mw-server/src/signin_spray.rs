@@ -161,7 +161,11 @@ impl Tracker {
         entry.names.retain(|_, ts| *ts > floor);
         if !entry.names.contains_key(&name)
             && entry.names.len() >= PER_SOURCE_CAP
-            && let Some(oldest) = entry.names.iter().min_by_key(|(_, ts)| **ts).map(|(k, _)| *k)
+            && let Some(oldest) = entry
+                .names
+                .iter()
+                .min_by_key(|(_, ts)| **ts)
+                .map(|(k, _)| *k)
         {
             entry.names.remove(&oldest);
         }
@@ -206,7 +210,11 @@ impl Tracker {
     /// Drop the least recently active tenth (at least one) of the sources.
     fn evict(&mut self, capacity: usize) {
         let drop = (capacity / 10).max(1);
-        let mut order: Vec<_> = self.entries.iter().map(|(k, e)| (e.last_seen, *k)).collect();
+        let mut order: Vec<_> = self
+            .entries
+            .iter()
+            .map(|(k, e)| (e.last_seen, *k))
+            .collect();
         order.sort_unstable();
         for (_, key) in order.into_iter().take(drop) {
             self.entries.remove(&key);
@@ -217,7 +225,10 @@ impl Tracker {
         self.entries
             .values()
             .filter(|e| {
-                e.names.values().filter(|ts| **ts > now - cfg.window_secs).count()
+                e.names
+                    .values()
+                    .filter(|ts| **ts > now - cfg.window_secs)
+                    .count()
                     >= cfg.challenge_at
             })
             .count()
@@ -269,7 +280,11 @@ pub(crate) async fn observe(state: &AppState, event: &SigninEvent, surface: Auth
         lock().note_success(ip, &name);
         return;
     }
-    if event.result != "failure" || !matches!(event.reason.as_str(), "auth-rejected" | "credential-rejected")
+    if event.result != "failure"
+        || !matches!(
+            event.reason.as_str(),
+            "auth-rejected" | "credential-rejected"
+        )
     {
         return;
     }
@@ -353,7 +368,11 @@ mod tests {
         for i in 0..50 {
             t.note_failure(a, h(1), 1000 + i, W, 100);
         }
-        assert_eq!(t.distinct(a, 1100, W), 1, "one username guessed 50 times is one name");
+        assert_eq!(
+            t.distinct(a, 1100, W),
+            1,
+            "one username guessed 50 times is one name"
+        );
         for n in 2..=7 {
             t.note_failure(a, h(n), 1100, W, 100);
         }
@@ -362,11 +381,17 @@ mod tests {
 
     #[test]
     fn username_hash_is_keyed_normalised_and_not_the_name() {
-        assert_eq!(name_hash("k", " Alice@Example.org "), name_hash("k", "alice@example.org"));
+        assert_eq!(
+            name_hash("k", " Alice@Example.org "),
+            name_hash("k", "alice@example.org")
+        );
         assert_ne!(name_hash("k1", "alice"), name_hash("k2", "alice"));
         let hash = name_hash("k", "alice@example.org");
         assert_eq!(hash.len(), 16);
-        assert!(!sec_cfg::hex(&hash).contains("616c696365"), "hex of the name must not appear");
+        assert!(
+            !sec_cfg::hex(&hash).contains("616c696365"),
+            "hex of the name must not appear"
+        );
     }
 
     #[test]
@@ -468,12 +493,18 @@ mod tests {
         for n in 1000..1006u32 {
             t.note_failure(nat, h(n), 1500, W, 100);
         }
-        assert_eq!(cfg.action_for(t.distinct(nat, 1500, W), Tier::Unknown), Action::None);
+        assert_eq!(
+            cfg.action_for(t.distinct(nat, 1500, W), Tier::Unknown),
+            Action::None
+        );
         // A guessing run does.
         for n in 2000..2025u32 {
             t.note_failure(nat, h(n), 1600, W, 100);
         }
-        assert_eq!(cfg.action_for(t.distinct(nat, 1600, W), Tier::Unknown), Action::Lock);
+        assert_eq!(
+            cfg.action_for(t.distinct(nat, 1600, W), Tier::Unknown),
+            Action::Lock
+        );
     }
 
     #[test]
@@ -491,7 +522,10 @@ mod tests {
             assert_eq!(source, real);
             t.note_failure(source, h(n), 1000, W, 100);
         }
-        assert_eq!(Config::default().action_for(t.distinct(real, 1000, W), Tier::Unknown), Action::Challenge);
+        assert_eq!(
+            Config::default().action_for(t.distinct(real, 1000, W), Tier::Unknown),
+            Action::Challenge
+        );
         // Behind a trusted proxy the forwarded client is the source instead.
         let behind = resolve(&cfg, ip("10.0.0.1"), &headers);
         assert_eq!(behind, ip("203.0.113.11"));

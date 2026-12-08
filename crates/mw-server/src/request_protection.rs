@@ -63,7 +63,10 @@ impl Runtime {
     }
     /// `start`, returning an invalid accounting switch as an error.
     pub fn try_start(store: mw_store::Store) -> Result<Arc<Self>, String> {
-        Ok(Self::start_with(store, write_behind::AccountingConfig::from_env()?))
+        Ok(Self::start_with(
+            store,
+            write_behind::AccountingConfig::from_env()?,
+        ))
     }
     pub(crate) fn start_with(
         store: mw_store::Store,
@@ -75,7 +78,10 @@ impl Runtime {
         }
         let accounting = (mode == write_behind::AccountingMode::WriteBehind)
             .then(|| write_behind::WriteBehind::start(store.clone(), config));
-        let runtime = Arc::new(Self { accounting, ..Self::default() });
+        let runtime = Arc::new(Self {
+            accounting,
+            ..Self::default()
+        });
         if runtime.accounting.is_none() && store.uses_sqlite() {
             // A synchronous writer joins the witness at startup, so a write-behind
             // owner on the same file stops trusting its cache before this process
@@ -132,7 +138,9 @@ impl Runtime {
     }
     /// Write-behind counters; `None` in synchronous mode.
     pub(crate) fn accounting_status(&self) -> Option<write_behind::WriteBehindStatus> {
-        self.accounting.as_ref().map(|accounting| accounting.status())
+        self.accounting
+            .as_ref()
+            .map(|accounting| accounting.status())
     }
     /// Administrative clear by expected revision. Write-behind commits pending
     /// observations first and resets the cached subject.
@@ -334,7 +342,13 @@ impl Context {
         // t50hp-e9: the charge below is an effect taken on published inputs
         // (config, trust, the identified session): one fresh source
         // observation first. The guard's earlier boundaries are decisions.
-        if crate::request_inputs::effect_boundary(&self.state.store, crate::published_guard_context::Guard::Protection).await.is_err() {
+        if crate::request_inputs::effect_boundary(
+            &self.state.store,
+            crate::published_guard_context::Guard::Protection,
+        )
+        .await
+        .is_err()
+        {
             return Err(source_changed());
         }
         // A verified image/inline-part capability belongs to the already
@@ -533,11 +547,19 @@ pub(crate) async fn session_account(session: &mw_store::Session) -> Result<(), R
 /// Request-owned budget evidence only, never an authentication decision. A
 /// contended/uncharged context uses the existing complete admission path.
 pub(crate) fn native_account_already_admitted(account: &str) -> bool {
-    let Some(context) = REQUEST.try_with(Arc::clone).ok() else { return true; };
-    if context.state.engine.is_none() { return false; }
-    if context.admission_policy("account", account).is_none() { return true; }
+    let Some(context) = REQUEST.try_with(Arc::clone).ok() else {
+        return true;
+    };
+    if context.state.engine.is_none() {
+        return false;
+    }
+    if context.admission_policy("account", account).is_none() {
+        return true;
+    }
     context.charged.try_lock().is_ok_and(|charged| {
-        charged.iter().any(|subject| subject.kind == "account" && subject.value == account)
+        charged
+            .iter()
+            .any(|subject| subject.kind == "account" && subject.value == account)
     })
 }
 /// A legacy key carries no verified proxy service realm. Never choose an arbitrary
@@ -726,7 +748,10 @@ fn ua_protected(path: &str) -> bool {
     // and liveness checks must remain available without this extra dimension.
     if path.starts_with("/api/")
         || path.starts_with("/oidc/")
-        || matches!(path, "/health" | "/healthz" | "/ready" | "/readyz" | "/metrics")
+        || matches!(
+            path,
+            "/health" | "/healthz" | "/ready" | "/readyz" | "/metrics"
+        )
         || path.starts_with("/assets/")
         || path.starts_with("/static/")
     {
@@ -845,9 +870,12 @@ fn moved_console_as_unknown(normalized: &str, admin: &str) -> Option<String> {
 /// `same-origin`: a browser fetched this for another site's page.
 fn browser_cross_site(headers: &axum::http::HeaderMap) -> bool {
     headers.get("sec-fetch-site").is_some_and(|value| {
-        !value
-            .to_str()
-            .is_ok_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "none" | "same-origin"))
+        !value.to_str().is_ok_and(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "none" | "same-origin"
+            )
+        })
     })
 }
 
@@ -863,7 +891,9 @@ pub fn fail2ban_probe_block_line(
     block_secs: u32,
     ip: &str,
 ) -> String {
-    let ip = ip.parse::<std::net::IpAddr>().map_or_else(|_| ip.to_owned(), |ip| ip.to_canonical().to_string());
+    let ip = ip
+        .parse::<std::net::IpAddr>()
+        .map_or_else(|_| ip.to_owned(), |ip| ip.to_canonical().to_string());
     format!(
         "{} mailwoman[request-protection]: source blocked; reason=probe-path blockSecs={block_secs} rhost={ip}",
         ts.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
@@ -891,7 +921,9 @@ async fn probe_gate(
     source: &str,
     source_country: Option<&str>,
 ) -> Result<Option<Option<SessionEvidence>>, Response> {
-    let Some(policy) = config.probe_policy(source) else { return Ok(None) };
+    let Some(policy) = config.probe_policy(source) else {
+        return Ok(None);
+    };
     if policy.adaptive_mode == mw_store::request_protection_model::Mode::Off {
         return Ok(None);
     }
@@ -917,43 +949,53 @@ async fn probe_gate(
         country: source_country,
         ip: Some(source),
     };
-    let (decision, storage_failed) = if let Some(accounting) = state.request_protection.write_behind() {
-        let answer = if record {
-            accounting
-                .record("client", &probe_subject, &policy, now, Some(Signal::ProbePath), source_meta)
-                .await
+    let (decision, storage_failed) =
+        if let Some(accounting) = state.request_protection.write_behind() {
+            let answer = if record {
+                accounting
+                    .record(
+                        "client",
+                        &probe_subject,
+                        &policy,
+                        now,
+                        Some(Signal::ProbePath),
+                        source_meta,
+                    )
+                    .await
+            } else {
+                accounting
+                    .probe_decision("client", &probe_subject, &policy, now)
+                    .await
+            };
+            (answer.decision, answer.storage_failed)
         } else {
-            accounting.probe_decision("client", &probe_subject, &policy, now).await
+            // Strong scanner evidence belongs to the transport source. Subsequent
+            // checks never charge an anonymous budget or revise a subject simply
+            // because a page was read.
+            let decision = if record {
+                state
+                    .store
+                    .request_protection_with_source(
+                        "client",
+                        &probe_subject,
+                        &policy,
+                        now,
+                        Some(Signal::ProbePath),
+                        source_meta,
+                    )
+                    .await
+                    .map(|outcome| outcome.decision)
+            } else {
+                state
+                    .store
+                    .request_protection_probe_decision("client", &probe_subject, &policy, now)
+                    .await
+            };
+            match decision {
+                Ok(decision) => (decision, false),
+                Err(_) => (Decision::default(), true),
+            }
         };
-        (answer.decision, answer.storage_failed)
-    } else {
-        // Strong scanner evidence belongs to the transport source. Subsequent
-        // checks never charge an anonymous budget or revise a subject simply
-        // because a page was read.
-        let decision = if record {
-            state
-                .store
-                .request_protection_with_source(
-                    "client",
-                    &probe_subject,
-                    &policy,
-                    now,
-                    Some(Signal::ProbePath),
-                    source_meta,
-                )
-                .await
-                .map(|outcome| outcome.decision)
-        } else {
-            state
-                .store
-                .request_protection_probe_decision("client", &probe_subject, &policy, now)
-                .await
-        };
-        match decision {
-            Ok(decision) => (decision, false),
-            Err(_) => (Decision::default(), true),
-        }
-    };
     if storage_failed {
         warning();
         if config.fail_closed
@@ -1038,22 +1080,56 @@ pub(crate) async fn guard(
     // probe path; every other request reaches only its read-only decision,
     // and the accounting writes validate in `Context::admit`.
     let boundary = if probe {
-        crate::request_inputs::effect_boundary(&state.store, crate::published_guard_context::Guard::Protection).await
+        crate::request_inputs::effect_boundary(
+            &state.store,
+            crate::published_guard_context::Guard::Protection,
+        )
+        .await
     } else {
-        crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::Protection).await
+        crate::request_inputs::decision_boundary(
+            &state.store,
+            crate::published_guard_context::Guard::Protection,
+        )
+        .await
     };
-    if let Err(response) = boundary { return response; }
-    let prepared=crate::published_guard_context::current().await.and_then(|current| {
-        let value=current.inputs.protection()?;
-        current.used(crate::published_guard_context::Guard::Protection);Some(value)
-    });
+    if let Err(response) = boundary {
+        return response;
+    }
+    let prepared = crate::published_guard_context::current()
+        .await
+        .and_then(|current| {
+            let value = current.inputs.protection()?;
+            current.used(crate::published_guard_context::Guard::Protection);
+            Some(value)
+        });
     // No synthetic legacy revision: published DATA is independently scoped and
     // fenced. Unconsumed readers keep their exact request-revision/cache path.
-    let revision=if prepared.is_some(){None}else {Some(match crate::settings_request_revision::get(&state.store,&mut request).await{Ok(value)=>value,Err(_)=>return response(unavailable())})};
-    let config = if let Some(config)=prepared {config}else {match state.request_protection.cache.get_at_revision(&state.store,revision.as_ref().expect("original protection revision")).await {
-        Ok(config) => config,
-        Err(()) => return response(unavailable()),
-    }};
+    let revision = if prepared.is_some() {
+        None
+    } else {
+        Some(
+            match crate::settings_request_revision::get(&state.store, &mut request).await {
+                Ok(value) => value,
+                Err(_) => return response(unavailable()),
+            },
+        )
+    };
+    let config = if let Some(config) = prepared {
+        config
+    } else {
+        match state
+            .request_protection
+            .cache
+            .get_at_revision(
+                &state.store,
+                revision.as_ref().expect("original protection revision"),
+            )
+            .await
+        {
+            Ok(config) => config,
+            Err(()) => return response(unavailable()),
+        }
+    };
     let source = crate::scope_mw::proxy::client_ip(request.headers(), request.extensions())
         .map(|ip| ip.to_canonical());
     let source_country = match mw_engine::security::country_lookup(source) {
@@ -1087,9 +1163,18 @@ pub(crate) async fn guard(
             Err(refused) => return refused,
         }
     }
-    if let Err(response) = crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::Trust).await { return response; }
-    let trust = match revision.as_ref() {Some(revision)=>crate::trust_tier::policy_at_revision(&state.store,revision).await,
-        None=>crate::trust_tier::policy(&state.store).await};
+    if let Err(response) = crate::request_inputs::decision_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::Trust,
+    )
+    .await
+    {
+        return response;
+    }
+    let trust = match revision.as_ref() {
+        Some(revision) => crate::trust_tier::policy_at_revision(&state.store, revision).await,
+        None => crate::trust_tier::policy(&state.store).await,
+    };
     let mut ua_allowed = false;
     let ua_claim = (ua_route || bot_route)
         .then(|| {
@@ -1107,10 +1192,13 @@ pub(crate) async fn guard(
             && *action == crate::trust_tier::UaAction::Block
         {
             if !session_checked {
-                session_evidence = match session_evidence_for(&state, request.headers(), request.uri().path()).await {
-                    Ok(evidence) => evidence,
-                    Err(response) => return response,
-                };
+                session_evidence =
+                    match session_evidence_for(&state, request.headers(), request.uri().path())
+                        .await
+                    {
+                        Ok(evidence) => evidence,
+                        Err(response) => return response,
+                    };
             }
             if session_evidence.is_some() {
                 *action = class_outcome(crate::trust_tier::UaAction::Block, true);
@@ -1156,11 +1244,21 @@ pub(crate) async fn guard(
         request.extensions_mut().insert(proof.clone());
     }
     let trusted_percent = if source.is_some_and(crate::trust_tier::is_known) {
-        if let Err(response) = crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::GlobalKnobs).await { return response; }
+        if let Err(response) = crate::request_inputs::decision_boundary(
+            &state.store,
+            crate::published_guard_context::Guard::GlobalKnobs,
+        )
+        .await
+        {
+            return response;
+        }
         match revision.as_ref() {
-            Some(revision)=>crate::rate_leeway::knobs_at_revision(&state.store,"",revision).await,
-            None=>crate::rate_leeway::knobs(&state.store,"").await,
-        }.trusted_percent
+            Some(revision) => {
+                crate::rate_leeway::knobs_at_revision(&state.store, "", revision).await
+            }
+            None => crate::rate_leeway::knobs(&state.store, "").await,
+        }
+        .trusted_percent
     } else {
         100
     };
@@ -1251,22 +1349,31 @@ async fn session_evidence_for(
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     {
         return Ok(crate::admin_ctx::AdminCtx::resolve(state, headers)
-            .await.ok().map(|ctx| SessionEvidence::Administrator(
-                ctx.account_id.unwrap_or(ctx.username),
-            )));
+            .await
+            .ok()
+            .map(|ctx| SessionEvidence::Administrator(ctx.account_id.unwrap_or(ctx.username))));
     }
     if let Some(token) = crate::push_relay::bearer_token(headers) {
         let hash = crate::push_relay::hash_token(&token);
-        return Ok(matches!(state.store.get_native_session(&hash).await, Ok(Some(_)))
-            .then_some(SessionEvidence::Native(token)));
+        return Ok(
+            matches!(state.store.get_native_session(&hash).await, Ok(Some(_)))
+                .then_some(SessionEvidence::Native(token)),
+        );
     }
-    let Some(id) = crate::cookie_value(headers) else { return Ok(None); };
+    let Some(id) = crate::cookie_value(headers) else {
+        return Ok(None);
+    };
     if let Some(session) = crate::request_inputs::stored_session(
-        &state.store, &id, crate::published_guard_context::Guard::Protection,
-    ).await? {
+        &state.store,
+        &id,
+        crate::published_guard_context::Guard::Protection,
+    )
+    .await?
+    {
         return Ok(Some(SessionEvidence::Mailbox(session)));
     }
-    #[cfg(test)] crate::request_inputs::test_control::record(|counts| counts.legacy_guard_session_reads += 1);
+    #[cfg(test)]
+    crate::request_inputs::test_control::record(|counts| counts.legacy_guard_session_reads += 1);
     Ok(state
         .store
         .get_primary_session(&id)
@@ -1343,12 +1450,21 @@ async fn identify(
     // A stored session only: the in-memory idle clock is left to the handler,
     // so a forged cookie never seeds it and an expired one is still deleted there.
     let row = match crate::request_inputs::stored_session(
-        &state.store, &session, crate::published_guard_context::Guard::Protection,
-    ).await? {
+        &state.store,
+        &session,
+        crate::published_guard_context::Guard::Protection,
+    )
+    .await?
+    {
         Some(row) => row,
         None => {
-            #[cfg(test)] crate::request_inputs::test_control::record(|counts| counts.legacy_guard_session_reads += 1);
-            let Ok(row) = state.store.get_primary_session(&session).await else { return Ok(false); };
+            #[cfg(test)]
+            crate::request_inputs::test_control::record(|counts| {
+                counts.legacy_guard_session_reads += 1
+            });
+            let Ok(row) = state.store.get_primary_session(&session).await else {
+                return Ok(false);
+            };
             row
         }
     };
@@ -1480,7 +1596,10 @@ mod identity_tests {
         let with = |value: Option<&[u8]>| {
             let mut headers = axum::http::HeaderMap::new();
             if let Some(value) = value {
-                headers.insert("sec-fetch-site", axum::http::HeaderValue::from_bytes(value).unwrap());
+                headers.insert(
+                    "sec-fetch-site",
+                    axum::http::HeaderValue::from_bytes(value).unwrap(),
+                );
             }
             browser_cross_site(&headers)
         };
@@ -1496,7 +1615,10 @@ mod identity_tests {
             300,
             "::ffff:198.51.100.4",
         );
-        assert!(line.ends_with("reason=probe-path blockSecs=300 rhost=198.51.100.4"), "{line}");
+        assert!(
+            line.ends_with("reason=probe-path blockSecs=300 rhost=198.51.100.4"),
+            "{line}"
+        );
         assert_eq!(line.matches("rhost=").count(), 1);
         let literal = FAIL2BAN_PROBE_BLOCK_FAILREGEX
             .split(" .*rhost=<HOST>")
@@ -1504,21 +1626,68 @@ mod identity_tests {
             .unwrap()
             .replace('\\', "");
         assert!(line.contains(&literal), "{line} / {literal}");
-        let window = WindowPolicy { seconds: 60, minimum_samples: 1, absolute_anomalies: 1, ratio_percent: 0 };
-        let policy = Policy {
-            rate_mode: Mode::Off, adaptive_mode: Mode::Enforce, rate_limit: 0, rate_window_secs: 60,
-            short: window, long: WindowPolicy { seconds: 3600, ..window }, normal_cap_per_bucket: 100,
-            signals: 0, throttle_secs: 3, block_secs: 300, decay_secs: 3600, max_stage: 2,
+        let window = WindowPolicy {
+            seconds: 60,
+            minimum_samples: 1,
+            absolute_anomalies: 1,
+            ratio_percent: 0,
         };
-        let new = Decision { action: Action::Block, reason: Some(Reason::ProbePath), enforced: true, retry_after_secs: 300 };
+        let policy = Policy {
+            rate_mode: Mode::Off,
+            adaptive_mode: Mode::Enforce,
+            rate_limit: 0,
+            rate_window_secs: 60,
+            short: window,
+            long: WindowPolicy {
+                seconds: 3600,
+                ..window
+            },
+            normal_cap_per_bucket: 100,
+            signals: 0,
+            throttle_secs: 3,
+            block_secs: 300,
+            decay_secs: 3600,
+            max_stage: 2,
+        };
+        let new = Decision {
+            action: Action::Block,
+            reason: Some(Reason::ProbePath),
+            enforced: true,
+            retry_after_secs: 300,
+        };
         assert!(probe_block_started(&new, &policy));
-        assert!(!probe_block_started(&Decision { retry_after_secs: 299, ..new }, &policy), "inside an existing block");
-        assert!(!probe_block_started(&Decision { enforced: false, ..new }, &policy), "observe mode");
-        assert!(!probe_block_started(&Decision { action: Action::Throttle, ..new }, &policy));
+        assert!(
+            !probe_block_started(
+                &Decision {
+                    retry_after_secs: 299,
+                    ..new
+                },
+                &policy
+            ),
+            "inside an existing block"
+        );
+        assert!(
+            !probe_block_started(
+                &Decision {
+                    enforced: false,
+                    ..new
+                },
+                &policy
+            ),
+            "observe mode"
+        );
+        assert!(!probe_block_started(
+            &Decision {
+                action: Action::Throttle,
+                ..new
+            },
+            &policy
+        ));
     }
     #[test]
     fn the_shipped_probe_block_filter_carries_the_failregex_in_code() {
-        let filter = include_str!("../../../deploy/fail2ban/filter.d/mailwoman-request-protection.conf");
+        let filter =
+            include_str!("../../../deploy/fail2ban/filter.d/mailwoman-request-protection.conf");
         let lines: Vec<&str> = filter
             .lines()
             .filter_map(|l| l.strip_prefix("failregex"))

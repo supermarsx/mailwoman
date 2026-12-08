@@ -56,7 +56,11 @@ impl Engine {
             .flatten()
             .filter(|frame| frame.get().is_none());
         let messages = if let Some(frame) = frame {
-            match self.store().session_state_counters_with_message_count(account).await {
+            match self
+                .store()
+                .session_state_counters_with_message_count(account)
+                .await
+            {
                 Ok((counters, messages)) => {
                     frame.put(Arc::new(counters));
                     messages
@@ -116,7 +120,9 @@ impl Engine {
             }
         };
         let snapshot = flight
-            .get_or_try_init(|| self.build_fallback_search_index(account, &corrections, verify_attachments))
+            .get_or_try_init(|| {
+                self.build_fallback_search_index(account, &corrections, verify_attachments)
+            })
             .await?;
         Ok(
             if self.index_allowed(account).await && !self.index_paused(account).await {
@@ -170,7 +176,9 @@ impl Engine {
             let search = Arc::clone(self.search_handle());
             let mut candidates = tokio::task::spawn_blocking(move || {
                 search.fetch_source_document_batch(
-                    &request.account_id, &request.stable_ids, INDEX_REUSE_BATCH_BYTES,
+                    &request.account_id,
+                    &request.stable_ids,
+                    INDEX_REUSE_BATCH_BYTES,
                 )
             })
             .await
@@ -183,12 +191,22 @@ impl Engine {
                 };
                 let current = match candidates.as_mut() {
                     Some(docs) => docs.remove(id),
-                    None => self.search()
+                    None => self
+                        .search()
                         .publication_document(account, id, u64::MAX, usize::MAX)
                         .ok()
                         .flatten(),
                 };
-                match self.fallback_document(account, observation, current, corrections.get(id), verify_attachments).await {
+                match self
+                    .fallback_document(
+                        account,
+                        observation,
+                        current,
+                        corrections.get(id),
+                        verify_attachments,
+                    )
+                    .await
+                {
                     Ok(Some((doc, incomplete))) => {
                         if send.send(doc).await.is_err() {
                             let error = writer
@@ -237,17 +255,22 @@ impl Engine {
             .content_blob_ref
             .clone()
             .unwrap_or_else(|| format!("envelope:{}", message.cache_revision));
-        let correction = correction.filter(|value| {
-            observation.content_blob_ref.as_deref() == Some(value.blob.as_str())
-        });
+        let correction = correction
+            .filter(|value| observation.content_blob_ref.as_deref() == Some(value.blob.as_str()));
         let current = current.filter(|doc| {
             doc.account_id == account
                 && doc.stable_id == message.stable_id
                 && doc.source_content_ref.as_deref() == Some(content.as_str())
         });
         let (mut doc, incomplete) = match current {
-            Some(doc) if !doc.content_incomplete && doc.address_version >= 1 && message.internaldate.is_some()
-                && (!verify_attachments || correction.is_some()) => (doc, false),
+            Some(doc)
+                if !doc.content_incomplete
+                    && doc.address_version >= 1
+                    && message.internaldate.is_some()
+                    && (!verify_attachments || correction.is_some()) =>
+            {
+                (doc, false)
+            }
             other => {
                 crate::index_publication::build_document(
                     self.store(),

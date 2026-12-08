@@ -69,11 +69,31 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/cookies/inventory", C::SettingsRead, inventory);
+    r.admin_endpoint(
+        Method::GET,
+        "/cookies/inventory",
+        C::SettingsRead,
+        inventory,
+    );
     r.admin_endpoint(Method::POST, "/cookies/rules", C::SettingsWrite, add_rule);
-    r.admin_endpoint(Method::DELETE, "/cookies/rules/{id}", C::SettingsWrite, delete_rule);
-    r.admin_endpoint(Method::GET, "/cookies/detected", C::SettingsRead, list_detected);
-    r.admin_endpoint(Method::POST, "/cookies/detected", C::SettingsWrite, admin_scan);
+    r.admin_endpoint(
+        Method::DELETE,
+        "/cookies/rules/{id}",
+        C::SettingsWrite,
+        delete_rule,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/cookies/detected",
+        C::SettingsRead,
+        list_detected,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/cookies/detected",
+        C::SettingsWrite,
+        admin_scan,
+    );
     r.admin_endpoint(
         Method::POST,
         "/cookies/detected/{id}/classify",
@@ -93,7 +113,12 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
         delete_detected,
     );
     r.admin_endpoint(Method::GET, "/cookies/stats", C::SettingsRead, stats);
-    r.admin_endpoint(Method::GET, "/cookies/consents.csv", C::SettingsRead, export_csv);
+    r.admin_endpoint(
+        Method::GET,
+        "/cookies/consents.csv",
+        C::SettingsRead,
+        export_csv,
+    );
 }
 
 fn now() -> i64 {
@@ -153,7 +178,11 @@ async fn too_many(state: &AppState) -> Response {
     let knobs = crate::rate_leeway::knobs(&state.store, "").await;
     let wait = (60 / u64::from(knobs.anon_per_minute.max(1))).clamp(1, 60);
     crate::rate_leeway::tag(
-        (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, wait.to_string())]).into_response(),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, wait.to_string())],
+        )
+            .into_response(),
         crate::rate_leeway::Refused {
             class: "cookieConsent",
             reason: "addressBudget",
@@ -199,10 +228,7 @@ pub(crate) fn region_of(headers: &HeaderMap, header_name: &str) -> Option<String
     let valid = |s: &str| {
         let s = s.trim().to_ascii_uppercase();
         // `XX` is "unknown" and `T1` is Tor in CDN country headers.
-        (s.len() == 2
-            && s.chars().all(|c| c.is_ascii_alphabetic())
-            && s != "XX"
-            && s != "ZZ")
+        (s.len() == 2 && s.chars().all(|c| c.is_ascii_alphabetic()) && s != "XX" && s != "ZZ")
             .then_some(s)
     };
     if let Ok(name) = HeaderName::from_bytes(header_name.as_bytes())
@@ -245,7 +271,10 @@ pub(crate) fn resolve_model(region: Option<&str>, v: &Values) -> (bool, String) 
     } else {
         base
     };
-    (strict, if model.is_empty() { "optIn" } else { model }.to_owned())
+    (
+        strict,
+        if model.is_empty() { "optIn" } else { model }.to_owned(),
+    )
 }
 
 fn categories_json(v: &Values) -> Value {
@@ -289,7 +318,12 @@ pub(crate) fn config_view(v: &Values, region: Option<&str>, rules: &[CookieRule]
         return json!({"enabled": false});
     }
     let (strict, model) = resolve_model(region, v);
-    let url = |k: &str| v.get(k).filter(|x| x.is_string()).cloned().unwrap_or(Value::Null);
+    let url = |k: &str| {
+        v.get(k)
+            .filter(|x| x.is_string())
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
     json!({
         "enabled": true,
         "mode": model,
@@ -318,7 +352,11 @@ pub(crate) fn config_view(v: &Values, region: Option<&str>, rules: &[CookieRule]
     })
 }
 
-pub(crate) async fn request_domain(state: &AppState, headers: &HeaderMap, ext: &axum::http::Extensions) -> Option<String> {
+pub(crate) async fn request_domain(
+    state: &AppState,
+    headers: &HeaderMap,
+    ext: &axum::http::Extensions,
+) -> Option<String> {
     let host = state.external.host(headers, ext);
     domain_config::canonical(&state.store, "hint", host.as_deref())
         .await
@@ -358,7 +396,10 @@ async fn public_config(
             (header::CACHE_CONTROL, "no-store"),
             (header::VARY, "Accept-Language, X-Country-Code"),
         ],
-        Json(with_policy_pages(config_view(&v, region.as_deref(), &rules), crate::compliance::flag(&state, &domain, "policy.publicPages").await)),
+        Json(with_policy_pages(
+            config_view(&v, region.as_deref(), &rules),
+            crate::compliance::flag(&state, &domain, "policy.publicPages").await,
+        )),
     )
         .into_response()
 }
@@ -439,7 +480,8 @@ async fn record(
     if !flag(&v, "cookies.enabled") || !flag(&v, "cookies.logConsent") {
         return StatusCode::NO_CONTENT.into_response();
     }
-    let region = region_of(headers, text(&v, "cookies.regionHeader")).unwrap_or_else(|| "??".into());
+    let region =
+        region_of(headers, text(&v, "cookies.regionHeader")).unwrap_or_else(|| "??".into());
     let row = ConsentRow {
         id: uuid::Uuid::new_v4().to_string(),
         account_id,
@@ -477,7 +519,14 @@ async fn record_for_account(
         Ok(session) => session,
         Err(response) => return response,
     };
-    record(&state, &headers, &ext, &body, Some(session.account_id.clone())).await
+    record(
+        &state,
+        &headers,
+        &ext,
+        &body,
+        Some(session.account_id.clone()),
+    )
+    .await
 }
 
 /// The newest decision this account recorded, so another device can adopt it.
@@ -516,20 +565,26 @@ async fn maybe_purge(state: &AppState) {
     {
         return;
     }
-    let Ok(domains) = state.store.cookie_consent_domains().await else { return };
+    let Ok(domains) = state.store.cookie_consent_domains().await else {
+        return;
+    };
     for domain in domains {
         let subject = mw_store::settings_policy::SettingSubject {
             domain: &domain,
             ..Default::default()
         };
-        let days = settings_registry::effective_for(&state.store, "cookies.logRetentionDays", &subject)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|setting| setting.value.as_i64())
-            .unwrap_or(0);
+        let days =
+            settings_registry::effective_for(&state.store, "cookies.logRetentionDays", &subject)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|setting| setting.value.as_i64())
+                .unwrap_or(0);
         if days > 0 {
-            let _ = state.store.purge_domain_cookie_consents(&domain, t - days * 86_400).await;
+            let _ = state
+                .store
+                .purge_domain_cookie_consents(&domain, t - days * 86_400)
+                .await;
         }
     }
 }
@@ -571,7 +626,12 @@ async fn ingest(state: &AppState, report: Report) -> Result<usize, StatusCode> {
         }
         state
             .store
-            .record_detected_storage(&uuid::Uuid::new_v4().to_string(), &item.kind, &item.name, now())
+            .record_detected_storage(
+                &uuid::Uuid::new_v4().to_string(),
+                &item.kind,
+                &item.name,
+                now(),
+            )
             .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         recorded += 1;
@@ -611,14 +671,24 @@ async fn report_detected(
 // Admin
 // ---------------------------------------------------------------------------
 
-async fn inventory(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn inventory(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsRead)?;
-    let rules = state.store.list_cookie_rules().await.map_err(AdminApiError::internal)?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({
-        "categories": CATEGORIES, "kinds": KINDS,
-        "builtin": inventory_json(),
-        "rules": rules.iter().map(rule_json).collect::<Vec<_>>(),
-    })))
+    let rules = state
+        .store
+        .list_cookie_rules()
+        .await
+        .map_err(AdminApiError::internal)?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "categories": CATEGORIES, "kinds": KINDS,
+            "builtin": inventory_json(),
+            "rules": rules.iter().map(rule_json).collect::<Vec<_>>(),
+        })),
+    )
         .into_response())
 }
 
@@ -634,7 +704,11 @@ struct RuleBody {
 
 fn check_rule(body: &RuleBody) -> Result<(), AdminApiError> {
     if !KINDS.contains(&body.kind.as_str()) {
-        return Err(AdminApiError::invalid("invalidKind", "Unknown storage kind.", "/kind"));
+        return Err(AdminApiError::invalid(
+            "invalidKind",
+            "Unknown storage kind.",
+            "/kind",
+        ));
     }
     if !valid_pattern(&body.pattern) {
         return Err(AdminApiError::invalid(
@@ -644,10 +718,18 @@ fn check_rule(body: &RuleBody) -> Result<(), AdminApiError> {
         ));
     }
     if !CATEGORIES.contains(&body.category.as_str()) {
-        return Err(AdminApiError::invalid("invalidCategory", "Unknown category.", "/category"));
+        return Err(AdminApiError::invalid(
+            "invalidCategory",
+            "Unknown category.",
+            "/category",
+        ));
     }
     if body.note.chars().count() > 200 || body.note.chars().any(char::is_control) {
-        return Err(AdminApiError::invalid("invalidNote", "Notes are plain text up to 200 characters.", "/note"));
+        return Err(AdminApiError::invalid(
+            "invalidNote",
+            "Notes are plain text up to 200 characters.",
+            "/note",
+        ));
     }
     Ok(())
 }
@@ -659,10 +741,20 @@ async fn add_rule(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
     check_rule(&body)?;
-    let existing = state.store.list_cookie_rules().await.map_err(AdminApiError::internal)?;
-    let replaces = existing.iter().any(|r| r.kind == body.kind && r.pattern == body.pattern);
+    let existing = state
+        .store
+        .list_cookie_rules()
+        .await
+        .map_err(AdminApiError::internal)?;
+    let replaces = existing
+        .iter()
+        .any(|r| r.kind == body.kind && r.pattern == body.pattern);
     if !replaces && existing.len() >= MAX_RULES {
-        return Err(AdminApiError::new(StatusCode::CONFLICT, "tooManyRules", "Remove a rule before adding another."));
+        return Err(AdminApiError::new(
+            StatusCode::CONFLICT,
+            "tooManyRules",
+            "Remove a rule before adding another.",
+        ));
     }
     let rule = CookieRule {
         id: uuid::Uuid::new_v4().to_string(),
@@ -672,9 +764,20 @@ async fn add_rule(
         note: body.note,
         created_at: now(),
     };
-    state.store.upsert_cookie_rule(&rule).await.map_err(AdminApiError::internal)?;
-    crate::admin_accounts::audit(&state, &ctx, "cookie-rule-saved", "cookies:rules", None,
-        Some(json!({"kind": rule.kind, "pattern": rule.pattern, "category": rule.category}))).await;
+    state
+        .store
+        .upsert_cookie_rule(&rule)
+        .await
+        .map_err(AdminApiError::internal)?;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "cookie-rule-saved",
+        "cookies:rules",
+        None,
+        Some(json!({"kind": rule.kind, "pattern": rule.pattern, "category": rule.category})),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -684,22 +787,45 @@ async fn delete_rule(
     Path(id): Path<String>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
-    if !state.store.delete_cookie_rule(&id).await.map_err(AdminApiError::internal)? {
+    if !state
+        .store
+        .delete_cookie_rule(&id)
+        .await
+        .map_err(AdminApiError::internal)?
+    {
         return Err(AdminApiError::not_found("No such rule."));
     }
-    crate::admin_accounts::audit(&state, &ctx, "cookie-rule-deleted", "cookies:rules", None, None).await;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "cookie-rule-deleted",
+        "cookies:rules",
+        None,
+        None,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-async fn list_detected(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn list_detected(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsRead)?;
-    let rows = state.store.list_detected_storage().await.map_err(AdminApiError::internal)?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({
-        "items": rows.iter().map(|d| json!({
-            "id": d.id, "kind": d.kind, "name": d.name, "firstSeen": d.first_seen,
-            "lastSeen": d.last_seen, "seenCount": d.seen_count, "status": d.status,
-        })).collect::<Vec<_>>(),
-    })))
+    let rows = state
+        .store
+        .list_detected_storage()
+        .await
+        .map_err(AdminApiError::internal)?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "items": rows.iter().map(|d| json!({
+                "id": d.id, "kind": d.kind, "name": d.name, "firstSeen": d.first_seen,
+                "lastSeen": d.last_seen, "seenCount": d.seen_count, "status": d.status,
+            })).collect::<Vec<_>>(),
+        })),
+    )
         .into_response())
 }
 
@@ -731,22 +857,55 @@ async fn classify_detected(
     AdminJson(body): AdminJson<ClassifyBody>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
-    let Some(found) = state.store.get_detected_storage(&id).await.map_err(AdminApiError::internal)? else {
+    let Some(found) = state
+        .store
+        .get_detected_storage(&id)
+        .await
+        .map_err(AdminApiError::internal)?
+    else {
         return Err(AdminApiError::not_found("No such detected item."));
     };
-    let rule = RuleBody { kind: found.kind.clone(), pattern: found.name.clone(), category: body.category, note: body.note };
+    let rule = RuleBody {
+        kind: found.kind.clone(),
+        pattern: found.name.clone(),
+        category: body.category,
+        note: body.note,
+    };
     // The name is stored literally; a `*` in it must not become a wildcard.
     if found.name.contains('*') {
-        return Err(AdminApiError::invalid("invalidPattern", "Add a rule with an explicit pattern instead.", "/id"));
+        return Err(AdminApiError::invalid(
+            "invalidPattern",
+            "Add a rule with an explicit pattern instead.",
+            "/id",
+        ));
     }
     check_rule(&rule)?;
-    state.store.upsert_cookie_rule(&CookieRule {
-        id: uuid::Uuid::new_v4().to_string(),
-        kind: rule.kind, pattern: rule.pattern, category: rule.category.clone(), note: rule.note, created_at: now(),
-    }).await.map_err(AdminApiError::internal)?;
-    state.store.delete_detected_storage(&id).await.map_err(AdminApiError::internal)?;
-    crate::admin_accounts::audit(&state, &ctx, "cookie-classified", "cookies:rules", None,
-        Some(json!({"kind": found.kind, "name": found.name, "category": rule.category}))).await;
+    state
+        .store
+        .upsert_cookie_rule(&CookieRule {
+            id: uuid::Uuid::new_v4().to_string(),
+            kind: rule.kind,
+            pattern: rule.pattern,
+            category: rule.category.clone(),
+            note: rule.note,
+            created_at: now(),
+        })
+        .await
+        .map_err(AdminApiError::internal)?;
+    state
+        .store
+        .delete_detected_storage(&id)
+        .await
+        .map_err(AdminApiError::internal)?;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "cookie-classified",
+        "cookies:rules",
+        None,
+        Some(json!({"kind": found.kind, "name": found.name, "category": rule.category})),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -756,7 +915,12 @@ async fn ignore_detected(
     Path(id): Path<String>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
-    if !state.store.set_detected_storage_status(&id, "ignored").await.map_err(AdminApiError::internal)? {
+    if !state
+        .store
+        .set_detected_storage_status(&id, "ignored")
+        .await
+        .map_err(AdminApiError::internal)?
+    {
         return Err(AdminApiError::not_found("No such detected item."));
     }
     Ok(StatusCode::NO_CONTENT.into_response())
@@ -768,7 +932,12 @@ async fn delete_detected(
     Path(id): Path<String>,
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
-    if !state.store.delete_detected_storage(&id).await.map_err(AdminApiError::internal)? {
+    if !state
+        .store
+        .delete_detected_storage(&id)
+        .await
+        .map_err(AdminApiError::internal)?
+    {
         return Err(AdminApiError::not_found("No such detected item."));
     }
     Ok(StatusCode::NO_CONTENT.into_response())
@@ -789,7 +958,11 @@ fn bounds(range: &Range) -> Result<(i64, i64), AdminApiError> {
     let to = range.to.unwrap_or_else(|| now() + 1);
     let from = range.from.unwrap_or(to - 30 * 86_400);
     if from < 0 || to <= from || to - from > 3660 * 86_400 {
-        return Err(AdminApiError::new(StatusCode::BAD_REQUEST, "invalidRange", "The period is empty or too long."));
+        return Err(AdminApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalidRange",
+            "The period is empty or too long.",
+        ));
     }
     Ok((from, to))
 }
@@ -852,7 +1025,11 @@ async fn stats(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsRead)?;
     let (from, to) = bounds(&range)?;
-    let (rows, truncated) = state.store.cookie_consents_between(from, to).await.map_err(AdminApiError::internal)?;
+    let (rows, truncated) = state
+        .store
+        .cookie_consents_between(from, to)
+        .await
+        .map_err(AdminApiError::internal)?;
     let mut body = summarize(&rows, from, to);
     body["truncated"] = json!(truncated);
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response())
@@ -869,10 +1046,18 @@ pub(crate) fn csv_field(s: &str) -> String {
 }
 
 pub(crate) fn to_csv(rows: &[ConsentRow]) -> String {
-    let mut out = String::from("time,domain,policyVersion,decision,necessary,functional,analytics,marketing,region,signal,accountId\r\n");
+    let mut out = String::from(
+        "time,domain,policyVersion,decision,necessary,functional,analytics,marketing,region,signal,accountId\r\n",
+    );
     for r in rows {
         let c: Value = serde_json::from_str(&r.categories_json).unwrap_or(Value::Null);
-        let b = |k: &str| if c.get(k) == Some(&json!(true)) { "true" } else { "false" };
+        let b = |k: &str| {
+            if c.get(k) == Some(&json!(true)) {
+                "true"
+            } else {
+                "false"
+            }
+        };
         let time = chrono::DateTime::from_timestamp(r.created_at, 0)
             .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
             .unwrap_or_default();
@@ -902,15 +1087,32 @@ async fn export_csv(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsRead)?;
     let (from, to) = bounds(&range)?;
-    let (rows, truncated) = state.store.cookie_consents_between(from, to).await.map_err(AdminApiError::internal)?;
-    crate::admin_accounts::audit(&state, &ctx, "cookie-consent-exported", "cookies:consents", None,
-        Some(json!({"rows": rows.len(), "from": from, "to": to}))).await;
+    let (rows, truncated) = state
+        .store
+        .cookie_consents_between(from, to)
+        .await
+        .map_err(AdminApiError::internal)?;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "cookie-consent-exported",
+        "cookies:consents",
+        None,
+        Some(json!({"rows": rows.len(), "from": from, "to": to})),
+    )
+    .await;
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_owned()),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"cookie-consents.csv\"".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"cookie-consents.csv\"".to_owned(),
+            ),
             (header::CACHE_CONTROL, "no-store".to_owned()),
-            (HeaderName::from_static("x-truncated"), truncated.to_string()),
+            (
+                HeaderName::from_static("x-truncated"),
+                truncated.to_string(),
+            ),
         ],
         to_csv(&rows),
     )
@@ -935,14 +1137,20 @@ mod tests {
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut h = HeaderMap::new();
         for (k, v) in pairs {
-            h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap());
+            h.insert(
+                HeaderName::from_bytes(k.as_bytes()).unwrap(),
+                v.parse().unwrap(),
+            );
         }
         h
     }
 
     #[test]
     fn region_prefers_the_trusted_header_then_accept_language() {
-        let h = headers(&[("x-country-code", "pt"), ("accept-language", "en-US,en;q=0.9")]);
+        let h = headers(&[
+            ("x-country-code", "pt"),
+            ("accept-language", "en-US,en;q=0.9"),
+        ]);
         assert_eq!(region_of(&h, "X-Country-Code").as_deref(), Some("PT"));
         let h = headers(&[("accept-language", "de-AT,de;q=0.9")]);
         assert_eq!(region_of(&h, "X-Country-Code").as_deref(), Some("AT"));
@@ -951,26 +1159,49 @@ mod tests {
         let h = headers(&[("x-country-code", "XX")]);
         assert_eq!(region_of(&h, "X-Country-Code"), None);
         let h = headers(&[("x-country-code", "zh-Hans-CN")]);
-        assert_eq!(region_of(&h, "X-Country-Code"), None, "a header is a country code, not a tag");
+        assert_eq!(
+            region_of(&h, "X-Country-Code"),
+            None,
+            "a header is a country code, not a tag"
+        );
         assert_eq!(region_of(&h, "not a header name"), None);
     }
 
     #[test]
     fn model_follows_region_rules() {
-        let v = vals(&[("cookies.mode", json!("optOut")), ("cookies.regionMode", json!("optIn"))]);
+        let v = vals(&[
+            ("cookies.mode", json!("optOut")),
+            ("cookies.regionMode", json!("optIn")),
+        ]);
         assert_eq!(resolve_model(Some("PT"), &v), (true, "optIn".into()));
         assert_eq!(resolve_model(Some("US"), &v), (false, "optOut".into()));
-        assert_eq!(resolve_model(None, &v), (true, "optIn".into()), "unknown is strict by default");
-        let v = vals(&[("cookies.mode", json!("noticeOnly")), ("cookies.unknownRegion", json!("normal"))]);
+        assert_eq!(
+            resolve_model(None, &v),
+            (true, "optIn".into()),
+            "unknown is strict by default"
+        );
+        let v = vals(&[
+            ("cookies.mode", json!("noticeOnly")),
+            ("cookies.unknownRegion", json!("normal")),
+        ]);
         assert_eq!(resolve_model(None, &v), (false, "noticeOnly".into()));
-        let v = vals(&[("cookies.mode", json!("optOut")), ("cookies.regionMode", json!("same"))]);
+        let v = vals(&[
+            ("cookies.mode", json!("optOut")),
+            ("cookies.regionMode", json!("same")),
+        ]);
         assert_eq!(resolve_model(Some("DE"), &v), (true, "optOut".into()));
     }
 
     #[test]
     fn config_is_minimal_when_off_and_complete_when_on() {
-        assert_eq!(config_view(&vals(&[]), Some("PT"), &[]), json!({"enabled": false}));
-        let v = vals(&[("cookies.enabled", json!(true)), ("cookies.analytics.enabled", json!(true))]);
+        assert_eq!(
+            config_view(&vals(&[]), Some("PT"), &[]),
+            json!({"enabled": false})
+        );
+        let v = vals(&[
+            ("cookies.enabled", json!(true)),
+            ("cookies.analytics.enabled", json!(true)),
+        ]);
         let c = config_view(&v, Some("PT"), &[]);
         assert_eq!(c["mode"], "optIn");
         assert_eq!(c["strictRegion"], true);
@@ -985,10 +1216,17 @@ mod tests {
 
     #[test]
     fn decisions_are_normalised_against_what_is_offered() {
-        let v = vals(&[("cookies.enabled", json!(true)), ("cookies.analytics.enabled", json!(true))]);
+        let v = vals(&[
+            ("cookies.enabled", json!(true)),
+            ("cookies.analytics.enabled", json!(true)),
+        ]);
         let ask = |d: &str, c: &[(&str, bool)]| {
-            normalise(d, &c.iter().map(|(k, b)| ((*k).to_owned(), *b)).collect(), &v)
-                .map(|(_, c)| c)
+            normalise(
+                d,
+                &c.iter().map(|(k, b)| ((*k).to_owned(), *b)).collect(),
+                &v,
+            )
+            .map(|(_, c)| c)
         };
         assert_eq!(
             ask("acceptAll", &[]).unwrap(),
@@ -1024,7 +1262,13 @@ mod tests {
     #[test]
     fn statistics_count_decisions_categories_and_days() {
         let rows = vec![
-            row(100, "acceptAll", json!({"functional": true, "analytics": true}), "PT", "none"),
+            row(
+                100,
+                "acceptAll",
+                json!({"functional": true, "analytics": true}),
+                "PT",
+                "none",
+            ),
             row(200, "rejectAll", json!({}), "PT", "gpc"),
             row(90_000, "custom", json!({"functional": true}), "US", "none"),
         ];
@@ -1044,7 +1288,13 @@ mod tests {
     fn csv_defuses_formulas_and_quotes() {
         assert_eq!(csv_field("=cmd"), "\"'=cmd\"");
         assert_eq!(csv_field("a\"b"), "\"a\"\"b\"");
-        let csv = to_csv(&[row(0, "custom", json!({"necessary": true, "functional": true}), "PT", "none")]);
+        let csv = to_csv(&[row(
+            0,
+            "custom",
+            json!({"necessary": true, "functional": true}),
+            "PT",
+            "none",
+        )]);
         let mut lines = csv.lines();
         assert!(lines.next().unwrap().starts_with("time,domain,"));
         assert_eq!(

@@ -22,7 +22,10 @@ fn gate_for(name: &str) -> Option<&'static str> {
         "return-receipt-to" => Some("compose.headers.allowReturnReceiptTo"),
         "in-reply-to" | "references" | "message-id" => Some("compose.headers.allowThreadingEdit"),
         _ if lower.starts_with("x-")
-            && !matches!(lower.as_str(), "x-priority" | "x-msmail-priority" | "x-mailer") =>
+            && !matches!(
+                lower.as_str(),
+                "x-priority" | "x-msmail-priority" | "x-mailer"
+            ) =>
         {
             Some("compose.headers.allowCustom")
         }
@@ -145,7 +148,10 @@ pub(crate) fn apply_priority_headers(object: &mut serde_json::Map<String, Value>
             "low" => "Low",
             _ => "Normal",
         };
-        object.insert("header:X-MSMail-Priority:asText".into(), Value::String(word.into()));
+        object.insert(
+            "header:X-MSMail-Priority:asText".into(),
+            Value::String(word.into()),
+        );
     }
 }
 
@@ -182,10 +188,17 @@ pub(crate) async fn apply(
     let mut submitted: Vec<String> = Vec::new();
     for call in calls.iter() {
         if call.get(0).and_then(Value::as_str) == Some("EmailSubmission/set")
-            && let Some(creates) = call.get(1).and_then(|a| a.get("create")).and_then(Value::as_object)
+            && let Some(creates) = call
+                .get(1)
+                .and_then(|a| a.get("create"))
+                .and_then(Value::as_object)
         {
             for create in creates.values() {
-                if let Some(id) = create.get("emailId").and_then(Value::as_str).and_then(|s| s.strip_prefix('#')) {
+                if let Some(id) = create
+                    .get("emailId")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.strip_prefix('#'))
+                {
                     submitted.push(id.to_string());
                 }
             }
@@ -221,7 +234,11 @@ pub(crate) async fn apply(
             let Some(object) = spec.as_object_mut() else {
                 continue;
             };
-            if let Some(requested) = object.get("replyTo").map(addresses_in).filter(|r| !r.is_empty()) {
+            if let Some(requested) = object
+                .get("replyTo")
+                .map(addresses_in)
+                .filter(|r| !r.is_empty())
+            {
                 if override_ok.is_none() {
                     override_ok = Some(flag(state, session, "compose.replyTo.allowOverride").await);
                 }
@@ -235,7 +252,11 @@ pub(crate) async fn apply(
                         identity_reply_to = Some(
                             rows.into_iter()
                                 .map(|r| {
-                                    let rt = r.reply_to.map(Value::String).map(|v| addresses_in(&v)).unwrap_or_default();
+                                    let rt = r
+                                        .reply_to
+                                        .map(Value::String)
+                                        .map(|v| addresses_in(&v))
+                                        .unwrap_or_default();
                                     (r.email.to_ascii_lowercase(), rt)
                                 })
                                 .collect(),
@@ -258,15 +279,34 @@ pub(crate) async fn apply(
                     }
                 }
             }
-            if object.keys().any(|k| header_name(k).is_some_and(|n| n.eq_ignore_ascii_case("Importance"))) {
+            if object
+                .keys()
+                .any(|k| header_name(k).is_some_and(|n| n.eq_ignore_ascii_case("Importance")))
+            {
                 if priority_headers.is_none() {
                     priority_headers = Some(
-                        crate::settings_routes::effective_for_session(state, session, "mail.priority.sendHeaders")
-                            .await
-                            .ok()
-                            .flatten()
-                            .and_then(|e| e.value.as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>()))
-                            .unwrap_or_else(|| vec!["Importance".into(), "X-Priority".into(), "X-MSMail-Priority".into()]),
+                        crate::settings_routes::effective_for_session(
+                            state,
+                            session,
+                            "mail.priority.sendHeaders",
+                        )
+                        .await
+                        .ok()
+                        .flatten()
+                        .and_then(|e| {
+                            e.value.as_array().map(|a| {
+                                a.iter()
+                                    .filter_map(|v| v.as_str().map(str::to_string))
+                                    .collect::<Vec<_>>()
+                            })
+                        })
+                        .unwrap_or_else(|| {
+                            vec![
+                                "Importance".into(),
+                                "X-Priority".into(),
+                                "X-MSMail-Priority".into(),
+                            ]
+                        }),
                     );
                 }
                 apply_priority_headers(object, priority_headers.as_deref().unwrap_or_default());
@@ -284,18 +324,33 @@ pub(crate) async fn apply(
             }
             if submitted.iter().any(|s| s == id) {
                 if forced.is_none() {
-                    let list = crate::settings_routes::effective_for_session(state, session, "compose.headers.forced")
-                        .await
-                        .ok()
-                        .flatten()
-                        .and_then(|e| e.value.as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>()))
-                        .unwrap_or_default();
+                    let list = crate::settings_routes::effective_for_session(
+                        state,
+                        session,
+                        "compose.headers.forced",
+                    )
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|e| {
+                        e.value.as_array().map(|a| {
+                            a.iter()
+                                .filter_map(|v| v.as_str().map(str::to_string))
+                                .collect::<Vec<_>>()
+                        })
+                    })
+                    .unwrap_or_default();
                     forced = Some(parse_forced(&list));
                 }
                 for (name, value) in forced.as_deref().unwrap_or_default() {
                     // A forced header replaces whatever the user set under any spelling.
-                    object.retain(|k, _| !header_name(k).is_some_and(|n| n.eq_ignore_ascii_case(name)));
-                    object.insert(format!("header:{name}:asText"), Value::String(value.clone()));
+                    object.retain(|k, _| {
+                        !header_name(k).is_some_and(|n| n.eq_ignore_ascii_case(name))
+                    });
+                    object.insert(
+                        format!("header:{name}:asText"),
+                        Value::String(value.clone()),
+                    );
                 }
             }
         }
@@ -323,7 +378,10 @@ mod tests {
         assert_eq!(
             parse_forced(&list),
             vec![
-                ("Sensitivity".to_string(), "company-confidential".to_string()),
+                (
+                    "Sensitivity".to_string(),
+                    "company-confidential".to_string()
+                ),
                 ("X-Policy".to_string(), "ok".to_string()),
             ]
         );
@@ -365,7 +423,9 @@ mod tests {
                 .cloned()
                 .unwrap()
         };
-        let all: Vec<String> = ["Importance", "X-Priority", "X-MSMail-Priority"].map(String::from).to_vec();
+        let all: Vec<String> = ["Importance", "X-Priority", "X-MSMail-Priority"]
+            .map(String::from)
+            .to_vec();
         let mut full = spec();
         apply_priority_headers(&mut full, &all);
         assert_eq!(full["header:X-MSMail-Priority:asText"], "High");
@@ -390,18 +450,33 @@ mod tests {
 
     #[test]
     fn threading_headers_are_gated() {
-        assert_eq!(gate_for("In-Reply-To"), Some("compose.headers.allowThreadingEdit"));
-        assert_eq!(gate_for("references"), Some("compose.headers.allowThreadingEdit"));
+        assert_eq!(
+            gate_for("In-Reply-To"),
+            Some("compose.headers.allowThreadingEdit")
+        );
+        assert_eq!(
+            gate_for("references"),
+            Some("compose.headers.allowThreadingEdit")
+        );
     }
 
     #[test]
     fn gates_cover_the_risky_headers_only() {
-        assert_eq!(gate_for("Auto-Submitted"), Some("compose.headers.allowAutoSubmitted"));
-        assert_eq!(gate_for("return-receipt-to"), Some("compose.headers.allowReturnReceiptTo"));
+        assert_eq!(
+            gate_for("Auto-Submitted"),
+            Some("compose.headers.allowAutoSubmitted")
+        );
+        assert_eq!(
+            gate_for("return-receipt-to"),
+            Some("compose.headers.allowReturnReceiptTo")
+        );
         assert_eq!(gate_for("X-Ticket"), Some("compose.headers.allowCustom"));
         assert_eq!(gate_for("X-MSMail-Priority"), None);
         assert_eq!(gate_for("Sensitivity"), None);
-        assert_eq!(header_name("header:Sensitivity:asText"), Some("Sensitivity"));
+        assert_eq!(
+            header_name("header:Sensitivity:asText"),
+            Some("Sensitivity")
+        );
         assert_eq!(header_name("subject"), None);
     }
 }

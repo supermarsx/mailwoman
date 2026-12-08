@@ -35,20 +35,104 @@ struct Category {
 }
 
 const CATEGORIES: &[Category] = &[
-    Category { id: "mail", keys: &["mail"], retention_key: None, processors: &["mailServer"], purpose: None },
-    Category { id: "contacts", keys: &["contacts"], retention_key: None, processors: &["mailServer"], purpose: None },
-    Category { id: "calendars", keys: &["calendars"], retention_key: None, processors: &[], purpose: None },
-    Category { id: "notes", keys: &["notes"], retention_key: None, processors: &[], purpose: None },
-    Category { id: "rules", keys: &["rules"], retention_key: None, processors: &[], purpose: None },
-    Category { id: "devices", keys: &["sessions", "devices"], retention_key: Some("retention.sessions.idleDays"), processors: &[], purpose: None },
-    Category { id: "signInHistory", keys: &["signInHistory"], retention_key: Some("retention.ipAddresses.days"), processors: &[], purpose: None },
-    Category { id: "audit", keys: &["audit"], retention_key: Some("retention.passwordChangeAudit.days"), processors: &[], purpose: None },
-    Category { id: "assistant", keys: &["searchEmbeddings"], retention_key: Some("retention.assistAudit.days"), processors: &["assistantProvider"], purpose: Some("assistant") },
-    Category { id: "push", keys: &["push"], retention_key: None, processors: &["pushService"], purpose: Some("push") },
-    Category { id: "tracking", keys: &["tracking"], retention_key: None, processors: &[], purpose: Some("openTracking") },
-    Category { id: "apiKeys", keys: &["apiKeys"], retention_key: None, processors: &[], purpose: Some("integrations") },
-    Category { id: "consents", keys: &["consents"], retention_key: Some("consent.receipts.retentionDays"), processors: &[], purpose: None },
-    Category { id: "requests", keys: &["requests"], retention_key: Some("dsr.retention.completedDays"), processors: &[], purpose: None },
+    Category {
+        id: "mail",
+        keys: &["mail"],
+        retention_key: None,
+        processors: &["mailServer"],
+        purpose: None,
+    },
+    Category {
+        id: "contacts",
+        keys: &["contacts"],
+        retention_key: None,
+        processors: &["mailServer"],
+        purpose: None,
+    },
+    Category {
+        id: "calendars",
+        keys: &["calendars"],
+        retention_key: None,
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "notes",
+        keys: &["notes"],
+        retention_key: None,
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "rules",
+        keys: &["rules"],
+        retention_key: None,
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "devices",
+        keys: &["sessions", "devices"],
+        retention_key: Some("retention.sessions.idleDays"),
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "signInHistory",
+        keys: &["signInHistory"],
+        retention_key: Some("retention.ipAddresses.days"),
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "audit",
+        keys: &["audit"],
+        retention_key: Some("retention.passwordChangeAudit.days"),
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "assistant",
+        keys: &["searchEmbeddings"],
+        retention_key: Some("retention.assistAudit.days"),
+        processors: &["assistantProvider"],
+        purpose: Some("assistant"),
+    },
+    Category {
+        id: "push",
+        keys: &["push"],
+        retention_key: None,
+        processors: &["pushService"],
+        purpose: Some("push"),
+    },
+    Category {
+        id: "tracking",
+        keys: &["tracking"],
+        retention_key: None,
+        processors: &[],
+        purpose: Some("openTracking"),
+    },
+    Category {
+        id: "apiKeys",
+        keys: &["apiKeys"],
+        retention_key: None,
+        processors: &[],
+        purpose: Some("integrations"),
+    },
+    Category {
+        id: "consents",
+        keys: &["consents"],
+        retention_key: Some("consent.receipts.retentionDays"),
+        processors: &[],
+        purpose: None,
+    },
+    Category {
+        id: "requests",
+        keys: &["requests"],
+        retention_key: Some("dsr.retention.completedDays"),
+        processors: &[],
+        purpose: None,
+    },
 ];
 
 /// The retention that applies to a category, from the same document
@@ -63,7 +147,14 @@ fn effective_days(effective: &Value, category: &str) -> Option<(&'static str, i6
             .iter()
             .filter_map(|m| {
                 let days = m["days"].as_i64().filter(|d| *d > 0)?;
-                Some((if m["source"] == "you" { "userRule" } else { "setting" }, days))
+                Some((
+                    if m["source"] == "you" {
+                        "userRule"
+                    } else {
+                        "setting"
+                    },
+                    days,
+                ))
             })
             .min_by_key(|(_, d)| *d);
     }
@@ -78,8 +169,14 @@ fn effective_days(effective: &Value, category: &str) -> Option<(&'static str, i6
         "requests" => "dsrRequests",
         _ => return None,
     };
-    let entry = effective["system"].as_array()?.iter().find(|e| e["id"] == store)?;
-    entry["days"].as_i64().filter(|d| *d > 0).map(|d| ("setting", d))
+    let entry = effective["system"]
+        .as_array()?
+        .iter()
+        .find(|e| e["id"] == store)?;
+    entry["days"]
+        .as_i64()
+        .filter(|d| *d > 0)
+        .map(|d| ("setting", d))
 }
 
 async fn overview(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -93,22 +190,32 @@ async fn overview(State(state): State<AppState>, headers: HeaderMap) -> Response
     }
 }
 
-async fn build(state: &AppState, session: &mw_store::Session, headers: &HeaderMap) -> Result<Value, mw_store::StoreError> {
+async fn build(
+    state: &AppState,
+    session: &mw_store::Session,
+    headers: &HeaderMap,
+) -> Result<Value, mw_store::StoreError> {
     let subject = crate::settings_routes::UserSubject::resolved(&state.store, session).await?;
     let account = subject.account_id.clone();
     let footprint = state.store.privacy_footprint(&account).await?;
-    let retention = crate::settings_registry::effective_all(&state.store, &subject.as_subject(), |d| {
-        d.key.starts_with("retention.") || d.key == "consent.receipts.retentionDays" || d.key == "dsr.retention.completedDays"
-    })
-    .await
-    .unwrap_or_default();
-    let effective = crate::user_retention::effective_for_account(state, &account, &subject.address).await;
+    let retention =
+        crate::settings_registry::effective_all(&state.store, &subject.as_subject(), |d| {
+            d.key.starts_with("retention.")
+                || d.key == "consent.receipts.retentionDays"
+                || d.key == "dsr.retention.completedDays"
+        })
+        .await
+        .unwrap_or_default();
+    let effective =
+        crate::user_retention::effective_for_account(state, &account, &subject.address).await;
     let consents = consent_ledger::own_json(state, session, "en").await?;
     let granted = |purpose: &str| {
         consents["purposes"]
             .as_array()
             .and_then(|a| a.iter().find(|p| p["id"] == purpose))
-            .is_some_and(|p| p["state"] == "granted" || (p["state"] == "unset" && p["basis"] != "consent"))
+            .is_some_and(|p| {
+                p["state"] == "granted" || (p["state"] == "unset" && p["basis"] != "consent")
+            })
     };
     let mut categories = Vec::new();
     for c in CATEGORIES {
@@ -127,7 +234,11 @@ async fn build(state: &AppState, session: &mw_store::Session, headers: &HeaderMa
             })
         });
         let processors: Vec<&str> = if rows > 0 || c.id == "assistant" {
-            c.processors.iter().copied().filter(|_| c.purpose.is_none_or(&granted)).collect()
+            c.processors
+                .iter()
+                .copied()
+                .filter(|_| c.purpose.is_none_or(&granted))
+                .collect()
         } else {
             Vec::new()
         };
@@ -172,8 +283,18 @@ mod tests {
         });
         assert_eq!(effective_days(&effective, "mail"), Some(("userRule", 14)));
         assert_eq!(effective_days(&effective, "devices"), Some(("setting", 60)));
-        assert_eq!(effective_days(&effective, "tracking"), None, "kept forever shows no period");
+        assert_eq!(
+            effective_days(&effective, "tracking"),
+            None,
+            "kept forever shows no period"
+        );
         assert_eq!(effective_days(&effective, "notes"), None);
-        assert_eq!(effective_days(&json!({"mail": [{"days": 30, "source": "administrator"}]}), "mail"), Some(("setting", 30)));
+        assert_eq!(
+            effective_days(
+                &json!({"mail": [{"days": 30, "source": "administrator"}]}),
+                "mail"
+            ),
+            Some(("setting", 30))
+        );
     }
 }

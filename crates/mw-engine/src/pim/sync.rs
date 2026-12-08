@@ -984,7 +984,9 @@ BEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:New\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
     #[test]
     fn a_vcard_merge_follows_the_favorite_category_of_the_edit() {
-        let card = |extra: &str| format!("BEGIN:VCARD\r\nVERSION:4.0\r\nUID:c1\r\nFN:Ann\r\n{extra}END:VCARD\r\n");
+        let card = |extra: &str| {
+            format!("BEGIN:VCARD\r\nVERSION:4.0\r\nUID:c1\r\nFN:Ann\r\n{extra}END:VCARD\r\n")
+        };
         let stored = card("CATEGORIES:favorite\r\n");
         let cleared = card("");
         assert!(!merge_vcard(&stored, &cleared).contains("CATEGORIES"));
@@ -1011,7 +1013,8 @@ BEGIN:VEVENT\r\nUID:u1\r\nSUMMARY:New\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         overlay_engine_owned(&mut json, &row);
         assert_eq!(json["isFavorite"], true);
         // The stored card had the category and the server dropped it: cleared.
-        row.vcard_raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:A\r\nCATEGORIES:favorite\r\nEND:VCARD\r\n".into();
+        row.vcard_raw =
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:A\r\nCATEGORIES:favorite\r\nEND:VCARD\r\n".into();
         let mut json = serde_json::json!({"isFavorite": false});
         overlay_engine_owned(&mut json, &row);
         assert_eq!(json["isFavorite"], false);

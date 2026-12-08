@@ -27,13 +27,23 @@ pub(crate) async fn refresh_session(
     } else {
         None
     };
-    let inputs = crate::request_inputs::current(&state.store).await
+    let inputs = crate::request_inputs::current(&state.store)
+        .await
         .filter(|inputs| inputs.matches_session(session));
     let snapshot = if let Some(inputs) = &inputs {
         inputs.consume();
-        inputs.prepared().map_err(|_| crate::unauthorized())?.identity.clone()
-    } else { std::sync::Arc::new(domain_config::identity_snapshot(&state.store, &session.credentials.username)
-        .await.map_err(|_| crate::unauthorized())?) };
+        inputs
+            .prepared()
+            .map_err(|_| crate::unauthorized())?
+            .identity
+            .clone()
+    } else {
+        std::sync::Arc::new(
+            domain_config::identity_snapshot(&state.store, &session.credentials.username)
+                .await
+                .map_err(|_| crate::unauthorized())?,
+        )
+    };
     if !snapshot
         .signin_allowed()
         .map_err(|_| crate::unauthorized())?
@@ -45,7 +55,10 @@ pub(crate) async fn refresh_session(
         (upstream_resolve::Upstream::Jmap(url), None)
     } else if let Some(inputs) = &inputs {
         let prepared = inputs.prepared().map_err(|_| crate::unauthorized())?;
-        (prepared.upstream.clone(), Some(prepared.configuration.clone()))
+        (
+            prepared.upstream.clone(),
+            Some(prepared.configuration.clone()),
+        )
     } else {
         upstream_resolve::resolve_snapshot(
             &state.store,
@@ -59,12 +72,18 @@ pub(crate) async fn refresh_session(
     };
     if state.engine.is_some() {
         let account = if let Some(inputs) = &inputs {
-            inputs.prepared().map_err(|_| crate::unauthorized())?.account.clone()
-        } else { state
-            .store
-            .get_account(&session.account_id)
-            .await
-            .map_err(|_| crate::unauthorized())? };
+            inputs
+                .prepared()
+                .map_err(|_| crate::unauthorized())?
+                .account
+                .clone()
+        } else {
+            state
+                .store
+                .get_account(&session.account_id)
+                .await
+                .map_err(|_| crate::unauthorized())?
+        };
         let matches = if account.kind != AccountKind::Ews
             && snapshot.matches_existing_identity(&account.username)
         {

@@ -225,7 +225,10 @@ pub const RULES: &[Rule] = &[
         retention: "window expiry",
         ..sub!("auth_failure", "key_kind='account' AND key=?1", Bind::Any)
     },
-    keep!("auth_source_failure", "keyed by source address and surface, not by person; expires on its own (expires_at)"),
+    keep!(
+        "auth_source_failure",
+        "keyed by source address and surface, not by person; expires on its own (expires_at)"
+    ),
     del!("user_activity", "account_id", Bind::Account, export: rows!("usage",
         "SELECT last_seen_at FROM user_activity WHERE account_id=?1", "lastSeenAt:i")),
     // ---- personal settings, identities, signatures ----------------------
@@ -293,8 +296,16 @@ pub const RULES: &[Rule] = &[
     del!("package_account", "account_id", Bind::Account),
     // ---- linked mailboxes and identity ----------------------------------
     sub!("linked_credential", "owner_principal_id=?1", Bind::Principal, export: Export::Marker { section: "integrations" }),
-    sub!("linked_grant", "link_id IN (SELECT id FROM linked_account WHERE owner_principal_id=?1)", Bind::Principal),
-    sub!("linked_context", "link_id IN (SELECT id FROM linked_account WHERE owner_principal_id=?1)", Bind::Principal),
+    sub!(
+        "linked_grant",
+        "link_id IN (SELECT id FROM linked_account WHERE owner_principal_id=?1)",
+        Bind::Principal
+    ),
+    sub!(
+        "linked_context",
+        "link_id IN (SELECT id FROM linked_account WHERE owner_principal_id=?1)",
+        Bind::Principal
+    ),
     del!("linked_layout", "owner_principal_id", Bind::Principal),
     del!("linked_primary", "owner_principal_id", Bind::Principal),
     del!("linked_account", "owner_principal_id", Bind::Principal, export: rows!("integrations",
@@ -307,7 +318,10 @@ pub const RULES: &[Rule] = &[
     del!("feature_user_subject", "account_id", Bind::Account),
     del!("session_principal", "principal_id", Bind::Principal),
     del!("identity_binding", "principal_id", Bind::Principal),
-    keep!("identity_principal", "an opaque random id with no identifier once its bindings are deleted"),
+    keep!(
+        "identity_principal",
+        "an opaque random id with no identifier once its bindings are deleted"
+    ),
     // ---- delegation, groups, directory ----------------------------------
     // A grant names two people. The person's own grants say who received
     // access to their mail (the delegate's account id); a grant the person
@@ -332,24 +346,54 @@ pub const RULES: &[Rule] = &[
         "SELECT bytes_limit,msg_limit FROM quotas WHERE account_id=?1", "bytesLimit:i,msgLimit:i")),
     Rule {
         export: Export::Code { section: "profile" },
-        ..keep!("mail_user", "the directory row is closed (status deleted), not removed, so the address cannot be re-enrolled without an administrator")
+        ..keep!(
+            "mail_user",
+            "the directory row is closed (status deleted), not removed, so the address cannot be re-enrolled without an administrator"
+        )
     },
     del!("mail_user_account", "account_id", Bind::Account),
-    keep!("user_group", "group definitions belong to the directory, not to one member"),
-    keep!("client_error_group", "browser error groups: a scrubbed error name, message, boundary and route template with counts; no person identifiers"),
-    keep!("client_error_event", "pseudonymous diagnostics: scrubbed stack frames and a coarse browser, OS and viewport class per occurrence; account_hash is a salted one-way hash, empty unless the administrator enabled it, and events expire with retention.clientErrors.eventDays"),
-    keep!("metrics_bucket", "aggregate metrics, no person identifiers: counts and quantile sketches per instance, metric and time bucket, with fixed role-class dimensions only"),
-    keep!("data_export", "legacy export log; rows are removed with the request retention"),
+    keep!(
+        "user_group",
+        "group definitions belong to the directory, not to one member"
+    ),
+    keep!(
+        "client_error_group",
+        "browser error groups: a scrubbed error name, message, boundary and route template with counts; no person identifiers"
+    ),
+    keep!(
+        "client_error_event",
+        "pseudonymous diagnostics: scrubbed stack frames and a coarse browser, OS and viewport class per occurrence; account_hash is a salted one-way hash, empty unless the administrator enabled it, and events expire with retention.clientErrors.eventDays"
+    ),
+    keep!(
+        "metrics_bucket",
+        "aggregate metrics, no person identifiers: counts and quantile sketches per instance, metric and time bucket, with fixed role-class dimensions only"
+    ),
+    keep!(
+        "data_export",
+        "legacy export log; rows are removed with the request retention"
+    ),
     // ---- mail, calendars, contacts, notes --------------------------------
     del!("sieve_script", "account_id", Bind::Account, export: Export::Code { section: "rules" }),
     child!("tasks", "list_id IN (SELECT id FROM calendars WHERE account_id=?1)", Bind::Account, export: rows!("tasks",
         "SELECT id,uid,due_utc,start_utc,priority,percent_complete,status,ical_raw FROM tasks WHERE list_id IN (SELECT id FROM calendars WHERE account_id=?1) ORDER BY id",
         "id:s,uid:s,dueUtc:s,startUtc:s,priority:i,percentComplete:i,status:s,ical:s")),
-    child!("event_instances", "event_id IN (SELECT id FROM events WHERE calendar_id IN (SELECT id FROM calendars WHERE account_id=?1))", Bind::Account),
+    child!(
+        "event_instances",
+        "event_id IN (SELECT id FROM events WHERE calendar_id IN (SELECT id FROM calendars WHERE account_id=?1))",
+        Bind::Account
+    ),
     child!("events", "calendar_id IN (SELECT id FROM calendars WHERE account_id=?1)", Bind::Account, export: Export::Code { section: "calendars" }),
-    child!("calendar_shares", "calendar_id IN (SELECT id FROM calendars WHERE account_id=?1)", Bind::Account),
+    child!(
+        "calendar_shares",
+        "calendar_id IN (SELECT id FROM calendars WHERE account_id=?1)",
+        Bind::Account
+    ),
     del!("calendars", "account_id", Bind::Account, export: Export::Code { section: "calendars" }),
-    child!("contact_groups", "address_book_id IN (SELECT id FROM address_books WHERE account_id=?1)", Bind::Account),
+    child!(
+        "contact_groups",
+        "address_book_id IN (SELECT id FROM address_books WHERE account_id=?1)",
+        Bind::Account
+    ),
     child!("contacts", "address_book_id IN (SELECT id FROM address_books WHERE account_id=?1)", Bind::Account, export: Export::Code { section: "contacts" }),
     del!("address_books", "account_id", Bind::Account, export: Export::Code { section: "contacts" }),
     del!("notes", "account_id", Bind::Account, export: Export::Code { section: "notes" }),
@@ -377,9 +421,18 @@ pub const RULES: &[Rule] = &[
     del!("changes", "account_id", Bind::Account),
     del!("pim_changes", "account_id", Bind::Account),
     del!("change_log_checkpoint", "account_id", Bind::Account),
-    keep!("authority_epoch", "global/domain and opaque session/watch epochs remain operational; explicit final-order person rules below remove account/subject/principal identifiers; absent-source session/watch cleanup still requires an explicit bounded maintenance invocation"),
-    keep!("authority_publication_outbox", "coalesced targets follow the corresponding epoch; explicit person rules verify their cascade; absent-source session/watch cleanup is not yet an automatic worker"),
-    keep!("change_log_maintenance_cursor", "one global scheduler seek boundary, not message history; deleted account boundaries are replaced by the next reservation"),
+    keep!(
+        "authority_epoch",
+        "global/domain and opaque session/watch epochs remain operational; explicit final-order person rules below remove account/subject/principal identifiers; absent-source session/watch cleanup still requires an explicit bounded maintenance invocation"
+    ),
+    keep!(
+        "authority_publication_outbox",
+        "coalesced targets follow the corresponding epoch; explicit person rules verify their cascade; absent-source session/watch cleanup is not yet an automatic worker"
+    ),
+    keep!(
+        "change_log_maintenance_cursor",
+        "one global scheduler seek boundary, not message history; deleted account boundaries are replaced by the next reservation"
+    ),
     del!("crypto_changes", "account_id", Bind::Account),
     child!("message_body_cache_lease", "account_id=?1", Bind::Account),
     child!("message_list_envelope", "account_id=?1", Bind::Account),
@@ -395,39 +448,72 @@ pub const RULES: &[Rule] = &[
     del!("zeroaccess_accounts", "account_id", Bind::Account, export: Export::Marker { section: "security" }),
     // ---- history that is scrubbed rather than deleted ----------------------
     Rule {
-        scrub: Some(Scrub { columns: "account_id", note: "rows are removed with the account; a foreign key cannot be re-keyed, so a scrub-only run leaves them" }),
+        scrub: Some(Scrub {
+            columns: "account_id",
+            note: "rows are removed with the account; a foreign key cannot be re-keyed, so a scrub-only run leaves them",
+        }),
         retention: "audit.retention",
         ..del!("dlp_audit", "account_id", Bind::Account, export: rows!("records",
             "SELECT at,rule_name,action,blocked FROM dlp_audit WHERE account_id=?1", "at:s,ruleName:s,action:s,blocked:i"))
     },
     Rule {
-        scrub: Some(Scrub { columns: "actor", note: "the actor is replaced with the keyed pseudonym" }),
+        scrub: Some(Scrub {
+            columns: "actor",
+            note: "the actor is replaced with the keyed pseudonym",
+        }),
         retention: "audit.retention",
-        ..keep!("assist_audit", "capability audit kept for the audit retention period; the actor is pseudonymised by the scrub")
+        ..keep!(
+            "assist_audit",
+            "capability audit kept for the audit retention period; the actor is pseudonymised by the scrub"
+        )
     },
     Rule {
-        scrub: Some(Scrub { columns: "actor,target,detail_json,ip", note: "chain-preserving: rows are re-sealed and an audit_rechain anchor is written" }),
+        scrub: Some(Scrub {
+            columns: "actor,target,detail_json,ip",
+            note: "chain-preserving: rows are re-sealed and an audit_rechain anchor is written",
+        }),
         retention: "audit.retention",
         export: Export::Code { section: "audit" },
-        ..keep!("audit_log", "security and administrative audit trail kept for the audit retention period; identifiers are pseudonymised by the scrub")
+        ..keep!(
+            "audit_log",
+            "security and administrative audit trail kept for the audit retention period; identifiers are pseudonymised by the scrub"
+        )
     },
     Rule {
-        scrub: Some(Scrub { columns: "subject_hash", note: "the subject is already a hash; the scrub re-keys it to the pseudonym" }),
+        scrub: Some(Scrub {
+            columns: "subject_hash",
+            note: "the subject is already a hash; the scrub re-keys it to the pseudonym",
+        }),
         retention: "audit.retention",
-        ..keep!("sso_login_audit", "sign-in audit kept for the audit retention period; the subject is pseudonymised by the scrub")
+        ..keep!(
+            "sso_login_audit",
+            "sign-in audit kept for the audit retention period; the subject is pseudonymised by the scrub"
+        )
     },
     Rule {
-        scrub: Some(Scrub { columns: "summary", note: "identifiers inside the summary are replaced" }),
+        scrub: Some(Scrub {
+            columns: "summary",
+            note: "identifiers inside the summary are replaced",
+        }),
         retention: "audit.retention",
-        ..keep!("alert_event", "alert history kept for the audit retention period; identifiers in the summary are pseudonymised by the scrub")
+        ..keep!(
+            "alert_event",
+            "alert history kept for the audit retention period; identifiers in the summary are pseudonymised by the scrub"
+        )
     },
     Rule {
         retention: "requestProtection.retention",
-        ..keep!("request_protection_event", "keyed by a one-way hash of a network source, not by person; bounded by its retention and not linkable to an address, so a per-person scrub has nothing to match")
+        ..keep!(
+            "request_protection_event",
+            "keyed by a one-way hash of a network source, not by person; bounded by its retention and not linkable to an address, so a per-person scrub has nothing to match"
+        )
     },
     Rule {
         retention: "requestProtection.retention",
-        ..keep!("request_protection_subject", "keyed by a one-way hash of a network source, not by person; expires on its own")
+        ..keep!(
+            "request_protection_subject",
+            "keyed by a one-way hash of a network source, not by person; expires on its own"
+        )
     },
     // ---- restriction, consent, retention rules, archive, breach register ----
     del!("account_restriction", "account_id", Bind::Account, export: rows!("records",
@@ -449,33 +535,81 @@ pub const RULES: &[Rule] = &[
         "SELECT id,started_at,finished_at,dry_run,triggered_by,matched,acted,errors FROM user_retention_run WHERE account_id=?1",
         "id:s,startedAt:i,finishedAt:i,dryRun:i,triggeredBy:s,matched:i,acted:i,errors:i")),
     del!("retention_archive_index", "account_id", Bind::Account),
-    keep!("retention_archive_segment", "append-only sealed archive files hold rows of many people; an erased person's index entries are removed, and the segment content goes when its segment expires"),
+    keep!(
+        "retention_archive_segment",
+        "append-only sealed archive files hold rows of many people; an erased person's index entries are removed, and the segment content goes when its segment expires"
+    ),
     Rule {
-        scrub: Some(Scrub { columns: "recipient,detail", note: "the notified address is replaced by the keyed pseudonym" }),
+        scrub: Some(Scrub {
+            columns: "recipient,detail",
+            note: "the notified address is replaced by the keyed pseudonym",
+        }),
         retention: "breach.retention",
-        ..keep!("breach_delivery", "delivery log of breach notices kept as part of the breach documentation; the recipient is pseudonymised by the scrub")
+        ..keep!(
+            "breach_delivery",
+            "delivery log of breach notices kept as part of the breach documentation; the recipient is pseudonymised by the scrub"
+        )
     },
     Rule {
-        scrub: Some(Scrub { columns: "actor,detail_json", note: "identifiers in the trail are replaced by the keyed pseudonym" }),
+        scrub: Some(Scrub {
+            columns: "actor,detail_json",
+            note: "identifiers in the trail are replaced by the keyed pseudonym",
+        }),
         retention: "breach.retention",
-        ..keep!("breach_event", "trail of a breach incident kept as part of the breach documentation; identifiers are pseudonymised by the scrub")
+        ..keep!(
+            "breach_event",
+            "trail of a breach incident kept as part of the breach documentation; identifiers are pseudonymised by the scrub"
+        )
     },
-    keep!("breach_incident", "breach documentation kept for the regulatory record; holds no per-person key"),
+    keep!(
+        "breach_incident",
+        "breach documentation kept for the regulatory record; holds no per-person key"
+    ),
     del!("brand_asset", "owner_account", Bind::Account),
-    keep!("domain_signature_template", "domain-wide template; the matched column is an editing flag"),
-    keep!("egress_proxy", "operator-configured proxy; the username is a proxy credential"),
-    keep!("ssh_tunnel", "operator-configured tunnel; the username is a tunnel credential"),
-    keep!("ip_block", "abuse-prevention block keyed by network, expires on its own"),
+    keep!(
+        "domain_signature_template",
+        "domain-wide template; the matched column is an editing flag"
+    ),
+    keep!(
+        "egress_proxy",
+        "operator-configured proxy; the username is a proxy credential"
+    ),
+    keep!(
+        "ssh_tunnel",
+        "operator-configured tunnel; the username is a tunnel credential"
+    ),
+    keep!(
+        "ip_block",
+        "abuse-prevention block keyed by network, expires on its own"
+    ),
     keep!("scheduled_task", "the lease owner is a server node name"),
     keep!("setting_policy", "the matched column is an override flag"),
-    keep!("template_version", "template content (a mail subject) owned by the template scope"),
+    keep!(
+        "template_version",
+        "template content (a mail subject) owned by the template scope"
+    ),
     // ---- bookkeeping of erasure itself --------------------------------------
-    keep!("erasure_tombstone", "holds only a keyed hash of the erased subject, written so a restore can erase the person again"),
-    keep!("scrub_key", "the keyed-pseudonym secrets; destroyed after the configured retention"),
-    keep!("audit_rechain", "anchor records of chain-preserving pseudonymisation; hold hashes only"),
-    keep!("backup_register", "backup manifests: label, time and tombstone watermark, no identifiers"),
+    keep!(
+        "erasure_tombstone",
+        "holds only a keyed hash of the erased subject, written so a restore can erase the person again"
+    ),
+    keep!(
+        "scrub_key",
+        "the keyed-pseudonym secrets; destroyed after the configured retention"
+    ),
+    keep!(
+        "audit_rechain",
+        "anchor records of chain-preserving pseudonymisation; hold hashes only"
+    ),
+    keep!(
+        "backup_register",
+        "backup manifests: label, time and tombstone watermark, no identifiers"
+    ),
     // ---- not per person -----------------------------------------------------
-    keep!("account_ban", "abuse-prevention record keyed by a value (address or network); expires on its own and is lifted by an administrator"),
+    keep!(
+        "account_ban",
+        "abuse-prevention record keyed by a value (address or network); expires on its own and is lifted by an administrator"
+    ),
     keep!("admin_account", STAFF),
     keep!("admin_account_role", STAFF),
     keep!("admin_capability_override", STAFF),
@@ -485,48 +619,116 @@ pub const RULES: &[Rule] = &[
     keep!("admin_webauthn_credentials", STAFF),
     keep!("admin_sessions", STAFF),
     keep!("admin_users", STAFF),
-    keep!("push_config", "the server's own web-push key pair, not a person's data"),
+    keep!(
+        "push_config",
+        "the server's own web-push key pair, not a person's data"
+    ),
     keep!("sso_config", GLOBAL),
-    keep!("oidc_authorization", "short-lived authorization request; expires on its own and is removed with its session"),
-    keep!("oidc_code", "short-lived authorization code; expires on its own"),
-    keep!("oidc_token", "tokens expire on their own and are removed with their grant"),
-    keep!("identity_verification", "one-time identity verification tokens (hash only); expire on their own"),
-    keep!("diag_probe_account", "operator-configured probe mailbox, not a person's account"),
-    keep!("signin_allow", "operator allow-list entries for sign-in patterns"),
-    keep!("template", "templates are owned by a scope (global, domain or user) and are managed by the template editor"),
-    keep!("org_view", "organisation-wide saved views, not a person's data"),
-    keep!("linked_challenge", "short-lived sign-in challenge bound to a session; removed with the session"),
+    keep!(
+        "oidc_authorization",
+        "short-lived authorization request; expires on its own and is removed with its session"
+    ),
+    keep!(
+        "oidc_code",
+        "short-lived authorization code; expires on its own"
+    ),
+    keep!(
+        "oidc_token",
+        "tokens expire on their own and are removed with their grant"
+    ),
+    keep!(
+        "identity_verification",
+        "one-time identity verification tokens (hash only); expire on their own"
+    ),
+    keep!(
+        "diag_probe_account",
+        "operator-configured probe mailbox, not a person's account"
+    ),
+    keep!(
+        "signin_allow",
+        "operator allow-list entries for sign-in patterns"
+    ),
+    keep!(
+        "template",
+        "templates are owned by a scope (global, domain or user) and are managed by the template editor"
+    ),
+    keep!(
+        "org_view",
+        "organisation-wide saved views, not a person's data"
+    ),
+    keep!(
+        "linked_challenge",
+        "short-lived sign-in challenge bound to a session; removed with the session"
+    ),
     // accounts runs last: its cascade removes the cached mail and PIM rows.
-    Rule { last: true, ..del!("accounts", "id", Bind::Account) },
+    Rule {
+        last: true,
+        ..del!("accounts", "id", Bind::Account)
+    },
     //0113: derived source IDs have no account FK (avoid child->parent lock
     // inversion). Explicit final-order deletion/verification follows sources.
-    Rule { last: true, ..del!("mail_data_outbox", "account_id", Bind::Account) },
-    Rule { last: true, ..del!("mail_data_rows", "account_id", Bind::Account) },
-    Rule { last: true, ..del!("mail_data_accounts", "account_id", Bind::Account) },
+    Rule {
+        last: true,
+        ..del!("mail_data_outbox", "account_id", Bind::Account)
+    },
+    Rule {
+        last: true,
+        ..del!("mail_data_rows", "account_id", Bind::Account)
+    },
+    Rule {
+        last: true,
+        ..del!("mail_data_accounts", "account_id", Bind::Account)
+    },
     //0116: index replay hints have no account FK; message-delete triggers may add rows
     // while the account is erased, so they are removed after the sources.
-    Rule { last: true, ..del!("index_publication_journal", "account_id", Bind::Account) },
+    Rule {
+        last: true,
+        ..del!("index_publication_journal", "account_id", Bind::Account)
+    },
     //0125: the message projection has no account FK (same lock rule). The message
     // delete trigger removes each row with its message; these remove anything left.
-    Rule { last: true, ..del!("message_state", "account_id", Bind::Account) },
-    Rule { last: true, ..del!("message_keyword", "account_id", Bind::Account) },
+    Rule {
+        last: true,
+        ..del!("message_state", "account_id", Bind::Account)
+    },
+    Rule {
+        last: true,
+        ..del!("message_keyword", "account_id", Bind::Account)
+    },
     //0135: the upstream outbox has no account FK (0113 convention). Pending intents
     // are dropped, not applied: nothing is sent to the mail server for an erased account.
-    Rule { last: true, ..del!("upstream_outbox", "account_id", Bind::Account, export: rows!("mailstate",
+    Rule {
+        last: true,
+        ..del!("upstream_outbox", "account_id", Bind::Account, export: rows!("mailstate",
         "SELECT stable_id,field,want,state,first_at,origin FROM upstream_outbox WHERE account_id=?1",
-        "stableId:s,field:s,want:s,state:s,firstAt:s,origin:s")) },
-    Rule { last: true, ..del!("selection_export", "account_id", Bind::Account) },
-    Rule { last: true, ..del!("upstream_outbox_head", "account_id", Bind::Account) },
-    Rule { last: true, ..del!("upstream_notice", "account_id", Bind::Account, export: rows!("mailstate",
+        "stableId:s,field:s,want:s,state:s,firstAt:s,origin:s"))
+    },
+    Rule {
+        last: true,
+        ..del!("selection_export", "account_id", Bind::Account)
+    },
+    Rule {
+        last: true,
+        ..del!("upstream_outbox_head", "account_id", Bind::Account)
+    },
+    Rule {
+        last: true,
+        ..del!("upstream_notice", "account_id", Bind::Account, export: rows!("mailstate",
         "SELECT id,at,stable_id,op,reason,seen_at FROM upstream_notice WHERE account_id=?1",
-        "id:s,at:s,stableId:s,op:s,reason:s,seenAt:s")) },
-    keep!("index_publication_journal_control", "one global journal switch row; no person data"),
+        "id:s,at:s,stableId:s,op:s,reason:s,seenAt:s"))
+    },
+    keep!(
+        "index_publication_journal_control",
+        "one global journal switch row; no person data"
+    ),
     Rule {
         table: "sessions",
         bind: Bind::Account,
         how: How::Delete("DELETE FROM sessions WHERE account_id=?1"),
         count: "SELECT COUNT(*) FROM sessions WHERE account_id=?1",
-        export: Export::Code { section: "sessions" },
+        export: Export::Code {
+            section: "sessions",
+        },
         ..Rule::BASE
     },
     // User-scope setting rows are matched by scope id (an account id or the address).
@@ -535,28 +737,77 @@ pub const RULES: &[Rule] = &[
         bind: Bind::Any,
         how: How::Delete("DELETE FROM setting_value WHERE scope_kind='user' AND scope_id=?1"),
         count: "SELECT COUNT(*) FROM setting_value WHERE scope_kind='user' AND scope_id=?1",
-        export: Export::Code { section: "settings" },
+        export: Export::Code {
+            section: "settings",
+        },
         ..Rule::BASE
     },
     del!("cookie_consent", "account_id", Bind::Account, export: Export::Code { section: "consent" }),
     Rule {
         retention: "dsr.retention",
-        export: Export::Code { section: "requests" },
-        ..keep!("dsr_request", "the request and its trail are kept for the request retention period as proof of handling")
+        export: Export::Code {
+            section: "requests",
+        },
+        ..keep!(
+            "dsr_request",
+            "the request and its trail are kept for the request retention period as proof of handling"
+        )
     },
     child!("authority_subject_anchor", "account_id=?1", Bind::Account),
-    Rule { last:true, ..sub!("authority_subject_anchor", "account_id=?1", Bind::Account) },
+    Rule {
+        last: true,
+        ..sub!("authority_subject_anchor", "account_id=?1", Bind::Account)
+    },
     // AFTER authoritative account/source deletes: their DML triggers may create
     // a final dirty epoch. Removing it invalidates old RAM and recreation gets a
     // fresh incarnation, rather than retaining an address as an exemption.
-    Rule { last: true, ..sub!("authority_epoch", "scope_kind='account' AND scope_id=?1", Bind::Account) },
-    Rule { last: true, ..sub!("authority_epoch", "scope_kind='subject' AND scope_id=?1", Bind::Any) },
-    Rule { last: true, ..sub!("authority_epoch", "scope_kind='principal' AND scope_id=?1", Bind::Principal) },
-    child!("authority_publication_outbox", "scope_kind='account' AND scope_id=?1", Bind::Account),
-    child!("authority_publication_outbox", "scope_kind='subject' AND scope_id=?1", Bind::Any),
-    child!("authority_publication_outbox", "scope_kind='principal' AND scope_id=?1", Bind::Principal),
-    keep!("dsr_event", "the trail of a request, kept and removed with it"),
-    keep!("dsr_part", "stored export parts, removed when the export expires or the person is erased"),
+    Rule {
+        last: true,
+        ..sub!(
+            "authority_epoch",
+            "scope_kind='account' AND scope_id=?1",
+            Bind::Account
+        )
+    },
+    Rule {
+        last: true,
+        ..sub!(
+            "authority_epoch",
+            "scope_kind='subject' AND scope_id=?1",
+            Bind::Any
+        )
+    },
+    Rule {
+        last: true,
+        ..sub!(
+            "authority_epoch",
+            "scope_kind='principal' AND scope_id=?1",
+            Bind::Principal
+        )
+    },
+    child!(
+        "authority_publication_outbox",
+        "scope_kind='account' AND scope_id=?1",
+        Bind::Account
+    ),
+    child!(
+        "authority_publication_outbox",
+        "scope_kind='subject' AND scope_id=?1",
+        Bind::Any
+    ),
+    child!(
+        "authority_publication_outbox",
+        "scope_kind='principal' AND scope_id=?1",
+        Bind::Principal
+    ),
+    keep!(
+        "dsr_event",
+        "the trail of a request, kept and removed with it"
+    ),
+    keep!(
+        "dsr_part",
+        "stored export parts, removed when the export expires or the person is erased"
+    ),
 ];
 
 /// A URL as an export carries it: `scheme://host[:port]`. User name, password,
@@ -599,44 +850,90 @@ mod tests {
     /// Exported columns whose name looks like secret material but is not, with
     /// the reason. Every other match fails the guard below.
     const ALLOWED: &[(&str, &str, &str)] = &[
-        ("api_keys", "key_prefix", "the first characters shown in the key list, not enough to use the key"),
-        ("crypto_keys", "key_id", "the public OpenPGP or S/MIME key id"),
-        ("crypto_keys", "has_private_backup", "a 0/1 flag computed by CASE; the backup itself is not selected"),
-        ("key_associations", "crypto_key_id", "the row id of a key in crypto_keys"),
-        ("plugin_kv", "key", "the name of a plug-in entry; the value is not selected"),
-        ("webauthn_credentials", "credential_id", "the public credential id a passkey sends at every sign-in"),
+        (
+            "api_keys",
+            "key_prefix",
+            "the first characters shown in the key list, not enough to use the key",
+        ),
+        (
+            "crypto_keys",
+            "key_id",
+            "the public OpenPGP or S/MIME key id",
+        ),
+        (
+            "crypto_keys",
+            "has_private_backup",
+            "a 0/1 flag computed by CASE; the backup itself is not selected",
+        ),
+        (
+            "key_associations",
+            "crypto_key_id",
+            "the row id of a key in crypto_keys",
+        ),
+        (
+            "plugin_kv",
+            "key",
+            "the name of a plug-in entry; the value is not selected",
+        ),
+        (
+            "webauthn_credentials",
+            "credential_id",
+            "the public credential id a passkey sends at every sign-in",
+        ),
     ];
 
     fn looks_secret(name: &str) -> bool {
         let n = name.to_ascii_lowercase();
-        ["secret", "token", "password", "passwd", "sealed", "private", "cred", "hash", "salt", "nonce", "cipher"]
-            .iter()
-            .any(|w| n.contains(w))
+        [
+            "secret", "token", "password", "passwd", "sealed", "private", "cred", "hash", "salt",
+            "nonce", "cipher",
+        ]
+        .iter()
+        .any(|w| n.contains(w))
             || n.ends_with("key")
             || n.contains("key_")
             || n.contains("_key")
     }
 
     fn allowed(table: &str, col: &str) -> bool {
-        ALLOWED.iter().any(|(t, c, _)| *t == table && c.eq_ignore_ascii_case(col))
+        ALLOWED
+            .iter()
+            .any(|(t, c, _)| *t == table && c.eq_ignore_ascii_case(col))
     }
 
     #[test]
     fn exported_columns_carry_no_secret_token_hash_or_key_material() {
         let mut bad = Vec::new();
         for rule in RULES {
-            let Export::Rows { select, cols, .. } = rule.export else { continue };
+            let Export::Rows { select, cols, .. } = rule.export else {
+                continue;
+            };
             let names = crate::erasure::sql_column_names(select);
-            let outs: Vec<&str> = cols.split(',').map(|c| c.split_once(':').map_or(c, |(n, _)| n)).collect();
-            assert_eq!(names.len(), outs.len(), "{}: the SELECT list and cols differ in length", rule.table);
+            let outs: Vec<&str> = cols
+                .split(',')
+                .map(|c| c.split_once(':').map_or(c, |(n, _)| n))
+                .collect();
+            assert_eq!(
+                names.len(),
+                outs.len(),
+                "{}: the SELECT list and cols differ in length",
+                rule.table
+            );
             for (sql, out) in names.iter().zip(&outs) {
-                assert!(!sql.contains('*'), "{}: an export must list its columns", rule.table);
+                assert!(
+                    !sql.contains('*'),
+                    "{}: an export must list its columns",
+                    rule.table
+                );
                 if (looks_secret(sql) || looks_secret(out)) && !allowed(rule.table, sql) {
                     bad.push(format!("{}.{sql} ({out})", rule.table));
                 }
             }
         }
-        assert!(bad.is_empty(), "exported columns that look like secrets: {bad:?}");
+        assert!(
+            bad.is_empty(),
+            "exported columns that look like secrets: {bad:?}"
+        );
         // The allow list has no stale entries.
         for (table, col, _) in ALLOWED {
             assert!(
@@ -650,7 +947,17 @@ mod tests {
 
     #[test]
     fn the_guard_catches_the_names_it_is_for() {
-        for n in ["secret_sealed", "token_hash", "password", "sealed_password", "sealed_credential", "api_key", "public_key", "salt", "ca_key_pem"] {
+        for n in [
+            "secret_sealed",
+            "token_hash",
+            "password",
+            "sealed_password",
+            "sealed_credential",
+            "api_key",
+            "public_key",
+            "salt",
+            "ca_key_pem",
+        ] {
             assert!(looks_secret(n), "{n}");
         }
         for n in ["label", "created_at", "endpoint_host", "username"] {
@@ -661,11 +968,23 @@ mod tests {
     #[test]
     fn urls_keep_only_scheme_host_and_port() {
         let cases = [
-            ("https://hooks.example.test/in/abc?token=s3cr3t#frag", Some("https://hooks.example.test")),
-            ("https://user:pass@mail.example.test:8443/EWS/Exchange.asmx?x=1", Some("https://mail.example.test:8443")),
-            ("https://hooks.example.test/services/T0/B0/pathsecret", Some("https://hooks.example.test")),
+            (
+                "https://hooks.example.test/in/abc?token=s3cr3t#frag",
+                Some("https://hooks.example.test"),
+            ),
+            (
+                "https://user:pass@mail.example.test:8443/EWS/Exchange.asmx?x=1",
+                Some("https://mail.example.test:8443"),
+            ),
+            (
+                "https://hooks.example.test/services/T0/B0/pathsecret",
+                Some("https://hooks.example.test"),
+            ),
             ("https://example.test", Some("https://example.test")),
-            ("http://[2001:db8::1]:8080/p", Some("http://[2001:db8::1]:8080")),
+            (
+                "http://[2001:db8::1]:8080/p",
+                Some("http://[2001:db8::1]:8080"),
+            ),
             ("not a url", None),
             ("mailto:someone@example.test", None),
         ];
@@ -679,11 +998,23 @@ mod tests {
         let received = RULES
             .iter()
             .find_map(|r| match r.export {
-                Export::Rows { section: "delegation", select, cols } if r.table == "delegation_grant" && select.contains("'delegate'") => Some((select, cols)),
+                Export::Rows {
+                    section: "delegation",
+                    select,
+                    cols,
+                } if r.table == "delegation_grant" && select.contains("'delegate'") => {
+                    Some((select, cols))
+                }
                 _ => None,
             })
             .expect("received grants are exported");
-        assert!(!crate::erasure::sql_column_names(received.0).iter().any(|c| c.contains("owner")), "{}", received.0);
+        assert!(
+            !crate::erasure::sql_column_names(received.0)
+                .iter()
+                .any(|c| c.contains("owner")),
+            "{}",
+            received.0
+        );
         assert!(!received.1.contains("owner"));
     }
 }

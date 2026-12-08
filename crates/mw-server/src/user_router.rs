@@ -65,7 +65,11 @@ pub(crate) async fn require_feature(
     // Art.18 restriction and purpose consent, enforced where every feature route
     // and the JMAP family check pass through.
     if let Some((scope, purpose)) = processing_of(id) {
-        if state.store.restriction_blocks(&subject.account_id, scope).await {
+        if state
+            .store
+            .restriction_blocks(&subject.account_id, scope)
+            .await
+        {
             return Err((
                 StatusCode::FORBIDDEN,
                 axum::Json(json!({"code":"processing_restricted","feature":id,"scope":scope})),
@@ -80,26 +84,32 @@ pub(crate) async fn require_feature(
                 .into_response());
         }
     }
-    let inputs = crate::request_inputs::current(&state.store).await
+    let inputs = crate::request_inputs::current(&state.store)
+        .await
         .filter(|inputs| inputs.matches_subject(subject));
     for key in feature.capability_keys {
         let enabled = if let Some(inputs) = &inputs {
-            let Some(value) = inputs.prepared().ok().and_then(|prepared| prepared.value(key)) else {
+            let Some(value) = inputs
+                .prepared()
+                .ok()
+                .and_then(|prepared| prepared.value(key))
+            else {
                 return Err(StatusCode::SERVICE_UNAVAILABLE.into_response());
             };
             inputs.consume();
             value.as_bool() == Some(true)
         } else {
-            settings_registry::effective_for(&state.store, key, &subject.as_subject()).await
+            settings_registry::effective_for(&state.store, key, &subject.as_subject())
+                .await
                 .map_err(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())?
                 .is_some_and(|value| value.value.as_bool() == Some(true))
         };
         if !enabled {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    axum::Json(json!({"code":"feature_disabled","feature":id})),
-                )
-                    .into_response());
+            return Err((
+                StatusCode::FORBIDDEN,
+                axum::Json(json!({"code":"feature_disabled","feature":id})),
+            )
+                .into_response());
         }
     }
     Ok(())

@@ -485,10 +485,13 @@ fn build(
             ProjectionSort::ReceivedAsc => format!(
                 "((a.ad IS NULL AND s.internaldate IS NULL AND {tie_asc}) OR (a.ad IS NOT NULL AND (s.internaldate IS NULL OR s.internaldate < a.ad OR (s.internaldate = a.ad AND {tie_asc}))))"
             ),
-            ProjectionSort::SizeDesc => format!("(s.size > a.az OR (s.size = a.az AND {tie_desc}))"),
+            ProjectionSort::SizeDesc => {
+                format!("(s.size > a.az OR (s.size = a.az AND {tie_desc}))")
+            }
             ProjectionSort::SizeAsc => format!("(s.size < a.az OR (s.size = a.az AND {tie_asc}))"),
         };
-        b.sql.push_str(&format!(" AND (s.stable_id = a.ai OR {before})"));
+        b.sql
+            .push_str(&format!(" AND (s.stable_id = a.ai OR {before})"));
         let anchor = b.arg(Arg::Text(String::new()));
         b.sql = b.sql.replace("__ANCHOR__", &anchor);
     } else if op != ProjectionOp::Count {
@@ -591,7 +594,10 @@ const PROJECTION_STAMP_SQLITE: &str = "(SELECT group_concat(name||':'||sql, ',')
 fn intern(sql: String) -> &'static str {
     static SQL: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<&'static str>>> =
         std::sync::OnceLock::new();
-    let mut set = SQL.get_or_init(Default::default).lock().unwrap_or_else(|p| p.into_inner());
+    let mut set = SQL
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     if let Some(found) = set.get(sql.as_str()) {
         return found;
     }
@@ -661,10 +667,16 @@ impl Store {
         query: &ProjectionQuery<'_>,
         limit: i64,
     ) -> Result<(Vec<String>, u64), StoreError> {
-        let Some((sql, mut args)) =
-            projection_statement(query, ProjectionOp::PageWithAccountCount, self.backend.dialect())?
+        let Some((sql, mut args)) = projection_statement(
+            query,
+            ProjectionOp::PageWithAccountCount,
+            self.backend.dialect(),
+        )?
         else {
-            return Ok((Vec::new(), self.count_account_messages(query.account_id).await?));
+            return Ok((
+                Vec::new(),
+                self.count_account_messages(query.account_id).await?,
+            ));
         };
         let n = args.len();
         args[n - 2] = Arg::Int(limit.max(0));
@@ -682,7 +694,10 @@ impl Store {
                 account_count = Some(row.get_i64("account_count").max(0) as u64);
             }
         }
-        Ok((ids, account_count.ok_or(StoreError::Invalid("message count missing"))?))
+        Ok((
+            ids,
+            account_count.ok_or(StoreError::Invalid("message count missing"))?,
+        ))
     }
 
     /// The account's session state counters (as
@@ -715,9 +730,18 @@ impl Store {
             Dialect::Postgres => texts[1],
         };
         let ids_json = serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned());
-        let mut counters = crate::SessionStateCounters { mail: HashMap::new(), pim: HashMap::new(), crypto: HashMap::new() };
+        let mut counters = crate::SessionStateCounters {
+            mail: HashMap::new(),
+            pim: HashMap::new(),
+            crypto: HashMap::new(),
+        };
         let mut owned = Vec::new();
-        for row in q(sql).bind(account_id).bind(ids_json).fetch_all(&self.backend).await? {
+        for row in q(sql)
+            .bind(account_id)
+            .bind(ids_json)
+            .fetch_all(&self.backend)
+            .await?
+        {
             let map = match row.get_string("family").as_str() {
                 "owned" => {
                     owned.push(row.get_string("type"));
@@ -726,7 +750,13 @@ impl Store {
                 "mail" => &mut counters.mail,
                 "pim" => &mut counters.pim,
                 "crypto" => &mut counters.crypto,
-                other => return Err(StoreError::Invalid(if other.is_empty() { "counter family" } else { "unknown counter family" })),
+                other => {
+                    return Err(StoreError::Invalid(if other.is_empty() {
+                        "counter family"
+                    } else {
+                        "unknown counter family"
+                    }));
+                }
             };
             map.insert(row.get_string("type"), row.get_i64("state").max(0) as u64);
         }
@@ -762,10 +792,20 @@ impl Store {
                 text("(SELECT value FROM json_array_elements_text(?3::json))"),
             ]
         });
-        let sql = if list.contains("json_each") { texts[0] } else { texts[1] };
+        let sql = if list.contains("json_each") {
+            texts[0]
+        } else {
+            texts[1]
+        };
         let ids_json = serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned());
         let (mut owner, mut members) = (None, Vec::new());
-        for row in q(sql).bind(mailbox_id).bind(account_id).bind(ids_json).fetch_all(&self.backend).await? {
+        for row in q(sql)
+            .bind(mailbox_id)
+            .bind(account_id)
+            .bind(ids_json)
+            .fetch_all(&self.backend)
+            .await?
+        {
             if row.get_string("k") == "m" {
                 owner = Some(row.get_string("v"));
             } else {
@@ -834,7 +874,10 @@ impl Store {
             return Ok((Vec::new(), self.projection_count(query).await?));
         };
         let total = u64::try_from(first.get_i64("n")).unwrap_or(0);
-        Ok((rows.iter().map(|r| r.get_string("stable_id")).collect(), total))
+        Ok((
+            rows.iter().map(|r| r.get_string("stable_id")).collect(),
+            total,
+        ))
     }
 
     /// The account's folder ids and, in the same statement, the first `limit`
@@ -850,19 +893,20 @@ impl Store {
             return Err(StoreError::Invalid("projection query of another account"));
         }
         const MAILBOXES: &str = "SELECT 'm' AS k, b.id AS v FROM mailboxes b WHERE b.account_id=?1";
-        let statement = match projection_statement(query, ProjectionOp::Page, self.backend.dialect())? {
-            Some((sql, mut args)) if limit > 0 => {
-                let n = args.len();
-                args[n - 2] = Arg::Int(limit);
-                args[n - 1] = Arg::Int(0);
-                let mut statement = q(union_text(sql));
-                for arg in args {
-                    statement = statement.bind(arg);
+        let statement =
+            match projection_statement(query, ProjectionOp::Page, self.backend.dialect())? {
+                Some((sql, mut args)) if limit > 0 => {
+                    let n = args.len();
+                    args[n - 2] = Arg::Int(limit);
+                    args[n - 1] = Arg::Int(0);
+                    let mut statement = q(union_text(sql));
+                    for arg in args {
+                        statement = statement.bind(arg);
+                    }
+                    statement
                 }
-                statement
-            }
-            _ => q(MAILBOXES).bind(account_id),
-        };
+                _ => q(MAILBOXES).bind(account_id),
+            };
         let (mut boxes, mut ids) = (Vec::new(), Vec::new());
         for row in statement.fetch_all(&self.backend).await? {
             if row.get_string("k") == "m" {
@@ -908,7 +952,11 @@ impl Store {
             unread: row.get_i64("unread") as u32,
             parent_id: row.get_opt_string("parent_id"),
         };
-        Ok((mailbox, row.get_i64("zero_access") != 0, row.get_opt_string("first_unread")))
+        Ok((
+            mailbox,
+            row.get_i64("zero_access") != 0,
+            row.get_opt_string("first_unread"),
+        ))
     }
 
     /// Number of messages matching `query`.
@@ -980,9 +1028,15 @@ impl Store {
             Dialect::Postgres => "SELECT ".to_owned() + PROJECTION_STAMP_PG + " AS stamp",
         };
         let live = intern(live);
-        let before = q(live).fetch_one(&self.backend).await?.get_opt_string("stamp");
+        let before = q(live)
+            .fetch_one(&self.backend)
+            .await?
+            .get_opt_string("stamp");
         let audit = self.audit_message_projection(None).await?;
-        let after = q(live).fetch_one(&self.backend).await?.get_opt_string("stamp");
+        let after = q(live)
+            .fetch_one(&self.backend)
+            .await?
+            .get_opt_string("stamp");
         if !audit.is_clean() || before.is_none() || before != after {
             return Ok(false);
         }
@@ -1134,8 +1188,8 @@ impl Store {
 }
 
 #[cfg(test)]
-#[path = "message_projection_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "message_projection_stamp_tests.rs"]
 mod stamp_tests;
+#[cfg(test)]
+#[path = "message_projection_tests.rs"]
+mod tests;

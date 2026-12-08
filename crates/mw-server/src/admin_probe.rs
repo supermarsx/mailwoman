@@ -354,7 +354,11 @@ fn shape(method: &Method, path: &str, headers: &HeaderMap, policy: &Policy) -> S
         }
         // The page itself, sign-out and the "am I signed in?" check are what an
         // admin's own browser sends while signed out.
-        if suffix.is_empty() || suffix == "/logout" || suffix == "/session" || suffix == "/session/status" {
+        if suffix.is_empty()
+            || suffix == "/logout"
+            || suffix == "/session"
+            || suffix == "/session/status"
+        {
             return Shape::Other;
         }
         return Shape::ConsoleApi {
@@ -458,7 +462,11 @@ fn blocked(policy: &Policy, until_ms: u64, now_ms: u64) -> Response {
 
 /// The router layer. Sits outside the other source guards and inside the
 /// security headers, so a blocked answer carries the same headers everywhere.
-pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+pub(crate) async fn guard(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let runtime = state.admin_probe.clone();
     // Liveness and readiness probes stay reachable, whatever the source.
     if matches!(request.uri().path(), "/healthz" | "/readyz") {
@@ -467,26 +475,47 @@ pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, n
     // Keeps the shared trust-tier policy fresh (cached 30 s) for every guard.
     // t50hp-e9: decision inputs only (see request_inputs::decision_boundary);
     // this guard's own effects come after `next.run`, after later observations.
-    if let Err(response) = crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::Trust).await { return response; }
+    if let Err(response) = crate::request_inputs::decision_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::Trust,
+    )
+    .await
+    {
+        return response;
+    }
     // t50hp: at the request's shared settings revision (no second read).
     let trust = crate::trust_tier::policy_for_request(&state.store, &mut request).await;
     let Some(ip) = crate::scope_mw::proxy::client_ip(request.headers(), request.extensions())
     else {
         return next.run(request).await;
     };
-    if let Err(response) = crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::Probe).await { return response; }
-    let prepared=crate::published_guard_context::current().await.and_then(|current| {
-        let policy=current.inputs.probe()?;
-        current.used(crate::published_guard_context::Guard::Probe);Some(policy)
-    });
-    let policy = if let Some(policy)=prepared {policy}else {match runtime.config.get(&state.store).await {
-        Ok(policy) => policy,
-        // Storage trouble never takes the server down; the last policy (if any) holds.
-        Err(()) => match runtime.config.last() {
-            Some(policy) => policy,
-            None => return next.run(request).await,
-        },
-    }};
+    if let Err(response) = crate::request_inputs::decision_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::Probe,
+    )
+    .await
+    {
+        return response;
+    }
+    let prepared = crate::published_guard_context::current()
+        .await
+        .and_then(|current| {
+            let policy = current.inputs.probe()?;
+            current.used(crate::published_guard_context::Guard::Probe);
+            Some(policy)
+        });
+    let policy = if let Some(policy) = prepared {
+        policy
+    } else {
+        match runtime.config.get(&state.store).await {
+            Ok(policy) => policy,
+            // Storage trouble never takes the server down; the last policy (if any) holds.
+            Err(()) => match runtime.config.last() {
+                Some(policy) => policy,
+                None => return next.run(request).await,
+            },
+        }
+    };
     if !policy.enabled
         || policy.allowlisted(ip)
         || crate::scope_mw::proxy::ProxyConfig::from_env().is_trusted(ip.to_canonical())
@@ -652,7 +681,13 @@ async fn geo_gate(
     if policy.fail2ban {
         tracing::warn!(
             "{}",
-            fail2ban_probe_line(chrono::Utc::now(), signal.as_str(), strike, u64::from(secs), ip)
+            fail2ban_probe_line(
+                chrono::Utc::now(),
+                signal.as_str(),
+                strike,
+                u64::from(secs),
+                ip
+            )
         );
     }
     let id = runtime.id_of(key);
@@ -881,7 +916,10 @@ mod geo_decision_tests {
     ) -> Option<crate::trust_tier::CountryVerdict> {
         let mut rules = crate::trust_tier::Policy::default().geo;
         rules.lookup_failure_unknown = own_unknown;
-        geo_decision(Some(ip.parse().unwrap()), &lookup, &rules, &shared, |_| false).1
+        geo_decision(Some(ip.parse().unwrap()), &lookup, &rules, &shared, |_| {
+            false
+        })
+        .1
     }
 
     /// The lookup-failure matrix of the unknown-country rule: cause x own key x shared key.
@@ -889,21 +927,63 @@ mod geo_decision_tests {
     fn lookup_failure_matrix_and_local_networks() {
         let public = "203.0.113.9";
         let allow = Shared::default();
-        let block_nodb = Shared { no_database: Failure::Block, not_found: Failure::Allow };
-        let unknown_nf = Shared { no_database: Failure::Allow, not_found: Failure::Unknown };
-        for (lookup, label) in [(CountryLookup::DatabaseUnavailable, "no-db"), (CountryLookup::Unknown, "not-found")] {
+        let block_nodb = Shared {
+            no_database: Failure::Block,
+            not_found: Failure::Allow,
+        };
+        let unknown_nf = Shared {
+            no_database: Failure::Allow,
+            not_found: Failure::Unknown,
+        };
+        for (lookup, label) in [
+            (CountryLookup::DatabaseUnavailable, "no-db"),
+            (CountryLookup::Unknown, "not-found"),
+        ] {
             // Default: not blocked.
-            assert_eq!(decide(public, lookup.clone(), false, allow), Some(Unresolved), "{label}");
+            assert_eq!(
+                decide(public, lookup.clone(), false, allow),
+                Some(Unresolved),
+                "{label}"
+            );
             // The feature's own key (adminGeoLookupFailure = unknown) counts both causes.
-            assert_eq!(decide(public, lookup.clone(), true, allow), Some(Unknown), "{label}");
+            assert_eq!(
+                decide(public, lookup.clone(), true, allow),
+                Some(Unknown),
+                "{label}"
+            );
         }
         // The shared key applies per cause; block is capped at treat-as-unknown here.
-        assert_eq!(decide(public, CountryLookup::DatabaseUnavailable, false, block_nodb), Some(Unknown));
-        assert_eq!(decide(public, CountryLookup::Unknown, false, block_nodb), Some(Unresolved));
-        assert_eq!(decide(public, CountryLookup::Unknown, false, unknown_nf), Some(Unknown));
-        assert_eq!(decide(public, CountryLookup::DatabaseUnavailable, false, unknown_nf), Some(Unresolved));
+        assert_eq!(
+            decide(
+                public,
+                CountryLookup::DatabaseUnavailable,
+                false,
+                block_nodb
+            ),
+            Some(Unknown)
+        );
+        assert_eq!(
+            decide(public, CountryLookup::Unknown, false, block_nodb),
+            Some(Unresolved)
+        );
+        assert_eq!(
+            decide(public, CountryLookup::Unknown, false, unknown_nf),
+            Some(Unknown)
+        );
+        assert_eq!(
+            decide(
+                public,
+                CountryLookup::DatabaseUnavailable,
+                false,
+                unknown_nf
+            ),
+            Some(Unresolved)
+        );
         // A found country is judged on its own.
-        assert_eq!(decide(public, CountryLookup::Known("RU".into()), false, block_nodb), Some(Unknown));
+        assert_eq!(
+            decide(public, CountryLookup::Known("RU".into()), false, block_nodb),
+            Some(Unknown)
+        );
         // Private and loopback sources: never a stranger, whatever the settings.
         for ip in ["10.0.0.4", "192.168.0.7", "127.0.0.1", "fd00::5"] {
             for lookup in [CountryLookup::DatabaseUnavailable, CountryLookup::Unknown] {

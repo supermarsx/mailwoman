@@ -248,9 +248,13 @@ impl crate::Store {
             let _rebuild = rebuild;
             let _ownership = files.acquire_conversion().map_err(|e| e.to_string())?;
             let report = files.retire_database(&request).map_err(|e| e.to_string())?;
-            crate::database_growth::record_cleanup(id, crate::database_growth::Cleanup {
-                retired_file_bytes: report.removed_bytes, ..Default::default()
-            });
+            crate::database_growth::record_cleanup(
+                id,
+                crate::database_growth::Cleanup {
+                    retired_file_bytes: report.removed_bytes,
+                    ..Default::default()
+                },
+            );
             Ok(report)
         })
         .await

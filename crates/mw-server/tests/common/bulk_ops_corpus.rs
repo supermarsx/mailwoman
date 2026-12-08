@@ -111,7 +111,10 @@ fn text_body(seed: u32, bytes: usize) -> String {
         marker.push_str(line);
         marker.push_str("\r\n");
     }
-    format!("Message {seed} of the bulk corpus.\r\n{marker}{}\r\n", words(seed, bytes))
+    format!(
+        "Message {seed} of the bulk corpus.\r\n{marker}{}\r\n",
+        words(seed, bytes)
+    )
 }
 
 /// `seed % 25 == 0` has this Cc.
@@ -132,7 +135,11 @@ pub fn raw(tag: &str, seed: u32, to: &str) -> Vec<u8> {
     let date = chrono::DateTime::from_timestamp(BASE_EPOCH + i64::from(seed) * 60, 0)
         .expect("bounded corpus time")
         .to_rfc2822();
-    let cc = if seed % 25 == 0 { format!("Cc: {CC}\r\n") } else { String::new() };
+    let cc = if seed % 25 == 0 {
+        format!("Cc: {CC}\r\n")
+    } else {
+        String::new()
+    };
     let headers = format!(
         "From: Sender {} <{}>\r\nTo: {to}\r\n{cc}Subject: {}\r\nDate: {date}\r\nMessage-ID: {}\r\nMIME-Version: 1.0\r\n",
         seed % 97,
@@ -157,7 +164,9 @@ pub fn raw(tag: &str, seed: u32, to: &str) -> Vec<u8> {
             )
         }
         Shape::Attachment => {
-            let payload: Vec<u8> = (0..ATTACHMENT_BYTES).map(|i| (i as u32).wrapping_mul(seed | 1) as u8).collect();
+            let payload: Vec<u8> = (0..ATTACHMENT_BYTES)
+                .map(|i| (i as u32).wrapping_mul(seed | 1) as u8)
+                .collect();
             let encoded = base64::engine::general_purpose::STANDARD.encode(payload);
             let mut wrapped = String::with_capacity(encoded.len() + encoded.len() / 76 * 2);
             for chunk in encoded.as_bytes().chunks(76) {
@@ -221,10 +230,18 @@ impl Fields {
         Self {
             from: tokenize(&format!("Sender {} {}", seed % 97, sender(seed))),
             to: tokenize(to),
-            cc: if seed % 25 == 0 { tokenize(CC) } else { Vec::new() },
+            cc: if seed % 25 == 0 {
+                tokenize(CC)
+            } else {
+                Vec::new()
+            },
             subject: tokenize(&subject(seed)),
             body,
-            filename: if shape == Shape::Attachment { tokenize(&format!("report-{seed}.bin")) } else { Vec::new() },
+            filename: if shape == Shape::Attachment {
+                tokenize(&format!("report-{seed}.bin"))
+            } else {
+                Vec::new()
+            },
             received: BASE_EPOCH + i64::from(seed) * 60,
             size: raw.len() as u64,
             has_attachment: shape == Shape::Attachment,
@@ -235,15 +252,37 @@ impl Fields {
     }
     /// A bare term matches from, to, cc, subject, body or filename.
     pub fn any_has(&self, term: &str) -> bool {
-        [&self.from, &self.to, &self.cc, &self.subject, &self.filename].iter().any(|f| f.iter().any(|t| t == term)) || self.body_has(term)
+        [
+            &self.from,
+            &self.to,
+            &self.cc,
+            &self.subject,
+            &self.filename,
+        ]
+        .iter()
+        .any(|f| f.iter().any(|t| t == term))
+            || self.body_has(term)
     }
     pub fn any_prefix(&self, prefix: &str) -> bool {
-        [&self.from, &self.to, &self.cc, &self.subject, &self.filename].iter().any(|f| f.iter().any(|t| t.starts_with(prefix)))
-            || self.body.iter().any(|part| part.iter().any(|t| t.starts_with(prefix)))
+        [
+            &self.from,
+            &self.to,
+            &self.cc,
+            &self.subject,
+            &self.filename,
+        ]
+        .iter()
+        .any(|f| f.iter().any(|t| t.starts_with(prefix)))
+            || self
+                .body
+                .iter()
+                .any(|part| part.iter().any(|t| t.starts_with(prefix)))
     }
     /// Two adjacent tokens in one body part (a quoted phrase).
     pub fn body_phrase(&self, first: &str, second: &str) -> bool {
-        self.body.iter().any(|part| part.windows(2).any(|w| w[0] == first && w[1] == second))
+        self.body
+            .iter()
+            .any(|part| part.windows(2).any(|w| w[0] == first && w[1] == second))
     }
 }
 
@@ -253,7 +292,11 @@ pub fn mbox(messages: impl IntoIterator<Item = Vec<u8>>) -> Vec<u8> {
     for message in messages {
         out.extend_from_slice(b"From MAILER-DAEMON Thu Jan  1 00:00:00 2026\n");
         for line in message.split_inclusive(|b| *b == b'\n') {
-            let bare = line.iter().skip_while(|b| **b == b'>').copied().collect::<Vec<_>>();
+            let bare = line
+                .iter()
+                .skip_while(|b| **b == b'>')
+                .copied()
+                .collect::<Vec<_>>();
             if bare.starts_with(b"From ") {
                 out.push(b'>');
             }
@@ -277,7 +320,11 @@ fn corpus_is_deterministic_parseable_and_matches_its_declared_mix() {
         let shape = shape(seed);
         counts[shape as usize] += 1;
         let parsed = mw_mime::parse(&message).unwrap();
-        assert_eq!(parsed.email.has_attachment, shape == Shape::Attachment, "{seed}");
+        assert_eq!(
+            parsed.email.has_attachment,
+            shape == Shape::Attachment,
+            "{seed}"
+        );
         let text = String::from_utf8_lossy(&message);
         assert!(!text.lines().any(|line| line.starts_with("From ")));
         if text.contains(SEARCH_WORD) {
@@ -300,7 +347,10 @@ fn corpus_is_deterministic_parseable_and_matches_its_declared_mix() {
             assert_eq!(fields.any_has(word), planted(seed), "{word} {seed}");
         }
         assert_eq!(fields.body_phrase("amber", "lantern"), seed % 50 == 3);
-        assert_eq!(fields.any_prefix("zephyr"), seed % 2000 == 7 || seed % 1000 == 501);
+        assert_eq!(
+            fields.any_prefix("zephyr"),
+            seed % 2000 == 7 || seed % 1000 == 501
+        );
         assert_eq!(fields.cc.contains(&"audit".to_string()), seed % 25 == 0);
         assert!(!fields.any_has("qua") && !fields.any_has("quarter"));
     }

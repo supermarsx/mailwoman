@@ -47,17 +47,50 @@ struct Built {
 }
 
 const BUILT: &[Built] = &[
-    Built { keys: Keys::Prefix("web.assets.cache."), evidence: "\"web.assets.cache.\"" },
-    Built { keys: Keys::Prefix("security.protection."), evidence: "\"security.protection.\"" },
-    Built { keys: Keys::Prefix("security.protocol."), evidence: "\"security.protocol.\"" },
-    Built { keys: Keys::Prefix("security.trust."), evidence: "\"security.trust.\"" },
-    Built { keys: Keys::Prefix("security.adminProbe."), evidence: "\"security.adminProbe.\"" },
-    Built { keys: Keys::Prefix("mail.cache."), evidence: "`mail.cache.${" },
-    Built { keys: Keys::Prefix("mail.folderRole."), evidence: "\"mail.folderRole.{role}\"" },
-    Built { keys: Keys::Prefix("views."), evidence: "`views.${" },
-    Built { keys: Keys::Prefix("reader.actions."), evidence: "`reader.actions.${" },
-    Built { keys: Keys::Prefix("shortcuts."), evidence: "`shortcuts.${" },
-    Built { keys: Keys::Prefix("ui.bar."), evidence: "`ui.bar.${" },
+    Built {
+        keys: Keys::Prefix("web.assets.cache."),
+        evidence: "\"web.assets.cache.\"",
+    },
+    Built {
+        keys: Keys::Prefix("security.protection."),
+        evidence: "\"security.protection.\"",
+    },
+    Built {
+        keys: Keys::Prefix("security.protocol."),
+        evidence: "\"security.protocol.\"",
+    },
+    Built {
+        keys: Keys::Prefix("security.trust."),
+        evidence: "\"security.trust.\"",
+    },
+    Built {
+        keys: Keys::Prefix("security.adminProbe."),
+        evidence: "\"security.adminProbe.\"",
+    },
+    Built {
+        keys: Keys::Prefix("mail.cache."),
+        evidence: "`mail.cache.${",
+    },
+    Built {
+        keys: Keys::Prefix("mail.folderRole."),
+        evidence: "\"mail.folderRole.{role}\"",
+    },
+    Built {
+        keys: Keys::Prefix("views."),
+        evidence: "`views.${",
+    },
+    Built {
+        keys: Keys::Prefix("reader.actions."),
+        evidence: "`reader.actions.${",
+    },
+    Built {
+        keys: Keys::Prefix("shortcuts."),
+        evidence: "`shortcuts.${",
+    },
+    Built {
+        keys: Keys::Prefix("ui.bar."),
+        evidence: "`ui.bar.${",
+    },
     Built {
         keys: Keys::Exact(&[
             "mail.allowReply",
@@ -71,28 +104,52 @@ const BUILT: &[Built] = &[
         ]),
         evidence: "`mail.${feature}`",
     },
-    Built { keys: Keys::Prefix("mail.badge."), evidence: "`mail.badge.${id}`" },
+    Built {
+        keys: Keys::Prefix("mail.badge."),
+        evidence: "`mail.badge.${id}`",
+    },
     Built {
         keys: Keys::Exact(&["time.region", "time.dateFormat", "time.timeFormat"]),
         evidence: "`time.${key}`",
     },
-    Built { keys: Keys::Prefix("security.health."), evidence: "\"security.health.\"" },
-    Built { keys: Keys::Prefix("restriction.scope."), evidence: "\"restriction.scope.{s}\"" },
-    Built { keys: Keys::Prefix("dsr.type."), evidence: "\"dsr.type.{kind}\"" },
+    Built {
+        keys: Keys::Prefix("security.health."),
+        evidence: "\"security.health.\"",
+    },
+    Built {
+        keys: Keys::Prefix("restriction.scope."),
+        evidence: "\"restriction.scope.{s}\"",
+    },
+    Built {
+        keys: Keys::Prefix("dsr.type."),
+        evidence: "\"dsr.type.{kind}\"",
+    },
     Built {
         keys: Keys::Prefix("dsr.export.include."),
         evidence: "\"dsr.export.include.{other}\"",
     },
-    Built { keys: Keys::Shape("consent.", ".basis"), evidence: "\"consent.{}.basis\"" },
-    Built { keys: Keys::Shape("consent.", ".version"), evidence: "\"consent.{}.version\"" },
-    Built { keys: Keys::Shape("consent.", ".text"), evidence: "\"consent.{}.text\"" },
+    Built {
+        keys: Keys::Shape("consent.", ".basis"),
+        evidence: "\"consent.{}.basis\"",
+    },
+    Built {
+        keys: Keys::Shape("consent.", ".version"),
+        evidence: "\"consent.{}.version\"",
+    },
+    Built {
+        keys: Keys::Shape("consent.", ".text"),
+        evidence: "\"consent.{}.text\"",
+    },
 ];
 
 /// Keys with no reader yet, each with the reason. Keep this list short: an entry
 /// here is a switch in the console that does nothing today.
 const PENDING: &[(&str, &str)] = &[
     // Deferred: its only reader is push.rs, which t48 does not edit.
-    ("realtime.recheckSecs", "deferred until the push.rs owner reads it through the registry"),
+    (
+        "realtime.recheckSecs",
+        "deferred until the push.rs owner reads it through the registry",
+    ),
 ];
 
 fn root() -> PathBuf {
@@ -101,19 +158,28 @@ fn root() -> PathBuf {
 
 /// Whether a file is production source for this scan.
 fn production(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
     let rust = name.ends_with(".rs");
     let ts = name.ends_with(".ts") || name.ends_with(".tsx");
     if !(rust || ts) {
         return false;
     }
-    if matches!(name, "settings_registry.rs" | "knobs.rs" | "keys.ts" | "tests.rs") {
+    if matches!(
+        name,
+        "settings_registry.rs" | "knobs.rs" | "keys.ts" | "tests.rs"
+    ) {
         return false;
     }
     if name.ends_with("_tests.rs") || name.ends_with(".d.ts") {
         return false;
     }
-    if [".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"].iter().any(|s| name.ends_with(s)) {
+    if [".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"]
+        .iter()
+        .any(|s| name.ends_with(s))
+    {
         return false;
     }
     true
@@ -132,7 +198,9 @@ fn without_test_modules(source: &str) -> String {
             .or_else(|| trimmed.strip_prefix("pub "))
             .unwrap_or(trimmed);
         let inline_mod = item.starts_with("mod ")
-            && item.find(['{', ';']).is_some_and(|i| item.as_bytes()[i] == b'{');
+            && item
+                .find(['{', ';'])
+                .is_some_and(|i| item.as_bytes()[i] == b'{');
         if !inline_mod {
             out.push_str("#[cfg(test)]");
             rest = after;
@@ -166,7 +234,11 @@ fn collect(dir: &Path, skip_dirs: &[&str], out: &mut String) {
     };
     for entry in entries {
         let path = entry.unwrap().path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
         if path.is_dir() {
             if !skip_dirs.contains(&name.as_str()) {
                 collect(&path, skip_dirs, out);
@@ -198,7 +270,11 @@ fn production_source() -> String {
         &["__tests__", "test", "tests", "node_modules"],
         &mut out,
     );
-    assert!(out.len() > 1_000_000, "the scan found the source tree ({} bytes)", out.len());
+    assert!(
+        out.len() > 1_000_000,
+        "the scan found the source tree ({} bytes)",
+        out.len()
+    );
     out
 }
 
@@ -244,8 +320,15 @@ fn every_registered_key_has_a_reader() {
 #[test]
 fn every_built_entry_still_has_its_evidence() {
     let source = production_source();
-    let stale: Vec<_> = BUILT.iter().filter(|b| !source.contains(b.evidence)).map(|b| b.evidence).collect();
-    assert!(stale.is_empty(), "BUILT entries whose builder is gone: {stale:?}");
+    let stale: Vec<_> = BUILT
+        .iter()
+        .filter(|b| !source.contains(b.evidence))
+        .map(|b| b.evidence)
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "BUILT entries whose builder is gone: {stale:?}"
+    );
 }
 
 #[test]
@@ -255,13 +338,22 @@ fn pending_keys_are_still_registered() {
         .filter(|(k, _)| !REGISTRY.iter().any(|d| d.key == *k))
         .map(|(k, _)| *k)
         .collect();
-    assert!(gone.is_empty(), "PENDING names keys that are not registered: {gone:?}");
+    assert!(
+        gone.is_empty(),
+        "PENDING names keys that are not registered: {gone:?}"
+    );
 }
 
 /// Removed setting keys whose name is also used for something else.
 const NAMESAKES: &[(&str, &str)] = &[
-    ("updates.check", "an admin capability (capabilities.rs, can.ts)"),
-    ("updates.apply", "an admin capability (capabilities.rs, can.ts)"),
+    (
+        "updates.check",
+        "an admin capability (capabilities.rs, can.ts)",
+    ),
+    (
+        "updates.apply",
+        "an admin capability (capabilities.rs, can.ts)",
+    ),
 ];
 
 #[test]

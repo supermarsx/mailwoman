@@ -22,14 +22,14 @@ use std::fmt;
 mod auth;
 pub use auth::{AuthMechanism, AuthProtocol, PasswordAuthPolicy};
 mod timeouts;
-pub use timeouts::{
-    CONNECT_VAR, GREETING_VAR, MAX_MESSAGE_VAR, READ_VAR, ReadDeadline, UpstreamTimeouts, parse_upstream_timeouts,
-    upstream_timeouts, with_upstream_timeouts, within,
-};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
+pub use timeouts::{
+    CONNECT_VAR, GREETING_VAR, MAX_MESSAGE_VAR, READ_VAR, ReadDeadline, UpstreamTimeouts,
+    parse_upstream_timeouts, upstream_timeouts, with_upstream_timeouts, within,
+};
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;

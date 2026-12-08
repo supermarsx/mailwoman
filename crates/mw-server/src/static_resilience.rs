@@ -324,10 +324,7 @@ pub(crate) fn current_build(web_dir: Option<&Path>) -> Vec<(String, Vec<u8>)> {
                 if name.contains('/') || !retainable(name) {
                     return None;
                 }
-                Some((
-                    name.to_string(),
-                    mw_web_assets::web(&path)?.into_owned(),
-                ))
+                Some((name.to_string(), mw_web_assets::web(&path)?.into_owned()))
             })
             .collect(),
     }

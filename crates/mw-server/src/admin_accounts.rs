@@ -67,7 +67,12 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(Method::GET, "/session", Access::SignedIn, session);
     // Public to the gate so the gate's refresh does not run; the handler checks the
     // cookie itself and reads the deadlines without moving them.
-    r.admin_endpoint(Method::GET, "/session/status", Access::Public, session_status);
+    r.admin_endpoint(
+        Method::GET,
+        "/session/status",
+        Access::Public,
+        session_status,
+    );
     r.admin_endpoint(Method::GET, "/me", Access::SignedIn, me);
     r.admin_endpoint(Method::GET, "/me/preferences", Access::SignedIn, get_prefs);
     r.admin_endpoint(Method::PUT, "/me/preferences", Access::SignedIn, put_prefs);
@@ -338,7 +343,10 @@ struct SessionTiming {
 
 /// The timing of the session behind `hash`, without refreshing it. `None` when the
 /// session is not live.
-async fn session_timing(state: &AppState, hash: &str) -> Result<Option<SessionTiming>, AdminApiError> {
+async fn session_timing(
+    state: &AppState,
+    hash: &str,
+) -> Result<Option<SessionTiming>, AdminApiError> {
     let (idle, absolute) = session_timeouts(state).await?;
     let now = chrono::Utc::now().timestamp();
     let Some((created, idle_at, absolute_at)) = state
@@ -675,7 +683,9 @@ async fn login(
             let mut pending = lock(&PENDING);
             pending.retain(|_, p| p.expires > Instant::now());
             // t63: a count cap on top of the TTL; the soonest-to-expire goes.
-            crate::hardening::make_room_by(&mut pending, MAX_PENDING_ADMIN_LOGINS, |p| Some(p.expires));
+            crate::hardening::make_room_by(&mut pending, MAX_PENDING_ADMIN_LOGINS, |p| {
+                Some(p.expires)
+            });
             pending.insert(
                 token.clone(),
                 Pending {
@@ -1062,9 +1072,10 @@ async fn put_prefs(
             "",
         ));
     }
-    if body.get("sessionBar").is_some_and(|value| {
-        !matches!(value.as_str(), Some("always" | "warn-only" | "hidden"))
-    }) {
+    if body
+        .get("sessionBar")
+        .is_some_and(|value| !matches!(value.as_str(), Some("always" | "warn-only" | "hidden")))
+    {
         return Err(AdminApiError::invalid(
             "invalidValue",
             "The session bar is always, warn-only or hidden.",

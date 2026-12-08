@@ -106,7 +106,10 @@ impl RequestFrame {
     }
 
     pub(crate) fn get(&self) -> Option<Arc<mw_store::SessionStateCounters>> {
-        self.state.lock().expect("request frame lock").as_ref()
+        self.state
+            .lock()
+            .expect("request frame lock")
+            .as_ref()
             .map(|state| Arc::clone(&state.counters))
     }
 
@@ -118,7 +121,13 @@ impl RequestFrame {
     }
 
     /// The total from the same SQL snapshot as this frame's state counters.
-    pub(crate) fn put_mailbox(&self, id: String, total: u64, unread: Option<u64>, counters: mw_store::SessionStateCounters) {
+    pub(crate) fn put_mailbox(
+        &self,
+        id: String,
+        total: u64,
+        unread: Option<u64>,
+        counters: mw_store::SessionStateCounters,
+    ) {
         *self.state.lock().expect("request frame lock") = Some(FrameState {
             counters: Arc::new(counters),
             mailbox: Some(MailboxCounts { id, total, unread }),
@@ -128,13 +137,24 @@ impl RequestFrame {
     pub(crate) fn mailbox_total(&self, mailbox: &str) -> Option<(u64, u64)> {
         let frame = self.state.lock().expect("request frame lock");
         let state = frame.as_ref()?;
-        let counts = state.mailbox.as_ref().filter(|counts| counts.id == mailbox)?;
-        Some((state.counters.mail.get("Email").copied().unwrap_or(0), counts.total))
+        let counts = state
+            .mailbox
+            .as_ref()
+            .filter(|counts| counts.id == mailbox)?;
+        Some((
+            state.counters.mail.get("Email").copied().unwrap_or(0),
+            counts.total,
+        ))
     }
 
     pub(crate) fn mailbox_unread(&self, mailbox: &str) -> Option<u64> {
         let frame = self.state.lock().expect("request frame lock");
-        frame.as_ref()?.mailbox.as_ref().filter(|counts| counts.id == mailbox)?.unread
+        frame
+            .as_ref()?
+            .mailbox
+            .as_ref()
+            .filter(|counts| counts.id == mailbox)?
+            .unread
     }
 
     /// The current request's frame for `account`, if this task runs inside a

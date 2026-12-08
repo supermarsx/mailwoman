@@ -97,7 +97,10 @@ async fn event(
             Err(response) => return response,
         };
     if analytics_runtime::privacy_signal(&headers)
-        || state.store.restriction_blocks(&session.account_id, "analytics").await
+        || state
+            .store
+            .restriction_blocks(&session.account_id, "analytics")
+            .await
         || !analytics_runtime::consent(&state.store, &storage_owner).await
     {
         return StatusCode::NO_CONTENT.into_response();

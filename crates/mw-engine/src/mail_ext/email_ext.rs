@@ -428,7 +428,8 @@ impl Engine {
         raw: Vec<u8>,
         spec: &Value,
     ) -> Result<String> {
-        let (raw, parsed) = crate::engine::parse_delivery(raw).await
+        let (raw, parsed) = crate::engine::parse_delivery(raw)
+            .await
             .map_err(|_| EngineError::Protocol("invalid import message".into()))?;
         let mut keywords = HashMap::new();
         match spec.get("keywords") {

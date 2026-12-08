@@ -318,7 +318,7 @@ impl Engine {
         ids: &[String],
     ) -> (u64, Map<String, Value>) {
         let mut not_processed = Map::new();
-        let rows = match self.store().get_account_messages(account_id,ids).await {
+        let rows = match self.store().get_account_messages(account_id, ids).await {
             Ok(rows) => rows,
             Err(error) => {
                 let why = set_error(&EngineError::Store(error));
@@ -329,7 +329,7 @@ impl Engine {
             }
         };
         let mut names: HashMap<String, String> = HashMap::new();
-        let mut observed: HashMap<String,mw_store::Message> = HashMap::new();
+        let mut observed: HashMap<String, mw_store::Message> = HashMap::new();
         // (stable id, message-id seed, upstream uid) — sorted by uid so the
         // destination UIDs of COPYUID pair with them (RFC 4315 orders both sets
         // the same way).
@@ -344,7 +344,7 @@ impl Engine {
                 );
                 continue;
             };
-            observed.insert(id.clone(),msg.clone());
+            observed.insert(id.clone(), msg.clone());
             let seed = msg.message_id.clone().unwrap_or_else(|| id.clone());
             match self.imap_ref_from(&msg, &mut names).await {
                 Ok(Some(mref)) => {
@@ -361,13 +361,24 @@ impl Engine {
             }
         }
         upstream.sort_by_key(|(_, _, _, uid)| *uid);
-        let owned_ids: Vec<String> = local.iter().map(|(id, _)| id.clone())
-            .chain(upstream.iter().map(|(id, ..)| id.clone())).collect();
-        if owned_ids.is_empty() { return (0, not_processed); }
-        let publication = match self.index_publisher.mail_mutation(account_id, owned_ids.clone()).await {
+        let owned_ids: Vec<String> = local
+            .iter()
+            .map(|(id, _)| id.clone())
+            .chain(upstream.iter().map(|(id, ..)| id.clone()))
+            .collect();
+        if owned_ids.is_empty() {
+            return (0, not_processed);
+        }
+        let publication = match self
+            .index_publisher
+            .mail_mutation(account_id, owned_ids.clone())
+            .await
+        {
             Ok(ticket) => ticket,
             Err(error) => {
-                for id in owned_ids { not_processed.insert(id, set_error(&error)); }
+                for id in owned_ids {
+                    not_processed.insert(id, set_error(&error));
+                }
                 return (0, not_processed);
             }
         };
@@ -416,13 +427,22 @@ impl Engine {
             match self
                 .store()
                 .relocate_message_if_current_with_index_debt(
-                    observed.get(&id).expect("only observed source ids are moved"),
-                    &trash.id, uid, validity, defer_index,
+                    observed
+                        .get(&id)
+                        .expect("only observed source ids are moved"),
+                    &trash.id,
+                    uid,
+                    validity,
+                    defer_index,
                 )
                 .await
             {
-                Ok(true) => {done.push(id);}
-                Ok(false)=>{not_processed.insert(id,json!({"type":"serverFail","description":"the message changed while moving; refresh and retry"}));}
+                Ok(true) => {
+                    done.push(id);
+                }
+                Ok(false) => {
+                    not_processed.insert(id,json!({"type":"serverFail","description":"the message changed while moving; refresh and retry"}));
+                }
                 Err(error) => {
                     // The server moved it; the next sync of both folders puts
                     // the cache right. Reported, so the client stops here.

@@ -190,16 +190,21 @@ impl From<SqlitePool> for LiveSqlite {
     }
 }
 impl LiveSqlite {
-    pub(crate) fn select_page_cache_policy(&self,requested:Option<u32>)->Option<u32>{
-        *self.inner.cache_policy.get_or_init(||requested)
+    pub(crate) fn select_page_cache_policy(&self, requested: Option<u32>) -> Option<u32> {
+        *self.inner.cache_policy.get_or_init(|| requested)
     }
-    pub(crate) fn page_cache_registry(&self)->Arc<crate::sqlite_page_cache::Registry>{self.inner.cache_registry.clone()}
+    pub(crate) fn page_cache_registry(&self) -> Arc<crate::sqlite_page_cache::Registry> {
+        self.inner.cache_registry.clone()
+    }
     /// Private/offline/test pools still use admission guards, without a filesystem owner lease.
     pub(crate) fn unmanaged(pool: SqlitePool) -> Self {
         let logical_path = pool.connect_options().get_filename().to_path_buf();
         Self {
             inner: Arc::new(Inner {
-                generation: Arc::new(RwLock::new(Generation { pool, cache_kib:None })),
+                generation: Arc::new(RwLock::new(Generation {
+                    pool,
+                    cache_kib: None,
+                })),
                 logical_path,
                 files: None,
                 encrypted: false,
@@ -219,7 +224,9 @@ impl LiveSqlite {
         let mut inner = Arc::try_unwrap(live.inner).ok().expect("fresh manager");
         inner.write_gate = gate;
         inner.writer = None;
-        Self { inner: Arc::new(inner) }
+        Self {
+            inner: Arc::new(inner),
+        }
     }
     /// An unmanaged pool with a gate and a group writer (tests of the writer).
     #[cfg(test)]
@@ -228,7 +235,9 @@ impl LiveSqlite {
         let mut inner = Arc::try_unwrap(live.inner).ok().expect("fresh manager");
         inner.write_gate = Some(WriteGate::new());
         inner.writer = Some(writer);
-        Self { inner: Arc::new(inner) }
+        Self {
+            inner: Arc::new(inner),
+        }
     }
     /// The group writer of this database, if it has one.
     pub(crate) fn group_writer(&self) -> Option<&Arc<GroupWriter>> {
@@ -245,7 +254,9 @@ impl LiveSqlite {
     ) -> Result<WriteLease, Error> {
         match (&self.inner.writer, solo) {
             (Some(writer), false) => writer.lease(self, lane, at).await,
-            _ => Ok(WriteLease::solo(crate::backend::Tx::Sqlite(self.begin_at(at).await?))),
+            _ => Ok(WriteLease::solo(crate::backend::Tx::Sqlite(
+                self.begin_at(at).await?,
+            ))),
         }
     }
     /// Wait until the group writer (if any) has answered every submitted
@@ -297,7 +308,8 @@ impl LiveSqlite {
     pub(crate) async fn opening(path: &Path) -> Result<Opening, Error> {
         // MW_SQLITE_WRITER is read once per process; an invalid value refuses
         // to open the database, like the other startup switches.
-        let write_mode = write_gate::configured_mode().map_err(|message| Error::Configuration(message.into()))?;
+        let write_mode = write_gate::configured_mode()
+            .map_err(|message| Error::Configuration(message.into()))?;
         let logical =
             crate::generation_files::canonical_logical_path(path).map_err(generation_error)?;
         let gate = {
@@ -329,15 +341,16 @@ impl LiveSqlite {
             )
         };
         if existing.is_none()
-            && let Some(generation) = generation {
-                // Last-owner Drop drains workers asynchronously. Shared process
-                // leases alone do not exclude a new same-process header probe:
-                // closing its std File could release the old workers' POSIX
-                // record locks. Complete that generation's drain before allowing
-                // any new pool/probe, without holding the registry mutex.
-                let closing = generation.write().await;
-                closing.pool.close().await;
-            }
+            && let Some(generation) = generation
+        {
+            // Last-owner Drop drains workers asynchronously. Shared process
+            // leases alone do not exclude a new same-process header probe:
+            // closing its std File could release the old workers' POSIX
+            // record locks. Complete that generation's drain before allowing
+            // any new pool/probe, without holding the registry mutex.
+            let closing = generation.write().await;
+            closing.pool.close().await;
+        }
         let files = match existing.as_ref().and_then(Self::files) {
             Some(files) => files,
             None => Arc::new(
@@ -378,11 +391,17 @@ impl LiveSqlite {
             _ => None,
         };
         let connection = acquire_pinned(&pin).await?;
-        Ok(GuardedConnection { connection, _permit: permit, pin })
+        Ok(GuardedConnection {
+            connection,
+            _permit: permit,
+            pin,
+        })
     }
     #[cfg(test)]
     #[track_caller]
-    pub(crate) fn begin(&self) -> impl std::future::Future<Output = Result<LiveTransaction, Error>> + '_ {
+    pub(crate) fn begin(
+        &self,
+    ) -> impl std::future::Future<Output = Result<LiveTransaction, Error>> + '_ {
         self.begin_at(std::panic::Location::caller())
     }
     pub(crate) async fn begin_at(
@@ -428,7 +447,9 @@ impl LiveSqlite {
         // (bounded by the same wait limit a queued writer has) before the pool
         // closes.
         if let Some(writer) = &self.inner.writer {
-            writer.close(tokio::time::Instant::now() + write_gate::WAIT_LIMIT).await;
+            writer
+                .close(tokio::time::Instant::now() + write_gate::WAIT_LIMIT)
+                .await;
         }
         self.exclusive().await.close_old().await;
     }
@@ -445,7 +466,10 @@ impl LiveSqlite {
     }
     #[cfg(test)]
     pub(crate) fn set_wal_restart_frames(&self, frames: i64) {
-        self.inner.wal.restart_frames.store(frames, Ordering::Relaxed);
+        self.inner
+            .wal
+            .restart_frames
+            .store(frames, Ordering::Relaxed);
     }
     pub(crate) fn wal_checkpoint_stats(&self) -> WalCheckpointStats {
         let wal = &self.inner.wal;
@@ -527,14 +551,16 @@ impl LiveSqlite {
         let mut connection = <SqliteConnection as sqlx::Connection>::connect_with(&options).await?;
         let result = async {
             // (busy, frames in the WAL, frames copied back)
-            let (_, frames, _): (i64, i64, i64) =
-                sqlx::query_as("PRAGMA wal_checkpoint(PASSIVE)")
-                    .fetch_one(&mut connection)
-                    .await?;
+            let (_, frames, _): (i64, i64, i64) = sqlx::query_as("PRAGMA wal_checkpoint(PASSIVE)")
+                .fetch_one(&mut connection)
+                .await?;
             if frames >= self.inner.wal.restart_frames() {
-                sqlx::query(&format!("PRAGMA busy_timeout={}", WAL_RESTART_WAIT.as_millis()))
-                    .execute(&mut connection)
-                    .await?;
+                sqlx::query(&format!(
+                    "PRAGMA busy_timeout={}",
+                    WAL_RESTART_WAIT.as_millis()
+                ))
+                .execute(&mut connection)
+                .await?;
                 let (busy, _, _): (i64, i64, i64) =
                     sqlx::query_as("PRAGMA wal_checkpoint(RESTART)")
                         .fetch_one(&mut connection)
@@ -626,7 +652,10 @@ impl Opening {
     pub(crate) fn register(&self, pool: SqlitePool, encrypted: bool) -> LiveSqlite {
         let live = LiveSqlite {
             inner: Arc::new(Inner {
-                generation: Arc::new(RwLock::new(Generation { pool, cache_kib:None })),
+                generation: Arc::new(RwLock::new(Generation {
+                    pool,
+                    cache_kib: None,
+                })),
                 logical_path: self.logical.clone(),
                 files: Some(self.files.clone()),
                 encrypted,
@@ -654,12 +683,21 @@ pub(crate) struct PinnedPool {
     _owner: Arc<Inner>,
 }
 impl PinnedPool {
-    pub(crate) fn auxiliary_options(&self)->SqliteConnectOptions {
-        crate::sqlite_page_cache::auxiliary((*self.active_options()).clone(),self._owner.cache_policy.get().copied().flatten().is_some())
+    pub(crate) fn auxiliary_options(&self) -> SqliteConnectOptions {
+        crate::sqlite_page_cache::auxiliary(
+            (*self.active_options()).clone(),
+            self._owner.cache_policy.get().copied().flatten().is_some(),
+        )
     }
-    pub(crate) fn page_cache_policy(&self)->Option<u32>{self._owner.cache_policy.get().copied().flatten()}
-    pub(crate) fn page_cache_kib(&self)->Option<u32>{self.generation.cache_kib}
-    pub(crate) fn page_cache_registry(&self)->Arc<crate::sqlite_page_cache::Registry>{self._owner.cache_registry.clone()}
+    pub(crate) fn page_cache_policy(&self) -> Option<u32> {
+        self._owner.cache_policy.get().copied().flatten()
+    }
+    pub(crate) fn page_cache_kib(&self) -> Option<u32> {
+        self.generation.cache_kib
+    }
+    pub(crate) fn page_cache_registry(&self) -> Arc<crate::sqlite_page_cache::Registry> {
+        self._owner.cache_registry.clone()
+    }
     pub(crate) fn pool(&self) -> &SqlitePool {
         &self.generation.pool
     }
@@ -673,8 +711,13 @@ pub(crate) struct ExclusiveSqlite {
     _owner: Arc<Inner>,
 }
 impl ExclusiveSqlite {
-    pub(crate) fn page_cache_kib(&self)->Option<u32>{self.generation.cache_kib}
-    pub(crate) fn replace_with_page_cache(&mut self,pool:SqlitePool,kib:Option<u32>){self.generation.pool=pool;self.generation.cache_kib=kib;}
+    pub(crate) fn page_cache_kib(&self) -> Option<u32> {
+        self.generation.cache_kib
+    }
+    pub(crate) fn replace_with_page_cache(&mut self, pool: SqlitePool, kib: Option<u32>) {
+        self.generation.pool = pool;
+        self.generation.cache_kib = kib;
+    }
     #[cfg(test)]
     pub(crate) fn pool(&self) -> &SqlitePool {
         &self.generation.pool

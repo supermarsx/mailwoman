@@ -31,9 +31,9 @@ use std::{
 // Each append is independently authenticated; rotation may rename/compress the
 // ciphertext without decrypting it. stdout remains the platform's responsibility.
 const SEALED_LOG: &[u8] = b"MWLOG1:";
-fn key_cell()->&'static RwLock<Option<mw_store::ServerKey>> {
-    static K:OnceLock<RwLock<Option<mw_store::ServerKey>>>=OnceLock::new();
-    K.get_or_init(||RwLock::new(None))
+fn key_cell() -> &'static RwLock<Option<mw_store::ServerKey>> {
+    static K: OnceLock<RwLock<Option<mw_store::ServerKey>>> = OnceLock::new();
+    K.get_or_init(|| RwLock::new(None))
 }
 pub fn install_file_key(key: mw_store::ServerKey) {
     let _configuration = configuration_lock()
@@ -46,43 +46,90 @@ pub fn install_file_key(key: mw_store::ServerKey) {
         state.key_epoch = state.key_epoch.wrapping_add(1);
     }
 }
-fn file_key()->Option<mw_store::ServerKey>{key_cell().read().unwrap_or_else(|e|e.into_inner()).clone()}
-fn crypto_error(error:impl std::fmt::Display)->io::Error{io::Error::new(io::ErrorKind::InvalidData,error.to_string())}
-fn encrypt_log(bytes:&[u8],key:&mw_store::ServerKey)->io::Result<Vec<u8>>{
-    use base64::Engine as _;
-    let sealed=key.seal_bound(bytes,"application-log-record-v1",&[]).map_err(crypto_error)?;
-    let mut out=SEALED_LOG.to_vec();out.extend_from_slice(base64::engine::general_purpose::STANDARD.encode(sealed).as_bytes());out.push(b'\n');Ok(out)
+fn file_key() -> Option<mw_store::ServerKey> {
+    key_cell().read().unwrap_or_else(|e| e.into_inner()).clone()
 }
-pub(crate) fn decode_log(bytes:&[u8])->io::Result<Vec<u8>>{
-    if !bytes.starts_with(SEALED_LOG){return Ok(bytes.to_vec());}
-    let key=file_key().ok_or_else(||crypto_error("log encryption key unavailable"))?;
-    decode_log_with_key(bytes,&key)
+fn crypto_error(error: impl std::fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
-fn decode_log_with_key(bytes:&[u8],key:&mw_store::ServerKey)->io::Result<Vec<u8>>{
+fn encrypt_log(bytes: &[u8], key: &mw_store::ServerKey) -> io::Result<Vec<u8>> {
     use base64::Engine as _;
-    let mut out=Vec::new();
-    for record in bytes.split(|b|*b==b'\n').filter(|r|!r.is_empty()){
-        let encoded=record.strip_prefix(SEALED_LOG).ok_or_else(||crypto_error("invalid encrypted log record"))?;
-        let sealed=base64::engine::general_purpose::STANDARD.decode(encoded).map_err(crypto_error)?;
-        out.extend_from_slice(&key.open_bound(&sealed,"application-log-record-v1",&[]).map_err(crypto_error)?);
+    let sealed = key
+        .seal_bound(bytes, "application-log-record-v1", &[])
+        .map_err(crypto_error)?;
+    let mut out = SEALED_LOG.to_vec();
+    out.extend_from_slice(
+        base64::engine::general_purpose::STANDARD
+            .encode(sealed)
+            .as_bytes(),
+    );
+    out.push(b'\n');
+    Ok(out)
+}
+pub(crate) fn decode_log(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    if !bytes.starts_with(SEALED_LOG) {
+        return Ok(bytes.to_vec());
+    }
+    let key = file_key().ok_or_else(|| crypto_error("log encryption key unavailable"))?;
+    decode_log_with_key(bytes, &key)
+}
+fn decode_log_with_key(bytes: &[u8], key: &mw_store::ServerKey) -> io::Result<Vec<u8>> {
+    use base64::Engine as _;
+    let mut out = Vec::new();
+    for record in bytes.split(|b| *b == b'\n').filter(|r| !r.is_empty()) {
+        let encoded = record
+            .strip_prefix(SEALED_LOG)
+            .ok_or_else(|| crypto_error("invalid encrypted log record"))?;
+        let sealed = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .map_err(crypto_error)?;
+        out.extend_from_slice(
+            &key.open_bound(&sealed, "application-log-record-v1", &[])
+                .map_err(crypto_error)?,
+        );
     }
     Ok(out)
 }
-pub(crate) fn encode_log(bytes:&[u8])->io::Result<Vec<u8>>{
-    match file_key(){Some(key)=>encrypt_log(bytes,&key),None=>Ok(bytes.to_vec())}
+pub(crate) fn encode_log(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    match file_key() {
+        Some(key) => encrypt_log(bytes, &key),
+        None => Ok(bytes.to_vec()),
+    }
 }
-fn migrate_log(path:&Path,key:&mw_store::ServerKey)->io::Result<()> {
+fn migrate_log(path: &Path, key: &mw_store::ServerKey) -> io::Result<()> {
     use std::io::Read;
-    if !fs::symlink_metadata(path)?.file_type().is_file(){return Err(crypto_error("log migration requires a regular file"));}
-    let raw=fs::read(path)?;let gzip=path.extension().is_some_and(|ext|ext=="gz");
-    let plain=if gzip{let mut bytes=Vec::new();flate2::read::MultiGzDecoder::new(&raw[..]).read_to_end(&mut bytes)?;bytes}else{raw};
-    if plain.is_empty(){return Ok(());}
-    if plain.starts_with(SEALED_LOG){decode_log_with_key(&plain,key)?;return Ok(());}
-    let sealed=encrypt_log(&plain,key)?;
-    let tmp=path.with_extension(format!("encrypt-{}.tmp",uuid::Uuid::new_v4()));
-    let mut file=OpenOptions::new().create_new(true).write(true).open(&tmp)?;
-    if gzip{let mut enc=flate2::write::GzEncoder::new(&mut file,flate2::Compression::default());enc.write_all(&sealed)?;enc.finish()?;}else{file.write_all(&sealed)?;}
-    file.sync_all()?;drop(file);fs::rename(tmp,path)
+    if !fs::symlink_metadata(path)?.file_type().is_file() {
+        return Err(crypto_error("log migration requires a regular file"));
+    }
+    let raw = fs::read(path)?;
+    let gzip = path.extension().is_some_and(|ext| ext == "gz");
+    let plain = if gzip {
+        let mut bytes = Vec::new();
+        flate2::read::MultiGzDecoder::new(&raw[..]).read_to_end(&mut bytes)?;
+        bytes
+    } else {
+        raw
+    };
+    if plain.is_empty() {
+        return Ok(());
+    }
+    if plain.starts_with(SEALED_LOG) {
+        decode_log_with_key(&plain, key)?;
+        return Ok(());
+    }
+    let sealed = encrypt_log(&plain, key)?;
+    let tmp = path.with_extension(format!("encrypt-{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = OpenOptions::new().create_new(true).write(true).open(&tmp)?;
+    if gzip {
+        let mut enc = flate2::write::GzEncoder::new(&mut file, flate2::Compression::default());
+        enc.write_all(&sealed)?;
+        enc.finish()?;
+    } else {
+        file.write_all(&sealed)?;
+    }
+    file.sync_all()?;
+    drop(file);
+    fs::rename(tmp, path)
 }
 
 /// How an address appears in a log line.
@@ -418,7 +465,11 @@ impl FileSink {
     fn open(&mut self, now: i64) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(CURRENT);
-        if let Some(key)=&self.key&& path.exists(){migrate_log(&path,key)?;}
+        if let Some(key) = &self.key
+            && path.exists()
+        {
+            migrate_log(&path, key)?;
+        }
         let f = OpenOptions::new().create(true).append(true).open(&path)?;
         let meta = f.metadata()?;
         self.size = meta.len();
@@ -471,7 +522,12 @@ impl FileSink {
     /// Append `bytes`, rotating first when the size or age limit is reached.
     pub fn write(&mut self, bytes: &[u8], now: i64, p: &Policy) -> io::Result<()> {
         let encrypted;
-        let bytes=if let Some(key)=&self.key{encrypted=encrypt_log(bytes,key)?;&encrypted[..]}else{bytes};
+        let bytes = if let Some(key) = &self.key {
+            encrypted = encrypt_log(bytes, key)?;
+            &encrypted[..]
+        } else {
+            bytes
+        };
         if self.file.is_none() {
             self.open(now)?;
         }
@@ -942,9 +998,10 @@ async fn stop_output_worker(
             );
         if finished {
             if let Some(join) = worker.join.lock().unwrap_or_else(|e| e.into_inner()).take()
-                && join.join().is_err() {
-                    return false;
-                }
+                && join.join().is_err()
+            {
+                return false;
+            }
             return stats.queued.load(Ordering::Relaxed) == 0
                 && !stats.processing.load(Ordering::Relaxed)
                 && stats.worker_panics.load(Ordering::Relaxed) == 0;
@@ -1402,15 +1459,27 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_log_records_migrate_rotate_and_authenticate(){
-        let dir=tmp("encrypted");let key=mw_store::ServerKey::generate();let policy=small();
-        fs::write(dir.join(CURRENT),"legacy secret@example.org\n").unwrap();
-        let mut sink=FileSink::new(dir.clone());sink.key=Some(key.clone());sink.write(b"new secret@example.org\n",1000,&policy).unwrap();drop(sink);
-        let raw=fs::read(dir.join(CURRENT)).unwrap();assert!(raw.starts_with(SEALED_LOG));assert!(!String::from_utf8_lossy(&raw).contains("secret@example.org"));
-        let plain=decode_log_with_key(&raw,&key).unwrap();assert!(String::from_utf8_lossy(&plain).contains("secret@example.org"));
-        assert!(decode_log_with_key(&raw,&mw_store::ServerKey::generate()).is_err());
-        let mut bad=raw.clone();bad[12]^=1;assert!(decode_log_with_key(&bad,&key).is_err());
-        assert!(dir.starts_with(std::env::temp_dir()));fs::remove_dir_all(dir).unwrap();
+    fn encrypted_log_records_migrate_rotate_and_authenticate() {
+        let dir = tmp("encrypted");
+        let key = mw_store::ServerKey::generate();
+        let policy = small();
+        fs::write(dir.join(CURRENT), "legacy secret@example.org\n").unwrap();
+        let mut sink = FileSink::new(dir.clone());
+        sink.key = Some(key.clone());
+        sink.write(b"new secret@example.org\n", 1000, &policy)
+            .unwrap();
+        drop(sink);
+        let raw = fs::read(dir.join(CURRENT)).unwrap();
+        assert!(raw.starts_with(SEALED_LOG));
+        assert!(!String::from_utf8_lossy(&raw).contains("secret@example.org"));
+        let plain = decode_log_with_key(&raw, &key).unwrap();
+        assert!(String::from_utf8_lossy(&plain).contains("secret@example.org"));
+        assert!(decode_log_with_key(&raw, &mw_store::ServerKey::generate()).is_err());
+        let mut bad = raw.clone();
+        bad[12] ^= 1;
+        assert!(decode_log_with_key(&bad, &key).is_err());
+        assert!(dir.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1477,7 +1546,11 @@ mod tests {
     fn limits_remove_oldest_first_by_age_count_and_total() {
         let dir = tmp("limits");
         for (stamp, size) in [(100, 10), (200, 10), (300, 10), (400, 10)] {
-            fs::write(dir.join(format!("mailwoman-{stamp:010}-0.log")), vec![0u8; size]).unwrap();
+            fs::write(
+                dir.join(format!("mailwoman-{stamp:010}-0.log")),
+                vec![0u8; size],
+            )
+            .unwrap();
         }
         fs::write(dir.join("unrelated.txt"), b"keep").unwrap();
         let day = 86_400;
@@ -1532,7 +1605,10 @@ mod tests {
         assert!(out.contains("@example.org") && out.contains("h:"));
         // Same input, same hash; different input, different hash.
         assert_eq!(out, redact(line, &p));
-        assert_ne!(reduce_ip("203.0.113.77", Redaction::Hashed), reduce_ip("203.0.113.78", Redaction::Hashed));
+        assert_ne!(
+            reduce_ip("203.0.113.77", Redaction::Hashed),
+            reduce_ip("203.0.113.78", Redaction::Hashed)
+        );
         // A version string is not an address.
         p.ips = Redaction::None;
         assert_eq!(redact("build 999.1.2.3 ok", &p), "build 999.1.2.3 ok");
@@ -1547,18 +1623,32 @@ mod tests {
             tokens: false,
             ..Policy::default()
         };
-        assert!(redact("authorization: Bearer abcdefghijklmnop1234567890", &off).contains("abcdef"));
+        assert!(
+            redact("authorization: Bearer abcdefghijklmnop1234567890", &off).contains("abcdef")
+        );
     }
 
     #[test]
     fn directives_and_directory_validation() {
         assert_eq!(directives("warn", &[]), "warn");
         assert_eq!(
-            directives("info", &["mw_imap=debug".into(), "bad".into(), "x=loud".into(), "a b=warn".into()]),
+            directives(
+                "info",
+                &[
+                    "mw_imap=debug".into(),
+                    "bad".into(),
+                    "x=loud".into(),
+                    "a b=warn".into()
+                ]
+            ),
             "info,mw_imap=debug"
         );
         assert_eq!(directives("shout", &[]), "info");
         assert!(directory_is_valid("logs") && directory_is_valid("/var/log/mailwoman"));
-        assert!(!directory_is_valid("../etc") && !directory_is_valid("a/../../b") && !directory_is_valid(" "));
+        assert!(
+            !directory_is_valid("../etc")
+                && !directory_is_valid("a/../../b")
+                && !directory_is_valid(" ")
+        );
     }
 }

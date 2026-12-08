@@ -148,8 +148,11 @@ pub async fn run(
         store.get_session(&source).await.is_err(),
         "no retained source session after unlink"
     );
-    assert_eq!(store.linked_session_kind(&source).await.unwrap(), None,
-        "sourceRemoved must prove the row is absent, not merely inaccessible");
+    assert_eq!(
+        store.linked_session_kind(&source).await.unwrap(),
+        None,
+        "sourceRemoved must prove the row is absent, not merely inaccessible"
+    );
     assert!(store.linked_accounts(owner_id).await.unwrap().is_empty());
     assert!(
         !store

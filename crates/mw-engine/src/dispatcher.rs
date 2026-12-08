@@ -532,7 +532,10 @@ mod tests {
         assert_eq!(attempt_limit_from(Some("-5")), 1);
         assert_eq!(attempt_limit_from(Some("500")), 50);
         assert_eq!(attempt_limit_from(Some("\"x\"")), MAX_SUBMISSION_ATTEMPTS);
-        assert_eq!(attempt_limit_from(Some("not json")), MAX_SUBMISSION_ATTEMPTS);
+        assert_eq!(
+            attempt_limit_from(Some("not json")),
+            MAX_SUBMISSION_ATTEMPTS
+        );
         assert_eq!(attempt_limit_from(Some("null")), MAX_SUBMISSION_ATTEMPTS);
     }
 

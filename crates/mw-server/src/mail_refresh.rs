@@ -9,8 +9,11 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 #[derive(Deserialize)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Request {account_id:String,mailbox_id:Option<String>}
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Request {
+    account_id: String,
+    mailbox_id: Option<String>,
+}
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/mail/refresh", post(refresh))
@@ -37,18 +40,36 @@ async fn notification_folders(
         ],
     )
     .await?;
-    let [scope, selected, muted] = policy.as_slice() else { return Ok(vec![]) };
+    let [scope, selected, muted] = policy.as_slice() else {
+        return Ok(vec![]);
+    };
     if scope.as_ref().and_then(|entry| entry.value.as_str()) != Some("selected") {
         return Ok(vec![]);
     }
-    let Some(selected) = selected.as_ref().and_then(|entry| entry.value.as_array())
-        .filter(|ids| !ids.is_empty()) else {
+    let Some(selected) = selected
+        .as_ref()
+        .and_then(|entry| entry.value.as_array())
+        .filter(|ids| !ids.is_empty())
+    else {
         return Ok(vec![]);
     };
-    let muted = muted.as_ref().and_then(|entry| entry.value.as_array()).into_iter()
-        .flatten().filter_map(Value::as_str).collect::<std::collections::HashSet<_>>();
-    let ids = selected.iter().filter_map(Value::as_str).filter(|id| !muted.contains(id)).collect::<Vec<_>>();
-    Ok(state.store.selected_mailbox_names(&session.account_id, &ids).await?.into_iter()
+    let muted = muted
+        .as_ref()
+        .and_then(|entry| entry.value.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<std::collections::HashSet<_>>();
+    let ids = selected
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|id| !muted.contains(id))
+        .collect::<Vec<_>>();
+    Ok(state
+        .store
+        .selected_mailbox_names(&session.account_id, &ids)
+        .await?
+        .into_iter()
         .filter(|(_, _, role)| !matches!(role.as_deref(), Some("drafts" | "sent" | "trash")))
         .map(|(id, name, _)| json!({"id": id, "name": name}))
         .collect())
@@ -62,12 +83,16 @@ async fn status(
     let session = crate::authed(&state, &headers).await?;
     crate::mailbox_target_fence(&state, &session, &headers).await?;
     if request.account_id != session.account_id {
-        return Err((StatusCode::CONFLICT, Json(json!({"code": "accountChanged"}))).into_response());
+        return Err((
+            StatusCode::CONFLICT,
+            Json(json!({"code": "accountChanged"})),
+        )
+            .into_response());
     }
-    let (mut body, selected) = tokio::try_join!(
-        upstream_status(&state, &session.account_id),
-        async { Ok(notification_folders(&state, &session).await) },
-    )?;
+    let (mut body, selected) =
+        tokio::try_join!(upstream_status(&state, &session.account_id), async {
+            Ok(notification_folders(&state, &session).await)
+        },)?;
     match selected {
         Ok(folders) if !folders.is_empty() => body["notificationFolders"] = json!(folders),
         Ok(_) => {}
@@ -107,13 +132,41 @@ async fn upstream_status(state: &AppState, account_id: &str) -> Result<Value, Re
     Ok(json!({"accountId": account_id, "upstream": true, "folders": folders.as_ref()}))
 }
 
-async fn refresh(State(state):State<AppState>,headers:HeaderMap,Json(request):Json<Request>)->Response {
- let session=match crate::authed(&state,&headers).await{Ok(session)=>session,Err(response)=>return response};
- if request.account_id!=session.account_id{return (StatusCode::CONFLICT,Json(json!({"code":"accountChanged"}))).into_response();}
- if let Some(engine)=&state.engine {
-  match tokio::time::timeout(std::time::Duration::from_secs(90),crate::fixture_profile::measure(crate::fixture_profile::Phase::Handler,engine.refresh_mailbox(&session.account_id,request.mailbox_id.as_deref()))).await {
-   Ok(Ok(()))=>{},_=>return (StatusCode::BAD_GATEWAY,Json(json!({"code":"mailRefreshFailed"}))).into_response(),
-  }
- }
- ([("cache-control","private, no-store")],Json(json!({"accountId":session.account_id,"upstream":state.engine.is_some()}))).into_response()
+async fn refresh(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<Request>,
+) -> Response {
+    let session = match crate::authed(&state, &headers).await {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    if request.account_id != session.account_id {
+        return (StatusCode::CONFLICT, Json(json!({"code":"accountChanged"}))).into_response();
+    }
+    if let Some(engine) = &state.engine {
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(90),
+            crate::fixture_profile::measure(
+                crate::fixture_profile::Phase::Handler,
+                engine.refresh_mailbox(&session.account_id, request.mailbox_id.as_deref()),
+            ),
+        )
+        .await
+        {
+            Ok(Ok(())) => {}
+            _ => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({"code":"mailRefreshFailed"})),
+                )
+                    .into_response();
+            }
+        }
+    }
+    (
+        [("cache-control", "private, no-store")],
+        Json(json!({"accountId":session.account_id,"upstream":state.engine.is_some()})),
+    )
+        .into_response()
 }

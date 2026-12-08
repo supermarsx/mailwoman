@@ -69,9 +69,16 @@ impl Store {
         if let Ok(result) = self.try_session_state_counters(account_id).await {
             return result;
         }
-        let (mail,pim,crypto) = tokio::join!(self.current_core_mail_states(account_id),
-            self.current_pim_states(account_id),self.current_crypto_states(account_id));
-        SessionStateCounters {mail:mail.unwrap_or_default(),pim:pim.unwrap_or_default(),crypto:crypto.unwrap_or_default()}
+        let (mail, pim, crypto) = tokio::join!(
+            self.current_core_mail_states(account_id),
+            self.current_pim_states(account_id),
+            self.current_crypto_states(account_id)
+        );
+        SessionStateCounters {
+            mail: mail.unwrap_or_default(),
+            pim: pim.unwrap_or_default(),
+            crypto: crypto.unwrap_or_default(),
+        }
     }
 
     /// The joint statement alone, with no per-family fallback: an error is
@@ -82,7 +89,10 @@ impl Store {
         &self,
         account_id: &str,
     ) -> Result<SessionStateCounters, StoreError> {
-        let rows = q(session_states_sql()).bind(account_id).fetch_all(&self.backend).await?;
+        let rows = q(session_states_sql())
+            .bind(account_id)
+            .fetch_all(&self.backend)
+            .await?;
         Ok(read_session_states(rows))
     }
 
@@ -93,21 +103,34 @@ impl Store {
         account_id: &str,
     ) -> Result<(SessionStateCounters, u64), StoreError> {
         static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let sql = SQL.get_or_init(|| format!(
+        let sql = SQL.get_or_init(|| {
+            format!(
             "SELECT 'count' AS family,'' AS type,COUNT(*) AS state FROM messages WHERE account_id=?1
              UNION ALL {}",
             session_states_sql()
-        ));
+        )
+        });
         let mut rows = q(sql).bind(account_id).fetch_all(&self.backend).await?;
-        let count_row = rows.iter().position(|row| row.get_string("family") == "count")
+        let count_row = rows
+            .iter()
+            .position(|row| row.get_string("family") == "count")
             .ok_or(StoreError::Invalid("message count missing"))?;
         let count = rows.swap_remove(count_row);
-        Ok((read_session_states(rows), count.get_i64("state").max(0) as u64))
+        Ok((
+            read_session_states(rows),
+            count.get_i64("state").max(0) as u64,
+        ))
     }
 }
 
-pub(crate) fn read_session_states(rows: impl IntoIterator<Item = crate::backend::Row>) -> SessionStateCounters {
-    let mut result = SessionStateCounters {mail:HashMap::new(),pim:HashMap::new(),crypto:HashMap::new()};
+pub(crate) fn read_session_states(
+    rows: impl IntoIterator<Item = crate::backend::Row>,
+) -> SessionStateCounters {
+    let mut result = SessionStateCounters {
+        mail: HashMap::new(),
+        pim: HashMap::new(),
+        crypto: HashMap::new(),
+    };
     for row in rows {
         let map = match row.get_string("family").as_str() {
             "mail" => &mut result.mail,
@@ -200,50 +223,85 @@ mod tests {
 
     #[tokio::test]
     async fn session_frame_is_one_fresh_read_with_closed_families_and_checkpoints() {
-        let s=store().await;
-        let owner=account(&s).await;
-        let (empty,counts)=crate::pool_telemetry::measure_queries(s.session_state_counters(&owner)).await;
+        let s = store().await;
+        let owner = account(&s).await;
+        let (empty, counts) =
+            crate::pool_telemetry::measure_queries(s.session_state_counters(&owner)).await;
         assert!(empty.mail.is_empty() && empty.pim.is_empty() && empty.crypto.is_empty());
-        assert_eq!(counts.read.calls,1);
+        assert_eq!(counts.read.calls, 1);
         crate::q("INSERT INTO change_log_checkpoint(account_id,type,head_state,pruned_through) VALUES(?1,'Email',17,17)")
             .bind(&owner).execute(&s.backend).await.unwrap();
-        s.record_change(&owner,"Mailbox","m","created").await.unwrap();
-        s.record_pim_change(&owner,"Note","n","created").await.unwrap();
-        s.record_crypto_change(&owner,"MailRule","r","created").await.unwrap();
-        s.record_pim_change(&owner,"UnfoldedCustomType","custom","created").await.unwrap();
-        let (frame,counts)=crate::pool_telemetry::measure_queries(s.session_state_counters(&owner)).await;
-        assert_eq!(counts.read.calls,1);
-        assert_eq!(counts.acquire.calls,1);
-        assert_eq!(frame.mail,s.current_core_mail_states(&owner).await.unwrap());
-        assert_eq!(frame.mail["Email"],17);
-        assert_eq!(frame.pim["Note"],1);
+        s.record_change(&owner, "Mailbox", "m", "created")
+            .await
+            .unwrap();
+        s.record_pim_change(&owner, "Note", "n", "created")
+            .await
+            .unwrap();
+        s.record_crypto_change(&owner, "MailRule", "r", "created")
+            .await
+            .unwrap();
+        s.record_pim_change(&owner, "UnfoldedCustomType", "custom", "created")
+            .await
+            .unwrap();
+        let (frame, counts) =
+            crate::pool_telemetry::measure_queries(s.session_state_counters(&owner)).await;
+        assert_eq!(counts.read.calls, 1);
+        assert_eq!(counts.acquire.calls, 1);
+        assert_eq!(
+            frame.mail,
+            s.current_core_mail_states(&owner).await.unwrap()
+        );
+        assert_eq!(frame.mail["Email"], 17);
+        assert_eq!(frame.pim["Note"], 1);
         assert!(!frame.pim.contains_key("UnfoldedCustomType"));
-        assert_eq!(frame.crypto,s.current_crypto_states(&owner).await.unwrap());
-        let foreign=s.session_state_counters("foreign").await;
+        assert_eq!(frame.crypto, s.current_crypto_states(&owner).await.unwrap());
+        let foreign = s.session_state_counters("foreign").await;
         assert!(foreign.mail.is_empty() && foreign.pim.is_empty() && foreign.crypto.is_empty());
-        s.record_pim_change(&owner,"Note","n2","updated").await.unwrap();
-        assert_eq!(s.session_state_counters(&owner).await.pim["Note"],2,
-            "a prior frame must never become a cached response state");
+        s.record_pim_change(&owner, "Note", "n2", "updated")
+            .await
+            .unwrap();
+        assert_eq!(
+            s.session_state_counters(&owner).await.pim["Note"],
+            2,
+            "a prior frame must never become a cached response state"
+        );
     }
 
     #[tokio::test]
     async fn session_frame_failed_family_retains_original_independent_defaults() {
-        let s=store().await;
-        let owner=account(&s).await;
-        s.record_change(&owner,"Email","e","created").await.unwrap();
-        s.record_pim_change(&owner,"Note","n","created").await.unwrap();
-        s.record_crypto_change(&owner,"CryptoKey","k","created").await.unwrap();
+        let s = store().await;
+        let owner = account(&s).await;
+        s.record_change(&owner, "Email", "e", "created")
+            .await
+            .unwrap();
+        s.record_pim_change(&owner, "Note", "n", "created")
+            .await
+            .unwrap();
+        s.record_crypto_change(&owner, "CryptoKey", "k", "created")
+            .await
+            .unwrap();
         crate::q("ALTER TABLE pim_changes RENAME TO withheld_pim_changes")
-            .execute(&s.backend).await.unwrap();
-        let (frame,counts)=crate::pool_telemetry::measure_queries(s.session_state_counters(&owner)).await;
-        assert_eq!(counts.read.calls,4,"failed joint statement plus all three original readers");
-        assert_eq!(counts.read.failures,2,"joint and missing-PIM reads fail independently");
-        assert_eq!(frame.mail["Email"],1);
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        let (frame, counts) =
+            crate::pool_telemetry::measure_queries(s.session_state_counters(&owner)).await;
+        assert_eq!(
+            counts.read.calls, 4,
+            "failed joint statement plus all three original readers"
+        );
+        assert_eq!(
+            counts.read.failures, 2,
+            "joint and missing-PIM reads fail independently"
+        );
+        assert_eq!(frame.mail["Email"], 1);
         assert!(frame.pim.is_empty());
-        assert_eq!(frame.crypto["CryptoKey"],1);
+        assert_eq!(frame.crypto["CryptoKey"], 1);
         crate::q("ALTER TABLE withheld_pim_changes RENAME TO pim_changes")
-            .execute(&s.backend).await.unwrap();
-        assert_eq!(s.session_state_counters(&owner).await.pim["Note"],1);
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        assert_eq!(s.session_state_counters(&owner).await.pim["Note"], 1);
     }
 
     async fn account(s: &Store) -> String {

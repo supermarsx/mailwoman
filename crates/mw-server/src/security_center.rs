@@ -92,7 +92,6 @@ pub(crate) fn clock_policy_from_values(
     }
 }
 
-
 pub(crate) async fn policy(
     state: &AppState,
     account: &str,
@@ -122,20 +121,23 @@ pub(crate) async fn policy(
             .as_u64()
             .unwrap_or(10)
             .clamp(1, 100) as usize,
-        idle_secs: value(state, "session.idleSecs", &subject, json!(crate::hardening::MAILBOX_IDLE_SECS))
-            .await?
-            .as_u64()
-            .unwrap_or(crate::hardening::MAILBOX_IDLE_SECS)
-            .min(state.hardening.idle_timeout.as_secs()),
-        absolute_secs: crate::hardening::mailbox_absolute_secs(value(
+        idle_secs: value(
             state,
-            "session.absoluteSecs",
+            "session.idleSecs",
             &subject,
-            json!(0),
+            json!(crate::hardening::MAILBOX_IDLE_SECS),
         )
         .await?
         .as_u64()
-        .unwrap_or(crate::hardening::MAILBOX_ABSOLUTE_CAP_SECS), state.hardening.absolute_timeout.as_secs()),
+        .unwrap_or(crate::hardening::MAILBOX_IDLE_SECS)
+        .min(state.hardening.idle_timeout.as_secs()),
+        absolute_secs: crate::hardening::mailbox_absolute_secs(
+            value(state, "session.absoluteSecs", &subject, json!(0))
+                .await?
+                .as_u64()
+                .unwrap_or(crate::hardening::MAILBOX_ABSOLUTE_CAP_SECS),
+            state.hardening.absolute_timeout.as_secs(),
+        ),
         remember_days: value(state, "twofa.rememberDays", &subject, json!(0))
             .await?
             .as_u64()
@@ -311,7 +313,9 @@ pub(crate) async fn record_login(
         state.sessions.forget(old);
         state.step_up.forget_user(old);
     }
-    if !revoked.is_empty() { crate::request_inputs::snapshot::expedite(state); } // t34: sessions over the cap deleted
+    if !revoked.is_empty() {
+        crate::request_inputs::snapshot::expedite(state);
+    } // t34: sessions over the cap deleted
     if !revoked.is_empty() {
         crate::audit::security_event(
             state,
@@ -444,13 +448,24 @@ pub(crate) async fn enforce_session_clock_with(
     session: &mw_store::Session,
     read: Option<(String, String)>,
 ) -> Result<(), Response> {
-    let inputs = crate::request_inputs::current(&state.store).await
+    let inputs = crate::request_inputs::current(&state.store)
+        .await
         .filter(|inputs| inputs.matches_session(session));
     let policy = if let Some(inputs) = &inputs {
-        inputs.clock_policy(state).map_err(|cause| error("policy", cause))?
-    } else { clock_policy(&state.store, &session.account_id, &session.username,
-        state.hardening.idle_timeout.as_secs(),state.hardening.absolute_timeout.as_secs())
-        .await.map_err(|cause|error("policy",cause))? };
+        inputs
+            .clock_policy(state)
+            .map_err(|cause| error("policy", cause))?
+    } else {
+        clock_policy(
+            &state.store,
+            &session.account_id,
+            &session.username,
+            state.hardening.idle_timeout.as_secs(),
+            state.hardening.absolute_timeout.as_secs(),
+        )
+        .await
+        .map_err(|cause| error("policy", cause))?
+    };
     let clocks = if let Some(inputs) = &inputs {
         inputs.source().map(|source| {
             let (created, activity) = source.clocks();
@@ -458,13 +473,14 @@ pub(crate) async fn enforce_session_clock_with(
         })
     } else if let Some(read) = read {
         Some(read)
-    } else { state
-        .store
-        .session_activity_clock(&session.id)
-        .await
-        .map_err(|e| error("session clock", e))? };
-    let Some((created, activity)) = clocks
-    else {
+    } else {
+        state
+            .store
+            .session_activity_clock(&session.id)
+            .await
+            .map_err(|e| error("session clock", e))?
+    };
+    let Some((created, activity)) = clocks else {
         return Err(crate::unauthorized());
     };
     if session_deadline_passed(
@@ -492,7 +508,7 @@ pub(crate) fn session_deadline_passed(
     idle_secs: u64,
     absolute_secs: u64,
 ) -> bool {
-    session_remaining_secs(created,activity,now,idle_secs,absolute_secs)==0
+    session_remaining_secs(created, activity, now, idle_secs, absolute_secs) == 0
 }
 
 /// Remaining cookie/session lifetime, with the same clocks as authentication.
@@ -519,7 +535,11 @@ fn session_remaining_secs(
     if absolute_secs == 0 {
         idle
     } else {
-        idle.min(absolute_secs.min(crate::hardening::MAILBOX_ABSOLUTE_CAP_SECS).saturating_sub(created_age))
+        idle.min(
+            absolute_secs
+                .min(crate::hardening::MAILBOX_ABSOLUTE_CAP_SECS)
+                .saturating_sub(created_age),
+        )
     }
 }
 
@@ -1216,15 +1236,44 @@ mod auth_log_failure_tests {
     use super::{session_deadline_passed, webmail_fail2ban_line};
     #[test]
     fn rolling_session_uses_activity_and_optional_caps_still_win() {
-        let start = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&chrono::Utc);
+        let start = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
         let week = crate::hardening::MAILBOX_IDLE_SECS;
         let day_three = start + chrono::Duration::days(3);
         let day_nine = start + chrono::Duration::days(9);
-        assert!(!session_deadline_passed(&start.to_rfc3339(), &day_three.to_rfc3339(), day_nine, week, 0));
-        assert!(session_deadline_passed(&start.to_rfc3339(), &start.to_rfc3339(), day_nine, week, 0));
-        assert!(session_deadline_passed(&start.to_rfc3339(), &day_three.to_rfc3339(), day_nine, week, week));
-        for (policy, deployment, expected) in [(0,0,0),(0,3600,3600),(3600,0,3600),(3600,1800,1800),(2_000_000,0,1_296_000)] {
-            assert_eq!(crate::hardening::mailbox_absolute_secs(policy,deployment), expected);
+        assert!(!session_deadline_passed(
+            &start.to_rfc3339(),
+            &day_three.to_rfc3339(),
+            day_nine,
+            week,
+            0
+        ));
+        assert!(session_deadline_passed(
+            &start.to_rfc3339(),
+            &start.to_rfc3339(),
+            day_nine,
+            week,
+            0
+        ));
+        assert!(session_deadline_passed(
+            &start.to_rfc3339(),
+            &day_three.to_rfc3339(),
+            day_nine,
+            week,
+            week
+        ));
+        for (policy, deployment, expected) in [
+            (0, 0, 0),
+            (0, 3600, 3600),
+            (3600, 0, 3600),
+            (3600, 1800, 1800),
+            (2_000_000, 0, 1_296_000),
+        ] {
+            assert_eq!(
+                crate::hardening::mailbox_absolute_secs(policy, deployment),
+                expected
+            );
         }
     }
     #[test]
@@ -1445,7 +1494,6 @@ mod admin_linked_origin_tests {
         }
     }
 }
-
 
 #[cfg(test)]
 mod clock_policy_tests {

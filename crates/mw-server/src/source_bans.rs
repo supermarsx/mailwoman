@@ -8,7 +8,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+pub(crate) async fn guard(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     // Liveness/readiness remain usable by deployment probes, even if their
     // transport address is banned. There is no blanket loopback exemption.
     if matches!(request.uri().path(), "/healthz" | "/readyz") {
@@ -43,19 +47,38 @@ pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, n
 /// Off mode (t50hp): the parsed list is reused while the request's settings
 /// revision is the one it was read under (0123: every change of
 /// `v6:admin:bans` bumps it), see [`crate::settings_request_revision::RevisionMemo`].
-async fn banned(state: &AppState, ip: &str, request: &mut Request) -> Result<bool, mw_admin::AdminError> {
-    let Some(worker) = state.native_publication.as_ref()
+async fn banned(
+    state: &AppState,
+    ip: &str,
+    request: &mut Request,
+) -> Result<bool, mw_admin::AdminError> {
+    let Some(worker) = state
+        .native_publication
+        .as_ref()
         .filter(|_| crate::request_inputs::snapshot::mirror(state).is_some())
     else {
         static MEMO: crate::settings_request_revision::RevisionMemo<Vec<mw_admin::BanEntry>> =
             crate::settings_request_revision::RevisionMemo::new();
         let bans = crate::settings_request_revision::memoised(
-            &MEMO, &state.store, request, state.v6.admin.list_bans(),
-        ).await?;
+            &MEMO,
+            &state.store,
+            request,
+            state.v6.admin.list_bans(),
+        )
+        .await?;
         let now = chrono::Utc::now();
-        return Ok(bans.iter().any(|ban| ban.matches_ip(ip) && ban.active_at(now)));
+        return Ok(bans
+            .iter()
+            .any(|ban| ban.matches_ip(ip) && ban.active_at(now)));
     };
-    let bans = Box::pin(worker.source_bans.get_or_load(state, state.v6.admin.list_bans())).await?;
+    let bans = Box::pin(
+        worker
+            .source_bans
+            .get_or_load(state, state.v6.admin.list_bans()),
+    )
+    .await?;
     let now = chrono::Utc::now();
-    Ok(bans.iter().any(|ban| ban.matches_ip(ip) && ban.active_at(now)))
+    Ok(bans
+        .iter()
+        .any(|ban| ban.matches_ip(ip) && ban.active_at(now)))
 }

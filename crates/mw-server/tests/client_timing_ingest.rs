@@ -54,7 +54,10 @@ async fn sign_in(server: &str) -> (reqwest::Client, String) {
 }
 
 async fn sign_in_full(server: &str) -> (reqwest::Client, String, String) {
-    let c = reqwest::Client::builder().cookie_store(true).build().unwrap();
+    let c = reqwest::Client::builder()
+        .cookie_store(true)
+        .build()
+        .unwrap();
     let resp = c
         .post(format!("{server}/api/login"))
         .json(&json!({"username": mw_mock_jmap::USER, "password": mw_mock_jmap::PASS}))
@@ -66,11 +69,19 @@ async fn sign_in_full(server: &str) -> (reqwest::Client, String, String) {
     (
         c,
         body["csrfToken"].as_str().unwrap().to_owned(),
-        body["storageAuthority"].as_str().unwrap_or_default().to_owned(),
+        body["storageAuthority"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
     )
 }
 
-fn beacon(c: &reqwest::Client, server: &str, token: Option<&str>, body: String) -> reqwest::RequestBuilder {
+fn beacon(
+    c: &reqwest::Client,
+    server: &str,
+    token: Option<&str>,
+    body: String,
+) -> reqwest::RequestBuilder {
     let req = c
         .post(format!("{server}/api/client-timing"))
         .header("content-type", "application/json")
@@ -81,13 +92,17 @@ fn beacon(c: &reqwest::Client, server: &str, token: Option<&str>, body: String) 
     }
 }
 
-const OK: &str = r#"{"device":"desktop","metrics":[{"name":"timeToUsable","ms":1200},{"name":"fcp","ms":400}]}"#;
+const OK: &str =
+    r#"{"device":"desktop","metrics":[{"name":"timeToUsable","ms":1200},{"name":"fcp","ms":400}]}"#;
 
 #[tokio::test]
 async fn anonymous_is_rejected_and_a_session_gets_204_with_no_body() {
     let server = spawn().await;
     let anon = reqwest::Client::new();
-    let r = beacon(&anon, &server, None, OK.into()).send().await.unwrap();
+    let r = beacon(&anon, &server, None, OK.into())
+        .send()
+        .await
+        .unwrap();
     // No session: refused by the strict CSRF guard (403) before the handler's own 401.
     assert!(matches!(r.status().as_u16(), 401 | 403), "{}", r.status());
 
@@ -95,7 +110,10 @@ async fn anonymous_is_rejected_and_a_session_gets_204_with_no_body() {
     // Same-session writes without the CSRF token are refused first.
     let r = beacon(&c, &server, None, OK.into()).send().await.unwrap();
     assert_eq!(r.status(), 403);
-    let r = beacon(&c, &server, Some(&token), OK.into()).send().await.unwrap();
+    let r = beacon(&c, &server, Some(&token), OK.into())
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 204);
     assert!(r.text().await.unwrap().is_empty());
 
@@ -123,7 +141,10 @@ async fn invalid_beacons_are_refused() {
         r#"{"url":"/inbox","metrics":[{"name":"fcp","ms":1}]}"#,
         "not json",
     ] {
-        let r = beacon(&c, &server, Some(&token), body.into()).send().await.unwrap();
+        let r = beacon(&c, &server, Some(&token), body.into())
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), 400, "{body}");
     }
     // The invalid beacons above spent this session's burst (6); a new session has its own.
@@ -139,7 +160,10 @@ async fn invalid_beacons_are_refused() {
     .await
     .unwrap();
     assert_eq!(r.status(), 204);
-    let big = format!(r#"{{"metrics":[{{"name":"fcp","ms":1}}],"pad":"{}"}}"#, "x".repeat(4000));
+    let big = format!(
+        r#"{{"metrics":[{{"name":"fcp","ms":1}}],"pad":"{}"}}"#,
+        "x".repeat(4000)
+    );
     let r = beacon(&c, &server, Some(&token), big).send().await.unwrap();
     assert_eq!(r.status(), 413);
 }
@@ -163,7 +187,10 @@ async fn one_session_cannot_flood_the_aggregate() {
     // The bucket refills at `ratelimit.session.perMinute` while the loop runs, so allow a few extra.
     let accepted = statuses.iter().filter(|s| **s == 204).count();
     assert!((60..=65).contains(&accepted), "{statuses:?}");
-    assert!(statuses.iter().all(|s| *s == 204 || *s == 429), "{statuses:?}");
+    assert!(
+        statuses.iter().all(|s| *s == 204 || *s == 429),
+        "{statuses:?}"
+    );
 }
 
 const INTERACTIONS: &str = r#"{"device":"desktop","metrics":[{"name":"folderLoadCold","ms":420},{"name":"folderLoadCached","ms":18},{"name":"messageLoadCold","ms":900},{"name":"messageLoadCached","ms":25},{"name":"messageLoadCold","ms":1500}]}"#;
@@ -173,7 +200,14 @@ async fn folder_and_message_loads_are_on_by_default_and_a_person_can_opt_out() {
     let server = spawn().await;
     let (c, token, authority) = sign_in_full(&server).await;
     let policy = |c: reqwest::Client, server: String| async move {
-        let v: Value = c.get(format!("{server}/api/policy")).send().await.unwrap().json().await.unwrap();
+        let v: Value = c
+            .get(format!("{server}/api/policy"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         v["clientTiming"].clone()
     };
     let before = policy(c.clone(), server.clone()).await;
@@ -182,14 +216,19 @@ async fn folder_and_message_loads_are_on_by_default_and_a_person_can_opt_out() {
 
     // A batched interaction beacon is accepted; its own bucket allows more than the page-load one.
     for _ in 0..10 {
-        let r = beacon(&c, &server, Some(&token), INTERACTIONS.into()).send().await.unwrap();
+        let r = beacon(&c, &server, Some(&token), INTERACTIONS.into())
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), 204);
     }
 
     // The person turns message loads off: the policy says so, and a stale client's beacon is
     // still answered 204 (and dropped), never an error.
     let off = c
-        .put(format!("{server}/api/settings/observability.clientTiming.messageLoads"))
+        .put(format!(
+            "{server}/api/settings/observability.clientTiming.messageLoads"
+        ))
         .header("x-csrf-token", &token)
         .header("x-mailwoman-storage-authority", &authority)
         .json(&json!({"value": false}))
@@ -200,7 +239,10 @@ async fn folder_and_message_loads_are_on_by_default_and_a_person_can_opt_out() {
     let after = policy(c.clone(), server.clone()).await;
     assert_eq!(after["messageLoads"], false);
     assert_eq!(after["folderLoads"], true);
-    let r = beacon(&c, &server, Some(&token), INTERACTIONS.into()).send().await.unwrap();
+    let r = beacon(&c, &server, Some(&token), INTERACTIONS.into())
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 204);
 }
 
@@ -213,12 +255,20 @@ async fn interaction_beacons_are_validated_like_page_loads() {
         r#"{"metrics":[{"name":"folderLoadCold","ms":5,"folder":"Inbox"}]}"#,
         r#"{"metrics":[{"name":"folderLoadCold","ms":-5}]}"#,
     ] {
-        let r = beacon(&c, &server, Some(&token), body.into()).send().await.unwrap();
+        let r = beacon(&c, &server, Some(&token), body.into())
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), 400, "{body}");
     }
-    let r = beacon(&c, &server, Some(&token), r#"{"metrics":[{"name":"messageLoadCold","ms":99999999}]}"#.into())
-        .send()
-        .await
-        .unwrap();
+    let r = beacon(
+        &c,
+        &server,
+        Some(&token),
+        r#"{"metrics":[{"name":"messageLoadCold","ms":99999999}]}"#.into(),
+    )
+    .send()
+    .await
+    .unwrap();
     assert_eq!(r.status(), 204);
 }

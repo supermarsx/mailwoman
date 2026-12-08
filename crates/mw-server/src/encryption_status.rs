@@ -43,10 +43,30 @@ fn database() -> String {
 }
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::POST,"/encryption/encrypt-files",Capability::SettingsWrite,encrypt_files_route);
-    r.admin_endpoint(Method::GET, "/encryption", Capability::SettingsRead, status_route);
-    r.admin_endpoint(Method::POST, "/encryption/verify", Capability::SettingsWrite, verify_route);
-    r.admin_endpoint(Method::POST, "/encryption/rehearse", Capability::SettingsWrite, rehearse_route);
+    r.admin_endpoint(
+        Method::POST,
+        "/encryption/encrypt-files",
+        Capability::SettingsWrite,
+        encrypt_files_route,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/encryption",
+        Capability::SettingsRead,
+        status_route,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/encryption/verify",
+        Capability::SettingsWrite,
+        verify_route,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/encryption/rehearse",
+        Capability::SettingsWrite,
+        rehearse_route,
+    );
 }
 
 fn no_store(v: Value) -> Response {
@@ -67,7 +87,9 @@ fn sample_dir(dir: &Path, limit: usize) -> (usize, usize, usize) {
     let mut stack = vec![dir.to_path_buf()];
     let (mut seen, mut plain, mut ok) = (0usize, 0usize, 0usize);
     while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -103,29 +125,99 @@ fn sample_dir(dir: &Path, limit: usize) -> (usize, usize, usize) {
 
 /// Authenticated samples, excluding lock files; unknown or oversized files
 /// never become a green encryption claim merely because of their filename.
-fn encrypted_files(dir:&Path,kind:&str,key:Option<mw_store::ServerKey>)->(usize,usize,usize){
+fn encrypted_files(
+    dir: &Path,
+    kind: &str,
+    key: Option<mw_store::ServerKey>,
+) -> (usize, usize, usize) {
     use std::io::Read;
-    let (mut seen,mut plain,mut unknown)=(0,0,0);
-    let entries=match std::fs::read_dir(dir){Ok(entries)=>entries,Err(error) if error.kind()==std::io::ErrorKind::NotFound=>return (0,0,0),Err(_)=>return (0,0,1)};
-    for entry in entries.flatten(){
-        let name=entry.file_name().to_string_lossy().into_owned();
-        let relevant=match kind{"search"=>name=="meta.json"||name==".managed.json"||name.split('.').next().is_some_and(|stem|stem.len()==32&&stem.bytes().all(|b|b.is_ascii_hexdigit())),"logs"=>name=="mailwoman.log"||(name.starts_with("mailwoman-")&&(name.ends_with(".log")||name.ends_with(".log.gz"))),_=>name.contains(".mwarc")&&!name.ends_with(".tmp")};
-        if !relevant{continue;}seen+=1;
-        if seen>200{unknown+=1;break;}
-        if !entry.file_type().is_ok_and(|kind|kind.is_file())||entry.metadata().is_ok_and(|m|m.len()>128*1024*1024){unknown+=1;continue;}
-        let Ok(mut bytes)=std::fs::read(entry.path()) else{unknown+=1;continue};
-        if bytes.is_empty(){seen-=1;continue;}
-        if kind=="logs"&&name.ends_with(".gz"){
-            let mut decoded=Vec::new();if flate2::read::MultiGzDecoder::new(&bytes[..]).take(128*1024*1024+1).read_to_end(&mut decoded).is_err()||decoded.len()>128*1024*1024{unknown+=1;continue;}bytes=decoded;
+    let (mut seen, mut plain, mut unknown) = (0, 0, 0);
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (0, 0, 0),
+        Err(_) => return (0, 0, 1),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let relevant = match kind {
+            "search" => {
+                name == "meta.json"
+                    || name == ".managed.json"
+                    || name.split('.').next().is_some_and(|stem| {
+                        stem.len() == 32 && stem.bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+            }
+            "logs" => {
+                name == "mailwoman.log"
+                    || (name.starts_with("mailwoman-")
+                        && (name.ends_with(".log") || name.ends_with(".log.gz")))
+            }
+            _ => name.contains(".mwarc") && !name.ends_with(".tmp"),
+        };
+        if !relevant {
+            continue;
         }
-        if kind=="logs"{
-            if !bytes.starts_with(b"MWLOG1:"){plain+=1;}else if crate::observability::log_files::decode_log(&bytes).is_err(){unknown+=1;}
-        }else if !bytes.starts_with(b"MWB1"){plain+=1;}
-        else if kind=="search"&&key.as_ref().is_none_or(|key|key.open_bound(&bytes,"search-file-v1",&[&name]).is_err()){unknown+=1;}
+        seen += 1;
+        if seen > 200 {
+            unknown += 1;
+            break;
+        }
+        if !entry.file_type().is_ok_and(|kind| kind.is_file())
+            || entry.metadata().is_ok_and(|m| m.len() > 128 * 1024 * 1024)
+        {
+            unknown += 1;
+            continue;
+        }
+        let Ok(mut bytes) = std::fs::read(entry.path()) else {
+            unknown += 1;
+            continue;
+        };
+        if bytes.is_empty() {
+            seen -= 1;
+            continue;
+        }
+        if kind == "logs" && name.ends_with(".gz") {
+            let mut decoded = Vec::new();
+            if flate2::read::MultiGzDecoder::new(&bytes[..])
+                .take(128 * 1024 * 1024 + 1)
+                .read_to_end(&mut decoded)
+                .is_err()
+                || decoded.len() > 128 * 1024 * 1024
+            {
+                unknown += 1;
+                continue;
+            }
+            bytes = decoded;
+        }
+        if kind == "logs" {
+            if !bytes.starts_with(b"MWLOG1:") {
+                plain += 1;
+            } else if crate::observability::log_files::decode_log(&bytes).is_err() {
+                unknown += 1;
+            }
+        } else if !bytes.starts_with(b"MWB1") {
+            plain += 1;
+        } else if kind == "search"
+            && key
+                .as_ref()
+                .is_none_or(|key| key.open_bound(&bytes, "search-file-v1", &[&name]).is_err())
+        {
+            unknown += 1;
+        }
     }
-    (seen,plain,unknown)
+    (seen, plain, unknown)
 }
-fn coverage_state(seen:usize,plain:usize,unknown:usize)->&'static str{if plain>0{"plaintext"}else if unknown>0{"unknown"}else if seen==0{"not-stored"}else{"encrypted"}}
+fn coverage_state(seen: usize, plain: usize, unknown: usize) -> &'static str {
+    if plain > 0 {
+        "plaintext"
+    } else if unknown > 0 {
+        "unknown"
+    } else if seen == 0 {
+        "not-stored"
+    } else {
+        "encrypted"
+    }
+}
 
 fn db_file(_state: &AppState) -> Option<PathBuf> {
     encryption::sqlite_file_from_dsn(&database())
@@ -173,21 +265,30 @@ pub(crate) async fn snapshot(state: &AppState) -> Value {
     let cfg = encryption::global().ok();
     let mode = cfg.as_ref().map(|c| c.mode.as_str()).unwrap_or("off");
     let key_source = cfg.as_ref().and_then(|c| c.source.clone());
-    let fingerprint = cfg.as_ref().and_then(|c| c.key.as_ref()).map(DbKey::fingerprint);
+    let fingerprint = cfg
+        .as_ref()
+        .and_then(|c| c.key.as_ref())
+        .map(DbKey::fingerprint);
     let file = db_file(state);
     let meta = file.as_deref().and_then(encryption::read_meta);
-    let rotation_days = settings_registry::effective_for(&state.store, "encryption.rotationDays", &Default::default())
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.value.as_i64())
-        .unwrap_or(365);
+    let rotation_days = settings_registry::effective_for(
+        &state.store,
+        "encryption.rotationDays",
+        &Default::default(),
+    )
+    .await
+    .ok()
+    .flatten()
+    .and_then(|v| v.value.as_i64())
+    .unwrap_or(365);
     let last_rotated = meta
         .as_ref()
         .and_then(|m| m.last_rotated_at.clone())
         .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
         .map(|d| d.with_timezone(&chrono::Utc));
-    let due_at = last_rotated.filter(|_| rotation_days > 0).map(|d| d + chrono::Duration::days(rotation_days));
+    let due_at = last_rotated
+        .filter(|_| rotation_days > 0)
+        .map(|d| d + chrono::Duration::days(rotation_days));
     let overdue = due_at.is_some_and(|d| d < chrono::Utc::now());
 
     let mut stores: Vec<Value> = vec![];
@@ -215,21 +316,40 @@ pub(crate) async fn snapshot(state: &AppState) -> Value {
             Err(e) => stores.push(row("database", "unknown", "evidence-error", json!({"error": e.to_string()}))),
         }
     } else {
-        stores.push(row("database", "memory-only", "evidence-db-memory", json!({})));
+        stores.push(row(
+            "database",
+            "memory-only",
+            "evidence-db-memory",
+            json!({}),
+        ));
     }
 
     // 2. Search index.
     let search_env = std::env::var("MW_SEARCH_DIR").ok();
     match engine_mode::search_index_place(&db, search_env.as_deref()) {
         SearchIndexPlace::Disk(dir) => {
-            let (seen,plain,unknown)=encrypted_files(&dir,"search",Some(state.store.search_file_key()));
-            stores.push(row("searchIndex",coverage_state(seen,plain,unknown),"evidence-files-encrypted",json!({"files":seen,"plaintext":plain,"unknown":unknown})));
+            let (seen, plain, unknown) =
+                encrypted_files(&dir, "search", Some(state.store.search_file_key()));
+            stores.push(row(
+                "searchIndex",
+                coverage_state(seen, plain, unknown),
+                "evidence-files-encrypted",
+                json!({"files":seen,"plaintext":plain,"unknown":unknown}),
+            ));
         }
-        SearchIndexPlace::Memory(_) => stores.push(row("searchIndex", "memory-only", "evidence-search-memory", json!({}))),
+        SearchIndexPlace::Memory(_) => stores.push(row(
+            "searchIndex",
+            "memory-only",
+            "evidence-search-memory",
+            json!({}),
+        )),
     }
 
     // 3. Uploaded blobs.
-    match std::env::var_os("MW_UPLOAD_DIR").filter(|s| !s.is_empty()).map(PathBuf::from) {
+    match std::env::var_os("MW_UPLOAD_DIR")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+    {
         Some(dir) => {
             let (seen, plain, ok) = sample_dir(&dir, 200);
             let st = if plain > 0 {
@@ -239,39 +359,66 @@ pub(crate) async fn snapshot(state: &AppState) -> Value {
             } else {
                 "encrypted"
             };
-            stores.push(row("uploads", st, "evidence-uploads", json!({"sampled": seen, "plainLooking": plain, "ciphertextShaped": ok})));
+            stores.push(row(
+                "uploads",
+                st,
+                "evidence-uploads",
+                json!({"sampled": seen, "plainLooking": plain, "ciphertextShaped": ok}),
+            ));
         }
-        None => stores.push(row("uploads", "not-stored", "evidence-uploads-off", json!({}))),
+        None => stores.push(row(
+            "uploads",
+            "not-stored",
+            "evidence-uploads-off",
+            json!({}),
+        )),
     }
 
     // 4. Backups: only what the server can see.
     let leftovers = file.as_deref().map(leftover_copies).unwrap_or_default();
-    let plain_left = leftovers.iter().filter(|l| l["state"] == "plaintext").count();
+    let plain_left = leftovers
+        .iter()
+        .filter(|l| l["state"] == "plaintext")
+        .count();
     stores.push(row(
         "backups",
-        if plain_left > 0 { "plaintext" } else { "unknown" },
-        if plain_left > 0 { "evidence-backups-leftover" } else { "evidence-backups-unseen" },
+        if plain_left > 0 {
+            "plaintext"
+        } else {
+            "unknown"
+        },
+        if plain_left > 0 {
+            "evidence-backups-leftover"
+        } else {
+            "evidence-backups-unseen"
+        },
         json!({"leftovers": leftovers}),
     ));
 
     // 5. Logs.
     let logs = crate::observability::log_files::status();
-    let log_dir=PathBuf::from(logs["directory"].as_str().unwrap_or("logs"));
-    let log_coverage=encrypted_files(&log_dir,"logs",None);
-    if logs["fileEnabled"].as_bool().unwrap_or(false)||log_coverage.0>0||log_coverage.2>0 {
-        let (seen,plain,unknown)=log_coverage;
-        stores.push(row("logs",coverage_state(seen,plain,unknown),"evidence-files-encrypted",json!({"files":seen,"plaintext":plain,"unknown":unknown})));
+    let log_dir = PathBuf::from(logs["directory"].as_str().unwrap_or("logs"));
+    let log_coverage = encrypted_files(&log_dir, "logs", None);
+    if logs["fileEnabled"].as_bool().unwrap_or(false) || log_coverage.0 > 0 || log_coverage.2 > 0 {
+        let (seen, plain, unknown) = log_coverage;
+        stores.push(row(
+            "logs",
+            coverage_state(seen, plain, unknown),
+            "evidence-files-encrypted",
+            json!({"files":seen,"plaintext":plain,"unknown":unknown}),
+        ));
     } else {
         stores.push(row("logs", "not-stored", "evidence-logs-stdout", json!({})));
     }
 
     // 6. Exports and archive.
-    let export_sealed = settings_registry::effective_for(&state.store, "dsr.export.encrypt", &Default::default())
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.value.as_bool())
-        .unwrap_or(false);
+    let export_sealed =
+        settings_registry::effective_for(&state.store, "dsr.export.encrypt", &Default::default())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| v.value.as_bool())
+            .unwrap_or(false);
     let db_encrypted = stores[0]["state"] == "encrypted";
     stores.push(row(
         "exports",
@@ -285,26 +432,50 @@ pub(crate) async fn snapshot(state: &AppState) -> Value {
         "evidence-exports",
         json!({"dsrExportSealed": export_sealed, "storedIn": "database"}),
     ));
-    let archive_dir=crate::auth_logs::sweeper::text_value(&state.store,"retention.archive.directory").await;
-    let (seen,plain,mut unknown)=encrypted_files(Path::new(&archive_dir),"archive",None);
-    if let Ok(segments)=state.store.archive_segments(None).await{
-        let mut previous=None;
+    let archive_dir =
+        crate::auth_logs::sweeper::text_value(&state.store, "retention.archive.directory").await;
+    let (seen, plain, mut unknown) = encrypted_files(Path::new(&archive_dir), "archive", None);
+    if let Ok(segments) = state.store.archive_segments(None).await {
+        let mut previous = None;
         for segment in &segments {
-            if previous.is_some_and(|p:&mw_store::retention_archive::Segment|p.store_id!=segment.store_id){previous=None;}
-            if segment.state!="purged"&&!matches!(state.store.archive_verify(segment,Path::new(&archive_dir),previous).await,mw_store::retention_archive::Verdict::Ok){unknown+=1;}
-            previous=Some(segment);
+            if previous.is_some_and(|p: &mw_store::retention_archive::Segment| {
+                p.store_id != segment.store_id
+            }) {
+                previous = None;
+            }
+            if segment.state != "purged"
+                && !matches!(
+                    state
+                        .store
+                        .archive_verify(segment, Path::new(&archive_dir), previous)
+                        .await,
+                    mw_store::retention_archive::Verdict::Ok
+                )
+            {
+                unknown += 1;
+            }
+            previous = Some(segment);
         }
-    }else{unknown+=1;}
-    stores.push(row("archive",coverage_state(seen,plain,unknown),"evidence-files-encrypted",json!({"files":seen,"plaintext":plain,"unknown":unknown})));
+    } else {
+        unknown += 1;
+    }
+    stores.push(row(
+        "archive",
+        coverage_state(seen, plain, unknown),
+        "evidence-files-encrypted",
+        json!({"files":seen,"plaintext":plain,"unknown":unknown}),
+    ));
 
     // 7. Secrets.
-    let key_file = std::env::var_os("MW_SERVER_KEY_FILE").map(PathBuf::from).or_else(|| {
-        file.as_ref().map(|f| {
-            let mut s = f.clone().into_os_string();
-            s.push(".server-key");
-            PathBuf::from(s)
-        })
-    });
+    let key_file = std::env::var_os("MW_SERVER_KEY_FILE")
+        .map(PathBuf::from)
+        .or_else(|| {
+            file.as_ref().map(|f| {
+                let mut s = f.clone().into_os_string();
+                s.push(".server-key");
+                PathBuf::from(s)
+            })
+        });
     let server_key_in_env = std::env::var_os("MW_SERVER_KEY").is_some();
     let key_beside_db = match (&key_file, &file, &key_source) {
         (_, Some(f), Some(k)) if k.kind == "file" => Path::new(&k.detail).parent() == f.parent(),
@@ -328,7 +499,10 @@ pub(crate) async fn snapshot(state: &AppState) -> Value {
         // Optional would silently start on a replaced plaintext file.
         warnings.push("modeNotRequired");
     }
-    if stores.iter().any(|s| s["id"] == "searchIndex" && s["state"] == "plaintext") {
+    if stores
+        .iter()
+        .any(|s| s["id"] == "searchIndex" && s["state"] == "plaintext")
+    {
         warnings.push("searchIndexPlaintext");
     }
     if plain_left > 0 {
@@ -377,12 +551,18 @@ pub(crate) async fn snapshot(state: &AppState) -> Value {
     })
 }
 
-async fn status_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn status_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsRead)?;
     Ok(no_store(snapshot(&state).await))
 }
 
-async fn verify_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn verify_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsWrite)?;
     let Some(file) = db_file(&state) else {
         return Ok(no_store(json!({
@@ -395,19 +575,38 @@ async fn verify_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Re
     let at = chrono::Utc::now().to_rfc3339();
     let _ = state
         .store
-        .set_setting("encryption.lastVerify", &json!({"at": at, "passed": report.passed}).to_string())
+        .set_setting(
+            "encryption.lastVerify",
+            &json!({"at": at, "passed": report.passed}).to_string(),
+        )
         .await;
-    crate::admin_accounts::audit(&state, &ctx, "encryption-verified", "database", None, Some(json!({"passed": report.passed}))).await;
-    Ok(no_store(serde_json::to_value(&report).unwrap_or(Value::Null)))
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "encryption-verified",
+        "database",
+        None,
+        Some(json!({"passed": report.passed})),
+    )
+    .await;
+    Ok(no_store(
+        serde_json::to_value(&report).unwrap_or(Value::Null),
+    ))
 }
 
 /// Dry run of a migration against a consistent copy of the live data: the file is
 /// exported to a scratch file next to the database, compared table by table, and
 /// removed. The live database is only read.
-async fn rehearse_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn rehearse_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsWrite)?;
     let Some(file) = db_file(&state) else {
-        return Err(AdminApiError::conflict("notSqlite", "only a SQLite file can be rehearsed"));
+        return Err(AdminApiError::conflict(
+            "notSqlite",
+            "only a SQLite file can be rehearsed",
+        ));
     };
     let cfg = encryption::global().map_err(AdminApiError::internal)?;
     let started = std::time::Instant::now();
@@ -426,7 +625,15 @@ async fn rehearse_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<
     let _ = std::fs::remove_file(&scratch);
     let _ = std::fs::remove_file(format!("{}-wal", scratch.display()));
     let _ = std::fs::remove_file(format!("{}-shm", scratch.display()));
-    crate::admin_accounts::audit(&state, &ctx, "encryption-rehearsed", "database", None, Some(json!({"ok": result.is_ok()}))).await;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "encryption-rehearsed",
+        "database",
+        None,
+        Some(json!({"ok": result.is_ok()})),
+    )
+    .await;
     match result {
         Ok(tables) => Ok(no_store(json!({
             "ok": true,
@@ -458,7 +665,11 @@ mod tests {
     fn upload_sampling_flags_files_that_look_like_known_plain_formats() {
         let d = scratch("up");
         std::fs::write(d.join("sealed"), vec![0xA7u8; 80]).unwrap();
-        std::fs::write(d.join("plain.pdf"), b"%PDF-1.7 hello hello hello hello hello hello").unwrap();
+        std::fs::write(
+            d.join("plain.pdf"),
+            b"%PDF-1.7 hello hello hello hello hello hello",
+        )
+        .unwrap();
         let (seen, plain, ok) = sample_dir(&d, 100);
         assert_eq!((seen, plain, ok), (2, 1, 1));
         let _ = std::fs::remove_dir_all(d);
@@ -483,18 +694,48 @@ mod tests {
 
     #[test]
     fn row_carries_state_and_evidence() {
-        let r = row("database", "encrypted", "evidence-db-header", json!({"a": 1}));
+        let r = row(
+            "database",
+            "encrypted",
+            "evidence-db-header",
+            json!({"a": 1}),
+        );
         assert_eq!(r["state"], "encrypted");
         assert_eq!(r["evidence"], "evidence-db-header");
     }
 }
 
-async fn encrypt_files_route(State(state):State<AppState>,ctx:AdminCtx)->Result<Response,AdminApiError>{
+async fn encrypt_files_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsWrite)?;
-    let dir=crate::auth_logs::sweeper::text_value(&state.store,"retention.archive.directory").await;
-    if !mw_store::retention_archive::directory_is_valid(&dir){return Err(AdminApiError::invalid("invalidDirectory","Invalid archive directory.","/directory"));}
-    let archive=state.store.archive_encrypt_legacy(Path::new(&dir)).await.map_err(AdminApiError::internal)?;
-    let logs=tokio::task::spawn_blocking(crate::observability::log_files::encrypt_legacy_logs).await.map_err(AdminApiError::internal)?.map_err(AdminApiError::internal)?;
-    crate::admin_accounts::audit(&state,&ctx,"encryption-files-migrated","encryption:files",None,Some(json!({"archiveSegments":archive,"logFiles":logs}))).await;
+    let dir =
+        crate::auth_logs::sweeper::text_value(&state.store, "retention.archive.directory").await;
+    if !mw_store::retention_archive::directory_is_valid(&dir) {
+        return Err(AdminApiError::invalid(
+            "invalidDirectory",
+            "Invalid archive directory.",
+            "/directory",
+        ));
+    }
+    let archive = state
+        .store
+        .archive_encrypt_legacy(Path::new(&dir))
+        .await
+        .map_err(AdminApiError::internal)?;
+    let logs = tokio::task::spawn_blocking(crate::observability::log_files::encrypt_legacy_logs)
+        .await
+        .map_err(AdminApiError::internal)?
+        .map_err(AdminApiError::internal)?;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "encryption-files-migrated",
+        "encryption:files",
+        None,
+        Some(json!({"archiveSegments":archive,"logFiles":logs})),
+    )
+    .await;
     Ok(no_store(json!({"archiveSegments":archive,"logFiles":logs})))
 }

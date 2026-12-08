@@ -56,7 +56,9 @@ impl<T> RevisionMemo<T> {
             .map(|(_, _, value)| value.clone())
     }
     pub(crate) fn put_at(&self, revision: &SettingsReadRevision, value: std::sync::Arc<T>) {
-        let Some(number) = revision.number() else { return };
+        let Some(number) = revision.number() else {
+            return;
+        };
         let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if guard
             .as_ref()
@@ -118,8 +120,12 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn revision_memo_hits_only_at_the_exact_revision_and_store() {
-        let first = Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
-        let second = Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let first = Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
+        let second = Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
         let memo = RevisionMemo::<u32>::new();
         let at = first.settings_read_revision().await.unwrap();
         let loads = std::sync::atomic::AtomicU32::new(0);
@@ -131,17 +137,35 @@ mod tests {
             }
         };
         assert_eq!(*memo.get_or_load(&at, load(1)).await.unwrap(), 1);
-        assert_eq!(*memo.get_or_load(&at, load(2)).await.unwrap(), 1, "same revision: hit");
+        assert_eq!(
+            *memo.get_or_load(&at, load(2)).await.unwrap(),
+            1,
+            "same revision: hit"
+        );
         // A failed load is never kept.
         let other = second.settings_read_revision().await.unwrap();
-        assert!(memo.get_or_load(&other, async { Err::<u32, ()>(()) }).await.is_err());
-        assert_eq!(*memo.get_or_load(&other, load(3)).await.unwrap(), 3, "another store: miss");
+        assert!(
+            memo.get_or_load(&other, async { Err::<u32, ()>(()) })
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            *memo.get_or_load(&other, load(3)).await.unwrap(),
+            3,
+            "another store: miss"
+        );
         // A settings write moves the revision: miss, then the new value.
-        first.put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
-            key: "access.protocols".into(), global_value: Some("[]".into()),
-            allow_user_override: false, global_locked: true,
-            updated_by: "revision-memo-test".into(), updated_at: 1,
-        }).await.unwrap();
+        first
+            .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+                key: "access.protocols".into(),
+                global_value: Some("[]".into()),
+                allow_user_override: false,
+                global_locked: true,
+                updated_by: "revision-memo-test".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
         let newer = first.settings_read_revision().await.unwrap();
         assert_ne!(newer.number(), at.number());
         assert_eq!(*memo.get_or_load(&newer, load(4)).await.unwrap(), 4);

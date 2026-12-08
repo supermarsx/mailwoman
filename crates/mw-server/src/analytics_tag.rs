@@ -888,7 +888,11 @@ pub(crate) async fn active_for(state: &AppState, headers: &HeaderMap) -> Option<
     let owner = crate::prefs_routes::personal_storage::owner(state, &session, headers, false)
         .await
         .ok()?;
-    if state.store.restriction_blocks(&session.account_id, "analytics").await {
+    if state
+        .store
+        .restriction_blocks(&session.account_id, "analytics")
+        .await
+    {
         return None;
     }
     tag_consent(&state.store, &owner, &key)
@@ -932,8 +936,15 @@ pub(crate) async fn mail_shell(
     let (plan, key) = active_for(state, headers).await?;
     let csp = HeaderValue::from_str(&widen(crate::CSP, &plan)).ok()?;
     let base: &str = &state.base_path;
-    let bytes =
-        crate::adapt_asset_to_base("index.html", match crate::read_asset_async(state,"index.html").await {Ok(Some(bytes))=>bytes,Ok(None)=>return None,Err(error)=>return Some(error.response())}, base);
+    let bytes = crate::adapt_asset_to_base(
+        "index.html",
+        match crate::read_asset_async(state, "index.html").await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return None,
+            Err(error) => return Some(error.response()),
+        },
+        base,
+    );
     let html = String::from_utf8(bytes).ok()?;
     let mut response = crate::asset_response(
         "index.html",

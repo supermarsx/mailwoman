@@ -2,9 +2,9 @@
 use crate::domain_config::Endpoint;
 #[cfg(test)]
 use crate::domain_config::TlsMode;
-pub(crate) use mw_domain_config::domain_security::SecurityMode;
 #[cfg(test)]
 use mw_domain_config::domain_security::ConnectionSecurity;
+pub(crate) use mw_domain_config::domain_security::SecurityMode;
 use std::{io, sync::Arc};
 
 pub(crate) struct ResolvedEndpoint {

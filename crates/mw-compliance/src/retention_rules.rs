@@ -502,25 +502,27 @@ pub fn plan_message(
 
     // 1. The undo window of a message a rule put in Trash.
     if role == "trash"
-        && let Some(day) = m.trashed_day() {
-            return if today - day >= p.undo_days {
-                Decision {
-                    outcome: Outcome::Destroy,
-                    source: "trash-undo".into(),
-                }
-            } else {
-                skip(Skip::UndoWindow, "trash-undo")
-            };
-        }
+        && let Some(day) = m.trashed_day()
+    {
+        return if today - day >= p.undo_days {
+            Decision {
+                outcome: Outcome::Destroy,
+                source: "trash-undo".into(),
+            }
+        } else {
+            skip(Skip::UndoWindow, "trash-undo")
+        };
+    }
 
     // 2. Mandatory organisation rules.
     if let Some((_, days)) = p.mandatory.iter().find(|(r, _)| r == role)
-        && now - m.received_at >= days * DAY {
-            return Decision {
-                outcome: Outcome::Destroy,
-                source: format!("mandatory:{role}"),
-            };
-        }
+        && now - m.received_at >= days * DAY
+    {
+        return Decision {
+            outcome: Outcome::Destroy,
+            source: format!("mandatory:{role}"),
+        };
+    }
 
     // 3. Protected folders.
     if tree.is_protected(&m.mailbox_id, &p.protected) {

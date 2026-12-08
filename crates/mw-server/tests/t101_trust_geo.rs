@@ -151,7 +151,6 @@ async fn sign_in(c: &reqwest::Client, base: &str, password: &str) -> u16 {
         .as_u16()
 }
 
-
 fn geo() -> Vec<(&'static str, Value)> {
     vec![
         ("security.trust.adminGeoLookupFailure", json!("unknown")),
@@ -175,10 +174,26 @@ async fn probes_from_an_unknown_country_block_at_the_threshold() {
     let c = via(21);
     assert_eq!(status(&c, format!("{}/wp-admin", f.base)).await, 404);
     assert_eq!(status(&c, format!("{}/.env", f.base)).await, 404);
-    assert_eq!(status(&c, format!("{}/.git/config", f.base)).await, 429, "third probe blocks");
-    assert_eq!(status(&c, format!("{}/inbox", f.base)).await, 429, "every path is answered the same");
-    assert_ne!(status(&c, format!("{}/healthz", f.base)).await, 429, "liveness stays reachable");
-    assert_ne!(status(&c, format!("{}/readyz", f.base)).await, 429, "readiness stays reachable");
+    assert_eq!(
+        status(&c, format!("{}/.git/config", f.base)).await,
+        429,
+        "third probe blocks"
+    );
+    assert_eq!(
+        status(&c, format!("{}/inbox", f.base)).await,
+        429,
+        "every path is answered the same"
+    );
+    assert_ne!(
+        status(&c, format!("{}/healthz", f.base)).await,
+        429,
+        "liveness stays reachable"
+    );
+    assert_ne!(
+        status(&c, format!("{}/readyz", f.base)).await,
+        429,
+        "readiness stays reachable"
+    );
     // Another source is unaffected.
     assert_eq!(status(&via(22), format!("{}/wp-admin", f.base)).await, 404);
 }
@@ -259,7 +274,11 @@ async fn with_agent(base: &str, ip: u8, path: &str, agent: &str) -> u16 {
 
 #[tokio::test]
 async fn declared_ai_crawlers_are_blocked_when_anonymous_and_the_action_is_admin_selectable() {
-    let f = fixture("t101-ua-class", &[("security.protection.userAgentMode", json!("enforce"))]).await;
+    let f = fixture(
+        "t101-ua-class",
+        &[("security.protection.userAgentMode", json!("enforce"))],
+    )
+    .await;
     for (ip, agent) in [
         (31, "GPTBot/1.2"),
         (32, "Mozilla/5.0 (compatible; ClaudeBot/1.0)"),
@@ -271,8 +290,16 @@ async fn declared_ai_crawlers_are_blocked_when_anonymous_and_the_action_is_admin
         (38, "Applebot-Extended"),
         (39, "ChatGPT-User/1.0"),
     ] {
-        assert_eq!(with_agent(&f.base, ip, "/api/me", agent).await, 403, "{agent}");
-        assert_eq!(with_agent(&f.base, ip, "/", agent).await, 403, "{agent} document");
+        assert_eq!(
+            with_agent(&f.base, ip, "/api/me", agent).await,
+            403,
+            "{agent}"
+        );
+        assert_eq!(
+            with_agent(&f.base, ip, "/", agent).await,
+            403,
+            "{agent} document"
+        );
     }
     // An ordinary browser, an empty header and a script are not in a blocked class.
     let browser = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
@@ -293,7 +320,13 @@ async fn setting_a_class_to_allow_or_limit_lifts_the_block() {
     )
     .await;
     assert_ne!(with_agent(&f.base, 43, "/api/me", "GPTBot/1.2").await, 403);
-    assert_ne!(with_agent(&f.base, 44, "/api/me", "PerplexityBot/1.0").await, 403);
+    assert_ne!(
+        with_agent(&f.base, 44, "/api/me", "PerplexityBot/1.0").await,
+        403
+    );
     // The user-triggered class is still on its default and still blocked.
-    assert_eq!(with_agent(&f.base, 45, "/api/me", "Claude-User/1.0").await, 403);
+    assert_eq!(
+        with_agent(&f.base, 45, "/api/me", "Claude-User/1.0").await,
+        403
+    );
 }

@@ -287,34 +287,35 @@ fn observe_at(
         growth.generation = generation.to_owned();
     }
     if (db.is_some() || occupied.is_some())
-        && (break_reason.is_some() || growth.samples.back().is_none_or(|s| now - s.at >= 30)) {
-            if let Some(previous) = growth
-                .samples
-                .back()
-                .filter(|s| s.segment == growth.segment)
-            {
-                let rate = delta(occupied.or(db), previous.occupied.or(previous.db))
-                    .map(|bytes| bytes * 60.0 / (now - previous.at) as f64);
-                growth.rapid = if rate.is_some_and(|rate| rate >= threshold as f64) {
-                    growth.rapid.saturating_add(1)
-                } else {
-                    0
-                };
-            }
-            growth.samples.push_back(Sample {
-                at: now,
-                db,
-                wal,
-                occupied,
-                free,
-                cleanup: growth.cleanup,
-                segment: growth.segment,
-                break_reason,
-            });
-            while growth.samples.len() > 720 {
-                growth.samples.pop_front();
-            }
+        && (break_reason.is_some() || growth.samples.back().is_none_or(|s| now - s.at >= 30))
+    {
+        if let Some(previous) = growth
+            .samples
+            .back()
+            .filter(|s| s.segment == growth.segment)
+        {
+            let rate = delta(occupied.or(db), previous.occupied.or(previous.db))
+                .map(|bytes| bytes * 60.0 / (now - previous.at) as f64);
+            growth.rapid = if rate.is_some_and(|rate| rate >= threshold as f64) {
+                growth.rapid.saturating_add(1)
+            } else {
+                0
+            };
         }
+        growth.samples.push_back(Sample {
+            at: now,
+            db,
+            wal,
+            occupied,
+            free,
+            cleanup: growth.cleanup,
+            segment: growth.segment,
+            break_reason,
+        });
+        while growth.samples.len() > 720 {
+            growth.samples.pop_front();
+        }
+    }
     let interval = growth
         .samples
         .iter()

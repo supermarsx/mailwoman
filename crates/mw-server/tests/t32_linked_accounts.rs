@@ -1,7 +1,9 @@
 //! Actual password and second-factor linking keeps the primary cookie intact.
 mod common;
 use mw_server::{AppConfig, SecurityConfig, ServerMode, build_app};
-use mw_store::{DomainConfigRow, MailboxUpsert, ServerKey, Store, settings_policy::SettingPolicyRow};
+use mw_store::{
+    DomainConfigRow, MailboxUpsert, ServerKey, Store, settings_policy::SettingPolicyRow,
+};
 use serde_json::{Value, json};
 const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
@@ -263,61 +265,224 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     // A status probe uses the authorized link directly; it precedes the first switch.
     let probe = format!("{base}/api/mail/status");
     let child_id = c["accountId"].as_str().unwrap();
-    let inbox = store.list_mailboxes(child_id).await.unwrap().into_iter()
-        .find(|folder| folder.role.as_deref() == Some("inbox")).unwrap();
+    let inbox = store
+        .list_mailboxes(child_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|folder| folder.role.as_deref() == Some("inbox"))
+        .unwrap();
     let status_folder = |account_id, name, role| MailboxUpsert {
-        account_id, name, role, uidvalidity: 0, uidnext: 0, highestmodseq: 0,
-        total: 0, unread: 0, parent_id: None,
+        account_id,
+        name,
+        role,
+        uidvalidity: 0,
+        uidnext: 0,
+        highestmodseq: 0,
+        total: 0,
+        unread: 0,
+        parent_id: None,
     };
-    let muted = store.upsert_mailbox(&status_folder(child_id, "Muted", None)).await.unwrap();
-    let drafts = store.upsert_mailbox(&status_folder(child_id, "Local Drafts", Some("drafts"))).await.unwrap();
-    let foreign = store.upsert_mailbox(&status_folder(p["accountId"].as_str().unwrap(), "Other account", None)).await.unwrap();
+    let muted = store
+        .upsert_mailbox(&status_folder(child_id, "Muted", None))
+        .await
+        .unwrap();
+    let drafts = store
+        .upsert_mailbox(&status_folder(child_id, "Local Drafts", Some("drafts")))
+        .await
+        .unwrap();
+    let foreign = store
+        .upsert_mailbox(&status_folder(
+            p["accountId"].as_str().unwrap(),
+            "Other account",
+            None,
+        ))
+        .await
+        .unwrap();
     policy(&store, "notifications.incoming.scope", r#""selected""#).await;
-    policy(&store, "notifications.incoming.folders", &json!([inbox.id, muted, drafts, foreign, "missing"]).to_string()).await;
-    policy(&store, "notifications.incoming.mutedFolders", &json!([muted]).to_string()).await;
-    let status = value(parent.post(&probe)
-        .header("x-mailwoman-link", link)
-        .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
-        .header("x-mailwoman-storage-authority", ca)
-        .json(&json!({"accountId": c["accountId"]})).send().await.unwrap(), 200).await;
+    policy(
+        &store,
+        "notifications.incoming.folders",
+        &json!([inbox.id, muted, drafts, foreign, "missing"]).to_string(),
+    )
+    .await;
+    policy(
+        &store,
+        "notifications.incoming.mutedFolders",
+        &json!([muted]).to_string(),
+    )
+    .await;
+    let status = value(
+        parent
+            .post(&probe)
+            .header("x-mailwoman-link", link)
+            .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
+            .header("x-mailwoman-storage-authority", ca)
+            .json(&json!({"accountId": c["accountId"]}))
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
     assert_eq!(status["upstream"], true);
     assert_eq!(status["accountId"], c["accountId"]);
-    assert!(status["folders"].as_array().unwrap().iter().any(|f|
-        f["role"] == "inbox" && f["total"].is_u64() && f["unread"].is_u64()));
-    assert_eq!(status["notificationFolders"], json!([{"id":inbox.id, "name":inbox.name}]));
-    assert_eq!(parent.post(&probe).json(&json!({"accountId": c["accountId"]}))
-        .send().await.unwrap().status(), 409);
-    assert_eq!(parent.post(&probe).header("x-mailwoman-link", link)
-        .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
-        .header("x-mailwoman-storage-authority", pa)
-        .json(&json!({"accountId": c["accountId"]})).send().await.unwrap().status(), 409);
-    let pop = value(parent.post(&probe).json(&json!({"accountId": p["accountId"]}))
-        .send().await.unwrap(), 200).await;
+    assert!(
+        status["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["role"] == "inbox" && f["total"].is_u64() && f["unread"].is_u64())
+    );
+    assert_eq!(
+        status["notificationFolders"],
+        json!([{"id":inbox.id, "name":inbox.name}])
+    );
+    assert_eq!(
+        parent
+            .post(&probe)
+            .json(&json!({"accountId": c["accountId"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    assert_eq!(
+        parent
+            .post(&probe)
+            .header("x-mailwoman-link", link)
+            .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
+            .header("x-mailwoman-storage-authority", pa)
+            .json(&json!({"accountId": c["accountId"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
+    let pop = value(
+        parent
+            .post(&probe)
+            .json(&json!({"accountId": p["accountId"]}))
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
     assert!(pop["folders"][0]["total"].is_u64());
     assert!(pop["folders"][0]["unread"].is_null());
     policy(&store, "access.protocols", r#"["pop3"]"#).await;
-    let denied = value(parent.post(&probe)
-        .header("x-mailwoman-link", link)
-        .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
-        .header("x-mailwoman-storage-authority", ca)
-        .json(&json!({"accountId": c["accountId"]})).send().await.unwrap(), 403).await;
+    let denied = value(
+        parent
+            .post(&probe)
+            .header("x-mailwoman-link", link)
+            .header("x-mailwoman-account", c["accountId"].as_str().unwrap())
+            .header("x-mailwoman-storage-authority", ca)
+            .json(&json!({"accountId": c["accountId"]}))
+            .send()
+            .await
+            .unwrap(),
+        403,
+    )
+    .await;
     assert_eq!(denied["key"], "access.protocols");
-    store.delete_setting_policy("access.protocols").await.unwrap();
+    store
+        .delete_setting_policy("access.protocols")
+        .await
+        .unwrap();
     let revision = linked["account"]["revision"].as_str().unwrap();
     assert_eq!(linked["account"]["storageAuthority"], ca);
     // Direct-login policy is server-enforced and cannot be changed when the admin disables user control.
-    let policy_url=format!("{base}/api/accounts/{link}/login-policy");
-    assert_eq!(parent.put(&policy_url).header("x-mailwoman-storage-authority",pa).json(&json!({"value":false})).send().await.unwrap().status(),403);
-    policy(&store,"accounts.linked.allowUserLoginPolicy","true").await;
-    store.put_setting_policy(&SettingPolicyRow{key:"accounts.linked.directLogin".into(),global_value:Some("true".into()),allow_user_override:true,global_locked:false,updated_by:"linked-fixture".into(),updated_at:0}).await.unwrap();
-    value(parent.put(&policy_url).header("x-mailwoman-storage-authority",pa).json(&json!({"value":false})).send().await.unwrap(),200).await;
-    assert_eq!(child.get(format!("{base}/api/me")).send().await.unwrap().status(),401);
-    value(parent.get(format!("{base}/api/me")).header("x-mailwoman-link",link).send().await.unwrap(),200).await;
+    let policy_url = format!("{base}/api/accounts/{link}/login-policy");
+    assert_eq!(
+        parent
+            .put(&policy_url)
+            .header("x-mailwoman-storage-authority", pa)
+            .json(&json!({"value":false}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    policy(&store, "accounts.linked.allowUserLoginPolicy", "true").await;
+    store
+        .put_setting_policy(&SettingPolicyRow {
+            key: "accounts.linked.directLogin".into(),
+            global_value: Some("true".into()),
+            allow_user_override: true,
+            global_locked: false,
+            updated_by: "linked-fixture".into(),
+            updated_at: 0,
+        })
+        .await
+        .unwrap();
+    value(
+        parent
+            .put(&policy_url)
+            .header("x-mailwoman-storage-authority", pa)
+            .json(&json!({"value":false}))
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
+    assert_eq!(
+        child
+            .get(format!("{base}/api/me"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    value(
+        parent
+            .get(format!("{base}/api/me"))
+            .header("x-mailwoman-link", link)
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
     // A global administrator lock defeats an attempted per-mailbox user override.
-    policy(&store,"accounts.linked.directLogin","false").await;
-    assert_eq!(parent.put(&policy_url).header("x-mailwoman-storage-authority",pa).json(&json!({"value":true})).send().await.unwrap().status(),403);
-    store.put_setting_policy(&SettingPolicyRow{key:"accounts.linked.directLogin".into(),global_value:Some("true".into()),allow_user_override:true,global_locked:false,updated_by:"linked-fixture".into(),updated_at:0}).await.unwrap();
-    value(parent.delete(&policy_url).header("x-mailwoman-storage-authority",pa).send().await.unwrap(),200).await;
+    policy(&store, "accounts.linked.directLogin", "false").await;
+    assert_eq!(
+        parent
+            .put(&policy_url)
+            .header("x-mailwoman-storage-authority", pa)
+            .json(&json!({"value":true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    store
+        .put_setting_policy(&SettingPolicyRow {
+            key: "accounts.linked.directLogin".into(),
+            global_value: Some("true".into()),
+            allow_user_override: true,
+            global_locked: false,
+            updated_by: "linked-fixture".into(),
+            updated_at: 0,
+        })
+        .await
+        .unwrap();
+    value(
+        parent
+            .delete(&policy_url)
+            .header("x-mailwoman-storage-authority", pa)
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
     // The first-opened mailbox: stored per owner, only one of the owner's own
     // ready links, and never a grant (switching still authorizes).
     let primary_url = format!("{base}/api/accounts/primary");
@@ -581,12 +746,27 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
         .as_str()
         .unwrap_or_else(|| panic!("{imported}"));
     // "Move to Trash" in a linked mailbox: a plain mailboxIds update through the link selector is accepted and the message is then in the child's Trash.
-    let child_trash=folders["methodResponses"][0][1]["list"].as_array().unwrap().iter().find(|m|m["role"]=="trash").map(|m|m["id"].as_str().unwrap().to_string());
-    if let Some(trash)=child_trash {
+    let child_trash = folders["methodResponses"][0][1]["list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "trash")
+        .map(|m| m["id"].as_str().unwrap().to_string());
+    if let Some(trash) = child_trash {
         let moved=value(parent.post(format!("{base}/jmap/api")).header("x-mailwoman-link",link).json(&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/set",{"accountId":child_account,"update":{email:{"mailboxIds":{trash.clone():true}}}},"s"]]})).send().await.unwrap(),200).await;
-        assert!(moved["methodResponses"][0][1]["updated"].get(email).is_some(),"linked move to Trash: {moved}");
+        assert!(
+            moved["methodResponses"][0][1]["updated"]
+                .get(email)
+                .is_some(),
+            "linked move to Trash: {moved}"
+        );
         let back=value(parent.post(format!("{base}/jmap/api")).header("x-mailwoman-link",link).json(&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Email/set",{"accountId":child_account,"update":{email:{"mailboxIds":{inbox:true}}}},"s"]]})).send().await.unwrap(),200).await;
-        assert!(back["methodResponses"][0][1]["updated"].get(email).is_some(),"linked move back: {back}");
+        assert!(
+            back["methodResponses"][0][1]["updated"]
+                .get(email)
+                .is_some(),
+            "linked move back: {back}"
+        );
     } else {
         eprintln!("linked child has no Trash role in this fixture: {folders}");
     }
@@ -628,7 +808,9 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     // The same download through the header selector (what the web client's
     // apiFetch sends) is served from the linked mailbox.
     let by_header = parent
-        .get(format!("{base}/jmap/download/{child_account}/{blob}/note.png"))
+        .get(format!(
+            "{base}/jmap/download/{child_account}/{blob}/note.png"
+        ))
         .header("x-mailwoman-link", link)
         .send()
         .await
@@ -642,7 +824,9 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     assert_ne!(primary_account, child_account);
     assert_eq!(
         parent
-            .get(format!("{base}/jmap/download/{primary_account}/{blob}/note.png"))
+            .get(format!(
+                "{base}/jmap/download/{primary_account}/{blob}/note.png"
+            ))
             .header("x-mailwoman-link", link)
             .send()
             .await
@@ -652,7 +836,9 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     );
     assert_eq!(
         parent
-            .get(format!("{base}/jmap/download/{child_account}/{blob}/note.png"))
+            .get(format!(
+                "{base}/jmap/download/{child_account}/{blob}/note.png"
+            ))
             .send()
             .await
             .unwrap()
@@ -662,7 +848,9 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     // A selector is a link id: anything else is refused before a handler runs.
     assert_eq!(
         parent
-            .get(format!("{base}/jmap/download/{child_account}/{blob}/note.png"))
+            .get(format!(
+                "{base}/jmap/download/{child_account}/{blob}/note.png"
+            ))
             .header("x-mailwoman-link", "not-a-link")
             .send()
             .await
@@ -673,7 +861,9 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
     // mwLink is for GET resources only and never together with the header.
     assert_eq!(
         parent
-            .get(format!("{base}/jmap/download/{child_account}/{blob}/note.png?mwLink={link}"))
+            .get(format!(
+                "{base}/jmap/download/{child_account}/{blob}/note.png?mwLink={link}"
+            ))
             .header("x-mailwoman-link", link)
             .send()
             .await

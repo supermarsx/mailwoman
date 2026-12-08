@@ -83,7 +83,9 @@ pub(crate) struct Current {
 }
 impl Current {
     pub(crate) fn used(&self, guard: Guard) {
-        if let Some(request) = self.request.as_ref().and_then(std::sync::Weak::upgrade) { request.consume(); }
+        if let Some(request) = self.request.as_ref().and_then(std::sync::Weak::upgrade) {
+            request.consume();
+        }
         self.used.fetch_or(guard as u32, Ordering::Relaxed);
         #[cfg(test)]
         test_control::record(guard);
@@ -191,11 +193,24 @@ pub(crate) async fn current() -> Option<Arc<Current>> {
         .clone()
 }
 fn ordinary(request: Arc<crate::request_inputs::Current>) -> Option<Arc<Current>> {
-    if let Some(current) = request.guard.get() { return Some(current.clone()); }
+    if let Some(current) = request.guard.get() {
+        return Some(current.clone());
+    }
     let inputs = request.entry.guard.as_ref()?.clone();
     let source = request.source()?;
-    Some(request.guard.get_or_init(|| Arc::new(Current { inputs,
-        source, used: Arc::new(AtomicU32::new(0)), request: Some(Arc::downgrade(&request)) })).clone())
+    Some(
+        request
+            .guard
+            .get_or_init(|| {
+                Arc::new(Current {
+                    inputs,
+                    source,
+                    used: Arc::new(AtomicU32::new(0)),
+                    request: Some(Arc::downgrade(&request)),
+                })
+            })
+            .clone(),
+    )
 }
 pub(crate) fn consumed() -> bool {
     SCOPE

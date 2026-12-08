@@ -158,14 +158,20 @@ pub struct LaneRequest {
 }
 impl From<Lane> for LaneRequest {
     fn from(lane: Lane) -> Self {
-        Self { lane, escalation: None }
+        Self {
+            lane,
+            escalation: None,
+        }
     }
 }
 impl LaneRequest {
     /// A normal-lane wait that moves to the priority lane while `escalation`
     /// is raised.
     pub fn escalatable(escalation: &WriteEscalation) -> Self {
-        Self { lane: Lane::Normal, escalation: Some(escalation.clone()) }
+        Self {
+            lane: Lane::Normal,
+            escalation: Some(escalation.clone()),
+        }
     }
 }
 
@@ -182,7 +188,9 @@ struct EscalationInner {
 }
 impl fmt::Debug for WriteEscalation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("WriteEscalation").field("raised", &self.0.raised.load(Ordering::Relaxed)).finish()
+        f.debug_struct("WriteEscalation")
+            .field("raised", &self.0.raised.load(Ordering::Relaxed))
+            .finish()
     }
 }
 impl WriteEscalation {
@@ -554,7 +562,10 @@ impl WriteLease {
     }
     /// End the job with its result. `Ok` is returned only after the commit
     /// that contains the job; an `Err` result rolls the job back.
-    pub(crate) async fn finish<T, E: From<sqlx::Error>>(mut self, result: Result<T, E>) -> Finished<T, E> {
+    pub(crate) async fn finish<T, E: From<sqlx::Error>>(
+        mut self,
+        result: Result<T, E>,
+    ) -> Finished<T, E> {
         match &mut self.0 {
             LeaseKind::Solo(tx, _) => {
                 let tx = tx.take().expect("lease holds its transaction");
@@ -575,7 +586,11 @@ impl WriteLease {
                 let tx = grant.tx.take().expect("lease holds its transaction");
                 let back = grant.back.take().expect("lease holds its return channel");
                 let done = grant.done.take().expect("lease holds its outcome channel");
-                let status = if result.is_ok() { Status::Done } else { Status::Failed };
+                let status = if result.is_ok() {
+                    Status::Done
+                } else {
+                    Status::Failed
+                };
                 // A writer that is gone drops the returned transaction, which
                 // rolls the whole batch back: nothing of this job is stored.
                 if back.send(Returned { tx, status }).is_err() {
@@ -616,7 +631,9 @@ pub(crate) struct GroupWriter {
 }
 impl fmt::Debug for GroupWriter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GroupWriter").field("stats", &self.stats()).finish()
+        f.debug_struct("GroupWriter")
+            .field("stats", &self.stats())
+            .finish()
     }
 }
 
@@ -670,7 +687,9 @@ impl GroupWriter {
             }
             drop(flight);
         }
-        let waited = tokio::time::timeout(self.shared.limits.wait_limit, self.wait_turn(live, request)).await;
+        let waited =
+            tokio::time::timeout(self.shared.limits.wait_limit, self.wait_turn(live, request))
+                .await;
         match waited {
             Ok(Ok(grant)) => Ok(WriteLease(LeaseKind::Grouped(grant))),
             Ok(Err(Refused::Solo)) => {
@@ -707,7 +726,9 @@ impl GroupWriter {
             };
             self.submit(live, ticket).await.map_err(Refused::Error)?;
             let Some(escalation) = escalation.as_ref().filter(|_| lane == Lane::Normal) else {
-                return granted.await.map_err(|_| Refused::Error(writer_stopped()))?;
+                return granted
+                    .await
+                    .map_err(|_| Refused::Error(writer_stopped()))?;
             };
             let raised = escalation.0.notify.notified();
             tokio::pin!(raised);
@@ -743,7 +764,12 @@ impl GroupWriter {
         Err(writer_stopped())
     }
 
-    fn sender(&self, live: &LiveSqlite, lane: Lane, on_current_runtime: bool) -> mpsc::Sender<Ticket> {
+    fn sender(
+        &self,
+        live: &LiveSqlite,
+        lane: Lane,
+        on_current_runtime: bool,
+    ) -> mpsc::Sender<Ticket> {
         let mut channels = self.channels.lock().unwrap_or_else(|p| p.into_inner());
         if channels
             .as_ref()
@@ -751,19 +777,34 @@ impl GroupWriter {
         {
             let (priority, priority_rx) = mpsc::channel(self.shared.limits.queue_priority.max(1));
             let (normal, normal_rx) = mpsc::channel(self.shared.limits.queue.max(1));
-            let task = run(Arc::downgrade(&live.inner), self.shared.clone(), priority_rx, normal_rx);
+            let task = run(
+                Arc::downgrade(&live.inner),
+                self.shared.clone(),
+                priority_rx,
+                normal_rx,
+            );
             // The store's runtime (captured when the writer was created), so a
             // caller on a short-lived secondary runtime cannot take the writer
             // down with it. If that runtime has ended, the caller's runtime.
-            let mut runtime = self.shared.runtime.lock().unwrap_or_else(|p| p.into_inner());
+            let mut runtime = self
+                .shared
+                .runtime
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             if on_current_runtime || runtime.is_none() {
                 *runtime = tokio::runtime::Handle::try_current().ok();
             }
-            let handle = runtime.clone().unwrap_or_else(tokio::runtime::Handle::current);
+            let handle = runtime
+                .clone()
+                .unwrap_or_else(tokio::runtime::Handle::current);
             drop(runtime);
             self.shared.add(|c| &c.writer_starts, 1);
             let task = handle.spawn(task).abort_handle();
-            *channels = Some(Channels { priority, normal, task });
+            *channels = Some(Channels {
+                priority,
+                normal,
+                task,
+            });
         }
         let channels = channels.as_ref().expect("channels just ensured");
         match lane {
@@ -817,7 +858,12 @@ impl GroupWriter {
 
 impl Drop for GroupWriter {
     fn drop(&mut self) {
-        if let Some(channels) = self.channels.get_mut().unwrap_or_else(|p| p.into_inner()).take() {
+        if let Some(channels) = self
+            .channels
+            .get_mut()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+        {
             // Senders drop here; the task ends after the batch it is running.
             drop(channels.priority);
             drop(channels.normal);
@@ -851,11 +897,21 @@ async fn run(
         };
         let Some(first) = first else { break };
         let Some(inner) = weak.upgrade() else {
-            let _ = first.grant.send(Err(Refused::Error(sqlx::Error::PoolClosed)));
+            let _ = first
+                .grant
+                .send(Err(Refused::Error(sqlx::Error::PoolClosed)));
             break;
         };
         let live = LiveSqlite { inner };
-        batch(&live, &shared, first, &mut priority, &mut normal, &mut turns).await;
+        batch(
+            &live,
+            &shared,
+            first,
+            &mut priority,
+            &mut normal,
+            &mut turns,
+        )
+        .await;
     }
 }
 
@@ -883,11 +939,12 @@ impl Turns {
         priority_only: bool,
     ) -> Option<Ticket> {
         if self.priority_run >= PRIORITY_RUN
-            && let Ok(ticket) = normal.try_recv() {
-                self.granted(Lane::Normal);
-                self.shared_turn = true;
-                return Some(ticket);
-            }
+            && let Ok(ticket) = normal.try_recv()
+        {
+            self.granted(Lane::Normal);
+            self.shared_turn = true;
+            return Some(ticket);
+        }
         if let Ok(ticket) = priority.try_recv() {
             self.granted(Lane::Priority);
             return Some(ticket);
@@ -895,7 +952,10 @@ impl Turns {
         if priority_only {
             return None;
         }
-        normal.try_recv().ok().inspect(|_| self.granted(Lane::Normal))
+        normal
+            .try_recv()
+            .ok()
+            .inspect(|_| self.granted(Lane::Normal))
     }
 }
 
@@ -993,10 +1053,21 @@ async fn batch(
             let opened = if injected {
                 Err(sqlx::Error::Protocol("injected savepoint failure".into()))
             } else {
-                execute(&mut current, if open { RELEASE_AND_SAVEPOINT } else { SAVEPOINT }).await
+                execute(
+                    &mut current,
+                    if open {
+                        RELEASE_AND_SAVEPOINT
+                    } else {
+                        SAVEPOINT
+                    },
+                )
+                .await
             };
             open = true;
-            shared.add(|c| &c.savepoint_micros_total, micros(savepoint_at.elapsed()));
+            shared.add(
+                |c| &c.savepoint_micros_total,
+                micros(savepoint_at.elapsed()),
+            );
             if let Err(error) = &opened {
                 // The batch is lost; this caller did nothing wrong: it runs
                 // alone (G4), the earlier members re-run alone. If the previous
@@ -1035,9 +1106,15 @@ async fn batch(
                 }
                 Err(Err(_)) => unreachable!("only grants are sent"),
                 Ok(()) => {
-                    let member = Member { done, _flight: flight };
+                    let member = Member {
+                        done,
+                        _flight: flight,
+                    };
                     match returned.await {
-                        Ok(Returned { tx: back_tx, status }) => {
+                        Ok(Returned {
+                            tx: back_tx,
+                            status,
+                        }) => {
                             let held = micros(granted_at.elapsed());
                             shared.max(|c| &c.job_hold_micros_max, held);
                             shared.add(|c| &c.job_hold_micros_total, held);
@@ -1056,7 +1133,8 @@ async fn batch(
                                 );
                                 let undo_at = Instant::now();
                                 let undone = execute(&mut back_tx, ROLLBACK_TO).await;
-                                shared.add(|c| &c.savepoint_micros_total, micros(undo_at.elapsed()));
+                                shared
+                                    .add(|c| &c.savepoint_micros_total, micros(undo_at.elapsed()));
                                 if undone.is_err() {
                                     broken = true;
                                     members.push(member);

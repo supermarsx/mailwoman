@@ -91,13 +91,20 @@ pub fn parse_draft_import(raw: &[u8]) -> Result<(Email, Vec<Vec<u8>>), MimeError
     if email.attachments.len() > 132 {
         return Err(MimeError::Parse("too many draft attachments".into()));
     }
-    let parts = email.attachments.iter().map(|part| {
-        let part = part.part_id.as_deref().and_then(|id| id.parse().ok())
-            .and_then(|id| message.part(id))
-            .and_then(decoded_part)
-            .ok_or_else(|| MimeError::Parse("invalid draft attachment".into()))?;
-        Ok(part.to_vec())
-    }).collect::<Result<Vec<_>, MimeError>>()?;
+    let parts = email
+        .attachments
+        .iter()
+        .map(|part| {
+            let part = part
+                .part_id
+                .as_deref()
+                .and_then(|id| id.parse().ok())
+                .and_then(|id| message.part(id))
+                .and_then(decoded_part)
+                .ok_or_else(|| MimeError::Parse("invalid draft attachment".into()))?;
+            Ok(part.to_vec())
+        })
+        .collect::<Result<Vec<_>, MimeError>>()?;
     Ok((email, parts))
 }
 
@@ -138,8 +145,10 @@ fn map_email(message: &Message<'_>, raw: &[u8]) -> Email {
             .body_preview(PREVIEW_LEN)
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty()),
-        mailwoman_priority: crate::priority_from_headers(|name| raw_header_value(message, raw, name))
-            .map(str::to_string),
+        mailwoman_priority: crate::priority_from_headers(|name| {
+            raw_header_value(message, raw, name)
+        })
+        .map(str::to_string),
         has_attachment: has_attachment(message),
         size: raw.len() as u64,
         body_values,

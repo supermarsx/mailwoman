@@ -32,7 +32,10 @@ async fn call(client: &reqwest::Client, base: &str, method: &str, args: Value) -
         .await
         .unwrap();
     let status = response.status().as_u16();
-    (status, response.json::<Value>().await.unwrap_or(Value::Null))
+    (
+        status,
+        response.json::<Value>().await.unwrap_or(Value::Null),
+    )
 }
 
 #[tokio::test]
@@ -43,7 +46,9 @@ async fn a_legal_hold_or_restriction_refuses_a_folder_delete_and_nothing_else_do
         .join("db.sqlite")
         .to_string_lossy()
         .into_owned();
-    let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap()).await.unwrap();
+    let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap())
+        .await
+        .unwrap();
     set(&store, "signin.retryCooldownSecs", json!(0)).await;
     store
         .put_domain_config(&DomainConfigRow {
@@ -65,14 +70,21 @@ async fn a_legal_hold_or_restriction_refuses_a_folder_delete_and_nothing_else_do
         cookie_secure: false,
         web_dir: None,
         hardening: Default::default(),
-        security: SecurityConfig { upstream_default: Some(fallback.url()), ..Default::default() },
+        security: SecurityConfig {
+            upstream_default: Some(fallback.url()),
+            ..Default::default()
+        },
     })
     .await
     .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let client = reqwest::Client::builder().no_proxy().cookie_store(true).build().unwrap();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .cookie_store(true)
+        .build()
+        .unwrap();
     let signed: Value = client
         .post(format!("{base}/api/login"))
         .json(&json!({"username":"alice@example.org","password":"testpass"}))
@@ -86,7 +98,12 @@ async fn a_legal_hold_or_restriction_refuses_a_folder_delete_and_nothing_else_do
     let destroy = json!({"accountId": account, "destroy": ["no-such-folder"]});
 
     // Under a legal hold: refused, with the code and the folder scope.
-    set(&store, "dsr.legalHold.subjects", json!(["alice@example.org"])).await;
+    set(
+        &store,
+        "dsr.legalHold.subjects",
+        json!(["alice@example.org"]),
+    )
+    .await;
     let (status, body) = call(&client, &base, "Mailbox/set", destroy.clone()).await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(body["code"], "legalHold");
@@ -123,7 +140,10 @@ async fn a_legal_hold_or_restriction_refuses_a_folder_delete_and_nothing_else_do
     assert_eq!(body["scope"], "folder");
 
     // Neither: the call reaches the engine (the folder does not exist, so it is not destroyed).
-    store.restriction_lift(&account, "test", "done", chrono::Utc::now().timestamp()).await.unwrap();
+    store
+        .restriction_lift(&account, "test", "done", chrono::Utc::now().timestamp())
+        .await
+        .unwrap();
     let (status, body) = call(&client, &base, "Mailbox/set", destroy).await;
     assert_eq!(status, 200, "{body}");
 }

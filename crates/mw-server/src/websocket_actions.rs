@@ -80,8 +80,12 @@ pub(crate) async fn primary_actor_ok(state: &AppState, session: &mw_store::Sessi
                 && let Some(source) = inputs.source()
                 && source.session_id() == session.id
             {
-                return expected.matches_native(&state.store, inputs.session(),
-                    source.principal_id(), source.binding_id());
+                return expected.matches_native(
+                    &state.store,
+                    inputs.session(),
+                    source.principal_id(),
+                    source.binding_id(),
+                );
             }
             state
                 .store
@@ -101,7 +105,9 @@ pub(crate) fn has_frame_actor() -> bool {
 /// tables have no authority-trigger coverage).
 pub(crate) fn webmail_frame_for(cookie: &str) -> bool {
     FRAME
-        .try_with(|actor| matches!(actor, Actor::Webmail(expected) if expected.session_id() == cookie))
+        .try_with(
+            |actor| matches!(actor, Actor::Webmail(expected) if expected.session_id() == cookie),
+        )
         .unwrap_or(false)
 }
 pub(crate) fn native_actor_ok(
@@ -608,7 +614,11 @@ pub(crate) mod test_control {
                 .and_then(std::sync::Weak::upgrade)
         });
         let Some(pause) = pause else { return };
-        assert!(status.is_success(), "real fixture mutation must succeed, HTTP{}",status);
+        assert!(
+            status.is_success(),
+            "real fixture mutation must succeed, HTTP{}",
+            status
+        );
         pause.calls.fetch_add(1, Ordering::SeqCst);
         pause.entered.notify_one();
         let _ = pause.release.acquire().await;

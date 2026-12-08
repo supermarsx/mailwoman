@@ -135,7 +135,10 @@ async fn contract(store: Store) {
             .unwrap(),
         b"derived"
     );
-    let before = store.get_account_messages(&a, std::slice::from_ref(&id)).await.unwrap()[0]
+    let before = store
+        .get_account_messages(&a, std::slice::from_ref(&id))
+        .await
+        .unwrap()[0]
         .clone()
         .unwrap();
     store.set_flags(&id, "[\"\\Seen\"]").await.unwrap();

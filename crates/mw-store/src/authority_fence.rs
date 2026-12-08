@@ -13,9 +13,9 @@ pub struct NativeAuthorityFence {
     created: String,
     activity: String,
     last_seen: Option<String>,
-    primary_revision:Option<crate::settings_policy::SettingsReadRevision>,
-    publication_schema:Option<String>,
-    mail_data:Option<crate::mail_data_publication::MailDataFence>,
+    primary_revision: Option<crate::settings_policy::SettingsReadRevision>,
+    publication_schema: Option<String>,
+    mail_data: Option<crate::mail_data_publication::MailDataFence>,
 }
 impl fmt::Debug for NativeAuthorityFence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -28,14 +28,23 @@ impl NativeAuthorityFence {
     /// The settings namespace number from this SAME source-row observation.
     /// Store mints the typed value; a public numeric value cannot manufacture
     /// it. This is request DATA, not authentication, a lease or a cached allow.
-    pub fn primary_policy_revision(&self,store:&Store)->Result<Option<&crate::settings_policy::SettingsReadRevision>,StoreError>{
-        if self.versions.store!=store.cache_scope(){return Err(invalid("foreign primary policy fence"))}
+    pub fn primary_policy_revision(
+        &self,
+        store: &Store,
+    ) -> Result<Option<&crate::settings_policy::SettingsReadRevision>, StoreError> {
+        if self.versions.store != store.cache_scope() {
+            return Err(invalid("foreign primary policy fence"));
+        }
         Ok(self.primary_revision.as_ref())
     }
     /// Optional DATA proof read in the SAME final statement as this authority
     /// source. A standalone preparation snapshot cannot populate this field.
-    pub fn mail_data(&self)->Option<&crate::mail_data_publication::MailDataFence> {self.mail_data.as_ref()}
-    pub fn publication_schema(&self)->Option<&str> {self.publication_schema.as_deref()}
+    pub fn mail_data(&self) -> Option<&crate::mail_data_publication::MailDataFence> {
+        self.mail_data.as_ref()
+    }
+    pub fn publication_schema(&self) -> Option<&str> {
+        self.publication_schema.as_deref()
+    }
     pub fn versions(&self) -> &AuthorityVersions {
         &self.versions
     }
@@ -65,7 +74,8 @@ impl NativeAuthorityFence {
             && self.account == other.account
             && self.principal == other.principal
             && self.binding == other.binding
-            && self.publication_schema==other.publication_schema && versions)
+            && self.publication_schema == other.publication_schema
+            && versions)
     }
 }
 pub(super) fn fence_sql(dialect: Dialect) -> &'static str {
@@ -121,8 +131,11 @@ impl Store {
     /// obtain its final fresh source/clock fence after this operation.
     /// This never changes activity_at, deadlines or a missing session.
     pub async fn settle_native_last_seen(
-        &self, source: &NativeAuthorityFence, min_age_secs: i64,
-        idle_secs:u64, absolute_secs:u64,
+        &self,
+        source: &NativeAuthorityFence,
+        min_age_secs: i64,
+        idle_secs: u64,
+        absolute_secs: u64,
     ) -> Result<bool, StoreError> {
         if source.versions.store != self.cache_scope() {
             return Err(invalid("foreign native session telemetry source"));
@@ -130,29 +143,45 @@ impl Store {
         if min_age_secs <= 0 {
             return Err(invalid("unsupported native telemetry settlement"));
         }
-        let now=chrono::Utc::now();
+        let now = chrono::Utc::now();
         if !self.session_touch_may_be_due_at(source.last_seen(), min_age_secs, now) {
             return Ok(false);
         }
-        let age=chrono::Duration::try_seconds(min_age_secs).ok_or_else(||invalid("invalid native telemetry age"))?;
-        let idle=i64::try_from(idle_secs).map_err(|_|invalid("invalid native telemetry idle"))?;
-        let absolute=i64::try_from(absolute_secs).map_err(|_|invalid("invalid native telemetry absolute"))?;
-        let stamps=source.versions.stamps.values().map(|s|
-            (s.scope.kind.as_str(), &s.scope.id, &s.incarnation, s.version)
-        ).collect::<Vec<_>>();
-        let epochs=serde_json::to_string(&stamps)
-            .map_err(|_|invalid("invalid native telemetry source"))?;
+        let age = chrono::Duration::try_seconds(min_age_secs)
+            .ok_or_else(|| invalid("invalid native telemetry age"))?;
+        let idle =
+            i64::try_from(idle_secs).map_err(|_| invalid("invalid native telemetry idle"))?;
+        let absolute = i64::try_from(absolute_secs)
+            .map_err(|_| invalid("invalid native telemetry absolute"))?;
+        let stamps = source
+            .versions
+            .stamps
+            .values()
+            .map(|s| {
+                (
+                    s.scope.kind.as_str(),
+                    &s.scope.id,
+                    &s.incarnation,
+                    s.version,
+                )
+            })
+            .collect::<Vec<_>>();
+        let epochs = serde_json::to_string(&stamps)
+            .map_err(|_| invalid("invalid native telemetry source"))?;
         // The write transaction pins the generation; no transaction escapes
         // across connector waits, a response, or an index publication.
-        let mut tx=self.backend.begin().await?;
+        let mut tx = self.backend.begin().await?;
         if source.versions.generation != tx.generation_path() {
-            tx.rollback().await?; return Ok(false);
+            tx.rollback().await?;
+            return Ok(false);
         }
         // PostgreSQL begins without a writer lock. Lock the target session before
         // sampling its deadlines, and keep the lock through the conditional update.
         if self.backend.dialect() == Dialect::Postgres {
             let rows = q("SELECT id FROM sessions WHERE id=?1 FOR UPDATE")
-                .bind(&source.session).fetch_all_tx(&mut tx).await?;
+                .bind(&source.session)
+                .fetch_all_tx(&mut tx)
+                .await?;
             if rows.is_empty() {
                 tx.rollback().await?;
                 return Ok(false);
@@ -161,21 +190,46 @@ impl Store {
         // Re-sample after acquiring the write transaction, never using a time
         // captured before a writer wait. Clock policy is DATA resolved at the
         // exact source epochs; the UPDATE also fences those epochs and clocks.
-        let now=chrono::Utc::now();
-        let valid_clock=|value:&str,secs:i64|->bool {
-            let Some(time)=chrono::DateTime::parse_from_rfc3339(value).ok().map(|v|v.with_timezone(&chrono::Utc)) else{return false;};
-            time<=now && (secs==0 || chrono::Duration::try_seconds(secs).and_then(|age|time.checked_add_signed(age)).is_some_and(|end|now<end))
+        let now = chrono::Utc::now();
+        let valid_clock = |value: &str, secs: i64| -> bool {
+            let Some(time) = chrono::DateTime::parse_from_rfc3339(value)
+                .ok()
+                .map(|v| v.with_timezone(&chrono::Utc))
+            else {
+                return false;
+            };
+            time <= now
+                && (secs == 0
+                    || chrono::Duration::try_seconds(secs)
+                        .and_then(|age| time.checked_add_signed(age))
+                        .is_some_and(|end| now < end))
         };
-        if idle==0 || !valid_clock(&source.activity,idle) || !valid_clock(&source.created,absolute) {
-            tx.rollback().await?;return Ok(false);
+        if idle == 0
+            || !valid_clock(&source.activity, idle)
+            || !valid_clock(&source.created, absolute)
+        {
+            tx.rollback().await?;
+            return Ok(false);
         }
-        let cutoff=now.checked_sub_signed(age).ok_or_else(||invalid("invalid native telemetry cutoff"))?;
-        let changed=q(native_settlement_sql(self.backend.dialect()))
-            .bind(now.to_rfc3339()).bind(&source.session).bind(&source.account)
-            .bind(&source.created).bind(cutoff.to_rfc3339()).bind(&source.principal)
-            .bind(&source.binding).bind(epochs).bind(&source.activity).bind(absolute).bind(idle).execute_tx(&mut tx).await?;
+        let cutoff = now
+            .checked_sub_signed(age)
+            .ok_or_else(|| invalid("invalid native telemetry cutoff"))?;
+        let changed = q(native_settlement_sql(self.backend.dialect()))
+            .bind(now.to_rfc3339())
+            .bind(&source.session)
+            .bind(&source.account)
+            .bind(&source.created)
+            .bind(cutoff.to_rfc3339())
+            .bind(&source.principal)
+            .bind(&source.binding)
+            .bind(epochs)
+            .bind(&source.activity)
+            .bind(absolute)
+            .bind(idle)
+            .execute_tx(&mut tx)
+            .await?;
         tx.commit().await?;
-        Ok(changed==1)
+        Ok(changed == 1)
     }
     /// One current statement, NOT an allow decision. Missing/unsupported source
     /// or epoch returns None and requires full original authentication. No
@@ -198,19 +252,46 @@ impl Store {
         known_domains: &[String],
         known_subjects: &[String],
     ) -> Result<Option<NativeAuthorityFence>, StoreError> {
-        self.native_authority_fence_impl(cookie,known_domains,known_subjects,false,None).await
+        self.native_authority_fence_impl(cookie, known_domains, known_subjects, false, None)
+            .await
     }
-    pub async fn native_publication_fence(&self,cookie:&str,known_domains:&[String],known_subjects:&[String])->Result<Option<NativeAuthorityFence>,StoreError> {
-        self.native_authority_fence_impl(cookie,known_domains,known_subjects,true,None).await
+    pub async fn native_publication_fence(
+        &self,
+        cookie: &str,
+        known_domains: &[String],
+        known_subjects: &[String],
+    ) -> Result<Option<NativeAuthorityFence>, StoreError> {
+        self.native_authority_fence_impl(cookie, known_domains, known_subjects, true, None)
+            .await
     }
     /// Descriptor IDs shape DATA dependencies only. The source account still
     /// comes from the live cookie/session joins; a mismatched descriptor cannot
     /// select another account's DATA or manufacture an authenticated session.
-    pub async fn native_publication_fence_with_mail_data(&self,cookie:&str,known_domains:&[String],known_subjects:&[String],descriptor:&crate::mail_data_publication::MailDataDescriptor)->Result<Option<NativeAuthorityFence>,StoreError> {
+    pub async fn native_publication_fence_with_mail_data(
+        &self,
+        cookie: &str,
+        known_domains: &[String],
+        known_subjects: &[String],
+        descriptor: &crate::mail_data_publication::MailDataDescriptor,
+    ) -> Result<Option<NativeAuthorityFence>, StoreError> {
         self.check_mail_descriptor(descriptor)?;
-        self.native_authority_fence_impl(cookie,known_domains,known_subjects,true,Some(descriptor)).await
+        self.native_authority_fence_impl(
+            cookie,
+            known_domains,
+            known_subjects,
+            true,
+            Some(descriptor),
+        )
+        .await
     }
-    async fn native_authority_fence_impl(&self,cookie:&str,known_domains:&[String],known_subjects:&[String],publication:bool,descriptor:Option<&crate::mail_data_publication::MailDataDescriptor>)->Result<Option<NativeAuthorityFence>,StoreError> {
+    async fn native_authority_fence_impl(
+        &self,
+        cookie: &str,
+        known_domains: &[String],
+        known_subjects: &[String],
+        publication: bool,
+        descriptor: Option<&crate::mail_data_publication::MailDataDescriptor>,
+    ) -> Result<Option<NativeAuthorityFence>, StoreError> {
         if cookie.is_empty()
             || cookie.len() > 1024
             || known_domains.len() > 16
@@ -252,26 +333,43 @@ impl Store {
             return Err(invalid("native authority fence encoding bound exceeded"));
         }
         let generation = self.authority_generation().await;
-        let sql=if descriptor.is_some() {publication_mail_sql(self.backend.dialect())}else if publication {publication_sql(self.backend.dialect())}else{fence_sql(self.backend.dialect())};
-        let query = q(sql)
-            .bind(cookie)
-            .bind(input)
-            .bind(subjects_input);
-        let rows=if let Some(descriptor)=descriptor {
-            query.bind(descriptor.input_json()).bind(descriptor.account()).fetch_all(&self.backend).await?
-        }else {query.fetch_all(&self.backend).await?};
+        let sql = if descriptor.is_some() {
+            publication_mail_sql(self.backend.dialect())
+        } else if publication {
+            publication_sql(self.backend.dialect())
+        } else {
+            fence_sql(self.backend.dialect())
+        };
+        let query = q(sql).bind(cookie).bind(input).bind(subjects_input);
+        let rows = if let Some(descriptor) = descriptor {
+            query
+                .bind(descriptor.input_json())
+                .bind(descriptor.account())
+                .fetch_all(&self.backend)
+                .await?
+        } else {
+            query.fetch_all(&self.backend).await?
+        };
         if generation != self.authority_generation().await {
             return Err(StoreError::SourceChanged);
         }
         if rows.len() > MAX_SCOPES + 1 {
             return Err(corrupt("native authority fence row bound exceeded"));
         }
-        let publication_schema=if publication {
-            let Some(first)=rows.first() else {return Ok(None);};
-            let Some(stamp)=first.try_get_opt_string("publication_schema")? else {return Ok(None);};
-            if stamp.len()>128 {return Ok(None);}
+        let publication_schema = if publication {
+            let Some(first) = rows.first() else {
+                return Ok(None);
+            };
+            let Some(stamp) = first.try_get_opt_string("publication_schema")? else {
+                return Ok(None);
+            };
+            if stamp.len() > 128 {
+                return Ok(None);
+            }
             Some(stamp)
-        }else{None};
+        } else {
+            None
+        };
         let mut source = None;
         let mut stamps = BTreeMap::new();
         for row in rows {
@@ -333,16 +431,25 @@ impl Store {
         {
             return Ok(None);
         }
-        let mail_data=if let Some(descriptor)=descriptor {
-            self.mail_data_from_joined(descriptor,generation.clone(),source.try_get_opt_string("mail_data")?.as_deref())?
-        }else {None};
-        let primary_revision=match source.get_json("primary_policy_revision") {
-            serde_json::Value::Null=>None,
-            serde_json::Value::Number(number)=>{
-                let n=number.as_i64().filter(|n|*n>=0).ok_or_else(||corrupt("invalid primary policy source revision"))?;
+        let mail_data = if let Some(descriptor) = descriptor {
+            self.mail_data_from_joined(
+                descriptor,
+                generation.clone(),
+                source.try_get_opt_string("mail_data")?.as_deref(),
+            )?
+        } else {
+            None
+        };
+        let primary_revision = match source.get_json("primary_policy_revision") {
+            serde_json::Value::Null => None,
+            serde_json::Value::Number(number) => {
+                let n = number
+                    .as_i64()
+                    .filter(|n| *n >= 0)
+                    .ok_or_else(|| corrupt("invalid primary policy source revision"))?;
                 Some(self.settings_revision_from_snapshot(Some(n)))
-            },
-            _=>return Err(corrupt("invalid primary policy source revision")),
+            }
+            _ => return Err(corrupt("invalid primary policy source revision")),
         };
         Ok(Some(NativeAuthorityFence {
             versions: AuthorityVersions {
@@ -364,16 +471,16 @@ impl Store {
     }
 }
 
-pub(super) fn publication_sql(dialect:Dialect)->&'static str {
-    static SQL:OnceLock<[String;2]>=OnceLock::new();
+pub(super) fn publication_sql(dialect: Dialect) -> &'static str {
+    static SQL: OnceLock<[String; 2]> = OnceLock::new();
     &SQL.get_or_init(||std::array::from_fn(|pg| {
         let d=if pg==1 {Dialect::Postgres}else{Dialect::Sqlite};
         format!("SELECT f.*,{} AS publication_schema FROM ({}) f ORDER BY f.tag,f.scope_kind,f.scope_id",super::schema::stamp_expression(d),fence_sql(d))
     }))[usize::from(dialect==Dialect::Postgres)]
 }
 
-fn publication_mail_sql(dialect:Dialect)->&'static str {
-    static SQL:OnceLock<[String;2]>=OnceLock::new();
+fn publication_mail_sql(dialect: Dialect) -> &'static str {
+    static SQL: OnceLock<[String; 2]> = OnceLock::new();
     &SQL.get_or_init(||std::array::from_fn(|pg| {
         let d=if pg==1 {Dialect::Postgres}else{Dialect::Sqlite};
         let data=crate::mail_data_publication::joined_mail_data_sql(d,"f.account_id","?4");

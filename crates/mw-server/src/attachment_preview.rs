@@ -38,7 +38,11 @@ async fn preview(State(state): State<AppState>, request: axum::extract::Request)
         Ok(s) => s,
         Err(r) => return r,
     };
-    let body = match <Json<PreviewRequest> as axum::extract::FromRequest<AppState>>::from_request(request, &state).await {
+    let body = match <Json<PreviewRequest> as axum::extract::FromRequest<AppState>>::from_request(
+        request, &state,
+    )
+    .await
+    {
         Ok(Json(body)) => body,
         Err(rejection) => return rejection.into_response(),
     };
@@ -52,9 +56,20 @@ async fn preview(State(state): State<AppState>, request: axum::extract::Request)
     if !matches!(body.format.as_str(), "eml" | "tnef" | "image") {
         return error(StatusCode::BAD_REQUEST, "unsupported preview format");
     }
-    if body.format=="image" {
-        let allowed=crate::settings_routes::effective_for_session(&state,&session,"reader.filePreviews").await.ok().flatten().is_some_and(|entry|entry.value["enabled"]==true&&entry.value["convertImages"]==true&&entry.value["types"]["image"]!=false);
-        if !allowed{return crate::attachment_policy::refusal("attachmentPreviewDisabled");}
+    if body.format == "image" {
+        let allowed =
+            crate::settings_routes::effective_for_session(&state, &session, "reader.filePreviews")
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|entry| {
+                    entry.value["enabled"] == true
+                        && entry.value["convertImages"] == true
+                        && entry.value["types"]["image"] != false
+                });
+        if !allowed {
+            return crate::attachment_policy::refusal("attachmentPreviewDisabled");
+        }
     }
     let bytes = match base64::engine::general_purpose::STANDARD.decode(&body.bytes_base64) {
         Ok(bytes) if !bytes.is_empty() && bytes.len() <= MAX_BYTES => bytes,
@@ -72,10 +87,14 @@ async fn preview(State(state): State<AppState>, request: axum::extract::Request)
     let Some(bin) = &state.render_bin else {
         return super::render_unavailable();
     };
-    let wait = crate::rate_leeway::knobs(&state.store, crate::rate_leeway::domain_of(&session.username))
-        .await
-        .queue();
-    let Some(_permit) = crate::rate_leeway::acquire_pool("attachmentPreview", &WORKERS, wait).await else {
+    let wait = crate::rate_leeway::knobs(
+        &state.store,
+        crate::rate_leeway::domain_of(&session.username),
+    )
+    .await
+    .queue();
+    let Some(_permit) = crate::rate_leeway::acquire_pool("attachmentPreview", &WORKERS, wait).await
+    else {
         crate::health_probes::render_busy();
         return crate::rate_leeway::tag(
             error(
@@ -182,7 +201,10 @@ async fn run(bin: &std::path::Path, request: &PreviewRequest) -> anyhow::Result<
 mod body_before_auth_tests {
     use super::*;
     use axum::body::Body;
-    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
     use tower::ServiceExt;
 
     /// t63 (3): an unauthenticated preview request is refused before its body
@@ -191,7 +213,10 @@ mod body_before_auth_tests {
     async fn an_unauthenticated_preview_body_is_never_read() {
         let (router, _push) = crate::build_app_full(
             crate::AppConfig {
-                db_path: std::env::temp_dir().join(format!("mw-t63-preview-{}.db", uuid::Uuid::new_v4())).to_string_lossy().into_owned(),
+                db_path: std::env::temp_dir()
+                    .join(format!("mw-t63-preview-{}.db", uuid::Uuid::new_v4()))
+                    .to_string_lossy()
+                    .into_owned(),
                 server_key_hex: None,
                 web_dir: None,
                 cookie_secure: false,
@@ -199,7 +224,10 @@ mod body_before_auth_tests {
                 hardening: Default::default(),
                 security: Default::default(),
             },
-            crate::V6Config { admin_enabled: false, ..Default::default() },
+            crate::V6Config {
+                admin_enabled: false,
+                ..Default::default()
+            },
         )
         .await
         .unwrap();
@@ -224,6 +252,10 @@ mod body_before_auth_tests {
         ));
         let response = router.oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(polled.load(Ordering::Relaxed), 0, "body chunks read before authentication");
+        assert_eq!(
+            polled.load(Ordering::Relaxed),
+            0,
+            "body chunks read before authentication"
+        );
     }
 }

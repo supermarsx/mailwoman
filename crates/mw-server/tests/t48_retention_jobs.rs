@@ -115,9 +115,11 @@ async fn run_due(store: &Store, kind: &str, after: Option<String>) -> mw_store::
     wait_for("a scheduled run", || {
         let after = after.clone();
         async move {
-            store.last_job_run(kind).await.unwrap().is_some_and(|r| {
-                Some(&r.id) != after.as_ref() && r.status != JobStatus::Running
-            })
+            store
+                .last_job_run(kind)
+                .await
+                .unwrap()
+                .is_some_and(|r| Some(&r.id) != after.as_ref() && r.status != JobStatus::Running)
         }
     })
     .await;
@@ -152,7 +154,10 @@ async fn existing_install_previews_for_seven_days_then_deletes() {
         )
         .await
         .unwrap();
-    let upload = store.put_upload(&account, "text/plain", b"stale").await.unwrap();
+    let upload = store
+        .put_upload(&account, "text/plain", b"stale")
+        .await
+        .unwrap();
     let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", db.display()))
         .await
         .unwrap();
@@ -171,8 +176,13 @@ async fn existing_install_previews_for_seven_days_then_deletes() {
         assert_eq!(t.len(), 1, "{kind}");
         assert!(t[0].enabled, "{kind}");
         assert_eq!(t[0].created_by, "system");
-        let arm = params(&t[0])["armAfter"].as_i64().expect("armAfter on an install with accounts");
-        assert!(arm >= before + 7 * 86_400 && arm <= before + 7 * 86_400 + 120, "{kind} {arm}");
+        let arm = params(&t[0])["armAfter"]
+            .as_i64()
+            .expect("armAfter on an install with accounts");
+        assert!(
+            arm >= before + 7 * 86_400 && arm <= before + 7 * 86_400 + 120,
+            "{kind} {arm}"
+        );
     }
     let gc = tasks_of(&store, "gc_uploads").await.remove(0);
     assert_eq!(params(&gc)["olderThanHours"], 720);
@@ -183,8 +193,18 @@ async fn existing_install_previews_for_seven_days_then_deletes() {
     let detail: Value = serde_json::from_str(preview.detail_json.as_deref().unwrap()).unwrap();
     assert_eq!(detail["dryRun"], true, "{detail}");
     assert_eq!(detail["wouldChange"], 1, "{detail}");
-    assert!(preview.summary.as_deref().unwrap().contains("would change 1"), "{preview:?}");
-    assert!(store.get_upload(&account, &upload).await.unwrap().is_some(), "preview kept the upload");
+    assert!(
+        preview
+            .summary
+            .as_deref()
+            .unwrap()
+            .contains("would change 1"),
+        "{preview:?}"
+    );
+    assert!(
+        store.get_upload(&account, &upload).await.unwrap().is_some(),
+        "preview kept the upload"
+    );
 
     // The console shows the switch, the preview and the arm date.
     let admin = client();
@@ -228,7 +248,10 @@ async fn existing_install_previews_for_seven_days_then_deletes() {
     assert_eq!(armed.status, JobStatus::Ok, "{armed:?}");
     let detail: Value = serde_json::from_str(armed.detail_json.as_deref().unwrap()).unwrap();
     assert_eq!(detail["removed"], 1, "{detail}");
-    assert!(store.get_upload(&account, &upload).await.unwrap().is_none(), "armed run removed the upload");
+    assert!(
+        store.get_upload(&account, &upload).await.unwrap().is_none(),
+        "armed run removed the upload"
+    );
 
     // Switch off through the console; unknown kinds are 404.
     let off: Value = admin
@@ -259,8 +282,14 @@ async fn existing_install_previews_for_seven_days_then_deletes() {
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let ur = tasks_of(&store, "user_retention").await;
     assert_eq!(ur.len(), 1);
-    assert!(!ur[0].enabled, "a switched-off task is not switched back on");
-    assert!(tasks_of(&store, "retention_archive").await.is_empty(), "a deleted task is not recreated");
+    assert!(
+        !ur[0].enabled,
+        "a switched-off task is not switched back on"
+    );
+    assert!(
+        tasks_of(&store, "retention_archive").await.is_empty(),
+        "a deleted task is not recreated"
+    );
     assert_eq!(tasks_of(&store, "gc_uploads").await.len(), 1);
 
     // Switching a deleted job on creates its task again, with the preview.
@@ -292,6 +321,10 @@ async fn fresh_install_is_armed_at_once() {
     for kind in KINDS {
         let t = tasks_of(&store, kind).await;
         assert_eq!(t.len(), 1, "{kind}");
-        assert!(params(&t[0]).get("armAfter").is_none(), "{kind}: {}", t[0].params_json);
+        assert!(
+            params(&t[0]).get("armAfter").is_none(),
+            "{kind}: {}",
+            t[0].params_json
+        );
     }
 }

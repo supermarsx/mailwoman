@@ -162,9 +162,10 @@ pub(super) fn target(input: &str) -> Option<Target> {
         return None;
     }
     if let Some(query) = uri.query()
-        && decode(query)?.chars().any(char::is_control) {
-            return None;
-        }
+        && decode(query)?.chars().any(char::is_control)
+    {
+        return None;
+    }
     Some(Target { uri, path })
 }
 fn decode(input: &str) -> Option<String> {

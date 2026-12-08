@@ -130,22 +130,57 @@ const SESSION: &str = "retention.sessions.idleDays";
 
 /// Every store the console lists. `docs/admin/retention.md` has the same rows.
 pub(crate) const ENTRIES: &[Entry] = &[
-    sweep("passwordChangeAudit", "retention.passwordChangeAudit.days", Unit::Age, "password_change_audit"),
-    sweep("ssoLoginAudit", "retention.ssoLoginAudit.days", Unit::Age, "sso_login_audit"),
-    sweep("dlpAudit", "retention.dlpAudit.days", Unit::Age, "dlp_audit"),
-    sweep("assistAudit", "retention.assistAudit.days", Unit::Age, "assist_audit"),
-    sweep("alertEvents", "retention.alertEvents.days", Unit::Age, "alert_event"),
+    sweep(
+        "passwordChangeAudit",
+        "retention.passwordChangeAudit.days",
+        Unit::Age,
+        "password_change_audit",
+    ),
+    sweep(
+        "ssoLoginAudit",
+        "retention.ssoLoginAudit.days",
+        Unit::Age,
+        "sso_login_audit",
+    ),
+    sweep(
+        "dlpAudit",
+        "retention.dlpAudit.days",
+        Unit::Age,
+        "dlp_audit",
+    ),
+    sweep(
+        "assistAudit",
+        "retention.assistAudit.days",
+        Unit::Age,
+        "assist_audit",
+    ),
+    sweep(
+        "alertEvents",
+        "retention.alertEvents.days",
+        Unit::Age,
+        "alert_event",
+    ),
     sweep("jobRuns", "retention.jobRuns.days", Unit::Age, "job_run"),
     sweep("outbox", "retention.outbox.days", Unit::Age, "submissions"),
     sweep("sessions", SESSION, Unit::Age, "sessions"),
     sweep("nativeSessions", SESSION, Unit::Age, "native_sessions"),
-    sweep("rememberedDevices", "retention.rememberedDevices.graceDays", Unit::Grace, "remembered_device"),
+    sweep(
+        "rememberedDevices",
+        "retention.rememberedDevices.graceDays",
+        Unit::Grace,
+        "remembered_device",
+    ),
     sweep("signinChallenges", GRACE, Unit::Grace, "signin_challenge"),
     sweep("oidcTokens", GRACE, Unit::Grace, "oidc_token"),
     sweep("oidcCodes", GRACE, Unit::Grace, "oidc_code"),
     sweep("oauthTokens", GRACE, Unit::Grace, "oauth_tokens"),
     sweep("webhookNonces", GRACE, Unit::Grace, "webhook_nonce"),
-    sweep("sourceFailures", "retention.sourceFailures.graceDays", Unit::Grace, "auth_source_failure"),
+    sweep(
+        "sourceFailures",
+        "retention.sourceFailures.graceDays",
+        Unit::Grace,
+        "auth_source_failure",
+    ),
     Entry {
         id: "imageHandles",
         owner: Owner::Sweeper,
@@ -177,22 +212,102 @@ pub(crate) const ENTRIES: &[Entry] = &[
         ip_table: Some("audit_log"),
     },
     existing("auditLog", None, None, Some("audit_log")),
-    existing("authHistory", Some("logs.auth.retentionDays"), None, Some("signin_event")),
-    existing("requestMetrics", Some("metrics.rollupDays"), None, Some("request_metrics_bucket")),
-    existing("clientTiming", Some("metrics.rollupDays"), None, Some("client_timing_bucket")),
-    existing("metrics", Some("retention.metrics.dayBucketsDays"), None, Some("metrics_bucket")),
-    existing("clientErrors", Some("retention.clientErrors.eventDays"), None, Some("client_error_event")),
-    existing("protectionEvents", None, Some(30), Some("request_protection_event")),
-    existing("protectionSubjects", None, None, Some("request_protection_subject")),
-    existing("sessionWatch", Some("security.theft.retentionDays"), None, None),
-    existing("operationalIncidents",Some("incidents.retention.days"),None,None),
-    existing("complianceMail",Some("retention.complianceMail.days"),None,None),
-    existing("dsrRequests", Some("dsr.retention.completedDays"), None, Some("dsr_request")),
-    existing("openTracking", Some("privacy.openTracking.retentionDays"), None, Some("open_events")),
-    existing("diagnostics", Some("diagnostics.retentionDays"), None, Some("diag_run")),
-    existing("securityNotices", Some("security.alerts.noticeRetentionDays"), None, None),
-    existing("usageCounters", Some("usage.retentionDays"), None, Some("usage_counter")),
-    existing("accountGeo", Some("security.signin.accountGeoHistoryDays"), None, None),
+    existing(
+        "authHistory",
+        Some("logs.auth.retentionDays"),
+        None,
+        Some("signin_event"),
+    ),
+    existing(
+        "requestMetrics",
+        Some("metrics.rollupDays"),
+        None,
+        Some("request_metrics_bucket"),
+    ),
+    existing(
+        "clientTiming",
+        Some("metrics.rollupDays"),
+        None,
+        Some("client_timing_bucket"),
+    ),
+    existing(
+        "metrics",
+        Some("retention.metrics.dayBucketsDays"),
+        None,
+        Some("metrics_bucket"),
+    ),
+    existing(
+        "clientErrors",
+        Some("retention.clientErrors.eventDays"),
+        None,
+        Some("client_error_event"),
+    ),
+    existing(
+        "protectionEvents",
+        None,
+        Some(30),
+        Some("request_protection_event"),
+    ),
+    existing(
+        "protectionSubjects",
+        None,
+        None,
+        Some("request_protection_subject"),
+    ),
+    existing(
+        "sessionWatch",
+        Some("security.theft.retentionDays"),
+        None,
+        None,
+    ),
+    existing(
+        "operationalIncidents",
+        Some("incidents.retention.days"),
+        None,
+        None,
+    ),
+    existing(
+        "complianceMail",
+        Some("retention.complianceMail.days"),
+        None,
+        None,
+    ),
+    existing(
+        "dsrRequests",
+        Some("dsr.retention.completedDays"),
+        None,
+        Some("dsr_request"),
+    ),
+    existing(
+        "openTracking",
+        Some("privacy.openTracking.retentionDays"),
+        None,
+        Some("open_events"),
+    ),
+    existing(
+        "diagnostics",
+        Some("diagnostics.retentionDays"),
+        None,
+        Some("diag_run"),
+    ),
+    existing(
+        "securityNotices",
+        Some("security.alerts.noticeRetentionDays"),
+        None,
+        None,
+    ),
+    existing(
+        "usageCounters",
+        Some("usage.retentionDays"),
+        None,
+        Some("usage_counter"),
+    ),
+    existing(
+        "accountGeo",
+        Some("security.signin.accountGeoHistoryDays"),
+        None,
+        None,
+    ),
     existing("uploads", None, Some(30), Some("uploaded_blobs")),
     existing("logFiles", Some("logging.file.maxAgeDays"), None, None),
 ];
@@ -227,7 +342,11 @@ async fn value(store: &Store, key: &str) -> Value {
 }
 
 async fn text(store: &Store, key: &str) -> String {
-    value(store, key).await.as_str().unwrap_or_default().to_string()
+    value(store, key)
+        .await
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// A text setting, for the archive and class code that shares this reader.
@@ -302,16 +421,25 @@ async fn ip_salt(store: &Store) -> String {
 /// each store reports the rows it would remove.
 pub(crate) async fn run_store(store: &Store, now: i64, dry_run: bool) -> Report {
     let batch = num(store, "retention.sweeper.batchRows").await.max(1);
-    let max_batches = num(store, "retention.sweeper.maxBatches").await.clamp(1, 1000) as u32;
+    let max_batches = num(store, "retention.sweeper.maxBatches")
+        .await
+        .clamp(1, 1000) as u32;
     let subjects: Vec<String> = value(store, "dsr.legalHold.subjects")
         .await
         .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     let held = if subjects.is_empty() {
         Vec::new()
     } else {
-        store.retention_held_accounts(&subjects).await.unwrap_or_default()
+        store
+            .retention_held_accounts(&subjects)
+            .await
+            .unwrap_or_default()
     };
     let mode = match text(store, "retention.ipAddresses.mode").await.as_str() {
         "hash" => IpMode::Hash,
@@ -328,8 +456,18 @@ pub(crate) async fn run_store(store: &Store, now: i64, dry_run: bool) -> Report 
         let Some(key) = e.key else { continue };
         let own = num(store, key).await;
         let class = crate::retention_tiers::class_of(e.id);
-        let days = threshold_days(e.unit, crate::retention_tiers::clamp(e.unit, class, own, &classes, enforce));
-        let mut r = StoreReport { id: e.id, rows: 0, more: false, skipped: None, error: None, archived: false };
+        let days = threshold_days(
+            e.unit,
+            crate::retention_tiers::clamp(e.unit, class, own, &classes, enforce),
+        );
+        let mut r = StoreReport {
+            id: e.id,
+            rows: 0,
+            more: false,
+            skipped: None,
+            error: None,
+            archived: false,
+        };
         let Some(days) = days else {
             r.skipped = Some("keep");
             report.stores.push(r);
@@ -342,7 +480,10 @@ pub(crate) async fn run_store(store: &Store, now: i64, dry_run: bool) -> Report 
                 .retention_reduce_ips(table, cutoff, mode, &salt, batch, max_batches, dry_run)
                 .await
                 .map(|x| (x.rows, x.more))
-        } else if let (true, Some(a)) = (archive.enabled, mw_store::retention_archive::archive_table(e.id)) {
+        } else if let (true, Some(a)) = (
+            archive.enabled,
+            mw_store::retention_archive::archive_table(e.id),
+        ) {
             r.archived = true;
             store
                 .archive_move(
@@ -377,7 +518,14 @@ pub(crate) async fn run_store(store: &Store, now: i64, dry_run: bool) -> Report 
     }
     // Persisted statistics fold minutes into hours and hours into days, then prune
     // days; a dry run reports nothing because the fold has no row count to preview.
-    let mut r = StoreReport { id: "metrics", rows: 0, more: false, skipped: None, error: None, archived: false };
+    let mut r = StoreReport {
+        id: "metrics",
+        rows: 0,
+        more: false,
+        skipped: None,
+        error: None,
+        archived: false,
+    };
     if dry_run {
         r.skipped = Some("dryRun");
     } else {
@@ -389,16 +537,34 @@ pub(crate) async fn run_store(store: &Store, now: i64, dry_run: bool) -> Report 
     report.stores.push(r);
     // Historical counts do not need their detailed URL samples forever.
     if !dry_run {
-        let days=num(store,"retention.requestMetrics.detailDays").await;
+        let days = num(store, "retention.requestMetrics.detailDays").await;
         for _ in 0..max_batches {
-            match store.minimize_request_metric_details(now,days).await {
-                Ok(rows) if rows>=200=>{}, Ok(_)=>break,
-                Err(error)=>{report.stores.push(StoreReport{id:"requestMetricDetails",rows:0,more:false,skipped:None,error:Some(error.to_string()),archived:false});break;}
+            match store.minimize_request_metric_details(now, days).await {
+                Ok(rows) if rows >= 200 => {}
+                Ok(_) => break,
+                Err(error) => {
+                    report.stores.push(StoreReport {
+                        id: "requestMetricDetails",
+                        rows: 0,
+                        more: false,
+                        skipped: None,
+                        error: Some(error.to_string()),
+                        archived: false,
+                    });
+                    break;
+                }
             }
         }
     }
     // Browser error reports: events past eventDays, groups past groupDays.
-    let mut r = StoreReport { id: "clientErrors", rows: 0, more: false, skipped: None, error: None, archived: false };
+    let mut r = StoreReport {
+        id: "clientErrors",
+        rows: 0,
+        more: false,
+        skipped: None,
+        error: None,
+        archived: false,
+    };
     match crate::client_errors::prune(store, now, dry_run).await {
         Ok(rows) => r.rows = rows,
         Err(err) => r.error = Some(err.to_string()),
@@ -409,7 +575,14 @@ pub(crate) async fn run_store(store: &Store, now: i64, dry_run: bool) -> Report 
     report.stores.push(r);
     // Usage counters whose period ended more than `usage.retentionDays` ago.
     // Hourly metrics are compared by hour, the others by day (`usage_prune`).
-    let mut r = StoreReport { id: "usageCounters", rows: 0, more: false, skipped: None, error: None, archived: false };
+    let mut r = StoreReport {
+        id: "usageCounters",
+        rows: 0,
+        more: false,
+        skipped: None,
+        error: None,
+        archived: false,
+    };
     let days = num(store, "usage.retentionDays").await;
     if dry_run {
         r.skipped = Some("dryRun");
@@ -544,12 +717,20 @@ pub(crate) async fn refresh_logging(store: &Store) {
     let components: Vec<String> = value(store, "logging.componentLevels")
         .await
         .as_array()
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     let mb = |n: i64| (n.max(1) as u64) << 20;
     let policy = log_files::Policy {
         file_enabled: flag(store, "logging.file.enabled").await && valid_dir,
-        directory: if valid_dir { dir.into() } else { defaults.directory },
+        directory: if valid_dir {
+            dir.into()
+        } else {
+            defaults.directory
+        },
         max_size_bytes: mb(num(store, "logging.file.maxSizeMb").await),
         rotate_secs: num(store, "logging.file.rotateHours").await * 3600,
         max_age_days: num(store, "logging.file.maxAgeDays").await.max(1),
@@ -621,8 +802,18 @@ pub(crate) fn start(state: AppState) {
 // ─── routes ────────────────────────────────────────────────────────────────────
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/retention", Capability::SettingsRead, snapshot_route);
-    r.admin_endpoint(Method::POST, "/retention/run", Capability::SettingsWrite, run_route);
+    r.admin_endpoint(
+        Method::GET,
+        "/retention",
+        Capability::SettingsRead,
+        snapshot_route,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/retention/run",
+        Capability::SettingsWrite,
+        run_route,
+    );
     crate::retention_tiers::register(r);
     crate::user_retention::register(r);
     crate::jobs::retention_schedule::register(r);
@@ -805,9 +996,16 @@ mod tests {
         )
         .unwrap();
         for e in ENTRIES {
-            assert!(doc.contains(&format!("`{}`", e.id)), "docs/admin/retention.md lacks {}", e.id);
+            assert!(
+                doc.contains(&format!("`{}`", e.id)),
+                "docs/admin/retention.md lacks {}",
+                e.id
+            );
             if let Some(k) = e.key {
-                assert!(doc.contains(&format!("`{k}`")), "docs/admin/retention.md lacks {k}");
+                assert!(
+                    doc.contains(&format!("`{k}`")),
+                    "docs/admin/retention.md lacks {k}"
+                );
             }
         }
     }
@@ -818,9 +1016,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mw-retention-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sqlite");
-        let store = Store::open(path.to_str().unwrap(), mw_store::ServerKey::from_bytes(&[3u8; 32]).unwrap())
-            .await
-            .unwrap();
+        let store = Store::open(
+            path.to_str().unwrap(),
+            mw_store::ServerKey::from_bytes(&[3u8; 32]).unwrap(),
+        )
+        .await
+        .unwrap();
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect(&format!("sqlite://{}", path.display()))
@@ -840,10 +1041,21 @@ mod tests {
 
         let real = run_store(&store, now, false).await;
         assert_eq!(row(&real, "alertEvents").rows, 1);
-        assert!(real.stores.iter().all(|s| s.error.is_none()), "{:?}", real.stores);
-        let left: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM alert_event").fetch_one(&pool).await.unwrap();
+        assert!(
+            real.stores.iter().all(|s| s.error.is_none()),
+            "{:?}",
+            real.stores
+        );
+        let left: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM alert_event")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_eq!(left.0, 1);
-        assert_eq!(row(&run_store(&store, now, false).await, "alertEvents").rows, 0, "idempotent");
+        assert_eq!(
+            row(&run_store(&store, now, false).await, "alertEvents").rows,
+            0,
+            "idempotent"
+        );
 
         // 0 keeps every row.
         store
@@ -870,9 +1082,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mw-retention-arch-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.sqlite");
-        let store = Store::open(path.to_str().unwrap(), mw_store::ServerKey::from_bytes(&[5u8; 32]).unwrap())
-            .await
-            .unwrap();
+        let store = Store::open(
+            path.to_str().unwrap(),
+            mw_store::ServerKey::from_bytes(&[5u8; 32]).unwrap(),
+        )
+        .await
+        .unwrap();
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect(&format!("sqlite://{}", path.display()))
@@ -910,37 +1125,74 @@ mod tests {
         let hot = |table: &'static str| {
             let pool = pool.clone();
             async move {
-                sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {table}")).fetch_one(&pool).await.unwrap()
+                sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {table}"))
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
             }
         };
 
         // Archive off: the old audit row is deleted as before.
-        assert_eq!(row(&run_store(&store, now, true).await, "assistAudit").archived, false);
+        assert_eq!(
+            row(&run_store(&store, now, true).await, "assistAudit").archived,
+            false
+        );
 
         // Archive on: the same row moves into a sealed file, and a dry run counts without writing.
         let arch = dir.join("arch");
         set("retention.archive.enabled", "true".into()).await;
-        set("retention.archive.directory", serde_json::to_string(arch.to_str().unwrap()).unwrap()).await;
+        set(
+            "retention.archive.directory",
+            serde_json::to_string(arch.to_str().unwrap()).unwrap(),
+        )
+        .await;
         let dry = run_store(&store, now, true).await;
-        assert_eq!((row(&dry, "assistAudit").rows, row(&dry, "assistAudit").archived), (1, true));
+        assert_eq!(
+            (
+                row(&dry, "assistAudit").rows,
+                row(&dry, "assistAudit").archived
+            ),
+            (1, true)
+        );
         assert_eq!(hot("assist_audit").await, 1);
         assert!(!arch.exists(), "a dry run writes no file");
         let real = run_store(&store, now, false).await;
-        assert_eq!((row(&real, "assistAudit").rows, row(&real, "assistAudit").error.clone()), (1, None));
+        assert_eq!(
+            (
+                row(&real, "assistAudit").rows,
+                row(&real, "assistAudit").error.clone()
+            ),
+            (1, None)
+        );
         assert_eq!(hot("assist_audit").await, 0);
         let totals = store.archive_totals().await.unwrap();
         assert_eq!((totals.segments, totals.rows), (1, 1));
-        assert_eq!(row(&run_store(&store, now, false).await, "assistAudit").rows, 0, "idempotent");
-        assert_eq!(store.archive_verify_all(None, &arch, now).await.unwrap().ok, 1);
+        assert_eq!(
+            row(&run_store(&store, now, false).await, "assistAudit").rows,
+            0,
+            "idempotent"
+        );
+        assert_eq!(
+            store.archive_verify_all(None, &arch, now).await.unwrap().ok,
+            1
+        );
 
         // Class ceilings: a store kept for ever (0) is held to its class only when enforced.
         set("retention.alertEvents.days", "0".into()).await;
-        assert_eq!(row(&run_store(&store, now, false).await, "alertEvents").skipped, Some("keep"));
+        assert_eq!(
+            row(&run_store(&store, now, false).await, "alertEvents").skipped,
+            Some("keep")
+        );
         add_event("stale", now - 500 * DAY).await;
         set("retention.class.enforce", "true".into()).await;
         set("retention.class.short.days", "365".into()).await;
         let clamped = run_store(&store, now, false).await;
-        assert_eq!(row(&clamped, "alertEvents").rows, 1, "the 500-day-old event goes, the fresh one stays: {:?}", row(&clamped, "alertEvents"));
+        assert_eq!(
+            row(&clamped, "alertEvents").rows,
+            1,
+            "the 500-day-old event goes, the fresh one stays: {:?}",
+            row(&clamped, "alertEvents")
+        );
         assert_eq!(hot("alert_event").await, 1);
         std::fs::remove_dir_all(dir).ok();
     }
@@ -963,10 +1215,22 @@ mod tests {
         assert!(!ok("logging.redaction.ips", json!("partial")));
         assert!(!ok("logging.level", json!("verbose")));
         assert!(!ok("logging.file.maxSizeMb", json!(0)));
-        for k in ["retention.sweeper.enabled", "logging.level", "logging.file.directory"] {
+        for k in [
+            "retention.sweeper.enabled",
+            "logging.level",
+            "logging.file.directory",
+        ] {
             let d = settings_registry::lookup(k).unwrap();
-            assert!(!d.scopes.allows(mw_store::settings_policy::SettingScope::Domain), "{k}");
-            assert!(!d.scopes.allows(mw_store::settings_policy::SettingScope::User), "{k}");
+            assert!(
+                !d.scopes
+                    .allows(mw_store::settings_policy::SettingScope::Domain),
+                "{k}"
+            );
+            assert!(
+                !d.scopes
+                    .allows(mw_store::settings_policy::SettingScope::User),
+                "{k}"
+            );
         }
     }
 }

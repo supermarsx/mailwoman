@@ -94,7 +94,10 @@ async fn privacy_stats_reports_image_speed_by_outcome_and_follows_the_switch() {
         let f = &f;
         async move {
             f.admin
-                .get(format!("{}/admin/egress/privacy-stats?range={range}", f.base))
+                .get(format!(
+                    "{}/admin/egress/privacy-stats?range={range}",
+                    f.base
+                ))
                 .send()
                 .await
                 .unwrap()
@@ -110,7 +113,12 @@ async fn privacy_stats_reports_image_speed_by_outcome_and_follows_the_switch() {
     assert_eq!(lat["enabled"], true);
     assert_eq!(lat["scope"], "instance");
     assert_eq!(lat["range"], "15m");
-    assert!(lat["health"]["thresholds"]["slowMissP95Ms"].as_f64().unwrap() > 0.0);
+    assert!(
+        lat["health"]["thresholds"]["slowMissP95Ms"]
+            .as_f64()
+            .unwrap()
+            > 0.0
+    );
     let n = |v: &Value, k: &str| v["outcomes"][k]["count"].as_u64().unwrap();
 
     let (_, signed) = f.sign(&["http://1.2.3.4/speed/a.png"], &[]).await;
@@ -122,16 +130,23 @@ async fn privacy_stats_reports_image_speed_by_outcome_and_follows_the_switch() {
     }
     let after = read("15m").await;
     let lat = &after["latency"];
-    assert!(n(lat, "miss") > n(&before["latency"], "miss"), "the fetched image is a miss");
     assert!(
-        n(lat, "hitRam") + n(lat, "hitDisk") > n(&before["latency"], "hitRam") + n(&before["latency"], "hitDisk"),
+        n(lat, "miss") > n(&before["latency"], "miss"),
+        "the fetched image is a miss"
+    );
+    assert!(
+        n(lat, "hitRam") + n(lat, "hitDisk")
+            > n(&before["latency"], "hitRam") + n(&before["latency"], "hitDisk"),
         "the repeat is a cache hit"
     );
     assert!(lat["miss"]["p50Ms"].as_f64().unwrap() > 0.0);
     assert!(lat["miss"]["p95Ms"].as_f64().unwrap() >= lat["miss"]["p50Ms"].as_f64().unwrap());
     assert!(lat["total"]["count"].as_u64().unwrap() >= 2);
     assert!(lat["phases"]["upstream"]["count"].as_u64().unwrap() >= 1);
-    assert_eq!(lat["t"].as_array().unwrap().len(), lat["series"]["p95Ms"].as_array().unwrap().len());
+    assert_eq!(
+        lat["t"].as_array().unwrap().len(),
+        lat["series"]["p95Ms"].as_array().unwrap().len()
+    );
     // Nothing identifying is in the payload.
     let text = lat.to_string();
     assert!(!text.contains("1.2.3.4") && !text.contains("speed/a.png"));
@@ -368,8 +383,12 @@ async fn a_long_message_waiting_for_a_slot_preserves_its_budget_for_retry() {
         ("privacy.imageRateMode", json!("manual")),
         ("privacy.rateBurst", json!(2)),
         ("privacy.ratePerMin", json!(10)),
-    ] { locked_policy(&f, key, value).await; }
-    let urls: Vec<_> = (0..26).map(|i| format!("http://1.2.3.4/queued/{i}.png")).collect();
+    ] {
+        locked_policy(&f, key, value).await;
+    }
+    let urls: Vec<_> = (0..26)
+        .map(|i| format!("http://1.2.3.4/queued/{i}.png"))
+        .collect();
     let refs: Vec<_> = urls.iter().map(String::as_str).collect();
     let (status, signed) = f.sign(&refs, &[]).await;
     assert_eq!(status, 200);
@@ -380,18 +399,30 @@ async fn a_long_message_waiting_for_a_slot_preserves_its_budget_for_retry() {
     seen.lock().unwrap().release = Some(held);
     let first = tokio::spawn(f.anon.get(format!("{}{}", f.base, src(0))).send());
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while seen.lock().unwrap().active == 0 { tokio::time::sleep(std::time::Duration::from_millis(10)).await; }
-    }).await.expect("first image reached the configured proxy");
+        while seen.lock().unwrap().active == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("first image reached the configured proxy");
 
     let waits = (1..23).map(|i| f.load(src(i)));
     for response in futures_util::future::join_all(waits).await {
-        assert_eq!(response.status(), 503, "the active message slot is occupied");
+        assert_eq!(
+            response.status(),
+            503,
+            "the active message slot is occupied"
+        );
         assert_eq!(response.headers()["cache-control"], "no-store");
     }
     assert_eq!(seen.lock().unwrap().connections, 1);
     release.send(true).unwrap();
     assert_eq!(first.await.unwrap().unwrap().status(), 200);
-    assert_eq!(f.load(src(1)).await.status(), 200, "queued URLs left a second fetch token available");
+    assert_eq!(
+        f.load(src(1)).await.status(),
+        200,
+        "queued URLs left a second fetch token available"
+    );
 
     // Even on a slow test host, exhaust any tokens that refilled in the meantime.
     let mut refused = None;
@@ -409,8 +440,15 @@ async fn a_long_message_waiting_for_a_slot_preserves_its_budget_for_retry() {
         assert_eq!(response.status(), 200);
     }
     let refused = refused.expect("the configured per-account rate still applies");
-    let stats: Value = f.user.get(format!("{}/api/rc/stats?emailId={}", f.base, f.email_id))
-        .send().await.unwrap().json().await.unwrap();
+    let stats: Value = f
+        .user
+        .get(format!("{}/api/rc/stats?emailId={}", f.base, f.email_id))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     for key in ["failedImageRefs", "retryableImageRefs"] {
         assert!(stats[key].as_array().unwrap().contains(refused));
         assert!(!stats[key].as_array().unwrap().contains(&images[1]["ref"]));
@@ -1262,9 +1300,19 @@ async fn signed_display_batch_pays_one_aggregate_request_for_remote_and_inline_i
     );
     // A signed-in user from a known source gets ceil(1 x ratelimit.trustedMultiplier) requests, so the
     // quota of one is spent by the sign admission plus at most one ordinary request.
-    let mut response = f.user.get(format!("{}/api/me", f.base)).send().await.unwrap();
+    let mut response = f
+        .user
+        .get(format!("{}/api/me", f.base))
+        .send()
+        .await
+        .unwrap();
     if response.status() == 200 {
-        response = f.user.get(format!("{}/api/me", f.base)).send().await.unwrap();
+        response = f
+            .user
+            .get(format!("{}/api/me", f.base))
+            .send()
+            .await
+            .unwrap();
     }
     assert_eq!(
         response.status(),
@@ -1455,7 +1503,10 @@ async fn a_signed_image_loads_without_a_cookie_and_forwards_nothing_of_the_reade
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["content-type"], "image/png");
     assert_eq!(r.headers()["cross-origin-resource-policy"], "cross-origin");
-    assert_eq!(r.headers()["cache-control"], "private, max-age=600, must-revalidate");
+    assert_eq!(
+        r.headers()["cache-control"],
+        "private, max-age=600, must-revalidate"
+    );
     assert!(r.headers().get("x-mw-remote-content").is_none());
     let body = r.bytes().await.unwrap();
     assert_eq!(png_size(&body), (4, 4), "re-encoded, same size");
@@ -1527,7 +1578,9 @@ async fn signing_returns_short_handles_that_resolve_for_the_owner_only() {
     assert_eq!(f.load(&format!("/api/rc/p/{token}")).await.status(), 403);
     // A legacy self-contained token minted before the change still loads.
     assert_eq!(
-        f.load(&format!("/api/rc/i/{}", mint(&claims))).await.status(),
+        f.load(&format!("/api/rc/i/{}", mint(&claims)))
+            .await
+            .status(),
         200
     );
 }
@@ -2039,7 +2092,11 @@ async fn signing_refuses_trackers_and_non_http_urls_and_parts_load_without_a_coo
         ttl <= 3600 && ttl >= 3000,
         "cacheable inline image links stay bounded to one hour: {ttl}"
     );
-    let img = claims_of(&f.db, &token_of(signed["images"][0]["src"].as_str().unwrap())).await;
+    let img = claims_of(
+        &f.db,
+        &token_of(signed["images"][0]["src"].as_str().unwrap()),
+    )
+    .await;
     let ttl = img["x"].as_i64().unwrap() - chrono::Utc::now().timestamp();
     assert!(
         ttl <= 3600 && ttl >= 3000,
@@ -2122,52 +2179,142 @@ async fn locked_policy(f: &Fixture, key: &str, value: Value) {
 #[tokio::test]
 async fn body_image_browser_cache_covers_remote_inline_revalidation_and_policy_changes() {
     let (proxy, seen) = standin_proxy(vec![("image/png".into(), png(4, 4))]).await;
-    let mut f=fixture_with_protection(proxy,"mw-browser-image-cache",&[],true).await;
-    f.email_id="e1".into();f.grant().await;
-    let me=f.user.get(format!("{}/api/me",f.base)).send().await.unwrap().json::<Value>().await.unwrap();
-    let authority=me["storageAuthority"].as_str().expect("verified settings authority");
-    let url="http://1.2.3.4/browser-cache.png";
-    let (status,signed)=f.sign(&[url],&["Mblob1"]).await;assert_eq!(status,200,"{signed}");
-    let first_expiry=claims_of(&f.db,&token_of(&image_src(&signed))).await["x"].as_i64().unwrap();
+    let mut f = fixture_with_protection(proxy, "mw-browser-image-cache", &[], true).await;
+    f.email_id = "e1".into();
+    f.grant().await;
+    let me = f
+        .user
+        .get(format!("{}/api/me", f.base))
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    let authority = me["storageAuthority"]
+        .as_str()
+        .expect("verified settings authority");
+    let url = "http://1.2.3.4/browser-cache.png";
+    let (status, signed) = f.sign(&[url], &["Mblob1"]).await;
+    assert_eq!(status, 200, "{signed}");
+    let first_expiry = claims_of(&f.db, &token_of(&image_src(&signed))).await["x"]
+        .as_i64()
+        .unwrap();
     // Cross a signing timestamp: stable URLs must not only match within one second.
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    let (_,again)=f.sign(&[url],&["Mblob1"]).await;
-    assert_eq!(signed["images"],again["images"]);assert_eq!(signed["parts"],again["parts"]);
-    assert!(claims_of(&f.db,&token_of(&image_src(&again))).await["x"].as_i64().unwrap()>first_expiry);
-    for kind in ["images","parts"] {
-        let src=signed[kind][0]["src"].as_str().unwrap();
-        let response=f.load(src).await;assert_eq!(response.status(),200);
-        assert_eq!(response.headers()["cache-control"],"private, max-age=600, must-revalidate");
-        let etag=response.headers()["etag"].clone();assert!(!response.bytes().await.unwrap().is_empty());
-        let conditional=f.anon.get(format!("{}{src}",f.base)).header("if-none-match",etag).send().await.unwrap();
-        assert_eq!(conditional.status(),304);assert_eq!(conditional.headers()["cache-control"],"private, max-age=600, must-revalidate");assert!(conditional.bytes().await.unwrap().is_empty());
+    let (_, again) = f.sign(&[url], &["Mblob1"]).await;
+    assert_eq!(signed["images"], again["images"]);
+    assert_eq!(signed["parts"], again["parts"]);
+    assert!(
+        claims_of(&f.db, &token_of(&image_src(&again))).await["x"]
+            .as_i64()
+            .unwrap()
+            > first_expiry
+    );
+    for kind in ["images", "parts"] {
+        let src = signed[kind][0]["src"].as_str().unwrap();
+        let response = f.load(src).await;
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.headers()["cache-control"],
+            "private, max-age=600, must-revalidate"
+        );
+        let etag = response.headers()["etag"].clone();
+        assert!(!response.bytes().await.unwrap().is_empty());
+        let conditional = f
+            .anon
+            .get(format!("{}{src}", f.base))
+            .header("if-none-match", etag)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(conditional.status(), 304);
+        assert_eq!(
+            conditional.headers()["cache-control"],
+            "private, max-age=600, must-revalidate"
+        );
+        assert!(conditional.bytes().await.unwrap().is_empty());
     }
-    let write=f.user.put(format!("{}/api/settings/privacy.bodyImageCacheTtlSecs",f.base)).header("x-mailwoman-storage-authority",authority).json(&json!({"value":120})).send().await.unwrap();
-    assert_eq!(write.status(),200,"{}",write.text().await.unwrap());
-    let (_,shorter)=f.sign(&[url],&["Mblob1"]).await;assert_ne!(image_src(&signed),image_src(&shorter));
-    assert_eq!(f.load(&image_src(&shorter)).await.headers()["cache-control"],"private, max-age=120, must-revalidate");
-    let invalid=f.user.put(format!("{}/api/settings/privacy.bodyImageCacheTtlSecs",f.base)).header("x-mailwoman-storage-authority",authority).json(&json!({"value":94608001})).send().await.unwrap();assert_eq!(invalid.status(),422);
-    let maximum=f.user.put(format!("{}/api/settings/privacy.bodyImageCacheTtlSecs",f.base)).header("x-mailwoman-storage-authority",authority).json(&json!({"value":94608000})).send().await.unwrap();assert_eq!(maximum.status(),200);
-    let (_,long_lived)=f.sign(&[url],&["Mblob1"]).await;
-    for kind in ["images","parts"] {
-        let src=long_lived[kind][0]["src"].as_str().unwrap();
-        assert_eq!(f.load(src).await.headers()["cache-control"],"private, max-age=94608000, must-revalidate");
-        let claims=claims_of(&f.db,&token_of(src)).await;
-        assert!(claims["x"].as_i64().unwrap()<=chrono::Utc::now().timestamp()+3600);
+    let write = f
+        .user
+        .put(format!(
+            "{}/api/settings/privacy.bodyImageCacheTtlSecs",
+            f.base
+        ))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"value":120}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(write.status(), 200, "{}", write.text().await.unwrap());
+    let (_, shorter) = f.sign(&[url], &["Mblob1"]).await;
+    assert_ne!(image_src(&signed), image_src(&shorter));
+    assert_eq!(
+        f.load(&image_src(&shorter)).await.headers()["cache-control"],
+        "private, max-age=120, must-revalidate"
+    );
+    let invalid = f
+        .user
+        .put(format!(
+            "{}/api/settings/privacy.bodyImageCacheTtlSecs",
+            f.base
+        ))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"value":94608001}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(invalid.status(), 422);
+    let maximum = f
+        .user
+        .put(format!(
+            "{}/api/settings/privacy.bodyImageCacheTtlSecs",
+            f.base
+        ))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"value":94608000}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(maximum.status(), 200);
+    let (_, long_lived) = f.sign(&[url], &["Mblob1"]).await;
+    for kind in ["images", "parts"] {
+        let src = long_lived[kind][0]["src"].as_str().unwrap();
+        assert_eq!(
+            f.load(src).await.headers()["cache-control"],
+            "private, max-age=94608000, must-revalidate"
+        );
+        let claims = claims_of(&f.db, &token_of(src)).await;
+        assert!(claims["x"].as_i64().unwrap() <= chrono::Utc::now().timestamp() + 3600);
     }
-    locked_policy(&f,"privacy.bodyImageCacheTtlSecs",json!(300)).await;
-    let locked=f.user.put(format!("{}/api/settings/privacy.bodyImageCacheTtlSecs",f.base)).header("x-mailwoman-storage-authority",authority).json(&json!({"value":60})).send().await.unwrap();assert_eq!(locked.status(),403);
-    let (_,admin)=f.sign(&[url],&["Mblob1"]).await;
-    assert_eq!(f.load(&image_src(&admin)).await.headers()["cache-control"],"private, max-age=300, must-revalidate");
-    locked_policy(&f,"privacy.bodyImageCacheEnabled",json!(false)).await;
-    let (_,disabled)=f.sign(&[url],&["Mblob1"]).await;
-    assert_ne!(image_src(&shorter),image_src(&disabled));
-    for kind in ["images","parts"] {
-        let response=f.load(disabled[kind][0]["src"].as_str().unwrap()).await;
-        assert_eq!(response.status(),200);assert_eq!(response.headers()["cache-control"],"private, no-store");
+    locked_policy(&f, "privacy.bodyImageCacheTtlSecs", json!(300)).await;
+    let locked = f
+        .user
+        .put(format!(
+            "{}/api/settings/privacy.bodyImageCacheTtlSecs",
+            f.base
+        ))
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"value":60}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(locked.status(), 403);
+    let (_, admin) = f.sign(&[url], &["Mblob1"]).await;
+    assert_eq!(
+        f.load(&image_src(&admin)).await.headers()["cache-control"],
+        "private, max-age=300, must-revalidate"
+    );
+    locked_policy(&f, "privacy.bodyImageCacheEnabled", json!(false)).await;
+    let (_, disabled) = f.sign(&[url], &["Mblob1"]).await;
+    assert_ne!(image_src(&shorter), image_src(&disabled));
+    for kind in ["images", "parts"] {
+        let response = f.load(disabled[kind][0]["src"].as_str().unwrap()).await;
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
     }
     // Browser preferences never turn off or duplicate the server image cache.
-    assert_eq!(seen.lock().unwrap().connections,1);
+    assert_eq!(seen.lock().unwrap().connections, 1);
 }
 
 #[tokio::test]
@@ -3082,7 +3229,10 @@ async fn batch_without_a_session_or_a_grant_never_fetches() {
     // Signing needs a grant, so mint the tokens while granted, then revoke.
     f.grant().await;
     let (_, signed) = f
-        .sign(&["http://1.2.3.4/batch-a.png", "http://1.2.3.4/batch-b.png"], &[])
+        .sign(
+            &["http://1.2.3.4/batch-a.png", "http://1.2.3.4/batch-b.png"],
+            &[],
+        )
         .await;
     let tokens = batch_tokens(&signed);
     store_at(&f.db)
@@ -3103,7 +3253,11 @@ async fn batch_without_a_session_or_a_grant_never_fetches() {
     for result in body["results"].as_array().unwrap() {
         assert_eq!(result["status"], 403, "{body}");
     }
-    assert_eq!(seen.lock().unwrap().connections, 0, "no fetch without consent");
+    assert_eq!(
+        seen.lock().unwrap().connections,
+        0,
+        "no fetch without consent"
+    );
 }
 
 #[tokio::test]
@@ -3140,7 +3294,10 @@ async fn batch_isolates_a_refused_url_and_serves_the_second_batch_from_the_cache
     let results = body["results"].as_array().unwrap();
     assert_eq!(results.len(), 4);
     assert_eq!(results[0]["status"], 200, "{body}");
-    assert_eq!(results[1]["status"], 403, "SSRF refusal stays per URL: {body}");
+    assert_eq!(
+        results[1]["status"], 403,
+        "SSRF refusal stays per URL: {body}"
+    );
     assert_eq!(results[2]["status"], 200, "{body}");
     assert_eq!(results[3]["status"], 403, "{body}");
     for i in [0, 2] {

@@ -11,20 +11,30 @@ struct Relocation {
 }
 
 fn relocation_state(state: Option<i64>) -> Result<u64, StoreError> {
-    state.and_then(|state| u64::try_from(state).ok())
+    state
+        .and_then(|state| u64::try_from(state).ok())
         .ok_or_else(|| StoreError::Corrupt("move did not record an Email state".into()))
 }
 
 // Written in the same transaction as an authoritative user mutation when
 // the publication owner cannot admit its index update.
-pub(crate) async fn record_index_debt(tx: &mut Tx, account: &str, ids: &[String], mode: &str) -> Result<(), StoreError> {
+pub(crate) async fn record_index_debt(
+    tx: &mut Tx,
+    account: &str,
+    ids: &[String],
+    mode: &str,
+) -> Result<(), StoreError> {
     let sql = if matches!(tx, Tx::Postgres(_)) {
         "INSERT INTO index_publication_journal(account_id,stable_id,mode) SELECT ?1,value,?3 FROM json_array_elements_text(?2::json)"
     } else {
         "INSERT INTO index_publication_journal(account_id,stable_id,mode) SELECT ?1,value,?3 FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM index_publication_journal_control WHERE id=1 AND enabled=1)"
     };
     q(sql)
-        .bind(account).bind(crate::cache::id_list_json(ids)).bind(mode).execute_tx(tx).await?;
+        .bind(account)
+        .bind(crate::cache::id_list_json(ids))
+        .bind(mode)
+        .execute_tx(tx)
+        .await?;
     Ok(())
 }
 
@@ -36,7 +46,11 @@ pub(crate) async fn record_index_debt(tx: &mut Tx, account: &str, ids: &[String]
 /// PostgreSQL the caller holds the per-account body lock, which every ingest
 /// takes before it reads or inserts a thread row, so a concurrent ingest
 /// cannot attach a message to a row deleted here.
-pub(crate) async fn prune_orphan_threads(tx: &mut Tx, account: &str, threads: &[String]) -> Result<u64, StoreError> {
+pub(crate) async fn prune_orphan_threads(
+    tx: &mut Tx,
+    account: &str,
+    threads: &[String],
+) -> Result<u64, StoreError> {
     let sql = if matches!(tx, Tx::Postgres(_)) {
         "DELETE FROM threads WHERE account_id=?1 AND thread_id IN (SELECT value FROM json_array_elements_text(?2::json))
            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id=threads.thread_id)
@@ -46,7 +60,11 @@ pub(crate) async fn prune_orphan_threads(tx: &mut Tx, account: &str, threads: &[
            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id=threads.thread_id)
            AND NOT EXISTS (SELECT 1 FROM sender_controls s WHERE s.account_id=?1 AND s.thread_id=threads.thread_id)"
     };
-    Ok(q(sql).bind(account).bind(crate::cache::id_list_json(threads)).execute_tx(tx).await?)
+    Ok(q(sql)
+        .bind(account)
+        .bind(crate::cache::id_list_json(threads))
+        .execute_tx(tx)
+        .await?)
 }
 
 pub(crate) async fn lock_mailboxes(
@@ -84,12 +102,12 @@ pub(crate) async fn transfer_sqlite_mailbox_counts(
                          WHEN id=?3 THEN unread+1
                          WHEN unread>0 THEN unread-1 ELSE unread END
        WHERE account_id=?1 AND id IN (?2,?3)")
-        .bind(account)
-        .bind(source)
-        .bind(destination)
-        .bind(i64::from(unread))
-        .execute_tx(tx)
-        .await?;
+    .bind(account)
+    .bind(source)
+    .bind(destination)
+    .bind(i64::from(unread))
+    .execute_tx(tx)
+    .await?;
     Ok(())
 }
 
@@ -146,7 +164,8 @@ impl Store {
         items: &[Message],
         touch_mailboxes: bool,
     ) -> Result<Vec<bool>, StoreError> {
-        self.delete_messages_with_index_debt(account_id, items, touch_mailboxes, false).await
+        self.delete_messages_with_index_debt(account_id, items, touch_mailboxes, false)
+            .await
     }
 
     pub async fn delete_messages_with_index_debt(
@@ -158,67 +177,90 @@ impl Store {
     ) -> Result<Vec<bool>, StoreError> {
         let mut order: Vec<usize> = (0..items.len()).collect();
         order.sort_by(|a, b| {
-            (&items[*a].mailbox_id, &items[*a].stable_id).cmp(&(&items[*b].mailbox_id, &items[*b].stable_id))
+            (&items[*a].mailbox_id, &items[*a].stable_id)
+                .cmp(&(&items[*b].mailbox_id, &items[*b].stable_id))
         });
-        crate::backend::write_job!(self.backend, crate::backend::WriteLane::Normal, |tx| async {
-            let mut deleted = vec![false; items.len()];
-            let mut gone: Vec<String> = Vec::new();
-            let mut boxes: Vec<String> = Vec::new();
-            let mut threads: Vec<String> = Vec::new();
-            for &at in &order {
-                let expected = &items[at];
-                if expected.account_id != account_id {
-                    continue;
-                }
-                if lock_mailboxes(tx, &expected.account_id, &expected.mailbox_id, &expected.mailbox_id).await? != 1 {
-                    continue;
-                }
-                let row=q("DELETE FROM messages WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json, thread_id")
+        crate::backend::write_job!(
+            self.backend,
+            crate::backend::WriteLane::Normal,
+            |tx| async {
+                let mut deleted = vec![false; items.len()];
+                let mut gone: Vec<String> = Vec::new();
+                let mut boxes: Vec<String> = Vec::new();
+                let mut threads: Vec<String> = Vec::new();
+                for &at in &order {
+                    let expected = &items[at];
+                    if expected.account_id != account_id {
+                        continue;
+                    }
+                    if lock_mailboxes(
+                        tx,
+                        &expected.account_id,
+                        &expected.mailbox_id,
+                        &expected.mailbox_id,
+                    )
+                    .await?
+                        != 1
+                    {
+                        continue;
+                    }
+                    let row=q("DELETE FROM messages WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json, thread_id")
                     .bind(&expected.stable_id).bind(&expected.account_id).bind(&expected.mailbox_id).bind(i64::from(expected.uidvalidity)).bind(i64::from(expected.uid)).bind(&expected.cache_revision).bind(expected.blob_ref.as_deref()).fetch_all_tx(tx).await?;
-                let Some(row) = row.first() else { continue };
-                if let Some(thread) = row.get_opt_string("thread_id")
-                    && !threads.contains(&thread)
-                {
-                    threads.push(thread);
-                }
-                q("DELETE FROM message_embeddings WHERE stable_id=?1 AND account_id=?2")
-                    .bind(&expected.stable_id)
-                    .bind(&expected.account_id)
-                    .execute_tx(tx)
-                    .await?;
-                q("UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END WHERE id=?1 AND account_id=?2").bind(&expected.mailbox_id).bind(&expected.account_id).execute_tx(tx).await?;
-                if crate::cache::flags_json_is_unread(&row.get_string("flags_json")) {
-                    q("UPDATE mailboxes SET unread=unread-1 WHERE id=?1 AND account_id=?2 AND unread>0")
+                    let Some(row) = row.first() else { continue };
+                    if let Some(thread) = row.get_opt_string("thread_id")
+                        && !threads.contains(&thread)
+                    {
+                        threads.push(thread);
+                    }
+                    q("DELETE FROM message_embeddings WHERE stable_id=?1 AND account_id=?2")
+                        .bind(&expected.stable_id)
+                        .bind(&expected.account_id)
+                        .execute_tx(tx)
+                        .await?;
+                    q("UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END WHERE id=?1 AND account_id=?2").bind(&expected.mailbox_id).bind(&expected.account_id).execute_tx(tx).await?;
+                    if crate::cache::flags_json_is_unread(&row.get_string("flags_json")) {
+                        q("UPDATE mailboxes SET unread=unread-1 WHERE id=?1 AND account_id=?2 AND unread>0")
                         .bind(&expected.mailbox_id)
                         .bind(&expected.account_id)
                         .execute_tx(tx)
                         .await?;
+                    }
+                    deleted[at] = true;
+                    gone.push(expected.stable_id.clone());
+                    if !boxes.contains(&expected.mailbox_id) {
+                        boxes.push(expected.mailbox_id.clone());
+                    }
                 }
-                deleted[at] = true;
-                gone.push(expected.stable_id.clone());
-                if !boxes.contains(&expected.mailbox_id) {
-                    boxes.push(expected.mailbox_id.clone());
+                if !threads.is_empty() {
+                    prune_orphan_threads(tx, account_id, &threads).await?;
                 }
-            }
-            if !threads.is_empty() {
-                prune_orphan_threads(tx, account_id, &threads).await?;
-            }
-            if !gone.is_empty() {
-                if defer_index { record_index_debt(tx, account_id, &gone, "delete").await?; }
-                // On PostgreSQL lock_mailboxes already holds the per-account
-                // change-log lock (lock_body_account).
-                let dialect = self.backend.dialect();
-                crate::v2::record_changes_insert(dialect, account_id, "Email", &gone, "destroyed")
+                if !gone.is_empty() {
+                    if defer_index {
+                        record_index_debt(tx, account_id, &gone, "delete").await?;
+                    }
+                    // On PostgreSQL lock_mailboxes already holds the per-account
+                    // change-log lock (lock_body_account).
+                    let dialect = self.backend.dialect();
+                    crate::v2::record_changes_insert(
+                        dialect,
+                        account_id,
+                        "Email",
+                        &gone,
+                        "destroyed",
+                    )
                     .fetch_all_tx(tx)
                     .await?;
-                if touch_mailboxes {
-                    crate::v2::record_changes_insert(dialect, account_id, "Mailbox", &boxes, "updated")
+                    if touch_mailboxes {
+                        crate::v2::record_changes_insert(
+                            dialect, account_id, "Mailbox", &boxes, "updated",
+                        )
                         .fetch_all_tx(tx)
                         .await?;
+                    }
                 }
+                Ok::<_, StoreError>(deleted)
             }
-            Ok::<_, StoreError>(deleted)
-        })
+        )
     }
     /// Apply flags only to the still-current original source, with the unread
     /// counter in the same transaction. Existing callers own change history.
@@ -229,31 +271,35 @@ impl Store {
     ) -> Result<bool, StoreError> {
         // One write job: a savepoint in the group writer's batch with
         // MW_SQLITE_WRITER=group, otherwise its own transaction, as before.
-        crate::backend::write_job!(self.backend, crate::backend::WriteLane::Normal, |tx| async {
-            if lock_mailboxes(
-                tx,
-                &expected.account_id,
-                &expected.mailbox_id,
-                &expected.mailbox_id,
-            )
-            .await?
-                != 1
-            {
-                return Ok(false);
-            }
-            let n=q("UPDATE messages SET flags_json=?8 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL))")
+        crate::backend::write_job!(
+            self.backend,
+            crate::backend::WriteLane::Normal,
+            |tx| async {
+                if lock_mailboxes(
+                    tx,
+                    &expected.account_id,
+                    &expected.mailbox_id,
+                    &expected.mailbox_id,
+                )
+                .await?
+                    != 1
+                {
+                    return Ok(false);
+                }
+                let n=q("UPDATE messages SET flags_json=?8 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL))")
                 .bind(&expected.stable_id).bind(&expected.account_id).bind(&expected.mailbox_id).bind(i64::from(expected.uidvalidity)).bind(i64::from(expected.uid)).bind(&expected.cache_revision).bind(expected.blob_ref.as_deref()).bind(flags).execute_tx(tx).await?;
-            if n == 0 {
-                return Ok(false);
+                if n == 0 {
+                    return Ok(false);
+                }
+                let old = crate::cache::flags_json_is_unread(&expected.flags_json);
+                let new = crate::cache::flags_json_is_unread(flags);
+                if old != new {
+                    let delta = if new { 1i64 } else { -1i64 };
+                    q("UPDATE mailboxes SET unread=CASE WHEN unread+?1<0 THEN 0 ELSE unread+?1 END WHERE id=?2 AND account_id=?3").bind(delta).bind(&expected.mailbox_id).bind(&expected.account_id).execute_tx(tx).await?;
+                }
+                Ok::<_, StoreError>(true)
             }
-            let old = crate::cache::flags_json_is_unread(&expected.flags_json);
-            let new = crate::cache::flags_json_is_unread(flags);
-            if old != new {
-                let delta = if new { 1i64 } else { -1i64 };
-                q("UPDATE mailboxes SET unread=CASE WHEN unread+?1<0 THEN 0 ELSE unread+?1 END WHERE id=?2 AND account_id=?3").bind(delta).bind(&expected.mailbox_id).bind(&expected.account_id).execute_tx(tx).await?;
-            }
-            Ok::<_, StoreError>(true)
-        })
+        )
     }
 
     /// Mirror an upstream move only if its complete original source still
@@ -265,7 +311,14 @@ impl Store {
         uid: u32,
         uidvalidity: u32,
     ) -> Result<bool, StoreError> {
-        self.relocate_message_if_current_with_index_debt(expected, destination, uid, uidvalidity, false).await
+        self.relocate_message_if_current_with_index_debt(
+            expected,
+            destination,
+            uid,
+            uidvalidity,
+            false,
+        )
+        .await
     }
 
     /// Like `relocate_message_if_current`, with optional durable index work.
@@ -278,7 +331,10 @@ impl Store {
         uidvalidity: u32,
         defer_index: bool,
     ) -> Result<bool, StoreError> {
-        Ok(self.relocate_inner(expected, destination, uid, uidvalidity, false, defer_index).await?.is_some())
+        Ok(self
+            .relocate_inner(expected, destination, uid, uidvalidity, false, defer_index)
+            .await?
+            .is_some())
     }
     /// [`Store::relocate_message_if_current`] with its change rows in the SAME
     /// transaction (W11): an Email row for the message and one Mailbox row each
@@ -291,7 +347,8 @@ impl Store {
         uid: u32,
         uidvalidity: u32,
     ) -> Result<bool, StoreError> {
-        self.relocate_message_with_index_debt(expected, destination, uid, uidvalidity, false).await
+        self.relocate_message_with_index_debt(expected, destination, uid, uidvalidity, false)
+            .await
     }
     pub async fn relocate_message_with_index_debt(
         &self,
@@ -301,7 +358,16 @@ impl Store {
         uidvalidity: u32,
         defer_index: bool,
     ) -> Result<bool, StoreError> {
-        Ok(self.relocate_message_with_index_debt_state(expected, destination, uid, uidvalidity, defer_index).await?.is_some())
+        Ok(self
+            .relocate_message_with_index_debt_state(
+                expected,
+                destination,
+                uid,
+                uidvalidity,
+                defer_index,
+            )
+            .await?
+            .is_some())
     }
 
     /// The Email state recorded by the committed relocation and its optional
@@ -314,7 +380,9 @@ impl Store {
         uidvalidity: u32,
         defer_index: bool,
     ) -> Result<Option<u64>, StoreError> {
-        Ok(self.relocate_inner(expected, destination, uid, uidvalidity, true, defer_index).await?
+        Ok(self
+            .relocate_inner(expected, destination, uid, uidvalidity, true, defer_index)
+            .await?
             .and_then(|move_result| move_result.email_state))
     }
     async fn relocate_inner(
@@ -327,59 +395,85 @@ impl Store {
         defer_index: bool,
     ) -> Result<Option<Relocation>, StoreError> {
         if self.backend.dialect() == crate::backend::Dialect::Postgres {
-            return self.relocate_pg(expected, destination, uid, uidvalidity, record, defer_index).await;
+            return self
+                .relocate_pg(expected, destination, uid, uidvalidity, record, defer_index)
+                .await;
         }
         // One write job: a savepoint in the group writer's batch with
         // MW_SQLITE_WRITER=group, otherwise its own transaction, as before.
-        crate::backend::write_job!(self.backend, crate::backend::WriteLane::Normal, |tx| async {
-        let count = lock_mailboxes(
-            tx,
-            &expected.account_id,
-            &expected.mailbox_id,
-            destination,
-        )
-        .await?;
-        if count
-            != if expected.mailbox_id == destination {
-                1
-            } else {
-                2
-            }
-        {
-            return Ok(None);
-        }
-        let row=q("UPDATE messages SET mailbox_id=?8,uid=?9,uidvalidity=?10 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json")
+        crate::backend::write_job!(
+            self.backend,
+            crate::backend::WriteLane::Normal,
+            |tx| async {
+                let count =
+                    lock_mailboxes(tx, &expected.account_id, &expected.mailbox_id, destination)
+                        .await?;
+                if count
+                    != if expected.mailbox_id == destination {
+                        1
+                    } else {
+                        2
+                    }
+                {
+                    return Ok(None);
+                }
+                let row=q("UPDATE messages SET mailbox_id=?8,uid=?9,uidvalidity=?10 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING flags_json")
             .bind(&expected.stable_id).bind(&expected.account_id).bind(&expected.mailbox_id).bind(i64::from(expected.uidvalidity)).bind(i64::from(expected.uid)).bind(&expected.cache_revision).bind(expected.blob_ref.as_deref()).bind(destination).bind(i64::from(uid)).bind(i64::from(uidvalidity)).fetch_all_tx(tx).await?;
-        let Some(row) = row.first() else {
-            return Ok(None);
-        };
-        if defer_index {
-            record_index_debt(tx, &expected.account_id, std::slice::from_ref(&expected.stable_id), "metadata").await?;
-        }
-        if expected.mailbox_id != destination {
-            transfer_sqlite_mailbox_counts(
-                tx, &expected.account_id, &expected.mailbox_id, destination,
-                crate::cache::flags_json_is_unread(&row.get_string("flags_json")),
-            ).await?;
-        }
-        let email_state = if record {
-            let dialect = self.backend.dialect();
-            let email = crate::v2::record_changes_insert(dialect, &expected.account_id, "Email", std::slice::from_ref(&expected.stable_id), "updated")
-                .fetch_all_tx(tx)
-                .await?;
-            let mut boxes = vec![expected.mailbox_id.clone()];
-            if expected.mailbox_id != destination {
-                boxes.push(destination.to_owned());
+                let Some(row) = row.first() else {
+                    return Ok(None);
+                };
+                if defer_index {
+                    record_index_debt(
+                        tx,
+                        &expected.account_id,
+                        std::slice::from_ref(&expected.stable_id),
+                        "metadata",
+                    )
+                    .await?;
+                }
+                if expected.mailbox_id != destination {
+                    transfer_sqlite_mailbox_counts(
+                        tx,
+                        &expected.account_id,
+                        &expected.mailbox_id,
+                        destination,
+                        crate::cache::flags_json_is_unread(&row.get_string("flags_json")),
+                    )
+                    .await?;
+                }
+                let email_state = if record {
+                    let dialect = self.backend.dialect();
+                    let email = crate::v2::record_changes_insert(
+                        dialect,
+                        &expected.account_id,
+                        "Email",
+                        std::slice::from_ref(&expected.stable_id),
+                        "updated",
+                    )
+                    .fetch_all_tx(tx)
+                    .await?;
+                    let mut boxes = vec![expected.mailbox_id.clone()];
+                    if expected.mailbox_id != destination {
+                        boxes.push(destination.to_owned());
+                    }
+                    crate::v2::record_changes_insert(
+                        dialect,
+                        &expected.account_id,
+                        "Mailbox",
+                        &boxes,
+                        "updated",
+                    )
+                    .fetch_all_tx(tx)
+                    .await?;
+                    Some(relocation_state(
+                        email.first().map(|row| row.get_i64("state")),
+                    )?)
+                } else {
+                    None
+                };
+                Ok::<_, StoreError>(Some(Relocation { email_state }))
             }
-            crate::v2::record_changes_insert(dialect, &expected.account_id, "Mailbox", &boxes, "updated")
-                .fetch_all_tx(tx)
-                .await?;
-            Some(relocation_state(email.first().map(|row| row.get_i64("state")))?)
-        } else {
-            None
-        };
-        Ok::<_, StoreError>(Some(Relocation { email_state }))
-        })
+        )
     }
     /// PostgreSQL form of `relocate_inner`: the same locks (advisory, account,
     /// both mailboxes in id order) in one statement, then the CAS update, both
@@ -402,8 +496,11 @@ impl Store {
         if moves {
             boxes.push(destination.to_owned());
         }
-        crate::backend::write_job!(self.backend, crate::backend::WriteLane::Normal, |tx| async {
-            let lock = q("WITH adv AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtextextended(?1,719304))),
+        crate::backend::write_job!(
+            self.backend,
+            crate::backend::WriteLane::Normal,
+            |tx| async {
+                let lock = q("WITH adv AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtextextended(?1,719304))),
                  acc AS MATERIALIZED (SELECT id FROM accounts WHERE id=?1 AND (SELECT count(*) FROM adv) >= 0 FOR KEY SHARE)
                  SELECT CAST((SELECT count(*) FROM acc) AS BIGINT) AS a,
                         CAST(count(*) AS BIGINT) AS n
@@ -413,15 +510,15 @@ impl Store {
                 .bind(destination)
                 .fetch_all_tx(tx)
                 .await?;
-            let row = lock.first().ok_or(StoreError::NotFound)?;
-            if row.get_i64("a") == 0 {
-                return Err(StoreError::NotFound);
-            }
-            if row.get_i64("n") != if moves { 2 } else { 1 } {
-                return Ok(None);
-            }
-            let now = chrono::Utc::now().to_rfc3339();
-            let done = q("WITH upd AS (UPDATE messages SET mailbox_id=?8,uid=?9,uidvalidity=?10 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING 1),
+                let row = lock.first().ok_or(StoreError::NotFound)?;
+                if row.get_i64("a") == 0 {
+                    return Err(StoreError::NotFound);
+                }
+                if row.get_i64("n") != if moves { 2 } else { 1 } {
+                    return Ok(None);
+                }
+                let now = chrono::Utc::now().to_rfc3339();
+                let done = q("WITH upd AS (UPDATE messages SET mailbox_id=?8,uid=?9,uidvalidity=?10 WHERE stable_id=?1 AND account_id=?2 AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 AND cache_revision=?6 AND (blob_ref=?7 OR (blob_ref IS NULL AND ?7 IS NULL)) RETURNING 1),
                  src AS (UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END,
                                              unread=CASE WHEN ?12=1 AND unread>0 THEN unread-1 ELSE unread END
                          WHERE id=?3 AND account_id=?2 AND ?11=1 AND EXISTS(SELECT 1 FROM upd) RETURNING 1),
@@ -451,12 +548,15 @@ impl Store {
                 .bind(crate::cache::id_list_json(&boxes)).bind(i64::from(defer_index))
                 .fetch_all_tx(tx)
                 .await?;
-            let Some(row) = done.first().filter(|row| row.get_i64("n") == 1) else {
-                return Ok(None);
-            };
-            let email_state = record.then(|| relocation_state(row.get_opt_i64("email_state"))).transpose()?;
-            Ok::<_, StoreError>(Some(Relocation { email_state }))
-        })
+                let Some(row) = done.first().filter(|row| row.get_i64("n") == 1) else {
+                    return Ok(None);
+                };
+                let email_state = record
+                    .then(|| relocation_state(row.get_opt_i64("email_state")))
+                    .transpose()?;
+                Ok::<_, StoreError>(Some(Relocation { email_state }))
+            }
+        )
     }
     /// Delete a mailbox only while empty, after locking its parent row against
     /// concurrent ingest. Never cascade messages that arrived after enumeration.

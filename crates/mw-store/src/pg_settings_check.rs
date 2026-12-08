@@ -37,7 +37,11 @@ pub struct ServerSetting {
 fn bytes(setting: &ServerSetting) -> Option<u64> {
     let value: u64 = setting.setting.parse().ok()?;
     let digits = setting.unit.bytes().take_while(u8::is_ascii_digit).count();
-    let count: u64 = if digits == 0 { 1 } else { setting.unit[..digits].parse().ok()? };
+    let count: u64 = if digits == 0 {
+        1
+    } else {
+        setting.unit[..digits].parse().ok()?
+    };
     let scale: u64 = match &setting.unit[digits..] {
         "B" => 1,
         "kB" => 1024,
@@ -53,9 +57,18 @@ pub fn assess(settings: &[ServerSetting], app_cpus: u32) -> Vec<String> {
     let get = |name: &str| settings.iter().find(|s| s.name == name);
     let mut warnings = Vec::new();
     for (name, consequence) in [
-        ("fsync", "a crash or power loss can lose acknowledged writes and corrupt the database"),
-        ("full_page_writes", "a crash or power loss during a page write can leave a torn page the database cannot repair"),
-        ("synchronous_commit", "a crash of the database server loses the most recent acknowledged writes (up to about three times wal_writer_delay)"),
+        (
+            "fsync",
+            "a crash or power loss can lose acknowledged writes and corrupt the database",
+        ),
+        (
+            "full_page_writes",
+            "a crash or power loss during a page write can leave a torn page the database cannot repair",
+        ),
+        (
+            "synchronous_commit",
+            "a crash of the database server loses the most recent acknowledged writes (up to about three times wal_writer_delay)",
+        ),
     ] {
         if get(name).is_some_and(|s| s.setting == "off") {
             warnings.push(format!("{name}=off: {consequence}; {GUIDE}"));
@@ -119,7 +132,11 @@ mod tests {
     use super::*;
 
     fn s(name: &str, setting: &str, unit: &str) -> ServerSetting {
-        ServerSetting { name: name.into(), setting: setting.into(), unit: unit.into() }
+        ServerSetting {
+            name: name.into(),
+            setting: setting.into(),
+            unit: unit.into(),
+        }
     }
     fn stock() -> Vec<ServerSetting> {
         vec![
@@ -133,8 +150,14 @@ mod tests {
 
     #[test]
     fn units_convert_to_bytes() {
-        assert_eq!(bytes(&s("shared_buffers", "16384", "8kB")), Some(128 * 1024 * 1024));
-        assert_eq!(bytes(&s("max_wal_size", "1024", "MB")), Some(1024 * 1024 * 1024));
+        assert_eq!(
+            bytes(&s("shared_buffers", "16384", "8kB")),
+            Some(128 * 1024 * 1024)
+        );
+        assert_eq!(
+            bytes(&s("max_wal_size", "1024", "MB")),
+            Some(1024 * 1024 * 1024)
+        );
         assert_eq!(bytes(&s("work_mem", "4096", "kB")), Some(4 * 1024 * 1024));
         assert_eq!(bytes(&s("fsync", "on", "")), None);
         assert_eq!(bytes(&s("x", "1", "ms")), None);
@@ -144,8 +167,14 @@ mod tests {
     fn stock_settings_warn_only_on_a_host_with_resources() {
         let warnings = assess(&stock(), 8);
         assert_eq!(warnings.len(), 2, "{warnings:?}");
-        assert!(warnings[0].starts_with("shared_buffers is 128 MB"), "{warnings:?}");
-        assert!(warnings[1].starts_with("max_wal_size is 1024 MB"), "{warnings:?}");
+        assert!(
+            warnings[0].starts_with("shared_buffers is 128 MB"),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings[1].starts_with("max_wal_size is 1024 MB"),
+            "{warnings:?}"
+        );
         assert!(assess(&stock(), RESOURCE_CPUS - 1).is_empty());
     }
 
@@ -165,13 +194,19 @@ mod tests {
     fn durability_off_always_warns() {
         let mut settings = stock();
         for setting in &mut settings {
-            if matches!(setting.name.as_str(), "fsync" | "full_page_writes" | "synchronous_commit") {
+            if matches!(
+                setting.name.as_str(),
+                "fsync" | "full_page_writes" | "synchronous_commit"
+            ) {
                 setting.setting = "off".into();
             }
         }
         let warnings = assess(&settings, 1);
         assert_eq!(warnings.len(), 3, "{warnings:?}");
-        assert!(warnings.iter().all(|w| w.contains("=off: ")), "{warnings:?}");
+        assert!(
+            warnings.iter().all(|w| w.contains("=off: ")),
+            "{warnings:?}"
+        );
         // `local` and `remote_write` keep local durability: no warning.
         let mut local = stock();
         local[2].setting = "local".into();
@@ -184,12 +219,18 @@ mod tests {
             mw_test_gate::skip("PostgreSQL settings check: MW_TEST_PG not configured");
             return;
         };
-        let store = Store::open_postgres(&url, crate::ServerKey::generate()).await.unwrap();
-        let crate::backend::Backend::Postgres(pool) = &store.backend else { unreachable!() };
-        let shared: i64 = sqlx::query_scalar("SELECT setting::bigint FROM pg_settings WHERE name='shared_buffers'")
-            .fetch_one(pool)
+        let store = Store::open_postgres(&url, crate::ServerKey::generate())
             .await
             .unwrap();
+        let crate::backend::Backend::Postgres(pool) = &store.backend else {
+            unreachable!()
+        };
+        let shared: i64 = sqlx::query_scalar(
+            "SELECT setting::bigint FROM pg_settings WHERE name='shared_buffers'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
         let warnings = store.postgres_settings_warnings(64).await;
         let stock_buffers = shared * 8192 <= STOCK_SHARED_BUFFERS as i64;
         assert_eq!(
@@ -198,7 +239,13 @@ mod tests {
             "{warnings:?}"
         );
         // A one-CPU host never gets the sizing advice.
-        assert!(store.postgres_settings_warnings(1).await.iter().all(|w| w.contains("=off: ")));
+        assert!(
+            store
+                .postgres_settings_warnings(1)
+                .await
+                .iter()
+                .all(|w| w.contains("=off: "))
+        );
         store.close().await;
     }
 }

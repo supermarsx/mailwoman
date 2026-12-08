@@ -848,7 +848,9 @@ async fn on_success_update_email_files_the_sent_draft() {
         "{resp}"
     );
     assert_eq!(h.submitter.delivered(), 1);
-    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap();
+    let id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap();
     let history = submission(&h, id).await;
     assert_eq!(history["emailId"], draft);
     assert!(history.get("mailwomanSentEmailId").is_none());
@@ -1022,9 +1024,14 @@ async fn without_on_success_a_copy_is_filed_and_the_draft_removed() {
     let in_sent = emails_in(&h, &sent).await;
     assert_eq!(in_sent.len(), 1, "a copy is in Sent");
     assert_ne!(in_sent[0], draft);
-    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap();
+    let id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap();
     let history = submission(&h, id).await;
-    assert_eq!(history["emailId"], draft, "the submitted ID stays unchanged");
+    assert_eq!(
+        history["emailId"], draft,
+        "the submitted ID stays unchanged"
+    );
     assert_eq!(history["mailwomanSentEmailId"], in_sent[0]);
 }
 
@@ -1115,12 +1122,18 @@ async fn queued_draft_submission(h: &Harness, extra: Value) -> Value {
 async fn a_recalled_submission_is_never_sent_and_a_second_recall_is_refused() {
     let h = setup(Smtp::Deliver).await;
     let resp = queued_draft_submission(&h, json!({ "mailwomanHoldSeconds": 60 })).await;
-    let sub_id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap().to_string();
+    let sub_id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(h.submitter.calls(), 0, "held for the undo window");
 
     let cancel = json!({ "update": { sub_id.clone(): { "undoStatus": "canceled" } } });
     let first = submission_set(&h, cancel.clone()).await;
-    assert!(result(&first, "s")["updated"].get(&sub_id).is_some(), "{first}");
+    assert!(
+        result(&first, "s")["updated"].get(&sub_id).is_some(),
+        "{first}"
+    );
     let second = submission_set(&h, cancel).await;
     assert_not_updated(&second, &sub_id, "invalidArguments");
     assert_not_updated(&release(&h, &sub_id).await, &sub_id, "invalidArguments");
@@ -1135,11 +1148,21 @@ async fn a_recalled_submission_is_never_sent_and_a_second_recall_is_refused() {
 async fn a_sent_submission_cannot_be_recalled() {
     let h = setup(Smtp::Deliver).await;
     let resp = queued_draft_submission(&h, json!({ "mailwomanHoldSeconds": 60 })).await;
-    let sub_id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap().to_string();
+    let sub_id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     release(&h, &sub_id).await;
     assert_eq!(h.submitter.delivered(), 1);
-    let resp = submission_set(&h, json!({ "update": { sub_id.clone(): { "undoStatus": "canceled" } } })).await;
-    assert!(result(&resp, "s")["updated"].get(&sub_id).is_none(), "{resp}");
+    let resp = submission_set(
+        &h,
+        json!({ "update": { sub_id.clone(): { "undoStatus": "canceled" } } }),
+    )
+    .await;
+    assert!(
+        result(&resp, "s")["updated"].get(&sub_id).is_none(),
+        "{resp}"
+    );
     tick_long_after(&h).await;
     assert_eq!(h.submitter.delivered(), 1, "delivered exactly once");
 }
@@ -1151,7 +1174,10 @@ async fn a_scheduled_send_waits_for_its_time_and_catches_up_after_downtime() {
     let h = setup(Smtp::Deliver).await;
     let at = (Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
     let resp = queued_draft_submission(&h, json!({ "sendAt": at })).await;
-    assert!(result(&resp, "s")["created"]["send"]["id"].is_string(), "{resp}");
+    assert!(
+        result(&resp, "s")["created"]["send"]["id"].is_string(),
+        "{resp}"
+    );
     h.engine.dispatch_tick_at(Utc::now()).await.unwrap();
     assert_eq!(h.submitter.calls(), 0, "not due yet");
     h.engine
@@ -1177,8 +1203,8 @@ async fn a_missed_explicit_schedule_does_not_send_inline_or_enter_the_queue() {
     let h = setup(Smtp::Deliver).await;
     let account_session = h.engine.session_json_for(&h.account_id, "me@example.org");
     assert_eq!(
-        account_session["accounts"][&h.account_id]["accountCapabilities"]
-            ["urn:ietf:params:jmap:submission"]["mailwomanRequireFutureSendAt"],
+        account_session["accounts"][&h.account_id]["accountCapabilities"]["urn:ietf:params:jmap:submission"]
+            ["mailwomanRequireFutureSendAt"],
         true
     );
     let missed = (Utc::now() - chrono::Duration::seconds(1)).to_rfc3339();
@@ -1193,7 +1219,12 @@ async fn a_missed_explicit_schedule_does_not_send_inline_or_enter_the_queue() {
         "{response}"
     );
     assert!(
-        h.engine.store().list_submissions(&h.account_id).await.unwrap().is_empty()
+        h.engine
+            .store()
+            .list_submissions(&h.account_id)
+            .await
+            .unwrap()
+            .is_empty()
     );
     tick_long_after(&h).await;
     assert_eq!(h.submitter.calls(), 0);
@@ -1238,12 +1269,13 @@ async fn outbox_pages_include_schedules_older_than_recent_history() {
             .await
             .unwrap();
     }
-    assert!(h
-        .engine
-        .store()
-        .record_submission_failure("schedule", "TEMPFAIL", Some(&at), "pending")
-        .await
-        .unwrap());
+    assert!(
+        h.engine
+            .store()
+            .record_submission_failure("schedule", "TEMPFAIL", Some(&at), "pending")
+            .await
+            .unwrap()
+    );
 
     let response = jmap(
         &h,
@@ -1278,7 +1310,10 @@ async fn outbox_pages_include_schedules_older_than_recent_history() {
     assert_eq!(result(&response, "last")["position"], 1);
     assert_eq!(result(&response, "end")["ids"], json!([]));
     assert_eq!(result(&response, "end")["position"], 2);
-    assert_eq!(result(&response, "canceled")["ids"], json!(["recent-failed"]));
+    assert_eq!(
+        result(&response, "canceled")["ids"],
+        json!(["recent-failed"])
+    );
     let explicit = result(&response, "explicit");
     let ids: Vec<_> = explicit["list"]
         .as_array()
@@ -1296,13 +1331,19 @@ async fn the_recall_cap_shortens_the_hold_and_allow_recall_off_sends_at_once() {
     let h = setup(Smtp::Deliver).await;
     set_policy(&h, "mail.send.recallDelayMaxSeconds", "5").await;
     let resp = queued_draft_submission(&h, json!({ "mailwomanHoldSeconds": 600 })).await;
-    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap().to_string();
+    let id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(submission(&h, &id).await["mailwomanHoldSeconds"], 5);
     assert_eq!(h.submitter.calls(), 0);
 
     set_policy(&h, "mail.send.allowRecall", "false").await;
     let resp = queued_draft_submission(&h, json!({ "mailwomanHoldSeconds": 60 })).await;
-    assert!(result(&resp, "s")["created"]["send"]["id"].is_string(), "{resp}");
+    assert!(
+        result(&resp, "s")["created"]["send"]["id"].is_string(),
+        "{resp}"
+    );
     assert_eq!(h.submitter.delivered(), 1, "no hold: sent by the create");
 }
 
@@ -1313,11 +1354,17 @@ async fn the_scheduling_horizon_refuses_a_send_time_too_far_ahead() {
     let far = (Utc::now() + chrono::Duration::hours(2)).to_rfc3339();
     let resp = queued_draft_submission(&h, json!({ "sendAt": far })).await;
     let set = result(&resp, "s");
-    assert_eq!(set["notCreated"]["send"]["type"], "invalidProperties", "{resp}");
+    assert_eq!(
+        set["notCreated"]["send"]["type"], "invalidProperties",
+        "{resp}"
+    );
     assert_eq!(set["notCreated"]["send"]["properties"], json!(["sendAt"]));
     let near = (Utc::now() + chrono::Duration::minutes(30)).to_rfc3339();
     let resp = queued_draft_submission(&h, json!({ "sendAt": near })).await;
-    assert!(result(&resp, "s")["created"]["send"]["id"].is_string(), "{resp}");
+    assert!(
+        result(&resp, "s")["created"]["send"]["id"].is_string(),
+        "{resp}"
+    );
 }
 
 #[tokio::test]
@@ -1326,13 +1373,23 @@ async fn the_queue_limit_refuses_the_next_send_and_drops_nothing() {
     set_policy(&h, "mail.send.maxQueued", "2").await;
     for _ in 0..2 {
         let resp = queued_draft_submission(&h, json!({ "mailwomanHoldSeconds": 60 })).await;
-        assert!(result(&resp, "s")["created"]["send"]["id"].is_string(), "{resp}");
+        assert!(
+            result(&resp, "s")["created"]["send"]["id"].is_string(),
+            "{resp}"
+        );
     }
     let resp = queued_draft_submission(&h, json!({ "mailwomanHoldSeconds": 60 })).await;
-    assert_eq!(result(&resp, "s")["notCreated"]["send"]["type"], "overQuota", "{resp}");
+    assert_eq!(
+        result(&resp, "s")["notCreated"]["send"]["type"],
+        "overQuota",
+        "{resp}"
+    );
     // An immediate send is not queued, so the limit does not apply to it.
     let resp = queued_draft_submission(&h, json!({})).await;
-    assert!(result(&resp, "s")["created"]["send"]["id"].is_string(), "{resp}");
+    assert!(
+        result(&resp, "s")["created"]["send"]["id"].is_string(),
+        "{resp}"
+    );
     assert_eq!(h.submitter.delivered(), 1);
 }
 
@@ -1356,7 +1413,11 @@ async fn a_scheduled_send_time_can_be_edited_with_compare_and_set() {
         json!({ "update": { sub_id: { "sendAt": second, "mailwomanIfSendAt": first } } }),
     )
     .await;
-    assert_eq!(result(&resp, "s")["updated"][sub_id]["sendAt"], second, "{resp}");
+    assert_eq!(
+        result(&resp, "s")["updated"][sub_id]["sendAt"],
+        second,
+        "{resp}"
+    );
     let row = submission(&h, sub_id).await;
     assert_eq!(row["sendAt"], second);
     assert_eq!(row["undoStatus"], "pending");
@@ -1378,7 +1439,11 @@ async fn a_scheduled_send_time_can_be_edited_with_compare_and_set() {
     for bad in [past, "tomorrow".to_string(), far] {
         let resp = submission_set(&h, json!({ "update": { sub_id: { "sendAt": bad } } })).await;
         assert_not_updated(&resp, sub_id, "invalidProperties");
-        assert_eq!(submission(&h, sub_id).await["sendAt"], second, "after {bad}");
+        assert_eq!(
+            submission(&h, sub_id).await["sendAt"],
+            second,
+            "after {bad}"
+        );
     }
 
     // The moved time is the one the dispatcher honours: not sent before it.
@@ -1436,7 +1501,11 @@ async fn a_chosen_folder_receives_the_copy_and_the_append() {
     assert_eq!(e["mailboxIds"], json!({ inbox.clone(): true }), "{e}");
     assert!(e["keywords"].get("$draft").is_none(), "{e}");
     assert!(emails_in(&h, &sent).await.is_empty(), "nothing in Sent");
-    assert_eq!(h.backend.appended_to("INBOX").len(), 1, "one APPEND to the chosen folder");
+    assert_eq!(
+        h.backend.appended_to("INBOX").len(),
+        1,
+        "one APPEND to the chosen folder"
+    );
     assert!(h.backend.appended_to("Sent").is_empty(), "none to Sent");
 }
 
@@ -1455,7 +1524,9 @@ async fn skip_copy_files_nothing_and_appends_nothing() {
     )
     .await;
     assert_eq!(h.submitter.delivered(), 1);
-    let id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap();
+    let id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap();
     let history = submission(&h, id).await;
     assert_eq!(history["emailId"], draft);
     assert!(history.get("mailwomanSentEmailId").is_none());
@@ -1483,7 +1554,10 @@ async fn a_scheduled_send_reports_and_then_files_the_chosen_folder() {
         }),
     )
     .await;
-    let sub_id = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap().to_string();
+    let sub_id = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(
         submission(&h, &sub_id).await["mailwomanSentCopy"],
         json!({ "mailboxId": inbox }),
@@ -1493,7 +1567,10 @@ async fn a_scheduled_send_reports_and_then_files_the_chosen_folder() {
 
     tick_long_after(&h).await;
     assert_eq!(h.submitter.delivered(), 1);
-    assert_eq!(email(&h, &draft).await["mailboxIds"], json!({ inbox.clone(): true }));
+    assert_eq!(
+        email(&h, &draft).await["mailboxIds"],
+        json!({ inbox.clone(): true })
+    );
     assert!(emails_in(&h, &sent).await.is_empty());
     assert_eq!(h.backend.appended_to("INBOX").len(), 1);
 }
@@ -1513,8 +1590,14 @@ async fn the_submission_reports_no_copy_or_the_default() {
         }),
     )
     .await;
-    let skipped_sub = result(&resp, "s")["created"]["send"]["id"].as_str().unwrap().to_string();
-    assert_eq!(submission(&h, &skipped_sub).await["mailwomanSentCopy"], json!({ "skip": true }));
+    let skipped_sub = result(&resp, "s")["created"]["send"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        submission(&h, &skipped_sub).await["mailwomanSentCopy"],
+        json!({ "skip": true })
+    );
 
     let plain = create_draft(&h).await;
     let created = create_submission(&h, json!({ "emailId": plain, "sendAt": later })).await;

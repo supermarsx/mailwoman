@@ -63,8 +63,8 @@ pub(crate) struct Published {
     canonical: HashMap<String, CanonicalSettingSubject>,
     pub gates: [account_gate::final_snapshot::PublishedGateInputs; 2],
     pub directory: Arc<account_gate::final_snapshot::PublishedDirectoryInputs>,
-    pub guard:Option<Arc<crate::published_guard_inputs::PreparedGuardInputs>>,
-    pub guard_authority:String,
+    pub guard: Option<Arc<crate::published_guard_inputs::PreparedGuardInputs>>,
+    pub guard_authority: String,
     pub(crate) environment: Option<Arc<crate::request_inputs::Environment>>,
     pub(crate) request: Option<Arc<crate::request_inputs::Prepared>>,
     /// t34 bounded guard snapshot: the last mirror-stamped authority fence for
@@ -73,14 +73,25 @@ pub(crate) struct Published {
     own_bytes: usize,
 }
 impl Published {
-    pub(crate) fn canonical(&self, subject: &SettingSubject<'_>) -> Option<&CanonicalSettingSubject> {
+    pub(crate) fn canonical(
+        &self,
+        subject: &SettingSubject<'_>,
+    ) -> Option<&CanonicalSettingSubject> {
         self.canonical.get(&subject_key(subject))
     }
     /// Borrow immutable policy DATA without rebuilding a resolved-value vector.
     /// A caller still needs a current request source proof before using it.
-    pub(crate) fn value(&self, subject: &SettingSubject<'_>, key: &str) -> Option<&registry::Effective> {
-        self.policies.get(&subject_key(subject))?.rows.iter()
-            .find(|(_, row)| row.key == key).map(|(_, row)| row)
+    pub(crate) fn value(
+        &self,
+        subject: &SettingSubject<'_>,
+        key: &str,
+    ) -> Option<&registry::Effective> {
+        self.policies
+            .get(&subject_key(subject))?
+            .rows
+            .iter()
+            .find(|(_, row)| row.key == key)
+            .map(|(_, row)| row)
     }
     pub fn matches(&self, fence: &NativeAuthorityFence) -> bool {
         self.versions.matches(fence.versions()).unwrap_or(false)
@@ -121,7 +132,10 @@ struct Memory {
     >,
     parts: HashMap<PartKey, Weak<Part>>,
     policies: HashMap<PolicyKey, Weak<PolicyRows>>,
-    guards:HashMap<(AuthorityVersions,String),Weak<crate::published_guard_inputs::PreparedGuardInputs>>,
+    guards: HashMap<
+        (AuthorityVersions, String),
+        Weak<crate::published_guard_inputs::PreparedGuardInputs>,
+    >,
     routes: HashMap<RouteKey, Weak<crate::request_inputs::RouteData>>,
     clock: u64,
     validated_schema: Option<(AuthorityVersions, String)>,
@@ -135,22 +149,38 @@ impl Memory {
             directories: HashMap::new(),
             parts: HashMap::new(),
             policies: HashMap::new(),
-            guards:HashMap::new(),
+            guards: HashMap::new(),
             routes: HashMap::new(),
             clock: 0,
             validated_schema: None,
         }
     }
     fn route_bytes(&self) -> usize {
-        self.routes.iter().filter_map(|(key, value)| value.upgrade().map(|data|
-            data.retained_bytes().saturating_add(key.schema.len()).saturating_add(key.domain.len()).saturating_add(256)))
+        self.routes
+            .iter()
+            .filter_map(|(key, value)| {
+                value.upgrade().map(|data| {
+                    data.retained_bytes()
+                        .saturating_add(key.schema.len())
+                        .saturating_add(key.domain.len())
+                        .saturating_add(256)
+                })
+            })
             .sum::<usize>()
     }
     fn retained(&self) -> usize {
-        self.route_bytes() + self.guards.values().filter_map(Weak::upgrade).map(|g|g.retained_bytes()).sum::<usize>() + self.entries
-            .values()
-            .map(|c| c.entry.own_bytes)
-            .sum::<usize>()
+        self.route_bytes()
+            + self
+                .guards
+                .values()
+                .filter_map(Weak::upgrade)
+                .map(|g| g.retained_bytes())
+                .sum::<usize>()
+            + self
+                .entries
+                .values()
+                .map(|c| c.entry.own_bytes)
+                .sum::<usize>()
             + self
                 .directories
                 .values()
@@ -174,11 +204,16 @@ impl Memory {
         self.directories.retain(|_, v| v.strong_count() > 0);
         self.parts.retain(|_, v| v.strong_count() > 0);
         self.policies.retain(|_, v| v.strong_count() > 0);
-        self.guards.retain(|_,v|v.strong_count()>0);
-        self.routes.retain(|_,v|v.strong_count()>0);
+        self.guards.retain(|_, v| v.strong_count() > 0);
+        self.routes.retain(|_, v| v.strong_count() > 0);
         while self.entries.len() > MAX_ENTRIES
             || self.retained() > MAX_BYTES
-            || self.directories.len() + self.parts.len() + self.policies.len()+self.guards.len()+self.routes.len() > MAX_COMPONENTS
+            || self.directories.len()
+                + self.parts.len()
+                + self.policies.len()
+                + self.guards.len()
+                + self.routes.len()
+                > MAX_COMPONENTS
         {
             let Some(key) = self
                 .entries
@@ -192,8 +227,8 @@ impl Memory {
             self.directories.retain(|_, v| v.strong_count() > 0);
             self.parts.retain(|_, v| v.strong_count() > 0);
             self.policies.retain(|_, v| v.strong_count() > 0);
-        self.guards.retain(|_,v|v.strong_count()>0);
-            self.routes.retain(|_,v|v.strong_count()>0);
+            self.guards.retain(|_, v| v.strong_count() > 0);
+            self.routes.retain(|_, v| v.strong_count() > 0);
         }
     }
 }
@@ -214,14 +249,23 @@ pub(crate) struct Worker {
     pub(crate) source_bans: crate::request_inputs::snapshot::GlobalSlot<Vec<mw_admin::BanEntry>>,
 }
 impl Worker {
-    pub(crate) fn guard_mirror(&self, store: &Store, bound: Duration) -> Arc<mw_store::authority_publication::mirror::EpochMirror> {
-        self.guard_mirror.get_or_init(|| {
-            let mirror = mw_store::authority_publication::mirror::EpochMirror::for_store(store, bound);
-            crate::request_inputs::snapshot::register_for_witness(&mirror, store);
-            mirror
-        }).clone()
+    pub(crate) fn guard_mirror(
+        &self,
+        store: &Store,
+        bound: Duration,
+    ) -> Arc<mw_store::authority_publication::mirror::EpochMirror> {
+        self.guard_mirror
+            .get_or_init(|| {
+                let mirror =
+                    mw_store::authority_publication::mirror::EpochMirror::for_store(store, bound);
+                crate::request_inputs::snapshot::register_for_witness(&mirror, store);
+                mirror
+            })
+            .clone()
     }
-    pub(crate) fn existing_guard_mirror(&self) -> Option<Arc<mw_store::authority_publication::mirror::EpochMirror>> {
+    pub(crate) fn existing_guard_mirror(
+        &self,
+    ) -> Option<Arc<mw_store::authority_publication::mirror::EpochMirror>> {
         self.guard_mirror.get().cloned()
     }
     pub(crate) fn start(store: Store) -> Option<Arc<Self>> {
@@ -314,31 +358,60 @@ impl Worker {
         )
     }
     #[cfg(test)]
-    pub(super) fn request_retention(&self, cookie: &str, environment: &crate::request_inputs::Environment)
-        -> Option<(usize, usize, usize)>
-    {
+    pub(super) fn request_retention(
+        &self,
+        cookie: &str,
+        environment: &crate::request_inputs::Environment,
+    ) -> Option<(usize, usize, usize)> {
         let memory = self.memory.lock().ok()?;
-        let key = key(cookie, &[REQUEST_INPUT_SELECTOR.into(), environment.fingerprint()]);
+        let key = key(
+            cookie,
+            &[REQUEST_INPUT_SELECTOR.into(), environment.fingerprint()],
+        );
         let entry = &memory.entries.get(&key)?.entry;
-        let private = entry.own_bytes + entry.snapshot.publication_parts().iter()
-            .filter(|part| matches!(part.kind(), PartKind::Account | PartKind::Flags))
-            .map(|part| part.retained_bytes()).sum::<usize>();
+        let private = entry.own_bytes
+            + entry
+                .snapshot
+                .publication_parts()
+                .iter()
+                .filter(|part| matches!(part.kind(), PartKind::Account | PartKind::Flags))
+                .map(|part| part.retained_bytes())
+                .sum::<usize>();
         Some((private, memory.retained(), MAX_BYTES))
     }
     #[cfg(test)]
     pub(super) fn route_retention_for_test(&self) -> (usize, usize) {
         let memory = self.memory.lock().unwrap();
-        (memory.routes.values().filter(|route| route.strong_count() > 0).count(), memory.route_bytes())
+        (
+            memory
+                .routes
+                .values()
+                .filter(|route| route.strong_count() > 0)
+                .count(),
+            memory.route_bytes(),
+        )
     }
     #[cfg(test)]
     pub(super) async fn build_request_once_for_test(
-        &self, store: &Store, cookie: &str, account: &str,
+        &self,
+        store: &Store,
+        cookie: &str,
+        account: &str,
     ) -> Result<Option<Published>, StoreError> {
-        let Some(environment) = crate::request_inputs::Environment::capture() else { return Ok(None); };
+        let Some(environment) = crate::request_inputs::Environment::capture() else {
+            return Ok(None);
+        };
         let selector = vec![REQUEST_INPUT_SELECTOR.into(), environment.fingerprint()];
-        self.build_once(store, &Hint {
-            key: key(cookie, &selector), cookie: cookie.into(), account: account.into(), selector,
-        }).await
+        self.build_once(
+            store,
+            &Hint {
+                key: key(cookie, &selector),
+                cookie: cookie.into(),
+                account: account.into(),
+                selector,
+            },
+        )
+        .await
     }
     #[cfg(test)]
     pub(super) async fn build_once_for_test(
@@ -362,18 +435,31 @@ impl Worker {
     /// Only called after the existing current primary hint and same-owner
     /// selector validation. Arbitrary invalid cookies cannot queue build work.
     pub(super) fn hint(&self, cookie: &str, account: &str, needs: &Needs) {
-        let Some(selector) = selector(needs) else { return; };
+        let Some(selector) = selector(needs) else {
+            return;
+        };
         self.hint_selector(cookie, account, selector);
     }
     /// Ordinary requests publish bounded INPUTS, never a body-specific allow.
     pub(crate) fn hint_request_inputs(&self, cookie: &str, account: &str) {
-        #[cfg(feature="load-test-fixtures")]
+        #[cfg(feature = "load-test-fixtures")]
         {
-            if !crate::request_inputs_fixture::enabled() { return; }
+            if !crate::request_inputs_fixture::enabled() {
+                return;
+            }
             crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Hint);
         }
-        let Some(environment) = crate::request_inputs::process_environment() else { return; };
-        self.hint_selector(cookie, account, vec![REQUEST_INPUT_SELECTOR.into(), environment.fingerprint.clone()]);
+        let Some(environment) = crate::request_inputs::process_environment() else {
+            return;
+        };
+        self.hint_selector(
+            cookie,
+            account,
+            vec![
+                REQUEST_INPUT_SELECTOR.into(),
+                environment.fingerprint.clone(),
+            ],
+        );
     }
     fn hint_selector(&self, cookie: &str, account: &str, selector: Vec<String>) {
         if cookie.is_empty()
@@ -384,11 +470,11 @@ impl Worker {
         {
             return;
         }
-        #[cfg(feature="load-test-fixtures")]
+        #[cfg(feature = "load-test-fixtures")]
         use crate::request_inputs_fixture::{Lookup as L, record_lookup as lookup};
         let key = key(cookie, &selector);
         let Ok(mut memory) = self.memory.try_lock() else {
-            #[cfg(feature="load-test-fixtures")]
+            #[cfg(feature = "load-test-fixtures")]
             lookup(L::HintContended);
             return;
         };
@@ -400,7 +486,7 @@ impl Worker {
                 .get(&key)
                 .is_some_and(|until| *until > Instant::now())
         {
-            #[cfg(feature="load-test-fixtures")]
+            #[cfg(feature = "load-test-fixtures")]
             lookup(L::HintSkipped);
             return;
         }
@@ -415,11 +501,11 @@ impl Worker {
             })
             .is_err()
         {
-            #[cfg(feature="load-test-fixtures")]
+            #[cfg(feature = "load-test-fixtures")]
             lookup(L::HintQueueFull);
             memory.pending.remove(&key);
         } else {
-            #[cfg(feature="load-test-fixtures")]
+            #[cfg(feature = "load-test-fixtures")]
             lookup(L::HintQueued);
         }
     }
@@ -435,16 +521,33 @@ impl Worker {
         self.get_selector(cookie, &selector)
     }
     #[cfg(test)]
-    pub(crate) fn request_inputs(&self, cookie: &str, environment: &crate::request_inputs::Environment) -> Option<Arc<Published>> {
+    pub(crate) fn request_inputs(
+        &self,
+        cookie: &str,
+        environment: &crate::request_inputs::Environment,
+    ) -> Option<Arc<Published>> {
         self.request_inputs_by_fingerprint(cookie, &environment.fingerprint())
     }
-    pub(crate) fn request_inputs_by_fingerprint(&self, cookie: &str, fingerprint: &str) -> Option<Arc<Published>> {
+    pub(crate) fn request_inputs_by_fingerprint(
+        &self,
+        cookie: &str,
+        fingerprint: &str,
+    ) -> Option<Arc<Published>> {
         self.get_selector(cookie, &[REQUEST_INPUT_SELECTOR.into(), fingerprint.into()])
     }
-    pub(crate) fn discard_request_inputs_by_fingerprint(&self, cookie: &str, fingerprint: &str, expected: &Arc<Published>) {
+    pub(crate) fn discard_request_inputs_by_fingerprint(
+        &self,
+        cookie: &str,
+        fingerprint: &str,
+        expected: &Arc<Published>,
+    ) {
         let key = key(cookie, &[REQUEST_INPUT_SELECTOR.into(), fingerprint.into()]);
         if let Ok(mut memory) = self.memory.try_lock()
-            && memory.entries.get(&key).is_some_and(|cell| Arc::ptr_eq(&cell.entry, expected)) {
+            && memory
+                .entries
+                .get(&key)
+                .is_some_and(|cell| Arc::ptr_eq(&cell.entry, expected))
+        {
             memory.entries.remove(&key);
         }
     }
@@ -468,7 +571,10 @@ impl Worker {
     /// way a concurrent request on another runtime worker does for a moment.
     /// The returned receiver fires once the mutex is held.
     #[cfg(test)]
-    pub(super) fn contend_for_test(self: Arc<Self>, hold: Duration) -> std::sync::mpsc::Receiver<()> {
+    pub(super) fn contend_for_test(
+        self: Arc<Self>,
+        hold: Duration,
+    ) -> std::sync::mpsc::Receiver<()> {
         let (held, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let guard = self.memory.lock().unwrap();
@@ -479,55 +585,93 @@ impl Worker {
         receiver
     }
     fn get_selector(&self, cookie: &str, selector: &[String]) -> Option<Arc<Published>> {
-        #[cfg(feature="load-test-fixtures")]
-        let (lookup, inputs) = (crate::request_inputs_fixture::record_lookup, selector.first().is_some_and(|k| k == REQUEST_INPUT_SELECTOR));
-        #[cfg(feature="load-test-fixtures")]
+        #[cfg(feature = "load-test-fixtures")]
+        let (lookup, inputs) = (
+            crate::request_inputs_fixture::record_lookup,
+            selector
+                .first()
+                .is_some_and(|k| k == REQUEST_INPUT_SELECTOR),
+        );
+        #[cfg(feature = "load-test-fixtures")]
         use crate::request_inputs_fixture::Lookup as L;
         let key = key(cookie, selector);
         let Ok(mut memory) = self.memory.try_lock() else {
-            #[cfg(feature="load-test-fixtures")]
-            lookup(if inputs { L::InputsContended } else { L::DeclaredContended });
+            #[cfg(feature = "load-test-fixtures")]
+            lookup(if inputs {
+                L::InputsContended
+            } else {
+                L::DeclaredContended
+            });
             return None;
         };
         memory.clock = memory.clock.wrapping_add(1);
         let used = memory.clock;
         let Some(cell) = memory.entries.get_mut(&key) else {
-            #[cfg(feature="load-test-fixtures")]
-            lookup(if inputs { L::InputsAbsent } else { L::DeclaredAbsent });
+            #[cfg(feature = "load-test-fixtures")]
+            lookup(if inputs {
+                L::InputsAbsent
+            } else {
+                L::DeclaredAbsent
+            });
             return None;
         };
-        #[cfg(feature="load-test-fixtures")]
+        #[cfg(feature = "load-test-fixtures")]
         lookup(if inputs { L::InputsHit } else { L::DeclaredHit });
         cell.used = used;
         Some(cell.entry.clone())
     }
-    fn route(&self, entry: &Published, identity: &crate::domain_config::IdentitySnapshot, listed: bool)
-        -> Option<Arc<crate::request_inputs::RouteData>>
-    {
+    fn route(
+        &self,
+        entry: &Published,
+        identity: &crate::domain_config::IdentitySnapshot,
+        listed: bool,
+    ) -> Option<Arc<crate::request_inputs::RouteData>> {
         let row = identity.row.as_ref()?;
-        if !row.enabled { return None; }
+        if !row.enabled {
+            return None;
+        }
         let key = RouteKey {
-            version: entry.versions.subset(&[
-                Scope::new(Kind::Routing, "").ok()?,
-                Scope::new(Kind::Domain, &identity.identity.domain).ok()?,
-            ]).ok()?,
-            schema: entry.schema.clone(), domain: identity.identity.domain.clone(), listed,
+            version: entry
+                .versions
+                .subset(&[
+                    Scope::new(Kind::Routing, "").ok()?,
+                    Scope::new(Kind::Domain, &identity.identity.domain).ok()?,
+                ])
+                .ok()?,
+            schema: entry.schema.clone(),
+            domain: identity.identity.domain.clone(),
+            listed,
             source: Sha256::digest(row.upstream_json.as_bytes()).into(),
         };
-        let existing = self.memory.lock().ok()?.routes.get(&key).and_then(Weak::upgrade);
+        let existing = self
+            .memory
+            .lock()
+            .ok()?
+            .routes
+            .get(&key)
+            .and_then(Weak::upgrade);
         if let Some(existing) = existing {
             // Hashes index candidates, never replace exact semantic input proof.
             return (existing.source == row.upstream_json).then_some(existing);
         }
         let data = Arc::new(crate::request_inputs::RouteData::build(identity, listed)?);
-        if data.retained_bytes() > 8 * 1024 * 1024 { return None; }
+        if data.retained_bytes() > 8 * 1024 * 1024 {
+            return None;
+        }
         let mut memory = self.memory.lock().ok()?;
         memory.prune();
         if let Some(existing) = memory.routes.get(&key).and_then(Weak::upgrade) {
             return (existing.source == row.upstream_json).then_some(existing);
         }
-        if memory.directories.len() + memory.parts.len() + memory.policies.len()
-            + memory.guards.len() + memory.routes.len() >= MAX_COMPONENTS { return None; }
+        if memory.directories.len()
+            + memory.parts.len()
+            + memory.policies.len()
+            + memory.guards.len()
+            + memory.routes.len()
+            >= MAX_COMPONENTS
+        {
+            return None;
+        }
         memory.routes.insert(key, Arc::downgrade(&data));
         Some(data)
     }
@@ -545,16 +689,32 @@ impl Worker {
         store: &Store,
         hint: &Hint,
     ) -> Result<Option<Published>, StoreError> {
-        #[cfg(feature="load-test-fixtures")]
-        if hint.selector.first().is_some_and(|key|key==REQUEST_INPUT_SELECTOR) {
-            if !crate::request_inputs_fixture::enabled() { return Ok(None); }
+        #[cfg(feature = "load-test-fixtures")]
+        if hint
+            .selector
+            .first()
+            .is_some_and(|key| key == REQUEST_INPUT_SELECTOR)
+        {
+            if !crate::request_inputs_fixture::enabled() {
+                return Ok(None);
+            }
             crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Build);
         }
-        let environment = if hint.selector.first().is_some_and(|key| key == REQUEST_INPUT_SELECTOR) {
-            let Some(environment) = crate::request_inputs::Environment::capture() else { return Ok(None); };
-            if hint.selector.get(1) != Some(&environment.fingerprint()) { return Ok(None); }
+        let environment = if hint
+            .selector
+            .first()
+            .is_some_and(|key| key == REQUEST_INPUT_SELECTOR)
+        {
+            let Some(environment) = crate::request_inputs::Environment::capture() else {
+                return Ok(None);
+            };
+            if hint.selector.get(1) != Some(&environment.fingerprint()) {
+                return Ok(None);
+            }
             Some(Arc::new(environment))
-        } else { None };
+        } else {
+            None
+        };
         // Initial source is shaping only. It is discarded before the final
         // before/after capture, so seeding cannot bless a pre-write source.
         let initial = load_source(store, &hint.cookie).await?;
@@ -665,31 +825,66 @@ impl Worker {
                 let inputs = store.settings_publication_inputs(&canonical).await?;
                 prepare_policy_rows(registry::effective_all_from_inputs_with_env(
                     inputs,
-                    |def| if environment.is_some() { crate::request_inputs::needed(def, &canonical) }
-                        else { needed(def, &hint.selector) },
+                    |def| {
+                        if environment.is_some() {
+                            crate::request_inputs::needed(def, &canonical)
+                        } else {
+                            needed(def, &hint.selector)
+                        }
+                    },
                     &[],
-                    &|key| match &environment { Some(env) => env.lookup(key), None => registry::process_env(key) },
+                    &|key| match &environment {
+                        Some(env) => env.lookup(key),
+                        None => registry::process_env(key),
+                    },
                 ))?
             };
             prepared_policies.insert(identity.clone(), prepared.clone());
             canonical_subjects.insert(subject_key(&raw.as_subject()), canonical);
             policy_inputs.push((subject_key(&raw.as_subject()), identity, prepared));
         }
-        let mut guard_key=crate::published_guard_inputs::PreparedGuardInputs::configuration_key(&before)?;
+        let mut guard_key =
+            crate::published_guard_inputs::PreparedGuardInputs::configuration_key(&before)?;
         if let Some(environment) = &environment {
             guard_key.1.push('\u{1f}');
             guard_key.1.push_str(&environment.fingerprint());
         }
-        let mut guard=self.memory.lock().ok().and_then(|m|m.guards.get(&guard_key).and_then(Weak::upgrade));
+        let mut guard = self
+            .memory
+            .lock()
+            .ok()
+            .and_then(|m| m.guards.get(&guard_key).and_then(Weak::upgrade));
         if guard.is_none() {
             // Optional guarded-read DATA. Unsupported/missing114 coverage does
             // not disable the existing native auth publication/ordinary path.
-            guard=match &environment {
-                Some(env) => crate::published_guard_inputs::PreparedGuardInputs::prepare_captured(store,&hint.cookie,&known_domains,&subjects,env).await.ok().flatten(),
-                None => crate::published_guard_inputs::PreparedGuardInputs::prepare(store,&hint.cookie,&known_domains,&subjects).await.ok().flatten(),
+            guard = match &environment {
+                Some(env) => crate::published_guard_inputs::PreparedGuardInputs::prepare_captured(
+                    store,
+                    &hint.cookie,
+                    &known_domains,
+                    &subjects,
+                    env,
+                )
+                .await
+                .ok()
+                .flatten(),
+                None => crate::published_guard_inputs::PreparedGuardInputs::prepare(
+                    store,
+                    &hint.cookie,
+                    &known_domains,
+                    &subjects,
+                )
+                .await
+                .ok()
+                .flatten(),
             };
         }
-        if guard.as_ref().is_some_and(|g|!g.matches_configuration(store,&before).unwrap_or(false)){guard=None;}
+        if guard
+            .as_ref()
+            .is_some_and(|g| !g.matches_configuration(store, &before).unwrap_or(false))
+        {
+            guard = None;
+        }
         #[cfg(test)]
         test_control::wait(test_control::Stage::PublicationBeforeFinal, &hint.cookie).await;
         let Some(after) = store
@@ -701,9 +896,19 @@ impl Worker {
         if !before.same_published_source(&after)? {
             return Ok(None);
         }
-        if guard.as_ref().is_some_and(|g|!g.matches_configuration(store,&after).unwrap_or(false)){return Ok(None);}
-        if environment.as_ref().is_some_and(|env| !env.matches()) { return Ok(None); }
-        let guard_authority=source.native_subjects(store)?.ok_or(StoreError::SourceChanged)?.storage_authority;
+        if guard
+            .as_ref()
+            .is_some_and(|g| !g.matches_configuration(store, &after).unwrap_or(false))
+        {
+            return Ok(None);
+        }
+        if environment.as_ref().is_some_and(|env| !env.matches()) {
+            return Ok(None);
+        }
+        let guard_authority = source
+            .native_subjects(store)?
+            .ok_or(StoreError::SourceChanged)?
+            .storage_authority;
         let versions = after.versions().clone();
         source.split_publication_parts();
         let directory_key = (
@@ -739,7 +944,10 @@ impl Worker {
             .insert(directory_key, Arc::downgrade(&directory));
         if memory.directories.len()
             + memory.parts.len()
-            + memory.policies.len()+memory.guards.len()+memory.routes.len()+usize::from(guard.is_some())
+            + memory.policies.len()
+            + memory.guards.len()
+            + memory.routes.len()
+            + usize::from(guard.is_some())
             + source.publication_parts().len()
             + policy_inputs.len()
             > MAX_COMPONENTS
@@ -790,7 +998,9 @@ impl Worker {
             }
             policies.insert(raw, data);
         }
-        if let Some(guard)=&guard {memory.guards.insert(guard_key,Arc::downgrade(guard));}
+        if let Some(guard) = &guard {
+            memory.guards.insert(guard_key, Arc::downgrade(guard));
+        }
         let own_bytes = gates.iter().map(|g| g.retained_bytes()).sum::<usize>()
             + source.publication_own_bytes()
             + names
@@ -800,10 +1010,24 @@ impl Worker {
                 .map(String::len)
                 .sum::<usize>()
             + environment.as_ref().map_or(0, |env| env.retained_bytes())
-            + canonical_subjects.iter().map(|(key, subject)| key.len() + subject.domain.len()
-                + subject.account_id.len() + subject.address.len() + 256).sum::<usize>() + 4096
-            + if crate::request_inputs::snapshot::mode() == crate::request_inputs::snapshot::Mode::Off { 0 }
-                else { crate::request_inputs::snapshot::SLOT_BYTES };
+            + canonical_subjects
+                .iter()
+                .map(|(key, subject)| {
+                    key.len()
+                        + subject.domain.len()
+                        + subject.account_id.len()
+                        + subject.address.len()
+                        + 256
+                })
+                .sum::<usize>()
+            + 4096
+            + if crate::request_inputs::snapshot::mode()
+                == crate::request_inputs::snapshot::Mode::Off
+            {
+                0
+            } else {
+                crate::request_inputs::snapshot::SLOT_BYTES
+            };
         let mut entry = Published {
             snapshot: source,
             domains: known_domains,
@@ -815,7 +1039,8 @@ impl Worker {
             gates,
             directory,
             own_bytes,
-            guard,guard_authority,
+            guard,
+            guard_authority,
             environment,
             request: None,
             guard_fence: Default::default(),
@@ -824,18 +1049,29 @@ impl Worker {
         // component-map lock across parser work or recursive acquisition.
         drop(memory);
         if entry.environment.is_some() {
-            let Some(inputs) = crate::request_inputs::Prepared::build(&entry, &session, store,
-                |identity, listed| self.route(&entry, identity, listed)) else { return Ok(None); };
+            let Some(inputs) = crate::request_inputs::Prepared::build(
+                &entry,
+                &session,
+                store,
+                |identity, listed| self.route(&entry, identity, listed),
+            ) else {
+                return Ok(None);
+            };
             let bytes = inputs.retained_bytes();
-            if bytes > 8 * 1024 * 1024 { return Ok(None); }
-            entry.own_bytes = entry.own_bytes.checked_add(bytes).ok_or(StoreError::Invalid("request input retained bound"))?;
+            if bytes > 8 * 1024 * 1024 {
+                return Ok(None);
+            }
+            entry.own_bytes = entry
+                .own_bytes
+                .checked_add(bytes)
+                .ok_or(StoreError::Invalid("request input retained bound"))?;
             entry.request = Some(Arc::new(inputs));
             // Ordinary consumers retain the compact typed projection, not an
             // Effective row/provenance vector for every registry key/subject.
             entry.policies.clear();
             entry.canonical.clear();
         }
-        #[cfg(feature="load-test-fixtures")]
+        #[cfg(feature = "load-test-fixtures")]
         if entry.request.is_some() {
             crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Built);
         }

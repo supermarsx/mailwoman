@@ -165,10 +165,10 @@ fn unsafe_css(css: &str) -> bool {
                         .parse_nested_block(|p| {
                             Ok::<_, cssparser::ParseError<'_, ()>>(inspect(p, depth + 1))
                         })
-                        .unwrap_or(true)
-                    => {
-                        return true;
-                    }
+                        .unwrap_or(true) =>
+                {
+                    return true;
+                }
                 _ => {}
             }
         }

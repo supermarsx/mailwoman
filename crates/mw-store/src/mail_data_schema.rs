@@ -3,14 +3,58 @@
 //! installed definitions before any prepared inputs can be reused under it.
 use super::*;
 use std::sync::OnceLock;
-fn invalid(message:&'static str)->StoreError { StoreError::Invalid(message) }
-const SQLITE_SQL: &str = concat!(include_str!("../migrations/0109_message_list_envelope.sql"),"\n",include_str!("../migrations/0110_verdict_source.sql"),"\n",include_str!("../migrations/0113_mail_data_publication.sql"),"
-",include_str!("../migrations/0131_mail_data_seq_lock_order.sql"),"\n",include_str!("../migrations/0133_mail_data_single_row.sql"));
-const PG_SQL: &str = concat!(include_str!("../migrations_pg/0109_message_list_envelope.sql"),"\n",include_str!("../migrations_pg/0110_verdict_source.sql"),"\n",include_str!("../migrations_pg/0113_mail_data_publication.sql"),"
-",include_str!("../migrations_pg/0129_mail_data_statement_triggers.sql"),"
-",include_str!("../migrations_pg/0131_mail_data_seq_lock_order.sql"),"
-",include_str!("../migrations_pg/0132_flag_write_trigger_columns.sql"),"\n",include_str!("../migrations_pg/0133_mail_data_single_row.sql"));
-const TABLES: &[&str] = &["accounts","messages","message_meta","message_list_envelope","bodies","mailboxes","address_books","contacts","zeroaccess_accounts","security_verdicts","mail_data_accounts","mail_data_rows","mail_data_outbox","changes","change_log_checkpoint","pim_changes","crypto_changes"];
+fn invalid(message: &'static str) -> StoreError {
+    StoreError::Invalid(message)
+}
+const SQLITE_SQL: &str = concat!(
+    include_str!("../migrations/0109_message_list_envelope.sql"),
+    "\n",
+    include_str!("../migrations/0110_verdict_source.sql"),
+    "\n",
+    include_str!("../migrations/0113_mail_data_publication.sql"),
+    "
+",
+    include_str!("../migrations/0131_mail_data_seq_lock_order.sql"),
+    "\n",
+    include_str!("../migrations/0133_mail_data_single_row.sql")
+);
+const PG_SQL: &str = concat!(
+    include_str!("../migrations_pg/0109_message_list_envelope.sql"),
+    "\n",
+    include_str!("../migrations_pg/0110_verdict_source.sql"),
+    "\n",
+    include_str!("../migrations_pg/0113_mail_data_publication.sql"),
+    "
+",
+    include_str!("../migrations_pg/0129_mail_data_statement_triggers.sql"),
+    "
+",
+    include_str!("../migrations_pg/0131_mail_data_seq_lock_order.sql"),
+    "
+",
+    include_str!("../migrations_pg/0132_flag_write_trigger_columns.sql"),
+    "\n",
+    include_str!("../migrations_pg/0133_mail_data_single_row.sql")
+);
+const TABLES: &[&str] = &[
+    "accounts",
+    "messages",
+    "message_meta",
+    "message_list_envelope",
+    "bodies",
+    "mailboxes",
+    "address_books",
+    "contacts",
+    "zeroaccess_accounts",
+    "security_verdicts",
+    "mail_data_accounts",
+    "mail_data_rows",
+    "mail_data_outbox",
+    "changes",
+    "change_log_checkpoint",
+    "pim_changes",
+    "crypto_changes",
+];
 pub(crate) fn stamp_expression(dialect: Dialect) -> &'static str {
     static SQL: OnceLock<[String; 2]> = OnceLock::new();
     &SQL.get_or_init(||{
@@ -48,41 +92,50 @@ struct Trigger {
     function: String,
     kind: i64,
     sql: String,
-    columns:String,
+    columns: String,
     /// pg_trigger.tgoldtable / tgnewtable, "" without REFERENCING.
     old_table: String,
     new_table: String,
     /// The WHEN condition without whitespace, parentheses or case, "" without one.
     when: String,
 }
-fn when_text(sql:&str)->String {
-    sql.chars().filter(|c|!c.is_whitespace() && *c!='(' && *c!=')').flat_map(char::to_lowercase).collect()
+fn when_text(sql: &str) -> String {
+    sql.chars()
+        .filter(|c| !c.is_whitespace() && *c != '(' && *c != ')')
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 /// The WHEN part of pg_get_triggerdef() text (or of a CREATE TRIGGER), normalised.
-fn when_of(definition:&str)->String {
-    definition.split_once(" WHEN ").and_then(|(_,tail)|tail.split_once("EXECUTE FUNCTION")).map(|(when,_)|when_text(when)).unwrap_or_default()
+fn when_of(definition: &str) -> String {
+    definition
+        .split_once(" WHEN ")
+        .and_then(|(_, tail)| tail.split_once("EXECUTE FUNCTION"))
+        .map(|(when, _)| when_text(when))
+        .unwrap_or_default()
 }
 /// Statement texts after each marker, in source order; a later DROP removes
 /// what an earlier CREATE of the same name defined (0129 replaces 0113 parts).
-fn statements<'a>(source:&'a str,create:&str,drop:&str)->Vec<(bool,&'a str)> {
-    let mut out=Vec::new();
-    let mut rest=source;
+fn statements<'a>(source: &'a str, create: &str, drop: &str) -> Vec<(bool, &'a str)> {
+    let mut out = Vec::new();
+    let mut rest = source;
     loop {
-        let (c,d)=(rest.find(create),rest.find(drop));
-        let (is_create,at,len)=match (c,d) {
-            (None,None)=>break,
-            (Some(c),Some(d)) if d<c=>(false,d,drop.len()),
-            (Some(c),_)=>(true,c,create.len()),
-            (None,Some(d))=>(false,d,drop.len()),
+        let (c, d) = (rest.find(create), rest.find(drop));
+        let (is_create, at, len) = match (c, d) {
+            (None, None) => break,
+            (Some(c), Some(d)) if d < c => (false, d, drop.len()),
+            (Some(c), _) => (true, c, create.len()),
+            (None, Some(d)) => (false, d, drop.len()),
         };
-        rest=&rest[at+len..];
-        out.push((is_create,rest));
+        rest = &rest[at + len..];
+        out.push((is_create, rest));
     }
     out
 }
-fn dropped_name(chunk:&str)->&str {
-    let head=chunk.split(';').next().unwrap_or("");
-    let mut words=head.split_whitespace().filter(|w|!w.eq_ignore_ascii_case("IF") && !w.eq_ignore_ascii_case("EXISTS"));
+fn dropped_name(chunk: &str) -> &str {
+    let head = chunk.split(';').next().unwrap_or("");
+    let mut words = head
+        .split_whitespace()
+        .filter(|w| !w.eq_ignore_ascii_case("IF") && !w.eq_ignore_ascii_case("EXISTS"));
     words.next().unwrap_or("").split('(').next().unwrap_or("")
 }
 struct Function {
@@ -144,7 +197,11 @@ fn triggers(pg: bool) -> Vec<Trigger> {
             function,
             kind,
             sql: canonical_sql(&sql),
-            columns: chunk[..=end].split_once("UPDATE OF ").and_then(|(_,tail)|tail.split_once(" ON ")).map(|(columns,_)|columns.split_whitespace().collect::<String>()).unwrap_or_default(),
+            columns: chunk[..=end]
+                .split_once("UPDATE OF ")
+                .and_then(|(_, tail)| tail.split_once(" ON "))
+                .map(|(columns, _)| columns.split_whitespace().collect::<String>())
+                .unwrap_or_default(),
             old_table: transition("OLD"),
             new_table: transition("NEW"),
             when: if pg { when_of(&sql) } else { String::new() },
@@ -253,10 +310,18 @@ impl Store {
                                 && t.table == table
                                 && t.function == function
                                 && t.kind == r.get_i64("kind")
-                                && r.get_i64("enabled") == 1 && r.get_opt_string("columns").as_deref()==Some(t.columns.as_str())
-                                && r.get_opt_string("old_table").as_deref()==Some(t.old_table.as_str())
-                                && r.get_opt_string("new_table").as_deref()==Some(t.new_table.as_str())
-                                && r.get_opt_string("definition").as_deref().map(when_of).as_deref()==Some(t.when.as_str())
+                                && r.get_i64("enabled") == 1
+                                && r.get_opt_string("columns").as_deref()
+                                    == Some(t.columns.as_str())
+                                && r.get_opt_string("old_table").as_deref()
+                                    == Some(t.old_table.as_str())
+                                && r.get_opt_string("new_table").as_deref()
+                                    == Some(t.new_table.as_str())
+                                && r.get_opt_string("definition")
+                                    .as_deref()
+                                    .map(when_of)
+                                    .as_deref()
+                                    == Some(t.when.as_str())
                         })
                     })
                 {

@@ -75,7 +75,10 @@ pub(crate) struct Rules {
     pub country_cooldown_secs: i64,
 }
 impl Rules {
-    pub(crate) fn from_values(theft: &crate::sec_cfg::Values, alerts: &crate::sec_cfg::Values) -> Self {
+    pub(crate) fn from_values(
+        theft: &crate::sec_cfg::Values,
+        alerts: &crate::sec_cfg::Values,
+    ) -> Self {
         Self {
             theft: theft.flag("security.theft.enabled"),
             grace_secs: theft.num("security.theft.rotationGraceSecs").min(600) as i64,
@@ -133,12 +136,22 @@ pub(crate) struct SessionSec {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Finding {
-    CountryChange { from: Option<String>, to: String },
-    ImpossibleTravel { from: String, to: String, secs: i64 },
-    Concurrent { from: String, to: String, cross_country: bool },
+    CountryChange {
+        from: Option<String>,
+        to: String,
+    },
+    ImpossibleTravel {
+        from: String,
+        to: String,
+        secs: i64,
+    },
+    Concurrent {
+        from: String,
+        to: String,
+        cross_country: bool,
+    },
 }
-impl Finding {
-}
+impl Finding {}
 
 impl SessionSec {
     pub(crate) fn new(
@@ -160,7 +173,11 @@ impl SessionSec {
             start_country: country.clone(),
             last_country: country.clone(),
             last_ts: now,
-            recent: vec![Seen { net: net.into(), cc: country.clone(), ts: now }],
+            recent: vec![Seen {
+                net: net.into(),
+                cc: country.clone(),
+                ts: now,
+            }],
             alerted: country.into_iter().collect(),
             last_alert: 0,
             noted: Vec::new(),
@@ -171,7 +188,11 @@ impl SessionSec {
     /// Whether `kind` was raised for this session in the last `secs`; records it if not.
     pub(crate) fn debounce(&mut self, kind: &str, now: i64, secs: i64) -> bool {
         self.noted.retain(|(_, ts)| now - *ts < 86_400);
-        if self.noted.iter().any(|(k, ts)| k == kind && now - *ts < secs) {
+        if self
+            .noted
+            .iter()
+            .any(|(k, ts)| k == kind && now - *ts < secs)
+        {
             return false;
         }
         self.noted.retain(|(k, _)| k != kind);
@@ -183,7 +204,8 @@ impl SessionSec {
     /// user preferences are read only when something happened).
     pub(crate) fn location_event(&self, country: Option<&str>, net: &str) -> bool {
         let moved = country.is_some()
-            && (self.last_country.as_deref() != country || self.start_country.as_deref() != country);
+            && (self.last_country.as_deref() != country
+                || self.start_country.as_deref() != country);
         moved || self.recent.first().is_some_and(|s| s.net != net)
     }
 
@@ -219,7 +241,11 @@ impl SessionSec {
         {
             let gap = now - self.last_ts;
             if gap < min_travel {
-                out.push(Finding::ImpossibleTravel { from: prev.into(), to: cc.into(), secs: gap });
+                out.push(Finding::ImpossibleTravel {
+                    from: prev.into(),
+                    to: cc.into(),
+                    secs: gap,
+                });
             }
         }
         if rules.theft
@@ -248,7 +274,10 @@ impl SessionSec {
             && !self.alerted.iter().any(|a| a == cc)
             && now - self.last_alert >= rules.country_cooldown_secs
         {
-            out.push(Finding::CountryChange { from: previous_country, to: cc.into() });
+            out.push(Finding::CountryChange {
+                from: previous_country,
+                to: cc.into(),
+            });
             if self.alerted.len() >= MAX_ALERTED {
                 self.alerted.remove(0);
             }
@@ -257,7 +286,14 @@ impl SessionSec {
         }
         // History: most recent place first, one entry per network.
         self.recent.retain(|s| s.net != net);
-        self.recent.insert(0, Seen { net: net.into(), cc: country.map(str::to_owned), ts: now });
+        self.recent.insert(
+            0,
+            Seen {
+                net: net.into(),
+                cc: country.map(str::to_owned),
+                ts: now,
+            },
+        );
         self.recent.truncate(MAX_RECENT);
         if country.is_some() {
             self.last_country = country.map(str::to_owned);
@@ -313,14 +349,32 @@ mod tests {
         }
     }
     fn session(cc: &str, net: &str) -> SessionSec {
-        SessionSec::new("webmail", "acct", "fam".into(), Fingerprint::default(), Some(cc.into()), net, 1000)
+        SessionSec::new(
+            "webmail",
+            "acct",
+            "fam".into(),
+            Fingerprint::default(),
+            Some(cc.into()),
+            net,
+            1000,
+        )
     }
 
     #[test]
     fn same_country_and_network_is_quiet() {
         let mut s = session("PT", "1.1");
         for i in 1..20 {
-            assert!(s.observe(1000 + i * 60, Some("PT"), "1.1", &rules(), Sensitivity::Normal, true).is_empty());
+            assert!(
+                s.observe(
+                    1000 + i * 60,
+                    Some("PT"),
+                    "1.1",
+                    &rules(),
+                    Sensitivity::Normal,
+                    true
+                )
+                .is_empty()
+            );
         }
     }
 
@@ -330,27 +384,60 @@ mod tests {
         let mut r = rules();
         r.theft = false; // isolate the alert from the travel rule
         let f = s.observe(8200, Some("ES"), "2.2", &r, Sensitivity::Normal, true);
-        assert_eq!(f, vec![Finding::CountryChange { from: Some("PT".into()), to: "ES".into() }]);
+        assert_eq!(
+            f,
+            vec![Finding::CountryChange {
+                from: Some("PT".into()),
+                to: "ES".into()
+            }]
+        );
         // Same country again: nothing.
-        assert!(s.observe(8250, Some("ES"), "2.2", &r, Sensitivity::Normal, true).is_empty());
+        assert!(
+            s.observe(8250, Some("ES"), "2.2", &r, Sensitivity::Normal, true)
+                .is_empty()
+        );
         // A third country inside the cooldown is held back, then alerts once it passes.
-        assert!(s.observe(8300, Some("FR"), "3.3", &r, Sensitivity::Normal, true).is_empty());
+        assert!(
+            s.observe(8300, Some("FR"), "3.3", &r, Sensitivity::Normal, true)
+                .is_empty()
+        );
         let later = s.observe(8600, Some("FR"), "3.3", &r, Sensitivity::Normal, true);
         assert_eq!(later.len(), 1);
-        assert!(s.observe(8700, Some("FR"), "3.3", &r, Sensitivity::Normal, true).is_empty());
+        assert!(
+            s.observe(8700, Some("FR"), "3.3", &r, Sensitivity::Normal, true)
+                .is_empty()
+        );
         // Back in the start country (already known): no alert.
-        assert!(s.observe(20_000, Some("PT"), "1.1", &r, Sensitivity::Normal, true).is_empty());
+        assert!(
+            s.observe(20_000, Some("PT"), "1.1", &r, Sensitivity::Normal, true)
+                .is_empty()
+        );
     }
 
     #[test]
     fn global_off_and_user_mute_silence_the_country_alert_only() {
         let mut r = rules();
         let mut s = session("PT", "1.1");
-        assert!(!s.observe(1000 + 7200, Some("ES"), "2.2", &r, Sensitivity::Normal, false).iter().any(|f| matches!(f, Finding::CountryChange { .. })));
+        assert!(
+            !s.observe(
+                1000 + 7200,
+                Some("ES"),
+                "2.2",
+                &r,
+                Sensitivity::Normal,
+                false
+            )
+            .iter()
+            .any(|f| matches!(f, Finding::CountryChange { .. }))
+        );
         r.country_alert = false;
         let mut s = session("PT", "1.1");
         let f = s.observe(1000 + 10, Some("ES"), "2.2", &r, Sensitivity::Normal, true);
-        assert_eq!(f.len(), 1, "travel is separate from the alert switch: {f:?}");
+        assert_eq!(
+            f.len(),
+            1,
+            "travel is separate from the alert switch: {f:?}"
+        );
         assert!(matches!(f[0], Finding::ImpossibleTravel { .. }));
     }
 
@@ -359,17 +446,39 @@ mod tests {
         let r = rules();
         let mut s = session("PT", "1.1");
         let f = s.observe(1000 + 600, Some("JP"), "9.9", &r, Sensitivity::Normal, true);
-        assert!(f.iter().any(|f| matches!(f, Finding::ImpossibleTravel { secs: 600, .. })));
+        assert!(
+            f.iter()
+                .any(|f| matches!(f, Finding::ImpossibleTravel { secs: 600, .. }))
+        );
         // 45 minutes: inside the hour at normal, outside at low (30 min), inside at high.
-        for (sens, expect) in [(Sensitivity::Normal, true), (Sensitivity::Low, false), (Sensitivity::High, true)] {
+        for (sens, expect) in [
+            (Sensitivity::Normal, true),
+            (Sensitivity::Low, false),
+            (Sensitivity::High, true),
+        ] {
             let mut s = session("PT", "1.1");
             let f = s.observe(1000 + 2700, Some("JP"), "9.9", &r, sens, true);
-            assert_eq!(f.iter().any(|f| matches!(f, Finding::ImpossibleTravel { .. })), expect, "{sens:?}");
+            assert_eq!(
+                f.iter()
+                    .any(|f| matches!(f, Finding::ImpossibleTravel { .. })),
+                expect,
+                "{sens:?}"
+            );
         }
         // Two hours later a country change is a plain alert, not travel.
         let mut s = session("PT", "1.1");
-        let f = s.observe(1000 + 7200, Some("JP"), "9.9", &r, Sensitivity::Normal, true);
-        assert!(!f.iter().any(|f| matches!(f, Finding::ImpossibleTravel { .. })));
+        let f = s.observe(
+            1000 + 7200,
+            Some("JP"),
+            "9.9",
+            &r,
+            Sensitivity::Normal,
+            true,
+        );
+        assert!(
+            !f.iter()
+                .any(|f| matches!(f, Finding::ImpossibleTravel { .. }))
+        );
     }
 
     #[test]
@@ -382,13 +491,26 @@ mod tests {
         s.recent[0].ts = t - 100;
         let _ = s.observe(t, Some("RU"), "7.7", &r, Sensitivity::Normal, false);
         let f = s.observe(t + 60, Some("PT"), "1.1", &r, Sensitivity::Normal, false);
-        assert!(f.iter().any(|f| matches!(f, Finding::Concurrent { cross_country: true, .. })), "{f:?}");
+        assert!(
+            f.iter().any(|f| matches!(
+                f,
+                Finding::Concurrent {
+                    cross_country: true,
+                    ..
+                }
+            )),
+            "{f:?}"
+        );
         // Off: nothing.
         let mut off = rules();
         off.concurrent = Concurrent::Off;
         let mut s = session("PT", "1.1");
         let _ = s.observe(t, Some("RU"), "7.7", &off, Sensitivity::Normal, false);
-        assert!(!s.observe(t + 60, Some("PT"), "1.1", &off, Sensitivity::Normal, false).iter().any(|f| matches!(f, Finding::Concurrent { .. })));
+        assert!(
+            !s.observe(t + 60, Some("PT"), "1.1", &off, Sensitivity::Normal, false)
+                .iter()
+                .any(|f| matches!(f, Finding::Concurrent { .. }))
+        );
     }
 
     #[test]
@@ -399,7 +521,10 @@ mod tests {
             let _ = s.observe(1100, Some("PT"), "2.2", r, sens, false);
             s.observe(1160, Some("PT"), "1.1", r, sens, false)
         };
-        assert!(run(&r, Sensitivity::Normal).is_empty(), "wifi to cellular and back is normal");
+        assert!(
+            run(&r, Sensitivity::Normal).is_empty(),
+            "wifi to cellular and back is normal"
+        );
         let mut net = rules();
         net.concurrent = Concurrent::Network;
         assert!(!run(&net, Sensitivity::Normal).is_empty());
@@ -410,13 +535,22 @@ mod tests {
     #[test]
     fn unknown_country_never_alerts_or_moves_the_country() {
         let mut s = session("PT", "1.1");
-        assert!(s.observe(1010, None, "5.5", &rules(), Sensitivity::Normal, true).is_empty());
+        assert!(
+            s.observe(1010, None, "5.5", &rules(), Sensitivity::Normal, true)
+                .is_empty()
+        );
         assert_eq!(s.last_country.as_deref(), Some("PT"));
     }
 
     #[test]
     fn rotation_reuse_has_a_grace_window() {
-        let mut t = Tombstone { family: "f".into(), account: "a".into(), surface: "webmail".into(), rotated_at: 1000, reported: false };
+        let mut t = Tombstone {
+            family: "f".into(),
+            account: "a".into(),
+            surface: "webmail".into(),
+            rotated_at: 1000,
+            reported: false,
+        };
         assert_eq!(classify_reuse(&t, 1020, 30), Reuse::InFlight);
         assert_eq!(classify_reuse(&t, 1030, 30), Reuse::InFlight);
         assert_eq!(classify_reuse(&t, 1031, 30), Reuse::Theft);

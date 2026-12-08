@@ -174,14 +174,19 @@ impl Store {
         let id = self.instance_id();
         tokio::spawn(async move {
             let report = run(backend, options, cursor).await?;
-            crate::database_growth::record_cleanup(id, crate::database_growth::Cleanup {
-                removed_bodies: report.removed, removed_body_bytes: report.removed_bytes,
-                reclaimed_pages: report.reclaimed_pages, ..Default::default()
-            });
+            crate::database_growth::record_cleanup(
+                id,
+                crate::database_growth::Cleanup {
+                    removed_bodies: report.removed,
+                    removed_body_bytes: report.removed_bytes,
+                    reclaimed_pages: report.reclaimed_pages,
+                    ..Default::default()
+                },
+            );
             Ok(report)
         })
-            .await
-            .map_err(|e| StoreError::from(sqlx::Error::Protocol(e.to_string())))?
+        .await
+        .map_err(|e| StoreError::from(sqlx::Error::Protocol(e.to_string())))?
     }
 }
 async fn run(
@@ -222,8 +227,8 @@ async fn run(
                 .as_ref()
                 .expect("SQLite source pin")
                 .auxiliary_options()
-            .busy_timeout(Duration::from_millis(50))
-            .pragma("wal_autocheckpoint", "0");
+                .busy_timeout(Duration::from_millis(50))
+                .pragma("wal_autocheckpoint", "0");
             let pool = sqlx::sqlite::SqlitePoolOptions::new()
                 .max_connections(1)
                 .acquire_timeout(Duration::from_secs(2))
@@ -303,18 +308,19 @@ async fn run(
     // Checkpoint only bounded WAL input, even when the SQL work budget expired.
     // Otherwise idle-only GC could grow a WAL without any foreground writer to checkpoint it.
     if let Backend::Sqlite(pool) = &backend
-        && let Ok(mut connection) = pool.acquire().await {
-            if let Ok(mut handle) = connection.lock_handle().await {
-                handle.remove_progress_handler();
-            }
-            if (options.collect_bodies || options.incremental_vacuum)
-                && wal_bytes(&backend).is_some_and(|bytes| bytes <= options.max_wal_bytes)
-            {
-                let _ = sqlx::query("PRAGMA wal_checkpoint(PASSIVE)")
-                    .execute(&mut *connection)
-                    .await;
-            }
+        && let Ok(mut connection) = pool.acquire().await
+    {
+        if let Ok(mut handle) = connection.lock_handle().await {
+            handle.remove_progress_handler();
         }
+        if (options.collect_bodies || options.incremental_vacuum)
+            && wal_bytes(&backend).is_some_and(|bytes| bytes <= options.max_wal_bytes)
+        {
+            let _ = sqlx::query("PRAGMA wal_checkpoint(PASSIVE)")
+                .execute(&mut *connection)
+                .await;
+        }
+    }
     match &backend {
         Backend::Sqlite(pool) => pool.close().await,
         Backend::Postgres(pool) => pool.close().await,
@@ -461,9 +467,11 @@ pub(crate) async fn recover_wal_pressure(
         .await;
     result.after_bytes = wal_bytes(backend).unwrap_or(before);
     if let Ok(changed) = pulse
-        && changed.rows_affected() == 1 && result.after_bytes <= max_bytes {
-            result.status = "recycled".into();
-        }
+        && changed.rows_affected() == 1
+        && result.after_bytes <= max_bytes
+    {
+        result.status = "recycled".into();
+    }
     // A busy, reader-pinned or genuinely pending oversized WAL stays deferred.
     // PASSIVE has no frame budget and is deliberately not attempted here.
     Ok(result)
@@ -635,9 +643,23 @@ mod tests {
             .unwrap();
         assert_eq!(second.removed, 1);
         assert!(second.removed_bytes > 0);
-        let measured = crate::database_growth::observe(store.instance_id(),None,None,Some(0),Some(0),"fixture",100);
-        assert_eq!(measured["knownCleanupTotal"]["removedBodies"],second.removed);
-        assert_eq!(measured["knownCleanupTotal"]["removedBodyBytes"],second.removed_bytes);
+        let measured = crate::database_growth::observe(
+            store.instance_id(),
+            None,
+            None,
+            Some(0),
+            Some(0),
+            "fixture",
+            100,
+        );
+        assert_eq!(
+            measured["knownCleanupTotal"]["removedBodies"],
+            second.removed
+        );
+        assert_eq!(
+            measured["knownCleanupTotal"]["removedBodyBytes"],
+            second.removed_bytes
+        );
         assert!(store.get_body(&orphan).await.unwrap().is_none());
         let reference = store.get_message(&live).await.unwrap().blob_ref.unwrap();
         assert_eq!(store.get_body(&reference).await.unwrap().unwrap(), b"live");

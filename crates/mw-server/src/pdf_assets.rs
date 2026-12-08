@@ -119,14 +119,15 @@ fn manifest_matches(dir: &Path) -> bool {
             && disk == embedded.as_ref()
     });
     if let Ok(mut map) = cache.lock() {
-        if map.len() >= 32 && !map.contains_key(&file)
+        if map.len() >= 32
+            && !map.contains_key(&file)
             && let Some(old) = map
                 .iter()
                 .min_by_key(|(_, value)| value.2)
                 .map(|(key, _)| key.clone())
-            {
-                map.remove(&old);
-            }
+        {
+            map.remove(&old);
+        }
         map.insert(file, (stamp.0, stamp.1, Instant::now(), ok));
     }
     ok
@@ -367,9 +368,7 @@ pub(crate) fn audit(web_dir: Option<&Path>) -> Audit {
     if let Some(dir) = web_dir
         && dir.join("pdfjs").exists()
     {
-        let complete = pinned
-            .iter()
-            .all(|f| dir.join("pdfjs").join(f).is_file());
+        let complete = pinned.iter().all(|f| dir.join("pdfjs").join(f).is_file());
         if !manifest_matches(dir) || !complete {
             return Audit {
                 status: "warn",
@@ -408,9 +407,10 @@ mod tests {
 
     #[test]
     fn every_asset_the_entry_document_and_bootstrap_load_is_embedded_and_typed() {
-        let html = std::fs::read_to_string(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/public/pdfjs/web/mailwoman.html"),
-        )
+        let html = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../apps/web/public/pdfjs/web/mailwoman.html"
+        ))
         .unwrap();
         let refs = referenced(&html);
         for expected in [
@@ -419,18 +419,30 @@ mod tests {
             "pdfjs/web/viewer.css",
             "pdfjs/web/locale/locale.json",
         ] {
-            assert!(refs.iter().any(|r| r == expected), "{expected} not referenced: {refs:?}");
+            assert!(
+                refs.iter().any(|r| r == expected),
+                "{expected} not referenced: {refs:?}"
+            );
         }
         // Modules the bootstrap imports and the worker it names.
-        let boot = std::fs::read_to_string(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web/public/pdfjs/bootstrap.mjs"),
-        )
+        let boot = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../apps/web/public/pdfjs/bootstrap.mjs"
+        ))
         .unwrap();
-        for import in ["./polyfills.mjs", "./build/pdf.mjs", "./web/viewer.mjs", "../pdf.worker.mjs"] {
+        for import in [
+            "./polyfills.mjs",
+            "./build/pdf.mjs",
+            "./web/viewer.mjs",
+            "../pdf.worker.mjs",
+        ] {
             assert!(boot.contains(import), "bootstrap no longer names {import}");
         }
         for path in refs.iter().chain(&required()) {
-            assert!(read_pdf_asset(path).is_some(), "viewer references {path}, which is not vendored");
+            assert!(
+                read_pdf_asset(path).is_some(),
+                "viewer references {path}, which is not vendored"
+            );
         }
         let a = audit(None);
         assert_eq!(a.status, "pass", "{}", a.summary);
@@ -438,11 +450,20 @@ mod tests {
 
     #[test]
     fn script_and_style_types_are_never_json_or_guessed() {
-        assert_eq!(mime_for("pdfjs/bootstrap.mjs"), "text/javascript; charset=utf-8");
+        assert_eq!(
+            mime_for("pdfjs/bootstrap.mjs"),
+            "text/javascript; charset=utf-8"
+        );
         assert_eq!(mime_for("pdfjs/web/viewer.css"), "text/css; charset=utf-8");
         assert_eq!(mime_for("pdfjs/web/wasm/qcms_bg.wasm"), "application/wasm");
-        assert_eq!(mime_for("pdfjs/web/cmaps/78-H.bcmap"), "application/octet-stream");
-        assert_eq!(mime_for("pdfjs/web/locale/en-US/viewer.ftl"), "text/plain; charset=utf-8");
+        assert_eq!(
+            mime_for("pdfjs/web/cmaps/78-H.bcmap"),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            mime_for("pdfjs/web/locale/en-US/viewer.ftl"),
+            "text/plain; charset=utf-8"
+        );
     }
 
     #[test]
@@ -462,21 +483,39 @@ mod encoding_contract {
     use super::*;
     #[tokio::test]
     async fn compressed_library_head_keeps_selected_length_cors_and_revalidation() {
-        let raw=b"export const pdfLibraryFixture='public';\n".repeat(256);
-        let mut asset=crate::public_asset_cache::Prepared::new(std::borrow::Cow::Owned(raw.clone()));
-        asset.compressible=true;
-        asset.encodings=crate::public_asset_compression::prepare(&raw,true,1024*1024,|_|None);
-        let mut headers=HeaderMap::new();headers.insert(header::ACCEPT_ENCODING,HeaderValue::from_static("gzip"));
-        let response=prepared_response(&Method::HEAD,"pdfjs/build/pdf.mjs",&headers,&asset);
-        assert_eq!(response.status(),StatusCode::OK);
-        assert_eq!(response.headers()[header::CONTENT_ENCODING],"gzip");
-        assert_eq!(response.headers()[header::CONTENT_LENGTH],asset.encodings.gzip.as_ref().unwrap().bytes.len().to_string());
-        assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],"*");
-        assert_eq!(response.headers()[header::CACHE_CONTROL],"no-cache");
-        assert!(axum::body::to_bytes(response.into_body(),1).await.unwrap().is_empty());
-        headers.insert(header::ACCEPT_ENCODING,HeaderValue::from_static("*;q=0"));
-        let refused=prepared_response(&Method::GET,"pdfjs/build/pdf.mjs",&headers,&asset);
-        assert_eq!(refused.status(),StatusCode::NOT_ACCEPTABLE);
-        assert_eq!(refused.headers()[header::CACHE_CONTROL],"no-store");
+        let raw = b"export const pdfLibraryFixture='public';\n".repeat(256);
+        let mut asset =
+            crate::public_asset_cache::Prepared::new(std::borrow::Cow::Owned(raw.clone()));
+        asset.compressible = true;
+        asset.encodings =
+            crate::public_asset_compression::prepare(&raw, true, 1024 * 1024, |_| None);
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
+        let response = prepared_response(&Method::HEAD, "pdfjs/build/pdf.mjs", &headers, &asset);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(
+            response.headers()[header::CONTENT_LENGTH],
+            asset
+                .encodings
+                .gzip
+                .as_ref()
+                .unwrap()
+                .bytes
+                .len()
+                .to_string()
+        );
+        assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
+        assert!(
+            axum::body::to_bytes(response.into_body(), 1)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("*;q=0"));
+        let refused = prepared_response(&Method::GET, "pdfjs/build/pdf.mjs", &headers, &asset);
+        assert_eq!(refused.status(), StatusCode::NOT_ACCEPTABLE);
+        assert_eq!(refused.headers()[header::CACHE_CONTROL], "no-store");
     }
 }

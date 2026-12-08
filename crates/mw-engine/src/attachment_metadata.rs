@@ -42,27 +42,55 @@ struct PendingCorrection {
 }
 
 impl AttachmentRepairs {
-    fn begin(&self, source: &mw_store::Message, correction: AttachmentCorrection) -> PendingCorrection {
-        let mut pending = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    fn begin(
+        &self,
+        source: &mw_store::Message,
+        correction: AttachmentCorrection,
+    ) -> PendingCorrection {
+        let mut pending = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         pending.generation = pending.generation.wrapping_add(1);
-        pending.accounts.entry(source.account_id.clone()).or_default()
+        pending
+            .accounts
+            .entry(source.account_id.clone())
+            .or_default()
             .insert(source.stable_id.clone(), correction);
-        PendingCorrection { repairs: self.clone(), account: source.account_id.clone(), id: source.stable_id.clone() }
+        PendingCorrection {
+            repairs: self.clone(),
+            account: source.account_id.clone(),
+            id: source.stable_id.clone(),
+        }
     }
 
     pub(crate) fn pending(&self, account: &str) -> bool {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).accounts.contains_key(account)
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .accounts
+            .contains_key(account)
     }
 
     pub(crate) fn snapshot(&self, account: &str) -> (u64, HashMap<String, AttachmentCorrection>) {
-        let pending = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        (pending.generation, pending.accounts.get(account).cloned().unwrap_or_default())
+        let pending = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (
+            pending.generation,
+            pending.accounts.get(account).cloned().unwrap_or_default(),
+        )
     }
 }
 
 impl Drop for PendingCorrection {
     fn drop(&mut self) {
-        let mut pending = self.repairs.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut pending = self
+            .repairs
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         pending.generation = pending.generation.wrapping_add(1);
         if let Some(account) = pending.accounts.get_mut(&self.account) {
             account.remove(&self.id);
@@ -162,12 +190,13 @@ pub(crate) fn missing_attachment_parts(email: &Value) -> bool {
     let parts = email.get("attachments").and_then(Value::as_array);
     (email.get("hasAttachment").and_then(Value::as_bool) == Some(true)
         && parts.is_none_or(Vec::is_empty))
-        || parts.is_some_and(|parts| parts.iter().any(|part|
+        || parts.is_some_and(|parts| {
+            parts.iter().any(|part|
             // Native envelopes hold a MIME part ID. JMAP adds its download
             // blob ID when serializing the message for the client.
             ["partId", "blobId"].iter().all(|key|
-                part.get(*key).and_then(Value::as_str).is_none_or(str::is_empty))
-        ))
+                part.get(*key).and_then(Value::as_str).is_none_or(str::is_empty)))
+        })
 }
 pub(crate) fn needs_repair(email: &Value) -> bool {
     email
@@ -215,10 +244,14 @@ impl crate::engine::Engine {
         let work = self.reader_body_work(account, id);
         let _hydration = work.hydrate.lock().await;
         for _ in 0..2 {
-            let (message, envelope) = self.store().get_account_message_with_envelope(account, id).await?;
+            let (message, envelope) = self
+                .store()
+                .get_account_message_with_envelope(account, id)
+                .await?;
             let mut envelope = match envelope {
-                Some(bytes) => serde_json::from_slice(&bytes)
-                    .map_err(|_| EngineError::Protocol("cached message envelope cannot be parsed".into()))?,
+                Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
+                    EngineError::Protocol("cached message envelope cannot be parsed".into())
+                })?,
                 None => json!({}),
             };
             if !missing_body_values(&envelope) {
@@ -250,7 +283,9 @@ impl crate::engine::Engine {
                 serde_json::to_vec(&envelope).map_err(|_| {
                     EngineError::Protocol("cached body projection cannot be encoded".into())
                 })
-            }).await.map_err(|e| EngineError::Protocol(format!("reader MIME worker failed: {e}")))??;
+            })
+            .await
+            .map_err(|e| EngineError::Protocol(format!("reader MIME worker failed: {e}")))??;
             if self
                 .store()
                 .repair_message_envelope_revision(
@@ -272,34 +307,50 @@ impl crate::engine::Engine {
     }
     /// The reader has the corrected MIME metadata already. Persistence and
     /// search publication run off the response path with bounded admission.
-    pub(crate) fn queue_attachment_repair(
-        &self,
-        message: &mw_store::Message,
-        email: &Value,
-    ) {
-        let (Some(blob), Some(has_attachment)) =
-            (&message.blob_ref, email.get("hasAttachment").and_then(Value::as_bool))
-        else { return };
-        let Ok(permit) = BACKGROUND_REPAIRS.try_acquire() else { return };
+    pub(crate) fn queue_attachment_repair(&self, message: &mw_store::Message, email: &Value) {
+        let (Some(blob), Some(has_attachment)) = (
+            &message.blob_ref,
+            email.get("hasAttachment").and_then(Value::as_bool),
+        ) else {
+            return;
+        };
+        let Ok(permit) = BACKGROUND_REPAIRS.try_acquire() else {
+            return;
+        };
         let work = self.reader_body_work(&message.account_id, &message.stable_id);
         if work.attachment_repair.swap(true, Ordering::AcqRel) {
             return;
         }
         let guard = RepairGuard(work);
-        let Ok(encoded) = serde_json::to_vec(email) else { return };
-        if encoded.len() > self.index_publisher.max_source_bytes().min(MAX_BACKGROUND_REPAIR_BYTES) {
+        let Ok(encoded) = serde_json::to_vec(email) else {
+            return;
+        };
+        if encoded.len()
+            > self
+                .index_publisher
+                .max_source_bytes()
+                .min(MAX_BACKGROUND_REPAIR_BYTES)
+        {
             return;
         }
-        let Ok(bytes) = BACKGROUND_REPAIR_BYTES.try_acquire_many(encoded.len() as u32) else { return };
+        let Ok(bytes) = BACKGROUND_REPAIR_BYTES.try_acquire_many(encoded.len() as u32) else {
+            return;
+        };
         let publisher = self.index_publisher.clone();
         let store = self.store().clone();
         let source = message.clone();
-        let pending = self.attachment_repairs.begin(message, AttachmentCorrection {
-            blob: blob.clone(), has_attachment,
-        });
+        let pending = self.attachment_repairs.begin(
+            message,
+            AttachmentCorrection {
+                blob: blob.clone(),
+                has_attachment,
+            },
+        );
         tokio::spawn(async move {
             let (_pending, _permit, _bytes, _guard) = (pending, permit, bytes, guard);
-            if let Err(error) = persist_attachment_repair(&publisher, &store, &source, &encoded).await {
+            if let Err(error) =
+                persist_attachment_repair(&publisher, &store, &source, &encoded).await
+            {
                 tracing::debug!(%error, "attachment metadata repair deferred");
             }
         });
@@ -314,32 +365,43 @@ async fn persist_attachment_repair(
 ) -> Result<()> {
     let account = &source.account_id;
     let id = &source.stable_id;
-    let Some(blob) = source.blob_ref.as_deref() else { return Ok(()) };
+    let Some(blob) = source.blob_ref.as_deref() else {
+        return Ok(());
+    };
     let mut pending: Value = serde_json::from_slice(encoded)
         .map_err(|error| EngineError::Protocol(error.to_string()))?;
-    let Some(fields) = pending.as_object_mut() else { return Ok(()) };
+    let Some(fields) = pending.as_object_mut() else {
+        return Ok(());
+    };
     fields.remove(SCHEMA_KEY);
-    let pending = serde_json::to_vec(&pending)
-        .map_err(|error| EngineError::Protocol(error.to_string()))?;
+    let pending =
+        serde_json::to_vec(&pending).map_err(|error| EngineError::Protocol(error.to_string()))?;
 
     // Keep an old version until the index acknowledges the new attachment flag.
     let mut ticket = publisher.reserve(account, 1).await?;
     ticket.track_attachment_ids(vec![id.clone()])?;
-    if !store.repair_message_envelope_revision(account, id, blob, &source.cache_revision, &pending).await? {
+    if !store
+        .repair_message_envelope_revision(account, id, blob, &source.cache_revision, &pending)
+        .await?
+    {
         ticket.track_attachment_ids(Vec::new())?;
         return Ok(());
     }
-    ticket.submit(
-        vec![id.clone()],
-        crate::index_publication::PublicationMode::AttachmentMetadata,
-    )?.await?;
+    ticket
+        .submit(
+            vec![id.clone()],
+            crate::index_publication::PublicationMode::AttachmentMetadata,
+        )?
+        .await?;
     let current = store.get_message(id).await?;
     if current.account_id == *account
         && store.get_account_envelope(account, id).await?.as_deref() == Some(pending.as_slice())
     {
         // Another body or header repair may legitimately win during publication.
         // Only stamp the staged bytes under their still-current source revision.
-        store.repair_message_envelope_revision(account, id, blob, &current.cache_revision, encoded).await?;
+        store
+            .repair_message_envelope_revision(account, id, blob, &current.cache_revision, encoded)
+            .await?;
     }
     // Header and body cache keys include source revisions; obsolete entries
     // now expire normally in their bounded tiers.

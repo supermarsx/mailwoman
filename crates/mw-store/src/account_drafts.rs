@@ -173,8 +173,13 @@ impl Store {
         summary: &[u8],
         now: i64,
     ) -> Result<AccountDraft, StoreError> {
-        if owner.is_empty() || owner.len() > 256 || source.uid == 0 || source.uidvalidity == 0
-            || state.is_empty() || state.len() > MAX_DRAFT_STATE || summary.len() > 8192
+        if owner.is_empty()
+            || owner.len() > 256
+            || source.uid == 0
+            || source.uidvalidity == 0
+            || state.is_empty()
+            || state.len() > MAX_DRAFT_STATE
+            || summary.len() > 8192
         {
             return Err(StoreError::Invalid("invalidDraftState"));
         }
@@ -196,15 +201,24 @@ impl Store {
         {
             return self.decode_account_draft(owner, &row, true);
         }
-        let count = q("SELECT COUNT(*) AS n FROM account_draft WHERE owner=?1 AND request_hash<>''")
-            .bind(owner).fetch_all_tx(&mut tx).await?;
+        let count =
+            q("SELECT COUNT(*) AS n FROM account_draft WHERE owner=?1 AND request_hash<>''")
+                .bind(owner)
+                .fetch_all_tx(&mut tx)
+                .await?;
         if count[0].get_i64("n") >= MAX_ACCOUNT_DRAFTS {
             return Err(StoreError::Invalid("draftLimit"));
         }
         let id = uuid::Uuid::new_v4().simple().to_string();
         let revision = seal::random_token();
-        let state = self.key.seal_bound(state, "account-draft", &[owner, &id, &revision, "state"])?;
-        let summary = self.key.seal_bound(summary, "account-draft", &[owner, &id, &revision, "summary"])?;
+        let state =
+            self.key
+                .seal_bound(state, "account-draft", &[owner, &id, &revision, "state"])?;
+        let summary = self.key.seal_bound(
+            summary,
+            "account-draft",
+            &[owner, &id, &revision, "summary"],
+        )?;
         let rows = q("INSERT INTO account_draft(owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state)
             SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?2,'adopted','saved'
             WHERE EXISTS(SELECT 1 FROM messages WHERE stable_id=?5 AND account_id=?3 AND mailbox_id=?9 AND uid=?10 AND uidvalidity=?11 AND cache_revision=?12 AND flags_json=?13)
@@ -214,7 +228,8 @@ impl Store {
             .bind(state).bind(summary).bind(now).bind(&source.mailbox_id).bind(i64::from(source.uid))
             .bind(i64::from(source.uidvalidity)).bind(&source.cache_revision).bind(&source.flags_json)
             .fetch_all_tx(&mut tx).await?;
-        let saved = self.decode_account_draft(owner, rows.first().ok_or(StoreError::SourceChanged)?, true)?;
+        let saved =
+            self.decode_account_draft(owner, rows.first().ok_or(StoreError::SourceChanged)?, true)?;
         tx.commit().await?;
         Ok(saved)
     }
@@ -517,26 +532,65 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn concurrent_adoption_reuses_the_existing_email_and_rejects_a_changed_source() {
-        let store = Store::open_in_memory(crate::ServerKey::generate()).await.unwrap();
-        let account_id = store.create_account(
-            &crate::NewAccount { kind: crate::AccountKind::Imap, host: "localhost", port: 143,
-                tls: "plaintext", username: "drafts@example.org", sync_policy_json: "{}" },
-            &crate::Credentials { username: "drafts@example.org".into(), password: "example".into() },
-        ).await.unwrap();
-        let mailbox_id = store.upsert_mailbox(&crate::MailboxUpsert {
-            account_id: &account_id, name: "Drafts", role: Some("drafts"), uidvalidity: 11,
-            uidnext: 2, highestmodseq: 0, total: 0, unread: 0, parent_id: None,
-        }).await.unwrap();
-        let id = store.upsert_message(&crate::MessageUpsert {
-            account_id: &account_id, mailbox_id: &mailbox_id, uid: 1, uidvalidity: 11,
-            message_id: None, thread_id: None, internaldate: None, size: 12,
-            flags_json: r#"["Draft"]"#, envelope: None, blob_ref: None,
-        }).await.unwrap();
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        let account_id = store
+            .create_account(
+                &crate::NewAccount {
+                    kind: crate::AccountKind::Imap,
+                    host: "localhost",
+                    port: 143,
+                    tls: "plaintext",
+                    username: "drafts@example.org",
+                    sync_policy_json: "{}",
+                },
+                &crate::Credentials {
+                    username: "drafts@example.org".into(),
+                    password: "example".into(),
+                },
+            )
+            .await
+            .unwrap();
+        let mailbox_id = store
+            .upsert_mailbox(&crate::MailboxUpsert {
+                account_id: &account_id,
+                name: "Drafts",
+                role: Some("drafts"),
+                uidvalidity: 11,
+                uidnext: 2,
+                highestmodseq: 0,
+                total: 0,
+                unread: 0,
+                parent_id: None,
+            })
+            .await
+            .unwrap();
+        let id = store
+            .upsert_message(&crate::MessageUpsert {
+                account_id: &account_id,
+                mailbox_id: &mailbox_id,
+                uid: 1,
+                uidvalidity: 11,
+                message_id: None,
+                thread_id: None,
+                internaldate: None,
+                size: 12,
+                flags_json: r#"["Draft"]"#,
+                envelope: None,
+                blob_ref: None,
+            })
+            .await
+            .unwrap();
         let source = store.get_message(&id).await.unwrap();
         let mut stale = source.clone();
         stale.cache_revision = "stale".into();
-        assert!(matches!(store.adopt_account_draft("realm", &stale, b"draft", b"subject", 1).await,
-            Err(StoreError::SourceChanged)));
+        assert!(matches!(
+            store
+                .adopt_account_draft("realm", &stale, b"draft", b"subject", 1)
+                .await,
+            Err(StoreError::SourceChanged)
+        ));
         let (first, retry) = tokio::join!(
             store.adopt_account_draft("realm", &source, b"draft", b"subject", 1),
             store.adopt_account_draft("realm", &source, b"draft", b"subject", 2),
@@ -547,7 +601,13 @@ mod tests {
         assert_eq!(first.revision, retry.revision);
         assert_eq!(first.email_id.as_deref(), Some(id.as_str()));
         assert_eq!(store.account_drafts("realm").await.unwrap().len(), 1);
-        assert!(store.account_draft_for_email("other-realm", &id).await.unwrap().is_none());
+        assert!(
+            store
+                .account_draft_for_email("other-realm", &id)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     fn input<'a>(owner: &'a str, op: &'a str, revision: Option<&'a str>) -> DraftSave<'a> {
@@ -652,7 +712,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(replaced.cleanup_email_id.as_deref(), Some("email-old"));
-        let old_alias = store.account_draft_for_email("realm", "email-old").await.unwrap().unwrap();
+        let old_alias = store
+            .account_draft_for_email("realm", "email-old")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(old_alias.id, replaced.id);
         assert_eq!(old_alias.email_id, replaced.email_id);
         assert!(matches!(

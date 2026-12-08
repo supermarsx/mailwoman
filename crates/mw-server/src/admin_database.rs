@@ -39,11 +39,10 @@ async fn resources(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::ObservabilityRead)?;
     let path = state.resource_data_path.clone();
-    let value = tokio::task::spawn_blocking(move || {
-        mw_observability::resource_snapshot::snapshot(&path)
-    })
-    .await
-    .map_err(AdminApiError::internal)?;
+    let value =
+        tokio::task::spawn_blocking(move || mw_observability::resource_snapshot::snapshot(&path))
+            .await
+            .map_err(AdminApiError::internal)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(value)).into_response())
 }
 
@@ -78,9 +77,9 @@ async fn report(
     };
     let value = tokio::spawn(async move {
         let _permit = permit;
-        let mut value=state.store.database_observability(options.detailed).await?;
-        value["backgroundMaintenance"]=crate::background_maintenance::status(&state.store);
-        Ok::<_,mw_store::StoreError>(value)
+        let mut value = state.store.database_observability(options.detailed).await?;
+        value["backgroundMaintenance"] = crate::background_maintenance::status(&state.store);
+        Ok::<_, mw_store::StoreError>(value)
     })
     .await
     .map_err(AdminApiError::internal)??;

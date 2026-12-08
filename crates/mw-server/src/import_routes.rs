@@ -85,7 +85,9 @@ impl ImportLimits {
         let messages = crate::newly_effective::int(store, "import.maxMessages", &subject).await;
         let bytes = crate::newly_effective::int(store, "import.maxMessageBytes", &subject).await;
         Self {
-            max_messages: usize::try_from(messages).unwrap_or(MAX_IMPORT_MESSAGES).max(1),
+            max_messages: usize::try_from(messages)
+                .unwrap_or(MAX_IMPORT_MESSAGES)
+                .max(1),
             max_message_bytes: usize::try_from(bytes)
                 .unwrap_or(MAX_MESSAGE_BYTES)
                 .clamp(1, MAX_MESSAGE_BYTES),
@@ -147,7 +149,10 @@ fn declared_length(request: &axum::extract::Request) -> Option<u64> {
 ///   not bounded, and such a client may still see a reset.
 ///
 /// The response carries `Connection: close` either way.
-pub(crate) async fn refuse_before_body(request: axum::extract::Request, mut response: Response) -> Response {
+pub(crate) async fn refuse_before_body(
+    request: axum::extract::Request,
+    mut response: Response,
+) -> Response {
     use futures_util::StreamExt;
     response.headers_mut().insert(
         axum::http::header::CONNECTION,
@@ -277,7 +282,14 @@ async fn import_mbox(
     Query(q): Query<ImportQuery>,
     body: Body,
 ) -> Response {
-    import_streamed(&state, &headers, q.mailbox_id.as_deref(), body, Archive::Mbox).await
+    import_streamed(
+        &state,
+        &headers,
+        q.mailbox_id.as_deref(),
+        body,
+        Archive::Mbox,
+    )
+    .await
 }
 
 /// `POST /api/import/eml` — import one RFC822 message (the whole body).
@@ -287,7 +299,14 @@ async fn import_eml(
     Query(q): Query<ImportQuery>,
     body: Body,
 ) -> Response {
-    import_streamed(&state, &headers, q.mailbox_id.as_deref(), body, Archive::Eml).await
+    import_streamed(
+        &state,
+        &headers,
+        q.mailbox_id.as_deref(),
+        body,
+        Archive::Eml,
+    )
+    .await
 }
 
 /// `POST /api/import/maildir` — import the message files of a maildir, uploaded as
@@ -299,7 +318,14 @@ async fn import_maildir(
     Query(q): Query<ImportQuery>,
     body: Body,
 ) -> Response {
-    import_streamed(&state, &headers, q.mailbox_id.as_deref(), body, Archive::Maildir).await
+    import_streamed(
+        &state,
+        &headers,
+        q.mailbox_id.as_deref(),
+        body,
+        Archive::Maildir,
+    )
+    .await
 }
 
 /// The three import body formats.
@@ -365,7 +391,12 @@ async fn import_streamed(
             return refuse_unread(headers, body, response).await;
         }
         Err(_) => {
-            return refuse_unread(headers, body, StatusCode::SERVICE_UNAVAILABLE.into_response()).await;
+            return refuse_unread(
+                headers,
+                body,
+                StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            )
+            .await;
         }
     }
     let limits = ImportLimits::for_user(&state.store, &session.username).await;
@@ -373,7 +404,12 @@ async fn import_streamed(
     let mailbox_id = match resolve_target_mailbox(engine, account, mailbox_id).await {
         Ok(Some(id)) => id,
         Ok(None) => {
-            return refuse_unread(headers, body, bad_request("no target mailbox (and no inbox found)")).await;
+            return refuse_unread(
+                headers,
+                body,
+                bad_request("no target mailbox (and no inbox found)"),
+            )
+            .await;
         }
         Err(e) => return refuse_unread(headers, body, upstream(&e)).await,
     };
@@ -400,7 +436,8 @@ async fn import_streamed(
             return upstream("the import could not be stored");
         }
     };
-    let outcome = import_spooled(state, engine, account, &mailbox_id, &spool, archive, limits).await;
+    let outcome =
+        import_spooled(state, engine, account, &mailbox_id, &spool, archive, limits).await;
     if let Err(e) = state.store.spool_delete(account, &spool).await {
         tracing::warn!("import: spool not removed: {e}");
     }
@@ -418,7 +455,12 @@ async fn import_eml_streamed(
 ) -> Response {
     let stored = state
         .store
-        .put_upload_stream(account, "message/rfc822", stream, limits.max_message_bytes as u64)
+        .put_upload_stream(
+            account,
+            "message/rfc822",
+            stream,
+            limits.max_message_bytes as u64,
+        )
         .await;
     let blob_id = match stored {
         Ok(mw_store::StreamedUpload::Stored { blob_id, size }) => {
@@ -463,7 +505,12 @@ enum Splitter {
 }
 
 impl SpoolMessages {
-    async fn open(state: &AppState, account: &str, spool: &str, archive: Archive) -> Result<Self, Response> {
+    async fn open(
+        state: &AppState,
+        account: &str,
+        spool: &str,
+        archive: Archive,
+    ) -> Result<Self, Response> {
         let reader = match state.store.spool_reader(account, spool).await {
             Ok(Some(r)) => r,
             Ok(None) => return Err(upstream("the import could not be read back")),
@@ -476,7 +523,11 @@ impl SpoolMessages {
             Archive::Mbox => Splitter::Mbox(mw_export::MboxSplitter::new()),
             _ => Splitter::Tar(TarSplitter::new()),
         };
-        Ok(Self { reader, splitter: Some(splitter), ready: Default::default() })
+        Ok(Self {
+            reader,
+            splitter: Some(splitter),
+            ready: Default::default(),
+        })
     }
 
     /// The next message (its tar path, empty for mbox), or `None` at the end.
@@ -497,11 +548,17 @@ impl SpoolMessages {
             };
             match chunk {
                 Some(chunk) => match splitter {
-                    Splitter::Mbox(s) => self.ready.extend(s.push(&chunk).into_iter().map(|m| (String::new(), m))),
-                    Splitter::Tar(t) => self.ready.extend(t.push(&chunk).map_err(|e| bad_request(&e))?),
+                    Splitter::Mbox(s) => self
+                        .ready
+                        .extend(s.push(&chunk).into_iter().map(|m| (String::new(), m))),
+                    Splitter::Tar(t) => self
+                        .ready
+                        .extend(t.push(&chunk).map_err(|e| bad_request(&e))?),
                 },
                 None => match self.splitter.take().expect("splitter present") {
-                    Splitter::Mbox(s) => self.ready.extend(s.finish().into_iter().map(|m| (String::new(), m))),
+                    Splitter::Mbox(s) => self
+                        .ready
+                        .extend(s.finish().into_iter().map(|m| (String::new(), m))),
                     Splitter::Tar(t) => t.finish().map_err(|e| bad_request(&e))?,
                 },
             }
@@ -577,7 +634,10 @@ async fn import_spooled(
             Ok(None) => break,
             Err(response) => return response,
         };
-        let blob_id = match engine.store_upload(account, "message/rfc822", &message).await {
+        let blob_id = match engine
+            .store_upload(account, "message/rfc822", &message)
+            .await
+        {
             Ok(id) => id,
             Err(e) => {
                 // The store error can carry the upload path; the operator reads it
@@ -726,7 +786,14 @@ impl TarSplitter {
     const BLOCK: usize = 512;
 
     fn new() -> Self {
-        Self { buf: Vec::new(), entry: None, skip: 0, seen: 0, total: 0, ended: false }
+        Self {
+            buf: Vec::new(),
+            entry: None,
+            skip: 0,
+            seen: 0,
+            total: 0,
+            ended: false,
+        }
     }
 
     fn push(&mut self, data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
@@ -1251,9 +1318,17 @@ mod tests {
     #[test]
     fn the_incremental_tar_reader_gives_the_same_entries_for_any_piece_size() {
         let entries: Vec<(String, Vec<u8>)> = (0..12)
-            .map(|i| (format!("maildir/cur/{i}.msg"), vec![b'a' + i as u8; 300 + i * 517]))
+            .map(|i| {
+                (
+                    format!("maildir/cur/{i}.msg"),
+                    vec![b'a' + i as u8; 300 + i * 517],
+                )
+            })
             .collect();
-        let refs: Vec<(&str, &[u8])> = entries.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        let refs: Vec<(&str, &[u8])> = entries
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_slice()))
+            .collect();
         let tar = make_tar(&refs);
         for piece in [1usize, 7, 511, 512, 513, 4096, tar.len()] {
             let mut t = TarSplitter::new();
@@ -1265,7 +1340,10 @@ mod tests {
             }
             t.finish().unwrap();
             assert_eq!(got, entries, "piece size {piece}");
-            assert!(held < 300 + 11 * 517 + 512 + piece, "held {held} bytes at piece size {piece}");
+            assert!(
+                held < 300 + 11 * 517 + 512 + piece,
+                "held {held} bytes at piece size {piece}"
+            );
         }
         let mut t = TarSplitter::new();
         let _ = t.push(&tar[..512 + 100]).unwrap();

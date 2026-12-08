@@ -962,7 +962,10 @@ async fn refused_values_name_the_field() {
         (body["code"].clone(), body["field"].clone()),
         (json!("invalidValue"), json!("/globalValue"))
     );
-    assert!(body["detail"].as_str().unwrap().contains("100000"), "{body}");
+    assert!(
+        body["detail"].as_str().unwrap().contains("100000"),
+        "{body}"
+    );
 
     let (status, body) = put_global(&a, base, "no.such.key", json!({ "globalValue": 1 })).await;
     assert_eq!((status, body["code"].clone()), (404, json!("notFound")));
@@ -1518,7 +1521,10 @@ async fn stored_rows_of_removed_keys_are_ignored() {
     assert_eq!(status, 200, "{list}");
     let items = list["settings"].as_array().unwrap();
     let listed = |key: &str| items.iter().find(|i| i["key"] == key).cloned();
-    assert_eq!(listed(CONTROL).expect("control listed")["globalValue"], json!(true));
+    assert_eq!(
+        listed(CONTROL).expect("control listed")["globalValue"],
+        json!(true)
+    );
     for key in removed {
         assert!(listed(key).is_none(), "{key} listed");
     }
@@ -1526,14 +1532,20 @@ async fn stored_rows_of_removed_keys_are_ignored() {
     // Key and values routes.
     let (status, body) = send(a.get(format!("{}/admin/settings/{CONTROL}", s.base))).await;
     assert_eq!(status, 200, "{body}");
-    let (status, body) =
-        send(a.get(format!("{}/admin/settings/{CONTROL}/values?scope=domain", s.base))).await;
+    let (status, body) = send(a.get(format!(
+        "{}/admin/settings/{CONTROL}/values?scope=domain",
+        s.base
+    )))
+    .await;
     assert_eq!(status, 200, "{body}");
     for key in removed {
         let (status, body) = send(a.get(format!("{}/admin/settings/{key}", s.base))).await;
         assert_eq!(status, 404, "{key}: {body}");
-        let (status, body) =
-            send(a.get(format!("{}/admin/settings/{key}/values?scope=domain", s.base))).await;
+        let (status, body) = send(a.get(format!(
+            "{}/admin/settings/{key}/values?scope=domain",
+            s.base
+        )))
+        .await;
         assert_eq!(status, 404, "{key}: {body}");
     }
 
@@ -1541,11 +1553,19 @@ async fn stored_rows_of_removed_keys_are_ignored() {
     let (status, export) = send(a.get(format!("{}/admin/config/export", s.base))).await;
     assert_eq!(status, 200, "{export}");
     let entries = export["bundle"]["entries"].as_array().unwrap();
-    assert!(entries.iter().any(|e| e["key"] == CONTROL && e["globalValue"] == json!(true)), "{export}");
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["key"] == CONTROL && e["globalValue"] == json!(true)),
+        "{export}"
+    );
     let excluded = export["excluded"].as_array().unwrap();
     for key in removed {
         assert!(!entries.iter().any(|e| e["key"] == *key), "{key} exported");
-        assert!(!excluded.iter().any(|e| e == key), "{key} listed as excluded");
+        assert!(
+            !excluded.iter().any(|e| e == key),
+            "{key} listed as excluded"
+        );
     }
 
     // The user's settings.
@@ -1565,7 +1585,10 @@ async fn stored_rows_of_removed_keys_are_ignored() {
     let effective = mw_server::settings_registry::effective_all(&store, &subject, |_| true)
         .await
         .unwrap();
-    let control = effective.iter().find(|e| e.key == CONTROL).expect("control resolved");
+    let control = effective
+        .iter()
+        .find(|e| e.key == CONTROL)
+        .expect("control resolved");
     assert_eq!(control.value, json!(true));
     for key in removed {
         assert!(!effective.iter().any(|e| e.key == *key), "{key} resolved");

@@ -210,15 +210,40 @@ async fn restrictive_proxy_policy_fixture() {
     );
     // A deleted revision row disables shared inputs, never the original fresh
     // readers. Both policy endpoint and real owned download must remain hot.
-    sqlx::query("DELETE FROM settings_revision WHERE id=1").execute(&pool).await.unwrap();
+    sqlx::query("DELETE FROM settings_revision WHERE id=1")
+        .execute(&pool)
+        .await
+        .unwrap();
     set(&pool, "attachments.downloadAllowed", json!(true)).await;
-    let current=client.get(format!("{base}/api/attachments/policy")).send().await.unwrap();
-    assert_eq!(current.status(),200);
-    assert_eq!(current.json::<Value>().await.unwrap()["downloadAllowed"],json!(true));
-    assert_eq!(client.get(format!("{safe}&acknowledgeWarning=true")).send().await.unwrap().status(),200);
+    let current = client
+        .get(format!("{base}/api/attachments/policy"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(current.status(), 200);
+    assert_eq!(
+        current.json::<Value>().await.unwrap()["downloadAllowed"],
+        json!(true)
+    );
+    assert_eq!(
+        client
+            .get(format!("{safe}&acknowledgeWarning=true"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     set(&pool, "attachments.downloadAllowed", json!(false)).await;
-    assert_eq!(client.get(format!("{safe}&acknowledgeWarning=true")).send().await.unwrap().status(),403);
-
+    assert_eq!(
+        client
+            .get(format!("{safe}&acknowledgeWarning=true"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
 }
 async fn set(pool: &sqlx::SqlitePool, key: &str, value: Value) {
     sqlx::query("INSERT INTO setting_policy(key,global_value,updated_by,updated_at) VALUES(?1,?2,'test',0) ON CONFLICT(key) DO UPDATE SET global_value=excluded.global_value").bind(key).bind(value.to_string()).execute(pool).await.unwrap();

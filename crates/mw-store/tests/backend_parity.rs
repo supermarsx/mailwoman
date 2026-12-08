@@ -1000,7 +1000,10 @@ async fn migrate_store_sqlite_to_postgres() {
     // Row-count parity for a couple of representative tables (via SQLite source).
     let src_pool = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
-        .connect_with(mw_store::encryption::raw_options(&format!("{path_str}"), true))
+        .connect_with(mw_store::encryption::raw_options(
+            &format!("{path_str}"),
+            true,
+        ))
         .await
         .unwrap();
     for (table, _n) in &report.tables {
@@ -1042,18 +1045,54 @@ async fn migrate_store_sqlite_to_postgres() {
 /// deployment, or an admin/deployment surface the operator re-configures on the
 /// new host. `(table, reason)`.
 const NOT_MIGRATED_DELIBERATELY: &[(&str, &str)] = &[
-    ("authority_subject_anchor", "0112: derived live-session absence anchors; destination starts cold and seeds only its own verified source/vector"),
-    ("authority_epoch", "0111: local derived publication epochs; destination starts cold with new incarnations and lazily seeds live scopes; source authorities follow existing copy rules"),
-    ("authority_publication_outbox", "0111: source-deployment worker claims/acknowledgements; destination rebuilds locally and must not inherit claims or treat another process acknowledgement as installed RAM"),
-    ("authority_change_log", "0115: derived broadcast record of source epoch incarnations; destination epochs get new incarnations, so source rows can never match and readers start at the destination head"),
-    ("mail_data_accounts", "0113: derived process/source DATA identities; destination source-copy triggers create a fresh account incarnation, never copy a prepared-result proof."),
-    ("mail_data_rows", "0113: derived per-message DATA revisions; destination source-copy triggers regenerate them. All user-owned Message/envelope/body/meta rows remain copied."),
-    ("mail_data_outbox", "0113: coalesced source invalidation hints, not user mail or mutation history. Destination source writes create its own pending hints; source work claims are not transferred."),
-    ("message_state", "0125: derived from messages by its triggers; the destination's triggers rebuild every row as the messages are copied, so copying would only duplicate them."),
-    ("message_keyword", "0125: derived from messages.flags_json by its triggers; regenerated on the destination as the messages are copied."),
-    ("message_projection_stamp", "0134: stamp of the projection triggers of this installation (catalog row identities); the destination migration stamps its own."),
-    ("index_publication_journal", "0116: crash-replay hints for the source process's own search index; the destination builds and reconciles its own index, and copying rows would replay keys it never published."),
-    ("index_publication_journal_control", "0116: journal switch; the destination starts with the journal off (absent row) and its own process enables it per MW_INDEX_PUBLICATION_ACK."),
+    (
+        "authority_subject_anchor",
+        "0112: derived live-session absence anchors; destination starts cold and seeds only its own verified source/vector",
+    ),
+    (
+        "authority_epoch",
+        "0111: local derived publication epochs; destination starts cold with new incarnations and lazily seeds live scopes; source authorities follow existing copy rules",
+    ),
+    (
+        "authority_publication_outbox",
+        "0111: source-deployment worker claims/acknowledgements; destination rebuilds locally and must not inherit claims or treat another process acknowledgement as installed RAM",
+    ),
+    (
+        "authority_change_log",
+        "0115: derived broadcast record of source epoch incarnations; destination epochs get new incarnations, so source rows can never match and readers start at the destination head",
+    ),
+    (
+        "mail_data_accounts",
+        "0113: derived process/source DATA identities; destination source-copy triggers create a fresh account incarnation, never copy a prepared-result proof.",
+    ),
+    (
+        "mail_data_rows",
+        "0113: derived per-message DATA revisions; destination source-copy triggers regenerate them. All user-owned Message/envelope/body/meta rows remain copied.",
+    ),
+    (
+        "mail_data_outbox",
+        "0113: coalesced source invalidation hints, not user mail or mutation history. Destination source writes create its own pending hints; source work claims are not transferred.",
+    ),
+    (
+        "message_state",
+        "0125: derived from messages by its triggers; the destination's triggers rebuild every row as the messages are copied, so copying would only duplicate them.",
+    ),
+    (
+        "message_keyword",
+        "0125: derived from messages.flags_json by its triggers; regenerated on the destination as the messages are copied.",
+    ),
+    (
+        "message_projection_stamp",
+        "0134: stamp of the projection triggers of this installation (catalog row identities); the destination migration stamps its own.",
+    ),
+    (
+        "index_publication_journal",
+        "0116: crash-replay hints for the source process's own search index; the destination builds and reconciles its own index, and copying rows would replay keys it never published.",
+    ),
+    (
+        "index_publication_journal_control",
+        "0116: journal switch; the destination starts with the journal off (absent row) and its own process enables it per MW_INDEX_PUBLICATION_ACK.",
+    ),
     (
         "ephemeral_state",
         "0097: sealed ceremony state (an in-flight single sign-on redirect) that lives for minutes and is consumed once; it is sealed with the source server key and a person mid-flow starts again after a store move.",
@@ -1291,7 +1330,10 @@ async fn migrate_store_accounts_for_every_schema_table() {
 
     let src_pool = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
-        .connect_with(mw_store::encryption::raw_options(&format!("{path_str}"), true))
+        .connect_with(mw_store::encryption::raw_options(
+            &format!("{path_str}"),
+            true,
+        ))
         .await
         .unwrap();
     let schema: BTreeSet<String> = sqlx::query_scalar::<_, String>(
@@ -1462,7 +1504,10 @@ async fn migrate_store_copies_every_column_of_every_copied_table() {
 
     let src_pool = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
-        .connect_with(mw_store::encryption::raw_options(&format!("{path_str}"), true))
+        .connect_with(mw_store::encryption::raw_options(
+            &format!("{path_str}"),
+            true,
+        ))
         .await
         .unwrap();
 

@@ -103,13 +103,9 @@ pub(crate) async fn rotate(state: &AppState, old_token: &str) -> Option<(String,
 pub(crate) fn cookies(state: &AppState, token: &str, absolute: i64) -> Vec<HeaderValue> {
     let left = (absolute - chrono::Utc::now().timestamp()).max(1);
     let mut out = Vec::new();
-    if let Ok(v) = crate::admin_accounts::set_admin_cookie(
-        token,
-        state.cookie_secure,
-        left,
-        &state.base_path,
-    )
-    .parse()
+    if let Ok(v) =
+        crate::admin_accounts::set_admin_cookie(token, state.cookie_secure, left, &state.base_path)
+            .parse()
     {
         out.push(v);
     }
@@ -142,16 +138,15 @@ fn target(method: &Method, path: &str, cookie: Option<String>) -> Option<(String
     Some((cookie?, forced))
 }
 
-pub(crate) async fn guard(
-    State(state): State<AppState>,
-    request: Request,
-    next: Next,
-) -> Response {
+pub(crate) async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let cookie =
         crate::hardening::cookie(request.headers(), &mw_admin::config::session_cookie_name());
     let target = target(request.method(), request.uri().path(), cookie);
-    let capture=request.extensions().get::<crate::websocket_actions::cookie_delivery::Capture>().cloned();
-    let issued_headers=request.headers().clone();
+    let capture = request
+        .extensions()
+        .get::<crate::websocket_actions::cookie_delivery::Capture>()
+        .cloned();
+    let issued_headers = request.headers().clone();
     let mut response = next.run(request).await;
     let Some((token, forced)) = target else {
         return response;
@@ -165,14 +160,20 @@ pub(crate) async fn guard(
         return response;
     }
     if let Some((new_token, absolute)) = rotate(&state, &token).await {
-        let new_token=zeroize::Zeroizing::new(new_token);
-        let mut values=cookies(&state,&new_token,absolute);
-        if let Some(capture)=capture {
-            if let Some((marker,issued))=capture.issued(&state,&issued_headers,&new_token,absolute).await {
-                response.extensions_mut().insert(marker);values=issued;
+        let new_token = zeroize::Zeroizing::new(new_token);
+        let mut values = cookies(&state, &new_token, absolute);
+        if let Some(capture) = capture {
+            if let Some((marker, issued)) = capture
+                .issued(&state, &issued_headers, &new_token, absolute)
+                .await
+            {
+                response.extensions_mut().insert(marker);
+                values = issued;
             }
         }
-        for v in values {response.headers_mut().append(header::SET_COOKIE,v);}
+        for v in values {
+            response.headers_mut().append(header::SET_COOKIE, v);
+        }
     }
     response
 }
@@ -187,7 +188,10 @@ mod tests {
         assert!(!age_exceeds(h, 1_000, 900), "first sight starts the clock");
         assert!(!age_exceeds(h, 1_899, 900));
         assert!(age_exceeds(h, 1_900, 900));
-        assert!(!age_exceeds(h, 9_999_999, 0), "0 turns interval rotation off");
+        assert!(
+            !age_exceeds(h, 9_999_999, 0),
+            "0 turns interval rotation off"
+        );
         assert!(
             !age_exceeds("unit-test-hash-b", 5, 10),
             "first sight never rotates"
@@ -215,4 +219,6 @@ mod tests {
 }
 
 #[cfg(test)]
-pub(crate) fn force_due_for_test(hash:&str){issued().insert(hash.into(),chrono::Utc::now().timestamp()-86_401);}
+pub(crate) fn force_due_for_test(hash: &str) {
+    issued().insert(hash.into(), chrono::Utc::now().timestamp() - 86_401);
+}

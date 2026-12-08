@@ -45,13 +45,25 @@ async fn run(store: &Store, instance: &str) -> Vec<(i64, String, String, u64, u6
         bucket("messageLoadCached", "mobile", &[30, 31, 32]),
     ];
     let now = HOUR + 600;
-    store.save_client_timing(instance, &rows, now, 30).await.unwrap();
+    store
+        .save_client_timing(instance, &rows, now, 30)
+        .await
+        .unwrap();
     // Absolute snapshots: replaying the same snapshot adds nothing, a larger one wins.
-    store.save_client_timing(instance, &rows, now, 30).await.unwrap();
+    store
+        .save_client_timing(instance, &rows, now, 30)
+        .await
+        .unwrap();
     let grown = vec![bucket("folderLoadCold", "desktop", &[300, 450, 2000, 90])];
-    store.save_client_timing(instance, &grown, now, 30).await.unwrap();
+    store
+        .save_client_timing(instance, &grown, now, 30)
+        .await
+        .unwrap();
     let smaller = vec![bucket("folderLoadCold", "desktop", &[1])];
-    store.save_client_timing(instance, &smaller, now, 30).await.unwrap();
+    store
+        .save_client_timing(instance, &smaller, now, 30)
+        .await
+        .unwrap();
 
     let mut got: Vec<_> = store
         .client_timing_history(HOUR, HOUR + 3600)
@@ -59,7 +71,16 @@ async fn run(store: &Store, instance: &str) -> Vec<(i64, String, String, u64, u6
         .unwrap()
         .into_iter()
         .filter(|b| b.start == HOUR)
-        .map(|b| (b.start, b.metric, b.device, b.hist.count, b.hist.sum_ms, b.hist.bins))
+        .map(|b| {
+            (
+                b.start,
+                b.metric,
+                b.device,
+                b.hist.count,
+                b.hist.sum_ms,
+                b.hist.bins,
+            )
+        })
         .collect();
     got.sort_by(|a, b| (&a.1, &a.2).cmp(&(&b.1, &b.2)));
     got
@@ -67,18 +88,38 @@ async fn run(store: &Store, instance: &str) -> Vec<(i64, String, String, u64, u6
 
 #[tokio::test]
 async fn load_metrics_round_trip_the_same_on_both_backends() {
-    for m in ["folderLoadCold", "folderLoadCached", "messageLoadCold", "messageLoadCached", "timeToUsable"] {
+    for m in [
+        "folderLoadCold",
+        "folderLoadCached",
+        "messageLoadCold",
+        "messageLoadCached",
+        "timeToUsable",
+    ] {
         assert!(METRICS.contains(&m), "{m}");
     }
     let sqlite = Store::open_in_memory(key()).await.unwrap();
     let a = run(&sqlite, "parity-a").await;
     let cold = a.iter().find(|r| r.1 == "folderLoadCold").unwrap();
-    assert_eq!((cold.3, cold.4), (4, 2840), "the larger snapshot won; the smaller was ignored");
+    assert_eq!(
+        (cold.3, cold.4),
+        (4, 2840),
+        "the larger snapshot won; the smaller was ignored"
+    );
     assert_eq!(a.len(), 5);
 
     // Unknown kinds are refused, as before.
-    let bad = TimingBucket { start: HOUR, metric: "folderLoad:inbox".into(), device: "desktop".into(), hist: hist(&[1]) };
-    assert!(sqlite.save_client_timing("parity-a", &[bad], HOUR, 30).await.is_err());
+    let bad = TimingBucket {
+        start: HOUR,
+        metric: "folderLoad:inbox".into(),
+        device: "desktop".into(),
+        hist: hist(&[1]),
+    };
+    assert!(
+        sqlite
+            .save_client_timing("parity-a", &[bad], HOUR, 30)
+            .await
+            .is_err()
+    );
 
     match pg_dsn() {
         Some(dsn) => {

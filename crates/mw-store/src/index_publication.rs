@@ -114,12 +114,16 @@ impl IndexPublicationSnapshot {
                 self.messages == other.messages
             } else {
                 self.messages.len() == other.messages.len()
-                    && self.messages.iter().zip(&other.messages).all(|((key, left), (other_key, right))| {
-                        key == other_key && left.current_owner == right.current_owner
-                            && left.message == right.message && left.meta == right.meta
-                            && left.envelope_bytes == right.envelope_bytes
-                            && left.content_blob_ref == right.content_blob_ref
-                    })
+                    && self.messages.iter().zip(&other.messages).all(
+                        |((key, left), (other_key, right))| {
+                            key == other_key
+                                && left.current_owner == right.current_owner
+                                && left.message == right.message
+                                && left.meta == right.meta
+                                && left.envelope_bytes == right.envelope_bytes
+                                && left.content_blob_ref == right.content_blob_ref
+                        },
+                    )
             })
     }
 }

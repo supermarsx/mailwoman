@@ -168,9 +168,21 @@ async fn leg(
                     .await
                     .unwrap();
             }
-            sqlx::query(SESSION_READ).bind(session).fetch_optional(&mut *reader).await.unwrap();
-            sqlx::query(MAILBOX_READ).bind(account).fetch_all(&mut *reader).await.unwrap();
-            sqlx::query(LIST_READ).bind(account).fetch_all(&mut *reader).await.unwrap();
+            sqlx::query(SESSION_READ)
+                .bind(session)
+                .fetch_optional(&mut *reader)
+                .await
+                .unwrap();
+            sqlx::query(MAILBOX_READ)
+                .bind(account)
+                .fetch_all(&mut *reader)
+                .await
+                .unwrap();
+            sqlx::query(LIST_READ)
+                .bind(account)
+                .fetch_all(&mut *reader)
+                .await
+                .unwrap();
         }
         let after = mw_sqlite_status::cache_status(reader).await.unwrap();
         if pass == 1 {
@@ -199,8 +211,12 @@ async fn page_cache_working_set_and_commit_resets() {
         unreachable!()
     };
     let options: SqliteConnectOptions = (*live.pin().await.active_options()).clone();
-    let mut reader = <SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
-    let mut writer = <SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    let mut reader = <SqliteConnection as sqlx::Connection>::connect_with(&options)
+        .await
+        .unwrap();
+    let mut writer = <SqliteConnection as sqlx::Connection>::connect_with(&options)
+        .await
+        .unwrap();
     let pages = crate::database_observability::sqlite_pragma_i64(&mut reader, "PRAGMA page_count")
         .await
         .unwrap();

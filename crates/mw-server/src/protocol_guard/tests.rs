@@ -67,7 +67,10 @@ fn ordinary_requests_raise_nothing() {
     // A browser navigation, a JMAP call, a chunked upload, an XHR with cookies.
     let browser = [
         HOST,
-        ("user-agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"),
+        (
+            "user-agent",
+            "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0",
+        ),
         ("accept", "text/html,application/xhtml+xml"),
         ("accept-language", "pt-PT,pt;q=0.9"),
         ("accept-encoding", "gzip, deflate, br"),
@@ -87,7 +90,11 @@ fn ordinary_requests_raise_nothing() {
         ("origin", "https://mail.example.test"),
     ];
     assert!(codes("POST", "/jmap", &jmap).is_empty());
-    let chunked = [HOST, ("transfer-encoding", "chunked"), ("content-type", "application/octet-stream")];
+    let chunked = [
+        HOST,
+        ("transfer-encoding", "chunked"),
+        ("content-type", "application/octet-stream"),
+    ];
     assert!(codes("PUT", "/api/upload", &chunked).is_empty());
     assert!(codes("PROPFIND", "/dav/calendars/a/b", &[HOST, ("depth", "1")]).is_empty());
     assert!(codes("REPORT", "/dav/addressbooks/a/b", &[HOST]).is_empty());
@@ -105,16 +112,34 @@ fn websocket_upgrade_is_accepted_only_on_the_websocket_route() {
     assert!(codes("GET", "/mail/jmap/actions", &upgrade).is_empty());
     assert!(codes("GET", "/ops/console/actions", &upgrade).is_empty());
     assert!(codes("GET", "/mail/ops/console/actions", &upgrade).is_empty());
-    for path in ["/random/jmap/actions", "/mailbox/jmap/actions", "/ops/console/actions/cookies"] {
+    for path in [
+        "/random/jmap/actions",
+        "/mailbox/jmap/actions",
+        "/ops/console/actions/cookies",
+    ] {
         assert!(codes("GET", path, &upgrade).contains(&"upgrade-unexpected"));
     }
     assert!(codes("POST", "/jmap/actions", &upgrade).contains(&"upgrade-unexpected"));
     assert!(codes("GET", "/api/other", &upgrade).contains(&"upgrade-unexpected"));
-    let h2c = [HOST, ("connection", "Upgrade, HTTP2-Settings"), ("upgrade", "h2c")];
+    let h2c = [
+        HOST,
+        ("connection", "Upgrade, HTTP2-Settings"),
+        ("upgrade", "h2c"),
+    ];
     assert!(codes("GET", "/jmap/ws", &h2c).contains(&"upgrade-unexpected"));
-    assert!(codes("GET", "/x", &[HOST, ("upgrade", "websocket")]).contains(&"upgrade-connection-mismatch"));
+    assert!(
+        codes("GET", "/x", &[HOST, ("upgrade", "websocket")])
+            .contains(&"upgrade-connection-mismatch")
+    );
     // SSE is a plain GET.
-    assert!(codes("GET", "/jmap/eventsource", &[HOST, ("accept", "text/event-stream")]).is_empty());
+    assert!(
+        codes(
+            "GET",
+            "/jmap/eventsource",
+            &[HOST, ("accept", "text/event-stream")]
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -154,21 +179,38 @@ fn host_syntax_accepts_real_hosts_and_refuses_ambiguous_ones() {
         assert!(!host_syntax_ok(bad), "{bad}");
     }
     assert_eq!(codes("GET", "/", &[HOST, HOST]), ["host-multiple"]);
-    assert_eq!(codes("GET", "/", &[("host", "user@evil.test")]), ["host-syntax"]);
+    assert_eq!(
+        codes("GET", "/", &[("host", "user@evil.test")]),
+        ["host-syntax"]
+    );
     assert_eq!(codes("GET", "/", &[("host", "")]), ["host-empty"]);
     assert_eq!(codes("GET", "/", &[]), ["host-missing"]);
     assert!(codes_with(&all_on(), "GET", "/", Version::HTTP_10, &[], false).is_empty());
-    assert_eq!(normalise_host("Mail.Example.TEST.:443"), "mail.example.test");
+    assert_eq!(
+        normalise_host("Mail.Example.TEST.:443"),
+        "mail.example.test"
+    );
     assert_eq!(normalise_host("[::1]:8080"), "::1");
 }
 
 #[test]
 fn host_pinning_follows_the_configured_names_only() {
     let mut cfg = all_on();
-    assert!(codes_with(&cfg, "GET", "/", Version::HTTP_11, &[("host", "evil.test")], false).is_empty());
+    assert!(
+        codes_with(
+            &cfg,
+            "GET",
+            "/",
+            Version::HTTP_11,
+            &[("host", "evil.test")],
+            false
+        )
+        .is_empty()
+    );
     cfg.hosts.insert("mail.example.test".into());
     cfg.hosts.insert("internal".into());
-    let find = |host: &str| codes_with(&cfg, "GET", "/", Version::HTTP_11, &[("host", host)], false);
+    let find =
+        |host: &str| codes_with(&cfg, "GET", "/", Version::HTTP_11, &[("host", host)], false);
     assert!(find("mail.example.test").is_empty());
     assert!(find("MAIL.example.test:8443").is_empty());
     assert!(find("mail.example.test.").is_empty());
@@ -179,37 +221,76 @@ fn host_pinning_follows_the_configured_names_only() {
 
 #[test]
 fn framing_findings_cover_the_smuggling_shapes() {
-    let cl_te = [HOST, ("content-length", "4"), ("transfer-encoding", "chunked")];
+    let cl_te = [
+        HOST,
+        ("content-length", "4"),
+        ("transfer-encoding", "chunked"),
+    ];
     assert_eq!(codes("POST", "/", &cl_te), ["cl-and-te"]);
-    for te in ["xchunked", "chunked, identity", "identity, chunked", "gzip, chunked", "chunked;x=1", ""] {
+    for te in [
+        "xchunked",
+        "chunked, identity",
+        "identity, chunked",
+        "gzip, chunked",
+        "chunked;x=1",
+        "",
+    ] {
         assert!(
             codes("POST", "/", &[HOST, ("transfer-encoding", te)]).contains(&"te-value"),
             "{te:?}"
         );
     }
-    let twice = [HOST, ("transfer-encoding", "chunked"), ("transfer-encoding", "chunked")];
+    let twice = [
+        HOST,
+        ("transfer-encoding", "chunked"),
+        ("transfer-encoding", "chunked"),
+    ];
     assert!(codes("POST", "/", &twice).contains(&"te-value"));
     for ok in ["chunked", "Chunked", " chunked "] {
-        assert!(codes("POST", "/", &[HOST, ("transfer-encoding", ok)]).is_empty(), "{ok:?}");
+        assert!(
+            codes("POST", "/", &[HOST, ("transfer-encoding", ok)]).is_empty(),
+            "{ok:?}"
+        );
     }
     let te = [HOST, ("transfer-encoding", "chunked")];
-    assert!(codes_with(&all_on(), "POST", "/", Version::HTTP_10, &te, false).contains(&"te-version"));
-    assert!(codes_with(&all_on(), "POST", "/", Version::HTTP_2, &te, false).contains(&"te-version"));
-    for bad in ["-1", "+5", "abc", "5, x", "99999999999999999999999", "0x10", "5 5", ""] {
+    assert!(
+        codes_with(&all_on(), "POST", "/", Version::HTTP_10, &te, false).contains(&"te-version")
+    );
+    assert!(
+        codes_with(&all_on(), "POST", "/", Version::HTTP_2, &te, false).contains(&"te-version")
+    );
+    for bad in [
+        "-1",
+        "+5",
+        "abc",
+        "5, x",
+        "99999999999999999999999",
+        "0x10",
+        "5 5",
+        "",
+    ] {
         assert!(
             codes("POST", "/", &[HOST, ("content-length", bad)]).contains(&"cl-syntax"),
             "{bad:?}"
         );
     }
     for conflicting in [
-        codes("POST", "/", &[HOST, ("content-length", "5"), ("content-length", "6")]),
+        codes(
+            "POST",
+            "/",
+            &[HOST, ("content-length", "5"), ("content-length", "6")],
+        ),
         codes("POST", "/", &[HOST, ("content-length", "5, 6")]),
     ] {
         assert!(conflicting.contains(&"cl-conflict"), "{conflicting:?}");
     }
     // Identical repeats are a hygiene finding, not a framing one.
     assert_eq!(
-        codes("POST", "/", &[HOST, ("content-length", "5"), ("content-length", "5")]),
+        codes(
+            "POST",
+            "/",
+            &[HOST, ("content-length", "5"), ("content-length", "5")]
+        ),
         ["content-length-repeated"]
     );
 }
@@ -251,10 +332,18 @@ fn request_target_findings() {
 #[test]
 fn method_header_hygiene_and_body_findings() {
     for method in ["TRACE", "TRACK", "CONNECT", "BREW", "get"] {
-        assert_eq!(codes(method, "/", &[HOST]), ["method-not-allowed"], "{method}");
+        assert_eq!(
+            codes(method, "/", &[HOST]),
+            ["method-not-allowed"],
+            "{method}"
+        );
     }
     assert_eq!(
-        codes("POST", "/", &[HOST, ("content-type", "a/b"), ("content-type", "c/d")]),
+        codes(
+            "POST",
+            "/",
+            &[HOST, ("content-type", "a/b"), ("content-type", "c/d")]
+        ),
         ["singleton-repeated"]
     );
     assert_eq!(
@@ -263,8 +352,15 @@ fn method_header_hygiene_and_body_findings() {
     );
     // HTTP/2 splits Cookie into several headers legitimately.
     assert!(
-        codes_with(&all_on(), "GET", "/", Version::HTTP_2, &[HOST, ("cookie", "a=1"), ("cookie", "b=2")], false)
-            .is_empty()
+        codes_with(
+            &all_on(),
+            "GET",
+            "/",
+            Version::HTTP_2,
+            &[HOST, ("cookie", "a=1"), ("cookie", "b=2")],
+            false
+        )
+        .is_empty()
     );
     let mut cfg = all_on();
     cfg.max_headers = 3;
@@ -275,7 +371,14 @@ fn method_header_hygiene_and_body_findings() {
         "GET",
         "/",
         Version::HTTP_11,
-        &[HOST, ("a", "1"), ("b", "2"), ("c", "3"), ("x-long", &"v".repeat(40)), ("cookie", &"c=1;".repeat(20))],
+        &[
+            HOST,
+            ("a", "1"),
+            ("b", "2"),
+            ("c", "3"),
+            ("x-long", &"v".repeat(40)),
+            ("cookie", &"c=1;".repeat(20)),
+        ],
         false,
     );
     for code in ["too-many-headers", "header-value-long", "cookie-large"] {
@@ -302,21 +405,56 @@ fn method_header_hygiene_and_body_findings() {
         codes("GET", "/", &[HOST, ("connection", "close, Content-Length")])
             .contains(&"connection-strips-header")
     );
-    assert_eq!(codes("GET", "/", &[HOST, ("content-length", "5")]), ["safe-method-body"]);
-    assert_eq!(codes("HEAD", "/", &[HOST, ("transfer-encoding", "chunked")]), ["safe-method-body"]);
-    assert_eq!(codes("POST", "/", &[HOST, ("expect", "banana"), ("content-length", "1")]), ["expect-unknown"]);
-    assert_eq!(codes("POST", "/", &[HOST, ("expect", "100-continue")]), ["expect-without-body"]);
-    assert!(codes("POST", "/", &[HOST, ("expect", "100-continue"), ("content-length", "9")]).is_empty());
+    assert_eq!(
+        codes("GET", "/", &[HOST, ("content-length", "5")]),
+        ["safe-method-body"]
+    );
+    assert_eq!(
+        codes("HEAD", "/", &[HOST, ("transfer-encoding", "chunked")]),
+        ["safe-method-body"]
+    );
+    assert_eq!(
+        codes(
+            "POST",
+            "/",
+            &[HOST, ("expect", "banana"), ("content-length", "1")]
+        ),
+        ["expect-unknown"]
+    );
+    assert_eq!(
+        codes("POST", "/", &[HOST, ("expect", "100-continue")]),
+        ["expect-without-body"]
+    );
+    assert!(
+        codes(
+            "POST",
+            "/",
+            &[HOST, ("expect", "100-continue"), ("content-length", "9")]
+        )
+        .is_empty()
+    );
     cfg.max_body = 100;
     assert!(
-        codes_with(&cfg, "POST", "/", Version::HTTP_11, &[HOST, ("content-length", "101")], false)
-            .contains(&"body-too-large")
+        codes_with(
+            &cfg,
+            "POST",
+            "/",
+            Version::HTTP_11,
+            &[HOST, ("content-length", "101")],
+            false
+        )
+        .contains(&"body-too-large")
     );
 }
 
 #[test]
 fn forwarding_headers_are_flagged_from_untrusted_peers_only() {
-    let spoof = [HOST, ("x-forwarded-for", "203.0.113.9"), ("x-forwarded-proto", "https"), ("forwarded", "for=1.2.3.4")];
+    let spoof = [
+        HOST,
+        ("x-forwarded-for", "203.0.113.9"),
+        ("x-forwarded-proto", "https"),
+        ("forwarded", "for=1.2.3.4"),
+    ];
     assert_eq!(
         codes_with(&all_on(), "GET", "/", Version::HTTP_11, &spoof, false),
         ["forwarded-from-untrusted-peer"]
@@ -331,13 +469,60 @@ fn off_mode_and_exemptions_behave() {
     let mut cfg = all_on();
     cfg.exempt = vec!["/api/import".into()];
     let doubled = [HOST, ("content-type", "a/b"), ("content-type", "c/d")];
-    assert!(codes_with(&cfg, "POST", "/api/import", Version::HTTP_11, &doubled, false).is_empty());
-    assert!(codes_with(&cfg, "POST", "/api/import/x", Version::HTTP_11, &doubled, false).is_empty());
-    assert!(!codes_with(&cfg, "POST", "/api/imports", Version::HTTP_11, &doubled, false).is_empty());
+    assert!(
+        codes_with(
+            &cfg,
+            "POST",
+            "/api/import",
+            Version::HTTP_11,
+            &doubled,
+            false
+        )
+        .is_empty()
+    );
+    assert!(
+        codes_with(
+            &cfg,
+            "POST",
+            "/api/import/x",
+            Version::HTTP_11,
+            &doubled,
+            false
+        )
+        .is_empty()
+    );
+    assert!(
+        !codes_with(
+            &cfg,
+            "POST",
+            "/api/imports",
+            Version::HTTP_11,
+            &doubled,
+            false
+        )
+        .is_empty()
+    );
     // Smuggling-class and path-control findings are never exempted.
-    let cl_te = [HOST, ("content-length", "4"), ("transfer-encoding", "chunked")];
-    assert_eq!(codes_with(&cfg, "POST", "/api/import", Version::HTTP_11, &cl_te, false), ["cl-and-te"]);
-    assert_eq!(codes_with(&cfg, "GET", "/api/import/a%00b", Version::HTTP_11, &[HOST], false), ["path-nul"]);
+    let cl_te = [
+        HOST,
+        ("content-length", "4"),
+        ("transfer-encoding", "chunked"),
+    ];
+    assert_eq!(
+        codes_with(&cfg, "POST", "/api/import", Version::HTTP_11, &cl_te, false),
+        ["cl-and-te"]
+    );
+    assert_eq!(
+        codes_with(
+            &cfg,
+            "GET",
+            "/api/import/a%00b",
+            Version::HTTP_11,
+            &[HOST],
+            false
+        ),
+        ["path-nul"]
+    );
 }
 
 #[test]
@@ -353,7 +538,9 @@ fn exemption_prefixes_that_would_switch_the_guard_off_are_dropped() {
             inherited: false,
         }]
     };
-    let cfg = Config::parse(rows(serde_json::json!(["/", "api", "/", "/ok", "/api/up/"])));
+    let cfg = Config::parse(rows(serde_json::json!([
+        "/", "api", "/", "/ok", "/api/up/"
+    ])));
     assert_eq!(cfg.exempt, ["/ok", "/api/up/"]);
     assert!(cfg.exempts("/ok"));
     assert!(cfg.exempts("/ok/deeper"));
@@ -373,12 +560,29 @@ fn defaults_enforce_smuggling_and_syntax_classes_and_detect_heuristics() {
             assert_eq!(cfg.mode(class), Mode::Detect, "{class:?}");
         }
     }
-    let defaults: Vec<String> = DEFAULT_METHODS_FOR_TEST.iter().map(|m| (*m).to_owned()).collect();
+    let defaults: Vec<String> = DEFAULT_METHODS_FOR_TEST
+        .iter()
+        .map(|m| (*m).to_owned())
+        .collect();
     assert_eq!(cfg.methods.len(), defaults.len());
 }
 const DEFAULT_METHODS_FOR_TEST: &[&str] = &[
-    "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND", "PROPPATCH", "REPORT",
-    "MKCOL", "MKCALENDAR", "COPY", "MOVE", "LOCK", "UNLOCK",
+    "GET",
+    "HEAD",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS",
+    "PROPFIND",
+    "PROPPATCH",
+    "REPORT",
+    "MKCOL",
+    "MKCALENDAR",
+    "COPY",
+    "MOVE",
+    "LOCK",
+    "UNLOCK",
 ];
 
 // ── raw-socket tests against the real listener ───────────────────────────────
@@ -409,13 +613,16 @@ async fn fixture(cfg: Config) -> Fixture {
             let recorder = recorder.clone();
             async move {
                 let ip = crate::scope_mw::proxy::client_ip(request.headers(), request.extensions());
-                let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+                let peer = request
+                    .extensions()
+                    .get::<ConnectInfo<SocketAddr>>()
+                    .map(|c| c.0.ip());
                 let (parts, body) = request.into_parts();
                 let _ = axum::body::to_bytes(body, 1 << 20).await;
-                recorder
-                    .lock()
-                    .unwrap()
-                    .push(format!("{} {} client={ip:?} peer={peer:?}", parts.method, parts.uri));
+                recorder.lock().unwrap().push(format!(
+                    "{} {} client={ip:?} peer={peer:?}",
+                    parts.method, parts.uri
+                ));
                 "hit"
             }
         })
@@ -437,7 +644,12 @@ async fn fixture(cfg: Config) -> Fixture {
         })
         .await;
     });
-    Fixture { addr, seen, _stop: stop, task }
+    Fixture {
+        addr,
+        seen,
+        _stop: stop,
+        task,
+    }
 }
 async fn raw(addr: SocketAddr, request: &[u8]) -> String {
     let mut socket = TcpStream::connect(addr).await.unwrap();
@@ -532,7 +744,11 @@ async fn framing_reject_closes_the_connection_and_reflects_nothing() {
 #[tokio::test]
 async fn path_nul_and_bad_host_are_refused_by_default() {
     let server = fixture(Config::default()).await;
-    let nul = raw(server.addr, b"GET /a%00evilmarker HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n").await;
+    let nul = raw(
+        server.addr,
+        b"GET /a%00evilmarker HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n",
+    )
+    .await;
     assert_eq!(status(&nul), "400", "{nul}");
     assert!(!nul.contains("evilmarker"), "{nul}");
     for host in ["user@evil.test", "", "a b"] {
@@ -573,12 +789,19 @@ async fn health_and_readiness_stay_reachable_even_when_a_class_enforces() {
         // Two Host headers would be refused anywhere else (hostMode enforces).
         let response = raw(
             server.addr,
-            format!("GET {path} HTTP/1.1\r\nHost: a.test\r\nHost: b.test\r\nConnection: close\r\n\r\n").as_bytes(),
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: a.test\r\nHost: b.test\r\nConnection: close\r\n\r\n"
+            )
+            .as_bytes(),
         )
         .await;
         assert_eq!(status(&response), "200", "{path}: {response}");
     }
-    let refused = raw(server.addr, b"GET /elsewhere HTTP/1.1\r\nHost: a.test\r\nHost: b.test\r\nConnection: close\r\n\r\n").await;
+    let refused = raw(
+        server.addr,
+        b"GET /elsewhere HTTP/1.1\r\nHost: a.test\r\nHost: b.test\r\nConnection: close\r\n\r\n",
+    )
+    .await;
     assert_eq!(status(&refused), "400", "{refused}");
 }
 
@@ -586,7 +809,11 @@ async fn health_and_readiness_stay_reachable_even_when_a_class_enforces() {
 async fn detect_allows_and_counts_while_enforce_refuses_with_the_right_status() {
     let before = stats::counts(Class::Method);
     let detect = fixture(Config::default()).await;
-    let allowed = raw(detect.addr, b"TRACE / HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n").await;
+    let allowed = raw(
+        detect.addr,
+        b"TRACE / HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n",
+    )
+    .await;
     assert_eq!(status(&allowed), "200", "{allowed}");
     assert_eq!(detect.seen.lock().unwrap().len(), 1);
     let after = stats::counts(Class::Method);
@@ -594,10 +821,20 @@ async fn detect_allows_and_counts_while_enforce_refuses_with_the_right_status() 
     assert_eq!(after.1, before.1, "enforced counter");
 
     let enforce = fixture(Config::default().with(Class::Method, Mode::Enforce)).await;
-    let refused = raw(enforce.addr, b"TRACE /x-marker HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n").await;
+    let refused = raw(
+        enforce.addr,
+        b"TRACE /x-marker HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n",
+    )
+    .await;
     assert_eq!(status(&refused), "405", "{refused}");
-    assert!(refused.to_ascii_lowercase().contains("allow: "), "{refused}");
-    assert!(!refused.contains("x-marker") && !refused.contains("TRACE"), "{refused}");
+    assert!(
+        refused.to_ascii_lowercase().contains("allow: "),
+        "{refused}"
+    );
+    assert!(
+        !refused.contains("x-marker") && !refused.contains("TRACE"),
+        "{refused}"
+    );
     assert!(enforce.seen.lock().unwrap().is_empty());
     assert_eq!(stats::counts(Class::Method).1, after.1 + 1);
 
@@ -605,7 +842,8 @@ async fn detect_allows_and_counts_while_enforce_refuses_with_the_right_status() 
     let target_before = stats::counts(Class::Target);
     let accented = raw(
         detect.addr,
-        "GET /caf\u{e9} HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n".as_bytes(),
+        "GET /caf\u{e9} HTTP/1.1\r\nHost: mail.example.test\r\nConnection: close\r\n\r\n"
+            .as_bytes(),
     )
     .await;
     assert_eq!(status(&accented), "200", "{accented}");
@@ -635,7 +873,11 @@ async fn size_and_length_enforcement_use_their_own_statuses() {
     let server = fixture(cfg).await;
     let long = raw(
         server.addr,
-        format!("GET /{} HTTP/1.1\r\nHost: a.test\r\nConnection: close\r\n\r\n", "a".repeat(64)).as_bytes(),
+        format!(
+            "GET /{} HTTP/1.1\r\nHost: a.test\r\nConnection: close\r\n\r\n",
+            "a".repeat(64)
+        )
+        .as_bytes(),
     )
     .await;
     assert_eq!(status(&long), "414", "{long}");
@@ -647,7 +889,11 @@ async fn size_and_length_enforcement_use_their_own_statuses() {
     assert_eq!(status(&big), "413", "{big}");
     let wide = raw(
         server.addr,
-        format!("GET / HTTP/1.1\r\nHost: a.test\r\nX-Wide: {}\r\nConnection: close\r\n\r\n", "v".repeat(100)).as_bytes(),
+        format!(
+            "GET / HTTP/1.1\r\nHost: a.test\r\nX-Wide: {}\r\nConnection: close\r\n\r\n",
+            "v".repeat(100)
+        )
+        .as_bytes(),
     )
     .await;
     assert_eq!(status(&wide), "431", "{wide}");

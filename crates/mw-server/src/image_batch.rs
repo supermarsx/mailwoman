@@ -132,8 +132,7 @@ pub(crate) async fn batch(
     let Some(email) = message else {
         return respond(results);
     };
-    let policy = match crate::remote_policy::effective_for_message(&state, &session, &email).await
-    {
+    let policy = match crate::remote_policy::effective_for_message(&state, &session, &email).await {
         Ok(policy) => std::sync::Arc::new(policy),
         Err(response) => return response,
     };
@@ -179,10 +178,7 @@ pub(crate) async fn batch(
         }
     }
 
-    let parallel = policy
-        .fetch
-        .per_message
-        .clamp(1, MAX_PARALLEL);
+    let parallel = policy.fetch.per_message.clamp(1, MAX_PARALLEL);
     let want_bodies = body.bodies;
     let fetched: Vec<(usize, Value, Option<Vec<u8>>)> = futures_util::stream::iter(work)
         .map(|(index, claims)| {
@@ -190,7 +186,8 @@ pub(crate) async fn batch(
             let session = session.clone();
             let policy = policy.clone();
             async move {
-                let response = fetch_image(state, session, claims, policy, HeaderMap::new(), None).await;
+                let response =
+                    fetch_image(state, session, claims, policy, HeaderMap::new(), None).await;
                 describe(index, response, want_bodies).await
             }
         })
@@ -203,9 +200,8 @@ pub(crate) async fn batch(
         if let Some(bytes) = bytes {
             if bytes.len() <= MAX_INLINE_BODY && total + bytes.len() <= MAX_INLINE_TOTAL {
                 total += bytes.len();
-                entry["body"] = Value::String(
-                    base64::engine::general_purpose::STANDARD.encode(&bytes),
-                );
+                entry["body"] =
+                    Value::String(base64::engine::general_purpose::STANDARD.encode(&bytes));
             } else {
                 entry["bodyOmitted"] = Value::Bool(true);
             }

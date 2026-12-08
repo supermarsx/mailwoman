@@ -423,7 +423,10 @@ mod rate_limiter_bound_tests {
     /// a live window keeps its count.
     #[test]
     fn ended_windows_are_swept() {
-        let limiter = RateLimiter { window: Duration::from_millis(20), ..RateLimiter::new() };
+        let limiter = RateLimiter {
+            window: Duration::from_millis(20),
+            ..RateLimiter::new()
+        };
         assert!(limiter.check("live", 1));
         std::thread::sleep(Duration::from_millis(30));
         for n in 0..(RATE_SWEEP_FLOOR * 3) {
@@ -432,7 +435,11 @@ mod rate_limiter_bound_tests {
                 std::thread::sleep(Duration::from_millis(25));
             }
         }
-        assert!(limiter.len() <= RATE_SWEEP_FLOOR * 2, "{} keys", limiter.len());
+        assert!(
+            limiter.len() <= RATE_SWEEP_FLOOR * 2,
+            "{} keys",
+            limiter.len()
+        );
         assert!(limiter.check("held", 1));
         assert!(!limiter.check("held", 1), "a live window still limits");
     }

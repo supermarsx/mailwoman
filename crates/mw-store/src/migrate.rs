@@ -89,11 +89,13 @@ impl Store {
             format!("sqlite://{src_dsn}?mode=ro")
         };
         // An encrypted source is opened with the configured database key.
-        let mut src_opts = <sqlx::sqlite::SqliteConnectOptions as std::str::FromStr>::from_str(&url)?;
+        let mut src_opts =
+            <sqlx::sqlite::SqliteConnectOptions as std::str::FromStr>::from_str(&url)?;
         if let Some(file) = crate::encryption::sqlite_file_from_dsn(src_dsn)
-            && let Some(k) = crate::encryption::source_key(&file)? {
-                src_opts = src_opts.pragma("key", crate::encryption::key_pragma(&k));
-            }
+            && let Some(k) = crate::encryption::source_key(&file)?
+        {
+            src_opts = src_opts.pragma("key", crate::encryption::key_pragma(&k));
+        }
         let src_pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(src_opts)
@@ -840,7 +842,13 @@ const TABLES: &[TableSpec] = &[
         name: "message_list_envelope",
         select: "SELECT stable_id,account_id,sealed_envelope FROM message_list_envelope",
         insert: "INSERT INTO message_list_envelope(stable_id,account_id,sealed_envelope) VALUES(?1,?2,?3)",
-        map: |r| vec![t(r,"stable_id"),t(r,"account_id"),b(r,"sealed_envelope")],
+        map: |r| {
+            vec![
+                t(r, "stable_id"),
+                t(r, "account_id"),
+                b(r, "sealed_envelope"),
+            ]
+        },
     },
     TableSpec {
         name: "bodies",
@@ -852,13 +860,22 @@ const TABLES: &[TableSpec] = &[
         name: "body_gc_candidate",
         select: "SELECT blob_ref,first_seen FROM body_gc_candidate",
         insert: "INSERT INTO body_gc_candidate(blob_ref,first_seen) VALUES(?1,?2)",
-        map: |r| vec![t(r,"blob_ref"),i(r,"first_seen")],
+        map: |r| vec![t(r, "blob_ref"), i(r, "first_seen")],
     },
     TableSpec {
         name: "message_body_cache_lease",
         select: "SELECT stable_id,account_id,blob_ref,uidvalidity,uid,last_used_at FROM message_body_cache_lease",
         insert: "INSERT INTO message_body_cache_lease(stable_id,account_id,blob_ref,uidvalidity,uid,last_used_at) VALUES(?1,?2,?3,?4,?5,?6)",
-        map: |r| vec![t(r,"stable_id"),t(r,"account_id"),t(r,"blob_ref"),i(r,"uidvalidity"),i(r,"uid"),i(r,"last_used_at")],
+        map: |r| {
+            vec![
+                t(r, "stable_id"),
+                t(r, "account_id"),
+                t(r, "blob_ref"),
+                i(r, "uidvalidity"),
+                i(r, "uid"),
+                i(r, "last_used_at"),
+            ]
+        },
     },
     TableSpec {
         name: "threads",
@@ -1177,13 +1194,27 @@ const TABLES: &[TableSpec] = &[
         name: "change_log_checkpoint",
         select: "SELECT account_id,type,head_state,pruned_through FROM change_log_checkpoint",
         insert: "INSERT INTO change_log_checkpoint(account_id,type,head_state,pruned_through) VALUES(?1,?2,?3,?4)",
-        map: |r| vec![t(r,"account_id"),t(r,"type"),i(r,"head_state"),i(r,"pruned_through")],
+        map: |r| {
+            vec![
+                t(r, "account_id"),
+                t(r, "type"),
+                i(r, "head_state"),
+                i(r, "pruned_through"),
+            ]
+        },
     },
     TableSpec {
         name: "change_log_maintenance_cursor",
         select: "SELECT id,account_id,type,updated_at FROM change_log_maintenance_cursor",
         insert: "INSERT INTO change_log_maintenance_cursor(id,account_id,type,updated_at) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,type=excluded.type,updated_at=excluded.updated_at",
-        map: |r| vec![i(r,"id"),t(r,"account_id"),t(r,"type"),i(r,"updated_at")],
+        map: |r| {
+            vec![
+                i(r, "id"),
+                t(r, "account_id"),
+                t(r, "type"),
+                i(r, "updated_at"),
+            ]
+        },
     },
     TableSpec {
         name: "calendars",
@@ -2729,13 +2760,22 @@ const TABLES: &[TableSpec] = &[
         name: "scheduled_mdn",
         select: "SELECT account_id,email_id,requested_by,send_at,lease_until,retry_at FROM scheduled_mdn",
         insert: "INSERT INTO scheduled_mdn(account_id,email_id,requested_by,send_at,lease_until,retry_at) VALUES(?1,?2,?3,?4,?5,?6)",
-        map: |r| vec![t(r,"account_id"),t(r,"email_id"),t(r,"requested_by"),i(r,"send_at"),oi(r,"lease_until"),oi(r,"retry_at")],
+        map: |r| {
+            vec![
+                t(r, "account_id"),
+                t(r, "email_id"),
+                t(r, "requested_by"),
+                i(r, "send_at"),
+                oi(r, "lease_until"),
+                oi(r, "retry_at"),
+            ]
+        },
     },
     TableSpec {
         name: "mdn_sender_schedule",
         select: "SELECT account_id,address,send_at FROM mdn_sender_schedule",
         insert: "INSERT INTO mdn_sender_schedule(account_id,address,send_at) VALUES(?1,?2,?3)",
-        map: |r| vec![t(r,"account_id"),t(r,"address"),i(r,"send_at")],
+        map: |r| vec![t(r, "account_id"), t(r, "address"), i(r, "send_at")],
     },
     TableSpec {
         name: "receipt_status",

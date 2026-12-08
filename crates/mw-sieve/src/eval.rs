@@ -157,8 +157,16 @@ mod tests {
 
     #[test]
     fn list_id_condition_matches_the_envelope_list_id() {
-        let hit = rule(vec![Condition::ListId(st(MatchOp::Is, "news.example.org"))], vec![Action::Stop], true);
-        let miss = rule(vec![Condition::ListId(st(MatchOp::Contains, "other"))], vec![Action::Stop], true);
+        let hit = rule(
+            vec![Condition::ListId(st(MatchOp::Is, "news.example.org"))],
+            vec![Action::Stop],
+            true,
+        );
+        let miss = rule(
+            vec![Condition::ListId(st(MatchOp::Contains, "other"))],
+            vec![Action::Stop],
+            true,
+        );
         assert_eq!(evaluate(&hit, &env()), vec![Action::Stop]);
         assert!(evaluate(&miss, &env()).is_empty());
     }

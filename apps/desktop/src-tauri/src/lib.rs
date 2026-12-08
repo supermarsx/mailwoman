@@ -21,8 +21,8 @@
 //!     `invoke_handler` registration + the `setup` event bridges + the `__MW_CONFIG__`
 //!     injection + the quit-time server shutdown.
 
-pub mod badge;
 pub mod background;
+pub mod badge;
 pub mod biometric;
 pub mod capture;
 pub mod deeplink;
@@ -337,12 +337,19 @@ pub fn run() {
             // Read once at start: a provisioning file changed while the app runs
             // applies at the next start.
             let server = serverconfig::server_url();
-            let background=background::is_background();
+            let background = background::is_background();
             #[cfg(target_os = "macos")]
             if background {
                 app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
             }
-            let script=if background {format!("{}globalThis.__MW_CONFIG__.backgroundReplay=true;",bootstrap_config_script(server.url.as_deref(),updater))} else {bootstrap_config_script(server.url.as_deref(),updater)};
+            let script = if background {
+                format!(
+                    "{}globalThis.__MW_CONFIG__.backgroundReplay=true;",
+                    bootstrap_config_script(server.url.as_deref(), updater)
+                )
+            } else {
+                bootstrap_config_script(server.url.as_deref(), updater)
+            };
 
             // The main window is created in code (not tauri.conf.json) so the
             // `__MW_CONFIG__` handshake runs as an initialization script BEFORE the
@@ -362,8 +369,11 @@ pub fn run() {
                 fatal(&format!("the main window could not be opened: {e}"));
             }
             if background {
-                let handle=app.handle().clone();
-                std::thread::spawn(move||{std::thread::sleep(std::time::Duration::from_secs(140));handle.exit(0);});
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(140));
+                    handle.exit(0);
+                });
             }
             Ok(())
         })

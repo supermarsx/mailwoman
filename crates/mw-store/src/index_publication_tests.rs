@@ -86,7 +86,11 @@ async fn contract(store: Store) {
     let current = before.message(&a, &id).unwrap();
     assert_eq!(
         current.message.as_ref(),
-        store.get_account_messages(&a, std::slice::from_ref(&id)).await.unwrap()[0].as_ref()
+        store
+            .get_account_messages(&a, std::slice::from_ref(&id))
+            .await
+            .unwrap()[0]
+            .as_ref()
     );
     assert_eq!(
         current.meta.as_ref(),

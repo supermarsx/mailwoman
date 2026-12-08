@@ -87,7 +87,12 @@ pub(crate) fn fallback(reason: Fallback) {
 }
 
 pub(crate) fn taken(limit: u64) {
-    if limit == 0 { &TAKEN_LIMIT0 } else { &TAKEN_LIMIT1 }.fetch_add(1, Ordering::Relaxed);
+    if limit == 0 {
+        &TAKEN_LIMIT0
+    } else {
+        &TAKEN_LIMIT1
+    }
+    .fetch_add(1, Ordering::Relaxed);
 }
 
 // Differential tests run the generic path for the same query on the same
@@ -107,7 +112,11 @@ pub(crate) fn is_unread_count_filter(filter: &EmailFilter) -> bool {
     }
     filter.in_mailbox.is_some()
         && filter.not_keyword.as_deref() == Some(SEEN)
-        && EmailFilter { in_mailbox: None, not_keyword: None, ..filter.clone() } == EmailFilter::default()
+        && EmailFilter {
+            in_mailbox: None,
+            not_keyword: None,
+            ..filter.clone()
+        } == EmailFilter::default()
 }
 
 /// The window and options of an unread-count-shaped query: `Ok(limit)` (0 or
@@ -118,7 +127,9 @@ pub(crate) fn window(args: &Value, custom_sort: bool) -> Result<u64, Fallback> {
     }
     if args.get("anchor").is_some_and(|a| !a.is_null())
         || args.get("position").and_then(Value::as_u64).unwrap_or(0) != 0
-        || args.get("position").is_some_and(|p| !p.is_null() && p.as_u64().is_none())
+        || args
+            .get("position")
+            .is_some_and(|p| !p.is_null() && p.as_u64().is_none())
     {
         return Err(Fallback::Window);
     }
@@ -143,7 +154,9 @@ mod tests {
 
     #[test]
     fn only_the_exact_filter_shape_is_recognised() {
-        assert!(is_unread_count_filter(&parsed(json!({"inMailbox":"m","notKeyword":"$seen"}))));
+        assert!(is_unread_count_filter(&parsed(
+            json!({"inMailbox":"m","notKeyword":"$seen"})
+        )));
         for other in [
             json!({"inMailbox":"m"}),
             json!({"notKeyword":"$seen"}),
@@ -182,14 +195,47 @@ mod tests {
 
     #[test]
     fn only_limit_zero_or_one_from_the_top_with_a_total() {
-        assert_eq!(window(&json!({"limit":1,"calculateTotal":true}), false), Ok(1));
-        assert_eq!(window(&json!({"limit":0,"position":0,"calculateTotal":true}), false), Ok(0));
-        assert_eq!(window(&json!({"limit":1,"calculateTotal":true}), true), Err(Fallback::Sort));
-        assert_eq!(window(&json!({"limit":1,"position":1,"calculateTotal":true}), false), Err(Fallback::Window));
-        assert_eq!(window(&json!({"limit":1,"anchor":"x","calculateTotal":true}), false), Err(Fallback::Window));
-        assert_eq!(window(&json!({"limit":2,"calculateTotal":true}), false), Err(Fallback::Limit));
-        assert_eq!(window(&json!({"calculateTotal":true}), false), Err(Fallback::Limit));
+        assert_eq!(
+            window(&json!({"limit":1,"calculateTotal":true}), false),
+            Ok(1)
+        );
+        assert_eq!(
+            window(
+                &json!({"limit":0,"position":0,"calculateTotal":true}),
+                false
+            ),
+            Ok(0)
+        );
+        assert_eq!(
+            window(&json!({"limit":1,"calculateTotal":true}), true),
+            Err(Fallback::Sort)
+        );
+        assert_eq!(
+            window(
+                &json!({"limit":1,"position":1,"calculateTotal":true}),
+                false
+            ),
+            Err(Fallback::Window)
+        );
+        assert_eq!(
+            window(
+                &json!({"limit":1,"anchor":"x","calculateTotal":true}),
+                false
+            ),
+            Err(Fallback::Window)
+        );
+        assert_eq!(
+            window(&json!({"limit":2,"calculateTotal":true}), false),
+            Err(Fallback::Limit)
+        );
+        assert_eq!(
+            window(&json!({"calculateTotal":true}), false),
+            Err(Fallback::Limit)
+        );
         assert_eq!(window(&json!({"limit":1}), false), Err(Fallback::NoTotal));
-        assert_eq!(window(&json!({"limit":1,"calculateTotal":false}), false), Err(Fallback::NoTotal));
+        assert_eq!(
+            window(&json!({"limit":1,"calculateTotal":false}), false),
+            Err(Fallback::NoTotal)
+        );
     }
 }

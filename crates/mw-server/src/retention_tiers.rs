@@ -76,12 +76,22 @@ impl Class {
 /// The class of a store listed by the sweeper.
 pub(crate) fn class_of(id: &str) -> Option<Class> {
     Some(match id {
-        "passwordChangeAudit" | "ssoLoginAudit" | "dlpAudit" | "assistAudit" | "auditLog" | "dsrRequests" | "operationalIncidents" => Class::Long,
-        "authHistory" | "authHistoryIp" | "auditLogIp" | "openTracking" | "securityNotices" | "usageCounters"
-        | "accountGeo" | "protectionEvents" | "protectionSubjects" | "sessionWatch" => Class::Medium,
-        "complianceMail" | "alertEvents" | "jobRuns" | "outbox" | "sessions" | "nativeSessions" | "rememberedDevices"
-        | "signinChallenges" | "oidcTokens" | "oidcCodes" | "oauthTokens" | "webhookNonces" | "sourceFailures"
-        | "imageHandles" | "requestMetrics" | "clientTiming" | "metrics" | "clientErrors" | "diagnostics" | "uploads" | "logFiles" => Class::Short,
+        "passwordChangeAudit"
+        | "ssoLoginAudit"
+        | "dlpAudit"
+        | "assistAudit"
+        | "auditLog"
+        | "dsrRequests"
+        | "operationalIncidents" => Class::Long,
+        "authHistory" | "authHistoryIp" | "auditLogIp" | "openTracking" | "securityNotices"
+        | "usageCounters" | "accountGeo" | "protectionEvents" | "protectionSubjects"
+        | "sessionWatch" => Class::Medium,
+        "complianceMail" | "alertEvents" | "jobRuns" | "outbox" | "sessions" | "nativeSessions"
+        | "rememberedDevices" | "signinChallenges" | "oidcTokens" | "oidcCodes" | "oauthTokens"
+        | "webhookNonces" | "sourceFailures" | "imageHandles" | "requestMetrics"
+        | "clientTiming" | "metrics" | "clientErrors" | "diagnostics" | "uploads" | "logFiles" => {
+            Class::Short
+        }
         _ => return None,
     })
 }
@@ -107,8 +117,16 @@ impl ClassDays {
     pub fn normalized(self) -> Self {
         let short = self.short.max(1);
         let medium = self.medium.max(short);
-        let long = if self.long == 0 { 0 } else { self.long.max(medium) };
-        Self { short, medium, long }
+        let long = if self.long == 0 {
+            0
+        } else {
+            self.long.max(medium)
+        };
+        Self {
+            short,
+            medium,
+            long,
+        }
     }
 
     pub fn warnings(&self) -> Vec<&'static str> {
@@ -137,7 +155,13 @@ pub(crate) async fn class_days(store: &Store) -> (ClassDays, bool) {
 }
 
 /// A store's own limit after the class ceiling. `value` is the setting (0 keeps).
-pub(crate) fn clamp(unit: Unit, class: Option<Class>, value: i64, classes: &ClassDays, enforce: bool) -> i64 {
+pub(crate) fn clamp(
+    unit: Unit,
+    class: Option<Class>,
+    value: i64,
+    classes: &ClassDays,
+    enforce: bool,
+) -> i64 {
     let Some(class) = class else { return value };
     if !enforce || unit == Unit::Grace {
         return value;
@@ -146,7 +170,11 @@ pub(crate) fn clamp(unit: Unit, class: Option<Class>, value: i64, classes: &Clas
     if ceiling == 0 {
         return value;
     }
-    if value == 0 { ceiling } else { value.min(ceiling) }
+    if value == 0 {
+        ceiling
+    } else {
+        value.min(ceiling)
+    }
 }
 
 // ─── archive configuration ─────────────────────────────────────────────────────
@@ -170,10 +198,18 @@ pub(crate) async fn archive_cfg(store: &Store) -> ArchiveCfg {
         enabled: sweeper::num_bool(store, "retention.archive.enabled").await && dir_valid,
         dir: PathBuf::from(if dir_valid { dir } else { "archive".into() }),
         dir_valid,
-        batch_rows: sweeper::num(store, "retention.archive.batchRows").await.max(50),
-        max_segments: sweeper::num(store, "retention.archive.maxSegments").await.clamp(1, 1000) as u32,
-        key_gen: sweeper::num(store, "retention.archive.keyGeneration").await.max(1),
-        verify_days: sweeper::num(store, "retention.archive.verifyDays").await.max(1),
+        batch_rows: sweeper::num(store, "retention.archive.batchRows")
+            .await
+            .max(50),
+        max_segments: sweeper::num(store, "retention.archive.maxSegments")
+            .await
+            .clamp(1, 1000) as u32,
+        key_gen: sweeper::num(store, "retention.archive.keyGeneration")
+            .await
+            .max(1),
+        verify_days: sweeper::num(store, "retention.archive.verifyDays")
+            .await
+            .max(1),
         legal_hold: sweeper::num_bool(store, "retention.archive.legalHold").await,
     }
 }
@@ -182,21 +218,42 @@ pub(crate) async fn archive_cfg(store: &Store) -> ArchiveCfg {
 
 /// Stores that hold a person's data, for the privacy dashboard.
 const PERSONAL: &[&str] = &[
-    "sessions", "rememberedDevices", "outbox", "authHistory", "authHistoryIp", "passwordChangeAudit", "dlpAudit",
-    "accountGeo", "securityNotices", "usageCounters", "openTracking", "dsrRequests", "auditLog",
+    "sessions",
+    "rememberedDevices",
+    "outbox",
+    "authHistory",
+    "authHistoryIp",
+    "passwordChangeAudit",
+    "dlpAudit",
+    "accountGeo",
+    "securityNotices",
+    "usageCounters",
+    "openTracking",
+    "dsrRequests",
+    "auditLog",
 ];
 
 /// The system-held retention that applies to one account: per store, its class,
 /// the days after the class ceiling (null keeps), and whether the archive tier
 /// holds it afterwards.
-pub(crate) async fn effective_system(store: &Store, _account_id: &str, _username: &str) -> Vec<Value> {
+pub(crate) async fn effective_system(
+    store: &Store,
+    _account_id: &str,
+    _username: &str,
+) -> Vec<Value> {
     let (raw, enforce) = class_days(store).await;
     let cfg = archive_cfg(store).await;
     let mut out = Vec::new();
     for e in ENTRIES.iter().filter(|e| PERSONAL.contains(&e.id)) {
         let class = class_of(e.id);
         let days = match (e.key, e.fixed_days) {
-            (Some(k), _) => Some(clamp(e.unit, class, sweeper::num(store, k).await, &raw, enforce)),
+            (Some(k), _) => Some(clamp(
+                e.unit,
+                class,
+                sweeper::num(store, k).await,
+                &raw,
+                enforce,
+            )),
             (None, d) => d,
         };
         let archived = cfg.enabled && archive::archive_table(e.id).is_some();
@@ -238,7 +295,10 @@ async fn classes_snapshot(state: &AppState) -> Value {
                 None => archive::archive_table(e.id).map(|a| (a.table, a.age)),
             };
             let buckets = match table_age {
-                Some((table, age)) => store.retention_age_buckets(table, age, now, &EDGES).await.ok(),
+                Some((table, age)) => store
+                    .retention_age_buckets(table, age, now, &EDGES)
+                    .await
+                    .ok(),
                 None => None,
             };
             if let Some(b) = &buckets {
@@ -321,7 +381,10 @@ async fn archive_snapshot(state: &AppState) -> Value {
 }
 
 pub(crate) fn default_schedule() -> Schedule {
-    Schedule::Daily { daily_at: "05:10".into(), tz: "UTC".into() }
+    Schedule::Daily {
+        daily_at: "05:10".into(),
+        tz: "UTC".into(),
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -331,7 +394,12 @@ pub(crate) struct ArchiveRun {
 }
 
 /// Verify (when due or `force`) and purge. Pure store work, so tests call it.
-pub(crate) async fn maintain(store: &Store, now: i64, force: bool, dry_run: bool) -> Result<ArchiveRun, String> {
+pub(crate) async fn maintain(
+    store: &Store,
+    now: i64,
+    force: bool,
+    dry_run: bool,
+) -> Result<ArchiveRun, String> {
     let cfg = archive_cfg(store).await;
     let (raw, _) = class_days(store).await;
     let mut run = ArchiveRun::default();
@@ -344,11 +412,19 @@ pub(crate) async fn maintain(store: &Store, now: i64, force: bool, dry_run: bool
         .and_then(|v| v["verifiedAt"].as_i64())
         .unwrap_or(0);
     if !dry_run && (force || last + cfg.verify_days * DAY <= now) {
-        run.verified = Some(store.archive_verify_all(None, &cfg.dir, now).await.map_err(|e| e.to_string())?);
+        run.verified = Some(
+            store
+                .archive_verify_all(None, &cfg.dir, now)
+                .await
+                .map_err(|e| e.to_string())?,
+        );
     }
     let long = raw.normalized().long;
     if long > 0 && !cfg.legal_hold {
-        run.purged = store.archive_purge(now - long * DAY, &cfg.dir, dry_run).await.map_err(|e| e.to_string())?;
+        run.purged = store
+            .archive_purge(now - long * DAY, &cfg.dir, dry_run)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     Ok(run)
 }
@@ -360,7 +436,11 @@ pub(crate) async fn archive_job(ctx: JobCtx) -> Result<JobOutput, String> {
     if let Some(until) = crate::jobs::retention_schedule::preview_until(&ctx, now) {
         let run = maintain(&state.store, now, false, true).await?;
         return Ok(JobOutput::new(
-            crate::jobs::retention_schedule::preview_summary(until, run.purged, "archive segment(s)"),
+            crate::jobs::retention_schedule::preview_summary(
+                until,
+                run.purged,
+                "archive segment(s)",
+            ),
             json!({"dryRun": true, "armAfter": until, "wouldChange": run.purged}),
         ));
     }
@@ -379,14 +459,27 @@ pub(crate) async fn archive_job(ctx: JobCtx) -> Result<JobOutput, String> {
         status["verifiedAt"] = json!(now);
         status["checked"] = json!(v.checked);
         status["ok"] = json!(v.ok);
-        status["failed"] = json!(v.failed.iter().map(|(id, why)| json!({"segment": id, "verdict": why})).collect::<Vec<_>>());
+        status["failed"] = json!(
+            v.failed
+                .iter()
+                .map(|(id, why)| json!({"segment": id, "verdict": why}))
+                .collect::<Vec<_>>()
+        );
     }
-    let _ = state.store.set_setting(STATUS_KEY, &status.to_string()).await;
+    let _ = state
+        .store
+        .set_setting(STATUS_KEY, &status.to_string())
+        .await;
     if run.purged > 0 || run.verified.as_ref().is_some_and(|v| !v.failed.is_empty()) {
-        audit(state, "system", "retention-archive-maintained", json!({
-            "purgedSegments": run.purged,
-            "failed": run.verified.as_ref().map(|v| v.failed.len()).unwrap_or(0),
-        }))
+        audit(
+            state,
+            "system",
+            "retention-archive-maintained",
+            json!({
+                "purgedSegments": run.purged,
+                "failed": run.verified.as_ref().map(|v| v.failed.len()).unwrap_or(0),
+            }),
+        )
         .await;
     }
     Ok(JobOutput::new(
@@ -406,7 +499,11 @@ async fn audit(state: &AppState, actor: &str, action: &str, detail: Value) {
         id: uuid::Uuid::new_v4().to_string(),
         ts: chrono::Utc::now().to_rfc3339(),
         actor: actor.to_string(),
-        actor_kind: if system { mw_admin::ActorKind::System } else { mw_admin::ActorKind::Admin },
+        actor_kind: if system {
+            mw_admin::ActorKind::System
+        } else {
+            mw_admin::ActorKind::Admin
+        },
         action: action.into(),
         target: Some("retention".into()),
         detail_json: mw_admin::redact_detail(&detail),
@@ -420,12 +517,42 @@ async fn audit(state: &AppState, actor: &str, action: &str, detail: Value) {
 // ─── routes ────────────────────────────────────────────────────────────────────
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/retention/classes", Capability::SettingsRead, classes_route);
-    r.admin_endpoint(Method::GET, "/retention/archive", Capability::SettingsRead, archive_route);
-    r.admin_endpoint(Method::POST, "/retention/archive/verify", Capability::SettingsWrite, verify_route);
-    r.admin_endpoint(Method::GET, "/retention/archive/search", Capability::SettingsRead, search_route);
-    r.admin_endpoint(Method::POST, "/retention/archive/restore", Capability::SettingsWrite, restore_route);
-    r.admin_endpoint(Method::GET, "/retention/archive/export", Capability::SettingsRead, export_route);
+    r.admin_endpoint(
+        Method::GET,
+        "/retention/classes",
+        Capability::SettingsRead,
+        classes_route,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/retention/archive",
+        Capability::SettingsRead,
+        archive_route,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/retention/archive/verify",
+        Capability::SettingsWrite,
+        verify_route,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/retention/archive/search",
+        Capability::SettingsRead,
+        search_route,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/retention/archive/restore",
+        Capability::SettingsWrite,
+        restore_route,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/retention/archive/export",
+        Capability::SettingsRead,
+        export_route,
+    );
 }
 
 fn no_store(v: impl IntoResponse) -> Response {
@@ -436,12 +563,18 @@ fn store_err(e: impl std::fmt::Display) -> AdminApiError {
     AdminApiError::conflict("retentionStoreUnavailable", e.to_string())
 }
 
-async fn classes_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn classes_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsRead)?;
     Ok(no_store(Json(classes_snapshot(&state).await)))
 }
 
-async fn archive_route(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn archive_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsRead)?;
     Ok(no_store(Json(archive_snapshot(&state).await)))
 }
@@ -457,7 +590,9 @@ async fn verify_route(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsWrite)?;
     let now = chrono::Utc::now().timestamp();
-    let run = maintain(&state.store, now, true, false).await.map_err(store_err)?;
+    let run = maintain(&state.store, now, true, false)
+        .await
+        .map_err(store_err)?;
     let v = run.verified.unwrap_or_default();
     let mut status: Value = state
         .store
@@ -470,11 +605,27 @@ async fn verify_route(
     status["verifiedAt"] = json!(now);
     status["checked"] = json!(v.checked);
     status["ok"] = json!(v.ok);
-    status["failed"] = json!(v.failed.iter().map(|(id, why)| json!({"segment": id, "verdict": why})).collect::<Vec<_>>());
+    status["failed"] = json!(
+        v.failed
+            .iter()
+            .map(|(id, why)| json!({"segment": id, "verdict": why}))
+            .collect::<Vec<_>>()
+    );
     status["purged"] = json!(status["purged"].as_u64().unwrap_or(0) + run.purged);
-    let _ = state.store.set_setting(STATUS_KEY, &status.to_string()).await;
-    audit(&state, &ctx.username, "retention-archive-verified", json!({"checked": v.checked, "failed": v.failed.len(), "purgedSegments": run.purged})).await;
-    Ok(no_store(Json(json!({"checked": v.checked, "ok": v.ok, "failed": v.failed, "purged": run.purged}))))
+    let _ = state
+        .store
+        .set_setting(STATUS_KEY, &status.to_string())
+        .await;
+    audit(
+        &state,
+        &ctx.username,
+        "retention-archive-verified",
+        json!({"checked": v.checked, "failed": v.failed.len(), "purgedSegments": run.purged}),
+    )
+    .await;
+    Ok(no_store(Json(
+        json!({"checked": v.checked, "ok": v.ok, "failed": v.failed, "purged": run.purged}),
+    )))
 }
 
 #[derive(Deserialize)]
@@ -484,7 +635,11 @@ struct SearchQ {
     account: Option<String>,
 }
 
-async fn search_route(State(state): State<AppState>, ctx: AdminCtx, Query(q): Query<SearchQ>) -> Result<Response, AdminApiError> {
+async fn search_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(q): Query<SearchQ>,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsRead)?;
     if archive::archive_table(&q.store).is_none() {
         return Err(AdminApiError::not_found("unknown archive store"));
@@ -492,10 +647,22 @@ async fn search_route(State(state): State<AppState>, ctx: AdminCtx, Query(q): Qu
     let cfg = archive_cfg(&state.store).await;
     let hits = state
         .store
-        .archive_search(&q.store, q.key.as_deref().filter(|k| !k.is_empty()), q.account.as_deref().filter(|k| !k.is_empty()), 100, &cfg.dir)
+        .archive_search(
+            &q.store,
+            q.key.as_deref().filter(|k| !k.is_empty()),
+            q.account.as_deref().filter(|k| !k.is_empty()),
+            100,
+            &cfg.dir,
+        )
         .await
         .map_err(store_err)?;
-    audit(&state, &ctx.username, "retention-archive-searched", json!({"store": q.store, "hits": hits.len()})).await;
+    audit(
+        &state,
+        &ctx.username,
+        "retention-archive-searched",
+        json!({"store": q.store, "hits": hits.len()}),
+    )
+    .await;
     Ok(no_store(Json(json!({"hits": hits}))))
 }
 
@@ -512,8 +679,18 @@ async fn restore_route(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsWrite)?;
     let cfg = archive_cfg(&state.store).await;
-    let n = state.store.archive_restore(&input.segment_id, &cfg.dir).await.map_err(store_err)?;
-    audit(&state, &ctx.username, "retention-archive-restored", json!({"segment": input.segment_id, "rows": n})).await;
+    let n = state
+        .store
+        .archive_restore(&input.segment_id, &cfg.dir)
+        .await
+        .map_err(store_err)?;
+    audit(
+        &state,
+        &ctx.username,
+        "retention-archive-restored",
+        json!({"segment": input.segment_id, "rows": n}),
+    )
+    .await;
     Ok(no_store(Json(json!({"restored": n}))))
 }
 
@@ -522,13 +699,30 @@ struct ExportQ {
     segment: String,
 }
 
-async fn export_route(State(state): State<AppState>, ctx: AdminCtx, Query(q): Query<ExportQ>) -> Result<Response, AdminApiError> {
+async fn export_route(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(q): Query<ExportQ>,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::SettingsRead)?;
     let cfg = archive_cfg(&state.store).await;
-    let text = state.store.archive_export(&q.segment, &cfg.dir).await.map_err(store_err)?;
-    audit(&state, &ctx.username, "retention-archive-exported", json!({"segment": q.segment})).await;
+    let text = state
+        .store
+        .archive_export(&q.segment, &cfg.dir)
+        .await
+        .map_err(store_err)?;
+    audit(
+        &state,
+        &ctx.username,
+        "retention-archive-exported",
+        json!({"segment": q.segment}),
+    )
+    .await;
     Ok((
-        [(header::CONTENT_TYPE, "application/x-ndjson"), (header::CACHE_CONTROL, "no-store")],
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
         text,
     )
         .into_response())
@@ -561,12 +755,31 @@ mod tests {
 
     #[test]
     fn class_ceilings_are_cross_checked_and_clamp_limits() {
-        let c = ClassDays { short: 365, medium: 1095, long: 2555 };
+        let c = ClassDays {
+            short: 365,
+            medium: 1095,
+            long: 2555,
+        };
         assert!(c.warnings().is_empty());
-        let bad = ClassDays { short: 400, medium: 100, long: 50 };
+        let bad = ClassDays {
+            short: 400,
+            medium: 100,
+            long: 50,
+        };
         assert_eq!(bad.warnings(), vec!["mediumBelowShort", "longBelowMedium"]);
-        assert_eq!(bad.normalized(), ClassDays { short: 400, medium: 400, long: 400 });
-        let forever = ClassDays { short: 365, medium: 1095, long: 0 };
+        assert_eq!(
+            bad.normalized(),
+            ClassDays {
+                short: 400,
+                medium: 400,
+                long: 400
+            }
+        );
+        let forever = ClassDays {
+            short: 365,
+            medium: 1095,
+            long: 0,
+        };
         assert_eq!(forever.warnings(), vec!["longForever"]);
         assert_eq!(forever.normalized().long, 0);
 
@@ -575,8 +788,16 @@ mod tests {
         assert_eq!(clamp(Unit::Age, Some(Class::Short), 0, &c, true), 365);
         assert_eq!(clamp(Unit::Age, Some(Class::Short), 90, &c, true), 90);
         assert_eq!(clamp(Unit::Age, Some(Class::Short), 900, &c, true), 365);
-        assert_eq!(clamp(Unit::Grace, Some(Class::Short), 0, &c, true), 0, "grace 0 removes at expiry");
-        assert_eq!(clamp(Unit::Age, Some(Class::Long), 0, &forever, true), 0, "forever long class keeps");
+        assert_eq!(
+            clamp(Unit::Grace, Some(Class::Short), 0, &c, true),
+            0,
+            "grace 0 removes at expiry"
+        );
+        assert_eq!(
+            clamp(Unit::Age, Some(Class::Long), 0, &forever, true),
+            0,
+            "forever long class keeps"
+        );
         assert_eq!(clamp(Unit::Age, None, 0, &c, true), 0);
     }
 
@@ -589,7 +810,10 @@ mod tests {
         let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
         let docs = read("docs/admin/settings.md");
         let keys_ts = read("apps/web/src/screens/Admin/Settings/keys.ts");
-        let ftl = [read("apps/web/locales/en/admin-settings.ftl"), read("apps/web/locales/pt-PT/admin-settings.ftl")];
+        let ftl = [
+            read("apps/web/locales/en/admin-settings.ftl"),
+            read("apps/web/locales/pt-PT/admin-settings.ftl"),
+        ];
         let slug = |key: &str| {
             let mut out = String::new();
             let mut prev = ' ';
@@ -597,54 +821,135 @@ mod tests {
                 if c.is_ascii_uppercase() && (prev.is_ascii_lowercase() || prev.is_ascii_digit()) {
                     out.push('-');
                 }
-                out.push(if c == '.' || c == '_' { '-' } else { c.to_ascii_lowercase() });
+                out.push(if c == '.' || c == '_' {
+                    '-'
+                } else {
+                    c.to_ascii_lowercase()
+                });
                 prev = c;
             }
             out
         };
         let mut found = 0;
         for d in settings_registry::REGISTRY {
-            if !(d.key.starts_with("retention.user.") || d.key.starts_with("retention.class.") || d.key.starts_with("retention.archive.")) {
+            if !(d.key.starts_with("retention.user.")
+                || d.key.starts_with("retention.class.")
+                || d.key.starts_with("retention.archive."))
+            {
                 continue;
             }
             found += 1;
-            assert!(docs.contains(&format!("<a id=\"{}\"></a>", d.key)), "{} has no docs anchor", d.key);
-            assert!(keys_ts.contains(&format!("'{}'", d.key)), "{} is not in keys.ts", d.key);
+            assert!(
+                docs.contains(&format!("<a id=\"{}\"></a>", d.key)),
+                "{} has no docs anchor",
+                d.key
+            );
+            assert!(
+                keys_ts.contains(&format!("'{}'", d.key)),
+                "{} is not in keys.ts",
+                d.key
+            );
             for (i, catalog) in ftl.iter().enumerate() {
                 for prefix in ["admin-settings-key-", "admin-settings-help-"] {
-                    assert!(catalog.contains(&format!("
-{prefix}{} = ", slug(d.key))), "{} lacks {prefix} in catalog {i}", d.key);
+                    assert!(
+                        catalog.contains(&format!(
+                            "
+{prefix}{} = ",
+                            slug(d.key)
+                        )),
+                        "{} lacks {prefix} in catalog {i}",
+                        d.key
+                    );
                 }
             }
             if let settings_registry::Kind::Int { min, max } = d.kind {
                 let default = d.default_value();
-                assert!(settings_registry::validate(d, &default, "/value").is_ok(), "{} default outside bounds", d.key);
-                assert!(settings_registry::validate(d, &json!(min - 1), "/value").is_err(), "{}", d.key);
-                assert!(settings_registry::validate(d, &json!(max + 1), "/value").is_err(), "{}", d.key);
+                assert!(
+                    settings_registry::validate(d, &default, "/value").is_ok(),
+                    "{} default outside bounds",
+                    d.key
+                );
+                assert!(
+                    settings_registry::validate(d, &json!(min - 1), "/value").is_err(),
+                    "{}",
+                    d.key
+                );
+                assert!(
+                    settings_registry::validate(d, &json!(max + 1), "/value").is_err(),
+                    "{}",
+                    d.key
+                );
             }
             // The server's sweep reads these once for the whole server; only the
             // user-rule limits can differ by domain.
             let per_domain = d.scopes.allows(SettingScope::Domain);
-            assert_eq!(per_domain, d.key.starts_with("retention.user.") && !matches!(d.key, "retention.user.runForRestricted" | "retention.user.intervalHours" | "retention.user.batchMessages" | "retention.user.maxPerRun" | "retention.user.pauseMs"), "{}", d.key);
-            assert!(!d.scopes.allows(SettingScope::User), "{} must not be a per-user setting", d.key);
+            assert_eq!(
+                per_domain,
+                d.key.starts_with("retention.user.")
+                    && !matches!(
+                        d.key,
+                        "retention.user.runForRestricted"
+                            | "retention.user.intervalHours"
+                            | "retention.user.batchMessages"
+                            | "retention.user.maxPerRun"
+                            | "retention.user.pauseMs"
+                    ),
+                "{}",
+                d.key
+            );
+            assert!(
+                !d.scopes.allows(SettingScope::User),
+                "{} must not be a per-user setting",
+                d.key
+            );
         }
         assert_eq!(found, 36);
         // The defaults keep the cross-check: long >= medium >= short.
-        let n = |k: &str| settings_registry::lookup(k).unwrap().default_value().as_i64().unwrap();
+        let n = |k: &str| {
+            settings_registry::lookup(k)
+                .unwrap()
+                .default_value()
+                .as_i64()
+                .unwrap()
+        };
         assert!(n("retention.class.long.days") >= n("retention.class.medium.days"));
         assert!(n("retention.class.medium.days") >= n("retention.class.short.days"));
         // Long may be 0 (forever); short and medium may not.
-        assert!(settings_registry::validate(settings_registry::lookup("retention.class.long.days").unwrap(), &json!(0), "/v").is_ok());
-        assert!(settings_registry::validate(settings_registry::lookup("retention.class.short.days").unwrap(), &json!(0), "/v").is_err());
-        assert!(settings_registry::validate(settings_registry::lookup("retention.class.medium.days").unwrap(), &json!(0), "/v").is_err());
+        assert!(
+            settings_registry::validate(
+                settings_registry::lookup("retention.class.long.days").unwrap(),
+                &json!(0),
+                "/v"
+            )
+            .is_ok()
+        );
+        assert!(
+            settings_registry::validate(
+                settings_registry::lookup("retention.class.short.days").unwrap(),
+                &json!(0),
+                "/v"
+            )
+            .is_err()
+        );
+        assert!(
+            settings_registry::validate(
+                settings_registry::lookup("retention.class.medium.days").unwrap(),
+                &json!(0),
+                "/v"
+            )
+            .is_err()
+        );
     }
 
     async fn store() -> (Store, PathBuf) {
         let dir = std::env::temp_dir().join(format!("mw-tier-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let s = Store::open(dir.join("s.sqlite").to_str().unwrap(), mw_store::ServerKey::from_bytes(&[4u8; 32]).unwrap())
-            .await
-            .unwrap();
+        let s = Store::open(
+            dir.join("s.sqlite").to_str().unwrap(),
+            mw_store::ServerKey::from_bytes(&[4u8; 32]).unwrap(),
+        )
+        .await
+        .unwrap();
         (s, dir)
     }
 
@@ -667,17 +972,38 @@ mod tests {
         let find = |v: &[Value], id: &str| v.iter().find(|x| x["id"] == id).cloned().unwrap();
         let before = effective_system(&s, "a", "a@example.test").await;
         let dlp = find(&before, "dlpAudit");
-        assert_eq!((dlp["class"].as_str(), dlp["archived"].as_bool(), dlp["days"].as_i64()), (Some("long"), Some(false), Some(1825)));
-        assert!(before.iter().all(|x| x["id"] != "jobRuns"), "only stores that hold a person's data");
+        assert_eq!(
+            (
+                dlp["class"].as_str(),
+                dlp["archived"].as_bool(),
+                dlp["days"].as_i64()
+            ),
+            (Some("long"), Some(false), Some(1825))
+        );
+        assert!(
+            before.iter().all(|x| x["id"] != "jobRuns"),
+            "only stores that hold a person's data"
+        );
 
         set(&s, "retention.archive.enabled", "true").await;
         set(&s, "retention.sessions.idleDays", "0").await;
         set(&s, "retention.class.enforce", "true").await;
         let after = effective_system(&s, "a", "a@example.test").await;
         let dlp = find(&after, "dlpAudit");
-        assert_eq!((dlp["archived"].as_bool(), dlp["archiveDays"].as_i64()), (Some(true), Some(2555)));
+        assert_eq!(
+            (dlp["archived"].as_bool(), dlp["archiveDays"].as_i64()),
+            (Some(true), Some(2555))
+        );
         let sessions = find(&after, "sessions");
-        assert_eq!((sessions["class"].as_str(), sessions["days"].as_i64(), sessions["keptForever"].as_bool()), (Some("short"), Some(365), Some(false)), "0 became the class ceiling");
+        assert_eq!(
+            (
+                sessions["class"].as_str(),
+                sessions["days"].as_i64(),
+                sessions["keptForever"].as_bool()
+            ),
+            (Some("short"), Some(365), Some(false)),
+            "0 became the class ceiling"
+        );
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -686,7 +1012,12 @@ mod tests {
         use sqlx::sqlite::SqlitePoolOptions;
         let (s, dir) = store().await;
         let arch = dir.join("arch");
-        set(&s, "retention.archive.directory", &serde_json::to_string(arch.to_str().unwrap()).unwrap()).await;
+        set(
+            &s,
+            "retention.archive.directory",
+            &serde_json::to_string(arch.to_str().unwrap()).unwrap(),
+        )
+        .await;
         set(&s, "retention.archive.enabled", "true").await;
         set(&s, "retention.class.long.days", "3650").await;
         let pool = SqlitePoolOptions::new()
@@ -706,7 +1037,10 @@ mod tests {
         let cfg = archive_cfg(&s).await;
         assert!(cfg.enabled);
         let t = archive::archive_table("assistAudit").unwrap();
-        let moved = s.archive_move(t, now, 100, 5, &cfg.dir, cfg.key_gen, now, &[], false).await.unwrap();
+        let moved = s
+            .archive_move(t, now, 100, 5, &cfg.dir, cfg.key_gen, now, &[], false)
+            .await
+            .unwrap();
         assert_eq!(moved.rows, 2);
 
         let run = maintain(&s, now, true, false).await.unwrap();
@@ -721,7 +1055,11 @@ mod tests {
         let mut bytes = std::fs::read(&f).unwrap();
         bytes[10] ^= 1;
         std::fs::write(&f, bytes).unwrap();
-        let v = maintain(&s, now, true, false).await.unwrap().verified.unwrap();
+        let v = maintain(&s, now, true, false)
+            .await
+            .unwrap()
+            .verified
+            .unwrap();
         assert_eq!(v.failed.len(), 1);
 
         // Legal hold stops removal; without it the segment goes once past the class age.
@@ -729,7 +1067,11 @@ mod tests {
         let later = now + 3651 * DAY * 2;
         assert_eq!(maintain(&s, later, false, false).await.unwrap().purged, 0);
         set(&s, "retention.archive.legalHold", "false").await;
-        assert_eq!(maintain(&s, later, false, true).await.unwrap().purged, 1, "dry run counts");
+        assert_eq!(
+            maintain(&s, later, false, true).await.unwrap().purged,
+            1,
+            "dry run counts"
+        );
         assert_eq!(s.archive_totals().await.unwrap().segments, 1);
         assert_eq!(maintain(&s, later, false, false).await.unwrap().purged, 1);
         assert_eq!(s.archive_totals().await.unwrap().segments, 0);

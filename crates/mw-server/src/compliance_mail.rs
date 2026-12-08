@@ -252,7 +252,10 @@ fn mime(from: &str, mail: &Mail, id: &str) -> Vec<u8> {
             raw.push_str(&format!(
                 "Content-Type: multipart/alternative; boundary=\"{boundary}\"\r\n\r\n"
             ));
-            for (kind, body) in [("text/plain", mail.text.as_str()), ("text/html", html.as_str())] {
+            for (kind, body) in [
+                ("text/plain", mail.text.as_str()),
+                ("text/html", html.as_str()),
+            ] {
                 raw.push_str(&format!("--{boundary}\r\n"));
                 raw.push_str(&part(kind, body));
             }
@@ -283,15 +286,30 @@ async fn deliver(state: &AppState, mail: &Mail, id: &str, event: &str) -> Result
     if gate.is_some_and(|key| cfg.get(key) != Some(&json!(true))) {
         return Ok(Delivery::Suppressed);
     }
-    if value("compliance.mail.protocol")=="jmap" {
-        let from=value("compliance.mail.from").trim();
-        mw_smtp::validate_mailbox(from).map_err(|_|"Configure a valid sender address")?;
-        let submitter=crate::jmap_submission::system(state.store.clone(),value("compliance.mail.jmapSessionUrl"),from)?;
-        let outgoing=mw_smtp::Outgoing{mail_from:from.into(),rcpt_to:vec![mail.recipient.clone()],raw:mime(from,mail,id)};
-        return match tokio::time::timeout(std::time::Duration::from_secs(30),submitter.submit(outgoing)).await {
-            Ok(Ok(result)) if result.accepted.contains(&mail.recipient)=>Ok(Delivery::Sent),
-            Ok(Err(mw_engine::backend::EngineError::SubmissionUncertain(_)))|Err(_)=>Ok(Delivery::Uncertain),
-            _=>Ok(Delivery::Retry),
+    if value("compliance.mail.protocol") == "jmap" {
+        let from = value("compliance.mail.from").trim();
+        mw_smtp::validate_mailbox(from).map_err(|_| "Configure a valid sender address")?;
+        let submitter = crate::jmap_submission::system(
+            state.store.clone(),
+            value("compliance.mail.jmapSessionUrl"),
+            from,
+        )?;
+        let outgoing = mw_smtp::Outgoing {
+            mail_from: from.into(),
+            rcpt_to: vec![mail.recipient.clone()],
+            raw: mime(from, mail, id),
+        };
+        return match tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            submitter.submit(outgoing),
+        )
+        .await
+        {
+            Ok(Ok(result)) if result.accepted.contains(&mail.recipient) => Ok(Delivery::Sent),
+            Ok(Err(mw_engine::backend::EngineError::SubmissionUncertain(_))) | Err(_) => {
+                Ok(Delivery::Uncertain)
+            }
+            _ => Ok(Delivery::Retry),
         };
     }
     let host = value("compliance.mail.host").trim();
@@ -539,8 +557,16 @@ async fn status(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response
             rows.push(json!({"id":row.id,"event":row.name,"status":kind.rsplit(':').next(),"at":row.updated_at,"attempts":mail.as_ref().map(|m|m.attempts),"error":mail.map(|m|m.error)}));
         }
     }
-    let jmap=config(&state).await.ok().and_then(|cfg|cfg.get("compliance.mail.protocol").cloned())==Some(json!("jmap"));
-    let prefix=if jmap{"MW_COMPLIANCE_JMAP_PASSWORD"}else{"MW_COMPLIANCE_SMTP_PASSWORD"};
+    let jmap = config(&state)
+        .await
+        .ok()
+        .and_then(|cfg| cfg.get("compliance.mail.protocol").cloned())
+        == Some(json!("jmap"));
+    let prefix = if jmap {
+        "MW_COMPLIANCE_JMAP_PASSWORD"
+    } else {
+        "MW_COMPLIANCE_SMTP_PASSWORD"
+    };
     Ok(([(axum::http::header::CACHE_CONTROL,"no-store")],Json(json!({"items":rows,"passwordConfigured":std::env::var_os(prefix).is_some()||std::env::var_os(format!("{prefix}_FILE")).is_some()}))).into_response())
 }
 async fn test_mail(
@@ -731,10 +757,7 @@ mod mime_tests {
         raw.split("\r\n\r\n")
             .skip(1)
             .filter_map(|chunk| {
-                let b64: String = chunk
-                    .lines()
-                    .take_while(|l| !l.starts_with("--"))
-                    .collect();
+                let b64: String = chunk.lines().take_while(|l| !l.starts_with("--")).collect();
                 base64::engine::general_purpose::STANDARD
                     .decode(b64.trim())
                     .ok()
@@ -753,7 +776,8 @@ mod mime_tests {
 
     #[test]
     fn html_mail_is_multipart_alternative_with_plain_text_first() {
-        let raw = String::from_utf8(mime("from@example.org", &mail(Some("<p>html</p>")), "id:2")).unwrap();
+        let raw = String::from_utf8(mime("from@example.org", &mail(Some("<p>html</p>")), "id:2"))
+            .unwrap();
         assert!(raw.contains("Content-Type: multipart/alternative; boundary=\"=_mw_"));
         let plain = raw.find("Content-Type: text/plain").unwrap();
         let html = raw.find("Content-Type: text/html").unwrap();
@@ -766,7 +790,8 @@ mod mime_tests {
 
     #[test]
     fn queued_rows_without_html_still_decode() {
-        let old = r#"{"recipient":"a@example.org","subject":"s","text":"t","attempts":0,"error":""}"#;
+        let old =
+            r#"{"recipient":"a@example.org","subject":"s","text":"t","attempts":0,"error":""}"#;
         let m: Mail = serde_json::from_str(old).unwrap();
         assert!(m.html.is_none());
         assert!(!serde_json::to_string(&m).unwrap().contains("html"));

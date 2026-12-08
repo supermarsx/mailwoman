@@ -206,7 +206,10 @@ tokio::task_local! {
 /// Run `future` with `proof` as the settings revision of every settings read
 /// of this store inside it (no `settings_revision` statement). A proof of
 /// another store, or one without a number, is ignored.
-pub async fn with_request_revision<F: std::future::Future>(proof: SettingsReadRevision, future: F) -> F::Output {
+pub async fn with_request_revision<F: std::future::Future>(
+    proof: SettingsReadRevision,
+    future: F,
+) -> F::Output {
     REQUEST_REVISION.scope(proof, future).await
 }
 /// Fresh revision proof for one resolution/request boundary. Do not retain this
@@ -239,7 +242,6 @@ fn subject_key(subject: &SettingSubject<'_>) -> String {
 }
 
 impl Store {
-
     /// No-I/O readiness check for the final gate's empty global subject.
     /// This witnesses only existing bounded policy-data memos, never admission.
     pub fn try_empty_global_resolution_ready(
@@ -248,26 +250,55 @@ impl Store {
         revision: &SettingsReadRevision,
     ) -> Result<bool, StoreError> {
         if revision.scope != self.cache_scope() {
-            return Err(StoreError::Corrupt("settings revision belongs to another store".into()));
+            return Err(StoreError::Corrupt(
+                "settings revision belongs to another store".into(),
+            ));
         }
-        let Some(number) = revision.number() else { return Ok(false); };
-        let subject = SettingSubject { personal_owner:None, domain:"", account_id:"", address:"" };
+        let Some(number) = revision.number() else {
+            return Ok(false);
+        };
+        let subject = SettingSubject {
+            personal_owner: None,
+            domain: "",
+            account_id: "",
+            address: "",
+        };
         let memo_key = subject_key(&subject);
-        let Some(canonical) = CANONICAL_MEMO.get(self.cache_scope(), &memo_key, number) else { return Ok(false); };
-        if canonical.personal_owner.is_some() || !canonical.domain.is_empty()
-            || !canonical.account_id.is_empty() || !canonical.address.is_empty()
-        { return Ok(false); }
-        if POLICY_MEMO.get(self.cache_scope(), key, number).is_none() { return Ok(false); }
-        Ok(VALUES_MEMO.get(self.cache_scope(), &memo_key, number).is_some_and(|values|values.is_empty()))
+        let Some(canonical) = CANONICAL_MEMO.get(self.cache_scope(), &memo_key, number) else {
+            return Ok(false);
+        };
+        if canonical.personal_owner.is_some()
+            || !canonical.domain.is_empty()
+            || !canonical.account_id.is_empty()
+            || !canonical.address.is_empty()
+        {
+            return Ok(false);
+        }
+        if POLICY_MEMO.get(self.cache_scope(), key, number).is_none() {
+            return Ok(false);
+        }
+        Ok(VALUES_MEMO
+            .get(self.cache_scope(), &memo_key, number)
+            .is_some_and(|values| values.is_empty()))
     }
 
-    pub(crate) fn settings_revision_from_snapshot(&self, number: Option<i64>) -> SettingsReadRevision {
-        SettingsReadRevision { scope:self.cache_scope(), revision:number }
+    pub(crate) fn settings_revision_from_snapshot(
+        &self,
+        number: Option<i64>,
+    ) -> SettingsReadRevision {
+        SettingsReadRevision {
+            scope: self.cache_scope(),
+            revision: number,
+        }
     }
 
     pub(crate) fn request_settings_revision(&self) -> Option<i64> {
         REQUEST_REVISION
-            .try_with(|proof| (proof.scope == self.cache_scope()).then_some(proof.revision).flatten())
+            .try_with(|proof| {
+                (proof.scope == self.cache_scope())
+                    .then_some(proof.revision)
+                    .flatten()
+            })
             .ok()
             .flatten()
     }
@@ -303,11 +334,15 @@ impl Store {
         revision: &SettingsReadRevision,
     ) -> Result<bool, StoreError> {
         if revision.scope() != self.cache_scope() {
-            return Err(StoreError::Corrupt("settings revision belongs to another store".into()));
+            return Err(StoreError::Corrupt(
+                "settings revision belongs to another store".into(),
+            ));
         }
         if let Some(number) = revision.number()
             && let Some(hit) = CONFIGURATION_MEMO.get(self.cache_scope(), key, number)
-        { return Ok(hit); }
+        {
+            return Ok(hit);
+        }
         let row = q("SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM setting_policy WHERE key=?1) OR EXISTS(SELECT 1 FROM setting_value WHERE key=?1 AND scope_kind IN ('domain','profile','group','admin_user')) THEN 1 ELSE 0 END AS BIGINT) AS configured")
             .bind(key).fetch_one(&self.backend).await?;
         let value = row.get_i64("configured") != 0;
@@ -338,7 +373,8 @@ impl Store {
         key: &str,
     ) -> Result<SettingsResolutionInputs, StoreError> {
         let revision = self.settings_read_revision().await?;
-        self.settings_resolution_inputs_for_at(subject, key, &revision).await
+        self.settings_resolution_inputs_for_at(subject, key, &revision)
+            .await
     }
     /// [`Store::settings_resolution_inputs_for`] at a revision freshly obtained
     /// by the current request (t50hp): one request may share one proof across
@@ -379,18 +415,27 @@ impl Store {
         keys: &[&str],
     ) -> Result<Option<SettingsResolutionInputs>, StoreError> {
         if keys.len() > 16
-            || keys.iter().try_fold(0usize, |sum, key| sum.checked_add(key.len()))
+            || keys
+                .iter()
+                .try_fold(0usize, |sum, key| sum.checked_add(key.len()))
                 .is_none_or(|bytes| bytes > 4096)
         {
-            return Err(StoreError::Corrupt("selected settings key budget exceeded".into()));
+            return Err(StoreError::Corrupt(
+                "selected settings key budget exceeded".into(),
+            ));
         }
         if keys.is_empty() {
             return Ok(None);
         }
-        let Some(revision) = self.settings_revision().await?.filter(|number| *number >= 0) else {
+        let Some(revision) = self
+            .settings_revision()
+            .await?
+            .filter(|number| *number >= 0)
+        else {
             return Ok(None);
         };
-        self.collect_selected_settings_at(subject, keys, revision).await
+        self.collect_selected_settings_at(subject, keys, revision)
+            .await
     }
 
     // Private collection seam also allows deterministic stale-revision tests.
@@ -400,10 +445,14 @@ impl Store {
         keys: &[&str],
         revision: i64,
     ) -> Result<Option<SettingsResolutionInputs>, StoreError> {
-        let canonical = self.canonical_setting_subject_at(subject, Some(revision)).await?;
+        let canonical = self
+            .canonical_setting_subject_at(subject, Some(revision))
+            .await?;
         let mut unique = Vec::new();
         for &key in keys {
-            if !unique.contains(&key) { unique.push(key); }
+            if !unique.contains(&key) {
+                unique.push(key);
+            }
         }
         let scope = self.cache_scope();
         let mut policies = Vec::new();
@@ -411,7 +460,7 @@ impl Store {
         for &key in &unique {
             match POLICY_MEMO.get(scope, key, revision) {
                 Some(Some(policy)) => policies.push(policy),
-                Some(None) => {},
+                Some(None) => {}
                 None => missing.push(key),
             }
         }
@@ -423,11 +472,17 @@ impl Store {
                 policies.extend(policy);
             }
         }
-        let values = self.setting_values_for_canonical_at(&canonical.as_subject(), Some(revision)).await?;
+        let values = self
+            .setting_values_for_canonical_at(&canonical.as_subject(), Some(revision))
+            .await?;
         if self.settings_revision().await? != Some(revision) {
             return Ok(None);
         }
-        Ok(Some(SettingsResolutionInputs { canonical, policies, values }))
+        Ok(Some(SettingsResolutionInputs {
+            canonical,
+            policies,
+            values,
+        }))
     }
 
     pub async fn settings_resolution_inputs_at(
@@ -902,7 +957,8 @@ impl Store {
         keys: &[&str],
     ) -> Result<(Vec<SettingValueRow>, Vec<SettingPolicyRow>), StoreError> {
         let revision = self.settings_read_revision().await?;
-        self.setting_values_and_policies_for_subject_at(subject, keys, &revision).await
+        self.setting_values_and_policies_for_subject_at(subject, keys, &revision)
+            .await
     }
 
     /// Resolve under a revision already read at this request's storage boundary.
@@ -913,7 +969,9 @@ impl Store {
         revision: &SettingsReadRevision,
     ) -> Result<(Vec<SettingValueRow>, Vec<SettingPolicyRow>), StoreError> {
         if revision.scope() != self.cache_scope() {
-            return Err(StoreError::Corrupt("settings revision belongs to another store".into()));
+            return Err(StoreError::Corrupt(
+                "settings revision belongs to another store".into(),
+            ));
         }
         let canonical = self
             .canonical_setting_subject_at(subject, revision.number())
@@ -928,7 +986,9 @@ impl Store {
         let mut policies = Vec::new();
         let mut missing = Vec::new();
         for &key in keys {
-            if policies.iter().any(|row: &SettingPolicyRow| row.key == key) || missing.contains(&key) {
+            if policies.iter().any(|row: &SettingPolicyRow| row.key == key)
+                || missing.contains(&key)
+            {
                 continue;
             }
             match POLICY_MEMO.get(scope, key, number) {
@@ -2007,11 +2067,18 @@ mod t87_read_memo {
         let mut tx = s.backend.begin().await.unwrap();
         q(insert).execute_tx(&mut tx).await.unwrap();
         drop(tx);
-        assert_eq!(s.settings_revision().await.unwrap().unwrap(), initial, "rolled back");
+        assert_eq!(
+            s.settings_revision().await.unwrap().unwrap(),
+            initial,
+            "rolled back"
+        );
         let mut tx = s.backend.begin().await.unwrap();
         q(insert).execute_tx(&mut tx).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(s.settings_revision().await.unwrap().unwrap() > initial, "committed");
+        assert!(
+            s.settings_revision().await.unwrap().unwrap() > initial,
+            "committed"
+        );
     }
 
     #[tokio::test]

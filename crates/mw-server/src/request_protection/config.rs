@@ -281,7 +281,11 @@ impl Cache {
             if epoch != self.epoch.load(Ordering::Acquire) {
                 return Err(());
             }
-            if guard.as_ref().is_some_and(|cached|cached.store==store.cache_scope()&&cached.revision>number){return Ok(value);}
+            if guard.as_ref().is_some_and(|cached| {
+                cached.store == store.cache_scope() && cached.revision > number
+            }) {
+                return Ok(value);
+            }
             *guard = Some(Cached {
                 at: Instant::now(),
                 epoch,

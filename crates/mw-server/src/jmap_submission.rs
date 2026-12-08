@@ -8,8 +8,8 @@ use mw_engine::{
 use mw_jmap::submission::{self, EnvelopeOptions, HttpResponse, Transport};
 use mw_smtp::{DsnNotify, DsnRet, Outgoing, SubmissionResult, SubmitOptions};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc,
+    atomic::{AtomicBool, Ordering},
 };
 struct ManagedTransport {
     store: mw_store::Store,
@@ -250,17 +250,18 @@ fn envelope_options(message: &Outgoing, options: &SubmitOptions) -> Result<Envel
             if !dsn.notify.is_empty() {
                 parameters.insert(
                     "NOTIFY".into(),
-                    serde_json::json!(dsn
-                        .notify
-                        .iter()
-                        .map(|value| match value {
-                            DsnNotify::Never => "NEVER",
-                            DsnNotify::Success => "SUCCESS",
-                            DsnNotify::Failure => "FAILURE",
-                            DsnNotify::Delay => "DELAY",
-                        })
-                        .collect::<Vec<_>>()
-                        .join(",")),
+                    serde_json::json!(
+                        dsn.notify
+                            .iter()
+                            .map(|value| match value {
+                                DsnNotify::Never => "NEVER",
+                                DsnNotify::Success => "SUCCESS",
+                                DsnNotify::Failure => "FAILURE",
+                                DsnNotify::Delay => "DELAY",
+                            })
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    ),
                 );
             }
             if dsn.orcpt {

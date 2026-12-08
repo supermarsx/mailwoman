@@ -184,8 +184,12 @@ async fn either_history_failure_rolls_back_delete_embedding_counters_and_both_st
         let (account, mailbox, id) = fixture(&store).await;
         let snapshot = store.get_message(&id).await.unwrap();
         let trigger = match kind {
-            "Email" => "CREATE TRIGGER reject_source_delete_history BEFORE INSERT ON changes WHEN NEW.type='Email' BEGIN SELECT RAISE(ABORT,'fixture history failure'); END",
-            "Mailbox" => "CREATE TRIGGER reject_source_delete_history BEFORE INSERT ON changes WHEN NEW.type='Mailbox' BEGIN SELECT RAISE(ABORT,'fixture history failure'); END",
+            "Email" => {
+                "CREATE TRIGGER reject_source_delete_history BEFORE INSERT ON changes WHEN NEW.type='Email' BEGIN SELECT RAISE(ABORT,'fixture history failure'); END"
+            }
+            "Mailbox" => {
+                "CREATE TRIGGER reject_source_delete_history BEFORE INSERT ON changes WHEN NEW.type='Mailbox' BEGIN SELECT RAISE(ABORT,'fixture history failure'); END"
+            }
             _ => unreachable!(),
         };
         q(trigger).execute(&store.backend).await.unwrap();

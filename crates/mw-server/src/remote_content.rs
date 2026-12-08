@@ -68,8 +68,8 @@ use mw_egress::plan::{self, Request};
 
 use super::{
     CacheKey, DIRECT_ROUTE, acquire_bounded_permit, acquire_fetch_permit, audit_egress_transition,
-    etag_for, fetch_semaphore, if_none_match, internal, load_plan, not_modified,
-    rate_limiter, refusal_response,
+    etag_for, fetch_semaphore, if_none_match, internal, load_plan, not_modified, rate_limiter,
+    refusal_response,
 };
 use crate::AppState;
 
@@ -95,15 +95,15 @@ const MAX_PART_RAW_BYTES: usize = 32 * 1024 * 1024;
 /// Timeouts, concurrency caps, negative cache and load outcomes (t56).
 #[path = "remote_fetch_limits.rs"]
 pub(crate) mod fetch_limits;
+/// `POST /api/rc/batch`: one authenticated request for a message's signed images.
+#[path = "image_batch.rs"]
+pub(crate) mod image_batch;
 #[path = "remote_image_flight.rs"]
 pub(super) mod image_flight;
 #[path = "remote_membership.rs"]
 mod membership;
 #[path = "remote_tracker_stats.rs"]
 mod tracker_stats;
-/// `POST /api/rc/batch`: one authenticated request for a message's signed images.
-#[path = "image_batch.rs"]
-pub(crate) mod image_batch;
 pub(crate) use fetch_limits::FetchLimits;
 
 /// Bound fetched buffers and the complete fetch/decode pipeline separately from
@@ -621,12 +621,23 @@ pub(crate) fn handle_for(key: &[u8; 32], claims: &Claims) -> String {
     // Cache identity is stable across authorized signing requests. The stored
     // capability still expires within an hour and is renewed only after all
     // normal account/message/grant checks in `sign` have passed.
-    if matches!(claims.k,Kind::Image|Kind::Part)
-        && claims.n.as_deref().is_some_and(|nonce|nonce.starts_with("browser-cache:"))
+    if matches!(claims.k, Kind::Image | Kind::Part)
+        && claims
+            .n
+            .as_deref()
+            .is_some_and(|nonce| nonce.starts_with("browser-cache:"))
     {
-        let mut canonical=claims.clone();
-        canonical.x=0;
-        return URL_SAFE_NO_PAD.encode(&mac(key,b"mw-rc-browser-cache-handle\0",&serde_json::to_vec(&canonical).expect("claims serialize")).finalize().into_bytes()[..16]);
+        let mut canonical = claims.clone();
+        canonical.x = 0;
+        return URL_SAFE_NO_PAD.encode(
+            &mac(
+                key,
+                b"mw-rc-browser-cache-handle\0",
+                &serde_json::to_vec(&canonical).expect("claims serialize"),
+            )
+            .finalize()
+            .into_bytes()[..16],
+        );
     }
     let tag = mac(
         key,
@@ -735,7 +746,11 @@ pub(crate) mod handle_cache {
             Some(claims)
         }
         pub(crate) fn put(&mut self, token: &str, claims: &Claims, now: i64, capacity: usize) {
-            if self.map.insert(token.to_string(), (claims.clone(), now)).is_some() {
+            if self
+                .map
+                .insert(token.to_string(), (claims.clone(), now))
+                .is_some()
+            {
                 self.order.retain(|t| t != token);
             }
             self.order.push_back(token.to_string());
@@ -907,7 +922,10 @@ pub(crate) async fn sign(
         n: if body.retry || !policy.body_image_cache_enabled {
             Some(format!("{:032x}", rand::random::<u128>()))
         } else if matches!(k, Kind::Image | Kind::Part) {
-            Some(format!("browser-cache:{}", policy.body_image_cache_ttl_secs))
+            Some(format!(
+                "browser-cache:{}",
+                policy.body_image_cache_ttl_secs
+            ))
         } else {
             None
         },
@@ -931,8 +949,9 @@ pub(crate) async fn sign(
             None
         };
         match reason {
-            Some("length") => refused
-                .push(json!({ "url": url, "reason": "length", "message": URL_TOO_LONG })),
+            Some("length") => {
+                refused.push(json!({ "url": url, "reason": "length", "message": URL_TOO_LONG }))
+            }
             Some(r) => refused.push(json!({ "url": url, "reason": r })),
             None => {
                 if body.retry {
@@ -1372,7 +1391,8 @@ pub(super) async fn reencode_and_cache(
     let resize_cfg = policy.image_resize;
     let (png, _admission) = match decode_image(deadline, admission, move || {
         let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        let png = mw_render::media_jail::reencode_image_with_budget(&raw, decode_budget.min(remaining))?;
+        let png =
+            mw_render::media_jail::reencode_image_with_budget(&raw, decode_budget.min(remaining))?;
         Ok(match width {
             Some(w) => match super::resize::resize(&raw, &png, w, &resize_cfg) {
                 super::resize::Outcome::Resized { png, .. } => png,
@@ -1468,7 +1488,15 @@ async fn image_inner(
         (claims, session, policy)
     };
 
-    let response = Box::pin(fetch_image(state, session, claims, policy.clone(), headers, width_hint)).await;
+    let response = Box::pin(fetch_image(
+        state,
+        session,
+        claims,
+        policy.clone(),
+        headers,
+        width_hint,
+    ))
+    .await;
     cache_display_response(response, &policy)
 }
 
@@ -1481,7 +1509,8 @@ pub(super) fn cache_display_response(
         || response.status() == StatusCode::NOT_MODIFIED
     {
         let value = mw_remote_content::browser_cache::cache_control(
-            policy.body_image_cache_enabled, policy.body_image_cache_ttl_secs,
+            policy.body_image_cache_enabled,
+            policy.body_image_cache_ttl_secs,
         );
         response.headers_mut().insert(
             header::CACHE_CONTROL,
@@ -1522,7 +1551,11 @@ async fn fetch_image(
     // A resized copy is a different cache entry from the full image.
     let width = policy.image_resize.target(width_hint);
     let key_url = match width {
-        Some(w) => format!("{}{}", claims.u, super::resize::key_suffix(w, &policy.image_resize)),
+        Some(w) => format!(
+            "{}{}",
+            claims.u,
+            super::resize::key_suffix(w, &policy.image_resize)
+        ),
         None => claims.u.clone(),
     };
     let key = CacheKey::new(
@@ -1536,7 +1569,11 @@ async fn fetch_image(
         let found = tier
             .lookup_swr(&key.route, &key.url, key.ctx, policy.image_tier.stale_secs)
             .await?;
-        super::swr::note(if found.stale { super::swr::Kind::Stale } else { super::swr::Kind::Hit });
+        super::swr::note(if found.stale {
+            super::swr::Kind::Stale
+        } else {
+            super::swr::Kind::Hit
+        });
         if found.stale {
             super::swr::spawn_for(
                 &state,
@@ -1660,7 +1697,13 @@ async fn fetch_image(
             return response;
         }
     };
-    let FetchedBody { raw, content_type, admission, upstream, directives } = body;
+    let FetchedBody {
+        raw,
+        content_type,
+        admission,
+        upstream,
+        directives,
+    } = body;
     if raw.len() > policy.max_bytes {
         outcome(false);
         return refusal_response(mw_egress::Refusal::TooLarge);
@@ -1783,7 +1826,10 @@ pub(super) async fn guarded_fetch(
     if matches!(purpose, FetchPurpose::Display)
         && !charge_image_fetch(account, message, policy, queue_deadline).await
     {
-        return Err(transient_refusal(StatusCode::TOO_MANY_REQUESTS, "image proxy rate limit exceeded"));
+        return Err(transient_refusal(
+            StatusCode::TOO_MANY_REQUESTS,
+            "image proxy rate limit exceeded",
+        ));
     }
     let Some(pipeline) = acquire_bounded_permit(image_pipeline(), queue_deadline).await else {
         return Err(busy_response());
@@ -2022,8 +2068,15 @@ pub(crate) async fn image_download(
     if policy.trackers && *tracker {
         return forbidden("tracker blocked by policy");
     }
-    let mut response =
-        fetch_image(state, session, claims, Arc::new(policy), HeaderMap::new(), None).await;
+    let mut response = fetch_image(
+        state,
+        session,
+        claims,
+        Arc::new(policy),
+        HeaderMap::new(),
+        None,
+    )
+    .await;
     if !response.status().is_success() {
         return response;
     }
@@ -2197,9 +2250,12 @@ pub(crate) async fn part(
     if bytes.len() > policy.max_bytes {
         return refusal_response(mw_egress::Refusal::TooLarge);
     }
-    let mut response = reencode_and_answer(bytes, None, &policy, deadline, admission, None, None).await;
+    let mut response =
+        reencode_and_answer(bytes, None, &policy, deadline, admission, None, None).await;
     if response.status() == StatusCode::OK
-        && response.headers().get(header::ETAG)
+        && response
+            .headers()
+            .get(header::ETAG)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|etag| if_none_match(&headers, etag))
     {
@@ -2738,9 +2794,15 @@ mod tests {
         assert_eq!(lru.len(), 2);
         assert!(lru.get("b", 12).is_none(), "b was least recently used");
         assert!(lru.get("a", 12).is_some());
-        assert!(lru.get("a", 1001).is_none(), "an expired claim is never served");
+        assert!(
+            lru.get("a", 1001).is_none(),
+            "an expired claim is never served"
+        );
         lru.put("d", &claims(100_000), 10, 2);
-        assert!(lru.get("d", 10 + 500).is_none(), "an entry older than the TTL is re-read");
+        assert!(
+            lru.get("d", 10 + 500).is_none(),
+            "an entry older than the TTL is re-read"
+        );
     }
 
     fn claims(x: i64) -> Claims {
@@ -2766,17 +2828,33 @@ mod tests {
 
     #[test]
     fn browser_cache_handles_survive_renewal_but_not_account_policy_or_retry_changes() {
-        let mut first=claims(1000);first.n=Some("browser-cache:94608000".into());
-        let mut renewed=first.clone();renewed.x=2000;
-        assert_eq!(handle_for(&KEY,&first),handle_for(&KEY,&renewed));
-        assert_ne!(mint(&KEY,&first),mint(&KEY,&renewed));
+        let mut first = claims(1000);
+        first.n = Some("browser-cache:94608000".into());
+        let mut renewed = first.clone();
+        renewed.x = 2000;
+        assert_eq!(handle_for(&KEY, &first), handle_for(&KEY, &renewed));
+        assert_ne!(mint(&KEY, &first), mint(&KEY, &renewed));
         for changed in [
-            Claims { a:"another-account".into(),..renewed.clone() },
-            Claims { s:"another-session".into(),..renewed.clone() },
-            Claims { n:Some("browser-cache:600".into()),..renewed.clone() },
-            Claims { n:Some("explicit-retry".into()),..renewed.clone() },
-        ] { assert_ne!(handle_for(&KEY,&first),handle_for(&KEY,&changed)); }
-        assert!(verify(&KEY,&mint(&KEY,&first),1001).is_err());
+            Claims {
+                a: "another-account".into(),
+                ..renewed.clone()
+            },
+            Claims {
+                s: "another-session".into(),
+                ..renewed.clone()
+            },
+            Claims {
+                n: Some("browser-cache:600".into()),
+                ..renewed.clone()
+            },
+            Claims {
+                n: Some("explicit-retry".into()),
+                ..renewed.clone()
+            },
+        ] {
+            assert_ne!(handle_for(&KEY, &first), handle_for(&KEY, &changed));
+        }
+        assert!(verify(&KEY, &mint(&KEY, &first), 1001).is_err());
     }
 
     #[test]

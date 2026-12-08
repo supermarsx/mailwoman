@@ -24,13 +24,23 @@ pub const MAX_LIST_PROJECTION_IDS: usize = 5000;
 const SMALL_LIST_PROJECTION_IDS: usize = 32;
 pub(crate) fn projection_id_query(field: tantivy::schema::Field, ids: &[&str]) -> Box<dyn Query> {
     if ids.len() <= SMALL_LIST_PROJECTION_IDS {
-        Box::new(BooleanQuery::new(ids.iter().map(|id| {
-            (Occur::Should, Box::new(TermQuery::new(
-                Term::from_field_text(field, id), IndexRecordOption::Basic,
-            )) as Box<dyn Query>)
-        }).collect()))
+        Box::new(BooleanQuery::new(
+            ids.iter()
+                .map(|id| {
+                    (
+                        Occur::Should,
+                        Box::new(TermQuery::new(
+                            Term::from_field_text(field, id),
+                            IndexRecordOption::Basic,
+                        )) as Box<dyn Query>,
+                    )
+                })
+                .collect(),
+        ))
     } else {
-        Box::new(TermSetQuery::new(ids.iter().map(|id| Term::from_field_text(field, id))))
+        Box::new(TermSetQuery::new(
+            ids.iter().map(|id| Term::from_field_text(field, id)),
+        ))
     }
 }
 
@@ -98,7 +108,7 @@ pub struct ListProjection {
     _from_domains: SkipStrings,
     #[serde(default, rename = "fromAddresses")]
     _from_addresses: SkipStrings,
-    #[serde(default, rename="addressVersion")]
+    #[serde(default, rename = "addressVersion")]
     _address_version: u8,
     #[serde(default, rename = "toAddresses")]
     _to_addresses: SkipStrings,
@@ -155,7 +165,7 @@ pub struct RecipientProjection {
     _from_domains: SkipStrings,
     #[serde(default, rename = "fromAddresses")]
     _from_addresses: SkipStrings,
-    #[serde(default, rename="addressVersion")]
+    #[serde(default, rename = "addressVersion")]
     _address_version: u8,
     #[serde(default, rename = "toAddresses")]
     _to_addresses: SkipStrings,
@@ -215,13 +225,19 @@ impl Index {
         if stable_ids.len() > MAX_LIST_PROJECTION_IDS {
             return Ok(None);
         }
-        let ids = stable_ids.iter().map(String::as_str).collect::<HashSet<_>>();
+        let ids = stable_ids
+            .iter()
+            .map(String::as_str)
+            .collect::<HashSet<_>>();
         let query = BooleanQuery::new(vec![
             (Occur::Must, Box::new(self.account_query(account_id))),
-            (Occur::Must, projection_id_query(
-                self.fields.stable_id,
-                &ids.iter().copied().collect::<Vec<_>>(),
-            )),
+            (
+                Occur::Must,
+                projection_id_query(
+                    self.fields.stable_id,
+                    &ids.iter().copied().collect::<Vec<_>>(),
+                ),
+            ),
         ]);
         let searcher = self.reader.searcher();
         let addresses = TopDocs::with_limit(ids.len() + 1)
@@ -234,13 +250,19 @@ impl Index {
         let mut seen = HashSet::new();
         for (_, address) in hits {
             let document: TantivyDocument = searcher.doc(address)?;
-            let Some(stored_id) = document.get_first(self.fields.stable_id).and_then(|v| v.as_str()) else {
+            let Some(stored_id) = document
+                .get_first(self.fields.stable_id)
+                .and_then(|v| v.as_str())
+            else {
                 continue;
             };
             if !ids.contains(stored_id) || !seen.insert(stored_id.to_owned()) {
                 return Ok(None);
             }
-            let Some(json) = document.get_first(self.fields.doc_json).and_then(|v| v.as_str()) else {
+            let Some(json) = document
+                .get_first(self.fields.doc_json)
+                .and_then(|v| v.as_str())
+            else {
                 continue;
             };
             let Some(next) = remaining.checked_sub(json.len()) else {
@@ -248,7 +270,8 @@ impl Index {
             };
             remaining = next;
             if let Ok(doc) = serde_json::from_str::<IndexDoc>(json)
-                && doc.account_id == account_id && doc.stable_id == stored_id
+                && doc.account_id == account_id
+                && doc.stable_id == stored_id
             {
                 found.insert(doc.stable_id.clone(), doc);
             }
@@ -409,22 +432,39 @@ mod tests {
         for segments in [1, 8] {
             let (schema, fields) = crate::build_schema();
             let inner = tantivy::Index::create_in_ram(schema);
-            let writer = inner.writer_with_num_threads::<TantivyDocument>(1, 50_000_000).unwrap();
+            let writer = inner
+                .writer_with_num_threads::<TantivyDocument>(1, 50_000_000)
+                .unwrap();
             writer.set_merge_policy(Box::new(tantivy::merge_policy::NoMergePolicy));
-            let reader = inner.reader_builder().reload_policy(tantivy::ReloadPolicy::Manual).try_into().unwrap();
+            let reader = inner
+                .reader_builder()
+                .reload_policy(tantivy::ReloadPolicy::Manual)
+                .try_into()
+                .unwrap();
             let index = Index {
-                inner, reader, writer: std::sync::Mutex::new(writer), fields,
-                writer_configuration: crate::WriterConfiguration { indexing_workers: 1, memory_budget_bytes: 50_000_000 },
-                doc_fetches: Default::default(), list_projection_searches: Default::default(),
+                inner,
+                reader,
+                writer: std::sync::Mutex::new(writer),
+                fields,
+                writer_configuration: crate::WriterConfiguration {
+                    indexing_workers: 1,
+                    memory_budget_bytes: 50_000_000,
+                },
+                doc_fetches: Default::default(),
+                list_projection_searches: Default::default(),
                 list_projection_doc_reads: Default::default(),
-                publication_poisoned:Default::default(),publication_owner:Default::default(),
-                unowned_projection:Default::default(),
-                publication_fault:Default::default(),publication_lock_hook:Default::default(),
+                publication_poisoned: Default::default(),
+                publication_owner: Default::default(),
+                unowned_projection: Default::default(),
+                publication_fault: Default::default(),
+                publication_lock_hook: Default::default(),
             };
             for segment in 0..segments {
                 let mut writer = index.lock_writer().unwrap();
                 for n in (segment..64).step_by(segments) {
-                    index.write_one(&writer, &doc(&format!("id-{n:03}"), "owned")).unwrap();
+                    index
+                        .write_one(&writer, &doc(&format!("id-{n:03}"), "owned"))
+                        .unwrap();
                 }
                 if segment == 0 {
                     index.write_one(&writer, &doc("foreign", "other")).unwrap();
@@ -435,20 +475,52 @@ mod tests {
             let searcher = index.reader.searcher();
             assert_eq!(searcher.segment_readers().len(), segments);
             for count in [1, 2, 25, 32, 33, 50] {
-                let mut ids = (0..count-1).map(|n| format!("id-{n:03}")).collect::<Vec<_>>();
+                let mut ids = (0..count - 1)
+                    .map(|n| format!("id-{n:03}"))
+                    .collect::<Vec<_>>();
                 ids.push("foreign".into());
                 let refs = ids.iter().map(String::as_str).collect::<Vec<_>>();
                 let selected = projection_id_query(index.fields.stable_id, &refs);
-                assert_eq!(selected.downcast_ref::<BooleanQuery>().is_some(), count <= 32);
-                assert_eq!(selected.downcast_ref::<TermSetQuery>().is_some(), count > 32);
+                assert_eq!(
+                    selected.downcast_ref::<BooleanQuery>().is_some(),
+                    count <= 32
+                );
+                assert_eq!(
+                    selected.downcast_ref::<TermSetQuery>().is_some(),
+                    count > 32
+                );
                 let baseline = BooleanQuery::new(vec![
-                    (Occur::Must, Box::new(TermQuery::new(Term::from_field_text(index.fields.account_id, "owned"), IndexRecordOption::Basic))),
-                    (Occur::Must, Box::new(TermSetQuery::new(refs.iter().map(|id| Term::from_field_text(index.fields.stable_id, id))))),
+                    (
+                        Occur::Must,
+                        Box::new(TermQuery::new(
+                            Term::from_field_text(index.fields.account_id, "owned"),
+                            IndexRecordOption::Basic,
+                        )),
+                    ),
+                    (
+                        Occur::Must,
+                        Box::new(TermSetQuery::new(
+                            refs.iter()
+                                .map(|id| Term::from_field_text(index.fields.stable_id, id)),
+                        )),
+                    ),
                 ]);
-                let baseline_hits = searcher.search(&baseline, &TopDocs::with_limit(count+1).order_by_score()).unwrap();
-                let mut expected = baseline_hits.into_iter().map(|(_,address)| {
-                    searcher.doc::<TantivyDocument>(address).unwrap().get_first(index.fields.stable_id).unwrap().as_str().unwrap().to_owned()
-                }).collect::<Vec<_>>();
+                let baseline_hits = searcher
+                    .search(&baseline, &TopDocs::with_limit(count + 1).order_by_score())
+                    .unwrap();
+                let mut expected = baseline_hits
+                    .into_iter()
+                    .map(|(_, address)| {
+                        searcher
+                            .doc::<TantivyDocument>(address)
+                            .unwrap()
+                            .get_first(index.fields.stable_id)
+                            .unwrap()
+                            .as_str()
+                            .unwrap()
+                            .to_owned()
+                    })
+                    .collect::<Vec<_>>();
                 expected.sort();
                 // Repeated inputs must not change the distinct-ID branch or results.
                 ids.extend(ids.clone());
@@ -463,9 +535,16 @@ mod tests {
             insert_raw(&index, "duplicate", "owned", Some(&duplicate));
             insert_raw(&index, "duplicate", "owned", Some(&duplicate));
             for count in [32, 33] {
-                let mut ids = (0..count-1).map(|n| format!("missing-{n}")).collect::<Vec<_>>();
+                let mut ids = (0..count - 1)
+                    .map(|n| format!("missing-{n}"))
+                    .collect::<Vec<_>>();
                 ids.push("duplicate".into());
-                assert!(index.fetch_list_projections("owned", &ids).unwrap().is_empty());
+                assert!(
+                    index
+                        .fetch_list_projections("owned", &ids)
+                        .unwrap()
+                        .is_empty()
+                );
             }
         }
     }
@@ -477,10 +556,18 @@ mod tests {
         for field in value.as_object().unwrap().keys() {
             let mut missing = value.clone();
             missing.as_object_mut().unwrap().remove(field);
-            assert_eq!(serde_json::from_value::<IndexDoc>(missing.clone()).is_ok(),serde_json::from_value::<ListProjection>(missing).is_ok(),"missing {field}");
+            assert_eq!(
+                serde_json::from_value::<IndexDoc>(missing.clone()).is_ok(),
+                serde_json::from_value::<ListProjection>(missing).is_ok(),
+                "missing {field}"
+            );
             let mut wrong = value.clone();
             wrong[field] = json!({"wrong":true});
-            assert_eq!(serde_json::from_value::<IndexDoc>(wrong.clone()).is_ok(),serde_json::from_value::<ListProjection>(wrong).is_ok(),"mistyped {field}");
+            assert_eq!(
+                serde_json::from_value::<IndexDoc>(wrong.clone()).is_ok(),
+                serde_json::from_value::<ListProjection>(wrong).is_ok(),
+                "mistyped {field}"
+            );
         }
         for required in [
             "stableId",

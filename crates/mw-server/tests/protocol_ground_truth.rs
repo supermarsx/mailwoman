@@ -303,38 +303,81 @@ async fn framework_ground_truth_for_http2_anomalies() {
     };
     let cases: Vec<(&str, Vec<u8>, bool)> = vec![
         ("control", base(), true),
-        ("uppercase header name", with(hpack_literal("X-Upper", b"1")), true),
-        ("transfer-encoding: chunked", with(hpack_literal("transfer-encoding", b"chunked")), true),
-        ("connection: keep-alive", with(hpack_literal("connection", b"keep-alive")), true),
+        (
+            "uppercase header name",
+            with(hpack_literal("X-Upper", b"1")),
+            true,
+        ),
+        (
+            "transfer-encoding: chunked",
+            with(hpack_literal("transfer-encoding", b"chunked")),
+            true,
+        ),
+        (
+            "connection: keep-alive",
+            with(hpack_literal("connection", b"keep-alive")),
+            true,
+        ),
         ("te: trailers", with(hpack_literal("te", b"trailers")), true),
         ("te: gzip", with(hpack_literal("te", b"gzip")), true),
-        ("CRLF in header value", with(hpack_literal("x-a", b"b\r\nx-b: c")), true),
-        ("NUL in header value", with(hpack_literal("x-a", b"b\0c")), true),
-        ("content-length 5, no body", with(hpack_literal("content-length", b"5")), true),
-        ("host differs from :authority", with(hpack_literal("host", b"other.test")), true),
-        ("pseudo-header after regular header", {
-            let mut block = vec![0x82, 0x86];
-            block.extend(hpack_literal("x-a", b"1"));
-            block.push(0x84);
-            block
-        }, true),
+        (
+            "CRLF in header value",
+            with(hpack_literal("x-a", b"b\r\nx-b: c")),
+            true,
+        ),
+        (
+            "NUL in header value",
+            with(hpack_literal("x-a", b"b\0c")),
+            true,
+        ),
+        (
+            "content-length 5, no body",
+            with(hpack_literal("content-length", b"5")),
+            true,
+        ),
+        (
+            "host differs from :authority",
+            with(hpack_literal("host", b"other.test")),
+            true,
+        ),
+        (
+            "pseudo-header after regular header",
+            {
+                let mut block = vec![0x82, 0x86];
+                block.extend(hpack_literal("x-a", b"1"));
+                block.push(0x84);
+                block
+            },
+            true,
+        ),
         ("missing :path", vec![0x82, 0x86], true),
-        ("duplicate :path", {
-            let mut block = base();
-            block.push(0x84);
-            block
-        }, true),
-        ("NUL in :path", {
-            let mut block = vec![0x82, 0x86];
-            block.extend([0x04, 4]);
-            block.extend_from_slice(b"/a\0b");
-            block
-        }, true),
+        (
+            "duplicate :path",
+            {
+                let mut block = base();
+                block.push(0x84);
+                block
+            },
+            true,
+        ),
+        (
+            "NUL in :path",
+            {
+                let mut block = vec![0x82, 0x86];
+                block.extend([0x04, 4]);
+                block.extend_from_slice(b"/a\0b");
+                block
+            },
+            true,
+        ),
     ];
     let mut report = String::new();
     for (name, block, end) in cases {
         let (kinds, hits) = h2_probe(block, end).await;
-        report.push_str(&format!("h2 {:<36} frames={:?} handler={:?}\n", name, kinds, hits));
+        report.push_str(&format!(
+            "h2 {:<36} frames={:?} handler={:?}\n",
+            name, kinds, hits
+        ));
         // What the h2 stack did: hand the request on, reset the stream
         // (RST_STREAM), or end the connection (GOAWAY).
         let observed = if !hits.is_empty() {

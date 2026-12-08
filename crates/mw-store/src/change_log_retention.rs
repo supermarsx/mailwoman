@@ -60,13 +60,17 @@ impl Store {
         let id = self.instance_id();
         tokio::spawn(async move {
             let report = run(backend, options, cursor, false).await?;
-            crate::database_growth::record_cleanup(id, crate::database_growth::Cleanup {
-                removed_change_rows: report.removed_rows, ..Default::default()
-            });
+            crate::database_growth::record_cleanup(
+                id,
+                crate::database_growth::Cleanup {
+                    removed_change_rows: report.removed_rows,
+                    ..Default::default()
+                },
+            );
             Ok(report)
         })
-            .await
-            .map_err(|e| StoreError::Db(sqlx::Error::Protocol(e.to_string())))?
+        .await
+        .map_err(|e| StoreError::Db(sqlx::Error::Protocol(e.to_string())))?
     }
 
     /// Background scheduling resumes across process/store restarts. Manual
@@ -79,11 +83,17 @@ impl Store {
         let id = self.instance_id();
         tokio::spawn(async move {
             let report = run(backend, options, ChangeLogRetentionCursor::default(), true).await?;
-            crate::database_growth::record_cleanup(id, crate::database_growth::Cleanup {
-                removed_change_rows: report.removed_rows, ..Default::default()
-            });
+            crate::database_growth::record_cleanup(
+                id,
+                crate::database_growth::Cleanup {
+                    removed_change_rows: report.removed_rows,
+                    ..Default::default()
+                },
+            );
             Ok(report)
-        }).await.map_err(|e| StoreError::Db(sqlx::Error::Protocol(e.to_string())))?
+        })
+        .await
+        .map_err(|e| StoreError::Db(sqlx::Error::Protocol(e.to_string())))?
     }
 }
 async fn run(
@@ -135,7 +145,10 @@ async fn run(
     let mut lease = None;
     let backend = match original {
         Backend::Sqlite(_) => {
-            let connect = pin.as_ref().unwrap().auxiliary_options()
+            let connect = pin
+                .as_ref()
+                .unwrap()
+                .auxiliary_options()
                 .busy_timeout(Duration::from_millis(50))
                 .pragma("wal_autocheckpoint", "0");
             let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -181,7 +194,17 @@ async fn run(
             let group = reserve_next_group(&backend, report.at).await?;
             report.cursor = group.clone().unwrap_or_default();
             match group {
-                Some(group) => collect_group(&backend, &options, deadline, &mut report, &group.account_id, &group.kind).await,
+                Some(group) => {
+                    collect_group(
+                        &backend,
+                        &options,
+                        deadline,
+                        &mut report,
+                        &group.account_id,
+                        &group.kind,
+                    )
+                    .await
+                }
                 None => Ok(()),
             }
         } else {
@@ -190,20 +213,21 @@ async fn run(
     }
     .await;
     if let Backend::Sqlite(pool) = &backend
-        && let Ok(mut c) = pool.acquire().await {
-            if let Ok(mut handle) = c.lock_handle().await {
-                handle.remove_progress_handler();
-            }
-            // Bounded input only: never checkpoint a large pre-existing WAL.
-            let bytes = std::fs::metadata(format!("{}-wal", pool.logical_path().display()))
-                .map(|m| m.len())
-                .unwrap_or(0);
-            if bytes <= options.max_wal_bytes {
-                let _ = sqlx::query("PRAGMA wal_checkpoint(PASSIVE)")
-                    .execute(&mut *c)
-                    .await;
-            }
+        && let Ok(mut c) = pool.acquire().await
+    {
+        if let Ok(mut handle) = c.lock_handle().await {
+            handle.remove_progress_handler();
         }
+        // Bounded input only: never checkpoint a large pre-existing WAL.
+        let bytes = std::fs::metadata(format!("{}-wal", pool.logical_path().display()))
+            .map(|m| m.len())
+            .unwrap_or(0);
+        if bytes <= options.max_wal_bytes {
+            let _ = sqlx::query("PRAGMA wal_checkpoint(PASSIVE)")
+                .execute(&mut *c)
+                .await;
+        }
+    }
     match &backend {
         Backend::Sqlite(p) => p.close().await,
         Backend::Postgres(p) => p.close().await,
@@ -266,19 +290,28 @@ async fn reserve_next_group(
     let mut tx = backend.begin().await?;
     let select = match backend.dialect() {
         Dialect::Sqlite => "SELECT account_id,type FROM change_log_maintenance_cursor WHERE id=1",
-        Dialect::Postgres => "SELECT account_id,type FROM change_log_maintenance_cursor WHERE id=1 FOR UPDATE",
+        Dialect::Postgres => {
+            "SELECT account_id,type FROM change_log_maintenance_cursor WHERE id=1 FOR UPDATE"
+        }
     };
     let rows = q(select).fetch_all_tx(&mut tx).await?;
-    let previous = rows.first().ok_or_else(|| StoreError::Corrupt("change-log maintenance cursor missing".into()))?;
+    let previous = rows
+        .first()
+        .ok_or_else(|| StoreError::Corrupt("change-log maintenance cursor missing".into()))?;
     let groups = q("SELECT account_id,type FROM changes WHERE (account_id,type)>(?1,?2) ORDER BY account_id,type LIMIT 1")
         .bind(previous.get_string("account_id")).bind(previous.get_string("type"))
         .fetch_all_tx(&mut tx).await?;
     let next = groups.first().map(|group| ChangeLogRetentionCursor {
-        account_id: group.get_string("account_id"), kind: group.get_string("type"),
+        account_id: group.get_string("account_id"),
+        kind: group.get_string("type"),
     });
     let saved = next.clone().unwrap_or_default();
     q("UPDATE change_log_maintenance_cursor SET account_id=?1,type=?2,updated_at=?3 WHERE id=1")
-        .bind(saved.account_id).bind(saved.kind).bind(at).execute_tx(&mut tx).await?;
+        .bind(saved.account_id)
+        .bind(saved.kind)
+        .bind(at)
+        .execute_tx(&mut tx)
+        .await?;
     tx.commit().await?;
     Ok(next)
 }

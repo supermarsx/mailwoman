@@ -364,9 +364,11 @@ impl Engine {
         let mut ctx = FocusContext::default();
         // The newest Sent IDs and owned threads share a snapshot with the
         // bounded contact candidates for the senders on this page.
-        let inputs=senders.iter().cloned().collect::<Vec<_>>();
-        let mw_store::focus_contacts::FocusSources { sent, contacts } =
-            self.store().focus_sources(account_id, SENT_SCAN, &inputs).await?;
+        let inputs = senders.iter().cloned().collect::<Vec<_>>();
+        let mw_store::focus_contacts::FocusSources { sent, contacts } = self
+            .store()
+            .focus_sources(account_id, SENT_SCAN, &inputs)
+            .await?;
         if let Some((sent_id, page)) = &sent {
             for (id, thread) in page {
                 if let Some(t) = thread {
@@ -380,22 +382,37 @@ impl Engine {
         // One fresh bounded candidate query for the whole page. Each selected
         // vCard is parsed once, while per-sender ranking/cutoff stays unchanged.
         match contacts {
-            mw_store::focus_contacts::FocusContactLookup::Batched {cards,by_sender}=>{
-                let parsed=cards.iter().map(|card|vcard_emails(&card.vcard_raw)).collect::<Vec<_>>();
-                for (sender,candidates) in by_sender {
-                    if candidates.into_iter().any(|index|parsed[index].iter().any(|email|email==&sender)) {
+            mw_store::focus_contacts::FocusContactLookup::Batched { cards, by_sender } => {
+                let parsed = cards
+                    .iter()
+                    .map(|card| vcard_emails(&card.vcard_raw))
+                    .collect::<Vec<_>>();
+                for (sender, candidates) in by_sender {
+                    if candidates
+                        .into_iter()
+                        .any(|index| parsed[index].iter().any(|email| email == &sender))
+                    {
                         ctx.contacts.insert(sender);
                     }
                 }
-            },
-            mw_store::focus_contacts::FocusContactLookup::LegacyFallback=>{
+            }
+            mw_store::focus_contacts::FocusContactLookup::LegacyFallback => {
                 // Exceptional input/storage/output budgets retain the old
                 // per-sender behavior; they never fetch an entire address book.
                 for sender in senders {
-                    let cards=self.store().autocomplete_contacts(account_id,sender,20).await?;
-                    if cards.iter().any(|card|vcard_emails(&card.vcard_raw).iter().any(|email|email==sender)) {ctx.contacts.insert(sender.clone());}
+                    let cards = self
+                        .store()
+                        .autocomplete_contacts(account_id, sender, 20)
+                        .await?;
+                    if cards.iter().any(|card| {
+                        vcard_emails(&card.vcard_raw)
+                            .iter()
+                            .any(|email| email == sender)
+                    }) {
+                        ctx.contacts.insert(sender.clone());
+                    }
                 }
-            },
+            }
         }
         if index_allowed && let Some(sent) = &sent {
             ctx.correspondents = self.written_to(account_id, sent, &ctx.sent_ids, senders);
@@ -432,7 +449,10 @@ impl Engine {
         if candidates.is_empty() {
             return HashSet::new();
         }
-        let ids: Vec<String> = candidates.iter().flat_map(|(_, hits)| hits.iter().cloned()).collect();
+        let ids: Vec<String> = candidates
+            .iter()
+            .flat_map(|(_, hits)| hits.iter().cloned())
+            .collect();
         let Ok(docs) = self.search().fetch_recipient_projections(account_id, &ids) else {
             return HashSet::new();
         };
@@ -629,5 +649,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path="focus_contact_batch_tests.rs"]
+#[path = "focus_contact_batch_tests.rs"]
 mod contact_batch_tests;

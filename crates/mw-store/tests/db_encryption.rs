@@ -77,7 +77,10 @@ async fn encrypted_file_hides_marker_and_magic_including_wal() {
         "expected a non-empty WAL while the store is open"
     );
     assert!(!any_contains(&db, MARKER), "marker readable in db or WAL");
-    assert_eq!(encryption::probe_file(&db).unwrap(), FileState::NotPlaintext);
+    assert_eq!(
+        encryption::probe_file(&db).unwrap(),
+        FileState::NotPlaintext
+    );
     let head = std::fs::read(&db).unwrap();
     assert_ne!(&head[..16], b"SQLite format 3\0");
     assert_eq!(
@@ -121,7 +124,10 @@ async fn wrong_or_missing_key_fails_clearly() {
         .err()
         .unwrap();
     assert!(
-        matches!(none, StoreError::Encryption(EncryptionError::EncryptedNoKey(_))),
+        matches!(
+            none,
+            StoreError::Encryption(EncryptionError::EncryptedNoKey(_))
+        ),
         "{none}"
     );
     let off = open(&db, &cfg(EncryptionMode::Off, None))
@@ -159,7 +165,10 @@ async fn required_refuses_a_plaintext_database() {
         .err()
         .unwrap();
     assert!(
-        matches!(e, StoreError::Encryption(EncryptionError::PlaintextButRequired(_))),
+        matches!(
+            e,
+            StoreError::Encryption(EncryptionError::PlaintextButRequired(_))
+        ),
         "{e}"
     );
     // optional + key keeps opening an existing plaintext file (and does not touch it).
@@ -219,10 +228,16 @@ async fn migrate_plain_to_encrypted_keeps_every_row_then_rekey_then_decrypt() {
         rep.tables
     );
     assert!(rep.tables.iter().any(|(t, n)| t == "settings" && *n >= 50));
-    assert_eq!(encryption::probe_file(&db).unwrap(), FileState::NotPlaintext);
+    assert_eq!(
+        encryption::probe_file(&db).unwrap(),
+        FileState::NotPlaintext
+    );
     assert!(!any_contains(&db, MARKER));
     let rollback = PathBuf::from(rep.rollback_copy.clone().unwrap());
-    assert_eq!(encryption::probe_file(&rollback).unwrap(), FileState::Plaintext);
+    assert_eq!(
+        encryption::probe_file(&rollback).unwrap(),
+        FileState::Plaintext
+    );
 
     // The store opens with all rows, and the migrations table means no re-run.
     let s = open(&db, &cfg(EncryptionMode::Required, Some(k1.clone())))
@@ -290,10 +305,15 @@ async fn failed_transform_leaves_original_untouched_and_rollback_restores() {
     let db = seeded_plaintext("enc-rollback").await;
     let before = std::fs::read(&db).unwrap();
     // A source key on a plaintext file is refused before anything is written.
-    let e = encryption::transform(&db, Some(&key(1)), Some(&key(2)), &TransformOptions::default())
-        .await
-        .err()
-        .unwrap();
+    let e = encryption::transform(
+        &db,
+        Some(&key(1)),
+        Some(&key(2)),
+        &TransformOptions::default(),
+    )
+    .await
+    .err()
+    .unwrap();
     assert!(matches!(e, EncryptionError::Migration(_)), "{e}");
     assert_eq!(std::fs::read(&db).unwrap(), before);
 
@@ -327,7 +347,10 @@ async fn encrypted_backup_and_restore_with_a_separate_key() {
         .await
         .unwrap();
     assert!(!any_contains(&dst, MARKER));
-    assert_eq!(encryption::probe_file(&dst).unwrap(), FileState::NotPlaintext);
+    assert_eq!(
+        encryption::probe_file(&dst).unwrap(),
+        FileState::NotPlaintext
+    );
     // A plaintext backup of an encrypted DB is refused unless explicitly allowed.
     let refused =
         encryption::backup(&db, Some(&live), &db.with_file_name("p.db"), None, false).await;
@@ -417,7 +440,10 @@ async fn env_key_toggle_is_honoured_when_set() {
         .await
         .unwrap();
     s.close().await;
-    assert_eq!(encryption::probe_file(&db).unwrap(), FileState::NotPlaintext);
+    assert_eq!(
+        encryption::probe_file(&db).unwrap(),
+        FileState::NotPlaintext
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -36,7 +36,10 @@ enum Ex {
     },
     /// Wait for every command in this batch before replying, substituting
     /// {tag0}, {tag1}, ... with the tags from the actual socket.
-    Batch { expected: Vec<String>, respond: String },
+    Batch {
+        expected: Vec<String>,
+        respond: String,
+    },
     /// SASL `AUTHENTICATE`: read the command, send `+`, read the base64
     /// response line, then send `respond`.
     Auth {
@@ -116,10 +119,16 @@ async fn handle_conn(sock: TcpStream, script: Script, log: Arc<Mutex<Vec<String>
 
     for step in script.steps {
         match step {
-            Ex::Batch { expected, mut respond } => {
+            Ex::Batch {
+                expected,
+                mut respond,
+            } => {
                 for (i, expected) in expected.into_iter().enumerate() {
                     let line = read_line(&mut rd, &log).await;
-                    assert!(line.contains(&expected), "expected {expected:?} in {line:?}");
+                    assert!(
+                        line.contains(&expected),
+                        "expected {expected:?} in {line:?}"
+                    );
                     respond = respond.replace(&format!("{{tag{i}}}"), &tag_of(&line).unwrap());
                 }
                 wr.write_all(respond.as_bytes()).await.unwrap();
@@ -264,7 +273,10 @@ fn legacy_folder_script(extra: Vec<Ex>) -> Script {
         respond: format!("{{tag}} OK [CAPABILITY {caps}] Authenticated\r\n"),
     }];
     steps.extend(extra);
-    Script { greeting: format!("* OK [CAPABILITY {caps}] ready\r\n"), steps }
+    Script {
+        greeting: format!("* OK [CAPABILITY {caps}] ready\r\n"),
+        steps,
+    }
 }
 
 fn legacy_list(names: &[&str]) -> Ex {
@@ -273,7 +285,10 @@ fn legacy_list(names: &[&str]) -> Ex {
         respond.push_str(&format!("* LIST () \"/\" \"{name}\"\r\n"));
     }
     respond.push_str("{tag} OK listed\r\n");
-    Ex::Cmd { expect: "LIST \"\" \"*\"", respond }
+    Ex::Cmd {
+        expect: "LIST \"\" \"*\"",
+        respond,
+    }
 }
 
 // --- tests ------------------------------------------------------------------
@@ -1268,19 +1283,26 @@ async fn legacy_folder_status_accepts_named_results_and_reversed_tags_in_bounded
         for (i, name) in group.iter().enumerate().rev() {
             if *name != "unknown" {
                 let total = names.iter().position(|n| n == name).unwrap() + 1;
-                respond.push_str(&format!("* STATUS \"{name}\" (MESSAGES {total} UNSEEN 1 UIDVALIDITY 7 UIDNEXT 99)\r\n"));
+                respond.push_str(&format!(
+                    "* STATUS \"{name}\" (MESSAGES {total} UNSEEN 1 UIDVALIDITY 7 UIDNEXT 99)\r\n"
+                ));
             }
             respond.push_str(&format!("{{tag{i}}} OK completed\r\n"));
         }
         script.push(Ex::Batch {
-            expected: group.iter().map(|name| format!("STATUS \"{name}\"")).collect(),
+            expected: group
+                .iter()
+                .map(|name| format!("STATUS \"{name}\""))
+                .collect(),
             respond,
         });
     }
     let (addr, _) = spawn_mock(vec![legacy_folder_script(script)]).await;
     let backend = connect_dovecot(addr, vec![]).await;
     let rows = tokio::time::timeout(std::time::Duration::from_secs(10), backend.list_mailboxes())
-        .await.unwrap().unwrap();
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(rows.len(), 11);
     assert_eq!(rows[0].mailbox_ref.name, "Container");
     assert_eq!(rows[0].mailbox_ref.uidvalidity, 0);
@@ -1289,7 +1311,10 @@ async fn legacy_folder_status_accepts_named_results_and_reversed_tags_in_bounded
         if *name == "unknown" {
             assert_eq!(row.mailbox_ref.uidvalidity, 0);
         } else {
-            assert_eq!((row.total, row.unread, row.mailbox_ref.uidvalidity), (i as u32 + 1, 1, 7));
+            assert_eq!(
+                (row.total, row.unread, row.mailbox_ref.uidvalidity),
+                (i as u32 + 1, 1, 7)
+            );
         }
     }
 }
@@ -1298,24 +1323,47 @@ async fn legacy_folder_status_accepts_named_results_and_reversed_tags_in_bounded
 async fn legacy_folder_status_drains_rejections_before_reuse_and_stops_before_next_batch() {
     let names = ["A", "B", "C", "D", "E", "F", "G", "H", "Unissued"];
     let mut respond = String::from("{tag1} BAD second failure\r\n{tag0} NO first failure\r\n");
-    for i in 2..8 { respond.push_str(&format!("{{tag{i}}} OK done\r\n")); }
+    for i in 2..8 {
+        respond.push_str(&format!("{{tag{i}}} OK done\r\n"));
+    }
     let (addr, log) = spawn_mock(vec![legacy_folder_script(vec![
         legacy_list(&names),
         Ex::Batch {
-            expected: names[..8].iter().map(|name| format!("STATUS \"{name}\"")).collect(),
+            expected: names[..8]
+                .iter()
+                .map(|name| format!("STATUS \"{name}\""))
+                .collect(),
             respond,
         },
-        Ex::Cmd { expect: "CREATE", respond: "{tag} OK created\r\n".into() },
-    ])]).await;
+        Ex::Cmd {
+            expect: "CREATE",
+            respond: "{tag} OK created\r\n".into(),
+        },
+    ])])
+    .await;
     let backend = connect_dovecot(addr, vec![]).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         let error = backend.list_mailboxes().await.unwrap_err();
         assert!(error.to_string().contains("first failure"), "{error}");
         backend.create_mailbox("After").await.unwrap();
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
     let lines = log.lock().unwrap();
-    assert_eq!(lines.iter().filter(|line| line.contains(" STATUS ")).count(), 8);
-    assert_eq!(lines.iter().filter(|line| line.contains("AUTHENTICATE PLAIN")).count(), 1);
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains(" STATUS "))
+            .count(),
+        8
+    );
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("AUTHENTICATE PLAIN"))
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -1328,14 +1376,23 @@ async fn duplicate_legacy_status_completion_discards_the_stream() {
                 respond: "{tag0} OK done\r\n{tag0} OK duplicate\r\n".into(),
             },
         ]),
-        legacy_folder_script(vec![Ex::Cmd { expect: "CREATE", respond: "{tag} OK created\r\n".into() }]),
-    ]).await;
+        legacy_folder_script(vec![Ex::Cmd {
+            expect: "CREATE",
+            respond: "{tag} OK created\r\n".into(),
+        }]),
+    ])
+    .await;
     let backend = connect_dovecot(addr, vec![]).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         let error = backend.list_mailboxes().await.unwrap_err();
-        assert!(error.to_string().contains("unexpected STATUS completion"), "{error}");
+        assert!(
+            error.to_string().contains("unexpected STATUS completion"),
+            "{error}"
+        );
         backend.create_mailbox("Fresh").await.unwrap();
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -1344,11 +1401,21 @@ async fn cancelled_legacy_folder_status_batch_requires_a_new_connection() {
     let (addr, _) = spawn_mock(vec![
         legacy_folder_script(vec![
             legacy_list(&["A", "B"]),
-            Ex::Cmd { expect: "STATUS \"A\"", respond: "* STATUS A (MESSAGES 2)\r\n".into() },
-            Ex::Incomplete { expect: "STATUS \"B\"", received },
+            Ex::Cmd {
+                expect: "STATUS \"A\"",
+                respond: "* STATUS A (MESSAGES 2)\r\n".into(),
+            },
+            Ex::Incomplete {
+                expect: "STATUS \"B\"",
+                received,
+            },
         ]),
-        legacy_folder_script(vec![Ex::Cmd { expect: "CREATE", respond: "{tag} OK created\r\n".into() }]),
-    ]).await;
+        legacy_folder_script(vec![Ex::Cmd {
+            expect: "CREATE",
+            respond: "{tag} OK created\r\n".into(),
+        }]),
+    ])
+    .await;
     let backend = connect_dovecot(addr, vec![]).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         tokio::select! {
@@ -1363,15 +1430,22 @@ async fn cancelled_legacy_folder_status_batch_requires_a_new_connection() {
 async fn cancelled_folder_status_reconnects_and_complete_rejection_keeps_new_session() {
     let (received, pending) = tokio::sync::oneshot::channel();
     let (addr, log) = spawn_mock(vec![
-        dovecot_script(vec![Ex::Incomplete { expect: "LIST", received }]),
+        dovecot_script(vec![Ex::Incomplete {
+            expect: "LIST",
+            received,
+        }]),
         dovecot_script(vec![
-            Ex::Cmd { expect: "CREATE", respond: "{tag} NO mailbox exists\r\n".into() },
+            Ex::Cmd {
+                expect: "CREATE",
+                respond: "{tag} NO mailbox exists\r\n".into(),
+            },
             Ex::Cmd {
                 expect: "LIST",
                 respond: "* LIST () \"/\" \"Fresh\"\r\n{tag} OK list complete\r\n".into(),
             },
         ]),
-    ]).await;
+    ])
+    .await;
     let backend = connect_dovecot(addr, vec![]).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         tokio::select! {
@@ -1382,10 +1456,21 @@ async fn cancelled_folder_status_reconnects_and_complete_rejection_keeps_new_ses
         let folders = backend.list_mailboxes().await.unwrap();
         assert_eq!(folders.len(), 1);
         assert_eq!(folders[0].mailbox_ref.name, "Fresh");
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
     let lines = log.lock().unwrap();
-    assert_eq!(lines.iter().filter(|line| line.contains("AUTHENTICATE PLAIN")).count(), 2);
-    assert_eq!(lines.iter().filter(|line| line.contains("CREATE")).count(), 1);
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("AUTHENTICATE PLAIN"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        lines.iter().filter(|line| line.contains("CREATE")).count(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -1489,20 +1574,40 @@ async fn stripped_copy_append_keeps_flags_keyword_and_internaldate() {
     }])])
     .await;
     let backend = connect_dovecot(addr, vec![]).await;
-    let target = RawMailboxRef { name: "INBOX".into(), uidvalidity: 55 };
+    let target = RawMailboxRef {
+        name: "INBOX".into(),
+        uidvalidity: 55,
+    };
     let result = backend
         .append_with_date(
             &target,
             b"Subject: stripped\r\nX-Mailwoman-Stripped: 2026-11-06; part=2\r\n\r\nbody",
-            &[Flag::Seen, Flag::Flagged, Flag::Keyword("mw-stripped".into())],
+            &[
+                Flag::Seen,
+                Flag::Flagged,
+                Flag::Keyword("mw-stripped".into()),
+            ],
             "2026-01-05T09:00:00Z",
         )
         .await
         .unwrap();
-    assert!(matches!(result, MessageRef::Imap { uid: 12, uidvalidity: 55, .. }));
+    assert!(matches!(
+        result,
+        MessageRef::Imap {
+            uid: 12,
+            uidvalidity: 55,
+            ..
+        }
+    ));
     let log = log.lock().unwrap();
-    let line = log.iter().find(|l| l.contains("APPEND")).expect("APPEND sent");
-    assert!(line.contains(r"\Seen") && line.contains(r"\Flagged") && line.contains("mw-stripped"), "{line}");
+    let line = log
+        .iter()
+        .find(|l| l.contains("APPEND"))
+        .expect("APPEND sent");
+    assert!(
+        line.contains(r"\Seen") && line.contains(r"\Flagged") && line.contains("mw-stripped"),
+        "{line}"
+    );
     assert!(line.contains("\"05-Jan-2026 09:00:00 +0000\""), "{line}");
 }
 
@@ -1596,20 +1701,62 @@ async fn watch_preserves_updates_before_the_idle_continuation() {
     handle.stop();
 }
 
-
 #[tokio::test]
 async fn no_idle_server_keeps_polling_without_reconnecting() {
- let greeting="* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n".to_string();
- let auth=||Ex::Auth{expect:"AUTHENTICATE PLAIN",respond:"{tag} OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] Logged in\r\n".into()};
- let command=Script{greeting:greeting.clone(),steps:vec![auth()]};
- let watcher=Script{greeting,steps:vec![auth(),Ex::Cmd{expect:"SELECT",respond:"* OK [UIDVALIDITY 1]\r\n{tag} OK Selected\r\n".into()},Ex::Cmd{expect:"NOOP",respond:"* 2 EXISTS\r\n{tag} OK Poll\r\n".into()},Ex::Cmd{expect:"LOGOUT",respond:"* BYE bye\r\n{tag} OK Logout\r\n".into()}]};
- let (addr,log)=spawn_mock(vec![command,watcher]).await;
- let backend=ImapBackend::connect(config(addr,password_creds())).await.unwrap();
- let (tx,mut rx)=mpsc::unbounded_channel();let handle=backend.watch(ChangeSink::new(tx)).await.unwrap();
- assert!(matches!(tokio::time::timeout(std::time::Duration::from_secs(5),rx.recv()).await.unwrap(),Some(ChangeEvent::MailboxChanged{..})));
- assert!(matches!(tokio::time::timeout(std::time::Duration::from_secs(35),rx.recv()).await.unwrap(),Some(ChangeEvent::MailboxChanged{..})));
- assert_eq!(log.lock().unwrap().iter().filter(|line|line.contains("NOOP")).count(),1);
- handle.stop();
+    let greeting = "* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n".to_string();
+    let auth = || Ex::Auth {
+        expect: "AUTHENTICATE PLAIN",
+        respond: "{tag} OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] Logged in\r\n".into(),
+    };
+    let command = Script {
+        greeting: greeting.clone(),
+        steps: vec![auth()],
+    };
+    let watcher = Script {
+        greeting,
+        steps: vec![
+            auth(),
+            Ex::Cmd {
+                expect: "SELECT",
+                respond: "* OK [UIDVALIDITY 1]\r\n{tag} OK Selected\r\n".into(),
+            },
+            Ex::Cmd {
+                expect: "NOOP",
+                respond: "* 2 EXISTS\r\n{tag} OK Poll\r\n".into(),
+            },
+            Ex::Cmd {
+                expect: "LOGOUT",
+                respond: "* BYE bye\r\n{tag} OK Logout\r\n".into(),
+            },
+        ],
+    };
+    let (addr, log) = spawn_mock(vec![command, watcher]).await;
+    let backend = ImapBackend::connect(config(addr, password_creds()))
+        .await
+        .unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let handle = backend.watch(ChangeSink::new(tx)).await.unwrap();
+    assert!(matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap(),
+        Some(ChangeEvent::MailboxChanged { .. })
+    ));
+    assert!(matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(35), rx.recv())
+            .await
+            .unwrap(),
+        Some(ChangeEvent::MailboxChanged { .. })
+    ));
+    assert_eq!(
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.contains("NOOP"))
+            .count(),
+        1
+    );
+    handle.stop();
 }
 
 // t50hp-e7: the delimiter is asked once per command connection, not once per
@@ -1626,8 +1773,19 @@ async fn hierarchy_delimiter_is_asked_once_per_connection() {
         assert_eq!(backend.hierarchy_delimiter().await.unwrap(), Some('/'));
     }
     let lines = log.lock().unwrap();
-    assert_eq!(lines.iter().filter(|line| line.contains("LIST \"\" \"\"")).count(), 1, "{lines:?}");
-    assert_eq!(lines.iter().filter(|line| line.contains("NOOP")).count(), 0, "{lines:?}");
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("LIST \"\" \"\""))
+            .count(),
+        1,
+        "{lines:?}"
+    );
+    assert_eq!(
+        lines.iter().filter(|line| line.contains("NOOP")).count(),
+        0,
+        "{lines:?}"
+    );
 }
 
 // A replacement connection learns the delimiter again (it may reach another
@@ -1663,16 +1821,37 @@ async fn hierarchy_delimiter_is_asked_again_after_a_reconnect() {
         name: "INBOX".into(),
         uidvalidity: 1,
     };
-    assert!(backend.append(&mailbox, b"Subject: x\r\n\r\nbody", &[]).await.is_err());
-    tokio::time::timeout(std::time::Duration::from_secs(10), backend.create_mailbox("Next"))
-        .await
-        .unwrap()
-        .unwrap();
+    assert!(
+        backend
+            .append(&mailbox, b"Subject: x\r\n\r\nbody", &[])
+            .await
+            .is_err()
+    );
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        backend.create_mailbox("Next"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert_eq!(backend.hierarchy_delimiter().await.unwrap(), Some('.'));
     assert_eq!(backend.hierarchy_delimiter().await.unwrap(), Some('.'));
     let lines = log.lock().unwrap();
-    assert_eq!(lines.iter().filter(|line| line.contains("AUTHENTICATE PLAIN")).count(), 2);
-    assert_eq!(lines.iter().filter(|line| line.contains("LIST \"\" \"\"")).count(), 2, "{lines:?}");
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("AUTHENTICATE PLAIN"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("LIST \"\" \"\""))
+            .count(),
+        2,
+        "{lines:?}"
+    );
 }
 
 // --- t55: removing one message (a draft copy) ---------------------------------
@@ -1742,7 +1921,12 @@ async fn expunge_with_imap4rev2_uses_uid_expunge_without_uidplus() {
         .await
         .unwrap();
     backend.expunge_messages(&[drafts_ref(7)]).await.unwrap();
-    assert!(log.lock().unwrap().iter().any(|line| line.trim_end().ends_with("UID EXPUNGE 7")));
+    assert!(
+        log.lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.trim_end().ends_with("UID EXPUNGE 7"))
+    );
 }
 
 #[tokio::test]
@@ -1770,7 +1954,8 @@ async fn expunge_without_uidplus_refuses_when_another_message_is_marked_deleted(
     );
     let log = log.lock().unwrap();
     assert!(
-        !log.iter().any(|l| l.contains("STORE") || l.contains("EXPUNGE")),
+        !log.iter()
+            .any(|l| l.contains("STORE") || l.contains("EXPUNGE")),
         "nothing may be marked or expunged: {log:?}"
     );
 }

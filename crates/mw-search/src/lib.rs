@@ -16,22 +16,25 @@
 //! turns operator text into a [`SearchQuery`]; [`Index::search`] runs it and
 //! returns `stableId`s in sort order.
 
+mod publication;
 mod query;
 mod sealed_directory;
 pub mod timing;
-mod publication;
-pub use publication::{PublicationChange, PublicationReceipt, PublicationOwnerClaim};
-#[cfg(test)]
-mod publication_contract_tests;
+pub use publication::{PublicationChange, PublicationOwnerClaim, PublicationReceipt};
 mod list_projection;
 mod projection_observation;
+#[cfg(test)]
+mod publication_contract_tests;
 pub use list_projection::{ListProjection, MAX_LIST_PROJECTION_IDS, RecipientProjection};
 /// A8 (26.19): cosine re-rank of an already-retrieved lexical hit list, behind the
 /// opt-in `semantic` flag. Pure vector math over `std` — retrieval is untouched, so
 /// the default search path is byte-identical to 26.18.
 pub mod rerank;
 
-pub use query::{Clause, Expr, IdSet, Sort, SortField, TextField, KW_PRIORITY_HIGH, KW_PRIORITY_LOW, normalize_sender_domain};
+pub use query::{
+    Clause, Expr, IdSet, KW_PRIORITY_HIGH, KW_PRIORITY_LOW, Sort, SortField, TextField,
+    normalize_sender_domain,
+};
 pub use query::{KW_FOLLOWUP_ACTIVE, KW_FOLLOWUP_COMPLETED};
 pub use rerank::{cosine, rerank_by_cosine};
 
@@ -387,11 +390,18 @@ pub struct SearchHits {
     pub truncated: bool,
 }
 
-fn compatible_address_schema(actual:&Schema,expected:&Schema)->bool {
- if actual==expected{return true;}
- let mut legacy=Schema::builder();for (_,entry)in expected.fields(){legacy.add_field(entry.clone());}
- for name in ["from_address_glob","to_address_glob","cc_address_glob"]{legacy.add_text_field(name,STRING);}
- *actual==legacy.build()
+fn compatible_address_schema(actual: &Schema, expected: &Schema) -> bool {
+    if actual == expected {
+        return true;
+    }
+    let mut legacy = Schema::builder();
+    for (_, entry) in expected.fields() {
+        legacy.add_field(entry.clone());
+    }
+    for name in ["from_address_glob", "to_address_glob", "cc_address_glob"] {
+        legacy.add_text_field(name, STRING);
+    }
+    *actual == legacy.build()
 }
 
 fn build_schema() -> (Schema, Fields) {
@@ -503,7 +513,10 @@ pub struct WriterOptions {
 }
 impl Default for WriterOptions {
     fn default() -> Self {
-        Self { indexing_workers: None, memory_budget_bytes: DEFAULT_WRITER_MEMORY_BYTES }
+        Self {
+            indexing_workers: None,
+            memory_budget_bytes: DEFAULT_WRITER_MEMORY_BYTES,
+        }
     }
 }
 /// The exact configuration passed to Tantivy's writer constructor.
@@ -517,10 +530,14 @@ impl WriterOptions {
     /// Validate without allocating an index or writer.
     pub fn validate(self) -> Result<()> {
         if !(MIN_WRITER_MEMORY_PER_WORKER..=128_000_000).contains(&self.memory_budget_bytes)
-            || self.indexing_workers.is_some_and(|n| !(1..=8).contains(&n)
-                || self.memory_budget_bytes / n < MIN_WRITER_MEMORY_PER_WORKER)
+            || self.indexing_workers.is_some_and(|n| {
+                !(1..=8).contains(&n) || self.memory_budget_bytes / n < MIN_WRITER_MEMORY_PER_WORKER
+            })
         {
-            return Err(SearchError::Tantivy("writer options require 15..128 MB, 1..8 workers and at least 15 MB per worker".into()));
+            return Err(SearchError::Tantivy(
+                "writer options require 15..128 MB, 1..8 workers and at least 15 MB per worker"
+                    .into(),
+            ));
         }
         Ok(())
     }
@@ -535,7 +552,10 @@ impl WriterOptions {
             }
             count
         });
-        Ok(WriterConfiguration { indexing_workers, memory_budget_bytes: self.memory_budget_bytes })
+        Ok(WriterConfiguration {
+            indexing_workers,
+            memory_budget_bytes: self.memory_budget_bytes,
+        })
     }
 }
 
@@ -564,7 +584,20 @@ pub struct Index {
 }
 
 impl Index {
-    pub fn account_address_doc_count(&self,account:&str)->Result<u64>{let query=BooleanQuery::new(vec![(Occur::Must,term_query(self.fields.account_id,account)),(Occur::Must,term_query(self.fields.keywords,"$mw:address:v1"))]);self.reader.searcher().search(&query,&Count).map(|n|n as u64).map_err(Into::into)}
+    pub fn account_address_doc_count(&self, account: &str) -> Result<u64> {
+        let query = BooleanQuery::new(vec![
+            (Occur::Must, term_query(self.fields.account_id, account)),
+            (
+                Occur::Must,
+                term_query(self.fields.keywords, "$mw:address:v1"),
+            ),
+        ]);
+        self.reader
+            .searcher()
+            .search(&query, &Count)
+            .map(|n| n as u64)
+            .map_err(Into::into)
+    }
     /// Open (or create) the index under the store's protected data dir. The
     /// index holds plaintext-derived terms and is documented as auto-excluded
     /// from the V6 zero-access surface (plan §6 risk #3).
@@ -580,36 +613,56 @@ impl Index {
         if TantivyIndex::exists(&dir)
             .map_err(|e| SearchError::Io(format!("read index dir: {e}")))?
         {
-            let stale = !compatible_address_schema(&TantivyIndex::open(dir.clone())?.schema(),&schema);
+            let stale =
+                !compatible_address_schema(&TantivyIndex::open(dir.clone())?.schema(), &schema);
             if stale {
                 drop(dir);
                 clear_index_files(data_dir)?;
                 return Self::open_fresh(data_dir, schema, fields);
             }
         }
-        let inner = if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))? {TantivyIndex::open(dir)?}else{TantivyIndex::open_or_create(dir,schema)?};
+        let inner = if TantivyIndex::exists(&dir).map_err(|e| SearchError::Io(e.to_string()))? {
+            TantivyIndex::open(dir)?
+        } else {
+            TantivyIndex::open_or_create(dir, schema)?
+        };
         Self::from_index(inner, fields)
     }
 
     /// Open a persistent index whose metadata and segments are authenticated
     /// ciphertext. Existing plaintext index files migrate before opening.
-    pub fn open_sealed(data_dir:&Path,key:mw_store::ServerKey)->Result<Self>{
-        Self::open_sealed_with_writer_options(data_dir,key,WriterOptions::default())
+    pub fn open_sealed(data_dir: &Path, key: mw_store::ServerKey) -> Result<Self> {
+        Self::open_sealed_with_writer_options(data_dir, key, WriterOptions::default())
     }
 
     /// Persistent authenticated encryption with explicit bounded writer options.
-    pub fn open_sealed_with_writer_options(data_dir:&Path,key:mw_store::ServerKey,options:WriterOptions)->Result<Self>{
+    pub fn open_sealed_with_writer_options(
+        data_dir: &Path,
+        key: mw_store::ServerKey,
+        options: WriterOptions,
+    ) -> Result<Self> {
         options.validate()?;
         std::fs::create_dir_all(data_dir)?;
-        let dir=sealed_directory::SealedDirectory::open(data_dir,key.clone())?;
-        let (schema,fields)=build_schema();
-        if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))? && !compatible_address_schema(&TantivyIndex::open(dir.clone())?.schema(),&schema) {
-            drop(dir);clear_index_files(data_dir)?;
-            let dir=sealed_directory::SealedDirectory::open(data_dir,key)?;
-            return Self::from_index_with_writer_options(TantivyIndex::open_or_create(dir,schema)?,fields,options);
+        let dir = sealed_directory::SealedDirectory::open(data_dir, key.clone())?;
+        let (schema, fields) = build_schema();
+        if TantivyIndex::exists(&dir).map_err(|e| SearchError::Io(e.to_string()))?
+            && !compatible_address_schema(&TantivyIndex::open(dir.clone())?.schema(), &schema)
+        {
+            drop(dir);
+            clear_index_files(data_dir)?;
+            let dir = sealed_directory::SealedDirectory::open(data_dir, key)?;
+            return Self::from_index_with_writer_options(
+                TantivyIndex::open_or_create(dir, schema)?,
+                fields,
+                options,
+            );
         }
-        let inner=if TantivyIndex::exists(&dir).map_err(|e|SearchError::Io(e.to_string()))?{TantivyIndex::open(dir)?}else{TantivyIndex::open_or_create(dir,schema)?};
-        Self::from_index_with_writer_options(inner,fields,options)
+        let inner = if TantivyIndex::exists(&dir).map_err(|e| SearchError::Io(e.to_string()))? {
+            TantivyIndex::open(dir)?
+        } else {
+            TantivyIndex::open_or_create(dir, schema)?
+        };
+        Self::from_index_with_writer_options(inner, fields, options)
     }
 
     fn open_fresh(data_dir: &Path, schema: Schema, fields: Fields) -> Result<Self> {
@@ -626,13 +679,20 @@ impl Index {
 
     /// Copy one account from one committed reader into a private RAM index.
     /// The limit covers retained index files and bounds the input per build.
-    pub fn account_ram_snapshot(&self, account: &str, limit: usize) -> Result<Option<(Self, usize)>> {
+    pub fn account_ram_snapshot(
+        &self,
+        account: &str,
+        limit: usize,
+    ) -> Result<Option<(Self, usize)>> {
         let source = self.reader.searcher();
         let query = self.account_query(account);
         if source.search(&query, &Count)? > limit / 64 {
             return Ok(None);
         }
-        let mut addresses: Vec<_> = source.search(&query, &DocSetCollector)?.into_iter().collect();
+        let mut addresses: Vec<_> = source
+            .search(&query, &DocSetCollector)?
+            .into_iter()
+            .collect();
         if addresses.is_empty() {
             return Ok(None);
         }
@@ -642,15 +702,22 @@ impl Index {
         let index = Self::from_index_with_writer_options(
             TantivyIndex::create(directory.clone(), schema, Default::default())?,
             fields,
-            WriterOptions { indexing_workers: Some(1), memory_budget_bytes: 16_000_000 },
+            WriterOptions {
+                indexing_workers: Some(1),
+                memory_budget_bytes: 16_000_000,
+            },
         )?;
         {
             let mut writer = index.lock_writer()?;
             let mut input = 0usize;
             for address in addresses {
                 let doc: TantivyDocument = source.doc(address)?;
-                let raw = doc.get_first(self.fields.doc_json).and_then(|value| value.as_str())
-                    .ok_or_else(|| SearchError::Io("missing source document for RAM index".into()))?;
+                let raw = doc
+                    .get_first(self.fields.doc_json)
+                    .and_then(|value| value.as_str())
+                    .ok_or_else(|| {
+                        SearchError::Io("missing source document for RAM index".into())
+                    })?;
                 input = input.saturating_add(raw.len());
                 if input > limit || directory.total_mem_usage() > limit {
                     return Ok(None);
@@ -702,11 +769,20 @@ impl Index {
         Self::from_index_with_writer_options(inner, fields, WriterOptions::default())
     }
 
-    fn from_index_with_writer_options(inner: TantivyIndex, fields: Fields, options: WriterOptions) -> Result<Self> {
-        let available = if options.indexing_workers.is_none() { std::thread::available_parallelism()?.get() } else { 1 };
+    fn from_index_with_writer_options(
+        inner: TantivyIndex,
+        fields: Fields,
+        options: WriterOptions,
+    ) -> Result<Self> {
+        let available = if options.indexing_workers.is_none() {
+            std::thread::available_parallelism()?.get()
+        } else {
+            1
+        };
         let writer_configuration = options.resolve(available)?;
         let writer: IndexWriter = inner.writer_with_num_threads::<TantivyDocument>(
-            writer_configuration.indexing_workers, writer_configuration.memory_budget_bytes,
+            writer_configuration.indexing_workers,
+            writer_configuration.memory_budget_bytes,
         )?;
         let reader = inner
             .reader_builder()
@@ -736,13 +812,25 @@ impl Index {
     }
 
     fn lock_writer(&self) -> Result<std::sync::MutexGuard<'_, IndexWriter>> {
-        if self.publication_is_poisoned() { return Err(SearchError::Io("index publication requires recovery".into())); }
+        if self.publication_is_poisoned() {
+            return Err(SearchError::Io(
+                "index publication requires recovery".into(),
+            ));
+        }
         #[cfg(test)]
-        if let Some(hook)=self.publication_lock_hook.lock().unwrap().take(){hook.wait();}
+        if let Some(hook) = self.publication_lock_hook.lock().unwrap().take() {
+            hook.wait();
+        }
         let writer = timing::measure(timing::Stage::WriterLockWait, 0, || {
-            self.writer.lock().map_err(|_| SearchError::Io("index writer poisoned".to_string()))
+            self.writer
+                .lock()
+                .map_err(|_| SearchError::Io("index writer poisoned".to_string()))
         })?;
-        if self.publication_is_poisoned() { return Err(SearchError::Io("index publication requires recovery".into())); }
+        if self.publication_is_poisoned() {
+            return Err(SearchError::Io(
+                "index publication requires recovery".into(),
+            ));
+        }
         Ok(writer)
     }
 
@@ -764,7 +852,9 @@ impl Index {
     }
     fn commit_writer_opstamp(&self, writer: &mut IndexWriter) -> Result<u64> {
         INDEX_COMMITS.fetch_add(1, Ordering::Relaxed);
-        Ok(timing::measure(timing::Stage::Commit, 0, || writer.commit())?)
+        Ok(timing::measure(timing::Stage::Commit, 0, || {
+            writer.commit()
+        })?)
     }
 
     fn to_document(&self, doc: &IndexDoc) -> Result<TantivyDocument> {
@@ -777,9 +867,23 @@ impl Index {
         if doc.content_incomplete {
             td.add_text(f.keywords, INCOMPLETE_CONTENT_TERM);
         }
-        if doc.address_version>=1 {td.add_text(f.keywords,"$mw:address:v1");}
-        for (prefix,addresses) in [("$mw:address:from:",&doc.from_addresses),("$mw:address:to:",&doc.to_addresses),("$mw:address:cc:",&doc.cc_addresses)] {
-            for address in addresses {let address=address.trim();if !address.is_empty()&&address.len()<=1024&&!address.chars().any(char::is_control){td.add_text(f.keywords,format!("{prefix}{}",address.to_lowercase()));}}
+        if doc.address_version >= 1 {
+            td.add_text(f.keywords, "$mw:address:v1");
+        }
+        for (prefix, addresses) in [
+            ("$mw:address:from:", &doc.from_addresses),
+            ("$mw:address:to:", &doc.to_addresses),
+            ("$mw:address:cc:", &doc.cc_addresses),
+        ] {
+            for address in addresses {
+                let address = address.trim();
+                if !address.is_empty()
+                    && address.len() <= 1024
+                    && !address.chars().any(char::is_control)
+                {
+                    td.add_text(f.keywords, format!("{prefix}{}", address.to_lowercase()));
+                }
+            }
         }
         for domain in doc
             .from_domains
@@ -831,7 +935,10 @@ impl Index {
         writer.delete_term(Term::from_field_text(self.fields.stable_id, &doc.stable_id));
         let td = self.to_document(doc)?;
         DOCUMENTS_WRITTEN.fetch_add(1, Ordering::Relaxed);
-        BODY_BYTES_WRITTEN.fetch_add((doc.body.len() + doc.attachment_text.len()) as u64, Ordering::Relaxed);
+        BODY_BYTES_WRITTEN.fetch_add(
+            (doc.body.len() + doc.attachment_text.len()) as u64,
+            Ordering::Relaxed,
+        );
         writer.add_document(td)?;
         Ok(())
     }
@@ -922,14 +1029,18 @@ impl Index {
 
     /// Physical-erasure barrier. Even zero live documents can have tombstoned
     /// segments left by a prior failed merge/GC, so retries still perform cleanup.
-    pub fn delete_account_physical(&self, account_id:&str)->Result<u64> {
+    pub fn delete_account_physical(&self, account_id: &str) -> Result<u64> {
         let _change = self.unowned_projection.begin();
         self.delete_account_physical_impl(account_id)
     }
 
     /// Same physical cleanup contract; capability only distinguishes the
     /// Engine owner's account-local publication observation.
-    pub fn delete_account_physical_owned(&self, owner: &PublicationOwnerClaim, account_id: &str) -> Result<u64> {
+    pub fn delete_account_physical_owned(
+        &self,
+        owner: &PublicationOwnerClaim,
+        account_id: &str,
+    ) -> Result<u64> {
         owner.check(self)?;
         self.delete_account_physical_impl(account_id)
     }
@@ -940,26 +1051,74 @@ impl Index {
         // Refresh while holding the writer: legacy callers can release its
         // mutex after commit but before reader reload. Count is advisory only;
         // the tombstone is always committed, including zero-count retries.
-        if let Err(error)=self.reload_reader(){self.poison_publication();return Err(error);}
-        let had=self.account_doc_count(account_id)?;
-        let retired:Vec<_>=self.inner.directory().list_managed_files().into_iter().filter(|path|path.file_name().and_then(|name|name.to_str()).is_some_and(|name|{
-            let stem=name.split('.').next().unwrap_or("");stem.len()==32&&stem.bytes().all(|byte|byte.is_ascii_hexdigit())
-        })).collect();
+        if let Err(error) = self.reload_reader() {
+            self.poison_publication();
+            return Err(error);
+        }
+        let had = self.account_doc_count(account_id)?;
+        let retired: Vec<_> = self
+            .inner
+            .directory()
+            .list_managed_files()
+            .into_iter()
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| {
+                        let stem = name.split('.').next().unwrap_or("");
+                        stem.len() == 32 && stem.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    })
+            })
+            .collect();
         w.delete_term(Term::from_field_text(self.fields.account_id, account_id));
-        if let Err(error)=self.commit_writer(&mut w){self.poison_publication();return Err(error);}
+        if let Err(error) = self.commit_writer(&mut w) {
+            self.poison_publication();
+            return Err(error);
+        }
         // Reload before each step that deletes files: the reader maps the
         // segment files it searches, and a mapped file cannot be removed on
         // Windows.
-        if let Err(error)=self.reload_reader(){self.poison_publication();return Err(error);}
-        let segments = match self.inner.searchable_segment_ids(){Ok(segments)=>segments,Err(error)=>{self.poison_publication();return Err(error.into());}};
-        if !segments.is_empty() {
-            if let Err(error)=w.merge(&segments).wait(){self.poison_publication();return Err(error.into());}
-            if let Err(error)=self.reload_reader(){self.poison_publication();return Err(error);}
+        if let Err(error) = self.reload_reader() {
+            self.poison_publication();
+            return Err(error);
         }
-        let gc=match w.garbage_collect_files().wait(){Ok(gc)=>gc,Err(error)=>{self.poison_publication();return Err(error.into());}};
-        if !gc.failed_to_delete_files.is_empty(){self.poison_publication();return Err(SearchError::Io("physical index cleanup is pending retained readers".into()));}
+        let segments = match self.inner.searchable_segment_ids() {
+            Ok(segments) => segments,
+            Err(error) => {
+                self.poison_publication();
+                return Err(error.into());
+            }
+        };
+        if !segments.is_empty() {
+            if let Err(error) = w.merge(&segments).wait() {
+                self.poison_publication();
+                return Err(error.into());
+            }
+            if let Err(error) = self.reload_reader() {
+                self.poison_publication();
+                return Err(error);
+            }
+        }
+        let gc = match w.garbage_collect_files().wait() {
+            Ok(gc) => gc,
+            Err(error) => {
+                self.poison_publication();
+                return Err(error.into());
+            }
+        };
+        if !gc.failed_to_delete_files.is_empty() {
+            self.poison_publication();
+            return Err(SearchError::Io(
+                "physical index cleanup is pending retained readers".into(),
+            ));
+        }
         for path in retired {
-            if !matches!(self.inner.directory().exists(&path),Ok(false)){self.poison_publication();return Err(SearchError::Io("retired index files remain after physical cleanup".into()));}
+            if !matches!(self.inner.directory().exists(&path), Ok(false)) {
+                self.poison_publication();
+                return Err(SearchError::Io(
+                    "retired index files remain after physical cleanup".into(),
+                ));
+            }
         }
         Ok(had)
     }
@@ -988,7 +1147,10 @@ impl Index {
         }
         let query = BooleanQuery::new(vec![
             (Occur::Must, Box::new(self.account_query(account_id))),
-            (Occur::MustNot, term_query(self.fields.keywords, INCOMPLETE_CONTENT_TERM)),
+            (
+                Occur::MustNot,
+                term_query(self.fields.keywords, INCOMPLETE_CONTENT_TERM),
+            ),
         ]);
         Ok(searcher.search(&query, &Count)? as u64)
     }
@@ -1040,7 +1202,11 @@ impl Index {
 
     /// Certify each owned message ID against one live searcher generation.
     /// Postings give exact bindings without loading stored bodies or JSON.
-    pub fn account_membership_matches(&self, account_id: &str, stable_ids: &[String]) -> Result<bool> {
+    pub fn account_membership_matches(
+        &self,
+        account_id: &str,
+        stable_ids: &[String],
+    ) -> Result<bool> {
         use std::collections::{HashMap, HashSet};
         use tantivy::{DocSet, TERMINATED};
 
@@ -1054,7 +1220,10 @@ impl Index {
         }
         let with_addresses = BooleanQuery::new(vec![
             (Occur::Must, Box::new(account)),
-            (Occur::Must, term_query(self.fields.keywords, "$mw:address:v1")),
+            (
+                Occur::Must,
+                term_query(self.fields.keywords, "$mw:address:v1"),
+            ),
         ]);
         let addresses = searcher.search(&with_addresses, &DocSetCollector)?;
         if addresses.len() != stable_ids.len() {
@@ -1062,11 +1231,16 @@ impl Index {
         }
         let mut by_segment = HashMap::<_, HashSet<_>>::new();
         for address in addresses {
-            by_segment.entry(address.segment_ord).or_default().insert(address.doc_id);
+            by_segment
+                .entry(address.segment_ord)
+                .or_default()
+                .insert(address.doc_id);
         }
         let mut segments = Vec::with_capacity(by_segment.len());
         for (ordinal, remaining) in by_segment {
-            let inverted = searcher.segment_reader(ordinal).inverted_index(self.fields.stable_id)?;
+            let inverted = searcher
+                .segment_reader(ordinal)
+                .inverted_index(self.fields.stable_id)?;
             segments.push((inverted, remaining));
         }
         for id in stable_ids {
@@ -1076,7 +1250,8 @@ impl Index {
                 if remaining.is_empty() {
                     continue;
                 }
-                let Some(mut postings) = inverted.read_postings(&term, IndexRecordOption::Basic)? else {
+                let Some(mut postings) = inverted.read_postings(&term, IndexRecordOption::Basic)?
+                else {
                     continue;
                 };
                 while postings.doc() != TERMINATED {
@@ -1256,7 +1431,10 @@ impl Index {
         };
 
         let truncated = addrs.len() > cap;
-        HITS_MATERIALISED.fetch_add(addrs.len().min(if !compound { cap } else { probe }) as u64, Ordering::Relaxed);
+        HITS_MATERIALISED.fetch_add(
+            addrs.len().min(if !compound { cap } else { probe }) as u64,
+            Ordering::Relaxed,
+        );
         let mut ids = Vec::with_capacity(addrs.len().min(cap));
         let mut keyed = Vec::new();
         let sorts: Vec<_> = std::iter::once(query.sort)
@@ -1438,11 +1616,37 @@ fn clause_query(c: &Clause, f: &Fields) -> Box<dyn Query> {
             if pattern.is_empty() {
                 return Box::new(EmptyQuery);
             }
-            if value.contains('@') && matches!(field,TextField::From|TextField::To|TextField::Cc|TextField::All) {
-                let prefixes=match field {TextField::From=>vec!["$mw:address:from:"],TextField::To=>vec!["$mw:address:to:"],TextField::Cc=>vec!["$mw:address:cc:"],_=>vec!["$mw:address:from:","$mw:address:to:","$mw:address:cc:"]};
-                Box::new(BooleanQuery::new(prefixes.into_iter().map(|prefix|(Occur::Should,wildcard_field_query(f.keywords,&format!("{}{}",wildcard_pattern(prefix),pattern)))).collect()))
-            }else{fan_out(text_field(f,*field),|field|wildcard_field_query(field,&pattern))}
-
+            if value.contains('@')
+                && matches!(
+                    field,
+                    TextField::From | TextField::To | TextField::Cc | TextField::All
+                )
+            {
+                let prefixes = match field {
+                    TextField::From => vec!["$mw:address:from:"],
+                    TextField::To => vec!["$mw:address:to:"],
+                    TextField::Cc => vec!["$mw:address:cc:"],
+                    _ => vec!["$mw:address:from:", "$mw:address:to:", "$mw:address:cc:"],
+                };
+                Box::new(BooleanQuery::new(
+                    prefixes
+                        .into_iter()
+                        .map(|prefix| {
+                            (
+                                Occur::Should,
+                                wildcard_field_query(
+                                    f.keywords,
+                                    &format!("{}{}", wildcard_pattern(prefix), pattern),
+                                ),
+                            )
+                        })
+                        .collect(),
+                ))
+            } else {
+                fan_out(text_field(f, *field), |field| {
+                    wildcard_field_query(field, &pattern)
+                })
+            }
         }
         Clause::FromDomain(domain) => match normalize_sender_domain(domain) {
             Some(domain) => term_query(f.from_domain, &domain),
@@ -1454,13 +1658,25 @@ fn clause_query(c: &Clause, f: &Fields) -> Box<dyn Query> {
         Clause::HasAttachment(b) => u64_term(f.has_attachment, u64::from(*b)),
         Clause::Pinned(b) => u64_term(f.pinned, u64::from(*b)),
         Clause::FollowUp => Box::new(BooleanQuery::new(vec![
-            (Occur::Must, Box::new(BooleanQuery::new(vec![
-                (Occur::Should, term_query(f.keywords, query::KW_FOLLOWUP_ACTIVE)),
-                (Occur::Should, term_query(f.keywords, "$flagged")),
-            ])) as Box<dyn Query>),
-            (Occur::MustNot, term_query(f.keywords, query::KW_FOLLOWUP_COMPLETED)),
+            (
+                Occur::Must,
+                Box::new(BooleanQuery::new(vec![
+                    (
+                        Occur::Should,
+                        term_query(f.keywords, query::KW_FOLLOWUP_ACTIVE),
+                    ),
+                    (Occur::Should, term_query(f.keywords, "$flagged")),
+                ])) as Box<dyn Query>,
+            ),
+            (
+                Occur::MustNot,
+                term_query(f.keywords, query::KW_FOLLOWUP_COMPLETED),
+            ),
         ])),
-        Clause::Mention(address) => term_query(f.keywords, &format!("$mw-mention:{}", address.trim().to_ascii_lowercase())),
+        Clause::Mention(address) => term_query(
+            f.keywords,
+            &format!("$mw-mention:{}", address.trim().to_ascii_lowercase()),
+        ),
         Clause::HasCalendar(b) => u64_term(f.has_calendar, u64::from(*b)),
         Clause::Bulk(b) => u64_term(f.bulk, u64::from(*b)),
         Clause::CalendarEndAfter(at) => Box::new(RangeQuery::new(
@@ -1579,15 +1795,21 @@ fn fuzzy_field_query(field: Field, tokens: &[String], distance: u8) -> Box<dyn Q
 /// Address fields retain punctuation; ordinary text fields remain tokenized.
 fn wildcard_pattern(value: &str) -> String {
     let mut out = String::new();
-    let mut previous_star=false;
+    let mut previous_star = false;
     for c in value.chars() {
-        if c=='*' {
-            if !previous_star {out.push_str(".*");}
-            previous_star=true;
+        if c == '*' {
+            if !previous_star {
+                out.push_str(".*");
+            }
+            previous_star = true;
         } else {
-            previous_star=false;
-            if c.is_alphanumeric() {out.extend(c.to_lowercase());}
-            else {out.push('\\');out.push(c);}
+            previous_star = false;
+            if c.is_alphanumeric() {
+                out.extend(c.to_lowercase());
+            } else {
+                out.push('\\');
+                out.push(c);
+            }
         }
     }
     out
@@ -1647,19 +1869,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn encrypted_index_migrates_reopens_and_rejects_tampering(){
-        let dir=std::env::temp_dir().join(format!("mw-sealed-search-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        let key=mw_store::ServerKey::generate();
-        {let index=Index::open(&dir).unwrap();index.upsert(&doc("secret","uniquesecretphrase","person@example.org")).unwrap();}
-        {let index=Index::open_sealed(&dir,key.clone()).unwrap();assert_eq!(index.search(&parse_query("uniquesecretphrase").unwrap(),10).unwrap(),vec!["secret"]);}
-        for entry in std::fs::read_dir(&dir).unwrap().flatten(){
-            let name=entry.file_name().to_string_lossy().into_owned();if name.ends_with(".lock"){continue;}
-            let bytes=std::fs::read(entry.path()).unwrap();assert!(bytes.starts_with(b"MWB1"),"{name}");assert!(!bytes.windows(18).any(|w|w==b"uniquesecretphrase"));
+    fn encrypted_index_migrates_reopens_and_rejects_tampering() {
+        let dir = std::env::temp_dir().join(format!(
+            "mw-sealed-search-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let key = mw_store::ServerKey::generate();
+        {
+            let index = Index::open(&dir).unwrap();
+            index
+                .upsert(&doc("secret", "uniquesecretphrase", "person@example.org"))
+                .unwrap();
         }
-        assert!(Index::open_sealed(&dir,mw_store::ServerKey::generate()).is_err());
-        {let index=Index::open_sealed(&dir,key.clone()).unwrap();assert_eq!(index.search(&parse_query("uniquesecretphrase").unwrap(),10).unwrap(),vec!["secret"]);}
-        let path=dir.join("meta.json");let mut bytes=std::fs::read(&path).unwrap();let last=bytes.len()-1;bytes[last]^=1;std::fs::write(path,bytes).unwrap();assert!(Index::open_sealed(&dir,key).is_err());
-        assert!(dir.starts_with(std::env::temp_dir()));std::fs::remove_dir_all(dir).unwrap();
+        {
+            let index = Index::open_sealed(&dir, key.clone()).unwrap();
+            assert_eq!(
+                index
+                    .search(&parse_query("uniquesecretphrase").unwrap(), 10)
+                    .unwrap(),
+                vec!["secret"]
+            );
+        }
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".lock") {
+                continue;
+            }
+            let bytes = std::fs::read(entry.path()).unwrap();
+            assert!(bytes.starts_with(b"MWB1"), "{name}");
+            assert!(!bytes.windows(18).any(|w| w == b"uniquesecretphrase"));
+        }
+        assert!(Index::open_sealed(&dir, mw_store::ServerKey::generate()).is_err());
+        {
+            let index = Index::open_sealed(&dir, key.clone()).unwrap();
+            assert_eq!(
+                index
+                    .search(&parse_query("uniquesecretphrase").unwrap(), 10)
+                    .unwrap(),
+                vec!["secret"]
+            );
+        }
+        let path = dir.join("meta.json");
+        let mut bytes = std::fs::read(&path).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        std::fs::write(path, bytes).unwrap();
+        assert!(Index::open_sealed(&dir, key).is_err());
+        assert!(dir.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -2151,22 +2412,42 @@ mod tests {
         let mut docs = Vec::new();
         for i in 0..80 {
             docs.push(IndexDoc {
-                account_id: if i % 2 == 0 { "acct-a".into() } else { "acct-b".into() },
+                account_id: if i % 2 == 0 {
+                    "acct-a".into()
+                } else {
+                    "acct-b".into()
+                },
                 date: i,
-                ..doc(&format!("m{i:02}"), if i % 3 == 0 { "alpha" } else { "beta" }, "x@example.org")
+                ..doc(
+                    &format!("m{i:02}"),
+                    if i % 3 == 0 { "alpha" } else { "beta" },
+                    "x@example.org",
+                )
             });
         }
         idx.upsert_batch(&docs).unwrap();
-        let q = |expr: Expr| SearchQuery { raw: String::new(), expr, sort: Sort::default() };
+        let q = |expr: Expr| SearchQuery {
+            raw: String::new(),
+            expr,
+            sort: Sort::default(),
+        };
         let run = |expr: Expr| {
             let mut ids = idx.search(&q(expr), 0).unwrap();
             ids.sort();
             ids
         };
-        let ids = |range: std::ops::Range<i64>| -> Vec<String> { range.map(|i| format!("m{i:02}")).collect() };
+        let ids = |range: std::ops::Range<i64>| -> Vec<String> {
+            range.map(|i| format!("m{i:02}")).collect()
+        };
         let set = |v: Vec<String>| Expr::Clause(Clause::IdSet(IdSet::new(v)));
         let account = |a: &str| Expr::Clause(Clause::Account(a.into()));
-        let text = |v: &str| Expr::Clause(Clause::Text { field: TextField::Subject, value: v.into(), phrase: false });
+        let text = |v: &str| {
+            Expr::Clause(Clause::Text {
+                field: TextField::Subject,
+                value: v.into(),
+                phrase: false,
+            })
+        };
         // Small (<= 32, OR of terms) and large (term set) forms.
         for n in [0i64, 1, 5, 32, 33, 60] {
             let want = ids(0..n);
@@ -2174,22 +2455,43 @@ mod tests {
             assert_eq!(idx.count(&q(set(want.clone()))).unwrap(), n as u64);
         }
         // Unknown ids and duplicates are harmless.
-        assert_eq!(run(set(vec!["m01".into(), "m01".into(), "nope".into()])), vec!["m01"]);
+        assert_eq!(
+            run(set(vec!["m01".into(), "m01".into(), "nope".into()])),
+            vec!["m01"]
+        );
         // Under AND / OR / NOT, with the account term.
         let first40 = ids(0..40);
-        let in_a: Vec<String> = (0..40).filter(|i| i % 2 == 0).map(|i| format!("m{i:02}")).collect();
-        assert_eq!(run(Expr::And(vec![account("acct-a"), set(first40.clone())])), in_a);
+        let in_a: Vec<String> = (0..40)
+            .filter(|i| i % 2 == 0)
+            .map(|i| format!("m{i:02}"))
+            .collect();
+        assert_eq!(
+            run(Expr::And(vec![account("acct-a"), set(first40.clone())])),
+            in_a
+        );
         let alpha_or_set: Vec<String> = {
-            let mut v: Vec<String> = (0..80).filter(|i| i % 3 == 0 || *i < 2).map(|i| format!("m{i:02}")).collect();
+            let mut v: Vec<String> = (0..80)
+                .filter(|i| i % 3 == 0 || *i < 2)
+                .map(|i| format!("m{i:02}"))
+                .collect();
             v.sort();
             v
         };
-        assert_eq!(run(Expr::Or(vec![text("alpha"), set(ids(0..2))])), alpha_or_set);
+        assert_eq!(
+            run(Expr::Or(vec![text("alpha"), set(ids(0..2))])),
+            alpha_or_set
+        );
         let not_set: Vec<String> = ids(40..80);
         assert_eq!(run(Expr::Not(Box::new(set(first40.clone())))), not_set);
         assert_eq!(
-            run(Expr::And(vec![account("acct-b"), Expr::Not(Box::new(set(first40)))])),
-            (40..80).filter(|i| i % 2 == 1).map(|i| format!("m{i:02}")).collect::<Vec<_>>()
+            run(Expr::And(vec![
+                account("acct-b"),
+                Expr::Not(Box::new(set(first40)))
+            ])),
+            (40..80)
+                .filter(|i| i % 2 == 1)
+                .map(|i| format!("m{i:02}"))
+                .collect::<Vec<_>>()
         );
         assert!(run(account("acct-none")).is_empty());
         assert!(run(set(Vec::new())).is_empty());
@@ -2202,10 +2504,13 @@ mod tests {
         assert_eq!(idx.count(&q(Expr::Not(Box::new(Expr::All)))).unwrap(), 0);
         assert_eq!(idx.doc_fetch_count(), before);
         assert_eq!(write_and_hit_counts().2, hits_before);
-        assert_eq!(format!("{:?}", IdSet::new(vec!["secret-id".into()])), "IdSet(1 ids)");
+        assert_eq!(
+            format!("{:?}", IdSet::new(vec!["secret-id".into()])),
+            "IdSet(1 ids)"
+        );
     }
 }
 
 #[cfg(test)]
-#[path="address_glob_tests.rs"]
+#[path = "address_glob_tests.rs"]
 mod address_glob_tests;

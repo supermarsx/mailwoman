@@ -105,7 +105,10 @@ impl Policy {
                 &v.text("security.sessionBinding.webmailAction"),
                 Action::StepUp,
             ),
-            admin: Action::parse(&v.text("security.sessionBinding.adminAction"), Action::Revoke),
+            admin: Action::parse(
+                &v.text("security.sessionBinding.adminAction"),
+                Action::Revoke,
+            ),
         }
     }
     pub(crate) fn action(&self, admin: bool) -> Action {
@@ -141,7 +144,9 @@ fn token_version(ua: &str, token: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-pub(crate) fn parse_user_agent(ua: &str) -> (Option<&'static str>, Option<&'static str>, Option<u32>) {
+pub(crate) fn parse_user_agent(
+    ua: &str,
+) -> (Option<&'static str>, Option<&'static str>, Option<u32>) {
     let ua = ua.trim();
     if ua.is_empty() {
         return (None, None, None);
@@ -185,13 +190,27 @@ pub(crate) fn parse_user_agent(ua: &str) -> (Option<&'static str>, Option<&'stat
 }
 
 pub(crate) fn parse_client(headers: &HeaderMap) -> Client {
-    let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let get = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+    };
     let (family, os, major) = parse_user_agent(get("user-agent"));
-    let hint = get("sec-ch-ua-platform").trim().trim_matches('"').to_ascii_lowercase();
+    let hint = get("sec-ch-ua-platform")
+        .trim()
+        .trim_matches('"')
+        .to_ascii_lowercase();
     let language = get("accept-language")
         .split([',', ';'])
         .next()
-        .map(|t| t.trim().split('-').next().unwrap_or("").to_ascii_lowercase())
+        .map(|t| {
+            t.trim()
+                .split('-')
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase()
+        })
         .filter(|t| (2..=3).contains(&t.len()) && t.chars().all(|c| c.is_ascii_alphabetic()));
     Client {
         family,
@@ -246,7 +265,11 @@ pub(crate) fn derive(
         sec_cfg::hex(&sec_cfg::keyed_hash(secret, &format!("fp-{domain}"), value)[..8])
     };
     Fingerprint {
-        b: attrs.browser.then_some(client.family).flatten().map(|f| h("browser", f)),
+        b: attrs
+            .browser
+            .then_some(client.family)
+            .flatten()
+            .map(|f| h("browser", f)),
         v: attrs.browser.then_some(client.major).flatten(),
         os: attrs.os.then_some(client.os).flatten().map(|o| h("os", o)),
         ph: attrs
@@ -259,7 +282,11 @@ pub(crate) fn derive(
             .then_some(client.language.as_deref())
             .flatten()
             .map(|l| h("lang", l)),
-        cc: attrs.country.then_some(country).flatten().map(|c| h("country", c)),
+        cc: attrs
+            .country
+            .then_some(country)
+            .flatten()
+            .map(|c| h("country", c)),
         net: attrs
             .network
             .then_some(ip)
@@ -301,13 +328,19 @@ pub(crate) enum Verdict {
     Missing,
 }
 
-pub(crate) fn compare(stored: &Fingerprint, current: &Fingerprint, client: &Client, strict: bool) -> Verdict {
+pub(crate) fn compare(
+    stored: &Fingerprint,
+    current: &Fingerprint,
+    client: &Client,
+    strict: bool,
+) -> Verdict {
     if client.blank() {
         return Verdict::Missing;
     }
     let mut hard = Vec::new();
     let mut soft = Vec::new();
-    let differs = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a != b);
+    let differs =
+        |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a != b);
     if differs(&stored.b, &current.b) {
         hard.push("browser");
     }
@@ -352,7 +385,8 @@ mod tests {
     const CHROME_WIN_125: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
     const CHROME_WIN_126: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
     const EDGE_WIN: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.2535.51";
-    const FIREFOX_LINUX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0";
+    const FIREFOX_LINUX: &str =
+        "Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0";
     const SAFARI_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15";
     const SAFARI_IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
     const CHROME_ANDROID: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36";
@@ -371,21 +405,52 @@ mod tests {
         m
     }
     fn all() -> Attrs {
-        Attrs { browser: true, os: true, hints: true, language: true, country: true, network: true }
+        Attrs {
+            browser: true,
+            os: true,
+            hints: true,
+            language: true,
+            country: true,
+            network: true,
+        }
     }
-    fn fp(ua: &str, extra: &[(&str, &str)], country: &str, ip: &str, attrs: Attrs) -> (Fingerprint, Client) {
+    fn fp(
+        ua: &str,
+        extra: &[(&str, &str)],
+        country: &str,
+        ip: &str,
+        attrs: Attrs,
+    ) -> (Fingerprint, Client) {
         let c = parse_client(&headers(ua, extra));
         (derive("k", &c, Some(country), ip.parse().ok(), attrs), c)
     }
 
     #[test]
     fn user_agents_parse_to_family_os_and_major() {
-        assert_eq!(parse_user_agent(CHROME_WIN_125), (Some("chrome"), Some("windows"), Some(125)));
-        assert_eq!(parse_user_agent(EDGE_WIN), (Some("edge"), Some("windows"), Some(125)));
-        assert_eq!(parse_user_agent(FIREFOX_LINUX), (Some("firefox"), Some("linux"), Some(126)));
-        assert_eq!(parse_user_agent(SAFARI_MAC), (Some("safari"), Some("macos"), Some(17)));
-        assert_eq!(parse_user_agent(SAFARI_IPHONE), (Some("safari"), Some("ios"), Some(17)));
-        assert_eq!(parse_user_agent(CHROME_ANDROID), (Some("chrome"), Some("android"), Some(125)));
+        assert_eq!(
+            parse_user_agent(CHROME_WIN_125),
+            (Some("chrome"), Some("windows"), Some(125))
+        );
+        assert_eq!(
+            parse_user_agent(EDGE_WIN),
+            (Some("edge"), Some("windows"), Some(125))
+        );
+        assert_eq!(
+            parse_user_agent(FIREFOX_LINUX),
+            (Some("firefox"), Some("linux"), Some(126))
+        );
+        assert_eq!(
+            parse_user_agent(SAFARI_MAC),
+            (Some("safari"), Some("macos"), Some(17))
+        );
+        assert_eq!(
+            parse_user_agent(SAFARI_IPHONE),
+            (Some("safari"), Some("ios"), Some(17))
+        );
+        assert_eq!(
+            parse_user_agent(CHROME_ANDROID),
+            (Some("chrome"), Some("android"), Some(125))
+        );
         assert_eq!(parse_user_agent(""), (None, None, None));
         assert_eq!(parse_user_agent("curl/8.5.0").0, Some("other"));
     }
@@ -402,7 +467,10 @@ mod tests {
     fn a_different_browser_family_or_os_is_rejected() {
         let (a, _) = fp(CHROME_WIN_125, &[], "PT", "203.0.113.5", all());
         let (edge, ce) = fp(EDGE_WIN, &[], "PT", "203.0.113.5", all());
-        assert_eq!(compare(&a, &edge, &ce, false), Verdict::Mismatch(vec!["browser"]));
+        assert_eq!(
+            compare(&a, &edge, &ce, false),
+            Verdict::Mismatch(vec!["browser"])
+        );
         let (ff, cf) = fp(FIREFOX_LINUX, &[], "PT", "203.0.113.5", all());
         match compare(&a, &ff, &cf, false) {
             Verdict::Mismatch(w) => assert!(w.contains(&"browser") && w.contains(&"os")),
@@ -417,8 +485,14 @@ mod tests {
         let old = CHROME_WIN_125.replace("125.0", "110.0");
         let (a, _) = fp(CHROME_WIN_125, &[], "PT", "203.0.113.5", all());
         let (b, cb) = fp(&old, &[], "PT", "203.0.113.5", all());
-        assert_eq!(compare(&a, &b, &cb, false), Verdict::Mismatch(vec!["version"]));
-        assert_eq!(compare(&b, &a, &parse_client(&headers(CHROME_WIN_125, &[])), false), Verdict::Match);
+        assert_eq!(
+            compare(&a, &b, &cb, false),
+            Verdict::Mismatch(vec!["version"])
+        );
+        assert_eq!(
+            compare(&b, &a, &parse_client(&headers(CHROME_WIN_125, &[])), false),
+            Verdict::Match
+        );
         // Strict also bounds how far ahead.
         assert_eq!(
             compare(&b, &a, &parse_client(&headers(CHROME_WIN_125, &[])), true),
@@ -429,19 +503,49 @@ mod tests {
     #[test]
     fn soft_attributes_need_two_changes_when_tolerant_and_one_when_strict() {
         let attrs = all();
-        let (a, _) = fp(CHROME_WIN_125, &[("accept-language", "pt-PT,pt;q=0.9")], "PT", "203.0.113.5", attrs);
+        let (a, _) = fp(
+            CHROME_WIN_125,
+            &[("accept-language", "pt-PT,pt;q=0.9")],
+            "PT",
+            "203.0.113.5",
+            attrs,
+        );
         // Country only (a trip or a VPN): tolerant allows, strict does not.
-        let (b, cb) = fp(CHROME_WIN_125, &[("accept-language", "pt-PT")], "ES", "203.0.113.5", attrs);
+        let (b, cb) = fp(
+            CHROME_WIN_125,
+            &[("accept-language", "pt-PT")],
+            "ES",
+            "203.0.113.5",
+            attrs,
+        );
         assert_eq!(compare(&a, &b, &cb, false), Verdict::Match);
-        assert_eq!(compare(&a, &b, &cb, true), Verdict::Mismatch(vec!["country"]));
+        assert_eq!(
+            compare(&a, &b, &cb, true),
+            Verdict::Mismatch(vec!["country"])
+        );
         // Country and network together: mismatch even when tolerant.
-        let (c, cc) = fp(CHROME_WIN_125, &[("accept-language", "pt-PT")], "ES", "198.51.100.5", attrs);
-        assert_eq!(compare(&a, &c, &cc, false), Verdict::Mismatch(vec!["country", "network"]));
+        let (c, cc) = fp(
+            CHROME_WIN_125,
+            &[("accept-language", "pt-PT")],
+            "ES",
+            "198.51.100.5",
+            attrs,
+        );
+        assert_eq!(
+            compare(&a, &c, &cc, false),
+            Verdict::Mismatch(vec!["country", "network"])
+        );
     }
 
     #[test]
     fn missing_headers_never_count_against_the_session() {
-        let (a, _) = fp(CHROME_WIN_125, &[("sec-ch-ua-platform", "\"Windows\"")], "PT", "203.0.113.5", all());
+        let (a, _) = fp(
+            CHROME_WIN_125,
+            &[("sec-ch-ua-platform", "\"Windows\"")],
+            "PT",
+            "203.0.113.5",
+            all(),
+        );
         assert!(a.ph.is_some());
         // The same browser without the hint header.
         let (b, cb) = fp(CHROME_WIN_125, &[], "PT", "203.0.113.5", all());
@@ -454,8 +558,18 @@ mod tests {
 
     #[test]
     fn only_bound_attributes_are_stored_and_nothing_is_raw() {
-        let attrs = Attrs { browser: true, os: true, ..Default::default() };
-        let (a, _) = fp(CHROME_WIN_125, &[("accept-language", "pt-PT")], "PT", "203.0.113.5", attrs);
+        let attrs = Attrs {
+            browser: true,
+            os: true,
+            ..Default::default()
+        };
+        let (a, _) = fp(
+            CHROME_WIN_125,
+            &[("accept-language", "pt-PT")],
+            "PT",
+            "203.0.113.5",
+            attrs,
+        );
         assert!(a.lg.is_none() && a.cc.is_none() && a.net.is_none() && a.ph.is_none());
         let json = serde_json::to_string(&a).unwrap();
         for raw in ["chrome", "windows", "Chrome", "203.0.113", "PT"] {
@@ -472,7 +586,13 @@ mod tests {
     #[test]
     fn a_match_follows_updates_and_learns_late_attributes() {
         let (mut a, _) = fp(CHROME_WIN_125, &[], "PT", "203.0.113.5", all());
-        let (b, _) = fp(CHROME_WIN_126, &[("sec-ch-ua-platform", "\"Windows\"")], "PT", "203.0.113.5", all());
+        let (b, _) = fp(
+            CHROME_WIN_126,
+            &[("sec-ch-ua-platform", "\"Windows\"")],
+            "PT",
+            "203.0.113.5",
+            all(),
+        );
         merge_on_match(&mut a, &b);
         assert_eq!(a.v, Some(126));
         assert!(a.ph.is_some(), "a hint seen later is learned");
@@ -492,14 +612,23 @@ mod tests {
         assert_eq!(p.action(true), Action::Revoke);
         assert!(p.attrs.browser && p.attrs.os && p.attrs.hints && p.attrs.country);
         assert!(!p.attrs.language && !p.attrs.network);
-        let off = Policy { enabled: false, ..p };
+        let off = Policy {
+            enabled: false,
+            ..p
+        };
         assert_eq!(off.action(true), Action::Off);
     }
 
     #[test]
     fn coarse_networks() {
         assert_eq!(coarse_network("203.0.113.5".parse().unwrap()), "203.0");
-        assert_eq!(coarse_network("::ffff:203.0.113.5".parse().unwrap()), "203.0");
-        assert_eq!(coarse_network("2001:db8:1:2::9".parse().unwrap()), "2001:db8:1");
+        assert_eq!(
+            coarse_network("::ffff:203.0.113.5".parse().unwrap()),
+            "203.0"
+        );
+        assert_eq!(
+            coarse_network("2001:db8:1:2::9".parse().unwrap()),
+            "2001:db8:1"
+        );
     }
 }

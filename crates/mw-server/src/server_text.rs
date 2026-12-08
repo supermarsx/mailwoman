@@ -89,7 +89,13 @@ fn override_text(map: &serde_json::Value, locale: &str, multiline: bool) -> Opti
     }
     Some(
         text.chars()
-            .map(|c| if c.is_control() && !(multiline && c == '\n') { ' ' } else { c })
+            .map(|c| {
+                if c.is_control() && !(multiline && c == '\n') {
+                    ' '
+                } else {
+                    c
+                }
+            })
             .collect(),
     )
 }
@@ -371,8 +377,14 @@ mod tests {
     #[test]
     fn override_text_picks_the_locale_and_cleans_control_characters() {
         let map = serde_json::json!({"en":"  Hello\r\nthere ","fr":"   ","de":7});
-        assert_eq!(override_text(&map, "en", false).as_deref(), Some("Hello  there"));
-        assert_eq!(override_text(&map, "en", true).as_deref(), Some("Hello \nthere"));
+        assert_eq!(
+            override_text(&map, "en", false).as_deref(),
+            Some("Hello  there")
+        );
+        assert_eq!(
+            override_text(&map, "en", true).as_deref(),
+            Some("Hello \nthere")
+        );
         assert_eq!(override_text(&map, "fr", true), None);
         assert_eq!(override_text(&map, "de", true), None);
         assert_eq!(override_text(&map, "es", true), None);
@@ -407,17 +419,38 @@ mod tests {
         let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
             .await
             .unwrap();
-        save(&store, "a.example", "serverText.alert-new-device-subject", serde_json::json!({"en":"Sign-in from a new device","fr":"Nouvel appareil"})).await;
-        save(&store, "a.example", "serverText.alert-new-device-guidance", serde_json::json!({"en":"Call the help desk.
-Ext 42"})).await;
+        save(
+            &store,
+            "a.example",
+            "serverText.alert-new-device-subject",
+            serde_json::json!({"en":"Sign-in from a new device","fr":"Nouvel appareil"}),
+        )
+        .await;
+        save(
+            &store,
+            "a.example",
+            "serverText.alert-new-device-guidance",
+            serde_json::json!({"en":"Call the help desk.
+Ext 42"}),
+        )
+        .await;
 
         // The matching domain and locale: subject and guidance replaced, description kept.
         let bundled = notice("en", AlertKind::NewDevice);
         let mut text = notice("en", AlertKind::NewDevice);
-        apply_overrides(&store, &subject("a.example"), AlertKind::NewDevice, &mut text).await;
+        apply_overrides(
+            &store,
+            &subject("a.example"),
+            AlertKind::NewDevice,
+            &mut text,
+        )
+        .await;
         assert_eq!(text.subject, "Sign-in from a new device");
-        assert_eq!(text.guidance, "Call the help desk.
-Ext 42");
+        assert_eq!(
+            text.guidance,
+            "Call the help desk.
+Ext 42"
+        );
         assert_eq!(text.description, bundled.description);
 
         // Another locale with no saved text keeps the bundled text.
@@ -428,14 +461,26 @@ Ext 42");
 
         // Another domain is untouched.
         let mut other = notice("en", AlertKind::NewDevice);
-        apply_overrides(&store, &subject("b.example"), AlertKind::NewDevice, &mut other).await;
+        apply_overrides(
+            &store,
+            &subject("b.example"),
+            AlertKind::NewDevice,
+            &mut other,
+        )
+        .await;
         assert_eq!(other.subject, bundled.subject);
         assert_eq!(other.guidance, bundled.guidance);
 
         // Another alert kind in the same domain is untouched.
         let mut key = notice("en", AlertKind::ApiKeyCreated);
         let bundled_key = notice("en", AlertKind::ApiKeyCreated);
-        apply_overrides(&store, &subject("a.example"), AlertKind::ApiKeyCreated, &mut key).await;
+        apply_overrides(
+            &store,
+            &subject("a.example"),
+            AlertKind::ApiKeyCreated,
+            &mut key,
+        )
+        .await;
         assert_eq!(key.subject, bundled_key.subject);
     }
 

@@ -13,28 +13,32 @@ const NOW: i64 = 1_800_000_000;
 const DAY: i64 = 86_400;
 
 fn rfc(unix: i64) -> String {
-    chrono::DateTime::from_timestamp(unix, 0).unwrap().to_rfc3339()
+    chrono::DateTime::from_timestamp(unix, 0)
+        .unwrap()
+        .to_rfc3339()
 }
 
 async fn open() -> (Store, sqlx::SqlitePool) {
     let path = test_db::unique_file_path("mw-retention", "s.sqlite");
-    let store = Store::open(path.to_str().unwrap(), ServerKey::from_bytes(&[7u8; 32]).unwrap())
-        .await
-        .unwrap();
+    let store = Store::open(
+        path.to_str().unwrap(),
+        ServerKey::from_bytes(&[7u8; 32]).unwrap(),
+    )
+    .await
+    .unwrap();
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
-        .connect_with(mw_store::encryption::raw_options(&path.to_string_lossy(), false))
+        .connect_with(mw_store::encryption::raw_options(
+            &path.to_string_lossy(),
+            false,
+        ))
         .await
         .unwrap();
     (store, pool)
 }
 
 async fn rows(store: &Store, id: &str) -> i64 {
-    store
-        .retention_footprint(target(id))
-        .await
-        .unwrap()
-        .rows
+    store.retention_footprint(target(id)).await.unwrap().rows
 }
 
 async fn sweep(store: &Store, id: &str, days: i64, batch: i64, held: &[String]) -> u64 {
@@ -49,33 +53,73 @@ async fn sweep(store: &Store, id: &str, days: i64, batch: i64, held: &[String]) 
 async fn old_rows_are_deleted_recent_kept_and_a_repeat_is_a_no_op() {
     let (store, pool) = open().await;
     for (id, ts) in [("old", NOW - 400 * DAY), ("new", NOW - DAY)] {
-        sqlx::query("INSERT INTO password_change_audit(id,ts,account_id,backend,outcome) VALUES(?,?,?,?,?)")
-            .bind(id).bind(rfc(ts)).bind("a1").bind("local").bind("ok")
-            .execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO password_change_audit(id,ts,account_id,backend,outcome) VALUES(?,?,?,?,?)",
+        )
+        .bind(id)
+        .bind(rfc(ts))
+        .bind("a1")
+        .bind("local")
+        .bind("ok")
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query("INSERT INTO sso_login_audit(id,ts,provider_id,kind,subject_hash,outcome) VALUES(?,?,?,?,?,?)")
             .bind(id).bind(rfc(ts)).bind("p").bind("oidc").bind("h").bind("ok")
             .execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO alert_event(id,rule_id,fired_at,summary,delivered_json) VALUES(?,?,?,?,?)")
-            .bind(id).bind("r").bind(ts).bind("s").bind("[]")
-            .execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO alert_event(id,rule_id,fired_at,summary,delivered_json) VALUES(?,?,?,?,?)",
+        )
+        .bind(id)
+        .bind("r")
+        .bind(ts)
+        .bind("s")
+        .bind("[]")
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query("INSERT INTO webhook_nonce(hook_id,nonce,seen_at) VALUES(?,?,?)")
-            .bind("h").bind(id).bind(ts)
-            .execute(&pool).await.unwrap();
+            .bind("h")
+            .bind(id)
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .unwrap();
         sqlx::query("INSERT INTO settings(key,value) VALUES(?,?)")
             .bind(format!("rc.h.{id}"))
             .bind(format!("{:012}|{{}}", ts))
-            .execute(&pool).await.unwrap();
+            .execute(&pool)
+            .await
+            .unwrap();
     }
-    for target in ["passwordChangeAudit", "ssoLoginAudit", "alertEvents", "webhookNonces", "imageHandles"] {
+    for target in [
+        "passwordChangeAudit",
+        "ssoLoginAudit",
+        "alertEvents",
+        "webhookNonces",
+        "imageHandles",
+    ] {
         let dry = store
             .retention_sweep(self::target(target), NOW - 30 * DAY, 10, 1, true, &[])
             .await
             .unwrap();
         assert_eq!(dry.rows, 1, "{target} dry run counts");
-        assert_eq!(rows(&store, target).await, 2, "{target} dry run deletes nothing");
+        assert_eq!(
+            rows(&store, target).await,
+            2,
+            "{target} dry run deletes nothing"
+        );
         assert_eq!(sweep(&store, target, 30, 10, &[]).await, 1, "{target}");
-        assert_eq!(rows(&store, target).await, 1, "{target} keeps the recent row");
-        assert_eq!(sweep(&store, target, 30, 10, &[]).await, 0, "{target} repeat");
+        assert_eq!(
+            rows(&store, target).await,
+            1,
+            "{target} keeps the recent row"
+        );
+        assert_eq!(
+            sweep(&store, target, 30, 10, &[]).await,
+            0,
+            "{target} repeat"
+        );
     }
 }
 
@@ -118,11 +162,22 @@ async fn running_jobs_and_held_accounts_are_kept() {
     assert_eq!(rows(&store, "jobRuns").await, 1);
 
     for (id, acct) in [("p1", "held-1"), ("p2", "free-1")] {
-        sqlx::query("INSERT INTO password_change_audit(id,ts,account_id,backend,outcome) VALUES(?,?,?,?,?)")
-            .bind(id).bind(rfc(NOW - 400 * DAY)).bind(acct).bind("local").bind("ok")
-            .execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO password_change_audit(id,ts,account_id,backend,outcome) VALUES(?,?,?,?,?)",
+        )
+        .bind(id)
+        .bind(rfc(NOW - 400 * DAY))
+        .bind(acct)
+        .bind("local")
+        .bind("ok")
+        .execute(&pool)
+        .await
+        .unwrap();
     }
-    assert_eq!(sweep(&store, "passwordChangeAudit", 30, 10, &["held-1".into()]).await, 1);
+    assert_eq!(
+        sweep(&store, "passwordChangeAudit", 30, 10, &["held-1".into()]).await,
+        1
+    );
     assert_eq!(rows(&store, "passwordChangeAudit").await, 1);
 }
 
@@ -130,33 +185,92 @@ async fn running_jobs_and_held_accounts_are_kept() {
 async fn deletes_are_bounded_per_pass() {
     let (store, pool) = open().await;
     for i in 0..25 {
-        sqlx::query("INSERT INTO alert_event(id,rule_id,fired_at,summary,delivered_json) VALUES(?,?,?,?,?)")
-            .bind(format!("a{i}")).bind("r").bind(NOW - 400 * DAY).bind("s").bind("[]")
-            .execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO alert_event(id,rule_id,fired_at,summary,delivered_json) VALUES(?,?,?,?,?)",
+        )
+        .bind(format!("a{i}"))
+        .bind("r")
+        .bind(NOW - 400 * DAY)
+        .bind("s")
+        .bind("[]")
+        .execute(&pool)
+        .await
+        .unwrap();
     }
     let t = target("alertEvents");
-    let first = store.retention_sweep(t, NOW - 30 * DAY, 10, 2, false, &[]).await.unwrap();
+    let first = store
+        .retention_sweep(t, NOW - 30 * DAY, 10, 2, false, &[])
+        .await
+        .unwrap();
     assert_eq!((first.rows, first.more), (20, true));
-    let second = store.retention_sweep(t, NOW - 30 * DAY, 10, 2, false, &[]).await.unwrap();
+    let second = store
+        .retention_sweep(t, NOW - 30 * DAY, 10, 2, false, &[])
+        .await
+        .unwrap();
     assert_eq!((second.rows, second.more), (5, false));
 }
 
 #[tokio::test]
 async fn old_ips_are_reduced_once() {
     let (store, pool) = open().await;
-    for (id, ts, ip) in [("o", NOW - 100 * DAY, "203.0.113.77"), ("n", NOW - DAY, "198.51.100.9")] {
+    for (id, ts, ip) in [
+        ("o", NOW - 100 * DAY, "203.0.113.77"),
+        ("n", NOW - DAY, "198.51.100.9"),
+    ] {
         sqlx::query("INSERT INTO signin_event(id,username_attempted,ts,result,method,ip,user_agent,reason) VALUES(?,?,?,?,?,?,?,?)")
             .bind(id).bind("u").bind(ts).bind("failure").bind("password").bind(ip).bind("ua").bind("bad")
             .execute(&pool).await.unwrap();
     }
-    let dry = store.retention_reduce_ips("signin_event", NOW - 30 * DAY, IpMode::Truncate, "", 10, 5, true).await.unwrap();
+    let dry = store
+        .retention_reduce_ips(
+            "signin_event",
+            NOW - 30 * DAY,
+            IpMode::Truncate,
+            "",
+            10,
+            5,
+            true,
+        )
+        .await
+        .unwrap();
     assert_eq!(dry.rows, 1);
-    let done = store.retention_reduce_ips("signin_event", NOW - 30 * DAY, IpMode::Truncate, "", 10, 5, false).await.unwrap();
+    let done = store
+        .retention_reduce_ips(
+            "signin_event",
+            NOW - 30 * DAY,
+            IpMode::Truncate,
+            "",
+            10,
+            5,
+            false,
+        )
+        .await
+        .unwrap();
     assert_eq!(done.rows, 1);
-    let again = store.retention_reduce_ips("signin_event", NOW - 30 * DAY, IpMode::Truncate, "", 10, 5, false).await.unwrap();
+    let again = store
+        .retention_reduce_ips(
+            "signin_event",
+            NOW - 30 * DAY,
+            IpMode::Truncate,
+            "",
+            10,
+            5,
+            false,
+        )
+        .await
+        .unwrap();
     assert_eq!(again.rows, 0);
-    let ips: Vec<(String, String)> = sqlx::query_as("SELECT id, ip FROM signin_event ORDER BY id").fetch_all(&pool).await.unwrap();
-    assert_eq!(ips, vec![("n".into(), "198.51.100.9".into()), ("o".into(), "203.0.113.0".into())]);
+    let ips: Vec<(String, String)> = sqlx::query_as("SELECT id, ip FROM signin_event ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        ips,
+        vec![
+            ("n".into(), "198.51.100.9".into()),
+            ("o".into(), "203.0.113.0".into())
+        ]
+    );
 }
 
 #[test]

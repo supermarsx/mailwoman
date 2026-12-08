@@ -70,7 +70,9 @@ pub(crate) fn check_facts(facts: &PostgresSnapshotFacts) -> Result<(), String> {
 /// Validate for `mode` against `store`. Mode off and SQLite: `Ok` without
 /// touching the database.
 pub(crate) async fn validate(store: &Store, mode: Mode) -> Result<(), String> {
-    let Mode::Bounded(bound) = mode else { return Ok(()) };
+    let Mode::Bounded(bound) = mode else {
+        return Ok(());
+    };
     let facts = match store.postgres_snapshot_facts().await {
         Ok(Some(facts)) => facts,
         Ok(None) => return Ok(()),
@@ -85,7 +87,11 @@ pub(crate) async fn validate(store: &Store, mode: Mode) -> Result<(), String> {
 
 /// [`validate`] with the facts supplied (tests simulate an old server or a
 /// standby here; checks 4 and 5 always run against the real database).
-pub(crate) async fn validate_with(store: &Store, bound: Duration, facts: PostgresSnapshotFacts) -> Result<(), String> {
+pub(crate) async fn validate_with(
+    store: &Store,
+    bound: Duration,
+    facts: PostgresSnapshotFacts,
+) -> Result<(), String> {
     check_facts(&facts)?;
     match store.validate_current_native_publication_schema().await {
         Ok(true) => {}
@@ -110,7 +116,10 @@ pub(crate) async fn validate_with(store: &Store, bound: Duration, facts: Postgre
     for _ in 0..FIRST_POLL_ATTEMPTS {
         match mirror.poll_now().await {
             Ok(_) if mirror.is_fresh() => {
-                *STARTED.lock().map_err(|_| "guard snapshot start-up state poisoned".to_owned())? = Some(mirror.clone());
+                *STARTED
+                    .lock()
+                    .map_err(|_| "guard snapshot start-up state poisoned".to_owned())? =
+                    Some(mirror.clone());
                 Monitor::spawn(&mirror, Monitor::TICK, Monitor::grace(bound));
                 return Ok(());
             }
@@ -166,7 +175,12 @@ pub(crate) struct Health {
     not_fresh_since: Option<Instant>,
 }
 impl Health {
-    pub(crate) fn observe(&mut self, fresh: bool, now: Instant, grace: Duration) -> Option<Transition> {
+    pub(crate) fn observe(
+        &mut self,
+        fresh: bool,
+        now: Instant,
+        grace: Duration,
+    ) -> Option<Transition> {
         if fresh {
             self.not_fresh_since = None;
             return std::mem::take(&mut self.degraded).then_some(Transition::Recovered);
@@ -210,7 +224,8 @@ impl Monitor {
                     Some(Transition::Degraded) => {
                         shared.degraded.store(true, Ordering::Relaxed);
                         shared.degradations.fetch_add(1, Ordering::Relaxed);
-                        metrics::gauge!("mw_guard_snapshot_degraded", "backend" => "postgresql").set(1.0);
+                        metrics::gauge!("mw_guard_snapshot_degraded", "backend" => "postgresql")
+                            .set(1.0);
                         tracing::warn!(
                             "guard snapshot degraded on PostgreSQL: the change-log poll has not succeeded for {} ms; reuse is stopped and every request reads authority state fresh until polls succeed again",
                             grace.as_millis()
@@ -219,8 +234,11 @@ impl Monitor {
                     Some(Transition::Recovered) => {
                         shared.degraded.store(false, Ordering::Relaxed);
                         shared.recoveries.fetch_add(1, Ordering::Relaxed);
-                        metrics::gauge!("mw_guard_snapshot_degraded", "backend" => "postgresql").set(0.0);
-                        tracing::info!("guard snapshot recovered on PostgreSQL: polls succeed again; reuse resumed");
+                        metrics::gauge!("mw_guard_snapshot_degraded", "backend" => "postgresql")
+                            .set(0.0);
+                        tracing::info!(
+                            "guard snapshot recovered on PostgreSQL: polls succeed again; reuse resumed"
+                        );
                     }
                     None => {}
                 }
@@ -239,7 +257,9 @@ pub(crate) fn witness() -> serde_json::Value {
             "validated": true, "degraded": status.degraded(),
             "degradations": status.degradations(), "recoveries": status.recoveries(),
         }),
-        None => serde_json::json!({"validated": false, "degraded": false, "degradations": 0, "recoveries": 0}),
+        None => {
+            serde_json::json!({"validated": false, "degraded": false, "degradations": 0, "recoveries": 0})
+        }
     }
 }
 

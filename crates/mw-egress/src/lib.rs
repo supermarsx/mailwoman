@@ -57,7 +57,9 @@ pub use api::{ApiMethod, AuthorizedApi};
 pub use plugin_http::{PluginConnection, PluginHttp};
 mod response_metadata;
 mod tls_binding;
-pub use response_metadata::{ActiveSyncHeaders, CacheHeaders, ResponseHead, ResponseMetadata, ResponseProgress};
+pub use response_metadata::{
+    ActiveSyncHeaders, CacheHeaders, ResponseHead, ResponseMetadata, ResponseProgress,
+};
 pub mod proxy;
 
 /// Traffic classes (t32 e31b): what an outbound request is for, which decides the
@@ -1141,7 +1143,11 @@ pub(crate) async fn send_hop_timed(
                 metadata.record_active_sync_options(resp.headers());
             }
         }
-        metadata.record_redirect(resp.headers().get(header::LOCATION).and_then(|value|value.to_str().ok()));
+        metadata.record_redirect(
+            resp.headers()
+                .get(header::LOCATION)
+                .and_then(|value| value.to_str().ok()),
+        );
         metadata.record(
             status.as_u16(),
             resp.headers()

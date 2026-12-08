@@ -309,15 +309,23 @@ async fn notifications_get(State(state): State<AppState>, headers: HeaderMap) ->
             let mut body = serde_json::to_value(cfg).unwrap_or_else(|_| json!({}));
             body["lockedFields"] = json!(locked);
             body["pushAllowed"] = json!(push_allowed);
-            let mut presentation=serde_json::Map::new();
+            let mut presentation = serde_json::Map::new();
             for key in crate::notification_policy::PRESENTATION_KEYS {
-                match crate::settings_registry::effective_for(&state.store,key,&subject.as_subject()).await {
-                    Ok(Some(value))=>{presentation.insert((*key).into(),value.value);},
-                    Ok(None)=>{},
-                    Err(error)=>return server_error("notification presentation policy",error),
+                match crate::settings_registry::effective_for(
+                    &state.store,
+                    key,
+                    &subject.as_subject(),
+                )
+                .await
+                {
+                    Ok(Some(value)) => {
+                        presentation.insert((*key).into(), value.value);
+                    }
+                    Ok(None) => {}
+                    Err(error) => return server_error("notification presentation policy", error),
                 }
             }
-            body["presentation"]=serde_json::Value::Object(presentation);
+            body["presentation"] = serde_json::Value::Object(presentation);
             body["persistentStorageAllowed"] = json!(persistent_storage_allowed);
             Json(body).into_response()
         }
@@ -349,7 +357,10 @@ async fn notifications_put(
         Err(r) => return r,
     }
     match do_put_notifications(&state.store, &account, &body).await {
-        Ok(()) => {state.push.preferences_changed(Some(&session.account_id));ok()},
+        Ok(()) => {
+            state.push.preferences_changed(Some(&session.account_id));
+            ok()
+        }
         Err(e) => server_error("put notifications", e),
     }
 }
@@ -782,7 +793,11 @@ async fn identities_make_default(
         Ok(a) => a,
         Err(r) => return r,
     };
-    match state.store.set_personal_identity_default(&account, &id).await {
+    match state
+        .store
+        .set_personal_identity_default(&account, &id)
+        .await
+    {
         Ok(true) => ok(),
         Ok(false) => not_found("no such identity"),
         Err(e) => server_error("set default identity", e),
@@ -975,12 +990,15 @@ async fn appearance_put(
         }
     }
     match do_put_appearance(&state.store, &owner, Some(prefs), now).await {
-        Ok(updated_at) => {state.push.preferences_changed(Some(&session.account_id));Json(json!({
-            "ok": true,
-            "updatedAt": updated_at,
-            "lockedFields": locked_fields,
-        }))
-        .into_response()},
+        Ok(updated_at) => {
+            state.push.preferences_changed(Some(&session.account_id));
+            Json(json!({
+                "ok": true,
+                "updatedAt": updated_at,
+                "lockedFields": locked_fields,
+            }))
+            .into_response()
+        }
         Err(e) => server_error("put appearance", e),
     }
 }
@@ -1005,7 +1023,10 @@ async fn appearance_delete(State(state): State<AppState>, headers: HeaderMap) ->
         return server_error("delete badge colour", e);
     }
     match do_put_appearance(&state.store, &account, None, now).await {
-        Ok(updated_at) => {state.push.preferences_changed(Some(&session.account_id));Json(json!({ "ok": true, "updatedAt": updated_at })).into_response()},
+        Ok(updated_at) => {
+            state.push.preferences_changed(Some(&session.account_id));
+            Json(json!({ "ok": true, "updatedAt": updated_at })).into_response()
+        }
         Err(e) => server_error("delete appearance", e),
     }
 }
@@ -1110,7 +1131,10 @@ async fn mdn_policy_put(
         .set_setting(&mw_engine::Engine::mdn_policy_key(&account), &body.policy)
         .await
     {
-        Ok(()) => {state.push.preferences_changed(Some(&session.account_id));Json(json!({ "ok": true, "policy": body.policy })).into_response()},
+        Ok(()) => {
+            state.push.preferences_changed(Some(&session.account_id));
+            Json(json!({ "ok": true, "policy": body.policy })).into_response()
+        }
         Err(e) => server_error("put mdn policy", e),
     }
 }
@@ -1302,7 +1326,6 @@ async fn do_upsert_identity(
     Ok(Some(id))
 }
 
-
 #[cfg(test)]
 async fn do_delete_identity(store: &Store, account: &str, id: &str) -> Result<bool, StoreError> {
     Ok(store
@@ -1418,7 +1441,10 @@ pub(crate) fn prefs_router() -> Router<AppState> {
             ),
         )
         .route("/api/account/signatures/{name}", delete(signatures_delete))
-        .route("/api/account/mail-check", get(mail_check::read).post(mail_check::advance))
+        .route(
+            "/api/account/mail-check",
+            get(mail_check::read).post(mail_check::advance),
+        )
         .route(
             "/api/account/notifications",
             get(notifications_get).put(notifications_put),
@@ -1589,14 +1615,29 @@ async fn deployment_default(
     let s = subject.as_subject();
     // t50hp-e9: the five keys in one resolution (was one revision + policy
     // read per key); same resolver, no user rows, as `effective_for`.
-    let [theme, brand, accent, font, badge_color]: [Option<crate::settings_registry::Effective>; 5] =
-        crate::settings_registry::effective_selected_for(store, &["appearance.theme",
-            "appearance.brandName", "appearance.accent", "appearance.font", "appearance.badgeColor"], &s, &[])
-            .await?
-            .try_into()
-            .map_err(|_| StoreError::Invalid("appearance defaults"))?;
-    let (theme, brand, accent, font, badge_color) =
-        (value(theme), value(brand), value(accent), value(font), value(badge_color));
+    let [theme, brand, accent, font, badge_color]: [Option<crate::settings_registry::Effective>;
+        5] = crate::settings_registry::effective_selected_for(
+        store,
+        &[
+            "appearance.theme",
+            "appearance.brandName",
+            "appearance.accent",
+            "appearance.font",
+            "appearance.badgeColor",
+        ],
+        &s,
+        &[],
+    )
+    .await?
+    .try_into()
+    .map_err(|_| StoreError::Invalid("appearance defaults"))?;
+    let (theme, brand, accent, font, badge_color) = (
+        value(theme),
+        value(brand),
+        value(accent),
+        value(font),
+        value(badge_color),
+    );
     let fallback = mw_admin::Appearance::default();
     Ok(DeploymentAppearanceDto {
         theme: theme.unwrap_or(fallback.theme),
@@ -1963,11 +2004,19 @@ mod tests {
         );
         dto.signature_name = None;
         dto.reply_signature_name = Some("foreign".into());
-        assert!(!identity_references_valid(&store, &owner, &account, &dto).await.unwrap());
+        assert!(
+            !identity_references_valid(&store, &owner, &account, &dto)
+                .await
+                .unwrap()
+        );
         dto.signature_name = Some(String::new());
         dto.reply_signature_name = Some(String::new());
         assert!(identity_profile_valid(&dto));
-        assert!(identity_references_valid(&store, &owner, &account, &dto).await.unwrap());
+        assert!(
+            identity_references_valid(&store, &owner, &account, &dto)
+                .await
+                .unwrap()
+        );
         dto.signature_name = None;
         dto.reply_signature_name = None;
         dto.pgp_key_id = Some("own-key".into());

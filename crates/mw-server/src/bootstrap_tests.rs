@@ -37,7 +37,10 @@ const ROWS: &[(&str, &str)] = &[
     ("focusedSenders", "/api/account/focused-senders"),
     ("drafts", "/api/account/drafts"),
     ("notificationCenter", "/api/account/notification-center"),
-    ("appearanceCustomization", "/api/account/appearance/customization"),
+    (
+        "appearanceCustomization",
+        "/api/account/appearance/customization",
+    ),
 ];
 
 const USER: &str = "boot@bootstrap.test";
@@ -95,13 +98,14 @@ impl Fixture {
     /// A fresh database and router; the caller kind's state is written before
     /// the router starts, so no cache can hide it.
     async fn new(caller: Caller) -> Self {
-        let directory =
-            std::env::temp_dir().join(format!("mw-t52w-boot-{}", uuid::Uuid::new_v4()));
+        let directory = std::env::temp_dir().join(format!("mw-t52w-boot-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let db = directory.join("mail.db");
         let key = ServerKey::generate();
         let mail = mock_imap::MockImap::start(USER, PASSWORD).await;
-        let writer = Store::open(db.to_str().unwrap(), key.clone()).await.unwrap();
+        let writer = Store::open(db.to_str().unwrap(), key.clone())
+            .await
+            .unwrap();
         writer
             .put_domain_config(&DomainConfigRow {
                 name: "bootstrap.test".into(),
@@ -133,12 +137,18 @@ impl Fixture {
             )
             .await
             .unwrap();
-        writer.remember_account_names(&account, &[USER]).await.unwrap();
+        writer
+            .remember_account_names(&account, &[USER])
+            .await
+            .unwrap();
         let session = writer
             .create_session(&account, USER, "engine", "engine", &credentials)
             .await
             .unwrap();
-        writer.set_session_authentication(&session, "password").await.unwrap();
+        writer
+            .set_session_authentication(&session, "password")
+            .await
+            .unwrap();
         writer
             .bind_verified_primary(
                 &session,
@@ -265,7 +275,13 @@ impl Fixture {
         )
         .await
         .unwrap();
-        Self { _mail: mail, router, writer, session, admin_token }
+        Self {
+            _mail: mail,
+            router,
+            writer,
+            session,
+            admin_token,
+        }
     }
 
     fn csrf(&self) -> String {
@@ -285,7 +301,11 @@ impl Fixture {
                 mw_admin::config::session_cookie_name(),
                 self.admin_token
             )),
-            _ => Some(format!("mw_session={}; mw_csrf={}", self.session, self.csrf())),
+            _ => Some(format!(
+                "mw_session={}; mw_csrf={}",
+                self.session,
+                self.csrf()
+            )),
         };
         if let Some(cookie) = cookie {
             headers.insert("cookie", cookie.parse().unwrap());
@@ -309,13 +329,18 @@ impl Fixture {
         request.extensions_mut().insert(axum::extract::ConnectInfo(
             "127.0.0.1:48213".parse::<std::net::SocketAddr>().unwrap(),
         ));
-        let response = tokio::time::timeout(std::time::Duration::from_secs(90), self.router.clone().oneshot(request))
-            .await
-            .unwrap_or_else(|_| panic!("{uri} did not answer within 90 s"))
-            .unwrap();
+        let response = tokio::time::timeout(
+            std::time::Duration::from_secs(90),
+            self.router.clone().oneshot(request),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("{uri} did not answer within 90 s"))
+        .unwrap();
         let status = response.status();
         let headers = response.headers().clone();
-        let bytes = to_bytes(response.into_body(), 64 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 64 * 1024 * 1024)
+            .await
+            .unwrap();
         (status, headers, bytes)
     }
 }
@@ -349,8 +374,13 @@ fn expected_body(headers: &HeaderMap, bytes: &[u8]) -> Value {
     let json = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("application/json") || v.starts_with("application/problem+json"));
-    match json.then(|| serde_json::from_slice::<Value>(bytes).ok()).flatten() {
+        .is_some_and(|v| {
+            v.starts_with("application/json") || v.starts_with("application/problem+json")
+        });
+    match json
+        .then(|| serde_json::from_slice::<Value>(bytes).ok())
+        .flatten()
+    {
         Some(value) => value,
         None => Value::String(String::from_utf8_lossy(bytes).into_owned()),
     }
@@ -369,7 +399,10 @@ fn direct_uri(name: &str, path: &str, me: &Value) -> String {
 #[test]
 fn every_section_has_a_matrix_row() {
     let sections: Vec<(&str, &str)> = SECTIONS.iter().map(|s| (s.name, s.path)).collect();
-    assert_eq!(sections, ROWS, "each section needs exactly one differential row");
+    assert_eq!(
+        sections, ROWS,
+        "each section needs exactly one differential row"
+    );
     assert_eq!(SECTIONS[0].name, "me", "me is dispatched first");
     let mut names: Vec<_> = SECTIONS.iter().map(|s| s.name).collect();
     names.sort_unstable();
@@ -403,16 +436,30 @@ async fn account_loading_overlaps_independent_sections_and_waits_for_the_customi
     });
     let sections = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        run_sections(&router, &Uri::from_static("/api/bootstrap"), Version::HTTP_11, &HeaderMap::new(), None),
-    ).await.expect("independent account inventory must finish while /api/me is pending");
-    let (_, customization) = sections.iter().find(|(name, _)| *name == "appearanceCustomization").unwrap();
+        run_sections(
+            &router,
+            &Uri::from_static("/api/bootstrap"),
+            Version::HTTP_11,
+            &HeaderMap::new(),
+            None,
+        ),
+    )
+    .await
+    .expect("independent account inventory must finish while /api/me is pending");
+    let (_, customization) = sections
+        .iter()
+        .find(|(name, _)| *name == "appearanceCustomization")
+        .unwrap();
     let query: String = serde_json::from_slice(customization.body.as_ref().unwrap()).unwrap();
     assert_eq!(query, "accountId=owner%2F1");
 }
 
 #[test]
 fn a_derived_query_value_cannot_change_the_path() {
-    let section = SECTIONS.iter().find(|s| s.target == Target::WithMeAccountId).unwrap();
+    let section = SECTIONS
+        .iter()
+        .find(|s| s.target == Target::WithMeAccountId)
+        .unwrap();
     for hostile in [
         "acct",
         "../../admin/settings",
@@ -436,21 +483,34 @@ fn a_derived_query_value_cannot_change_the_path() {
 
 #[test]
 fn the_document_embeds_route_bytes_verbatim() {
-    let outcome = |status: StatusCode, json: bool, body: &'static [u8], etag: Option<&str>| Outcome {
-        status,
-        etag: etag.map(str::to_owned),
-        json,
-        body: Some(Bytes::from_static(body)),
-        set_cookie: Vec::new(),
-    };
+    let outcome =
+        |status: StatusCode, json: bool, body: &'static [u8], etag: Option<&str>| Outcome {
+            status,
+            etag: etag.map(str::to_owned),
+            json,
+            body: Some(Bytes::from_static(body)),
+            set_cookie: Vec::new(),
+        };
     let (bytes, tag) = document(&[
-        ("me", outcome(StatusCode::OK, true, br#"{"b":1, "a":[2]}"#, Some("\"x\""))),
-        ("text", outcome(StatusCode::BAD_GATEWAY, false, b"server error", None)),
+        (
+            "me",
+            outcome(StatusCode::OK, true, br#"{"b":1, "a":[2]}"#, Some("\"x\"")),
+        ),
+        (
+            "text",
+            outcome(StatusCode::BAD_GATEWAY, false, b"server error", None),
+        ),
         ("empty", outcome(StatusCode::NO_CONTENT, true, b"", None)),
-        ("bad", outcome(StatusCode::OK, true, b"{\"a\":1}trailing", None)),
+        (
+            "bad",
+            outcome(StatusCode::OK, true, b"{\"a\":1}trailing", None),
+        ),
     ]);
     let text = String::from_utf8(bytes.clone()).unwrap();
-    assert!(text.contains(r#""me":{"status":200,"etag":"\"x\"","body":{"b":1, "a":[2]}}"#), "{text}");
+    assert!(
+        text.contains(r#""me":{"status":200,"etag":"\"x\"","body":{"b":1, "a":[2]}}"#),
+        "{text}"
+    );
     let value: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(value["v"], 1);
     assert_eq!(value["sections"]["text"]["body"], "server error");
@@ -488,9 +548,10 @@ fn only_the_me_csrf_cookie_is_forwarded() {
 
 #[test]
 fn the_contract_keeps_bootstrap_on_http() {
-    let contract: Value =
-        serde_json::from_str(include_str!("../../../apps/web/src/api/websocket-action-contract.json"))
-            .unwrap();
+    let contract: Value = serde_json::from_str(include_str!(
+        "../../../apps/web/src/api/websocket-action-contract.json"
+    ))
+    .unwrap();
     let listed = contract
         .as_object()
         .unwrap()
@@ -498,7 +559,10 @@ fn the_contract_keeps_bootstrap_on_http() {
         .filter_map(|v| v.get("httpRequired").and_then(Value::as_array))
         .flatten()
         .any(|e| e["exact"] == "/api/bootstrap" && e["reason"] == "cookie-bootstrap");
-    assert!(listed, "/api/bootstrap must be listed as HTTP-only cookie-bootstrap");
+    assert!(
+        listed,
+        "/api/bootstrap must be listed as HTTP-only cookie-bootstrap"
+    );
 }
 
 /// The differential matrix: 7 caller kinds x 19 sections.
@@ -519,11 +583,21 @@ fn every_section_equals_its_direct_route_for_every_caller() {
                 assert!(body.get("sections").is_none());
                 let (direct, _, direct_bytes) = fixture.send("/api/accounts", &headers).await;
                 assert_eq!(direct, status);
-                assert_eq!(direct_bytes, bytes, "the same refusal a primary-only route gets");
-                summary.push(format!("{caller:?}: whole request 403 linkedContextUnsupported"));
+                assert_eq!(
+                    direct_bytes, bytes,
+                    "the same refusal a primary-only route gets"
+                );
+                summary.push(format!(
+                    "{caller:?}: whole request 403 linkedContextUnsupported"
+                ));
                 continue;
             }
-            assert_eq!(status, StatusCode::OK, "{caller:?}: {}", String::from_utf8_lossy(&bytes));
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "{caller:?}: {}",
+                String::from_utf8_lossy(&bytes)
+            );
             let document: Value = serde_json::from_slice(&bytes).unwrap();
             let sections = document["sections"].as_object().unwrap();
             let mut expected_names = ROWS.iter().map(|r| r.0).collect::<Vec<_>>();
@@ -539,7 +613,10 @@ fn every_section_equals_its_direct_route_for_every_caller() {
                 .iter()
                 .map(|(name, _)| text.find(&format!("\"{name}\":{{\"status\":")).unwrap())
                 .collect();
-            assert!(positions.windows(2).all(|w| w[0] < w[1]), "{caller:?}: section order");
+            assert!(
+                positions.windows(2).all(|w| w[0] < w[1]),
+                "{caller:?}: section order"
+            );
             let me = sections["me"].clone();
             let mut statuses = Vec::new();
             for (name, path) in ROWS {
@@ -547,7 +624,8 @@ fn every_section_equals_its_direct_route_for_every_caller() {
                 let uri = direct_uri(name, path, &me);
                 let (direct, direct_headers, direct_bytes) = fixture.send(&uri, &headers).await;
                 assert_eq!(
-                    section["status"], direct.as_u16(),
+                    section["status"],
+                    direct.as_u16(),
                     "{caller:?} {name}: section {section} vs direct {}",
                     String::from_utf8_lossy(&direct_bytes)
                 );
@@ -588,10 +666,23 @@ fn a_matching_validator_answers_304_and_headers_keep_it_private() {
         let fixture = Fixture::new(Caller::Normal).await;
         let headers = fixture.headers(Caller::Normal);
         let (status, first, bytes) = fixture.send("/api/bootstrap", &headers).await;
-        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
         assert_eq!(first[header::CACHE_CONTROL], "private, no-cache");
-        assert!(first.get_all(header::VARY).iter().any(|v| v.to_str().unwrap().contains("Cookie")));
-        assert!(first.get(header::SET_COOKIE).is_none(), "the CSRF cookie was already current");
+        assert!(
+            first
+                .get_all(header::VARY)
+                .iter()
+                .any(|v| v.to_str().unwrap().contains("Cookie"))
+        );
+        assert!(
+            first.get(header::SET_COOKIE).is_none(),
+            "the CSRF cookie was already current"
+        );
         let etag = first[header::ETAG].to_str().unwrap().to_owned();
         assert!(etag.starts_with("\"bs1-"), "{etag}");
         let mut conditional = headers.clone();
@@ -608,13 +699,14 @@ fn a_matching_validator_answers_304_and_headers_keep_it_private() {
         let mut steering = headers.clone();
         steering.insert("x-bootstrap-section", "/api/login".parse().unwrap());
         let (status, _, steered) = fixture
-            .send("/api/bootstrap?path=/admin/settings&section=accounts&v=2", &steering)
+            .send(
+                "/api/bootstrap?path=/admin/settings&section=accounts&v=2",
+                &steering,
+            )
             .await;
         assert_eq!(status, StatusCode::OK);
-        let plain: Value = serde_json::from_slice(
-            &fixture.send("/api/bootstrap", &headers).await.2,
-        )
-        .unwrap();
+        let plain: Value =
+            serde_json::from_slice(&fixture.send("/api/bootstrap", &headers).await.2).unwrap();
         let steered: Value = serde_json::from_slice(&steered).unwrap();
         assert_eq!(steered, plain);
     });
@@ -626,7 +718,10 @@ fn the_me_csrf_cookie_is_forwarded_and_blocks_304() {
         let fixture = Fixture::new(Caller::Normal).await;
         let mut headers = fixture.headers(Caller::Normal);
         // A browser that has the session cookie but not yet its CSRF cookie.
-        headers.insert("cookie", format!("mw_session={}", fixture.session).parse().unwrap());
+        headers.insert(
+            "cookie",
+            format!("mw_session={}", fixture.session).parse().unwrap(),
+        );
         let (status, first, _) = fixture.send("/api/bootstrap", &headers).await;
         assert_eq!(status, StatusCode::OK);
         let cookies: Vec<_> = first
@@ -639,11 +734,18 @@ fn the_me_csrf_cookie_is_forwarded_and_blocks_304() {
             1,
             "{cookies:?}"
         );
-        assert!(cookies.iter().all(|c| !c.starts_with("mw_session=")), "{cookies:?}");
+        assert!(
+            cookies.iter().all(|c| !c.starts_with("mw_session=")),
+            "{cookies:?}"
+        );
         let etag = first[header::ETAG].to_str().unwrap().to_owned();
         headers.insert(header::IF_NONE_MATCH, etag.parse().unwrap());
         let (status, again, _) = fixture.send("/api/bootstrap", &headers).await;
-        assert_eq!(status, StatusCode::OK, "a response that sets a cookie is never 304");
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "a response that sets a cookie is never 304"
+        );
         assert!(again.get(header::SET_COOKIE).is_some());
     });
 }
@@ -661,7 +763,10 @@ fn statements_per_bootstrap_are_recorded() {
         };
         let delta = |a: (u64, u64, u64), b: (u64, u64, u64)| (b.0 - a.0, b.1 - a.1, b.2 - a.2);
         // Warm caches once.
-        assert_eq!(fixture.send("/api/bootstrap", &headers).await.0, StatusCode::OK);
+        assert_eq!(
+            fixture.send("/api/bootstrap", &headers).await.0,
+            StatusCode::OK
+        );
         let mut boots = Vec::new();
         let mut directs = Vec::new();
         for _ in 0..3 {
@@ -670,7 +775,8 @@ fn statements_per_bootstrap_are_recorded() {
             let after = total(mw_store::pool_telemetry::process_snapshot());
             assert_eq!(status, StatusCode::OK);
             boots.push(delta(before, after));
-            let me: Value = serde_json::from_slice::<Value>(&bytes).unwrap()["sections"]["me"].clone();
+            let me: Value =
+                serde_json::from_slice::<Value>(&bytes).unwrap()["sections"]["me"].clone();
             let before = total(mw_store::pool_telemetry::process_snapshot());
             for (name, path) in ROWS {
                 fixture.send(&direct_uri(name, path, &me), &headers).await;
@@ -692,4 +798,3 @@ fn statements_per_bootstrap_are_recorded() {
         assert!(boot + 5 >= direct, "bootstrap {boot} vs direct {direct}");
     });
 }
-

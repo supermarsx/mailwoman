@@ -33,8 +33,6 @@ use mw_engine::Engine;
 use mw_jmap::JmapClient;
 use mw_store::{Credentials, NativeSessionRow, ServerKey, Store};
 
-mod mail_refresh;
-mod bootstrap;
 mod analytics_adapter;
 mod analytics_config;
 mod analytics_routes;
@@ -44,45 +42,47 @@ mod appearance_customization;
 pub mod arf;
 mod attachment_policy;
 mod attachment_preview;
+mod bootstrap;
 mod branding_routes;
+mod breach;
+mod breach_model;
 mod client_access;
+mod client_errors;
+mod client_errors_symbolicate;
+mod client_timing;
 mod config_routes;
+mod consent_ledger;
+mod cookie_consent;
 mod delivery_status;
-mod list_unsubscribe;
 pub mod dlp;
+mod dsr;
+mod dsr_data;
 pub mod engine_mode;
+pub mod erasure_cmd;
+mod folder_export;
 pub mod fonts;
 pub mod hardening;
 pub mod holidays;
 pub mod http_metrics;
 mod idempotency;
-mod request_bytes;
 mod inbound_allowlist;
 pub mod inbound_http;
 pub mod knobs;
+mod list_unsubscribe;
 mod login_failure;
-mod notification_policy;
-pub mod push;
-pub mod runtime_workers;
-mod websocket_actions;
-pub mod push_relay;
-mod client_errors;
-mod client_errors_symbolicate;
-mod client_timing;
-mod metrics_persist;
-mod breach;
-mod breach_model;
-mod dsr;
-mod scrub_admin;
-pub mod erasure_cmd;
-mod dsr_data;
-mod folder_export;
-mod selection_export;
+mod mail_refresh;
 mod message_export;
-mod cookie_consent;
-mod consent_ledger;
+mod metrics_persist;
+mod notification_policy;
 mod privacy_overview;
+pub mod push;
+pub mod push_relay;
 mod rate_leeway;
+mod request_bytes;
+pub mod runtime_workers;
+mod scrub_admin;
+mod selection_export;
+mod websocket_actions;
 
 /// Forget the cached `ratelimit.*` values (tests and tools; they otherwise expire in seconds).
 #[doc(hidden)]
@@ -99,28 +99,30 @@ pub async fn consent_allowed(store: &mw_store::Store, account_id: &str, purpose:
 mod compliance;
 mod compliance_governance;
 mod operational_incidents;
-mod product_security;
 mod product_build_info;
+mod product_security;
 pub use product_build_info::ProductBuildInfo;
 #[cfg(test)]
 mod core_test_build_info;
-#[cfg(test)]
-pub use core_test_build_info::{build_app, build_app_full, build_app_with_push, build_app_with_sso_mock};
 #[cfg(all(test, feature = "load-test-fixtures"))]
 pub use core_test_build_info::build_app_with_fixture_engine;
-mod compliance_mail;
+#[cfg(test)]
+pub use core_test_build_info::{
+    build_app, build_app_full, build_app_with_push, build_app_with_sso_mock,
+};
 mod compliance_dpia;
+mod compliance_mail;
 mod compliance_policy;
 mod cookie_inventory;
-mod request_history;
+mod health_access;
 mod http_telemetry;
+mod public_asset_cache;
+mod public_asset_compression;
+mod request_history;
 pub mod server_key;
 pub mod sharing;
 mod source_bans;
-mod health_access;
 mod static_resilience;
-mod public_asset_cache;
-mod public_asset_compression;
 pub mod tls;
 pub mod watermark;
 pub mod wkd;
@@ -132,9 +134,9 @@ pub mod admin;
 pub mod errors;
 pub mod mcp;
 pub mod oauth;
+pub mod observability;
 /// Reverse-proxy settings: start-up validation and the unused-forwarded-header warning (t56).
 pub mod proxy_posture;
-pub mod observability;
 pub mod rest;
 pub mod telemetry_config;
 mod telemetry_routes;
@@ -144,8 +146,8 @@ pub mod webhooks;
 // implemented and mounted into the V7 route group in `router()` below.
 pub mod assist;
 pub mod directory;
-mod jmap_limits;
 mod jmap_discovery;
+mod jmap_limits;
 pub mod nextcloud;
 mod nextcloud_accounts;
 mod nextcloud_config;
@@ -160,9 +162,9 @@ mod packages;
 mod packages_model;
 pub mod passwd;
 pub mod plugins;
-mod provider_oauth;
 mod primary_identity;
 mod private_etag;
+mod provider_oauth;
 // V7 MOUNT/WIRE (plan §3 e14): builds + injects the five V7 extensions, backs the
 // host-service seams, and the extra endpoints. Owned by e14.
 pub mod v7_mount;
@@ -196,20 +198,20 @@ mod encryption_status;
 /// The local country database, managed from the console (t96).
 #[doc(hidden)]
 pub mod geoip;
-mod request_budget;
 mod protocol_guard;
-mod request_protection;
+mod published_guard_context;
 #[allow(dead_code)]
 mod published_guard_inputs;
-mod published_guard_context;
+mod request_budget;
 mod request_inputs;
+mod request_protection;
 pub use request_inputs::freeze_environment;
+mod guard_snapshot_startup;
+#[cfg(feature = "load-test-fixtures")]
+pub mod request_inputs_fixture;
 /// t34 modes: startup validation and the graceful-shutdown drain.
 pub mod t34_modes;
-mod guard_snapshot_startup;
-#[cfg(feature="load-test-fixtures")]
-pub mod request_inputs_fixture;
-#[cfg(feature="load-test-fixtures")]
+#[cfg(feature = "load-test-fixtures")]
 pub use request_protection::write_behind::fixture_snapshot as request_protection_fixture_snapshot;
 mod sanitize_gate;
 mod security_center;
@@ -227,27 +229,31 @@ pub async fn flush_trust_tiers() {
     trust_tier::flush_on_shutdown().await;
     metrics_persist::flush_on_shutdown().await;
 }
-pub async fn flush_http_telemetry() -> bool { http_telemetry::shutdown().await }
+pub async fn flush_http_telemetry() -> bool {
+    http_telemetry::shutdown().await
+}
 /// Stop accepting socket actions and honestly bound owned-action draining.
 /// Call after stopping HTTP acceptance; false means a sent action is uncertain.
-pub async fn shutdown_websocket_actions()->bool {websocket_actions::cookie_delivery::shutdown_all().await}
+pub async fn shutdown_websocket_actions() -> bool {
+    websocket_actions::cookie_delivery::shutdown_all().await
+}
 
 /// Payload-free health of optional response-telemetry collection.
 pub fn http_telemetry_snapshot() -> serde_json::Value {
     serde_json::to_value(http_telemetry::snapshot()).unwrap_or_default()
 }
+mod account_geo_history;
+mod account_signin_geo;
+mod geo_lookup;
+mod notification_center;
 mod sec_cfg;
 mod security_alerts;
-mod notification_center;
 mod session_binding;
 mod session_persistence;
 mod session_theft;
 mod session_watch;
 mod signin_spike;
 mod signin_spray;
-mod account_geo_history;
-mod account_signin_geo;
-mod geo_lookup;
 pub(crate) mod step_up;
 pub mod twofa_routes;
 mod user_lifecycle;
@@ -263,41 +269,41 @@ mod active_sync_upstream_policy;
 mod active_sync_upstream_send;
 pub mod image_proxy;
 pub mod import_routes;
-mod newly_effective;
-mod well_known;
 mod linked_accounts;
 mod linked_login;
 mod maintenance_mode;
+mod newly_effective;
 pub mod prefs_routes;
+mod well_known;
 // 26.20 t32-e10b (f01): the settings model C — the registry (keys, types,
 // defaults, scopes, environment precedence, the limit ceiling) and its routes.
 mod admin_dashboard;
 mod admin_database;
-mod background_maintenance;
-mod jmap_submission;
 pub mod application_logs;
 mod audit_projection;
 mod auth_logs;
-mod retention_rules;
-mod retention_tiers;
-mod user_retention;
+mod background_maintenance;
+mod delete_policy;
 mod diagnostics;
-#[doc(hidden)]
-pub mod fixture_profile;
-mod shared_route;
 mod feature_gate;
 mod feature_jmap;
-mod delete_policy;
-mod message_headers;
 mod features;
+#[doc(hidden)]
+pub mod fixture_profile;
 mod health_probes;
 mod hosting_connections;
 mod hosting_operations;
 mod hosting_transport;
+mod jmap_submission;
+mod message_headers;
+mod retention_rules;
+mod retention_tiers;
 pub mod settings_registry;
 mod settings_request_revision;
 pub mod settings_routes;
+mod shared_route;
 mod ssh_tunnels;
+mod user_retention;
 mod user_router;
 // t16 (26.16, e10) A9: a runtime ManageSieve caller — compile the account's rules to
 // a Sieve script and upload+activate it on the user's ManageSieve server.
@@ -330,14 +336,14 @@ pub mod domain_probe;
 pub(crate) mod domain_provider;
 mod domain_routes;
 mod domain_security;
-mod smtp_transport_policy;
 mod domain_selection;
 pub mod domain_transport;
 mod domain_upgrade;
 mod integration_directory;
-mod remote_policy;
 mod pdf_assets;
 mod pdf_viewer;
+mod remote_policy;
+mod smtp_transport_policy;
 mod upstream_resolve;
 mod username_format;
 // t32-h10: the answer for a request nothing else handled (a page for a browser
@@ -1034,7 +1040,7 @@ pub(crate) struct AppStateInner {
     #[allow(dead_code)]
     metrics_recorder: Arc<metrics_persist::Recorder>,
     store: Store,
-    native_publication:Option<Arc<feature_gate::native_metadata_admission::publication::Worker>>,
+    native_publication: Option<Arc<feature_gate::native_metadata_admission::publication::Worker>>,
     pub(crate) scheduler: Arc<jobs::Scheduler>,
     render_bin: Option<PathBuf>,
     sanitize_gate: sanitize_gate::Gate,
@@ -1166,17 +1172,20 @@ pub(crate) struct V6State {
 // Direct implementation-crate hosts must supply complete immutable build facts.
 // The stable mw-server facade retains the historical constructor signatures.
 #[cfg(not(test))]
+pub use build_app_full_with_info as build_app_full;
+#[cfg(all(not(test), feature = "load-test-fixtures"))]
+pub use build_app_with_fixture_engine_and_info as build_app_with_fixture_engine;
+#[cfg(not(test))]
 pub use build_app_with_info as build_app;
 #[cfg(not(test))]
 pub use build_app_with_push_and_info as build_app_with_push;
 #[cfg(not(test))]
-pub use build_app_full_with_info as build_app_full;
-#[cfg(not(test))]
 pub use build_app_with_sso_mock_and_info as build_app_with_sso_mock;
-#[cfg(all(not(test), feature = "load-test-fixtures"))]
-pub use build_app_with_fixture_engine_and_info as build_app_with_fixture_engine;
 /// Build the fully-wired axum application from configuration.
-pub async fn build_app_with_info(config: AppConfig, info: ProductBuildInfo) -> anyhow::Result<Router> {
+pub async fn build_app_with_info(
+    config: AppConfig,
+    info: ProductBuildInfo,
+) -> anyhow::Result<Router> {
     Ok(build_app_with_push_and_info(config, info).await?.0)
 }
 
@@ -1200,7 +1209,10 @@ pub async fn build_admin(
 /// channel. In engine mode the handle mirrors the `Engine` broadcast; tests use
 /// the returned handle to inject synthetic `StateChange`s and prove the WS/SSE
 /// wire path without a live engine. V6 config is sourced from the environment.
-pub async fn build_app_with_push_and_info(config: AppConfig, info: ProductBuildInfo) -> anyhow::Result<(Router, PushHandle)> {
+pub async fn build_app_with_push_and_info(
+    config: AppConfig,
+    info: ProductBuildInfo,
+) -> anyhow::Result<(Router, PushHandle)> {
     build_app_full_with_info(config, V6Config::from_env(), info).await
 }
 
@@ -1225,8 +1237,18 @@ pub async fn build_app_with_fixture_engine_and_info(
     factory: impl FnOnce(&Store) -> Arc<mw_engine::Engine> + Send + 'static,
     info: ProductBuildInfo,
 ) -> anyhow::Result<(Router, PushHandle)> {
-    anyhow::ensure!(config.mode == ServerMode::Engine, "fixture engine requires engine mode");
-    build_app_inner(config, v6config, sso::SsoProviderSource::Store, Some(Box::new(factory)), info).await
+    anyhow::ensure!(
+        config.mode == ServerMode::Engine,
+        "fixture engine requires engine mode"
+    );
+    build_app_inner(
+        config,
+        v6config,
+        sso::SsoProviderSource::Store,
+        Some(Box::new(factory)),
+        info,
+    )
+    .await
 }
 
 /// Test seam (t9-e3 `sso_e2e`): build the app with mock [`mw_sso::SsoLogin`]
@@ -1268,7 +1290,10 @@ async fn build_app_inner(
     observability::log_files::install_file_key(key.clone());
     encryption_status::remember_database(&config.db_path);
     let store = Store::open(&config.db_path, key.clone()).await?;
-    store.recover_online_conversion().await.map_err(anyhow::Error::msg)?;
+    store
+        .recover_online_conversion()
+        .await
+        .map_err(anyhow::Error::msg)?;
     // Attachment upload store (t15): when `MW_UPLOAD_DIR` is configured, seal + write
     // uploaded blobs to that filesystem backend. Unset → the store keeps its default
     // fail-closed backend (an upload attempt returns an error, never a plaintext blob).
@@ -1548,7 +1573,9 @@ async fn build_app_inner(
     pdf_assets::log_startup_audit(config.web_dir.as_deref());
     let retained_public_assets = retained_assets(&config.db_path, config.web_dir.as_deref()).await;
     let public_assets = public_asset_cache::Cache::new(
-        config.web_dir.clone(), Arc::from(base_path.as_str()), retained_public_assets,
+        config.web_dir.clone(),
+        Arc::from(base_path.as_str()),
+        retained_public_assets,
     );
     public_assets.refresh(&store).await;
     public_assets.start(store.clone());
@@ -1556,10 +1583,15 @@ async fn build_app_inner(
         readiness: Default::default(),
         probe_traffic: Default::default(),
         product_build_info,
-        resource_data_path: store.uses_sqlite()
+        resource_data_path: store
+            .uses_sqlite()
             .then(|| mw_store::encryption::sqlite_file_from_dsn(&config.db_path))
             .flatten()
-            .and_then(|path| path.parent().filter(|parent| !parent.as_os_str().is_empty()).map(Path::to_path_buf))
+            .and_then(|path| {
+                path.parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                    .map(Path::to_path_buf)
+            })
             .unwrap_or_else(|| PathBuf::from(".")),
         started_at: std::time::SystemTime::now(),
         started: std::time::Instant::now(),
@@ -1569,7 +1601,9 @@ async fn build_app_inner(
         websocket_actions: websocket_actions::cookie_delivery::Service::new(),
         client_timing: client_timing::Recorder::start(store.clone()),
         metrics_recorder: metrics_persist::start(store.clone()),
-        native_publication: engine.as_ref().and_then(|_|feature_gate::native_metadata_admission::publication::Worker::start(store.clone())),
+        native_publication: engine.as_ref().and_then(|_| {
+            feature_gate::native_metadata_admission::publication::Worker::start(store.clone())
+        }),
         store,
         scheduler: jobs::new_scheduler(),
         render_bin,
@@ -1636,10 +1670,7 @@ async fn start_probe_refresh(state: &AppState) {
                 health_probes::PROBE_TIMEOUT,
                 state.request_protection.protocol.get(&state.store)
             ),
-            tokio::time::timeout(
-                health_probes::PROBE_TIMEOUT,
-                state.readiness.refresh(state)
-            )
+            tokio::time::timeout(health_probes::PROBE_TIMEOUT, state.readiness.refresh(state))
         );
     }
 
@@ -1843,10 +1874,20 @@ fn router(
             get(jmap_download),
         )
         .route("/jmap/upload/{accountId}", post(jmap_upload))
-        .route("/api/export/selection", post(selection_export::prepare).layer(axum::extract::DefaultBodyLimit::max(4 * 1024 * 1024)))
-        .route("/api/export/selection/{file}", get(selection_export::download))
+        .route(
+            "/api/export/selection",
+            post(selection_export::prepare)
+                .layer(axum::extract::DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
+        .route(
+            "/api/export/selection/{file}",
+            get(selection_export::download),
+        )
         .route("/api/export/{stableId}", get(export_message))
-        .route("/api/export/folder/{file}", get(folder_export::export_folder))
+        .route(
+            "/api/export/folder/{file}",
+            get(folder_export::export_folder),
+        )
         // ── V3 PIM endpoints: Mailwoman-native calendar/address-book sharing
         // (ACL-checked serving of a collection to another principal) + the
         // holiday-feed. Handlers are live. ──
@@ -1890,18 +1931,27 @@ fn router(
         })
         .fallback(static_handler)
         // t99: strong ETag + 304 on private JSON reads that set no caching posture.
-        .layer(shared_route::wrap(axum::middleware::from_fn(private_etag::layer)))
-        .layer(shared_route::wrap(middleware::from_fn_with_state(state.clone(), security_center::device_recognition::layer)))
+        .layer(shared_route::wrap(axum::middleware::from_fn(
+            private_etag::layer,
+        )))
+        .layer(shared_route::wrap(middleware::from_fn_with_state(
+            state.clone(),
+            security_center::device_recognition::layer,
+        )))
         // t91: innermost, so it sees only requests every guard below admitted.
         // A request without `Idempotency-Key` passes through untouched.
         .layer(shared_route::wrap(middleware::from_fn(idempotency::layer)))
         // t55: charge large request bodies against the byte budget before they
         // are buffered (outside idempotency, whose key hash buffers the body).
-        .layer(shared_route::wrap(middleware::from_fn(request_bytes::layer)))
+        .layer(shared_route::wrap(middleware::from_fn(
+            request_bytes::layer,
+        )))
         // t50hp-e9: inside every guard: one source observation for the
         // decisions the guards deferred (request_inputs::decision_boundary),
         // before the inner layers and the handler. No-op without a frame.
-        .layer(shared_route::wrap(middleware::from_fn(request_inputs::settle_layer)))
+        .layer(shared_route::wrap(middleware::from_fn(
+            request_inputs::settle_layer,
+        )))
         // t98: feature profiles: refuse a feature that is off for the subject.
         .layer(shared_route::wrap(middleware::from_fn_with_state(
             state.clone(),
@@ -1959,7 +2009,10 @@ fn router(
         // V5 (plan §2.2; t31 D10): CORS/preflight for the native shell origins
         // (the Tauri origins plus `MW_NATIVE_ORIGINS`). Any other origin passes
         // through untouched, so the browser path emits no `Access-Control-*` headers.
-        .layer(shared_route::wrap(middleware::from_fn_with_state(state.clone(), native_cors)))
+        .layer(shared_route::wrap(middleware::from_fn_with_state(
+            state.clone(),
+            native_cors,
+        )))
         // t49: HTTP protocol anomaly guard (framing, Host, request target, ...).
         // Outside every routing, auth and body-parsing layer; /healthz and
         // /readyz are never refused by it.
@@ -1983,26 +2036,37 @@ fn router(
         // own actual Origin/CSRF proof is required before translation; all the
         // normal source/session/policy guards remain inside this layer.
         .layer(shared_route::wrap(middleware::from_fn_with_state(
-            state.clone(),websocket_actions::cookie_delivery::prepare,
+            state.clone(),
+            websocket_actions::cookie_delivery::prepare,
         )))
         // Outermost: security headers on every response (incl. guard rejections).
         .layer(shared_route::wrap(middleware::from_fn_with_state(
             state.clone(),
             security_headers,
         )))
-        .layer(shared_route::wrap(middleware::from_fn(rate_leeway::observe)))
+        .layer(shared_route::wrap(middleware::from_fn(
+            rate_leeway::observe,
+        )))
         .layer(shared_route::wrap(middleware::from_fn_with_state(
             state.clone(),
             http_metrics::layer,
         )))
-        .layer(shared_route::wrap(middleware::from_fn(fixture_profile::request)))
+        .layer(shared_route::wrap(middleware::from_fn(
+            fixture_profile::request,
+        )))
         // Header-only scope setup. No policy read/body parse until an existing
         // owning guard asks for its configuration.
-        .layer(shared_route::wrap(middleware::from_fn_with_state(state.clone(),published_guard_context::layer)))
-        .layer(shared_route::wrap(middleware::from_fn_with_state(state.clone(),request_inputs::layer)))
+        .layer(shared_route::wrap(middleware::from_fn_with_state(
+            state.clone(),
+            published_guard_context::layer,
+        )))
+        .layer(shared_route::wrap(middleware::from_fn_with_state(
+            state.clone(),
+            request_inputs::layer,
+        )))
         .with_state(state.clone());
     // t20 B4: also serve the whole thing under `MW_BASE_PATH`. No-op when unset.
-    let dispatcher=websocket_actions::Dispatcher(app.clone());
+    let dispatcher = websocket_actions::Dispatcher(app.clone());
     mount_under_base_path(app.layer(Extension(dispatcher)), &state.base_path)
 }
 
@@ -2198,10 +2262,16 @@ async fn security_headers(State(state): State<AppState>, req: Request, next: Nex
         .extensions_mut()
         .remove::<appearance_customization::AppearanceSandboxResponse>()
         .is_some();
-    let pdf_frame = resp.extensions_mut().remove::<pdf_viewer::PdfViewerResponse>().is_some();
+    let pdf_frame = resp
+        .extensions_mut()
+        .remove::<pdf_viewer::PdfViewerResponse>()
+        .is_some();
     let isolated_frame = reader_frame || appearance_frame || pdf_frame;
     // Only generated public policy documents admit their fixed, hashed theme bridge.
-    let public_policy = resp.extensions_mut().remove::<compliance::PublicPolicyResponse>().is_some();
+    let public_policy = resp
+        .extensions_mut()
+        .remove::<compliance::PublicPolicyResponse>()
+        .is_some();
     // Only our fixed, script-free entry form may submit to this origin. Neither
     // a request header nor upstream HTML can set this response marker.
     let client_gate_page = resp
@@ -2879,7 +2949,7 @@ async fn login(
             &headers,
             &ext,
             twofa_routes::SessionArgs {
-                linked_access:false,
+                linked_access: false,
                 authentication_method: "password",
                 primary_identity,
                 account_id,
@@ -2997,9 +3067,7 @@ async fn header_auth_login(
         }
         match attempt {
             Ok((id, _)) => account_id = id,
-            Err(error)
-                if error.reason == login_failure::LoginFailureReason::NewUserRefused =>
-            {
+            Err(error) if error.reason == login_failure::LoginFailureReason::NewUserRefused => {
                 return Some(signin_policy::refusal_response(
                     signin_policy::explains(&state.store).await,
                 ));
@@ -3028,7 +3096,7 @@ async fn header_auth_login(
             headers,
             ext,
             twofa_routes::SessionArgs {
-                linked_access:false,
+                linked_access: false,
                 authentication_method: "header-auth",
                 primary_identity,
                 account_id,
@@ -3104,7 +3172,12 @@ fn header_auth_peer_allowed_with(raw_list: &str, peer: Option<std::net::IpAddr>)
 /// bind (or, fail-closed, a bind error while enabled) is the uniform 401. Off by
 /// default → `Ok(())`, leaving the mail backend as the sole authority.
 async fn directory_bind_gate(state: &AppState, user: &str, pass: &str) -> Result<(), &'static str> {
-    let precheck = newly_effective::flag(&state.store, "signin.ldapBindPrecheck", &newly_effective::global()).await;
+    let precheck = newly_effective::flag(
+        &state.store,
+        "signin.ldapBindPrecheck",
+        &newly_effective::global(),
+    )
+    .await;
     if !precheck {
         return Ok(());
     }
@@ -3153,7 +3226,16 @@ pub(crate) async fn finish_login(
     username: &str,
     client_type: Option<&str>,
 ) -> Response {
-    finish_login_ext(state, id, account_id, username, client_type, json!({}), false).await
+    finish_login_ext(
+        state,
+        id,
+        account_id,
+        username,
+        client_type,
+        json!({}),
+        false,
+    )
+    .await
 }
 
 /// Like [`finish_login`] but merges the object `extra` into the success body. The
@@ -3171,11 +3253,18 @@ pub(crate) async fn finish_login_ext(
     if !linked_access {
         match state.store.get_session(id).await {
             Ok(session) => match linked_login::blocked(state, &session).await {
-                Ok(true) => { let _=state.store.delete_session(id).await;state.sessions.forget(id);return unauthorized(); },
-                Ok(false) => {},
-                Err(error) => {let _=state.store.delete_session(id).await;return account_gate::unavailable("linked login policy",error);}
+                Ok(true) => {
+                    let _ = state.store.delete_session(id).await;
+                    state.sessions.forget(id);
+                    return unauthorized();
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    let _ = state.store.delete_session(id).await;
+                    return account_gate::unavailable("linked login policy", error);
+                }
             },
-            Err(error) => return account_gate::unavailable("linked login session",error),
+            Err(error) => return account_gate::unavailable("linked login session", error),
         }
     }
     let storage_authority = match state.store.session_storage_authority(id).await {
@@ -3256,32 +3345,31 @@ async fn engine_login(
         signin_policy::Kind::Mail
     };
     let (attempt, refused) = signin_policy::scoped(kind, async {
-    match domain_provider::SelectedEws::for_login(&state.store, &body.username).await
-    {
-        Ok(Some(selected)) => {
-            if !selected
-                .config
-                .endpoint()
-                .is_ok_and(|endpoint| endpoint.as_str() == server_url)
-            {
-                Err(login_failure::LoginFailure::new(
-                    login_failure::LoginFailureReason::Policy,
-                ))
-            } else if let Some(registry) = ext.get::<plugins::PluginRegistry>() {
-                domain_provider::login(engine, registry, selected, &body.password).await
-            } else {
-                Err(login_failure::LoginFailure::new(
-                    login_failure::LoginFailureReason::NotConfigured,
-                ))
+        match domain_provider::SelectedEws::for_login(&state.store, &body.username).await {
+            Ok(Some(selected)) => {
+                if !selected
+                    .config
+                    .endpoint()
+                    .is_ok_and(|endpoint| endpoint.as_str() == server_url)
+                {
+                    Err(login_failure::LoginFailure::new(
+                        login_failure::LoginFailureReason::Policy,
+                    ))
+                } else if let Some(registry) = ext.get::<plugins::PluginRegistry>() {
+                    domain_provider::login(engine, registry, selected, &body.password).await
+                } else {
+                    Err(login_failure::LoginFailure::new(
+                        login_failure::LoginFailureReason::NotConfigured,
+                    ))
+                }
             }
+            Ok(None) => {
+                engine_mode::engine_login(engine, server_url, &body.username, &body.password).await
+            }
+            Err(_) => Err(login_failure::LoginFailure::new(
+                login_failure::LoginFailureReason::Policy,
+            )),
         }
-        Ok(None) => {
-            engine_mode::engine_login(engine, server_url, &body.username, &body.password).await
-        }
-        Err(_) => Err(login_failure::LoginFailure::new(
-            login_failure::LoginFailureReason::Policy,
-        )),
-    }
     })
     .await;
     if let Some(refused) = &refused {
@@ -3339,7 +3427,7 @@ async fn engine_login(
         headers,
         ext,
         twofa_routes::SessionArgs {
-                linked_access:false,
+            linked_access: false,
             authentication_method: "password",
             primary_identity,
             account_id,
@@ -3355,7 +3443,11 @@ async fn engine_login(
 
 /// Build a login/rotate success response: set the session cookie, mint a fresh
 /// double-submit CSRF token (cookie + body), and return the JSON payload.
-async fn authenticated_response(state: &AppState, id: &str, mut body: serde_json::Value) -> Response {
+async fn authenticated_response(
+    state: &AppState,
+    id: &str,
+    mut body: serde_json::Value,
+) -> Response {
     linked_accounts::links_changed();
     let token = state.store.session_csrf_token(id);
     if let Some(obj) = body.as_object_mut() {
@@ -3364,9 +3456,13 @@ async fn authenticated_response(state: &AppState, id: &str, mut body: serde_json
     let mut resp = Json(body).into_response();
     resp.extensions_mut().insert(signin_cooldown::SessionIssued);
     let h = resp.headers_mut();
-    match security_center::mailbox_cookies(state,id).await {
-        Ok(cookies)=>for cookie in cookies {h.append(header::SET_COOKIE,cookie);},
-        Err(response)=>return response,
+    match security_center::mailbox_cookies(state, id).await {
+        Ok(cookies) => {
+            for cookie in cookies {
+                h.append(header::SET_COOKIE, cookie);
+            }
+        }
+        Err(response) => return response,
     }
     resp
 }
@@ -3430,10 +3526,13 @@ async fn me(State(state): State<AppState>, headers: HeaderMap) -> Response {
         "accountId": session.account_id,
     });
     let storage_authority = if let Some(inputs) = request_inputs::current(&state.store).await
-        && inputs.matches_session(&session) {
+        && inputs.matches_session(&session)
+    {
         inputs.consume();
         Ok(Some(inputs.entry.guard_authority.clone()))
-    } else { state.store.session_storage_authority(&session.id).await };
+    } else {
+        state.store.session_storage_authority(&session.id).await
+    };
     match storage_authority {
         Ok(Some(authority)) => body["storageAuthority"] = json!(authority),
         Ok(None) => {}
@@ -3543,25 +3642,40 @@ async fn jmap_session(
     let session = match scoped {
         Some(s) => s,
         None => match deferred {
-            Some(features) => match feature_gate::authenticate_deferred(&state, &headers, features, &[]).await {
-                Ok(s) => s,
-                Err(feature_gate::BoundaryError::Authentication(r) | feature_gate::BoundaryError::Features(r)) => return r,
-            },
+            Some(features) => {
+                match feature_gate::authenticate_deferred(&state, &headers, features, &[]).await {
+                    Ok(s) => s,
+                    Err(
+                        feature_gate::BoundaryError::Authentication(r)
+                        | feature_gate::BoundaryError::Features(r),
+                    ) => return r,
+                }
+            }
             None => match authed(&state, &headers).await {
                 Ok(s) => s,
                 Err(r) => return r,
             },
         },
     };
-    fixture_profile::measure(fixture_profile::Phase::Handler, jmap_session_document(&state, session, scripts_only)).await
+    fixture_profile::measure(
+        fixture_profile::Phase::Handler,
+        jmap_session_document(&state, session, scripts_only),
+    )
+    .await
 }
 
-async fn jmap_session_document(state: &AppState, session: mw_store::Session, scripts_only: bool) -> Response {
+async fn jmap_session_document(
+    state: &AppState,
+    session: mw_store::Session,
+    scripts_only: bool,
+) -> Response {
     if let Some(engine) = &state.engine {
         if let Err(e) = engine_mode::ensure_account(engine, &session.account_id).await {
             // A changed published source is classified (refused) here, as in
             // `jmap_api`, not reported as an upstream error; else a no-op.
-            if let Err(response) = request_inputs::seal().await { return response; }
+            if let Err(response) = request_inputs::seal().await {
+                return response;
+            }
             tracing::warn!("engine account not available: {e}");
             return upstream_error();
         }
@@ -3595,7 +3709,9 @@ async fn jmap_session_document(state: &AppState, session: mw_store::Session, scr
         }
         // A request on published inputs (bounded mode) re-observes its source
         // after the awaits above, as `/api/me` does; otherwise a no-op.
-        if let Err(response) = request_inputs::seal().await { return response; }
+        if let Err(response) = request_inputs::seal().await {
+            return response;
+        }
         return Json(prefix_session_urls(document, &state.base_path)).into_response();
     }
     let mut upstream =
@@ -3652,8 +3768,11 @@ async fn jmap_api_route(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    fixture_profile::measure(fixture_profile::Phase::Handler,
-        jmap_api(state,source,deferred_features,headers,body)).await
+    fixture_profile::measure(
+        fixture_profile::Phase::Handler,
+        jmap_api(state, source, deferred_features, headers, body),
+    )
+    .await
 }
 
 async fn jmap_api(
@@ -3677,30 +3796,43 @@ async fn jmap_api(
             };
         }
     };
-    if let Err(response)=published_guard_context::validate_body(&body){return response;}
-    if let Err(response)=request_inputs::body_boundary(&body).await {return response;}
-    #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
-    {
-    if source.is_none()
-        && !request_inputs::active()
-        && let Some(Extension(features)) = &deferred_features
-        && let Some(response) = fixture_profile::measure(fixture_profile::Phase::AfterBody,feature_gate::try_composite_metadata(&state, &headers, &body, features)).await
-    {
+    if let Err(response) = published_guard_context::validate_body(&body) {
         return response;
     }
+    if let Err(response) = request_inputs::body_boundary(&body).await {
+        return response;
+    }
+    #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
+    {
+        if source.is_none()
+            && !request_inputs::active()
+            && let Some(Extension(features)) = &deferred_features
+            && let Some(response) = fixture_profile::measure(
+                fixture_profile::Phase::AfterBody,
+                feature_gate::try_composite_metadata(&state, &headers, &body, features),
+            )
+            .await
+        {
+            return response;
+        }
     }
     #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
     {
-    if source.is_none()
-        && !request_inputs::active()
-        && let Some(Extension(features)) = &deferred_features
-        && let Some(response) = feature_gate::try_composite_metadata(&state, &headers, &body, features).await
-    {
+        if source.is_none()
+            && !request_inputs::active()
+            && let Some(Extension(features)) = &deferred_features
+            && let Some(response) =
+                feature_gate::try_composite_metadata(&state, &headers, &body, features).await
+        {
+            return response;
+        }
+    }
+    if let Some(response) = published_guard_context::fallback_refusal(&state, &headers).await {
         return response;
     }
-    }
-    if let Some(response)=published_guard_context::fallback_refusal(&state,&headers).await{return response;}
-    let read_restart=deferred_features.as_ref().map(|Extension(features)|feature_gate::restart_observer(features));
+    let read_restart = deferred_features
+        .as_ref()
+        .map(|Extension(features)| feature_gate::restart_observer(features));
     let headless_key = matches!(
         &source,
         Some(Extension(scope_mw::RestSessionSource::Key { .. }))
@@ -3714,11 +3846,13 @@ async fn jmap_api(
     let authenticated = match source {
         Some(Extension(source)) => scope_mw::rest_session(&state, &headers, source).await,
         None => match deferred_features {
-            Some(Extension(features)) => match feature_gate::authenticate_deferred(&state, &headers, features, &body).await {
-                Ok(session)=>Ok(session),
-                Err(feature_gate::BoundaryError::Authentication(response))=>Err(response),
-                Err(feature_gate::BoundaryError::Features(response))=>return response,
-            },
+            Some(Extension(features)) => {
+                match feature_gate::authenticate_deferred(&state, &headers, features, &body).await {
+                    Ok(session) => Ok(session),
+                    Err(feature_gate::BoundaryError::Authentication(response)) => Err(response),
+                    Err(feature_gate::BoundaryError::Features(response)) => return response,
+                }
+            }
             None => authed(&state, &headers).await,
         },
     };
@@ -3774,12 +3908,18 @@ async fn jmap_api(
         if let Err(problem) = mw_engine::jmap::core::validate(&request, body.len(), true) {
             return jmap_limits::problem(problem, StatusCode::BAD_REQUEST);
         }
-        if let Some(observer)=read_restart.as_ref().filter(|observer|observer.active()) {
+        if let Some(observer) = read_restart.as_ref().filter(|observer| observer.active()) {
             // Same inputs/ordering as jmap_limits::request, retained only for
             // comparison at this restarted read's LAST full source observation.
-            let knobs=rate_leeway::knobs(&state.store,rate_leeway::domain_of(&session.username)).await;
-            if let Err(response)=observer.record_knobs(knobs) {return response;}
-            match jmap_limits::request_with_knobs(&session.account_id,knobs).await {Ok(permit)=>Some(permit),Err(response)=>return response}
+            let knobs =
+                rate_leeway::knobs(&state.store, rate_leeway::domain_of(&session.username)).await;
+            if let Err(response) = observer.record_knobs(knobs) {
+                return response;
+            }
+            match jmap_limits::request_with_knobs(&session.account_id, knobs).await {
+                Ok(permit) => Some(permit),
+                Err(response) => return response,
+            }
         } else {
             match jmap_limits::request(&state, &session.account_id, &session.username).await {
                 Ok(permit) => Some(permit),
@@ -3815,7 +3955,9 @@ async fn jmap_api(
         }
         if !echo_only && let Err(e) = engine_mode::ensure_account(engine, &session.account_id).await
         {
-            if let Err(response) = request_inputs::seal().await { return response; }
+            if let Err(response) = request_inputs::seal().await {
+                return response;
+            }
             tracing::warn!("engine account not available: {e}");
             return upstream_error();
         }
@@ -3853,16 +3995,24 @@ async fn jmap_api(
         {
             nextcloud_pim::install(engine, &state.store, &session.account_id);
         }
-        if let Some(observer)=&read_restart {
-            if let Err(response)=observer.finish(&state,&headers,&session,&body).await {return response;}
-            #[cfg(test)] observer.record_engine_dispatch();
+        if let Some(observer) = &read_restart {
+            if let Err(response) = observer.finish(&state, &headers, &session, &body).await {
+                return response;
+            }
+            #[cfg(test)]
+            observer.record_engine_dispatch();
         }
-        if let Err(response) = request_inputs::seal().await { return response; }
+        if let Err(response) = request_inputs::seal().await {
+            return response;
+        }
         #[cfg(test)]
         feature_gate::native_metadata_admission::record_ordinary_dispatch();
         #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
-        let response = fixture_profile::measure(fixture_profile::Phase::Engine,
-            engine.handle_jmap_with_sieve(&session.account_id, &request, sieve.as_mut())).await;
+        let response = fixture_profile::measure(
+            fixture_profile::Phase::Engine,
+            engine.handle_jmap_with_sieve(&session.account_id, &request, sieve.as_mut()),
+        )
+        .await;
         #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
         let response = engine
             .handle_jmap_with_sieve(&session.account_id, &request, sieve.as_mut())
@@ -3886,7 +4036,9 @@ async fn jmap_api(
             .await;
         }
         #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
-        return fixture_profile::measure_sync(fixture_profile::Phase::ResponseEncoding, || Json(response).into_response());
+        return fixture_profile::measure_sync(fixture_profile::Phase::ResponseEncoding, || {
+            Json(response).into_response()
+        });
         #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
         return Json(response).into_response();
     }
@@ -4308,10 +4460,19 @@ async fn jmap_download(
     }
     let body_use = match download_body_use::parse(&headers) {
         Ok(value) => value,
-        Err(()) => return (StatusCode::BAD_REQUEST, Json(json!({"error":"invalid body-use intent"}))).into_response(),
+        Err(()) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error":"invalid body-use intent"})),
+            )
+                .into_response();
+        }
     };
     if let Some(engine) = &state.engine {
-        match engine.fetch_blob_with_body_use(&account_id, &blob_id, body_use).await {
+        match engine
+            .fetch_blob_with_body_use(&account_id, &blob_id, body_use)
+            .await
+        {
             Ok(Some(blob)) => {
                 if blob_id.starts_with('U')
                     && (!policy.allowed_extensions.is_empty()
@@ -4589,9 +4750,7 @@ async fn jmap_upload(
     // Engine mode seals the body while it is read (t55): one chunk in memory,
     // not the whole upload plus a sealed copy. The script-only path (small,
     // checked as UTF-8 first) and proxy mode (forwarded upstream) still read it.
-    if !scripts_only
-        && let Some(engine) = &state.engine
-    {
+    if !scripts_only && let Some(engine) = &state.engine {
         let mut stream = body.into_data_stream();
         return match engine
             .store()
@@ -4975,14 +5134,7 @@ async fn export_message(
         )
             .into_response();
     };
-    if let Err(response) = message_export::gate(
-        &state,
-        &session,
-        &stable_id,
-        ext,
-    )
-    .await
-    {
+    if let Err(response) = message_export::gate(&state, &session, &stable_id, ext).await {
         return response;
     }
     // The whole-message blob path yields the raw RFC822 bytes mw-export consumes.
@@ -5349,7 +5501,12 @@ async fn arf_report(
         Some(a) => Some(a),
         None => {
             let domain = admin_ctx::domain_of(&session.username);
-            newly_effective::text(&state.store, "abuse.reportAddress", &newly_effective::domain(&domain)).await
+            newly_effective::text(
+                &state.store,
+                "abuse.reportAddress",
+                &newly_effective::domain(&domain),
+            )
+            .await
         }
     };
     let Some(abuse) = abuse else {
@@ -5491,13 +5648,21 @@ async fn sanitize(
             .into_response();
     }
     let cache_key = sanitize_gate::key(&body.html);
-    match state.sanitize_gate.run(cache_key, |slot| render_html(&state, body.html, slot)).await {
+    match state
+        .sanitize_gate
+        .run(cache_key, |slot| render_html(&state, body.html, slot))
+        .await
+    {
         Ok(clean) => Json(json!({ "html": clean.as_ref(), "csp": MESSAGE_CSP })).into_response(),
         Err(response) => response,
     }
 }
 
-async fn render_html(state: &AppState, html: String, slot: tokio::sync::SemaphorePermit<'static>) -> Result<String, Response> {
+async fn render_html(
+    state: &AppState,
+    html: String,
+    slot: tokio::sync::SemaphorePermit<'static>,
+) -> Result<String, Response> {
     match &state.render_bin {
         Some(bin) => match health_probes::track_render(run_render_child(bin, &html)).await {
             Ok(html) => return Ok(html),
@@ -6131,7 +6296,11 @@ async fn serve_asset(
         return Ok(None);
     };
     let mime = mime_guess::from_path(path).first_or_octet_stream();
-    let mime = if path.ends_with(".ftl") {"text/plain; charset=utf-8"} else {mime.as_ref()};
+    let mime = if path.ends_with(".ftl") {
+        "text/plain; charset=utf-8"
+    } else {
+        mime.as_ref()
+    };
     let mut response = asset_response_prepared(path, mime, &asset, req);
     allow_worker_scope(&mut response, path, &state.base_path);
     Ok(Some(response))
@@ -6171,7 +6340,6 @@ async fn read_asset_async(
         .await?
         .map(|asset| asset.bytes.to_vec()))
 }
-
 
 /// The marker [`serve_console_shell`] puts in the console page, and only there.
 /// `apps/web/src/api/adminPath.ts` reads it; with it, the web app takes its own
@@ -6351,32 +6519,63 @@ fn asset_response_prepared(
     asset: &public_asset_cache::Prepared,
     req: &HeaderMap,
 ) -> Response {
-    let mime = if path.ends_with(".ftl") {"text/plain; charset=utf-8"}else{mime};
+    let mime = if path.ends_with(".ftl") {
+        "text/plain; charset=utf-8"
+    } else {
+        mime
+    };
     let selected = if asset.compressible {
-        match public_asset_compression::negotiate(req,&asset.encodings) {
-            Ok(coding)=>coding,
-            Err(())=>{
-                let mut response=(StatusCode::NOT_ACCEPTABLE,"No acceptable static representation.\n").into_response();
-                response.headers_mut().insert(header::VARY,HeaderValue::from_static("Accept-Encoding"));
-                response.headers_mut().insert(header::CACHE_CONTROL,HeaderValue::from_static("no-store"));
+        match public_asset_compression::negotiate(req, &asset.encodings) {
+            Ok(coding) => coding,
+            Err(()) => {
+                let mut response = (
+                    StatusCode::NOT_ACCEPTABLE,
+                    "No acceptable static representation.\n",
+                )
+                    .into_response();
+                response
+                    .headers_mut()
+                    .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
                 return response;
             }
         }
-    }else{public_asset_compression::Coding::Identity};
-    let encoded=asset.encodings.get(selected);
-    let bytes=encoded.map_or(&asset.bytes,|value|&value.bytes);
-    let etag=encoded.map_or(&asset.etag,|value|&value.etag);
-    let cache_control=if is_content_hashed(path){"public, max-age=31536000, immutable"}else{"no-cache"};
-    let unchanged=etag_matches(req,etag.to_str().expect("content hash header"));
-    let mut response=if unchanged {StatusCode::NOT_MODIFIED.into_response()}else{Response::new(Body::from(bytes.clone()))};
-    let h=response.headers_mut();
-    h.insert(header::CACHE_CONTROL,HeaderValue::from_static(cache_control));
-    h.insert(header::ETAG,etag.clone());
-    if asset.compressible {h.append(header::VARY,HeaderValue::from_static("Accept-Encoding"));}
-    if let Some(encoding)=selected.name(){h.insert(header::CONTENT_ENCODING,HeaderValue::from_static(encoding));}
+    } else {
+        public_asset_compression::Coding::Identity
+    };
+    let encoded = asset.encodings.get(selected);
+    let bytes = encoded.map_or(&asset.bytes, |value| &value.bytes);
+    let etag = encoded.map_or(&asset.etag, |value| &value.etag);
+    let cache_control = if is_content_hashed(path) {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    let unchanged = etag_matches(req, etag.to_str().expect("content hash header"));
+    let mut response = if unchanged {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        Response::new(Body::from(bytes.clone()))
+    };
+    let h = response.headers_mut();
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control),
+    );
+    h.insert(header::ETAG, etag.clone());
+    if asset.compressible {
+        h.append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
+    if let Some(encoding) = selected.name() {
+        h.insert(header::CONTENT_ENCODING, HeaderValue::from_static(encoding));
+    }
     if !unchanged {
-        if let Ok(value)=HeaderValue::from_str(mime){h.insert(header::CONTENT_TYPE,value);}
-        h.insert(header::CONTENT_LENGTH,HeaderValue::from(bytes.len()));
+        if let Ok(value) = HeaderValue::from_str(mime) {
+            h.insert(header::CONTENT_TYPE, value);
+        }
+        h.insert(header::CONTENT_LENGTH, HeaderValue::from(bytes.len()));
     }
     response
 }
@@ -6506,14 +6705,25 @@ pub(crate) fn cookie_value(headers: &HeaderMap) -> Option<String> {
 /// Every session-authed handler calls this, so a held account reaches nothing but
 /// the handlers that call [`authed_with_gate`] instead.
 pub(crate) async fn mailbox_target_fence(
-    state: &AppState, session: &mw_store::Session, headers: &HeaderMap,
+    state: &AppState,
+    session: &mw_store::Session,
+    headers: &HeaderMap,
 ) -> Result<(), Response> {
     const AUTHORITY: &str = "x-mailwoman-storage-authority";
-    let Some(_authority) = headers.get(AUTHORITY) else { return Ok(()); };
-    if headers.get("x-mailwoman-account").and_then(|value| value.to_str().ok()) != Some(session.account_id.as_str()) {
+    let Some(_authority) = headers.get(AUTHORITY) else {
+        return Ok(());
+    };
+    if headers
+        .get("x-mailwoman-account")
+        .and_then(|value| value.to_str().ok())
+        != Some(session.account_id.as_str())
+    {
         return Err(StatusCode::CONFLICT.into_response());
     }
-    let expected = state.store.session_storage_authority(&session.id).await
+    let expected = state
+        .store
+        .session_storage_authority(&session.id)
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())?;
     if !mailbox_target_matches(session, headers, expected.as_deref()) {
         return Err(StatusCode::CONFLICT.into_response());
@@ -6527,12 +6737,22 @@ pub(crate) fn mailbox_target_matches(
     headers: &HeaderMap,
     expected: Option<&str>,
 ) -> bool {
-    mailbox_target_matches_account(&session.account_id,headers,expected)
+    mailbox_target_matches_account(&session.account_id, headers, expected)
 }
-pub(crate) fn mailbox_target_matches_account(account:&str,headers:&HeaderMap,expected:Option<&str>)->bool {
-    let Some(authority) = headers.get("x-mailwoman-storage-authority") else { return true; };
-    headers.get("x-mailwoman-account").and_then(|value| value.to_str().ok()) == Some(account)
-        && expected.is_some() && expected == authority.to_str().ok()
+pub(crate) fn mailbox_target_matches_account(
+    account: &str,
+    headers: &HeaderMap,
+    expected: Option<&str>,
+) -> bool {
+    let Some(authority) = headers.get("x-mailwoman-storage-authority") else {
+        return true;
+    };
+    headers
+        .get("x-mailwoman-account")
+        .and_then(|value| value.to_str().ok())
+        == Some(account)
+        && expected.is_some()
+        && expected == authority.to_str().ok()
 }
 
 pub(crate) async fn authed(
@@ -6556,7 +6776,11 @@ pub(crate) async fn authed_with_gate(
 ) -> Result<(mw_store::Session, account_gate::AccountGate), Response> {
     #[cfg(test)]
     feature_gate::record_test_auth();
-    fixture_profile::measure(fixture_profile::Phase::Auth, authed_with_gate_inner(state, headers)).await
+    fixture_profile::measure(
+        fixture_profile::Phase::Auth,
+        authed_with_gate_inner(state, headers),
+    )
+    .await
 }
 async fn authed_with_gate_inner(
     state: &AppState,
@@ -6567,8 +6791,21 @@ async fn authed_with_gate_inner(
         Some(token) => (authed_native(state, token).await?, None),
         None => authed_cookie(state, headers).await?,
     };
-    if fixture_profile::measure(fixture_profile::Phase::LinkedLogin, linked_login::blocked_with(state,&session,linked_required)).await.map_err(|error|account_gate::unavailable("linked login policy",error))? {return Err(unauthorized());}
-    if let Err(response) = fixture_profile::measure(fixture_profile::Phase::DomainUpgrade, domain_upgrade::refresh_session(state, &mut session)).await {
+    if fixture_profile::measure(
+        fixture_profile::Phase::LinkedLogin,
+        linked_login::blocked_with(state, &session, linked_required),
+    )
+    .await
+    .map_err(|error| account_gate::unavailable("linked login policy", error))?
+    {
+        return Err(unauthorized());
+    }
+    if let Err(response) = fixture_profile::measure(
+        fixture_profile::Phase::DomainUpgrade,
+        domain_upgrade::refresh_session(state, &mut session),
+    )
+    .await
+    {
         let _ = state.store.delete_session(&session.id).await;
         state.sessions.forget(&session.id);
         account_gate::stop_engine_work(state, &session.account_id);
@@ -6576,9 +6813,12 @@ async fn authed_with_gate_inner(
     }
     #[cfg(test)]
     feature_gate::pause_during_final_auth(&session.id).await;
-    let gate = fixture_profile::measure(fixture_profile::Phase::AccountGate, account_gate::for_session(&state.store, &session))
-        .await
-        .map_err(|e| account_gate::unavailable("session", e))?;
+    let gate = fixture_profile::measure(
+        fixture_profile::Phase::AccountGate,
+        account_gate::for_session(&state.store, &session),
+    )
+    .await
+    .map_err(|e| account_gate::unavailable("session", e))?;
     if gate.disabled {
         // The panel deletes a disabled account's sessions when it sets the flag;
         // this covers a session that survived that (another server process, a
@@ -6598,11 +6838,21 @@ async fn authed_with_gate_inner(
         account_gate::stop_engine_work(state, &session.account_id);
         return Err(unauthorized());
     }
-    if !websocket_actions::primary_actor_ok(state,&session).await {return Err(unauthorized());}
-    if let Some(context) = fixture_profile::measure(fixture_profile::Phase::LinkedContext, linked_accounts::resolve(state, headers, &session)).await? {
-        let gate = fixture_profile::measure(fixture_profile::Phase::AccountGate, account_gate::for_session(&state.store, &context))
-            .await
-            .map_err(|e| account_gate::unavailable("linked session", e))?;
+    if !websocket_actions::primary_actor_ok(state, &session).await {
+        return Err(unauthorized());
+    }
+    if let Some(context) = fixture_profile::measure(
+        fixture_profile::Phase::LinkedContext,
+        linked_accounts::resolve(state, headers, &session),
+    )
+    .await?
+    {
+        let gate = fixture_profile::measure(
+            fixture_profile::Phase::AccountGate,
+            account_gate::for_session(&state.store, &context),
+        )
+        .await
+        .map_err(|e| account_gate::unavailable("linked session", e))?;
         request_protection::session_account(&context).await?;
         return Ok((context, gate));
     }
@@ -6622,28 +6872,59 @@ async fn authed_cookie(
     headers: &HeaderMap,
 ) -> Result<(mw_store::Session, Option<bool>), Response> {
     let id = cookie_value(headers).ok_or_else(unauthorized)?;
-    let (session, last_seen, clocks, linked_required) = if let Some(inputs) = request_inputs::current(&state.store).await {
-        let source = inputs.source().ok_or_else(unauthorized)?;
-        (inputs.session().clone(), source.last_seen().map(str::to_owned), None, None)
-    } else {
-        #[cfg(test)] request_inputs::test_control::record(|counts| counts.legacy_session_reads += 1);
-        let unit = fixture_profile::measure(fixture_profile::Phase::SessionRead, state.store.authed_session_unit(&id))
-            .await.map_err(|_| unauthorized())?;
-        (unit.session, unit.last_seen, Some(unit.clocks), Some(unit.linked_policy_required))
-    };
+    let (session, last_seen, clocks, linked_required) =
+        if let Some(inputs) = request_inputs::current(&state.store).await {
+            let source = inputs.source().ok_or_else(unauthorized)?;
+            (
+                inputs.session().clone(),
+                source.last_seen().map(str::to_owned),
+                None,
+                None,
+            )
+        } else {
+            #[cfg(test)]
+            request_inputs::test_control::record(|counts| counts.legacy_session_reads += 1);
+            let unit = fixture_profile::measure(
+                fixture_profile::Phase::SessionRead,
+                state.store.authed_session_unit(&id),
+            )
+            .await
+            .map_err(|_| unauthorized())?;
+            (
+                unit.session,
+                unit.last_seen,
+                Some(unit.clocks),
+                Some(unit.linked_policy_required),
+            )
+        };
     if let Err(reason) = state.sessions.check(&id, &state.hardening) {
         tracing::info!("session {id} expired ({reason:?})");
         let _ = state.store.delete_session(&id).await;
         state.sessions.forget(&id);
         return Err(session_expired());
     }
-    fixture_profile::measure(fixture_profile::Phase::SessionClock, security_center::enforce_session_clock_with(state, &session, clocks)).await?;
+    fixture_profile::measure(
+        fixture_profile::Phase::SessionClock,
+        security_center::enforce_session_clock_with(state, &session, clocks),
+    )
+    .await?;
     let flush_seconds = session_persistence::flush_seconds();
-    if state.store.session_touch_may_be_due_at(last_seen.as_deref(), flush_seconds, chrono::Utc::now()) {
-        let _ = fixture_profile::measure(fixture_profile::Phase::SessionTouch,
-            state.store.touch_session_throttled(&id, flush_seconds)).await;
+    if state.store.session_touch_may_be_due_at(
+        last_seen.as_deref(),
+        flush_seconds,
+        chrono::Utc::now(),
+    ) {
+        let _ = fixture_profile::measure(
+            fixture_profile::Phase::SessionTouch,
+            state.store.touch_session_throttled(&id, flush_seconds),
+        )
+        .await;
     } else {
-        fixture_profile::measure(fixture_profile::Phase::SessionTouchSkipped, std::future::ready(())).await;
+        fixture_profile::measure(
+            fixture_profile::Phase::SessionTouchSkipped,
+            std::future::ready(()),
+        )
+        .await;
     }
     Ok((session, linked_required))
 }
@@ -6654,13 +6935,21 @@ async fn authed_cookie(
 /// bearer token. Enforces the same idle/absolute timeouts as the cookie path.
 async fn authed_native(state: &AppState, token: &str) -> Result<mw_store::Session, Response> {
     let hash = push_relay::hash_token(token);
-    match fixture_profile::measure(fixture_profile::Phase::NativeRead, state.store.get_native_session(&hash)).await {
+    match fixture_profile::measure(
+        fixture_profile::Phase::NativeRead,
+        state.store.get_native_session(&hash),
+    )
+    .await
+    {
         Ok(Some(_)) => {}
         _ => return Err(unauthorized()),
     }
-    let session = fixture_profile::measure(fixture_profile::Phase::SessionRead, state.store.get_primary_session(token))
-        .await
-        .map_err(|_| unauthorized())?;
+    let session = fixture_profile::measure(
+        fixture_profile::Phase::SessionRead,
+        state.store.get_primary_session(token),
+    )
+    .await
+    .map_err(|_| unauthorized())?;
     if let Err(reason) = state.sessions.check(token, &state.hardening) {
         tracing::info!("native session expired ({reason:?})");
         let _ = state.store.delete_session(token).await;
@@ -6668,9 +6957,18 @@ async fn authed_native(state: &AppState, token: &str) -> Result<mw_store::Sessio
         state.sessions.forget(token);
         return Err(session_expired());
     }
-    fixture_profile::measure(fixture_profile::Phase::SessionClock, security_center::enforce_session_clock(state, &session)).await?;
-    let _ = fixture_profile::measure(fixture_profile::Phase::SessionTouch,
-        state.store.touch_session_throttled(token, session_persistence::flush_seconds())).await;
+    fixture_profile::measure(
+        fixture_profile::Phase::SessionClock,
+        security_center::enforce_session_clock(state, &session),
+    )
+    .await?;
+    let _ = fixture_profile::measure(
+        fixture_profile::Phase::SessionTouch,
+        state
+            .store
+            .touch_session_throttled(token, session_persistence::flush_seconds()),
+    )
+    .await;
     Ok(session)
 }
 

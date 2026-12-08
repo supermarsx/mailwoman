@@ -162,8 +162,17 @@ impl Store {
         if e.fingerprint.is_empty() || e.fingerprint.len() > 64 || e.id.is_empty() {
             return Err(StoreError::Corrupt("invalid client error".into()));
         }
-        if let Some(row)=q("SELECT group_id FROM client_error_event WHERE id=?1").bind(&e.id).fetch_optional(&self.backend).await? {
-            return Ok(Recorded{group_id:row.get_string("group_id"),new_group:false,regressed:false,sampled_out:false});
+        if let Some(row) = q("SELECT group_id FROM client_error_event WHERE id=?1")
+            .bind(&e.id)
+            .fetch_optional(&self.backend)
+            .await?
+        {
+            return Ok(Recorded {
+                group_id: row.get_string("group_id"),
+                new_group: false,
+                regressed: false,
+                sampled_out: false,
+            });
         }
         let occurrences = e.occurrences.clamp(1, 1_000_000);
         let existing = q("SELECT id,status,resolved_build,resolved_at,reopened_count FROM client_error_group WHERE fingerprint=?1")
@@ -178,7 +187,9 @@ impl Store {
             group_id = r.get_string("id");
             let status = r.get_string("status");
             ignored = status == "ignored";
-            if status == "resolved" && let Some(resolved_build) = r.get_opt_string("resolved_build") {
+            if status == "resolved"
+                && let Some(resolved_build) = r.get_opt_string("resolved_build")
+            {
                 let resolved_at = r.get_opt_i64("resolved_at").unwrap_or(i64::MAX);
                 let seen_before = q("SELECT 1 AS one FROM client_error_event WHERE group_id=?1 AND build=?2 AND time<=?3 LIMIT 1")
                     .bind(group_id.as_str())
@@ -229,31 +240,42 @@ impl Store {
                        OR (resolved_build IS NOT NULL AND ?8=1)
                    ) THEN 1 ELSE 0 END
                    WHERE id=?1 RETURNING reopened_count")
-                .bind(group_id.as_str())
-                .bind(occurrences)
-                .bind(e.time)
-                .bind(e.build.as_str())
-                .bind(e.message.as_str())
-                .bind(e.boundary.as_str())
-                .bind(e.route_template.as_str())
-                .bind(i64::from(regressed))
-                .fetch_optional(&self.backend)
-                .await?;
-            regressed = existing.as_ref().zip(updated.as_ref()).is_some_and(|(before, after)| {
-                after.get_i64("reopened_count") > before.get_i64("reopened_count")
-            });
-        }
-        let recent = q("SELECT COUNT(*) AS n FROM client_error_event WHERE group_id=?1 AND time>=?2")
             .bind(group_id.as_str())
-            .bind(e.time - 3600)
-            .fetch_one(&self.backend)
-            .await?
-            .get_i64("n");
+            .bind(occurrences)
+            .bind(e.time)
+            .bind(e.build.as_str())
+            .bind(e.message.as_str())
+            .bind(e.boundary.as_str())
+            .bind(e.route_template.as_str())
+            .bind(i64::from(regressed))
+            .fetch_optional(&self.backend)
+            .await?;
+            regressed = existing
+                .as_ref()
+                .zip(updated.as_ref())
+                .is_some_and(|(before, after)| {
+                    after.get_i64("reopened_count") > before.get_i64("reopened_count")
+                });
+        }
+        let recent =
+            q("SELECT COUNT(*) AS n FROM client_error_event WHERE group_id=?1 AND time>=?2")
+                .bind(group_id.as_str())
+                .bind(e.time - 3600)
+                .fetch_one(&self.backend)
+                .await?
+                .get_i64("n");
         let sampled_out = ignored || recent >= max_events_per_hour.max(1);
         if !sampled_out {
             let stack = truncate(&e.stack_raw, MAX_STACK);
-            let sym = e.stack_symbolicated.as_deref().map(|s| truncate(s, MAX_STACK));
-            let extra = if e.extra.len() > MAX_EXTRA { "{}".to_owned() } else { e.extra.clone() };
+            let sym = e
+                .stack_symbolicated
+                .as_deref()
+                .map(|s| truncate(s, MAX_STACK));
+            let extra = if e.extra.len() > MAX_EXTRA {
+                "{}".to_owned()
+            } else {
+                e.extra.clone()
+            };
             q("INSERT INTO client_error_event(id,group_id,time,build,occurrences,visit,stack_raw,stack_symbolicated,ua_family,os_family,viewport,locale,account_hash,extra) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(id) DO NOTHING")
                 .bind(e.id.as_str())
                 .bind(group_id.as_str())
@@ -272,7 +294,12 @@ impl Store {
                 .execute(&self.backend)
                 .await?;
         }
-        Ok(Recorded { group_id, new_group, regressed, sampled_out })
+        Ok(Recorded {
+            group_id,
+            new_group,
+            regressed,
+            sampled_out,
+        })
     }
 
     pub async fn list_client_error_groups(
@@ -295,10 +322,14 @@ impl Store {
         &self,
         id: &str,
     ) -> Result<Option<ClientErrorGroup>, StoreError> {
-        let row = q(concat!("SELECT ", group_cols!(), " FROM client_error_group g WHERE g.id=?1"))
-            .bind(id)
-            .fetch_optional(&self.backend)
-            .await?;
+        let row = q(concat!(
+            "SELECT ",
+            group_cols!(),
+            " FROM client_error_group g WHERE g.id=?1"
+        ))
+        .bind(id)
+        .fetch_optional(&self.backend)
+        .await?;
         Ok(row.as_ref().map(group))
     }
 
@@ -307,11 +338,15 @@ impl Store {
         group_id: &str,
         limit: i64,
     ) -> Result<Vec<ClientErrorEvent>, StoreError> {
-        let rows = q(concat!("SELECT ", event_cols!(), " FROM client_error_event WHERE group_id=?1 ORDER BY time DESC LIMIT ?2"))
-            .bind(group_id)
-            .bind(limit.clamp(1, 500))
-            .fetch_all(&self.backend)
-            .await?;
+        let rows = q(concat!(
+            "SELECT ",
+            event_cols!(),
+            " FROM client_error_event WHERE group_id=?1 ORDER BY time DESC LIMIT ?2"
+        ))
+        .bind(group_id)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.backend)
+        .await?;
         Ok(rows.iter().map(event).collect())
     }
 
@@ -326,7 +361,10 @@ impl Store {
             .bind(since)
             .fetch_all(&self.backend)
             .await?;
-        Ok(rows.iter().map(|r| (r.get_i64("h"), r.get_i64("n"))).collect())
+        Ok(rows
+            .iter()
+            .map(|r| (r.get_i64("h"), r.get_i64("n")))
+            .collect())
     }
 
     /// Counts of one dimension over a group's stored events. `dim` is one of
@@ -337,15 +375,28 @@ impl Store {
         dim: &str,
     ) -> Result<Vec<(String, i64)>, StoreError> {
         let sql = match dim {
-            "ua_family" => "SELECT ua_family AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY ua_family ORDER BY n DESC LIMIT 20",
-            "os_family" => "SELECT os_family AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY os_family ORDER BY n DESC LIMIT 20",
-            "build" => "SELECT build AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY build ORDER BY n DESC LIMIT 20",
-            "viewport" => "SELECT viewport AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY viewport ORDER BY n DESC LIMIT 20",
-            "locale" => "SELECT locale AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY locale ORDER BY n DESC LIMIT 20",
+            "ua_family" => {
+                "SELECT ua_family AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY ua_family ORDER BY n DESC LIMIT 20"
+            }
+            "os_family" => {
+                "SELECT os_family AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY os_family ORDER BY n DESC LIMIT 20"
+            }
+            "build" => {
+                "SELECT build AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY build ORDER BY n DESC LIMIT 20"
+            }
+            "viewport" => {
+                "SELECT viewport AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY viewport ORDER BY n DESC LIMIT 20"
+            }
+            "locale" => {
+                "SELECT locale AS v, CAST(SUM(occurrences) AS BIGINT) AS n FROM client_error_event WHERE group_id=?1 GROUP BY locale ORDER BY n DESC LIMIT 20"
+            }
             _ => return Err(StoreError::Corrupt("unknown dimension".into())),
         };
         let rows = q(sql).bind(group_id).fetch_all(&self.backend).await?;
-        Ok(rows.iter().map(|r| (r.get_string("v"), r.get_i64("n"))).collect())
+        Ok(rows
+            .iter()
+            .map(|r| (r.get_string("v"), r.get_i64("n")))
+            .collect())
     }
 
     /// Set a group's status. Resolving remembers the build and time; reopening
@@ -428,22 +479,28 @@ impl Store {
     /// Resolve quiet open groups while retaining their reports. A NULL
     /// resolved build marks an inactivity resolution, which a new report can
     /// reopen even when the browser is still running the same build.
-    pub async fn resolve_inactive_client_errors(&self, cutoff: i64, now: i64) -> Result<u64, StoreError> {
+    pub async fn resolve_inactive_client_errors(
+        &self,
+        cutoff: i64,
+        now: i64,
+    ) -> Result<u64, StoreError> {
         Ok(q("UPDATE client_error_group
               SET status='resolved',resolved_build=NULL,resolved_at=?2
               WHERE status='open' AND last_seen<=?1")
-            .bind(cutoff)
-            .bind(now)
-            .execute(&self.backend)
-            .await?)
+        .bind(cutoff)
+        .bind(now)
+        .execute(&self.backend)
+        .await?)
     }
 
     /// Open groups, for the `client_errors_open` gauge.
     pub async fn count_open_client_error_groups(&self) -> Result<i64, StoreError> {
-        Ok(q("SELECT COUNT(*) AS n FROM client_error_group WHERE status='open'")
-            .fetch_one(&self.backend)
-            .await?
-            .get_i64("n"))
+        Ok(
+            q("SELECT COUNT(*) AS n FROM client_error_group WHERE status='open'")
+                .fetch_one(&self.backend)
+                .await?
+                .get_i64("n"),
+        )
     }
 }
 
@@ -465,24 +522,72 @@ mod reference_tests {
 
     fn report() -> NewClientError {
         NewClientError {
-            id:"d68654e4-1111-4111-8111-111111111111".into(),fingerprint:"abcdefabcdef12".into(),kind:"chunk".into(),name:"TypeError".into(),message:"Download failed".into(),boundary:"Settings".into(),route_template:"/settings".into(),time:1_700_000_000,build:"test".into(),occurrences:1,visit:"test-visit".into(),stack_raw:"at load (/assets/Settings-test.js:1:1)".into(),stack_symbolicated:None,ua_family:"Firefox".into(),os_family:"Windows".into(),viewport:"wide".into(),locale:"en".into(),account_hash:None,extra:"{}".into(),
+            id: "d68654e4-1111-4111-8111-111111111111".into(),
+            fingerprint: "abcdefabcdef12".into(),
+            kind: "chunk".into(),
+            name: "TypeError".into(),
+            message: "Download failed".into(),
+            boundary: "Settings".into(),
+            route_template: "/settings".into(),
+            time: 1_700_000_000,
+            build: "test".into(),
+            occurrences: 1,
+            visit: "test-visit".into(),
+            stack_raw: "at load (/assets/Settings-test.js:1:1)".into(),
+            stack_symbolicated: None,
+            ua_family: "Firefox".into(),
+            os_family: "Windows".into(),
+            viewport: "wide".into(),
+            locale: "en".into(),
+            account_hash: None,
+            extra: "{}".into(),
         }
     }
 
     #[tokio::test]
     async fn client_error_reference_lookup_and_retry_are_stable() {
-        let store=Store::open_in_memory(ServerKey::generate()).await.unwrap();
-        let report=report();
-        let first=store.record_client_error(&report,10).await.unwrap();
-        let retry=store.record_client_error(&report,10).await.unwrap();
-        assert_eq!(first.group_id,retry.group_id);
-        assert_eq!(store.get_client_error_group(&first.group_id).await.unwrap().unwrap().count,1);
-        store.set_client_error_status(&first.group_id,"resolved",1_700_000_001).await.unwrap();
-        for reference in ["d68654e4","abcdefab",first.group_id.as_str()] {
-            let groups=store.list_client_error_groups(&GroupFilter{reference:Some(reference.into()),limit:20,..Default::default()}).await.unwrap();
-            assert_eq!(groups.len(),1);assert_eq!(groups[0].id,first.group_id);assert_eq!(groups[0].status,"resolved");
+        let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+        let report = report();
+        let first = store.record_client_error(&report, 10).await.unwrap();
+        let retry = store.record_client_error(&report, 10).await.unwrap();
+        assert_eq!(first.group_id, retry.group_id);
+        assert_eq!(
+            store
+                .get_client_error_group(&first.group_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .count,
+            1
+        );
+        store
+            .set_client_error_status(&first.group_id, "resolved", 1_700_000_001)
+            .await
+            .unwrap();
+        for reference in ["d68654e4", "abcdefab", first.group_id.as_str()] {
+            let groups = store
+                .list_client_error_groups(&GroupFilter {
+                    reference: Some(reference.into()),
+                    limit: 20,
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].id, first.group_id);
+            assert_eq!(groups[0].status, "resolved");
         }
-        assert!(store.list_client_error_groups(&GroupFilter{reference:Some("ffffffff".into()),limit:20,..Default::default()}).await.unwrap().is_empty());
+        assert!(
+            store
+                .list_client_error_groups(&GroupFilter {
+                    reference: Some("ffffffff".into()),
+                    limit: 20,
+                    ..Default::default()
+                })
+                .await
+                .unwrap()
+                .is_empty()
+        );
         store.close().await;
     }
 
@@ -492,22 +597,55 @@ mod reference_tests {
         let record = store.record_client_error(&initial, 10).await.unwrap();
         let id = record.group_id;
         let ignored = NewClientError {
-            id: uuid::Uuid::new_v4().to_string(), fingerprint: "feedface".into(), ..initial.clone()
+            id: uuid::Uuid::new_v4().to_string(),
+            fingerprint: "feedface".into(),
+            ..initial.clone()
         };
         let ignored = store.record_client_error(&ignored, 10).await.unwrap();
-        store.set_client_error_status(&ignored.group_id, "ignored", now).await.unwrap();
-        assert_eq!(store.resolve_inactive_client_errors(initial.time - 1, now).await.unwrap(), 0);
-        assert_eq!(store.resolve_inactive_client_errors(initial.time, now).await.unwrap(), 1);
+        store
+            .set_client_error_status(&ignored.group_id, "ignored", now)
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .resolve_inactive_client_errors(initial.time - 1, now)
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            store
+                .resolve_inactive_client_errors(initial.time, now)
+                .await
+                .unwrap(),
+            1
+        );
         let resolved = store.get_client_error_group(&id).await.unwrap().unwrap();
         assert_eq!(resolved.status, "resolved");
         assert_eq!(resolved.resolved_build, None);
         assert_eq!(resolved.count, 1);
-        assert_eq!(store.get_client_error_group(&ignored.group_id).await.unwrap().unwrap().status, "ignored");
-        assert!(!store.record_client_error(&initial, 10).await.unwrap().regressed);
+        assert_eq!(
+            store
+                .get_client_error_group(&ignored.group_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            "ignored"
+        );
+        assert!(
+            !store
+                .record_client_error(&initial, 10)
+                .await
+                .unwrap()
+                .regressed
+        );
 
         // A report received just before the sweep may finish recording after it.
         let repeated = NewClientError {
-            id: uuid::Uuid::new_v4().to_string(), time: now - 1, ..initial
+            id: uuid::Uuid::new_v4().to_string(),
+            time: now - 1,
+            ..initial
         };
         let result = store.record_client_error(&repeated, 10).await.unwrap();
         assert!(result.regressed);
@@ -530,6 +668,11 @@ mod reference_tests {
             mw_test_gate::skip("PostgreSQL DSN unset: client error inactivity resolution");
             return;
         };
-        inactivity_resolution(Store::open_postgres(&dsn, ServerKey::generate()).await.unwrap()).await;
+        inactivity_resolution(
+            Store::open_postgres(&dsn, ServerKey::generate())
+                .await
+                .unwrap(),
+        )
+        .await;
     }
 }

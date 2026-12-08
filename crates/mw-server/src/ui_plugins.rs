@@ -45,7 +45,6 @@
 //! routes require a mailbox session.
 #![allow(dead_code)]
 
-
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -679,8 +678,12 @@ async fn broker_rpc(
 
     match (req.cap.as_str(), req.method.as_str()) {
         ("net:host-allowlist", "fetch") => broker_fetch(&req, &grants).await,
-        ("store:kv-scoped", "get") => broker_kv_get(&state.store, &plugin_id, &session.account_id, &req).await,
-        ("store:kv-scoped", "put") => broker_kv_put(&state.store, &plugin_id, &session.account_id, &req).await,
+        ("store:kv-scoped", "get") => {
+            broker_kv_get(&state.store, &plugin_id, &session.account_id, &req).await
+        }
+        ("store:kv-scoped", "put") => {
+            broker_kv_put(&state.store, &plugin_id, &session.account_id, &req).await
+        }
         _ => rpc_err(
             &req.id,
             "not-implemented",
@@ -743,19 +746,35 @@ pub(crate) fn kv_namespace(plugin_id: &str) -> String {
     format!("ui:{plugin_id}")
 }
 
-async fn broker_kv_get(store: &mw_store::Store, plugin_id: &str, account_id: &str, req: &RpcRequest) -> Response {
+async fn broker_kv_get(
+    store: &mw_store::Store,
+    plugin_id: &str,
+    account_id: &str,
+    req: &RpcRequest,
+) -> Response {
     let key = match req.args.first().and_then(Value::as_str) {
         Some(k) => k,
         None => return rpc_err(&req.id, "bad-request", "get requires a key argument"),
     };
-    match store.plugin_kv_get(&kv_namespace(plugin_id), account_id, key).await {
-        Ok(Some(bytes)) => rpc_ok(&req.id, serde_json::from_slice(&bytes).unwrap_or(Value::Null)),
+    match store
+        .plugin_kv_get(&kv_namespace(plugin_id), account_id, key)
+        .await
+    {
+        Ok(Some(bytes)) => rpc_ok(
+            &req.id,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        ),
         Ok(None) => rpc_ok(&req.id, Value::Null),
         Err(_) => rpc_err(&req.id, "internal", "store unavailable"),
     }
 }
 
-async fn broker_kv_put(store: &mw_store::Store, plugin_id: &str, account_id: &str, req: &RpcRequest) -> Response {
+async fn broker_kv_put(
+    store: &mw_store::Store,
+    plugin_id: &str,
+    account_id: &str,
+    req: &RpcRequest,
+) -> Response {
     let key = match req.args.first().and_then(Value::as_str) {
         Some(k) => k.to_string(),
         None => return rpc_err(&req.id, "bad-request", "put requires a key argument"),
@@ -765,7 +784,10 @@ async fn broker_kv_put(store: &mw_store::Store, plugin_id: &str, account_id: &st
         return rpc_err(&req.id, "bad-request", "value is not JSON");
     };
     let limits = crate::v7_mount::plugin_kv_limits(store).await;
-    match store.plugin_kv_set(&kv_namespace(plugin_id), account_id, &key, &bytes, &limits).await {
+    match store
+        .plugin_kv_set(&kv_namespace(plugin_id), account_id, &key, &bytes, &limits)
+        .await
+    {
         Ok(()) => rpc_ok(&req.id, json!({ "ok": true })),
         Err(mw_store::PluginKvError::Store(_)) => rpc_err(&req.id, "internal", "store unavailable"),
         Err(error) => rpc_err(&req.id, "quota-exceeded", error.to_string()),
@@ -1031,7 +1053,9 @@ mod tests {
 
     #[tokio::test]
     async fn kv_broker_scopes_per_plugin_and_is_bounded_and_purged() {
-        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
         let request = |method: &str, args: Vec<Value>| RpcRequest {
             v: 1,
             id: "r".into(),
@@ -1040,32 +1064,67 @@ mod tests {
             args,
         };
         let body = |response: Response| async move {
-            let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
             serde_json::from_slice::<Value>(&bytes).unwrap()
         };
         let put = request("put", vec![json!("k"), json!({"v": "a"})]);
-        assert_eq!(body(broker_kv_put(&store, "plugin-a", "acct-1", &put).await).await["ok"]["ok"], true);
+        assert_eq!(
+            body(broker_kv_put(&store, "plugin-a", "acct-1", &put).await).await["ok"]["ok"],
+            true
+        );
         let get = request("get", vec![json!("k")]);
-        assert_eq!(body(broker_kv_get(&store, "plugin-a", "acct-1", &get).await).await["ok"], json!({"v": "a"}));
+        assert_eq!(
+            body(broker_kv_get(&store, "plugin-a", "acct-1", &get).await).await["ok"],
+            json!({"v": "a"})
+        );
         // Plugin B cannot read plugin A's namespace, nor another account A's.
-        assert_eq!(body(broker_kv_get(&store, "plugin-b", "acct-1", &get).await).await["ok"], Value::Null);
-        assert_eq!(body(broker_kv_get(&store, "plugin-a", "acct-2", &get).await).await["ok"], Value::Null);
+        assert_eq!(
+            body(broker_kv_get(&store, "plugin-b", "acct-1", &get).await).await["ok"],
+            Value::Null
+        );
+        assert_eq!(
+            body(broker_kv_get(&store, "plugin-a", "acct-2", &get).await).await["ok"],
+            Value::Null
+        );
         // Bounded: the namespace's key count and value size are capped.
         let limits = crate::v7_mount::plugin_kv_limits(&store).await;
-        let big = request("put", vec![json!("big"), json!("x".repeat(limits.max_value_bytes + 1))]);
-        assert_eq!(body(broker_kv_put(&store, "plugin-a", "acct-1", &big).await).await["err"]["code"], "quota-exceeded");
+        let big = request(
+            "put",
+            vec![json!("big"), json!("x".repeat(limits.max_value_bytes + 1))],
+        );
+        assert_eq!(
+            body(broker_kv_put(&store, "plugin-a", "acct-1", &big).await).await["err"]["code"],
+            "quota-exceeded"
+        );
         let mut refused = 0;
         for n in 0..(limits.max_keys + 5) {
             let put = request("put", vec![json!(format!("k{n}")), json!(1)]);
-            if body(broker_kv_put(&store, "plugin-a", "acct-3", &put).await).await["err"]["code"] == "quota-exceeded" {
+            if body(broker_kv_put(&store, "plugin-a", "acct-3", &put).await).await["err"]["code"]
+                == "quota-exceeded"
+            {
                 refused += 1;
             }
         }
         assert!(refused >= 5, "the key cap holds ({refused} refused)");
-        assert!(store.plugin_kv_list(&kv_namespace("plugin-a"), "acct-3").await.unwrap().len() as i64 <= limits.max_keys);
+        assert!(
+            store
+                .plugin_kv_list(&kv_namespace("plugin-a"), "acct-3")
+                .await
+                .unwrap()
+                .len() as i64
+                <= limits.max_keys
+        );
         // Removed with the plugin.
-        store.plugin_kv_purge(&kv_namespace("plugin-a")).await.unwrap();
-        assert_eq!(body(broker_kv_get(&store, "plugin-a", "acct-1", &get).await).await["ok"], Value::Null);
+        store
+            .plugin_kv_purge(&kv_namespace("plugin-a"))
+            .await
+            .unwrap();
+        assert_eq!(
+            body(broker_kv_get(&store, "plugin-a", "acct-1", &get).await).await["ok"],
+            Value::Null
+        );
         store.close().await;
     }
 }

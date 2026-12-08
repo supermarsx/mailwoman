@@ -33,7 +33,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 
-pub(crate) const BASES: [&str; 4] = ["consent", "legitimateInterest", "contract", "legalObligation"];
+pub(crate) const BASES: [&str; 4] = [
+    "consent",
+    "legitimateInterest",
+    "contract",
+    "legalObligation",
+];
 
 /// How a purpose is enforced.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,14 +59,46 @@ pub(crate) struct Purpose {
 }
 
 pub(crate) const PURPOSES: [Purpose; 8] = [
-    Purpose { id: "analytics", enforce: Enforce::Preference, managed_in: "privacy" },
-    Purpose { id: "analyticsTag", enforce: Enforce::Preference, managed_in: "privacy" },
-    Purpose { id: "assistant", enforce: Enforce::Ledger, managed_in: "" },
-    Purpose { id: "push", enforce: Enforce::Ledger, managed_in: "" },
-    Purpose { id: "openTracking", enforce: Enforce::Ledger, managed_in: "" },
-    Purpose { id: "remoteContent", enforce: Enforce::Listed, managed_in: "mail" },
-    Purpose { id: "integrations", enforce: Enforce::Ledger, managed_in: "" },
-    Purpose { id: "telemetry", enforce: Enforce::Listed, managed_in: "privacy" },
+    Purpose {
+        id: "analytics",
+        enforce: Enforce::Preference,
+        managed_in: "privacy",
+    },
+    Purpose {
+        id: "analyticsTag",
+        enforce: Enforce::Preference,
+        managed_in: "privacy",
+    },
+    Purpose {
+        id: "assistant",
+        enforce: Enforce::Ledger,
+        managed_in: "",
+    },
+    Purpose {
+        id: "push",
+        enforce: Enforce::Ledger,
+        managed_in: "",
+    },
+    Purpose {
+        id: "openTracking",
+        enforce: Enforce::Ledger,
+        managed_in: "",
+    },
+    Purpose {
+        id: "remoteContent",
+        enforce: Enforce::Listed,
+        managed_in: "mail",
+    },
+    Purpose {
+        id: "integrations",
+        enforce: Enforce::Ledger,
+        managed_in: "",
+    },
+    Purpose {
+        id: "telemetry",
+        enforce: Enforce::Listed,
+        managed_in: "privacy",
+    },
 ];
 
 /// The assistant features a person can opt out of one by one. The id of the
@@ -111,7 +148,10 @@ pub(crate) struct Config {
 }
 
 impl Config {
-    pub(crate) async fn load(store: &Store, s: &mw_store::settings_policy::SettingSubject<'_>) -> Self {
+    pub(crate) async fn load(
+        store: &Store,
+        s: &mw_store::settings_policy::SettingSubject<'_>,
+    ) -> Self {
         let rows = settings_registry::effective_all(store, s, |d| d.key.starts_with("consent."))
             .await
             .unwrap_or_default();
@@ -132,8 +172,12 @@ impl Config {
             );
         }
         Self {
-            enabled: get("consent.enabled").and_then(|v| v.as_bool()).unwrap_or(true),
-            art22: get("consent.art22.notice").and_then(|v| v.as_bool()).unwrap_or(true),
+            enabled: get("consent.enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true),
+            art22: get("consent.art22.notice")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true),
             purposes,
         }
     }
@@ -203,9 +247,10 @@ pub(crate) async fn allowed(store: &Store, account_id: &str, purpose_id: &str) -
     // The more specific decision first: a feature the person switched off.
     if base != purpose_id
         && let Ok(Some(r)) = store.consent_latest(account_id, purpose_id).await
-            && r.decision == "withdrawn" {
-                return false;
-            }
+        && r.decision == "withdrawn"
+    {
+        return false;
+    }
     let latest = store.consent_latest(account_id, base).await;
     match latest {
         Ok(l) => match state_of(l.as_ref(), c.version) {
@@ -225,15 +270,23 @@ async fn maybe_purge(store: &Store) {
     use std::sync::atomic::Ordering;
     let t = now();
     let last = LAST_PURGE.load(Ordering::Relaxed);
-    if t - last < 3600 || LAST_PURGE.compare_exchange(last, t, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+    if t - last < 3600
+        || LAST_PURGE
+            .compare_exchange(last, t, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
+    {
         return;
     }
-    let days = settings_registry::effective_for(store, "consent.receipts.retentionDays", &Default::default())
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.value.as_i64())
-        .unwrap_or(1825);
+    let days = settings_registry::effective_for(
+        store,
+        "consent.receipts.retentionDays",
+        &Default::default(),
+    )
+    .await
+    .ok()
+    .flatten()
+    .and_then(|v| v.value.as_i64())
+    .unwrap_or(1825);
     if days > 0 {
         let _ = store.consent_purge(t - days * 86_400).await;
     }
@@ -287,10 +340,28 @@ pub(crate) async fn withdraw(
     source: &str,
 ) -> Result<(), mw_store::StoreError> {
     let base = purpose_id.split_once('.').map_or(purpose_id, |(b, _)| b);
-    let subject = mw_store::settings_policy::SettingSubject { personal_owner: None, domain, account_id, address };
+    let subject = mw_store::settings_policy::SettingSubject {
+        personal_owner: None,
+        domain,
+        account_id,
+        address,
+    };
     let cfg = Config::load(&state.store, &subject).await;
-    let (version, basis) = cfg.purposes.get(base).map_or((1, "consent".to_string()), |c| (c.version, c.basis.clone()));
-    record(&state.store, account_id, domain, purpose_id, "withdrawn", version, &basis, source).await
+    let (version, basis) = cfg
+        .purposes
+        .get(base)
+        .map_or((1, "consent".to_string()), |c| (c.version, c.basis.clone()));
+    record(
+        &state.store,
+        account_id,
+        domain,
+        purpose_id,
+        "withdrawn",
+        version,
+        &basis,
+        source,
+    )
+    .await
 }
 
 /// The text a person sees for a purpose: the administrator's own text in their
@@ -314,7 +385,11 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 /// The state of every purpose for the signed-in person, as JSON.
-pub(crate) async fn own_json(state: &AppState, session: &mw_store::Session, locale: &str) -> Result<Value, mw_store::StoreError> {
+pub(crate) async fn own_json(
+    state: &AppState,
+    session: &mw_store::Session,
+    locale: &str,
+) -> Result<Value, mw_store::StoreError> {
     let subject = crate::settings_routes::UserSubject::resolved(&state.store, session).await?;
     let cfg = Config::load(&state.store, &subject.as_subject()).await;
     let account = &subject.account_id;
@@ -325,8 +400,24 @@ pub(crate) async fn own_json(state: &AppState, session: &mw_store::Session, loca
         let latest = state.store.consent_latest(account, p.id).await?;
         let st: Decision = match p.enforce {
             Enforce::Preference => match (p.id, &analytics_owner) {
-                ("analytics", Some((counts, _))) => if *counts { Decision::Granted } else if latest.as_ref().is_some_and(|r| r.decision == "withdrawn") { Decision::Withdrawn } else { Decision::Unset },
-                ("analyticsTag", Some((_, tag))) => if *tag { Decision::Granted } else if latest.as_ref().is_some_and(|r| r.decision == "withdrawn") { Decision::Withdrawn } else { Decision::Unset },
+                ("analytics", Some((counts, _))) => {
+                    if *counts {
+                        Decision::Granted
+                    } else if latest.as_ref().is_some_and(|r| r.decision == "withdrawn") {
+                        Decision::Withdrawn
+                    } else {
+                        Decision::Unset
+                    }
+                }
+                ("analyticsTag", Some((_, tag))) => {
+                    if *tag {
+                        Decision::Granted
+                    } else if latest.as_ref().is_some_and(|r| r.decision == "withdrawn") {
+                        Decision::Withdrawn
+                    } else {
+                        Decision::Unset
+                    }
+                }
                 _ => Decision::Unset,
             },
             Enforce::Listed => Decision::Unset,
@@ -376,14 +467,21 @@ pub(crate) async fn own_json(state: &AppState, session: &mw_store::Session, loca
 }
 
 /// `(counts consent, tag consent)` from the analytics preference document.
-async fn analytics_owner_state(state: &AppState, session: &mw_store::Session) -> Option<(bool, bool)> {
-    let owner = crate::prefs_routes::personal_storage::owner(state, session, &HeaderMap::new(), false)
-        .await
-        .ok()?;
+async fn analytics_owner_state(
+    state: &AppState,
+    session: &mw_store::Session,
+) -> Option<(bool, bool)> {
+    let owner =
+        crate::prefs_routes::personal_storage::owner(state, session, &HeaderMap::new(), false)
+            .await
+            .ok()?;
     let counts = crate::analytics_runtime::consent(&state.store, &owner).await;
     let raw = state
         .store
-        .get_setting(&crate::prefs_routes::personal_storage::key("ui-preferences", &owner))
+        .get_setting(&crate::prefs_routes::personal_storage::key(
+            "ui-preferences",
+            &owner,
+        ))
         .await
         .ok()
         .flatten()?;
@@ -431,18 +529,22 @@ async fn own_decide(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let err = |status: StatusCode, code: &str| (status, Json(json!({"code": code}))).into_response();
+    let err =
+        |status: StatusCode, code: &str| (status, Json(json!({"code": code}))).into_response();
     if !valid_purpose(&purpose_id) {
         return err(StatusCode::NOT_FOUND, "unknownPurpose");
     }
     if !matches!(req.decision.as_str(), "granted" | "withdrawn") {
         return err(StatusCode::BAD_REQUEST, "invalidDecision");
     }
-    let base = purpose_id.split_once('.').map_or(purpose_id.as_str(), |(b, _)| b);
+    let base = purpose_id
+        .split_once('.')
+        .map_or(purpose_id.as_str(), |(b, _)| b);
     if purpose(base).is_none_or(|p| p.enforce != Enforce::Ledger) {
         return err(StatusCode::CONFLICT, "managedElsewhere");
     }
-    let Ok(subject) = crate::settings_routes::UserSubject::resolved(&state.store, &session).await else {
+    let Ok(subject) = crate::settings_routes::UserSubject::resolved(&state.store, &session).await
+    else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let cfg = Config::load(&state.store, &subject.as_subject()).await;
@@ -452,7 +554,18 @@ async fn own_decide(
     let c = &cfg.purposes[base];
     // Every decision is as easy to reverse as to give: no precondition on the
     // previous state, and a withdrawal always succeeds.
-    if let Err(e) = record(&state.store, &subject.account_id, &subject.domain, &purpose_id, &req.decision, c.version, &c.basis, "settings").await {
+    if let Err(e) = record(
+        &state.store,
+        &subject.account_id,
+        &subject.domain,
+        &purpose_id,
+        &req.decision,
+        c.version,
+        &c.basis,
+        "settings",
+    )
+    .await
+    {
         tracing::warn!("consent record failed: {e}");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
@@ -470,15 +583,32 @@ pub(crate) async fn mirror_analytics(
     before: (bool, bool),
     after: (bool, bool),
 ) {
-    let Ok(subject) = crate::settings_routes::UserSubject::resolved(&state.store, session).await else { return };
+    let Ok(subject) = crate::settings_routes::UserSubject::resolved(&state.store, session).await
+    else {
+        return;
+    };
     let cfg = Config::load(&state.store, &subject.as_subject()).await;
-    for (id, was, now_on) in [("analytics", before.0, after.0), ("analyticsTag", before.1, after.1)] {
+    for (id, was, now_on) in [
+        ("analytics", before.0, after.0),
+        ("analyticsTag", before.1, after.1),
+    ] {
         if was == now_on {
             continue;
         }
         let c = &cfg.purposes[id];
         let decision = if now_on { "granted" } else { "withdrawn" };
-        if let Err(e) = record(&state.store, &subject.account_id, &subject.domain, id, decision, c.version, &c.basis, "settings").await {
+        if let Err(e) = record(
+            &state.store,
+            &subject.account_id,
+            &subject.domain,
+            id,
+            decision,
+            c.version,
+            &c.basis,
+            "settings",
+        )
+        .await
+        {
             tracing::warn!("consent receipt failed: {e}");
         }
     }
@@ -488,7 +618,12 @@ pub(crate) async fn mirror_analytics(
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(Method::GET, "/consents/stats", C::SettingsRead, stats);
-    r.admin_endpoint(Method::GET, "/consents/ledger.csv", C::SettingsRead, export_csv);
+    r.admin_endpoint(
+        Method::GET,
+        "/consents/ledger.csv",
+        C::SettingsRead,
+        export_csv,
+    );
 }
 
 #[derive(Deserialize, Default)]
@@ -501,7 +636,11 @@ fn bounds(r: &Range) -> Result<(i64, i64), AdminApiError> {
     let to = r.to.unwrap_or_else(|| now() + 1);
     let from = r.from.unwrap_or(to - 30 * 86_400);
     if from >= to || to - from > 366 * 86_400 {
-        return Err(AdminApiError::invalid("invalid", "The range must be 1 second to 366 days.", "/from"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "The range must be 1 second to 366 days.",
+            "/from",
+        ));
     }
     Ok((from, to))
 }
@@ -511,7 +650,9 @@ fn bounds(r: &Range) -> Result<(i64, i64), AdminApiError> {
 pub(crate) fn summarize(rows: &[ConsentRecord], from: i64, to: i64) -> Value {
     let mut latest: BTreeMap<(&str, &str), &ConsentRecord> = BTreeMap::new();
     for r in rows {
-        let slot = latest.entry((r.account_id.as_str(), r.purpose.as_str())).or_insert(r);
+        let slot = latest
+            .entry((r.account_id.as_str(), r.purpose.as_str()))
+            .or_insert(r);
         if (r.created_at, &r.id) >= (slot.created_at, &slot.id) {
             *slot = r;
         }
@@ -566,14 +707,26 @@ pub(crate) fn summarize(rows: &[ConsentRecord], from: i64, to: i64) -> Value {
     })
 }
 
-async fn stats(State(state): State<AppState>, ctx: AdminCtx, Query(range): Query<Range>) -> Result<Response, AdminApiError> {
+async fn stats(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(range): Query<Range>,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsRead)?;
     let (from, to) = bounds(&range)?;
     // The current decision of a person can predate the range, so read from the
     // start of the ledger for the "now" counts and the range for the series.
-    let all = state.store.consent_between(0, to).await.map_err(AdminApiError::internal)?;
+    let all = state
+        .store
+        .consent_between(0, to)
+        .await
+        .map_err(AdminApiError::internal)?;
     let mut body = summarize(&all, from, to);
-    let in_range: Vec<ConsentRecord> = all.iter().filter(|r| r.created_at >= from).cloned().collect();
+    let in_range: Vec<ConsentRecord> = all
+        .iter()
+        .filter(|r| r.created_at >= from)
+        .cloned()
+        .collect();
     let ranged = summarize(&in_range, from, to);
     body["series"] = ranged["series"].clone();
     body["total"] = json!(in_range.len());
@@ -602,15 +755,34 @@ pub(crate) fn to_csv(rows: &[ConsentRecord]) -> String {
     out
 }
 
-async fn export_csv(State(state): State<AppState>, ctx: AdminCtx, Query(range): Query<Range>) -> Result<Response, AdminApiError> {
+async fn export_csv(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(range): Query<Range>,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsRead)?;
     let (from, to) = bounds(&range)?;
-    let rows = state.store.consent_between(from, to).await.map_err(AdminApiError::internal)?;
-    crate::admin_accounts::audit(&state, &ctx, "consent-ledger-exported", "consent:ledger", None, Some(json!({"rows": rows.len(), "from": from, "to": to}))).await;
+    let rows = state
+        .store
+        .consent_between(from, to)
+        .await
+        .map_err(AdminApiError::internal)?;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "consent-ledger-exported",
+        "consent:ledger",
+        None,
+        Some(json!({"rows": rows.len(), "from": from, "to": to})),
+    )
+    .await;
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_owned()),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"consent-ledger.csv\"".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"consent-ledger.csv\"".to_owned(),
+            ),
             (header::CACHE_CONTROL, "no-store".to_owned()),
             (HeaderName::from_static("x-rows"), rows.len().to_string()),
         ],
@@ -622,7 +794,9 @@ async fn export_csv(State(state): State<AppState>, ctx: AdminCtx, Query(range): 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mw_store::{AccountKind, Credentials, NewAccount, ServerKey, settings_policy::SettingPolicyRow};
+    use mw_store::{
+        AccountKind, Credentials, NewAccount, ServerKey, settings_policy::SettingPolicyRow,
+    };
 
     async fn store_with_account() -> (Store, String) {
         let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
@@ -636,7 +810,10 @@ mod tests {
                     username: "ana@example.test",
                     sync_policy_json: "{}",
                 },
-                &Credentials { username: "ana@example.test".into(), password: "x".into() },
+                &Credentials {
+                    username: "ana@example.test".into(),
+                    password: "x".into(),
+                },
             )
             .await
             .unwrap();
@@ -682,15 +859,54 @@ mod tests {
         let (store, acct) = store_with_account().await;
         // The shipped default for push is a non-consent basis: allowed with no decision.
         assert!(allowed(&store, &acct, "push").await);
-        record(&store, &acct, "example.test", "push", "withdrawn", 1, "contract", "settings").await.unwrap();
-        assert!(!allowed(&store, &acct, "push").await, "a withdrawal always holds");
-        record(&store, &acct, "example.test", "push", "granted", 1, "contract", "settings").await.unwrap();
+        record(
+            &store,
+            &acct,
+            "example.test",
+            "push",
+            "withdrawn",
+            1,
+            "contract",
+            "settings",
+        )
+        .await
+        .unwrap();
+        assert!(
+            !allowed(&store, &acct, "push").await,
+            "a withdrawal always holds"
+        );
+        record(
+            &store,
+            &acct,
+            "example.test",
+            "push",
+            "granted",
+            1,
+            "contract",
+            "settings",
+        )
+        .await
+        .unwrap();
         assert!(allowed(&store, &acct, "push").await);
 
         set(&store, "consent.push.basis", json!("consent")).await;
         set(&store, "consent.push.version", json!(2)).await;
-        assert!(!allowed(&store, &acct, "push").await, "a yes for version 1 does not cover version 2");
-        record(&store, &acct, "example.test", "push", "granted", 2, "consent", "settings").await.unwrap();
+        assert!(
+            !allowed(&store, &acct, "push").await,
+            "a yes for version 1 does not cover version 2"
+        );
+        record(
+            &store,
+            &acct,
+            "example.test",
+            "push",
+            "granted",
+            2,
+            "consent",
+            "settings",
+        )
+        .await
+        .unwrap();
         assert!(allowed(&store, &acct, "push").await);
     }
 
@@ -698,27 +914,81 @@ mod tests {
     async fn the_push_gate_honours_restriction_and_consent() {
         let (store, acct) = store_with_account().await;
         assert!(crate::push_relay::processing_allowed(&store, &acct).await);
-        store.restriction_apply(&restriction(&acct, &["push"])).await.unwrap();
-        assert!(!crate::push_relay::processing_allowed(&store, &acct).await, "restricted push sends no wake");
-        store.restriction_lift(&acct, "root", "done", now()).await.unwrap();
+        store
+            .restriction_apply(&restriction(&acct, &["push"]))
+            .await
+            .unwrap();
+        assert!(
+            !crate::push_relay::processing_allowed(&store, &acct).await,
+            "restricted push sends no wake"
+        );
+        store
+            .restriction_lift(&acct, "root", "done", now())
+            .await
+            .unwrap();
         assert!(crate::push_relay::processing_allowed(&store, &acct).await);
-        record(&store, &acct, "example.test", "push", "withdrawn", 1, "contract", "settings").await.unwrap();
-        assert!(!crate::push_relay::processing_allowed(&store, &acct).await, "withdrawn consent sends no wake");
+        record(
+            &store,
+            &acct,
+            "example.test",
+            "push",
+            "withdrawn",
+            1,
+            "contract",
+            "settings",
+        )
+        .await
+        .unwrap();
+        assert!(
+            !crate::push_relay::processing_allowed(&store, &acct).await,
+            "withdrawn consent sends no wake"
+        );
     }
 
     #[tokio::test]
     async fn the_open_tracking_gate_honours_restriction_and_consent() {
         let (store, acct) = store_with_account().await;
         assert!(!crate::open_tracking::paused(&store, &acct).await);
-        store.restriction_apply(&restriction(&acct, &["analytics"])).await.unwrap();
+        store
+            .restriction_apply(&restriction(&acct, &["analytics"]))
+            .await
+            .unwrap();
         assert!(crate::open_tracking::paused(&store, &acct).await);
-        store.restriction_lift(&acct, "root", "done", now()).await.unwrap();
+        store
+            .restriction_lift(&acct, "root", "done", now())
+            .await
+            .unwrap();
         assert!(!crate::open_tracking::paused(&store, &acct).await);
         set(&store, "consent.openTracking.basis", json!("consent")).await;
-        assert!(crate::open_tracking::paused(&store, &acct).await, "consent basis: off until a yes");
-        record(&store, &acct, "example.test", "openTracking", "granted", 1, "consent", "settings").await.unwrap();
+        assert!(
+            crate::open_tracking::paused(&store, &acct).await,
+            "consent basis: off until a yes"
+        );
+        record(
+            &store,
+            &acct,
+            "example.test",
+            "openTracking",
+            "granted",
+            1,
+            "consent",
+            "settings",
+        )
+        .await
+        .unwrap();
         assert!(!crate::open_tracking::paused(&store, &acct).await);
-        record(&store, &acct, "example.test", "openTracking", "withdrawn", 1, "consent", "settings").await.unwrap();
+        record(
+            &store,
+            &acct,
+            "example.test",
+            "openTracking",
+            "withdrawn",
+            1,
+            "consent",
+            "settings",
+        )
+        .await
+        .unwrap();
         assert!(crate::open_tracking::paused(&store, &acct).await);
     }
 
@@ -726,7 +996,10 @@ mod tests {
     async fn the_feature_gate_maps_restriction_and_consent_for_assistant_and_integrations() {
         // The processing map used by require_feature.
         let (store, acct) = store_with_account().await;
-        store.restriction_apply(&restriction(&acct, &["assistant"])).await.unwrap();
+        store
+            .restriction_apply(&restriction(&acct, &["assistant"]))
+            .await
+            .unwrap();
         assert!(store.restriction_blocks(&acct, "assistant").await);
         assert!(!store.restriction_blocks(&acct, "thirdParty").await);
         assert!(valid_purpose("assistant.summarize"));
@@ -737,8 +1010,15 @@ mod tests {
     #[test]
     fn summarize_counts_current_decisions_and_withdrawal_rate() {
         let rec = |id: &str, acct: &str, purpose: &str, decision: &str, at: i64| ConsentRecord {
-            id: id.into(), account_id: acct.into(), domain: "d".into(), purpose: purpose.into(),
-            decision: decision.into(), version: 1, basis: "consent".into(), source: "settings".into(), created_at: at,
+            id: id.into(),
+            account_id: acct.into(),
+            domain: "d".into(),
+            purpose: purpose.into(),
+            decision: decision.into(),
+            version: 1,
+            basis: "consent".into(),
+            source: "settings".into(),
+            created_at: at,
         };
         let rows = vec![
             rec("1", "a", "assistant", "granted", 100),
@@ -747,7 +1027,15 @@ mod tests {
             rec("4", "c", "push", "granted", 160),
         ];
         let s = summarize(&rows, 0, 86_400);
-        let p = |id: &str| s["purposes"].as_array().unwrap().iter().find(|r| r["purpose"] == id).cloned().unwrap();
+        let p = |id: &str| {
+            s["purposes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["purpose"] == id)
+                .cloned()
+                .unwrap()
+        };
         assert_eq!(p("assistant")["granted"], 1);
         assert_eq!(p("assistant")["withdrawn"], 1);
         assert_eq!(p("assistant")["withdrawalRate"], 0.5);
@@ -759,8 +1047,15 @@ mod tests {
     #[test]
     fn csv_defuses_formulas() {
         let r = ConsentRecord {
-            id: "1".into(), account_id: "=cmd".into(), domain: "d".into(), purpose: "push".into(),
-            decision: "granted".into(), version: 1, basis: "consent".into(), source: "settings".into(), created_at: 0,
+            id: "1".into(),
+            account_id: "=cmd".into(),
+            domain: "d".into(),
+            purpose: "push".into(),
+            decision: "granted".into(),
+            version: 1,
+            basis: "consent".into(),
+            source: "settings".into(),
+            created_at: 0,
         };
         assert!(to_csv(&[r]).contains("\"'=cmd\""));
     }

@@ -79,8 +79,14 @@ async fn restart_preserves_policy_and_older_fetch_cannot_replace_it() {
         reopened.get_setting(&setting).await.unwrap(),
         Some(policy(20, 500))
     );
-    reopened.cache_smtp_policy(&digest, &policy(20, 900), 30).await.unwrap();
-    assert_eq!(reopened.get_setting(&setting).await.unwrap(), Some(policy(20, 500)));
+    reopened
+        .cache_smtp_policy(&digest, &policy(20, 900), 30)
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.get_setting(&setting).await.unwrap(),
+        Some(policy(20, 500))
+    );
     reopened
         .cache_smtp_policy(&digest, &policy(40, 800), 40)
         .await

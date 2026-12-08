@@ -822,9 +822,13 @@ async fn email_get_reports_the_senders_priority() {
     let h = setup().await;
     {
         let mut server = h.backend.server.lock().unwrap();
-        for (i, header) in ["X-Priority: 1 (Highest)", "Importance: low", "Precedence: bulk"]
-            .into_iter()
-            .enumerate()
+        for (i, header) in [
+            "X-Priority: 1 (Highest)",
+            "Importance: low",
+            "Precedence: bulk",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let raw = format!(
                 "Message-ID: <prio-{i}@x>\r\nFrom: a@example.org\r\nTo: me@example.org\r\nSubject: prio {i}\r\n{header}\r\nDate: 05 Jul 2026 09:00:00 +0000\r\n\r\nbody\r\n"

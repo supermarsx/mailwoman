@@ -154,9 +154,10 @@ pub(crate) fn negotiate(headers: &HeaderMap, available: &Encodings) -> Result<Co
                 None
             };
             if let Some(i) = index
-                && values[i].replace(q).is_some() {
-                    return Err(());
-                }
+                && values[i].replace(q).is_some()
+            {
+                return Err(());
+            }
         }
     }
     if !present || tokens == 0 {

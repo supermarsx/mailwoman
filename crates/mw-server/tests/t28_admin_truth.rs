@@ -1209,7 +1209,10 @@ async fn the_session_endpoints_report_the_real_deadlines_and_status_never_extend
         .await
         .unwrap();
     assert_eq!(body["idleTimeoutSeconds"], Store::ADMIN_SESSION_IDLE_SECS);
-    assert_eq!(body["absoluteTimeoutSeconds"], Store::ADMIN_SESSION_MAX_SECS);
+    assert_eq!(
+        body["absoluteTimeoutSeconds"],
+        Store::ADMIN_SESSION_MAX_SECS
+    );
     let (idle, cap) = deadlines(&pool, &hash).await.unwrap();
     assert_eq!(body["idleExpiresAt"], idle);
     assert_eq!(body["absoluteExpiresAt"], cap);

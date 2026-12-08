@@ -159,7 +159,8 @@ fn is_websocket_route(view: &View<'_>) -> bool {
     }
     let known = |path: &str| {
         matches!(path, "/jmap/ws" | "/jmap/actions")
-            || (!view.admin_path.is_empty() && path.strip_prefix(view.admin_path) == Some("/actions"))
+            || (!view.admin_path.is_empty()
+                && path.strip_prefix(view.admin_path) == Some("/actions"))
     };
     let path = view.uri.path();
     known(path) || path.strip_prefix(view.base_path).is_some_and(known)
@@ -246,11 +247,18 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
         let lower = path.to_ascii_lowercase();
         let code = if path.contains('\\') || lower.contains("%5c") {
             Some("path-backslash")
-        } else if lower.contains("%25") && ["%252e", "%252f", "%255c", "%2500"].iter().any(|p| lower.contains(p)) {
+        } else if lower.contains("%25")
+            && ["%252e", "%252f", "%255c", "%2500"]
+                .iter()
+                .any(|p| lower.contains(p))
+        {
             Some("path-double-encoded")
         } else if lower.contains("%2e") {
             Some("path-encoded-dot")
-        } else if ["%c0%", "%c1%", "%e0%80", "%f0%80"].iter().any(|p| lower.contains(p)) {
+        } else if ["%c0%", "%c1%", "%e0%80", "%f0%80"]
+            .iter()
+            .any(|p| lower.contains(p))
+        {
             Some("path-overlong-utf8")
         } else if path.split('/').any(|s| s == "." || s == "..")
             || lower.contains("%2f..")
@@ -272,8 +280,10 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
         if let Some(code) = code {
             out.push(Finding::new(Class::Target, code));
         }
-        if let (Some(authority), Some(host)) = (view.uri.authority(), headers.get(header::HOST).and_then(text))
-            && normalise_host(authority.as_str()) != normalise_host(host)
+        if let (Some(authority), Some(host)) = (
+            view.uri.authority(),
+            headers.get(header::HOST).and_then(text),
+        ) && normalise_host(authority.as_str()) != normalise_host(host)
         {
             out.push(Finding::new(Class::Target, "authority-mismatch"));
         }
@@ -296,12 +306,18 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
         if let Ok((_, stated)) = content_lengths(headers)
             && stated > 1
         {
-            out.push(Finding::new(Class::DuplicateHeaders, "content-length-repeated"));
+            out.push(Finding::new(
+                Class::DuplicateHeaders,
+                "content-length-repeated",
+            ));
         }
-        if SINGLETON
-            .iter()
-            .any(|name| headers.get_all(HeaderName::from_static(name)).iter().count() > 1)
-        {
+        if SINGLETON.iter().any(|name| {
+            headers
+                .get_all(HeaderName::from_static(name))
+                .iter()
+                .count()
+                > 1
+        }) {
             out.push(Finding::new(Class::DuplicateHeaders, "singleton-repeated"));
         }
         if http1(view.version) && headers.get_all(header::COOKIE).iter().count() > 1 {
@@ -314,7 +330,10 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
             .iter()
             .any(|name| headers.contains_key(HeaderName::from_static(name)))
     {
-        out.push(Finding::new(Class::Forwarded, "forwarded-from-untrusted-peer"));
+        out.push(Finding::new(
+            Class::Forwarded,
+            "forwarded-from-untrusted-peer",
+        ));
     }
 
     // (6) header hygiene.
@@ -325,7 +344,11 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
         if headers.values().any(|v| v.len() > cfg.max_header_value) {
             out.push(Finding::new(Class::HeaderHygiene, "header-value-long"));
         }
-        let cookie: usize = headers.get_all(header::COOKIE).iter().map(|v| v.len()).sum();
+        let cookie: usize = headers
+            .get_all(header::COOKIE)
+            .iter()
+            .map(|v| v.len())
+            .sum();
         if cookie > cfg.max_cookie {
             out.push(Finding::new(Class::HeaderHygiene, "cookie-large"));
         }
@@ -343,17 +366,27 @@ pub(crate) fn inspect(cfg: &Config, view: &View<'_>) -> Vec<Finding> {
         let connection_upgrade = tokens.iter().any(|t| t == "upgrade");
         if http1(view.version) {
             if let Some(upgrade) = upgrade {
-                let websocket = text(upgrade).is_some_and(|v| v.trim().eq_ignore_ascii_case("websocket"));
+                let websocket =
+                    text(upgrade).is_some_and(|v| v.trim().eq_ignore_ascii_case("websocket"));
                 if !(websocket && is_websocket_route(view)) {
                     out.push(Finding::new(Class::HeaderHygiene, "upgrade-unexpected"));
                 }
             }
             if upgrade.is_some() != connection_upgrade {
-                out.push(Finding::new(Class::HeaderHygiene, "upgrade-connection-mismatch"));
+                out.push(Finding::new(
+                    Class::HeaderHygiene,
+                    "upgrade-connection-mismatch",
+                ));
             }
         }
-        if tokens.iter().any(|t| PROTECTED_FROM_HOP.contains(&t.as_str())) {
-            out.push(Finding::new(Class::HeaderHygiene, "connection-strips-header"));
+        if tokens
+            .iter()
+            .any(|t| PROTECTED_FROM_HOP.contains(&t.as_str()))
+        {
+            out.push(Finding::new(
+                Class::HeaderHygiene,
+                "connection-strips-header",
+            ));
         }
     }
 

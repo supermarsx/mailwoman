@@ -156,7 +156,11 @@ async fn a_catch_up_pass_that_changes_nothing_publishes_nothing() {
 #[tokio::test]
 async fn a_catch_up_pass_that_stores_new_mail_publishes_the_new_state() {
     let (engine, upstream, account) = fixture().await;
-    let before = engine.store().current_core_mail_states(&account).await.unwrap();
+    let before = engine
+        .store()
+        .current_core_mail_states(&account)
+        .await
+        .unwrap();
     let mut rx = engine.subscribe();
     engine.start_watch(&account).await.unwrap();
     wait_passes(&upstream, 1).await;
@@ -171,10 +175,17 @@ async fn a_catch_up_pass_that_stores_new_mail_publishes_the_new_state() {
         .await
         .expect("new mail was not published")
         .unwrap();
-    let after = engine.store().current_core_mail_states(&account).await.unwrap();
+    let after = engine
+        .store()
+        .current_core_mail_states(&account)
+        .await
+        .unwrap();
     assert_ne!(before, after, "the pass stored the new message");
     assert_eq!(published.account_id, account);
-    assert_eq!(published.email, after.get("Email").copied().unwrap_or(0).to_string());
+    assert_eq!(
+        published.email,
+        after.get("Email").copied().unwrap_or(0).to_string()
+    );
 
     // Let that pass finish, then quiet again: nothing further is published.
     wait_passes(&upstream, 1).await;
@@ -182,7 +193,9 @@ async fn a_catch_up_pass_that_stores_new_mail_publishes_the_new_state() {
         assert_eq!(repeat, published, "only the new state is published");
     }
     wait_passes(&upstream, 2).await;
-    assert!(drain(&mut rx).is_empty(), "quiet passes after new mail published");
+    assert!(
+        drain(&mut rx).is_empty(),
+        "quiet passes after new mail published"
+    );
     engine.unregister(&account);
 }
-

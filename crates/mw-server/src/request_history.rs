@@ -43,7 +43,9 @@ impl Memory {
     fn touch(&mut self, now: i64) {
         // Many responses share one observed second. Initial creation and older
         // queued/out-of-order timestamps must still take the original path.
-        if self.touched==now && !self.buckets.is_empty() {return;}
+        if self.touched == now && !self.buckets.is_empty() {
+            return;
+        }
         let previous = self.touched.min(now);
         for seconds in [60, 3600] {
             let oldest = now.saturating_sub(120 * 60);
@@ -70,7 +72,13 @@ impl Memory {
 }
 impl Recorder {
     pub(crate) fn new() -> Arc<Self> {
-        Arc::new(Self {instance:uuid::Uuid::new_v4().to_string(),memory:Mutex::new(Memory {touched:now(),buckets:BTreeMap::new()})})
+        Arc::new(Self {
+            instance: uuid::Uuid::new_v4().to_string(),
+            memory: Mutex::new(Memory {
+                touched: now(),
+                buckets: BTreeMap::new(),
+            }),
+        })
     }
     pub(crate) fn start(store: Store) -> Arc<Self> {
         let recorder = Self::new();
@@ -78,7 +86,7 @@ impl Recorder {
         tokio::spawn(async move {
             let mut timer = tokio::time::interval(Duration::from_secs(15));
             timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            let mut last_minimized=0i64;
+            let mut last_minimized = 0i64;
             loop {
                 timer.tick().await;
                 let Some(recorder) = weak.upgrade() else {
@@ -89,15 +97,30 @@ impl Recorder {
                 let work = async {
                     let policy = Policy::load(&store).await?;
                     store
-                        .save_request_metrics_with_minute_retention(&instance, &buckets, now(), policy.retention_days, policy.minute_retention_hours)
+                        .save_request_metrics_with_minute_retention(
+                            &instance,
+                            &buckets,
+                            now(),
+                            policy.retention_days,
+                            policy.minute_retention_hours,
+                        )
                         .await?;
-                    if now().saturating_sub(last_minimized)>=3600 {
-                    let detail_days=store.get_setting_policy("retention.requestMetrics.detailDays").await.ok().flatten().and_then(|p|p.global_value)
-                        .and_then(|v|serde_json::from_str::<i64>(&v).ok()).filter(|v|(0..=1095).contains(v)).unwrap_or(30);
-                    store.minimize_request_metric_details(now(),detail_days).await?;
-                    last_minimized=now();
+                    if now().saturating_sub(last_minimized) >= 3600 {
+                        let detail_days = store
+                            .get_setting_policy("retention.requestMetrics.detailDays")
+                            .await
+                            .ok()
+                            .flatten()
+                            .and_then(|p| p.global_value)
+                            .and_then(|v| serde_json::from_str::<i64>(&v).ok())
+                            .filter(|v| (0..=1095).contains(v))
+                            .unwrap_or(30);
+                        store
+                            .minimize_request_metric_details(now(), detail_days)
+                            .await?;
+                        last_minimized = now();
                     }
-                    Ok::<(),mw_store::StoreError>(())
+                    Ok::<(), mw_store::StoreError>(())
                 };
                 match tokio::time::timeout(Duration::from_secs(5), work).await {
                     Ok(Ok(())) => {}
@@ -115,7 +138,13 @@ impl Recorder {
         let buckets = self.snapshot(now());
         let policy = Policy::load(store).await?;
         store
-            .save_request_metrics_with_minute_retention(&self.instance, &buckets, now(), policy.retention_days, policy.minute_retention_hours)
+            .save_request_metrics_with_minute_retention(
+                &self.instance,
+                &buckets,
+                now(),
+                policy.retention_days,
+                policy.minute_retention_hours,
+            )
             .await
     }
     pub(crate) fn snapshot(&self, time: i64) -> Vec<Bucket> {
@@ -135,7 +164,7 @@ impl Recorder {
         method: &axum::http::Method,
         path: &str,
     ) {
-        let missing = redacted_not_found(status,method,path);
+        let missing = redacted_not_found(status, method, path);
         self.record_at(
             now(),
             status,
@@ -143,7 +172,13 @@ impl Recorder {
             missing.as_ref().map(|(m, p)| (*m, p.as_str())),
         );
     }
-    pub(crate) fn record_at(&self, time: i64, status: u16, micros: u64, missing: Option<(&str, &str)>) {
+    pub(crate) fn record_at(
+        &self,
+        time: i64,
+        status: u16,
+        micros: u64,
+        missing: Option<(&str, &str)>,
+    ) {
         let mut memory = self
             .memory
             .lock()
@@ -159,8 +194,14 @@ impl Recorder {
         }
     }
 }
-pub(crate) fn redacted_not_found(status:u16,method:&axum::http::Method,path:&str)->Option<(&'static str,String)> {
-    (status==404).then(||not_found::counted(method,path)).flatten()
+pub(crate) fn redacted_not_found(
+    status: u16,
+    method: &axum::http::Method,
+    path: &str,
+) -> Option<(&'static str, String)> {
+    (status == 404)
+        .then(|| not_found::counted(method, path))
+        .flatten()
 }
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -204,7 +245,14 @@ impl Policy {
             default_range_seconds,
             max_range_seconds,
             retention_days,
-            minute_retention_hours: read(store,"retention.metrics.minuteBucketsHours",48,1,8760).await?,
+            minute_retention_hours: read(
+                store,
+                "retention.metrics.minuteBucketsHours",
+                48,
+                1,
+                8760,
+            )
+            .await?,
         })
     }
 }
@@ -325,7 +373,9 @@ pub(crate) async fn history(
 /// Empty/gap periods add no samples; legacy precision remains explicitly marked.
 fn latency_summary<'a>(counts: impl IntoIterator<Item = &'a Counts>) -> serde_json::Value {
     let mut total = Counts::default();
-    for counts in counts { total.merge(counts); }
+    for counts in counts {
+        total.merge(counts);
+    }
     json!({
         "count": total.requests,
         "p50Ms": total.precise_percentile_ms(50),
@@ -482,7 +532,11 @@ fn validate(
         from,
         to,
         points,
-        if from < current - policy.minute_retention_hours * 3600 { 3600 } else { 60 },
+        if from < current - policy.minute_retention_hours * 3600 {
+            3600
+        } else {
+            60
+        },
     ))
 }
 fn union(intervals: &[(i64, i64)]) -> Vec<(i64, i64)> {
@@ -508,11 +562,16 @@ mod tests {
     #[test]
     fn period_latency_merges_sample_weights_instead_of_bucket_percentiles() {
         let mut fast = Counts::default();
-        for _ in 0..100 { fast.record_us(200, 123); }
-        let mut slow = Counts::default(); slow.record_us(503, 900_000);
+        for _ in 0..100 {
+            fast.record_us(200, 123);
+        }
+        let mut slow = Counts::default();
+        slow.record_us(503, 900_000);
         let summary = latency_summary([&fast, &slow]);
         assert_eq!(summary["count"], 101);
-        for key in ["p50Ms", "p95Ms", "p99Ms"] { assert_eq!(summary[key], json!(0.123)); }
+        for key in ["p50Ms", "p95Ms", "p99Ms"] {
+            assert_eq!(summary[key], json!(0.123));
+        }
         assert_eq!(summary["p99ResolutionMs"], json!(0.001));
         assert_eq!(summary["legacyLatencyEstimate"], false);
         assert!(slow.precise_percentile_ms(99).unwrap() > 100.0);
@@ -520,9 +579,13 @@ mod tests {
     #[test]
     fn period_latency_small_tail_retains_microsecond_rank_and_resolution() {
         let mut fast = Counts::default();
-        for _ in 0..98 { fast.record_us(200, 123); }
+        for _ in 0..98 {
+            fast.record_us(200, 123);
+        }
         let mut tail = Counts::default();
-        for _ in 0..2 { tail.record_us(200, 999); }
+        for _ in 0..2 {
+            tail.record_us(200, 999);
+        }
         let summary = latency_summary([&fast, &tail]);
         assert_eq!(summary["count"], 100);
         assert_eq!(summary["p50Ms"], json!(0.123));
@@ -536,19 +599,31 @@ mod tests {
     #[test]
     fn period_latency_legacy_precision_is_not_upgraded_by_modern_samples() {
         let legacy: Counts = serde_json::from_value(json!({"requests":1,"errors5xx":0,"histogram":[0,0,0,1,0,0,0,0,0,0,0,0,0,0],"max_ms":8})).unwrap();
-        let mut modern = Counts::default(); modern.record_us(200, 123);
+        let mut modern = Counts::default();
+        modern.record_us(200, 123);
         let summary = latency_summary([&legacy, &modern]);
         assert_eq!(summary["count"], 2);
         assert_eq!(summary["legacyLatencyEstimate"], true);
         assert_eq!(summary["p99Ms"], json!(10.0));
-        for key in ["p50ResolutionMs", "p95ResolutionMs", "p99ResolutionMs"] { assert!(summary[key].is_null()); }
+        for key in ["p50ResolutionMs", "p95ResolutionMs", "p99ResolutionMs"] {
+            assert!(summary[key].is_null());
+        }
     }
     #[test]
     fn period_latency_empty_has_no_invented_quantiles_or_samples() {
         let summary = latency_summary(std::iter::empty::<&Counts>());
         assert_eq!(summary["count"], 0);
         assert_eq!(summary["legacyLatencyEstimate"], false);
-        for key in ["p50Ms", "p95Ms", "p99Ms", "p50ResolutionMs", "p95ResolutionMs", "p99ResolutionMs"] { assert!(summary[key].is_null()); }
+        for key in [
+            "p50Ms",
+            "p95Ms",
+            "p99Ms",
+            "p50ResolutionMs",
+            "p95ResolutionMs",
+            "p99ResolutionMs",
+        ] {
+            assert!(summary[key].is_null());
+        }
     }
 
     #[tokio::test]
@@ -594,9 +669,38 @@ mod tests {
             minute_retention_hours: 48,
         };
         let now = 40 * 86400;
-        let shorter=Policy{minute_retention_hours:1,..policy};
-        assert_eq!(validate(&Range{from:Some(now-2*3600),to:Some(now),max_points:None},&shorter,now).unwrap().3,3600);
-        assert_eq!(validate(&Range{from:Some(now-1800),to:Some(now),max_points:None},&shorter,now).unwrap().3,60);
+        let shorter = Policy {
+            minute_retention_hours: 1,
+            ..policy
+        };
+        assert_eq!(
+            validate(
+                &Range {
+                    from: Some(now - 2 * 3600),
+                    to: Some(now),
+                    max_points: None
+                },
+                &shorter,
+                now
+            )
+            .unwrap()
+            .3,
+            3600
+        );
+        assert_eq!(
+            validate(
+                &Range {
+                    from: Some(now - 1800),
+                    to: Some(now),
+                    max_points: None
+                },
+                &shorter,
+                now
+            )
+            .unwrap()
+            .3,
+            60
+        );
         let range = Range {
             from: None,
             to: None,

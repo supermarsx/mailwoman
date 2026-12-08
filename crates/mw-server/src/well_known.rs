@@ -6,11 +6,11 @@
 //! year from the start of the current UTC day, so the file never goes stale
 //! while the server runs.
 
+use axum::Router;
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 
 use crate::AppState;
 use crate::newly_effective::{global, text};
@@ -38,7 +38,12 @@ async fn security_txt(State(state): State<AppState>) -> Response {
 /// A field value on one line: control characters (a CR or LF would start a new
 /// field) are dropped.
 fn one_line(value: &str) -> String {
-    value.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+    value
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// The file body; `None` without a contact. A bare e-mail address becomes a
@@ -80,7 +85,9 @@ mod tests {
     use chrono::TimeZone;
 
     fn at() -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc.with_ymd_and_hms(2026, 11, 23, 15, 4, 5).unwrap()
+        chrono::Utc
+            .with_ymd_and_hms(2026, 11, 23, 15, 4, 5)
+            .unwrap()
     }
 
     #[test]

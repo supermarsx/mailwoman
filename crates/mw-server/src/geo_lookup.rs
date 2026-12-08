@@ -121,7 +121,10 @@ pub(crate) struct Shared {
 }
 impl Default for Shared {
     fn default() -> Self {
-        Shared { no_database: Failure::Allow, not_found: Failure::Allow }
+        Shared {
+            no_database: Failure::Allow,
+            not_found: Failure::Allow,
+        }
     }
 }
 impl Shared {
@@ -172,15 +175,25 @@ pub(crate) async fn feature_states(state: &AppState) -> Vec<(&'static str, bool)
     }
     let text = |v: Option<Value>| v.and_then(|v| v.as_str().map(str::to_owned));
     let flag = |v: Option<Value>| v.and_then(|v| v.as_bool()).unwrap_or(false);
-    let scope = text(value(state, "security.signin.geoScope").await).unwrap_or_else(|| "off".into());
+    let scope =
+        text(value(state, "security.signin.geoScope").await).unwrap_or_else(|| "off".into());
     let account_mode =
         text(value(state, "security.signin.accountGeoMode").await).unwrap_or_else(|| "off".into());
     vec![
         ("signinGeography", scope != "off"),
         ("accountGeography", account_mode != "off"),
-        ("sessionGeography", flag(value(state, "security.signin.geoEnforceSessions").await)),
-        ("adminDiscovery", flag(value(state, "security.trust.adminGeoEnabled").await)),
-        ("sessionCountryAlerts", flag(value(state, "security.alerts.countryChangeEnabled").await)),
+        (
+            "sessionGeography",
+            flag(value(state, "security.signin.geoEnforceSessions").await),
+        ),
+        (
+            "adminDiscovery",
+            flag(value(state, "security.trust.adminGeoEnabled").await),
+        ),
+        (
+            "sessionCountryAlerts",
+            flag(value(state, "security.alerts.countryChangeEnabled").await),
+        ),
     ]
 }
 
@@ -194,7 +207,11 @@ pub(crate) fn needs_warning(database_loaded: bool, enabled_features: &[&str]) ->
 pub(crate) async fn status(state: &AppState) -> Value {
     let (db_state, error, db) = crate::geoip::database_state();
     let features = feature_states(state).await;
-    let enabled: Vec<&str> = features.iter().filter(|(_, on)| *on).map(|(id, _)| *id).collect();
+    let enabled: Vec<&str> = features
+        .iter()
+        .filter(|(_, on)| *on)
+        .map(|(id, _)| *id)
+        .collect();
     let build = db.as_ref().map(|d| d.info().build_epoch).filter(|e| *e > 0);
     let age_days = build.map(|e| ((chrono::Utc::now().timestamp() - e as i64) / 86_400).max(0));
     json!({
@@ -220,14 +237,29 @@ mod tests {
     #[test]
     fn private_loopback_and_shared_addresses_are_local_networks() {
         for a in [
-            "127.0.0.1", "10.1.2.3", "172.16.0.9", "172.31.255.1", "192.168.1.5", "169.254.9.9",
-            "100.64.0.1", "100.127.255.254", "0.0.0.0", "::1", "fd12:3456::1", "fe80::1",
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.9",
+            "172.31.255.1",
+            "192.168.1.5",
+            "169.254.9.9",
+            "100.64.0.1",
+            "100.127.255.254",
+            "0.0.0.0",
+            "::1",
+            "fd12:3456::1",
+            "fe80::1",
             "::ffff:192.168.0.2",
         ] {
             assert!(is_local(a.parse().unwrap()), "{a}");
         }
         for a in [
-            "8.8.8.8", "203.0.113.5", "172.32.0.1", "100.128.0.1", "2001:db8::1", "2a00:1450::1",
+            "8.8.8.8",
+            "203.0.113.5",
+            "172.32.0.1",
+            "100.128.0.1",
+            "2001:db8::1",
+            "2a00:1450::1",
         ] {
             assert!(!is_local(a.parse().unwrap()), "{a}");
         }
@@ -280,12 +312,18 @@ mod tests {
 
     #[test]
     fn the_shared_default_applies_per_cause_and_admin_features_cap_block() {
-        let s = Shared { no_database: Failure::Block, not_found: Failure::Unknown };
+        let s = Shared {
+            no_database: Failure::Block,
+            not_found: Failure::Unknown,
+        };
         assert_eq!(s.for_outcome(&Outcome::NoDatabase), Failure::Block);
         assert_eq!(s.for_outcome(&Outcome::NotFound), Failure::Unknown);
         assert_eq!(s.for_outcome(&Outcome::Local), Failure::Allow);
         assert_eq!(s.for_outcome(&Outcome::Known("PT".into())), Failure::Allow);
-        assert_eq!(s.for_outcome(&Outcome::NoDatabase).capped(), Failure::Unknown);
+        assert_eq!(
+            s.for_outcome(&Outcome::NoDatabase).capped(),
+            Failure::Unknown
+        );
     }
 
     #[test]

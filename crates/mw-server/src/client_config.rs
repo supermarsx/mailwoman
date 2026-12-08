@@ -122,11 +122,15 @@ pub(crate) async fn public_config(
 #[cfg(test)]
 mod web_performance_tests {
     use super::*;
-    use axum::{body::{Body,to_bytes},http::Request};
-    use mw_store::{Store,ServerKey,settings_policy::SettingPolicyRow};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use mw_store::{ServerKey, Store, settings_policy::SettingPolicyRow};
     use tower::ServiceExt;
     #[test]
-    fn public_performance_controls_follow_committed_admin_values_without_exposing_private_settings() {
+    fn public_performance_controls_follow_committed_admin_values_without_exposing_private_settings()
+    {
         // Construct and poll build_app_full's debug future inside the bounded
         // fixture thread, rather than overflowing libtest's default stack.
         let thread=std::thread::Builder::new().stack_size(16*1024*1024).spawn(||{
@@ -148,6 +152,8 @@ mod web_performance_tests {
                 assert!(!after.to_string().contains("must-not-leak"));
             });
         }).unwrap();
-        if let Err(panic)=thread.join(){std::panic::resume_unwind(panic);}
+        if let Err(panic) = thread.join() {
+            std::panic::resume_unwind(panic);
+        }
     }
 }

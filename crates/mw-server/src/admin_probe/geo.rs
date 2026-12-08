@@ -38,7 +38,10 @@ impl Counter {
         if !self.map.contains_key(&key) && self.map.len() >= CAPACITY {
             let horizon = u64::from(rules.window_secs) * 1000;
             self.map.retain(|_, s| {
-                s.strikes > 0 || s.hits.back().is_some_and(|t| now_ms.saturating_sub(*t) <= horizon)
+                s.strikes > 0
+                    || s.hits
+                        .back()
+                        .is_some_and(|t| now_ms.saturating_sub(*t) <= horizon)
             });
             if self.map.len() >= CAPACITY
                 && let Some(oldest) = self
@@ -114,29 +117,44 @@ mod tests {
         assert_eq!(c.hit(key(), 1000, &rules), Verdict::Counted { hits: 2 });
         assert_eq!(
             c.hit(key(), 2000, &rules),
-            Verdict::Block { strike: 1, secs: 3600 }
+            Verdict::Block {
+                strike: 1,
+                secs: 3600
+            }
         );
         let t = 3_700_000;
         for i in 0..2 {
-            assert!(matches!(c.hit(key(), t + i, &rules), Verdict::Counted { .. }));
+            assert!(matches!(
+                c.hit(key(), t + i, &rules),
+                Verdict::Counted { .. }
+            ));
         }
         assert_eq!(
             c.hit(key(), t + 2, &rules),
-            Verdict::Block { strike: 2, secs: 86_400 }
+            Verdict::Block {
+                strike: 2,
+                secs: 86_400
+            }
         );
         let t = t + 90_000_000;
         c.hit(key(), t, &rules);
         c.hit(key(), t + 1, &rules);
         assert_eq!(
             c.hit(key(), t + 2, &rules),
-            Verdict::Block { strike: 3, secs: 604_800 }
+            Verdict::Block {
+                strike: 3,
+                secs: 604_800
+            }
         );
         let t = t + 700_000_000;
         c.hit(key(), t, &rules);
         c.hit(key(), t + 1, &rules);
         assert_eq!(
             c.hit(key(), t + 2, &rules),
-            Verdict::Block { strike: 4, secs: 604_800 },
+            Verdict::Block {
+                strike: 4,
+                secs: 604_800
+            },
             "repeats stay at the longest block"
         );
     }
@@ -160,7 +178,10 @@ mod tests {
         c.hit(key(), later + 1, &rules);
         assert_eq!(
             c.hit(key(), later + 2, &rules),
-            Verdict::Block { strike: 1, secs: 3600 }
+            Verdict::Block {
+                strike: 1,
+                secs: 3600
+            }
         );
     }
 
@@ -172,7 +193,10 @@ mod tests {
         let mut c = Counter::default();
         assert_eq!(
             c.hit(key(), 5, &rules),
-            Verdict::Block { strike: 1, secs: 3600 }
+            Verdict::Block {
+                strike: 1,
+                secs: 3600
+            }
         );
     }
 }

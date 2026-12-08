@@ -132,18 +132,31 @@ pub struct AuthorityVersions {
     stamps: BTreeMap<AuthorityScope, AuthorityStamp>,
 }
 impl AuthorityVersions {
-    pub fn observes(&self,stamp:&AuthorityStamp)->bool { self.stamps.get(stamp.scope())==Some(stamp) }
-    pub fn contains(&self,scope:&AuthorityScope)->bool { self.stamps.contains_key(scope) }
+    pub fn observes(&self, stamp: &AuthorityStamp) -> bool {
+        self.stamps.get(stamp.scope()) == Some(stamp)
+    }
+    pub fn contains(&self, scope: &AuthorityScope) -> bool {
+        self.stamps.contains_key(scope)
+    }
     /// A bounded hierarchical DATA key. Its opaque generation participates in
     /// equality; no path is exposed. This subset does not certify coverage.
     pub fn subset(&self, scopes: &[AuthorityScope]) -> Result<Self, StoreError> {
         inputs(scopes)?;
         let mut stamps = BTreeMap::new();
         for scope in scopes {
-            stamps.insert(scope.clone(), self.stamps.get(scope).cloned()
-                .ok_or_else(|| invalid("missing authority component scope"))?);
+            stamps.insert(
+                scope.clone(),
+                self.stamps
+                    .get(scope)
+                    .cloned()
+                    .ok_or_else(|| invalid("missing authority component scope"))?,
+            );
         }
-        Ok(Self { store:self.store, generation:self.generation.clone(), stamps })
+        Ok(Self {
+            store: self.store,
+            generation: self.generation.clone(),
+            stamps,
+        })
     }
     pub fn stamps(&self) -> impl Iterator<Item = &AuthorityStamp> {
         self.stamps.values()
@@ -418,15 +431,15 @@ mod tests;
 
 #[path = "authority_fence.rs"]
 mod fence;
-#[path = "native_publication_schema.rs"]
-mod schema;
 #[path = "guard_input_publication.rs"]
 mod guard_inputs;
+#[path = "native_publication_schema.rs"]
+mod schema;
 pub use guard_inputs::{GuardInputSection, NativeGuardInputSnapshot};
 #[path = "native_authority_seed.rs"]
 mod native_seed;
-pub use native_seed::NativeAuthoritySeed;
 pub use fence::NativeAuthorityFence;
+pub use native_seed::NativeAuthoritySeed;
 pub use schema::PostgresSnapshotFacts;
 #[path = "global_guard_publication.rs"]
 mod global_guard;

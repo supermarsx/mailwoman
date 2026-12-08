@@ -470,7 +470,10 @@ fn project(lines: &[String]) -> ParsedVcard {
                 let (fav, rest) = split_favorite(l.value);
                 favorite |= fav;
                 if let Some(rest) = rest {
-                    extra.push(Value::String(format!("{}{}:{}", l.head, l.params_raw, rest)));
+                    extra.push(Value::String(format!(
+                        "{}{}:{}",
+                        l.head, l.params_raw, rest
+                    )));
                 }
             }
             name if carried_as_written(name) => extra.push(Value::String(line.clone())),
@@ -721,7 +724,10 @@ pub fn emit_vcard(contact_json: &Value) -> Result<String> {
     // well-formed name that is not one of this card's own, or nothing.
     // `CATEGORIES` is merged: the other categories as read plus `favorite`
     // when the card is a favourite, written once, where the first one was.
-    let favorite = v.get("isFavorite").and_then(Value::as_bool).unwrap_or(false);
+    let favorite = v
+        .get("isFavorite")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let extras: Vec<ContentLine<'_>> = items(v, EXTRA)
         .filter_map(Value::as_str)
         .filter_map(content_line)

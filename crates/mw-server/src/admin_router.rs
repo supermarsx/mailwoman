@@ -227,7 +227,9 @@ async fn gate(state: AppState, access: Access, mut req: Request, next: Next) -> 
         Ok(ctx) => ctx,
         Err(e) => return e.into_response(),
     };
-    if !crate::websocket_actions::admin_actor_ok(&ctx) {return crate::admin_ctx::AdminApiError::unauthenticated().into_response();}
+    if !crate::websocket_actions::admin_actor_ok(&ctx) {
+        return crate::admin_ctx::AdminApiError::unauthenticated().into_response();
+    }
     if let Some(cap) = cap
         && let Err(e) = ctx.require(cap)
     {

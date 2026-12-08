@@ -46,8 +46,8 @@ impl Drop for UploadEnv {
     fn drop(&mut self) {
         unsafe {
             match self.0.take() {
-                Some(value)=>std::env::set_var("MW_UPLOAD_DIR",value),
-                None=>std::env::remove_var("MW_UPLOAD_DIR"),
+                Some(value) => std::env::set_var("MW_UPLOAD_DIR", value),
+                None => std::env::remove_var("MW_UPLOAD_DIR"),
             }
         }
     }
@@ -234,9 +234,11 @@ impl Fixture {
         // Managed MailRule/Vacation writes stage their generated script through
         // the same real sealed upload store as public SieveScript writes. The
         // production default deliberately fails closed when no root is set.
-        let upload_lock=UPLOAD_ENV.lock().await;
-        let previous_upload_dir=UploadEnv(std::env::var_os("MW_UPLOAD_DIR"));
-        unsafe { std::env::set_var("MW_UPLOAD_DIR",dir.join("uploads")); }
+        let upload_lock = UPLOAD_ENV.lock().await;
+        let previous_upload_dir = UploadEnv(std::env::var_os("MW_UPLOAD_DIR"));
+        unsafe {
+            std::env::set_var("MW_UPLOAD_DIR", dir.join("uploads"));
+        }
         let base = serve(&db).await;
         drop(previous_upload_dir);
         drop(upload_lock);
@@ -313,7 +315,7 @@ async fn status_and_body(request: reqwest::RequestBuilder) -> (u16, Value) {
 }
 
 fn rule_request(account: &str, method: &str, mut args: Value) -> Value {
-    args["accountId"]=json!(account);
+    args["accountId"] = json!(account);
     json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail","urn:ietf:params:jmap:sieve"],
         "methodCalls":[[method,args,"rules"]]})
 }
@@ -324,128 +326,296 @@ fn rule_body(name: &str) -> Value {
 }
 fn rule_http(f: &Fixture, child: bool) -> reqwest::RequestBuilder {
     if child {
-        f.child(reqwest::Method::POST,"/jmap/api").header("x-mailwoman-account",&f.child_account)
+        f.child(reqwest::Method::POST, "/jmap/api")
+            .header("x-mailwoman-account", &f.child_account)
     } else {
-        f.parent(reqwest::Method::POST,"/jmap/api").header("x-mailwoman-account",&f.parent_account)
+        f.parent(reqwest::Method::POST, "/jmap/api")
+            .header("x-mailwoman-account", &f.parent_account)
     }
 }
 async fn rule_call(f: &Fixture, child: bool, method: &str, args: Value) -> Value {
-    let account=if child {&f.child_account}else{&f.parent_account};
-    let response=json_of(rule_http(f,child).json(&rule_request(account,method,args)).send().await.unwrap(),200).await;
-    assert_eq!(response["methodResponses"][0][0],method,"{response}");
-    assert_eq!(response["methodResponses"][0][1]["accountId"],*account,"{response}");
+    let account = if child {
+        &f.child_account
+    } else {
+        &f.parent_account
+    };
+    let response = json_of(
+        rule_http(f, child)
+            .json(&rule_request(account, method, args))
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
+    assert_eq!(response["methodResponses"][0][0], method, "{response}");
+    assert_eq!(
+        response["methodResponses"][0][1]["accountId"], *account,
+        "{response}"
+    );
     response["methodResponses"][0][1].clone()
 }
 async fn account_rule_policy(f: &Fixture, key: &str, value: bool) {
-    store(&f.db).await.put_setting_value(&SettingValueRow {
-        scope:SettingScope::AdminUser,scope_id:f.child_account.clone(),key:key.into(),
-        value:value.to_string(),locked:true,updated_by:"t87-operator".into(),updated_at:1,
-    }).await.unwrap();
+    store(&f.db)
+        .await
+        .put_setting_value(&SettingValueRow {
+            scope: SettingScope::AdminUser,
+            scope_id: f.child_account.clone(),
+            key: key.into(),
+            value: value.to_string(),
+            locked: true,
+            updated_by: "t87-operator".into(),
+            updated_at: 1,
+        })
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn linked_mail_rule_crud_and_local_sieve_vacation_are_account_scoped() {
-    let f=Fixture::start("mw-t87-rule-isolation").await;
-    policy(&f.db,"cap.rules","true").await;
-    policy(&f.db,"cap.vacation","true").await;
-    policy(&f.db,"sieve.vacationAllowed","true").await;
-    let parent=rule_call(&f,false,"MailRule/set",json!({"create":{"p":rule_body("Parent rule")}})).await;
-    let parent_id=parent["created"]["p"]["id"].as_str().expect("real parent rule created").to_string();
-    let child=rule_call(&f,true,"MailRule/set",json!({"create":{"c":rule_body("Child rule")}})).await;
-    let child_id=child["created"]["c"]["id"].as_str().expect("real child rule created").to_string();
-    assert_ne!(parent_id,child_id);
-    for (child,id,name) in [(false,&parent_id,"Parent rule"),(true,&child_id,"Child rule")] {
-        let got=rule_call(&f,child,"MailRule/get",json!({})).await;
-        assert_eq!(got["list"].as_array().unwrap().len(),1,"{got}");
-        assert_eq!(got["list"][0]["id"],*id);
-        assert_eq!(got["list"][0]["name"],name);
+    let f = Fixture::start("mw-t87-rule-isolation").await;
+    policy(&f.db, "cap.rules", "true").await;
+    policy(&f.db, "cap.vacation", "true").await;
+    policy(&f.db, "sieve.vacationAllowed", "true").await;
+    let parent = rule_call(
+        &f,
+        false,
+        "MailRule/set",
+        json!({"create":{"p":rule_body("Parent rule")}}),
+    )
+    .await;
+    let parent_id = parent["created"]["p"]["id"]
+        .as_str()
+        .expect("real parent rule created")
+        .to_string();
+    let child = rule_call(
+        &f,
+        true,
+        "MailRule/set",
+        json!({"create":{"c":rule_body("Child rule")}}),
+    )
+    .await;
+    let child_id = child["created"]["c"]["id"]
+        .as_str()
+        .expect("real child rule created")
+        .to_string();
+    assert_ne!(parent_id, child_id);
+    for (child, id, name) in [
+        (false, &parent_id, "Parent rule"),
+        (true, &child_id, "Child rule"),
+    ] {
+        let got = rule_call(&f, child, "MailRule/get", json!({})).await;
+        assert_eq!(got["list"].as_array().unwrap().len(), 1, "{got}");
+        assert_eq!(got["list"][0]["id"], *id);
+        assert_eq!(got["list"][0]["name"], name);
     }
-    let updated=rule_call(&f,true,"MailRule/set",json!({"update":{child_id.clone():{"name":"Child edited"}}})).await;
-    assert!(updated["updated"].as_object().unwrap().contains_key(&child_id),"{updated}");
-    let foreign=rule_call(&f,true,"MailRule/get",json!({"ids":[parent_id]})).await;
-    assert_eq!(foreign["list"],json!([]));
-    assert_eq!(foreign["notFound"],json!([parent_id]));
-    let refused=rule_call(&f,true,"MailRule/set",json!({"update":{parent_id.clone():{"name":"Foreign edit"}},"destroy":[parent_id]})).await;
-    assert_eq!(refused["notUpdated"][&parent_id]["type"],"notFound","{refused}");
-    assert!(!refused["destroyed"].as_array().unwrap().contains(&json!(parent_id)));
-    assert_eq!(rule_call(&f,false,"MailRule/get",json!({})).await["list"][0]["name"],"Parent rule");
-    for (child,account) in [(true,&f.parent_account),(false,&f.child_account)] {
-        let (status,body)=status_and_body(rule_http(&f,child).json(&rule_request(account,"MailRule/get",json!({})))).await;
-        assert_eq!(status,400,"{body}");
-        assert_eq!(body["code"],"accountNotFound");
+    let updated = rule_call(
+        &f,
+        true,
+        "MailRule/set",
+        json!({"update":{child_id.clone():{"name":"Child edited"}}}),
+    )
+    .await;
+    assert!(
+        updated["updated"]
+            .as_object()
+            .unwrap()
+            .contains_key(&child_id),
+        "{updated}"
+    );
+    let foreign = rule_call(&f, true, "MailRule/get", json!({"ids":[parent_id]})).await;
+    assert_eq!(foreign["list"], json!([]));
+    assert_eq!(foreign["notFound"], json!([parent_id]));
+    let refused = rule_call(
+        &f,
+        true,
+        "MailRule/set",
+        json!({"update":{parent_id.clone():{"name":"Foreign edit"}},"destroy":[parent_id]}),
+    )
+    .await;
+    assert_eq!(
+        refused["notUpdated"][&parent_id]["type"], "notFound",
+        "{refused}"
+    );
+    assert!(
+        !refused["destroyed"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(parent_id))
+    );
+    assert_eq!(
+        rule_call(&f, false, "MailRule/get", json!({})).await["list"][0]["name"],
+        "Parent rule"
+    );
+    for (child, account) in [(true, &f.parent_account), (false, &f.child_account)] {
+        let (status, body) = status_and_body(rule_http(&f, child).json(&rule_request(
+            account,
+            "MailRule/get",
+            json!({}),
+        )))
+        .await;
+        assert_eq!(status, 400, "{body}");
+        assert_eq!(body["code"], "accountNotFound");
     }
     // The actual local-engine Sieve authority exists for both POP3 accounts;
     // lists cannot expose the other account's generated script.
-    let parent_scripts=rule_call(&f,false,"SieveScript/get",json!({})).await;
-    let child_scripts=rule_call(&f,true,"SieveScript/get",json!({})).await;
-    assert_eq!(parent_scripts["list"].as_array().unwrap().len(),1,"{parent_scripts}");
-    assert_eq!(child_scripts["list"].as_array().unwrap().len(),1,"{child_scripts}");
-    let script_id=parent_scripts["list"][0]["id"].as_str().unwrap();
-    assert_ne!(child_scripts["list"][0]["id"],script_id);
-    let foreign=rule_call(&f,true,"SieveScript/get",json!({"ids":[script_id]})).await;
-    assert_eq!(foreign["list"],json!([]));
-    assert_eq!(foreign["notFound"],json!([script_id]));
-    for (child,subject) in [(false,"Parent away"),(true,"Child away")] {
-        let changed=rule_call(&f,child,"VacationResponse/set",json!({"update":{"singleton":{
-            "isEnabled":true,"subject":subject,"textBody":"Owned vacation contract"}}})).await;
-        assert!(changed["updated"].as_object().unwrap().contains_key("singleton"),"{changed}");
+    let parent_scripts = rule_call(&f, false, "SieveScript/get", json!({})).await;
+    let child_scripts = rule_call(&f, true, "SieveScript/get", json!({})).await;
+    assert_eq!(
+        parent_scripts["list"].as_array().unwrap().len(),
+        1,
+        "{parent_scripts}"
+    );
+    assert_eq!(
+        child_scripts["list"].as_array().unwrap().len(),
+        1,
+        "{child_scripts}"
+    );
+    let script_id = parent_scripts["list"][0]["id"].as_str().unwrap();
+    assert_ne!(child_scripts["list"][0]["id"], script_id);
+    let foreign = rule_call(&f, true, "SieveScript/get", json!({"ids":[script_id]})).await;
+    assert_eq!(foreign["list"], json!([]));
+    assert_eq!(foreign["notFound"], json!([script_id]));
+    for (child, subject) in [(false, "Parent away"), (true, "Child away")] {
+        let changed = rule_call(
+            &f,
+            child,
+            "VacationResponse/set",
+            json!({"update":{"singleton":{
+            "isEnabled":true,"subject":subject,"textBody":"Owned vacation contract"}}}),
+        )
+        .await;
+        assert!(
+            changed["updated"]
+                .as_object()
+                .unwrap()
+                .contains_key("singleton"),
+            "{changed}"
+        );
     }
-    assert_eq!(rule_call(&f,false,"VacationResponse/get",json!({})).await["list"][0]["subject"],"Parent away");
-    assert_eq!(rule_call(&f,true,"VacationResponse/get",json!({})).await["list"][0]["subject"],"Child away");
-    let destroyed=rule_call(&f,true,"MailRule/set",json!({"destroy":[child_id]})).await;
-    assert_eq!(destroyed["destroyed"],json!([child_id]));
-    assert_eq!(rule_call(&f,true,"MailRule/get",json!({})).await["list"],json!([]));
-    assert_eq!(rule_call(&f,false,"MailRule/get",json!({})).await["list"].as_array().unwrap().len(),1);
-    json_of(f.parent(reqwest::Method::DELETE,&format!("/api/accounts/{}",f.link))
-        .header("if-match",format!("\"{}\"",f.revision)).send().await.unwrap(),204).await;
-    let (status,body)=status_and_body(rule_http(&f,true).json(&rule_request(&f.child_account,"MailRule/get",json!({})))).await;
-    assert_eq!(status,409,"{body}");
-    assert_eq!(body["code"],"linkedAccountReauthenticationRequired");
-    assert_eq!(rule_call(&f,false,"MailRule/get",json!({})).await["list"][0]["id"],parent_id);
+    assert_eq!(
+        rule_call(&f, false, "VacationResponse/get", json!({})).await["list"][0]["subject"],
+        "Parent away"
+    );
+    assert_eq!(
+        rule_call(&f, true, "VacationResponse/get", json!({})).await["list"][0]["subject"],
+        "Child away"
+    );
+    let destroyed = rule_call(&f, true, "MailRule/set", json!({"destroy":[child_id]})).await;
+    assert_eq!(destroyed["destroyed"], json!([child_id]));
+    assert_eq!(
+        rule_call(&f, true, "MailRule/get", json!({})).await["list"],
+        json!([])
+    );
+    assert_eq!(
+        rule_call(&f, false, "MailRule/get", json!({})).await["list"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    json_of(
+        f.parent(
+            reqwest::Method::DELETE,
+            &format!("/api/accounts/{}", f.link),
+        )
+        .header("if-match", format!("\"{}\"", f.revision))
+        .send()
+        .await
+        .unwrap(),
+        204,
+    )
+    .await;
+    let (status, body) = status_and_body(rule_http(&f, true).json(&rule_request(
+        &f.child_account,
+        "MailRule/get",
+        json!({}),
+    )))
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "linkedAccountReauthenticationRequired");
+    assert_eq!(
+        rule_call(&f, false, "MailRule/get", json!({})).await["list"][0]["id"],
+        parent_id
+    );
 }
 
 #[tokio::test]
 async fn per_account_rule_policy_refuses_ui_forward_actions_without_affecting_primary() {
-    let f=Fixture::start("mw-t87-rule-policy").await;
-    policy(&f.db,"cap.rules","true").await;
-    policy(&f.db,"cap.rules.forward","true").await;
-    let created=rule_call(&f,true,"MailRule/set",json!({"create":{"c":rule_body("Child baseline")}})).await;
-    let child_id=created["created"]["c"]["id"].as_str().unwrap().to_string();
-    let original_rules=rule_call(&f,true,"MailRule/get",json!({})).await["list"].clone();
-    account_rule_policy(&f,"cap.rules.forward",false).await;
-    for operation in ["create","update"] {
-        for action in [json!({"type":"forward","value":"child@child.test"}),
+    let f = Fixture::start("mw-t87-rule-policy").await;
+    policy(&f.db, "cap.rules", "true").await;
+    policy(&f.db, "cap.rules.forward", "true").await;
+    let created = rule_call(
+        &f,
+        true,
+        "MailRule/set",
+        json!({"create":{"c":rule_body("Child baseline")}}),
+    )
+    .await;
+    let child_id = created["created"]["c"]["id"].as_str().unwrap().to_string();
+    let original_rules = rule_call(&f, true, "MailRule/get", json!({})).await["list"].clone();
+    account_rule_policy(&f, "cap.rules.forward", false).await;
+    for operation in ["create", "update"] {
+        for action in [
+            json!({"type":"forward","value":"child@child.test"}),
             json!({"type":"forwardCopy","value":"child@child.test"}),
             json!({"kind":"forward","address":"child@child.test"}),
-            json!({"kind":"move","type":"forward","value":"child@child.test"})] {
-            let mut args=json!({});
-            args[operation]=if operation=="create" {json!({"denied":{
+            json!({"kind":"move","type":"forward","value":"child@child.test"}),
+        ] {
+            let mut args = json!({});
+            args[operation] = if operation == "create" {
+                json!({"denied":{
                 "name":"Denied forward","conditions":[{"type":"subject","op":"contains","value":"scope"}],
-                "actions":[action]}})} else {json!({child_id.clone():{"actions":[action]}})};
-            let (status,body)=status_and_body(rule_http(&f,true).json(&rule_request(&f.child_account,"MailRule/set",args))).await;
-            assert_eq!(status,403,"{body}");
-            assert_eq!(body["code"],"feature_disabled");
-            assert_eq!(body["key"],"cap.rules.forward");
+                "actions":[action]}})
+            } else {
+                json!({child_id.clone():{"actions":[action]}})
+            };
+            let (status, body) = status_and_body(rule_http(&f, true).json(&rule_request(
+                &f.child_account,
+                "MailRule/set",
+                args,
+            )))
+            .await;
+            assert_eq!(status, 403, "{body}");
+            assert_eq!(body["code"], "feature_disabled");
+            assert_eq!(body["key"], "cap.rules.forward");
         }
     }
-    assert_eq!(rule_call(&f,true,"MailRule/get",json!({})).await["list"],original_rules,
-        "denied creates and updates must leave every stored child rule unchanged");
-    let mut allowed=rule_body("Primary forward");
-    allowed["actions"]=json!([{"type":"forward","value":"parent@example.org"}]);
-    let parent=rule_call(&f,false,"MailRule/set",json!({"create":{"p":allowed}})).await;
-    assert!(parent["created"]["p"]["id"].is_string(),"{parent}");
+    assert_eq!(
+        rule_call(&f, true, "MailRule/get", json!({})).await["list"],
+        original_rules,
+        "denied creates and updates must leave every stored child rule unchanged"
+    );
+    let mut allowed = rule_body("Primary forward");
+    allowed["actions"] = json!([{"type":"forward","value":"parent@example.org"}]);
+    let parent = rule_call(&f, false, "MailRule/set", json!({"create":{"p":allowed}})).await;
+    assert!(parent["created"]["p"]["id"].is_string(), "{parent}");
     // Per-account administrative family denial is separate from forwarding.
-    account_rule_policy(&f,"cap.rules",false).await;
-    for method in ["MailRule/get","MailRule/set","VacationResponse/get"] {
-        let (status,body)=status_and_body(rule_http(&f,true).json(&rule_request(&f.child_account,method,json!({})))).await;
-        assert_eq!(status,403,"{body}");
-        assert_eq!(body["code"],"feature_disabled");
-        assert_eq!(body["feature"],"rules");
+    account_rule_policy(&f, "cap.rules", false).await;
+    for method in ["MailRule/get", "MailRule/set", "VacationResponse/get"] {
+        let (status, body) = status_and_body(rule_http(&f, true).json(&rule_request(
+            &f.child_account,
+            method,
+            json!({}),
+        )))
+        .await;
+        assert_eq!(status, 403, "{body}");
+        assert_eq!(body["code"], "feature_disabled");
+        assert_eq!(body["feature"], "rules");
     }
-    assert_eq!(rule_call(&f,false,"MailRule/get",json!({})).await["list"].as_array().unwrap().len(),1);
-    account_rule_policy(&f,"cap.rules",true).await;
-    assert_eq!(rule_call(&f,true,"MailRule/get",json!({})).await["list"][0]["id"],child_id,
-        "fresh restored policy must reveal the unchanged child rule");
+    assert_eq!(
+        rule_call(&f, false, "MailRule/get", json!({})).await["list"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    account_rule_policy(&f, "cap.rules", true).await;
+    assert_eq!(
+        rule_call(&f, true, "MailRule/get", json!({})).await["list"][0]["id"],
+        child_id,
+        "fresh restored policy must reveal the unchanged child rule"
+    );
 }
 fn linked_refusal(status: u16, body: &Value) -> bool {
     status == 403 && body["code"] == "linkedContextUnsupported"
@@ -831,11 +1001,43 @@ async fn keys_oauth_grants_and_push_made_in_a_linked_mailbox_go_with_the_link() 
         200,
     )
     .await;
-    json_of(f.child(M::PUT,"/api/settings/mail.rowActions").json(&json!({"value":["quick:delete","more:pin"]})).send().await.unwrap(),200).await;
-    assert_eq!(f.child(M::PUT,"/api/settings/mail.rowActions").json(&json!({"value":["quick:pin","more:pin"]})).send().await.unwrap().status(),422);
-    let refresh=json_of(f.child(M::POST,"/api/mail/refresh").json(&json!({"accountId":f.child_account,"mailboxId":null})).send().await.unwrap(),200).await;
-    assert_eq!(refresh["accountId"],f.child_account);
-    assert_eq!(f.child(M::POST,"/api/mail/refresh").json(&json!({"accountId":f.parent_account,"mailboxId":null})).send().await.unwrap().status(),409);
+    json_of(
+        f.child(M::PUT, "/api/settings/mail.rowActions")
+            .json(&json!({"value":["quick:delete","more:pin"]}))
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
+    assert_eq!(
+        f.child(M::PUT, "/api/settings/mail.rowActions")
+            .json(&json!({"value":["quick:pin","more:pin"]}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        422
+    );
+    let refresh = json_of(
+        f.child(M::POST, "/api/mail/refresh")
+            .json(&json!({"accountId":f.child_account,"mailboxId":null}))
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
+    assert_eq!(refresh["accountId"], f.child_account);
+    assert_eq!(
+        f.child(M::POST, "/api/mail/refresh")
+            .json(&json!({"accountId":f.parent_account,"mailboxId":null}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        409
+    );
     let shared = "https://push.example/t87-browser";
     let only_child = "https://push.example/t87-child-only";
     let subscribe = |endpoint: &str| json!({"transport":"unifiedpush","endpoint":endpoint});
@@ -878,17 +1080,49 @@ async fn keys_oauth_grants_and_push_made_in_a_linked_mailbox_go_with_the_link() 
     };
     let seen = json_of(permission(only_child).send().await.unwrap(), 200).await;
     assert_eq!(seen["registered"], true, "{seen}");
-    assert_eq!(seen["accountRegistered"],false,"a child-only endpoint must not appear registered for the primary");
-    let child_seen=json_of(f.child(M::GET,&format!("/api/push/permission?endpointHash={}",hash(only_child))).send().await.unwrap(),200).await;
-    assert_eq!(child_seen["accountRegistered"],true,"{child_seen}");
+    assert_eq!(
+        seen["accountRegistered"], false,
+        "a child-only endpoint must not appear registered for the primary"
+    );
+    let child_seen = json_of(
+        f.child(
+            M::GET,
+            &format!("/api/push/permission?endpointHash={}", hash(only_child)),
+        )
+        .send()
+        .await
+        .unwrap(),
+        200,
+    )
+    .await;
+    assert_eq!(child_seen["accountRegistered"], true, "{child_seen}");
     assert_eq!(seen["allowed"], true, "{seen}");
     let mut paused = config.clone();
     paused["enabled"] = json!(false);
-    json_of(f.parent(M::PUT, "/api/account/notifications").json(&paused).send().await.unwrap(), 200).await;
+    json_of(
+        f.parent(M::PUT, "/api/account/notifications")
+            .json(&paused)
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
     let linked_wake = json_of(permission(shared).send().await.unwrap(), 200).await;
     assert_eq!(linked_wake["accountRegistered"], true);
-    assert_eq!(linked_wake["allowed"], true, "a paused primary must not suppress its enabled linked mailbox");
-    json_of(f.parent(M::PUT, "/api/account/notifications").json(&config).send().await.unwrap(), 200).await;
+    assert_eq!(
+        linked_wake["allowed"], true,
+        "a paused primary must not suppress its enabled linked mailbox"
+    );
+    json_of(
+        f.parent(M::PUT, "/api/account/notifications")
+            .json(&config)
+            .send()
+            .await
+            .unwrap(),
+        200,
+    )
+    .await;
     st.upsert_personal_push_subscription(&mw_store::PushSubscriptionRow {
         id: "foreign".into(),
         account_id: "another-owner".into(),
@@ -1033,41 +1267,88 @@ async fn the_linking_policy_is_resolved_once_and_a_settings_change_applies_at_on
     let revision = || async { store(&f.db).await.settings_revision().await.unwrap() };
     let start = revision().await;
     let writer = store(&f.db).await;
-    let credentials = mw_store::Credentials { username: "parent@example.org".into(), password: PARENT_PASS.into() };
-    let other = writer.create_session(&f.parent_account, "parent@example.org", "engine", "engine", &credentials).await.unwrap();
-    writer.set_session_authentication(&other, "password").await.unwrap();
+    let credentials = mw_store::Credentials {
+        username: "parent@example.org".into(),
+        password: PARENT_PASS.into(),
+    };
+    let other = writer
+        .create_session(
+            &f.parent_account,
+            "parent@example.org",
+            "engine",
+            "engine",
+            &credentials,
+        )
+        .await
+        .unwrap();
+    writer
+        .set_session_authentication(&other, "password")
+        .await
+        .unwrap();
     writer
         .bind_verified_primary(
             &other,
-            mw_store::identity_principal::VerifiedPrimary { account_id: &f.parent_account, kind: "mailbox", authority: "t87-other-device", subject: &f.parent_account },
+            mw_store::identity_principal::VerifiedPrimary {
+                account_id: &f.parent_account,
+                kind: "mailbox",
+                authority: "t87-other-device",
+                subject: &f.parent_account,
+            },
             chrono::Utc::now().timestamp(),
         )
         .await
         .unwrap()
         .unwrap();
     writer.delete_session(&other).await.unwrap();
-    assert_eq!(revision().await, start, "session churn moved the settings revision");
+    assert_eq!(
+        revision().await,
+        start,
+        "session churn moved the settings revision"
+    );
     let before = resolutions();
     json_of(me().send().await.unwrap(), 200).await;
-    assert_eq!(resolutions() - before, 0, "another session's churn ended this pass");
+    assert_eq!(
+        resolutions() - before,
+        0,
+        "another session's churn ended this pass"
+    );
 
     // A change to THIS user's verified identity, written through a second
     // Store handle (no settings write, revision unchanged): the very next
     // linked request resolves the policy again.
-    let changed = sqlx::query("UPDATE session_principal SET auth_time=auth_time+1 WHERE primary_account_id=?1")
-        .bind(&f.parent_account)
-        .execute(&sqlx::sqlite::SqlitePoolOptions::new().max_connections(1)
-            .connect_with(mw_store::encryption::connect_options(std::path::Path::new(&f.db),
-                mw_store::encryption::global().unwrap().key_for_open(std::path::Path::new(&f.db)).unwrap(), false))
-            .await.unwrap())
-        .await
-        .unwrap()
-        .rows_affected();
+    let changed = sqlx::query(
+        "UPDATE session_principal SET auth_time=auth_time+1 WHERE primary_account_id=?1",
+    )
+    .bind(&f.parent_account)
+    .execute(
+        &sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(mw_store::encryption::connect_options(
+                std::path::Path::new(&f.db),
+                mw_store::encryption::global()
+                    .unwrap()
+                    .key_for_open(std::path::Path::new(&f.db))
+                    .unwrap(),
+                false,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .rows_affected();
     assert!(changed >= 1, "the parent's session is bound");
-    assert_eq!(writer.settings_revision().await.unwrap(), start, "identity write moved the revision");
+    assert_eq!(
+        writer.settings_revision().await.unwrap(),
+        start,
+        "identity write moved the revision"
+    );
     let before = resolutions();
     json_of(me().send().await.unwrap(), 200).await;
-    assert!(resolutions() - before >= 1, "an identity change of this session must end its pass");
+    assert!(
+        resolutions() - before >= 1,
+        "an identity change of this session must end its pass"
+    );
 
     // An admin turns linking off: the very next linked request is refused.
     policy(&f.db, "accounts.linkingEnabled", "false").await;

@@ -31,8 +31,8 @@
 mod adapters;
 mod assistant;
 pub mod profiles;
-pub mod subscriptions;
 pub mod redact;
+pub mod subscriptions;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -254,7 +254,7 @@ pub struct TokenUsage {
 pub struct StreamChunk {
     pub delta: String,
     pub done: bool,
-    #[serde(default,skip_serializing_if="Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<TokenUsage>,
 }
 
@@ -420,7 +420,9 @@ impl AssistGateway {
     }
 
     /// Clone the configured adapter for server-side budget enforcement.
-    pub fn configured_adapter(&self)->Option<Arc<dyn EndpointAdapter>>{self.adapter.clone()}
+    pub fn configured_adapter(&self) -> Option<Arc<dyn EndpointAdapter>> {
+        self.adapter.clone()
+    }
 
     /// Whether Assist is enabled (the web hides all UI when this is false).
     #[must_use]
@@ -614,10 +616,17 @@ impl AssistGateway {
     /// when `search-semantic` is not granted, [`AssistError::ScopeExceeded`] when no
     /// account in `scope` survives the deployment ceiling,
     /// [`AssistError::RateLimited`], or an [`AssistError::Endpoint`] transport error.
-    pub async fn embed(&self, scope: DataScope, text: &str) -> Result<Vec<f32>> {self.embed_via(None,scope,text).await}
+    pub async fn embed(&self, scope: DataScope, text: &str) -> Result<Vec<f32>> {
+        self.embed_via(None, scope, text).await
+    }
 
     /// The same scoped embedding pipeline with server-side operational controls.
-    pub async fn embed_via(&self,via:Option<&Arc<dyn EndpointAdapter>>,scope:DataScope,text:&str)->Result<Vec<f32>>{
+    pub async fn embed_via(
+        &self,
+        via: Option<&Arc<dyn EndpointAdapter>>,
+        scope: DataScope,
+        text: &str,
+    ) -> Result<Vec<f32>> {
         let adapter = self.require_adapter_via(via)?; // enabled + adapter present
         self.check_capability(AssistCapability::SearchSemantic)?; // 1. capability granted
         let eff = scope.clamp(&self.config.data_ceiling); // 2. data-class ceiling

@@ -1,6 +1,6 @@
 //! Tantivy files encrypted at rest; plaintext buffers never use temporary files.
-use mw_store::ServerKey;
 use crate::timing::{self, Stage};
+use mw_store::ServerKey;
 use std::{
     io::{self, BufWriter, Write},
     path::{Path, PathBuf},
@@ -63,14 +63,18 @@ impl SealedDirectory {
         Ok(result)
     }
     fn encode(&self, path: &Path, bytes: &[u8]) -> io::Result<Vec<u8>> {
-        timing::measure(Stage::SealedEncode, bytes.len() as u64, || self.key
-            .seal_bound(bytes, "search-file-v1", &[&path.to_string_lossy()])
-            .map_err(invalid))
+        timing::measure(Stage::SealedEncode, bytes.len() as u64, || {
+            self.key
+                .seal_bound(bytes, "search-file-v1", &[&path.to_string_lossy()])
+                .map_err(invalid)
+        })
     }
     fn decode(&self, path: &Path, bytes: &[u8]) -> io::Result<Vec<u8>> {
-        timing::measure(Stage::SealedDecode, bytes.len() as u64, || self.key
-            .open_bound(bytes, "search-file-v1", &[&path.to_string_lossy()])
-            .map_err(invalid))
+        timing::measure(Stage::SealedDecode, bytes.len() as u64, || {
+            self.key
+                .open_bound(bytes, "search-file-v1", &[&path.to_string_lossy()])
+                .map_err(invalid)
+        })
     }
 }
 struct Writer {
@@ -92,7 +96,9 @@ impl TerminatingWrite for Writer {
         let bytes = self.directory.encode(&self.path, &self.bytes)?;
         // The underlying WORM writer reserved this name; only encrypted bytes are
         // exposed. atomic_write replaces that empty reservation durably.
-        timing::measure_write(&self.path, bytes.len() as u64, || self.directory.inner.atomic_write(&self.path, &bytes))
+        timing::measure_write(&self.path, bytes.len() as u64, || {
+            self.directory.inner.atomic_write(&self.path, &bytes)
+        })
     }
 }
 impl Directory for SealedDirectory {
@@ -123,7 +129,9 @@ impl Directory for SealedDirectory {
     }
     fn atomic_write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         let encoded = self.encode(path, bytes)?;
-        timing::measure_write(path, encoded.len() as u64, || self.inner.atomic_write(path, &encoded))
+        timing::measure_write(path, encoded.len() as u64, || {
+            self.inner.atomic_write(path, &encoded)
+        })
     }
     fn sync_directory(&self) -> io::Result<()> {
         timing::measure(Stage::DirectorySync, 0, || self.inner.sync_directory())

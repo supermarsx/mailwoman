@@ -67,14 +67,21 @@ pub struct ProtectionStep {
 /// equal decisions and equal post-states. `expires_at` is the row expiry
 /// (0 for a subject without a row) and is advanced like the stored column.
 pub fn evaluate_protection(
-    state: &mut State, expires_at: &mut i64, prepared: &PreparedProtection,
-    policy: &Policy, now: i64, signal: Option<Signal>, source: ProtectionSource<'_>,
+    state: &mut State,
+    expires_at: &mut i64,
+    prepared: &PreparedProtection,
+    policy: &Policy,
+    now: i64,
+    signal: Option<Signal>,
+    source: ProtectionSource<'_>,
 ) -> ProtectionStep {
     if *expires_at <= now {
         *state = State::default();
     }
     let previous = state.clone();
-    if prepared.source_subject && let Some(country) = source.country {
+    if prepared.source_subject
+        && let Some(country) = source.country
+    {
         state.set_country_code(country);
     }
     if let Some(ip) = prepared.observed_ip.as_deref() {
@@ -88,11 +95,18 @@ pub fn evaluate_protection(
     *expires_at = now
         .saturating_add(i64::from(policy.retention_secs()))
         .max(state.active_until());
-    ProtectionStep { decision, transition: state.transition_from(&previous, decision, policy) }
+    ProtectionStep {
+        decision,
+        transition: state.transition_from(&previous, decision, policy),
+    }
 }
 fn empty_protection_outcome() -> ProtectionOutcome {
-    ProtectionOutcome { subject_key: String::new(), decision: Decision::default(),
-        snapshot: State::default().snapshot(), revision: String::new() }
+    ProtectionOutcome {
+        subject_key: String::new(),
+        decision: Decision::default(),
+        snapshot: State::default().snapshot(),
+        revision: String::new(),
+    }
 }
 #[cfg(test)]
 #[path = "request_protection_batch_tests.rs"]
@@ -186,8 +200,13 @@ impl SubjectKeyer {
     /// Validate one observation without any storage access. `None` means the
     /// observation touches no state (policy off or an ignored signal).
     pub fn prepare(
-        &self, kind: &str, value: &str, policy: &Policy, now: i64,
-        signal: Option<Signal>, source: ProtectionSource<'_>,
+        &self,
+        kind: &str,
+        value: &str,
+        policy: &Policy,
+        now: i64,
+        signal: Option<Signal>,
+        source: ProtectionSource<'_>,
     ) -> Result<Option<PreparedProtection>, StoreError> {
         if !policy.valid() || now < 0 {
             return Err(corrupt());
@@ -222,7 +241,11 @@ impl SubjectKeyer {
         } else {
             source.ip.map(canonical_ip).transpose()?
         };
-        Ok(Some(PreparedProtection { key, source_subject, observed_ip }))
+        Ok(Some(PreparedProtection {
+            key,
+            source_subject,
+            observed_ip,
+        }))
     }
 }
 
@@ -256,7 +279,10 @@ fn canonical_database_path(path: &std::path::Path) -> Option<std::path::PathBuf>
         Ok(canonical) => Some(canonical),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.exists() => {
             let name = path.file_name()?;
-            let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+            let parent = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or(std::path::Path::new("."));
             let parent = std::fs::canonicalize(parent).ok()?;
             #[cfg(windows)]
             let name = std::ffi::OsString::from(name.to_string_lossy().to_lowercase());
@@ -282,7 +308,9 @@ pub const WRITERS_MARKER: &str = "request-protection:unjoined-writes";
 /// before commit could be lost while later writes skipped theirs). The row is
 /// contended only while writers mark, which is already a failure state.
 async fn bump_writers_marker(tx: &mut Tx) -> Result<(), StoreError> {
-    WITNESS.unjoined_writes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    WITNESS
+        .unjoined_writes
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     q("INSERT INTO settings(key,value) VALUES('request-protection:unjoined-writes','1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(settings.value AS INTEGER)+1 AS TEXT)")
         .execute_tx(tx)
         .await?;
@@ -332,7 +360,11 @@ pub fn request_protection_witness_status() -> WitnessStatus {
         transient_failures: WITNESS.transient_failures.load(Relaxed),
         unjoined_writes: WITNESS.unjoined_writes.load(Relaxed),
         cas_conflicts: WITNESS.cas_conflicts.load(Relaxed),
-        last_failure: WITNESS.last_failure.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone(),
+        last_failure: WITNESS
+            .last_failure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone(),
     }
 }
 fn note_join_failure(error: &StoreError, transient: bool) {
@@ -341,12 +373,18 @@ fn note_join_failure(error: &StoreError, transient: bool) {
     if transient {
         WITNESS.transient_failures.fetch_add(1, Relaxed);
     }
-    *WITNESS.last_failure.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.to_string());
+    *WITNESS
+        .last_failure
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.to_string());
     // Repeated, at most once a minute, with the running counts.
     let now = chrono::Utc::now().timestamp();
     let previous = WITNESS.last_warning.load(Relaxed);
     if now.saturating_sub(previous) >= 60
-        && WITNESS.last_warning.compare_exchange(previous, now, Relaxed, Relaxed).is_ok()
+        && WITNESS
+            .last_warning
+            .compare_exchange(previous, now, Relaxed, Relaxed)
+            .is_ok()
     {
         eprintln!(
             "[mw-store] request protection witness join failed ({error}); writes carry the database marker for owners ({} failures, {} marked writes so far)",
@@ -396,7 +434,9 @@ async fn set_based_batch(
     let mut first_now: std::collections::HashMap<&str, i64> = Default::default();
     for (request, prepared) in requests.iter().zip(prepared) {
         if let Some(prepared) = prepared {
-            first_now.entry(prepared.key.as_str()).or_insert(request.now);
+            first_now
+                .entry(prepared.key.as_str())
+                .or_insert(request.now);
         }
     }
     let mut rows: std::collections::HashMap<String, GroupRow> = Default::default();
@@ -404,11 +444,22 @@ async fn set_based_batch(
         let key = row.get_string("subject_key");
         let now = *first_now.get(key.as_str()).ok_or_else(corrupt)?;
         let expires_at = row.get_i64("expires_at");
-        let state = if expires_at <= now { State::default() } else { load(&row.get_string("state_json"), now)? };
-        rows.insert(key, GroupRow {
-            kind: row.get_string("subject_kind"), state, expires_at, updated_at: 0,
-            dirty: false, outcomes: Vec::new(),
-        });
+        let state = if expires_at <= now {
+            State::default()
+        } else {
+            load(&row.get_string("state_json"), now)?
+        };
+        rows.insert(
+            key,
+            GroupRow {
+                kind: row.get_string("subject_kind"),
+                state,
+                expires_at,
+                updated_at: 0,
+                dirty: false,
+                outcomes: Vec::new(),
+            },
+        );
     }
     let mut outcomes = Vec::with_capacity(requests.len());
     for (request, prepared) in requests.iter().zip(prepared) {
@@ -420,9 +471,17 @@ async fn set_based_batch(
         if row.kind != request.kind {
             return Err(corrupt());
         }
-        let ProtectionStep { decision, transition } = evaluate_protection(
-            &mut row.state, &mut row.expires_at, prepared, request.policy, request.now,
-            request.signal, request.source,
+        let ProtectionStep {
+            decision,
+            transition,
+        } = evaluate_protection(
+            &mut row.state,
+            &mut row.expires_at,
+            prepared,
+            request.policy,
+            request.now,
+            request.signal,
+            request.source,
         );
         row.updated_at = request.now;
         row.dirty = true;
@@ -437,7 +496,11 @@ async fn set_based_batch(
                 request.now,
                 AuditDecision {
                     code: reason(decision.reason),
-                    action: if decision.action == Action::Block { "block" } else { "throttle" },
+                    action: if decision.action == Action::Block {
+                        "block"
+                    } else {
+                        "throttle"
+                    },
                     enforced: decision.enforced,
                     retry: decision.retry_after_secs,
                 },
@@ -448,8 +511,17 @@ async fn set_based_batch(
         }
         row.outcomes.push(outcomes.len());
         outcomes.push((
-            ProtectionOutcome { subject_key: prepared.key.clone(), decision, snapshot, revision: String::new() },
-            Some(StoredProtection { state: row.state.clone(), expires_at: row.expires_at, revision: String::new() }),
+            ProtectionOutcome {
+                subject_key: prepared.key.clone(),
+                decision,
+                snapshot,
+                revision: String::new(),
+            },
+            Some(StoredProtection {
+                state: row.state.clone(),
+                expires_at: row.expires_at,
+                revision: String::new(),
+            }),
         ));
     }
     let mut updates = Vec::with_capacity(rows.len());
@@ -469,7 +541,9 @@ async fn set_based_batch(
                 stored.revision.clone_from(&rev);
             }
         }
-        updates.push(serde_json::json!({"k":key,"s":json,"u":row.updated_at,"e":row.expires_at,"r":rev}));
+        updates.push(
+            serde_json::json!({"k":key,"s":json,"u":row.updated_at,"e":row.expires_at,"r":rev}),
+        );
     }
     let dirty = updates.len() as u64;
     let changed = q("UPDATE request_protection_subject SET state_json=json_extract(j.value,'$.s'),updated_at=json_extract(j.value,'$.u'),expires_at=json_extract(j.value,'$.e'),revision=json_extract(j.value,'$.r') FROM json_each(?1) AS j WHERE request_protection_subject.subject_key=json_extract(j.value,'$.k')")
@@ -1460,13 +1534,17 @@ impl Store {
                     .iter()
                     .map(|byte| format!("{byte:02x}"))
                     .collect();
-                owner::Location::Postgres { pool: pool.clone(), id }
+                owner::Location::Postgres {
+                    pool: pool.clone(),
+                    id,
+                }
             }
             crate::backend::Backend::Sqlite(live) => {
                 let path = live.logical_path();
                 let text = path.to_string_lossy();
                 // sqlx names an in-memory database `file:sqlx-in-memory-<n>`.
-                let memory = text.is_empty() || text.contains(":memory:") || text.starts_with("file:");
+                let memory =
+                    text.is_empty() || text.contains(":memory:") || text.starts_with("file:");
                 if memory && !live.is_managed() {
                     return owner::Location::Private;
                 }
@@ -1474,7 +1552,9 @@ impl Store {
                 // by: the whole path is resolved (the store resolves only the
                 // parent directory), including a symbolic-link file name and,
                 // on Windows, case and short names.
-                let mut locations = LOCATIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut locations = LOCATIONS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 let fresh = locations
                     .get(path)
                     .filter(|(at, _)| at.elapsed() < LOCATION_TTL)
@@ -1483,7 +1563,10 @@ impl Store {
                     Some(canonical) => canonical,
                     None => {
                         let canonical = canonical_database_path(path);
-                        locations.insert(path.to_path_buf(), (std::time::Instant::now(), canonical.clone()));
+                        locations.insert(
+                            path.to_path_buf(),
+                            (std::time::Instant::now(), canonical.clone()),
+                        );
                         canonical
                     }
                 };
@@ -1494,7 +1577,9 @@ impl Store {
     /// A new participant for write-behind accounting (its own lock handle; see
     /// `request_protection_owner.rs`). Its holder writes through the `_as`
     /// functions and checks ownership with [`ProtectionParticipant::check`].
-    pub async fn request_protection_participant(&self) -> Result<ProtectionParticipant, StoreError> {
+    pub async fn request_protection_participant(
+        &self,
+    ) -> Result<ProtectionParticipant, StoreError> {
         ProtectionParticipant::join(&self.protection_location()).await
     }
     /// Join as a synchronous writer of this database file, once per process.
@@ -1504,7 +1589,9 @@ impl Store {
     pub async fn request_protection_join(&self) -> Result<(), StoreError> {
         match self.writer_marks().await {
             false => Ok(()),
-            true => Err(StoreError::Invalid("request protection witness: not joined")),
+            true => Err(StoreError::Invalid(
+                "request protection witness: not joined",
+            )),
         }
     }
     /// Whether a synchronous write must bump [`WRITERS_MARKER`] in its own
@@ -1518,13 +1605,21 @@ impl Store {
         let registry_key = match &location {
             owner::Location::Shared | owner::Location::Private => return false,
             owner::Location::Unresolved => {
-                note_join_failure(&StoreError::Invalid("request protection witness: database path unresolved"), false);
+                note_join_failure(
+                    &StoreError::Invalid("request protection witness: database path unresolved"),
+                    false,
+                );
                 return true;
             }
             owner::Location::File(path) => format!("file:{}", path.display()),
             owner::Location::Postgres { id, pool } => {
                 let options = pool.connect_options();
-                format!("pg:{id}:{}:{}:{:?}", options.get_host(), options.get_port(), options.get_database())
+                format!(
+                    "pg:{id}:{}:{}:{:?}",
+                    options.get_host(),
+                    options.get_port(),
+                    options.get_database()
+                )
             }
         };
         let writer = WRITERS
@@ -1534,7 +1629,10 @@ impl Store {
             .or_default()
             .clone();
         let current = || {
-            let mut slot = writer.participant.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut slot = writer
+                .participant
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let participant = match slot.as_ref() {
                 Some(WriterSlot::Strong(participant)) => Some(participant.clone()),
                 Some(WriterSlot::Weak(participant)) => participant.upgrade(),
@@ -1569,7 +1667,9 @@ impl Store {
         }
         match attempt {
             Ok(participant) => {
-                WITNESS.joins.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                WITNESS
+                    .joins
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let marks = !participant.acknowledged();
                 let participant = std::sync::Arc::new(participant);
                 let slot = if matches!(location, owner::Location::Postgres { .. }) {
@@ -1592,15 +1692,30 @@ impl Store {
                 } else {
                     WriterSlot::Strong(participant)
                 };
-                *writer.participant.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(slot);
-                *writer.retry_after.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+                *writer
+                    .participant
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(slot);
+                *writer
+                    .retry_after
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
                 marks
             }
             Err(error) => {
                 let transient = owner::transient(&error);
                 note_join_failure(&error, transient);
-                *writer.retry_after.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
-                    Some(std::time::Instant::now() + if transient { RETRY_TRANSIENT } else { RETRY_PERMANENT });
+                *writer
+                    .retry_after
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(
+                    std::time::Instant::now()
+                        + if transient {
+                            RETRY_TRANSIENT
+                        } else {
+                            RETRY_PERMANENT
+                        },
+                );
                 true
             }
         }
@@ -1682,17 +1797,27 @@ impl Store {
     /// The row keeps its last known source, while each decision event records
     /// only the source actually available for that observation.
     pub async fn request_protection_with_source(
-        &self, kind: &str, value: &str, policy: &Policy, now: i64,
-        signal: Option<Signal>, source: ProtectionSource<'_>,
+        &self,
+        kind: &str,
+        value: &str,
+        policy: &Policy,
+        now: i64,
+        signal: Option<Signal>,
+        source: ProtectionSource<'_>,
     ) -> Result<ProtectionOutcome, StoreError> {
-        let Some(prepared) = self.prepare_request_protection(kind, value, policy, now, signal, source)?
-        else { return Ok(empty_protection_outcome()); };
+        let Some(prepared) =
+            self.prepare_request_protection(kind, value, policy, now, signal, source)?
+        else {
+            return Ok(empty_protection_outcome());
+        };
         let marks = self.writer_marks().await;
         let mut tx = self.backend.begin().await?;
         if marks {
             bump_writers_marker(&mut tx).await?;
         }
-        let outcome = self.apply_request_protection(&mut tx, kind, policy, now, signal, source, prepared).await?;
+        let outcome = self
+            .apply_request_protection(&mut tx, kind, policy, now, signal, source, prepared)
+            .await?;
         tx.commit().await?;
         Ok(outcome)
     }
@@ -1704,31 +1829,43 @@ impl Store {
     /// allow, a relaxed budget, or an asynchronous outcome write.
     /// PostgreSQL callers retain their ordinary per-subject transaction path.
     pub async fn request_protection_sqlite_batch(
-        &self, requests: &[ProtectionObservation<'_>],
+        &self,
+        requests: &[ProtectionObservation<'_>],
     ) -> Result<Vec<ProtectionOutcome>, StoreError> {
-        Ok(self.request_protection_sqlite_batch_with_state(requests).await?
-            .into_iter().map(|(outcome, _)| outcome).collect())
+        Ok(self
+            .request_protection_sqlite_batch_with_state(requests)
+            .await?
+            .into_iter()
+            .map(|(outcome, _)| outcome)
+            .collect())
     }
 
     /// The same ordered group, also returning each subject's committed row
     /// (`None` for an observation that touched no state), so an in-memory
     /// cache can re-seed from what the database now holds.
     pub async fn request_protection_sqlite_batch_with_state(
-        &self, requests: &[ProtectionObservation<'_>],
+        &self,
+        requests: &[ProtectionObservation<'_>],
     ) -> Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError> {
-        if !self.uses_sqlite() || requests.len() > 64 { return Err(corrupt()); }
+        if !self.uses_sqlite() || requests.len() > 64 {
+            return Err(corrupt());
+        }
         let marks = self.writer_marks().await;
-        self.sqlite_batch(requests, marks, crate::WriteLane::Priority.into()).await
+        self.sqlite_batch(requests, marks, crate::WriteLane::Priority.into())
+            .await
     }
     /// The write-behind flush for either backend (see `sqlite_batch` and
     /// `pg_batch`), for a participant that joined when it was created. `lane`
     /// applies to the SQLite group writer; PostgreSQL has no lanes.
     pub async fn request_protection_batch_in(
-        &self, writer: &ProtectionParticipant, requests: &[ProtectionObservation<'_>],
+        &self,
+        writer: &ProtectionParticipant,
+        requests: &[ProtectionObservation<'_>],
         lane: impl Into<crate::WriteLaneRequest>,
     ) -> Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError> {
         if self.uses_sqlite() {
-            self.sqlite_batch(requests, !writer.acknowledged(), lane.into()).await
+            self.sqlite_batch(requests, !writer.acknowledged(), lane.into())
+                .await
         } else {
             self.pg_batch(requests, !writer.acknowledged()).await
         }
@@ -1741,18 +1878,24 @@ impl Store {
     /// behind queued ordinary writes. The timer flush of ordinary observations
     /// uses [`Store::request_protection_sqlite_batch_in`] with the normal lane.
     pub async fn request_protection_sqlite_batch_as(
-        &self, writer: &ProtectionParticipant, requests: &[ProtectionObservation<'_>],
+        &self,
+        writer: &ProtectionParticipant,
+        requests: &[ProtectionObservation<'_>],
     ) -> Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError> {
-        self.request_protection_sqlite_batch_in(writer, requests, crate::WriteLane::Priority).await
+        self.request_protection_sqlite_batch_in(writer, requests, crate::WriteLane::Priority)
+            .await
     }
     /// `request_protection_sqlite_batch_as` on a chosen lane of the SQLite
     /// group writer. Without the writer (`gate`, `off`) the lane changes
     /// nothing: the group is its own transaction, as before.
     pub async fn request_protection_sqlite_batch_in(
-        &self, writer: &ProtectionParticipant, requests: &[ProtectionObservation<'_>],
+        &self,
+        writer: &ProtectionParticipant,
+        requests: &[ProtectionObservation<'_>],
         lane: impl Into<crate::WriteLaneRequest>,
     ) -> Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError> {
-        self.sqlite_batch(requests, !writer.acknowledged(), lane.into()).await
+        self.sqlite_batch(requests, !writer.acknowledged(), lane.into())
+            .await
     }
 
     /// When every subject of the group has a row, the group is applied set-based:
@@ -1763,15 +1906,24 @@ impl Store {
     /// lock and capacity check. Decisions, rows and audit events are the same
     /// either way.
     async fn sqlite_batch(
-        &self, requests: &[ProtectionObservation<'_>], marks: bool, lane: crate::WriteLaneRequest,
+        &self,
+        requests: &[ProtectionObservation<'_>],
+        marks: bool,
+        lane: crate::WriteLaneRequest,
     ) -> Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError> {
-        if !self.uses_sqlite() || requests.len() > 64 { return Err(corrupt()); }
+        if !self.uses_sqlite() || requests.len() > 64 {
+            return Err(corrupt());
+        }
         let keyer = self.request_protection_keyer();
-        let prepared = requests.iter().map(|r| keyer.prepare(
-            r.kind, r.value, r.policy, r.now, r.signal, r.source,
-        )).collect::<Result<Vec<_>, _>>()?;
+        let prepared = requests
+            .iter()
+            .map(|r| keyer.prepare(r.kind, r.value, r.policy, r.now, r.signal, r.source))
+            .collect::<Result<Vec<_>, _>>()?;
         if prepared.iter().all(Option::is_none) {
-            return Ok(requests.iter().map(|_| (empty_protection_outcome(), None)).collect());
+            return Ok(requests
+                .iter()
+                .map(|_| (empty_protection_outcome(), None))
+                .collect());
         }
         // One write job: a savepoint in the group writer's batch with
         // MW_SQLITE_WRITER=group, otherwise its own transaction, as before.
@@ -1786,9 +1938,17 @@ impl Store {
                     for (request, prepared) in requests.iter().zip(prepared.iter().cloned()) {
                         outcomes.push(match prepared {
                             Some(prepared) => {
-                                let (outcome, stored) = self.apply_request_protection_with_state(tx,
-                                    request.kind, request.policy, request.now, request.signal,
-                                    request.source, prepared).await?;
+                                let (outcome, stored) = self
+                                    .apply_request_protection_with_state(
+                                        tx,
+                                        request.kind,
+                                        request.policy,
+                                        request.now,
+                                        request.signal,
+                                        request.source,
+                                        prepared,
+                                    )
+                                    .await?;
                                 (outcome, Some(stored))
                             }
                             None => (empty_protection_outcome(), None),
@@ -1816,25 +1976,41 @@ impl Store {
     /// writer that must bump the marker, and subjects still conflicting after
     /// three rounds.
     async fn pg_batch(
-        &self, requests: &[ProtectionObservation<'_>], marks: bool,
+        &self,
+        requests: &[ProtectionObservation<'_>],
+        marks: bool,
     ) -> Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError> {
-        if requests.len() > 64 { return Err(corrupt()); }
+        if requests.len() > 64 {
+            return Err(corrupt());
+        }
         let keyer = self.request_protection_keyer();
-        let prepared = requests.iter().map(|r| keyer.prepare(
-            r.kind, r.value, r.policy, r.now, r.signal, r.source,
-        )).collect::<Result<Vec<_>, _>>()?;
-        let mut outcomes: Vec<Option<(ProtectionOutcome, Option<StoredProtection>)>> =
-            prepared.iter().map(|p| p.is_none().then(|| (empty_protection_outcome(), None))).collect();
-        let mut todo: Vec<usize> = (0..requests.len()).filter(|i| prepared[*i].is_some()).collect();
+        let prepared = requests
+            .iter()
+            .map(|r| keyer.prepare(r.kind, r.value, r.policy, r.now, r.signal, r.source))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut outcomes: Vec<Option<(ProtectionOutcome, Option<StoredProtection>)>> = prepared
+            .iter()
+            .map(|p| p.is_none().then(|| (empty_protection_outcome(), None)))
+            .collect();
+        let mut todo: Vec<usize> = (0..requests.len())
+            .filter(|i| prepared[*i].is_some())
+            .collect();
         if marks {
-            self.pg_batch_transactional(requests, &prepared, &todo, &mut outcomes, true).await?;
-            return Ok(outcomes.into_iter().map(|o| o.expect("every observation answered")).collect());
+            self.pg_batch_transactional(requests, &prepared, &todo, &mut outcomes, true)
+                .await?;
+            return Ok(outcomes
+                .into_iter()
+                .map(|o| o.expect("every observation answered"))
+                .collect());
         }
         for _round in 0..3 {
             if todo.is_empty() {
                 break;
             }
-            let mut keys: Vec<&str> = todo.iter().map(|i| prepared[*i].as_ref().expect("prepared").key.as_str()).collect();
+            let mut keys: Vec<&str> = todo
+                .iter()
+                .map(|i| prepared[*i].as_ref().expect("prepared").key.as_str())
+                .collect();
             keys.sort_unstable();
             keys.dedup();
             let found = q("SELECT subject_key,subject_kind,state_json,expires_at,revision FROM request_protection_subject WHERE subject_key IN (SELECT value FROM json_array_elements_text(?1::json))")
@@ -1846,21 +2022,42 @@ impl Store {
             }
             let mut first_now: std::collections::HashMap<&str, i64> = Default::default();
             for i in &todo {
-                first_now.entry(prepared[*i].as_ref().expect("prepared").key.as_str()).or_insert(requests[*i].now);
+                first_now
+                    .entry(prepared[*i].as_ref().expect("prepared").key.as_str())
+                    .or_insert(requests[*i].now);
             }
-            struct PgRow { kind: String, state: State, expires_at: i64, updated_at: i64, revision: String, outcomes: Vec<usize> }
+            struct PgRow {
+                kind: String,
+                state: State,
+                expires_at: i64,
+                updated_at: i64,
+                revision: String,
+                outcomes: Vec<usize>,
+            }
             let mut rows: std::collections::HashMap<String, PgRow> = Default::default();
             for row in &found {
                 let key = row.get_string("subject_key");
                 let now = *first_now.get(key.as_str()).ok_or_else(corrupt)?;
                 let expires_at = row.get_i64("expires_at");
-                let state = if expires_at <= now { State::default() } else { load(&row.get_string("state_json"), now)? };
-                rows.insert(key, PgRow {
-                    kind: row.get_string("subject_kind"), state, expires_at, updated_at: 0,
-                    revision: row.get_string("revision"), outcomes: Vec::new(),
-                });
+                let state = if expires_at <= now {
+                    State::default()
+                } else {
+                    load(&row.get_string("state_json"), now)?
+                };
+                rows.insert(
+                    key,
+                    PgRow {
+                        kind: row.get_string("subject_kind"),
+                        state,
+                        expires_at,
+                        updated_at: 0,
+                        revision: row.get_string("revision"),
+                        outcomes: Vec::new(),
+                    },
+                );
             }
-            let mut round: Vec<(usize, ProtectionOutcome, StoredProtection)> = Vec::with_capacity(todo.len());
+            let mut round: Vec<(usize, ProtectionOutcome, StoredProtection)> =
+                Vec::with_capacity(todo.len());
             let mut transition = false;
             for i in &todo {
                 let (request, prepared) = (&requests[*i], prepared[*i].as_ref().expect("prepared"));
@@ -1869,16 +2066,30 @@ impl Store {
                     return Err(corrupt());
                 }
                 let step = evaluate_protection(
-                    &mut row.state, &mut row.expires_at, prepared, request.policy, request.now,
-                    request.signal, request.source,
+                    &mut row.state,
+                    &mut row.expires_at,
+                    prepared,
+                    request.policy,
+                    request.now,
+                    request.signal,
+                    request.source,
                 );
                 transition |= step.transition;
                 row.updated_at = request.now;
                 row.outcomes.push(round.len());
                 round.push((
                     *i,
-                    ProtectionOutcome { subject_key: prepared.key.clone(), decision: step.decision, snapshot: row.state.snapshot(), revision: String::new() },
-                    StoredProtection { state: row.state.clone(), expires_at: row.expires_at, revision: String::new() },
+                    ProtectionOutcome {
+                        subject_key: prepared.key.clone(),
+                        decision: step.decision,
+                        snapshot: row.state.snapshot(),
+                        revision: String::new(),
+                    },
+                    StoredProtection {
+                        state: row.state.clone(),
+                        expires_at: row.expires_at,
+                        revision: String::new(),
+                    },
                 ));
             }
             if transition {
@@ -1899,15 +2110,23 @@ impl Store {
                 .bind(serde_json::Value::Array(updates).to_string())
                 .fetch_all(&self.backend)
                 .await?;
-            let written: std::collections::HashSet<String> = written.iter().map(|row| row.get_string("subject_key")).collect();
+            let written: std::collections::HashSet<String> = written
+                .iter()
+                .map(|row| row.get_string("subject_key"))
+                .collect();
             if written.len() < rows.len() {
                 // Another writer changed a row since the SELECT: an owner must stop
                 // owning (it may be a process that never joined the witness).
-                WITNESS.cas_conflicts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                WITNESS
+                    .cas_conflicts
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             for (i, mut outcome, mut stored) in round {
                 if written.contains(&outcome.subject_key) {
-                    let rev = new_revisions.get(outcome.subject_key.as_str()).cloned().unwrap_or_default();
+                    let rev = new_revisions
+                        .get(outcome.subject_key.as_str())
+                        .cloned()
+                        .unwrap_or_default();
                     outcome.revision.clone_from(&rev);
                     stored.revision = rev;
                     outcomes[i] = Some((outcome, Some(stored)));
@@ -1916,14 +2135,22 @@ impl Store {
             todo.retain(|i| outcomes[*i].is_none());
         }
         if !todo.is_empty() {
-            self.pg_batch_transactional(requests, &prepared, &todo, &mut outcomes, false).await?;
+            self.pg_batch_transactional(requests, &prepared, &todo, &mut outcomes, false)
+                .await?;
         }
-        Ok(outcomes.into_iter().map(|o| o.expect("every observation answered")).collect())
+        Ok(outcomes
+            .into_iter()
+            .map(|o| o.expect("every observation answered"))
+            .collect())
     }
     /// The per-observation path for `indices`, in one transaction.
     async fn pg_batch_transactional(
-        &self, requests: &[ProtectionObservation<'_>], prepared: &[Option<PreparedProtection>],
-        indices: &[usize], outcomes: &mut [Option<(ProtectionOutcome, Option<StoredProtection>)>], marks: bool,
+        &self,
+        requests: &[ProtectionObservation<'_>],
+        prepared: &[Option<PreparedProtection>],
+        indices: &[usize],
+        outcomes: &mut [Option<(ProtectionOutcome, Option<StoredProtection>)>],
+        marks: bool,
     ) -> Result<(), StoreError> {
         let mut tx = self.backend.begin().await?;
         if marks {
@@ -1932,8 +2159,17 @@ impl Store {
         let mut answered = Vec::with_capacity(indices.len());
         for i in indices {
             let (request, prepared) = (&requests[*i], prepared[*i].clone().expect("prepared"));
-            let (outcome, stored) = self.apply_request_protection_with_state(&mut tx,
-                request.kind, request.policy, request.now, request.signal, request.source, prepared).await?;
+            let (outcome, stored) = self
+                .apply_request_protection_with_state(
+                    &mut tx,
+                    request.kind,
+                    request.policy,
+                    request.now,
+                    request.signal,
+                    request.source,
+                    prepared,
+                )
+                .await?;
             answered.push((*i, outcome, stored));
         }
         tx.commit().await?;
@@ -1946,8 +2182,13 @@ impl Store {
     /// Validate one observation without any storage access. `None` means the
     /// observation touches no state (policy off or an ignored signal).
     pub fn request_protection_prepare(
-        &self, kind: &str, value: &str, policy: &Policy, now: i64,
-        signal: Option<Signal>, source: ProtectionSource<'_>,
+        &self,
+        kind: &str,
+        value: &str,
+        policy: &Policy,
+        now: i64,
+        signal: Option<Signal>,
+        source: ProtectionSource<'_>,
     ) -> Result<Option<PreparedProtection>, StoreError> {
         self.prepare_request_protection(kind, value, policy, now, signal, source)
     }
@@ -1955,42 +2196,75 @@ impl Store {
     /// One indexed read of a subject row, with the same kind and state
     /// validation as the transactional path. `None` when no row exists.
     pub async fn request_protection_load(
-        &self, key: &str, kind: &str, now: i64,
+        &self,
+        key: &str,
+        kind: &str,
+        now: i64,
     ) -> Result<Option<StoredProtection>, StoreError> {
         let rows = q("SELECT state_json,subject_kind,expires_at,revision FROM request_protection_subject WHERE subject_key=?1")
             .bind(key).fetch_all(&self.backend).await?;
-        let Some(row) = rows.first() else { return Ok(None); };
+        let Some(row) = rows.first() else {
+            return Ok(None);
+        };
         if row.get_string("subject_kind") != kind {
             return Err(corrupt());
         }
         let expires_at = row.get_i64("expires_at");
-        let state = if expires_at <= now { State::default() } else { load(&row.get_string("state_json"), now)? };
-        Ok(Some(StoredProtection { state, expires_at, revision: row.get_string("revision") }))
+        let state = if expires_at <= now {
+            State::default()
+        } else {
+            load(&row.get_string("state_json"), now)?
+        };
+        Ok(Some(StoredProtection {
+            state,
+            expires_at,
+            revision: row.get_string("revision"),
+        }))
     }
 
     fn prepare_request_protection(
-        &self, kind: &str, value: &str, policy: &Policy, now: i64,
-        signal: Option<Signal>, source: ProtectionSource<'_>,
+        &self,
+        kind: &str,
+        value: &str,
+        policy: &Policy,
+        now: i64,
+        signal: Option<Signal>,
+        source: ProtectionSource<'_>,
     ) -> Result<Option<PreparedProtection>, StoreError> {
         if !policy.valid() || now < 0 {
             return Err(corrupt());
         }
-        self.request_protection_keyer().prepare(kind, value, policy, now, signal, source)
+        self.request_protection_keyer()
+            .prepare(kind, value, policy, now, signal, source)
     }
 
     #[allow(clippy::too_many_arguments)]
     async fn apply_request_protection(
-        &self, tx: &mut Tx, kind: &str, policy: &Policy, now: i64,
-        signal: Option<Signal>, source: ProtectionSource<'_>, prepared: PreparedProtection,
+        &self,
+        tx: &mut Tx,
+        kind: &str,
+        policy: &Policy,
+        now: i64,
+        signal: Option<Signal>,
+        source: ProtectionSource<'_>,
+        prepared: PreparedProtection,
     ) -> Result<ProtectionOutcome, StoreError> {
-        Ok(self.apply_request_protection_with_state(tx, kind, policy, now, signal, source, prepared)
-            .await?.0)
+        Ok(self
+            .apply_request_protection_with_state(tx, kind, policy, now, signal, source, prepared)
+            .await?
+            .0)
     }
 
     #[allow(clippy::too_many_arguments)]
     async fn apply_request_protection_with_state(
-        &self, tx: &mut Tx, kind: &str, policy: &Policy, now: i64,
-        signal: Option<Signal>, source: ProtectionSource<'_>, prepared: PreparedProtection,
+        &self,
+        tx: &mut Tx,
+        kind: &str,
+        policy: &Policy,
+        now: i64,
+        signal: Option<Signal>,
+        source: ProtectionSource<'_>,
+        prepared: PreparedProtection,
     ) -> Result<(ProtectionOutcome, StoredProtection), StoreError> {
         let key = prepared.key.clone();
         // An existing subject uses its own row lock; independent PostgreSQL
@@ -2039,8 +2313,17 @@ impl Store {
         } else {
             load(&row.get_string("state_json"), now)?
         };
-        let ProtectionStep { decision, transition } = evaluate_protection(
-            &mut state, &mut expires, &prepared, policy, now, signal, source,
+        let ProtectionStep {
+            decision,
+            transition,
+        } = evaluate_protection(
+            &mut state,
+            &mut expires,
+            &prepared,
+            policy,
+            now,
+            signal,
+            source,
         );
         let snapshot = state.snapshot();
         let rev = revision();
@@ -2073,8 +2356,17 @@ impl Store {
             .await?;
         }
         Ok((
-            ProtectionOutcome { subject_key: key, decision, snapshot, revision: rev.clone() },
-            StoredProtection { state, expires_at: expires, revision: rev },
+            ProtectionOutcome {
+                subject_key: key,
+                decision,
+                snapshot,
+                revision: rev.clone(),
+            },
+            StoredProtection {
+                state,
+                expires_at: expires,
+                revision: rev,
+            },
         ))
     }
     /// Live row totals `(subjects, events)` for the admin pagination controls.
@@ -2133,7 +2425,8 @@ impl Store {
         expected: &str,
         now: i64,
     ) -> Result<bool, StoreError> {
-        self.clear_unjoined(key, expected, now, !writer.acknowledged()).await
+        self.clear_unjoined(key, expected, now, !writer.acknowledged())
+            .await
     }
     async fn clear_unjoined(
         &self,

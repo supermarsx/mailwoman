@@ -112,7 +112,9 @@ pub(crate) fn clamp_int(key: &str, value: Option<&Value>) -> i64 {
         Some(Kind::Int { min, max }) => (*min, *max),
         _ => (i64::MIN, i64::MAX),
     };
-    let default = def.and_then(|d| d.default_value().as_i64()).unwrap_or(min.max(0));
+    let default = def
+        .and_then(|d| d.default_value().as_i64())
+        .unwrap_or(min.max(0));
     value
         .and_then(Value::as_i64)
         .unwrap_or(default)
@@ -342,7 +344,9 @@ pub(crate) mod test_support {
     use mw_store::settings_policy::{SettingPolicyRow, SettingScope, SettingValueRow};
 
     pub(crate) async fn store() -> Store {
-        Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap()
     }
 
     pub(crate) async fn put_global(store: &Store, key: &str, json: &str) {
@@ -409,7 +413,9 @@ mod tests {
 
     async fn audited(store: &Store) -> Vec<mw_store::AuditRow> {
         let all = store.list_audit(1000).await.unwrap();
-        all.into_iter().filter(|r| r.action == AUDIT_ACTION).collect()
+        all.into_iter()
+            .filter(|r| r.action == AUDIT_ACTION)
+            .collect()
     }
 
     /// The environment is process-wide: these tests restore what they change.
@@ -479,7 +485,10 @@ mod tests {
     #[tokio::test]
     async fn proxy_timeout_follows_the_setting_within_its_range() {
         let store = store().await;
-        assert_eq!(refresh_proxy_timeout(&store).await, Duration::from_secs(300));
+        assert_eq!(
+            refresh_proxy_timeout(&store).await,
+            Duration::from_secs(300)
+        );
         put_global(&store, PROXY_TIMEOUT_KEY, "45").await;
         assert_eq!(refresh_proxy_timeout(&store).await, Duration::from_secs(45));
         assert_eq!(proxy_timeout(), Duration::from_secs(45));
@@ -487,7 +496,10 @@ mod tests {
         put_global(&store, PROXY_TIMEOUT_KEY, "0").await;
         assert_eq!(refresh_proxy_timeout(&store).await, Duration::from_secs(30));
         put_global(&store, PROXY_TIMEOUT_KEY, "999999").await;
-        assert_eq!(refresh_proxy_timeout(&store).await, Duration::from_secs(900));
+        assert_eq!(
+            refresh_proxy_timeout(&store).await,
+            Duration::from_secs(900)
+        );
         put_global(&store, PROXY_TIMEOUT_KEY, "300").await;
         refresh_proxy_timeout(&store).await;
     }
@@ -514,7 +526,12 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|v| (v["key"].as_str().unwrap().to_string(), v["scope"].as_str().unwrap().to_string()))
+            .map(|v| {
+                (
+                    v["key"].as_str().unwrap().to_string(),
+                    v["scope"].as_str().unwrap().to_string(),
+                )
+            })
             .collect();
         assert_eq!(
             listed,

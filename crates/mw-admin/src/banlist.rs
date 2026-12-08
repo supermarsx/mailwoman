@@ -261,19 +261,32 @@ mod tests {
             mon.record_failure(attacker, now);
         }
         for n in 0..10_000u32 {
-            let source = IpAddr::from(std::net::Ipv6Addr::from(0x2001_0db8_0000_0000_0000_0000_0000_0000u128 + u128::from(n)));
+            let source = IpAddr::from(std::net::Ipv6Addr::from(
+                0x2001_0db8_0000_0000_0000_0000_0000_0000u128 + u128::from(n),
+            ));
             mon.record_failure(source, now);
             assert!(mon.tracked_sources() <= 64);
         }
-        assert_eq!(mon.record_failure(attacker, now), LoginVerdict::Ban { failures: 5 }, "kept through the flood");
+        assert_eq!(
+            mon.record_failure(attacker, now),
+            LoginVerdict::Ban { failures: 5 },
+            "kept through the flood"
+        );
         for _ in 0..10_000 {
             mon.record_failure(attacker, now);
         }
-        assert_eq!(mon.state.lock().unwrap()[&attacker].len(), 5, "timestamps per source are bounded");
+        assert_eq!(
+            mon.state.lock().unwrap()[&attacker].len(),
+            5,
+            "timestamps per source are bounded"
+        );
         // Expired sources go first.
         let later = now + chrono::Duration::seconds(901);
         mon.record_failure(ip("192.0.2.1"), later);
-        assert!(mon.tracked_sources() <= 2, "everything older than the window was dropped");
+        assert!(
+            mon.tracked_sources() <= 2,
+            "everything older than the window was dropped"
+        );
     }
 
     #[test]

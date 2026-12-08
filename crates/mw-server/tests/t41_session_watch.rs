@@ -71,17 +71,28 @@ async fn spawn_server(dir: &Path, upstream: &str) -> String {
             ..SecurityConfig::default()
         },
     };
-    let app = build_app_full(config, V6Config::default()).await.expect("boots").0;
+    let app = build_app_full(config, V6Config::default())
+        .await
+        .expect("boots")
+        .0;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await;
     });
     format!("http://{addr}")
 }
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().unwrap()
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap()
 }
 
 async fn login(c: &reqwest::Client, base: &str, ua: &str) -> String {
@@ -97,12 +108,17 @@ async fn login(c: &reqwest::Client, base: &str, ua: &str) -> String {
         .get_all("set-cookie")
         .iter()
         .filter_map(|h| h.to_str().ok())
-        .find_map(|h| h.strip_prefix("mw_session=").map(|v| v.split(';').next().unwrap().to_owned()))
+        .find_map(|h| {
+            h.strip_prefix("mw_session=")
+                .map(|v| v.split(';').next().unwrap().to_owned())
+        })
         .expect("session cookie")
 }
 
 async fn me(c: &reqwest::Client, base: &str, session: &str, ua: Option<&str>) -> (u16, Value) {
-    let mut req = c.get(format!("{base}/api/me")).header("cookie", format!("mw_session={session}"));
+    let mut req = c
+        .get(format!("{base}/api/me"))
+        .header("cookie", format!("mw_session={session}"));
     if let Some(ua) = ua {
         req = req.header("user-agent", ua);
     }
@@ -136,7 +152,11 @@ async fn binding_flags_a_different_browser_and_the_flag_survives_a_restart() {
         .send()
         .await
         .unwrap();
-    assert_ne!(bearer.status().as_u16(), 403, "binding must not judge a bearer request");
+    assert_ne!(
+        bearer.status().as_u16(),
+        403,
+        "binding must not judge a bearer request"
+    );
 
     // A different browser family and OS: step-up required.
     let (status, body) = me(&c, &base, &session, Some(FIREFOX)).await;
@@ -153,7 +173,11 @@ async fn binding_flags_a_different_browser_and_the_flag_survives_a_restart() {
         .send()
         .await
         .unwrap();
-    assert!(out.status().is_success() || out.status().as_u16() == 204, "{}", out.status());
+    assert!(
+        out.status().is_success() || out.status().as_u16() == 204,
+        "{}",
+        out.status()
+    );
 
     // A second session, flagged, then a restart on the same database.
     let second = login(&c, &base, CHROME).await;
@@ -177,12 +201,16 @@ async fn binding_flags_a_different_browser_and_the_flag_survives_a_restart() {
     let notices: Value = notices.json().await.unwrap();
     let list = notices["notices"].as_array().unwrap();
     assert!(
-        list.iter().any(|n| n["kind"] == "fingerprintMismatch" && n["action"] == "step-up"),
+        list.iter()
+            .any(|n| n["kind"] == "fingerprintMismatch" && n["action"] == "step-up"),
         "{notices}"
     );
     let first = &list[0];
     assert!(first["session"].as_str().unwrap().len() == 16);
-    assert!(!notices.to_string().contains(&second), "the cookie never appears in a notice");
+    assert!(
+        !notices.to_string().contains(&second),
+        "the cookie never appears in a notice"
+    );
 }
 
 #[tokio::test]
@@ -199,8 +227,15 @@ async fn revoke_action_deletes_the_session() {
     let session = login(&c, &base, CHROME).await;
     assert_eq!(me(&c, &base, &session, Some(CHROME)).await.0, 200);
     let (status, body) = me(&c, &base, &session, Some(FIREFOX)).await;
-    assert_eq!((status, body["code"].as_str()), (401, Some("sessionRevoked")));
-    assert_eq!(me(&c, &base, &session, Some(CHROME)).await.0, 401, "the session is gone");
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (401, Some("sessionRevoked"))
+    );
+    assert_eq!(
+        me(&c, &base, &session, Some(CHROME)).await.0,
+        401,
+        "the session is gone"
+    );
 }
 
 #[tokio::test]
@@ -230,7 +265,10 @@ async fn reusing_a_rotated_session_id_revokes_the_family_but_not_inside_the_grac
                 .get_all("set-cookie")
                 .iter()
                 .filter_map(|h| h.to_str().ok())
-                .find_map(|h| h.strip_prefix("mw_session=").map(|v| v.split(';').next().unwrap().to_owned()))
+                .find_map(|h| {
+                    h.strip_prefix("mw_session=")
+                        .map(|v| v.split(';').next().unwrap().to_owned())
+                })
                 .unwrap()
         }
     };
@@ -239,7 +277,11 @@ async fn reusing_a_rotated_session_id_revokes_the_family_but_not_inside_the_grac
     assert_eq!(me(&c, &base, &old, Some(CHROME)).await.0, 200);
     let new = rotate(old.clone()).await;
     assert_ne!(old, new);
-    assert_eq!(me(&c, &base, &new, Some(CHROME)).await.0, 200, "the new id inherits the binding");
+    assert_eq!(
+        me(&c, &base, &new, Some(CHROME)).await.0,
+        200,
+        "the new id inherits the binding"
+    );
 
     // Inside the grace window the retired id is just unauthenticated (an in-flight
     // request); it is not treated as theft and the new session lives.
@@ -249,6 +291,14 @@ async fn reusing_a_rotated_session_id_revokes_the_family_but_not_inside_the_grac
     // After the window the same retired id ends the whole family.
     tokio::time::sleep(std::time::Duration::from_millis(3300)).await;
     let (status, body) = me(&c, &base, &old, Some(CHROME)).await;
-    assert_eq!((status, body["code"].as_str()), (401, Some("sessionRevoked")), "{body}");
-    assert_eq!(me(&c, &base, &new, Some(CHROME)).await.0, 401, "the rotated session is revoked with it");
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (401, Some("sessionRevoked")),
+        "{body}"
+    );
+    assert_eq!(
+        me(&c, &base, &new, Some(CHROME)).await.0,
+        401,
+        "the rotated session is revoked with it"
+    );
 }

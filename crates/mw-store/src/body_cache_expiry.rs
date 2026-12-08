@@ -103,7 +103,9 @@ impl Store {
         account: &str,
         ids: &[&str],
     ) -> Result<(), StoreError> {
-        if ids.is_empty() { return Ok(()); }
+        if ids.is_empty() {
+            return Ok(());
+        }
         let sql = match self.backend.dialect() {
             crate::backend::Dialect::Sqlite => "SELECT l.stable_id,l.last_used_at FROM message_body_cache_lease l
                 JOIN messages m ON m.stable_id=l.stable_id AND m.account_id=l.account_id
@@ -115,8 +117,12 @@ impl Store {
                 WHERE l.account_id=?2 AND l.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
         };
         let now = chrono::Utc::now().timestamp();
-        let current = q(sql).bind(serde_json::to_string(ids).expect("a slice of strings serializes"))
-            .bind(account).fetch_all(&self.backend).await?.iter()
+        let current = q(sql)
+            .bind(serde_json::to_string(ids).expect("a slice of strings serializes"))
+            .bind(account)
+            .fetch_all(&self.backend)
+            .await?
+            .iter()
             .map(|row| (row.get_string("stable_id"), row.get_i64("last_used_at")))
             .collect::<std::collections::HashMap<_, _>>();
         for id in ids {
@@ -132,7 +138,12 @@ impl Store {
         Ok(())
     }
 
-    async fn renew_due_cached_body_use(&self, account: &str, id: &str, now: i64) -> Result<u64, StoreError> {
+    async fn renew_due_cached_body_use(
+        &self,
+        account: &str,
+        id: &str,
+        now: i64,
+    ) -> Result<u64, StoreError> {
         Ok(q("UPDATE message_body_cache_lease SET last_used_at=?1 WHERE stable_id=?2 AND account_id=?3 AND last_used_at<=?4 AND EXISTS(SELECT 1 FROM messages m WHERE m.stable_id=?2 AND m.account_id=?3 AND m.uidvalidity=message_body_cache_lease.uidvalidity AND m.uid=message_body_cache_lease.uid AND (m.blob_ref=message_body_cache_lease.blob_ref OR m.blob_ref IS NULL))")
             .bind(now).bind(id).bind(account).bind(now - 3600).execute(&self.backend).await?)
     }
@@ -164,22 +175,32 @@ impl Store {
         let id = self.instance_id();
         tokio::spawn(async move {
             let report = run(original, key, options, cursor, refetchable_accounts).await?;
-            crate::database_growth::record_cleanup(id, crate::database_growth::Cleanup {
-                removed_bodies: report.removed_bodies, removed_body_bytes: report.removed_bytes,
-                cleaned_envelopes: report.cleaned_envelopes, removed_envelope_bytes: report.removed_envelope_bytes,
-                ..Default::default()
-            });
+            crate::database_growth::record_cleanup(
+                id,
+                crate::database_growth::Cleanup {
+                    removed_bodies: report.removed_bodies,
+                    removed_body_bytes: report.removed_bytes,
+                    cleaned_envelopes: report.cleaned_envelopes,
+                    removed_envelope_bytes: report.removed_envelope_bytes,
+                    ..Default::default()
+                },
+            );
             Ok(report)
         })
-            .await
-            .map_err(|error| StoreError::from(sqlx::Error::Protocol(error.to_string())))?
+        .await
+        .map_err(|error| StoreError::from(sqlx::Error::Protocol(error.to_string())))?
     }
 }
 async fn register(backend: &Backend, account: &str, id: &str, now: i64) -> Result<u64, StoreError> {
     if q("SELECT l.stable_id FROM message_body_cache_lease l JOIN messages m ON m.stable_id=l.stable_id WHERE l.stable_id=?1 AND l.account_id=?2 AND l.blob_ref=m.blob_ref AND l.uidvalidity=m.uidvalidity AND l.uid=m.uid").bind(id).bind(account).fetch_optional(backend).await?.is_some(){return Ok(0);}
     register_missing(backend, account, id, now).await
 }
-async fn register_missing(backend: &Backend, account: &str, id: &str, now: i64) -> Result<u64, StoreError> {
+async fn register_missing(
+    backend: &Backend,
+    account: &str,
+    id: &str,
+    now: i64,
+) -> Result<u64, StoreError> {
     let mut tx = backend.begin().await?;
     crate::background_maintenance::lock_body_account(&mut tx, account).await?;
     let query = "INSERT INTO message_body_cache_lease(stable_id,account_id,blob_ref,uidvalidity,uid,last_used_at) SELECT m.stable_id,m.account_id,m.blob_ref,m.uidvalidity,m.uid,?3 FROM messages m JOIN accounts a ON a.id=m.account_id JOIN mailboxes mb ON mb.id=m.mailbox_id WHERE m.stable_id=?1 AND m.account_id=?2 AND m.blob_ref IS NOT NULL AND NOT(m.uidvalidity<=0 OR m.uid<=0 OR a.kind<>'imap' OR COALESCE(mb.role,'') IN ('drafts','outbox') OR EXISTS(SELECT 1 FROM submissions s WHERE s.email_id=m.stable_id) OR EXISTS(SELECT 1 FROM account_draft d WHERE d.email_id=m.stable_id OR d.cleanup_email_id=m.stable_id)) ON CONFLICT(stable_id) DO UPDATE SET account_id=excluded.account_id,blob_ref=excluded.blob_ref,uidvalidity=excluded.uidvalidity,uid=excluded.uid,last_used_at=excluded.last_used_at WHERE message_body_cache_lease.blob_ref<>excluded.blob_ref OR message_body_cache_lease.uidvalidity<>excluded.uidvalidity OR message_body_cache_lease.uid<>excluded.uid";
@@ -253,7 +274,9 @@ async fn run(
                 .max_connections(1)
                 .acquire_timeout(Duration::from_secs(2))
                 .connect_lazy_with(
-                    pin.as_ref().unwrap().auxiliary_options()
+                    pin.as_ref()
+                        .unwrap()
+                        .auxiliary_options()
                         .busy_timeout(Duration::from_millis(50))
                         .pragma("wal_autocheckpoint", "0"),
                 );
@@ -295,9 +318,10 @@ async fn run(
     match &backend {
         Backend::Sqlite(pool) => {
             if let Ok(mut c) = pool.acquire().await
-                && let Ok(mut h) = c.lock_handle().await {
-                    h.remove_progress_handler();
-                }
+                && let Ok(mut h) = c.lock_handle().await
+            {
+                h.remove_progress_handler();
+            }
             pool.close().await;
         }
         Backend::Postgres(pool) => pool.close().await,
@@ -553,12 +577,21 @@ mod tests {
             .execute(&store.backend)
             .await
             .unwrap();
-        store.record_refetchable_cached_body_uses(&account, &[&id, "missing"]).await.unwrap();
+        store
+            .record_refetchable_cached_body_uses(&account, &[&id, "missing"])
+            .await
+            .unwrap();
         let touched = q("SELECT last_used_at FROM message_body_cache_lease WHERE stable_id=?1")
-            .bind(&id).fetch_one(&store.backend).await.unwrap();
+            .bind(&id)
+            .fetch_one(&store.backend)
+            .await
+            .unwrap();
         assert!(touched.get_i64("last_used_at") > 1);
         q("UPDATE message_body_cache_lease SET last_used_at=1 WHERE account_id=?1")
-            .bind(&account).execute(&store.backend).await.unwrap();
+            .bind(&account)
+            .execute(&store.backend)
+            .await
+            .unwrap();
         let before = store.get_message(&id).await.unwrap();
         let blob = before.blob_ref.clone().unwrap();
         let report = run(&store, &account).await;
@@ -790,22 +823,43 @@ mod tests {
         let old = message(&store, &account, &mailbox, 1, 1, b"tracked").await;
         let fresh = message(&store, &account, &mailbox, 2, 1, b"legacy").await;
         let local = message(&store, &account, &mailbox, 3, 0, b"local only").await;
-        store.register_refetchable_cached_body(&account, &old).await.unwrap();
+        store
+            .register_refetchable_cached_body(&account, &old)
+            .await
+            .unwrap();
         age(&store).await;
 
-        store.record_refetchable_cached_body_uses("other-account", &[&old, &fresh]).await.unwrap();
-        assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at, Some(1));
+        store
+            .record_refetchable_cached_body_uses("other-account", &[&old, &fresh])
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .cached_body_expiry_stats()
+                .await
+                .unwrap()
+                .oldest_use_at,
+            Some(1)
+        );
         let ids = [old.as_str(), fresh.as_str(), local.as_str()];
-        store.record_refetchable_cached_body_uses(&account, &ids).await.unwrap();
+        store
+            .record_refetchable_cached_body_uses(&account, &ids)
+            .await
+            .unwrap();
         let first = store.cached_body_expiry_stats().await.unwrap();
         assert_eq!(first.tracked_messages, 2);
         assert!(first.oldest_use_at.is_some_and(|at| at > 1));
         let warm = [old.as_str(), fresh.as_str()];
         let (result, queries) = crate::pool_telemetry::measure_queries(
             store.record_refetchable_cached_body_uses(&account, &warm),
-        ).await;
+        )
+        .await;
         result.unwrap();
-        assert_eq!((queries.read.calls, queries.write.calls), (1, 0), "{queries:?}");
+        assert_eq!(
+            (queries.read.calls, queries.write.calls),
+            (1, 0),
+            "{queries:?}"
+        );
         let again = store.cached_body_expiry_stats().await.unwrap();
         assert_eq!(again.oldest_use_at, first.oldest_use_at);
         assert_eq!(again.latest_use_at, first.latest_use_at);

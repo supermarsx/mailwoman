@@ -260,22 +260,44 @@ impl Engine {
     pub(crate) async fn scheduled_mdn_allowed(&self, account_id: &str) -> Result<bool> {
         use mw_store::settings_policy::{ResolveInput, SettingScope, SettingSubject, resolve};
         let key = "receipts.scheduleAllowed";
-        let address = self.store().get_account(account_id).await?.username.to_ascii_lowercase();
+        let address = self
+            .store()
+            .get_account(account_id)
+            .await?
+            .username
+            .to_ascii_lowercase();
         let domain = address.rsplit_once('@').map_or("", |(_, domain)| domain);
         let policy = self.store().get_setting_policy(key).await?;
-        let rows = self.store().setting_values_for_subject(&SettingSubject {
-            personal_owner: None, domain, account_id, address: &address,
-        }).await?;
-        let values = rows.iter().filter(|row| row.key == key && row.scope != SettingScope::User).collect::<Vec<_>>();
+        let rows = self
+            .store()
+            .setting_values_for_subject(&SettingSubject {
+                personal_owner: None,
+                domain,
+                account_id,
+                address: &address,
+            })
+            .await?;
+        let values = rows
+            .iter()
+            .filter(|row| row.key == key && row.scope != SettingScope::User)
+            .collect::<Vec<_>>();
         let effective = resolve(&ResolveInput {
-            floor: "false", floor_is_env: false, pin: None, policy: policy.as_ref(), values: &values,
+            floor: "false",
+            floor_is_env: false,
+            pin: None,
+            policy: policy.as_ref(),
+            values: &values,
         });
         Ok(effective.value == "true")
     }
 
     /// Admit a job using the same owned-message and receipt eligibility checks as the reader.
     pub async fn schedule_read_receipt(
-        &self, account: &str, email: &str, scope: &str, send_at: Option<i64>,
+        &self,
+        account: &str,
+        email: &str,
+        scope: &str,
+        send_at: Option<i64>,
     ) -> Result<bool> {
         if scope == "message" && send_at.is_none() {
             return Ok(self.store().cancel_scheduled_mdn(account, email).await?);
@@ -287,7 +309,9 @@ impl Engine {
         let sender = decision["scheduleSender"].as_str();
         if scope == "sender" && send_at.is_none() {
             if let Ok(address) = mw_store::receipts::normalize_sender(address) {
-                self.store().clear_mdn_sender_schedule(account, &address).await?;
+                self.store()
+                    .clear_mdn_sender_schedule(account, &address)
+                    .await?;
                 return Ok(true);
             }
             return Ok(false);
@@ -306,19 +330,30 @@ impl Engine {
         };
         let sender_rule = match scope {
             "sender" | "enrol" => {
-                let Some(sender) = sender else { return Ok(false); };
+                let Some(sender) = sender else {
+                    return Ok(false);
+                };
                 Some(sender)
             }
             _ => None,
         };
-        Ok(self.store().schedule_mdn(
-            account, email, address, at,
-            sender_rule.filter(|_| scope == "sender"),
-            sender_rule.filter(|_| scope == "enrol"),
-        ).await?)
+        Ok(self
+            .store()
+            .schedule_mdn(
+                account,
+                email,
+                address,
+                at,
+                sender_rule.filter(|_| scope == "sender"),
+                sender_rule.filter(|_| scope == "enrol"),
+            )
+            .await?)
     }
 
-    pub(crate) async fn dispatch_scheduled_mdn(&self, now: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    pub(crate) async fn dispatch_scheduled_mdn(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<()> {
         let now = now.timestamp();
         for job in self.store().due_scheduled_mdn(now).await? {
             let lease = now + 300;
@@ -327,27 +362,43 @@ impl Engine {
             }
             if job.send_at > now - 7 * 86_400 {
                 if self.runtime(&job.account_id).is_none() {
-                    self.store().defer_scheduled_mdn(&job, lease, now + 60).await?;
+                    self.store()
+                        .defer_scheduled_mdn(&job, lease, now + 60)
+                        .await?;
                     continue;
                 }
-                let decision = match self.receipt_response_decision(&job.account_id, &job.email_id).await {
+                let decision = match self
+                    .receipt_response_decision(&job.account_id, &job.email_id)
+                    .await
+                {
                     Ok(decision) => decision,
                     Err(error) => {
                         tracing::warn!(%error, "scheduled receipt eligibility unavailable");
-                        self.store().defer_scheduled_mdn(&job, lease, now + 300).await?;
+                        self.store()
+                            .defer_scheduled_mdn(&job, lease, now + 300)
+                            .await?;
                         continue;
                     }
                 };
-                if decision.is_some_and(|d| d["scheduleAllowed"] == true
-                    && d["action"] != "none" && d["requestedBy"].as_str() == Some(job.requested_by.as_str()))
-                {
-                    let result = self.mdn_send_common(
-                        &job.account_id, &json!({"emailId": job.email_id}), None, Some(&job.requested_by),
-                    ).await;
+                if decision.is_some_and(|d| {
+                    d["scheduleAllowed"] == true
+                        && d["action"] != "none"
+                        && d["requestedBy"].as_str() == Some(job.requested_by.as_str())
+                }) {
+                    let result = self
+                        .mdn_send_common(
+                            &job.account_id,
+                            &json!({"emailId": job.email_id}),
+                            None,
+                            Some(&job.requested_by),
+                        )
+                        .await;
                     if result["type"] == "mdnNotSent" || result["type"] == "serverFail" {
                         // The existing MDN ledger distinguishes a definitive refusal from an
                         // ambiguous SMTP outcome. A later attempt still uses that ledger.
-                        self.store().defer_scheduled_mdn(&job, lease, now + 300).await?;
+                        self.store()
+                            .defer_scheduled_mdn(&job, lease, now + 300)
+                            .await?;
                         continue;
                     }
                 }
@@ -570,7 +621,12 @@ impl Engine {
 
         if scheduled_recipient.is_none() {
             match self.store().scheduled_mdn_time(account_id, email_id).await {
-                Ok(Some(_)) => return refusal("mdnScheduled", "this read receipt has a scheduled send time"),
+                Ok(Some(_)) => {
+                    return refusal(
+                        "mdnScheduled",
+                        "this read receipt has a scheduled send time",
+                    );
+                }
                 Ok(None) => {}
                 Err(error) => return server_fail(error),
             }
@@ -718,7 +774,12 @@ impl Engine {
                 response
             }
             Err(e) => {
-                if !matches!(e, EngineError::Auth(_) | EngineError::Unsupported(_) | EngineError::PreDispatchBusy) {
+                if !matches!(
+                    e,
+                    EngineError::Auth(_)
+                        | EngineError::Unsupported(_)
+                        | EngineError::PreDispatchBusy
+                ) {
                     // An I/O/protocol error may occur after DATA was accepted.
                     // Keep both suppression mechanisms: replay is not safe.
                     return refusal(
@@ -735,8 +796,11 @@ impl Engine {
                 if let Err(e) = self.store().set_setting(&ledger, RELEASED).await {
                     tracing::warn!("could not release the receipt claim for {email_id}: {e}");
                 }
-                let mut result=refusal("mdnNotSent", "the receipt was refused before sending");
-                if matches!(e,EngineError::PreDispatchBusy){result["retryable"]=json!(true);result["code"]=json!("dlpInspectionBusy");}
+                let mut result = refusal("mdnNotSent", "the receipt was refused before sending");
+                if matches!(e, EngineError::PreDispatchBusy) {
+                    result["retryable"] = json!(true);
+                    result["code"] = json!("dlpInspectionBusy");
+                }
                 result
             }
         }
@@ -926,28 +990,45 @@ impl Engine {
         // Receipts with custom content or an original-message attachment are
         // still outgoing mail. Inspect the exact bytes and envelope at dispatch,
         // including fail-closed policy/input errors and encryption requirements.
-        let (outgoing, verdicts) = crate::security::dlp::evaluate_outgoing_owned(
-            self,
-            &msg.account_id,
-            outgoing,
-        )
-        .await
-        .map_err(|error| if error.retryable(){EngineError::PreDispatchBusy}else{EngineError::Unsupported(error.code().into())})?;
+        let (outgoing, verdicts) =
+            crate::security::dlp::evaluate_outgoing_owned(self, &msg.account_id, outgoing)
+                .await
+                .map_err(|error| {
+                    if error.retryable() {
+                        EngineError::PreDispatchBusy
+                    } else {
+                        EngineError::Unsupported(error.code().into())
+                    }
+                })?;
         if verdicts.iter().any(|verdict| verdict.blocked) {
             return Err(EngineError::Unsupported("dlpBlocked".into()));
         }
         if delivery.scheduled {
-            let allowed = self.scheduled_mdn_allowed(&msg.account_id).await.unwrap_or(false)
-                && self.receipt_policy_action(&msg.account_id, request).await
+            let allowed = self
+                .scheduled_mdn_allowed(&msg.account_id)
+                .await
+                .unwrap_or(false)
+                && self
+                    .receipt_policy_action(&msg.account_id, request)
+                    .await
                     .is_ok_and(|action| action != policy::Action::None);
             if !allowed {
-                return Err(EngineError::Unsupported("scheduled receipt forbidden by policy".into()));
+                return Err(EngineError::Unsupported(
+                    "scheduled receipt forbidden by policy".into(),
+                ));
             }
         }
         if !delivery.scheduled
-            && !matches!(self.store().scheduled_mdn_time(&msg.account_id, &msg.stable_id).await, Ok(None))
+            && !matches!(
+                self.store()
+                    .scheduled_mdn_time(&msg.account_id, &msg.stable_id)
+                    .await,
+                Ok(None)
+            )
         {
-            return Err(EngineError::Unsupported("read receipt has a scheduled send time".into()));
+            return Err(EngineError::Unsupported(
+                "read receipt has a scheduled send time".into(),
+            ));
         }
         let result = rt.submitter.submit(outgoing).await?;
         if result.accepted.is_empty() {

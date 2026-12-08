@@ -1,6 +1,8 @@
 //! Output neatness (no empty/redundant wrappers) with fidelity (text, links, images,
 //! tables unchanged) and the processing limits.
-use mw_sanitize::{MAX_NESTING_DEPTH, SanitizeOptions, sanitize_email_html, sanitize_email_html_with};
+use mw_sanitize::{
+    MAX_NESTING_DEPTH, SanitizeOptions, sanitize_email_html, sanitize_email_html_with,
+};
 
 fn text_of(html: &str) -> String {
     let mut out = String::new();
@@ -36,7 +38,10 @@ fn keeps_wrappers_with_attributes_and_stylesheet_targets() {
     assert!(out.contains("<span style=\"color:red\">a</span>"), "{out}");
     assert!(out.contains("<span class=\"k\"></span>"), "{out}");
     let out = sanitize_email_html("<style>span{color:red}</style><span>a</span>");
-    assert!(out.contains("<span>a</span>"), "a stylesheet names span: {out}");
+    assert!(
+        out.contains("<span>a</span>"),
+        "a stylesheet names span: {out}"
+    );
 }
 
 #[test]
@@ -70,15 +75,26 @@ fn output_is_deterministic_and_idempotent_enough() {
     let src = "<div><div><span>x</span><br><br><br></div></div>";
     let a = sanitize_email_html(src);
     assert_eq!(a, sanitize_email_html(src));
-    assert_eq!(sanitize_email_html(&a), sanitize_email_html(&sanitize_email_html(&a)));
+    assert_eq!(
+        sanitize_email_html(&a),
+        sanitize_email_html(&sanitize_email_html(&a))
+    );
 }
 
 #[test]
 fn pathological_nesting_falls_back_to_escaped_text_without_parsing() {
     let depth = MAX_NESTING_DEPTH + 10;
-    let src = format!("{}x{}", "<div><i>".repeat(depth), "</i></div>".repeat(depth));
+    let src = format!(
+        "{}x{}",
+        "<div><i>".repeat(depth),
+        "</i></div>".repeat(depth)
+    );
     let out = sanitize_email_html(&src);
-    assert!(out.starts_with("<pre data-mw-body-truncated=\"true\">&lt;div&gt;"), "{}", &out[..80]);
+    assert!(
+        out.starts_with("<pre data-mw-body-truncated=\"true\">&lt;div&gt;"),
+        "{}",
+        &out[..80]
+    );
     assert!(!out.contains("<div>"));
     // Within the limit, parsed normally.
     let ok = format!("{}x{}", "<div>".repeat(200), "</div>".repeat(200));
@@ -90,7 +106,10 @@ fn pathological_nesting_falls_back_to_escaped_text_without_parsing() {
 
 #[test]
 fn oversized_input_is_escaped_text() {
-    let src = format!("<script>alert(1)</script>{}", "a".repeat(mw_sanitize::MAX_INPUT_BYTES));
+    let src = format!(
+        "<script>alert(1)</script>{}",
+        "a".repeat(mw_sanitize::MAX_INPUT_BYTES)
+    );
     let out = sanitize_email_html(&src);
     assert!(out.starts_with("<pre data-mw-body-truncated=\"true\">&lt;script&gt;"));
     assert!(!out.contains("<script"));

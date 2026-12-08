@@ -47,10 +47,15 @@ pub(crate) async fn gate(
                 .map(|e| e.value)
         }
     };
-    let enabled = get("export.message.download.enabled").await.and_then(|v| v.as_bool());
+    let enabled = get("export.message.download.enabled")
+        .await
+        .and_then(|v| v.as_bool());
     let formats: Option<Vec<String>> = get("export.formats").await.and_then(|v| {
-        v.as_array()
-            .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+        v.as_array().map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect()
+        })
     });
     let (Some(enabled), Some(formats)) = (enabled, formats) else {
         return Err(unavailable());

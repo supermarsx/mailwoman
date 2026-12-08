@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use mw_engine::backend::{
-    AccountBackend, AclEntry, BackendCaps, ChangeEvent, ChangeSink, DraftAppendError, EngineError, Flag,
-    MailboxDelta, MessageRef, MetadataEntry, MoveOutcome, QuotaUsage, RawMailbox, RawMailboxRef,
-    RawMessage, Result, SyncCursor, WatchHandle,
+    AccountBackend, AclEntry, BackendCaps, ChangeEvent, ChangeSink, DraftAppendError, EngineError,
+    Flag, MailboxDelta, MessageRef, MetadataEntry, MoveOutcome, QuotaUsage, RawMailbox,
+    RawMailboxRef, RawMessage, Result, SyncCursor, WatchHandle,
 };
 use mw_net::{Dialer, SharedDialer};
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard, watch};
@@ -145,7 +145,10 @@ impl ImapBackend {
             state.session = fresh;
             // A new connection may reach a different server behind the same
             // name: learn its delimiter again.
-            *self.delimiter.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            *self
+                .delimiter
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         }
         state.last_used = Instant::now();
         Ok(MutexGuard::map(state, |state| &mut state.session))
@@ -174,7 +177,9 @@ async fn connect_session(
 
 #[async_trait]
 impl AccountBackend for ImapBackend {
-    fn supports_cached_body_refetch(&self) -> bool { true }
+    fn supports_cached_body_refetch(&self) -> bool {
+        true
+    }
     async fn capabilities(&self) -> Result<BackendCaps> {
         Ok(self.caps.clone())
     }
@@ -193,7 +198,11 @@ impl AccountBackend for ImapBackend {
         Ok(session.sync_mailbox(mbox, cursor).await?)
     }
 
-    async fn reconcile_mailbox(&self, mbox: &RawMailboxRef, cursor: &SyncCursor) -> Result<MailboxDelta> {
+    async fn reconcile_mailbox(
+        &self,
+        mbox: &RawMailboxRef,
+        cursor: &SyncCursor,
+    ) -> Result<MailboxDelta> {
         let mut session = self.ready_session().await?;
         Ok(session.reconcile_mailbox(mbox, cursor).await?)
     }
@@ -220,7 +229,9 @@ impl AccountBackend for ImapBackend {
         Ok(refs
             .iter()
             .map(|r| match r {
-                MessageRef::Imap { mailbox, uid, .. } => sizes.get(&(mailbox.name.clone(), *uid)).copied(),
+                MessageRef::Imap { mailbox, uid, .. } => {
+                    sizes.get(&(mailbox.name.clone(), *uid)).copied()
+                }
                 _ => None,
             })
             .collect())
@@ -280,7 +291,10 @@ impl AccountBackend for ImapBackend {
     ) -> std::result::Result<MessageRef, DraftAppendError> {
         use crate::error::ImapError;
 
-        let mut session = self.ready_session().await.map_err(|_| DraftAppendError::Refused)?;
+        let mut session = self
+            .ready_session()
+            .await
+            .map_err(|_| DraftAppendError::Refused)?;
         session
             .append_with_date(&mailbox.name, raw, &[Flag::Draft], received_at)
             .await
@@ -394,13 +408,20 @@ impl AccountBackend for ImapBackend {
     }
 
     async fn hierarchy_delimiter(&self) -> Result<Option<char>> {
-        if let Some(known) = *self.delimiter.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
+        if let Some(known) = *self
+            .delimiter
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
             return Ok(known);
         }
         let mut session = self.ready_session().await?;
         let found = session.hierarchy_delimiter().await?;
         // Still under the session lock: a reconnect cannot clear in between.
-        *self.delimiter.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
+        *self
+            .delimiter
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
         Ok(found)
     }
 
@@ -512,14 +533,32 @@ async fn watch_loop(
         // Keep this connection alive: ending the stream caused rapid reconnects,
         // not the polling promised by the old fallback comment.
         loop {
-            if sink.emit(ChangeEvent::MailboxChanged { mailbox: RawMailboxRef { name: mailbox.clone(), uidvalidity: 0 } }).is_err() { return; }
+            if sink
+                .emit(ChangeEvent::MailboxChanged {
+                    mailbox: RawMailboxRef {
+                        name: mailbox.clone(),
+                        uidvalidity: 0,
+                    },
+                })
+                .is_err()
+            {
+                return;
+            }
             tokio::select! {
                 _ = stop.changed() => { let _ = session.logout().await; return; }
                 _ = tokio::time::sleep(Duration::from_secs(30)) => {}
             }
-            match session.conn_mut().execute("NOOP").await.and_then(|response| response.ok()) {
-                Ok(_) => {},
-                Err(_) => { let _ = sink.emit(ChangeEvent::Disconnected); return; }
+            match session
+                .conn_mut()
+                .execute("NOOP")
+                .await
+                .and_then(|response| response.ok())
+            {
+                Ok(_) => {}
+                Err(_) => {
+                    let _ = sink.emit(ChangeEvent::Disconnected);
+                    return;
+                }
             }
         }
     }
@@ -566,9 +605,17 @@ async fn watch_loop(
             let _ = sink.emit(ChangeEvent::Disconnected);
             return;
         }
-        match session.conn_mut().idle_done(&tag).await.and_then(|response| response.ok()) {
+        match session
+            .conn_mut()
+            .idle_done(&tag)
+            .await
+            .and_then(|response| response.ok())
+        {
             Ok(response) => activity |= response.untagged.iter().any(is_activity),
-            Err(_) => { let _ = sink.emit(ChangeEvent::Disconnected); return; }
+            Err(_) => {
+                let _ = sink.emit(ChangeEvent::Disconnected);
+                return;
+            }
         }
         if activity || catch_up {
             let event = ChangeEvent::MailboxChanged {

@@ -73,7 +73,10 @@ pub enum StripOutcome {
     Unchanged,
     /// Left alone on purpose.
     Skipped(SkipReason),
-    Stripped { raw: Vec<u8>, removed: Vec<Removed> },
+    Stripped {
+        raw: Vec<u8>,
+        removed: Vec<Removed>,
+    },
 }
 
 /// Rebuild `raw` without the attachments `opts` selects.
@@ -87,7 +90,11 @@ pub fn strip_attachments(raw: &[u8], opts: &StripOptions) -> StripOutcome {
     }
     let mut ctx = Ctx {
         opts,
-        eol: if raw.windows(2).any(|w| w == b"\r\n") { "\r\n" } else { "\n" },
+        eol: if raw.windows(2).any(|w| w == b"\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        },
         removed: Vec::new(),
         parts: 0,
     };
@@ -109,7 +116,10 @@ pub fn strip_attachments(raw: &[u8], opts: &StripOptions) -> StripOutcome {
                 ));
             }
             out.splice(at..at, extra.into_bytes());
-            StripOutcome::Stripped { raw: out, removed: ctx.removed }
+            StripOutcome::Stripped {
+                raw: out,
+                removed: ctx.removed,
+            }
         }
     }
 }
@@ -133,14 +143,21 @@ fn split_headers(buf: &[u8]) -> Head {
     let mut headers: Vec<(String, String)> = Vec::new();
     let mut pos = 0;
     while pos < buf.len() {
-        let end = buf[pos..].iter().position(|b| *b == b'\n').map_or(buf.len(), |i| pos + i);
+        let end = buf[pos..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(buf.len(), |i| pos + i);
         let next = (end + 1).min(buf.len());
         let mut line = &buf[pos..end];
         if line.last() == Some(&b'\r') {
             line = &line[..line.len() - 1];
         }
         if line.is_empty() {
-            return Head { headers, blank: pos, body: next };
+            return Head {
+                headers,
+                blank: pos,
+                body: next,
+            };
         }
         if line[0] == b' ' || line[0] == b'\t' {
             if let Some(last) = headers.last_mut() {
@@ -148,17 +165,28 @@ fn split_headers(buf: &[u8]) -> Head {
                 last.1.push_str(String::from_utf8_lossy(line).trim());
             }
         } else if let Some(colon) = line.iter().position(|b| *b == b':') {
-            let name = String::from_utf8_lossy(&line[..colon]).trim().to_ascii_lowercase();
-            let value = String::from_utf8_lossy(&line[colon + 1..]).trim().to_string();
+            let name = String::from_utf8_lossy(&line[..colon])
+                .trim()
+                .to_ascii_lowercase();
+            let value = String::from_utf8_lossy(&line[colon + 1..])
+                .trim()
+                .to_string();
             headers.push((name, value));
         }
         pos = next;
     }
-    Head { headers, blank: buf.len(), body: buf.len() }
+    Head {
+        headers,
+        blank: buf.len(),
+        body: buf.len(),
+    }
 }
 
 fn header<'a>(h: &'a Head, name: &str) -> Option<&'a str> {
-    h.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    h.headers
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.as_str())
 }
 
 /// `(value, parameters)` of a structured header, parameter names lower-case,
@@ -184,11 +212,15 @@ fn structured(v: &str) -> (String, HashMap<String, String>) {
     // name -> [(index, extended, raw)]
     let mut raw: HashMap<String, Vec<(usize, bool, String)>> = HashMap::new();
     for p in pieces {
-        let Some((k, val)) = p.split_once('=') else { continue };
+        let Some((k, val)) = p.split_once('=') else {
+            continue;
+        };
         let k = k.trim().to_ascii_lowercase();
         let val = val.trim();
         let val = if val.len() >= 2 && val.starts_with('"') && val.ends_with('"') {
-            val[1..val.len() - 1].replace("\\\"", "\"").replace("\\\\", "\\")
+            val[1..val.len() - 1]
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\")
         } else {
             val.to_string()
         };
@@ -197,7 +229,11 @@ fn structured(v: &str) -> (String, HashMap<String, String>) {
             Some((b, rest)) => {
                 let ext = rest.ends_with('*');
                 let digits = rest.trim_end_matches('*');
-                (b.to_string(), digits.parse().unwrap_or(0), ext || digits.is_empty())
+                (
+                    b.to_string(),
+                    digits.parse().unwrap_or(0),
+                    ext || digits.is_empty(),
+                )
             }
         };
         raw.entry(base).or_default().push((idx, ext, val));
@@ -220,7 +256,11 @@ fn structured(v: &str) -> (String, HashMap<String, String>) {
             }
             joined.push_str(piece);
         }
-        let value = if extended { decode_charset(&pct_decode(&joined), &charset) } else { joined };
+        let value = if extended {
+            decode_charset(&pct_decode(&joined), &charset)
+        } else {
+            joined
+        };
         out.insert(k, value);
     }
     (main, out)
@@ -231,12 +271,14 @@ fn pct_decode(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len()
-            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
-                out.push(h * 16 + l);
-                i += 3;
-                continue;
-            }
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2]))
+        {
+            out.push(h * 16 + l);
+            i += 3;
+            continue;
+        }
         out.push(b[i]);
         i += 1;
     }
@@ -249,7 +291,9 @@ fn hex(c: u8) -> Option<u8> {
 
 fn decode_charset(bytes: &[u8], charset: &str) -> String {
     match charset {
-        "iso-8859-1" | "latin1" | "us-ascii" | "windows-1252" => bytes.iter().map(|b| *b as char).collect(),
+        "iso-8859-1" | "latin1" | "us-ascii" | "windows-1252" => {
+            bytes.iter().map(|b| *b as char).collect()
+        }
         _ => String::from_utf8_lossy(bytes).into_owned(),
     }
 }
@@ -265,7 +309,8 @@ fn decode_words(v: &str) -> String {
         let decoded = (parts.len() == 4)
             .then(|| {
                 let tail = parts[3];
-                tail.find("?=").map(|e| (parts[0], parts[1], &tail[..e], &tail[e + 2..]))
+                tail.find("?=")
+                    .map(|e| (parts[0], parts[1], &tail[..e], &tail[e + 2..]))
             })
             .flatten();
         match decoded {
@@ -322,7 +367,9 @@ fn b64_decode(s: &str) -> Vec<u8> {
     let mut out = Vec::new();
     let (mut acc, mut bits) = (0u32, 0u32);
     for c in s.bytes() {
-        let Some(v) = B64.iter().position(|x| *x == c) else { continue };
+        let Some(v) = B64.iter().position(|x| *x == c) else {
+            continue;
+        };
         acc = (acc << 6) | v as u32;
         bits += 6;
         if bits >= 8 {
@@ -338,7 +385,9 @@ fn b64_encode(data: &[u8], eol: &str) -> String {
     let mut out = String::new();
     let mut line = 0;
     for chunk in data.chunks(3) {
-        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (chunk[0] as u32) << 16
+            | (*chunk.get(1).unwrap_or(&0) as u32) << 8
+            | *chunk.get(2).unwrap_or(&0) as u32;
         for i in 0..4 {
             if i <= chunk.len() {
                 out.push(B64[((n >> (18 - 6 * i)) & 63) as usize] as char);
@@ -372,10 +421,18 @@ fn pct(s: &str) -> String {
 }
 
 fn decoded_size(h: &Head, body: &[u8]) -> u64 {
-    match header(h, "content-transfer-encoding").map(|v| v.to_ascii_lowercase()).as_deref() {
+    match header(h, "content-transfer-encoding")
+        .map(|v| v.to_ascii_lowercase())
+        .as_deref()
+    {
         Some("base64") => {
             let chars = body.iter().filter(|b| !b.is_ascii_whitespace()).count() as u64;
-            let pad = body.iter().rev().filter(|b| !b.is_ascii_whitespace()).take_while(|b| **b == b'=').count() as u64;
+            let pad = body
+                .iter()
+                .rev()
+                .filter(|b| !b.is_ascii_whitespace())
+                .take_while(|b| **b == b'=')
+                .count() as u64;
             (chars / 4 * 3).saturating_sub(pad)
         }
         Some("quoted-printable") => {
@@ -396,7 +453,12 @@ fn human(bytes: u64) -> String {
     }
 }
 
-fn walk(buf: &[u8], path: &str, depth: usize, ctx: &mut Ctx) -> Result<Option<Vec<u8>>, SkipReason> {
+fn walk(
+    buf: &[u8],
+    path: &str,
+    depth: usize,
+    ctx: &mut Ctx,
+) -> Result<Option<Vec<u8>>, SkipReason> {
     if depth > MAX_DEPTH {
         return Err(SkipReason::Unparsable);
     }
@@ -413,24 +475,35 @@ fn walk(buf: &[u8], path: &str, depth: usize, ctx: &mut Ctx) -> Result<Option<Ve
         "multipart/signed" | "application/pgp-signature" => return Err(SkipReason::Signed),
         "multipart/encrypted" | "application/pgp-encrypted" => return Err(SkipReason::Encrypted),
         "application/pkcs7-mime" | "application/x-pkcs7-mime" => {
-            return Err(if params.get("smime-type").is_some_and(|t| t == "signed-data") {
-                SkipReason::Signed
-            } else {
-                SkipReason::Encrypted
-            });
+            return Err(
+                if params.get("smime-type").is_some_and(|t| t == "signed-data") {
+                    SkipReason::Signed
+                } else {
+                    SkipReason::Encrypted
+                },
+            );
         }
-        "application/pkcs7-signature" | "application/x-pkcs7-signature" => return Err(SkipReason::Signed),
+        "application/pkcs7-signature" | "application/x-pkcs7-signature" => {
+            return Err(SkipReason::Signed);
+        }
         _ => {}
     }
     let body = &buf[head.body..];
 
     if ty.starts_with("multipart/") {
-        let boundary = params.get("boundary").filter(|b| !b.is_empty()).ok_or(SkipReason::Unparsable)?;
+        let boundary = params
+            .get("boundary")
+            .filter(|b| !b.is_empty())
+            .ok_or(SkipReason::Unparsable)?;
         let split = split_multipart(body, boundary);
         let mut changed = false;
         let mut out_parts: Vec<Vec<u8>> = Vec::with_capacity(split.parts.len());
         for (i, p) in split.parts.iter().enumerate() {
-            let child = if path.is_empty() { format!("{}", i + 1) } else { format!("{path}.{}", i + 1) };
+            let child = if path.is_empty() {
+                format!("{}", i + 1)
+            } else {
+                format!("{path}.{}", i + 1)
+            };
             match walk(p.content, &child, depth + 1, ctx)? {
                 Some(new) => {
                     changed = true;
@@ -458,17 +531,29 @@ fn walk(buf: &[u8], path: &str, depth: usize, ctx: &mut Ctx) -> Result<Option<Ve
     if ty == "text/plain" || ty == "text/html" {
         let disp = header(&head, "content-disposition").map(|v| structured(v).0);
         if disp.as_deref() != Some("attachment")
-            && body.windows(15).any(|w| w == b"-----BEGIN PGP ") {
-                return Err(SkipReason::Encrypted);
-            }
+            && body.windows(15).any(|w| w == b"-----BEGIN PGP ")
+        {
+            return Err(SkipReason::Encrypted);
+        }
     }
     if path.is_empty() {
         // A message that is itself one attachment: leave it whole.
         return Ok(None);
     }
-    let (disp, dparams) = header(&head, "content-disposition").map(structured).unwrap_or_default();
-    let name_raw = dparams.get("filename").or_else(|| params.get("name")).cloned();
-    let attachment = classify(&ty, &disp, name_raw.is_some(), header(&head, "content-id").is_some(), ctx.opts.keep_inline_images);
+    let (disp, dparams) = header(&head, "content-disposition")
+        .map(structured)
+        .unwrap_or_default();
+    let name_raw = dparams
+        .get("filename")
+        .or_else(|| params.get("name"))
+        .cloned();
+    let attachment = classify(
+        &ty,
+        &disp,
+        name_raw.is_some(),
+        header(&head, "content-id").is_some(),
+        ctx.opts.keep_inline_images,
+    );
     if !attachment {
         return Ok(None);
     }
@@ -477,7 +562,11 @@ fn walk(buf: &[u8], path: &str, depth: usize, ctx: &mut Ctx) -> Result<Option<Ve
         return Ok(None);
     }
     let name = name_raw.map(|n| decode_words(&n)).unwrap_or_default();
-    let shown = if name.is_empty() { "unnamed".to_string() } else { name.clone() };
+    let shown = if name.is_empty() {
+        "unnamed".to_string()
+    } else {
+        name.clone()
+    };
     let text = format!(
         "Attachment removed by retention rule on {}: {} ({}, {})",
         ctx.opts.date,
@@ -485,14 +574,22 @@ fn walk(buf: &[u8], path: &str, depth: usize, ctx: &mut Ctx) -> Result<Option<Ve
         ty,
         human(bytes)
     );
-    ctx.removed.push(Removed { path: path.to_string(), name: shown, content_type: ty, bytes });
+    ctx.removed.push(Removed {
+        path: path.to_string(),
+        name: shown,
+        content_type: ty,
+        bytes,
+    });
     let eol = ctx.eol;
     let mut out = format!("Content-Type: text/plain; charset=utf-8{eol}");
     if text.is_ascii() {
         out.push_str(&format!("Content-Transfer-Encoding: 7bit{eol}{eol}{text}"));
     } else {
         let enc = b64_encode(text.as_bytes(), eol);
-        out.push_str(&format!("Content-Transfer-Encoding: base64{eol}{eol}{}", enc.trim_end()));
+        out.push_str(&format!(
+            "Content-Transfer-Encoding: base64{eol}{eol}{}",
+            enc.trim_end()
+        ));
     }
     Ok(Some(out.into_bytes()))
 }
@@ -501,7 +598,11 @@ fn classify(ty: &str, disp: &str, has_name: bool, has_cid: bool, keep_inline: bo
     let att = disp == "attachment";
     if matches!(
         ty,
-        "text/calendar" | "message/delivery-status" | "message/disposition-notification" | "message/feedback-report" | "text/rfc822-headers"
+        "text/calendar"
+            | "message/delivery-status"
+            | "message/disposition-notification"
+            | "message/feedback-report"
+            | "text/rfc822-headers"
     ) && !att
     {
         return false;
@@ -540,7 +641,10 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Split<'a> {
     let mut marks: Vec<(usize, usize, bool)> = Vec::new();
     let mut pos = 0;
     while pos < body.len() {
-        let nl = body[pos..].iter().position(|b| *b == b'\n').map_or(body.len(), |i| pos + i);
+        let nl = body[pos..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(body.len(), |i| pos + i);
         let next = (nl + 1).min(body.len());
         let mut line = &body[pos..nl];
         if line.last() == Some(&b'\r') {
@@ -559,7 +663,11 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Split<'a> {
         pos = next;
     }
     let Some(first) = marks.first() else {
-        return Split { head: body, parts: Vec::new(), tail: &[] };
+        return Split {
+            head: body,
+            parts: Vec::new(),
+            tail: &[],
+        };
     };
     let head = &body[..first.0];
     let mut parts = Vec::new();
@@ -571,13 +679,12 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Split<'a> {
         }
         let end = marks.get(i + 1).map_or(body.len(), |n| n.0);
         let mut content_end = end;
-        if marks.get(i + 1).is_some()
-            && content_end > m.1 && body[content_end - 1] == b'\n' {
+        if marks.get(i + 1).is_some() && content_end > m.1 && body[content_end - 1] == b'\n' {
+            content_end -= 1;
+            if content_end > m.1 && body[content_end - 1] == b'\r' {
                 content_end -= 1;
-                if content_end > m.1 && body[content_end - 1] == b'\r' {
-                    content_end -= 1;
-                }
             }
+        }
         parts.push(PartSlice {
             delimiter: &body[m.0..m.1],
             content: &body[m.1..content_end.max(m.1)],
@@ -592,7 +699,11 @@ mod tests {
     use super::*;
 
     fn opts(min: u64, keep_inline: bool) -> StripOptions {
-        StripOptions { min_bytes: min, keep_inline_images: keep_inline, date: "2026-11-06".into() }
+        StripOptions {
+            min_bytes: min,
+            keep_inline_images: keep_inline,
+            date: "2026-11-06".into(),
+        }
     }
 
     fn b64(n: usize) -> String {
@@ -627,7 +738,9 @@ mod tests {
         assert!(out.contains("References: <p@example.org>\r\n"));
         assert!(out.contains("Date: Mon, 1 Jun 2026 10:00:00 +0000\r\n"));
         assert!(out.contains("X-Mailwoman-Stripped: 2026-11-06; part=2; type=application/pdf;"));
-        assert!(out.contains("Attachment removed by retention rule on 2026-11-06: q3.pdf (application/pdf, "));
+        assert!(out.contains(
+            "Attachment removed by retention rule on 2026-11-06: q3.pdf (application/pdf, "
+        ));
         assert!(out.contains("this is a preamble\r\n--BND\r\n"));
         assert!(out.contains("See attached.\r\n--BND\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit"));
         assert!(out.ends_with("--BND--\r\nepilogue\r\n"));
@@ -642,16 +755,28 @@ mod tests {
     fn stripping_is_idempotent_and_marker_is_honoured() {
         let raw = mixed(50_000);
         let (out, _) = stripped(strip_attachments(&raw, &opts(1000, true)));
-        assert_eq!(strip_attachments(out.as_bytes(), &opts(0, false)), StripOutcome::Skipped(SkipReason::AlreadyStripped));
+        assert_eq!(
+            strip_attachments(out.as_bytes(), &opts(0, false)),
+            StripOutcome::Skipped(SkipReason::AlreadyStripped)
+        );
     }
 
     #[test]
     fn small_attachment_and_no_attachment_are_noops() {
-        assert_eq!(strip_attachments(&mixed(300), &opts(100_000, true)), StripOutcome::Unchanged);
+        assert_eq!(
+            strip_attachments(&mixed(300), &opts(100_000, true)),
+            StripOutcome::Unchanged
+        );
         let plain = b"From: a@example.org\r\nSubject: hi\r\n\r\njust text\r\n";
-        assert_eq!(strip_attachments(plain, &opts(0, true)), StripOutcome::Unchanged);
+        assert_eq!(
+            strip_attachments(plain, &opts(0, true)),
+            StripOutcome::Unchanged
+        );
         let html = b"Content-Type: multipart/alternative; boundary=\"A\"\r\n\r\n--A\r\nContent-Type: text/plain\r\n\r\nhi\r\n--A\r\nContent-Type: text/html\r\n\r\n<p>hi</p>\r\n--A--\r\n";
-        assert_eq!(strip_attachments(html, &opts(0, true)), StripOutcome::Unchanged);
+        assert_eq!(
+            strip_attachments(html, &opts(0, true)),
+            StripOutcome::Unchanged
+        );
     }
 
     fn related() -> Vec<u8> {
@@ -676,7 +801,10 @@ mod tests {
     #[test]
     fn inline_images_go_when_not_kept() {
         let (out, removed) = stripped(strip_attachments(&related(), &opts(100, false)));
-        assert_eq!(removed.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), ["1.2.2", "2"]);
+        assert_eq!(
+            removed.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(),
+            ["1.2.2", "2"]
+        );
         assert!(!out.contains("Content-ID: <logo>"));
         assert!(out.contains("<img src=\"cid:logo\">"));
         assert_eq!(out.matches("X-Mailwoman-Stripped:").count(), 2);
@@ -702,13 +830,26 @@ mod tests {
     #[test]
     fn signed_encrypted_and_pgp_messages_are_skipped_untouched() {
         let smime = "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=\"S\"\r\n\r\n--S\r\nContent-Type: multipart/mixed; boundary=\"M\"\r\n\r\n--M\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nAAAA\r\n--M--\r\n--S\r\nContent-Type: application/pkcs7-signature\r\n\r\nSIG\r\n--S--\r\n";
-        assert_eq!(strip_attachments(smime.as_bytes(), &opts(0, true)), StripOutcome::Skipped(SkipReason::Signed));
-        let enveloped = "Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\nxxxx\r\n";
-        assert_eq!(strip_attachments(enveloped.as_bytes(), &opts(0, true)), StripOutcome::Skipped(SkipReason::Encrypted));
+        assert_eq!(
+            strip_attachments(smime.as_bytes(), &opts(0, true)),
+            StripOutcome::Skipped(SkipReason::Signed)
+        );
+        let enveloped =
+            "Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\nxxxx\r\n";
+        assert_eq!(
+            strip_attachments(enveloped.as_bytes(), &opts(0, true)),
+            StripOutcome::Skipped(SkipReason::Encrypted)
+        );
         let pgpmime = "Content-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"P\"\r\n\r\n--P\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--P\r\nContent-Type: application/octet-stream\r\n\r\nxx\r\n--P--\r\n";
-        assert_eq!(strip_attachments(pgpmime.as_bytes(), &opts(0, true)), StripOutcome::Skipped(SkipReason::Encrypted));
+        assert_eq!(
+            strip_attachments(pgpmime.as_bytes(), &opts(0, true)),
+            StripOutcome::Skipped(SkipReason::Encrypted)
+        );
         let inline_pgp = "Content-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\n-----BEGIN PGP MESSAGE-----\r\nabc\r\n-----END PGP MESSAGE-----\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nAAAA\r\n--B--\r\n";
-        assert_eq!(strip_attachments(inline_pgp.as_bytes(), &opts(0, true)), StripOutcome::Skipped(SkipReason::Encrypted));
+        assert_eq!(
+            strip_attachments(inline_pgp.as_bytes(), &opts(0, true)),
+            StripOutcome::Skipped(SkipReason::Encrypted)
+        );
     }
 
     #[test]
@@ -719,7 +860,11 @@ mod tests {
         assert!(!out.contains('\r'));
         // Non-ASCII placeholder text travels as base64.
         assert!(out.contains("Content-Transfer-Encoding: base64"));
-        assert!(out.contains("X-Mailwoman-Stripped: 2026-11-06; part=2; type=application/octet-stream; size=") && out.contains("name=r%C3%A9sum%C3%A9.pdf"));
+        assert!(
+            out.contains(
+                "X-Mailwoman-Stripped: 2026-11-06; part=2; type=application/octet-stream; size="
+            ) && out.contains("name=r%C3%A9sum%C3%A9.pdf")
+        );
     }
 
     #[test]
@@ -729,14 +874,23 @@ mod tests {
         assert!(removed[0].bytes > 5_900_000);
         assert!(out.len() < 2000);
         let big = vec![b'a'; MAX_RAW + 1];
-        assert_eq!(strip_attachments(&big, &opts(0, true)), StripOutcome::Skipped(SkipReason::TooLarge));
+        assert_eq!(
+            strip_attachments(&big, &opts(0, true)),
+            StripOutcome::Skipped(SkipReason::TooLarge)
+        );
     }
 
     #[test]
     fn missing_boundary_is_unparsable_and_calendar_parts_stay() {
         let raw = "Content-Type: multipart/mixed\r\n\r\nx\r\n";
-        assert_eq!(strip_attachments(raw.as_bytes(), &opts(0, true)), StripOutcome::Skipped(SkipReason::Unparsable));
+        assert_eq!(
+            strip_attachments(raw.as_bytes(), &opts(0, true)),
+            StripOutcome::Skipped(SkipReason::Unparsable)
+        );
         let cal = "Content-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\nhi\r\n--B\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\nBEGIN:VCALENDAR\r\n--B--\r\n";
-        assert_eq!(strip_attachments(cal.as_bytes(), &opts(0, true)), StripOutcome::Unchanged);
+        assert_eq!(
+            strip_attachments(cal.as_bytes(), &opts(0, true)),
+            StripOutcome::Unchanged
+        );
     }
 }

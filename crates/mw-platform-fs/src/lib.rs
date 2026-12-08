@@ -151,7 +151,11 @@ pub struct FileIdentity {
 pub fn file_identity(path: &Path) -> io::Result<FileIdentity> {
     use std::os::unix::fs::MetadataExt;
     let metadata = std::fs::metadata(path)?;
-    Ok(FileIdentity { volume: metadata.dev(), index: metadata.ino(), links: metadata.nlink() })
+    Ok(FileIdentity {
+        volume: metadata.dev(),
+        index: metadata.ino(),
+        links: metadata.nlink(),
+    })
 }
 #[cfg(windows)]
 pub fn file_identity(path: &Path) -> io::Result<FileIdentity> {
@@ -193,13 +197,17 @@ pub fn file_identity(path: &Path) -> io::Result<FileIdentity> {
 }
 #[cfg(not(any(unix, windows)))]
 pub fn file_identity(_path: &Path) -> io::Result<FileIdentity> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "file identity unsupported"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "file identity unsupported",
+    ))
 }
 #[cfg(test)]
 mod identity_tests {
     #[test]
     fn hard_links_share_an_identity_and_count_as_links() {
-        let dir = std::env::temp_dir().join(format!("mw-platform-fs-identity-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("mw-platform-fs-identity-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let first = dir.join("a");
@@ -208,7 +216,10 @@ mod identity_tests {
         assert_eq!(one.links, 1);
         let second = dir.join("b");
         std::fs::hard_link(&first, &second).unwrap();
-        let (a, b) = (super::file_identity(&first).unwrap(), super::file_identity(&second).unwrap());
+        let (a, b) = (
+            super::file_identity(&first).unwrap(),
+            super::file_identity(&second).unwrap(),
+        );
         assert_eq!((a.volume, a.index), (b.volume, b.index));
         assert_eq!((a.links, b.links), (2, 2));
         let other = dir.join("c");

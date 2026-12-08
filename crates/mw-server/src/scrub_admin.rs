@@ -78,7 +78,9 @@ impl ScrubConfig {
             auto_on_erasure: get("scrub.autoRunOnErasure").as_bool().unwrap_or(false),
             key_retention_days: get("scrub.keyRetentionDays").as_i64().unwrap_or(0),
             propagate_erasure: get("backup.propagateErasure").as_bool().unwrap_or(true),
-            tombstone_retention_days: get("backup.tombstoneRetentionDays").as_i64().unwrap_or(3650),
+            tombstone_retention_days: get("backup.tombstoneRetentionDays")
+                .as_i64()
+                .unwrap_or(3650),
         }
     }
 
@@ -161,14 +163,25 @@ pub(crate) async fn scrub_subject(
             .into_iter()
             .map(|n| (n, report.pseudonym.clone()))
             .collect();
-        let r = match tokio::task::spawn_blocking(move || -> Result<LogScrub,String> {
-            if dry_run { return Ok(scrub_log_dir(&dir, &pairs, true)); }
-            let _pause = crate::observability::log_files::release_current().map_err(|error|error.to_string())?;
+        let r = match tokio::task::spawn_blocking(move || -> Result<LogScrub, String> {
+            if dry_run {
+                return Ok(scrub_log_dir(&dir, &pairs, true));
+            }
+            let _pause = crate::observability::log_files::release_current()
+                .map_err(|error| error.to_string())?;
             Ok(scrub_log_dir(&dir, &pairs, false))
-        }).await {
+        })
+        .await
+        {
             Ok(Ok(report)) => report,
-            Ok(Err(error)) => LogScrub { errors: vec![format!("log scrub deferred: {error}")], ..Default::default() },
-            Err(error) => LogScrub { errors: vec![format!("log scrub worker failed: {error}")], ..Default::default() },
+            Ok(Err(error)) => LogScrub {
+                errors: vec![format!("log scrub deferred: {error}")],
+                ..Default::default()
+            },
+            Err(error) => LogScrub {
+                errors: vec![format!("log scrub worker failed: {error}")],
+                ..Default::default()
+            },
         };
         if r.lines > 0 {
             counts.insert("log_lines".into(), r.lines);
@@ -178,7 +191,11 @@ pub(crate) async fn scrub_subject(
         }
         errors.extend(r.errors);
     }
-    Ok(SubjectScrub { counts, errors, report })
+    Ok(SubjectScrub {
+        counts,
+        errors,
+        report,
+    })
 }
 
 /// What a log scrub changed.
@@ -236,7 +253,7 @@ pub(crate) fn scrub_log_file(
     } else {
         raw
     };
-    let plain=crate::observability::log_files::decode_log(&plain)?;
+    let plain = crate::observability::log_files::decode_log(&plain)?;
     let text = String::from_utf8_lossy(&plain);
     let mut changed = 0u64;
     let mut out = String::with_capacity(text.len());
@@ -253,7 +270,7 @@ pub(crate) fn scrub_log_file(
     let tmp = path.with_extension("scrub-tmp");
     {
         let mut f = std::fs::File::create(&tmp)?;
-        let sealed=crate::observability::log_files::encode_log(out.as_bytes())?;
+        let sealed = crate::observability::log_files::encode_log(out.as_bytes())?;
         if gz {
             let mut enc = flate2::write::GzEncoder::new(&mut f, flate2::Compression::default());
             enc.write_all(&sealed)?;
@@ -270,20 +287,58 @@ pub(crate) fn scrub_log_file(
 // ─── routes ───────────────────────────────────────────────────────────────────
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/privacy/scrub", Capability::PrivacyRead, get_scrub);
-    r.admin_endpoint(Method::POST, "/privacy/scrub/preview", Capability::PrivacyWrite, preview);
-    r.admin_endpoint(Method::POST, "/privacy/scrub/run", Capability::PrivacyWrite, run);
-    r.admin_endpoint(Method::POST, "/privacy/scrub/rotate-key", Capability::PrivacyWrite, rotate_key);
-    r.admin_endpoint(Method::POST, "/privacy/scrub/seal-audit", Capability::PrivacyWrite, seal_audit);
-    r.admin_endpoint(Method::POST, "/privacy/backups", Capability::PrivacyWrite, register_backup);
-    r.admin_endpoint(Method::DELETE, "/privacy/backups/{id}", Capability::PrivacyWrite, delete_backup);
+    r.admin_endpoint(
+        Method::GET,
+        "/privacy/scrub",
+        Capability::PrivacyRead,
+        get_scrub,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/privacy/scrub/preview",
+        Capability::PrivacyWrite,
+        preview,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/privacy/scrub/run",
+        Capability::PrivacyWrite,
+        run,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/privacy/scrub/rotate-key",
+        Capability::PrivacyWrite,
+        rotate_key,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/privacy/scrub/seal-audit",
+        Capability::PrivacyWrite,
+        seal_audit,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/privacy/backups",
+        Capability::PrivacyWrite,
+        register_backup,
+    );
+    r.admin_endpoint(
+        Method::DELETE,
+        "/privacy/backups/{id}",
+        Capability::PrivacyWrite,
+        delete_backup,
+    );
 }
 
 fn no_store(v: Value) -> Response {
     ([(axum::http::header::CACHE_CONTROL, "no-store")], Json(v)).into_response()
 }
 
-async fn get_scrub(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn get_scrub(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::PrivacyRead)?;
     let cfg = ScrubConfig::load(&state).await;
     let chain = state.store.audit_chain_verify().await?;
@@ -307,11 +362,19 @@ struct Who {
 async fn subject_of(state: &AppState, address: &str) -> Result<Subj, AdminApiError> {
     let address = address.trim().to_lowercase();
     if address.is_empty() || !address.contains('@') {
-        return Err(AdminApiError::invalid("invalidAddress", "enter the person's address", "/address"));
+        return Err(AdminApiError::invalid(
+            "invalidAddress",
+            "enter the person's address",
+            "/address",
+        ));
     }
     let account_ids = crate::dsr::account_ids_of(state, &address, "").await;
     let owners = crate::dsr::owners_of(state, &account_ids, &[]).await;
-    Ok(Subj { address, account_ids, owners })
+    Ok(Subj {
+        address,
+        account_ids,
+        owners,
+    })
 }
 
 fn result_json(r: &SubjectScrub, dry_run: bool) -> Value {
@@ -330,7 +393,10 @@ async fn preview(
     ctx.require_unscoped(Capability::PrivacyWrite)?;
     let cfg = ScrubConfig::load(&state).await;
     if !cfg.enabled {
-        return Err(AdminApiError::conflict("scrubDisabled", "scrubbing is switched off in the scrub settings"));
+        return Err(AdminApiError::conflict(
+            "scrubDisabled",
+            "scrubbing is switched off in the scrub settings",
+        ));
     }
     let s = subject_of(&state, &input.address).await?;
     let r = scrub_subject(&state, &s, &cfg, true, None)
@@ -347,17 +413,30 @@ async fn run(
     ctx.require_unscoped(Capability::PrivacyWrite)?;
     let cfg = ScrubConfig::load(&state).await;
     if !cfg.enabled {
-        return Err(AdminApiError::conflict("scrubDisabled", "scrubbing is switched off in the scrub settings"));
+        return Err(AdminApiError::conflict(
+            "scrubDisabled",
+            "scrubbing is switched off in the scrub settings",
+        ));
     }
     let s = subject_of(&state, &input.address).await?;
     let r = scrub_subject(&state, &s, &cfg, false, None)
         .await
         .map_err(AdminApiError::internal)?;
-    audit(&state, &ctx.username, "scrub-person", &r.report.pseudonym, json!({"counts": r.counts, "errors": r.errors.len(), "anchor": r.report.rechain_id})).await;
+    audit(
+        &state,
+        &ctx.username,
+        "scrub-person",
+        &r.report.pseudonym,
+        json!({"counts": r.counts, "errors": r.errors.len(), "anchor": r.report.rechain_id}),
+    )
+    .await;
     Ok(no_store(result_json(&r, false)))
 }
 
-async fn rotate_key(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn rotate_key(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::PrivacyWrite)?;
     let cfg = ScrubConfig::load(&state).await;
     let now = chrono::Utc::now().timestamp();
@@ -365,14 +444,28 @@ async fn rotate_key(State(state): State<AppState>, ctx: AdminCtx) -> Result<Resp
         .store
         .scrub_rotate(now, Some(cfg.key_retention_days))
         .await?;
-    audit(&state, &ctx.username, "scrub-key-rotated", &format!("gen-{generation}"), json!({"generation": generation})).await;
-    Ok(no_store(json!({"generation": generation, "keys": state.store.scrub_key_infos().await?})))
+    audit(
+        &state,
+        &ctx.username,
+        "scrub-key-rotated",
+        &format!("gen-{generation}"),
+        json!({"generation": generation}),
+    )
+    .await;
+    Ok(no_store(
+        json!({"generation": generation, "keys": state.store.scrub_key_infos().await?}),
+    ))
 }
 
-async fn seal_audit(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn seal_audit(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(Capability::PrivacyWrite)?;
     let sealed = state.store.audit_chain_seal().await?;
-    Ok(no_store(json!({"sealed": sealed, "auditChain": state.store.audit_chain_verify().await?})))
+    Ok(no_store(
+        json!({"sealed": sealed, "auditChain": state.store.audit_chain_verify().await?}),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -398,7 +491,11 @@ async fn register_backup(
     let label: String = input.label.trim().chars().take(120).collect();
     let location: String = input.location.trim().chars().take(500).collect();
     if label.is_empty() || location.is_empty() {
-        return Err(AdminApiError::invalid("invalidBackup", "a label and a location are required", "/label"));
+        return Err(AdminApiError::invalid(
+            "invalidBackup",
+            "a label and a location are required",
+            "/label",
+        ));
     }
     let now = chrono::Utc::now().timestamp();
     let watermark = match input.tombstone_watermark {
@@ -409,10 +506,26 @@ async fn register_backup(
     let manifest = json!({"format": mw_store::erasure::BACKUP_FORMAT, "label": label, "createdAt": input.created_at.unwrap_or(now), "tombstoneWatermark": watermark});
     let id = state
         .store
-        .backup_register_add(&kind, &label, &location, input.created_at.unwrap_or(now), watermark, &manifest)
+        .backup_register_add(
+            &kind,
+            &label,
+            &location,
+            input.created_at.unwrap_or(now),
+            watermark,
+            &manifest,
+        )
         .await?;
-    audit(&state, &ctx.username, "backup-registered", &id, json!({"label": label, "watermark": watermark})).await;
-    Ok(no_store(json!({"id": id, "backups": state.store.backup_register_list().await?})))
+    audit(
+        &state,
+        &ctx.username,
+        "backup-registered",
+        &id,
+        json!({"label": label, "watermark": watermark}),
+    )
+    .await;
+    Ok(no_store(
+        json!({"id": id, "backups": state.store.backup_register_list().await?}),
+    ))
 }
 
 async fn delete_backup(
@@ -425,7 +538,9 @@ async fn delete_backup(
         return Err(AdminApiError::not_found("unknown backup"));
     }
     audit(&state, &ctx.username, "backup-unregistered", &id, json!({})).await;
-    Ok(no_store(json!({"backups": state.store.backup_register_list().await?})))
+    Ok(no_store(
+        json!({"backups": state.store.backup_register_list().await?}),
+    ))
 }
 
 async fn audit(state: &AppState, actor: &str, action: &str, target: &str, detail: Value) {
@@ -456,7 +571,11 @@ mod tests {
     fn plain_and_gzip_logs_are_rewritten_and_others_left_alone() {
         let dir = std::env::temp_dir().join(format!("mw-scrub-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("mailwoman.log"), "sign-in ana@example.org ok\nother line\n").unwrap();
+        std::fs::write(
+            dir.join("mailwoman.log"),
+            "sign-in ana@example.org ok\nother line\n",
+        )
+        .unwrap();
         let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         enc.write_all(b"x ANA@example.org y\nz\n").unwrap();
         std::fs::write(dir.join("mailwoman-100-0.log.gz"), enc.finish().unwrap()).unwrap();
@@ -464,7 +583,11 @@ mod tests {
 
         let dry = scrub_log_dir(&dir, &needles(), true);
         assert_eq!((dry.files, dry.lines), (2, 2));
-        assert!(std::fs::read_to_string(dir.join("mailwoman.log")).unwrap().contains("ana@example.org"));
+        assert!(
+            std::fs::read_to_string(dir.join("mailwoman.log"))
+                .unwrap()
+                .contains("ana@example.org")
+        );
 
         let done = scrub_log_dir(&dir, &needles(), false);
         assert_eq!((done.files, done.lines), (2, 2));
@@ -478,11 +601,17 @@ mod tests {
         let plain = decode(&std::fs::read(dir.join("mailwoman.log")).unwrap());
         assert_eq!(plain, "sign-in scrubbed-1-abc ok\nother line\n");
         let mut gz = Vec::new();
-        flate2::read::GzDecoder::new(&std::fs::read(dir.join("mailwoman-100-0.log.gz")).unwrap()[..])
-            .read_to_end(&mut gz)
-            .unwrap();
+        flate2::read::GzDecoder::new(
+            &std::fs::read(dir.join("mailwoman-100-0.log.gz")).unwrap()[..],
+        )
+        .read_to_end(&mut gz)
+        .unwrap();
         assert_eq!(decode(&gz), "x scrubbed-1-abc y\nz\n");
-        assert!(std::fs::read_to_string(dir.join("notes.txt")).unwrap().contains("ana@example.org"));
+        assert!(
+            std::fs::read_to_string(dir.join("notes.txt"))
+                .unwrap()
+                .contains("ana@example.org")
+        );
         assert_eq!(scrub_log_dir(&dir, &needles(), false), LogScrub::default());
         let _ = std::fs::remove_dir_all(&dir);
     }

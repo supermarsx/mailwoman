@@ -74,21 +74,49 @@ pub(crate) fn search_index_place(db_path: &str, search_dir: Option<&str>) -> Sea
 pub(crate) struct SearchRamSettings(pub mw_store::Store);
 
 impl mw_engine::search_ram::SearchRamPolicySource for SearchRamSettings {
-    fn policy<'a>(&'a self, account: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<mw_engine::search_ram::SearchRamPolicy>> + Send + 'a>> {
+    fn policy<'a>(
+        &'a self,
+        account: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Option<mw_engine::search_ram::SearchRamPolicy>>
+                + Send
+                + 'a,
+        >,
+    > {
         Box::pin(async move {
-            if self.0.get_zeroaccess(account).await.ok()?.is_some_and(|row| row.enabled)
+            if self
+                .0
+                .get_zeroaccess(account)
+                .await
+                .ok()?
+                .is_some_and(|row| row.enabled)
                 || self.0.restriction_blocks(account, "indexing").await
             {
                 return None;
             }
             let address = self.0.get_account(account).await.ok()?.username;
             let domain = address.rsplit_once('@').map_or("", |(_, domain)| domain);
-            let subject = mw_store::settings_policy::SettingSubject { personal_owner: None, account_id: account, address: &address, domain };
+            let subject = mw_store::settings_policy::SettingSubject {
+                personal_owner: None,
+                account_id: account,
+                address: &address,
+                domain,
+            };
             let subject = self.0.canonical_setting_subject(&subject).await.ok()?;
-            let entries = crate::settings_registry::effective_selected_for(&self.0, &[
-                "search.ramCache.totalMiB", "search.ramCache.accountMiB",
-                "search.ramCache.idleSeconds", "search.ramCache.minQueries",
-            ], &subject.as_subject(), &[]).await.ok()?;
+            let entries = crate::settings_registry::effective_selected_for(
+                &self.0,
+                &[
+                    "search.ramCache.totalMiB",
+                    "search.ramCache.accountMiB",
+                    "search.ramCache.idleSeconds",
+                    "search.ramCache.minQueries",
+                ],
+                &subject.as_subject(),
+                &[],
+            )
+            .await
+            .ok()?;
             let value = |position: usize| entries.get(position)?.as_ref()?.value.as_u64();
             Some(mw_engine::search_ram::SearchRamPolicy {
                 total_mib: usize::try_from(value(0)?).ok()?,
@@ -173,19 +201,24 @@ pub(crate) fn build_engine(store: &mw_store::Store, db_path: &str) -> Arc<Engine
     };
     let search_dir = std::env::var("MW_SEARCH_DIR").ok();
     match search_index_place(db_path, search_dir.as_deref()) {
-        SearchIndexPlace::Disk(dir) => match open_index_dir(store, &dir, writer, publication.clone()) {
-            Ok(engine) => {
-                tracing::info!("search index: authenticated encryption at rest at {}",dir.display());
-                Arc::new(engine)
+        SearchIndexPlace::Disk(dir) => {
+            match open_index_dir(store, &dir, writer, publication.clone()) {
+                Ok(engine) => {
+                    tracing::info!(
+                        "search index: authenticated encryption at rest at {}",
+                        dir.display()
+                    );
+                    Arc::new(engine)
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        "search index: {} could not be opened ({e}); keeping the index in RAM for this run and rebuilding it from the store. If the directory holds a damaged index, delete it and restart.",
+                        dir.display()
+                    );
+                    in_ram(publication)
+                }
             }
-            Err(e) => {
-                tracing::warn!(
-                    "search index: {} could not be opened ({e}); keeping the index in RAM for this run and rebuilding it from the store. If the directory holds a damaged index, delete it and restart.",
-                    dir.display()
-                );
-                in_ram(publication)
-            }
-        },
+        }
         SearchIndexPlace::Memory(why) => {
             tracing::info!(
                 "search index: in RAM ({why}); it is rebuilt from the store at every start"
@@ -198,10 +231,15 @@ pub(crate) fn build_engine(store: &mw_store::Store, db_path: &str) -> Arc<Engine
 fn search_writer_options(value: Option<&str>) -> Result<mw_engine::SearchWriterOptions, String> {
     let mut options = mw_engine::SearchWriterOptions::default();
     if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
-        options.indexing_workers = Some(value.parse::<usize>()
-            .map_err(|_| "MW_SEARCH_INDEX_WORKERS must be an integer".to_owned())?);
+        options.indexing_workers = Some(
+            value
+                .parse::<usize>()
+                .map_err(|_| "MW_SEARCH_INDEX_WORKERS must be an integer".to_owned())?,
+        );
     }
-    options.validate().map_err(|error| format!("MW_SEARCH_INDEX_WORKERS: {error}"))?;
+    options
+        .validate()
+        .map_err(|error| format!("MW_SEARCH_INDEX_WORKERS: {error}"))?;
     Ok(options)
 }
 
@@ -228,7 +266,11 @@ pub(crate) fn publication_options_from(
     var: impl Fn(&str) -> Option<String>,
 ) -> Result<mw_engine::PublicationOptions, String> {
     let mut options = mw_engine::PublicationOptions::default();
-    let value = |name: &str| var(name).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+    let value = |name: &str| {
+        var(name)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
     let number = |name: &str, low: u64, high: u64| -> Result<Option<u64>, String> {
         match value(name) {
             None => Ok(None),
@@ -314,7 +356,10 @@ enum JournalLock {
     PeerOwnsJournal,
 }
 
-fn claim_journal_process_lock(db_path: &str, ack: mw_engine::PublicationAck) -> Result<JournalLock, String> {
+fn claim_journal_process_lock(
+    db_path: &str,
+    ack: mw_engine::PublicationAck,
+) -> Result<JournalLock, String> {
     let Some(path) = journal_lock_path(db_path) else {
         return Ok(JournalLock::NotApplicable);
     };
@@ -339,7 +384,11 @@ fn claim_journal_process_lock(db_path: &str, ack: mw_engine::PublicationAck) -> 
             }
         }
     };
-    let locked = if journal { file.try_lock() } else { file.try_lock_shared() };
+    let locked = if journal {
+        file.try_lock()
+    } else {
+        file.try_lock_shared()
+    };
     match locked {
         Ok(()) => {
             JOURNAL_PROCESS_LOCKS
@@ -359,9 +408,10 @@ fn claim_journal_process_lock(db_path: &str, ack: mw_engine::PublicationAck) -> 
             );
             Ok(JournalLock::PeerOwnsJournal)
         }
-        Err(std::fs::TryLockError::Error(e)) if journal => {
-            Err(format!("index publication journal lock {}: {e}", path.display()))
-        }
+        Err(std::fs::TryLockError::Error(e)) if journal => Err(format!(
+            "index publication journal lock {}: {e}",
+            path.display()
+        )),
         Err(std::fs::TryLockError::Error(e)) => {
             tracing::warn!("index publication journal lock {}: {e}", path.display());
             Ok(JournalLock::NotApplicable)
@@ -433,9 +483,13 @@ pub(crate) fn start_background(engine: &Arc<Engine>, security: crate::SecurityCo
         let mut sources_changed = true;
         let mut incomplete = false;
         loop {
-            let Some(engine) = reconcile.upgrade() else { break };
+            let Some(engine) = reconcile.upgrade() else {
+                break;
+            };
             let status = engine.index_publication_status();
-            let repair_needed = status.poisoned || status.requires_full_rebuild || status.pending_repair_messages != 0;
+            let repair_needed = status.poisoned
+                || status.requires_full_rebuild
+                || status.pending_repair_messages != 0;
             if sources_changed || repair_needed || incomplete {
                 // A writer fault can happen long after startup. Use the same
                 // source reconciliation and publication barriers used at boot.
@@ -485,8 +539,14 @@ pub(crate) async fn start_index_publication(engine: &Engine) {
             startup.mode.as_str(),
             startup.replayed_keys,
             startup.failed_keys,
-            startup.remaining_rows.map_or_else(|| "unknown".into(), |n| n.to_string()),
-            if startup.ready { "served" } else { "refused until a clean replay" }
+            startup
+                .remaining_rows
+                .map_or_else(|| "unknown".into(), |n| n.to_string()),
+            if startup.ready {
+                "served"
+            } else {
+                "refused until a clean replay"
+            }
         ),
         Ok(_) => {}
         Err(e) => tracing::error!("index publication journal: start-up failed: {e}"),
@@ -642,11 +702,10 @@ pub(crate) fn account_matches_mail_configuration(
     configured: Option<&crate::domain_config::UpstreamConfig>,
 ) -> Result<bool, String> {
     let expected = parse_mail_url(url).ok_or("invalid configured mail URL")?;
-    let endpoint = configured.and_then(|config| config.mail()).map(|(endpoint, _)| endpoint);
-    let binding = configured
-        .map(|c| c.binding())
-        .transpose()?
-        .flatten();
+    let endpoint = configured
+        .and_then(|config| config.mail())
+        .map(|(endpoint, _)| endpoint);
+    let binding = configured.map(|c| c.binding()).transpose()?.flatten();
     let saved_binding = AccountPolicy::from_json(&account.sync_policy_json).domain_binding;
     Ok(binding == saved_binding
         && account.kind == expected.kind
@@ -735,18 +794,22 @@ async fn register_one(
 /// An account a bridge serves is registered by `v7_mount::load_plugin_backends`
 /// and not under this lock; nothing here says when its first sync has run.
 pub(crate) fn connect_lock(account_id: &str) -> Arc<tokio::sync::Mutex<()>> {
-    let mut locks = connect_locks().lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut locks = connect_locks()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     // A key longer than CONNECT_LOCK_KEY_MAX (an EWS login key carries the
     // typed user name) is stored by its SHA-256: same exclusion, bounded size.
     let hashed;
     let key = if account_id.len() > CONNECT_LOCK_KEY_MAX {
         use sha2::{Digest, Sha256};
         let digest = Sha256::digest(account_id.as_bytes());
-        hashed = digest.iter().fold(String::with_capacity(71), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        });
+        hashed = digest
+            .iter()
+            .fold(String::with_capacity(71), |mut out, byte| {
+                use std::fmt::Write as _;
+                let _ = write!(out, "{byte:02x}");
+                out
+            });
         hashed.as_str()
     } else {
         account_id
@@ -785,13 +848,24 @@ struct ConnectLocks {
 }
 fn connect_locks() -> &'static Mutex<ConnectLocks> {
     static LOCKS: OnceLock<Mutex<ConnectLocks>> = OnceLock::new();
-    LOCKS.get_or_init(|| Mutex::new(ConnectLocks { entries: HashMap::new(), sweep_at: CONNECT_LOCK_SWEEP_FLOOR }))
+    LOCKS.get_or_init(|| {
+        Mutex::new(ConnectLocks {
+            entries: HashMap::new(),
+            sweep_at: CONNECT_LOCK_SWEEP_FLOOR,
+        })
+    })
 }
 
 /// (entries in the map, of which held or awaited) for diagnostics and tests.
 pub(crate) fn connect_lock_entries() -> (usize, usize) {
-    let locks = connect_locks().lock().unwrap_or_else(|poison| poison.into_inner());
-    let live = locks.entries.values().filter(|lock| lock.strong_count() > 0).count();
+    let locks = connect_locks()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let live = locks
+        .entries
+        .values()
+        .filter(|lock| lock.strong_count() > 0)
+        .count();
     (locks.entries.len(), live)
 }
 
@@ -1085,7 +1159,10 @@ impl std::fmt::Display for EnsureError {
 
 /// [`ensure_account`] for a request, bounded by [`ensure_wait`]. The common
 /// case (already registered) runs inline exactly as before.
-pub(crate) async fn ensure_account_for_request(engine: &Arc<Engine>, account_id: &str) -> Result<(), EnsureError> {
+pub(crate) async fn ensure_account_for_request(
+    engine: &Arc<Engine>,
+    account_id: &str,
+) -> Result<(), EnsureError> {
     match tokio::time::timeout(ensure_wait(), ensure_account(engine, account_id)).await {
         Ok(result) => result.map_err(EnsureError::Failed),
         Err(_) => {
@@ -1100,7 +1177,11 @@ pub(crate) async fn ensure_account_for_request(engine: &Arc<Engine>, account_id:
 fn connect_in_background(engine: &Arc<Engine>, account_id: &str) {
     static RUNNING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     let running = RUNNING.get_or_init(Default::default);
-    if !running.lock().unwrap_or_else(|poison| poison.into_inner()).insert(account_id.to_owned()) {
+    if !running
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .insert(account_id.to_owned())
+    {
         return;
     }
     let engine = engine.clone();
@@ -1109,7 +1190,10 @@ fn connect_in_background(engine: &Arc<Engine>, account_id: &str) {
         if let Err(error) = ensure_account(&engine, &account).await {
             tracing::warn!("background connect of {account} failed: {error}");
         }
-        running.lock().unwrap_or_else(|poison| poison.into_inner()).remove(&account);
+        running
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .remove(&account);
     });
 }
 
@@ -1121,8 +1205,14 @@ pub(crate) fn not_ready_response() -> axum::response::Response {
         axum::Json(serde_json::json!({"error": "the mail server is not answering yet; retry shortly", "code": "upstreamNotReady"})),
     )
         .into_response();
-    response.headers_mut().insert(axum::http::header::RETRY_AFTER, axum::http::HeaderValue::from_static("5"));
-    response.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    response.headers_mut().insert(
+        axum::http::header::RETRY_AFTER,
+        axum::http::HeaderValue::from_static("5"),
+    );
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
     response
 }
 
@@ -1152,8 +1242,14 @@ fn breaker_key(kind: AccountKind, host: &str, port: u16) -> String {
 }
 
 /// Whether a connection to the host is held back now (and until when).
-pub(crate) fn upstream_held_back(kind: AccountKind, host: &str, port: u16) -> Option<std::time::Instant> {
-    let breakers = breakers().lock().unwrap_or_else(|poison| poison.into_inner());
+pub(crate) fn upstream_held_back(
+    kind: AccountKind,
+    host: &str,
+    port: u16,
+) -> Option<std::time::Instant> {
+    let breakers = breakers()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     breakers
         .get(&breaker_key(kind, host, port))
         .map(|breaker| breaker.open_until)
@@ -1162,7 +1258,9 @@ pub(crate) fn upstream_held_back(kind: AccountKind, host: &str, port: u16) -> Op
 
 fn record_upstream(kind: AccountKind, host: &str, port: u16, failed: bool) {
     let key = breaker_key(kind, host, port);
-    let mut breakers = breakers().lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut breakers = breakers()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     if !failed {
         breakers.remove(&key);
         return;
@@ -1170,9 +1268,14 @@ fn record_upstream(kind: AccountKind, host: &str, port: u16, failed: bool) {
     let now = std::time::Instant::now();
     if !breakers.contains_key(&key) && breakers.len() >= BREAKER_HOSTS {
         breakers.retain(|_, breaker| breaker.open_until > now);
-        crate::hardening::make_room_by(&mut breakers, BREAKER_HOSTS, |breaker| Some(breaker.open_until));
+        crate::hardening::make_room_by(&mut breakers, BREAKER_HOSTS, |breaker| {
+            Some(breaker.open_until)
+        });
     }
-    let entry = breakers.entry(key).or_insert(Breaker { failures: 0, open_until: now });
+    let entry = breakers.entry(key).or_insert(Breaker {
+        failures: 0,
+        open_until: now,
+    });
     entry.failures = entry.failures.saturating_add(1);
     let backoff = Duration::from_secs(1u64 << entry.failures.min(6)).min(BREAKER_MAX);
     entry.open_until = now + backoff;
@@ -1180,9 +1283,17 @@ fn record_upstream(kind: AccountKind, host: &str, port: u16, failed: bool) {
 
 /// (hosts tracked, hosts held back now) for diagnostics and tests.
 pub(crate) fn upstream_breaker_counts() -> (usize, usize) {
-    let breakers = breakers().lock().unwrap_or_else(|poison| poison.into_inner());
+    let breakers = breakers()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     let now = std::time::Instant::now();
-    (breakers.len(), breakers.values().filter(|breaker| breaker.open_until > now).count())
+    (
+        breakers.len(),
+        breakers
+            .values()
+            .filter(|breaker| breaker.open_until > now)
+            .count(),
+    )
 }
 
 fn connection_failure(failure: &LoginFailure) -> bool {
@@ -1208,7 +1319,8 @@ async fn connect_backend(
     if upstream_held_back(kind, host, port).is_some() {
         return Err(LoginFailure::new(LoginFailureReason::Connect));
     }
-    let result = connect_backend_unguarded(kind, host, port, tls, credentials, policy, transport).await;
+    let result =
+        connect_backend_unguarded(kind, host, port, tls, credentials, policy, transport).await;
     match &result {
         Ok(_) => record_upstream(kind, host, port, false),
         Err(failure) if connection_failure(failure) => record_upstream(kind, host, port, true),
@@ -1312,14 +1424,17 @@ async fn register(
     submitter: mw_smtp::Submitter,
     identity: &str,
     credential_revision: Option<Vec<u8>>,
-) -> Result<(),String> {
+) -> Result<(), String> {
     // Wrap the SMTP submitter with masked-email on-send From enforcement (26.10
     // follow-up a): a submission whose envelope `From` is one of this account's
     // enabled masked aliases is presented as the alias (real address hidden), and
     // an alias the account may not send as is refused fail-closed. A non-alias
     // `From` is forwarded byte-unchanged. Bridge/plugin accounts are not wrapped
     // (they send through the provider's own identity, see `v7_mount`).
-    let base: Arc<dyn MailSubmitter> = crate::jmap_submission::for_account(engine.store(),account_id).await?.unwrap_or_else(||Arc::new(submitter));
+    let base: Arc<dyn MailSubmitter> =
+        crate::jmap_submission::for_account(engine.store(), account_id)
+            .await?
+            .unwrap_or_else(|| Arc::new(submitter));
     let masked =
         crate::masked::MaskedSubmitter::new(engine.store().clone(), account_id.to_string(), base);
     let mut runtime = AccountRuntime::new(
@@ -1604,20 +1719,19 @@ async fn engine_login_inner(
             .await
             .map_err(|_| LoginFailure::new(LoginFailureReason::Storage))?
             .is_some();
-    let signin_type = crate::signin_policy::SigninType::for_kind(
-        crate::signin_policy::current_kind(),
-        url.kind,
-    );
-    let spend = match crate::signin_policy::admit(engine.store(), username, signin_type, existing_now)
-        .await
-        .map_err(|_| LoginFailure::new(LoginFailureReason::Storage))?
-    {
-        crate::signin_policy::Admission::Admit(spend) => spend,
-        crate::signin_policy::Admission::Refuse(refused) => {
-            crate::signin_policy::note_refusal(&refused);
-            return Err(LoginFailure::new(LoginFailureReason::NewUserRefused));
-        }
-    };
+    let signin_type =
+        crate::signin_policy::SigninType::for_kind(crate::signin_policy::current_kind(), url.kind);
+    let spend =
+        match crate::signin_policy::admit(engine.store(), username, signin_type, existing_now)
+            .await
+            .map_err(|_| LoginFailure::new(LoginFailureReason::Storage))?
+        {
+            crate::signin_policy::Admission::Admit(spend) => spend,
+            crate::signin_policy::Admission::Refuse(refused) => {
+                crate::signin_policy::note_refusal(&refused);
+                return Err(LoginFailure::new(LoginFailureReason::NewUserRefused));
+            }
+        };
     if !crate::signin_policy::reserve(engine.store(), &spend)
         .await
         .map_err(|_| LoginFailure::new(LoginFailureReason::Storage))?
@@ -1720,7 +1834,11 @@ async fn engine_login_inner(
 pub(crate) fn stored_credentials_rejected(account: &mw_store::Account) -> bool {
     serde_json::from_str::<serde_json::Value>(&account.sync_policy_json)
         .ok()
-        .and_then(|policy| policy.get("credential_rejected").and_then(|value| value.as_bool()))
+        .and_then(|policy| {
+            policy
+                .get("credential_rejected")
+                .and_then(|value| value.as_bool())
+        })
         .unwrap_or(false)
 }
 pub(crate) fn checked_account_policy(
@@ -1728,7 +1846,10 @@ pub(crate) fn checked_account_policy(
     configured: Option<&crate::domain_config::UpstreamConfig>,
 ) -> Result<AccountPolicy, String> {
     let policy = AccountPolicy::from_json(&account.sync_policy_json);
-    let binding = configured.map(|config| config.binding()).transpose()?.flatten();
+    let binding = configured
+        .map(|config| config.binding())
+        .transpose()?
+        .flatten();
     if policy.domain_binding != binding {
         return Err("account authentication policy changed; sign in again".into());
     }
@@ -1752,16 +1873,25 @@ pub async fn ensure_account(engine: &Arc<Engine>, account_id: &str) -> Result<()
 }
 
 /// Return the protocol observed while authorizing and connecting this runtime.
-pub(crate) async fn ensure_account_kind(engine: &Arc<Engine>, account_id: &str) -> Result<AccountKind, String> {
+pub(crate) async fn ensure_account_kind(
+    engine: &Arc<Engine>,
+    account_id: &str,
+) -> Result<AccountKind, String> {
     // The lock is taken before the account is looked up, not only when it is
     // missing. Until t30 a registered account returned from here without it,
     // and the backend is registered before the first sync runs: a request made
     // in between read an empty mailbox list.
     let lock = connect_lock(account_id);
-    #[cfg(test)] crate::request_inputs::test_control::connector_waiting();
+    #[cfg(test)]
+    crate::request_inputs::test_control::connector_waiting();
     let _connecting = lock.lock().await;
-    let inputs = crate::request_inputs::current(engine.store()).await
-        .filter(|inputs| inputs.source().is_some_and(|source| source.account_id() == account_id));
+    let inputs = crate::request_inputs::current(engine.store())
+        .await
+        .filter(|inputs| {
+            inputs
+                .source()
+                .is_some_and(|source| source.account_id() == account_id)
+        });
     if inputs.is_some() {
         // The connector lock can wait. Input reuse requires a NEW source read
         // after it, not the outer middleware's earlier observation.
@@ -1779,11 +1909,15 @@ pub(crate) async fn ensure_account_kind(engine: &Arc<Engine>, account_id: &str) 
     let account = if let Some(inputs) = &inputs {
         inputs.consume();
         std::borrow::Cow::Borrowed(&inputs.prepared().map_err(|e| e.to_string())?.account)
-    } else { std::borrow::Cow::Owned(engine
-        .store()
-        .get_account(account_id)
-        .await
-        .map_err(|e| e.to_string())?) };
+    } else {
+        std::borrow::Cow::Owned(
+            engine
+                .store()
+                .get_account(account_id)
+                .await
+                .map_err(|e| e.to_string())?,
+        )
+    };
     if stored_credentials_rejected(&account) {
         return Err(REJECTED_CREDENTIALS.into());
     }
@@ -1803,28 +1937,47 @@ pub(crate) async fn ensure_account_kind(engine: &Arc<Engine>, account_id: &str) 
     let (creds, credential_revision) = if let Some(inputs) = &inputs {
         // Keep the original connector semantic point and actual authenticated
         // decryption. No plaintext account credentials enter the publisher.
-        let source = inputs.entry.snapshot.account_credentials(engine.store())
-            .map_err(|e| e.to_string())?.ok_or("request input credential coverage")?;
+        let source = inputs
+            .entry
+            .snapshot
+            .account_credentials(engine.store())
+            .map_err(|e| e.to_string())?
+            .ok_or("request input credential coverage")?;
         (source.credentials().clone(), source.revision().to_vec())
-    } else { engine
-        .store()
-        .account_credentials_with_revision(account_id)
-        .await
-        .map_err(|e| e.to_string())? };
+    } else {
+        engine
+            .store()
+            .account_credentials_with_revision(account_id)
+            .await
+            .map_err(|e| e.to_string())?
+    };
     if engine.credential_revision_rejected(account_id, &credential_revision) {
         return Err(REJECTED_CREDENTIALS.into());
     }
     let mut configured = if let Some(inputs) = &inputs {
-        Some(std::borrow::Cow::Borrowed(inputs.prepared().map_err(|e| e.to_string())?.configuration.as_ref()))
+        Some(std::borrow::Cow::Borrowed(
+            inputs
+                .prepared()
+                .map_err(|e| e.to_string())?
+                .configuration
+                .as_ref(),
+        ))
     } else {
-        crate::domain_config::upstream_for(engine.store(), &account.username).await?
+        crate::domain_config::upstream_for(engine.store(), &account.username)
+            .await?
             .map(std::borrow::Cow::Owned)
     };
     let domain_mail = configured.as_ref().and_then(|c| c.mail());
     if let Some((endpoint, protocol)) = domain_mail
         && !(if inputs.is_some() {
-            account_matches_mail_configuration(&account, &endpoint.mail_url(protocol), configured.as_deref())?
-        } else { account_matches_upstream(engine.store(), &account, &endpoint.mail_url(protocol)).await? })
+            account_matches_mail_configuration(
+                &account,
+                &endpoint.mail_url(protocol),
+                configured.as_deref(),
+            )?
+        } else {
+            account_matches_upstream(engine.store(), &account, &endpoint.mail_url(protocol)).await?
+        })
     {
         return Err("account upstream was replaced; sign in again".into());
     }
@@ -1976,45 +2129,83 @@ mod tests {
     #[tokio::test]
     async fn search_index_worker_override_reaches_both_index_constructors() {
         assert_eq!(search_writer_options(None).unwrap().indexing_workers, None);
-        assert_eq!(search_writer_options(Some(" ")).unwrap().indexing_workers, None);
+        assert_eq!(
+            search_writer_options(Some(" ")).unwrap().indexing_workers,
+            None
+        );
         for invalid in ["0", "4", "-1", "1.5"] {
-            assert!(search_writer_options(Some(invalid)).unwrap_err().contains("MW_SEARCH_INDEX_WORKERS"));
+            assert!(
+                search_writer_options(Some(invalid))
+                    .unwrap_err()
+                    .contains("MW_SEARCH_INDEX_WORKERS")
+            );
         }
         let options = search_writer_options(Some(" 1 ")).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
-        let memory = Engine::new_with_search_and_publication_options(store.clone(), options, Default::default()).unwrap();
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
+        let memory = Engine::new_with_search_and_publication_options(
+            store.clone(),
+            options,
+            Default::default(),
+        )
+        .unwrap();
         assert_eq!(memory.search().writer_configuration().indexing_workers, 1);
         let disk = open_index_dir(&store, dir.path(), options, Default::default()).unwrap();
         assert_eq!(disk.search().writer_configuration().indexing_workers, 1);
     }
 
-    fn publication(db: &str, vars: &[(&str, &str)]) -> Result<mw_engine::PublicationOptions, String> {
-        let vars: HashMap<String, String> =
-            vars.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    fn publication(
+        db: &str,
+        vars: &[(&str, &str)],
+    ) -> Result<mw_engine::PublicationOptions, String> {
+        let vars: HashMap<String, String> = vars
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
         publication_options_from(db, |name| vars.get(name).cloned())
     }
 
     #[test]
     fn journal_mode_takes_an_exclusive_process_lock_and_commit_peers_defer_to_it() {
         use mw_engine::PublicationAck::{Commit, Journal};
-        let dir = std::env::temp_dir().join(format!("mw-e4-lock-{}-{}", std::process::id(), line!()));
+        let dir =
+            std::env::temp_dir().join(format!("mw-e4-lock-{}-{}", std::process::id(), line!()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("mail.db");
         let db = db.to_str().unwrap();
-        assert_eq!(claim_journal_process_lock(":memory:", Journal), Ok(JournalLock::NotApplicable));
-        assert_eq!(claim_journal_process_lock("postgres://db/x", Commit), Ok(JournalLock::NotApplicable));
+        assert_eq!(
+            claim_journal_process_lock(":memory:", Journal),
+            Ok(JournalLock::NotApplicable)
+        );
+        assert_eq!(
+            claim_journal_process_lock("postgres://db/x", Commit),
+            Ok(JournalLock::NotApplicable)
+        );
         // Commit mode creates nothing when no journal-mode run ever happened.
-        assert_eq!(claim_journal_process_lock(db, Commit), Ok(JournalLock::NotApplicable));
+        assert_eq!(
+            claim_journal_process_lock(db, Commit),
+            Ok(JournalLock::NotApplicable)
+        );
         assert!(!std::path::Path::new(&format!("{db}.index-journal.lock")).exists());
-        assert_eq!(claim_journal_process_lock(db, Journal), Ok(JournalLock::Held));
+        assert_eq!(
+            claim_journal_process_lock(db, Journal),
+            Ok(JournalLock::Held)
+        );
         let second = claim_journal_process_lock(db, Journal).unwrap_err();
         assert!(second.contains("single-process"), "{second}");
-        assert_eq!(claim_journal_process_lock(db, Commit), Ok(JournalLock::PeerOwnsJournal));
+        assert_eq!(
+            claim_journal_process_lock(db, Commit),
+            Ok(JournalLock::PeerOwnsJournal)
+        );
         let other = dir.join("other.db");
         let other = other.to_str().unwrap();
         std::fs::write(format!("{other}.index-journal.lock"), b"").unwrap();
-        assert_eq!(claim_journal_process_lock(other, Commit), Ok(JournalLock::Held));
+        assert_eq!(
+            claim_journal_process_lock(other, Commit),
+            Ok(JournalLock::Held)
+        );
         let refused = claim_journal_process_lock(other, Journal).unwrap_err();
         assert!(refused.contains("another process holds"), "{refused}");
     }
@@ -2027,13 +2218,17 @@ mod tests {
         assert_eq!(defaults.max_batch_jobs, 64);
         assert_eq!(defaults.read_fence_timeout, Duration::from_secs(5));
         assert_eq!(defaults.drain_timeout, Duration::from_secs(10));
-        let set = publication("mail.db", &[
-            ("MW_INDEX_PUBLICATION_ACK", " Journal "),
-            ("MW_INDEX_PUBLICATION_WINDOW_MS", "0"),
-            ("MW_INDEX_PUBLICATION_MAX_BATCH_JOBS", "128"),
-            ("MW_INDEX_READ_FENCE_TIMEOUT_MS", "100"),
-            ("MW_INDEX_PUBLICATION_DRAIN_SECS", "60"),
-        ]).unwrap();
+        let set = publication(
+            "mail.db",
+            &[
+                ("MW_INDEX_PUBLICATION_ACK", " Journal "),
+                ("MW_INDEX_PUBLICATION_WINDOW_MS", "0"),
+                ("MW_INDEX_PUBLICATION_MAX_BATCH_JOBS", "128"),
+                ("MW_INDEX_READ_FENCE_TIMEOUT_MS", "100"),
+                ("MW_INDEX_PUBLICATION_DRAIN_SECS", "60"),
+            ],
+        )
+        .unwrap();
         assert_eq!(set.ack, mw_engine::PublicationAck::Journal);
         assert_eq!(set.collection_window, Duration::ZERO);
         assert_eq!(set.max_batch_jobs, 128);
@@ -2053,34 +2248,60 @@ mod tests {
             let err = publication("mail.db", &[(name, bad)]).unwrap_err();
             assert!(err.contains(name), "{err}");
         }
-        let pg = publication("postgres://db/mail", &[("MW_INDEX_PUBLICATION_ACK", "journal")]).unwrap_err();
+        let pg = publication(
+            "postgres://db/mail",
+            &[("MW_INDEX_PUBLICATION_ACK", "journal")],
+        )
+        .unwrap_err();
         assert!(pg.contains("SQLite-only"), "{pg}");
-        assert!(publication("postgresql://db/mail", &[("MW_INDEX_PUBLICATION_ACK", "commit")]).is_ok());
+        assert!(
+            publication(
+                "postgresql://db/mail",
+                &[("MW_INDEX_PUBLICATION_ACK", "commit")]
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn fresh_mail_configuration_checks_binding_kind_host_port_and_tls() {
         let config = crate::domain_config::UpstreamConfig::parse(
             r#"{"imap":{"host":"mail.test","port":993,"tls":"implicit"}}"#,
-        ).unwrap();
+        )
+        .unwrap();
         let mut account = mw_store::Account {
-            id: "a".into(), kind: AccountKind::Imap, host: "MAIL.TEST".into(),
-            port: 993, tls: "implicit".into(), username: "user@example.test".into(),
+            id: "a".into(),
+            kind: AccountKind::Imap,
+            host: "MAIL.TEST".into(),
+            port: 993,
+            tls: "implicit".into(),
+            username: "user@example.test".into(),
             sync_policy_json: "{}".into(),
         };
-        let matches = |account: &mw_store::Account| account_matches_mail_configuration(
-            account, "imaps://mail.test:993", Some(&config),
-        ).unwrap();
+        let matches = |account: &mw_store::Account| {
+            account_matches_mail_configuration(account, "imaps://mail.test:993", Some(&config))
+                .unwrap()
+        };
         assert!(matches(&account));
-        account.host = "other.test".into(); assert!(!matches(&account));
-        account.host = "mail.test".into(); account.port = 143; assert!(!matches(&account));
-        account.port = 993; account.kind = AccountKind::Pop3; assert!(!matches(&account));
-        account.kind = AccountKind::Imap; account.tls = "plaintext".into(); assert!(!matches(&account));
+        account.host = "other.test".into();
+        assert!(!matches(&account));
+        account.host = "mail.test".into();
+        account.port = 143;
+        assert!(!matches(&account));
+        account.port = 993;
+        account.kind = AccountKind::Pop3;
+        assert!(!matches(&account));
+        account.kind = AccountKind::Imap;
+        account.tls = "plaintext".into();
+        assert!(!matches(&account));
         account.tls = "implicit".into();
-        let mut policy = AccountPolicy::default(); policy.domain_binding = Some("stale".into());
+        let mut policy = AccountPolicy::default();
+        policy.domain_binding = Some("stale".into());
         account.sync_policy_json = serde_json::to_string(&policy).unwrap();
         assert!(!matches(&account));
-        assert!(account_matches_mail_configuration(&account, "ftp://invalid", Some(&config)).is_err());
+        assert!(
+            account_matches_mail_configuration(&account, "ftp://invalid", Some(&config)).is_err()
+        );
     }
 
     #[test]
@@ -2199,9 +2420,22 @@ mod connect_lock_bound_tests {
         }
         let (entries, live) = connect_lock_entries();
         assert_eq!(live, 0);
-        assert!(entries <= 2 * CONNECT_LOCK_SWEEP_FLOOR, "{entries} entries after 20,000 distinct keys");
-        let longest = connect_locks().lock().unwrap().entries.keys().map(String::len).max().unwrap_or(0);
-        assert!(longest <= CONNECT_LOCK_KEY_MAX, "longest stored key {longest}");
+        assert!(
+            entries <= 2 * CONNECT_LOCK_SWEEP_FLOOR,
+            "{entries} entries after 20,000 distinct keys"
+        );
+        let longest = connect_locks()
+            .lock()
+            .unwrap()
+            .entries
+            .keys()
+            .map(String::len)
+            .max()
+            .unwrap_or(0);
+        assert!(
+            longest <= CONNECT_LOCK_KEY_MAX,
+            "longest stored key {longest}"
+        );
     }
 
     /// The exclusion is unchanged: callers holding or awaiting the lock of one
@@ -2245,12 +2479,25 @@ mod upstream_breaker_tests {
         assert!(upstream_held_back(AccountKind::Imap, &host, 143).is_none());
         let started = std::time::Instant::now();
         let failed = connect_backend(
-            AccountKind::Imap, &host, 993, "implicit", ("u", "p"), &AccountPolicy::default(),
-            BackendTransport { dialer: None, tls_options: Default::default(), observation: Arc::new(Mutex::new(None)), auth_policy: None },
+            AccountKind::Imap,
+            &host,
+            993,
+            "implicit",
+            ("u", "p"),
+            &AccountPolicy::default(),
+            BackendTransport {
+                dialer: None,
+                tls_options: Default::default(),
+                observation: Arc::new(Mutex::new(None)),
+                auth_policy: None,
+            },
         )
         .await;
         assert!(matches!(failed, Err(failure) if failure.reason == LoginFailureReason::Connect));
-        assert!(started.elapsed() < Duration::from_millis(100), "no dial while held back");
+        assert!(
+            started.elapsed() < Duration::from_millis(100),
+            "no dial while held back"
+        );
         record_upstream(AccountKind::Imap, &host, 993, false);
         assert!(upstream_held_back(AccountKind::Imap, &host, 993).is_none());
     }

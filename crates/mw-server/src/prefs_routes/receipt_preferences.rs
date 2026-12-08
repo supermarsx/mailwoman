@@ -5,7 +5,10 @@ use mw_store::receipts::{SenderDecision, SenderRuleWrite, normalize_sender};
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route("/api/account/mdn-senders", get(list).put(write))
-        .route("/api/account/mdn-decision/{id}", get(decision).put(schedule))
+        .route(
+            "/api/account/mdn-decision/{id}",
+            get(decision).put(schedule),
+        )
 }
 
 async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -153,13 +156,25 @@ async fn schedule(
         Ok(session) => session,
         Err(response) => return response,
     };
-    let Some(engine) = &state.engine else { return no_mdn_policy(); };
-    if id.is_empty() || id.len() > 512 || !matches!(body.scope.as_str(), "message" | "sender" | "enrol") {
+    let Some(engine) = &state.engine else {
+        return no_mdn_policy();
+    };
+    if id.is_empty()
+        || id.len() > 512
+        || !matches!(body.scope.as_str(), "message" | "sender" | "enrol")
+    {
         return bad_request("invalid receipt schedule");
     }
-    match engine.schedule_read_receipt(&session.account_id, &id, &body.scope, body.send_at).await {
+    match engine
+        .schedule_read_receipt(&session.account_id, &id, &body.scope, body.send_at)
+        .await
+    {
         Ok(true) => (StatusCode::NO_CONTENT, [("cache-control", "no-store")]).into_response(),
-        Ok(false) => (StatusCode::CONFLICT, "receipt schedule could not be changed").into_response(),
+        Ok(false) => (
+            StatusCode::CONFLICT,
+            "receipt schedule could not be changed",
+        )
+            .into_response(),
         Err(error) => {
             tracing::warn!(%error, "receipt schedule unavailable");
             StatusCode::SERVICE_UNAVAILABLE.into_response()

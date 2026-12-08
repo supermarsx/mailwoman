@@ -97,7 +97,10 @@ impl ByteBudget {
                 .ok()?
                 .ok()?,
         };
-        let held = self.held.fetch_add(u64::from(kib) * 1024, Ordering::Relaxed) + u64::from(kib) * 1024;
+        let held = self
+            .held
+            .fetch_add(u64::from(kib) * 1024, Ordering::Relaxed)
+            + u64::from(kib) * 1024;
         metrics::gauge!("mw_request_bytes_held").set(held as f64);
         Some(BytePermit {
             _permit: permit,
@@ -117,7 +120,11 @@ pub(crate) struct BytePermit {
 impl Drop for BytePermit {
     fn drop(&mut self) {
         let bytes = u64::from(self.kib) * 1024;
-        let held = self.budget.held.fetch_sub(bytes, Ordering::Relaxed).saturating_sub(bytes);
+        let held = self
+            .budget
+            .held
+            .fetch_sub(bytes, Ordering::Relaxed)
+            .saturating_sub(bytes);
         metrics::gauge!("mw_request_bytes_held").set(held as f64);
     }
 }
@@ -131,7 +138,10 @@ pub(crate) fn budget() -> &'static Arc<ByteBudget> {
         tracing::info!(
             "request byte budget: {} MiB (max of 64 MiB and 20% of {} memory)",
             budget.limit_bytes() / (1024 * 1024),
-            memory.map_or_else(|| "unknown".to_string(), |m| format!("{} MiB of", m / (1024 * 1024)))
+            memory.map_or_else(
+                || "unknown".to_string(),
+                |m| format!("{} MiB of", m / (1024 * 1024))
+            )
         );
         budget
     })
@@ -153,8 +163,15 @@ pub(crate) fn charge_for(request: &Request) -> Option<u64> {
     if path.starts_with("/jmap/upload/") && *request.method() == Method::POST {
         return Some(STREAMED_CHARGE);
     }
-    if matches!(path, "/api/import/mbox" | "/api/import/eml" | "/api/import/maildir") {
-        return Some(declared.unwrap_or(IMPORT_MESSAGE_CAP).min(IMPORT_MESSAGE_CAP));
+    if matches!(
+        path,
+        "/api/import/mbox" | "/api/import/eml" | "/api/import/maildir"
+    ) {
+        return Some(
+            declared
+                .unwrap_or(IMPORT_MESSAGE_CAP)
+                .min(IMPORT_MESSAGE_CAP),
+        );
     }
     match declared {
         Some(n) if n >= SMALL => Some(n),
@@ -191,7 +208,12 @@ pub(crate) async fn layer(request: Request, next: Next) -> Response {
 
 /// Keep `permit` until `response`'s body has been sent or dropped.
 pub(crate) fn hold(response: Response, permit: BytePermit) -> Response {
-    response.map(|inner| Body::new(HeldBody { inner, _permit: permit }))
+    response.map(|inner| {
+        Body::new(HeldBody {
+            inner,
+            _permit: permit,
+        })
+    })
 }
 
 /// The `503` a handler returns when a charge it makes itself is refused.
@@ -216,7 +238,10 @@ struct HeldBody {
 impl HttpBody for HeldBody {
     type Data = Bytes;
     type Error = axum::Error;
-    fn poll_frame(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
         Pin::new(&mut self.get_mut().inner).poll_frame(cx)
     }
     fn is_end_stream(&self) -> bool {
@@ -246,19 +271,50 @@ mod tests {
     fn the_budget_is_twenty_percent_of_memory_with_a_floor() {
         assert_eq!(limit_for(None), 64 * 1024 * 1024);
         assert_eq!(limit_for(Some(256 * 1024 * 1024)), 64 * 1024 * 1024);
-        assert_eq!(limit_for(Some(4 * 1024 * 1024 * 1024)), 4 * 1024 * 1024 * 1024 / 5);
+        assert_eq!(
+            limit_for(Some(4 * 1024 * 1024 * 1024)),
+            4 * 1024 * 1024 * 1024 / 5
+        );
     }
 
     #[test]
     fn small_requests_are_not_charged_and_large_ones_are() {
-        assert_eq!(charge_for(&request(Method::POST, "/jmap/api", Some(2_000), false)), None);
-        assert_eq!(charge_for(&request(Method::GET, "/jmap/session", None, false)), None);
-        assert_eq!(charge_for(&request(Method::POST, "/jmap/api", Some(1_500_000), false)), Some(1_500_000));
-        assert_eq!(charge_for(&request(Method::POST, "/api/sanitize", None, true)), Some(CHUNKED_CHARGE));
-        assert_eq!(charge_for(&request(Method::POST, "/jmap/upload/a", Some(40_000_000), false)), Some(STREAMED_CHARGE));
-        assert_eq!(charge_for(&request(Method::POST, "/api/import/mbox", Some(500), false)), Some(500));
         assert_eq!(
-            charge_for(&request(Method::POST, "/api/import/maildir", Some(1 << 40), false)),
+            charge_for(&request(Method::POST, "/jmap/api", Some(2_000), false)),
+            None
+        );
+        assert_eq!(
+            charge_for(&request(Method::GET, "/jmap/session", None, false)),
+            None
+        );
+        assert_eq!(
+            charge_for(&request(Method::POST, "/jmap/api", Some(1_500_000), false)),
+            Some(1_500_000)
+        );
+        assert_eq!(
+            charge_for(&request(Method::POST, "/api/sanitize", None, true)),
+            Some(CHUNKED_CHARGE)
+        );
+        assert_eq!(
+            charge_for(&request(
+                Method::POST,
+                "/jmap/upload/a",
+                Some(40_000_000),
+                false
+            )),
+            Some(STREAMED_CHARGE)
+        );
+        assert_eq!(
+            charge_for(&request(Method::POST, "/api/import/mbox", Some(500), false)),
+            Some(500)
+        );
+        assert_eq!(
+            charge_for(&request(
+                Method::POST,
+                "/api/import/maildir",
+                Some(1 << 40),
+                false
+            )),
             Some(IMPORT_MESSAGE_CAP)
         );
     }
@@ -266,15 +322,30 @@ mod tests {
     #[tokio::test]
     async fn charges_are_held_until_dropped_and_refused_when_the_budget_is_full() {
         let budget = Arc::new(ByteBudget::new(4 * 1024 * 1024));
-        let a = budget.admit(3 * 1024 * 1024, Duration::ZERO).await.expect("fits");
+        let a = budget
+            .admit(3 * 1024 * 1024, Duration::ZERO)
+            .await
+            .expect("fits");
         assert_eq!(budget.held_bytes(), 3 * 1024 * 1024);
-        assert!(budget.admit(2 * 1024 * 1024, Duration::from_millis(20)).await.is_none(), "over the budget");
-        let small = budget.admit(1024 * 1024, Duration::ZERO).await.expect("the rest fits");
+        assert!(
+            budget
+                .admit(2 * 1024 * 1024, Duration::from_millis(20))
+                .await
+                .is_none(),
+            "over the budget"
+        );
+        let small = budget
+            .admit(1024 * 1024, Duration::ZERO)
+            .await
+            .expect("the rest fits");
         drop(a);
         drop(small);
         assert_eq!(budget.held_bytes(), 0);
         // One charge above the whole budget is clamped to it and runs alone.
-        let huge = budget.admit(1 << 40, Duration::ZERO).await.expect("clamped");
+        let huge = budget
+            .admit(1 << 40, Duration::ZERO)
+            .await
+            .expect("clamped");
         assert_eq!(budget.held_bytes(), 4 * 1024 * 1024);
         drop(huge);
         // A waiting charge is admitted when another is released.

@@ -41,7 +41,11 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
     let base = test_db::unique_dir("mw-folder-export");
     let web_dir = base.join("web");
     std::fs::create_dir_all(&web_dir).unwrap();
-    std::fs::write(web_dir.join("index.html"), "<!doctype html><title>MW</title>").unwrap();
+    std::fs::write(
+        web_dir.join("index.html"),
+        "<!doctype html><title>MW</title>",
+    )
+    .unwrap();
     let app = build_app(AppConfig {
         db_path: base.join("mw.db").to_string_lossy().into_owned(),
         server_key_hex: None,
@@ -60,7 +64,10 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
     let local: SocketAddr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let server = format!("http://{local}");
-    let c = reqwest::Client::builder().cookie_store(true).build().unwrap();
+    let c = reqwest::Client::builder()
+        .cookie_store(true)
+        .build()
+        .unwrap();
     assert_eq!(
         c.post(format!("{server}/api/login"))
             .json(&json!({ "username": user, "password": pass }))
@@ -72,7 +79,9 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
     );
     let boxes: Value = c
         .post(format!("{server}/jmap/api"))
-        .json(&json!({"using":["urn:ietf:params:jmap:mail"],"methodCalls":[["Mailbox/get",{},"m"]]}))
+        .json(
+            &json!({"using":["urn:ietf:params:jmap:mail"],"methodCalls":[["Mailbox/get",{},"m"]]}),
+        )
         .send()
         .await
         .unwrap()
@@ -102,7 +111,11 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
     let messages = est["messages"].as_u64().unwrap();
 
     // A folder of another account is not found.
-    let missing = c.get(format!("{server}/api/export/folder/nope.zip")).send().await.unwrap();
+    let missing = c
+        .get(format!("{server}/api/export/folder/nope.zip"))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(missing.status(), 404);
 
     // The download needs a fresh password proof, then streams a valid archive.
@@ -113,32 +126,65 @@ async fn folder_zip_streams_entries_and_the_estimate_and_audit_follow() {
         .await
         .unwrap();
     assert_eq!(zip.status(), 200);
-    assert_eq!(zip.headers()[reqwest::header::CONTENT_TYPE], "application/zip");
+    assert_eq!(
+        zip.headers()[reqwest::header::CONTENT_TYPE],
+        "application/zip"
+    );
     let bytes = zip.bytes().await.unwrap();
     assert_eq!(&bytes[..4], &[0x50, 0x4b, 0x03, 0x04]);
     let names = zip_names(&bytes);
     assert_eq!(names.len() as u64, messages, "{names:?}");
-    assert!(names.iter().all(|n| n.ends_with(".eml") && !n.contains("..")));
+    assert!(
+        names
+            .iter()
+            .all(|n| n.ends_with(".eml") && !n.contains(".."))
+    );
 
     // Search/selection exports capture exact IDs, then stream without a browser Blob.
     let query: Value = c.post(format!("{server}/jmap/api"))
         .json(&json!({"using":["urn:ietf:params:jmap:mail"],"methodCalls":[["Email/query",{"filter":{"inMailbox":inbox},"limit":2},"selection"]]}))
         .send().await.unwrap().json().await.unwrap();
-    let ids=query["methodResponses"][0][1]["ids"].as_array().unwrap().clone();
+    let ids = query["methodResponses"][0][1]["ids"]
+        .as_array()
+        .unwrap()
+        .clone();
     assert!(!ids.is_empty(), "live fixture needs at least one message");
-    let prepared=c.post(format!("{server}/api/export/selection")).json(&json!({"ids":ids})).send().await.unwrap();
-    assert_eq!(prepared.status(),200);
-    let snapshot: Value=prepared.json().await.unwrap();
-    assert_eq!(snapshot["messages"].as_u64().unwrap(),ids.len() as u64);
-    let download=format!("{server}/api/export/selection/{}.zip",snapshot["downloadId"].as_str().unwrap());
-    assert_eq!(reqwest::get(&download).await.unwrap().status(),401);
-    let zip=c.get(&download).send().await.unwrap();assert_eq!(zip.status(),200);
-    assert_eq!(zip.headers()[reqwest::header::CACHE_CONTROL],"no-store");
-    let names=zip_names(&zip.bytes().await.unwrap());assert_eq!(names.len(),ids.len());
-    assert!(names.iter().all(|name|name.starts_with("messages/")&&name.ends_with(".eml")));
-    let duplicate=c.post(format!("{server}/api/export/selection")).json(&json!({"ids":[ids[0],ids[0]]})).send().await.unwrap();
-    assert_eq!(duplicate.status(),400);
-    let missing=c.post(format!("{server}/api/export/selection")).json(&json!({"ids":["not-owned-or-missing"]})).send().await.unwrap();
-    assert_eq!(missing.status(),404);
-
+    let prepared = c
+        .post(format!("{server}/api/export/selection"))
+        .json(&json!({"ids":ids}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(prepared.status(), 200);
+    let snapshot: Value = prepared.json().await.unwrap();
+    assert_eq!(snapshot["messages"].as_u64().unwrap(), ids.len() as u64);
+    let download = format!(
+        "{server}/api/export/selection/{}.zip",
+        snapshot["downloadId"].as_str().unwrap()
+    );
+    assert_eq!(reqwest::get(&download).await.unwrap().status(), 401);
+    let zip = c.get(&download).send().await.unwrap();
+    assert_eq!(zip.status(), 200);
+    assert_eq!(zip.headers()[reqwest::header::CACHE_CONTROL], "no-store");
+    let names = zip_names(&zip.bytes().await.unwrap());
+    assert_eq!(names.len(), ids.len());
+    assert!(
+        names
+            .iter()
+            .all(|name| name.starts_with("messages/") && name.ends_with(".eml"))
+    );
+    let duplicate = c
+        .post(format!("{server}/api/export/selection"))
+        .json(&json!({"ids":[ids[0],ids[0]]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(duplicate.status(), 400);
+    let missing = c
+        .post(format!("{server}/api/export/selection"))
+        .json(&json!({"ids":["not-owned-or-missing"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), 404);
 }

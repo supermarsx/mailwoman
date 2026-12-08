@@ -140,7 +140,12 @@ pub(crate) struct Policy {
 }
 
 impl Policy {
-    pub(crate) async fn load(state: &AppState, domain: &str, address: &str, account_id: &str) -> Self {
+    pub(crate) async fn load(
+        state: &AppState,
+        domain: &str,
+        address: &str,
+        account_id: &str,
+    ) -> Self {
         let subject = SettingSubject {
             personal_owner: None,
             domain,
@@ -175,7 +180,11 @@ impl Policy {
     fn strings(&self, key: &str) -> Vec<String> {
         self.get(key)
             .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_lowercase))
+                    .collect()
+            })
             .unwrap_or_default()
     }
     fn reminders(&self) -> Vec<i64> {
@@ -316,7 +325,11 @@ async fn save(state: &AppState, row: &mut DsrRow, body: &Body, status: &str) -> 
 }
 
 async fn event(state: &AppState, id: &str, actor: &str, kind: &str, detail: Value) {
-    if let Err(e) = state.store.dsr_event_add(id, actor, kind, &detail, now()).await {
+    if let Err(e) = state
+        .store
+        .dsr_event_add(id, actor, kind, &detail, now())
+        .await
+    {
         tracing::warn!("data request event {kind} not recorded: {e}");
     }
 }
@@ -329,7 +342,11 @@ fn due_state(row: &DsrRow, policy: &Policy, at: i64) -> &'static str {
         return "overdue";
     }
     let widest = policy.reminders().into_iter().max().unwrap_or(0);
-    if row.due_at - at <= widest * DAY { "dueSoon" } else { "ok" }
+    if row.due_at - at <= widest * DAY {
+        "dueSoon"
+    } else {
+        "ok"
+    }
 }
 
 // ─── views ────────────────────────────────────────────────────────────────────
@@ -368,12 +385,23 @@ fn admin_view(row: &DsrRow, body: &Body, policy: &Policy) -> Value {
     o.insert("verifiedBy".into(), json!(body.verified_by));
     o.insert("approvedAt".into(), json!(body.approved_at));
     o.insert("approvedBy".into(), json!(body.approved_by));
-    o.insert("originalDueAt".into(), json!(body.original_due_at.unwrap_or(row.due_at)));
-    o.insert("legalHold".into(), policy.hold(body, &row.address).unwrap_or(json!({"active": false})));
+    o.insert(
+        "originalDueAt".into(),
+        json!(body.original_due_at.unwrap_or(row.due_at)),
+    );
+    o.insert(
+        "legalHold".into(),
+        policy
+            .hold(body, &row.address)
+            .unwrap_or(json!({"active": false})),
+    );
     o.insert("error".into(), json!(body.error));
     o.insert("completion".into(), json!(body.completion));
     o.insert("answeredAt".into(), json!(body.answered_at));
-    o.insert("requiresVerification".into(), json!(policy.b("dsr.identityVerification.required")));
+    o.insert(
+        "requiresVerification".into(),
+        json!(policy.b("dsr.identityVerification.required")),
+    );
     o.insert("approvalMode".into(), json!(policy.approval(&row.kind)));
     v
 }
@@ -391,7 +419,9 @@ fn new_code() -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut b = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut b);
-    b.iter().map(|x| ALPHABET[(*x as usize) % ALPHABET.len()] as char).collect()
+    b.iter()
+        .map(|x| ALPHABET[(*x as usize) % ALPHABET.len()] as char)
+        .collect()
 }
 
 fn code_hash(id: &str, code: &str) -> String {
@@ -399,35 +429,97 @@ fn code_hash(id: &str, code: &str) -> String {
 }
 
 /// Put a message in the requester's inbox (best effort, in the background).
-fn notice(state: &AppState, row: &DsrRow, body: &Body, policy: &Policy, subject: &str, description: &str, force: bool, extra: Option<String>) {
+fn notice(
+    state: &AppState,
+    row: &DsrRow,
+    body: &Body,
+    policy: &Policy,
+    subject: &str,
+    description: &str,
+    force: bool,
+    extra: Option<String>,
+) {
     if !force && !policy.b("dsr.notify.requester") && !policy.b("dsr.notify.emailRequester") {
         return;
     }
     let (state, account, id) = (state.clone(), row.account_id.clone(), row.id.clone());
-    let locale = if body.locale.is_empty() { "en".to_string() } else { body.locale.clone() };
+    let locale = if body.locale.is_empty() {
+        "en".to_string()
+    } else {
+        body.locale.clone()
+    };
     let (subject, description) = (subject.to_string(), description.to_string());
     let guidance = extra.unwrap_or_default();
-    let inbox=force||policy.b("dsr.notify.requester");
-    let email=policy.b("dsr.notify.emailRequester");let recipient=row.address.clone();
+    let inbox = force || policy.b("dsr.notify.requester");
+    let email = policy.b("dsr.notify.emailRequester");
+    let recipient = row.address.clone();
     tokio::spawn(async move {
         if email {
-            let result=crate::compliance_mail::enqueue(&state,&format!("dsr-requester:{id}"),&recipient,&subject,&format!("{description}\n\n{guidance}")).await;
-            event(&state,&id,"system",if result.is_ok(){"email-queued"}else{"email-failed"},json!({"deliveryId":result.ok()})).await;
+            let result = crate::compliance_mail::enqueue(
+                &state,
+                &format!("dsr-requester:{id}"),
+                &recipient,
+                &subject,
+                &format!("{description}\n\n{guidance}"),
+            )
+            .await;
+            event(
+                &state,
+                &id,
+                "system",
+                if result.is_ok() {
+                    "email-queued"
+                } else {
+                    "email-failed"
+                },
+                json!({"deliveryId":result.ok()}),
+            )
+            .await;
         }
-        if !inbox{return;}
-        let result = crate::alerts::deliver_text(&state, &account, &locale, &subject, &description, &guidance).await;
+        if !inbox {
+            return;
+        }
+        let result = crate::alerts::deliver_text(
+            &state,
+            &account,
+            &locale,
+            &subject,
+            &description,
+            &guidance,
+        )
+        .await;
         match result {
-            Ok(()) => event(&state, &id, "system", "notice-sent", json!({"subject": subject})).await,
+            Ok(()) => {
+                event(
+                    &state,
+                    &id,
+                    "system",
+                    "notice-sent",
+                    json!({"subject": subject}),
+                )
+                .await
+            }
             Err(e) => event(&state, &id, "system", "notice-failed", json!({"reason": e})).await,
         }
     });
 }
 
 async fn admin_signal(state: &AppState, policy: &Policy, action: &'static str, row: &DsrRow) {
-    if policy.b("dsr.notify.emailAdmins"){
-        for recipient in policy.strings("dsr.notify.operatorAddresses"){
+    if policy.b("dsr.notify.emailAdmins") {
+        for recipient in policy.strings("dsr.notify.operatorAddresses") {
             let result=crate::compliance_mail::enqueue(state,&format!("dsr-admin:{}:{action}",row.id),&recipient,"Mailwoman data request update",&format!("Request {}: {}. Type: {}. Status: {}. Review it in Administration > Compliance > Data requests.",row.id,action,row.kind,row.status)).await;
-            event(state,&row.id,"system",if result.is_ok(){"operator-email-queued"}else{"operator-email-failed"},json!({"deliveryId":result.ok()})).await;
+            event(
+                state,
+                &row.id,
+                "system",
+                if result.is_ok() {
+                    "operator-email-queued"
+                } else {
+                    "operator-email-failed"
+                },
+                json!({"deliveryId":result.ok()}),
+            )
+            .await;
         }
     }
     if policy.b("dsr.notify.admins") {
@@ -442,7 +534,13 @@ async fn admin_signal(state: &AppState, policy: &Policy, action: &'static str, r
 }
 
 /// Where a confirmed (or admin-created) request goes next.
-async fn advance(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &Policy, actor: &str) -> Result<(), Fail> {
+async fn advance(
+    state: &AppState,
+    row: &mut DsrRow,
+    body: &mut Body,
+    policy: &Policy,
+    actor: &str,
+) -> Result<(), Fail> {
     if policy.b("dsr.identityVerification.required") && body.verified_at.is_none() {
         save(state, row, body, "awaiting_verification").await?;
         event(state, &row.id, actor, "awaiting-verification", json!({})).await;
@@ -458,14 +556,29 @@ async fn advance(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &P
 
 /// Approve: export requests are queued, an erasure is scheduled after the grace
 /// period (or blocked by a legal hold), other kinds go to an administrator.
-async fn approve(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &Policy, actor: &str) -> Result<(), Fail> {
+async fn approve(
+    state: &AppState,
+    row: &mut DsrRow,
+    body: &mut Body,
+    policy: &Policy,
+    actor: &str,
+) -> Result<(), Fail> {
     body.approved_at = Some(now());
     body.approved_by = Some(actor.to_string());
     match row.kind.as_str() {
         "access" | "portability" => {
             save(state, row, body, "queued").await?;
             event(state, &row.id, actor, "approved", json!({"next": "queued"})).await;
-            notice(state, row, body, policy, "Your data export is being prepared", "Your request for a copy of your data was approved. You will find it under Settings > Privacy & data when it is ready.", false, policy.text("dsr.text.confirmation", &body.locale));
+            notice(
+                state,
+                row,
+                body,
+                policy,
+                "Your data export is being prepared",
+                "Your request for a copy of your data was approved. You will find it under Settings > Privacy & data when it is ready.",
+                false,
+                policy.text("dsr.text.confirmation", &body.locale),
+            );
         }
         "erasure" => {
             if let Some(h) = policy.hold(body, &row.address) {
@@ -477,12 +590,37 @@ async fn approve(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &P
             let grace = policy.n("dsr.erasure.graceDays");
             body.grace_until = Some(now() + grace * DAY);
             save(state, row, body, "scheduled").await?;
-            event(state, &row.id, actor, "approved", json!({"next": "scheduled", "graceUntil": body.grace_until})).await;
-            notice(state, row, body, policy, "Your erasure request is scheduled", &format!("Your account data will be erased after {grace} day(s). You can cancel the request under Settings > Privacy & data until then."), false, None);
+            event(
+                state,
+                &row.id,
+                actor,
+                "approved",
+                json!({"next": "scheduled", "graceUntil": body.grace_until}),
+            )
+            .await;
+            notice(
+                state,
+                row,
+                body,
+                policy,
+                "Your erasure request is scheduled",
+                &format!(
+                    "Your account data will be erased after {grace} day(s). You can cancel the request under Settings > Privacy & data until then."
+                ),
+                false,
+                None,
+            );
         }
         _ => {
             save(state, row, body, "in_progress").await?;
-            event(state, &row.id, actor, "approved", json!({"next": "in_progress"})).await;
+            event(
+                state,
+                &row.id,
+                actor,
+                "approved",
+                json!({"next": "in_progress"}),
+            )
+            .await;
             if row.kind == "restriction" {
                 apply_restriction(state, row, body, actor).await;
             }
@@ -515,7 +653,14 @@ fn objectable(asked: &[String]) -> Vec<String> {
 /// until an administrator completes it, so the trail records what was changed.
 async fn apply_objection(state: &AppState, row: &DsrRow, body: &Body, actor: &str) {
     if body.purposes.is_empty() {
-        event(state, &row.id, actor, "objection-noted", json!({"purposes": []})).await;
+        event(
+            state,
+            &row.id,
+            actor,
+            "objection-noted",
+            json!({"purposes": []}),
+        )
+        .await;
         return;
     }
     let ids = account_ids_of(state, &row.address, &row.account_id).await;
@@ -524,35 +669,69 @@ async fn apply_objection(state: &AppState, row: &DsrRow, body: &Body, actor: &st
     for purpose in &body.purposes {
         let mut ok = true;
         for account in &ids {
-            if crate::consent_ledger::withdraw(state, account, &row.domain, &row.address, purpose, "dsr").await.is_err() {
+            if crate::consent_ledger::withdraw(
+                state,
+                account,
+                &row.domain,
+                &row.address,
+                purpose,
+                "dsr",
+            )
+            .await
+            .is_err()
+            {
                 ok = false;
             }
         }
         if matches!(purpose.as_str(), "analytics" | "analyticsTag") {
             let owners = owners_of(state, &ids, &body.owners).await;
             for owner in owners {
-                if !switch_off_analytics_preference(state, &owner, purpose == "analyticsTag").await {
+                if !switch_off_analytics_preference(state, &owner, purpose == "analyticsTag").await
+                {
                     ok = false;
                 }
             }
         }
-        if ok { withdrawn.push(purpose.clone()) } else { failed.push(purpose.clone()) }
+        if ok {
+            withdrawn.push(purpose.clone())
+        } else {
+            failed.push(purpose.clone())
+        }
     }
-    event(state, &row.id, actor, "objection-applied", json!({"withdrawn": withdrawn, "failed": failed, "accounts": ids.len()})).await;
+    event(
+        state,
+        &row.id,
+        actor,
+        "objection-applied",
+        json!({"withdrawn": withdrawn, "failed": failed, "accounts": ids.len()}),
+    )
+    .await;
 }
 
 /// Switch the analytics preference off in the person's stored preferences. `true` when nothing needed
 /// changing or the change was saved.
-pub(crate) async fn switch_off_analytics_preference(state: &AppState, owner: &str, tag: bool) -> bool {
+pub(crate) async fn switch_off_analytics_preference(
+    state: &AppState,
+    owner: &str,
+    tag: bool,
+) -> bool {
     let key = crate::prefs_routes::personal_storage::key("ui-preferences", owner);
-    let Ok(raw) = state.store.get_setting(&key).await else { return false };
+    let Ok(raw) = state.store.get_setting(&key).await else {
+        return false;
+    };
     let Some(raw) = raw else { return true };
-    let Ok(mut doc) = serde_json::from_str::<Value>(&raw) else { return true };
+    let Ok(mut doc) = serde_json::from_str::<Value>(&raw) else {
+        return true;
+    };
     let prefs = &mut doc["document"]["preferences"];
     let changed = if tag {
-        let on = prefs["analyticsTagConsent"].as_str().is_some_and(|s| !s.is_empty());
+        let on = prefs["analyticsTagConsent"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty());
         if on {
-            prefs.as_object_mut().map(|o| o.remove("analyticsTagConsent"));
+            prefs
+                .as_object_mut()
+                .map(|o| o.remove("analyticsTagConsent"));
         }
         on
     } else {
@@ -570,7 +749,11 @@ pub(crate) async fn switch_off_analytics_preference(state: &AppState, owner: &st
     // one on its next conditional read and its next If-Match save gets 412
     // instead of writing the old consent back.
     doc["revision"] = json!(format!("{:032x}", rand::random::<u128>()));
-    let saved = state.store.compare_and_set_setting(&key, Some(&raw), &doc.to_string()).await.unwrap_or(false);
+    let saved = state
+        .store
+        .compare_and_set_setting(&key, Some(&raw), &doc.to_string())
+        .await
+        .unwrap_or(false);
     if saved {
         state.settings_cache.invalidate(&key).await;
     }
@@ -582,7 +765,8 @@ pub(crate) async fn switch_off_analytics_preference(state: &AppState, owner: &st
 /// from Admin > Compliance > Restrictions. The request stays in progress until an
 /// administrator completes it, so the trail records the outcome.
 async fn apply_restriction(state: &AppState, row: &DsrRow, body: &Body, actor: &str) {
-    let rp = crate::restriction::Policy::load(state, &row.domain, &row.address, &row.account_id).await;
+    let rp =
+        crate::restriction::Policy::load(state, &row.domain, &row.address, &row.account_id).await;
     if !rp.enabled || !rp.auto_apply {
         return;
     }
@@ -607,8 +791,26 @@ async fn apply_restriction(state: &AppState, row: &DsrRow, body: &Body, actor: &
     )
     .await;
     match result {
-        Ok(rows) => event(state, &row.id, actor, "restriction-applied", json!({"accounts": rows.len(), "scopes": rows.first().map(|r| r.scopes.clone())})).await,
-        Err(e) => event(state, &row.id, actor, "restriction-failed", json!({"reason": e.to_string()})).await,
+        Ok(rows) => {
+            event(
+                state,
+                &row.id,
+                actor,
+                "restriction-applied",
+                json!({"accounts": rows.len(), "scopes": rows.first().map(|r| r.scopes.clone())}),
+            )
+            .await
+        }
+        Err(e) => {
+            event(
+                state,
+                &row.id,
+                actor,
+                "restriction-failed",
+                json!({"reason": e.to_string()}),
+            )
+            .await
+        }
     }
 }
 
@@ -625,12 +827,20 @@ struct NewRequest<'a> {
     requested_by: String,
 }
 
-async fn create(state: &AppState, policy: &Policy, n: NewRequest<'_>) -> Result<(DsrRow, Body, bool), Fail> {
+async fn create(
+    state: &AppState,
+    policy: &Policy,
+    n: NewRequest<'_>,
+) -> Result<(DsrRow, Body, bool), Fail> {
     let at = now();
     let on_behalf = n.requested_by != "self";
     let mut body = Body {
         details: n.details.chars().take(2000).collect(),
-        purposes: if n.kind == "objection" { objectable(&n.purposes) } else { Vec::new() },
+        purposes: if n.kind == "objection" {
+            objectable(&n.purposes)
+        } else {
+            Vec::new()
+        },
         include_mail: n.include_mail,
         requested_by: n.requested_by.clone(),
         locale: n.locale,
@@ -660,12 +870,35 @@ async fn create(state: &AppState, policy: &Policy, n: NewRequest<'_>) -> Result<
     };
     row.body_json = serde_json::to_string(&body).unwrap_or_default();
     state.store.dsr_insert(&row).await?;
-    let actor = if on_behalf { n.requested_by.as_str() } else { "requester" };
-    event(state, &id, actor, "submitted", json!({"kind": row.kind, "dueAt": row.due_at})).await;
+    let actor = if on_behalf {
+        n.requested_by.as_str()
+    } else {
+        "requester"
+    };
+    event(
+        state,
+        &id,
+        actor,
+        "submitted",
+        json!({"kind": row.kind, "dueAt": row.due_at}),
+    )
+    .await;
     admin_signal(state, policy, "dsr-request-submitted", &row).await;
     let sent = if let Some(c) = &code {
         let text = policy.text("dsr.text.confirmation", &body.locale);
-        notice(state, &row, &body, policy, "Confirm your data request", &format!("Your confirmation code for the {} request is {c}. It is valid for {CONFIRM_TTL_DAYS} days. If you did not make this request, ignore this message and it will be cancelled.", row.kind), true, text);
+        notice(
+            state,
+            &row,
+            &body,
+            policy,
+            "Confirm your data request",
+            &format!(
+                "Your confirmation code for the {} request is {c}. It is valid for {CONFIRM_TTL_DAYS} days. If you did not make this request, ignore this message and it will be cancelled.",
+                row.kind
+            ),
+            true,
+            text,
+        );
         true
     } else {
         advance(state, &mut row, &mut body, policy, actor).await?;
@@ -687,7 +920,11 @@ pub(crate) async fn account_ids_of(state: &AppState, address: &str, primary: &st
     ids
 }
 
-pub(crate) async fn owners_of(state: &AppState, account_ids: &[String], stored: &[String]) -> Vec<String> {
+pub(crate) async fn owners_of(
+    state: &AppState,
+    account_ids: &[String],
+    stored: &[String],
+) -> Vec<String> {
     let mut owners: Vec<String> = stored.to_vec();
     for id in account_ids {
         if let Ok(Some(o)) = state.store.native_personal_subject(id).await {
@@ -732,7 +969,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/api/privacy/requests/{id}", get(get_own))
         .route("/api/privacy/requests/{id}/confirm", post(confirm))
         .route("/api/privacy/requests/{id}/cancel", post(cancel))
-        .route("/api/privacy/requests/{id}/download-link", post(download_link))
+        .route(
+            "/api/privacy/requests/{id}/download-link",
+            post(download_link),
+        )
         .route("/api/privacy/requests/{id}/download", get(download))
 }
 
@@ -749,11 +989,15 @@ async fn me(state: &AppState, headers: &HeaderMap) -> Result<Me, Response> {
     let subject = crate::settings_routes::UserSubject::resolved(&state.store, &session)
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())?;
-    let mut owners: Vec<String> = [&subject.record_owner, &subject.personal_owner, &subject.proxy_policy_owner]
-        .into_iter()
-        .flatten()
-        .cloned()
-        .collect();
+    let mut owners: Vec<String> = [
+        &subject.record_owner,
+        &subject.personal_owner,
+        &subject.proxy_policy_owner,
+    ]
+    .into_iter()
+    .flatten()
+    .cloned()
+    .collect();
     owners.sort();
     owners.dedup();
     Ok(Me {
@@ -775,7 +1019,11 @@ async fn mine(state: &AppState, m: &Me, id: &str) -> Result<(DsrRow, Body), Fail
             let body = body_of(&row);
             Ok((row, body))
         }
-        _ => Err(Fail::new(StatusCode::NOT_FOUND, "notFound", "No such request.")),
+        _ => Err(Fail::new(
+            StatusCode::NOT_FOUND,
+            "notFound",
+            "No such request.",
+        )),
     }
 }
 
@@ -785,7 +1033,9 @@ async fn overview(State(state): State<AppState>, headers: HeaderMap) -> Response
         Err(r) => return r,
     };
     let policy = my_policy(&state, &m).await;
-    no_store(Json(json!({"policy": policy.client_view(), "kinds": KINDS, "sections": SECTIONS})))
+    no_store(Json(
+        json!({"policy": policy.client_view(), "kinds": KINDS, "sections": SECTIONS}),
+    ))
 }
 
 fn no_store(r: impl IntoResponse) -> Response {
@@ -806,7 +1056,11 @@ async fn list_own(State(state): State<AppState>, headers: HeaderMap) -> Response
     }
 }
 
-async fn get_own(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+async fn get_own(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
     let m = match me(&state, &headers).await {
         Ok(m) => m,
         Err(r) => return r,
@@ -844,10 +1098,18 @@ struct Submit {
 }
 
 fn locale_of(raw: &str) -> String {
-    if settings_registry::LOCALES.contains(&raw) { raw.to_string() } else { "en".into() }
+    if settings_registry::LOCALES.contains(&raw) {
+        raw.to_string()
+    } else {
+        "en".into()
+    }
 }
 
-async fn submit(State(state): State<AppState>, headers: HeaderMap, Json(req): Json<Submit>) -> Response {
+async fn submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<Submit>,
+) -> Response {
     let m = match me(&state, &headers).await {
         Ok(m) => m,
         Err(r) => return r,
@@ -855,24 +1117,49 @@ async fn submit(State(state): State<AppState>, headers: HeaderMap, Json(req): Js
     let policy = my_policy(&state, &m).await;
     let result: Result<Response, Fail> = async {
         if !KINDS.contains(&req.kind.as_str()) {
-            return Err(Fail::new(StatusCode::BAD_REQUEST, "invalidKind", "Unknown request type."));
+            return Err(Fail::new(
+                StatusCode::BAD_REQUEST,
+                "invalidKind",
+                "Unknown request type.",
+            ));
         }
         if !policy.kind_enabled(&req.kind) {
-            return Err(Fail::new(StatusCode::FORBIDDEN, "requestTypeDisabled", "This request type is not available."));
+            return Err(Fail::new(
+                StatusCode::FORBIDDEN,
+                "requestTypeDisabled",
+                "This request type is not available.",
+            ));
         }
-        if matches!(req.kind.as_str(), "access" | "portability" | "erasure") && policy.b("dsr.reauth.required") {
+        if matches!(req.kind.as_str(), "access" | "portability" | "erasure")
+            && policy.b("dsr.reauth.required")
+        {
             step_up::require_user(&state, &m.session, StepUpAction::DataExport)
                 .await
                 .map_err(Fail::raw)?;
         }
-        if state.store.dsr_count_since(&m.address, now() - DAY).await? >= policy.n("dsr.rateLimit.perDay") {
-            return Err(Fail::new(StatusCode::TOO_MANY_REQUESTS, "rateLimited", "Too many requests today."));
+        if state.store.dsr_count_since(&m.address, now() - DAY).await?
+            >= policy.n("dsr.rateLimit.perDay")
+        {
+            return Err(Fail::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rateLimited",
+                "Too many requests today.",
+            ));
         }
         let open = state.store.dsr_list(Some(&m.address)).await?;
-        if open.iter().any(|r| r.kind == req.kind && is_open(&r.status)) {
-            return Err(Fail::new(StatusCode::CONFLICT, "alreadyOpen", "You already have an open request of this type."));
+        if open
+            .iter()
+            .any(|r| r.kind == req.kind && is_open(&r.status))
+        {
+            return Err(Fail::new(
+                StatusCode::CONFLICT,
+                "alreadyOpen",
+                "You already have an open request of this type.",
+            ));
         }
-        let include_mail = req.include_mail && policy.b("dsr.export.mailAllowed") && matches!(req.kind.as_str(), "access" | "portability");
+        let include_mail = req.include_mail
+            && policy.b("dsr.export.mailAllowed")
+            && matches!(req.kind.as_str(), "access" | "portability");
         let (row, body, code_sent) = create(
             &state,
             &policy,
@@ -904,7 +1191,12 @@ struct ConfirmBody {
     code: String,
 }
 
-async fn confirm(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Json(req): Json<ConfirmBody>) -> Response {
+async fn confirm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<ConfirmBody>,
+) -> Response {
     let m = match me(&state, &headers).await {
         Ok(m) => m,
         Err(r) => return r,
@@ -913,32 +1205,63 @@ async fn confirm(State(state): State<AppState>, headers: HeaderMap, Path(id): Pa
     let result: Result<Response, Fail> = async {
         let (mut row, mut body) = mine(&state, &m, &id).await?;
         if row.status != "awaiting_confirmation" {
-            return Err(Fail::state("This request is not waiting for a confirmation code."));
+            return Err(Fail::state(
+                "This request is not waiting for a confirmation code.",
+            ));
         }
         if body.confirm_tries >= MAX_CODE_TRIES {
-            return Err(Fail::new(StatusCode::TOO_MANY_REQUESTS, "tooManyTries", "Too many wrong codes; the request was cancelled."));
+            return Err(Fail::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "tooManyTries",
+                "Too many wrong codes; the request was cancelled.",
+            ));
         }
         if row.created_at + CONFIRM_TTL_DAYS * DAY < now() {
-            return Err(Fail::new(StatusCode::GONE, "codeExpired", "The confirmation code has expired."));
+            return Err(Fail::new(
+                StatusCode::GONE,
+                "codeExpired",
+                "The confirmation code has expired.",
+            ));
         }
         if body.confirm_hash.as_deref() != Some(code_hash(&id, &req.code).as_str()) {
             body.confirm_tries += 1;
-            let status = if body.confirm_tries >= MAX_CODE_TRIES { "cancelled" } else { "awaiting_confirmation" };
+            let status = if body.confirm_tries >= MAX_CODE_TRIES {
+                "cancelled"
+            } else {
+                "awaiting_confirmation"
+            };
             save(&state, &mut row, &body, status).await?;
-            event(&state, &id, "requester", "confirmation-failed", json!({"tries": body.confirm_tries})).await;
-            return Err(Fail::new(StatusCode::FORBIDDEN, "wrongCode", "That code is not right."));
+            event(
+                &state,
+                &id,
+                "requester",
+                "confirmation-failed",
+                json!({"tries": body.confirm_tries}),
+            )
+            .await;
+            return Err(Fail::new(
+                StatusCode::FORBIDDEN,
+                "wrongCode",
+                "That code is not right.",
+            ));
         }
         body.confirmed_at = Some(now());
         body.confirm_hash = None;
         event(&state, &id, "requester", "confirmed", json!({})).await;
         advance(&state, &mut row, &mut body, &policy, "requester").await?;
-        Ok(no_store(Json(json!({"request": user_view(&row, &body, &policy)}))))
+        Ok(no_store(Json(
+            json!({"request": user_view(&row, &body, &policy)}),
+        )))
     }
     .await;
     result.unwrap_or_else(IntoResponse::into_response)
 }
 
-async fn cancel(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+async fn cancel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
     let m = match me(&state, &headers).await {
         Ok(m) => m,
         Err(r) => return r,
@@ -954,13 +1277,19 @@ async fn cancel(State(state): State<AppState>, headers: HeaderMap, Path(id): Pat
         save(&state, &mut row, &body, "cancelled").await?;
         event(&state, &id, "requester", "cancelled", json!({"was": was})).await;
         admin_signal(&state, &policy, "dsr-request-cancelled", &row).await;
-        Ok(no_store(Json(json!({"request": user_view(&row, &body, &policy)}))))
+        Ok(no_store(Json(
+            json!({"request": user_view(&row, &body, &policy)}),
+        )))
     }
     .await;
     result.unwrap_or_else(IntoResponse::into_response)
 }
 
-async fn download_link(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+async fn download_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
     let m = match me(&state, &headers).await {
         Ok(m) => m,
         Err(r) => return r,
@@ -978,11 +1307,23 @@ async fn download_link(State(state): State<AppState>, headers: HeaderMap, Path(i
                 .map_err(Fail::raw)?;
         }
         let token = random_token(32);
-        let expires = (now() + policy.n("dsr.download.linkMinutes") * 60).min(body.export.as_ref().map_or(0, |e| e.expires_at));
-        body.download = Some(Download { hash: crate::push_relay::hash_token(&token), expires_at: expires, used: false });
+        let expires = (now() + policy.n("dsr.download.linkMinutes") * 60)
+            .min(body.export.as_ref().map_or(0, |e| e.expires_at));
+        body.download = Some(Download {
+            hash: crate::push_relay::hash_token(&token),
+            expires_at: expires,
+            used: false,
+        });
         let status = row.status.clone();
         save(&state, &mut row, &body, &status).await?;
-        event(&state, &id, "requester", "download-link-created", json!({"expiresAt": expires})).await;
+        event(
+            &state,
+            &id,
+            "requester",
+            "download-link-created",
+            json!({"expiresAt": expires}),
+        )
+        .await;
         Ok(no_store(Json(json!({
             "url": format!("/api/privacy/requests/{id}/download?token={token}"),
             "expiresAt": expires, "singleUse": policy.b("dsr.download.singleUse"),
@@ -997,7 +1338,12 @@ struct TokenQuery {
     token: String,
 }
 
-async fn download(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Query(q): Query<TokenQuery>) -> Response {
+async fn download(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<TokenQuery>,
+) -> Response {
     let m = match me(&state, &headers).await {
         Ok(m) => m,
         Err(r) => return r,
@@ -1006,31 +1352,64 @@ async fn download(State(state): State<AppState>, headers: HeaderMap, Path(id): P
     let result: Result<Response, Fail> = async {
         let (mut row, mut body) = mine(&state, &m, &id).await?;
         let Some(dl) = body.download.clone() else {
-            return Err(Fail::new(StatusCode::FORBIDDEN, "noLink", "Create a download link first."));
+            return Err(Fail::new(
+                StatusCode::FORBIDDEN,
+                "noLink",
+                "Create a download link first.",
+            ));
         };
         if dl.hash != crate::push_relay::hash_token(&q.token) {
-            return Err(Fail::new(StatusCode::FORBIDDEN, "badLink", "This download link is not valid."));
+            return Err(Fail::new(
+                StatusCode::FORBIDDEN,
+                "badLink",
+                "This download link is not valid.",
+            ));
         }
         if dl.expires_at <= now() || !body.export.as_ref().is_some_and(|e| e.expires_at > now()) {
-            return Err(Fail::new(StatusCode::GONE, "linkExpired", "This download link has expired."));
+            return Err(Fail::new(
+                StatusCode::GONE,
+                "linkExpired",
+                "This download link has expired.",
+            ));
         }
         if dl.used && policy.b("dsr.download.singleUse") {
-            return Err(Fail::new(StatusCode::GONE, "linkUsed", "This download link was already used."));
+            return Err(Fail::new(
+                StatusCode::GONE,
+                "linkUsed",
+                "This download link was already used.",
+            ));
         }
         let names = state.store.dsr_part_names(&id).await?;
         if names.is_empty() {
-            return Err(Fail::new(StatusCode::GONE, "linkExpired", "The export is no longer stored."));
+            return Err(Fail::new(
+                StatusCode::GONE,
+                "linkExpired",
+                "The export is no longer stored.",
+            ));
         }
         body.download = Some(Download { used: true, ..dl });
         body.downloads += 1;
         save(&state, &mut row, &body, "downloaded").await?;
-        event(&state, &id, "requester", "downloaded", json!({"downloads": body.downloads})).await;
+        event(
+            &state,
+            &id,
+            "requester",
+            "downloaded",
+            json!({"downloads": body.downloads}),
+        )
+        .await;
         let ts = body.answered_at.unwrap_or(row.updated_at);
         let stream = dsr_data::zip_stream(state.clone(), id.clone(), names, ts);
         Ok((
             [
                 (header::CONTENT_TYPE, "application/zip".to_string()),
-                (header::CONTENT_DISPOSITION, format!("attachment; filename=\"mailwoman-data-{}.zip\"", &id[..8.min(id.len())])),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!(
+                        "attachment; filename=\"mailwoman-data-{}.zip\"",
+                        &id[..8.min(id.len())]
+                    ),
+                ),
                 (header::CACHE_CONTROL, "no-store".to_string()),
                 (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
             ],
@@ -1049,20 +1428,63 @@ pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(Method::POST, "/dsr", C::DataExportRun, admin_create);
     r.admin_endpoint(Method::GET, "/dsr/export", C::DataExportRun, admin_export);
     r.admin_endpoint(Method::GET, "/dsr/{id}", C::DataExportRun, admin_get);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/assign", C::DataExportRun, admin_assign);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/verify", C::DataExportRun, admin_verify);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/approve", C::DataExportRun, admin_approve);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/reject", C::DataExportRun, admin_reject);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/extend", C::DataExportRun, admin_extend);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/complete", C::DataExportRun, admin_complete);
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/assign",
+        C::DataExportRun,
+        admin_assign,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/verify",
+        C::DataExportRun,
+        admin_verify,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/approve",
+        C::DataExportRun,
+        admin_approve,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/reject",
+        C::DataExportRun,
+        admin_reject,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/extend",
+        C::DataExportRun,
+        admin_extend,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/complete",
+        C::DataExportRun,
+        admin_complete,
+    );
     r.admin_endpoint(Method::POST, "/dsr/{id}/hold", C::DataExportRun, admin_hold);
-    r.admin_endpoint(Method::POST, "/dsr/{id}/release-hold", C::DataExportRun, admin_release);
+    r.admin_endpoint(
+        Method::POST,
+        "/dsr/{id}/release-hold",
+        C::DataExportRun,
+        admin_release,
+    );
     r.admin_endpoint(Method::POST, "/dsr/{id}/run", C::DataExportRun, admin_run);
     r.admin_endpoint(Method::POST, "/dsr/bulk", C::DataExportRun, admin_bulk);
 }
 
-async fn scoped(state: &AppState, ctx: &AdminCtx, id: &str) -> Result<(DsrRow, Body, Policy), AdminApiError> {
-    let row = state.store.dsr_get(id).await?.ok_or_else(|| AdminApiError::not_found("No such request."))?;
+async fn scoped(
+    state: &AppState,
+    ctx: &AdminCtx,
+    id: &str,
+) -> Result<(DsrRow, Body, Policy), AdminApiError> {
+    let row = state
+        .store
+        .dsr_get(id)
+        .await?
+        .ok_or_else(|| AdminApiError::not_found("No such request."))?;
     ctx.require_domain(&row.domain)?;
     let body = body_of(&row);
     let policy = Policy::load(state, &row.domain, &row.address, &row.account_id).await;
@@ -1098,30 +1520,73 @@ fn cursor_of(row: &DsrRow) -> String {
 /// The queue as the admin may see it, with no ceiling on its length.
 async fn visible(state: &AppState, ctx: &AdminCtx) -> Result<Vec<DsrRow>, AdminApiError> {
     let scope = ctx.domain_filter(C::DataExportRun).cloned();
-    Ok(state.store.dsr_list_all().await?.into_iter().filter(|r| scope.as_ref().is_none_or(|s| s.contains(&r.domain))).collect())
+    Ok(state
+        .store
+        .dsr_list_all()
+        .await?
+        .into_iter()
+        .filter(|r| scope.as_ref().is_none_or(|s| s.contains(&r.domain)))
+        .collect())
 }
 
-async fn filtered(state: &AppState, ctx: &AdminCtx, q: &ListQuery) -> Result<Vec<DsrRow>, AdminApiError> {
+async fn filtered(
+    state: &AppState,
+    ctx: &AdminCtx,
+    q: &ListQuery,
+) -> Result<Vec<DsrRow>, AdminApiError> {
     Ok(narrow(visible(state, ctx).await?, q))
 }
 
 fn narrow(all: Vec<DsrRow>, q: &ListQuery) -> Vec<DsrRow> {
-    let picked: Option<Vec<&str>> = q.ids.as_deref().map(|v| v.split(',').map(str::trim).filter(|s| !s.is_empty()).collect());
-    let needle = q.q.as_deref().map(str::to_lowercase).filter(|s| !s.is_empty());
+    let picked: Option<Vec<&str>> = q.ids.as_deref().map(|v| {
+        v.split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect()
+    });
+    let needle =
+        q.q.as_deref()
+            .map(str::to_lowercase)
+            .filter(|s| !s.is_empty());
     let at = now();
-    all
-        .into_iter()
-        .filter(|r| picked.as_ref().is_none_or(|ids| ids.contains(&r.id.as_str())))
-        .filter(|r| q.status.as_deref().is_none_or(|s| s.is_empty() || s == "open" && is_open(&r.status) || s == r.status))
-        .filter(|r| q.kind.as_deref().is_none_or(|k| k.is_empty() || k == r.kind))
-        .filter(|r| q.domain.as_deref().is_none_or(|d| d.is_empty() || d == r.domain))
-        .filter(|r| q.assignee.as_deref().is_none_or(|a| a.is_empty() || (a == "none" && r.assignee.is_none()) || r.assignee.as_deref() == Some(a)))
+    all.into_iter()
+        .filter(|r| {
+            picked
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&r.id.as_str()))
+        })
+        .filter(|r| {
+            q.status
+                .as_deref()
+                .is_none_or(|s| s.is_empty() || s == "open" && is_open(&r.status) || s == r.status)
+        })
+        .filter(|r| {
+            q.kind
+                .as_deref()
+                .is_none_or(|k| k.is_empty() || k == r.kind)
+        })
+        .filter(|r| {
+            q.domain
+                .as_deref()
+                .is_none_or(|d| d.is_empty() || d == r.domain)
+        })
+        .filter(|r| {
+            q.assignee.as_deref().is_none_or(|a| {
+                a.is_empty()
+                    || (a == "none" && r.assignee.is_none())
+                    || r.assignee.as_deref() == Some(a)
+            })
+        })
         .filter(|r| match q.due.as_deref() {
             Some("overdue") => is_open(&r.status) && r.due_at < at,
             Some("soon") => is_open(&r.status) && r.due_at >= at && r.due_at - at <= 7 * DAY,
             _ => true,
         })
-        .filter(|r| needle.as_ref().is_none_or(|n| r.address.contains(n.as_str()) || r.id.starts_with(n.as_str())))
+        .filter(|r| {
+            needle
+                .as_ref()
+                .is_none_or(|n| r.address.contains(n.as_str()) || r.id.starts_with(n.as_str()))
+        })
         .collect()
 }
 
@@ -1129,7 +1594,8 @@ fn stats(rows: &[DsrRow]) -> Value {
     let at = now();
     let mut by_status: HashMap<&str, i64> = HashMap::new();
     let mut by_kind: HashMap<&str, i64> = HashMap::new();
-    let (mut open, mut overdue, mut soon, mut answered, mut on_time, mut days_total) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+    let (mut open, mut overdue, mut soon, mut answered, mut on_time, mut days_total) =
+        (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
     for r in rows {
         *by_status.entry(r.status.as_str()).or_insert(0) += 1;
         *by_kind.entry(r.kind.as_str()).or_insert(0) += 1;
@@ -1166,32 +1632,56 @@ fn stats(rows: &[DsrRow]) -> Value {
     })
 }
 
-async fn admin_list(State(state): State<AppState>, ctx: AdminCtx, Query(q): Query<ListQuery>) -> Result<Response, AdminApiError> {
+async fn admin_list(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(q): Query<ListQuery>,
+) -> Result<Response, AdminApiError> {
     let everything = visible(&state, &ctx).await?;
     let matched = narrow(everything.clone(), &q);
     let limit = q.limit.unwrap_or(200).clamp(1, 1000);
     // The page starts after the cursor's position in the queue order, wherever rows were added or changed since.
     let start = match q.cursor.as_deref().filter(|c| !c.is_empty()) {
         Some(raw) => {
-            let (at, id) = parse_cursor(raw).ok_or_else(|| AdminApiError::invalid("invalid", "The cursor is not one this server gave.", "/cursor"))?;
-            matched.iter().position(|r| r.created_at < at || (r.created_at == at && r.id > id)).unwrap_or(matched.len())
+            let (at, id) = parse_cursor(raw).ok_or_else(|| {
+                AdminApiError::invalid(
+                    "invalid",
+                    "The cursor is not one this server gave.",
+                    "/cursor",
+                )
+            })?;
+            matched
+                .iter()
+                .position(|r| r.created_at < at || (r.created_at == at && r.id > id))
+                .unwrap_or(matched.len())
         }
         None => 0,
     };
     let page: Vec<&DsrRow> = matched.iter().skip(start).take(limit).collect();
-    let next_cursor = (start + page.len() < matched.len()).then(|| page.last().map(|r| cursor_of(r))).flatten();
+    let next_cursor = (start + page.len() < matched.len())
+        .then(|| page.last().map(|r| cursor_of(r)))
+        .flatten();
     let mut policies: HashMap<String, Policy> = HashMap::new();
     let mut views = Vec::new();
     for r in page {
         if !policies.contains_key(&r.domain) {
-            policies.insert(r.domain.clone(), Policy::load(&state, &r.domain, &r.address, &r.account_id).await);
+            policies.insert(
+                r.domain.clone(),
+                Policy::load(&state, &r.domain, &r.address, &r.account_id).await,
+            );
         }
         views.push(admin_view(r, &body_of(r), &policies[&r.domain]));
     }
-    Ok(no_store(Json(json!({"requests": views, "matched": matched.len(), "nextCursor": next_cursor, "stats": stats(&everything), "kinds": KINDS}))))
+    Ok(no_store(Json(
+        json!({"requests": views, "matched": matched.len(), "nextCursor": next_cursor, "stats": stats(&everything), "kinds": KINDS}),
+    )))
 }
 
-async fn admin_export(State(state): State<AppState>, ctx: AdminCtx, Query(q): Query<ListQuery>) -> Result<Response, AdminApiError> {
+async fn admin_export(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Query(q): Query<ListQuery>,
+) -> Result<Response, AdminApiError> {
     let rows = filtered(&state, &ctx, &q).await?;
     let mut out = Vec::new();
     for r in &rows {
@@ -1202,11 +1692,29 @@ async fn admin_export(State(state): State<AppState>, ctx: AdminCtx, Query(q): Qu
             "assignee": r.assignee, "requestedBy": b.requested_by, "decisionReason": b.decision_reason,
         }));
     }
-    let csv = dsr_data::csv(&out, &["id", "address", "domain", "kind", "status", "createdAt", "dueAt", "answeredAt", "assignee", "requestedBy", "decisionReason"]);
+    let csv = dsr_data::csv(
+        &out,
+        &[
+            "id",
+            "address",
+            "domain",
+            "kind",
+            "status",
+            "createdAt",
+            "dueAt",
+            "answeredAt",
+            "assignee",
+            "requestedBy",
+            "decisionReason",
+        ],
+    );
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"data-requests.csv\""),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"data-requests.csv\"",
+            ),
             (header::CACHE_CONTROL, "no-store"),
         ],
         csv,
@@ -1214,10 +1722,16 @@ async fn admin_export(State(state): State<AppState>, ctx: AdminCtx, Query(q): Qu
         .into_response())
 }
 
-async fn admin_get(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>) -> Result<Response, AdminApiError> {
+async fn admin_get(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+) -> Result<Response, AdminApiError> {
     let (row, body, policy) = scoped(&state, &ctx, &id).await?;
     let events = state.store.dsr_events(&id).await?;
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy), "trail": events}))))
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy), "trail": events}),
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1235,29 +1749,60 @@ struct CreateOnBehalf {
     locale: String,
 }
 
-async fn admin_create(State(state): State<AppState>, ctx: AdminCtx, Json(req): Json<CreateOnBehalf>) -> Result<Response, AdminApiError> {
+async fn admin_create(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Json(req): Json<CreateOnBehalf>,
+) -> Result<Response, AdminApiError> {
     let address = state.store.canonical_policy_address(&req.address).await?;
     let domain = crate::admin_ctx::domain_of(&address);
     ctx.require_domain(&domain)?;
     if !KINDS.contains(&req.kind.as_str()) {
-        return Err(Fail::new(StatusCode::BAD_REQUEST, "invalidKind", "Unknown request type.").into());
+        return Err(Fail::new(
+            StatusCode::BAD_REQUEST,
+            "invalidKind",
+            "Unknown request type.",
+        )
+        .into());
     }
     let ids = state.store.lifecycle_account_bindings(&address).await?;
     let Some(account_id) = ids.first().cloned() else {
-        return Err(AdminApiError::not_found("No account of this address has signed in to this server."));
+        return Err(AdminApiError::not_found(
+            "No account of this address has signed in to this server.",
+        ));
     };
     let policy = Policy::load(&state, &domain, &address, &account_id).await;
     if !policy.b("dsr.onBehalf.allowed") {
-        return Err(Fail::new(StatusCode::FORBIDDEN, "onBehalfDisabled", "Filing requests for users is switched off.").into());
+        return Err(Fail::new(
+            StatusCode::FORBIDDEN,
+            "onBehalfDisabled",
+            "Filing requests for users is switched off.",
+        )
+        .into());
     }
     if !policy.kind_enabled(&req.kind) {
-        return Err(Fail::new(StatusCode::FORBIDDEN, "requestTypeDisabled", "This request type is not available.").into());
+        return Err(Fail::new(
+            StatusCode::FORBIDDEN,
+            "requestTypeDisabled",
+            "This request type is not available.",
+        )
+        .into());
     }
     let open = state.store.dsr_list(Some(&address)).await?;
-    if open.iter().any(|r| r.kind == req.kind && is_open(&r.status)) {
-        return Err(Fail::new(StatusCode::CONFLICT, "alreadyOpen", "This person already has an open request of this type.").into());
+    if open
+        .iter()
+        .any(|r| r.kind == req.kind && is_open(&r.status))
+    {
+        return Err(Fail::new(
+            StatusCode::CONFLICT,
+            "alreadyOpen",
+            "This person already has an open request of this type.",
+        )
+        .into());
     }
-    let include_mail = req.include_mail && policy.b("dsr.export.mailAllowed") && matches!(req.kind.as_str(), "access" | "portability");
+    let include_mail = req.include_mail
+        && policy.b("dsr.export.mailAllowed")
+        && matches!(req.kind.as_str(), "access" | "portability");
     let owners = owners_of(&state, &ids, &[]).await;
     let (row, body, _) = create(
         &state,
@@ -1276,7 +1821,11 @@ async fn admin_create(State(state): State<AppState>, ctx: AdminCtx, Json(req): J
         },
     )
     .await?;
-    Ok((StatusCode::CREATED, no_store(Json(json!({"request": admin_view(&row, &body, &policy)})))).into_response())
+    Ok((
+        StatusCode::CREATED,
+        no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))),
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
@@ -1285,13 +1834,30 @@ struct Assign {
     assignee: Option<String>,
 }
 
-async fn admin_assign(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Assign>) -> Result<Response, AdminApiError> {
+async fn admin_assign(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Assign>,
+) -> Result<Response, AdminApiError> {
     let (mut row, body, policy) = scoped(&state, &ctx, &id).await?;
-    row.assignee = req.assignee.map(|a| a.trim().chars().take(120).collect::<String>()).filter(|a| !a.is_empty());
+    row.assignee = req
+        .assignee
+        .map(|a| a.trim().chars().take(120).collect::<String>())
+        .filter(|a| !a.is_empty());
     let status = row.status.clone();
     save(&state, &mut row, &body, &status).await?;
-    event(&state, &id, &ctx.username, "assigned", json!({"assignee": row.assignee})).await;
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    event(
+        &state,
+        &id,
+        &ctx.username,
+        "assigned",
+        json!({"assignee": row.assignee}),
+    )
+    .await;
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
 #[derive(Deserialize, Default)]
@@ -1301,35 +1867,68 @@ struct Note {
     note: String,
 }
 
-async fn admin_verify(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Note>) -> Result<Response, AdminApiError> {
+async fn admin_verify(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Note>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
-    if !matches!(row.status.as_str(), "awaiting_verification" | "awaiting_confirmation") {
+    if !matches!(
+        row.status.as_str(),
+        "awaiting_verification" | "awaiting_confirmation"
+    ) {
         return Err(Fail::state("This request is not waiting for an identity check.").into());
     }
     if req.note.trim().is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A note on how the identity was verified is required.", "/note"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A note on how the identity was verified is required.",
+            "/note",
+        ));
     }
     body.verified_at = Some(now());
     body.verified_by = Some(ctx.username.clone());
     body.confirm_hash = None;
-    event(&state, &id, &ctx.username, "identity-verified", json!({"note": req.note.chars().take(500).collect::<String>()})).await;
+    event(
+        &state,
+        &id,
+        &ctx.username,
+        "identity-verified",
+        json!({"note": req.note.chars().take(500).collect::<String>()}),
+    )
+    .await;
     advance(&state, &mut row, &mut body, &policy, &ctx.username).await?;
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
 /// Approving and erasing are decisions about a person's data: with `dsr.admin.stepUp` on (the default),
 /// the administrator confirms it is them again first (the same proof as the other sensitive admin actions).
-async fn decision_step_up(state: &AppState, ctx: &AdminCtx, policy: &Policy) -> Result<(), AdminApiError> {
+async fn decision_step_up(
+    state: &AppState,
+    ctx: &AdminCtx,
+    policy: &Policy,
+) -> Result<(), AdminApiError> {
     if policy.b("dsr.admin.stepUp") {
         step_up::require_admin(state, ctx, StepUpAction::DsrDecision).await?;
     }
     Ok(())
 }
 
-async fn admin_approve(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Note>) -> Result<Response, AdminApiError> {
+async fn admin_approve(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Note>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     decision_step_up(&state, &ctx, &policy).await?;
-    if !matches!(row.status.as_str(), "awaiting_approval" | "blocked" | "awaiting_verification") {
+    if !matches!(
+        row.status.as_str(),
+        "awaiting_approval" | "blocked" | "awaiting_verification"
+    ) {
         return Err(Fail::state("This request is not waiting for approval.").into());
     }
     if row.status == "awaiting_verification" && policy.b("dsr.identityVerification.required") {
@@ -1338,9 +1937,12 @@ async fn admin_approve(State(state): State<AppState>, ctx: AdminCtx, Path(id): P
     if row.status == "blocked" && policy.hold(&body, &row.address).is_some() {
         return Err(Fail::state("A legal hold still applies; release it first.").into());
     }
-    body.decision_reason = Some(req.note.chars().take(500).collect()).filter(|s: &String| !s.is_empty());
+    body.decision_reason =
+        Some(req.note.chars().take(500).collect()).filter(|s: &String| !s.is_empty());
     approve(&state, &mut row, &mut body, &policy, &ctx.username).await?;
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1349,21 +1951,48 @@ struct Reject {
     reason: String,
 }
 
-async fn admin_reject(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Reject>) -> Result<Response, AdminApiError> {
+async fn admin_reject(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Reject>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     if !is_open(&row.status) || row.status == "processing" {
         return Err(Fail::state("This request can no longer be rejected.").into());
     }
     let reason: String = req.reason.trim().chars().take(500).collect();
     if reason.is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A reason is required.", "/reason"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A reason is required.",
+            "/reason",
+        ));
     }
     body.decision_reason = Some(reason.clone());
     body.answered_at = Some(now());
     save(&state, &mut row, &body, "rejected").await?;
-    event(&state, &id, &ctx.username, "rejected", json!({"reason": reason})).await;
-    notice(&state, &row, &body, &policy, "Your data request was not carried out", &format!("Your {} request was rejected. Reason: {reason}", row.kind), false, None);
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    event(
+        &state,
+        &id,
+        &ctx.username,
+        "rejected",
+        json!({"reason": reason}),
+    )
+    .await;
+    notice(
+        &state,
+        &row,
+        &body,
+        &policy,
+        "Your data request was not carried out",
+        &format!("Your {} request was rejected. Reason: {reason}", row.kind),
+        false,
+        None,
+    );
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1373,7 +2002,12 @@ struct Extend {
     reason: String,
 }
 
-async fn admin_extend(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Extend>) -> Result<Response, AdminApiError> {
+async fn admin_extend(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Extend>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     if !is_open(&row.status) {
         return Err(Fail::state("Only an open request can be extended.").into());
@@ -1381,10 +2015,18 @@ async fn admin_extend(State(state): State<AppState>, ctx: AdminCtx, Path(id): Pa
     let max = policy.n("dsr.sla.maxExtensionDays");
     let reason: String = req.reason.trim().chars().take(500).collect();
     if reason.is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A reason is required.", "/reason"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A reason is required.",
+            "/reason",
+        ));
     }
     if req.days < 1 || body.extension_days + req.days > max {
-        return Err(AdminApiError::invalid("invalid", format!("The total extension cannot exceed {max} days."), "/days"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            format!("The total extension cannot exceed {max} days."),
+            "/days",
+        ));
     }
     body.original_due_at.get_or_insert(row.due_at);
     row.due_at += req.days * DAY;
@@ -1394,26 +2036,75 @@ async fn admin_extend(State(state): State<AppState>, ctx: AdminCtx, Path(id): Pa
     body.overdue_flagged = false;
     let status = row.status.clone();
     save(&state, &mut row, &body, &status).await?;
-    event(&state, &id, &ctx.username, "extended", json!({"days": req.days, "reason": reason, "dueAt": row.due_at})).await;
-    notice(&state, &row, &body, &policy, "Your data request needs more time", &format!("The answer to your {} request will take up to {} more day(s). Reason: {reason}", row.kind, req.days), false, None);
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    event(
+        &state,
+        &id,
+        &ctx.username,
+        "extended",
+        json!({"days": req.days, "reason": reason, "dueAt": row.due_at}),
+    )
+    .await;
+    notice(
+        &state,
+        &row,
+        &body,
+        &policy,
+        "Your data request needs more time",
+        &format!(
+            "The answer to your {} request will take up to {} more day(s). Reason: {reason}",
+            row.kind, req.days
+        ),
+        false,
+        None,
+    );
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
-async fn admin_complete(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Note>) -> Result<Response, AdminApiError> {
+async fn admin_complete(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Note>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     if row.status != "in_progress" {
         return Err(Fail::state("Only a request in progress can be completed by hand.").into());
     }
     let note: String = req.note.trim().chars().take(500).collect();
     if note.is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A note on the outcome is required.", "/note"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A note on the outcome is required.",
+            "/note",
+        ));
     }
-    body.completion = Some(json!({"completedAt": now(), "outcome": note, "retained": [], "digest": null}));
+    body.completion =
+        Some(json!({"completedAt": now(), "outcome": note, "retained": [], "digest": null}));
     body.answered_at = Some(now());
     save(&state, &mut row, &body, "completed").await?;
-    event(&state, &id, &ctx.username, "completed", json!({"outcome": note})).await;
-    notice(&state, &row, &body, &policy, "Your data request is complete", &format!("Your {} request was completed. Outcome: {note}", row.kind), false, policy.text("dsr.text.completion", &body.locale));
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    event(
+        &state,
+        &id,
+        &ctx.username,
+        "completed",
+        json!({"outcome": note}),
+    )
+    .await;
+    notice(
+        &state,
+        &row,
+        &body,
+        &policy,
+        "Your data request is complete",
+        &format!("Your {} request was completed. Outcome: {note}", row.kind),
+        false,
+        policy.text("dsr.text.completion", &body.locale),
+    );
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1422,23 +2113,49 @@ struct Hold {
     reason: String,
 }
 
-async fn admin_hold(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>, Json(req): Json<Hold>) -> Result<Response, AdminApiError> {
+async fn admin_hold(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+    Json(req): Json<Hold>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     if !is_open(&row.status) {
         return Err(Fail::state("Only an open request can be put under a legal hold.").into());
     }
     let reason: String = req.reason.trim().chars().take(500).collect();
     if reason.is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A reason is required.", "/reason"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A reason is required.",
+            "/reason",
+        ));
     }
     body.hold = Some(reason.clone());
-    let status = if row.kind == "erasure" && matches!(row.status.as_str(), "scheduled" | "queued") { "blocked".to_string() } else { row.status.clone() };
+    let status = if row.kind == "erasure" && matches!(row.status.as_str(), "scheduled" | "queued") {
+        "blocked".to_string()
+    } else {
+        row.status.clone()
+    };
     save(&state, &mut row, &body, &status).await?;
-    event(&state, &id, &ctx.username, "hold-set", json!({"reason": reason})).await;
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    event(
+        &state,
+        &id,
+        &ctx.username,
+        "hold-set",
+        json!({"reason": reason}),
+    )
+    .await;
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
-async fn admin_release(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>) -> Result<Response, AdminApiError> {
+async fn admin_release(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     if body.hold.is_none() {
         return Err(Fail::state("This request has no hold of its own to release; a hold from the settings is removed there.").into());
@@ -1450,7 +2167,9 @@ async fn admin_release(State(state): State<AppState>, ctx: AdminCtx, Path(id): P
     if row.status == "blocked" {
         reevaluate_blocked(&state, &mut row, &mut body, &policy).await?;
     }
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy)}))))
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy)}),
+    )))
 }
 
 /// Most requests one bulk call may name.
@@ -1479,9 +2198,20 @@ struct Bulk {
 /// One action over several requests. Each request is handled exactly as its own call would be, so the
 /// checks, the trail and the notices are the same; one that is refused does not stop the others, and the
 /// answer lists the outcome of every id. A missing step-up proof refuses the whole call before any change.
-async fn admin_bulk(State(state): State<AppState>, ctx: AdminCtx, Json(req): Json<Bulk>) -> Result<Response, AdminApiError> {
-    if !matches!(req.action.as_str(), "approve" | "reject" | "extend" | "assign" | "hold" | "release-hold") {
-        return Err(AdminApiError::invalid("invalid", "The action is not one of approve, reject, extend, assign, hold or release-hold.", "/action"));
+async fn admin_bulk(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Json(req): Json<Bulk>,
+) -> Result<Response, AdminApiError> {
+    if !matches!(
+        req.action.as_str(),
+        "approve" | "reject" | "extend" | "assign" | "hold" | "release-hold"
+    ) {
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "The action is not one of approve, reject, extend, assign, hold or release-hold.",
+            "/action",
+        ));
     }
     let mut ids: Vec<String> = Vec::new();
     for id in &req.ids {
@@ -1490,34 +2220,103 @@ async fn admin_bulk(State(state): State<AppState>, ctx: AdminCtx, Json(req): Jso
         }
     }
     if ids.is_empty() || ids.len() > BULK_MAX {
-        return Err(AdminApiError::invalid("invalid", format!("Name between 1 and {BULK_MAX} requests."), "/ids"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            format!("Name between 1 and {BULK_MAX} requests."),
+            "/ids",
+        ));
     }
     let mut results = Vec::new();
     for id in &ids {
         let outcome = match req.action.as_str() {
-            "approve" => admin_approve(State(state.clone()), ctx.clone(), Path(id.clone()), Json(Note { note: req.note.clone() })).await,
-            "reject" => admin_reject(State(state.clone()), ctx.clone(), Path(id.clone()), Json(Reject { reason: req.reason.clone() })).await,
-            "extend" => admin_extend(State(state.clone()), ctx.clone(), Path(id.clone()), Json(Extend { days: req.days.unwrap_or(0), reason: req.reason.clone() })).await,
-            "assign" => admin_assign(State(state.clone()), ctx.clone(), Path(id.clone()), Json(Assign { assignee: req.assignee.clone() })).await,
-            "hold" => admin_hold(State(state.clone()), ctx.clone(), Path(id.clone()), Json(Hold { reason: req.reason.clone() })).await,
+            "approve" => {
+                admin_approve(
+                    State(state.clone()),
+                    ctx.clone(),
+                    Path(id.clone()),
+                    Json(Note {
+                        note: req.note.clone(),
+                    }),
+                )
+                .await
+            }
+            "reject" => {
+                admin_reject(
+                    State(state.clone()),
+                    ctx.clone(),
+                    Path(id.clone()),
+                    Json(Reject {
+                        reason: req.reason.clone(),
+                    }),
+                )
+                .await
+            }
+            "extend" => {
+                admin_extend(
+                    State(state.clone()),
+                    ctx.clone(),
+                    Path(id.clone()),
+                    Json(Extend {
+                        days: req.days.unwrap_or(0),
+                        reason: req.reason.clone(),
+                    }),
+                )
+                .await
+            }
+            "assign" => {
+                admin_assign(
+                    State(state.clone()),
+                    ctx.clone(),
+                    Path(id.clone()),
+                    Json(Assign {
+                        assignee: req.assignee.clone(),
+                    }),
+                )
+                .await
+            }
+            "hold" => {
+                admin_hold(
+                    State(state.clone()),
+                    ctx.clone(),
+                    Path(id.clone()),
+                    Json(Hold {
+                        reason: req.reason.clone(),
+                    }),
+                )
+                .await
+            }
             _ => admin_release(State(state.clone()), ctx.clone(), Path(id.clone())).await,
         };
         match outcome {
             Ok(_) => {
-                let status = state.store.dsr_get(id).await.ok().flatten().map(|r| r.status);
+                let status = state
+                    .store
+                    .dsr_get(id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|r| r.status);
                 results.push(json!({"id": id, "ok": true, "status": status}));
             }
             // The proof is the session's, not the request's: ask once, before anything else changed.
             Err(e) if e.code == "step_up_required" && results.is_empty() => return Err(e),
-            Err(e) => results.push(json!({"id": id, "ok": false, "code": e.code, "detail": e.detail})),
+            Err(e) => {
+                results.push(json!({"id": id, "ok": false, "code": e.code, "detail": e.detail}))
+            }
         }
     }
     let done = results.iter().filter(|r| r["ok"] == true).count();
-    Ok(no_store(Json(json!({"action": req.action, "results": results, "done": done, "failed": results.len() - done}))))
+    Ok(no_store(Json(
+        json!({"action": req.action, "results": results, "done": done, "failed": results.len() - done}),
+    )))
 }
 
 /// Run the pending step of one request now (the worker does the same on its tick).
-async fn admin_run(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<String>) -> Result<Response, AdminApiError> {
+async fn admin_run(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+    Path(id): Path<String>,
+) -> Result<Response, AdminApiError> {
     let (mut row, mut body, policy) = scoped(&state, &ctx, &id).await?;
     if row.kind == "erasure" {
         decision_step_up(&state, &ctx, &policy).await?;
@@ -1525,7 +2324,11 @@ async fn admin_run(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<
     if row.status == "failed" {
         body.attempts = 0;
         body.error = None;
-        let next = if row.kind == "erasure" { "scheduled" } else { "queued" };
+        let next = if row.kind == "erasure" {
+            "scheduled"
+        } else {
+            "queued"
+        };
         save(&state, &mut row, &body, next).await?;
         event(&state, &id, &ctx.username, "retry", json!({})).await;
     }
@@ -1536,8 +2339,12 @@ async fn admin_run(State(state): State<AppState>, ctx: AdminCtx, Path(id): Path<
         event(&state, &id, &ctx.username, "grace-skipped", json!({})).await;
     }
     work_one(&state, &id).await;
-    let (row, body, policy2) = scoped(&state, &ctx, &id).await.unwrap_or((row, body, policy));
-    Ok(no_store(Json(json!({"request": admin_view(&row, &body, &policy2)}))))
+    let (row, body, policy2) = scoped(&state, &ctx, &id)
+        .await
+        .unwrap_or((row, body, policy));
+    Ok(no_store(Json(
+        json!({"request": admin_view(&row, &body, &policy2)}),
+    )))
 }
 
 // ─── worker ───────────────────────────────────────────────────────────────────
@@ -1558,7 +2365,10 @@ async fn pass(state: &AppState) -> Result<(), mw_store::StoreError> {
     let at = now();
     for row in state.store.dsr_list_all().await? {
         // Finished requests only matter again when their retention ends.
-        if !is_open(&row.status) && !matches!(row.status.as_str(), "ready" | "downloaded") && row.updated_at + 30 * DAY > at {
+        if !is_open(&row.status)
+            && !matches!(row.status.as_str(), "ready" | "downloaded")
+            && row.updated_at + 30 * DAY > at
+        {
             continue;
         }
         // A request another replica is changing is picked up on the next pass.
@@ -1567,18 +2377,32 @@ async fn pass(state: &AppState) -> Result<(), mw_store::StoreError> {
     Ok(())
 }
 
-async fn reevaluate_blocked(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &Policy) -> Result<(), Fail> {
+async fn reevaluate_blocked(
+    state: &AppState,
+    row: &mut DsrRow,
+    body: &mut Body,
+    policy: &Policy,
+) -> Result<(), Fail> {
     if row.kind == "erasure" && policy.hold(body, &row.address).is_none() {
         body.grace_until = Some(now() + policy.n("dsr.erasure.graceDays") * DAY);
         save(state, row, body, "scheduled").await?;
-        event(state, &row.id, "system", "hold-cleared", json!({"graceUntil": body.grace_until})).await;
+        event(
+            state,
+            &row.id,
+            "system",
+            "hold-cleared",
+            json!({"graceUntil": body.grace_until}),
+        )
+        .await;
     }
     Ok(())
 }
 
 /// Do whatever is due for one request.
 pub(crate) async fn work_one(state: &AppState, id: &str) {
-    let Ok(Some(mut row)) = state.store.dsr_get(id).await else { return };
+    let Ok(Some(mut row)) = state.store.dsr_get(id).await else {
+        return;
+    };
     let mut body = body_of(&row);
     let policy = Policy::load(state, &row.domain, &row.address, &row.account_id).await;
     let at = now();
@@ -1590,7 +2414,9 @@ pub(crate) async fn work_one(state: &AppState, id: &str) {
                 event(state, id, "system", "lease-expired", json!({})).await;
                 run_export(state, &mut row, &mut body, &policy).await?;
             }
-            "scheduled" if body.grace_until.is_some_and(|g| g <= at) => run_erasure(state, &mut row, &mut body, &policy).await?,
+            "scheduled" if body.grace_until.is_some_and(|g| g <= at) => {
+                run_erasure(state, &mut row, &mut body, &policy).await?
+            }
             "blocked" => reevaluate_blocked(state, &mut row, &mut body, &policy).await?,
             "awaiting_confirmation" if row.created_at + CONFIRM_TTL_DAYS * DAY < at => {
                 body.cancelled_by = Some("system".into());
@@ -1600,31 +2426,45 @@ pub(crate) async fn work_one(state: &AppState, id: &str) {
             "ready" | "downloaded" if body.export.as_ref().is_some_and(|e| e.expires_at <= at) => {
                 let n = state.store.dsr_parts_delete(id).await?;
                 save(state, &mut row, &body, "expired").await?;
-                event(state, id, "system", "export-expired", json!({"partsDeleted": n})).await;
+                event(
+                    state,
+                    id,
+                    "system",
+                    "export-expired",
+                    json!({"partsDeleted": n}),
+                )
+                .await;
             }
-            s if !is_open(s) && row.updated_at + policy.n("dsr.retention.completedDays") * DAY < at => {
+            s if !is_open(s)
+                && row.updated_at + policy.n("dsr.retention.completedDays") * DAY < at =>
+            {
                 state.store.dsr_delete(id).await?;
                 return Ok(());
             }
-            s if is_open(s) => {
-                match due_state(&row, &policy, at) {
-                    "dueSoon" if !body.reminded => {
-                        body.reminded = true;
-                        let status = row.status.clone();
-                        save(state, &mut row, &body, &status).await?;
-                        event(state, id, "system", "due-soon", json!({"dueAt": row.due_at})).await;
-                        admin_signal(state, &policy, "dsr-request-due-soon", &row).await;
-                    }
-                    "overdue" if !body.overdue_flagged => {
-                        body.overdue_flagged = true;
-                        let status = row.status.clone();
-                        save(state, &mut row, &body, &status).await?;
-                        event(state, id, "system", "overdue", json!({"dueAt": row.due_at})).await;
-                        admin_signal(state, &policy, "dsr-request-overdue", &row).await;
-                    }
-                    _ => {}
+            s if is_open(s) => match due_state(&row, &policy, at) {
+                "dueSoon" if !body.reminded => {
+                    body.reminded = true;
+                    let status = row.status.clone();
+                    save(state, &mut row, &body, &status).await?;
+                    event(
+                        state,
+                        id,
+                        "system",
+                        "due-soon",
+                        json!({"dueAt": row.due_at}),
+                    )
+                    .await;
+                    admin_signal(state, &policy, "dsr-request-due-soon", &row).await;
                 }
-            }
+                "overdue" if !body.overdue_flagged => {
+                    body.overdue_flagged = true;
+                    let status = row.status.clone();
+                    save(state, &mut row, &body, &status).await?;
+                    event(state, id, "system", "overdue", json!({"dueAt": row.due_at})).await;
+                    admin_signal(state, &policy, "dsr-request-overdue", &row).await;
+                }
+                _ => {}
+            },
             _ => {}
         }
         Ok(())
@@ -1637,7 +2477,12 @@ pub(crate) async fn work_one(state: &AppState, id: &str) {
     }
 }
 
-async fn run_export(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &Policy) -> Result<(), Fail> {
+async fn run_export(
+    state: &AppState,
+    row: &mut DsrRow,
+    body: &mut Body,
+    policy: &Policy,
+) -> Result<(), Fail> {
     body.lease_until = now() + 600;
     body.attempts += 1;
     save(state, row, body, "processing").await?;
@@ -1670,7 +2515,8 @@ async fn run_export(state: &AppState, row: &mut DsrRow, body: &mut Body, policy:
             other => policy.b(&format!("dsr.export.include.{other}")),
         };
         if !enabled {
-            info.sections.push(json!({"name": name, "included": false, "reason": "switchedOff"}));
+            info.sections
+                .push(json!({"name": name, "included": false, "reason": "switchedOff"}));
             info.done.push((*name).into());
             continue;
         }
@@ -1703,9 +2549,20 @@ async fn run_export(state: &AppState, row: &mut DsrRow, body: &mut Body, policy:
     if let Some(e) = failure {
         body.export = Some(info);
         body.error = Some(e.clone());
-        let status = if body.attempts >= 3 { "failed" } else { "queued" };
+        let status = if body.attempts >= 3 {
+            "failed"
+        } else {
+            "queued"
+        };
         save(state, row, body, status).await?;
-        event(state, &row.id, "system", "export-error", json!({"error": e, "attempt": body.attempts})).await;
+        event(
+            state,
+            &row.id,
+            "system",
+            "export-error",
+            json!({"error": e, "attempt": body.attempts}),
+        )
+        .await;
         return Ok(());
     }
     info.complete = !info.sections.iter().any(|s| s["reason"] == "sizeCap");
@@ -1716,19 +2573,43 @@ async fn run_export(state: &AppState, row: &mut DsrRow, body: &mut Body, policy:
     });
     let manifest = serde_json::to_vec_pretty(&manifest).unwrap_or_default();
     info.bytes += manifest.len() as u64;
-    state.store.dsr_part_put(&row.id, "manifest.json", &manifest, seal).await?;
+    state
+        .store
+        .dsr_part_put(&row.id, "manifest.json", &manifest, seal)
+        .await?;
     info.expires_at = now() + policy.n("dataExport.linkHours") * 3600;
     body.export = Some(info);
     body.answered_at = Some(now());
     body.error = None;
     save(state, row, body, "ready").await?;
-    event(state, &row.id, "system", "export-ready", json!({"bytes": body.export.as_ref().map(|e| e.bytes)})).await;
-    notice(state, row, body, policy, "Your data export is ready", "Your data export is ready. Download it from Settings > Privacy & data. You will be asked for your password.", false, policy.text("dsr.text.completion", &body.locale));
+    event(
+        state,
+        &row.id,
+        "system",
+        "export-ready",
+        json!({"bytes": body.export.as_ref().map(|e| e.bytes)}),
+    )
+    .await;
+    notice(
+        state,
+        row,
+        body,
+        policy,
+        "Your data export is ready",
+        "Your data export is ready. Download it from Settings > Privacy & data. You will be asked for your password.",
+        false,
+        policy.text("dsr.text.completion", &body.locale),
+    );
     admin_signal(state, policy, "dsr-export-ready", row).await;
     Ok(())
 }
 
-async fn run_erasure(state: &AppState, row: &mut DsrRow, body: &mut Body, policy: &Policy) -> Result<(), Fail> {
+async fn run_erasure(
+    state: &AppState,
+    row: &mut DsrRow,
+    body: &mut Body,
+    policy: &Policy,
+) -> Result<(), Fail> {
     if let Some(h) = policy.hold(body, &row.address) {
         save(state, row, body, "blocked").await?;
         event(state, &row.id, "system", "blocked-by-hold", h).await;
@@ -1740,7 +2621,16 @@ async fn run_erasure(state: &AppState, row: &mut DsrRow, body: &mut Body, policy
     save(state, row, body, "processing").await?;
     // Tell the person while their inbox still exists; the message is the last
     // thing put there.
-    notice(state, row, body, policy, "Your account data is being erased", "Your erasure request is being carried out. Mail kept on your mail provider's server is not deleted by this server.", false, policy.text("dsr.text.completion", &body.locale));
+    notice(
+        state,
+        row,
+        body,
+        policy,
+        "Your account data is being erased",
+        "Your erasure request is being carried out. Mail kept on your mail provider's server is not deleted by this server.",
+        false,
+        policy.text("dsr.text.completion", &body.locale),
+    );
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let subj = subj_of(state, row, body).await;
     let erased = dsr_data::erase(state, &subj, Some(&row.id)).await;
@@ -1751,10 +2641,21 @@ async fn run_erasure(state: &AppState, row: &mut DsrRow, body: &mut Body, policy
     }
     if !erased.errors.is_empty() || erased.remaining > 0 {
         body.error = Some(erased.errors.join("; "));
-        let status = if body.attempts >= 3 { "failed" } else { "scheduled" };
+        let status = if body.attempts >= 3 {
+            "failed"
+        } else {
+            "scheduled"
+        };
         body.grace_until = Some(now() + 60);
         save(state, row, body, status).await?;
-        event(state, &row.id, "system", "erasure-error", json!({"errors": erased.errors, "remaining": erased.remaining})).await;
+        event(
+            state,
+            &row.id,
+            "system",
+            "erasure-error",
+            json!({"errors": erased.errors, "remaining": erased.remaining}),
+        )
+        .await;
         return Ok(());
     }
     let completed_at = now();
@@ -1765,7 +2666,12 @@ async fn run_erasure(state: &AppState, row: &mut DsrRow, body: &mut Body, policy
         {"item": "mail on the upstream mail server", "reason": "held by the mail provider; this server removed its link to it"},
     ]);
     let mut digest_input = serde_json::to_string(&erased.counts).unwrap_or_default();
-    digest_input.push_str(&format!("|{}|{}|{}", row.id, crate::push_relay::hash_token(&row.address), completed_at));
+    digest_input.push_str(&format!(
+        "|{}|{}|{}",
+        row.id,
+        crate::push_relay::hash_token(&row.address),
+        completed_at
+    ));
     let digest = crate::push_relay::hash_token(&digest_input);
     body.completion = Some(json!({
         "completedAt": completed_at, "deleted": erased.counts, "exportPartsDeleted": export_parts,
@@ -1774,7 +2680,14 @@ async fn run_erasure(state: &AppState, row: &mut DsrRow, body: &mut Body, policy
     body.answered_at = Some(completed_at);
     body.error = None;
     save(state, row, body, "completed").await?;
-    event(state, &row.id, "system", "erasure-completed", json!({"digest": digest})).await;
+    event(
+        state,
+        &row.id,
+        "system",
+        "erasure-completed",
+        json!({"digest": digest}),
+    )
+    .await;
     admin_signal(state, policy, "dsr-erasure-completed", row).await;
     Ok(())
 }

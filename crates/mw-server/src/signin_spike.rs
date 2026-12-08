@@ -186,7 +186,11 @@ impl Persisted {
         (self.version == 1
             && self.slots.len() == SLOTS
             && self.history.len() <= HISTORY * 2
-            && self.global.iter().chain(self.slots.iter().flatten()).all(|e| e.v.is_finite() && e.v >= 0.0))
+            && self
+                .global
+                .iter()
+                .chain(self.slots.iter().flatten())
+                .all(|e| e.v.is_finite() && e.v >= 0.0))
         .then_some(self)
     }
 }
@@ -213,7 +217,11 @@ impl Bucket {
             f64::from(self.failures),
             self.sources.len() as f64,
             self.names.len() as f64,
-            if total > 0.0 { f64::from(self.failures) / total } else { 0.0 },
+            if total > 0.0 {
+                f64::from(self.failures) / total
+            } else {
+                0.0
+            },
             sprayers as f64,
         ]
     }
@@ -312,7 +320,10 @@ impl Detector {
             let mut t = self.p.last_bucket + BUCKET_SECS;
             let mut filled = 0;
             while t < start && filled < MAX_FILLED_GAP_BUCKETS {
-                self.bucket = Bucket { start: t, ..Default::default() };
+                self.bucket = Bucket {
+                    start: t,
+                    ..Default::default()
+                };
                 self.close_bucket(cfg);
                 t += BUCKET_SECS;
                 filled += 1;
@@ -322,13 +333,19 @@ impl Detector {
             let mut t = self.p.last_bucket + BUCKET_SECS;
             let mut filled = 0;
             while t < start && filled < MAX_FILLED_GAP_BUCKETS {
-                self.bucket = Bucket { start: t, ..Default::default() };
+                self.bucket = Bucket {
+                    start: t,
+                    ..Default::default()
+                };
                 self.close_bucket(cfg);
                 t += BUCKET_SECS;
                 filled += 1;
             }
         }
-        self.bucket = Bucket { start, ..Default::default() };
+        self.bucket = Bucket {
+            start,
+            ..Default::default()
+        };
     }
 
     pub(crate) fn record_success(&mut self, now: i64, cfg: &Config) {
@@ -406,8 +423,7 @@ impl Detector {
                 obs[0] >= floors[0] * factor
                     && obs[3] >= (base[3] * cfg.multiplier).clamp(floors[3], 0.9) * factor.max(0.8)
             } else {
-                obs[m] >= floors[m] * factor
-                    && obs[m] >= base[m].max(1.0) * cfg.multiplier * factor
+                obs[m] >= floors[m] * factor && obs[m] >= base[m].max(1.0) * cfg.multiplier * factor
             };
             if over {
                 score += if m == 4 { 2 } else { 1 };
@@ -460,7 +476,9 @@ pub(crate) async fn load(
     let Some(raw) = store.get_setting(STORE_KEY).await? else {
         return Ok(None);
     };
-    Ok(serde_json::from_str::<Persisted>(&raw).ok().and_then(Persisted::sane))
+    Ok(serde_json::from_str::<Persisted>(&raw)
+        .ok()
+        .and_then(Persisted::sane))
 }
 pub(crate) async fn save(store: &mw_store::Store, p: &Persisted) {
     if let Ok(json) = serde_json::to_string(p)
@@ -480,18 +498,20 @@ async fn ensure_loaded(store: &mw_store::Store) -> bool {
 }
 async fn ensure_loaded_in(cell: &tokio::sync::OnceCell<()>, store: &mw_store::Store) -> bool {
     cell.get_or_try_init(|| async {
-            match load(store).await {
-                Ok(Some(p)) => *lock() = Detector::new(Some(p)),
-                Ok(None) => {}
-                Err(error) => {
-                    tracing::warn!("sign-in spike baseline not read; retried on the next sign-in: {error}");
-                    return Err(());
-                }
+        match load(store).await {
+            Ok(Some(p)) => *lock() = Detector::new(Some(p)),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(
+                    "sign-in spike baseline not read; retried on the next sign-in: {error}"
+                );
+                return Err(());
             }
-            Ok(())
-        })
-        .await
-        .is_ok()
+        }
+        Ok(())
+    })
+    .await
+    .is_ok()
 }
 
 pub(crate) async fn config(state: &AppState) -> Config {
@@ -510,11 +530,11 @@ pub(crate) fn is_heightened() -> bool {
 }
 pub(crate) fn pressure(tier: Tier) -> Pressure {
     let cfg = Config::from_values(&sec_cfg::snapshot(PREFIX));
-    if tier != Tier::Unknown
-        || !cfg.enabled
-        || !lock().heightened(chrono::Utc::now().timestamp())
-    {
-        return Pressure { challenge: false, pace_percent: None };
+    if tier != Tier::Unknown || !cfg.enabled || !lock().heightened(chrono::Utc::now().timestamp()) {
+        return Pressure {
+            challenge: false,
+            pace_percent: None,
+        };
     }
     Pressure {
         challenge: cfg.force_challenge,
@@ -525,7 +545,10 @@ pub(crate) fn pressure(tier: Tier) -> Pressure {
 /// Called for every authentication event (`signin_guard::observe`).
 pub(crate) async fn observe(state: &AppState, event: &SigninEvent) {
     let credential_failure = event.result == "failure"
-        && matches!(event.reason.as_str(), "auth-rejected" | "credential-rejected");
+        && matches!(
+            event.reason.as_str(),
+            "auth-rejected" | "credential-rejected"
+        );
     if event.result != "success" && !credential_failure {
         return;
     }
@@ -546,7 +569,11 @@ pub(crate) async fn observe(state: &AppState, event: &SigninEvent) {
     }
     let secret = state.store.signin_challenge_secret("spike");
     let key = |domain: &str, v: &str| {
-        u64::from_le_bytes(sec_cfg::keyed_hash(&secret, domain, v)[..8].try_into().unwrap())
+        u64::from_le_bytes(
+            sec_cfg::keyed_hash(&secret, domain, v)[..8]
+                .try_into()
+                .unwrap(),
+        )
     };
     let source = key("src", &trust_tier::source_key(ip).to_string());
     let name = key("user", &event.username_attempted.trim().to_lowercase());
@@ -556,11 +583,13 @@ pub(crate) async fn observe(state: &AppState, event: &SigninEvent) {
         tracing::warn!("sign-in spike: heightened mode on ({})", signals.join(", "));
         crate::audit::security_event(
             state,
-            crate::audit::SecurityEvent::system("signin-spike-heightened").detail(serde_json::json!({
-                "signals": signals,
-                "durationSecs": cfg.duration_secs,
-                "metrics": status["metrics"],
-            })),
+            crate::audit::SecurityEvent::system("signin-spike-heightened").detail(
+                serde_json::json!({
+                    "signals": signals,
+                    "durationSecs": cfg.duration_secs,
+                    "metrics": status["metrics"],
+                }),
+            ),
         )
         .await;
     }
@@ -667,7 +696,10 @@ mod tests {
         // The signature itself (sources that each tried three or more names) is
         // detected and weighs two.
         let (score, names) = d.signals(&c, t + 250, 1.0);
-        assert!(names.contains(&"distributedSources") && score >= 3, "{names:?} {score}");
+        assert!(
+            names.contains(&"distributedSources") && score >= 3,
+            "{names:?} {score}"
+        );
         // A pure volume spike from few sources and names, with many successes
         // alongside, is a single signal and does not trigger.
         let mut d2 = Detector::new(None);
@@ -678,7 +710,10 @@ mod tests {
 
     #[test]
     fn growth_ramp_is_absorbed_and_never_trips() {
-        let c = Config { warmup_buckets: 12, ..cfg() };
+        let c = Config {
+            warmup_buckets: 12,
+            ..cfg()
+        };
         let mut d = Detector::new(None);
         let mut t = start(T0);
         // Ten weeks of 5-minute buckets, failures per bucket growing 3x overall
@@ -710,16 +745,25 @@ mod tests {
             t += BUCKET_SECS;
         }
         assert!(entered);
-        assert!(d.heightened(t - 10), "still heightened while the attack continues");
+        assert!(
+            d.heightened(t - 10),
+            "still heightened while the attack continues"
+        );
         // Close the last attack bucket by moving on, then compare.
         d.record_success(t + BUCKET_SECS, &c);
         let after = d.baseline(t)[0];
-        assert!(after < before * 1.2 + 1.0, "baseline moved from {before} to {after}");
+        assert!(
+            after < before * 1.2 + 1.0,
+            "baseline moved from {before} to {after}"
+        );
     }
 
     #[test]
     fn heightened_mode_expires_with_hysteresis() {
-        let c = Config { duration_secs: 600, ..cfg() };
+        let c = Config {
+            duration_secs: 600,
+            ..cfg()
+        };
         let mut d = Detector::new(None);
         let t = learn(&mut d, &c, T0, 30, 5);
         assert!(bucket(&mut d, &c, t, 900, 300, 4, 0).is_some());
@@ -745,7 +789,11 @@ mod tests {
         assert!(bucket(&mut d, &c, t, 900, 300, 4, 0).is_some());
         d.record_success(t + BUCKET_SECS, &c);
         let json = serde_json::to_string(d.persisted()).unwrap();
-        assert!(json.len() < 64 * 1024, "bounded document, got {}", json.len());
+        assert!(
+            json.len() < 64 * 1024,
+            "bounded document, got {}",
+            json.len()
+        );
         let revived = Detector::new(serde_json::from_str::<Persisted>(&json).ok());
         assert!(revived.warmed_up(&c));
         assert!(revived.heightened(t + 100));
@@ -779,7 +827,10 @@ mod tests {
             .await
             .unwrap();
         broken.close().await;
-        assert!(load(&broken).await.is_err(), "a store error is not an empty baseline");
+        assert!(
+            load(&broken).await.is_err(),
+            "a store error is not an empty baseline"
+        );
         let cell = tokio::sync::OnceCell::new();
         assert!(!ensure_loaded_in(&cell, &broken).await);
         assert!(!cell.initialized(), "a failed load must stay retryable");
@@ -810,6 +861,9 @@ mod tests {
         // Two days of silence (a stop), then an event.
         d.record_success(t + 2 * 86_400, &c);
         assert!(d.persisted().observed_buckets <= observed + 1 + MAX_FILLED_GAP_BUCKETS as u64);
-        assert!(d.baseline(t)[0] > 0.5, "the baseline is not zeroed by the stop");
+        assert!(
+            d.baseline(t)[0] > 0.5,
+            "the baseline is not zeroed by the stop"
+        );
     }
 }

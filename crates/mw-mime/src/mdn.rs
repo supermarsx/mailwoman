@@ -455,19 +455,26 @@ pub fn parse_mdn(raw: &[u8]) -> Option<MdnReport> {
     {
         return None;
     }
-    let PartType::Multipart(children) = &message.root_part().body else { return None };
-    let mut reports = children.iter().filter_map(|id| message.parts.get(*id as usize)).filter(|p| {
-        p.content_type().is_some_and(|ct| {
-            ct.ctype().eq_ignore_ascii_case("message")
-                && ct.subtype().is_some_and(|s| {
-                    s.eq_ignore_ascii_case("disposition-notification")
-                        || s.eq_ignore_ascii_case("global-disposition-notification")
-                })
-        })
-    });
+    let PartType::Multipart(children) = &message.root_part().body else {
+        return None;
+    };
+    let mut reports = children
+        .iter()
+        .filter_map(|id| message.parts.get(*id as usize))
+        .filter(|p| {
+            p.content_type().is_some_and(|ct| {
+                ct.ctype().eq_ignore_ascii_case("message")
+                    && ct.subtype().is_some_and(|s| {
+                        s.eq_ignore_ascii_case("disposition-notification")
+                            || s.eq_ignore_ascii_case("global-disposition-notification")
+                    })
+            })
+        });
     let part = reports.next()?;
     let contents = part.contents();
-    if reports.next().is_some() || contents.len() > MAX_FIELD_BYTES { return None; }
+    if reports.next().is_some() || contents.len() > MAX_FIELD_BYTES {
+        return None;
+    }
     parse_fields(&String::from_utf8_lossy(contents))
 }
 

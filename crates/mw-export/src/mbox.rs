@@ -211,9 +211,14 @@ mod tests {
     fn the_incremental_splitter_matches_split_for_every_piece_size() {
         let mut mbox = Vec::new();
         for i in 0..20 {
-            mbox.extend_from_slice(format!("From sender{i}@example.org Mon Jan  1 00:00:00 2024\r\n").as_bytes());
             mbox.extend_from_slice(
-                format!("Subject: m{i}\r\n\r\nbody {i}\r\n>From quoted\r\nFrom: not a separator\r\n").as_bytes(),
+                format!("From sender{i}@example.org Mon Jan  1 00:00:00 2024\r\n").as_bytes(),
+            );
+            mbox.extend_from_slice(
+                format!(
+                    "Subject: m{i}\r\n\r\nbody {i}\r\n>From quoted\r\nFrom: not a separator\r\n"
+                )
+                .as_bytes(),
             );
             if i % 3 == 0 {
                 mbox.extend_from_slice(b"\r\n");

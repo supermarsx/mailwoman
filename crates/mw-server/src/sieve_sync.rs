@@ -122,10 +122,16 @@ pub(crate) async fn context(
     }
     let policy = mw_sieve::policy::Policy {
         max_script_bytes: Some(
-            setting(state, "sieve.maxScriptBytes", &subject, json!(65536), resolved)
-                .await?
-                .as_u64()
-                .unwrap_or(65536) as usize,
+            setting(
+                state,
+                "sieve.maxScriptBytes",
+                &subject,
+                json!(65536),
+                resolved,
+            )
+            .await?
+            .as_u64()
+            .unwrap_or(65536) as usize,
         ),
         max_scripts: Some(
             setting(state, "sieve.maxScripts", &subject, json!(5), resolved)
@@ -139,27 +145,51 @@ pub(crate) async fn context(
                 .as_u64()
                 .unwrap_or(4) as usize,
         ),
-        raw_edit: setting(state, "cap.sieve.raw_edit", &subject, json!(false), resolved)
-            .await?
-            .as_bool()
-            .unwrap_or(false),
-        forward_external: setting(state, "cap.sieve.forward_external", &subject, json!(false), resolved)
-            .await?
-            .as_bool()
-            .unwrap_or(false),
-        vacation_allowed: setting(state, "sieve.vacationAllowed", &subject, json!(false), resolved)
-            .await?
-            .as_bool()
-            .unwrap_or(false),
-        allowed_extensions: setting(state, "sieve.allowedExtensions", &subject, Value::Null, resolved)
-            .await?
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_str)
-                    .map(|s| s.to_ascii_lowercase())
-                    .collect()
-            }),
+        raw_edit: setting(
+            state,
+            "cap.sieve.raw_edit",
+            &subject,
+            json!(false),
+            resolved,
+        )
+        .await?
+        .as_bool()
+        .unwrap_or(false),
+        forward_external: setting(
+            state,
+            "cap.sieve.forward_external",
+            &subject,
+            json!(false),
+            resolved,
+        )
+        .await?
+        .as_bool()
+        .unwrap_or(false),
+        vacation_allowed: setting(
+            state,
+            "sieve.vacationAllowed",
+            &subject,
+            json!(false),
+            resolved,
+        )
+        .await?
+        .as_bool()
+        .unwrap_or(false),
+        allowed_extensions: setting(
+            state,
+            "sieve.allowedExtensions",
+            &subject,
+            Value::Null,
+            resolved,
+        )
+        .await?
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(|s| s.to_ascii_lowercase())
+                .collect()
+        }),
         own_domains: state
             .store
             .policy_domain_family(&domain)
@@ -333,7 +363,9 @@ pub(crate) async fn upload_limit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mw_store::settings_policy::{SettingPolicyRow, SettingScope, SettingSubject, SettingValueRow};
+    use mw_store::settings_policy::{
+        SettingPolicyRow, SettingScope, SettingSubject, SettingValueRow,
+    };
 
     /// t34-e11: the seven Sieve keys resolved together at one revision equal
     /// the seven resolved one by one on the same settings state, with a global
@@ -342,52 +374,143 @@ mod tests {
     /// what lets the bounded-mode gate in [`context`] be removed later.
     #[tokio::test]
     async fn sieve_keys_resolved_together_equal_keys_resolved_separately() {
-        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
         let user = "person@sieve-eq.test";
         let account = store
             .create_account(
                 &mw_store::NewAccount {
-                    kind: mw_store::AccountKind::Imap, host: "127.0.0.1", port: 9, tls: "starttls",
-                    username: user, sync_policy_json: "{}",
+                    kind: mw_store::AccountKind::Imap,
+                    host: "127.0.0.1",
+                    port: 9,
+                    tls: "starttls",
+                    username: user,
+                    sync_policy_json: "{}",
                 },
-                &mw_store::Credentials { username: user.into(), password: "x".into() },
+                &mw_store::Credentials {
+                    username: user.into(),
+                    password: "x".into(),
+                },
             )
             .await
             .unwrap();
         let policy = |key: &str, value: &str, allow_user_override: bool| SettingPolicyRow {
-            key: key.into(), global_value: Some(value.into()), allow_user_override,
-            global_locked: false, updated_by: "t34-e11".into(), updated_at: 1,
+            key: key.into(),
+            global_value: Some(value.into()),
+            allow_user_override,
+            global_locked: false,
+            updated_by: "t34-e11".into(),
+            updated_at: 1,
         };
         let value = |scope: SettingScope, scope_id: &str, key: &str, value: &str| SettingValueRow {
-            scope, scope_id: scope_id.into(), key: key.into(), value: value.into(),
-            locked: false, updated_by: "t34-e11".into(), updated_at: 1,
+            scope,
+            scope_id: scope_id.into(),
+            key: key.into(),
+            value: value.into(),
+            locked: false,
+            updated_by: "t34-e11".into(),
+            updated_at: 1,
         };
-        store.put_setting_policy(&policy("sieve.maxScripts", "7", false)).await.unwrap();
-        store.put_setting_policy(&policy("sieve.maxScriptBytes", "4096", true)).await.unwrap();
-        store.put_setting_value(&value(SettingScope::Domain, "sieve-eq.test", "sieve.maxRedirects", "2")).await.unwrap();
-        store.put_setting_value(&value(SettingScope::Domain, "sieve-eq.test", "cap.sieve.raw_edit", "true")).await.unwrap();
-        store.put_setting_value(&value(SettingScope::AdminUser, &account, "sieve.vacationAllowed", "true")).await.unwrap();
-        store.put_setting_value(&value(SettingScope::User, &account, "sieve.maxScriptBytes", "1000")).await.unwrap();
-        let subject = SettingSubject { personal_owner: None, domain: "sieve-eq.test", account_id: &account, address: user };
+        store
+            .put_setting_policy(&policy("sieve.maxScripts", "7", false))
+            .await
+            .unwrap();
+        store
+            .put_setting_policy(&policy("sieve.maxScriptBytes", "4096", true))
+            .await
+            .unwrap();
+        store
+            .put_setting_value(&value(
+                SettingScope::Domain,
+                "sieve-eq.test",
+                "sieve.maxRedirects",
+                "2",
+            ))
+            .await
+            .unwrap();
+        store
+            .put_setting_value(&value(
+                SettingScope::Domain,
+                "sieve-eq.test",
+                "cap.sieve.raw_edit",
+                "true",
+            ))
+            .await
+            .unwrap();
+        store
+            .put_setting_value(&value(
+                SettingScope::AdminUser,
+                &account,
+                "sieve.vacationAllowed",
+                "true",
+            ))
+            .await
+            .unwrap();
+        store
+            .put_setting_value(&value(
+                SettingScope::User,
+                &account,
+                "sieve.maxScriptBytes",
+                "1000",
+            ))
+            .await
+            .unwrap();
+        let subject = SettingSubject {
+            personal_owner: None,
+            domain: "sieve-eq.test",
+            account_id: &account,
+            address: user,
+        };
         let revision = store.settings_read_revision().await.unwrap();
         let together = settings_registry::effective_all_at_revision(
-            &store, &subject, |def| POLICY_KEYS.contains(&def.key), &revision).await.unwrap();
-        assert_eq!(together.len(), POLICY_KEYS.len(), "every Sieve key is a registry key");
+            &store,
+            &subject,
+            |def| POLICY_KEYS.contains(&def.key),
+            &revision,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            together.len(),
+            POLICY_KEYS.len(),
+            "every Sieve key is a registry key"
+        );
         for key in POLICY_KEYS {
-            let alone = settings_registry::effective_for(&store, key, &subject).await.unwrap()
+            let alone = settings_registry::effective_for(&store, key, &subject)
+                .await
+                .unwrap()
                 .unwrap_or_else(|| panic!("{key} resolves alone"));
-            let joint = together.iter().find(|v| v.key == key).unwrap_or_else(|| panic!("{key} resolves together"));
+            let joint = together
+                .iter()
+                .find(|v| v.key == key)
+                .unwrap_or_else(|| panic!("{key} resolves together"));
             assert_eq!(joint.value, alone.value, "{key}");
         }
-        let get = |key: &str| together.iter().find(|v| v.key == key).unwrap().value.clone();
+        let get = |key: &str| {
+            together
+                .iter()
+                .find(|v| v.key == key)
+                .unwrap()
+                .value
+                .clone()
+        };
         // The overrides took effect, so the equality above is not default-vs-default.
         assert_eq!(get("sieve.maxScripts"), json!(7), "global policy");
         assert_eq!(get("sieve.maxRedirects"), json!(2), "domain value");
         assert_eq!(get("cap.sieve.raw_edit"), json!(true), "domain value");
-        assert_eq!(get("sieve.vacationAllowed"), json!(true), "admin-set user value");
+        assert_eq!(
+            get("sieve.vacationAllowed"),
+            json!(true),
+            "admin-set user value"
+        );
         // These are administrator policy keys: a row the user wrote for one is
         // not applied, by either resolver (both give the global policy value).
-        assert_eq!(get("sieve.maxScriptBytes"), json!(4096), "a user's own row does not override");
+        assert_eq!(
+            get("sieve.maxScriptBytes"),
+            json!(4096),
+            "a user's own row does not override"
+        );
         store.close().await;
     }
 }

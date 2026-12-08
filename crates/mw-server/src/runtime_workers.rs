@@ -126,7 +126,10 @@ mod tests {
         for unset in ["", "  ", "auto", "AUTO"] {
             assert_eq!(resolve(Some(unset), None, Some(8)).unwrap().workers, 8);
         }
-        assert_eq!(resolve(None, None, Some(5000)).unwrap().workers, MAX_WORKERS);
+        assert_eq!(
+            resolve(None, None, Some(5000)).unwrap().workers,
+            MAX_WORKERS
+        );
         let unknown = resolve(None, None, None).unwrap();
         assert_eq!((unknown.workers, unknown.source), (1, Source::Fallback));
     }
@@ -137,7 +140,15 @@ mod tests {
         assert_eq!((plan.workers, plan.source), (128, Source::Configured));
         assert_eq!(resolve(Some(" 1 "), None, Some(4)).unwrap().workers, 1);
         assert_eq!(resolve(Some("1024"), None, Some(4)).unwrap().workers, 1024);
-        for bad in ["0", "1025", "-1", "4.5", "four", "1e3", "99999999999999999999999"] {
+        for bad in [
+            "0",
+            "1025",
+            "-1",
+            "4.5",
+            "four",
+            "1e3",
+            "99999999999999999999999",
+        ] {
             let error = resolve(Some(bad), None, Some(4)).unwrap_err();
             assert!(error.starts_with(ENV), "{bad}: {error}");
         }
@@ -147,11 +158,18 @@ mod tests {
     fn tokio_variable_is_honoured_only_without_the_knob_and_under_the_same_bounds() {
         let plan = resolve(None, Some("6"), Some(4)).unwrap();
         assert_eq!((plan.workers, plan.source), (6, Source::TokioEnvironment));
-        assert!(resolve(None, Some("0"), Some(4)).unwrap_err().starts_with(TOKIO_ENV));
+        assert!(
+            resolve(None, Some("0"), Some(4))
+                .unwrap_err()
+                .starts_with(TOKIO_ENV)
+        );
         assert!(resolve(None, Some("x"), Some(4)).is_err());
         // The knob set to a valid value overrides an invalid tokio value.
         assert_eq!(resolve(Some("2"), Some("x"), Some(4)).unwrap().workers, 2);
-        assert_eq!(resolve(Some("auto"), Some("3"), Some(4)).unwrap().workers, 3);
+        assert_eq!(
+            resolve(Some("auto"), Some("3"), Some(4)).unwrap().workers,
+            3
+        );
     }
 
     #[test]

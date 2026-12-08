@@ -440,7 +440,11 @@ mod bench {
         for &b in data {
             crc ^= u32::from(b);
             for _ in 0..8 {
-                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
             }
         }
         !crc
@@ -495,28 +499,41 @@ mod bench {
         let medium = png(640, 400);
         let t = Instant::now();
         super::reencode_image(&small).expect("small");
-        println!("cold first call (module compile + 200x120): {:?}", t.elapsed());
+        println!(
+            "cold first call (module compile + 200x120): {:?}",
+            t.elapsed()
+        );
         for (name, image) in [("200x120", &small), ("640x400", &medium)] {
             let t = Instant::now();
             let mut out = 0;
             for _ in 0..5 {
                 out = super::reencode_image(image).expect("reencode").len();
             }
-            println!("warm {name}: in {} B out {out} B, {:?} per image", image.len(), t.elapsed() / 5);
+            println!(
+                "warm {name}: in {} B out {out} B, {:?} per image",
+                image.len(),
+                t.elapsed() / 5
+            );
         }
         for threads in [1usize, 2, 4, 8] {
             let t = Instant::now();
             let handles: Vec<_> = (0..threads * 4)
                 .map(|_| {
                     let image = medium.clone();
-                    std::thread::spawn(move || super::reencode_image(&image).expect("reencode").len())
+                    std::thread::spawn(move || {
+                        super::reencode_image(&image).expect("reencode").len()
+                    })
                 })
                 .collect();
             // Run `threads` at a time by joining sequentially in waves.
             for h in handles {
                 h.join().unwrap();
             }
-            println!("{} jobs of 640x400 with {threads}-wide waves: {:?}", threads * 4, t.elapsed());
+            println!(
+                "{} jobs of 640x400 with {threads}-wide waves: {:?}",
+                threads * 4,
+                t.elapsed()
+            );
         }
     }
 }

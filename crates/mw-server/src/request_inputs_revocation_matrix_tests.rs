@@ -324,7 +324,11 @@ fn refused(sent: &Sent, path: &str, case: &str, same: bool) {
     // /api/me answers a held account (it is the one route that must).
     if path == "/api/me" && case == "password-change" {
         assert_eq!(sent.status, StatusCode::OK, "{label}: {}", sent.body);
-        assert_eq!(sent.body["passwordChangeRequired"], true, "{label}: {}", sent.body);
+        assert_eq!(
+            sent.body["passwordChangeRequired"], true,
+            "{label}: {}",
+            sent.body
+        );
         return;
     }
     if path != "/api/bootstrap" {
@@ -373,7 +377,10 @@ async fn case(url: String, route: &'static str, case: &'static str, same: bool) 
     let m = Matrix::new(url).await;
     // t50hp-e9: the customization read carries the account check.
     let uri = if route == "customization" {
-        format!("/api/account/appearance/customization?accountId={}", m.account)
+        format!(
+            "/api/account/appearance/customization?accountId={}",
+            m.account
+        )
     } else {
         route.to_owned()
     };

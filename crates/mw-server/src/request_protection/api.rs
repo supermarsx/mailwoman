@@ -139,11 +139,7 @@ async fn subjects(
     state.request_protection.flush_for_read().await;
     let rows = state
         .store
-        .request_protection_rows(
-            chrono::Utc::now().timestamp(),
-            cursor,
-            limit,
-        )
+        .request_protection_rows(chrono::Utc::now().timestamp(), cursor, limit)
         .await
         .map_err(|_| super::unavailable())?;
     let cursor = if rows.len() == limit {
@@ -201,7 +197,9 @@ async fn events(
         .await
         .map_err(|_| super::unavailable())?
         .1;
-    Ok(private(json!({"events":rows,"cursor":cursor,"total":total})))
+    Ok(private(
+        json!({"events":rows,"cursor":cursor,"total":total}),
+    ))
 }
 async fn clear(
     State(state): State<AppState>,

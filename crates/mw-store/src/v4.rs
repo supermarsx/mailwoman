@@ -313,7 +313,7 @@ impl Store {
 
     /// Legacy unscoped cache inspection, never a current owner/content proof.
     /// Production verdict readers must use a freshly minted VerdictSource.
-    #[deprecated(note="use security_verdict_cached with an owned VerdictSource")]
+    #[deprecated(note = "use security_verdict_cached with an owned VerdictSource")]
     pub async fn get_security_verdict(
         &self,
         email_id: &str,
@@ -339,8 +339,11 @@ impl Store {
         account_id: &str,
         email_ids: &[String],
     ) -> Result<std::collections::HashMap<String, Vec<u8>>, StoreError> {
-        let rows=email_ids.iter().map(|id|(id.clone(),String::new())).collect::<Vec<_>>();
-        self.current_verdicts(account_id,&rows,false).await
+        let rows = email_ids
+            .iter()
+            .map(|id| (id.clone(), String::new()))
+            .collect::<Vec<_>>();
+        self.current_verdicts(account_id, &rows, false).await
     }
 
     /// Cache a computed verdict (replaces any stale row for the email).

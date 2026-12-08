@@ -38,11 +38,12 @@
 mod auth_boundary;
 #[path = "native_metadata_admission.rs"]
 pub(crate) mod native_metadata_admission;
-pub(crate) use native_metadata_admission::try_dispatch as try_composite_metadata;
-pub(crate) use auth_boundary::{BoundaryError, DeferredJmapFeatures, authenticate_deferred, restart_observer};
-#[cfg(test)]
-pub(crate) use auth_boundary::{record_auth as record_test_auth, pause_during_final_auth};
 use crate::{AppState, settings_registry as registry, settings_routes::UserSubject};
+pub(crate) use auth_boundary::{
+    BoundaryError, DeferredJmapFeatures, authenticate_deferred, restart_observer,
+};
+#[cfg(test)]
+pub(crate) use auth_boundary::{pause_during_final_auth, record_auth as record_test_auth};
 use axum::{
     body::Body,
     extract::{Request, State},
@@ -50,6 +51,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+pub(crate) use native_metadata_admission::try_dispatch as try_composite_metadata;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -214,17 +216,36 @@ fn percent_decode(s: &str) -> String {
 /// The search operators `mw-search` understands (`crates/mw-search/src/query.rs`
 /// `is_operator`); `name:value` with one of these is an operator search.
 const SEARCH_OPERATORS: &[&str] = &[
-    "from", "to", "cc", "subject", "body", "text", "has", "filename", "before", "after", "in",
-    "is", "larger", "smaller", "tag", "pinned", "mentions", "from-domain", "list", "supersedes",
+    "from",
+    "to",
+    "cc",
+    "subject",
+    "body",
+    "text",
+    "has",
+    "filename",
+    "before",
+    "after",
+    "in",
+    "is",
+    "larger",
+    "smaller",
+    "tag",
+    "pinned",
+    "mentions",
+    "from-domain",
+    "list",
+    "supersedes",
 ];
 
 fn has_operator(text: &str) -> bool {
-    text.split(|character:char| character.is_whitespace() || matches!(character,'('|')')).any(|token| {
-        let token = token.trim_start_matches(['-', '(', '"']);
-        token.split_once(':').is_some_and(|(name, value)| {
-            !value.is_empty() && SEARCH_OPERATORS.contains(&name.to_ascii_lowercase().as_str())
+    text.split(|character: char| character.is_whitespace() || matches!(character, '(' | ')'))
+        .any(|token| {
+            let token = token.trim_start_matches(['-', '(', '"']);
+            token.split_once(':').is_some_and(|(name, value)| {
+                !value.is_empty() && SEARCH_OPERATORS.contains(&name.to_ascii_lowercase().as_str())
+            })
         })
-    })
 }
 
 /// Walk a JMAP filter (conditions and operators) for `f`.
@@ -257,9 +278,11 @@ fn values_of(args: &Value, field: &str) -> Vec<Value> {
 fn has_rule_action(v: &Value, kinds: &[&str]) -> bool {
     match v {
         Value::Object(m) => {
-            ["kind","type"].iter().any(|field| m.get(*field)
-                .and_then(Value::as_str).is_some_and(|k| kinds.contains(&k)))
-                || m.values().any(|x| has_rule_action(x, kinds))
+            ["kind", "type"].iter().any(|field| {
+                m.get(*field)
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| kinds.contains(&k))
+            }) || m.values().any(|x| has_rule_action(x, kinds))
         }
         Value::Array(a) => a.iter().any(|x| has_rule_action(x, kinds)),
         _ => false,
@@ -522,7 +545,12 @@ impl SendLedger {
             .push(reservation);
     }
     fn take(&self) -> Vec<Reservation> {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+        std::mem::take(
+            &mut *self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 }
 
@@ -542,7 +570,11 @@ async fn release(state: &AppState, reservations: &[Reservation], unused: impl Fn
 
 /// Seconds until the period of `metric` that holds `now` ends.
 fn period_remaining(metric: &str, now: i64) -> i64 {
-    let unit = if mw_store::usage::is_hourly(metric) { 3600 } else { 86_400 };
+    let unit = if mw_store::usage::is_hourly(metric) {
+        3600
+    } else {
+        86_400
+    };
     unit - now.rem_euclid(unit)
 }
 
@@ -606,7 +638,9 @@ async fn settle(
     ledger: Option<std::sync::Arc<SendLedger>>,
     response: Response,
 ) -> Response {
-    let Some(ledger) = ledger else { return response };
+    let Some(ledger) = ledger else {
+        return response;
+    };
     let reserved = ledger.take();
     if reserved.is_empty() {
         return response;
@@ -704,7 +738,8 @@ fn subject_wide(path: &str) -> bool {
 /// Where the account's mail protocol is checked: the JMAP session and API (all
 /// mail goes through them; blob ids come from them) and the REST API.
 fn protocol_path(path: &str) -> bool {
-    matches!(path, "/jmap/session" | "/jmap/api" | "/api/mail/status") || path.starts_with("/api/v1/")
+    matches!(path, "/jmap/session" | "/jmap/api" | "/api/mail/status")
+        || path.starts_with("/api/v1/")
 }
 
 /// The checks one request needs before any subject lookup.
@@ -744,7 +779,10 @@ impl Needs {
 }
 
 /// Buffer a JSON body the guard must read, and hand the request back whole.
-async fn read_json(req: Request, limit: usize) -> Result<(Request, Option<Value>, usize), Response> {
+async fn read_json(
+    req: Request,
+    limit: usize,
+) -> Result<(Request, Option<Value>, usize), Response> {
     let (parts, body) = req.into_parts();
     let bytes = match axum::body::to_bytes(body, limit).await {
         Ok(b) => b,
@@ -759,7 +797,7 @@ async fn read_json(req: Request, limit: usize) -> Result<(Request, Option<Value>
         }
     };
     let value = serde_json::from_slice(&bytes).ok();
-    crate::published_guard_context::validate_parsed_body(&bytes,value.as_ref())?;
+    crate::published_guard_context::validate_parsed_body(&bytes, value.as_ref())?;
     crate::request_inputs::body_boundary(&bytes).await?;
     let length = bytes.len();
     Ok((Request::from_parts(parts, Body::from(bytes)), value, length))
@@ -769,11 +807,21 @@ async fn read_json(req: Request, limit: usize) -> Result<(Request, Option<Value>
 /// Whether anything is stored for `key` (a policy row, or a value at any admin
 /// scope, profiles included): with nothing stored every subject has the default.
 async fn key_in_use(state: &AppState, key: &str, request: &mut Request) -> bool {
-    crate::fixture_profile::measure(crate::fixture_profile::Phase::FeaturePresence, key_in_use_inner(state, key, request)).await
+    crate::fixture_profile::measure(
+        crate::fixture_profile::Phase::FeaturePresence,
+        key_in_use_inner(state, key, request),
+    )
+    .await
 }
 async fn key_in_use_inner(state: &AppState, key: &str, request: &mut Request) -> bool {
-    let Ok(revision) = crate::settings_request_revision::get(&state.store, request).await else { return true; };
-    state.store.administrator_setting_present_at(key, &revision).await.unwrap_or(true)
+    let Ok(revision) = crate::settings_request_revision::get(&state.store, request).await else {
+        return true;
+    };
+    state
+        .store
+        .administrator_setting_present_at(key, &revision)
+        .await
+        .unwrap_or(true)
 }
 
 /// Whether a `/jmap/download` query string carries `download=true`.
@@ -785,12 +833,18 @@ fn is_explicit_download(query: &str) -> bool {
 
 /// Exact body-derived requirements for the one permitted pre-dispatch read
 /// restart. Presence pruning must happen only after obtaining its NEW revision.
-fn metadata_read_restart_needs(body:&[u8])->Option<Needs> {
-    let request=native_metadata_admission::eligible_request(body)?;
-    let mut needs=Needs {features:rest_features(&Method::POST,"/jmap/api"),protocol:protocol_path("/jmap/api"),..Default::default()};
+fn metadata_read_restart_needs(body: &[u8]) -> Option<Needs> {
+    let request = native_metadata_admission::eligible_request(body)?;
+    let mut needs = Needs {
+        features: rest_features(&Method::POST, "/jmap/api"),
+        protocol: protocol_path("/jmap/api"),
+        ..Default::default()
+    };
     needs.features.extend(jmap_features(&request));
-    needs.recipients=jmap_max_recipients(&request);
-    if jmap_sends(&request) {needs.required.push("mail.allowSend");}
+    needs.recipients = jmap_max_recipients(&request);
+    if jmap_sends(&request) {
+        needs.required.push("mail.allowSend");
+    }
     Some(needs)
 }
 
@@ -872,7 +926,8 @@ pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Nex
                 };
             req = rebuilt;
             if let Some(body) = body {
-                metadata_read = native_metadata_admission::eligible_parsed_request(&body, bytes).is_some();
+                metadata_read =
+                    native_metadata_admission::eligible_parsed_request(&body, bytes).is_some();
                 needs.features.extend(jmap_features(&body));
                 needs.recipients = jmap_max_recipients(&body);
                 needs.submissions = jmap_submission_creates(&body);
@@ -916,10 +971,14 @@ pub(crate) async fn guard(State(state): State<AppState>, req: Request, next: Nex
     // then performs ONE complete fresh authentication inside its handler.
     // Other routes/credentials keep the original two-boundary behavior.
     if auth_boundary::eligible(&state, &req) {
-        let revision=req.extensions().get::<mw_store::settings_policy::SettingsReadRevision>()
-            .expect("eligibility requires a current revision").clone();
+        let revision = req
+            .extensions()
+            .get::<mw_store::settings_policy::SettingsReadRevision>()
+            .expect("eligibility requires a current revision")
+            .clone();
         let sends = needs.sends.clone();
-        req.extensions_mut().insert(DeferredJmapFeatures::new(needs, revision));
+        req.extensions_mut()
+            .insert(DeferredJmapFeatures::new(needs, revision));
         let response = next.run(req).await;
         return settle(&state, sends, response).await;
     }
@@ -954,7 +1013,11 @@ async fn check(
     session: &mw_store::Session,
     needs: &Needs,
 ) -> Result<(), Response> {
-    crate::fixture_profile::measure(crate::fixture_profile::Phase::FeatureResolution, check_inner(state, session, needs)).await
+    crate::fixture_profile::measure(
+        crate::fixture_profile::Phase::FeatureResolution,
+        check_inner(state, session, needs),
+    )
+    .await
 }
 async fn check_inner(
     state: &AppState,
@@ -1014,22 +1077,40 @@ async fn check_inner(
     if keys.is_empty() {
         return Ok(());
     }
-    let inputs = crate::request_inputs::current(&state.store).await
+    let inputs = crate::request_inputs::current(&state.store)
+        .await
         .filter(|inputs| inputs.matches_session(session));
     let values = if inputs.is_none() {
-        Some(registry::effective_all(&state.store, &subject.as_subject(), |d| keys.contains(&d.key))
-            .await.map_err(|_| unavailable())?)
-    } else { None };
+        Some(
+            registry::effective_all(&state.store, &subject.as_subject(), |d| {
+                keys.contains(&d.key)
+            })
+            .await
+            .map_err(|_| unavailable())?,
+        )
+    } else {
+        None
+    };
     if let Some(inputs) = &inputs {
         // Missing collection coverage is unsupported, never an implicit allow.
-        if keys.iter().any(|key| inputs.prepared().ok().and_then(|prepared| prepared.value(key)).is_none()) {
+        if keys.iter().any(|key| {
+            inputs
+                .prepared()
+                .ok()
+                .and_then(|prepared| prepared.value(key))
+                .is_none()
+        }) {
             return Err(unavailable());
         }
         inputs.consume();
     }
     let get = |key: &str| match &inputs {
         Some(inputs) => inputs.prepared().ok()?.value(key),
-        None => values.as_ref()?.iter().find(|v| v.key == key).map(|v| &v.value),
+        None => values
+            .as_ref()?
+            .iter()
+            .find(|v| v.key == key)
+            .map(|v| &v.value),
     };
     check_feature_lookup(&features, &get)?;
     if needs.protocol && session.jmap_url == "engine" {
@@ -1037,20 +1118,24 @@ async fn check_inner(
         // A policy that cannot be read as a list never locks anyone out.
         if let Some(allowed) = allowed {
             let kind = if let Some(inputs) = &inputs {
-                Some(match inputs.prepared().map_err(|_| unavailable())?.account.kind {
-                    mw_store::AccountKind::Imap => "imap",
-                    mw_store::AccountKind::Pop3 => "pop3",
-                    mw_store::AccountKind::Ews => "ews",
-                })
-            } else { match state.store.get_account(&session.account_id).await {
-                Ok(account) => Some(match account.kind {
-                    mw_store::AccountKind::Imap => "imap",
-                    mw_store::AccountKind::Pop3 => "pop3",
-                    mw_store::AccountKind::Ews => "ews",
-                }),
-                Err(mw_store::StoreError::NotFound) => None,
-                Err(_) => return Err(unavailable()),
-            } };
+                Some(
+                    match inputs.prepared().map_err(|_| unavailable())?.account.kind {
+                        mw_store::AccountKind::Imap => "imap",
+                        mw_store::AccountKind::Pop3 => "pop3",
+                        mw_store::AccountKind::Ews => "ews",
+                    },
+                )
+            } else {
+                match state.store.get_account(&session.account_id).await {
+                    Ok(account) => Some(match account.kind {
+                        mw_store::AccountKind::Imap => "imap",
+                        mw_store::AccountKind::Pop3 => "pop3",
+                        mw_store::AccountKind::Ews => "ews",
+                    }),
+                    Err(mw_store::StoreError::NotFound) => None,
+                    Err(_) => return Err(unavailable()),
+                }
+            };
             check_protocol_kind(allowed, kind)?;
         }
     }
@@ -1117,8 +1202,16 @@ async fn check_inner(
         && let Some(ledger) = &needs.sends
     {
         let limits = [
-            ("limit.send_per_hour", mw_store::usage::SEND_HOUR, limit("limit.send_per_hour")),
-            ("limit.send_per_day", mw_store::usage::SEND_DAY, limit("limit.send_per_day")),
+            (
+                "limit.send_per_hour",
+                mw_store::usage::SEND_HOUR,
+                limit("limit.send_per_hour"),
+            ),
+            (
+                "limit.send_per_day",
+                mw_store::usage::SEND_DAY,
+                limit("limit.send_per_day"),
+            ),
         ];
         if limits.iter().any(|(_, _, max)| max.is_some()) {
             let address = if subject.address.is_empty() {
@@ -1126,8 +1219,15 @@ async fn check_inner(
             } else {
                 subject.address.clone()
             };
-            reserve_sends(state, &address, &subject.domain, needs.submissions, limits, ledger)
-                .await?;
+            reserve_sends(
+                state,
+                &address,
+                &subject.domain,
+                needs.submissions,
+                limits,
+                ledger,
+            )
+            .await?;
         }
     }
     Ok(())
@@ -1141,11 +1241,22 @@ fn check_protocol_kind(allowed: &[Value], kind: Option<&str>) -> Result<(), Resp
     }
     Ok(())
 }
-fn check_feature_values(features: &BTreeSet<&str>, values: &[registry::Effective]) -> Result<(), Response> {
-    let get = |key: &str| values.iter().find(|value| value.key == key).map(|value| &value.value);
+fn check_feature_values(
+    features: &BTreeSet<&str>,
+    values: &[registry::Effective],
+) -> Result<(), Response> {
+    let get = |key: &str| {
+        values
+            .iter()
+            .find(|value| value.key == key)
+            .map(|value| &value.value)
+    };
     check_feature_lookup(features, get)
 }
-fn check_feature_lookup<'a>(features: &BTreeSet<&str>, get: impl Fn(&str) -> Option<&'a Value>) -> Result<(), Response> {
+fn check_feature_lookup<'a>(
+    features: &BTreeSet<&str>,
+    get: impl Fn(&str) -> Option<&'a Value>,
+) -> Result<(), Response> {
     for id in features {
         let Some(f) = crate::features::feature(id) else {
             continue;
@@ -1159,11 +1270,22 @@ fn check_feature_lookup<'a>(features: &BTreeSet<&str>, get: impl Fn(&str) -> Opt
     Ok(())
 }
 
-fn check_required_values(required: &[&str], values: &[registry::Effective]) -> Result<(), Response> {
-    let get = |key: &str| values.iter().find(|value| value.key == key).map(|value| &value.value);
+fn check_required_values(
+    required: &[&str],
+    values: &[registry::Effective],
+) -> Result<(), Response> {
+    let get = |key: &str| {
+        values
+            .iter()
+            .find(|value| value.key == key)
+            .map(|value| &value.value)
+    };
     check_required_lookup(required, get)
 }
-fn check_required_lookup<'a>(required: &[&str], get: impl Fn(&str) -> Option<&'a Value>) -> Result<(), Response> {
+fn check_required_lookup<'a>(
+    required: &[&str],
+    get: impl Fn(&str) -> Option<&'a Value>,
+) -> Result<(), Response> {
     for key in required {
         // Absent means the default (on); only an explicit `false` refuses.
         if get(key).and_then(Value::as_bool) == Some(false) {
@@ -1215,11 +1337,25 @@ pub(crate) async fn admit_account(
 mod tests {
     #[test]
     fn mention_search_operators_require_the_operator_feature_even_in_adjacent_boolean_groups() {
-        for text in ["mentions:me", "(mentions:me)", "subject:hello OR(mentions:me)", "NOT(mentions:alice@example.org)", "from-domain:example.org", "list:news", "supersedes:old@example.org"] {
+        for text in [
+            "mentions:me",
+            "(mentions:me)",
+            "subject:hello OR(mentions:me)",
+            "NOT(mentions:alice@example.org)",
+            "from-domain:example.org",
+            "list:news",
+            "supersedes:old@example.org",
+        ] {
             assert!(super::has_operator(text), "{text}");
             assert!(super::jmap_features(&serde_json::json!({"methodCalls":[["Email/query",{"filter":{"text":text}},"q"]]})).contains("search.operators"));
         }
-        for text in ["hello", "meeting at 10:30 re: budget", "mentions me in conversation"] { assert!(!super::has_operator(text), "{text}"); }
+        for text in [
+            "hello",
+            "meeting at 10:30 re: budget",
+            "mentions me in conversation",
+        ] {
+            assert!(!super::has_operator(text), "{text}");
+        }
         assert!(!super::jmap_features(&serde_json::json!({"methodCalls":[["Email/query",{"filter":{"text":"hello","inMailbox":"inbox"}},"q"]]})).contains("search.operators"));
     }
     use super::*;
@@ -1364,20 +1500,28 @@ mod tests {
 
     #[test]
     fn mail_rule_forwarding_gates_both_action_discriminators_on_create_and_update() {
-        for operation in ["create","update"] {
-            for action in [json!({"type":"forward","value":"x@y"}),
+        for operation in ["create", "update"] {
+            for action in [
+                json!({"type":"forward","value":"x@y"}),
                 json!({"type":"forwardCopy","value":"x@y"}),
                 json!({"kind":"forward","address":"x@y"}),
                 json!({"kind":"forwardCopy","address":"x@y"}),
                 json!({"kind":"move","type":"forward","value":"x@y"}),
-                json!({"kind":"forwardCopy","type":"move","address":"x@y"})] {
-                let request=json!({"methodCalls":[["MailRule/set",{operation:{"r":{"actions":[action]}}},"r"]]});
-                assert!(jmap_features(&request).contains("rules.forward"),"{request}");
+                json!({"kind":"forwardCopy","type":"move","address":"x@y"}),
+            ] {
+                let request = json!({"methodCalls":[["MailRule/set",{operation:{"r":{"actions":[action]}}},"r"]]});
+                assert!(
+                    jmap_features(&request).contains("rules.forward"),
+                    "{request}"
+                );
             }
-            let request=json!({"methodCalls":[["MailRule/set",{operation:{"r":{"actions":[{"type":"move","value":"INBOX"}]}}},"r"]]});
+            let request = json!({"methodCalls":[["MailRule/set",{operation:{"r":{"actions":[{"type":"move","value":"INBOX"}]}}},"r"]]});
             assert!(!jmap_features(&request).contains("rules.forward"));
         }
-        assert!(!jmap_features(&json!({"methodCalls":[["MailRule/set",{"destroy":["r"]},"r"]]})).contains("rules.forward"));
+        assert!(
+            !jmap_features(&json!({"methodCalls":[["MailRule/set",{"destroy":["r"]},"r"]]}))
+                .contains("rules.forward")
+        );
     }
 
     #[test]
@@ -1398,10 +1542,20 @@ mod tests {
 
 /// Fixed read-shape feature requirements are DATA selectors only. Actual body
 /// validation still happens at its original point before any app dispatch.
-pub(crate) async fn current_declared_guard_source(state:&AppState,headers:&HeaderMap)->Option<(std::sync::Arc<native_metadata_admission::publication::Published>,std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>)> {
-    static NEEDS:std::sync::OnceLock<Needs>=std::sync::OnceLock::new();
-    let needs=NEEDS.get_or_init(||{let sample=crate::published_guard_context::sample_request();metadata_read_restart_needs(&serde_json::to_vec(&sample).expect("static metadata shape")).expect("static metadata requirements")});
-    native_metadata_admission::guard_source(state,headers,needs).await
+pub(crate) async fn current_declared_guard_source(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Option<(
+    std::sync::Arc<native_metadata_admission::publication::Published>,
+    std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>,
+)> {
+    static NEEDS: std::sync::OnceLock<Needs> = std::sync::OnceLock::new();
+    let needs = NEEDS.get_or_init(|| {
+        let sample = crate::published_guard_context::sample_request();
+        metadata_read_restart_needs(&serde_json::to_vec(&sample).expect("static metadata shape"))
+            .expect("static metadata requirements")
+    });
+    native_metadata_admission::guard_source(state, headers, needs).await
 }
 
 #[cfg(test)]

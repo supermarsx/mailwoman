@@ -378,14 +378,25 @@ pub(crate) async fn effective(
     let subject = identity.as_subject();
     let mut values = serde_json::Map::new();
     let fields = [
-        "previewAllowed", "downloadAllowed", "maxBytes", "allowedExtensions",
-        "blockedExtensions", "warnExtensions", "allowedMimeTypes",
-        "blockedMimeTypes", "warnMimeTypes",
+        "previewAllowed",
+        "downloadAllowed",
+        "maxBytes",
+        "allowedExtensions",
+        "blockedExtensions",
+        "warnExtensions",
+        "allowedMimeTypes",
+        "blockedMimeTypes",
+        "warnMimeTypes",
     ];
     let keys = fields.map(|field| format!("attachments.{field}"));
     let selected = settings_registry::effective_selected_for(
-        &state.store, &keys.iter().map(String::as_str).collect::<Vec<_>>(), &subject, &[],
-    ).await.map_err(|_| refusal("attachmentPolicyUnavailable"))?;
+        &state.store,
+        &keys.iter().map(String::as_str).collect::<Vec<_>>(),
+        &subject,
+        &[],
+    )
+    .await
+    .map_err(|_| refusal("attachmentPolicyUnavailable"))?;
     for (field, value) in fields.into_iter().zip(selected) {
         let value = value.ok_or_else(|| refusal("attachmentPolicyUnavailable"))?;
         values.insert(field.into(), value.value);
@@ -537,17 +548,52 @@ pub(crate) fn apply_draft(
     if let Some(v) = draft.max_bytes {
         policy.max_bytes = v;
     }
-    checked("allowedExtensions", draft.allowed_extensions, false, &mut policy.allowed_extensions)?;
-    checked("blockedExtensions", draft.blocked_extensions, false, &mut policy.blocked_extensions)?;
-    checked("warnExtensions", draft.warn_extensions, false, &mut policy.warn_extensions)?;
-    checked("allowedMimeTypes", draft.allowed_mime_types, true, &mut policy.allowed_mime_types)?;
-    checked("blockedMimeTypes", draft.blocked_mime_types, true, &mut policy.blocked_mime_types)?;
-    checked("warnMimeTypes", draft.warn_mime_types, true, &mut policy.warn_mime_types)?;
+    checked(
+        "allowedExtensions",
+        draft.allowed_extensions,
+        false,
+        &mut policy.allowed_extensions,
+    )?;
+    checked(
+        "blockedExtensions",
+        draft.blocked_extensions,
+        false,
+        &mut policy.blocked_extensions,
+    )?;
+    checked(
+        "warnExtensions",
+        draft.warn_extensions,
+        false,
+        &mut policy.warn_extensions,
+    )?;
+    checked(
+        "allowedMimeTypes",
+        draft.allowed_mime_types,
+        true,
+        &mut policy.allowed_mime_types,
+    )?;
+    checked(
+        "blockedMimeTypes",
+        draft.blocked_mime_types,
+        true,
+        &mut policy.blocked_mime_types,
+    )?;
+    checked(
+        "warnMimeTypes",
+        draft.warn_mime_types,
+        true,
+        &mut policy.warn_mime_types,
+    )?;
     Ok(policy)
 }
 
 /// The simulator's answer for one file under `policy`.
-pub(crate) fn simulate_decision(policy: &Policy, filename: &str, mime: &str, size: u64) -> serde_json::Value {
+pub(crate) fn simulate_decision(
+    policy: &Policy,
+    filename: &str,
+    mime: &str,
+    size: u64,
+) -> serde_json::Value {
     let mut decision = policy.decide(filename, mime, size);
     if decision.reason.is_none() && policy.container_restricted(filename, mime) {
         decision = Decision {
@@ -578,7 +624,12 @@ pub(crate) async fn simulate(
         ));
     }
     let policy = apply_draft(global_policy(&state).await?, request.draft)?;
-    Ok(Json(simulate_decision(&policy, &request.filename, &request.mime, request.size)))
+    Ok(Json(simulate_decision(
+        &policy,
+        &request.filename,
+        &request.mime,
+        request.size,
+    )))
 }
 
 pub(crate) fn register(r: &mut impl crate::admin_router::AdminRegistrar) {
@@ -693,7 +744,10 @@ mod tests {
         let warn = simulate_decision(&p, "a.zip", "application/zip", 5);
         assert_eq!(warn["decision"]["warning"], true);
         let container = simulate_decision(&p, "m.eml", "message/rfc822", 5);
-        assert_eq!(container["decision"]["reason"], "attachmentContainerRestricted");
+        assert_eq!(
+            container["decision"]["reason"],
+            "attachmentContainerRestricted"
+        );
     }
 
     #[test]
@@ -704,8 +758,14 @@ mod tests {
             ..DraftPolicy::default()
         };
         let p = apply_draft(policy(), draft).unwrap();
-        assert_eq!(simulate_decision(&p, "a.bat", "text/plain", 1)["decision"]["reason"], "attachmentBlocked");
-        assert_eq!(simulate_decision(&p, "a.txt", "text/plain", 11)["decision"]["reason"], "attachmentTooLarge");
+        assert_eq!(
+            simulate_decision(&p, "a.bat", "text/plain", 1)["decision"]["reason"],
+            "attachmentBlocked"
+        );
+        assert_eq!(
+            simulate_decision(&p, "a.txt", "text/plain", 11)["decision"]["reason"],
+            "attachmentTooLarge"
+        );
         let bad = DraftPolicy {
             blocked_mime_types: Some(vec!["notamime".into()]),
             ..DraftPolicy::default()

@@ -1,6 +1,6 @@
 //! Account drafts use confirmed upstream persistence and durable save claims.
-mod model;
 mod import;
+mod model;
 use crate::AppState;
 use axum::{
     Json, Router,
@@ -175,7 +175,11 @@ async fn adopt(
     if input.email_id.is_empty() || input.email_id.len() > 512 {
         return failure(StatusCode::BAD_REQUEST, "invalidDraft");
     }
-    match state.store.account_draft_for_email(&owner, &input.email_id).await {
+    match state
+        .store
+        .account_draft_for_email(&owner, &input.email_id)
+        .await
+    {
         Ok(Some(saved)) if saved.account_id == session.account_id => {
             return match document(&saved, &authority, true) {
                 Ok(value) => Json(value).into_response(),
@@ -189,28 +193,46 @@ async fn adopt(
     let Some(engine) = &state.engine else {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "upstreamDraftsUnavailable");
     };
-    if crate::engine_mode::ensure_account(engine, &session.account_id).await.is_err() {
+    if crate::engine_mode::ensure_account(engine, &session.account_id)
+        .await
+        .is_err()
+    {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "upstreamDraftsUnavailable");
     }
-    let (source, email) = match engine.upstream_draft_editor_source(&session.account_id, &input.email_id).await {
+    let (source, email) = match engine
+        .upstream_draft_editor_source(&session.account_id, &input.email_id)
+        .await
+    {
         Ok(source) => source,
-        Err(mw_engine::EngineError::Store(mw_store::StoreError::NotFound)) =>
-            return failure(StatusCode::NOT_FOUND, "draftNotFound"),
-        Err(mw_engine::EngineError::Store(mw_store::StoreError::SourceChanged)) =>
-            return failure(StatusCode::CONFLICT, "draftSourceChanged"),
+        Err(mw_engine::EngineError::Store(mw_store::StoreError::NotFound)) => {
+            return failure(StatusCode::NOT_FOUND, "draftNotFound");
+        }
+        Err(mw_engine::EngineError::Store(mw_store::StoreError::SourceChanged)) => {
+            return failure(StatusCode::CONFLICT, "draftSourceChanged");
+        }
         Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     };
-    let identities = match state.store.list_native_personal_identities(&session.account_id).await {
+    let identities = match state
+        .store
+        .list_native_personal_identities(&session.account_id)
+        .await
+    {
         Ok(identities) => identities,
         Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     };
-    let sender = email["from"][0]["email"].as_str().filter(|email| !email.is_empty());
+    let sender = email["from"][0]["email"]
+        .as_str()
+        .filter(|email| !email.is_empty());
     let identity = sender.and_then(|sender| {
-        identities.iter().find(|identity| identity.email.eq_ignore_ascii_case(sender))
+        identities
+            .iter()
+            .find(|identity| identity.email.eq_ignore_ascii_case(sender))
     });
     let state_input = match EditorState::from_upstream(
         &email,
-        identity.map(|identity| identity.id.as_str()).unwrap_or_default(),
+        identity
+            .map(|identity| identity.id.as_str())
+            .unwrap_or_default(),
         if identity.is_none() { sender } else { None },
     ) {
         Ok(value) => value,
@@ -227,12 +249,24 @@ async fn adopt(
     {
         return failure(StatusCode::CONFLICT, "accountChanged");
     }
-    match state.store.adopt_account_draft(&owner, &source, &editor_bytes, &summary, chrono::Utc::now().timestamp()).await {
+    match state
+        .store
+        .adopt_account_draft(
+            &owner,
+            &source,
+            &editor_bytes,
+            &summary,
+            chrono::Utc::now().timestamp(),
+        )
+        .await
+    {
         Ok(saved) => match document(&saved, &authority, true) {
             Ok(value) => Json(value).into_response(),
             Err(e) => e,
         },
-        Err(mw_store::StoreError::SourceChanged) => failure(StatusCode::CONFLICT, "draftSourceChanged"),
+        Err(mw_store::StoreError::SourceChanged) => {
+            failure(StatusCode::CONFLICT, "draftSourceChanged")
+        }
         Err(mw_store::StoreError::Invalid(code)) => failure(StatusCode::UNPROCESSABLE_ENTITY, code),
         Err(_) => failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     }
@@ -270,7 +304,8 @@ async fn export(State(state): State<AppState>, headers: HeaderMap, bytes: Bytes)
         Ok(value) => value,
         Err(response) => return response,
     };
-    let subject = match crate::settings_routes::UserSubject::resolved(&state.store, &session).await {
+    let subject = match crate::settings_routes::UserSubject::resolved(&state.store, &session).await
+    {
         Ok(subject) => subject,
         Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftPolicyUnavailable"),
     };
@@ -283,7 +318,8 @@ async fn export(State(state): State<AppState>, headers: HeaderMap, bytes: Bytes)
         return response;
     }
     if let Err(response) =
-        crate::step_up::require_user(&state, &session, crate::step_up::StepUpAction::DataExport).await
+        crate::step_up::require_user(&state, &session, crate::step_up::StepUpAction::DataExport)
+            .await
     {
         return response;
     }
@@ -314,7 +350,10 @@ async fn export(State(state): State<AppState>, headers: HeaderMap, bytes: Bytes)
     let Some(engine) = &state.engine else {
         return failure(StatusCode::NOT_IMPLEMENTED, "draftExportUnavailable");
     };
-    if crate::engine_mode::ensure_account(engine, &session.account_id).await.is_err() {
+    if crate::engine_mode::ensure_account(engine, &session.account_id)
+        .await
+        .is_err()
+    {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "draftExportUnavailable");
     }
     let raw = match engine
@@ -445,7 +484,15 @@ async fn save(
         return failure(StatusCode::CONFLICT, "accountChanged");
     }
     if !matches!(
-        state.store.record_account_draft_append_id(&owner, &id, &request.operation_id, prepared.message_id()).await,
+        state
+            .store
+            .record_account_draft_append_id(
+                &owner,
+                &id,
+                &request.operation_id,
+                prepared.message_id()
+            )
+            .await,
         Ok(true)
     ) {
         let _ = state
@@ -458,7 +505,10 @@ async fn save(
         Ok(v) => v,
         Err(DraftAppendError::Refused) => {
             return if matches!(
-                state.store.refuse_account_draft_save(&owner, &id, &request.operation_id).await,
+                state
+                    .store
+                    .refuse_account_draft_save(&owner, &id, &request.operation_id)
+                    .await,
                 Ok(true)
             ) {
                 failure(StatusCode::UNPROCESSABLE_ENTITY, "draftSaveRefused")
@@ -475,8 +525,16 @@ async fn save(
         }
     };
     let Some(mut row) = finish_draft_save(
-        &state, &owner, &session.account_id, &id, &request.operation_id, &email, request.state,
-    ).await else {
+        &state,
+        &owner,
+        &session.account_id,
+        &id,
+        &request.operation_id,
+        &email,
+        request.state,
+    )
+    .await
+    else {
         return failure(StatusCode::CONFLICT, "draftSaveUncertain");
     };
     if let Some(old) = row.cleanup_email_id.clone()
@@ -499,7 +557,11 @@ async fn save(
         Err(e) => e,
     }
 }
-async fn recover_draft_save(state: &AppState, owner: &str, row: &AccountDraft) -> Option<AccountDraft> {
+async fn recover_draft_save(
+    state: &AppState,
+    owner: &str,
+    row: &AccountDraft,
+) -> Option<AccountDraft> {
     if row.status != "uncertain" {
         return None;
     }
@@ -513,12 +575,29 @@ async fn recover_draft_save(state: &AppState, owner: &str, row: &AccountDraft) -
             .refuse_stale_account_draft_claim(owner, &row.id, &row.operation_id, cutoff)
             .await
             .ok()?;
-        return state.store.account_draft(owner, &row.id).await.ok().flatten();
+        return state
+            .store
+            .account_draft(owner, &row.id)
+            .await
+            .ok()
+            .flatten();
     };
     let engine = state.engine.as_ref()?;
-    let email = engine.confirmed_account_draft_append(&row.account_id, marker).await.ok()??;
+    let email = engine
+        .confirmed_account_draft_append(&row.account_id, marker)
+        .await
+        .ok()??;
     let draft = serde_json::from_slice(&row.state).ok()?;
-    finish_draft_save(state, owner, &row.account_id, &row.id, &row.operation_id, &email, draft).await
+    finish_draft_save(
+        state,
+        owner,
+        &row.account_id,
+        &row.id,
+        &row.operation_id,
+        &email,
+        draft,
+    )
+    .await
 }
 
 async fn finish_draft_save(
@@ -530,15 +609,38 @@ async fn finish_draft_save(
     email: &str,
     mut draft: EditorState,
 ) -> Option<AccountDraft> {
-    let parts = state.engine.as_ref()?.account_draft_parts(account, email).await.ok()?;
+    let parts = state
+        .engine
+        .as_ref()?
+        .account_draft_parts(account, email)
+        .await
+        .ok()?;
     rebind(&mut draft, &parts).ok()?;
     let rebound = serde_json::to_vec(&draft).ok()?;
-    if state.store.rebind_account_draft_state(owner, id, operation, &rebound).await.ok()?
-        && let Some(row) = state.store.complete_account_draft(owner, id, operation, email, chrono::Utc::now().timestamp()).await.ok()? {
-            return Some(row);
-        }
+    if state
+        .store
+        .rebind_account_draft_state(owner, id, operation, &rebound)
+        .await
+        .ok()?
+        && let Some(row) = state
+            .store
+            .complete_account_draft(owner, id, operation, email, chrono::Utc::now().timestamp())
+            .await
+            .ok()?
+    {
+        return Some(row);
+    }
     // The PUT and a confirmation read can observe the same accepted copy.
-    state.store.account_draft(owner, id).await.ok()?.filter(|row| row.status == "saved" && row.operation_id == operation && row.email_id.as_deref() == Some(email))
+    state
+        .store
+        .account_draft(owner, id)
+        .await
+        .ok()?
+        .filter(|row| {
+            row.status == "saved"
+                && row.operation_id == operation
+                && row.email_id.as_deref() == Some(email)
+        })
 }
 
 fn rebind(state: &mut EditorState, parts: &Value) -> Result<(), ()> {
@@ -563,8 +665,15 @@ fn rebind(state: &mut EditorState, parts: &Value) -> Result<(), ()> {
     }
     // The JMAP attachment list includes inline MIME parts. Rebind regular
     // attachments against only the remaining parts, in MIME order.
-    let files: Vec<_> = parts["attachments"].as_array().into_iter().flatten()
-        .filter(|part| !part["blobId"].as_str().is_some_and(|id| inline_blobs.contains(id)))
+    let files: Vec<_> = parts["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|part| {
+            !part["blobId"]
+                .as_str()
+                .is_some_and(|id| inline_blobs.contains(id))
+        })
         .collect();
     if files.len() != state.attachments.len() {
         return Err(());
@@ -639,15 +748,22 @@ async fn discard(
         Err(e) => return e,
     };
     let revision = request.expected_revision.as_deref();
-    let claim = || state.store.claim_account_draft_discard(&owner, &id, revision);
+    let claim = || {
+        state
+            .store
+            .claim_account_draft_discard(&owner, &id, revision)
+    };
     let mut result = claim().await;
     if matches!(result, Ok(DraftDiscard::CleanupPending)) {
         // A replacement may have saved successfully while expunging its old
         // copy failed. Retry that cleanup before reserving the current copy.
         // A concurrent save after cleanup still has to pass the original CAS.
         let previous = match state.store.account_draft(&owner, &id).await {
-            Ok(Some(row)) if row.account_id == session.account_id && row.revision.as_deref() == revision => {
-                row.cleanup_email_id.filter(|old| Some(old) != row.email_id.as_ref())
+            Ok(Some(row))
+                if row.account_id == session.account_id && row.revision.as_deref() == revision =>
+            {
+                row.cleanup_email_id
+                    .filter(|old| Some(old) != row.email_id.as_ref())
             }
             Ok(Some(_)) => return failure(StatusCode::CONFLICT, "draftConflict"),
             Ok(None) => None,
@@ -657,12 +773,22 @@ async fn discard(
             let Some(engine) = &state.engine else {
                 return failure(StatusCode::NOT_IMPLEMENTED, "upstreamDraftsUnavailable");
             };
-            if crate::engine_mode::ensure_account(engine, &session.account_id).await.is_err()
-                || engine.cleanup_account_draft(&session.account_id, &old).await.is_err()
+            if crate::engine_mode::ensure_account(engine, &session.account_id)
+                .await
+                .is_err()
+                || engine
+                    .cleanup_account_draft(&session.account_id, &old)
+                    .await
+                    .is_err()
             {
                 return failure(StatusCode::CONFLICT, "draftCleanupPending");
             }
-            if state.store.account_draft_cleanup_done(&owner, &id, &old).await.is_err() {
+            if state
+                .store
+                .account_draft_cleanup_done(&owner, &id, &old)
+                .await
+                .is_err()
+            {
                 return failure(StatusCode::CONFLICT, "draftCleanupPending");
             }
         }
@@ -674,7 +800,9 @@ async fn discard(
         }
         Ok(DraftDiscard::Ready(row)) if row.account_id == session.account_id => row,
         Ok(DraftDiscard::Uncertain) => return failure(StatusCode::CONFLICT, "draftSaveUncertain"),
-        Ok(DraftDiscard::CleanupPending) => return failure(StatusCode::CONFLICT, "draftCleanupPending"),
+        Ok(DraftDiscard::CleanupPending) => {
+            return failure(StatusCode::CONFLICT, "draftCleanupPending");
+        }
         Ok(_) => return failure(StatusCode::CONFLICT, "draftConflict"),
         Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     };

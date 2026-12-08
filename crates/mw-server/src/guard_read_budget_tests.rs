@@ -45,10 +45,19 @@ impl Fixture {
             .await
             .unwrap();
         let session = writer
-            .create_session(&account, &credentials.username, "engine", "engine", &credentials)
+            .create_session(
+                &account,
+                &credentials.username,
+                "engine",
+                "engine",
+                &credentials,
+            )
             .await
             .unwrap();
-        writer.set_session_authentication(&session, "password").await.unwrap();
+        writer
+            .set_session_authentication(&session, "password")
+            .await
+            .unwrap();
         writer
             .bind_verified_primary(
                 &session,
@@ -73,11 +82,19 @@ impl Fixture {
                 hardening: Default::default(),
                 security: Default::default(),
             },
-            crate::V6Config { admin_enabled: false, ..Default::default() },
+            crate::V6Config {
+                admin_enabled: false,
+                ..Default::default()
+            },
         )
         .await
         .unwrap();
-        Self { router, writer, session, label }
+        Self {
+            router,
+            writer,
+            session,
+            label,
+        }
     }
 
     fn me(&self) -> HttpRequest<Body> {
@@ -108,7 +125,10 @@ impl Fixture {
             .header("origin", "http://localhost")
             .header("user-agent", "Mozilla/5.0")
             .header("content-type", "application/json")
-            .header("cookie", format!("mw_session={}; mw_csrf={csrf}", self.session))
+            .header(
+                "cookie",
+                format!("mw_session={}; mw_csrf={csrf}", self.session),
+            )
             .header("x-csrf-token", csrf)
             .body(Body::from(
                 serde_json::to_vec(&json!({"using":["urn:ietf:params:jmap:core"],
@@ -131,11 +151,18 @@ impl Fixture {
         let response = response.unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null), sql)
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            sql,
+        )
     }
 
     /// Warm every revision-validated memo, then measure one request.
-    async fn warm(&self, request: impl Fn() -> HttpRequest<Body>) -> mw_store::pool_telemetry::QuerySnapshot {
+    async fn warm(
+        &self,
+        request: impl Fn() -> HttpRequest<Body>,
+    ) -> mw_store::pool_telemetry::QuerySnapshot {
         for _ in 0..3 {
             let (status, body, _) = self.send(request()).await;
             assert_eq!(status, StatusCode::OK, "{}: {body}", self.label);
@@ -163,9 +190,14 @@ fn check(label: &str, budget: &Budget, sql: &mw_store::pool_telemetry::QuerySnap
             "budget":{"reads":budget.reads,"writes":budget.writes,"other":budget.other}})
     );
     assert!(
-        sql.read.calls <= budget.reads && sql.write.calls <= budget.writes && sql.other.calls <= budget.other,
+        sql.read.calls <= budget.reads
+            && sql.write.calls <= budget.writes
+            && sql.other.calls <= budget.other,
         "{label} {} exceeded its statement budget: {sql:?} > {}/{}/{}",
-        budget.route, budget.reads, budget.writes, budget.other
+        budget.route,
+        budget.reads,
+        budget.writes,
+        budget.other
     );
 }
 
@@ -206,8 +238,18 @@ fn sqlite_guard_chain_statement_budget() {
             &fixture,
             // t50hp-e9: the session row, its clocks and the linked-target
             // flag in one statement (Store::authed_session_unit): 13/15 -> 11/13.
-            &Budget { route: "GET /api/me", reads: 11, writes: 0, other: 0 },
-            &Budget { route: "POST /jmap/api Core/echo", reads: 13, writes: 0, other: 0 },
+            &Budget {
+                route: "GET /api/me",
+                reads: 11,
+                writes: 0,
+                other: 0,
+            },
+            &Budget {
+                route: "POST /jmap/api Core/echo",
+                reads: 13,
+                writes: 0,
+                other: 0,
+            },
         )
         .await;
     });
@@ -215,7 +257,10 @@ fn sqlite_guard_chain_statement_budget() {
 
 #[test]
 fn postgres_guard_chain_statement_budget() {
-    let Some(url) = std::env::var("MW_TEST_PG").ok().filter(|url| !url.is_empty()) else {
+    let Some(url) = std::env::var("MW_TEST_PG")
+        .ok()
+        .filter(|url| !url.is_empty())
+    else {
         eprintln!("[guard_read_budget] MW_TEST_PG unset: Postgres leg not run");
         return;
     };
@@ -225,8 +270,18 @@ fn postgres_guard_chain_statement_budget() {
             &fixture,
             // t50hp-e9: the session row, its clocks and the linked-target
             // flag in one statement (Store::authed_session_unit): 13/15 -> 11/13.
-            &Budget { route: "GET /api/me", reads: 11, writes: 0, other: 0 },
-            &Budget { route: "POST /jmap/api Core/echo", reads: 13, writes: 0, other: 0 },
+            &Budget {
+                route: "GET /api/me",
+                reads: 11,
+                writes: 0,
+                other: 0,
+            },
+            &Budget {
+                route: "POST /jmap/api Core/echo",
+                reads: 13,
+                writes: 0,
+                other: 0,
+            },
         )
         .await;
     });
@@ -270,13 +325,31 @@ async fn geography_write_is_seen_by_the_next_request(fixture: &Fixture) {
     }
     let before = fixture.writer.settings_revision().await.unwrap();
     put_policy(&fixture.writer, "security.signin.geoScope", json!("all")).await;
-    put_policy(&fixture.writer, "security.signin.geoEnforceSessions", json!(true)).await;
+    put_policy(
+        &fixture.writer,
+        "security.signin.geoEnforceSessions",
+        json!(true),
+    )
+    .await;
     let after = fixture.writer.settings_revision().await.unwrap();
-    assert!(after > before, "{}: setting_policy write must bump the revision", fixture.label);
+    assert!(
+        after > before,
+        "{}: setting_policy write must bump the revision",
+        fixture.label
+    );
     // No GeoIP database in tests: an enforced policy refuses (fail closed).
     let (status, body, _) = fixture.send(fixture.me_from(PUBLIC_PEER)).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{}: {body}", fixture.label);
-    assert_eq!(body["code"], "sessionGeographyUnavailable", "{}", fixture.label);
+    assert_eq!(
+        status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}: {body}",
+        fixture.label
+    );
+    assert_eq!(
+        body["code"], "sessionGeographyUnavailable",
+        "{}",
+        fixture.label
+    );
     remove_policy(&fixture.writer, "security.signin.geoEnforceSessions").await;
     remove_policy(&fixture.writer, "security.signin.geoScope").await;
     let (status, body, _) = fixture.send(fixture.me_from(PUBLIC_PEER)).await;
@@ -299,20 +372,31 @@ async fn key_value_guard_inputs_bump_the_revision(fixture: &Fixture) {
         if let Some(current) = fixture.writer.get_setting(key).await.unwrap() {
             let before = fixture.writer.settings_revision().await.unwrap();
             fixture.writer.set_setting(key, &current).await.unwrap();
-            assert_eq!(fixture.writer.settings_revision().await.unwrap(), before,
-                "{}: an unchanged {key} rewrite bumped settings_revision", fixture.label);
+            assert_eq!(
+                fixture.writer.settings_revision().await.unwrap(),
+                before,
+                "{}: an unchanged {key} rewrite bumped settings_revision",
+                fixture.label
+            );
         } else if let Some(empty) = empty {
             // First write of an empty value: an insert, which bumps.
             let before = fixture.writer.settings_revision().await.unwrap().unwrap();
             fixture.writer.set_setting(key, empty).await.unwrap();
-            assert_eq!(fixture.writer.settings_revision().await.unwrap(), Some(before + 1),
-                "{}: a {key} insert must bump settings_revision", fixture.label);
+            assert_eq!(
+                fixture.writer.settings_revision().await.unwrap(),
+                Some(before + 1),
+                "{}: a {key} insert must bump settings_revision",
+                fixture.label
+            );
         }
     }
     let before = fixture.writer.settings_revision().await.unwrap().unwrap();
     fixture
         .writer
-        .set_setting("maintenance.mode.v1", r#"{"enabled":true,"message":"","retryAfterSecs":60}"#)
+        .set_setting(
+            "maintenance.mode.v1",
+            r#"{"enabled":true,"message":"","retryAfterSecs":60}"#,
+        )
         .await
         .unwrap();
     assert!(
@@ -321,11 +405,19 @@ async fn key_value_guard_inputs_bump_the_revision(fixture: &Fixture) {
         fixture.label
     );
     let (status, body, _) = fixture.send(fixture.me()).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{}: {body}", fixture.label);
+    assert_eq!(
+        status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}: {body}",
+        fixture.label
+    );
     assert_eq!(body["code"], "maintenance", "{}", fixture.label);
     fixture
         .writer
-        .set_setting("maintenance.mode.v1", r#"{"enabled":false,"message":"","retryAfterSecs":60}"#)
+        .set_setting(
+            "maintenance.mode.v1",
+            r#"{"enabled":false,"message":"","retryAfterSecs":60}"#,
+        )
         .await
         .unwrap();
     let (status, body, _) = fixture.send(fixture.me()).await;
@@ -372,7 +464,12 @@ async fn each_guard_key_write_is_seen_by_the_next_request(fixture: &Fixture) {
     for (key, on, off, status_on, code) in cases {
         for _ in 0..2 {
             let (status, body, _) = fixture.send(fixture.me()).await;
-            assert_eq!(status, StatusCode::OK, "{} {key} warm: {body}", fixture.label);
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "{} {key} warm: {body}",
+                fixture.label
+            );
         }
         let before = fixture.writer.settings_revision().await.unwrap().unwrap();
         fixture.writer.set_setting(key, &on).await.unwrap();
@@ -388,7 +485,12 @@ async fn each_guard_key_write_is_seen_by_the_next_request(fixture: &Fixture) {
         }
         fixture.writer.set_setting(key, off).await.unwrap();
         let (status, body, _) = fixture.send(fixture.me()).await;
-        assert_eq!(status, StatusCode::OK, "{} {key} off: {body}", fixture.label);
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{} {key} off: {body}",
+            fixture.label
+        );
     }
 }
 
@@ -399,7 +501,11 @@ async fn trust_policy_follows_the_request_revision(reader: &Store, writer: &Stor
     let fresh = || HttpRequest::new(Body::empty());
     let mut first = fresh();
     let initial = crate::trust_tier::policy_for_request(reader, &mut first).await;
-    let target = if initial.known_percent == 300 { 400 } else { 300 };
+    let target = if initial.known_percent == 300 {
+        400
+    } else {
+        300
+    };
     let before = writer.settings_revision().await.unwrap();
     put_policy(writer, "security.trust.knownPercent", json!(target)).await;
     assert!(
@@ -418,8 +524,7 @@ async fn trust_policy_follows_the_request_revision(reader: &Store, writer: &Stor
 }
 
 fn sqlite_db() -> String {
-    let directory =
-        std::env::temp_dir().join(format!("mw-guard-budget-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!("mw-guard-budget-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&directory).unwrap();
     directory.join("mail.db").to_string_lossy().into_owned()
 }
@@ -439,7 +544,10 @@ fn sqlite_revision_preconditions_for_shared_guard_reads() {
 
 #[test]
 fn postgres_revision_preconditions_for_shared_guard_reads() {
-    let Some(url) = std::env::var("MW_TEST_PG").ok().filter(|url| !url.is_empty()) else {
+    let Some(url) = std::env::var("MW_TEST_PG")
+        .ok()
+        .filter(|url| !url.is_empty())
+    else {
         eprintln!("[guard_read_budget] MW_TEST_PG unset: Postgres leg not run");
         return;
     };
@@ -469,7 +577,10 @@ const ENFORCED: [(&str, &str); 4] = [
     ("security.protection.userAgentMode", "enforce"),
 ];
 
-type Warm = (mw_store::pool_telemetry::QuerySnapshot, mw_store::pool_telemetry::QuerySnapshot);
+type Warm = (
+    mw_store::pool_telemetry::QuerySnapshot,
+    mw_store::pool_telemetry::QuerySnapshot,
+);
 
 fn measure_enforced(
     accounting: Option<crate::request_protection::write_behind::AccountingConfig>,
@@ -490,7 +601,9 @@ fn measure_enforced_on(
         let fixture = match postgres {
             None => Fixture::new(sqlite_db(), "sqlite-enforced").await,
             Some(label) => {
-                let url = crate::request_protection::write_behind::tests::fresh_pg_database(label).await.expect("MW_TEST_PG");
+                let url = crate::request_protection::write_behind::tests::fresh_pg_database(label)
+                    .await
+                    .expect("MW_TEST_PG");
                 let fixture = Fixture::new(url, "postgres-enforced").await;
                 // Past the witness grace period, so a lone write-behind owner owns.
                 tokio::time::sleep(std::time::Duration::from_secs(4)).await;
@@ -533,14 +646,28 @@ fn sqlite_write_behind_warm_request_has_no_protection_statements() {
                 "enforcedSynchronous":{"reads":synchronous.read.calls,"writes":synchronous.write.calls,"other":synchronous.other.calls},
                 "enforcedWriteBehind":{"reads":deferred.read.calls,"writes":deferred.write.calls,"other":deferred.other.calls}})
         );
-        assert_eq!((deferred.write.calls, deferred.other.calls), (0, 0), "{route}: {deferred:?}");
-        assert!(synchronous.write.calls >= 4 && synchronous.other.calls >= 2, "{route}: {synchronous:?}");
+        assert_eq!(
+            (deferred.write.calls, deferred.other.calls),
+            (0, 0),
+            "{route}: {deferred:?}"
+        );
+        assert!(
+            synchronous.write.calls >= 4 && synchronous.other.calls >= 2,
+            "{route}: {synchronous:?}"
+        );
         // Protection reads of the synchronous run: one probe-decision read and one
         // state read inside each of the two accounting transactions.
-        assert_eq!(synchronous.read.calls, deferred.read.calls + 3, "{route}: {synchronous:?} / {deferred:?}");
+        assert_eq!(
+            synchronous.read.calls,
+            deferred.read.calls + 3,
+            "{route}: {synchronous:?} / {deferred:?}"
+        );
         // Without protection statements the enforced profile reads no more than
         // the default profile (measured: one read fewer, outside protection).
-        assert!(deferred.read.calls <= off.read.calls, "{route}: {deferred:?} / {off:?}");
+        assert!(
+            deferred.read.calls <= off.read.calls,
+            "{route}: {deferred:?} / {off:?}"
+        );
     }
 }
 
@@ -555,11 +682,30 @@ async fn authentication_unit_decisions(fixture: &Fixture) {
     assert_eq!(status, StatusCode::OK, "{}: {body}", fixture.label);
     // The clock read (was session_activity_clock): an idle deadline in the
     // past, committed after the previous request, expires the session now.
-    assert!(fixture.writer.record_session_activity(&fixture.session, "2000-01-01T00:00:00Z").await.unwrap());
+    assert!(
+        fixture
+            .writer
+            .record_session_activity(&fixture.session, "2000-01-01T00:00:00Z")
+            .await
+            .unwrap()
+    );
     let (status, body, _) = fixture.send(fixture.me()).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{}: {body}", fixture.label);
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "{}: {body}",
+        fixture.label
+    );
     assert_eq!(body["error"], "session expired", "{}", fixture.label);
-    assert!(fixture.writer.get_primary_session(&fixture.session).await.is_err(), "{}: deleted", fixture.label);
+    assert!(
+        fixture
+            .writer
+            .get_primary_session(&fixture.session)
+            .await
+            .is_err(),
+        "{}: deleted",
+        fixture.label
+    );
     // Signed out (the row itself): refused.
     let (status, _, _) = fixture.send(fixture.me()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{}", fixture.label);
@@ -575,7 +721,10 @@ fn sqlite_authentication_unit_decisions() {
 
 #[test]
 fn postgres_authentication_unit_decisions() {
-    let Some(url) = std::env::var("MW_TEST_PG").ok().filter(|url| !url.is_empty()) else {
+    let Some(url) = std::env::var("MW_TEST_PG")
+        .ok()
+        .filter(|url| !url.is_empty())
+    else {
         eprintln!("[guard_read_budget] MW_TEST_PG unset: Postgres leg not run");
         return;
     };
@@ -591,7 +740,11 @@ fn postgres_authentication_unit_decisions() {
 #[test]
 fn postgres_write_behind_warm_request_has_no_protection_statements() {
     use crate::request_protection::write_behind::{AccountingConfig, AccountingMode};
-    if std::env::var("MW_TEST_PG").ok().filter(|url| !url.is_empty()).is_none() {
+    if std::env::var("MW_TEST_PG")
+        .ok()
+        .filter(|url| !url.is_empty())
+        .is_none()
+    {
         eprintln!("[guard_read_budget] MW_TEST_PG unset: Postgres leg not run");
         return;
     }
@@ -614,15 +767,40 @@ fn postgres_write_behind_warm_request_has_no_protection_statements() {
         let _ownership = PgOwnershipFor::set(true);
         measure_enforced_on(Some("wb"), Some(write_behind), true)
     };
-    for (route, shared) in [("GET /api/me", shared.0), ("POST /jmap/api Core/echo", shared.1)] {
-        eprintln!("{}", json!({"kind":"t50hp-e8-protection-statements","backend":"postgres","route":route,
-            "enforcedWriteBehindNoOwnership":{"reads":shared.read.calls,"writes":shared.write.calls,"other":shared.other.calls}}));
-        assert_eq!((shared.write.calls, shared.other.calls), (0, 0), "{route}: {shared:?}");
+    for (route, shared) in [
+        ("GET /api/me", shared.0),
+        ("POST /jmap/api Core/echo", shared.1),
+    ] {
+        eprintln!(
+            "{}",
+            json!({"kind":"t50hp-e8-protection-statements","backend":"postgres","route":route,
+            "enforcedWriteBehindNoOwnership":{"reads":shared.read.calls,"writes":shared.write.calls,"other":shared.other.calls}})
+        );
+        assert_eq!(
+            (shared.write.calls, shared.other.calls),
+            (0, 0),
+            "{route}: {shared:?}"
+        );
     }
-    assert!(shared.0.read.calls <= synchronous.0.read.calls && shared.1.read.calls <= synchronous.1.read.calls);
+    assert!(
+        shared.0.read.calls <= synchronous.0.read.calls
+            && shared.1.read.calls <= synchronous.1.read.calls
+    );
     for (route, off, synchronous, deferred, today) in [
-        ("GET /api/me", off.0, synchronous.0, deferred.0, POSTGRES_ENFORCED_SYNCHRONOUS_ME),
-        ("POST /jmap/api Core/echo", off.1, synchronous.1, deferred.1, POSTGRES_ENFORCED_SYNCHRONOUS_ECHO),
+        (
+            "GET /api/me",
+            off.0,
+            synchronous.0,
+            deferred.0,
+            POSTGRES_ENFORCED_SYNCHRONOUS_ME,
+        ),
+        (
+            "POST /jmap/api Core/echo",
+            off.1,
+            synchronous.1,
+            deferred.1,
+            POSTGRES_ENFORCED_SYNCHRONOUS_ECHO,
+        ),
     ] {
         eprintln!(
             "{}",
@@ -631,11 +809,20 @@ fn postgres_write_behind_warm_request_has_no_protection_statements() {
                 "enforcedSynchronous":{"reads":synchronous.read.calls,"writes":synchronous.write.calls,"other":synchronous.other.calls},
                 "enforcedWriteBehind":{"reads":deferred.read.calls,"writes":deferred.write.calls,"other":deferred.other.calls}})
         );
-        assert_eq!((deferred.write.calls, deferred.other.calls), (0, 0), "{route}: {deferred:?}");
-        assert!(deferred.read.calls <= off.read.calls, "{route}: {deferred:?} / {off:?}");
+        assert_eq!(
+            (deferred.write.calls, deferred.other.calls),
+            (0, 0),
+            "{route}: {deferred:?}"
+        );
+        assert!(
+            deferred.read.calls <= off.read.calls,
+            "{route}: {deferred:?} / {off:?}"
+        );
         // Mode OFF (synchronous accounting) costs no more than before this change.
         assert!(
-            synchronous.read.calls <= today.0 && synchronous.write.calls <= today.1 && synchronous.other.calls <= today.2,
+            synchronous.read.calls <= today.0
+                && synchronous.write.calls <= today.1
+                && synchronous.other.calls <= today.2,
             "{route}: synchronous {synchronous:?} > today {today:?}"
         );
     }

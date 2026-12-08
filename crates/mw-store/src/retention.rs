@@ -14,10 +14,10 @@
 //! who purges what.
 
 use crate::backend::q;
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
 use crate::{Store, StoreError};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
 /// How a target's age is read.
 #[derive(Debug, Clone, Copy)]
@@ -47,12 +47,54 @@ pub struct Target {
 
 /// Every store the sweeper covers.
 pub const TARGETS: &[Target] = &[
-    Target { id: "passwordChangeAudit", table: "password_change_audit", pk: "id", age: Age::Text("ts"), guard: None, account_col: Some("account_id") },
-    Target { id: "ssoLoginAudit", table: "sso_login_audit", pk: "id", age: Age::Text("ts"), guard: None, account_col: None },
-    Target { id: "dlpAudit", table: "dlp_audit", pk: "id", age: Age::Text("at"), guard: None, account_col: Some("account_id") },
-    Target { id: "assistAudit", table: "assist_audit", pk: "id", age: Age::Text("ts"), guard: None, account_col: None },
-    Target { id: "alertEvents", table: "alert_event", pk: "id", age: Age::Unix("fired_at"), guard: None, account_col: None },
-    Target { id: "jobRuns", table: "job_run", pk: "id", age: Age::Unix("started_at"), guard: Some("status <> 'running'"), account_col: None },
+    Target {
+        id: "passwordChangeAudit",
+        table: "password_change_audit",
+        pk: "id",
+        age: Age::Text("ts"),
+        guard: None,
+        account_col: Some("account_id"),
+    },
+    Target {
+        id: "ssoLoginAudit",
+        table: "sso_login_audit",
+        pk: "id",
+        age: Age::Text("ts"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "dlpAudit",
+        table: "dlp_audit",
+        pk: "id",
+        age: Age::Text("at"),
+        guard: None,
+        account_col: Some("account_id"),
+    },
+    Target {
+        id: "assistAudit",
+        table: "assist_audit",
+        pk: "id",
+        age: Age::Text("ts"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "alertEvents",
+        table: "alert_event",
+        pk: "id",
+        age: Age::Unix("fired_at"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "jobRuns",
+        table: "job_run",
+        pk: "id",
+        age: Age::Unix("started_at"),
+        guard: Some("status <> 'running'"),
+        account_col: None,
+    },
     Target {
         id: "outbox",
         table: "submissions",
@@ -60,19 +102,91 @@ pub const TARGETS: &[Target] = &[
         age: Age::Text("created_at"),
         // Only a delivered row (final, no retry or filing error, no backoff) or a
         // cancelled one. Pending, claimed, failed and uncertain rows stay.
-        guard: Some("(undo_status IN ('canceled','cancelled') OR (undo_status = 'final' AND last_error IS NULL AND next_attempt_at IS NULL))"),
+        guard: Some(
+            "(undo_status IN ('canceled','cancelled') OR (undo_status = 'final' AND last_error IS NULL AND next_attempt_at IS NULL))",
+        ),
         account_col: Some("account_id"),
     },
-    Target { id: "rememberedDevices", table: "remembered_device", pk: "id", age: Age::Unix("expires_at"), guard: None, account_col: Some("account_id") },
-    Target { id: "sessions", table: "sessions", pk: "id", age: Age::Text("last_seen"), guard: None, account_col: Some("account_id") },
-    Target { id: "nativeSessions", table: "native_sessions", pk: "token_hash", age: Age::Text("last_seen"), guard: None, account_col: Some("account_id") },
-    Target { id: "signinChallenges", table: "signin_challenge", pk: "nonce", age: Age::Unix("expires_at"), guard: None, account_col: None },
-    Target { id: "oidcTokens", table: "oidc_token", pk: "token_hash", age: Age::Unix("expires_at"), guard: None, account_col: None },
-    Target { id: "oidcCodes", table: "oidc_code", pk: "code_hash", age: Age::Unix("expires_at"), guard: None, account_col: None },
-    Target { id: "oauthTokens", table: "oauth_tokens", pk: "token_hash", age: Age::Text("expires_at"), guard: None, account_col: Some("account_id") },
-    Target { id: "webhookNonces", table: "webhook_nonce", pk: "(hook_id, nonce)", age: Age::Unix("seen_at"), guard: None, account_col: None },
-    Target { id: "sourceFailures", table: "auth_source_failure", pk: "(surface, source_ip)", age: Age::Unix("expires_at"), guard: None, account_col: None },
-    Target { id: "imageHandles", table: "settings", pk: "key", age: Age::RcHandle, guard: None, account_col: None },
+    Target {
+        id: "rememberedDevices",
+        table: "remembered_device",
+        pk: "id",
+        age: Age::Unix("expires_at"),
+        guard: None,
+        account_col: Some("account_id"),
+    },
+    Target {
+        id: "sessions",
+        table: "sessions",
+        pk: "id",
+        age: Age::Text("last_seen"),
+        guard: None,
+        account_col: Some("account_id"),
+    },
+    Target {
+        id: "nativeSessions",
+        table: "native_sessions",
+        pk: "token_hash",
+        age: Age::Text("last_seen"),
+        guard: None,
+        account_col: Some("account_id"),
+    },
+    Target {
+        id: "signinChallenges",
+        table: "signin_challenge",
+        pk: "nonce",
+        age: Age::Unix("expires_at"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "oidcTokens",
+        table: "oidc_token",
+        pk: "token_hash",
+        age: Age::Unix("expires_at"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "oidcCodes",
+        table: "oidc_code",
+        pk: "code_hash",
+        age: Age::Unix("expires_at"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "oauthTokens",
+        table: "oauth_tokens",
+        pk: "token_hash",
+        age: Age::Text("expires_at"),
+        guard: None,
+        account_col: Some("account_id"),
+    },
+    Target {
+        id: "webhookNonces",
+        table: "webhook_nonce",
+        pk: "(hook_id, nonce)",
+        age: Age::Unix("seen_at"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "sourceFailures",
+        table: "auth_source_failure",
+        pk: "(surface, source_ip)",
+        age: Age::Unix("expires_at"),
+        guard: None,
+        account_col: None,
+    },
+    Target {
+        id: "imageHandles",
+        table: "settings",
+        pk: "key",
+        age: Age::RcHandle,
+        guard: None,
+        account_col: None,
+    },
 ];
 
 /// The target with `id`.
@@ -254,8 +368,13 @@ impl Store {
         };
         if dry_run {
             let sql = format!("SELECT COUNT(*) AS n FROM {} WHERE {cond}", t.table);
-            let row = bind_cut(q(stmt(sql.clone()))).fetch_one(&self.backend).await?;
-            return Ok(Swept { rows: row.get_i64("n").max(0) as u64, more: false });
+            let row = bind_cut(q(stmt(sql.clone())))
+                .fetch_one(&self.backend)
+                .await?;
+            return Ok(Swept {
+                rows: row.get_i64("n").max(0) as u64,
+                more: false,
+            });
         }
         let order = match t.age {
             Age::Text(c) | Age::Unix(c) => c,
@@ -271,7 +390,10 @@ impl Store {
         let mut total = 0u64;
         let mut more = false;
         for i in 0..max_batches.max(1) {
-            let n = bind_cut(q(stmt(sql.clone()))).bind(batch).execute(&self.backend).await?;
+            let n = bind_cut(q(stmt(sql.clone())))
+                .bind(batch)
+                .execute(&self.backend)
+                .await?;
             total += n;
             if n < batch as u64 {
                 break;
@@ -315,7 +437,10 @@ impl Store {
 
     /// Row count and size of one of the tables other retention code owns, for the
     /// console. Only names in [`FOOTPRINT_TABLES`] are accepted.
-    pub async fn retention_table_footprint(&self, table: &str) -> Result<Option<Footprint>, StoreError> {
+    pub async fn retention_table_footprint(
+        &self,
+        table: &str,
+    ) -> Result<Option<Footprint>, StoreError> {
         let Some(table) = FOOTPRINT_TABLES.iter().find(|t| **t == table) else {
             return Ok(None);
         };
@@ -323,7 +448,10 @@ impl Store {
             .fetch_one(&self.backend)
             .await?
             .get_i64("n");
-        Ok(Some(Footprint { rows, bytes: self.table_bytes(table).await }))
+        Ok(Some(Footprint {
+            rows,
+            bytes: self.table_bytes(table).await,
+        }))
     }
 
     /// Row count and, where the backend reports it, size of `t`'s table.
@@ -333,10 +461,13 @@ impl Store {
         } else {
             ""
         };
-        let rows = q(stmt(format!("SELECT COUNT(*) AS n FROM {}{filter}", t.table)))
-            .fetch_one(&self.backend)
-            .await?
-            .get_i64("n");
+        let rows = q(stmt(format!(
+            "SELECT COUNT(*) AS n FROM {}{filter}",
+            t.table
+        )))
+        .fetch_one(&self.backend)
+        .await?
+        .get_i64("n");
         // A shared table's size is not the store's size.
         let bytes = if matches!(t.age, Age::RcHandle) {
             None
@@ -381,8 +512,7 @@ impl Store {
         max_batches: u32,
         dry_run: bool,
     ) -> Result<Reduced, StoreError> {
-        let Some((table, pk, age, guard)) = IP_TABLES.iter().find(|t| t.0 == table).copied()
-        else {
+        let Some((table, pk, age, guard)) = IP_TABLES.iter().find(|t| t.0 == table).copied() else {
             return Ok(Reduced::default());
         };
         let (age_sql, text) = match age {
@@ -391,9 +521,14 @@ impl Store {
             Age::RcHandle => return Ok(Reduced::default()),
         };
         let guard = guard.map(|g| format!(" AND {g}")).unwrap_or_default();
-        let base = format!("{age_sql}{guard} AND ip IS NOT NULL AND ip <> '' AND ip NOT LIKE 'h:%'");
+        let base =
+            format!("{age_sql}{guard} AND ip IS NOT NULL AND ip <> '' AND ip NOT LIKE 'h:%'");
         let cut = |s: crate::backend::Sql| {
-            if text { s.bind(text_cutoff(cutoff)) } else { s.bind(cutoff) }
+            if text {
+                s.bind(text_cutoff(cutoff))
+            } else {
+                s.bind(cutoff)
+            }
         };
         let select = format!(
             "SELECT {pk} AS k, ip FROM {table} WHERE {base} AND {pk} > ?2 ORDER BY {pk} LIMIT ?3"
@@ -434,7 +569,10 @@ impl Store {
                 more = true;
             }
         }
-        Ok(Reduced { rows: changed, more })
+        Ok(Reduced {
+            rows: changed,
+            more,
+        })
     }
 }
 
@@ -444,12 +582,18 @@ mod tests {
 
     #[test]
     fn ip_reduction_is_idempotent() {
-        assert_eq!(reduce_ip("203.0.113.77", IpMode::Truncate, ""), "203.0.113.0");
+        assert_eq!(
+            reduce_ip("203.0.113.77", IpMode::Truncate, ""),
+            "203.0.113.0"
+        );
         assert_eq!(
             reduce_ip("2001:db8:abcd:1234::9", IpMode::Truncate, ""),
             "2001:db8:abcd::"
         );
-        assert_eq!(reduce_ip("203.0.113.0", IpMode::Truncate, ""), "203.0.113.0");
+        assert_eq!(
+            reduce_ip("203.0.113.0", IpMode::Truncate, ""),
+            "203.0.113.0"
+        );
         assert_eq!(reduce_ip("unknown", IpMode::Truncate, ""), "unknown");
         let h = reduce_ip("203.0.113.77", IpMode::Hash, "s");
         assert!(h.starts_with("h:") && h.len() == 14);

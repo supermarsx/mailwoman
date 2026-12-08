@@ -25,9 +25,15 @@ use serde_json::Value;
 #[path = "native_metadata_admission/publication.rs"]
 pub(crate) mod publication;
 
-fn publication_enabled()->bool {
-    #[cfg(test)] {test_control::publication_enabled()}
-    #[cfg(not(test))] {true}
+fn publication_enabled() -> bool {
+    #[cfg(test)]
+    {
+        test_control::publication_enabled()
+    }
+    #[cfg(not(test))]
+    {
+        true
+    }
 }
 type Unsupported = ();
 fn unsupported<T>(value: Result<T, impl Sized>) -> Result<T, Unsupported> {
@@ -97,8 +103,9 @@ impl PolicyRead<'_> {
     ) -> Result<Vec<registry::Effective>, Unsupported> {
         match self {
             Self::Warm(store, revision) => {
-                let inputs = unsupported(store.try_settings_resolution_inputs_at(subject, revision))?
-                    .ok_or(())?;
+                let inputs =
+                    unsupported(store.try_settings_resolution_inputs_at(subject, revision))?
+                        .ok_or(())?;
                 Ok(registry::effective_all_from_inputs(inputs, filter, &[]))
             }
             Self::Published(published) => published.values(subject, filter).ok_or(()),
@@ -118,10 +125,7 @@ fn value<'a>(values: &'a [registry::Effective], key: &str) -> Option<&'a Value> 
         .find(|value| value.key == key)
         .map(|value| &value.value)
 }
-fn listed(
-    policy: PolicyRead<'_>,
-    subject: &SettingSubject<'_>,
-) -> Result<bool, Unsupported> {
+fn listed(policy: PolicyRead<'_>, subject: &SettingSubject<'_>) -> Result<bool, Unsupported> {
     Ok(value(
         &policy.values(subject, |def| def.key == "signin.domainMode")?,
         "signin.domainMode",
@@ -130,7 +134,7 @@ fn listed(
 }
 
 struct Loaded {
-    clock:crate::security_center::ClockPolicy,
+    clock: crate::security_center::ClockPolicy,
     session: Session,
     knobs: rate_leeway::Knobs,
     authority: String,
@@ -143,8 +147,12 @@ impl Loaded {
     }
 }
 
-fn names_for(snapshot:&NativeAdmissionSnapshot,state:&AppState,session:&Session)->Result<(Vec<String>,Vec<String>),Unsupported> {
-    names_for_store(snapshot,&state.store,session)
+fn names_for(
+    snapshot: &NativeAdmissionSnapshot,
+    state: &AppState,
+    session: &Session,
+) -> Result<(Vec<String>, Vec<String>), Unsupported> {
+    names_for_store(snapshot, &state.store, session)
 }
 fn names_for_store(
     snapshot: &NativeAdmissionSnapshot,
@@ -187,27 +195,33 @@ fn shaping(account: &str, names: &[String]) -> Result<NativeAdmissionRequest, Un
     ))
 }
 
-fn evaluate(state:&AppState,snapshot:&NativeAdmissionSnapshot,needs:&Needs)->Result<Loaded,Unsupported> {
-    evaluate_inputs(state,snapshot,needs,None,None)
+fn evaluate(
+    state: &AppState,
+    snapshot: &NativeAdmissionSnapshot,
+    needs: &Needs,
+) -> Result<Loaded, Unsupported> {
+    evaluate_inputs(state, snapshot, needs, None, None)
 }
 fn evaluate_inputs(
     state: &AppState,
     snapshot: &NativeAdmissionSnapshot,
     needs: &Needs,
-    published:Option<&publication::Published>,
-    current:Option<&mw_store::authority_publication::NativeAuthorityFence>,
+    published: Option<&publication::Published>,
+    current: Option<&mw_store::authority_publication::NativeAuthorityFence>,
 ) -> Result<Loaded, Unsupported> {
-    evaluate_inputs_touch(state,snapshot,needs,published,current,false,None)
+    evaluate_inputs_touch(state, snapshot, needs, published, current, false, None)
 }
 /// The settlement arm runs every existing pure source/clock/policy check but
 /// cannot authorize dispatch: only its subsequent fresh observation can do so.
 fn evaluate_inputs_touch(
-    state:&AppState,snapshot:&NativeAdmissionSnapshot,needs:&Needs,
-    published:Option<&publication::Published>,
-    current:Option<&mw_store::authority_publication::NativeAuthorityFence>,
-    settling_due:bool,
-    restarted:Option<&RestartPolicy>,
-)->Result<Loaded,Unsupported> {
+    state: &AppState,
+    snapshot: &NativeAdmissionSnapshot,
+    needs: &Needs,
+    published: Option<&publication::Published>,
+    current: Option<&mw_store::authority_publication::NativeAuthorityFence>,
+    settling_due: bool,
+    restarted: Option<&RestartPolicy>,
+) -> Result<Loaded, Unsupported> {
     if (published.is_none() && !snapshot.bounded_shape())
         || needs.native
         || needs.link_limit
@@ -240,9 +254,13 @@ fn evaluate_inputs_touch(
     {
         return Err(());
     }
-    let revision=if published.is_some() {None}else {
-        let revision=unsupported(snapshot.revision(&state.store))?;
-        if revision.number().is_none() {return Err(());}
+    let revision = if published.is_some() {
+        None
+    } else {
+        let revision = unsupported(snapshot.revision(&state.store))?;
+        if revision.number().is_none() {
+            return Err(());
+        }
         Some(revision)
     };
     let policy = if let Some(restarted) = restarted {
@@ -256,8 +274,15 @@ fn evaluate_inputs_touch(
     // personal namespace. No caller-supplied account selects that namespace.
     let subjects = unsupported(snapshot.native_subjects(&state.store))?.ok_or(())?;
     if crate::websocket_actions::has_frame_actor() {
-        let actor_principal=unsupported(snapshot.principal())?.ok_or(())?;
-        if !crate::websocket_actions::native_actor_ok(&state.store,&session,&actor_principal.principal_id,&actor_principal.binding_id){return Err(());}
+        let actor_principal = unsupported(snapshot.principal())?.ok_or(())?;
+        if !crate::websocket_actions::native_actor_ok(
+            &state.store,
+            &session,
+            &actor_principal.principal_id,
+            &actor_principal.binding_id,
+        ) {
+            return Err(());
+        }
     }
 
     let account = unsupported(snapshot.account())?.ok_or(())?;
@@ -284,9 +309,7 @@ fn evaluate_inputs_touch(
     // Recheck protocol even if the earlier presence optimization saw no policy.
     keys.push("access.protocols");
     keys.extend(needs.required.iter().copied());
-    let values = policy.values(&feature_subject, |def| {
-        keys.contains(&def.key)
-    })?;
+    let values = policy.values(&feature_subject, |def| keys.contains(&def.key))?;
     unsupported(check_feature_values(&features, &values))?;
     if let Some(allowed) = value(&values, "access.protocols").and_then(Value::as_array) {
         let kind = match account.kind {
@@ -314,9 +337,12 @@ fn evaluate_inputs_touch(
         state.hardening.idle_timeout.as_secs(),
         state.hardening.absolute_timeout.as_secs(),
     );
-    let (created,activity)=match current {
-        Some(fence)=>{let (a,b)=fence.clocks();(a.to_owned(),b.to_owned())},
-        None=>unsupported(snapshot.clocks())?.ok_or(())?,
+    let (created, activity) = match current {
+        Some(fence) => {
+            let (a, b) = fence.clocks();
+            (a.to_owned(), b.to_owned())
+        }
+        None => unsupported(snapshot.clocks())?.ok_or(())?,
     };
     if crate::security_center::session_deadline_passed(
         &created,
@@ -328,16 +354,25 @@ fn evaluate_inputs_touch(
         return Err(());
     }
     let global_listed = listed(policy, &SettingSubject::default())?;
-    if let Some(published)=published {
+    if let Some(published) = published {
         for rules in &published.gates {
-            let gate=rules.evaluate(&published.directory,global_listed);
-            if gate.disabled || gate.password_change_required {return Err(());}
+            let gate = rules.evaluate(&published.directory, global_listed);
+            if gate.disabled || gate.password_change_required {
+                return Err(());
+            }
         }
     } else {
         let (session_names, account_names) = names_for(snapshot, state, &session)?;
-        for names in [&session_names,&account_names] {
-            let gate=unsupported(prepared(&session.account_id,names)?.from_native(&state.store,snapshot,global_listed))?.ok_or(())?;
-            if gate.disabled || gate.password_change_required {return Err(());}
+        for names in [&session_names, &account_names] {
+            let gate = unsupported(prepared(&session.account_id, names)?.from_native(
+                &state.store,
+                snapshot,
+                global_listed,
+            ))?
+            .ok_or(())?;
+            if gate.disabled || gate.password_change_required {
+                return Err(());
+            }
         }
     }
     // Qualified, non-chained identity reuse only. Both the sign-in resolver and
@@ -406,23 +441,28 @@ fn evaluate_inputs_touch(
         domain,
         ..Default::default()
     };
-    let rate_values = policy.values(&rate_subject, |def| {
-        def.key.starts_with("ratelimit.")
+    let rate_values = policy.values(&rate_subject, |def| def.key.starts_with("ratelimit."))?;
+    let prepared_values = policy.values(&SettingSubject::default(), |def| {
+        def.key == "performance.preparedMail"
     })?;
-    let prepared_values=policy.values(&SettingSubject::default(),|def|def.key=="performance.preparedMail")?;
-    let prepared_mail=match value(&prepared_values,"performance.preparedMail") {
-        Some(value)=>serde_json::from_value::<mw_engine::PreparedMailOptions>(value.clone()).map_err(|_|())?,
-        None if registry::lookup("performance.preparedMail").is_none()=>mw_engine::PreparedMailOptions::default(),
-        None=>return Err(()), // Registered-but-uncollected DATA is not a default.
+    let prepared_mail = match value(&prepared_values, "performance.preparedMail") {
+        Some(value) => serde_json::from_value::<mw_engine::PreparedMailOptions>(value.clone())
+            .map_err(|_| ())?,
+        None if registry::lookup("performance.preparedMail").is_none() => {
+            mw_engine::PreparedMailOptions::default()
+        }
+        None => return Err(()), // Registered-but-uncollected DATA is not a default.
     };
-    if !prepared_mail.valid() {return Err(());}
+    if !prepared_mail.valid() {
+        return Err(());
+    }
     Ok(Loaded {
         clock,
         session,
         knobs: rate_leeway::Knobs::from_rows(&rate_values),
         authority: subjects.storage_authority,
         prepared_mail,
-        prepared_revision:unsupported(snapshot.revision(&state.store))?,
+        prepared_revision: unsupported(snapshot.revision(&state.store))?,
     })
 }
 
@@ -431,9 +471,10 @@ async fn observe(
     id: &str,
     query: &NativeAdmissionRequest,
 ) -> Result<NativeAdmissionSnapshot, mw_store::StoreError> {
-    let result = super::auth_boundary::read_authority(
-        || state.store.native_cookie_admission_snapshot(id, query),
-    ).await;
+    let result = super::auth_boundary::read_authority(|| {
+        state.store.native_cookie_admission_snapshot(id, query)
+    })
+    .await;
     #[cfg(test)]
     if result.is_ok() {
         test_control::record_observation();
@@ -450,7 +491,12 @@ async fn late_refusal(state: &AppState, headers: &HeaderMap, stage: &'static str
     }
 }
 
-async fn restart_or_refuse(state:&AppState,headers:&HeaderMap,body:&[u8],deferred:&DeferredJmapFeatures)->Option<Response> {
+async fn restart_or_refuse(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: &[u8],
+    deferred: &DeferredJmapFeatures,
+) -> Option<Response> {
     // Outer published guards are not rerun by the inner auth-only restart.
     // Failure-only ordinary authentication preserves terminal cleanup/status;
     // it must NEVER authorize an application dispatch using consumed inputs.
@@ -462,7 +508,8 @@ async fn restart_or_refuse(state:&AppState,headers:&HeaderMap,body:&[u8],deferre
         return Some(late_refusal(state, headers, "metadata-test-restart-disabled").await);
     }
     if deferred.restart_metadata_read(body) {
-        #[cfg(test)] test_control::record_restart();
+        #[cfg(test)]
+        test_control::record_restart();
         return None;
     }
     Some(late_refusal(state, headers, "metadata-restart-unavailable").await)
@@ -485,7 +532,11 @@ async fn restart_policy(
         let subject = raw.as_subject();
         let cached = unsupported(store.try_settings_resolution_inputs_at(&subject, revision))?;
         #[cfg(test)]
-        let cached = if test_control::cold_restart_policy() { None } else { cached };
+        let cached = if test_control::cold_restart_policy() {
+            None
+        } else {
+            cached
+        };
         let inputs = match cached {
             Some(inputs) => inputs,
             None => {
@@ -508,85 +559,157 @@ async fn restart_policy(
 /// LAST asynchronous source read before dispatch. Never follow it with a narrower
 /// primary-only SELECT that could hide later raw flag/credential/config changes.
 pub(super) async fn finish_restarted_read(
-    state:&AppState,headers:&HeaderMap,authenticated:&Session,body:&[u8],
-    witness:&mw_store::primary_policy_snapshot::PrimaryPolicyWitness,admitted:rate_leeway::Knobs,
-)->Result<(),Response> {
+    state: &AppState,
+    headers: &HeaderMap,
+    authenticated: &Session,
+    body: &[u8],
+    witness: &mw_store::primary_policy_snapshot::PrimaryPolicyWitness,
+    admitted: rate_leeway::Knobs,
+) -> Result<(), Response> {
     use super::auth_boundary::auth_fence_refusal;
-    let incorrect_request=|| auth_fence_refusal("metadata-restart-request");
-    let missing_source=|| auth_fence_refusal("metadata-restart-source");
-    let incorrect_scope=|| auth_fence_refusal("metadata-restart-scope");
-    let request=eligible_request(body).ok_or_else(incorrect_request)?;
-    let needs=super::metadata_read_restart_needs(body).ok_or_else(incorrect_request)?;
-    let id=crate::cookie_value(headers).ok_or_else(incorrect_request)?;
-    if id!=authenticated.id || request["methodCalls"][0][1]["accountId"].as_str()!=Some(authenticated.account_id.as_str()) {return Err(incorrect_request());}
-    #[cfg(test)] test_control::wait(test_control::Stage::RestartBeforeFinal,&id).await;
-    let names=vec![authenticated.username.clone(),authenticated.credentials.username.clone()];
-    let query=shaping(&authenticated.account_id,&names).map_err(|_|incorrect_scope())?;
-    let mut snapshot=observe(state,&id,&query).await
-        .map_err(|_|auth_fence_refusal("metadata-restart-initial-read"))?;
-    let source=snapshot.session(&state.store).map_err(|_|missing_source())?.ok_or_else(missing_source)?.session;
-    let names=names_for(&snapshot,state,&source).map_err(|_|incorrect_scope())?;
-    let names=names.0.into_iter().chain(names.1).collect::<Vec<_>>();
-    let complete=shaping(&source.account_id,&names).map_err(|_|incorrect_scope())?;
-    if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {
-        snapshot=observe(state,&id,&complete).await
-            .map_err(|_|auth_fence_refusal("metadata-restart-complete-read"))?;
+    let incorrect_request = || auth_fence_refusal("metadata-restart-request");
+    let missing_source = || auth_fence_refusal("metadata-restart-source");
+    let incorrect_scope = || auth_fence_refusal("metadata-restart-scope");
+    let request = eligible_request(body).ok_or_else(incorrect_request)?;
+    let needs = super::metadata_read_restart_needs(body).ok_or_else(incorrect_request)?;
+    let id = crate::cookie_value(headers).ok_or_else(incorrect_request)?;
+    if id != authenticated.id
+        || request["methodCalls"][0][1]["accountId"].as_str()
+            != Some(authenticated.account_id.as_str())
+    {
+        return Err(incorrect_request());
     }
-    let confirm_witness = |snapshot: &NativeAdmissionSnapshot| {
-        match snapshot.matches_primary_policy_witness(&state.store, witness) {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(auth_fence_refusal("metadata-restart-policy-witness-changed")),
-            Err(_) => Err(auth_fence_refusal("metadata-restart-policy-witness-read")),
-        }
+    #[cfg(test)]
+    test_control::wait(test_control::Stage::RestartBeforeFinal, &id).await;
+    let names = vec![
+        authenticated.username.clone(),
+        authenticated.credentials.username.clone(),
+    ];
+    let query = shaping(&authenticated.account_id, &names).map_err(|_| incorrect_scope())?;
+    let mut snapshot = observe(state, &id, &query)
+        .await
+        .map_err(|_| auth_fence_refusal("metadata-restart-initial-read"))?;
+    let source = snapshot
+        .session(&state.store)
+        .map_err(|_| missing_source())?
+        .ok_or_else(missing_source)?
+        .session;
+    let names = names_for(&snapshot, state, &source).map_err(|_| incorrect_scope())?;
+    let names = names.0.into_iter().chain(names.1).collect::<Vec<_>>();
+    let complete = shaping(&source.account_id, &names).map_err(|_| incorrect_scope())?;
+    if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {
+        snapshot = observe(state, &id, &complete)
+            .await
+            .map_err(|_| auth_fence_refusal("metadata-restart-complete-read"))?;
+    }
+    let confirm_witness = |snapshot: &NativeAdmissionSnapshot| match snapshot
+        .matches_primary_policy_witness(&state.store, witness)
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(auth_fence_refusal(
+            "metadata-restart-policy-witness-changed",
+        )),
+        Err(_) => Err(auth_fence_refusal("metadata-restart-policy-witness-read")),
     };
     confirm_witness(&snapshot)?;
-    let revision=snapshot.revision(&state.store)
-        .map_err(|_|auth_fence_refusal("metadata-restart-clock-source"))?;
-    let (policy, read_storage) = restart_policy(&state.store, &snapshot, authenticated, &revision, &needs)
-        .await.map_err(|_|auth_fence_refusal("metadata-restart-policy-inputs"))?;
+    let revision = snapshot
+        .revision(&state.store)
+        .map_err(|_| auth_fence_refusal("metadata-restart-clock-source"))?;
+    let (policy, read_storage) =
+        restart_policy(&state.store, &snapshot, authenticated, &revision, &needs)
+            .await
+            .map_err(|_| auth_fence_refusal("metadata-restart-policy-inputs"))?;
     if read_storage {
         #[cfg(test)]
-        test_control::wait(test_control::Stage::RestartAfterPolicyRead,&id).await;
-        snapshot=observe(state,&id,&complete).await
-            .map_err(|_|auth_fence_refusal("metadata-restart-final-read"))?;
+        test_control::wait(test_control::Stage::RestartAfterPolicyRead, &id).await;
+        snapshot = observe(state, &id, &complete)
+            .await
+            .map_err(|_| auth_fence_refusal("metadata-restart-final-read"))?;
         confirm_witness(&snapshot)?;
     }
     // No successful path may await ANY further authority read after this point.
-    let source=snapshot.session(&state.store).map_err(|_|missing_source())?.ok_or_else(missing_source)?.session;
-    if !super::auth_boundary::same_session(authenticated,&source) {
+    let source = snapshot
+        .session(&state.store)
+        .map_err(|_| missing_source())?
+        .ok_or_else(missing_source)?
+        .session;
+    if !super::auth_boundary::same_session(authenticated, &source) {
         return Err(auth_fence_refusal("metadata-restart-session-changed"));
     }
-    let (session_names,account_names)=names_for(&snapshot,state,&source).map_err(|_|incorrect_scope())?;
-    let complete=shaping(&source.account_id,&session_names.into_iter().chain(account_names).collect::<Vec<_>>()).map_err(|_|incorrect_scope())?;
-    if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {return Err(incorrect_scope());}
-    let clock_source=|| auth_fence_refusal("metadata-restart-clock-source");
-    let subject=SettingSubject {personal_owner:None,domain:source.username.rsplit_once('@').map_or("",|(_,d)|d),account_id:&source.account_id,address:&source.username};
-    let values=PolicyRead::Restart(&policy).values(&subject,|d|matches!(d.key,"session.idleSecs"|"session.absoluteSecs"))
-        .map_err(|_|auth_fence_refusal("metadata-restart-clock-policy-inputs"))?;
-    let clock=crate::security_center::clock_policy_from_values(&values,state.hardening.idle_timeout.as_secs(),state.hardening.absolute_timeout.as_secs());
-    let (created,activity)=snapshot.clocks().map_err(|_|clock_source())?.ok_or_else(clock_source)?;
-    if crate::security_center::session_deadline_passed(&created,&activity,chrono::Utc::now(),clock.idle_secs,clock.absolute_secs) {
+    let (session_names, account_names) =
+        names_for(&snapshot, state, &source).map_err(|_| incorrect_scope())?;
+    let complete = shaping(
+        &source.account_id,
+        &session_names
+            .into_iter()
+            .chain(account_names)
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|_| incorrect_scope())?;
+    if !snapshot.covers_domains(complete.domains()) || !snapshot.covers_keys(complete.keys()) {
+        return Err(incorrect_scope());
+    }
+    let clock_source = || auth_fence_refusal("metadata-restart-clock-source");
+    let subject = SettingSubject {
+        personal_owner: None,
+        domain: source.username.rsplit_once('@').map_or("", |(_, d)| d),
+        account_id: &source.account_id,
+        address: &source.username,
+    };
+    let values = PolicyRead::Restart(&policy)
+        .values(&subject, |d| {
+            matches!(d.key, "session.idleSecs" | "session.absoluteSecs")
+        })
+        .map_err(|_| auth_fence_refusal("metadata-restart-clock-policy-inputs"))?;
+    let clock = crate::security_center::clock_policy_from_values(
+        &values,
+        state.hardening.idle_timeout.as_secs(),
+        state.hardening.absolute_timeout.as_secs(),
+    );
+    let (created, activity) = snapshot
+        .clocks()
+        .map_err(|_| clock_source())?
+        .ok_or_else(clock_source)?;
+    if crate::security_center::session_deadline_passed(
+        &created,
+        &activity,
+        chrono::Utc::now(),
+        clock.idle_secs,
+        clock.absolute_secs,
+    ) {
         // Failure-only cleanup may await writes; there is no subsequent dispatch.
-        let _=state.store.delete_session(&id).await;
-        let _=state.store.delete_native_session(&crate::push_relay::hash_token(&id)).await;
-        state.sessions.forget(&id);state.step_up.forget_user(&id);
+        let _ = state.store.delete_session(&id).await;
+        let _ = state
+            .store
+            .delete_native_session(&crate::push_relay::hash_token(&id))
+            .await;
+        state.sessions.forget(&id);
+        state.step_up.forget_user(&id);
         return Err(crate::session_expired());
     }
-    if state.sessions.check(&id,&state.hardening).is_err() {
-        let _=state.store.delete_session(&id).await;state.sessions.forget(&id);
+    if state.sessions.check(&id, &state.hardening).is_err() {
+        let _ = state.store.delete_session(&id).await;
+        state.sessions.forget(&id);
         return Err(crate::session_expired());
     }
-    let current=evaluate_inputs_touch(state,&snapshot,&needs,None,None,false,Some(&policy))
-        .map_err(|_|auth_fence_refusal("metadata-restart-policy-evaluation"))?;
-    if !super::auth_boundary::same_session(authenticated,&current.session) || current.knobs!=admitted || !current.target_matches(headers) {
+    let current = evaluate_inputs_touch(state, &snapshot, &needs, None, None, false, Some(&policy))
+        .map_err(|_| auth_fence_refusal("metadata-restart-policy-evaluation"))?;
+    if !super::auth_boundary::same_session(authenticated, &current.session)
+        || current.knobs != admitted
+        || !current.target_matches(headers)
+    {
         return Err(auth_fence_refusal("metadata-restart-authority-changed"));
     }
     Ok(())
 }
 #[cfg(test)]
-pub(super) fn record_restart_dispatch() {test_control::record_restart_dispatch();}
+pub(super) fn record_restart_dispatch() {
+    test_control::record_restart_dispatch();
+}
 #[cfg(test)]
-pub(crate) fn record_ordinary_dispatch() {test_control::record_ordinary_dispatch();}
+pub(crate) fn record_ordinary_dispatch() {
+    test_control::record_ordinary_dispatch();
+}
 
 /// Normal requests keep one observation at this seam. Only a newly observed
 /// due telemetry timestamp permits one exact-source settlement and ONE repeat
@@ -595,27 +718,93 @@ pub(crate) fn record_ordinary_dispatch() {test_control::record_ordinary_dispatch
 /// earlier mirror-certified authority-only fence (no SQL ran). The mail-DATA
 /// fence (`data` present) and the post-settlement repeat are always fresh.
 async fn observe_published_guard(
-    state:&AppState,cookie:&str,entry:&publication::Published,needs:&Needs,
-    data:Option<&mw_store::mail_data_publication::MailDataDescriptor>,allow_reuse:bool,
-)->Result<Option<(std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>,bool)>,mw_store::StoreError> {
-    async fn read(state:&AppState,cookie:&str,entry:&publication::Published,data:Option<&mw_store::mail_data_publication::MailDataDescriptor>,allow_reuse:bool)->Result<Option<(std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>,bool)>,mw_store::StoreError> {
-        match data {Some(data)=>Ok(state.store.native_publication_fence_with_mail_data(cookie,&entry.domains,&entry.subjects,data).await?.map(|fence|(std::sync::Arc::new(fence),false))),
-            None=>Ok(Box::pin(entry.guard_fence.read(state,cookie,&entry.domains,&entry.subjects,allow_reuse,
-                |fence|crate::request_inputs::snapshot::touch_not_due(&state.store,fence))).await?.map(|observed|(observed.fence,observed.reused)))}
+    state: &AppState,
+    cookie: &str,
+    entry: &publication::Published,
+    needs: &Needs,
+    data: Option<&mw_store::mail_data_publication::MailDataDescriptor>,
+    allow_reuse: bool,
+) -> Result<
+    Option<(
+        std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>,
+        bool,
+    )>,
+    mw_store::StoreError,
+> {
+    async fn read(
+        state: &AppState,
+        cookie: &str,
+        entry: &publication::Published,
+        data: Option<&mw_store::mail_data_publication::MailDataDescriptor>,
+        allow_reuse: bool,
+    ) -> Result<
+        Option<(
+            std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>,
+            bool,
+        )>,
+        mw_store::StoreError,
+    > {
+        match data {
+            Some(data) => Ok(state
+                .store
+                .native_publication_fence_with_mail_data(
+                    cookie,
+                    &entry.domains,
+                    &entry.subjects,
+                    data,
+                )
+                .await?
+                .map(|fence| (std::sync::Arc::new(fence), false))),
+            None => Ok(Box::pin(entry.guard_fence.read(
+                state,
+                cookie,
+                &entry.domains,
+                &entry.subjects,
+                allow_reuse,
+                |fence| crate::request_inputs::snapshot::touch_not_due(&state.store, fence),
+            ))
+            .await?
+            .map(|observed| (observed.fence, observed.reused))),
+        }
     }
-    let observed=read(state,cookie,entry,data,allow_reuse).await?;
-    if crate::published_guard_context::consumed() && let Some((source,_))=observed.as_ref() {
-        let age=crate::session_persistence::flush_seconds();
+    let observed = read(state, cookie, entry, data, allow_reuse).await?;
+    if crate::published_guard_context::consumed()
+        && let Some((source, _)) = observed.as_ref()
+    {
+        let age = crate::session_persistence::flush_seconds();
         // The buffered time of this process counts (t50hp-e22): the outer
         // guards already recorded the touch, so nothing is settled then.
-        if state.store.session_touch_due(cookie,source.last_seen(),age,chrono::Utc::now()) {
-            if !entry.matches(source) || !crate::published_guard_context::verify_source(source) {return Ok(None);}
-            let Ok(checked)=evaluate_inputs_touch(state,&entry.snapshot,needs,Some(entry),Some(source),true,None) else{return Ok(None);};
+        if state
+            .store
+            .session_touch_due(cookie, source.last_seen(), age, chrono::Utc::now())
+        {
+            if !entry.matches(source) || !crate::published_guard_context::verify_source(source) {
+                return Ok(None);
+            }
+            let Ok(checked) = evaluate_inputs_touch(
+                state,
+                &entry.snapshot,
+                needs,
+                Some(entry),
+                Some(source),
+                true,
+                None,
+            ) else {
+                return Ok(None);
+            };
             // Zero affected rows may be a concurrent same-actor touch. Never
             // infer acceptance from it; the final read and ordinary evaluator
             // require the current source and a no-longer-due timestamp.
-            state.store.settle_native_last_seen(source,age,checked.clock.idle_secs,checked.clock.absolute_secs).await?;
-            return read(state,cookie,entry,data,false).await;
+            state
+                .store
+                .settle_native_last_seen(
+                    source,
+                    age,
+                    checked.clock.idle_secs,
+                    checked.clock.absolute_secs,
+                )
+                .await?;
+            return read(state, cookie, entry, data, false).await;
         }
     }
     Ok(observed)
@@ -643,74 +832,131 @@ pub(crate) async fn try_dispatch(
     // This test-only arm uses the real Store hint, never an auth/result mock.
     #[cfg(test)]
     if test_control::legacy_primary_hint() {
-        let hint=state.store.primary_session_policy_snapshot(&id).await.ok()?;
+        let hint = state
+            .store
+            .primary_session_policy_snapshot(&id)
+            .await
+            .ok()?;
         test_control::record_hint();
-        if !hint.witness.matches_revision(&deferred.1){return None}
+        if !hint.witness.matches_revision(&deferred.1) {
+            return None;
+        }
     }
     // Published entries are DATA only. A warm lookup must still pass its fresh
     // first fence, including the exact revision from the SAME current source
     // row; no earlier guard observation or cached Session grants admission.
     // Full primary decoding/domain shaping remains on the original cold path.
-    let mut query=None;
-    let mut published=None;
-    let mut first=None;
-    let mut published_current=false;
-    let mut observed_published=false;
+    let mut query = None;
+    let mut published = None;
+    let mut first = None;
+    let mut published_current = false;
+    let mut observed_published = false;
     if crate::request_inputs::snapshot::published_inputs(state) && publication_enabled() {
-        if let Some(worker)=&state.native_publication {
-            #[cfg(test)] test_control::wait(test_control::Stage::BeforePublishedLookup,&id).await;
+        if let Some(worker) = &state.native_publication {
+            #[cfg(test)]
+            test_control::wait(test_control::Stage::BeforePublishedLookup, &id).await;
             // After outer guards consumed published inputs a miss below refuses
             // the request, so a lookup must not lose a race for the mutex.
-            let entry=if crate::published_guard_context::consumed() {worker.get_consumed(&id,&deferred.0)} else {worker.get(&id,&deferred.0)};
-            if let Some(entry)=entry {
-                observed_published=true;
+            let entry = if crate::published_guard_context::consumed() {
+                worker.get_consumed(&id, &deferred.0)
+            } else {
+                worker.get(&id, &deferred.0)
+            };
+            if let Some(entry) = entry {
+                observed_published = true;
                 // t34: a reused (mirror-certified) fence that fails any check is
                 // never acted on; the same checks then run on a fresh fence.
-                let mut allow_reuse=true;
-                while let Ok(Some((fence,reused)))=observe_published_guard(state,&id,&entry,&deferred.0,None,allow_reuse).await {
-                    #[cfg(test)] if !reused {test_control::record_fence();}
-                    let revision_matches=fence.primary_policy_revision(&state.store).ok().flatten().is_some_and(|revision|
-                        revision.scope()==deferred.1.scope() && revision.number().is_some() && revision.number()==deferred.1.number());
-                    published_current=false;
-                    if revision_matches && entry.matches(&fence) && crate::published_guard_context::verify_source(&fence) {
-                        published_current=true;
-                        if let Ok(loaded)=evaluate_inputs(state,&entry.snapshot,&deferred.0,Some(&entry),Some(&fence)) {
-                            first=Some(loaded);published=Some(entry.clone());break;
+                let mut allow_reuse = true;
+                while let Ok(Some((fence, reused))) =
+                    observe_published_guard(state, &id, &entry, &deferred.0, None, allow_reuse)
+                        .await
+                {
+                    #[cfg(test)]
+                    if !reused {
+                        test_control::record_fence();
+                    }
+                    let revision_matches = fence
+                        .primary_policy_revision(&state.store)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|revision| {
+                            revision.scope() == deferred.1.scope()
+                                && revision.number().is_some()
+                                && revision.number() == deferred.1.number()
+                        });
+                    published_current = false;
+                    if revision_matches
+                        && entry.matches(&fence)
+                        && crate::published_guard_context::verify_source(&fence)
+                    {
+                        published_current = true;
+                        if let Ok(loaded) = evaluate_inputs(
+                            state,
+                            &entry.snapshot,
+                            &deferred.0,
+                            Some(&entry),
+                            Some(&fence),
+                        ) {
+                            first = Some(loaded);
+                            published = Some(entry.clone());
+                            break;
                         }
                     }
-                    if !reused {break;}
-                    allow_reuse=false;
+                    if !reused {
+                        break;
+                    }
+                    allow_reuse = false;
                 }
             }
             // A contended nonblocking lookup is just a miss. It must not evict
             // an otherwise current entry once the memory mutex becomes free.
-            if observed_published && !published_current {worker.invalidate(&id,&deferred.0);}
+            if observed_published && !published_current {
+                worker.invalidate(&id, &deferred.0);
+            }
         }
     }
-    let first=match first {
-        Some(first)=>first,
-        None=>{
-            if crate::published_guard_context::consumed(){return None;}
-            let hint=state.store.primary_session_policy_snapshot(&id).await.ok()?;
-            #[cfg(test)] test_control::record_hint();
-            if !hint.witness.matches_revision(&deferred.1){return None}
-            if publication_enabled() && !published_current
-                && request["methodCalls"][0][1]["accountId"].as_str()==Some(hint.session.account_id.as_str())
-                && let Some(worker)=&state.native_publication
-            {worker.hint(&id,&hint.session.account_id,&deferred.0);}
-            let mut names=vec![hint.session.username.clone(),hint.session.credentials.username.clone()];
-            let mut cold_query=shaping(&hint.session.account_id,&names).ok()?;
+    let first = match first {
+        Some(first) => first,
+        None => {
+            if crate::published_guard_context::consumed() {
+                return None;
+            }
+            let hint = state
+                .store
+                .primary_session_policy_snapshot(&id)
+                .await
+                .ok()?;
+            #[cfg(test)]
+            test_control::record_hint();
+            if !hint.witness.matches_revision(&deferred.1) {
+                return None;
+            }
+            if publication_enabled()
+                && !published_current
+                && request["methodCalls"][0][1]["accountId"].as_str()
+                    == Some(hint.session.account_id.as_str())
+                && let Some(worker) = &state.native_publication
+            {
+                worker.hint(&id, &hint.session.account_id, &deferred.0);
+            }
+            let mut names = vec![
+                hint.session.username.clone(),
+                hint.session.credentials.username.clone(),
+            ];
+            let mut cold_query = shaping(&hint.session.account_id, &names).ok()?;
             let mut snapshot = observe(state, &id, &cold_query).await.ok()?;
             let source = snapshot.session(&state.store).ok()??;
-            let (session_names, account_names) = names_for(&snapshot, state, &source.session).ok()?;
+            let (session_names, account_names) =
+                names_for(&snapshot, state, &source.session).ok()?;
             names = session_names.into_iter().chain(account_names).collect();
             let current = shaping(&source.session.account_id, &names).ok()?;
-            if !snapshot.covers_domains(current.domains()) || !snapshot.covers_keys(current.keys()) {
+            if !snapshot.covers_domains(current.domains()) || !snapshot.covers_keys(current.keys())
+            {
                 cold_query = current;
                 snapshot = observe(state, &id, &cold_query).await.ok()?;
             }
-            query=Some(cold_query);
-            evaluate(state,&snapshot,&deferred.0).ok()?
+            query = Some(cold_query);
+            evaluate(state, &snapshot, &deferred.0).ok()?
         }
     };
     if request["methodCalls"][0][1]["accountId"].as_str() != Some(first.session.account_id.as_str())
@@ -745,46 +991,83 @@ pub(crate) async fn try_dispatch(
     // Prepare only DATA, before the final authority observation. Configuration
     // comes from the same validated policy inputs and is compared again below.
     // Unsupported/cold representations retain the existing dispatch path.
-    let engine=state.engine.as_ref()?;
-    let candidate=if published.is_some() && request.get("createdIds").is_none() && engine.configure_prepared_mail_at_revision(first.prepared_mail,&first.prepared_revision) {
-        engine.prepare_metadata_candidate(&first.session.account_id,&request["methodCalls"][0][1]).await
-    }else {None};
+    let engine = state.engine.as_ref()?;
+    let candidate = if published.is_some()
+        && request.get("createdIds").is_none()
+        && engine.configure_prepared_mail_at_revision(first.prepared_mail, &first.prepared_revision)
+    {
+        engine
+            .prepare_metadata_candidate(&first.session.account_id, &request["methodCalls"][0][1])
+            .await
+    } else {
+        None
+    };
     // t50hp-e22: the touch this path no longer refuses is recorded here, in
     // memory (written through only at the buffer's cap), before the final
     // observation so nothing awaits between that proof and the response.
     if state.store.session_touch_buffered() && crate::session_persistence::flush_seconds() > 0 {
-        let _ = state.store.touch_session_throttled(&id, crate::session_persistence::flush_seconds()).await;
+        let _ = state
+            .store
+            .touch_session_throttled(&id, crate::session_persistence::flush_seconds())
+            .await;
     }
     #[cfg(test)]
     test_control::wait(test_control::Stage::BeforeConnector, &id).await;
     let lock = engine_mode::connect_lock(&first.session.account_id);
     let connecting = lock.lock().await;
-    let mut final_data=None;
-    let final_source=if let Some(entry)=&published {
+    let mut final_data = None;
+    let final_source = if let Some(entry) = &published {
         // PostgreSQL may borrow declared guard inputs from the bounded mirror.
         // Confirm that authority in SQL after the connector wait: an independent
         // revocation can commit before the mirror observes it.
-        let mut allow_reuse = state.store.uses_sqlite()
-            || !crate::published_guard_context::consumed();
+        let mut allow_reuse =
+            state.store.uses_sqlite() || !crate::published_guard_context::consumed();
         loop {
-            let observed=observe_published_guard(state,&id,entry,&deferred.0,candidate.as_ref().map(|c|c.descriptor()),allow_reuse).await;
-            let (checked,reused)=match observed {
-                Ok(Some((fence,reused)))=>{
-                    #[cfg(test)] if !reused {test_control::record_fence();}
-                    (if entry.matches(&fence) && crate::published_guard_context::verify_final(&fence) {
-                        final_data=fence.mail_data().cloned();
-                        evaluate_inputs(state,&entry.snapshot,&deferred.0,Some(entry),Some(&fence)).ok()
-                    } else {None},reused)
-                },
-                _=>(None,false),
+            let observed = observe_published_guard(
+                state,
+                &id,
+                entry,
+                &deferred.0,
+                candidate.as_ref().map(|c| c.descriptor()),
+                allow_reuse,
+            )
+            .await;
+            let (checked, reused) = match observed {
+                Ok(Some((fence, reused))) => {
+                    #[cfg(test)]
+                    if !reused {
+                        test_control::record_fence();
+                    }
+                    (
+                        if entry.matches(&fence)
+                            && crate::published_guard_context::verify_final(&fence)
+                        {
+                            final_data = fence.mail_data().cloned();
+                            evaluate_inputs(
+                                state,
+                                &entry.snapshot,
+                                &deferred.0,
+                                Some(entry),
+                                Some(&fence),
+                            )
+                            .ok()
+                        } else {
+                            None
+                        },
+                        reused,
+                    )
+                }
+                _ => (None, false),
             };
-            if checked.is_some() || !reused {break checked;}
-            allow_reuse=false;
+            if checked.is_some() || !reused {
+                break checked;
+            }
+            allow_reuse = false;
         }
     } else {
-        match observe(state,&id,query.as_ref()?).await {
-            Ok(snapshot)=>evaluate(state,&snapshot,&deferred.0).ok(),
-            Err(_)=>None,
+        match observe(state, &id, query.as_ref()?).await {
+            Ok(snapshot) => evaluate(state, &snapshot, &deferred.0).ok(),
+            Err(_) => None,
         }
     };
     let Some(final_source) = final_source.filter(|source| {
@@ -793,13 +1076,17 @@ pub(crate) async fn try_dispatch(
             && first.prepared_mail == source.prepared_mail
             && source.target_matches(headers)
     }) else {
-        if let Some(candidate)=&candidate {engine.discard_prepared_metadata(candidate);}
+        if let Some(candidate) = &candidate {
+            engine.discard_prepared_metadata(candidate);
+        }
         drop(connecting);
         drop(permit);
-        return restart_or_refuse(state,headers,body,deferred).await;
+        return restart_or_refuse(state, headers, body, deferred).await;
     };
     if state.sessions.check(&id, &state.hardening).is_err() {
-        if let Some(candidate)=&candidate {engine.discard_prepared_metadata(candidate);}
+        if let Some(candidate) = &candidate {
+            engine.discard_prepared_metadata(candidate);
+        }
         drop(connecting);
         drop(permit);
         // check() removes an expired process clock. Do not run it again via
@@ -813,42 +1100,69 @@ pub(crate) async fn try_dispatch(
     // No async operation may intervene between this fresh joint proof, the
     // remaining pure checks and prepared emission. The Engine verifies its
     // logical publication/configuration proof again around byte assembly.
-    match (candidate,final_data) {
-      (Some(candidate),Some(data))=>{
-        if let Some(call_id)=request["methodCalls"][0][2].as_str() {
-            let emit=||engine.finish_prepared_metadata(candidate,&data,call_id);
-            #[cfg(any(feature="load-test-fixtures",feature="sql-shape-diagnostics"))]
-            let bytes=crate::fixture_profile::measure_sync(crate::fixture_profile::Phase::PreparedEmission,emit);
-            #[cfg(not(any(feature="load-test-fixtures",feature="sql-shape-diagnostics")))]
-            let bytes=emit();
-            if let Some(bytes)=bytes {
-                #[cfg(test)] test_control::record_prepared_result();
-                drop(permit);
-                return Some(([(header::CONTENT_TYPE,"application/json")],bytes.into_bytes()).into_response());
+    match (candidate, final_data) {
+        (Some(candidate), Some(data)) => {
+            if let Some(call_id) = request["methodCalls"][0][2].as_str() {
+                let emit = || engine.finish_prepared_metadata(candidate, &data, call_id);
+                #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
+                let bytes = crate::fixture_profile::measure_sync(
+                    crate::fixture_profile::Phase::PreparedEmission,
+                    emit,
+                );
+                #[cfg(not(any(
+                    feature = "load-test-fixtures",
+                    feature = "sql-shape-diagnostics"
+                )))]
+                let bytes = emit();
+                if let Some(bytes) = bytes {
+                    #[cfg(test)]
+                    test_control::record_prepared_result();
+                    drop(permit);
+                    return Some(
+                        (
+                            [(header::CONTENT_TYPE, "application/json")],
+                            bytes.into_bytes(),
+                        )
+                            .into_response(),
+                    );
+                }
             }
         }
-      },
-      (Some(candidate),None)=>{engine.discard_prepared_metadata(&candidate);},
-      _=>{},
+        (Some(candidate), None) => {
+            engine.discard_prepared_metadata(&candidate);
+        }
+        _ => {}
     }
     // No further asynchronous policy/credential lookup occurs before dispatch.
     // Engine retains its own fresh ownership and posture checks for data reads.
     #[cfg(test)]
     test_control::record_dispatch();
-    let dispatch=state.engine.as_ref()?.handle_jmap_with_sieve(&final_source.session.account_id,&request,None);
-    #[cfg(feature="sql-shape-diagnostics")]
-    let dispatch=mw_store::pool_telemetry::shapes::in_phase(mw_store::pool_telemetry::shapes::Phase::Engine,dispatch);
+    let dispatch = state.engine.as_ref()?.handle_jmap_with_sieve(
+        &final_source.session.account_id,
+        &request,
+        None,
+    );
+    #[cfg(feature = "sql-shape-diagnostics")]
+    let dispatch = mw_store::pool_telemetry::shapes::in_phase(
+        mw_store::pool_telemetry::shapes::Phase::Engine,
+        dispatch,
+    );
     // Runtime wall timing is available in fixture builds without enabling SQL
     // shape capture. Keep the existing shape tag above separately feature-gated.
     // This replaces the existing dispatch await; no authority work is added.
-    #[cfg(any(feature="load-test-fixtures",feature="sql-shape-diagnostics"))]
-    let response=crate::fixture_profile::measure_timings(crate::fixture_profile::Phase::Engine,dispatch).await;
-    #[cfg(not(any(feature="load-test-fixtures",feature="sql-shape-diagnostics")))]
-    let response=dispatch.await;
+    #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
+    let response =
+        crate::fixture_profile::measure_timings(crate::fixture_profile::Phase::Engine, dispatch)
+            .await;
+    #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
+    let response = dispatch.await;
     drop(permit);
-    #[cfg(any(feature="load-test-fixtures",feature="sql-shape-diagnostics"))]
-    return Some(crate::fixture_profile::measure_sync(crate::fixture_profile::Phase::ResponseEncoding,||Json(response).into_response()));
-    #[cfg(not(any(feature="load-test-fixtures",feature="sql-shape-diagnostics")))]
+    #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
+    return Some(crate::fixture_profile::measure_sync(
+        crate::fixture_profile::Phase::ResponseEncoding,
+        || Json(response).into_response(),
+    ));
+    #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
     Some(Json(response).into_response())
 }
 
@@ -865,14 +1179,14 @@ mod test_control {
         pub observations: u64,
         pub dispatches: u64,
         pub original: bool,
-        pub publication:bool,
-        pub fences:u64,
-        pub legacy_late_refusal:bool,
-        pub restarts:u64,
-        pub restart_dispatches:u64,
-        pub ordinary_dispatches:u64,
-        pub prepared_results:u64,
-        pub legacy_primary_hint:bool,
+        pub publication: bool,
+        pub fences: u64,
+        pub legacy_late_refusal: bool,
+        pub restarts: u64,
+        pub restart_dispatches: u64,
+        pub ordinary_dispatches: u64,
+        pub prepared_results: u64,
+        pub legacy_primary_hint: bool,
     }
     tokio::task_local! { static COUNTS: RefCell<Counts>; }
     pub(super) fn force_original() -> bool {
@@ -880,28 +1194,80 @@ mod test_control {
             .try_with(|counts| counts.borrow().original)
             .unwrap_or(false)
     }
-    pub(super) fn publication_enabled()->bool {COUNTS.try_with(|c|c.borrow().publication).unwrap_or(false)}
-    pub(super) fn legacy_primary_hint()->bool {COUNTS.try_with(|c|c.borrow().legacy_primary_hint).unwrap_or(false)}
-    pub(super) async fn count_published_legacy_hint<F:std::future::Future>(future:F)->(F::Output,Counts) {
-        COUNTS.scope(RefCell::new(Counts {publication:true,legacy_primary_hint:true,..Default::default()}),async {
-            let output=future.await;(output,COUNTS.with(|counts|*counts.borrow()))
-        }).await
+    pub(super) fn publication_enabled() -> bool {
+        COUNTS.try_with(|c| c.borrow().publication).unwrap_or(false)
     }
-    pub(super) fn record_fence() {let _=COUNTS.try_with(|c|c.borrow_mut().fences+=1);}
-    pub(super) async fn count_published<F:std::future::Future>(future:F)->(F::Output,Counts) {
-        COUNTS.scope(RefCell::new(Counts {publication:true,..Default::default()}),async {
-            let value=future.await;(value,COUNTS.with(|counts|*counts.borrow()))
-        }).await
+    pub(super) fn legacy_primary_hint() -> bool {
+        COUNTS
+            .try_with(|c| c.borrow().legacy_primary_hint)
+            .unwrap_or(false)
     }
-    pub(super) fn legacy_late_refusal()->bool {COUNTS.try_with(|c|c.borrow().legacy_late_refusal).unwrap_or(false)}
-    pub(super) fn record_ordinary_dispatch() {let _=COUNTS.try_with(|c|c.borrow_mut().ordinary_dispatches+=1);}
-    pub(super) fn record_prepared_result() {let _=COUNTS.try_with(|c|c.borrow_mut().prepared_results+=1);}
-    pub(super) fn record_restart_dispatch() {let _=COUNTS.try_with(|c|c.borrow_mut().restart_dispatches+=1);}
-    pub(super) fn record_restart() {let _=COUNTS.try_with(|c|c.borrow_mut().restarts+=1);}
-    pub(super) async fn count_legacy_late<F:std::future::Future>(future:F)->(F::Output,Counts) {
-        COUNTS.scope(RefCell::new(Counts {legacy_late_refusal:true,..Default::default()}),async {
-            let output=future.await;(output,COUNTS.with(|c|*c.borrow()))
-        }).await
+    pub(super) async fn count_published_legacy_hint<F: std::future::Future>(
+        future: F,
+    ) -> (F::Output, Counts) {
+        COUNTS
+            .scope(
+                RefCell::new(Counts {
+                    publication: true,
+                    legacy_primary_hint: true,
+                    ..Default::default()
+                }),
+                async {
+                    let output = future.await;
+                    (output, COUNTS.with(|counts| *counts.borrow()))
+                },
+            )
+            .await
+    }
+    pub(super) fn record_fence() {
+        let _ = COUNTS.try_with(|c| c.borrow_mut().fences += 1);
+    }
+    pub(super) async fn count_published<F: std::future::Future>(future: F) -> (F::Output, Counts) {
+        COUNTS
+            .scope(
+                RefCell::new(Counts {
+                    publication: true,
+                    ..Default::default()
+                }),
+                async {
+                    let value = future.await;
+                    (value, COUNTS.with(|counts| *counts.borrow()))
+                },
+            )
+            .await
+    }
+    pub(super) fn legacy_late_refusal() -> bool {
+        COUNTS
+            .try_with(|c| c.borrow().legacy_late_refusal)
+            .unwrap_or(false)
+    }
+    pub(super) fn record_ordinary_dispatch() {
+        let _ = COUNTS.try_with(|c| c.borrow_mut().ordinary_dispatches += 1);
+    }
+    pub(super) fn record_prepared_result() {
+        let _ = COUNTS.try_with(|c| c.borrow_mut().prepared_results += 1);
+    }
+    pub(super) fn record_restart_dispatch() {
+        let _ = COUNTS.try_with(|c| c.borrow_mut().restart_dispatches += 1);
+    }
+    pub(super) fn record_restart() {
+        let _ = COUNTS.try_with(|c| c.borrow_mut().restarts += 1);
+    }
+    pub(super) async fn count_legacy_late<F: std::future::Future>(
+        future: F,
+    ) -> (F::Output, Counts) {
+        COUNTS
+            .scope(
+                RefCell::new(Counts {
+                    legacy_late_refusal: true,
+                    ..Default::default()
+                }),
+                async {
+                    let output = future.await;
+                    (output, COUNTS.with(|c| *c.borrow()))
+                },
+            )
+            .await
     }
     pub(super) fn record_hint() {
         let _ = COUNTS.try_with(|counts| counts.borrow_mut().hints += 1);
@@ -976,27 +1342,63 @@ mod tests;
 
 /// No auth/decryption/queue operation: select existing immutable DATA and
 /// compare it to one current narrow DB source frame at the owning guard point.
-pub(super) async fn guard_source(state:&AppState,headers:&HeaderMap,needs:&Needs)->Option<(std::sync::Arc<publication::Published>,std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>)> {
-    if !publication_enabled(){return None;}
-    let cookie=crate::cookie_value(headers)?;if cookie.is_empty()||cookie.len()>1024{return None;}
-    let entry=state.native_publication.as_ref()?.get(&cookie,needs)?;
-    let inputs=entry.guard.as_ref()?;
+pub(super) async fn guard_source(
+    state: &AppState,
+    headers: &HeaderMap,
+    needs: &Needs,
+) -> Option<(
+    std::sync::Arc<publication::Published>,
+    std::sync::Arc<mw_store::authority_publication::NativeAuthorityFence>,
+)> {
+    if !publication_enabled() {
+        return None;
+    }
+    let cookie = crate::cookie_value(headers)?;
+    if cookie.is_empty() || cookie.len() > 1024 {
+        return None;
+    }
+    let entry = state.native_publication.as_ref()?.get(&cookie, needs)?;
+    let inputs = entry.guard.as_ref()?;
     // t34: bounded mode may reuse a mirror-certified fence; a reuse failing a
     // check is retried fresh. Its clocks are not used for any decision here.
-    let mut allow_reuse=true;
+    let mut allow_reuse = true;
     loop {
-        let observed=Box::pin(entry.guard_fence.read(state,&cookie,&entry.domains,&entry.subjects,allow_reuse,|_|true)).await.ok()??;
-        let source=&observed.fence;
-        let parsed=source.last_seen().and_then(|t|chrono::DateTime::parse_from_rfc3339(t).ok()).is_some()
+        let observed = Box::pin(entry.guard_fence.read(
+            state,
+            &cookie,
+            &entry.domains,
+            &entry.subjects,
+            allow_reuse,
+            |_| true,
+        ))
+        .await
+        .ok()??;
+        let source = &observed.fence;
+        let parsed = source
+            .last_seen()
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+            .is_some()
             && chrono::DateTime::parse_from_rfc3339(source.clocks().0).is_ok()
             && chrono::DateTime::parse_from_rfc3339(source.clocks().1).is_ok();
-        if parsed && entry.matches(source) && inputs.matches_configuration(&state.store,source).unwrap_or(false)
-            && !headers.get("x-mailwoman-account").is_some_and(|v|v.to_str().ok()!=Some(source.account_id()))
-            && crate::mailbox_target_matches_account(source.account_id(),headers,Some(&entry.guard_authority))
+        if parsed
+            && entry.matches(source)
+            && inputs
+                .matches_configuration(&state.store, source)
+                .unwrap_or(false)
+            && !headers
+                .get("x-mailwoman-account")
+                .is_some_and(|v| v.to_str().ok() != Some(source.account_id()))
+            && crate::mailbox_target_matches_account(
+                source.account_id(),
+                headers,
+                Some(&entry.guard_authority),
+            )
         {
-            return Some((entry.clone(),observed.fence.clone()));
+            return Some((entry.clone(), observed.fence.clone()));
         }
-        if !observed.reused {return None;}
-        allow_reuse=false;
+        if !observed.reused {
+            return None;
+        }
+        allow_reuse = false;
     }
 }

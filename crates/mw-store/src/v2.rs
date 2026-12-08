@@ -523,13 +523,13 @@ impl Store {
         let affected = q("UPDATE submissions SET on_success = ?5
             WHERE id = ?1 AND account_id = ?2 AND email_id = ?3 AND undo_status = 'pending'
               AND (on_success = ?4 OR (on_success IS NULL AND ?4 IS NULL))")
-            .bind(&row.id)
-            .bind(&row.account_id)
-            .bind(&row.email_id)
-            .bind(expected)
-            .bind(on_success)
-            .execute(&self.backend)
-            .await?;
+        .bind(&row.id)
+        .bind(&row.account_id)
+        .bind(&row.email_id)
+        .bind(expected)
+        .bind(on_success)
+        .execute(&self.backend)
+        .await?;
         Ok(affected == 1)
     }
 
@@ -548,15 +548,15 @@ impl Store {
               AND (undo_status = 'final' OR undo_status = ?4)
               AND (on_success = ?5 OR (on_success IS NULL AND ?5 IS NULL))
               AND EXISTS (SELECT 1 FROM messages WHERE account_id = ?2 AND stable_id = ?7)")
-            .bind(&row.id)
-            .bind(&row.account_id)
-            .bind(&row.email_id)
-            .bind(claim)
-            .bind(expected)
-            .bind(on_success)
-            .bind(copy_id)
-            .execute(&self.backend)
-            .await?;
+        .bind(&row.id)
+        .bind(&row.account_id)
+        .bind(&row.email_id)
+        .bind(claim)
+        .bind(expected)
+        .bind(on_success)
+        .bind(copy_id)
+        .execute(&self.backend)
+        .await?;
         Ok(affected == 1)
     }
 
@@ -629,7 +629,13 @@ impl Store {
         };
         Ok(rows
             .iter()
-            .map(|r| (submission_from_row(r), attempts_from_row(r), hold_from_row(r)))
+            .map(|r| {
+                (
+                    submission_from_row(r),
+                    attempts_from_row(r),
+                    hold_from_row(r),
+                )
+            })
             .collect())
     }
 
@@ -1222,7 +1228,7 @@ pub(crate) fn record_changes_insert(
     op: &str,
 ) -> crate::backend::Sql {
     let now = chrono::Utc::now().to_rfc3339();
-        let sql = match dialect {
+    let sql = match dialect {
             Dialect::Sqlite => {
                 "INSERT INTO changes (account_id, type, state, stable_id, op, at)
                  SELECT ?1, ?2, s.next, j.value, ?4, ?5
@@ -1244,13 +1250,13 @@ pub(crate) fn record_changes_insert(
                  RETURNING state"
             }
         };
-        
+
     q(sql)
-            .bind(account_id)
-            .bind(kind)
-            .bind(id_list_json(ids))
-            .bind(op)
-            .bind(&now)
+        .bind(account_id)
+        .bind(kind)
+        .bind(id_list_json(ids))
+        .bind(op)
+        .bind(&now)
 }
 
 /// Run a change-log `INSERT … MAX(state)+1 … RETURNING state` so concurrent
@@ -1986,7 +1992,11 @@ mod tests {
             "stale filing instructions cannot overwrite newer instructions"
         );
         let claim = "sending:held-claim";
-        assert!(s.claim_submission_attempt(&row, None, None, claim).await.unwrap());
+        assert!(
+            s.claim_submission_attempt(&row, None, None, claim)
+                .await
+                .unwrap()
+        );
         assert!(
             !s.record_submission_sent_copy(&row, "sending:other-claim", None, &sid, "{}")
                 .await
@@ -1995,7 +2005,9 @@ mod tests {
         );
         assert!(s.accept_submission_attempt(&held, claim).await.unwrap());
         assert!(
-            !s.set_submission_on_success(&row, None, Some("{}")).await.unwrap(),
+            !s.set_submission_on_success(&row, None, Some("{}"))
+                .await
+                .unwrap(),
             "release cannot change a finalized submission's filing instructions"
         );
         assert!(

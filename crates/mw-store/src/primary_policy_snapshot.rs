@@ -64,22 +64,62 @@ impl Store {
     /// native admission composite's `principal` section reads it. Since 0123
     /// the settings revision no longer moves on identity writes, so the
     /// witness carries the identity values itself.
-    pub(crate) fn primary_policy_witness_from_parts(&self,ids:[&str;5],sealed:&[u8],kind:Option<&str>,identity:Option<&crate::native_admission_snapshot::NativePrincipalSource>,revision:Option<i64>)->PrimaryPolicyWitness {
-        let mut source=Sha256::new();source.update(b"mailwoman-primary-policy-witness-v2\0");
-        let text=|source:&mut Sha256,value:&str|{source.update((value.len() as u64).to_be_bytes());source.update(value.as_bytes());};
-        for value in ids {text(&mut source,value);}
-        source.update((sealed.len() as u64).to_be_bytes());source.update(sealed);
-        match kind {Some(kind)=>{source.update([1]);text(&mut source,kind);},None=>source.update([0])}
-        match identity {
-            None=>source.update([0]),
-            Some(p)=>{
+    pub(crate) fn primary_policy_witness_from_parts(
+        &self,
+        ids: [&str; 5],
+        sealed: &[u8],
+        kind: Option<&str>,
+        identity: Option<&crate::native_admission_snapshot::NativePrincipalSource>,
+        revision: Option<i64>,
+    ) -> PrimaryPolicyWitness {
+        let mut source = Sha256::new();
+        source.update(b"mailwoman-primary-policy-witness-v2\0");
+        let text = |source: &mut Sha256, value: &str| {
+            source.update((value.len() as u64).to_be_bytes());
+            source.update(value.as_bytes());
+        };
+        for value in ids {
+            text(&mut source, value);
+        }
+        source.update((sealed.len() as u64).to_be_bytes());
+        source.update(sealed);
+        match kind {
+            Some(kind) => {
                 source.update([1]);
-                for value in [&p.primary_account_id,&p.principal_id,&p.binding_id,&p.binding_principal_id,&p.state,&p.binding_kind,&p.authentication_method] {text(&mut source,value);}
+                text(&mut source, kind);
+            }
+            None => source.update([0]),
+        }
+        match identity {
+            None => source.update([0]),
+            Some(p) => {
+                source.update([1]);
+                for value in [
+                    &p.primary_account_id,
+                    &p.principal_id,
+                    &p.binding_id,
+                    &p.binding_principal_id,
+                    &p.state,
+                    &p.binding_kind,
+                    &p.authentication_method,
+                ] {
+                    text(&mut source, value);
+                }
                 source.update(p.auth_time.to_be_bytes());
-                match p.retired_at {Some(at)=>{source.update([1]);source.update(at.to_be_bytes());},None=>source.update([0])}
+                match p.retired_at {
+                    Some(at) => {
+                        source.update([1]);
+                        source.update(at.to_be_bytes());
+                    }
+                    None => source.update([0]),
+                }
             }
         }
-        PrimaryPolicyWitness {scope:self.cache_scope(),revision,source:source.finalize().into()}
+        PrimaryPolicyWitness {
+            scope: self.cache_scope(),
+            revision,
+            source: source.finalize().into(),
+        }
     }
 
     /// Original primary-session predicate/decode, plus one coherent namespace
@@ -129,7 +169,7 @@ impl Store {
         let jmap_url = row.get_string("jmap_url");
         let api_url = row.get_string("api_url");
         let sealed = row.get_blob("sealed_creds");
-        let account_kind=row.try_get_opt_string("account_kind")?;
+        let account_kind = row.try_get_opt_string("account_kind")?;
         let revision = match row.get_json("policy_revision") {
             serde_json::Value::Null => None,
             serde_json::Value::Number(number) => Some(
@@ -141,7 +181,10 @@ impl Store {
             _ => return Err(StoreError::Corrupt("invalid policy revision".into())),
         };
         let identity = if row.get_i64("has_principal") == 1 {
-            let required = |key: &str| row.try_get_opt_string(key)?.ok_or_else(|| StoreError::Corrupt(format!("missing {key}")));
+            let required = |key: &str| {
+                row.try_get_opt_string(key)?
+                    .ok_or_else(|| StoreError::Corrupt(format!("missing {key}")))
+            };
             Some(crate::native_admission_snapshot::NativePrincipalSource {
                 primary_account_id: required("principal_account_id")?,
                 principal_id: required("principal_id")?,
@@ -150,14 +193,21 @@ impl Store {
                 state: required("principal_state")?,
                 binding_kind: required("binding_kind")?,
                 retired_at: row.get_opt_i64("binding_retired_at"),
-                auth_time: row.get_opt_i64("principal_auth_time")
+                auth_time: row
+                    .get_opt_i64("principal_auth_time")
                     .ok_or_else(|| StoreError::Corrupt("missing principal auth time".into()))?,
                 authentication_method: required("principal_auth_method")?,
             })
         } else {
             None
         };
-        let witness=self.primary_policy_witness_from_parts([&id,&account_id,&username,&jmap_url,&api_url],&sealed,account_kind.as_deref(),identity.as_ref(),revision);
+        let witness = self.primary_policy_witness_from_parts(
+            [&id, &account_id, &username, &jmap_url, &api_url],
+            &sealed,
+            account_kind.as_deref(),
+            identity.as_ref(),
+            revision,
+        );
         Ok(RawPrimarySnapshot {
             id,
             account_id,

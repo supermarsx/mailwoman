@@ -635,11 +635,12 @@ impl Store {
         t: &ScheduledTaskRow,
     ) -> Result<bool, StoreError> {
         let mut tx = self.backend.begin().await?;
-        let claimed = q("INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO NOTHING")
-            .bind(marker)
-            .bind(marker_value)
-            .execute_tx(&mut tx)
-            .await?;
+        let claimed =
+            q("INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO NOTHING")
+                .bind(marker)
+                .bind(marker_value)
+                .execute_tx(&mut tx)
+                .await?;
         if claimed == 0 {
             tx.rollback().await?;
             return Ok(false);
@@ -724,23 +725,45 @@ mod tests {
     }
 
     async fn seeding(s: &Store) {
-        q("DELETE FROM settings WHERE key LIKE 'test.seeded.%'").execute(&s.backend).await.unwrap();
-        q("DELETE FROM scheduled_task WHERE kind IN ('seed_a', 'seed_b')").execute(&s.backend).await.unwrap();
+        q("DELETE FROM settings WHERE key LIKE 'test.seeded.%'")
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        q("DELETE FROM scheduled_task WHERE kind IN ('seed_a', 'seed_b')")
+            .execute(&s.backend)
+            .await
+            .unwrap();
         let mut a = task("seed-a1", None);
         a.kind = "seed_a".into();
-        assert!(s.seed_scheduled_task("test.seeded.a", "1", &a).await.unwrap());
+        assert!(
+            s.seed_scheduled_task("test.seeded.a", "1", &a)
+                .await
+                .unwrap()
+        );
         // Seeding again is a no-op, even after the task is deleted.
         a.id = "seed-a2".into();
-        assert!(!s.seed_scheduled_task("test.seeded.a", "1", &a).await.unwrap());
+        assert!(
+            !s.seed_scheduled_task("test.seeded.a", "1", &a)
+                .await
+                .unwrap()
+        );
         assert!(s.delete_scheduled_task("seed-a1").await.unwrap());
-        assert!(!s.seed_scheduled_task("test.seeded.a", "1", &a).await.unwrap());
+        assert!(
+            !s.seed_scheduled_task("test.seeded.a", "1", &a)
+                .await
+                .unwrap()
+        );
         assert!(s.get_scheduled_task("seed-a2").await.unwrap().is_none());
         // A kind that already has a task gets the marker and no second task.
         let mut b = task("seed-b1", None);
         b.kind = "seed_b".into();
         s.insert_scheduled_task(&b).await.unwrap();
         b.id = "seed-b2".into();
-        assert!(!s.seed_scheduled_task("test.seeded.b", "1", &b).await.unwrap());
+        assert!(
+            !s.seed_scheduled_task("test.seeded.b", "1", &b)
+                .await
+                .unwrap()
+        );
         assert!(s.get_setting("test.seeded.b").await.unwrap().is_some());
         assert!(s.get_scheduled_task("seed-b2").await.unwrap().is_none());
     }

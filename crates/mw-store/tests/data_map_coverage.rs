@@ -11,8 +11,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Column-name tokens (split on `_`) that mark a per-person identifier.
 const PERSON_TOKENS: &[&str] = &[
-    "account", "owner", "user", "username", "subject", "email", "recipient", "recipients",
-    "sender", "address", "principal", "actor", "login", "delegate", "ip",
+    "account",
+    "owner",
+    "user",
+    "username",
+    "subject",
+    "email",
+    "recipient",
+    "recipients",
+    "sender",
+    "address",
+    "principal",
+    "actor",
+    "login",
+    "delegate",
+    "ip",
 ];
 
 struct Schema {
@@ -41,16 +54,24 @@ async fn schema() -> Schema {
             .fetch_all(&pool)
             .await
             .unwrap();
-        columns.insert(name.clone(), cols.iter().map(|r| r.get::<String, _>(0)).collect());
-        let fks = sqlx::query(&format!("SELECT \"table\" FROM pragma_foreign_key_list('{name}')"))
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+        columns.insert(
+            name.clone(),
+            cols.iter().map(|r| r.get::<String, _>(0)).collect(),
+        );
+        let fks = sqlx::query(&format!(
+            "SELECT \"table\" FROM pragma_foreign_key_list('{name}')"
+        ))
+        .fetch_all(&pool)
+        .await
+        .unwrap();
         if fks.iter().any(|r| r.get::<String, _>(0) == "accounts") {
             fk_accounts.insert(name);
         }
     }
-    Schema { columns, fk_accounts }
+    Schema {
+        columns,
+        fk_accounts,
+    }
 }
 
 fn person_columns(cols: &[String]) -> Vec<&String> {
@@ -70,7 +91,9 @@ async fn every_table_with_a_person_column_is_mapped() {
         if (personal.is_empty() && !linked) || mapped.contains(table.as_str()) {
             continue;
         }
-        missing.push(format!("{table} (person columns: {personal:?}, fk to accounts: {linked})"));
+        missing.push(format!(
+            "{table} (person columns: {personal:?}, fk to accounts: {linked})"
+        ));
     }
     assert!(
         missing.is_empty(),
@@ -89,11 +112,26 @@ async fn the_registry_names_only_real_tables_and_columns() {
             .unwrap_or_else(|| panic!("data_map names {} which is not in the schema", rule.table));
         // Every identifier the DELETE filters on must exist in the table.
         if let How::Delete(sql) = rule.how {
-            assert!(sql.contains("?1"), "{}: DELETE without a bound identifier", rule.table);
-            assert!(sql.starts_with("DELETE FROM "), "{}: not a DELETE", rule.table);
+            assert!(
+                sql.contains("?1"),
+                "{}: DELETE without a bound identifier",
+                rule.table
+            );
+            assert!(
+                sql.starts_with("DELETE FROM "),
+                "{}: not a DELETE",
+                rule.table
+            );
         }
-        if let Export::Rows { select, cols: out, .. } = rule.export {
-            assert!(select.contains("?1"), "{}: export select without an identifier", rule.table);
+        if let Export::Rows {
+            select, cols: out, ..
+        } = rule.export
+        {
+            assert!(
+                select.contains("?1"),
+                "{}: export select without an identifier",
+                rule.table
+            );
             assert!(!out.is_empty());
         }
         if let Some(scrub) = rule.scrub {
@@ -109,7 +147,11 @@ async fn the_registry_names_only_real_tables_and_columns() {
             panic!("{}: an exemption needs a reason", rule.table);
         }
         if !matches!(rule.how, How::Keep(_)) {
-            assert!(rule.count.starts_with("SELECT COUNT(*) FROM "), "{}: needs a count", rule.table);
+            assert!(
+                rule.count.starts_with("SELECT COUNT(*) FROM "),
+                "{}: needs a count",
+                rule.table
+            );
         }
     }
 }
@@ -117,9 +159,10 @@ async fn the_registry_names_only_real_tables_and_columns() {
 #[tokio::test]
 async fn every_registry_statement_runs_on_the_live_schema() {
     // A typo in a column name only shows when the statement is prepared.
-    let store = mw_store::Store::open_in_memory(mw_store::ServerKey::from_bytes(&[3u8; 32]).unwrap())
-        .await
-        .unwrap();
+    let store =
+        mw_store::Store::open_in_memory(mw_store::ServerKey::from_bytes(&[3u8; 32]).unwrap())
+            .await
+            .unwrap();
     let p = mw_store::erasure::PersonIds {
         address: "nobody@example.org".into(),
         account_ids: vec!["acct-none".into()],
@@ -139,7 +182,6 @@ async fn every_registry_statement_runs_on_the_live_schema() {
     let (left, errors) = store.dsr_verify_checked(&p).await;
     assert!(errors.is_empty(), "registry counts failed: {errors:?}");
     assert!(left.is_empty());
-
 }
 
 // ---- the published table ---------------------------------------------------
@@ -177,11 +219,19 @@ fn render_table() -> String {
         if let Some(s) = r.scrub {
             limits.push(format!("scrub: {} ({})", s.columns, s.note));
         }
-        let limits = if limits.is_empty() { "-".into() } else { limits.join("; ") };
+        let limits = if limits.is_empty() {
+            "-".into()
+        } else {
+            limits.join("; ")
+        };
         out.push_str(&format!(
             "| `{}` | {} | {} | {} | {} |\n",
             r.table,
-            if key == "-" { key } else { format!("`{}`", cell(&key)) },
+            if key == "-" {
+                key
+            } else {
+                format!("`{}`", cell(&key))
+            },
             cell(&erase),
             cell(&export),
             cell(&limits)
@@ -192,14 +242,16 @@ fn render_table() -> String {
 
 #[test]
 fn the_published_coverage_table_matches_the_registry() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/admin/erasure-coverage.md");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/admin/erasure-coverage.md");
     let doc = std::fs::read_to_string(&path).unwrap_or_default();
     let (start, end) = ("<!-- registry:start -->", "<!-- registry:end -->");
     let table = render_table();
     let block = format!("{start}\n{table}{end}");
-    let current = doc
-        .find(start)
-        .and_then(|a| doc.find(end).map(|b| doc[a..b + end.len()].replace("\r\n", "\n")));
+    let current = doc.find(start).and_then(|a| {
+        doc.find(end)
+            .map(|b| doc[a..b + end.len()].replace("\r\n", "\n"))
+    });
     if current.as_deref() == Some(block.as_str()) {
         return;
     }
@@ -211,5 +263,7 @@ fn the_published_coverage_table_matches_the_registry() {
         std::fs::write(&path, new).unwrap();
         return;
     }
-    panic!("docs/admin/erasure-coverage.md is out of date with data_map::RULES; run with BLESS=1 to regenerate the table");
+    panic!(
+        "docs/admin/erasure-coverage.md is out of date with data_map::RULES; run with BLESS=1 to regenerate the table"
+    );
 }

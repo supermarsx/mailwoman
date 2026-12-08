@@ -232,12 +232,18 @@ struct World {
 
 async fn flag_job(w: &World, i: usize, round: usize) -> Result<(), crate::StoreError> {
     let id = &w.ids[i];
-    let flags = if round.is_multiple_of(2) { r#"["Seen"]"# } else { "[]" };
+    let flags = if round.is_multiple_of(2) {
+        r#"["Seen"]"#
+    } else {
+        "[]"
+    };
     let now = "2026-11-25T00:00:00Z";
     write_job!(w.backend, super::Lane::Normal, |tx| async {
         let t = Instant::now();
-        let rows = q("SELECT stable_id, account_id, mailbox_id, flags_json FROM messages
-                 WHERE stable_id IN (SELECT value FROM json_each(?1))")
+        let rows = q(
+            "SELECT stable_id, account_id, mailbox_id, flags_json FROM messages
+                 WHERE stable_id IN (SELECT value FROM json_each(?1))",
+        )
         .bind(format!("[\"{id}\"]"))
         .fetch_all_tx(tx)
         .await?;
@@ -264,10 +270,24 @@ async fn flag_job(w: &World, i: usize, round: usize) -> Result<(), crate::StoreE
             w.split.add("flag: UPDATE mailboxes unread", t);
         }
         let t = Instant::now();
-        q(CHANGE_SQL).bind(&w.account).bind("Email").bind(format!("[\"{id}\"]")).bind("updated").bind(now).fetch_all_tx(tx).await?;
+        q(CHANGE_SQL)
+            .bind(&w.account)
+            .bind("Email")
+            .bind(format!("[\"{id}\"]"))
+            .bind("updated")
+            .bind(now)
+            .fetch_all_tx(tx)
+            .await?;
         w.split.add("flag: INSERT changes Email", t);
         let t = Instant::now();
-        q(CHANGE_SQL).bind(&w.account).bind("Mailbox").bind(format!("[\"{mailbox}\"]")).bind("updated").bind(now).fetch_all_tx(tx).await?;
+        q(CHANGE_SQL)
+            .bind(&w.account)
+            .bind("Mailbox")
+            .bind(format!("[\"{mailbox}\"]"))
+            .bind("updated")
+            .bind(now)
+            .fetch_all_tx(tx)
+            .await?;
         w.split.add("flag: INSERT changes Mailbox", t);
         Ok::<_, crate::StoreError>(())
     })
@@ -292,18 +312,37 @@ async fn move_job(w: &World, i: usize, round: usize) -> Result<(), crate::StoreE
             .bind(uid)
             .fetch_all_tx(tx)
             .await?;
-        w.split.add("move: UPDATE messages RETURNING (+triggers)", t);
+        w.split
+            .add("move: UPDATE messages RETURNING (+triggers)", t);
         let t = Instant::now();
         crate::publication_mutations::transfer_sqlite_mailbox_counts(
-            tx, &w.account, source, destination,
+            tx,
+            &w.account,
+            source,
+            destination,
             crate::cache::flags_json_is_unread(&rows[0].get_string("flags_json")),
-        ).await?;
+        )
+        .await?;
         w.split.add("move: UPDATE mailbox counters", t);
         let t = Instant::now();
-        q(CHANGE_SQL).bind(&w.account).bind("Email").bind(format!("[\"{id}\"]")).bind("updated").bind(now).fetch_all_tx(tx).await?;
+        q(CHANGE_SQL)
+            .bind(&w.account)
+            .bind("Email")
+            .bind(format!("[\"{id}\"]"))
+            .bind("updated")
+            .bind(now)
+            .fetch_all_tx(tx)
+            .await?;
         w.split.add("move: INSERT changes Email", t);
         let t = Instant::now();
-        q(CHANGE_SQL).bind(&w.account).bind("Mailbox").bind(format!("[\"{source}\",\"{destination}\"]")).bind("updated").bind(now).fetch_all_tx(tx).await?;
+        q(CHANGE_SQL)
+            .bind(&w.account)
+            .bind("Mailbox")
+            .bind(format!("[\"{source}\",\"{destination}\"]"))
+            .bind("updated")
+            .bind(now)
+            .fetch_all_tx(tx)
+            .await?;
         w.split.add("move: INSERT changes Mailbox (2 rows)", t);
         Ok::<_, crate::StoreError>(())
     });
@@ -395,11 +434,20 @@ async fn grouped_mutation_capacity() {
     )
     .await
     .unwrap();
-    let crate::Backend::Sqlite(live) = &store.backend else { panic!("SQLite required") };
+    let crate::Backend::Sqlite(live) = &store.backend else {
+        panic!("SQLite required")
+    };
     assert!(live.is_encrypted());
-    let cipher = q("PRAGMA cipher_version").fetch_one(&store.backend).await.unwrap().get_string_idx(0);
+    let cipher = q("PRAGMA cipher_version")
+        .fetch_one(&store.backend)
+        .await
+        .unwrap()
+        .get_string_idx(0);
     assert!(!cipher.is_empty());
-    assert!(store.message_projection_installed().await.unwrap(), "0125 triggers installed");
+    assert!(
+        store.message_projection_installed().await.unwrap(),
+        "0125 triggers installed"
+    );
     let account = store
         .create_account(
             &NewAccount {
@@ -410,7 +458,10 @@ async fn grouped_mutation_capacity() {
                 username: "capacity",
                 sync_policy_json: "{}",
             },
-            &Credentials { username: "capacity".into(), password: "fixture".into() },
+            &Credentials {
+                username: "capacity".into(),
+                password: "fixture".into(),
+            },
         )
         .await
         .unwrap();
@@ -455,7 +506,11 @@ async fn grouped_mutation_capacity() {
         );
     }
     let options = (*live.pin().await.active_options()).clone();
-    let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(8).connect_with(options).await.unwrap();
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(8)
+        .connect_with(options)
+        .await
+        .unwrap();
     let writer = super::GroupWriter::with_limits(super::Limits {
         max_jobs: 1024,
         max_time: Duration::from_secs(60),
@@ -500,7 +555,11 @@ async fn grouped_mutation_capacity() {
     let mut commits = 0u64;
     while started.elapsed() < Duration::from_secs(5) {
         let mut tx = world.backend.begin().await.unwrap();
-        q("INSERT INTO bench_journal(payload) VALUES(?1)").bind(payload.clone()).execute_tx(&mut tx).await.unwrap();
+        q("INSERT INTO bench_journal(payload) VALUES(?1)")
+            .bind(payload.clone())
+            .execute_tx(&mut tx)
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
         commits += 1;
     }
@@ -514,25 +573,43 @@ async fn grouped_mutation_capacity() {
 
     // What the per-row cost is made of: the same flag ladder without the 0125
     // projection triggers, then without every trigger on messages.
-    for name in triggers.iter().filter(|n| n.starts_with("message_projection")) {
-        q(Box::leak(format!("DROP TRIGGER {name}").into_boxed_str())).execute(&world.backend).await.unwrap();
+    for name in triggers
+        .iter()
+        .filter(|n| n.starts_with("message_projection"))
+    {
+        q(Box::leak(format!("DROP TRIGGER {name}").into_boxed_str()))
+            .execute(&world.backend)
+            .await
+            .unwrap();
     }
     ladder(&world, Kind::Flag, "without-0125-projection-triggers").await;
-    let rest: Vec<String> = q("SELECT name FROM sqlite_schema WHERE type='trigger' AND tbl_name='messages'")
-        .fetch_all(&world.backend)
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| r.get_string_idx(0))
-        .collect();
+    let rest: Vec<String> =
+        q("SELECT name FROM sqlite_schema WHERE type='trigger' AND tbl_name='messages'")
+            .fetch_all(&world.backend)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.get_string_idx(0))
+            .collect();
     for name in &rest {
-        q(Box::leak(format!("DROP TRIGGER {name}").into_boxed_str())).execute(&world.backend).await.unwrap();
+        q(Box::leak(format!("DROP TRIGGER {name}").into_boxed_str()))
+            .execute(&world.backend)
+            .await
+            .unwrap();
     }
     ladder(&world, Kind::Flag, "without-any-messages-trigger").await;
-    let Backend::Sqlite(private) = &world.backend else { unreachable!() };
+    let Backend::Sqlite(private) = &world.backend else {
+        unreachable!()
+    };
     private.close().await;
     store.close().await;
     let header = std::fs::read(&path).unwrap();
-    assert!(!header.starts_with(b"SQLite format 3"), "database file is encrypted");
-    println!("SQLITE_WRITER_CAPACITY {}", serde_json::json!({"kind":"verified","fileHeaderPlaintext":false}));
+    assert!(
+        !header.starts_with(b"SQLite format 3"),
+        "database file is encrypted"
+    );
+    println!(
+        "SQLITE_WRITER_CAPACITY {}",
+        serde_json::json!({"kind":"verified","fileHeaderPlaintext":false})
+    );
 }

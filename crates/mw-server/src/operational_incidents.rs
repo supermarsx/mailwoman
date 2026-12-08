@@ -172,16 +172,17 @@ fn deadlines(body: &Incident, trust_service: bool) -> Value {
         .min();
     let mut value = json!({"early-warning":aware.saturating_add(24*3600),"notification":aware.saturating_add(if trust_service{24}else{72}*3600)});
     if let Some(sent) = notification
-        && let Some(initial) = month_after(sent) {
-            match body.resolved_at {
-                None => value["progress"] = json!(initial),
-                Some(handled) if handled > initial => {
-                    value["progress"] = json!(initial);
-                    value["final"] = json!(month_after(handled));
-                }
-                Some(_) => value["final"] = json!(initial),
+        && let Some(initial) = month_after(sent)
+    {
+        match body.resolved_at {
+            None => value["progress"] = json!(initial),
+            Some(handled) if handled > initial => {
+                value["progress"] = json!(initial);
+                value["final"] = json!(month_after(handled));
             }
+            Some(_) => value["final"] = json!(initial),
         }
+    }
     value
 }
 fn view(row: &ComplianceRecord, body: &Incident, trust: bool) -> Value {
@@ -552,15 +553,51 @@ pub(crate) async fn observe_health(state: &AppState, snapshot: &Value) {
         tracing::warn!("Operational incident observation failed: {}", error.detail);
     }
 }
-fn resolve_transient(body:&mut Incident,config:&std::collections::BTreeMap<String,Value>,at:i64)->bool {
-    let automatic=config.get("incidents.auto.resolveTransient").and_then(Value::as_bool).unwrap_or(true);
-    let minutes=config.get("incidents.auto.transientMinutes").and_then(Value::as_i64).unwrap_or(15);
-    let samples=config.get("incidents.auto.recoverySamples").and_then(Value::as_u64).unwrap_or(2);
-    let Some(recovered)=body.first_healthy_at else{return false;};
-    if !automatic||body.source!="health"||body.category!="service-disruption"||body.significance!="unassessed"||!body.reports.is_empty()||!body.owner.is_empty()||u64::from(body.healthy_samples)<samples||recovered.saturating_sub(body.detected_at)>minutes*60{return false;}
-    body.status="resolved".into();body.resolved_at=Some(recovered);body.verified_at=Some(at);body.owner="Automated health monitor".into();
-    body.recovery_evidence=format!("{} consecutive healthy samples; first healthy at {}; confirmed at {}",body.healthy_samples,recovered,at);
-    body.event("recovery-verified","Transient disruption automatically resolved after consecutive healthy checks.","system:health",at);
+fn resolve_transient(
+    body: &mut Incident,
+    config: &std::collections::BTreeMap<String, Value>,
+    at: i64,
+) -> bool {
+    let automatic = config
+        .get("incidents.auto.resolveTransient")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let minutes = config
+        .get("incidents.auto.transientMinutes")
+        .and_then(Value::as_i64)
+        .unwrap_or(15);
+    let samples = config
+        .get("incidents.auto.recoverySamples")
+        .and_then(Value::as_u64)
+        .unwrap_or(2);
+    let Some(recovered) = body.first_healthy_at else {
+        return false;
+    };
+    if !automatic
+        || body.source != "health"
+        || body.category != "service-disruption"
+        || body.significance != "unassessed"
+        || !body.reports.is_empty()
+        || !body.owner.is_empty()
+        || u64::from(body.healthy_samples) < samples
+        || recovered.saturating_sub(body.detected_at) > minutes * 60
+    {
+        return false;
+    }
+    body.status = "resolved".into();
+    body.resolved_at = Some(recovered);
+    body.verified_at = Some(at);
+    body.owner = "Automated health monitor".into();
+    body.recovery_evidence = format!(
+        "{} consecutive healthy samples; first healthy at {}; confirmed at {}",
+        body.healthy_samples, recovered, at
+    );
+    body.event(
+        "recovery-verified",
+        "Transient disruption automatically resolved after consecutive healthy checks.",
+        "system:health",
+        at,
+    );
     true
 }
 async fn health_pass(state: &AppState, snapshot: &Value) -> Result<(), AdminApiError> {
@@ -681,38 +718,40 @@ async fn health_pass(state: &AppState, snapshot: &Value) -> Result<(), AdminApiE
                 .map_err(internal)?;
             audit(state, &incident_id, "operational-incident-detected").await;
         } else if let Some(incident_id) = active_id
-            && let Ok((row, mut body)) = load(state, &incident_id).await {
-                if !matches!(body.status.as_str(), "resolved" | "closed") {
-                    body.samples = body.samples.saturating_add(1);
-                    body.last_sample_at = at;
-                    body.healthy_samples = monitor["healthy"]
-                        .as_u64()
-                        .unwrap_or(0)
-                        .min(u32::MAX as u64) as u32;
-                    if body.healthy_samples >= 2 && body.first_healthy_at.is_none() {
-                        body.first_healthy_at =
-                            Some(monitor["healthySince"].as_i64().unwrap_or(at));
-                        body.status = "recovering".into();
-                        body.event("recovery-observed","Consecutive healthy samples observed. Brief disruptions are resolved automatically; persistent incidents require operator verification.","system",at);
-                    }
-                    if status == "fail" && body.first_healthy_at.take().is_some() {
-                        body.status = "active".into();
-                        body.event("recovery-interrupted", "Health failed again.", "system", at);
-                    }
-                    if status=="ok" {resolve_transient(&mut body,&config,at);}
-                    let _ = update(state, &row, &body, "system", at).await;
-                } else if monitor["failures"].as_u64().unwrap_or(0) >= fail_limit {
-                    // New sustained failures after closure start a new episode next cycle.
-                    monitor["incidentId"] = Value::Null;
-                    monitor["since"] = json!(at);
-                    let mut updated = next.clone();
-                    updated.body_json = monitor.to_string();
-                    let _ = state
-                        .store
-                        .transition_compliance_record(&next, &updated)
-                        .await;
+            && let Ok((row, mut body)) = load(state, &incident_id).await
+        {
+            if !matches!(body.status.as_str(), "resolved" | "closed") {
+                body.samples = body.samples.saturating_add(1);
+                body.last_sample_at = at;
+                body.healthy_samples = monitor["healthy"]
+                    .as_u64()
+                    .unwrap_or(0)
+                    .min(u32::MAX as u64) as u32;
+                if body.healthy_samples >= 2 && body.first_healthy_at.is_none() {
+                    body.first_healthy_at = Some(monitor["healthySince"].as_i64().unwrap_or(at));
+                    body.status = "recovering".into();
+                    body.event("recovery-observed","Consecutive healthy samples observed. Brief disruptions are resolved automatically; persistent incidents require operator verification.","system",at);
                 }
+                if status == "fail" && body.first_healthy_at.take().is_some() {
+                    body.status = "active".into();
+                    body.event("recovery-interrupted", "Health failed again.", "system", at);
+                }
+                if status == "ok" {
+                    resolve_transient(&mut body, &config, at);
+                }
+                let _ = update(state, &row, &body, "system", at).await;
+            } else if monitor["failures"].as_u64().unwrap_or(0) >= fail_limit {
+                // New sustained failures after closure start a new episode next cycle.
+                monitor["incidentId"] = Value::Null;
+                monitor["since"] = json!(at);
+                let mut updated = next.clone();
+                updated.body_json = monitor.to_string();
+                let _ = state
+                    .store
+                    .transition_compliance_record(&next, &updated)
+                    .await;
             }
+        }
     }
     Ok(())
 }
@@ -752,22 +791,21 @@ async fn pass(state: &AppState) -> Result<(), AdminApiError> {
                 .await
                 .map_err(internal)?
         };
-        if won
-            && let Some(old) = previous.filter(|old| at.saturating_sub(old.updated_at) > 180) {
-                let id = format!("operational-gap:{}", old.updated_at);
-                let mut body=Incident{title:"Service monitoring gap".into(),category:"service-disruption".into(),source:"monitoring-gap".into(),component:"monitor".into(),status:"detected".into(),significance:"unassessed".into(),detected_at:old.updated_at,last_sample_at:at,impact:"No heartbeat was recorded during this interval. It can indicate planned downtime, a stopped monitor, database unavailability or an outage; service availability is unknown.".into(),..Default::default()};
-                body.event(
-                    "detected",
-                    "Monitoring resumed after a gap; this is not proof of an outage.",
-                    "system",
-                    at,
-                );
-                state
-                    .store
-                    .insert_compliance_record_once(&record(id, &body, "system", at)?)
-                    .await
-                    .map_err(internal)?;
-            }
+        if won && let Some(old) = previous.filter(|old| at.saturating_sub(old.updated_at) > 180) {
+            let id = format!("operational-gap:{}", old.updated_at);
+            let mut body=Incident{title:"Service monitoring gap".into(),category:"service-disruption".into(),source:"monitoring-gap".into(),component:"monitor".into(),status:"detected".into(),significance:"unassessed".into(),detected_at:old.updated_at,last_sample_at:at,impact:"No heartbeat was recorded during this interval. It can indicate planned downtime, a stopped monitor, database unavailability or an outage; service availability is unknown.".into(),..Default::default()};
+            body.event(
+                "detected",
+                "Monitoring resumed after a gap; this is not proof of an outage.",
+                "system",
+                at,
+            );
+            state
+                .store
+                .insert_compliance_record_once(&record(id, &body, "system", at)?)
+                .await
+                .map_err(internal)?;
+        }
         // The audit ID breaks equal-timestamp ties; unlike a time-only cursor this
         // cannot skip events at a page boundary. The first pass starts from now.
         let cursor_id = "operational:audit-cursor";
@@ -865,7 +903,22 @@ async fn pass(state: &AppState) -> Result<(), AdminApiError> {
             body.event("report-due", phase, "system", at);
             changed = true;
         }
-        let transient_health=config.get("incidents.auto.resolveTransient").and_then(Value::as_bool).unwrap_or(true)&&body.source=="health"&&body.significance=="unassessed"&&body.reports.is_empty()&&body.first_healthy_at.unwrap_or(at).saturating_sub(body.detected_at)<=config.get("incidents.auto.transientMinutes").and_then(Value::as_i64).unwrap_or(15)*60;
+        let transient_health = config
+            .get("incidents.auto.resolveTransient")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+            && body.source == "health"
+            && body.significance == "unassessed"
+            && body.reports.is_empty()
+            && body
+                .first_healthy_at
+                .unwrap_or(at)
+                .saturating_sub(body.detected_at)
+                <= config
+                    .get("incidents.auto.transientMinutes")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(15)
+                    * 60;
         if enabled(&config, "incidents.notify.email")
             && !transient_health
             && !(body.status == "closed" && row.updated_at < at - 86400)

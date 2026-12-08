@@ -220,16 +220,17 @@ pub(crate) async fn login(
         crate::signin_policy::current_kind(),
         mw_store::AccountKind::Ews,
     );
-    let spend = match crate::signin_policy::admit(store, &selected.login_address, ty, existing.is_some())
-        .await
-        .map_err(|_| LoginFailure::new(Reason::Storage))?
-    {
-        crate::signin_policy::Admission::Admit(spend) => spend,
-        crate::signin_policy::Admission::Refuse(refused) => {
-            crate::signin_policy::note_refusal(&refused);
-            return Err(LoginFailure::new(Reason::NewUserRefused));
-        }
-    };
+    let spend =
+        match crate::signin_policy::admit(store, &selected.login_address, ty, existing.is_some())
+            .await
+            .map_err(|_| LoginFailure::new(Reason::Storage))?
+        {
+            crate::signin_policy::Admission::Admit(spend) => spend,
+            crate::signin_policy::Admission::Refuse(refused) => {
+                crate::signin_policy::note_refusal(&refused);
+                return Err(LoginFailure::new(Reason::NewUserRefused));
+            }
+        };
     if !crate::signin_policy::reserve(store, &spend)
         .await
         .map_err(|_| LoginFailure::new(Reason::Storage))?

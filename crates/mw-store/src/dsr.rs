@@ -95,7 +95,11 @@ impl Store {
     /// One page of the whole queue in the order of [`Store::dsr_list`] (newest first, ties by id),
     /// starting after the `(created_at, id)` cursor when given. The cursor is a position in
     /// the order, not an offset, so rows created or changed meanwhile never shift a later page.
-    pub async fn dsr_page(&self, after: Option<(i64, &str)>, limit: i64) -> Result<Vec<DsrRow>, StoreError> {
+    pub async fn dsr_page(
+        &self,
+        after: Option<(i64, &str)>,
+        limit: i64,
+    ) -> Result<Vec<DsrRow>, StoreError> {
         let limit = limit.clamp(1, 5000);
         let rows = match after {
             Some((at, id)) => {
@@ -115,7 +119,10 @@ impl Store {
         let mut out: Vec<DsrRow> = Vec::new();
         loop {
             let page = match out.last() {
-                Some(last) => self.dsr_page(Some((last.created_at, last.id.as_str())), 1000).await?,
+                Some(last) => {
+                    self.dsr_page(Some((last.created_at, last.id.as_str())), 1000)
+                        .await?
+                }
                 None => self.dsr_page(None, 1000).await?,
             };
             let full = page.len() == 1000;
@@ -143,11 +150,13 @@ impl Store {
 
     /// Requests of one person created at or after `since` (the rate limit).
     pub async fn dsr_count_since(&self, address: &str, since: i64) -> Result<i64, StoreError> {
-        Ok(q("SELECT COUNT(*) FROM dsr_request WHERE address=?1 AND created_at>=?2")
-            .bind(address)
-            .bind(since)
-            .fetch_scalar_i64(&self.backend)
-            .await?)
+        Ok(
+            q("SELECT COUNT(*) FROM dsr_request WHERE address=?1 AND created_at>=?2")
+                .bind(address)
+                .bind(since)
+                .fetch_scalar_i64(&self.backend)
+                .await?,
+        )
     }
 
     pub async fn dsr_event_add(
@@ -227,10 +236,12 @@ impl Store {
 
     /// Names of the stored parts, sorted.
     pub async fn dsr_part_names(&self, request_id: &str) -> Result<Vec<String>, StoreError> {
-        Ok(q("SELECT DISTINCT name FROM dsr_part WHERE request_id=?1 ORDER BY name")
-            .bind(request_id)
-            .fetch_all_scalar_string(&self.backend)
-            .await?)
+        Ok(
+            q("SELECT DISTINCT name FROM dsr_part WHERE request_id=?1 ORDER BY name")
+                .bind(request_id)
+                .fetch_all_scalar_string(&self.backend)
+                .await?,
+        )
     }
 
     /// One part's content, unsealed and joined.
@@ -239,11 +250,12 @@ impl Store {
         request_id: &str,
         name: &str,
     ) -> Result<Option<Vec<u8>>, StoreError> {
-        let rows = q("SELECT sealed,data FROM dsr_part WHERE request_id=?1 AND name=?2 ORDER BY seq")
-            .bind(request_id)
-            .bind(name)
-            .fetch_all(&self.backend)
-            .await?;
+        let rows =
+            q("SELECT sealed,data FROM dsr_part WHERE request_id=?1 AND name=?2 ORDER BY seq")
+                .bind(request_id)
+                .bind(name)
+                .fetch_all(&self.backend)
+                .await?;
         if rows.is_empty() {
             return Ok(None);
         }
@@ -423,7 +435,8 @@ impl Store {
 
     /// A purpose-separated key for the encrypted search directory.
     pub fn search_file_key(&self) -> crate::ServerKey {
-        crate::ServerKey::from_bytes(&self.key.derive("search-directory-v1")).expect("32-byte derived key")
+        crate::ServerKey::from_bytes(&self.key.derive("search-directory-v1"))
+            .expect("32-byte derived key")
     }
 
     pub fn seal_blob(&self, plain: &[u8]) -> Result<Vec<u8>, StoreError> {

@@ -149,7 +149,10 @@ fn an_inline_part_round_trips_as_a_cid_resource() {
     let parsed = parse(&raw).expect("parse");
     assert!(!parsed.email.has_attachment);
     assert_eq!(parsed.email.attachments.len(), 1);
-    assert_eq!(parsed.email.attachments[0].disposition.as_deref(), Some("inline"));
+    assert_eq!(
+        parsed.email.attachments[0].disposition.as_deref(),
+        Some("inline")
+    );
     assert_eq!(parsed.email.html_body.len(), 1);
     assert_eq!(part_blob(&raw, 4).expect("image blob").bytes, PNG);
 }

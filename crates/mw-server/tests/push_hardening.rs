@@ -60,7 +60,9 @@ async fn spawn_server(hardening: HardeningConfig) -> (String, SocketAddr, PushHa
     (base, address, push)
 }
 
-async fn spawn_server_with_database(hardening: HardeningConfig) -> (String, SocketAddr, PushHandle, PathBuf) {
+async fn spawn_server_with_database(
+    hardening: HardeningConfig,
+) -> (String, SocketAddr, PushHandle, PathBuf) {
     let base = test_db::unique_dir("mw-push-test");
     let web_dir = base.join("web");
     std::fs::create_dir_all(&web_dir).unwrap();
@@ -169,7 +171,10 @@ async fn ws_delivers_state_change_to_authenticated_client() {
             Message::Text(t) => {
                 let text = t.to_string();
                 let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-                if parsed["changed"][mw_mock_jmap::ACCOUNT_ID].get("Email").is_some() {
+                if parsed["changed"][mw_mock_jmap::ACCOUNT_ID]
+                    .get("Email")
+                    .is_some()
+                {
                     break text;
                 }
             }
@@ -337,16 +342,30 @@ async fn idle_timeout_expires_the_session() {
     let (server, _addr, _push, database) = spawn_server_with_database(hardening).await;
     let c = client();
     login_session_cookie(&c, &server, &mock).await;
-    assert_eq!(c.get(format!("{server}/api/me")).send().await.unwrap().status(), 200);
-    let pool = sqlx::SqlitePool::connect(&format!("sqlite:{}", database.display())).await.unwrap();
+    assert_eq!(
+        c.get(format!("{server}/api/me"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite:{}", database.display()))
+        .await
+        .unwrap();
     sqlx::query("UPDATE sessions SET activity_at=?1")
-        .bind((chrono::Utc::now()-chrono::Duration::seconds(61)).to_rfc3339())
-        .execute(&pool).await.unwrap();
+        .bind((chrono::Utc::now() - chrono::Duration::seconds(61)).to_rfc3339())
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // The follow-up request is rejected as expired, and the session is gone.
     let me = c.get(format!("{server}/api/me")).send().await.unwrap();
     assert_eq!(me.status(), 401, "idle-expired session must be rejected");
-    let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions").fetch_one(&pool).await.unwrap();
+    let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(remaining, 0);
 }
 
@@ -356,28 +375,41 @@ async fn idle_timeout_expires_the_session() {
 /// allowed 64 MiB).
 #[tokio::test]
 async fn ws_client_messages_are_bounded() {
+    use futures_util::SinkExt;
     use tokio_tungstenite::tungstenite::Message;
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::http::header::COOKIE;
-    use futures_util::SinkExt;
 
     let mock = spawn_mock().await;
     let (server, addr, push) = spawn_server(HardeningConfig::default()).await;
     let c = client();
     let cookie = login_session_cookie(&c, &server, &mock).await;
     let connect = || {
-        let mut req = format!("ws://{addr}/jmap/ws").into_client_request().unwrap();
+        let mut req = format!("ws://{addr}/jmap/ws")
+            .into_client_request()
+            .unwrap();
         req.headers_mut().insert(COOKIE, cookie.parse().unwrap());
         tokio_tungstenite::connect_async(req)
     };
     // A legitimate small client message: ignored, the stream keeps working.
     let (mut ws, _) = connect().await.unwrap();
     let enable = json!({"@type":"WebSocketPushEnable","dataTypes":["Email","Mailbox","Thread","EmailSubmission"],"pushState":"x".repeat(200)});
-    ws.send(Message::Text(enable.to_string().into())).await.unwrap();
+    ws.send(Message::Text(enable.to_string().into()))
+        .await
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(push.send(a_change()), 1, "still subscribed after a small client message");
+    assert_eq!(
+        push.send(a_change()),
+        1,
+        "still subscribed after a small client message"
+    );
     let delivered = loop {
-        match tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("a frame").expect("open").expect("no error") {
+        match tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("a frame")
+            .expect("open")
+            .expect("no error")
+        {
             Message::Text(t) => break t.to_string(),
             Message::Ping(_) | Message::Pong(_) => continue,
             other => panic!("unexpected frame: {other:?}"),

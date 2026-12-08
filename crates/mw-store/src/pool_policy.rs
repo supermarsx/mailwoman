@@ -112,7 +112,9 @@ pub struct PoolPlan {
 impl PoolPolicy {
     pub fn validate(&self) -> Result<(), String> {
         if self.minimum_connections > 1024
-            || self.sqlite_page_cache_mib.is_some_and(|n|!(16..=1024).contains(&n))
+            || self
+                .sqlite_page_cache_mib
+                .is_some_and(|n| !(16..=1024).contains(&n))
             || self
                 .sqlite_max_connections
                 .is_some_and(|n| !(1..=SQLITE_MAX_CONNECTIONS_LIMIT).contains(&n))
@@ -290,24 +292,28 @@ impl Store {
                 let plan = policy.sqlite_plan(cpus()).map_err(StoreError::Corrupt)?;
                 // First shared-manager startup selects the policy. A later
                 // Store open cannot silently apply a changed restart-only value.
-                let applied=live.select_page_cache_policy(policy.sqlite_page_cache_mib);
-                let cache_plan=crate::sqlite_page_cache::PageCachePlan::new(applied,plan.maximum)
-                    .map_err(|e|StoreError::Corrupt(e.into()))?;
-                let registry=live.page_cache_registry();
+                let applied = live.select_page_cache_policy(policy.sqlite_page_cache_mib);
+                let cache_plan =
+                    crate::sqlite_page_cache::PageCachePlan::new(applied, plan.maximum)
+                        .map_err(|e| StoreError::Corrupt(e.into()))?;
+                let registry = live.page_cache_registry();
                 // Managed databases move WAL checkpoints off request commits:
                 // every foreground connection disables the commit-time
                 // auto-checkpoint and one background task checkpoints instead.
                 // Set by connection hook, not connect options, so private copy,
                 // maintenance and conversion connections derived from the
                 // options keep SQLite's default.
-                let background_checkpoint=live.background_checkpoint_supported();
-                let checkpointer=live.clone();
+                let background_checkpoint = live.background_checkpoint_supported();
+                let checkpointer = live.clone();
                 tokio::spawn(async move {
                     let mut exclusive = live.exclusive().await;
                     let previous = exclusive.pool_options();
-                    let previous_cache_kib=exclusive.page_cache_kib();
-                    if matches_plan(&previous, &plan) && !previous.get_test_before_acquire()
-                        && previous_cache_kib==cache_plan.per_connection_kib && registry.has_connections() {
+                    let previous_cache_kib = exclusive.page_cache_kib();
+                    if matches_plan(&previous, &plan)
+                        && !previous.get_test_before_acquire()
+                        && previous_cache_kib == cache_plan.per_connection_kib
+                        && registry.has_connections()
+                    {
                         return Ok::<_, sqlx::Error>(());
                     }
                     let connection = (*exclusive.connection_options()).clone();
@@ -315,21 +321,29 @@ impl Store {
                     // Install the lazy pool before its first await. If runtime
                     // shutdown cancels startup, the manager's generation drain
                     // still owns every new worker and its filesystem lease.
-                    let options=cache_plan.apply(connection.clone()).statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
-                    let pool = plan.sqlite_options().after_connect(move|connection,_|{
-                        let registry=registry.clone();Box::pin(async move{
-                            if background_checkpoint {
-                                sqlx::query("PRAGMA wal_autocheckpoint=0").execute(&mut *connection).await?;
-                            }
-                            registry.register(connection).await
+                    let options = cache_plan
+                        .apply(connection.clone())
+                        .statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
+                    let pool = plan
+                        .sqlite_options()
+                        .after_connect(move |connection, _| {
+                            let registry = registry.clone();
+                            Box::pin(async move {
+                                if background_checkpoint {
+                                    sqlx::query("PRAGMA wal_autocheckpoint=0")
+                                        .execute(&mut *connection)
+                                        .await?;
+                                }
+                                registry.register(connection).await
+                            })
                         })
-                    }).connect_lazy_with(options);
-                    exclusive.replace_with_page_cache(pool.clone(),cache_plan.per_connection_kib);
+                        .connect_lazy_with(options);
+                    exclusive.replace_with_page_cache(pool.clone(), cache_plan.per_connection_kib);
                     let opened = pool.acquire().await.map(drop);
                     if let Err(error) = opened {
                         pool.close().await;
                         let restored = previous.connect_lazy_with(connection);
-                        exclusive.replace_with_page_cache(restored.clone(),previous_cache_kib);
+                        exclusive.replace_with_page_cache(restored.clone(), previous_cache_kib);
                         if restored.acquire().await.is_err() {
                             restored.close().await;
                         }
@@ -386,25 +400,26 @@ impl Store {
         match &self.backend {
             Backend::Sqlite(live) => {
                 let pin = live.pin().await;
-                let mut report=snapshot(pin.pool());
-                report["statementCache"]=statement_cache_sample(pin.pool());
-                let wal=live.wal_checkpoint_stats();
-                report["walCheckpoint"]=json!({
+                let mut report = snapshot(pin.pool());
+                report["statementCache"] = statement_cache_sample(pin.pool());
+                let wal = live.wal_checkpoint_stats();
+                report["walCheckpoint"] = json!({
                     "background":wal.enabled,"running":wal.running,"rounds":wal.rounds,
                     "restarts":wal.restarts,"failures":wal.failures,
                     "tickMs":crate::sqlite_live::WAL_CHECKPOINT_TICK.as_millis() as u64,
                     "restartFrames":crate::sqlite_live::WAL_RESTART_FRAMES,
                 });
-                let maximum=pin.pool().options().get_max_connections();
-                let per_connection=pin.page_cache_kib();
-                report["sqlitePageCache"]=json!({
+                let maximum = pin.pool().options().get_max_connections();
+                let per_connection = pin.page_cache_kib();
+                report["sqlitePageCache"] = json!({
                     "scope":"foreground pool; MAIN targets; whole-handle counters","aggregateMiB":pin.page_cache_policy(),
                     "plannedMaximumConnections":maximum,"perConnectionKiB":per_connection,
                     "plannedForegroundBytes":per_connection.map(|kib|u64::from(kib)*1024*u64::from(maximum)),
                     "auxiliaryConnectionKiB":pin.page_cache_policy().map(|_|crate::sqlite_page_cache::AUXILIARY_KIB),
                     "driverDefaultUnchanged":pin.page_cache_policy().is_none(),"hardMemoryLimit":false,"restartRequired":true,
                     "idleSample":crate::sqlite_page_cache::sample_idle(pin.pool(),pin.page_cache_registry()).await,
-                });report
+                });
+                report
             }
             Backend::Postgres(pool) => {
                 let mut report = snapshot(pool);
@@ -424,7 +439,9 @@ fn matches_plan<DB: Database>(options: &PoolOptions<DB>, plan: &PoolPlan) -> boo
 /// Prepared statements cached on each currently idle connection. Never waits
 /// for a busy connection, opens one or runs SQL: the counts are read from the
 /// driver's own bookkeeping.
-fn statement_cache_sample<DB: Database + sqlx::database::HasStatementCache>(pool: &Pool<DB>) -> Value {
+fn statement_cache_sample<DB: Database + sqlx::database::HasStatementCache>(
+    pool: &Pool<DB>,
+) -> Value {
     let mut held = Vec::new();
     for _ in 0..pool.num_idle().min(32) {
         match pool.try_acquire() {
@@ -455,7 +472,10 @@ mod tests {
     use super::*;
     async fn statement_cache_report(store: &Store) -> Value {
         // A read leaves at least one prepared statement on an idle connection.
-        q("SELECT COUNT(*) AS n FROM settings").fetch_one(&store.backend).await.unwrap();
+        q("SELECT COUNT(*) AS n FROM settings")
+            .fetch_one(&store.backend)
+            .await
+            .unwrap();
         tokio::time::sleep(Duration::from_millis(50)).await;
         store.database_pool_snapshot().await["statementCache"].clone()
     }
@@ -474,32 +494,56 @@ mod tests {
         assert_eq!(wal["background"], true, "{wal}");
         assert_eq!(wal["running"], true, "{wal}");
         assert_eq!(report["capacity"], STATEMENT_CACHE_CAPACITY);
-        assert!(report["idleConnectionsSampled"].as_u64().unwrap() >= 1, "{report}");
+        assert!(
+            report["idleConnectionsSampled"].as_u64().unwrap() >= 1,
+            "{report}"
+        );
         let cached = report["cachedPerIdleConnection"].as_array().unwrap();
         assert!(cached.iter().any(|n| n.as_u64().unwrap() >= 1), "{report}");
         // Over capacity, SQLx evicts: a connection never holds more.
-        let Backend::Sqlite(live) = &store.backend else { unreachable!() };
+        let Backend::Sqlite(live) = &store.backend else {
+            unreachable!()
+        };
         let mut connection = live.acquire().await.unwrap();
         for n in 0..STATEMENT_CACHE_CAPACITY + 20 {
-            sqlx::query(&format!("SELECT {n}")).fetch_one(&mut *connection).await.unwrap();
+            sqlx::query(&format!("SELECT {n}"))
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap();
         }
-        assert_eq!(connection.cached_statements_size(), STATEMENT_CACHE_CAPACITY);
+        assert_eq!(
+            connection.cached_statements_size(),
+            STATEMENT_CACHE_CAPACITY
+        );
         drop(connection);
         store.close().await;
         let Ok(url) = std::env::var("MW_TEST_PG") else {
             mw_test_gate::skip("statement cache PostgreSQL leg: MW_TEST_PG not configured");
             return;
         };
-        let store = Store::open_postgres(&url, crate::ServerKey::generate()).await.unwrap();
+        let store = Store::open_postgres(&url, crate::ServerKey::generate())
+            .await
+            .unwrap();
         let report = statement_cache_report(&store).await;
         assert_eq!(report["capacity"], STATEMENT_CACHE_CAPACITY);
-        assert!(report["idleConnectionsSampled"].as_u64().unwrap() >= 1, "{report}");
-        let Backend::Postgres(pool) = &store.backend else { unreachable!() };
+        assert!(
+            report["idleConnectionsSampled"].as_u64().unwrap() >= 1,
+            "{report}"
+        );
+        let Backend::Postgres(pool) = &store.backend else {
+            unreachable!()
+        };
         let mut connection = pool.acquire().await.unwrap();
         for n in 0..STATEMENT_CACHE_CAPACITY + 20 {
-            sqlx::query(&format!("SELECT {n}::BIGINT")).fetch_one(&mut *connection).await.unwrap();
+            sqlx::query(&format!("SELECT {n}::BIGINT"))
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap();
         }
-        assert_eq!(connection.cached_statements_size(), STATEMENT_CACHE_CAPACITY);
+        assert_eq!(
+            connection.cached_statements_size(),
+            STATEMENT_CACHE_CAPACITY
+        );
         drop(connection);
         store.close().await;
     }
@@ -637,23 +681,42 @@ mod tests {
         assert_eq!(policy.sqlite_plan(80).unwrap().maximum, 64);
         assert!(policy.sqlite_plan(80).unwrap().cpu_derived);
         for cpus in [0, 1, 3, 4, 5, 31, 32, 33, 1000, u32::MAX] {
-            assert_eq!(policy.sqlite_plan(cpus).unwrap().maximum, sqlite_default_maximum(cpus));
+            assert_eq!(
+                policy.sqlite_plan(cpus).unwrap().maximum,
+                sqlite_default_maximum(cpus)
+            );
             assert!((2..=SQLITE_DERIVED_MAX_CONNECTIONS).contains(&sqlite_default_maximum(cpus)));
             assert!((4..=64).contains(&postgres_default_maximum(cpus)));
         }
         // An explicit maximum: 1..=128 (it was 1..=32); another value is refused.
         for n in [1, 33, 128] {
-            let pinned = PoolPolicy { sqlite_max_connections: Some(n), ..policy.clone() };
+            let pinned = PoolPolicy {
+                sqlite_max_connections: Some(n),
+                ..policy.clone()
+            };
             assert_eq!(pinned.sqlite_plan(4).unwrap().maximum, n);
             assert!(!pinned.sqlite_plan(4).unwrap().cpu_derived);
         }
         for n in [0, 129, u32::MAX] {
-            let pinned = PoolPolicy { sqlite_max_connections: Some(n), ..policy.clone() };
+            let pinned = PoolPolicy {
+                sqlite_max_connections: Some(n),
+                ..policy.clone()
+            };
             assert!(pinned.validate().is_err());
-            assert!(PoolPolicy::from_boot_values(None, Some(&format!("{{\"sqliteMaxConnections\":{n}}}"))).is_err());
+            assert!(
+                PoolPolicy::from_boot_values(
+                    None,
+                    Some(&format!("{{\"sqliteMaxConnections\":{n}}}"))
+                )
+                .is_err()
+            );
         }
         assert_eq!(
-            PoolPolicy::from_boot_values(None, Some(r#"{"sqliteMaxConnections":96}"#)).unwrap().sqlite_plan(2).unwrap().maximum,
+            PoolPolicy::from_boot_values(None, Some(r#"{"sqliteMaxConnections":96}"#))
+                .unwrap()
+                .sqlite_plan(2)
+                .unwrap()
+                .maximum,
             96
         );
         let capacity = PostgresCapacity {

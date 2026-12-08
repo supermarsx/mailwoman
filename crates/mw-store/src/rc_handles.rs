@@ -15,7 +15,9 @@ pub const MAX_CLAIMS_BYTES: usize = 8192;
 
 /// True when `s` has the shape of a handle (never a legacy `payload.tag` token).
 pub fn is_handle(s: &str) -> bool {
-    s.len() == HANDLE_LEN && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    s.len() == HANDLE_LEN
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 impl Store {
@@ -32,7 +34,9 @@ impl Store {
             return Ok(());
         }
         if entries.len() > max_live {
-            return Err(StoreError::Corrupt("too many remote-content handles".into()));
+            return Err(StoreError::Corrupt(
+                "too many remote-content handles".into(),
+            ));
         }
         for (h, x, json) in entries {
             if !is_handle(h) || *x < 0 || *x > 999_999_999_999 || json.len() > MAX_CLAIMS_BYTES {
@@ -71,7 +75,11 @@ impl Store {
     }
 
     /// The claims JSON for a live handle; `None` if unknown, expired or evicted.
-    pub async fn rc_handle_get(&self, handle: &str, now: i64) -> Result<Option<String>, StoreError> {
+    pub async fn rc_handle_get(
+        &self,
+        handle: &str,
+        now: i64,
+    ) -> Result<Option<String>, StoreError> {
         if !is_handle(handle) {
             return Ok(None);
         }

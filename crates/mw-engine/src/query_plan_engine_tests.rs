@@ -342,9 +342,21 @@ async fn metadata_routes_refuse(w: &World, context: &str, unread_id_reads_it: bo
             "{context}: unread count id must refuse: {resp}"
         );
     } else {
-        assert_eq!(resp[1]["total"], json!(unread_in_inbox), "{context}: {resp}");
-        let id = resp[1]["ids"][0].as_str().unwrap_or_else(|| panic!("{context}: {resp}"));
-        assert!(w.rows(acct).await.iter().any(|r| r.id == id && r.mailbox == inbox && !r.keywords.contains("$seen")), "{context}: {resp}");
+        assert_eq!(
+            resp[1]["total"],
+            json!(unread_in_inbox),
+            "{context}: {resp}"
+        );
+        let id = resp[1]["ids"][0]
+            .as_str()
+            .unwrap_or_else(|| panic!("{context}: {resp}"));
+        assert!(
+            w.rows(acct)
+                .await
+                .iter()
+                .any(|r| r.id == id && r.mailbox == inbox && !r.keywords.contains("$seen")),
+            "{context}: {resp}"
+        );
     }
     // No metadata condition: since slice 2 the index's hits are confirmed as
     // the account's in SQL, so this refuses too when SQL is broken.
@@ -763,15 +775,23 @@ async fn zero_access_metadata_queries_are_answered_from_sql() {
 #[tokio::test]
 #[ignore = "pre-existing bug: patch_current keeps a user keyword with a derived-prefix name (see doc comment)"]
 async fn user_keyword_with_a_derived_prefix_leaves_the_index_when_removed() {
-    let w = World::new(Store::open_in_memory(ServerKey::generate()).await.unwrap(), 0).await;
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        0,
+    )
+    .await;
     w.ingest_pair_for_tests().await;
     let acct = &w.a;
     let id = w.rows(acct).await.remove(0).id;
     for set in [json!(true), Value::Null] {
-        w.update(&acct.id, &id, json!({"keywords/$list:x": set})).await;
+        w.update(&acct.id, &id, json!({"keywords/$list:x": set}))
+            .await;
     }
     let keywords = w.engine.search().fetch_doc(&id).unwrap().unwrap().keywords;
-    assert!(!keywords.contains(&"$list:x".to_owned()), "index still holds the removed keyword: {keywords:?}");
+    assert!(
+        !keywords.contains(&"$list:x".to_owned()),
+        "index still holds the removed keyword: {keywords:?}"
+    );
     let resp = query(&w, acct, json!({"hasKeyword": "$list:x"}), false).await;
     assert!(id_set(&resp).is_empty(), "{resp}");
 }
@@ -783,13 +803,24 @@ async fn user_keyword_with_a_derived_prefix_leaves_the_index_when_removed() {
 /// oracle (or is unsupportedFilter).
 #[tokio::test]
 async fn nested_folder_complement_keeps_the_folder() {
-    let w = World::new(Store::open_in_memory(ServerKey::generate()).await.unwrap(), 48).await;
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        48,
+    )
+    .await;
     let acct = &w.a;
     let rows = w.rows(acct).await;
     let archive = acct.folder("Archive").to_owned();
-    let in_archive = |seen: bool| rows.iter().filter(|r| r.mailbox == archive && r.keywords.contains("$seen") == seen).count();
+    let in_archive = |seen: bool| {
+        rows.iter()
+            .filter(|r| r.mailbox == archive && r.keywords.contains("$seen") == seen)
+            .count()
+    };
     let (read, unread) = (in_archive(true), in_archive(false));
-    assert!(read > unread && unread > 0, "corpus: Archive read {read} unread {unread}");
+    assert!(
+        read > unread && unread > 0,
+        "corpus: Archive read {read} unread {unread}"
+    );
     CAP.with(|c| c.set(unread));
     TAKEN.with(|t| t.borrow_mut().clear());
     let mut answered = 0;
@@ -801,9 +832,19 @@ async fn nested_folder_complement_keeps_the_folder() {
         "NOT (in:{Archive} is:read)",
         "(in:{Archive} is:read) OR (in:{Archive} is:read) OR from:s3",
     ] {
-        if check_path(&w, acct, &rows, &text_filter(form), &plain_sort(), WINDOWS[0], "F1 complement", false, true)
-            .await
-            .is_some()
+        if check_path(
+            &w,
+            acct,
+            &rows,
+            &text_filter(form),
+            &plain_sort(),
+            WINDOWS[0],
+            "F1 complement",
+            false,
+            true,
+        )
+        .await
+        .is_some()
         {
             answered += 1;
         }
@@ -821,7 +862,11 @@ async fn nested_folder_complement_keeps_the_folder() {
 /// id budget. `ids_materialised` counts every id row the planner reads.
 #[tokio::test]
 async fn metadata_subtrees_are_bounded_per_query() {
-    let w = World::new(Store::open_in_memory(ServerKey::generate()).await.unwrap(), 48).await;
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        48,
+    )
+    .await;
     let acct = &w.a;
     let rows = w.rows(acct).await;
     let read = rows.iter().filter(|r| r.keywords.contains("$seen")).count();
@@ -833,28 +878,79 @@ async fn metadata_subtrees_are_bounded_per_query() {
     let started = std::time::Instant::now();
     let resp = query(&w, acct, json!({"text": adversarial}), false).await;
     assert!(is_error(&resp, "unsupportedFilter"), "{resp}");
-    assert_eq!(materialised() - before, 0, "refused before any id set was read");
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    assert_eq!(
+        materialised() - before,
+        0,
+        "refused before any id set was read"
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
     // Up to the limit, distinct subtrees answer (= oracle).
-    let eight = (0..crate::query_plan::MAX_META_NODES).map(|i| format!("(pinned:false OR zz{i})")).collect::<Vec<_>>().join(" OR ");
-    check_path(&w, acct, &rows, &text_filter(&eight), &plain_sort(), WINDOWS[0], "eight subtrees", false, false).await.unwrap();
+    let eight = (0..crate::query_plan::MAX_META_NODES)
+        .map(|i| format!("(pinned:false OR zz{i})"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    check_path(
+        &w,
+        acct,
+        &rows,
+        &text_filter(&eight),
+        &plain_sort(),
+        WINDOWS[0],
+        "eight subtrees",
+        false,
+        false,
+    )
+    .await
+    .unwrap();
     // Identical subtrees are read once.
     let before = materialised();
-    check_path(&w, acct, &rows, &text_filter("(is:unread OR zz) (is:unread OR zz) (is:unread OR zz) alpha"), &plain_sort(), WINDOWS[0], "duplicates", false, false)
-        .await
-        .unwrap();
-    assert!(materialised() - before <= unread as u64 + 1, "one fetch for three equal subtrees: {}", materialised() - before);
+    check_path(
+        &w,
+        acct,
+        &rows,
+        &text_filter("(is:unread OR zz) (is:unread OR zz) (is:unread OR zz) alpha"),
+        &plain_sort(),
+        WINDOWS[0],
+        "duplicates",
+        false,
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(
+        materialised() - before <= unread as u64 + 1,
+        "one fetch for three equal subtrees: {}",
+        materialised() - before
+    );
     // One id budget per query: two sets that each fit the cap but not together.
     CAP.with(|c| c.set(read.max(unread) + 2));
     let before = materialised();
-    let r = check_path(&w, acct, &rows, &text_filter("(is:read OR zz) (is:unread OR zz2) OR from:s3"), &plain_sort(), WINDOWS[0], "budget", false, true).await;
+    let r = check_path(
+        &w,
+        acct,
+        &rows,
+        &text_filter("(is:read OR zz) (is:unread OR zz2) OR from:s3"),
+        &plain_sort(),
+        WINDOWS[0],
+        "budget",
+        false,
+        true,
+    )
+    .await;
     let used = materialised() - before;
     CAP.with(|c| c.set(COMBINE_CAP));
     // The budget, plus one look-ahead row per refused attempt (a set and its
     // complement per subtree) and one for the prefetch.
     let bound = (read.max(unread) + 2 + 2 * 2 + 1) as u64;
     assert!(used <= bound, "budget exceeded: {used} > {bound}");
-    eprintln!("t49pg-e5b F2 budget case: answered {}, {used} ids read", r.is_some());
+    eprintln!(
+        "t49pg-e5b F2 budget case: answered {}, {used} ids read",
+        r.is_some()
+    );
 }
 
 /// t49pg-e5b F5: a message whose flags hold the keyword `$seen` (IMAP keyword,
@@ -862,15 +958,35 @@ async fn metadata_subtrees_are_bounded_per_query() {
 /// Email/get, so every query route must treat it as read too.
 #[tokio::test]
 async fn keyword_seen_is_read_on_every_route() {
-    let w = World::new(Store::open_in_memory(ServerKey::generate()).await.unwrap(), 12).await;
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        12,
+    )
+    .await;
     let acct = &w.a;
-    let target = w.rows(acct).await.into_iter().find(|r| !r.keywords.contains("$seen")).expect("an unread message").id;
+    let target = w
+        .rows(acct)
+        .await
+        .into_iter()
+        .find(|r| !r.keywords.contains("$seen"))
+        .expect("an unread message")
+        .id;
     set_flags_sql_only(&w, &target, vec![Flag::Keyword("$seen".into())]).await;
     let got = w
         .send(&acct.id, json!([["Email/get", {"accountId": acct.id, "ids": [target], "properties": ["keywords", "mailboxIds"]}, "g"]]))
         .await;
-    assert_eq!(got["methodResponses"][0][1]["list"][0]["keywords"]["$seen"], json!(true), "{got}");
-    let mailbox = w.rows(acct).await.into_iter().find(|r| r.id == target).unwrap().mailbox;
+    assert_eq!(
+        got["methodResponses"][0][1]["list"][0]["keywords"]["$seen"],
+        json!(true),
+        "{got}"
+    );
+    let mailbox = w
+        .rows(acct)
+        .await
+        .into_iter()
+        .find(|r| r.id == target)
+        .unwrap()
+        .mailbox;
     for (filter, read) in [
         (json!({"notKeyword": "$seen"}), false),
         (json!({"hasKeyword": "$seen"}), true),
@@ -880,7 +996,11 @@ async fn keyword_seen_is_read_on_every_route() {
         (json!({"text": "is:unread OR zzz"}), false),
     ] {
         let ids = id_set(&query(&w, acct, filter.clone(), false).await);
-        assert_eq!(ids.contains(&target), read, "{filter}: Email/get shows $seen, the query must agree");
+        assert_eq!(
+            ids.contains(&target),
+            read,
+            "{filter}: Email/get shows $seen, the query must agree"
+        );
     }
     // The unread count's limit-1 id never names it.
     let r = w
@@ -897,18 +1017,38 @@ async fn date_conditions_use_the_index_date_for_rows_without_internaldate() {
     let (store, pool) = sqlite_file("undated").await;
     let w = World::new(store, 24).await;
     let acct = &w.a;
-    let dated: Vec<String> = w.rows(acct).await.into_iter().filter(|r| !r.undated).map(|r| r.id).take(6).collect();
+    let dated: Vec<String> = w
+        .rows(acct)
+        .await
+        .into_iter()
+        .filter(|r| !r.undated)
+        .map(|r| r.id)
+        .take(6)
+        .collect();
     for id in &dated {
-        sqlx::query("UPDATE messages SET internaldate=NULL WHERE stable_id=?1").bind(id).execute(&pool).await.unwrap();
+        sqlx::query("UPDATE messages SET internaldate=NULL WHERE stable_id=?1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
     // The index document a row stored without internaldate gets: built from
     // the current source, dated by the Date header.
     w.engine
-        .publish_current_index(&acct.id, dated.clone(), crate::index_publication::PublicationMode::Rebuild)
+        .publish_current_index(
+            &acct.id,
+            dated.clone(),
+            crate::index_publication::PublicationMode::Rebuild,
+        )
         .await
         .unwrap();
     let rows = w.rows(acct).await;
-    assert_eq!(rows.iter().filter(|r| dated.contains(&r.id) && r.undated && r.date > 0).count(), dated.len());
+    assert_eq!(
+        rows.iter()
+            .filter(|r| dated.contains(&r.id) && r.undated && r.date > 0)
+            .count(),
+        dated.len()
+    );
     for template in [
         r#"{"notKeyword":"$seen","after":"2026-06-01T00:00:00Z"}"#,
         r#"{"hasKeyword":"$seen","after":"2026-06-01T00:00:00Z"}"#,
@@ -917,14 +1057,28 @@ async fn date_conditions_use_the_index_date_for_rows_without_internaldate() {
         r#"{"text":"after:1782000000 tag:work"}"#,
         r#"{"text":"(is:unread after:1782000000) OR from:s3"}"#,
     ] {
-        check_path(&w, acct, &rows, template, &plain_sort(), WINDOWS[0], "F3 undated", false, false).await.unwrap();
+        check_path(
+            &w,
+            acct,
+            &rows,
+            template,
+            &plain_sort(),
+            WINDOWS[0],
+            "F3 undated",
+            false,
+            false,
+        )
+        .await
+        .unwrap();
     }
 }
 
 // ---- slice 2: folders and account isolation ------------------------------------------
 
 fn uses_own_folder(template: &str) -> bool {
-    ["{INBOX}", "{Archive}", "{Work}", "{SAVED}"].iter().any(|k| template.contains(k))
+    ["{INBOX}", "{Archive}", "{Work}", "{SAVED}"]
+        .iter()
+        .any(|k| template.contains(k))
 }
 
 /// An account with no mailboxes (new, before its first sync) matches nothing
@@ -932,14 +1086,30 @@ fn uses_own_folder(template: &str) -> bool {
 /// risk 1; t32-h7).
 #[tokio::test]
 async fn account_without_mailboxes_matches_nothing() {
-    let w = World::new(Store::open_in_memory(ServerKey::generate()).await.unwrap(), 24).await;
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        24,
+    )
+    .await;
     let c = super::query_differential_tests::empty_account(&w).await;
     let mut n = 0;
     let mut filters: Vec<String> = singles().into_iter().map(str::to_owned).collect();
     filters.extend(text_forms().into_iter().map(text_filter));
     for f in filters.iter().filter(|f| !uses_own_folder(f)) {
         for legacy in [true, false] {
-            check_path(&w, &c, &[], f, &plain_sort(), WINDOWS[0], "no mailboxes", legacy, false).await.unwrap();
+            check_path(
+                &w,
+                &c,
+                &[],
+                f,
+                &plain_sort(),
+                WINDOWS[0],
+                "no mailboxes",
+                legacy,
+                false,
+            )
+            .await
+            .unwrap();
             n += 1;
         }
     }
@@ -953,7 +1123,13 @@ async fn account_without_mailboxes_matches_nothing() {
 async fn stable_id_moved_across_accounts_stays_with_its_new_account() {
     let (store, pool) = sqlite_file("reassign").await;
     let w = World::new(store, 24).await;
-    let moved: Vec<String> = w.rows(&w.a).await.into_iter().map(|r| r.id).take(3).collect();
+    let moved: Vec<String> = w
+        .rows(&w.a)
+        .await
+        .into_iter()
+        .map(|r| r.id)
+        .take(3)
+        .collect();
     for (i, id) in moved.iter().enumerate() {
         sqlx::query("UPDATE messages SET account_id=?1, mailbox_id=?2, uid=?4 WHERE stable_id=?3")
             .bind(&w.b.id)
@@ -965,7 +1141,11 @@ async fn stable_id_moved_across_accounts_stays_with_its_new_account() {
             .unwrap();
     }
     w.engine
-        .publish_current_index(&w.b.id, moved.clone(), crate::index_publication::PublicationMode::Rebuild)
+        .publish_current_index(
+            &w.b.id,
+            moved.clone(),
+            crate::index_publication::PublicationMode::Rebuild,
+        )
         .await
         .unwrap();
     let mut filters: Vec<String> = singles().into_iter().map(str::to_owned).collect();
@@ -979,9 +1159,24 @@ async fn stable_id_moved_across_accounts_stays_with_its_new_account() {
         }
         for acct in [&w.a, &w.b] {
             let rows = w.rows(acct).await;
-            assert_eq!(rows.iter().filter(|r| moved.contains(&r.id)).count(), if acct.id == w.b.id { 3 } else { 0 });
+            assert_eq!(
+                rows.iter().filter(|r| moved.contains(&r.id)).count(),
+                if acct.id == w.b.id { 3 } else { 0 }
+            );
             for f in &filters {
-                check_path(&w, acct, &rows, f, &plain_sort(), WINDOWS[0], "reassigned", legacy, false).await.unwrap();
+                check_path(
+                    &w,
+                    acct,
+                    &rows,
+                    f,
+                    &plain_sort(),
+                    WINDOWS[0],
+                    "reassigned",
+                    legacy,
+                    false,
+                )
+                .await
+                .unwrap();
             }
         }
     }
@@ -1000,25 +1195,79 @@ async fn statements_with_hits(store: Store, backend: &str) {
     let inbox = acct.folder("INBOX").to_owned();
     let q = |filter: Value, limit: u64| json!(["Email/query", {"accountId": acct.id, "filter": filter, "limit": limit, "position": 0, "calculateTotal": true}, "q"]);
     let shapes: Vec<(&str, Vec<Value>, usize)> = vec![
-        ("list batch (query + get + unread count)", vec![
-            q(json!({"inMailbox": inbox}), 50),
-            json!(["Email/get", {"accountId": acct.id, "#ids": {"resultOf": "q", "name": "Email/query", "path": "/ids"}, "properties": ["id", "subject", "keywords"]}, "g"]),
-            json!(["Email/query", {"accountId": acct.id, "filter": {"inMailbox": inbox, "notKeyword": "$seen"}, "limit": 1, "calculateTotal": true}, "u"]),
-        ], usize::MAX),
-        ("unread in folder", vec![q(json!({"inMailbox": inbox, "notKeyword": "$seen"}), 50)], 3),
+        (
+            "list batch (query + get + unread count)",
+            vec![
+                q(json!({"inMailbox": inbox}), 50),
+                json!(["Email/get", {"accountId": acct.id, "#ids": {"resultOf": "q", "name": "Email/query", "path": "/ids"}, "properties": ["id", "subject", "keywords"]}, "g"]),
+                json!(["Email/query", {"accountId": acct.id, "filter": {"inMailbox": inbox, "notKeyword": "$seen"}, "limit": 1, "calculateTotal": true}, "u"]),
+            ],
+            usize::MAX,
+        ),
+        (
+            "unread in folder",
+            vec![q(json!({"inMailbox": inbox, "notKeyword": "$seen"}), 50)],
+            3,
+        ),
         ("all mail with total", vec![q(json!({}), 50)], 1),
-        ("all mail without total", vec![json!(["Email/query", {"accountId": acct.id, "limit": 50}, "q"])], 1),
-        ("flagged account-wide", vec![q(json!({"hasKeyword": "$flagged"}), 50)], 2),
-        ("label in folder", vec![q(json!({"inMailbox": inbox, "hasKeyword": "work"}), 50)], 3),
-        ("text in folder", vec![q(json!({"inMailbox": inbox, "text": "alpha"}), 50)], 2),
-        ("text account-wide", vec![q(json!({"text": "alpha"}), 50)], 2),
-        ("unread + text in folder", vec![q(json!({"inMailbox": inbox, "notKeyword": "$seen", "text": "alpha"}), 50)], 3),
-        ("unread + text account-wide", vec![q(json!({"notKeyword": "$seen", "text": "alpha"}), 50)], 2),
-        ("single request: text in folder, limit 5", vec![q(json!({"inMailbox": inbox, "text": "alpha"}), 5)], 2),
-        ("is:unread OR from: in folder", vec![q(json!({"inMailbox": inbox, "text": "is:unread OR from:s3"}), 50)], 3),
+        (
+            "all mail without total",
+            vec![json!(["Email/query", {"accountId": acct.id, "limit": 50}, "q"])],
+            1,
+        ),
+        (
+            "flagged account-wide",
+            vec![q(json!({"hasKeyword": "$flagged"}), 50)],
+            2,
+        ),
+        (
+            "label in folder",
+            vec![q(json!({"inMailbox": inbox, "hasKeyword": "work"}), 50)],
+            3,
+        ),
+        (
+            "text in folder",
+            vec![q(json!({"inMailbox": inbox, "text": "alpha"}), 50)],
+            2,
+        ),
+        (
+            "text account-wide",
+            vec![q(json!({"text": "alpha"}), 50)],
+            2,
+        ),
+        (
+            "unread + text in folder",
+            vec![q(
+                json!({"inMailbox": inbox, "notKeyword": "$seen", "text": "alpha"}),
+                50,
+            )],
+            3,
+        ),
+        (
+            "unread + text account-wide",
+            vec![q(json!({"notKeyword": "$seen", "text": "alpha"}), 50)],
+            2,
+        ),
+        (
+            "single request: text in folder, limit 5",
+            vec![q(json!({"inMailbox": inbox, "text": "alpha"}), 5)],
+            2,
+        ),
+        (
+            "is:unread OR from: in folder",
+            vec![q(
+                json!({"inMailbox": inbox, "text": "is:unread OR from:s3"}),
+                50,
+            )],
+            3,
+        ),
         // The SQL confirmation of the hits as the account's (no top-level SQL
         // set) rides on the response's state read: no extra statement.
-        ("is:unread OR from: account-wide", vec![q(json!({"text": "is:unread OR from:s3"}), 50)], 2),
+        (
+            "is:unread OR from: account-wide",
+            vec![q(json!({"text": "is:unread OR from:s3"}), 50)],
+            2,
+        ),
     ];
     for (name, calls, master) in shapes {
         let mut counts = Vec::new();
@@ -1029,28 +1278,58 @@ async fn statements_with_hits(store: Store, backend: &str) {
             }
             let (resp, stmts) = counted(&threads, w.send(&acct.id, json!(calls.clone()))).await;
             LEGACY.with(|l| l.set(false));
-            assert!(resp["methodResponses"].as_array().unwrap().iter().all(|r| r[0] != json!("error")), "{name}: {resp}");
+            assert!(
+                resp["methodResponses"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|r| r[0] != json!("error")),
+                "{name}: {resp}"
+            );
             counts.push(stmts.len());
         }
-        eprintln!("t50hp-e31 S2 {backend} {name}: old path {} -> now {} (master before S2 {})", counts[0], counts[1], if master == usize::MAX { "list".into() } else { master.to_string() });
+        eprintln!(
+            "t50hp-e31 S2 {backend} {name}: old path {} -> now {} (master before S2 {})",
+            counts[0],
+            counts[1],
+            if master == usize::MAX {
+                "list".into()
+            } else {
+                master.to_string()
+            }
+        );
         if master != usize::MAX {
-            assert!(counts[1] <= master, "{backend} {name}: {} > master {master}", counts[1]);
+            assert!(
+                counts[1] <= master,
+                "{backend} {name}: {} > master {master}",
+                counts[1]
+            );
         }
     }
 }
 
 #[tokio::test]
 async fn statements_per_shape_with_hits_sqlite() {
-    statements_with_hits(Store::open_in_memory(ServerKey::generate()).await.unwrap(), "sqlite").await;
+    statements_with_hits(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        "sqlite",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn statements_per_shape_with_hits_postgres() {
     let Some(dsn) = mw_test_gate::pg_dsn() else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: statements per shape on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: statements per shape on PostgreSQL",
+        );
         return;
     };
-    statements_with_hits(Store::open(&dsn, ServerKey::generate()).await.unwrap(), "postgres").await;
+    statements_with_hits(
+        Store::open(&dsn, ServerKey::generate()).await.unwrap(),
+        "postgres",
+    )
+    .await;
 }
 
 fn all_filters() -> Vec<String> {
@@ -1064,14 +1343,26 @@ fn all_filters() -> Vec<String> {
 /// the old path follows the index, the planner follows SQL, on every route.
 #[tokio::test]
 async fn stale_index_folders_are_not_read() {
-    let w = World::new(Store::open_in_memory(ServerKey::generate()).await.unwrap(), 30).await;
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        30,
+    )
+    .await;
     let acct = &w.a;
-    let (inbox, archive, work) = (acct.folder("INBOX").to_owned(), acct.folder("Archive").to_owned(), acct.folder("Work").to_owned());
+    let (inbox, archive, work) = (
+        acct.folder("INBOX").to_owned(),
+        acct.folder("Archive").to_owned(),
+        acct.folder("Work").to_owned(),
+    );
     let rows = w.rows(acct).await;
     let mut moved = 0u32;
     for r in rows.iter().filter(|r| r.mailbox == inbox).take(4) {
         let to = if moved % 2 == 0 { &archive } else { &work };
-        w.engine.store().relocate_message(&r.id, to, 700_000 + moved, 1).await.unwrap();
+        w.engine
+            .store()
+            .relocate_message(&r.id, to, 700_000 + moved, 1)
+            .await
+            .unwrap();
         moved += 1;
     }
     let now = w.rows(acct).await;
@@ -1079,7 +1370,19 @@ async fn stale_index_folders_are_not_read() {
     let want = oracle_set(&now, |r| r.mailbox == inbox);
     assert_ne!(old, want, "the index is not stale, the test proves nothing");
     for f in all_filters() {
-        check_path(&w, acct, &now, &f, &plain_sort(), WINDOWS[0], "stale folders", false, false).await.unwrap();
+        check_path(
+            &w,
+            acct,
+            &now,
+            &f,
+            &plain_sort(),
+            WINDOWS[0],
+            "stale folders",
+            false,
+            false,
+        )
+        .await
+        .unwrap();
     }
 }
 
@@ -1092,7 +1395,13 @@ async fn stale_index_folders_are_not_read() {
 async fn a_stale_document_of_another_account_is_never_returned_or_counted() {
     let (store, pool) = sqlite_file("stale-owner").await;
     let w = World::new(store, 24).await;
-    let moved: Vec<String> = w.rows(&w.a).await.into_iter().map(|r| r.id).take(4).collect();
+    let moved: Vec<String> = w
+        .rows(&w.a)
+        .await
+        .into_iter()
+        .map(|r| r.id)
+        .take(4)
+        .collect();
     for (i, id) in moved.iter().enumerate() {
         sqlx::query("UPDATE messages SET account_id=?1, mailbox_id=?2, uid=?4 WHERE stable_id=?3")
             .bind(&w.b.id)
@@ -1110,7 +1419,19 @@ async fn a_stale_document_of_another_account_is_never_returned_or_counted() {
         for win in [WINDOWS[0], WINDOWS[4]] {
             // check_path asserts every id is the account's own and the total
             // is the oracle's count of the account's own messages.
-            check_path(&w, &w.a, &a_rows, &f, &plain_sort(), win, "stale other-account document", false, false).await.unwrap();
+            check_path(
+                &w,
+                &w.a,
+                &a_rows,
+                &f,
+                &plain_sort(),
+                win,
+                "stale other-account document",
+                false,
+                false,
+            )
+            .await
+            .unwrap();
             n += 1;
         }
     }

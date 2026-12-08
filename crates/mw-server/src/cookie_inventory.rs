@@ -135,41 +135,286 @@ const fn c(
 }
 
 pub(crate) static INVENTORY: &[Entry] = &[
-    c("session", "mw_session", "necessary", "Keeps you signed in to the mail app.", Lifetime::MailboxSession, true),
-    c("csrf", "mw_csrf", "necessary", "Protects requests made while you are signed in against forgery. Page script reads it to echo it back.", Lifetime::MailboxSessionOrBrowser, false),
-    c("admin-session", "mw_admin_session", "necessary", "Keeps an administrator signed in to the admin console. The name can be changed with MW_ADMIN_SESSION_COOKIE.", Lifetime::AdminSession, true),
-    c("admin-browser", "mw_admin_browser", "necessary", "Marks a browser used for the admin console so the analytics tag is not loaded in it.", Lifetime::Days(400), true),
-    c("client-access", "mw_client_access*", "necessary", "Holds the proof of a client-access check when the administrator requires one.", Lifetime::CheckExpiry, true),
-    c("browser-device", "mw_browser_device", "necessary", "Recognises this browser at sign-in so a sign-in from a new device can be reported to you.", Lifetime::Days(365), true),
-    c("remembered-device", "mw_remembered_device", "necessary", "Marks this browser as a remembered device, so a second-factor prompt is skipped while the period lasts.", Lifetime::RememberedDevicePeriod, true),
-    c("oidc-flow", "mw_oidc_flow", "necessary", "Ties an in-progress sign-in through this server's identity provider to the browser that started it.", Lifetime::Minutes(10), true),
-    e("consent", "localStorage", "mw.consent*", "necessary", "Remembers your cookie choices and when the browser last scanned its storage.", Lifetime::UntilConsentEnds),
-    e("secure-store", "localStorage", "mw.secure.*", "necessary", "Browser fallback store for sign-in material the app must keep between visits.", Lifetime::UntilSignOut),
-    e("boot-session", "localStorage", "mw.boot.session", "necessary", "Tells the start-up screen whether a session existed, to avoid a flash of the wrong screen.", Lifetime::UntilSignOut),
-    e("bundle-reload", "sessionStorage", "mw.bundleReload", "necessary", "Prevents a reload loop when a new version of the app is loaded.", Lifetime::BrowserSession),
-    e("appearance", "localStorage", "mw.theme.*", "functional", "Remembers theme, density and accent, and the state of syncing them to your account.", Lifetime::UntilCleared),
-    e("boot-appearance", "localStorage", "mw.boot.*", "functional", "Start-up screen theme and window layout, so the app opens as you left it.", Lifetime::UntilCleared),
-    e("language", "localStorage", "mw.locale", "functional", "Remembers the language you chose.", Lifetime::UntilCleared),
-    e("layout", "localStorage", "mw.mail.*", "functional", "Remembers the reading-pane layout.", Lifetime::UntilCleared),
-    e("workspace", "localStorage", "mw.workspace.*", "functional", "Remembers open tabs and workspace layout.", Lifetime::UntilCleared),
-    e("session-restore", "localStorage", "mw.session.v1", "functional", "Reopens the folder and message you had open.", Lifetime::UntilCleared),
-    e("compose-drafts", "localStorage", "mw.compose.*", "functional", "Keeps unsent drafts and composer layout in this browser.", Lifetime::UntilCleared),
-    e("prefs", "localStorage", "mw.settings.*", "functional", "Remembers settings that apply to this browser only.", Lifetime::UntilCleared),
-    e("account-prefs", "localStorage", "mw.account-prefs:*", "functional", "Holds account preference changes that have not reached the server yet.", Lifetime::UntilSent),
-    e("sign-ins", "localStorage", "mw.successful-signins.*", "functional", "Remembers addresses that signed in on this browser, never passwords, when the administrator allows it.", Lifetime::UntilCleared),
-    e("local-lists", "localStorage", "mw.tags.*", "functional", "Remembers tags, blocked senders, focused senders and similar lists.", Lifetime::UntilCleared),
-    e("local-lists-2", "localStorage", "mw.blocked.*", "functional", "Remembers blocked senders.", Lifetime::UntilCleared),
-    e("local-lists-3", "localStorage", "mw.focused.*", "functional", "Remembers focused senders.", Lifetime::UntilCleared),
-    e("viewer", "localStorage", "mw.maxsec.*", "functional", "Remembers the maximum-security message viewer choice.", Lifetime::UntilCleared),
-    e("assist", "localStorage", "mw.assist.*", "functional", "Remembers assistant suggestions you turned on or off.", Lifetime::UntilCleared),
-    e("colors", "localStorage", "mw.color.*", "functional", "Remembers recently used colours.", Lifetime::UntilCleared),
-    e("notices", "localStorage", "mw.newVersion.*", "functional", "Remembers that you dismissed a new-version notice.", Lifetime::UntilCleared),
-    e("migrate", "localStorage", "mw.migrate.*", "functional", "Remembers a collapsed migration panel.", Lifetime::UntilCleared),
-    e("admin-prefs", "localStorage", "mw.admin.*", "functional", "Admin console appearance, language, hidden checklist items and table layout.", Lifetime::UntilCleared),
-    e("admin-misc", "localStorage", "mailwoman.*", "functional", "Admin console and feature-profile memory.", Lifetime::UntilCleared),
-    e("notification-prompt", "sessionStorage", "mw.notification-permission:*", "functional", "Remembers that you deferred the notification prompt.", Lifetime::BrowserSession),
-    e("admin-session-mark", "sessionStorage", "mailwoman.admin-session:*", "necessary", "Tells the admin console why a session ended.", Lifetime::BrowserSession),
-    e("offline-db", "indexedDB", "mailwoman", "functional", "Offline copy of mail and search data on this device, when you use offline mode.", Lifetime::UntilCleared),
+    c(
+        "session",
+        "mw_session",
+        "necessary",
+        "Keeps you signed in to the mail app.",
+        Lifetime::MailboxSession,
+        true,
+    ),
+    c(
+        "csrf",
+        "mw_csrf",
+        "necessary",
+        "Protects requests made while you are signed in against forgery. Page script reads it to echo it back.",
+        Lifetime::MailboxSessionOrBrowser,
+        false,
+    ),
+    c(
+        "admin-session",
+        "mw_admin_session",
+        "necessary",
+        "Keeps an administrator signed in to the admin console. The name can be changed with MW_ADMIN_SESSION_COOKIE.",
+        Lifetime::AdminSession,
+        true,
+    ),
+    c(
+        "admin-browser",
+        "mw_admin_browser",
+        "necessary",
+        "Marks a browser used for the admin console so the analytics tag is not loaded in it.",
+        Lifetime::Days(400),
+        true,
+    ),
+    c(
+        "client-access",
+        "mw_client_access*",
+        "necessary",
+        "Holds the proof of a client-access check when the administrator requires one.",
+        Lifetime::CheckExpiry,
+        true,
+    ),
+    c(
+        "browser-device",
+        "mw_browser_device",
+        "necessary",
+        "Recognises this browser at sign-in so a sign-in from a new device can be reported to you.",
+        Lifetime::Days(365),
+        true,
+    ),
+    c(
+        "remembered-device",
+        "mw_remembered_device",
+        "necessary",
+        "Marks this browser as a remembered device, so a second-factor prompt is skipped while the period lasts.",
+        Lifetime::RememberedDevicePeriod,
+        true,
+    ),
+    c(
+        "oidc-flow",
+        "mw_oidc_flow",
+        "necessary",
+        "Ties an in-progress sign-in through this server's identity provider to the browser that started it.",
+        Lifetime::Minutes(10),
+        true,
+    ),
+    e(
+        "consent",
+        "localStorage",
+        "mw.consent*",
+        "necessary",
+        "Remembers your cookie choices and when the browser last scanned its storage.",
+        Lifetime::UntilConsentEnds,
+    ),
+    e(
+        "secure-store",
+        "localStorage",
+        "mw.secure.*",
+        "necessary",
+        "Browser fallback store for sign-in material the app must keep between visits.",
+        Lifetime::UntilSignOut,
+    ),
+    e(
+        "boot-session",
+        "localStorage",
+        "mw.boot.session",
+        "necessary",
+        "Tells the start-up screen whether a session existed, to avoid a flash of the wrong screen.",
+        Lifetime::UntilSignOut,
+    ),
+    e(
+        "bundle-reload",
+        "sessionStorage",
+        "mw.bundleReload",
+        "necessary",
+        "Prevents a reload loop when a new version of the app is loaded.",
+        Lifetime::BrowserSession,
+    ),
+    e(
+        "appearance",
+        "localStorage",
+        "mw.theme.*",
+        "functional",
+        "Remembers theme, density and accent, and the state of syncing them to your account.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "boot-appearance",
+        "localStorage",
+        "mw.boot.*",
+        "functional",
+        "Start-up screen theme and window layout, so the app opens as you left it.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "language",
+        "localStorage",
+        "mw.locale",
+        "functional",
+        "Remembers the language you chose.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "layout",
+        "localStorage",
+        "mw.mail.*",
+        "functional",
+        "Remembers the reading-pane layout.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "workspace",
+        "localStorage",
+        "mw.workspace.*",
+        "functional",
+        "Remembers open tabs and workspace layout.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "session-restore",
+        "localStorage",
+        "mw.session.v1",
+        "functional",
+        "Reopens the folder and message you had open.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "compose-drafts",
+        "localStorage",
+        "mw.compose.*",
+        "functional",
+        "Keeps unsent drafts and composer layout in this browser.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "prefs",
+        "localStorage",
+        "mw.settings.*",
+        "functional",
+        "Remembers settings that apply to this browser only.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "account-prefs",
+        "localStorage",
+        "mw.account-prefs:*",
+        "functional",
+        "Holds account preference changes that have not reached the server yet.",
+        Lifetime::UntilSent,
+    ),
+    e(
+        "sign-ins",
+        "localStorage",
+        "mw.successful-signins.*",
+        "functional",
+        "Remembers addresses that signed in on this browser, never passwords, when the administrator allows it.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "local-lists",
+        "localStorage",
+        "mw.tags.*",
+        "functional",
+        "Remembers tags, blocked senders, focused senders and similar lists.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "local-lists-2",
+        "localStorage",
+        "mw.blocked.*",
+        "functional",
+        "Remembers blocked senders.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "local-lists-3",
+        "localStorage",
+        "mw.focused.*",
+        "functional",
+        "Remembers focused senders.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "viewer",
+        "localStorage",
+        "mw.maxsec.*",
+        "functional",
+        "Remembers the maximum-security message viewer choice.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "assist",
+        "localStorage",
+        "mw.assist.*",
+        "functional",
+        "Remembers assistant suggestions you turned on or off.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "colors",
+        "localStorage",
+        "mw.color.*",
+        "functional",
+        "Remembers recently used colours.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "notices",
+        "localStorage",
+        "mw.newVersion.*",
+        "functional",
+        "Remembers that you dismissed a new-version notice.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "migrate",
+        "localStorage",
+        "mw.migrate.*",
+        "functional",
+        "Remembers a collapsed migration panel.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "admin-prefs",
+        "localStorage",
+        "mw.admin.*",
+        "functional",
+        "Admin console appearance, language, hidden checklist items and table layout.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "admin-misc",
+        "localStorage",
+        "mailwoman.*",
+        "functional",
+        "Admin console and feature-profile memory.",
+        Lifetime::UntilCleared,
+    ),
+    e(
+        "notification-prompt",
+        "sessionStorage",
+        "mw.notification-permission:*",
+        "functional",
+        "Remembers that you deferred the notification prompt.",
+        Lifetime::BrowserSession,
+    ),
+    e(
+        "admin-session-mark",
+        "sessionStorage",
+        "mailwoman.admin-session:*",
+        "necessary",
+        "Tells the admin console why a session ended.",
+        Lifetime::BrowserSession,
+    ),
+    e(
+        "offline-db",
+        "indexedDB",
+        "mailwoman",
+        "functional",
+        "Offline copy of mail and search data on this device, when you use offline mode.",
+        Lifetime::UntilCleared,
+    ),
 ];
 
 impl Entry {
@@ -228,11 +473,7 @@ pub(crate) enum Source {
 /// The category of `name`, with the source. An administrator rule wins over the
 /// built-in inventory; among entries of one source the first match wins, and an
 /// exact pattern beats a wildcard one.
-pub(crate) fn classify(
-    kind: &str,
-    name: &str,
-    rules: &[CookieRule],
-) -> Option<(String, Source)> {
+pub(crate) fn classify(kind: &str, name: &str, rules: &[CookieRule]) -> Option<(String, Source)> {
     let pick = |patterns: Vec<(&str, &str)>| -> Option<String> {
         patterns
             .iter()
@@ -251,7 +492,9 @@ pub(crate) fn classify(
         return Some((category, Source::Rule));
     }
     // Exact entries first, then wildcard ones, as for rules.
-    let hits = INVENTORY.iter().filter(|e| e.kind == kind && e.matches(name));
+    let hits = INVENTORY
+        .iter()
+        .filter(|e| e.kind == kind && e.matches(name));
     let (exact, wild): (Vec<&Entry>, Vec<&Entry>) = hits.partition(|e| !e.pattern.contains('*'));
     exact
         .first()
@@ -337,7 +580,11 @@ mod tests {
             );
         }
         assert_eq!(classify("localStorage", "_ga", &[]), None);
-        assert_eq!(classify("cookie", "mw.theme.prefs", &[]), None, "kind matters");
+        assert_eq!(
+            classify("cookie", "mw.theme.prefs", &[]),
+            None,
+            "kind matters"
+        );
     }
 
     #[test]
@@ -369,7 +616,11 @@ mod tests {
         assert_eq!(default("session.idleSecs"), 7 * 86_400);
         assert_eq!(default("admin.session.idleSecs"), 30 * 60);
         assert_eq!(default("admin.session.absoluteSecs"), 12 * 3_600);
-        assert_eq!(default("twofa.rememberDays"), 0, "remembered devices are off by default");
+        assert_eq!(
+            default("twofa.rememberDays"),
+            0,
+            "remembered devices are off by default"
+        );
         assert!(Lifetime::MailboxSession.text().contains("7 days"));
         assert!(Lifetime::AdminSession.text().contains("30 minutes"));
         assert!(Lifetime::AdminSession.text().contains("12 hours"));
@@ -399,7 +650,11 @@ mod tests {
     fn the_admin_session_entry_follows_the_configured_cookie_name() {
         mw_admin::config::set_session_cookie_name(Some("corp_admin"));
         let renamed = classify("cookie", "corp_admin", &[]).map(|c| c.0);
-        let shown = INVENTORY.iter().find(|e| e.id == "admin-session").unwrap().effective_pattern();
+        let shown = INVENTORY
+            .iter()
+            .find(|e| e.id == "admin-session")
+            .unwrap()
+            .effective_pattern();
         mw_admin::config::set_session_cookie_name(None);
         assert_eq!(renamed.as_deref(), Some("necessary"));
         assert_eq!(shown, "corp_admin");
@@ -409,7 +664,9 @@ mod tests {
     #[test]
     fn glob_matching() {
         assert!(glob_match("a*c", "abc") && glob_match("a*c", "ac") && !glob_match("a*c", "ab"));
-        assert!(glob_match("*", "x") && glob_match("a*b*c", "a--b--c") && !glob_match("a*b*c", "a--c"));
+        assert!(
+            glob_match("*", "x") && glob_match("a*b*c", "a--b--c") && !glob_match("a*b*c", "a--c")
+        );
         assert!(glob_match("mw.*", "mw.") && !glob_match("mw.*", "mw"));
         assert!(!valid_pattern("*") && !valid_pattern("") && valid_pattern("_ga*"));
         assert!(!valid_name("a\nb") && !valid_name(&"x".repeat(129)));

@@ -36,11 +36,23 @@ use std::path::{Path, PathBuf};
 /// The `prev_seal` of a store's first segment.
 pub const GENESIS: &str = "genesis";
 
-fn segment_path(dir:&Path,location:&str)->Result<PathBuf,StoreError>{
-    let mut components=Path::new(location).components();
-    if !matches!(components.next(),Some(std::path::Component::Normal(_)))||components.next().is_some(){return Err(StoreError::Invalid("archive filename must stay in its directory"));}
-    let path=dir.join(location);
-    if let Ok(metadata)=std::fs::symlink_metadata(&path)&& !metadata.file_type().is_file(){return Err(StoreError::Invalid("archive segment must be a regular file"));}
+fn segment_path(dir: &Path, location: &str) -> Result<PathBuf, StoreError> {
+    let mut components = Path::new(location).components();
+    if !matches!(components.next(), Some(std::path::Component::Normal(_)))
+        || components.next().is_some()
+    {
+        return Err(StoreError::Invalid(
+            "archive filename must stay in its directory",
+        ));
+    }
+    let path = dir.join(location);
+    if let Ok(metadata) = std::fs::symlink_metadata(&path)
+        && !metadata.file_type().is_file()
+    {
+        return Err(StoreError::Invalid(
+            "archive segment must be a regular file",
+        ));
+    }
     Ok(path)
 }
 
@@ -77,7 +89,13 @@ pub const ARCHIVE_TABLES: &[ArchiveTable] = &[
         table: "password_change_audit",
         pk: "id",
         age: Age::Text("ts"),
-        cols: &[t("id"), t("ts"), t("account_id"), t("backend"), t("outcome")],
+        cols: &[
+            t("id"),
+            t("ts"),
+            t("account_id"),
+            t("backend"),
+            t("outcome"),
+        ],
         account_col: Some("account_id"),
     },
     ArchiveTable {
@@ -85,7 +103,14 @@ pub const ARCHIVE_TABLES: &[ArchiveTable] = &[
         table: "sso_login_audit",
         pk: "id",
         age: Age::Text("ts"),
-        cols: &[t("id"), t("ts"), t("provider_id"), t("kind"), t("subject_hash"), t("outcome")],
+        cols: &[
+            t("id"),
+            t("ts"),
+            t("provider_id"),
+            t("kind"),
+            t("subject_hash"),
+            t("outcome"),
+        ],
         account_col: None,
     },
     ArchiveTable {
@@ -110,7 +135,14 @@ pub const ARCHIVE_TABLES: &[ArchiveTable] = &[
         table: "assist_audit",
         pk: "id",
         age: Age::Text("ts"),
-        cols: &[t("id"), t("ts"), t("actor"), t("capability"), t("scope_summary"), t("endpoint_host")],
+        cols: &[
+            t("id"),
+            t("ts"),
+            t("actor"),
+            t("capability"),
+            t("scope_summary"),
+            t("endpoint_host"),
+        ],
         account_col: None,
     },
 ];
@@ -277,35 +309,47 @@ fn compress(plain: &[u8]) -> Result<Vec<u8>, StoreError> {
 
 fn decompress(bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
     let mut out = Vec::new();
-    flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).map_err(io)?;
+    flate2::read::GzDecoder::new(bytes)
+        .read_to_end(&mut out)
+        .map_err(io)?;
     Ok(out)
 }
 
 fn seal_message(s: &Segment) -> Vec<u8> {
     format!(
         "{}|{}|{}|{}|{}|{}|{}|{}",
-        s.prev_seal, s.content_hash, s.store_id, s.seq, s.row_count, s.first_ts, s.last_ts, s.key_gen
+        s.prev_seal,
+        s.content_hash,
+        s.store_id,
+        s.seq,
+        s.row_count,
+        s.first_ts,
+        s.last_ts,
+        s.key_gen
     )
     .into_bytes()
 }
 
 impl Store {
     fn archive_seal(&self, s: &Segment) -> String {
-        let key = self.key.derive(&format!("mw-retention-archive-seal-v1:{}", s.key_gen));
+        let key = self
+            .key
+            .derive(&format!("mw-retention-archive-seal-v1:{}", s.key_gen));
         hex(&hmac_sha256(&key, &seal_message(s)))
     }
 
     /// Segment metadata of one store, oldest first (all stores when `None`).
-    pub async fn archive_segments(&self, store_id: Option<&str>) -> Result<Vec<Segment>, StoreError> {
+    pub async fn archive_segments(
+        &self,
+        store_id: Option<&str>,
+    ) -> Result<Vec<Segment>, StoreError> {
         let rows = match store_id {
-            Some(id) => {
-                q(stmt(format!(
-                    "SELECT {SEG_COLS} FROM retention_archive_segment WHERE store_id=?1 ORDER BY seq"
-                )))
-                .bind(id)
-                .fetch_all(&self.backend)
-                .await?
-            }
+            Some(id) => q(stmt(format!(
+                "SELECT {SEG_COLS} FROM retention_archive_segment WHERE store_id=?1 ORDER BY seq"
+            )))
+            .bind(id)
+            .fetch_all(&self.backend)
+            .await?,
             None => {
                 q(stmt(format!(
                     "SELECT {SEG_COLS} FROM retention_archive_segment ORDER BY store_id, seq"
@@ -318,19 +362,23 @@ impl Store {
     }
 
     async fn archive_segment_by_id(&self, id: &str) -> Result<Option<Segment>, StoreError> {
-        let r = q(stmt(format!("SELECT {SEG_COLS} FROM retention_archive_segment WHERE id=?1")))
-            .bind(id)
-            .fetch_optional(&self.backend)
-            .await?;
+        let r = q(stmt(format!(
+            "SELECT {SEG_COLS} FROM retention_archive_segment WHERE id=?1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.backend)
+        .await?;
         Ok(r.as_ref().map(segment))
     }
 
     async fn archive_indexed(&self, store_id: &str, key: &str) -> Result<bool, StoreError> {
-        let r = q("SELECT 1 AS x FROM retention_archive_index WHERE store_id=?1 AND row_key=?2 LIMIT 1")
-            .bind(store_id)
-            .bind(key)
-            .fetch_optional(&self.backend)
-            .await?;
+        let r = q(
+            "SELECT 1 AS x FROM retention_archive_index WHERE store_id=?1 AND row_key=?2 LIMIT 1",
+        )
+        .bind(store_id)
+        .bind(key)
+        .fetch_optional(&self.backend)
+        .await?;
         Ok(r.is_some())
     }
 
@@ -353,13 +401,24 @@ impl Store {
         let hold = held_clause(t, held);
         let cond = format!("{}{}", t.age_cond(), hold);
         let bind_cut = |s: crate::backend::Sql| {
-            if t.text_age() { s.bind(text_cutoff(cutoff)) } else { s.bind(cutoff) }
+            if t.text_age() {
+                s.bind(text_cutoff(cutoff))
+            } else {
+                s.bind(cutoff)
+            }
         };
         if dry_run {
-            let row = bind_cut(q(stmt(format!("SELECT COUNT(*) AS n FROM {} WHERE {cond}", t.table))))
-                .fetch_one(&self.backend)
-                .await?;
-            return Ok(Archived { rows: row.get_i64("n").max(0) as u64, segments: 0, more: false });
+            let row = bind_cut(q(stmt(format!(
+                "SELECT COUNT(*) AS n FROM {} WHERE {cond}",
+                t.table
+            ))))
+            .fetch_one(&self.backend)
+            .await?;
+            return Ok(Archived {
+                rows: row.get_i64("n").max(0) as u64,
+                segments: 0,
+                more: false,
+            });
         }
         let cols: Vec<&str> = t.cols.iter().map(|c| c.name).collect();
         let select = format!(
@@ -385,12 +444,19 @@ impl Store {
                 for c in t.cols {
                     m.insert(
                         c.name.to_string(),
-                        if c.int { json!(r.get_i64(c.name)) } else { json!(r.get_string(c.name)) },
+                        if c.int {
+                            json!(r.get_i64(c.name))
+                        } else {
+                            json!(r.get_string(c.name))
+                        },
                     );
                 }
                 objs.push(Value::Object(m));
             }
-            let keys: Vec<String> = objs.iter().map(|o| o[t.pk].as_str().unwrap_or_default().to_string()).collect();
+            let keys: Vec<String> = objs
+                .iter()
+                .map(|o| o[t.pk].as_str().unwrap_or_default().to_string())
+                .collect();
             // Rows an earlier interrupted pass already archived are only deleted.
             let mut fresh: Vec<&Value> = Vec::new();
             for (o, k) in objs.iter().zip(&keys) {
@@ -399,7 +465,8 @@ impl Store {
                 }
             }
             if !fresh.is_empty() {
-                self.archive_write_segment(t, &fresh, dir, key_gen, now).await?;
+                self.archive_write_segment(t, &fresh, dir, key_gen, now)
+                    .await?;
                 out.segments += 1;
             }
             for k in &keys {
@@ -444,7 +511,11 @@ impl Store {
             plain.push(b'\n');
         }
         let id = uuid::Uuid::new_v4().to_string();
-        let file = self.key.seal_bound(&compress(&plain)?, "retention-archive-file-v1", &[t.id, &id, &key_gen.to_string()])?;
+        let file = self.key.seal_bound(
+            &compress(&plain)?,
+            "retention-archive-file-v1",
+            &[t.id, &id, &key_gen.to_string()],
+        )?;
         let name = format!("{}-{:08}-{}.mwarc", t.id, seq, &id[..8]);
         let path = dir.join(&name);
         let tmp = dir.join(format!("{name}.tmp"));
@@ -490,7 +561,10 @@ impl Store {
             .await?;
         for (r, ts) in rows.iter().zip(&times) {
             let key = r[t.pk].as_str().unwrap_or_default();
-            let account = t.account_col.and_then(|c| r[c].as_str()).map(str::to_string);
+            let account = t
+                .account_col
+                .and_then(|c| r[c].as_str())
+                .map(str::to_string);
             q("INSERT INTO retention_archive_index(id,segment_id,store_id,row_key,ts,account_id) VALUES(?1,?2,?3,?4,?5,?6)")
                 .bind(format!("{}:{}", seg.id, key))
                 .bind(seg.id.as_str())
@@ -506,36 +580,75 @@ impl Store {
 
     /// Encrypt legacy compressed files without changing the logical content
     /// hash or integrity chain. Metadata switches only after ciphertext is synced.
-    pub async fn archive_encrypt_legacy(&self,dir:&Path)->Result<u64,StoreError>{
-        let segments=self.archive_segments(None).await?;let mut changed=0;
-        for seg in segments{
-            if seg.state=="purged"{continue;}
-            let old=segment_path(dir,&seg.location)?;let bytes=std::fs::read(&old).map_err(io)?;
-            if bytes.starts_with(b"MWB1"){continue;}
-            if sha_hex(&bytes)!=seg.content_hash||self.archive_seal(&seg)!=seg.seal{return Err(StoreError::Corrupt("archive verification failed; migration refused".into()));}
+    pub async fn archive_encrypt_legacy(&self, dir: &Path) -> Result<u64, StoreError> {
+        let segments = self.archive_segments(None).await?;
+        let mut changed = 0;
+        for seg in segments {
+            if seg.state == "purged" {
+                continue;
+            }
+            let old = segment_path(dir, &seg.location)?;
+            let bytes = std::fs::read(&old).map_err(io)?;
+            if bytes.starts_with(b"MWB1") {
+                continue;
+            }
+            if sha_hex(&bytes) != seg.content_hash || self.archive_seal(&seg) != seg.seal {
+                return Err(StoreError::Corrupt(
+                    "archive verification failed; migration refused".into(),
+                ));
+            }
             decompress(&bytes)?;
-            let sealed=self.key.seal_bound(&bytes,"retention-archive-file-v1",&[&seg.store_id,&seg.id,&seg.key_gen.to_string()])?;
-            let name=format!("{}.{}.enc",seg.location,uuid::Uuid::new_v4());
-            let path=dir.join(&name);let mut file=std::fs::OpenOptions::new().create_new(true).write(true).open(&path).map_err(io)?;
-            file.write_all(&sealed).map_err(io)?;file.sync_all().map_err(io)?;drop(file);
+            let sealed = self.key.seal_bound(
+                &bytes,
+                "retention-archive-file-v1",
+                &[&seg.store_id, &seg.id, &seg.key_gen.to_string()],
+            )?;
+            let name = format!("{}.{}.enc", seg.location, uuid::Uuid::new_v4());
+            let path = dir.join(&name);
+            let mut file = std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&path)
+                .map_err(io)?;
+            file.write_all(&sealed).map_err(io)?;
+            file.sync_all().map_err(io)?;
+            drop(file);
             let updated=q("UPDATE retention_archive_segment SET location=?1,bytes=?2 WHERE id=?3 AND location=?4 AND content_hash=?5")
                 .bind(name).bind(sealed.len() as i64).bind(seg.id.as_str()).bind(seg.location.as_str()).bind(seg.content_hash.as_str()).execute(&self.backend).await?;
-            if updated>0{std::fs::remove_file(old).map_err(io)?;changed+=1;}else{let _=std::fs::remove_file(path);}
+            if updated > 0 {
+                std::fs::remove_file(old).map_err(io)?;
+                changed += 1;
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
         }
         Ok(changed)
     }
-    fn archive_decode_file(&self,seg:&Segment,bytes:&[u8])->Result<Vec<u8>,StoreError>{
-        let compressed=if bytes.starts_with(b"MWB1"){
-            self.key.open_bound(bytes,"retention-archive-file-v1",&[&seg.store_id,&seg.id,&seg.key_gen.to_string()])?
-        }else{bytes.to_vec()};
+    fn archive_decode_file(&self, seg: &Segment, bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
+        let compressed = if bytes.starts_with(b"MWB1") {
+            self.key.open_bound(
+                bytes,
+                "retention-archive-file-v1",
+                &[&seg.store_id, &seg.id, &seg.key_gen.to_string()],
+            )?
+        } else {
+            bytes.to_vec()
+        };
         // New segments hash ciphertext; migrated legacy segments retain their
         // original compressed-content hash so successors' seals remain valid.
-        if sha_hex(bytes)!=seg.content_hash&&sha_hex(&compressed)!=seg.content_hash{return Err(StoreError::Corrupt("archive content hash mismatch".into()));}
+        if sha_hex(bytes) != seg.content_hash && sha_hex(&compressed) != seg.content_hash {
+            return Err(StoreError::Corrupt("archive content hash mismatch".into()));
+        }
         Ok(compressed)
     }
 
     /// Check one segment against its file and the segment before it.
-    pub async fn archive_verify(&self, seg: &Segment, dir: &Path, prev: Option<&Segment>) -> Verdict {
+    pub async fn archive_verify(
+        &self,
+        seg: &Segment,
+        dir: &Path,
+        prev: Option<&Segment>,
+    ) -> Verdict {
         if seg.state == "purged" {
             return Verdict::Purged;
         }
@@ -543,17 +656,28 @@ impl Store {
         if seg.prev_seal != expected_prev {
             return Verdict::ChainBroken;
         }
-        let Ok(path)=segment_path(dir,&seg.location) else{return Verdict::ContentChanged;};
+        let Ok(path) = segment_path(dir, &seg.location) else {
+            return Verdict::ContentChanged;
+        };
         let Ok(bytes) = std::fs::read(path) else {
             return Verdict::Missing;
         };
-        if self.archive_decode_file(seg,&bytes).is_err() {
+        if self.archive_decode_file(seg, &bytes).is_err() {
             return Verdict::ContentChanged;
         }
         if self.archive_seal(seg) != seg.seal {
             return Verdict::SealMismatch;
         }
-        if bytes.starts_with(b"MWB1") && self.key.open_bound(&bytes,"retention-archive-file-v1",&[&seg.store_id,&seg.id,&seg.key_gen.to_string()]).is_err() {
+        if bytes.starts_with(b"MWB1")
+            && self
+                .key
+                .open_bound(
+                    &bytes,
+                    "retention-archive-file-v1",
+                    &[&seg.store_id, &seg.id, &seg.key_gen.to_string()],
+                )
+                .is_err()
+        {
             return Verdict::ContentChanged;
         }
         Verdict::Ok
@@ -573,7 +697,9 @@ impl Store {
         }
         for segs in by_store.values() {
             for (i, s) in segs.iter().enumerate() {
-                let v = self.archive_verify(s, dir, i.checked_sub(1).map(|j| &segs[j])).await;
+                let v = self
+                    .archive_verify(s, dir, i.checked_sub(1).map(|j| &segs[j]))
+                    .await;
                 if v == Verdict::Purged {
                     continue;
                 }
@@ -595,7 +721,11 @@ impl Store {
     }
 
     /// Rows of one segment, after its seal checks out.
-    pub async fn archive_read(&self, segment_id: &str, dir: &Path) -> Result<Vec<Value>, StoreError> {
+    pub async fn archive_read(
+        &self,
+        segment_id: &str,
+        dir: &Path,
+    ) -> Result<Vec<Value>, StoreError> {
         let seg = self
             .archive_segment_by_id(segment_id)
             .await?
@@ -603,11 +733,14 @@ impl Store {
         if seg.state == "purged" {
             return Err(StoreError::Invalid("segment was purged"));
         }
-        let bytes = std::fs::read(segment_path(dir,&seg.location)?).map_err(io)?;
-        if self.archive_seal(&seg)!=seg.seal{return Err(StoreError::Corrupt("archive seal mismatch".into()));}
-        let compressed=self.archive_decode_file(&seg,&bytes)?;
+        let bytes = std::fs::read(segment_path(dir, &seg.location)?).map_err(io)?;
+        if self.archive_seal(&seg) != seg.seal {
+            return Err(StoreError::Corrupt("archive seal mismatch".into()));
+        }
+        let compressed = self.archive_decode_file(&seg, &bytes)?;
         let plain = decompress(&compressed)?;
-        let text = String::from_utf8(plain).map_err(|_| StoreError::Invalid("segment is not UTF-8"))?;
+        let text =
+            String::from_utf8(plain).map_err(|_| StoreError::Invalid("segment is not UTF-8"))?;
         let mut rows = Vec::new();
         for (i, line) in text.lines().enumerate() {
             if i == 0 || line.is_empty() {
@@ -635,12 +768,25 @@ impl Store {
         let rows = self.archive_read(segment_id, dir).await?;
         let names: Vec<&str> = t.cols.iter().map(|c| c.name).collect();
         let marks: Vec<String> = (1..=names.len()).map(|i| format!("?{i}")).collect();
-        let insert = stmt(format!("INSERT INTO {}({}) VALUES({})", t.table, names.join(","), marks.join(",")));
-        let exists = stmt(format!("SELECT 1 AS x FROM {} WHERE {} = ?1 LIMIT 1", t.table, t.pk));
+        let insert = stmt(format!(
+            "INSERT INTO {}({}) VALUES({})",
+            t.table,
+            names.join(","),
+            marks.join(",")
+        ));
+        let exists = stmt(format!(
+            "SELECT 1 AS x FROM {} WHERE {} = ?1 LIMIT 1",
+            t.table, t.pk
+        ));
         let mut n = 0;
         for r in &rows {
             let key = r[t.pk].as_str().unwrap_or_default();
-            if q(exists).bind(key).fetch_optional(&self.backend).await?.is_some() {
+            if q(exists)
+                .bind(key)
+                .fetch_optional(&self.backend)
+                .await?
+                .is_some()
+            {
                 continue;
             }
             let mut s = q(insert);
@@ -688,8 +834,14 @@ impl Store {
             if !cache.contains_key(&seg) {
                 cache.insert(seg.clone(), self.archive_read(&seg, dir).await?);
             }
-            if let Some(row) = cache[&seg].iter().find(|v| v[t.pk].as_str() == Some(key.as_str())) {
-                hits.push(Hit { segment_id: seg, row: row.clone() });
+            if let Some(row) = cache[&seg]
+                .iter()
+                .find(|v| v[t.pk].as_str() == Some(key.as_str()))
+            {
+                hits.push(Hit {
+                    segment_id: seg,
+                    row: row.clone(),
+                });
             }
         }
         Ok(hits)
@@ -698,7 +850,12 @@ impl Store {
     /// Remove the files and index rows of segments whose newest row is older than
     /// `cutoff`; the metadata stays with state `purged`. With `dry_run` only the
     /// segments are counted. Returns segments purged.
-    pub async fn archive_purge(&self, cutoff: i64, dir: &Path, dry_run: bool) -> Result<u64, StoreError> {
+    pub async fn archive_purge(
+        &self,
+        cutoff: i64,
+        dir: &Path,
+        dry_run: bool,
+    ) -> Result<u64, StoreError> {
         let rows = q(stmt(format!(
             "SELECT {SEG_COLS} FROM retention_archive_segment WHERE state <> 'purged' AND last_ts < ?1 ORDER BY store_id, seq"
         )))
@@ -711,7 +868,7 @@ impl Store {
         let mut n = 0;
         for r in &rows {
             let seg = segment(r);
-            match std::fs::remove_file(segment_path(dir,&seg.location)?) {
+            match std::fs::remove_file(segment_path(dir, &seg.location)?) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(io(e)),
@@ -774,9 +931,13 @@ impl Store {
                 format!("SELECT COUNT(*) AS n FROM {table} WHERE {col} < ?1")
             };
             let s = q(stmt(sql));
-            let r = if text { s.bind(text_cutoff(cut)) } else { s.bind(cut) }
-                .fetch_one(&self.backend)
-                .await?;
+            let r = if text {
+                s.bind(text_cutoff(cut))
+            } else {
+                s.bind(cut)
+            }
+            .fetch_one(&self.backend)
+            .await?;
             cumulative.push(r.get_i64("n"));
         }
         let total = q(stmt(format!("SELECT COUNT(*) AS n FROM {table}")))
@@ -816,7 +977,9 @@ fn held_clause(t: &ArchiveTable, held: &[String]) -> String {
         .filter(|id| {
             !id.is_empty()
                 && id.len() <= 128
-                && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         })
         .map(|id| format!("'{id}'"))
         .collect();
@@ -828,7 +991,10 @@ fn held_clause(t: &ArchiveTable, held: &[String]) -> String {
 
 /// A path the archive may use: relative or absolute, no parent segments.
 pub fn directory_is_valid(dir: &str) -> bool {
-    !dir.trim().is_empty() && !PathBuf::from(dir).components().any(|c| matches!(c, std::path::Component::ParentDir))
+    !dir.trim().is_empty()
+        && !PathBuf::from(dir)
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
 }
 
 #[cfg(test)]
@@ -839,9 +1005,12 @@ mod tests {
     async fn store() -> (Store, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("mw-arch-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let s = Store::open(dir.join("s.sqlite").to_str().unwrap(), ServerKey::from_bytes(&[5u8; 32]).unwrap())
-            .await
-            .unwrap();
+        let s = Store::open(
+            dir.join("s.sqlite").to_str().unwrap(),
+            ServerKey::from_bytes(&[5u8; 32]).unwrap(),
+        )
+        .await
+        .unwrap();
         (s, dir)
     }
 
@@ -855,25 +1024,53 @@ mod tests {
     }
 
     async fn count(s: &Store) -> i64 {
-        q("SELECT COUNT(*) AS n FROM assist_audit").fetch_one(&s.backend).await.unwrap().get_i64("n")
+        q("SELECT COUNT(*) AS n FROM assist_audit")
+            .fetch_one(&s.backend)
+            .await
+            .unwrap()
+            .get_i64("n")
     }
 
     #[tokio::test]
-    async fn legacy_archive_encryption_preserves_chain_and_restore(){
-        let (s,dir)=store().await;let arch=dir.join("archive");let table=archive_table("assistAudit").unwrap();
-        put(&s,"legacy","2020-01-01T00:00:00Z").await;
-        s.archive_move(table,1_700_000_000,10,10,&arch,1,1000,&[],false).await.unwrap();
-        let mut segment=s.archive_segments(None).await.unwrap().remove(0);
-        let path=arch.join(&segment.location);let ciphertext=std::fs::read(&path).unwrap();
-        let plain=s.key.open_bound(&ciphertext,"retention-archive-file-v1",&[&segment.store_id,&segment.id,&segment.key_gen.to_string()]).unwrap();
-        std::fs::write(&path,&plain).unwrap();segment.content_hash=sha_hex(&plain);segment.seal=s.archive_seal(&segment);
-        q("UPDATE retention_archive_segment SET content_hash=?1,seal=?2 WHERE id=?3").bind(&segment.content_hash).bind(&segment.seal).bind(&segment.id).execute(&s.backend).await.unwrap();
-        assert_eq!(s.archive_encrypt_legacy(&arch).await.unwrap(),1);assert!(!path.exists());
-        assert_eq!(s.archive_encrypt_legacy(&arch).await.unwrap(),0);
-        let migrated=s.archive_segments(None).await.unwrap().remove(0);assert_eq!(migrated.seal,segment.seal);assert_eq!(migrated.content_hash,segment.content_hash);
-        assert_eq!(s.archive_verify_all(None,&arch,2000).await.unwrap().ok,1);
-        assert_eq!(s.archive_restore(&migrated.id,&arch).await.unwrap(),1);
-        assert!(dir.starts_with(std::env::temp_dir()));std::fs::remove_dir_all(dir).ok();
+    async fn legacy_archive_encryption_preserves_chain_and_restore() {
+        let (s, dir) = store().await;
+        let arch = dir.join("archive");
+        let table = archive_table("assistAudit").unwrap();
+        put(&s, "legacy", "2020-01-01T00:00:00Z").await;
+        s.archive_move(table, 1_700_000_000, 10, 10, &arch, 1, 1000, &[], false)
+            .await
+            .unwrap();
+        let mut segment = s.archive_segments(None).await.unwrap().remove(0);
+        let path = arch.join(&segment.location);
+        let ciphertext = std::fs::read(&path).unwrap();
+        let plain = s
+            .key
+            .open_bound(
+                &ciphertext,
+                "retention-archive-file-v1",
+                &[&segment.store_id, &segment.id, &segment.key_gen.to_string()],
+            )
+            .unwrap();
+        std::fs::write(&path, &plain).unwrap();
+        segment.content_hash = sha_hex(&plain);
+        segment.seal = s.archive_seal(&segment);
+        q("UPDATE retention_archive_segment SET content_hash=?1,seal=?2 WHERE id=?3")
+            .bind(&segment.content_hash)
+            .bind(&segment.seal)
+            .bind(&segment.id)
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        assert_eq!(s.archive_encrypt_legacy(&arch).await.unwrap(), 1);
+        assert!(!path.exists());
+        assert_eq!(s.archive_encrypt_legacy(&arch).await.unwrap(), 0);
+        let migrated = s.archive_segments(None).await.unwrap().remove(0);
+        assert_eq!(migrated.seal, segment.seal);
+        assert_eq!(migrated.content_hash, segment.content_hash);
+        assert_eq!(s.archive_verify_all(None, &arch, 2000).await.unwrap().ok, 1);
+        assert_eq!(s.archive_restore(&migrated.id, &arch).await.unwrap(), 1);
+        assert!(dir.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[tokio::test]
@@ -882,18 +1079,38 @@ mod tests {
         let arch = dir.join("arch");
         let t = archive_table("assistAudit").unwrap();
         for i in 0..5 {
-            put(&s, &format!("old{i}"), &format!("2020-01-0{}T00:00:00Z", i + 1)).await;
+            put(
+                &s,
+                &format!("old{i}"),
+                &format!("2020-01-0{}T00:00:00Z", i + 1),
+            )
+            .await;
         }
         put(&s, "new", "2026-01-01T00:00:00Z").await;
-        let cutoff = chrono::DateTime::parse_from_rfc3339("2021-01-01T00:00:00Z").unwrap().timestamp();
+        let cutoff = chrono::DateTime::parse_from_rfc3339("2021-01-01T00:00:00Z")
+            .unwrap()
+            .timestamp();
 
-        let dry = s.archive_move(t, cutoff, 3, 10, &arch, 1, 1000, &[], true).await.unwrap();
-        assert_eq!((dry.rows, count(&s).await), (5, 6), "dry run changes nothing");
+        let dry = s
+            .archive_move(t, cutoff, 3, 10, &arch, 1, 1000, &[], true)
+            .await
+            .unwrap();
+        assert_eq!(
+            (dry.rows, count(&s).await),
+            (5, 6),
+            "dry run changes nothing"
+        );
 
-        let done = s.archive_move(t, cutoff, 3, 10, &arch, 1, 1000, &[], false).await.unwrap();
+        let done = s
+            .archive_move(t, cutoff, 3, 10, &arch, 1, 1000, &[], false)
+            .await
+            .unwrap();
         assert_eq!((done.rows, done.segments), (5, 2));
         assert_eq!(count(&s).await, 1);
-        let again = s.archive_move(t, cutoff, 3, 10, &arch, 1, 1000, &[], false).await.unwrap();
+        let again = s
+            .archive_move(t, cutoff, 3, 10, &arch, 1, 1000, &[], false)
+            .await
+            .unwrap();
         assert_eq!(again.rows, 0, "idempotent");
 
         let segs = s.archive_segments(Some("assistAudit")).await.unwrap();
@@ -904,10 +1121,17 @@ mod tests {
         assert_eq!((ok.checked, ok.ok), (2, 2));
 
         // Ciphertext is the persistent format; gzip only exists in memory.
-        for segment in &segs{let bytes=std::fs::read(arch.join(&segment.location)).unwrap();assert!(bytes.starts_with(b"MWB1"));assert!(decompress(&bytes).is_err());}
+        for segment in &segs {
+            let bytes = std::fs::read(arch.join(&segment.location)).unwrap();
+            assert!(bytes.starts_with(b"MWB1"));
+            assert!(decompress(&bytes).is_err());
+        }
 
         // Search by key and export.
-        let hits = s.archive_search("assistAudit", Some("old1"), None, 10, &arch).await.unwrap();
+        let hits = s
+            .archive_search("assistAudit", Some("old1"), None, 10, &arch)
+            .await
+            .unwrap();
         assert_eq!(hits.len(), 1);
         let export = s.archive_export(&segs[0].id, &arch).await.unwrap();
         assert_eq!(export.lines().count(), 3);
@@ -924,17 +1148,40 @@ mod tests {
         bytes[last] ^= 0xff;
         std::fs::write(&f, &bytes).unwrap();
         let bad = s.archive_verify_all(None, &arch, 3000).await.unwrap();
-        assert_eq!(bad.failed, vec![(segs[1].id.clone(), "contentChanged".to_string())]);
+        assert_eq!(
+            bad.failed,
+            vec![(segs[1].id.clone(), "contentChanged".to_string())]
+        );
         assert!(s.archive_read(&segs[1].id, &arch).await.is_err());
 
         // Editing the metadata is a seal mismatch; breaking the chain is found.
-        q("UPDATE retention_archive_segment SET row_count=99 WHERE id=?1").bind(segs[0].id.as_str()).execute(&s.backend).await.unwrap();
+        q("UPDATE retention_archive_segment SET row_count=99 WHERE id=?1")
+            .bind(segs[0].id.as_str())
+            .execute(&s.backend)
+            .await
+            .unwrap();
         let bad = s.archive_verify_all(None, &arch, 4000).await.unwrap();
-        assert!(bad.failed.iter().any(|(id, v)| id == &segs[0].id && v == "sealMismatch"));
-        q("UPDATE retention_archive_segment SET row_count=3 WHERE id=?1").bind(segs[0].id.as_str()).execute(&s.backend).await.unwrap();
-        q("UPDATE retention_archive_segment SET prev_seal='x' WHERE id=?1").bind(segs[1].id.as_str()).execute(&s.backend).await.unwrap();
+        assert!(
+            bad.failed
+                .iter()
+                .any(|(id, v)| id == &segs[0].id && v == "sealMismatch")
+        );
+        q("UPDATE retention_archive_segment SET row_count=3 WHERE id=?1")
+            .bind(segs[0].id.as_str())
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        q("UPDATE retention_archive_segment SET prev_seal='x' WHERE id=?1")
+            .bind(segs[1].id.as_str())
+            .execute(&s.backend)
+            .await
+            .unwrap();
         let bad = s.archive_verify_all(None, &arch, 5000).await.unwrap();
-        assert!(bad.failed.iter().any(|(id, v)| id == &segs[1].id && v == "chainBroken"));
+        assert!(
+            bad.failed
+                .iter()
+                .any(|(id, v)| id == &segs[1].id && v == "chainBroken")
+        );
 
         // Purge keeps the metadata, removes the file.
         assert_eq!(s.archive_purge(i64::MAX, &arch, true).await.unwrap(), 2);
@@ -951,12 +1198,22 @@ mod tests {
         let arch = dir.join("arch");
         let t = archive_table("assistAudit").unwrap();
         put(&s, "a", "2020-01-01T00:00:00Z").await;
-        s.archive_move(t, 4_000_000_000, 10, 1, &arch, 1, 1, &[], false).await.unwrap();
+        s.archive_move(t, 4_000_000_000, 10, 1, &arch, 1, 1, &[], false)
+            .await
+            .unwrap();
         put(&s, "b", "2020-01-02T00:00:00Z").await;
-        s.archive_move(t, 4_000_000_000, 10, 1, &arch, 2, 2, &[], false).await.unwrap();
+        s.archive_move(t, 4_000_000_000, 10, 1, &arch, 2, 2, &[], false)
+            .await
+            .unwrap();
         let segs = s.archive_segments(None).await.unwrap();
         assert_eq!((segs[0].key_gen, segs[1].key_gen), (1, 2));
-        assert_ne!(s.archive_seal(&segs[0]), s.archive_seal(&Segment { key_gen: 2, ..segs[0].clone() }));
+        assert_ne!(
+            s.archive_seal(&segs[0]),
+            s.archive_seal(&Segment {
+                key_gen: 2,
+                ..segs[0].clone()
+            })
+        );
         assert_eq!(s.archive_verify_all(None, &arch, 3).await.unwrap().ok, 2);
         std::fs::remove_dir_all(dir).ok();
     }
@@ -964,11 +1221,16 @@ mod tests {
     #[tokio::test]
     async fn age_buckets_split_by_edges() {
         let (s, dir) = store().await;
-        let now = chrono::DateTime::parse_from_rfc3339("2026-06-01T00:00:00Z").unwrap().timestamp();
+        let now = chrono::DateTime::parse_from_rfc3339("2026-06-01T00:00:00Z")
+            .unwrap()
+            .timestamp();
         put(&s, "1", "2026-05-30T00:00:00Z").await;
         put(&s, "2", "2026-04-01T00:00:00Z").await;
         put(&s, "3", "2020-01-01T00:00:00Z").await;
-        let b = s.retention_age_buckets("assist_audit", Age::Text("ts"), now, &[30, 365]).await.unwrap();
+        let b = s
+            .retention_age_buckets("assist_audit", Age::Text("ts"), now, &[30, 365])
+            .await
+            .unwrap();
         assert_eq!(b, vec![1, 1, 1]);
         std::fs::remove_dir_all(dir).ok();
     }

@@ -3,7 +3,6 @@
 //! while restricted for `indexing` its mail is stored but not added to the search
 //! index. Mail stays readable. Lifting the restriction restores both.
 
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -316,7 +315,8 @@ fn restriction(account: &str, scopes: &[&str]) -> mw_store::privacy::Restriction
 #[tokio::test]
 async fn unrestricted_baseline_files_by_rule_and_indexes() {
     let h = setup().await;
-    h.call("MailRule/set", json!({ "create": { "r": reports_rule() } })).await;
+    h.call("MailRule/set", json!({ "create": { "r": reports_rule() } }))
+        .await;
     h.engine.resync(&h.account_id).await.unwrap();
     assert_eq!(h.count_in("inbox").await, 2);
     assert_eq!(h.count_in("archive").await, 1);
@@ -326,7 +326,8 @@ async fn unrestricted_baseline_files_by_rule_and_indexes() {
 #[tokio::test]
 async fn classification_restriction_stores_mail_without_running_rules() {
     let h = setup().await;
-    h.call("MailRule/set", json!({ "create": { "r": reports_rule() } })).await;
+    h.call("MailRule/set", json!({ "create": { "r": reports_rule() } }))
+        .await;
     h.engine
         .store()
         .restriction_apply(&restriction(&h.account_id, &["classification"]))
@@ -361,20 +362,40 @@ async fn an_expired_or_lifted_restriction_no_longer_applies() {
     let mut expired = restriction(&h.account_id, &["classification", "indexing"]);
     expired.expires_at = Some(chrono::Utc::now().timestamp() - 1);
     h.engine.store().restriction_apply(&expired).await.unwrap();
-    assert!(!h.engine.store().restriction_blocks(&h.account_id, "indexing").await);
+    assert!(
+        !h.engine
+            .store()
+            .restriction_blocks(&h.account_id, "indexing")
+            .await
+    );
 
     h.engine
         .store()
         .restriction_apply(&restriction(&h.account_id, &["indexing"]))
         .await
         .unwrap();
-    assert!(h.engine.store().restriction_blocks(&h.account_id, "indexing").await);
+    assert!(
+        h.engine
+            .store()
+            .restriction_blocks(&h.account_id, "indexing")
+            .await
+    );
     h.engine
         .store()
-        .restriction_lift(&h.account_id, "admin", "settled", chrono::Utc::now().timestamp())
+        .restriction_lift(
+            &h.account_id,
+            "admin",
+            "settled",
+            chrono::Utc::now().timestamp(),
+        )
         .await
         .unwrap();
-    assert!(!h.engine.store().restriction_blocks(&h.account_id, "indexing").await);
+    assert!(
+        !h.engine
+            .store()
+            .restriction_blocks(&h.account_id, "indexing")
+            .await
+    );
     h.engine.resync(&h.account_id).await.unwrap();
     assert_eq!(text_hits(&h, "invoice").await, 1);
 }

@@ -61,7 +61,11 @@ fn note_of(v: &serde_json::Value) -> Option<NoteRow> {
 
 impl Store {
     /// The person's stored opt-in for `kind` (`calendar` or `notes`).
-    pub async fn pim_retention_config(&self, account: &str, kind: &str) -> Result<Option<String>, StoreError> {
+    pub async fn pim_retention_config(
+        &self,
+        account: &str,
+        kind: &str,
+    ) -> Result<Option<String>, StoreError> {
         let row = q("SELECT config_json FROM user_pim_retention WHERE id = ?1")
             .bind(cfg_id(account, kind))
             .fetch_optional(&self.backend)
@@ -69,7 +73,13 @@ impl Store {
         Ok(row.map(|r| r.get_string("config_json")))
     }
 
-    pub async fn pim_retention_config_put(&self, account: &str, kind: &str, config_json: &str, now: i64) -> Result<(), StoreError> {
+    pub async fn pim_retention_config_put(
+        &self,
+        account: &str,
+        kind: &str,
+        config_json: &str,
+        now: i64,
+    ) -> Result<(), StoreError> {
         q("INSERT INTO user_pim_retention(id,account_id,kind,item_ref,config_json,payload,due_at,updated_at)
            VALUES(?1,?2,?3,'',?4,?5,0,?6)
            ON CONFLICT(id) DO UPDATE SET config_json=excluded.config_json, updated_at=excluded.updated_at")
@@ -86,26 +96,42 @@ impl Store {
 
     /// Non-recurring events of the account that ended before `cutoff_utc`
     /// (`YYYY-MM-DDTHH:MM:SSZ`), oldest first. Recurring events have no end.
-    pub async fn events_ended_before(&self, account: &str, cutoff_utc: &str, limit: i64) -> Result<Vec<EndedEvent>, StoreError> {
-        let rows = q("SELECT e.id AS id, e.calendar_id AS calendar_id, e.end_utc AS end_utc
+    pub async fn events_ended_before(
+        &self,
+        account: &str,
+        cutoff_utc: &str,
+        limit: i64,
+    ) -> Result<Vec<EndedEvent>, StoreError> {
+        let rows = q(
+            "SELECT e.id AS id, e.calendar_id AS calendar_id, e.end_utc AS end_utc
              FROM events e JOIN calendars c ON c.id = e.calendar_id
              WHERE c.account_id = ?1 AND e.end_utc IS NOT NULL AND e.end_utc < ?2
                AND (e.rrule IS NULL OR e.rrule = '')
-             ORDER BY e.end_utc LIMIT ?3")
-            .bind(account)
-            .bind(cutoff_utc)
-            .bind(limit)
-            .fetch_all(&self.backend)
-            .await?;
+             ORDER BY e.end_utc LIMIT ?3",
+        )
+        .bind(account)
+        .bind(cutoff_utc)
+        .bind(limit)
+        .fetch_all(&self.backend)
+        .await?;
         Ok(rows
             .iter()
-            .map(|r| EndedEvent { id: r.get_string("id"), calendar_id: r.get_string("calendar_id"), end_utc: r.get_string("end_utc") })
+            .map(|r| EndedEvent {
+                id: r.get_string("id"),
+                calendar_id: r.get_string("calendar_id"),
+                end_utc: r.get_string("end_utc"),
+            })
             .collect())
     }
 
     /// Ids of the account's notes last changed before `cutoff` (the `updated_at`
     /// text compares as RFC 3339), pinned notes excluded.
-    pub async fn notes_untouched_since(&self, account: &str, cutoff: &str, limit: i64) -> Result<Vec<String>, StoreError> {
+    pub async fn notes_untouched_since(
+        &self,
+        account: &str,
+        cutoff: &str,
+        limit: i64,
+    ) -> Result<Vec<String>, StoreError> {
         let rows = q("SELECT id, updated_at FROM notes WHERE account_id = ?1 AND updated_at < ?2 ORDER BY updated_at LIMIT ?3")
             .bind(account)
             .bind(cutoff)
@@ -131,8 +157,16 @@ impl Store {
     /// Save a sealed copy of a note in the hold. The caller removes the note
     /// afterwards (through the engine, so clients see the change), only once this
     /// has succeeded. `Ok(false)` when the note is gone or belongs to someone else.
-    pub async fn note_hold_copy(&self, account: &str, note_id: &str, now: i64, due_at: i64) -> Result<bool, StoreError> {
-        let Some(n) = self.get_note(note_id).await? else { return Ok(false) };
+    pub async fn note_hold_copy(
+        &self,
+        account: &str,
+        note_id: &str,
+        now: i64,
+        due_at: i64,
+    ) -> Result<bool, StoreError> {
+        let Some(n) = self.get_note(note_id).await? else {
+            return Ok(false);
+        };
         if n.account_id != account {
             return Ok(false);
         }
@@ -160,9 +194,19 @@ impl Store {
             .await?;
         let mut out = Vec::new();
         for r in &rows {
-            let plain = self.key.open(&r.get_opt_blob("payload").unwrap_or_default())?;
-            let title = serde_json::from_slice::<serde_json::Value>(&plain).ok().and_then(|v| v["title"].as_str().map(str::to_string)).unwrap_or_default();
-            out.push(HeldNote { note_id: r.get_string("item_ref"), title, held_at: r.get_i64("updated_at"), due_at: r.get_i64("due_at") });
+            let plain = self
+                .key
+                .open(&r.get_opt_blob("payload").unwrap_or_default())?;
+            let title = serde_json::from_slice::<serde_json::Value>(&plain)
+                .ok()
+                .and_then(|v| v["title"].as_str().map(str::to_string))
+                .unwrap_or_default();
+            out.push(HeldNote {
+                note_id: r.get_string("item_ref"),
+                title,
+                held_at: r.get_i64("updated_at"),
+                due_at: r.get_i64("due_at"),
+            });
         }
         Ok(out)
     }
@@ -178,22 +222,37 @@ impl Store {
         else {
             return Ok(false);
         };
-        let plain = self.key.open(&r.get_opt_blob("payload").unwrap_or_default())?;
-        let note = serde_json::from_slice::<serde_json::Value>(&plain).ok().and_then(|v| note_of(&v));
+        let plain = self
+            .key
+            .open(&r.get_opt_blob("payload").unwrap_or_default())?;
+        let note = serde_json::from_slice::<serde_json::Value>(&plain)
+            .ok()
+            .and_then(|v| note_of(&v));
         let Some(note) = note else { return Ok(false) };
         self.upsert_note(&note).await?;
-        q("DELETE FROM user_pim_retention WHERE id = ?1").bind(&id).execute(&self.backend).await?;
+        q("DELETE FROM user_pim_retention WHERE id = ?1")
+            .bind(&id)
+            .execute(&self.backend)
+            .await?;
         Ok(true)
     }
 
     /// Delete holds past their due time. Returns how many.
     pub async fn note_holds_purge(&self, now: i64) -> Result<u64, StoreError> {
-        Ok(q("DELETE FROM user_pim_retention WHERE kind = 'noteHold' AND due_at <= ?1").bind(now).execute(&self.backend).await?)
+        Ok(
+            q("DELETE FROM user_pim_retention WHERE kind = 'noteHold' AND due_at <= ?1")
+                .bind(now)
+                .execute(&self.backend)
+                .await?,
+        )
     }
 
     /// Remove every row of an account (account deletion).
     pub async fn pim_retention_forget_account(&self, account: &str) -> Result<(), StoreError> {
-        q("DELETE FROM user_pim_retention WHERE account_id = ?1").bind(account).execute(&self.backend).await?;
+        q("DELETE FROM user_pim_retention WHERE account_id = ?1")
+            .bind(account)
+            .execute(&self.backend)
+            .await?;
         Ok(())
     }
 }

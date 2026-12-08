@@ -97,7 +97,8 @@ pub(crate) async fn forced_for_source(state: &AppState, ip: IpAddr) -> bool {
     let tier = crate::trust_tier::tier_for(Some(ip), false);
     let spray = crate::signin_spray::config(state).await;
     let _ = crate::signin_spike::config(state).await; // refresh the cached policy
-    crate::signin_spray::action_for_source(&spray, ip, tier) >= crate::signin_spray::Action::Challenge
+    crate::signin_spray::action_for_source(&spray, ip, tier)
+        >= crate::signin_spray::Action::Challenge
         || crate::signin_spike::pressure(tier).challenge
 }
 fn peer_key(state: &AppState, ip: IpAddr) -> String {

@@ -5,7 +5,7 @@
 use super::*;
 use crate::request_inputs::snapshot::{
     Mode,
-    pg_tests::{self as pg, CHROME, Fixture, HOME, Node, OFF, SHORT, BOUND},
+    pg_tests::{self as pg, BOUND, CHROME, Fixture, HOME, Node, OFF, SHORT},
     test_control as snap,
 };
 use axum::body::to_bytes;
@@ -39,8 +39,16 @@ async fn call(node: &Node, request: Request<axum::body::Body>, mode: Mode) -> Re
     let response = response.unwrap();
     let status = response.status();
     let headers = response.headers().clone();
-    let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap().to_vec();
-    Reply { status, headers, body, reads: sql.read.calls }
+    let body = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    Reply {
+        status,
+        headers,
+        body,
+        reads: sql.read.calls,
+    }
 }
 
 fn get(session: &str, uri: &str, if_none_match: Option<&str>) -> Request<axum::body::Body> {
@@ -55,11 +63,20 @@ fn get(session: &str, uri: &str, if_none_match: Option<&str>) -> Request<axum::b
         builder = builder.header("if-none-match", tag);
     }
     let mut request = builder.body(axum::body::Body::empty()).unwrap();
-    request.extensions_mut().insert(axum::extract::ConnectInfo(HOME.parse::<SocketAddr>().unwrap()));
+    request.extensions_mut().insert(axum::extract::ConnectInfo(
+        HOME.parse::<SocketAddr>().unwrap(),
+    ));
     request
 }
 
-fn put(store: &Store, session: &str, uri: &str, authority: &str, if_match: &str, body: Value) -> Request<axum::body::Body> {
+fn put(
+    store: &Store,
+    session: &str,
+    uri: &str,
+    authority: &str,
+    if_match: &str,
+    body: Value,
+) -> Request<axum::body::Body> {
     let csrf = store.session_csrf_token(session);
     let mut request = Request::builder()
         .method("PUT")
@@ -74,7 +91,9 @@ fn put(store: &Store, session: &str, uri: &str, authority: &str, if_match: &str,
         .header("if-match", if_match)
         .body(axum::body::Body::from(body.to_string()))
         .unwrap();
-    request.extensions_mut().insert(axum::extract::ConnectInfo(HOME.parse::<SocketAddr>().unwrap()));
+    request.extensions_mut().insert(axum::extract::ConnectInfo(
+        HOME.parse::<SocketAddr>().unwrap(),
+    ));
     request
 }
 
@@ -89,7 +108,11 @@ fn customization_uri(account: &str) -> String {
 }
 
 async fn authority(store: &Store, session: &str) -> String {
-    store.session_storage_authority(session).await.unwrap().expect("verified storage authority")
+    store
+        .session_storage_authority(session)
+        .await
+        .unwrap()
+        .expect("verified storage authority")
 }
 
 /// Bounded GETs on `node` until one is answered from memory.
@@ -97,7 +120,12 @@ async fn until_memory(node: &Node, request: impl Fn() -> Request<axum::body::Bod
     for _ in 0..400 {
         let before = node.state.settings_cache.counts().0;
         let reply = call(node, request(), SHORT).await;
-        assert_eq!(reply.status, StatusCode::OK, "{}", String::from_utf8_lossy(&reply.body));
+        assert_eq!(
+            reply.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&reply.body)
+        );
         if node.state.settings_cache.counts().0 > before {
             return reply;
         }
@@ -109,19 +137,51 @@ async fn until_memory(node: &Node, request: impl Fn() -> Request<axum::body::Bod
 /// A second account and session on the fixture's database.
 async fn second_session(f: &Fixture) -> String {
     use mw_store::{AccountKind, Credentials, NewAccount};
-    let user = format!("q{}@t49pg-snapshot.test", &uuid::Uuid::new_v4().simple().to_string()[..12]);
-    let credentials = Credentials { username: user.clone(), password: "fixture-secret-never-log".into() };
-    let account = f.writer
-        .create_account(&NewAccount { kind: AccountKind::Imap, host: "127.0.0.1", port: 9, tls: "starttls", username: &user, sync_policy_json: "{}" }, &credentials)
+    let user = format!(
+        "q{}@t49pg-snapshot.test",
+        &uuid::Uuid::new_v4().simple().to_string()[..12]
+    );
+    let credentials = Credentials {
+        username: user.clone(),
+        password: "fixture-secret-never-log".into(),
+    };
+    let account = f
+        .writer
+        .create_account(
+            &NewAccount {
+                kind: AccountKind::Imap,
+                host: "127.0.0.1",
+                port: 9,
+                tls: "starttls",
+                username: &user,
+                sync_policy_json: "{}",
+            },
+            &credentials,
+        )
         .await
         .unwrap();
-    f.writer.remember_account_names(&account, &[user.as_str()]).await.unwrap();
-    let session = f.writer.create_session(&account, &user, "engine", "engine", &credentials).await.unwrap();
-    f.writer.set_session_authentication(&session, "password").await.unwrap();
+    f.writer
+        .remember_account_names(&account, &[user.as_str()])
+        .await
+        .unwrap();
+    let session = f
+        .writer
+        .create_session(&account, &user, "engine", "engine", &credentials)
+        .await
+        .unwrap();
+    f.writer
+        .set_session_authentication(&session, "password")
+        .await
+        .unwrap();
     f.writer
         .bind_verified_primary(
             &session,
-            mw_store::identity_principal::VerifiedPrimary { account_id: &account, kind: "mailbox", authority: "fixture-native", subject: &user },
+            mw_store::identity_principal::VerifiedPrimary {
+                account_id: &account,
+                kind: "mailbox",
+                authority: "fixture-native",
+                subject: &user,
+            },
             chrono::Utc::now().timestamp(),
         )
         .await
@@ -136,12 +196,22 @@ async fn raw_delete(f: &Fixture, key: &str) {
     use sqlx::Connection;
     if f.writer.uses_sqlite() {
         let options = sqlx::sqlite::SqliteConnectOptions::new().filename(&f.url);
-        let mut conn = sqlx::SqliteConnection::connect_with(&options).await.unwrap();
-        sqlx::query("DELETE FROM settings WHERE key = ?1").bind(key).execute(&mut conn).await.unwrap();
+        let mut conn = sqlx::SqliteConnection::connect_with(&options)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM settings WHERE key = ?1")
+            .bind(key)
+            .execute(&mut conn)
+            .await
+            .unwrap();
         conn.close().await.unwrap();
     } else {
         assert!(!key.contains('\''));
-        assert_eq!(f.pg(&format!("DELETE FROM settings WHERE key = '{key}'")).await, 1);
+        assert_eq!(
+            f.pg(&format!("DELETE FROM settings WHERE key = '{key}'"))
+                .await,
+            1
+        );
     }
 }
 
@@ -160,21 +230,63 @@ async fn preferences_memory_put_and_304(url: String) {
     assert_eq!(first.etag(), "\"0\"");
     assert_eq!(first.headers["cache-control"], "private, no-store");
     let hit = until_memory(&f.b, || get(&f.session, PREFS, None)).await;
-    assert_eq!((hit.json(), hit.etag()), (first.json(), first.etag()), "same answer from memory");
+    assert_eq!(
+        (hit.json(), hit.etag()),
+        (first.json(), first.etag()),
+        "same answer from memory"
+    );
     // A memory answer reads nothing; without the mirror the row is read.
     let key = personal_storage::key("ui-preferences", &authority);
     let cache = &f.b.state.settings_cache;
-    let (answer, sql) = mw_store::pool_telemetry::measure_queries(cache.load(Some(&mirror), &f.b.state.store, &key, ui_preferences::encode)).await;
-    assert_eq!((answer.unwrap().unwrap().1, sql.read.calls), (Source::Memory, 0));
-    let (answer, sql) = mw_store::pool_telemetry::measure_queries(cache.load(None, &f.b.state.store, &key, ui_preferences::encode)).await;
-    assert_eq!((answer.unwrap().unwrap().1, sql.read.calls), (Source::Revalidated, 1));
+    let (answer, sql) = mw_store::pool_telemetry::measure_queries(cache.load(
+        Some(&mirror),
+        &f.b.state.store,
+        &key,
+        ui_preferences::encode,
+    ))
+    .await;
+    assert_eq!(
+        (answer.unwrap().unwrap().1, sql.read.calls),
+        (Source::Memory, 0)
+    );
+    let (answer, sql) = mw_store::pool_telemetry::measure_queries(cache.load(
+        None,
+        &f.b.state.store,
+        &key,
+        ui_preferences::encode,
+    ))
+    .await;
+    assert_eq!(
+        (answer.unwrap().unwrap().1, sql.read.calls),
+        (Source::Revalidated, 1)
+    );
     // Whole-request statements (the request path is t121-p2-e2's), for the log.
     let fresh = call(&f.b, get(&f.session, PREFS, None), OFF).await;
-    eprintln!("{}", json!({"kind":"t135-preferences-reads","memory":hit.reads,"off":fresh.reads}));
+    eprintln!(
+        "{}",
+        json!({"kind":"t135-preferences-reads","memory":hit.reads,"off":fresh.reads})
+    );
 
     // A write through this process is seen by the next read at once.
-    let saved = call(&f.b, put(&f.writer, &f.session, PREFS, &authority, "\"0\"", prefs("vim")), SHORT).await;
-    assert_eq!(saved.status, StatusCode::OK, "{}", String::from_utf8_lossy(&saved.body));
+    let saved = call(
+        &f.b,
+        put(
+            &f.writer,
+            &f.session,
+            PREFS,
+            &authority,
+            "\"0\"",
+            prefs("vim"),
+        ),
+        SHORT,
+    )
+    .await;
+    assert_eq!(
+        saved.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&saved.body)
+    );
     let tag = saved.etag();
     assert_ne!(tag, "\"0\"");
     let after = call(&f.b, get(&f.session, PREFS, None), SHORT).await;
@@ -227,11 +339,32 @@ async fn cross_process(url: String) {
     assert_eq!(base.status, StatusCode::OK);
     until_memory(&f.b, || get(&f.session, PREFS, None)).await;
     // Through A's router.
-    let saved = call(&f.a, put(&f.writer, &f.session, PREFS, &authority, &base.etag(), prefs("gmail")), SHORT).await;
-    assert_eq!(saved.status, StatusCode::OK, "{}", String::from_utf8_lossy(&saved.body));
+    let saved = call(
+        &f.a,
+        put(
+            &f.writer,
+            &f.session,
+            PREFS,
+            &authority,
+            &base.etag(),
+            prefs("gmail"),
+        ),
+        SHORT,
+    )
+    .await;
+    assert_eq!(
+        saved.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&saved.body)
+    );
     tokio::time::sleep(BOUND + Duration::from_millis(20)).await;
     let seen = call(&f.b, get(&f.session, PREFS, None), SHORT).await;
-    assert_eq!(seen.json()["preferences"]["keyboardPreset"], "gmail", "B sees A's write within the bound");
+    assert_eq!(
+        seen.json()["preferences"]["keyboardPreset"],
+        "gmail",
+        "B sees A's write within the bound"
+    );
     assert_eq!(seen.etag(), saved.etag());
     // B keeps answering from memory afterwards (the new document).
     let hit = until_memory(&f.b, || get(&f.session, PREFS, None)).await;
@@ -243,11 +376,20 @@ async fn cross_process(url: String) {
     let mut stored: Value = serde_json::from_str(&raw).unwrap();
     stored["document"]["preferences"]["keyboardPreset"] = json!("outlook");
     stored["revision"] = json!("feedfeedfeedfeedfeedfeedfeedfeed");
-    assert!(f.writer.compare_and_set_setting(&key, Some(&raw), &stored.to_string()).await.unwrap());
+    assert!(
+        f.writer
+            .compare_and_set_setting(&key, Some(&raw), &stored.to_string())
+            .await
+            .unwrap()
+    );
     tokio::time::sleep(BOUND + Duration::from_millis(20)).await;
     for node in [&f.a, &f.b] {
         let seen = call(node, get(&f.session, PREFS, None), SHORT).await;
-        assert_eq!(seen.json()["preferences"]["keyboardPreset"], "outlook", "raw write seen within the bound");
+        assert_eq!(
+            seen.json()["preferences"]["keyboardPreset"],
+            "outlook",
+            "raw write seen within the bound"
+        );
         assert_eq!(seen.etag(), "\"feedfeedfeedfeedfeedfeedfeedfeed\"");
     }
     // A delete of the row (erasure) is logged as well.
@@ -255,7 +397,10 @@ async fn cross_process(url: String) {
     raw_delete(&f, &key).await;
     tokio::time::sleep(BOUND + Duration::from_millis(20)).await;
     let gone = call(&f.b, get(&f.session, PREFS, None), SHORT).await;
-    assert_eq!((gone.json(), gone.etag()), (json!({"version":1,"preferences":{}}), "\"0\"".to_owned()));
+    assert_eq!(
+        (gone.json(), gone.etag()),
+        (json!({"version":1,"preferences":{}}), "\"0\"".to_owned())
+    );
 }
 
 #[test]
@@ -281,18 +426,44 @@ fn sqlite_an_analytics_objection_invalidates_and_moves_the_revision() {
         f.ready(&f.b, SHORT).await;
         f.mirror(&f.b).await;
         let consent = json!({"version":1,"preferences":{"analyticsConsent":true}});
-        let saved = call(&f.b, put(&f.writer, &f.session, PREFS, &authority, "\"0\"", consent), SHORT).await;
-        assert_eq!(saved.status, StatusCode::OK, "{}", String::from_utf8_lossy(&saved.body));
+        let saved = call(
+            &f.b,
+            put(&f.writer, &f.session, PREFS, &authority, "\"0\"", consent),
+            SHORT,
+        )
+        .await;
+        assert_eq!(
+            saved.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&saved.body)
+        );
         let held = until_memory(&f.b, || get(&f.session, PREFS, None)).await;
         assert_eq!(held.json()["preferences"]["analyticsConsent"], true);
         assert!(crate::dsr::switch_off_analytics_preference(&f.b.state, &authority, false).await);
         let after = call(&f.b, get(&f.session, PREFS, Some(&held.etag())), SHORT).await;
-        assert_eq!(after.status, StatusCode::OK, "the old revision is no longer current");
+        assert_eq!(
+            after.status,
+            StatusCode::OK,
+            "the old revision is no longer current"
+        );
         assert_eq!(after.json()["preferences"]["analyticsConsent"], false);
         assert_ne!(after.etag(), held.etag());
         // A device still holding the old revision cannot write the consent back.
         let replay = json!({"version":1,"preferences":{"analyticsConsent":true}});
-        let refused = call(&f.b, put(&f.writer, &f.session, PREFS, &authority, &held.etag(), replay), SHORT).await;
+        let refused = call(
+            &f.b,
+            put(
+                &f.writer,
+                &f.session,
+                PREFS,
+                &authority,
+                &held.etag(),
+                replay,
+            ),
+            SHORT,
+        )
+        .await;
         assert_eq!(refused.status, StatusCode::PRECONDITION_FAILED);
     });
 }
@@ -306,13 +477,26 @@ fn sqlite_two_accounts_on_one_appstate_get_their_own_documents() {
     pg::run(|| async {
         let f = Fixture::new(pg::sqlite_db()).await;
         let other = second_session(&f).await;
-        let (mine, theirs) = (authority(&f.writer, &f.session).await, authority(&f.writer, &other).await);
+        let (mine, theirs) = (
+            authority(&f.writer, &f.session).await,
+            authority(&f.writer, &other).await,
+        );
         assert_ne!(mine, theirs);
         f.ready(&f.b, SHORT).await;
         f.mirror(&f.b).await;
         for (session, owner, preset) in [(&f.session, &mine, "vim"), (&other, &theirs, "gmail")] {
-            let saved = call(&f.b, put(&f.writer, session, PREFS, owner, "\"0\"", prefs(preset)), SHORT).await;
-            assert_eq!(saved.status, StatusCode::OK, "{}", String::from_utf8_lossy(&saved.body));
+            let saved = call(
+                &f.b,
+                put(&f.writer, session, PREFS, owner, "\"0\"", prefs(preset)),
+                SHORT,
+            )
+            .await;
+            assert_eq!(
+                saved.status,
+                StatusCode::OK,
+                "{}",
+                String::from_utf8_lossy(&saved.body)
+            );
         }
         for _ in 0..3 {
             for (session, preset) in [(&f.session, "vim"), (&other, "gmail")] {
@@ -327,8 +511,13 @@ fn sqlite_two_accounts_on_one_appstate_get_their_own_documents() {
         assert_eq!(crossed.json()["preferences"]["keyboardPreset"], "gmail");
         // The storage authority header of another account is refused, cache or not.
         let mut request = get(&f.session, PREFS, None);
-        request.headers_mut().insert(personal_storage::AUTHORITY_HEADER, theirs.parse().unwrap());
-        assert_eq!(call(&f.b, request, SHORT).await.status, StatusCode::CONFLICT);
+        request
+            .headers_mut()
+            .insert(personal_storage::AUTHORITY_HEADER, theirs.parse().unwrap());
+        assert_eq!(
+            call(&f.b, request, SHORT).await.status,
+            StatusCode::CONFLICT
+        );
     });
 }
 
@@ -343,8 +532,16 @@ async fn customization(url: String) {
     f.ready(&f.b, SHORT).await;
     f.mirror(&f.b).await;
     let first = call(&f.b, get(&f.session, &uri, None), SHORT).await;
-    assert_eq!(first.status, StatusCode::OK, "{}", String::from_utf8_lossy(&first.body));
-    assert_eq!(first.json()["document"], json!({"version":1,"css":"","script":""}));
+    assert_eq!(
+        first.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&first.body)
+    );
+    assert_eq!(
+        first.json()["document"],
+        json!({"version":1,"css":"","script":""})
+    );
     assert_eq!(first.json()["storageAuthority"], authority.as_str());
     let tag = first.etag();
     let hit = until_memory(&f.b, || get(&f.session, &uri, None)).await;
@@ -355,15 +552,30 @@ async fn customization(url: String) {
     // The answer's tag is accepted as If-Match (its document part).
     let document = json!({"version":1,"css":"body{color:red}","script":""});
     let body = json!({"ownerId": f.account, "document": document});
-    let saved = call(&f.b, put(&f.writer, &f.session, &uri, &authority, &tag, body.clone()), SHORT).await;
-    assert_eq!(saved.status, StatusCode::OK, "{}", String::from_utf8_lossy(&saved.body));
+    let saved = call(
+        &f.b,
+        put(&f.writer, &f.session, &uri, &authority, &tag, body.clone()),
+        SHORT,
+    )
+    .await;
+    assert_eq!(
+        saved.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&saved.body)
+    );
     assert_eq!(saved.json()["document"], document);
     let after = call(&f.b, get(&f.session, &uri, Some(&tag)), SHORT).await;
     assert_eq!(after.status, StatusCode::OK, "changed document: no 304");
     assert_eq!(after.json()["document"], document);
     assert_eq!(after.etag(), saved.etag());
     // The old tag is stale for a write.
-    let refused = call(&f.b, put(&f.writer, &f.session, &uri, &authority, &tag, body), SHORT).await;
+    let refused = call(
+        &f.b,
+        put(&f.writer, &f.session, &uri, &authority, &tag, body),
+        SHORT,
+    )
+    .await;
     assert_eq!(refused.status, StatusCode::PRECONDITION_FAILED);
     // An administrator lock changes the answer but not the document: the
     // held tag no longer earns a 304 once the change is visible (bound).
@@ -372,7 +584,11 @@ async fn customization(url: String) {
     pg::policy(&f.writer, "appearance.theme", json!("dark")).await;
     tokio::time::sleep(BOUND + Duration::from_millis(20)).await;
     let locked = call(&f.b, get(&f.session, &uri, Some(&current.etag())), SHORT).await;
-    assert_eq!(locked.status, StatusCode::OK, "lock change: a new answer, not 304");
+    assert_eq!(
+        locked.status,
+        StatusCode::OK,
+        "lock change: a new answer, not 304"
+    );
     assert_eq!(locked.json()["lockedFields"], json!(["mode"]));
     assert_eq!(locked.json()["cssEnabled"], false);
     assert_eq!(locked.json()["document"], document);
@@ -395,10 +611,14 @@ fn postgres_customization_memory_304_and_if_match() {
 // ---------------------------------------------------------------------------
 
 async fn sqlite_store() -> Store {
-    Store::open(&pg::sqlite_db(), mw_store::ServerKey::generate()).await.unwrap()
+    Store::open(&pg::sqlite_db(), mw_store::ServerKey::generate())
+        .await
+        .unwrap()
 }
 
-fn decode_counting(calls: &AtomicU64) -> impl FnOnce(Option<&str>) -> Result<(String, usize), ()> + '_ {
+fn decode_counting(
+    calls: &AtomicU64,
+) -> impl FnOnce(Option<&str>) -> Result<(String, usize), ()> + '_ {
     move |raw| {
         calls.fetch_add(1, Ordering::Relaxed);
         let value = raw.unwrap_or("").to_owned();
@@ -411,7 +631,10 @@ fn decode_counting(calls: &AtomicU64) -> impl FnOnce(Option<&str>) -> Result<(St
 fn size_zero_reads_and_decodes_every_time_and_keeps_nothing() {
     pg::run(|| async {
         let store = sqlite_store().await;
-        store.set_setting("personal-v2:ui-preferences:msa1_zero", "{\"a\":1}").await.unwrap();
+        store
+            .set_setting("personal-v2:ui-preferences:msa1_zero", "{\"a\":1}")
+            .await
+            .unwrap();
         let cache = SettingsCache::with_bytes(0);
         let decodes = AtomicU64::new(0);
         for _ in 0..3 {
@@ -467,22 +690,44 @@ fn eviction_keeps_the_weighted_size_within_the_configured_bytes() {
         let capacity = 64 * 1024;
         let cache = SettingsCache::with_bytes(capacity);
         let payload = "x".repeat(4096);
-        let keys = (0..64).map(|i| format!("personal-v2:ui-preferences:msa1_{i:04}")).collect::<Vec<_>>();
+        let keys = (0..64)
+            .map(|i| format!("personal-v2:ui-preferences:msa1_{i:04}"))
+            .collect::<Vec<_>>();
         for key in &keys {
-            store.set_setting(key, &format!("{key}{payload}")).await.unwrap();
+            store
+                .set_setting(key, &format!("{key}{payload}"))
+                .await
+                .unwrap();
         }
         let decodes = AtomicU64::new(0);
         for key in &keys {
-            let (value, _) = cache.load(None, &store, key, decode_counting(&decodes)).await.unwrap().unwrap();
-            assert!(value.starts_with(key.as_str()), "each key returns its own row");
+            let (value, _) = cache
+                .load(None, &store, key, decode_counting(&decodes))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                value.starts_with(key.as_str()),
+                "each key returns its own row"
+            );
         }
         let weighted = cache.weighted_size().await;
-        assert!(weighted <= capacity, "weighted {weighted} > capacity {capacity}");
+        assert!(
+            weighted <= capacity,
+            "weighted {weighted} > capacity {capacity}"
+        );
         let kept = keys.iter().filter(|key| cache.contains(key)).count();
-        assert!(kept > 0 && kept < keys.len(), "some kept, some evicted: {kept}");
+        assert!(
+            kept > 0 && kept < keys.len(),
+            "some kept, some evicted: {kept}"
+        );
         // An evicted key is read again and still correct.
         for key in &keys {
-            let (value, _) = cache.load(None, &store, key, decode_counting(&decodes)).await.unwrap().unwrap();
+            let (value, _) = cache
+                .load(None, &store, key, decode_counting(&decodes))
+                .await
+                .unwrap()
+                .unwrap();
             assert!(value.starts_with(key.as_str()));
         }
         assert!(cache.weighted_size().await <= capacity);
@@ -496,7 +741,13 @@ fn a_decode_error_is_returned_and_not_cached() {
         let key = "personal-v2:ui-preferences:msa1_corrupt";
         store.set_setting(key, "not json").await.unwrap();
         let cache = SettingsCache::with_bytes(1024 * 1024);
-        assert!(cache.load(None, &store, key, ui_preferences::encode).await.unwrap().is_err());
+        assert!(
+            cache
+                .load(None, &store, key, ui_preferences::encode)
+                .await
+                .unwrap()
+                .is_err()
+        );
         assert!(!cache.contains(key));
     });
 }
@@ -511,13 +762,34 @@ async fn in_process_cost(url: String, label: &'static str) {
     let authority = authority(&f.writer, &f.session).await;
     f.ready(&f.b, SHORT).await;
     f.mirror(&f.b).await;
-    let saved = call(&f.b, put(&f.writer, &f.session, PREFS, &authority, "\"0\"", prefs("vim")), SHORT).await;
+    let saved = call(
+        &f.b,
+        put(
+            &f.writer,
+            &f.session,
+            PREFS,
+            &authority,
+            "\"0\"",
+            prefs("vim"),
+        ),
+        SHORT,
+    )
+    .await;
     assert_eq!(saved.status, StatusCode::OK);
     let uri = customization_uri(&f.account);
     let rounds = 400u32;
-    for (route, path) in [("account-preferences", PREFS.to_owned()), ("appearance-customization", uri)] {
-        let tag = until_memory(&f.b, || get(&f.session, &path, None)).await.etag();
-        for (arm, mode, inm) in [("memory", SHORT, None), ("304", SHORT, Some(tag.clone())), ("off-mode", OFF, None)] {
+    for (route, path) in [
+        ("account-preferences", PREFS.to_owned()),
+        ("appearance-customization", uri),
+    ] {
+        let tag = until_memory(&f.b, || get(&f.session, &path, None))
+            .await
+            .etag();
+        for (arm, mode, inm) in [
+            ("memory", SHORT, None),
+            ("304", SHORT, Some(tag.clone())),
+            ("off-mode", OFF, None),
+        ] {
             let (mut reads, started) = (0u64, std::time::Instant::now());
             for _ in 0..rounds {
                 let reply = call(&f.b, get(&f.session, &path, inm.as_deref()), mode).await;
@@ -525,25 +797,51 @@ async fn in_process_cost(url: String, label: &'static str) {
                 reads += reply.reads;
             }
             let micros = started.elapsed().as_micros() as f64 / f64::from(rounds);
-            eprintln!("{}", json!({"kind":"t135-in-process","backend":label,"route":route,"arm":arm,"usPerRequest":micros.round(),"readsPerRequest":reads as f64 / f64::from(rounds)}));
+            eprintln!(
+                "{}",
+                json!({"kind":"t135-in-process","backend":label,"route":route,"arm":arm,"usPerRequest":micros.round(),"readsPerRequest":reads as f64 / f64::from(rounds)})
+            );
         }
     }
     // The cache's own load, without the router.
     let key = personal_storage::key("ui-preferences", &authority);
     let mirror = f.mirror(&f.b).await;
-    for (arm, with_mirror) in [("cache-load-memory", true), ("cache-load-revalidate", false)] {
+    for (arm, with_mirror) in [
+        ("cache-load-memory", true),
+        ("cache-load-revalidate", false),
+    ] {
         let started = std::time::Instant::now();
         for _ in 0..rounds {
-            f.b.state.settings_cache.load(with_mirror.then_some(&*mirror), &f.b.state.store, &key, ui_preferences::encode).await.unwrap().unwrap();
+            f.b.state
+                .settings_cache
+                .load(
+                    with_mirror.then_some(&*mirror),
+                    &f.b.state.store,
+                    &key,
+                    ui_preferences::encode,
+                )
+                .await
+                .unwrap()
+                .unwrap();
         }
-        eprintln!("{}", json!({"kind":"t135-in-process","backend":label,"route":"account-preferences","arm":arm,"usPerRequest":(started.elapsed().as_micros() as f64 / f64::from(rounds)).round()}));
+        eprintln!(
+            "{}",
+            json!({"kind":"t135-in-process","backend":label,"route":"account-preferences","arm":arm,"usPerRequest":(started.elapsed().as_micros() as f64 / f64::from(rounds)).round()})
+        );
     }
     let disabled = SettingsCache::with_bytes(0);
     let started = std::time::Instant::now();
     for _ in 0..rounds {
-        disabled.load(None, &f.b.state.store, &key, ui_preferences::encode).await.unwrap().unwrap();
+        disabled
+            .load(None, &f.b.state.store, &key, ui_preferences::encode)
+            .await
+            .unwrap()
+            .unwrap();
     }
-    eprintln!("{}", json!({"kind":"t135-in-process","backend":label,"route":"account-preferences","arm":"cache-load-size-0","usPerRequest":(started.elapsed().as_micros() as f64 / f64::from(rounds)).round()}));
+    eprintln!(
+        "{}",
+        json!({"kind":"t135-in-process","backend":label,"route":"account-preferences","arm":"cache-load-size-0","usPerRequest":(started.elapsed().as_micros() as f64 / f64::from(rounds)).round()})
+    );
 }
 
 #[test]

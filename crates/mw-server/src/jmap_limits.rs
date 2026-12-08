@@ -60,7 +60,11 @@ pub(crate) async fn request(
     // t50hp-e9: the knobs size an in-memory slot (no stored effect); the JMAP
     // handler observes the source again after the slot wait (connector
     // boundary, seal) and before dispatch.
-    crate::request_inputs::decision_boundary(&state.store, crate::published_guard_context::Guard::GlobalKnobs).await?;
+    crate::request_inputs::decision_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::GlobalKnobs,
+    )
+    .await?;
     let knobs = rate_leeway::knobs(&state.store, rate_leeway::domain_of(username)).await;
     request_with_knobs(account_id, knobs).await
 }
@@ -71,7 +75,12 @@ pub(crate) async fn request_with_knobs(
     knobs: rate_leeway::Knobs,
 ) -> Result<Held, Response> {
     requests()
-        .acquire(account_id, knobs.jmap_per_account, knobs.jmap_global, knobs.queue())
+        .acquire(
+            account_id,
+            knobs.jmap_per_account,
+            knobs.jmap_global,
+            knobs.queue(),
+        )
         .await
         .map_err(|b| busy(b, "maxConcurrentRequests", "jmap"))
 }
@@ -83,7 +92,11 @@ pub(crate) async fn export(
     account_id: &str,
     username: &str,
 ) -> Result<Held, Response> {
-    crate::request_inputs::effect_boundary(&state.store, crate::published_guard_context::Guard::GlobalKnobs).await?;
+    crate::request_inputs::effect_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::GlobalKnobs,
+    )
+    .await?;
     let knobs = rate_leeway::knobs(&state.store, rate_leeway::domain_of(username)).await;
     exports()
         .acquire(
@@ -102,7 +115,11 @@ pub(crate) async fn upload(
     account_id: &str,
     username: &str,
 ) -> Result<Held, Response> {
-    crate::request_inputs::effect_boundary(&state.store, crate::published_guard_context::Guard::GlobalKnobs).await?;
+    crate::request_inputs::effect_boundary(
+        &state.store,
+        crate::published_guard_context::Guard::GlobalKnobs,
+    )
+    .await?;
     let knobs = rate_leeway::knobs(&state.store, rate_leeway::domain_of(username)).await;
     uploads()
         .acquire(

@@ -109,7 +109,11 @@ impl SettingsCache {
                 .weigher(|_key: &String, entry: &Arc<Entry>| entry.weight)
                 .build()
         });
-        Self { memory, writes: AtomicU64::new(0), counts: Default::default() }
+        Self {
+            memory,
+            writes: AtomicU64::new(0),
+            counts: Default::default(),
+        }
     }
 
     /// Answers so far: (from memory, revalidated, loaded).
@@ -149,7 +153,9 @@ impl SettingsCache {
         };
         let cached = memory.get(key).await;
         if let (Some(entry), Some(mirror)) = (&cached, mirror)
-            && entry.stamped.is_some_and(|built| mirror.scope_unchanged(SCOPE_KIND, key, built))
+            && entry
+                .stamped
+                .is_some_and(|built| mirror.scope_unchanged(SCOPE_KIND, key, built))
             && let Ok(value) = entry.value.clone().downcast::<T>()
         {
             self.count(Source::Memory);
@@ -162,13 +168,24 @@ impl SettingsCache {
         let reused = cached
             .as_ref()
             .filter(|entry| entry.raw.as_deref() == raw.as_deref())
-            .and_then(|entry| entry.value.clone().downcast::<T>().ok().map(|value| (value, entry.weight)));
+            .and_then(|entry| {
+                entry
+                    .value
+                    .clone()
+                    .downcast::<T>()
+                    .ok()
+                    .map(|value| (value, entry.weight))
+            });
         let (value, weight, source) = match reused {
             Some((value, weight)) => (value, weight, Source::Revalidated),
             None => match decode(raw.as_deref()) {
                 Ok((value, size)) => {
                     let weight = key.len() + raw.as_deref().map_or(0, str::len) + size + 64;
-                    (Arc::new(value), u32::try_from(weight).unwrap_or(u32::MAX), Source::Loaded)
+                    (
+                        Arc::new(value),
+                        u32::try_from(weight).unwrap_or(u32::MAX),
+                        Source::Loaded,
+                    )
                 }
                 Err(error) => {
                     if cached.is_some() {
@@ -219,7 +236,9 @@ impl SettingsCache {
 
     #[cfg(test)]
     pub(crate) fn contains(&self, key: &str) -> bool {
-        self.memory.as_ref().is_some_and(|memory| memory.contains_key(key))
+        self.memory
+            .as_ref()
+            .is_some_and(|memory| memory.contains_key(key))
     }
 }
 

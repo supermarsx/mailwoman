@@ -271,7 +271,10 @@ async fn step_up(console: &str, admin: &mut Admin) {
     )
     .await;
     assert_eq!(a.status, 200, "step-up: {}", a.body);
-    if let (Some(session), Some(csrf)) = (cookie_pair(&a, "mw_admin_session"), cookie_pair(&a, "mw_csrf")) {
+    if let (Some(session), Some(csrf)) = (
+        cookie_pair(&a, "mw_admin_session"),
+        cookie_pair(&a, "mw_csrf"),
+    ) {
         admin.csrf = csrf.split_once('=').unwrap().1.to_string();
         admin.cookie = format!("{session}; {csrf}");
     }

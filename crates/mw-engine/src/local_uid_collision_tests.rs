@@ -34,7 +34,10 @@ async fn keeps_both(store: Store) {
         "t134-{}-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     );
     let account = store
         .create_account(
@@ -46,14 +49,20 @@ async fn keeps_both(store: Store) {
                 username: &login,
                 sync_policy_json: "{}",
             },
-            &Credentials { username: login.clone(), password: "p".into() },
+            &Credentials {
+                username: login.clone(),
+                password: "p".into(),
+            },
         )
         .await
         .unwrap();
     // An engine-local Drafts folder and a synced Sent folder: ingest_local
     // writes uidvalidity 0 rows into both.
     let mut boxes = Vec::new();
-    for (name, role, uidvalidity, flag) in [("Drafts", "drafts", 0, Flag::Draft), ("Sent", "sent", 100, Flag::Seen)] {
+    for (name, role, uidvalidity, flag) in [
+        ("Drafts", "drafts", 0, Flag::Draft),
+        ("Sent", "sent", 100, Flag::Seen),
+    ] {
         let id = store
             .upsert_mailbox(&MailboxUpsert {
                 account_id: &account,
@@ -77,16 +86,29 @@ async fn keeps_both(store: Store) {
     assert_eq!(pseudo_uid(&first_id), pseudo_uid(&second_id));
 
     for (mailbox, name, flag) in boxes {
-        let mbref = RawMailboxRef { name: name.to_owned(), uidvalidity: 0 };
+        let mbref = RawMailboxRef {
+            name: name.to_owned(),
+            uidvalidity: 0,
+        };
         let local = async |message_id: &str, subject: &str| {
             engine
-                .ingest_local(&account, &mailbox, &mbref, message_id, raw(message_id, subject), std::slice::from_ref(&flag))
+                .ingest_local(
+                    &account,
+                    &mailbox,
+                    &mbref,
+                    message_id,
+                    raw(message_id, subject),
+                    std::slice::from_ref(&flag),
+                )
                 .await
                 .unwrap()
         };
         let first = local(&first_id, "First").await;
         let second = local(&second_id, "Second").await;
-        assert_ne!(first, second, "{name}: the second local message replaced the first");
+        assert_ne!(
+            first, second,
+            "{name}: the second local message replaced the first"
+        );
 
         let a = store.get_message(&first).await.unwrap();
         let b = store.get_message(&second).await.unwrap();
@@ -95,18 +117,39 @@ async fn keeps_both(store: Store) {
             let blob = m.blob_ref.clone().expect("local messages keep their body");
             async move { store.get_body(&blob).await.unwrap().unwrap() }
         };
-        assert!(String::from_utf8(body(&a).await).unwrap().contains("First body."), "{name}");
-        assert!(String::from_utf8(body(&b).await).unwrap().contains("Second body."), "{name}");
+        assert!(
+            String::from_utf8(body(&a).await)
+                .unwrap()
+                .contains("First body."),
+            "{name}"
+        );
+        assert!(
+            String::from_utf8(body(&b).await)
+                .unwrap()
+                .contains("Second body."),
+            "{name}"
+        );
         assert_eq!((a.uidvalidity, b.uidvalidity), (0, 0), "{name}");
         assert_ne!(a.uid, b.uid, "{name}");
-        assert!(a.uid % 2 == 1 && b.uid % 2 == 1, "{name}: local UIDs stay odd and non-zero");
-        assert_eq!(store.get_mailbox(&mailbox).await.unwrap().total, 2, "{name}");
+        assert!(
+            a.uid % 2 == 1 && b.uid % 2 == 1,
+            "{name}: local UIDs stay odd and non-zero"
+        );
+        assert_eq!(
+            store.get_mailbox(&mailbox).await.unwrap().total,
+            2,
+            "{name}"
+        );
 
         // Filing the same message again (same Message-ID, same bytes) is
         // still one message.
         assert_eq!(local(&second_id, "Second").await, second, "{name}");
         assert_eq!(local(&first_id, "First").await, first, "{name}");
-        assert_eq!(store.get_mailbox(&mailbox).await.unwrap().total, 2, "{name}");
+        assert_eq!(
+            store.get_mailbox(&mailbox).await.unwrap().total,
+            2,
+            "{name}"
+        );
     }
 }
 
@@ -118,7 +161,9 @@ async fn local_message_pseudo_uid_collision_keeps_both_sqlite() {
 #[tokio::test]
 async fn local_message_pseudo_uid_collision_keeps_both_postgres() {
     let Some(dsn) = mw_test_gate::pg_dsn() else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: local pseudo-UID collision on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: local pseudo-UID collision on PostgreSQL",
+        );
         return;
     };
     keeps_both(Store::open(&dsn, ServerKey::generate()).await.unwrap()).await;

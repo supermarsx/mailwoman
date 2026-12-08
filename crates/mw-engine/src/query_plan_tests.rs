@@ -447,7 +447,10 @@ fn single_conditions_have_a_complement() {
         c.meta_leaves = 1;
     });
     // A folder of the subtree's own (nested in:M): no complement (slice 2).
-    let own_folder = MetaConj { in_from_scope: false, ..in_folder.clone() };
+    let own_folder = MetaConj {
+        in_from_scope: false,
+        ..in_folder.clone()
+    };
     assert!(own_folder.complement().is_none());
     let complement = in_folder.complement().unwrap();
     assert_eq!(

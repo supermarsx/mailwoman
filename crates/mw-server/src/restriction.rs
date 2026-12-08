@@ -57,7 +57,12 @@ pub(crate) struct Policy {
 }
 
 impl Policy {
-    pub(crate) async fn load(state: &AppState, domain: &str, address: &str, account_id: &str) -> Self {
+    pub(crate) async fn load(
+        state: &AppState,
+        domain: &str,
+        address: &str,
+        account_id: &str,
+    ) -> Self {
         let subject = SettingSubject {
             personal_owner: None,
             domain,
@@ -153,14 +158,29 @@ pub(crate) async fn apply(
         out.push(row);
     }
     if policy.notify_user
-        && let Some(first) = out.first() {
-            let text = format!(
-                "Processing of your account data has been restricted. We keep your data, but pause: {}. You can still read and delete your mail.{}",
-                first.scopes.join(", "),
-                first.expires_at.map(|e| format!(" The restriction ends on {}.", chrono::DateTime::from_timestamp(e, 0).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default())).unwrap_or_default()
-            );
-            notify(state, &first.account_id, a.locale, "Processing of your data is restricted", &text);
-        }
+        && let Some(first) = out.first()
+    {
+        let text = format!(
+            "Processing of your account data has been restricted. We keep your data, but pause: {}. You can still read and delete your mail.{}",
+            first.scopes.join(", "),
+            first
+                .expires_at
+                .map(|e| format!(
+                    " The restriction ends on {}.",
+                    chrono::DateTime::from_timestamp(e, 0)
+                        .map(|d| d.format("%Y-%m-%d").to_string())
+                        .unwrap_or_default()
+                ))
+                .unwrap_or_default()
+        );
+        notify(
+            state,
+            &first.account_id,
+            a.locale,
+            "Processing of your data is restricted",
+            &text,
+        );
+    }
     Ok(out)
 }
 
@@ -192,24 +212,31 @@ pub(crate) async fn lift(
         }
     }
     if policy.notify_user
-        && let Some(first) = out.first() {
-            notify(
-                state,
-                &first.account_id,
-                locale,
-                "Processing of your data is no longer restricted",
-                "The restriction on your account data was lifted. The paused features work again.",
-            );
-        }
+        && let Some(first) = out.first()
+    {
+        notify(
+            state,
+            &first.account_id,
+            locale,
+            "Processing of your data is no longer restricted",
+            "The restriction on your account data was lifted. The paused features work again.",
+        );
+    }
     Ok(out)
 }
 
 fn notify(state: &AppState, account: &str, locale: &str, subject: &str, description: &str) {
     let (state, account) = (state.clone(), account.to_string());
-    let locale = if locale.is_empty() { "en".to_string() } else { locale.to_string() };
+    let locale = if locale.is_empty() {
+        "en".to_string()
+    } else {
+        locale.to_string()
+    };
     let (subject, description) = (subject.to_string(), description.to_string());
     tokio::spawn(async move {
-        if let Err(e) = crate::alerts::deliver_text(&state, &account, &locale, &subject, &description, "").await {
+        if let Err(e) =
+            crate::alerts::deliver_text(&state, &account, &locale, &subject, &description, "").await
+        {
             tracing::warn!("restriction notice failed: {e}");
         }
     });
@@ -267,7 +294,12 @@ async fn own_status(State(state): State<AppState>, headers: HeaderMap) -> Respon
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(Method::GET, "/restrictions", C::DataExportRun, admin_list);
     r.admin_endpoint(Method::POST, "/restrictions", C::DataExportRun, admin_apply);
-    r.admin_endpoint(Method::POST, "/restrictions/lift", C::DataExportRun, admin_lift);
+    r.admin_endpoint(
+        Method::POST,
+        "/restrictions/lift",
+        C::DataExportRun,
+        admin_lift,
+    );
 }
 
 #[derive(Deserialize, Default)]
@@ -324,25 +356,55 @@ async fn admin_apply(
     ctx.require_domain(&domain)?;
     let reason = req.reason.trim().to_string();
     if reason.is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A reason is required.", "/reason"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A reason is required.",
+            "/reason",
+        ));
     }
     if let Some(s) = &req.scopes
-        && (s.is_empty() || s.iter().any(|x| !RESTRICTION_SCOPES.contains(&x.as_str()))) {
-            return Err(AdminApiError::invalid("invalid", "Unknown or empty scope list.", "/scopes"));
-        }
-    if req.mail_delivery.as_ref().is_some_and(|d| !MAIL_DELIVERY.contains(&d.as_str())) {
-        return Err(AdminApiError::invalid("invalid", "Unknown mail delivery mode.", "/mailDelivery"));
+        && (s.is_empty() || s.iter().any(|x| !RESTRICTION_SCOPES.contains(&x.as_str())))
+    {
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "Unknown or empty scope list.",
+            "/scopes",
+        ));
     }
-    if req.expires_in_days.is_some_and(|d| !(0..=3650).contains(&d)) {
-        return Err(AdminApiError::invalid("invalid", "Expiry must be 0 to 3650 days.", "/expiresInDays"));
+    if req
+        .mail_delivery
+        .as_ref()
+        .is_some_and(|d| !MAIL_DELIVERY.contains(&d.as_str()))
+    {
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "Unknown mail delivery mode.",
+            "/mailDelivery",
+        ));
+    }
+    if req
+        .expires_in_days
+        .is_some_and(|d| !(0..=3650).contains(&d))
+    {
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "Expiry must be 0 to 3650 days.",
+            "/expiresInDays",
+        ));
     }
     let ids = state.store.lifecycle_account_bindings(&address).await?;
     if ids.is_empty() {
-        return Err(AdminApiError::not_found("No account of this address has signed in to this server."));
+        return Err(AdminApiError::not_found(
+            "No account of this address has signed in to this server.",
+        ));
     }
     let policy = Policy::load(&state, &domain, &address, &ids[0]).await;
     if !policy.enabled {
-        return Err(AdminApiError::new(StatusCode::FORBIDDEN, "restrictionDisabled", "Restrictions are switched off (restriction.enabled)."));
+        return Err(AdminApiError::new(
+            StatusCode::FORBIDDEN,
+            "restrictionDisabled",
+            "Restrictions are switched off (restriction.enabled).",
+        ));
     }
     let rows = apply(
         &state,
@@ -386,13 +448,25 @@ async fn admin_lift(
     ctx.require_domain(&domain)?;
     let reason = req.reason.trim().to_string();
     if reason.is_empty() {
-        return Err(AdminApiError::invalid("invalid", "A reason is required.", "/reason"));
+        return Err(AdminApiError::invalid(
+            "invalid",
+            "A reason is required.",
+            "/reason",
+        ));
     }
     let ids = state.store.lifecycle_account_bindings(&address).await?;
-    let policy = Policy::load(&state, &domain, &address, ids.first().map(String::as_str).unwrap_or("")).await;
+    let policy = Policy::load(
+        &state,
+        &domain,
+        &address,
+        ids.first().map(String::as_str).unwrap_or(""),
+    )
+    .await;
     let rows = lift(&state, &policy, &ids, &ctx.username, &reason, "en").await?;
     if rows.is_empty() {
-        return Err(AdminApiError::not_found("This person has no active restriction."));
+        return Err(AdminApiError::not_found(
+            "This person has no active restriction.",
+        ));
     }
     Ok(Json(json!({"restrictions": rows.iter().map(view).collect::<Vec<_>>()})).into_response())
 }

@@ -37,7 +37,10 @@ fn word(name: &str, raw: Option<&str>, allowed: &[&str]) -> Result<Option<String
     match unset(raw) {
         None => Ok(None),
         Some(value) if allowed.contains(&value) => Ok(Some(value.to_owned())),
-        Some(value) => Err(format!("{name}={value:?} is invalid; use one of {}", allowed.join(", "))),
+        Some(value) => Err(format!(
+            "{name}={value:?} is invalid; use one of {}",
+            allowed.join(", ")
+        )),
     }
 }
 fn ranged(name: &str, raw: Option<&str>, low: u64, high: u64) -> Result<Option<u64>, String> {
@@ -48,7 +51,9 @@ fn ranged(name: &str, raw: Option<&str>, low: u64, high: u64) -> Result<Option<u
             .ok()
             .filter(|n| (low..=high).contains(n) && value.bytes().all(|b| b.is_ascii_digit()))
             .map(Some)
-            .ok_or_else(|| format!("{name}={value:?} is invalid; use an integer from {low} to {high}")),
+            .ok_or_else(|| {
+                format!("{name}={value:?} is invalid; use an integer from {low} to {high}")
+            }),
     }
 }
 
@@ -56,16 +61,63 @@ impl T34Selection {
     pub fn parse(var: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let get = |name: &str| var(name);
         let selection = Self {
-            guard_mode: word("MW_GUARD_SNAPSHOT", get("MW_GUARD_SNAPSHOT").as_deref(), &["off", "bounded"])?,
-            guard_staleness_ms: ranged("MW_GUARD_SNAPSHOT_MAX_STALENESS_MS", get("MW_GUARD_SNAPSHOT_MAX_STALENESS_MS").as_deref(), 100, 5000)?,
-            ack: word("MW_INDEX_PUBLICATION_ACK", get("MW_INDEX_PUBLICATION_ACK").as_deref(), &["commit", "journal"])?,
-            window_ms: ranged("MW_INDEX_PUBLICATION_WINDOW_MS", get("MW_INDEX_PUBLICATION_WINDOW_MS").as_deref(), 0, 10)?,
-            max_batch_jobs: ranged("MW_INDEX_PUBLICATION_MAX_BATCH_JOBS", get("MW_INDEX_PUBLICATION_MAX_BATCH_JOBS").as_deref(), 1, 128)?,
-            fence_timeout_ms: ranged("MW_INDEX_READ_FENCE_TIMEOUT_MS", get("MW_INDEX_READ_FENCE_TIMEOUT_MS").as_deref(), 100, 30_000)?,
-            drain_secs: ranged("MW_INDEX_PUBLICATION_DRAIN_SECS", get("MW_INDEX_PUBLICATION_DRAIN_SECS").as_deref(), 0, 60)?,
-            accounting: word("MW_REQUEST_PROTECTION_ACCOUNTING", get("MW_REQUEST_PROTECTION_ACCOUNTING").as_deref(), &["synchronous", "write-behind"])?,
-            flush_ms: ranged("MW_REQUEST_PROTECTION_FLUSH_MS", get("MW_REQUEST_PROTECTION_FLUSH_MS").as_deref(), 50, 5000)?,
-            max_pending: ranged("MW_REQUEST_PROTECTION_MAX_PENDING", get("MW_REQUEST_PROTECTION_MAX_PENDING").as_deref(), 64, 65_536)?,
+            guard_mode: word(
+                "MW_GUARD_SNAPSHOT",
+                get("MW_GUARD_SNAPSHOT").as_deref(),
+                &["off", "bounded"],
+            )?,
+            guard_staleness_ms: ranged(
+                "MW_GUARD_SNAPSHOT_MAX_STALENESS_MS",
+                get("MW_GUARD_SNAPSHOT_MAX_STALENESS_MS").as_deref(),
+                100,
+                5000,
+            )?,
+            ack: word(
+                "MW_INDEX_PUBLICATION_ACK",
+                get("MW_INDEX_PUBLICATION_ACK").as_deref(),
+                &["commit", "journal"],
+            )?,
+            window_ms: ranged(
+                "MW_INDEX_PUBLICATION_WINDOW_MS",
+                get("MW_INDEX_PUBLICATION_WINDOW_MS").as_deref(),
+                0,
+                10,
+            )?,
+            max_batch_jobs: ranged(
+                "MW_INDEX_PUBLICATION_MAX_BATCH_JOBS",
+                get("MW_INDEX_PUBLICATION_MAX_BATCH_JOBS").as_deref(),
+                1,
+                128,
+            )?,
+            fence_timeout_ms: ranged(
+                "MW_INDEX_READ_FENCE_TIMEOUT_MS",
+                get("MW_INDEX_READ_FENCE_TIMEOUT_MS").as_deref(),
+                100,
+                30_000,
+            )?,
+            drain_secs: ranged(
+                "MW_INDEX_PUBLICATION_DRAIN_SECS",
+                get("MW_INDEX_PUBLICATION_DRAIN_SECS").as_deref(),
+                0,
+                60,
+            )?,
+            accounting: word(
+                "MW_REQUEST_PROTECTION_ACCOUNTING",
+                get("MW_REQUEST_PROTECTION_ACCOUNTING").as_deref(),
+                &["synchronous", "write-behind"],
+            )?,
+            flush_ms: ranged(
+                "MW_REQUEST_PROTECTION_FLUSH_MS",
+                get("MW_REQUEST_PROTECTION_FLUSH_MS").as_deref(),
+                50,
+                5000,
+            )?,
+            max_pending: ranged(
+                "MW_REQUEST_PROTECTION_MAX_PENDING",
+                get("MW_REQUEST_PROTECTION_MAX_PENDING").as_deref(),
+                64,
+                65_536,
+            )?,
         };
         Ok(selection)
     }
@@ -78,7 +130,8 @@ impl T34Selection {
     pub fn publication_options(&self) -> Result<mw_engine::PublicationOptions, String> {
         let mut options = mw_engine::PublicationOptions::default();
         if let Some(ack) = &self.ack {
-            options.ack = mw_engine::PublicationAck::parse(ack).ok_or("invalid acknowledgement mode")?;
+            options.ack =
+                mw_engine::PublicationAck::parse(ack).ok_or("invalid acknowledgement mode")?;
         }
         if let Some(ms) = self.window_ms {
             options.collection_window = Duration::from_millis(ms);
@@ -153,13 +206,21 @@ pub fn request_protection_witness() -> Value {
 mod tests {
     use super::*;
     fn parse(pairs: &[(&str, &str)]) -> Result<T34Selection, String> {
-        T34Selection::parse(|name| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_owned()))
+        T34Selection::parse(|name| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| (*v).to_owned())
+        })
     }
     #[test]
     fn unset_is_all_off_and_options_are_defaults() {
         let selection = parse(&[]).unwrap();
         assert_eq!(selection.requested()["indexPublication"]["ack"], "commit");
-        assert_eq!(selection.publication_options().unwrap().ack, mw_engine::PublicationAck::Commit);
+        assert_eq!(
+            selection.publication_options().unwrap().ack,
+            mw_engine::PublicationAck::Commit
+        );
     }
     #[test]
     fn invalid_values_are_refused_with_the_variable_name() {
@@ -181,14 +242,32 @@ mod tests {
     fn request_protection_witness_is_supported_and_counts_only() {
         let witness = request_protection_witness();
         assert_eq!(witness["supported"], true, "{witness}");
-        assert!(matches!(witness["accounting"].as_str(), Some("synchronous" | "write-behind")), "{witness}");
-        for field in ["pending", "flushed", "batches", "writeThroughs", "loads", "cacheSize", "owned"] {
+        assert!(
+            matches!(
+                witness["accounting"].as_str(),
+                Some("synchronous" | "write-behind")
+            ),
+            "{witness}"
+        );
+        for field in [
+            "pending",
+            "flushed",
+            "batches",
+            "writeThroughs",
+            "loads",
+            "cacheSize",
+            "owned",
+        ] {
             assert!(witness.get(field).is_some(), "{field}: {witness}");
         }
     }
     #[test]
     fn journal_selection_reaches_the_publication_options() {
-        let selection = parse(&[("MW_INDEX_PUBLICATION_ACK", "journal"), ("MW_INDEX_READ_FENCE_TIMEOUT_MS", "250")]).unwrap();
+        let selection = parse(&[
+            ("MW_INDEX_PUBLICATION_ACK", "journal"),
+            ("MW_INDEX_READ_FENCE_TIMEOUT_MS", "250"),
+        ])
+        .unwrap();
         let options = selection.publication_options().unwrap();
         assert_eq!(options.ack, mw_engine::PublicationAck::Journal);
         assert_eq!(options.read_fence_timeout, Duration::from_millis(250));

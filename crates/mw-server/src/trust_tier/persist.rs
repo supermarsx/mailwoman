@@ -130,7 +130,9 @@ impl KnownStore {
         let mut rows: Vec<(&[u8; 16], &Known)> = self
             .entries
             .iter()
-            .filter(|(_, e)| now.saturating_sub(e.last_seen) <= ttl && e.last_seen >= self.cleared_at)
+            .filter(|(_, e)| {
+                now.saturating_sub(e.last_seen) <= ttl && e.last_seen >= self.cleared_at
+            })
             .collect();
         rows.sort_by_key(|(k, e)| (std::cmp::Reverse(e.last_seen), **k));
         rows.truncate(capacity.clamp(1, MAX_ENTRIES));
@@ -154,7 +156,10 @@ impl KnownStore {
                     a: e.accounts.clone(),
                 })
                 .collect(),
-            countries: countries.into_iter().map(|(c, t)| (c.clone(), *t)).collect(),
+            countries: countries
+                .into_iter()
+                .map(|(c, t)| (c.clone(), *t))
+                .collect(),
         }
     }
     /// Merge a restored snapshot in: max last-seen, union of the capped account
@@ -204,8 +209,11 @@ impl KnownStore {
         }
         let cap = capacity.clamp(1, MAX_ENTRIES);
         if self.entries.len() > cap {
-            let mut by_age: Vec<([u8; 16], i64)> =
-                self.entries.iter().map(|(k, e)| (*k, e.last_seen)).collect();
+            let mut by_age: Vec<([u8; 16], i64)> = self
+                .entries
+                .iter()
+                .map(|(k, e)| (*k, e.last_seen))
+                .collect();
             by_age.sort_by_key(|(k, t)| (std::cmp::Reverse(*t), *k));
             for (k, _) in by_age.into_iter().skip(cap) {
                 self.entries.remove(&k);
@@ -484,8 +492,12 @@ pub async fn flush_on_shutdown() {
     .await
     {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => tracing::warn!(target: "trust_tier", "known sources not saved at shutdown: {e}"),
-        Err(_) => tracing::warn!(target: "trust_tier", "known sources not saved at shutdown: timed out"),
+        Ok(Err(e)) => {
+            tracing::warn!(target: "trust_tier", "known sources not saved at shutdown: {e}")
+        }
+        Err(_) => {
+            tracing::warn!(target: "trust_tier", "known sources not saved at shutdown: timed out")
+        }
     }
 }
 

@@ -223,7 +223,12 @@ impl Connection {
             ImapStream::connect_via_with_tls(dialer, host, port, mode, options),
         )
         .await
-        .map_err(|_| ImapError::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, "upstream TLS handshake timed out")))??;
+        .map_err(|_| {
+            ImapError::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "upstream TLS handshake timed out",
+            ))
+        })??;
         let mut conn = Connection {
             stream: Some(stream),
             buf: BytesMut::with_capacity(8 * 1024),
@@ -329,10 +334,16 @@ impl Connection {
             }
             // t63: one response (a whole message literal included) is
             // bounded by the upstream message limit plus 64 KiB of framing.
-            if self.buf.len() as u64 > mw_net::upstream_timeouts().max_message.saturating_add(64 * 1024) {
+            if self.buf.len() as u64
+                > mw_net::upstream_timeouts()
+                    .max_message
+                    .saturating_add(64 * 1024)
+            {
                 self.stream = None;
                 self.buf.clear();
-                return Err(ImapError::Protocol(mw_engine::backend::MESSAGE_TOO_LARGE.into()));
+                return Err(ImapError::Protocol(
+                    mw_engine::backend::MESSAGE_TOO_LARGE.into(),
+                ));
             }
             let stream = self.stream.as_mut().ok_or(ImapError::Eof)?;
             let read = match &mut self.deadline {
@@ -357,8 +368,13 @@ impl Connection {
     pub async fn execute(&mut self, command: &str) -> ImapResult<Tagged> {
         let tag = self.next_tag();
         tracing::trace!(target: "mw_imap::wire", tag = %tag, "C: {command}");
-        let mut pending = PendingCommand { connection: self, acknowledged: false };
-        pending.connection.write_all(format!("{tag} {command}\r\n").as_bytes())
+        let mut pending = PendingCommand {
+            connection: self,
+            acknowledged: false,
+        };
+        pending
+            .connection
+            .write_all(format!("{tag} {command}\r\n").as_bytes())
             .await?;
         let response = pending.connection.collect_until_tagged(&tag).await?;
         pending.acknowledged = true;
@@ -376,26 +392,44 @@ impl Connection {
         let mut tags = Vec::with_capacity(mailboxes.len());
         for (index, mailbox) in mailboxes.iter().enumerate() {
             if mailbox.bytes().any(|b| matches!(b, 0 | b'\r' | b'\n')) {
-                return Err(ImapError::Protocol("mailbox cannot be quoted for STATUS".into()));
+                return Err(ImapError::Protocol(
+                    "mailbox cannot be quoted for STATUS".into(),
+                ));
             }
             let tag = self.next_tag();
             let mailbox = crate::session::quote(mailbox);
             tracing::trace!(target: "mw_imap::wire", tag = %tag, "C: STATUS {mailbox} ({items})");
-            writeln!(wire, "{tag} STATUS {mailbox} ({items})\r")
-                .expect("write to string");
+            writeln!(wire, "{tag} STATUS {mailbox} ({items})\r").expect("write to string");
             tags.push((tag, index));
         }
-        let mut pending = PendingCommand { connection: self, acknowledged: false };
+        let mut pending = PendingCommand {
+            connection: self,
+            acknowledged: false,
+        };
         pending.connection.write_all(wire.as_bytes()).await?;
         let mut results = Vec::new();
         let mut rejected: Option<(usize, ImapError)> = None;
         while !tags.is_empty() {
             match pending.connection.read_response().await? {
-                Response::Done { tag: RequestId(tag), status, code, information } => {
-                    let position = tags.iter().position(|(outstanding, _)| *outstanding == tag)
-                        .ok_or_else(|| ImapError::Protocol(format!("unexpected STATUS completion {tag}")))?;
+                Response::Done {
+                    tag: RequestId(tag),
+                    status,
+                    code,
+                    information,
+                } => {
+                    let position = tags
+                        .iter()
+                        .position(|(outstanding, _)| *outstanding == tag)
+                        .ok_or_else(|| {
+                            ImapError::Protocol(format!("unexpected STATUS completion {tag}"))
+                        })?;
                     let (_, index) = tags.swap_remove(position);
-                    let reply = Tagged { untagged: Vec::new(), status, code, information: information.map(|s| s.into_owned()) };
+                    let reply = Tagged {
+                        untagged: Vec::new(),
+                        status,
+                        code,
+                        information: information.map(|s| s.into_owned()),
+                    };
                     if let Err(error) = reply.ok()
                         && rejected.as_ref().is_none_or(|(prior, _)| index < *prior)
                     {
@@ -405,7 +439,11 @@ impl Connection {
                 Response::MailboxData(MailboxDatum::Status { mailbox, status }) => {
                     results.push((mailbox.into_owned(), status));
                 }
-                Response::Data { status: Status::Bye, information, .. } => {
+                Response::Data {
+                    status: Status::Bye,
+                    information,
+                    ..
+                } => {
                     return Err(ImapError::Bye(information.unwrap_or_default().into_owned()));
                 }
                 Response::Continue { .. } => {
@@ -665,10 +703,16 @@ impl Connection {
             }
             // t63: one response (a whole message literal included) is
             // bounded by the upstream message limit plus 64 KiB of framing.
-            if self.buf.len() as u64 > mw_net::upstream_timeouts().max_message.saturating_add(64 * 1024) {
+            if self.buf.len() as u64
+                > mw_net::upstream_timeouts()
+                    .max_message
+                    .saturating_add(64 * 1024)
+            {
                 self.stream = None;
                 self.buf.clear();
-                return Err(ImapError::Protocol(mw_engine::backend::MESSAGE_TOO_LARGE.into()));
+                return Err(ImapError::Protocol(
+                    mw_engine::backend::MESSAGE_TOO_LARGE.into(),
+                ));
             }
             let stream = self.stream.as_mut().ok_or(ImapError::Eof)?;
             let read = match &mut self.deadline {
@@ -696,8 +740,13 @@ impl Connection {
     pub async fn execute_with_literal(&mut self, head: &str, data: &[u8]) -> ImapResult<Tagged> {
         let tag = self.next_tag();
         tracing::trace!(target: "mw_imap::wire", tag = %tag, "C: {head} {{{}}}", data.len());
-        let mut pending = PendingCommand { connection: self, acknowledged: false };
-        pending.connection.write_all(format!("{tag} {head} {{{}}}\r\n", data.len()).as_bytes())
+        let mut pending = PendingCommand {
+            connection: self,
+            acknowledged: false,
+        };
+        pending
+            .connection
+            .write_all(format!("{tag} {head} {{{}}}\r\n", data.len()).as_bytes())
             .await?;
 
         // Expect exactly one continuation, then stream the literal + CRLF.
@@ -722,9 +771,15 @@ impl Connection {
                     .ok();
                 }
                 Response::Done { .. } => {
-                    return Err(ImapError::Protocol("unmatched literal command response".into()));
+                    return Err(ImapError::Protocol(
+                        "unmatched literal command response".into(),
+                    ));
                 }
-                Response::Data { status: Status::Bye, information, .. } => {
+                Response::Data {
+                    status: Status::Bye,
+                    information,
+                    ..
+                } => {
                     return Err(ImapError::Bye(information.unwrap_or_default().into_owned()));
                 }
                 _ => {}
@@ -761,7 +816,7 @@ impl Connection {
                         information.unwrap_or_default()
                     )));
                 }
-                response => updates.push(response)
+                response => updates.push(response),
             }
         }
     }
@@ -788,7 +843,12 @@ impl Connection {
         self.stream = Some(
             tokio::time::timeout(limit, stream.upgrade_with_tls(&host, &self.tls_options))
                 .await
-                .map_err(|_| ImapError::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, "upstream TLS handshake timed out")))??,
+                .map_err(|_| {
+                    ImapError::Io(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "upstream TLS handshake timed out",
+                    ))
+                })??,
         );
         // Any buffered pre-TLS bytes would be a protocol violation; discard.
         self.buf.clear();
@@ -949,15 +1009,27 @@ mod upstream_timeout_tests {
                 let started = Instant::now();
                 let result = async {
                     let (mut conn, _) = Connection::connect_via_with_tls(
-                        None, "127.0.0.1", addr.port(), TlsMode::Plaintext, &mw_net::TlsOptions::default(),
+                        None,
+                        "127.0.0.1",
+                        addr.port(),
+                        TlsMode::Plaintext,
+                        &mw_net::TlsOptions::default(),
                     )
                     .await?;
                     conn.execute("CAPABILITY").await.map(|_| ())
                 }
                 .await;
                 assert!(result.is_err(), "{mode}: must fail");
-                let bound = if mode == "silent" { small().greeting } else { small().read };
-                assert!(started.elapsed() < bound * 3, "{mode}: {:?}", started.elapsed());
+                let bound = if mode == "silent" {
+                    small().greeting
+                } else {
+                    small().read
+                };
+                assert!(
+                    started.elapsed() < bound * 3,
+                    "{mode}: {:?}",
+                    started.elapsed()
+                );
                 server.abort();
             }
         })
@@ -975,7 +1047,10 @@ mod upstream_size_tests {
     /// connection with MESSAGE_TOO_LARGE instead of growing the buffer.
     #[tokio::test]
     async fn a_response_above_the_limit_is_refused() {
-        let limits = mw_net::UpstreamTimeouts { max_message: 128 * 1024, ..Default::default() };
+        let limits = mw_net::UpstreamTimeouts {
+            max_message: 128 * 1024,
+            ..Default::default()
+        };
         mw_net::with_upstream_timeouts(limits, async {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
@@ -987,7 +1062,9 @@ mod upstream_size_tests {
                 let mut line = String::new();
                 let _ = reader.read_line(&mut line).await;
                 let size = 1024 * 1024;
-                let _ = wr.write_all(format!("* 1 FETCH (UID 1 BODY[] {{{size}}}\r\n").as_bytes()).await;
+                let _ = wr
+                    .write_all(format!("* 1 FETCH (UID 1 BODY[] {{{size}}}\r\n").as_bytes())
+                    .await;
                 let chunk = vec![b'x'; 64 * 1024];
                 for _ in 0..(size / chunk.len()) {
                     if wr.write_all(&chunk).await.is_err() {
@@ -996,13 +1073,25 @@ mod upstream_size_tests {
                 }
             });
             let (mut conn, _) = Connection::connect_via_with_tls(
-                None, "127.0.0.1", addr.port(), TlsMode::Plaintext, &mw_net::TlsOptions::default(),
+                None,
+                "127.0.0.1",
+                addr.port(),
+                TlsMode::Plaintext,
+                &mw_net::TlsOptions::default(),
             )
             .await
             .unwrap();
             let error = conn.execute("UID FETCH 1 (BODY[])").await.unwrap_err();
-            assert!(error.to_string().contains(mw_engine::backend::MESSAGE_TOO_LARGE), "{error}");
-            assert!(conn.buf.len() <= 128 * 1024 + 64 * 1024 + 64 * 1024, "buffer bounded");
+            assert!(
+                error
+                    .to_string()
+                    .contains(mw_engine::backend::MESSAGE_TOO_LARGE),
+                "{error}"
+            );
+            assert!(
+                conn.buf.len() <= 128 * 1024 + 64 * 1024 + 64 * 1024,
+                "buffer bounded"
+            );
             server.abort();
         })
         .await;

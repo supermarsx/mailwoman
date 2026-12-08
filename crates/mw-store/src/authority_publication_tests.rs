@@ -59,56 +59,132 @@ async fn seed(s: &Store) -> (String, String) {
     (account, session)
 }
 
-async fn primary_hint_revision_contract(s:Store){
-    let (_,session)=seed(&s).await;let domains=vec!["authority.test".into()];
-    let (source,queries)=crate::pool_telemetry::measure_queries(s.native_publication_fence(&session,&domains,&[])).await;
-    let source=source.unwrap().unwrap();
-    assert_eq!(queries.read.calls+queries.other.calls,1,"typed revision and authority must come from one actual statement");
-    assert_eq!(queries.write.calls,0);
-    let observed=source.primary_policy_revision(&s).unwrap().unwrap();
-    let original=s.primary_session_policy_snapshot(&session).await.unwrap();
-    assert!(original.witness.matches_revision(observed),"same source revision as original primary hint");
-    let foreign=Store::open_in_memory(ServerKey::generate()).await.unwrap();
-    assert!(source.primary_policy_revision(&foreign).is_err());foreign.close().await;
+async fn primary_hint_revision_contract(s: Store) {
+    let (_, session) = seed(&s).await;
+    let domains = vec!["authority.test".into()];
+    let (source, queries) =
+        crate::pool_telemetry::measure_queries(s.native_publication_fence(&session, &domains, &[]))
+            .await;
+    let source = source.unwrap().unwrap();
+    assert_eq!(
+        queries.read.calls + queries.other.calls,
+        1,
+        "typed revision and authority must come from one actual statement"
+    );
+    assert_eq!(queries.write.calls, 0);
+    let observed = source.primary_policy_revision(&s).unwrap().unwrap();
+    let original = s.primary_session_policy_snapshot(&session).await.unwrap();
+    assert!(
+        original.witness.matches_revision(observed),
+        "same source revision as original primary hint"
+    );
+    let foreign = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    assert!(source.primary_policy_revision(&foreign).is_err());
+    foreign.close().await;
     //0078 versions resolved policy inputs, not the legacy settings table.
     s.put_setting_policy(&crate::settings_policy::SettingPolicyRow {
-        key:"hint-fusion-fixture".into(),global_value:Some("true".into()),
-        allow_user_override:false,global_locked:false,
-        updated_by:"test".into(),updated_at:1,
-    }).await.unwrap();
-    let newer=s.native_publication_fence(&session,&domains,&[]).await.unwrap().unwrap();
-    let changed=newer.primary_policy_revision(&s).unwrap().unwrap();
-    assert_ne!(changed.number(),observed.number());
-    assert!(s.primary_session_policy_snapshot(&session).await.unwrap().witness.matches_revision(changed));
-    let restore=changed.number().unwrap();
+        key: "hint-fusion-fixture".into(),
+        global_value: Some("true".into()),
+        allow_user_override: false,
+        global_locked: false,
+        updated_by: "test".into(),
+        updated_at: 1,
+    })
+    .await
+    .unwrap();
+    let newer = s
+        .native_publication_fence(&session, &domains, &[])
+        .await
+        .unwrap()
+        .unwrap();
+    let changed = newer.primary_policy_revision(&s).unwrap().unwrap();
+    assert_ne!(changed.number(), observed.number());
+    assert!(
+        s.primary_session_policy_snapshot(&session)
+            .await
+            .unwrap()
+            .witness
+            .matches_revision(changed)
+    );
+    let restore = changed.number().unwrap();
     //0078 declares n BIGINT NOT NULL with no nonnegative CHECK in either
     // dialect. SQLite is intentionally non-STRICT, so wrong-type injection is
     // legal fixture DML there; PostgreSQL's BIGINT rejects that shape itself.
-    q("UPDATE settings_revision SET n=-1 WHERE id=1").execute(&s.backend).await.unwrap();
-    let negative=s.native_publication_fence(&session,&domains,&[]).await.unwrap().unwrap();
+    q("UPDATE settings_revision SET n=-1 WHERE id=1")
+        .execute(&s.backend)
+        .await
+        .unwrap();
+    let negative = s
+        .native_publication_fence(&session, &domains, &[])
+        .await
+        .unwrap()
+        .unwrap();
     assert!(negative.primary_policy_revision(&s).unwrap().is_none());
-    assert_eq!(negative.session_id(),newer.session_id());assert_eq!(negative.account_id(),newer.account_id());assert_eq!(negative.clocks(),newer.clocks());
-    q("UPDATE settings_revision SET n=?1 WHERE id=1").bind(restore).execute(&s.backend).await.unwrap();
-    if s.uses_sqlite(){
-        q("UPDATE settings_revision SET n='not-a-number' WHERE id=1").execute(&s.backend).await.unwrap();
-        let malformed=s.native_publication_fence(&session,&domains,&[]).await.unwrap().unwrap();
+    assert_eq!(negative.session_id(), newer.session_id());
+    assert_eq!(negative.account_id(), newer.account_id());
+    assert_eq!(negative.clocks(), newer.clocks());
+    q("UPDATE settings_revision SET n=?1 WHERE id=1")
+        .bind(restore)
+        .execute(&s.backend)
+        .await
+        .unwrap();
+    if s.uses_sqlite() {
+        q("UPDATE settings_revision SET n='not-a-number' WHERE id=1")
+            .execute(&s.backend)
+            .await
+            .unwrap();
+        let malformed = s
+            .native_publication_fence(&session, &domains, &[])
+            .await
+            .unwrap()
+            .unwrap();
         assert!(malformed.primary_policy_revision(&s).unwrap().is_none());
-        assert_eq!(malformed.session_id(),newer.session_id());assert_eq!(malformed.account_id(),newer.account_id());assert_eq!(malformed.clocks(),newer.clocks());
-        q("UPDATE settings_revision SET n=?1 WHERE id=1").bind(restore).execute(&s.backend).await.unwrap();
+        assert_eq!(malformed.session_id(), newer.session_id());
+        assert_eq!(malformed.account_id(), newer.account_id());
+        assert_eq!(malformed.clocks(), newer.clocks());
+        q("UPDATE settings_revision SET n=?1 WHERE id=1")
+            .bind(restore)
+            .execute(&s.backend)
+            .await
+            .unwrap();
     }
-    assert_eq!(s.native_publication_fence(&session,&domains,&[]).await.unwrap().unwrap().primary_policy_revision(&s).unwrap().unwrap().number(),Some(restore));
-    q("DELETE FROM settings_revision WHERE id=1").execute(&s.backend).await.unwrap();
-    let unsupported=s.native_publication_fence(&session,&domains,&[]).await.unwrap().unwrap();
-    assert!(unsupported.primary_policy_revision(&s).unwrap().is_none(),"missing revision must remain unsupported, never synthesized zero");
-    assert!(!super::fence::fence_sql(s.backend.dialect()).contains("sealed_creds"),"narrow source proof must not transfer a credential BLOB");
+    assert_eq!(
+        s.native_publication_fence(&session, &domains, &[])
+            .await
+            .unwrap()
+            .unwrap()
+            .primary_policy_revision(&s)
+            .unwrap()
+            .unwrap()
+            .number(),
+        Some(restore)
+    );
+    q("DELETE FROM settings_revision WHERE id=1")
+        .execute(&s.backend)
+        .await
+        .unwrap();
+    let unsupported = s
+        .native_publication_fence(&session, &domains, &[])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        unsupported.primary_policy_revision(&s).unwrap().is_none(),
+        "missing revision must remain unsupported, never synthesized zero"
+    );
+    assert!(
+        !super::fence::fence_sql(s.backend.dialect()).contains("sealed_creds"),
+        "narrow source proof must not transfer a credential BLOB"
+    );
     s.close().await;
 }
 #[tokio::test]
-async fn sqlite_primary_hint_revision_is_same_fence_bound_and_missing_is_unsupported(){
-    primary_hint_revision_contract(Store::open_in_memory(ServerKey::generate()).await.unwrap()).await;
+async fn sqlite_primary_hint_revision_is_same_fence_bound_and_missing_is_unsupported() {
+    primary_hint_revision_contract(Store::open_in_memory(ServerKey::generate()).await.unwrap())
+        .await;
 }
 #[tokio::test]
-async fn postgres_primary_hint_revision_is_same_fence_bound_and_missing_is_unsupported(){
+async fn postgres_primary_hint_revision_is_same_fence_bound_and_missing_is_unsupported() {
     postgres(primary_hint_revision_contract).await;
 }
 async fn current(s: &Store, scope: &AuthorityScope) -> AuthorityStamp {
@@ -316,7 +392,9 @@ async fn claim_aba_contract(s: Store) {
             .unwrap()
             .is_none()
     );
-    s.seed_authority_scopes(std::slice::from_ref(&scope)).await.unwrap();
+    s.seed_authority_scopes(std::slice::from_ref(&scope))
+        .await
+        .unwrap();
     let recreated = current(&s, &scope).await;
     assert_ne!(recreated.incarnation, original.incarnation);
     assert_eq!(recreated.version, 1);
@@ -324,7 +402,9 @@ async fn claim_aba_contract(s: Store) {
     // Missing source cannot be manufactured into a live scope by the seed API.
     let absent =
         AuthorityScope::new(AuthorityKind::Account, "nonexistent-fixture-account").unwrap();
-    s.seed_authority_scopes(std::slice::from_ref(&absent)).await.unwrap();
+    s.seed_authority_scopes(std::slice::from_ref(&absent))
+        .await
+        .unwrap();
     assert!(
         s.authority_versions(&[absent])
             .await

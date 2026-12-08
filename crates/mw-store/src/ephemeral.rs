@@ -245,7 +245,12 @@ impl Store {
                 "UPDATE sessions SET last_seen = ?2 WHERE id = ?1 AND last_seen < ?3 COLLATE \"C\""
             }
         };
-        Ok(q(sql).bind(id).bind(now).bind(cutoff).execute(&self.backend).await?)
+        Ok(q(sql)
+            .bind(id)
+            .bind(now)
+            .bind(cutoff)
+            .execute(&self.backend)
+            .await?)
     }
 }
 
@@ -621,7 +626,9 @@ mod session_touch_tests {
             mw_test_gate::skip("session touch precheck PostgreSQL leg: MW_TEST_PG not configured");
             return;
         };
-        let store = Store::open_postgres(&url, ServerKey::generate()).await.unwrap();
+        let store = Store::open_postgres(&url, ServerKey::generate())
+            .await
+            .unwrap();
         let id = session(&store).await;
         precheck_matches_update(&store, &id).await;
         // A fresh row: no UPDATE statement and no connection acquisition.

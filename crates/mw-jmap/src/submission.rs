@@ -2,7 +2,7 @@
 //! A lost acknowledgement AFTER EmailSubmission/set is always uncertain.
 use crate::{Invocation, Request, Response, Session};
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 pub const CORE: &str = "urn:ietf:params:jmap:core";
 pub const MAIL: &str = "urn:ietf:params:jmap:mail";
@@ -77,7 +77,8 @@ impl Submitter {
                             .as_deref()
                             .ok_or_else(|| protocol("missing discovery redirect"))?,
                     )
-                    .map_err(|_| protocol("invalid discovery redirect"))?.as_ref(),
+                    .map_err(|_| protocol("invalid discovery redirect"))?
+                    .as_ref(),
                 )?;
                 continue;
             }
@@ -501,11 +502,11 @@ mod tests {
                 "EmailSubmission/set" if self.method_error.is_some() => {
                     return Ok(reply(
                         json!({"methodResponses":[["error",{"type":self.method_error},"request"]],"sessionState":"s"}),
-                    ))
+                    ));
                 }
                 "EmailSubmission/set" if self.lost => return Err(Error::Transport),
                 "EmailSubmission/set" if self.bad_ack => {
-                    return Ok(reply(json!({"methodResponses":[]})))
+                    return Ok(reply(json!({"methodResponses":[]})));
                 }
                 "EmailSubmission/set" if self.refused => {
                     json!({"notCreated":{"send":{"type":"forbiddenFrom"}}})
@@ -601,9 +602,11 @@ mod tests {
                 Err(Error::Uncertain)
             ));
             let calls = fixture.calls.lock().unwrap();
-            assert!(!calls
-                .iter()
-                .any(|(_, _, body)| String::from_utf8_lossy(body).contains("destroy\":[")));
+            assert!(
+                !calls
+                    .iter()
+                    .any(|(_, _, body)| String::from_utf8_lossy(body).contains("destroy\":["))
+            );
         }
     }
     #[tokio::test]
@@ -631,8 +634,8 @@ mod tests {
         let fixture = Arc::new(Fixture::new());
         let client = client(fixture.clone());
         assert!(client.probe_dsn().await.unwrap());
-        fixture.session.lock().unwrap()["accounts"]["a/b"]["accountCapabilities"][SUBMISSION]
-            ["submissionExtensions"] = json!({});
+        fixture.session.lock().unwrap()["accounts"]["a/b"]["accountCapabilities"][SUBMISSION]["submissionExtensions"] =
+            json!({});
         assert!(matches!(
             client
                 .submit(
@@ -647,12 +650,14 @@ mod tests {
                 .await,
             Err(Error::Unsupported(_))
         ));
-        assert!(fixture
-            .calls
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|(method, _, _)| method == "GET"));
+        assert!(
+            fixture
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|(method, _, _)| method == "GET")
+        );
     }
     #[tokio::test]
     async fn cross_origin_session_urls_are_refused_before_upload_or_api_calls() {
@@ -697,12 +702,14 @@ mod tests {
                     .await,
                 Err(Error::Unsupported(_))
             ));
-            assert!(!fixture
-                .calls
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|(_, url, _)| url.contains("/upload/")));
+            assert!(
+                !fixture
+                    .calls
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|(_, url, _)| url.contains("/upload/"))
+            );
         }
     }
     #[tokio::test]
@@ -710,8 +717,8 @@ mod tests {
         for allowed in [false, true] {
             let mut fixture = Fixture::new();
             fixture.no_drafts = true;
-            fixture.session.lock().unwrap()["accounts"]["a/b"]["accountCapabilities"][MAIL]
-                ["mayCreateTopLevelMailbox"] = json!(allowed);
+            fixture.session.lock().unwrap()["accounts"]["a/b"]["accountCapabilities"][MAIL]["mayCreateTopLevelMailbox"] =
+                json!(allowed);
             let fixture = Arc::new(fixture);
             let result = client(fixture.clone())
                 .submit(

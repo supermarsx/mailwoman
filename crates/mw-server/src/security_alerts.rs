@@ -201,9 +201,10 @@ pub(crate) async fn raise(state: &AppState, alert: Alert, prefs: &UserPrefs) {
         .await;
     }
     if matches!(prefs.channels, Channels::App | Channels::Both)
-        && let Some(owner) = &owner {
-            add_notice(state, &alert, owner).await;
-        }
+        && let Some(owner) = &owner
+    {
+        add_notice(state, &alert, owner).await;
+    }
     if matches!(prefs.channels, Channels::Email | Channels::Both) && prefs.email_allowed {
         let state = state.clone();
         tokio::spawn(async move {

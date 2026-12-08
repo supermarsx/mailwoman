@@ -410,8 +410,7 @@ pub async fn run_webhook_dispatcher_with(
                 if !wanted.is_empty() {
                     let body = build_payload(&change);
                     let limits = registry.delivery_limits().await;
-                    let accepted =
-                        deliver_all(&wanted, "StateChange", &body, policy, limits).await;
+                    let accepted = deliver_all(&wanted, "StateChange", &body, policy, limits).await;
                     for endpoint in wanted.iter().zip(accepted) {
                         match endpoint {
                             (endpoint, true) => {
@@ -1637,8 +1636,16 @@ mod tests {
         }
         drop(tx);
         handle.await.unwrap();
-        assert_eq!(rec.hits.load(Ordering::SeqCst), 2, "one POST per distinct state");
-        assert_eq!(second.hits.load(Ordering::SeqCst), 2, "dedupe is per endpoint");
+        assert_eq!(
+            rec.hits.load(Ordering::SeqCst),
+            2,
+            "one POST per distinct state"
+        );
+        assert_eq!(
+            second.hits.load(Ordering::SeqCst),
+            2,
+            "dedupe is per endpoint"
+        );
         let body: Value = serde_json::from_slice(&rec.last_body.lock().unwrap()).unwrap();
         assert_eq!(body["state"]["changed"]["acct1"]["Email"], "8");
     }
@@ -1661,13 +1668,15 @@ mod tests {
         }
         let (url, rec) = spawn_recorder(1).await;
         let registry: Arc<dyn WebhookRegistry> =
-            Arc::new(OneAttempt(InMemoryWebhookRegistry::new(vec![WebhookEndpoint {
-                id: "wh1".into(),
-                account_id: "acct1".into(),
-                url,
-                secret: b"s".to_vec(),
-                events: vec![],
-            }])));
+            Arc::new(OneAttempt(InMemoryWebhookRegistry::new(vec![
+                WebhookEndpoint {
+                    id: "wh1".into(),
+                    account_id: "acct1".into(),
+                    url,
+                    secret: b"s".to_vec(),
+                    events: vec![],
+                },
+            ])));
         let (tx, rx) = broadcast::channel(16);
         let handle = tokio::spawn(run_webhook_dispatcher_with(registry, rx, loopback_ok));
         for _ in 0..3 {
@@ -1683,7 +1692,10 @@ mod tests {
     async fn stored_delivery_limits_apply_and_stay_in_range() {
         use crate::newly_effective::test_support::{put_global, store};
         let store = store().await;
-        assert_eq!(DeliveryLimits::from_store(&store).await, DeliveryLimits::default());
+        assert_eq!(
+            DeliveryLimits::from_store(&store).await,
+            DeliveryLimits::default()
+        );
 
         put_global(&store, "webhooks.maxAttempts", "1").await;
         put_global(&store, "webhooks.timeoutSecs", "5").await;
@@ -1702,7 +1714,10 @@ mod tests {
         };
         let outcome =
             deliver_event_limited(&endpoint, "StateChange", b"{}", loopback_ok, limits).await;
-        assert!(matches!(outcome, Err(DeliveryError::Failed(_))), "{outcome:?}");
+        assert!(
+            matches!(outcome, Err(DeliveryError::Failed(_))),
+            "{outcome:?}"
+        );
         assert_eq!(rec.hits.load(Ordering::SeqCst), 1);
 
         // Raw rows outside the range (the console refuses them) are clamped:

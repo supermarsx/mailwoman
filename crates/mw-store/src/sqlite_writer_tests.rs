@@ -3,16 +3,21 @@ use super::*;
 use crate::StoreError;
 use crate::backend::{Backend, q, write_job};
 use crate::sqlite_live::LiveSqlite;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
+};
 use std::future::{Future, poll_fn};
 use std::path::Path;
-use std::task::Poll;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
 
 /// Production limits, except that every job goes through the batch path
 /// (the idle fast path is tested on its own).
 fn limits() -> Limits {
-    Limits { solo_when_idle: false, ..Limits::default() }
+    Limits {
+        solo_when_idle: false,
+        ..Limits::default()
+    }
 }
 /// Batches that only end when the queue is empty or full: lets a test hold
 /// the first job and know every queued job joins its batch.
@@ -133,7 +138,11 @@ fn held(
     (task, entered, release)
 }
 
-fn spawn_insert(f: &Fixture, lane: Lane, id: i64) -> tokio::task::JoinHandle<Result<(), StoreError>> {
+fn spawn_insert(
+    f: &Fixture,
+    lane: Lane,
+    id: i64,
+) -> tokio::task::JoinHandle<Result<(), StoreError>> {
     let backend = f.backend.clone();
     tokio::spawn(async move { insert(&backend, lane, id).await })
 }
@@ -143,7 +152,10 @@ fn spawn_insert(f: &Fixture, lane: Lane, id: i64) -> tokio::task::JoinHandle<Res
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn queued_jobs_share_one_commit() {
     let f = fixture(wide()).await;
-    let commits_before = crate::pool_telemetry::process_snapshot().commits.sqlite.calls;
+    let commits_before = crate::pool_telemetry::process_snapshot()
+        .commits
+        .sqlite
+        .calls;
     let (first, entered, release) = held(&f, 0);
     entered.notified().await;
     let mut tasks = Vec::new();
@@ -162,7 +174,11 @@ async fn queued_jobs_share_one_commit() {
     assert_eq!(stats.jobs, 64);
     assert_eq!(stats.batch_jobs_max, 64);
     // The pool telemetry's commit counter counts the batch once.
-    let commits = crate::pool_telemetry::process_snapshot().commits.sqlite.calls - commits_before;
+    let commits = crate::pool_telemetry::process_snapshot()
+        .commits
+        .sqlite
+        .calls
+        - commits_before;
     assert_eq!(commits, 1, "64 grouped jobs are one counted commit");
     assert_eq!(stats.in_flight, 0);
 }
@@ -175,7 +191,9 @@ async fn concurrent_jobs_take_far_fewer_commits_than_jobs() {
         let backend = f.backend.clone();
         tasks.push(tokio::spawn(async move {
             for round in 0..16i64 {
-                insert(&backend, Lane::Normal, worker * 1000 + round).await.unwrap();
+                insert(&backend, Lane::Normal, worker * 1000 + round)
+                    .await
+                    .unwrap();
             }
         }));
     }
@@ -217,8 +235,12 @@ async fn a_failing_job_is_undone_alone_and_only_its_caller_sees_the_error() {
     // Two statements, the second fails: the first must be undone too.
     let partial = tokio::spawn(async move {
         write_job!(backend, Lane::Normal, |tx| async {
-            q("INSERT INTO t(id, v) VALUES(50, 'partial')").execute_tx(tx).await?;
-            q("INSERT INTO t(id, v) VALUES(1, 'dup')").execute_tx(tx).await?;
+            q("INSERT INTO t(id, v) VALUES(50, 'partial')")
+                .execute_tx(tx)
+                .await?;
+            q("INSERT INTO t(id, v) VALUES(1, 'dup')")
+                .execute_tx(tx)
+                .await?;
             Ok::<_, StoreError>(())
         })
     });
@@ -233,7 +255,11 @@ async fn a_failing_job_is_undone_alone_and_only_its_caller_sees_the_error() {
     after.await.unwrap().unwrap();
     assert_eq!(ids(&f).await, vec![1, 2, 3]);
     let stats = f.writer.stats();
-    assert_eq!((stats.commits, stats.jobs, stats.job_errors), (1, 5, 2), "{stats:?}");
+    assert_eq!(
+        (stats.commits, stats.jobs, stats.job_errors),
+        (1, 5, 2),
+        "{stats:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -244,7 +270,9 @@ async fn a_panicking_job_is_undone_and_the_writer_survives() {
     let backend = f.backend.clone();
     let panicking = tokio::spawn(async move {
         let result: Result<(), StoreError> = write_job!(backend, Lane::Normal, |tx| async {
-            q("INSERT INTO t(id, v) VALUES(2, 'panics')").execute_tx(tx).await?;
+            q("INSERT INTO t(id, v) VALUES(2, 'panics')")
+                .execute_tx(tx)
+                .await?;
             if tx.generation_path().is_some() {
                 panic!("job panics after a statement");
             }
@@ -284,7 +312,9 @@ async fn a_failed_commit_reruns_every_job_alone() {
     let backend = f.backend.clone();
     let orphan = tokio::spawn(async move {
         write_job!(backend, Lane::Normal, |tx| async {
-            q("INSERT INTO c(id, p) VALUES(1, 99)").execute_tx(tx).await?;
+            q("INSERT INTO c(id, p) VALUES(1, 99)")
+                .execute_tx(tx)
+                .await?;
             Ok::<_, StoreError>(())
         })
     });
@@ -294,7 +324,10 @@ async fn a_failed_commit_reruns_every_job_alone() {
     release.notify_one();
     first.await.unwrap().unwrap();
     parent.await.unwrap().unwrap();
-    assert!(orphan.await.unwrap().is_err(), "its own transaction's commit fails");
+    assert!(
+        orphan.await.unwrap().is_err(),
+        "its own transaction's commit fails"
+    );
     after.await.unwrap().unwrap();
     assert_eq!(ids(&f).await, vec![1, 2]);
     let parents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM p")
@@ -475,7 +508,10 @@ async fn a_priority_job_waits_for_one_running_job_not_for_the_queue() {
     // The queue holds about 256 x 5 ms of work; a priority job waits for the
     // running job, runs, and commits.
     assert!(pending >= 100, "the normal queue drained first: {pending}");
-    assert!(worst < Duration::from_millis(250), "priority delay {worst:?}");
+    assert!(
+        worst < Duration::from_millis(250),
+        "priority delay {worst:?}"
+    );
     for task in tasks {
         task.await.unwrap().unwrap();
     }
@@ -558,12 +594,13 @@ async fn cancelling_at_any_point_leaves_a_job_whole_or_absent() {
         drop(job);
         // Let the writer finish whatever it was doing with that job.
         insert(&f.backend, Lane::Normal, id + 5).await.unwrap();
-        let present: Vec<i64> = sqlx::query_scalar("SELECT id FROM t WHERE id IN (?1, ?2) ORDER BY id")
-            .bind(id)
-            .bind(id + 1)
-            .fetch_all(&f.reader)
-            .await
-            .unwrap();
+        let present: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM t WHERE id IN (?1, ?2) ORDER BY id")
+                .bind(id)
+                .bind(id + 1)
+                .fetch_all(&f.reader)
+                .await
+                .unwrap();
         assert!(
             present.is_empty() || present == vec![id, id + 1],
             "polls {polls}: {present:?}"
@@ -757,9 +794,12 @@ async fn grouped_flag_writes_keep_the_projection_and_the_counters_exact() {
                     }
                     1 => {
                         let other = &ids[(state >> 40) as usize % ids.len()];
-                        s.set_flags_batch(&[(id.clone(), flags.to_owned()), (other.clone(), flags.to_owned())])
-                            .await
-                            .unwrap();
+                        s.set_flags_batch(&[
+                            (id.clone(), flags.to_owned()),
+                            (other.clone(), flags.to_owned()),
+                        ])
+                        .await
+                        .unwrap();
                     }
                     _ => {
                         let current = s.get_message(id).await.unwrap();
@@ -776,7 +816,12 @@ async fn grouped_flag_writes_keep_the_projection_and_the_counters_exact() {
         task.await.unwrap();
     }
     let audit = s.audit_message_projection(None).await.unwrap();
-    assert!(audit.is_clean(), "drift {} rows, first {:?}", audit.drift, audit.sample);
+    assert!(
+        audit.is_clean(),
+        "drift {} rows, first {:?}",
+        audit.drift,
+        audit.sample
+    );
     for r in q("SELECT b.id, b.total, b.unread,
             (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = b.id) AS rows_total,
             (SELECT COUNT(*) FROM message_state t WHERE t.mailbox_id = b.id AND t.seen = 0) AS rows_unread
@@ -793,14 +838,15 @@ async fn grouped_flag_writes_keep_the_projection_and_the_counters_exact() {
         );
     }
     // Change-log states stay one per append, strictly increasing.
-    let states: Vec<i64> = q("SELECT DISTINCT state FROM changes WHERE account_id=?1 AND type='Email' ORDER BY state")
-        .bind(&account)
-        .fetch_all(&s.backend)
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| r.get_i64_idx(0))
-        .collect();
+    let states: Vec<i64> =
+        q("SELECT DISTINCT state FROM changes WHERE account_id=?1 AND type='Email' ORDER BY state")
+            .bind(&account)
+            .fetch_all(&s.backend)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.get_i64_idx(0))
+            .collect();
     assert_eq!(states, (1..=960).collect::<Vec<_>>());
     let stats = writer.stats();
     assert!(stats.jobs - jobs_before >= 960 + 640, "{stats:?}");
@@ -880,7 +926,11 @@ async fn request_protection_groups_run_as_writer_jobs_with_equal_decisions() {
     let mut grouped = Vec::new();
     let mut plain = Vec::new();
     for (i, chunk) in requests.chunks(2).enumerate() {
-        let lane = if i % 2 == 0 { Lane::Normal } else { Lane::Priority };
+        let lane = if i % 2 == 0 {
+            Lane::Normal
+        } else {
+            Lane::Priority
+        };
         grouped.extend(
             s.request_protection_sqlite_batch_in(&grouped_participant, chunk, lane)
                 .await
@@ -926,7 +976,10 @@ async fn g1_an_escalated_normal_wait_is_served_within_the_priority_bound() {
         let backend = f.backend.clone();
         backlog.push(tokio::spawn(async move {
             write_job!(backend, Lane::Normal, |tx| async {
-                q("INSERT INTO t(id, v) VALUES(?1, 'slow')").bind(10_000 + worker).execute_tx(tx).await?;
+                q("INSERT INTO t(id, v) VALUES(?1, 'slow')")
+                    .bind(10_000 + worker)
+                    .execute_tx(tx)
+                    .await?;
                 tokio::time::sleep(SLOW).await;
                 Ok::<_, StoreError>(())
             })
@@ -939,7 +992,9 @@ async fn g1_an_escalated_normal_wait_is_served_within_the_priority_bound() {
     let started = Instant::now();
     let waiter = tokio::spawn(async move {
         write_job!(backend, request.clone(), |tx| async {
-            q("INSERT INTO t(id, v) VALUES(1, 'escalated')").execute_tx(tx).await?;
+            q("INSERT INTO t(id, v) VALUES(1, 'escalated')")
+                .execute_tx(tx)
+                .await?;
             Ok::<_, StoreError>(Instant::now())
         })
     });
@@ -951,9 +1006,15 @@ async fn g1_an_escalated_normal_wait_is_served_within_the_priority_bound() {
     let after_raise = done_at.duration_since(raised_at);
     let pending = f.writer.stats().in_flight;
     assert!(pending >= 100, "the backlog drained first: {pending}");
-    assert!(after_raise < Duration::from_millis(250), "escalated wait {after_raise:?}");
+    assert!(
+        after_raise < Duration::from_millis(250),
+        "escalated wait {after_raise:?}"
+    );
     assert_eq!(f.writer.stats().escalations, 1);
-    eprintln!("G1: escalated after {after_raise:?} (total {:?}), backlog still {pending}", started.elapsed());
+    eprintln!(
+        "G1: escalated after {after_raise:?} (total {:?}), backlog still {pending}",
+        started.elapsed()
+    );
     for task in backlog {
         task.await.unwrap().unwrap();
     }
@@ -969,14 +1030,20 @@ async fn g1_an_escalation_raised_before_the_wait_uses_the_priority_lane() {
     let backend = f.backend.clone();
     let result: Result<(), StoreError> = async move {
         write_job!(backend, request.clone(), |tx| async {
-            q("INSERT INTO t(id, v) VALUES(1, 'x')").execute_tx(tx).await?;
+            q("INSERT INTO t(id, v) VALUES(1, 'x')")
+                .execute_tx(tx)
+                .await?;
             Ok::<_, StoreError>(())
         })
     }
     .await;
     result.unwrap();
     let stats = f.writer.stats();
-    assert_eq!((stats.escalations, stats.priority_jobs), (1, 1), "{stats:?}");
+    assert_eq!(
+        (stats.escalations, stats.priority_jobs),
+        (1, 1),
+        "{stats:?}"
+    );
 }
 
 /// G2: a sustained priority stream cannot starve the normal lane: normal jobs
@@ -991,7 +1058,9 @@ async fn g2_sustained_priority_load_does_not_starve_the_normal_lane() {
         flood.push(tokio::spawn(async move {
             let mut n = 0i64;
             while !stop.load(Ordering::Relaxed) {
-                insert(&backend, Lane::Priority, 1_000_000 + worker * 100_000 + n).await.unwrap();
+                insert(&backend, Lane::Priority, 1_000_000 + worker * 100_000 + n)
+                    .await
+                    .unwrap();
                 n += 1;
             }
             n
@@ -1012,9 +1081,15 @@ async fn g2_sustained_priority_load_does_not_starve_the_normal_lane() {
     let stats = f.writer.stats();
     // 32 priority writers keep the priority lane non-empty; each normal job
     // waits at most PRIORITY_RUN priority jobs plus one commit.
-    assert!(worst < Duration::from_millis(500), "normal wait under priority flood {worst:?}");
+    assert!(
+        worst < Duration::from_millis(500),
+        "normal wait under priority flood {worst:?}"
+    );
     assert!(stats.normal_share_grants >= 1, "{stats:?}");
-    assert!(priority_done > 40, "the priority lane kept running: {priority_done}");
+    assert!(
+        priority_done > 40,
+        "the priority lane kept running: {priority_done}"
+    );
     // Priority work is grouped: fewer commits than priority jobs.
     assert!(stats.commits < stats.jobs, "{stats:?}");
     eprintln!("G2: normal worst {worst:?} under {priority_done} priority jobs; {stats:?}");
@@ -1029,13 +1104,20 @@ async fn g4_a_broken_savepoint_runs_the_caller_in_hand_alone() {
     entered.notified().await;
     let second = spawn_insert(&f, Lane::Normal, 2);
     until_in_flight(&f.writer, 2).await;
-    f.writer.shared.fail_next_savepoint.store(true, Ordering::Release);
+    f.writer
+        .shared
+        .fail_next_savepoint
+        .store(true, Ordering::Release);
     release.notify_one();
     first.await.unwrap().unwrap();
     second.await.unwrap().unwrap();
     assert_eq!(ids(&f).await, vec![1, 2]);
     let stats = f.writer.stats();
-    assert_eq!((stats.batch_failures, stats.solo_fallbacks), (1, 1), "{stats:?}");
+    assert_eq!(
+        (stats.batch_failures, stats.solo_fallbacks),
+        (1, 1),
+        "{stats:?}"
+    );
 }
 
 /// G5: a body that loses the batch transaction (here: ends it itself, as a
@@ -1052,7 +1134,9 @@ async fn g5_a_job_that_left_the_transaction_is_failed_not_rerun() {
         write_job!(backend, Lane::Normal, |tx| async {
             // Leaves the transaction, then writes in autocommit and hides it.
             let _ = q("ROLLBACK").execute_tx(tx).await;
-            q("INSERT INTO seq(who, seen) VALUES(7, 0)").execute_tx(tx).await?;
+            q("INSERT INTO seq(who, seen) VALUES(7, 0)")
+                .execute_tx(tx)
+                .await?;
             Ok::<_, StoreError>(())
         })
     });
@@ -1061,10 +1145,16 @@ async fn g5_a_job_that_left_the_transaction_is_failed_not_rerun() {
     until_in_flight(&f.writer, 3).await;
     release.notify_one();
     first.await.unwrap().unwrap();
-    assert!(rogue.await.unwrap().is_err(), "the rogue job's caller gets an error");
+    assert!(
+        rogue.await.unwrap().is_err(),
+        "the rogue job's caller gets an error"
+    );
     after.await.unwrap().unwrap();
     // The rogue's autocommit row exists exactly once (it was not re-run).
-    let rogue_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM seq WHERE who=7").fetch_one(&f.reader).await.unwrap();
+    let rogue_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM seq WHERE who=7")
+        .fetch_one(&f.reader)
+        .await
+        .unwrap();
     assert_eq!(rogue_rows, 1);
     assert_eq!(ids(&f).await, vec![1, 3]);
     assert_eq!(f.writer.stats().left_transaction, 1);
@@ -1078,7 +1168,10 @@ async fn g6_the_writer_runs_on_the_store_runtime_not_the_callers() {
     let f = fixture(limits()).await;
     let backend = f.backend.clone();
     std::thread::spawn(move || {
-        let secondary = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let secondary = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         secondary.block_on(async move { insert(&backend, Lane::Normal, 1).await.unwrap() });
         drop(secondary);
     })
@@ -1086,7 +1179,11 @@ async fn g6_the_writer_runs_on_the_store_runtime_not_the_callers() {
     .unwrap();
     insert(&f.backend, Lane::Normal, 2).await.unwrap();
     assert_eq!(ids(&f).await, vec![1, 2]);
-    assert_eq!(f.writer.stats().writer_starts, 1, "one writer task, on the store runtime");
+    assert_eq!(
+        f.writer.stats().writer_starts,
+        1,
+        "one writer task, on the store runtime"
+    );
 }
 
 /// No regression at low concurrency: a lone write never waits for the batch
@@ -1100,7 +1197,10 @@ async fn a_lone_write_does_not_wait_for_the_batch_window() {
         insert(&f.backend, Lane::Normal, id).await.unwrap();
         worst = worst.max(started.elapsed());
     }
-    assert!(worst < Duration::from_millis(500), "lone write {worst:?} with a 30 s window");
+    assert!(
+        worst < Duration::from_millis(500),
+        "lone write {worst:?} with a 30 s window"
+    );
     assert_eq!(f.writer.stats().commits, 20);
 }
 
@@ -1119,7 +1219,10 @@ async fn one_submitters_backlog_delays_another_by_the_queue_ahead_of_it() {
         let backend = f.backend.clone();
         flood.push(tokio::spawn(async move {
             write_job!(backend, Lane::Normal, |tx| async {
-                q("INSERT INTO t(id, v) VALUES(?1, 'a')").bind(100_000 + n).execute_tx(tx).await?;
+                q("INSERT INTO t(id, v) VALUES(?1, 'a')")
+                    .bind(100_000 + n)
+                    .execute_tx(tx)
+                    .await?;
                 tokio::time::sleep(Duration::from_millis(1)).await;
                 Ok::<_, StoreError>(())
             })
@@ -1134,7 +1237,9 @@ async fn one_submitters_backlog_delays_another_by_the_queue_ahead_of_it() {
         task.await.unwrap().unwrap();
     }
     assert!(waited < WAIT_LIMIT, "{waited:?}");
-    eprintln!("fairness: one write behind {ahead} queued jobs of another submitter waited {waited:?}");
+    eprintln!(
+        "fairness: one write behind {ahead} queued jobs of another submitter waited {waited:?}"
+    );
 }
 
 // ---- real process killed mid-batch --------------------------------------------------
@@ -1146,8 +1251,14 @@ const KILL_CHILD: &str = "sqlite_live::sqlite_writer::tests::writer_child_proces
 /// answered id.
 #[test]
 fn writer_child_process() {
-    let Ok(path) = std::env::var("MW_E19_CHILD_DB") else { return };
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let Ok(path) = std::env::var("MW_E19_CHILD_DB") else {
+        return;
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
     runtime.block_on(async move {
         let pool = file_pool(Path::new(&path), 4).await;
         let writer = GroupWriter::with_limits(limits());
@@ -1160,8 +1271,14 @@ fn writer_child_process() {
                     let id = worker * 1_000_000 + n;
                     let result: Result<(), StoreError> = async {
                         write_job!(backend, Lane::Normal, |tx| async {
-                            q("INSERT INTO t(id, v) VALUES(?1, 'a')").bind(id).execute_tx(tx).await?;
-                            q("INSERT INTO seq(who, seen) VALUES(?1, 1)").bind(id).execute_tx(tx).await?;
+                            q("INSERT INTO t(id, v) VALUES(?1, 'a')")
+                                .bind(id)
+                                .execute_tx(tx)
+                                .await?;
+                            q("INSERT INTO seq(who, seen) VALUES(?1, 1)")
+                                .bind(id)
+                                .execute_tx(tx)
+                                .await?;
                             Ok::<_, StoreError>(())
                         })
                     }
@@ -1206,11 +1323,15 @@ async fn a_killed_process_loses_no_answered_job_and_half_applies_none() {
     let stdout = child.stdout.take().unwrap();
     let (lines, receiver) = std::sync::mpsc::channel::<i64>();
     std::thread::spawn(move || {
-        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
             if let Some(id) = line.strip_prefix("E19CHILD ANSWERED ")
-                && lines.send(id.trim().parse().unwrap()).is_err() {
-                    break;
-                }
+                && lines.send(id.trim().parse().unwrap()).is_err()
+            {
+                break;
+            }
         }
     });
     let mut answered = Vec::new();
@@ -1220,7 +1341,11 @@ async fn a_killed_process_loses_no_answered_job_and_half_applies_none() {
             answered.push(id);
         }
     }
-    assert!(answered.len() >= 400, "child answered {} jobs", answered.len());
+    assert!(
+        answered.len() >= 400,
+        "child answered {} jobs",
+        answered.len()
+    );
     // Kill by the child's own handle (TerminateProcess / SIGKILL), mid-stream.
     child.kill().unwrap();
     let _ = child.wait();
@@ -1228,15 +1353,30 @@ async fn a_killed_process_loses_no_answered_job_and_half_applies_none() {
         answered.push(id);
     }
     let pool = file_pool(&path, 1).await;
-    let stored: std::collections::BTreeSet<i64> =
-        sqlx::query_scalar("SELECT id FROM t").fetch_all(&pool).await.unwrap().into_iter().collect();
-    let paired: std::collections::BTreeSet<i64> =
-        sqlx::query_scalar("SELECT who FROM seq").fetch_all(&pool).await.unwrap().into_iter().collect();
+    let stored: std::collections::BTreeSet<i64> = sqlx::query_scalar("SELECT id FROM t")
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
+    let paired: std::collections::BTreeSet<i64> = sqlx::query_scalar("SELECT who FROM seq")
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
     for id in &answered {
         assert!(stored.contains(id), "answered job {id} lost");
     }
-    assert_eq!(stored, paired, "a job is stored with both rows or not at all");
-    eprintln!("kill -9: {} answered, {} stored", answered.len(), stored.len());
+    assert_eq!(
+        stored, paired,
+        "a job is stored with both rows or not at all"
+    );
+    eprintln!(
+        "kill -9: {} answered, {} stored",
+        answered.len(),
+        stored.len()
+    );
     pool.close().await;
 }
 
@@ -1245,12 +1385,20 @@ async fn a_killed_process_loses_no_answered_job_and_half_applies_none() {
 /// runs still queues and is grouped.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_idle_writer_runs_a_lone_job_as_its_own_transaction_and_still_groups_under_load() {
-    let f = fixture(Limits { max_time: Duration::from_secs(30), ..Limits::default() }).await;
+    let f = fixture(Limits {
+        max_time: Duration::from_secs(30),
+        ..Limits::default()
+    })
+    .await;
     for id in 0..10 {
         insert(&f.backend, Lane::Normal, id).await.unwrap();
     }
     let stats = f.writer.stats();
-    assert_eq!((stats.solo_idle, stats.commits, stats.in_flight), (10, 0, 0), "{stats:?}");
+    assert_eq!(
+        (stats.solo_idle, stats.commits, stats.in_flight),
+        (10, 0, 0),
+        "{stats:?}"
+    );
     // Hold the idle path's transaction; arrivals meanwhile form one batch.
     let (first, entered, release) = held(&f, 100);
     entered.notified().await;
@@ -1265,6 +1413,10 @@ async fn an_idle_writer_runs_a_lone_job_as_its_own_transaction_and_still_groups_
         task.await.unwrap().unwrap();
     }
     let stats = f.writer.stats();
-    assert_eq!((stats.solo_idle, stats.commits, stats.jobs), (11, 1, 16), "{stats:?}");
+    assert_eq!(
+        (stats.solo_idle, stats.commits, stats.jobs),
+        (11, 1, 16),
+        "{stats:?}"
+    );
     assert_eq!(ids(&f).await.len(), 27);
 }

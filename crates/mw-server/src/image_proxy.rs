@@ -760,19 +760,19 @@ pub(crate) fn hit_percent() -> Option<u8> {
 #[path = "remote_image_tier.rs"]
 pub(super) mod tier;
 
-#[path = "remote_image_swr.rs"]
-pub(crate) mod swr;
 #[path = "remote_image_resize.rs"]
 pub(crate) mod resize;
+#[path = "remote_image_swr.rs"]
+pub(crate) mod swr;
 
 #[path = "remote_image_adaptive.rs"]
 pub(super) mod adaptive;
+#[path = "remote_image_capacity.rs"]
+pub(super) mod capacity;
 #[path = "remote_image_history.rs"]
 pub(crate) mod history;
 #[path = "remote_image_latency.rs"]
 pub(crate) mod latency;
-#[path = "remote_image_capacity.rs"]
-pub(super) mod capacity;
 #[path = "remote_image_resources.rs"]
 pub(super) mod resources;
 
@@ -843,10 +843,7 @@ pub(crate) fn requested_priority(headers: &HeaderMap, query: Option<&str>) -> bo
     let rfc9218 = headers
         .get("priority")
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| {
-            v.split(',')
-                .any(|p| matches!(p.trim(), "u=0" | "u=1"))
-        });
+        .is_some_and(|v| v.split(',').any(|p| matches!(p.trim(), "u=0" | "u=1")));
     let queried = query.is_some_and(|q| q.split('&').any(|p| p == "priority=high"));
     named || rfc9218 || queried
 }
@@ -1195,7 +1192,11 @@ async fn proxy_image_inner(
         let found = tier
             .lookup_swr(&key.route, &key.url, key.ctx, policy.image_tier.stale_secs)
             .await?;
-        swr::note(if found.stale { swr::Kind::Stale } else { swr::Kind::Hit });
+        swr::note(if found.stale {
+            swr::Kind::Stale
+        } else {
+            swr::Kind::Hit
+        });
         if found.stale {
             swr::spawn_for(
                 &state,
@@ -1213,9 +1214,15 @@ async fn proxy_image_inner(
         let (etag, png) = (found.etag, found.png);
         record_cache(true);
         if if_none_match(&headers, &etag) {
-            return Some(remote_content::cache_display_response(not_modified(&etag), &policy));
+            return Some(remote_content::cache_display_response(
+                not_modified(&etag),
+                &policy,
+            ));
         }
-        Some(remote_content::cache_display_response(image_response(png, etag), &policy))
+        Some(remote_content::cache_display_response(
+            image_response(png, etag),
+            &policy,
+        ))
     };
     if let Some(response) = cached_response().await {
         return response;
@@ -1309,12 +1316,18 @@ async fn proxy_image_inner(
             return response;
         }
     };
-    let remote_content::FetchedBody { raw, content_type, admission, upstream, directives } = body;
+    let remote_content::FetchedBody {
+        raw,
+        content_type,
+        admission,
+        upstream,
+        directives,
+    } = body;
 
     if let Some(why) = remote_content::type_refusal(content_type.as_deref(), &raw) {
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, why).into_response();
     }
-    let response=Box::pin(remote_content::reencode_and_answer(
+    let response = Box::pin(remote_content::reencode_and_answer(
         raw,
         Some(key),
         &policy,

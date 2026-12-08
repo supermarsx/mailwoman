@@ -50,8 +50,14 @@ async fn status(
     headers: axum::http::HeaderMap,
     Extension(dir): Extension<DirectoryHandle>,
 ) -> Response {
-    if let Err(response) = crate::authed(&state, &headers).await { return response; }
-    ([(axum::http::header::CACHE_CONTROL, "private, no-store")], Json(json!({"configured":dir.configured()}))).into_response()
+    if let Err(response) = crate::authed(&state, &headers).await {
+        return response;
+    }
+    (
+        [(axum::http::header::CACHE_CONTROL, "private, no-store")],
+        Json(json!({"configured":dir.configured()})),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Deserialize)]

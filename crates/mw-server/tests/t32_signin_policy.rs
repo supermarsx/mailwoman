@@ -185,7 +185,14 @@ async fn an_expired_pending_entry_is_not_an_admission() {
     let app = build("signin-policy-expired").await;
     set_global(&app.store, "signin.newUsers", json!("preprovisioned")).await;
     app.store
-        .put_provisioned_user(mw_mock_jmap::USER, "provisioned", None, Some(5), "fixture", 1)
+        .put_provisioned_user(
+            mw_mock_jmap::USER,
+            "provisioned",
+            None,
+            Some(5),
+            "fixture",
+            1,
+        )
         .await
         .unwrap();
     refused(&app, 403).await;

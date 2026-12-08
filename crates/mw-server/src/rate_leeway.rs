@@ -239,11 +239,19 @@ fn knob_cache() -> &'static KnobCache {
 /// the domain. A failed read cannot borrow another installation's allowances.
 pub(crate) async fn knobs(store: &Store, domain: &str) -> Knobs {
     if let Some(inputs) = crate::request_inputs::current(store).await
-        && let Some(knobs) = inputs.prepared().ok().and_then(|prepared| prepared.rate_knobs(domain)) {
-        inputs.consume(); return knobs;
+        && let Some(knobs) = inputs
+            .prepared()
+            .ok()
+            .and_then(|prepared| prepared.rate_knobs(domain))
+    {
+        inputs.consume();
+        return knobs;
     }
-    if domain.is_empty() && let Some(current)=crate::published_guard_context::current_for(store).await {
-        current.used(crate::published_guard_context::Guard::GlobalKnobs);return current.inputs.global_knobs();
+    if domain.is_empty()
+        && let Some(current) = crate::published_guard_context::current_for(store).await
+    {
+        current.used(crate::published_guard_context::Guard::GlobalKnobs);
+        return current.inputs.global_knobs();
     }
     match store.settings_read_revision().await {
         Ok(revision) => knobs_at_revision(store, domain, &revision).await,
@@ -260,13 +268,26 @@ pub(crate) async fn knobs_at_revision(
     }
     if let Some(inputs) = crate::request_inputs::current(store).await
         && let Some(source) = inputs.source()
-        && source.primary_policy_revision(store).ok().flatten().is_some_and(|current|
-            current.scope() == revision.scope() && current.number() == revision.number())
-        && let Some(knobs) = inputs.prepared().ok().and_then(|prepared| prepared.rate_knobs(domain)) {
-        inputs.consume(); return knobs;
+        && source
+            .primary_policy_revision(store)
+            .ok()
+            .flatten()
+            .is_some_and(|current| {
+                current.scope() == revision.scope() && current.number() == revision.number()
+            })
+        && let Some(knobs) = inputs
+            .prepared()
+            .ok()
+            .and_then(|prepared| prepared.rate_knobs(domain))
+    {
+        inputs.consume();
+        return knobs;
     }
-    if domain.is_empty() && let Some(current)=crate::published_guard_context::current_for(store).await {
-        current.used(crate::published_guard_context::Guard::GlobalKnobs);return current.inputs.global_knobs();
+    if domain.is_empty()
+        && let Some(current) = crate::published_guard_context::current_for(store).await
+    {
+        current.used(crate::published_guard_context::Guard::GlobalKnobs);
+        return current.inputs.global_knobs();
     }
     let domain = domain.to_ascii_lowercase();
     knob_cache()
@@ -538,7 +559,10 @@ pub(crate) fn gate_snapshot() -> Value {
     let buckets = |counts: &[AtomicU64; GATE_BUCKETS_MS.len() + 1]| {
         let mut out = serde_json::Map::new();
         for (i, top) in GATE_BUCKETS_MS.iter().enumerate() {
-            out.insert(format!("le{top}ms"), json!(counts[i].load(Ordering::Relaxed)));
+            out.insert(
+                format!("le{top}ms"),
+                json!(counts[i].load(Ordering::Relaxed)),
+            );
         }
         out.insert(
             "over5000ms".into(),
@@ -852,7 +876,10 @@ mod tests {
         let gate = Gate::new("jmapExport");
         let stats = &gate_stats()[class_index("jmapExport")];
         let sum = |counts: &[AtomicU64; GATE_BUCKETS_MS.len() + 1]| {
-            counts.iter().map(|n| n.load(Ordering::Relaxed)).sum::<u64>()
+            counts
+                .iter()
+                .map(|n| n.load(Ordering::Relaxed))
+                .sum::<u64>()
         };
         let (held_before, waited_before) = (sum(&stats.hold), sum(&stats.wait));
         let a = gate.acquire("acct", 2, 3, Duration::ZERO).await.unwrap();
@@ -884,7 +911,10 @@ mod tests {
                 inherited: false,
             }]
         };
-        assert_eq!(Knobs::from_rows(&rows(Value::Null)).jmap_global, auto_jmap_global());
+        assert_eq!(
+            Knobs::from_rows(&rows(Value::Null)).jmap_global,
+            auto_jmap_global()
+        );
         assert_eq!(Knobs::from_rows(&rows(json!(300))).jmap_global, 300);
         // Per-account stays 8.
         assert_eq!(Knobs::from_rows(&rows(Value::Null)).jmap_per_account, 8);

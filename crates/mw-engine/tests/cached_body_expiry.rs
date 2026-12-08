@@ -14,10 +14,20 @@ struct Remote {
     calls: AtomicUsize,
     store: Store,
     flag_on_fetch: std::sync::Mutex<Option<String>>,
-    pause_fetch: std::sync::Mutex<Option<(tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>)>>,
+    pause_fetch: std::sync::Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        )>,
+    >,
 }
 impl Remote {
-    fn pause_next_fetch(&self) -> (tokio::sync::oneshot::Receiver<()>, tokio::sync::oneshot::Sender<()>) {
+    fn pause_next_fetch(
+        &self,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
         let (started, wait_started) = tokio::sync::oneshot::channel();
         let (release, wait_release) = tokio::sync::oneshot::channel();
         *self.pause_fetch.lock().unwrap() = Some((started, wait_release));
@@ -53,7 +63,9 @@ impl AccountBackend for Remote {
         }
         let changed = { self.flag_on_fetch.lock().unwrap().take() };
         if let Some(id) = changed {
-            self.store.set_flags(&id, &serde_json::to_string(&[Flag::Seen]).unwrap()).await?;
+            self.store
+                .set_flags(&id, &serde_json::to_string(&[Flag::Seen]).unwrap())
+                .await?;
         }
         Ok(refs
             .iter()
@@ -136,7 +148,10 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         })
         .await
         .unwrap();
-    let mut original:serde_json::Value = serde_json::from_slice(&mw_engine::encode_message_envelope(&mw_mime::parse(RAW).unwrap().email,RAW)).unwrap();
+    let mut original: serde_json::Value = serde_json::from_slice(
+        &mw_engine::encode_message_envelope(&mw_mime::parse(RAW).unwrap().email, RAW),
+    )
+    .unwrap();
     original["_mailwomanAttachmentSchema"] = json!(1);
     original["futureMetadata"] = json!({"retain":true});
     let encoded = serde_json::to_vec(&original).unwrap();
@@ -185,36 +200,109 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         .execute(&pool)
         .await
         .unwrap();
-    let other = store.create_account(&NewAccount {
-        kind: AccountKind::Imap, host: "example.invalid", port: 993,
-        tls: "implicit", username: "other@example.invalid", sync_policy_json: "{}",
-    }, &Credentials { username: "other@example.invalid".into(), password: "fixture".into() }).await.unwrap();
-    engine.register_backend(other.clone(), AccountRuntime::new(
-        backend.clone(), Arc::new(NoSend), "other@example.invalid",
-    ));
-    let foreign = engine.handle_jmap(&other, &json!({"methodCalls":[["Email/get",{
+    let other = store
+        .create_account(
+            &NewAccount {
+                kind: AccountKind::Imap,
+                host: "example.invalid",
+                port: 993,
+                tls: "implicit",
+                username: "other@example.invalid",
+                sync_policy_json: "{}",
+            },
+            &Credentials {
+                username: "other@example.invalid".into(),
+                password: "fixture".into(),
+            },
+        )
+        .await
+        .unwrap();
+    engine.register_backend(
+        other.clone(),
+        AccountRuntime::new(backend.clone(), Arc::new(NoSend), "other@example.invalid"),
+    );
+    let foreign = engine
+        .handle_jmap(
+            &other,
+            &json!({"methodCalls":[["Email/get",{
         "accountId":other,"ids":[id,id],"properties":["id","bodyValues","mailwomanMentions"],
         "fetchAllBodyValues":true,"mailwomanBodyUse":true
-    },"foreign"]]})).await;
+    },"foreign"]]}),
+        )
+        .await;
     let denied = &foreign["methodResponses"][0][1];
     assert_eq!(denied["list"], json!([]));
-    assert_eq!(denied["notFound"], json!([id,id]));
-    assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at, Some(1),
-        "a foreign explicit reader must not renew the aged body lease");
+    assert_eq!(denied["notFound"], json!([id, id]));
+    assert_eq!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at,
+        Some(1),
+        "a foreign explicit reader must not renew the aged body lease"
+    );
     assert_eq!(backend.calls.load(Ordering::SeqCst), 0);
     let text_part = original["textBody"][0]["partId"].as_str().unwrap();
     let text_blob = format!("{id}.{text_part}");
-    assert_eq!(engine.fetch_blob_with_body_use(&account, &id, false).await.unwrap().unwrap().bytes, RAW);
-    assert!(!engine.fetch_blob_with_body_use(&account, &text_blob, false).await.unwrap().unwrap().bytes.is_empty());
-    assert!(engine.fetch_blob_with_body_use(&other, &text_blob, false).await.unwrap().is_none());
+    assert_eq!(
+        engine
+            .fetch_blob_with_body_use(&account, &id, false)
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes,
+        RAW
+    );
+    assert!(
+        !engine
+            .fetch_blob_with_body_use(&account, &text_blob, false)
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes
+            .is_empty()
+    );
+    assert!(
+        engine
+            .fetch_blob_with_body_use(&other, &text_blob, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(backend.calls.load(Ordering::SeqCst), 0);
-    assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at, Some(1),
-        "background whole-message/part downloads must preserve aged inactivity");
-    assert_eq!(engine.fetch_blob(&account, &id).await.unwrap().unwrap().bytes, RAW);
-    assert!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at.unwrap() > 1,
-        "ordinary downloads retain their default genuine-use renewal");
+    assert_eq!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at,
+        Some(1),
+        "background whole-message/part downloads must preserve aged inactivity"
+    );
+    assert_eq!(
+        engine
+            .fetch_blob(&account, &id)
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes,
+        RAW
+    );
+    assert!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at
+            .unwrap()
+            > 1,
+        "ordinary downloads retain their default genuine-use renewal"
+    );
     sqlx::query("UPDATE message_body_cache_lease SET last_used_at=1")
-        .execute(&pool).await.unwrap();
+        .execute(&pool)
+        .await
+        .unwrap();
     let prefetch=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id],"properties":["id","bodyValues"],"fetchHTMLBodyValues":true,"mailwomanBodyUse":false},"p"]]})).await;
     assert_eq!(prefetch["methodResponses"][0][0], "Email/get");
     assert_eq!(
@@ -314,22 +402,78 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
     }
     // A schema-reset deployment may have no index left. Repair recovers owned
     // expired MIME from the already-authenticated backend without reader use.
-    let repair=engine.reconcile_search_index().await.unwrap().unwrap();
-    assert_eq!(repair.indexed,1);assert_eq!(repair.failed,0);
-    let publication=engine.index_publication_status();assert!(!publication.poisoned);assert!(!publication.requires_full_rebuild);assert_eq!(publication.pending_repair_messages,0);
-    for text in ["Recoverable","from:sender","body:remote"] {let response=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/query",{"accountId":account,"filter":{"text":text}},"q"]]})).await;assert_eq!(response["methodResponses"][0][1]["ids"],json!([id]),"ordinary search after real source recovery: {response}");}
+    let repair = engine.reconcile_search_index().await.unwrap().unwrap();
+    assert_eq!(repair.indexed, 1);
+    assert_eq!(repair.failed, 0);
+    let publication = engine.index_publication_status();
+    assert!(!publication.poisoned);
+    assert!(!publication.requires_full_rebuild);
+    assert_eq!(publication.pending_repair_messages, 0);
+    for text in ["Recoverable", "from:sender", "body:remote"] {
+        let response=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/query",{"accountId":account,"filter":{"text":text}},"q"]]})).await;
+        assert_eq!(
+            response["methodResponses"][0][1]["ids"],
+            json!([id]),
+            "ordinary search after real source recovery: {response}"
+        );
+    }
 
-    assert_eq!(backend.calls.load(Ordering::SeqCst),1);
-    assert_eq!(engine.search().search(&mw_search::parse_query("body:remote").unwrap(),10).unwrap(),[id.clone()]);
-    assert_eq!(engine.search().account_address_doc_count(&account).unwrap(),1);
-    assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at,Some(1));
+    assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        engine
+            .search()
+            .search(&mw_search::parse_query("body:remote").unwrap(), 10)
+            .unwrap(),
+        [id.clone()]
+    );
+    assert_eq!(
+        engine.search().account_address_doc_count(&account).unwrap(),
+        1
+    );
+    assert_eq!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at,
+        Some(1)
+    );
 
-    let mut legacy=engine.search().fetch_doc(&id).unwrap().unwrap();legacy.address_version=0;legacy.from_addresses.clear();legacy.to_addresses.clear();legacy.cc_addresses.clear();engine.search().upsert(&legacy).unwrap();
-    store.expire_cached_bodies(CachedBodyExpiryOptions{max_run_ms:2000,..Default::default()},Default::default(),engine.body_refetchable_accounts()).await.unwrap();
+    let mut legacy = engine.search().fetch_doc(&id).unwrap().unwrap();
+    legacy.address_version = 0;
+    legacy.from_addresses.clear();
+    legacy.to_addresses.clear();
+    legacy.cc_addresses.clear();
+    engine.search().upsert(&legacy).unwrap();
+    store
+        .expire_cached_bodies(
+            CachedBodyExpiryOptions {
+                max_run_ms: 2000,
+                ..Default::default()
+            },
+            Default::default(),
+            engine.body_refetchable_accounts(),
+        )
+        .await
+        .unwrap();
     assert!(store.get_message(&id).await.unwrap().blob_ref.is_none());
-    let repaired=engine.reconcile_search_index().await.unwrap().unwrap();assert_eq!(repaired.failed,0);assert_eq!(backend.calls.load(Ordering::SeqCst),1,"matching immutable witness must retain prior body without another fetch");assert_eq!(engine.search().account_address_doc_count(&account).unwrap(),1);assert_eq!(engine.search().fetch_doc(&id).unwrap().unwrap().body,legacy.body);
+    let repaired = engine.reconcile_search_index().await.unwrap().unwrap();
+    assert_eq!(repaired.failed, 0);
+    assert_eq!(
+        backend.calls.load(Ordering::SeqCst),
+        1,
+        "matching immutable witness must retain prior body without another fetch"
+    );
+    assert_eq!(
+        engine.search().account_address_doc_count(&account).unwrap(),
+        1
+    );
+    assert_eq!(
+        engine.search().fetch_doc(&id).unwrap().unwrap().body,
+        legacy.body
+    );
     assert!(store.get_message(&id).await.unwrap().blob_ref.is_none());
-    backend.calls.store(0,Ordering::SeqCst);
+    backend.calls.store(0, Ordering::SeqCst);
     let request = json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id,"unknown",id],"properties":["id","bodyValues","keywords"],"fetchHTMLBodyValues":true,"mailwomanBodyUse":false},"p"]]});
     let open = || {
         let (engine, account, request) = (engine.clone(), account.clone(), request.clone());
@@ -337,7 +481,10 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
     };
     let (started, _release) = backend.pause_next_fetch();
     let cancelled = tokio::spawn(open());
-    tokio::time::timeout(std::time::Duration::from_secs(15), started).await.unwrap().unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(15), started)
+        .await
+        .unwrap()
+        .unwrap();
     cancelled.abort();
     assert!(cancelled.await.unwrap_err().is_cancelled());
     assert_eq!(backend.calls.swap(0, Ordering::SeqCst), 1);
@@ -345,9 +492,18 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
     *backend.flag_on_fetch.lock().unwrap() = Some(id.clone());
     let (started, release) = backend.pause_next_fetch();
     let mut readers = tokio::task::JoinSet::new();
-    for _ in 0..8 { readers.spawn(open()); }
-    tokio::time::timeout(std::time::Duration::from_secs(15), started).await.unwrap().unwrap();
-    assert!(tokio::time::timeout(std::time::Duration::from_millis(100), readers.join_next()).await.is_err());
+    for _ in 0..8 {
+        readers.spawn(open());
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(15), started)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), readers.join_next())
+            .await
+            .is_err()
+    );
     release.send(()).unwrap();
     while let Some(response) = readers.join_next().await {
         let prefetch = response.unwrap();
@@ -359,9 +515,20 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         assert_eq!(page["list"][0]["bodyValues"], original["bodyValues"]);
         assert_eq!(page["list"][0]["keywords"]["$seen"], true);
     }
-    assert_eq!(backend.calls.load(Ordering::SeqCst), 1, "eight overlapping opens share one upstream fetch");
-    assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at, Some(1),
-        "speculation must not renew actual reader activity");
+    assert_eq!(
+        backend.calls.load(Ordering::SeqCst),
+        1,
+        "eight overlapping opens share one upstream fetch"
+    );
+    assert_eq!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at,
+        Some(1),
+        "speculation must not renew actual reader activity"
+    );
     let prefetched: serde_json::Value = serde_json::from_slice(
         &store
             .get_account_envelope(&account, &id)
@@ -370,8 +537,10 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(prefetched["bodyValues"], original["bodyValues"],
-        "prefetch must hydrate the sealed payload without extending retention");
+    assert_eq!(
+        prefetched["bodyValues"], original["bodyValues"],
+        "prefetch must hydrate the sealed payload without extending retention"
+    );
     let standard=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id],"properties":["id","bodyValues"],"fetchHTMLBodyValues":true},"s"]]})).await;
     assert_eq!(standard["methodResponses"][0][0], "Email/get");
     assert_eq!(
@@ -379,13 +548,28 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
         "the actual standard reader response must contain restored text and HTML"
     );
     sqlx::query("UPDATE message_body_cache_lease SET last_used_at=1")
-        .execute(&pool).await.unwrap();
-    let only_id = engine.handle_jmap(&account, &json!({"methodCalls":[["Email/get",{
+        .execute(&pool)
+        .await
+        .unwrap();
+    let only_id = engine
+        .handle_jmap(
+            &account,
+            &json!({"methodCalls":[["Email/get",{
         "accountId":account,"ids":[id],"properties":["id"],"mailwomanBodyUse":true
-    },"body-use"]]})).await;
+    },"body-use"]]}),
+        )
+        .await;
     assert_eq!(only_id["methodResponses"][0][1]["list"], json!([{"id":id}]));
-    assert!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at.unwrap() > 1,
-        "id-only reader intent must still renew the body lease");
+    assert!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at
+            .unwrap()
+            > 1,
+        "id-only reader intent must still renew the body lease"
+    );
     let restored: serde_json::Value = serde_json::from_slice(
         &store
             .get_account_envelope(&account, &id)
@@ -433,10 +617,25 @@ async fn explicit_reader_restores_expired_body_and_background_download_does_not_
             .detached_messages,
         1
     );
-    assert!(!engine.fetch_blob_with_body_use(&account, &text_blob, false).await.unwrap().unwrap().bytes.is_empty());
+    assert!(
+        !engine
+            .fetch_blob_with_body_use(&account, &text_blob, false)
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes
+            .is_empty()
+    );
     assert_eq!(backend.calls.load(Ordering::SeqCst), 2);
-    assert_eq!(store.cached_body_expiry_stats().await.unwrap().oldest_use_at, Some(1),
-        "background download refill must not reset the existing source lease");
+    assert_eq!(
+        store
+            .cached_body_expiry_stats()
+            .await
+            .unwrap()
+            .oldest_use_at,
+        Some(1),
+        "background download refill must not reset the existing source lease"
+    );
     let opened=engine.handle_jmap(&account,&json!({"methodCalls":[["Email/get",{"accountId":account,"ids":[id],"properties":["id","subject"],"mailwomanBodyUse":true},"r"]]})).await;
     assert_eq!(opened["methodResponses"][0][0], "Email/get");
     assert_eq!(backend.calls.load(Ordering::SeqCst), 2);

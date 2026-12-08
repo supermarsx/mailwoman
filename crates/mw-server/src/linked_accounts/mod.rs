@@ -92,7 +92,9 @@ pub(crate) async fn enabled(
         .await
         .map_err(unavailable)?;
     Ok(settings.len() == keys.len()
-        && settings.iter().all(|value| value.as_ref().and_then(|v| v.value.as_bool()) == Some(true)))
+        && settings
+            .iter()
+            .all(|value| value.as_ref().and_then(|v| v.value.as_bool()) == Some(true)))
 }
 async fn supported(state: &AppState, session: &mw_store::Session) -> Result<bool, Response> {
     Ok(session.jmap_url == "engine"
@@ -126,8 +128,15 @@ async fn require_enabled(state: &AppState, session: &mw_store::Session) -> Resul
     // no other session's sign-in or sign-out ends this pass. Only a pass is
     // kept, so a refusal is always fresh.
     let key = memo::Key::of(state, session);
-    let witness = state.store.session_identity_witness(&session.id).await.map_err(unavailable)?;
-    if witness.as_ref().is_some_and(|witness| memo::passed(&key, witness)) {
+    let witness = state
+        .store
+        .session_identity_witness(&session.id)
+        .await
+        .map_err(unavailable)?;
+    if witness
+        .as_ref()
+        .is_some_and(|witness| memo::passed(&key, witness))
+    {
         return Ok(());
     }
     memo::note_resolution();

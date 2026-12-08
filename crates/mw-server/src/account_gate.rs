@@ -349,23 +349,33 @@ async fn applicable(
     let (exact, scans) = spellings(&subjects(names));
     let mut ordered = Vec::new();
     for subject in subjects(&all).into_iter().chain(exact) {
-        if !ordered.contains(&subject) { ordered.push(subject); }
+        if !ordered.contains(&subject) {
+            ordered.push(subject);
+        }
     }
     // Keep this fresh read at the existing late flags boundary. Batch only
     // exact keys; legacy bare/IDNA prefix scans retain their original behavior.
     let mut keys = Vec::new();
     for subject in &ordered {
         keys.push(flags_key(&flag_subject(subject)));
-        if flag_subject(subject) != *subject { keys.push(flags_key(subject)); }
+        if flag_subject(subject) != *subject {
+            keys.push(flags_key(subject));
+        }
     }
     let stored = store.get_settings_exact(&keys).await?;
     for subject in ordered {
         let normalized = flag_subject(&subject);
         // Parse in the original subject order. An existing normalized record
         // wins even if its legacy exact-spelling counterpart is corrupt.
-        let raw = stored.get(&flags_key(&normalized))
-            .or_else(|| (normalized != subject).then(|| stored.get(&flags_key(&subject))).flatten());
-        let flags = raw.map(|value| parse_flags(value)).transpose()?.unwrap_or_default();
+        let raw = stored.get(&flags_key(&normalized)).or_else(|| {
+            (normalized != subject)
+                .then(|| stored.get(&flags_key(&subject)))
+                .flatten()
+        });
+        let flags = raw
+            .map(|value| parse_flags(value))
+            .transpose()?
+            .unwrap_or_default();
         out.push(Applies {
             subject,
             flags,
@@ -419,7 +429,8 @@ async fn gate_for(store: &Store, ids: &[&str], names: &[&str]) -> Result<Account
         // upgrade check must not hide a subsequently disabled domain or alias.
         let (identity, domain_state) = if name.trim().contains('@') {
             let snapshot = crate::domain_config::identity_snapshot(store, name)
-                .await.map_err(StoreError::Corrupt)?;
+                .await
+                .map_err(StoreError::Corrupt)?;
             let state = if snapshot.matches_existing_identity(name) {
                 match snapshot.row.as_ref() {
                     Some(row) if row.enabled => mw_store::DomainSigninState::Enabled,
@@ -436,7 +447,8 @@ async fn gate_for(store: &Store, ids: &[&str], names: &[&str]) -> Result<Account
         } else {
             // Existing bare-name preferred-domain semantics remain unchanged.
             let identity = crate::domain_config::canonical(store, name, None)
-                .await.map_err(StoreError::Corrupt)?;
+                .await
+                .map_err(StoreError::Corrupt)?;
             let state = store.domain_signin_state(&identity.domain).await?;
             (identity, state)
         };
@@ -448,7 +460,10 @@ async fn gate_for(store: &Store, ids: &[&str], names: &[&str]) -> Result<Account
             _ => {}
         }
     }
-    let addresses = directory_addresses.iter().map(String::as_str).collect::<Vec<_>>();
+    let addresses = directory_addresses
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>();
     if store.directory_access_held_any(&addresses).await? {
         gate.disabled = true;
     }
@@ -507,12 +522,17 @@ pub(crate) async fn for_session(
     session: &Session,
 ) -> Result<AccountGate, StoreError> {
     if let Some(inputs) = crate::request_inputs::current(store).await
-        && inputs.matches_session(session) {
+        && inputs.matches_session(session)
+    {
         return inputs.gate(false);
     }
     let names = session_names(store, session).await?;
     let mut seen = std::collections::HashSet::new();
-    let unique: Vec<&str> = names.iter().map(String::as_str).filter(|name|seen.insert(*name)).collect();
+    let unique: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|name| seen.insert(*name))
+        .collect();
     if let Some(gate) = final_snapshot::try_gate(store, &[&session.account_id], &unique).await? {
         return Ok(gate);
     }
@@ -555,7 +575,11 @@ async fn gate_for_names(
     names: &[String],
 ) -> Result<AccountGate, StoreError> {
     let mut seen = std::collections::HashSet::new();
-    let names: Vec<&str> = names.iter().map(String::as_str).filter(|name| seen.insert(*name)).collect();
+    let names: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|name| seen.insert(*name))
+        .collect();
     gate_for(store, &[account_id], &names).await
 }
 
@@ -567,7 +591,10 @@ pub(crate) async fn for_account(
     account_id: &str,
 ) -> Result<AccountGate, StoreError> {
     if let Some(inputs) = crate::request_inputs::current(store).await
-        && inputs.source().is_some_and(|source| source.account_id() == account_id) {
+        && inputs
+            .source()
+            .is_some_and(|source| source.account_id() == account_id)
+    {
         return inputs.gate(true);
     }
     let names = principal_names(store, account_id).await?;
@@ -662,126 +689,306 @@ pub(crate) fn unavailable(what: &str, e: impl std::fmt::Display) -> Response {
 mod tests {
     #[tokio::test]
     async fn exact_flags_batch_is_one_fresh_read_and_preserves_precedence() {
-        let store = Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let store = Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
         write_flags(&store, "acct", disabled()).await.unwrap();
-        store.set_setting(&flags_key("Alice@EXAMPLE.ORG"), "corrupt ignored legacy row").await.unwrap();
-        write_flags(&store, "alice@example.org", UserFeatureFlags { force_password_change:true, ..Default::default() }).await.unwrap();
+        store
+            .set_setting(
+                &flags_key("Alice@EXAMPLE.ORG"),
+                "corrupt ignored legacy row",
+            )
+            .await
+            .unwrap();
+        write_flags(
+            &store,
+            "alice@example.org",
+            UserFeatureFlags {
+                force_password_change: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         let (legacy, old_reads) = mw_store::pool_telemetry::measure_queries(async {
-            Ok::<_,StoreError>(vec![read_flags(&store,"acct").await?, read_flags(&store,"alice@example.org").await?])
-        }).await;
-        let (batch, new_reads) = mw_store::pool_telemetry::measure_queries(applicable(&store,&["acct"],&["Alice@EXAMPLE.ORG"])).await;
-        assert_eq!(old_reads.read.calls,2);
-        assert_eq!(new_reads.read.calls,1);
-        assert_eq!(legacy.unwrap(),batch.unwrap().into_iter().map(|row|row.flags).collect::<Vec<_>>());
-        store.set_setting(&flags_key("alice@example.org"), "corrupt normalized row").await.unwrap();
-        assert!(applicable(&store,&["acct"],&["Alice@EXAMPLE.ORG"]).await.is_err());
+            Ok::<_, StoreError>(vec![
+                read_flags(&store, "acct").await?,
+                read_flags(&store, "alice@example.org").await?,
+            ])
+        })
+        .await;
+        let (batch, new_reads) = mw_store::pool_telemetry::measure_queries(applicable(
+            &store,
+            &["acct"],
+            &["Alice@EXAMPLE.ORG"],
+        ))
+        .await;
+        assert_eq!(old_reads.read.calls, 2);
+        assert_eq!(new_reads.read.calls, 1);
+        assert_eq!(
+            legacy.unwrap(),
+            batch
+                .unwrap()
+                .into_iter()
+                .map(|row| row.flags)
+                .collect::<Vec<_>>()
+        );
+        store
+            .set_setting(&flags_key("alice@example.org"), "corrupt normalized row")
+            .await
+            .unwrap();
+        assert!(
+            applicable(&store, &["acct"], &["Alice@EXAMPLE.ORG"])
+                .await
+                .is_err()
+        );
         store.close().await;
-        assert!(applicable(&store,&["acct"],&["alice@example.org"]).await.is_err());
+        assert!(
+            applicable(&store, &["acct"], &["alice@example.org"])
+                .await
+                .is_err()
+        );
     }
     // Frozen pre-batch reference: this is retained only to prove security
     // decisions and actual query reduction against the previous fresh readers.
-async fn legacy_gate_for(store: &Store, ids: &[&str], names: &[&str]) -> Result<AccountGate, StoreError> {
-    let mut gate = AccountGate::default();
-    let subject = mw_store::settings_policy::SettingSubject {
-        personal_owner: None,
-        domain: "",
-        account_id: "",
-        address: "",
-    };
-    let listed = crate::settings_registry::effective_for(store, "signin.domainMode", &subject)
-        .await?
-        .is_some_and(|value| value.value == "listed");
-    for name in names {
-        let identity = crate::domain_config::canonical(store, name, None)
-            .await
-            .map_err(StoreError::Corrupt)?;
-        let supplied = flag_subject(name);
-        let distinct = if supplied == identity.address { 1 } else { 2 };
-        for address in [&supplied, &identity.address].into_iter().take(distinct) {
-            if store.directory_access_held(address).await? {
-                gate.disabled = true;
+    async fn legacy_gate_for(
+        store: &Store,
+        ids: &[&str],
+        names: &[&str],
+    ) -> Result<AccountGate, StoreError> {
+        let mut gate = AccountGate::default();
+        let subject = mw_store::settings_policy::SettingSubject {
+            personal_owner: None,
+            domain: "",
+            account_id: "",
+            address: "",
+        };
+        let listed = crate::settings_registry::effective_for(store, "signin.domainMode", &subject)
+            .await?
+            .is_some_and(|value| value.value == "listed");
+        for name in names {
+            let identity = crate::domain_config::canonical(store, name, None)
+                .await
+                .map_err(StoreError::Corrupt)?;
+            let supplied = flag_subject(name);
+            let distinct = if supplied == identity.address { 1 } else { 2 };
+            for address in [&supplied, &identity.address].into_iter().take(distinct) {
+                if store.directory_access_held(address).await? {
+                    gate.disabled = true;
+                }
+            }
+            match store.domain_signin_state(&identity.domain).await? {
+                mw_store::DomainSigninState::Disabled => gate.disabled = true,
+                mw_store::DomainSigninState::Unlisted if listed => gate.disabled = true,
+                _ => {}
             }
         }
-        match store.domain_signin_state(&identity.domain).await? {
-            mw_store::DomainSigninState::Disabled => gate.disabled = true,
-            mw_store::DomainSigninState::Unlisted if listed => gate.disabled = true,
-            _ => {}
+        for record in applicable(store, ids, names).await? {
+            gate.disabled |= record.flags.disabled;
+            gate.password_change_required |= record.flags.force_password_change;
         }
+        Ok(gate)
     }
-    for record in applicable(store, ids, names).await? {
-        gate.disabled |= record.flags.disabled;
-        gate.password_change_required |= record.flags.force_password_change;
-    }
-    Ok(gate)
-}
-
 
     fn domain_row(name: &str) -> mw_store::DomainConfigRow {
-        mw_store::DomainConfigRow { name:name.into(), upstream_json:"unparsed upstream".into(),
-            allowlist_json:"unparsed allowlist".into(),blocklist_json:"[]".into(),enabled:true,
-            preferred:false,settings_json:"{}".into(),updated_at:1 }
+        mw_store::DomainConfigRow {
+            name: name.into(),
+            upstream_json: "unparsed upstream".into(),
+            allowlist_json: "unparsed allowlist".into(),
+            blocklist_json: "[]".into(),
+            enabled: true,
+            preferred: false,
+            settings_json: "{}".into(),
+            updated_at: 1,
+        }
     }
 
     #[tokio::test]
     async fn fresh_domain_gate_reduces_reads_and_keeps_alias_bare_and_idna_decisions() {
-        let store=Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
-        for name in ["example.org","xn--bcher-kva.test"] {
+        let store = Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
+        for name in ["example.org", "xn--bcher-kva.test"] {
             store.put_domain_config(&domain_row(name)).await.unwrap();
         }
-        store.put_domain_alias("alias.test","example.org").await.unwrap();
-        store.set_preferred_domain(Some("example.org")).await.unwrap();
+        store
+            .put_domain_alias("alias.test", "example.org")
+            .await
+            .unwrap();
+        store
+            .set_preferred_domain(Some("example.org"))
+            .await
+            .unwrap();
         // Prime only existing revision-memoized settings metadata; authorization
         // inputs below are still freshly queried on both paths.
-        gate_for(&store,&["acct"],&["alice@example.org"]).await.unwrap();
-        let (legacy,old_reads)=mw_store::pool_telemetry::measure_queries(legacy_gate_for(&store,&["acct"],&["alice@example.org"])).await;
-        let (current,new_reads)=mw_store::pool_telemetry::measure_queries(gate_for(&store,&["acct"],&["alice@example.org"])).await;
-        assert_eq!(legacy.unwrap(),current.unwrap());
-        assert_eq!(old_reads.read.calls,new_reads.read.calls+2,"qualified domain reads must fall from three to one");
-        for names in [vec!["Alice@alias.test"],vec!["alice"],vec!["NÉW@BÜCHER.TEST"],vec!["alice@alias.test","alice@example.org"],vec!["user@absent.test"]] {
-            assert_eq!(legacy_gate_for(&store,&["acct"],&names).await.unwrap(),gate_for(&store,&["acct"],&names).await.unwrap());
+        gate_for(&store, &["acct"], &["alice@example.org"])
+            .await
+            .unwrap();
+        let (legacy, old_reads) = mw_store::pool_telemetry::measure_queries(legacy_gate_for(
+            &store,
+            &["acct"],
+            &["alice@example.org"],
+        ))
+        .await;
+        let (current, new_reads) = mw_store::pool_telemetry::measure_queries(gate_for(
+            &store,
+            &["acct"],
+            &["alice@example.org"],
+        ))
+        .await;
+        assert_eq!(legacy.unwrap(), current.unwrap());
+        assert_eq!(
+            old_reads.read.calls,
+            new_reads.read.calls + 2,
+            "qualified domain reads must fall from three to one"
+        );
+        for names in [
+            vec!["Alice@alias.test"],
+            vec!["alice"],
+            vec!["NÉW@BÜCHER.TEST"],
+            vec!["alice@alias.test", "alice@example.org"],
+            vec!["user@absent.test"],
+        ] {
+            assert_eq!(
+                legacy_gate_for(&store, &["acct"], &names).await.unwrap(),
+                gate_for(&store, &["acct"], &names).await.unwrap()
+            );
         }
-        let mut disabled=domain_row("example.org");disabled.enabled=false;
+        let mut disabled = domain_row("example.org");
+        disabled.enabled = false;
         store.put_domain_config(&disabled).await.unwrap();
-        assert!(gate_for(&store,&["acct"],&["alice@alias.test"]).await.unwrap().disabled);
-        assert_eq!(legacy_gate_for(&store,&["acct"],&["alice@alias.test"]).await.unwrap(),gate_for(&store,&["acct"],&["alice@alias.test"]).await.unwrap());
-        assert!(gate_for(&store,&["acct"],&["bad@@example.org"]).await.is_err());
-        store.close().await;assert!(gate_for(&store,&["acct"],&["alice@example.org"]).await.is_err());
+        assert!(
+            gate_for(&store, &["acct"], &["alice@alias.test"])
+                .await
+                .unwrap()
+                .disabled
+        );
+        assert_eq!(
+            legacy_gate_for(&store, &["acct"], &["alice@alias.test"])
+                .await
+                .unwrap(),
+            gate_for(&store, &["acct"], &["alice@alias.test"])
+                .await
+                .unwrap()
+        );
+        assert!(
+            gate_for(&store, &["acct"], &["bad@@example.org"])
+                .await
+                .is_err()
+        );
+        store.close().await;
+        assert!(
+            gate_for(&store, &["acct"], &["alice@example.org"])
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
     async fn fresh_account_gate_observes_independent_domain_policy_and_flag_revocation() {
-        let directory=std::env::temp_dir().join(format!("mw-account-gate-{}",uuid::Uuid::new_v4()));
-        std::fs::create_dir(&directory).unwrap();let path=directory.join("gate.db");
-        let key=mw_store::ServerKey::generate();
-        let reader=Store::open(path.to_str().unwrap(),key.clone()).await.unwrap();
-        let writer=Store::open(path.to_str().unwrap(),key).await.unwrap();
-        writer.put_domain_config(&domain_row("example.org")).await.unwrap();
-        assert!(!gate_for(&reader,&["acct"],&["alice@example.org"]).await.unwrap().disabled);
-        let mut row=domain_row("example.org");row.enabled=false;writer.put_domain_config(&row).await.unwrap();
-        assert!(gate_for(&reader,&["acct"],&["alice@example.org"]).await.unwrap().disabled);
-        row.enabled=true;writer.put_domain_config(&row).await.unwrap();
-        write_flags(&writer,"alice@example.org",disabled()).await.unwrap();
-        assert!(gate_for(&reader,&["acct"],&["alice@example.org"]).await.unwrap().disabled);
-        write_flags(&writer,"alice@example.org",UserFeatureFlags { force_password_change:true, ..Default::default() }).await.unwrap();
-        let fresh=gate_for(&reader,&["acct"],&["alice@example.org"]).await.unwrap();
-        assert!(!fresh.disabled);assert!(fresh.password_change_required);
-        writer.set_setting(&flags_key("Alice@EXAMPLE.ORG"),"ignored corrupt exact row").await.unwrap();
-        assert!(gate_for(&reader,&["acct"],&["Alice@EXAMPLE.ORG"]).await.unwrap().password_change_required);
-        writer.set_setting(&flags_key("alice@example.org"),"corrupt normalized row").await.unwrap();
-        assert!(gate_for(&reader,&["acct"],&["Alice@EXAMPLE.ORG"]).await.is_err());
-        writer.put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
-            key:"signin.domainMode".into(),global_value:Some("\"listed\"".into()),allow_user_override:false,
-            global_locked:true,updated_by:"fixture".into(),updated_at:1,
-        }).await.unwrap();
-        assert!(gate_for(&reader,&["other"],&["clear@unlisted.test"]).await.unwrap().disabled);
-        reader.close().await;writer.close().await;drop(reader);drop(writer);
+        let directory =
+            std::env::temp_dir().join(format!("mw-account-gate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("gate.db");
+        let key = mw_store::ServerKey::generate();
+        let reader = Store::open(path.to_str().unwrap(), key.clone())
+            .await
+            .unwrap();
+        let writer = Store::open(path.to_str().unwrap(), key).await.unwrap();
+        writer
+            .put_domain_config(&domain_row("example.org"))
+            .await
+            .unwrap();
+        assert!(
+            !gate_for(&reader, &["acct"], &["alice@example.org"])
+                .await
+                .unwrap()
+                .disabled
+        );
+        let mut row = domain_row("example.org");
+        row.enabled = false;
+        writer.put_domain_config(&row).await.unwrap();
+        assert!(
+            gate_for(&reader, &["acct"], &["alice@example.org"])
+                .await
+                .unwrap()
+                .disabled
+        );
+        row.enabled = true;
+        writer.put_domain_config(&row).await.unwrap();
+        write_flags(&writer, "alice@example.org", disabled())
+            .await
+            .unwrap();
+        assert!(
+            gate_for(&reader, &["acct"], &["alice@example.org"])
+                .await
+                .unwrap()
+                .disabled
+        );
+        write_flags(
+            &writer,
+            "alice@example.org",
+            UserFeatureFlags {
+                force_password_change: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let fresh = gate_for(&reader, &["acct"], &["alice@example.org"])
+            .await
+            .unwrap();
+        assert!(!fresh.disabled);
+        assert!(fresh.password_change_required);
+        writer
+            .set_setting(&flags_key("Alice@EXAMPLE.ORG"), "ignored corrupt exact row")
+            .await
+            .unwrap();
+        assert!(
+            gate_for(&reader, &["acct"], &["Alice@EXAMPLE.ORG"])
+                .await
+                .unwrap()
+                .password_change_required
+        );
+        writer
+            .set_setting(&flags_key("alice@example.org"), "corrupt normalized row")
+            .await
+            .unwrap();
+        assert!(
+            gate_for(&reader, &["acct"], &["Alice@EXAMPLE.ORG"])
+                .await
+                .is_err()
+        );
+        writer
+            .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+                key: "signin.domainMode".into(),
+                global_value: Some("\"listed\"".into()),
+                allow_user_override: false,
+                global_locked: true,
+                updated_by: "fixture".into(),
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
+        assert!(
+            gate_for(&reader, &["other"], &["clear@unlisted.test"])
+                .await
+                .unwrap()
+                .disabled
+        );
+        reader.close().await;
+        writer.close().await;
+        drop(reader);
+        drop(writer);
         // The last live-manager drop finishes its cooperative file lease on an
         // owned close thread, even after the SQL pool itself has drained.
         for attempt in 0..100 {
             match std::fs::remove_dir_all(&directory) {
                 Ok(()) => break,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
-                Err(_) if attempt < 99 => tokio::time::sleep(std::time::Duration::from_millis(10)).await,
+                Err(_) if attempt < 99 => {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await
+                }
                 Err(error) => panic!("fixture directory did not close: {error}"),
             }
         }

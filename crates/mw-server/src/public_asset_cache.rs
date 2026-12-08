@@ -147,9 +147,10 @@ fn app_paths(available: &[String], shell: Option<&[u8]>, base: &str) -> Vec<Stri
         }
     };
     push("index.html", &mut out);
-    for path in shell.map(|shell| core_paths(shell, base)).unwrap_or_else(|| {
-        vec!["sw.js".to_string(), "manifest.webmanifest".to_string()]
-    }) {
+    for path in shell
+        .map(|shell| core_paths(shell, base))
+        .unwrap_or_else(|| vec!["sw.js".to_string(), "manifest.webmanifest".to_string()])
+    {
         push(&path, &mut out);
     }
     for path in available {
@@ -251,9 +252,16 @@ impl Config {
             Some("app") => Preload::App,
             _ => out.preload,
         };
-        out.compression_enabled = v("compression.enabled").and_then(serde_json::Value::as_bool).unwrap_or(true);
-        out.brotli_enabled = v("compression.brotli").and_then(serde_json::Value::as_bool).unwrap_or(true);
-        out.compression_min_bytes = v("compression.minBytes").and_then(serde_json::Value::as_u64).filter(|n|(256..=65536).contains(n)).unwrap_or(1024) as usize;
+        out.compression_enabled = v("compression.enabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
+        out.brotli_enabled = v("compression.brotli")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
+        out.compression_min_bytes = v("compression.minBytes")
+            .and_then(serde_json::Value::as_u64)
+            .filter(|n| (256..=65536).contains(n))
+            .unwrap_or(1024) as usize;
         out
     }
 }
@@ -661,9 +669,7 @@ impl Cache {
                         .unwrap_or_default(),
                     None => mw_web_assets::web_paths()
                         .map(Cow::into_owned)
-                        .filter(|path| {
-                            !crate::error_pages::is_unsafe_asset_path(path)
-                        })
+                        .filter(|path| !crate::error_pages::is_unsafe_asset_path(path))
                         .collect(),
                 };
                 let mut plan = app_paths(
@@ -673,7 +679,10 @@ impl Cache {
                 );
                 // The shell was loaded above; it stays first only for counting.
                 plan.retain(|path| path != "index.html");
-                let catalogs = plan.iter().filter(|path| is_source_locale_pack(path)).count();
+                let catalogs = plan
+                    .iter()
+                    .filter(|path| is_source_locale_pack(path))
+                    .count();
                 self.lock().progress.catalogs = catalogs;
                 plan
             }
@@ -773,7 +782,9 @@ impl Cache {
             || !std::path::Path::new(path)
                 .components()
                 .all(|part| matches!(part, std::path::Component::Normal(_)))
-            || path.ends_with(".map") || path.ends_with(".map.gz") || path.ends_with(".map.br")
+            || path.ends_with(".map")
+            || path.ends_with(".map.gz")
+            || path.ends_with(".map.br")
             || variant == Variant::Console && path != "index.html"
         {
             return Ok(None);
@@ -826,7 +837,14 @@ impl Cache {
                     }
                     match self.workers.clone().try_acquire_owned() {
                         Ok(worker) => {
-                            let (receiver, job) = self.prepare_job(&mut s, key, Some(worker), None, true, previous.take());
+                            let (receiver, job) = self.prepare_job(
+                                &mut s,
+                                key,
+                                Some(worker),
+                                None,
+                                true,
+                                previous.take(),
+                            );
                             break (receiver, Some(job));
                         }
                         Err(_) => {
@@ -839,7 +857,8 @@ impl Cache {
                     .take()
                     .or_else(|| self.queue.clone().try_acquire_owned().ok())
                 {
-                    let (receiver, job) = self.prepare_job(&mut s, key, None, Some(queued), false, previous.take());
+                    let (receiver, job) =
+                        self.prepare_job(&mut s, key, None, Some(queued), false, previous.take());
                     break (receiver, Some(job));
                 }
                 // All dispatcher slots are taken: wait for one instead of refusing.
@@ -847,7 +866,8 @@ impl Cache {
                 s.stats.admission_waits = s.stats.admission_waits.saturating_add(1);
             }
             let waiting = Waiting(self);
-            let permit = tokio::time::timeout_at(deadline, self.queue.clone().acquire_owned()).await;
+            let permit =
+                tokio::time::timeout_at(deadline, self.queue.clone().acquire_owned()).await;
             drop(waiting);
             match permit {
                 Ok(Ok(permit)) => admission = Some(permit),
@@ -936,8 +956,7 @@ impl Cache {
             // The blocking closure owns cleanup and permits. Cancelling the HTTP waiter
             // or aborting this async dispatcher cannot release a still-running worker.
             let _ = tokio::task::spawn_blocking(move || {
-                let result =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.load()));
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.load()));
                 match result {
                     Ok(value) => job.finish(value, false),
                     Err(_) => job.finish(None, true),
@@ -1003,8 +1022,8 @@ impl Job {
         let immutable = hashed
             || matches!(&raw, Cow::Borrowed(_))
                 && !(self.key.source == Source::Pdf && self.cache.web_dir.is_some());
-        let shell_digest = (deployed.is_some() && self.key.path == "index.html")
-            .then(|| crate::asset_etag(&raw));
+        let shell_digest =
+            (deployed.is_some() && self.key.path == "index.html").then(|| crate::asset_etag(&raw));
         let raw = if self.key.variant == Variant::Raw || self.key.source == Source::Pdf {
             raw
         } else if self.key.variant == Variant::Console {
@@ -1027,26 +1046,44 @@ impl Job {
         };
         let mut prepared = Prepared::new(raw);
         prepared.immutable = immutable;
-        prepared.compressible = self.key.variant == Variant::Public && crate::public_asset_compression::eligible(&self.key.path);
-        if prepared.compressible && self.config.enabled && self.config.compression_enabled && prepared.bytes.len()>=self.config.compression_min_bytes && self.config.encodes(&prepared) {
-            prepared.encodings = crate::public_asset_compression::prepare(&prepared.bytes,self.config.brotli_enabled,self.config.budget().saturating_sub(prepared.charge),|coding|{
-                let sidecar=format!("{}{}",self.key.path,coding.suffix());
-                match (&self.key.source,&self.cache.web_dir) {
-                    (Source::Web|Source::Pdf,Some(root))=>{
-                        use std::io::Read;
-                        let path=root.join(sidecar);
-                        if !std::fs::metadata(&path).ok()?.is_file(){return None;}
-                        let file=std::fs::File::open(path).ok()?;
-                        let max=prepared.bytes.len();
-                        if file.metadata().ok()?.len()>max as u64{return None;}
-                        let mut bytes=Vec::new();file.take(max as u64+1).read_to_end(&mut bytes).ok()?;
-                        (bytes.len()<=max).then_some(Cow::Owned(bytes))
+        prepared.compressible = self.key.variant == Variant::Public
+            && crate::public_asset_compression::eligible(&self.key.path);
+        if prepared.compressible
+            && self.config.enabled
+            && self.config.compression_enabled
+            && prepared.bytes.len() >= self.config.compression_min_bytes
+            && self.config.encodes(&prepared)
+        {
+            prepared.encodings = crate::public_asset_compression::prepare(
+                &prepared.bytes,
+                self.config.brotli_enabled,
+                self.config.budget().saturating_sub(prepared.charge),
+                |coding| {
+                    let sidecar = format!("{}{}", self.key.path, coding.suffix());
+                    match (&self.key.source, &self.cache.web_dir) {
+                        (Source::Web | Source::Pdf, Some(root)) => {
+                            use std::io::Read;
+                            let path = root.join(sidecar);
+                            if !std::fs::metadata(&path).ok()?.is_file() {
+                                return None;
+                            }
+                            let file = std::fs::File::open(path).ok()?;
+                            let max = prepared.bytes.len();
+                            if file.metadata().ok()?.len() > max as u64 {
+                                return None;
+                            }
+                            let mut bytes = Vec::new();
+                            file.take(max as u64 + 1).read_to_end(&mut bytes).ok()?;
+                            (bytes.len() <= max).then_some(Cow::Owned(bytes))
+                        }
+                        (Source::Web, None) => mw_web_assets::web(&sidecar)
+                            .filter(|bytes| bytes.len() <= prepared.bytes.len()),
+                        (Source::Pdf, None) => mw_web_assets::pdf(&sidecar)
+                            .filter(|bytes| bytes.len() <= prepared.bytes.len()),
+                        _ => None,
                     }
-                    (Source::Web,None)=>mw_web_assets::web(&sidecar).filter(|bytes|bytes.len()<=prepared.bytes.len()),
-                    (Source::Pdf,None)=>mw_web_assets::pdf(&sidecar).filter(|bytes|bytes.len()<=prepared.bytes.len()),
-                    _=>None,
-                }
-            });
+                },
+            );
             prepared.charge += prepared.encodings.charge();
         }
         Some(Loaded {
@@ -1077,8 +1114,18 @@ impl Job {
             if loaded.reused {
                 s.stats.revalidated_unchanged = s.stats.revalidated_unchanged.saturating_add(1);
             } else {
-                for encoded in [value.encodings.gzip.as_ref(),value.encodings.brotli.as_ref()].into_iter().flatten() {
-                    if encoded.generated {s.stats.generated_encodings=s.stats.generated_encodings.saturating_add(1);}else{s.stats.validated_sidecars=s.stats.validated_sidecars.saturating_add(1);}
+                for encoded in [
+                    value.encodings.gzip.as_ref(),
+                    value.encodings.brotli.as_ref(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if encoded.generated {
+                        s.stats.generated_encodings = s.stats.generated_encodings.saturating_add(1);
+                    } else {
+                        s.stats.validated_sidecars = s.stats.validated_sidecars.saturating_add(1);
+                    }
                 }
             }
             // A changed deployed shell means a new build: drop the old set under a

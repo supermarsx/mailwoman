@@ -4,12 +4,20 @@
 //! Session below lives in this request's scope, never in the worker, and is not
 //! an authentication result. Original callers still perform their checks.
 use crate::{AppState, feature_gate::native_metadata_admission::publication::Published};
-use axum::{extract::{Request, State}, http::{Method, StatusCode, header},
-    middleware::Next, response::{IntoResponse, Response}, Json};
-use mw_store::{Session, Store, authority_publication::NativeAuthorityFence};
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
-use tokio::sync::OnceCell;
+use axum::{
+    Json,
+    extract::{Request, State},
+    http::{Method, StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
 use mw_store::authority_publication::mirror::MirrorGen;
+use mw_store::{Session, Store, authority_publication::NativeAuthorityFence};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+use tokio::sync::OnceCell;
 
 /// t34 bounded-staleness guard snapshot (`MW_GUARD_SNAPSHOT`).
 #[path = "guard_snapshot.rs"]
@@ -24,27 +32,52 @@ pub(crate) struct Environment {
 }
 impl Environment {
     pub(crate) fn capture() -> Option<Self> {
-        let names = crate::settings_registry::REGISTRY.iter().filter_map(|d| d.env.map(|v| v.0))
-            .chain(["MW_PUBLIC_URL"]).collect::<std::collections::BTreeSet<_>>();
-        if names.len() > 128 { return None; }
-        let mut values = names.into_iter().enumerate().map(|(index, n)| (n, (index as u8, None)))
+        let names = crate::settings_registry::REGISTRY
+            .iter()
+            .filter_map(|d| d.env.map(|v| v.0))
+            .chain(["MW_PUBLIC_URL"])
+            .collect::<std::collections::BTreeSet<_>>();
+        if names.len() > 128 {
+            return None;
+        }
+        let mut values = names
+            .into_iter()
+            .enumerate()
+            .map(|(index, n)| (n, (index as u8, None)))
             .collect::<std::collections::BTreeMap<_, _>>();
         let mut bytes = 0usize;
         for (name, value) in std::env::vars_os() {
-            let Some(name) = name.to_str() else { continue; };
+            let Some(name) = name.to_str() else {
+                continue;
+            };
             let key = values.get_key_value(name).map(|(key, _)| *key).or_else(|| {
-                if cfg!(windows) { values.keys().find(|key| key.eq_ignore_ascii_case(name)).copied() }
-                else { None }
+                if cfg!(windows) {
+                    values
+                        .keys()
+                        .find(|key| key.eq_ignore_ascii_case(name))
+                        .copied()
+                } else {
+                    None
+                }
             });
-            let Some((_, slot)) = key.and_then(|key| values.get_mut(key)) else { continue; };
+            let Some((_, slot)) = key.and_then(|key| values.get_mut(key)) else {
+                continue;
+            };
             bytes = bytes.checked_add(value.len())?;
-            if slot.is_some() || value.len() > 8192 || bytes > 65536 { return None; }
+            if slot.is_some() || value.len() > 8192 || bytes > 65536 {
+                return None;
+            }
             *slot = Some(value);
         }
         Some(Self { values })
     }
     pub(crate) fn lookup(&self, name: &str) -> Option<String> {
-        self.values.get(name)?.1.as_ref()?.to_str().map(str::to_owned)
+        self.values
+            .get(name)?
+            .1
+            .as_ref()?
+            .to_str()
+            .map(str::to_owned)
     }
     pub(crate) fn matches(&self) -> bool {
         // No reconstructed map or rehash on a freshness boundary. The single
@@ -53,36 +86,58 @@ impl Environment {
         // only Windows case-variant names need the small bounded fallback.
         let mut seen = 0u128;
         for (name, actual) in std::env::vars_os() {
-            let Some(name) = name.to_str() else { continue; };
+            let Some(name) = name.to_str() else {
+                continue;
+            };
             let found = self.values.get(name).or_else(|| {
-                if cfg!(windows) { self.values.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value) }
-                else { None }
+                if cfg!(windows) {
+                    self.values
+                        .iter()
+                        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                        .map(|(_, value)| value)
+                } else {
+                    None
+                }
             });
-            let Some((index, expected)) = found else { continue; };
+            let Some((index, expected)) = found else {
+                continue;
+            };
             let bit = 1u128 << *index;
-            if seen & bit != 0 || expected.as_ref() != Some(&actual) { return false; }
+            if seen & bit != 0 || expected.as_ref() != Some(&actual) {
+                return false;
+            }
             seen |= bit;
         }
-        self.values.values().all(|(index, value)| value.is_none() || seen & (1u128 << *index) != 0)
+        self.values
+            .values()
+            .all(|(index, value)| value.is_none() || seen & (1u128 << *index) != 0)
     }
     pub(crate) fn fingerprint(&self) -> String {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         for (name, (_, value)) in &self.values {
-            hash.update((name.len() as u64).to_le_bytes()); hash.update(name.as_bytes());
+            hash.update((name.len() as u64).to_le_bytes());
+            hash.update(name.as_bytes());
             match value {
                 None => hash.update([0]),
                 Some(value) => {
                     hash.update([1]);
                     let bytes = value.as_encoded_bytes();
-                    hash.update((bytes.len() as u64).to_le_bytes()); hash.update(bytes);
+                    hash.update((bytes.len() as u64).to_le_bytes());
+                    hash.update(bytes);
                 }
             }
         }
-        hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+        hash.finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
     pub(crate) fn retained_bytes(&self) -> usize {
-        self.values.iter().map(|(key, (_, value))| key.len() + value.as_ref().map_or(0, |v| v.len()) + 96).sum()
+        self.values
+            .iter()
+            .map(|(key, (_, value))| key.len() + value.as_ref().map_or(0, |v| v.len()) + 96)
+            .sum()
     }
     /// Whether the process environment still equals this captured DATA. Before
     /// [`freeze_environment`] this is the full [`Environment::matches`] scan.
@@ -107,7 +162,10 @@ impl ProcessEnvironment {
     fn capture() -> Option<Arc<Self>> {
         let environment = Environment::capture()?;
         let fingerprint = environment.fingerprint();
-        Some(Arc::new(Self { environment: Arc::new(environment), fingerprint }))
+        Some(Arc::new(Self {
+            environment: Arc::new(environment),
+            fingerprint,
+        }))
     }
 }
 static FROZEN: std::sync::OnceLock<Option<Arc<ProcessEnvironment>>> = std::sync::OnceLock::new();
@@ -166,14 +224,27 @@ pub(crate) struct RouteData {
     pub(crate) configuration: Arc<crate::domain_config::UpstreamConfig>,
 }
 impl RouteData {
-    pub(crate) fn build(identity: &crate::domain_config::IdentitySnapshot, listed: bool) -> Option<Self> {
+    pub(crate) fn build(
+        identity: &crate::domain_config::IdentitySnapshot,
+        listed: bool,
+    ) -> Option<Self> {
         let row = identity.row.as_ref()?;
-        if !row.enabled { return None; }
-        let (upstream, configuration) = match crate::upstream_resolve::resolve_configured(identity, true, listed).ok()? {
-            crate::upstream_resolve::Configured::Resolved(upstream @ crate::upstream_resolve::Upstream::Mail(_), Some(config)) => (upstream, config),
-            _ => return None,
-        };
-        Some(Self { source: row.upstream_json.clone(), upstream, configuration: Arc::new(configuration) })
+        if !row.enabled {
+            return None;
+        }
+        let (upstream, configuration) =
+            match crate::upstream_resolve::resolve_configured(identity, true, listed).ok()? {
+                crate::upstream_resolve::Configured::Resolved(
+                    upstream @ crate::upstream_resolve::Upstream::Mail(_),
+                    Some(config),
+                ) => (upstream, config),
+                _ => return None,
+            };
+        Some(Self {
+            source: row.upstream_json.clone(),
+            upstream,
+            configuration: Arc::new(configuration),
+        })
     }
     pub(crate) fn retained_bytes(&self) -> usize {
         // Same conservative parser-expansion charge as before, now once per
@@ -183,105 +254,220 @@ impl RouteData {
 }
 // Exact union of feature_gate::jmap_features and feature_jmap's family gates.
 // Future selectors outside this declared DATA coverage fail closed after use.
-const JMAP_FEATURES: &[&str] = &["keys", "vacation", "rules.forward", "compose.scheduled_send",
-    "compose.rich_text", "compose.attachments", "compose.read_receipts", "labels", "snooze",
-    "follow_up", "views.events", "search.operators", "calendar", "contacts", "tasks", "notes",
-    "rules", "import", "export"];
+const JMAP_FEATURES: &[&str] = &[
+    "keys",
+    "vacation",
+    "rules.forward",
+    "compose.scheduled_send",
+    "compose.rich_text",
+    "compose.attachments",
+    "compose.read_receipts",
+    "labels",
+    "snooze",
+    "follow_up",
+    "views.events",
+    "search.operators",
+    "calendar",
+    "contacts",
+    "tasks",
+    "notes",
+    "rules",
+    "import",
+    "export",
+];
 pub(crate) fn policy_keys() -> Option<&'static [&'static str]> {
     static KEYS: std::sync::OnceLock<Option<Vec<&'static str>>> = std::sync::OnceLock::new();
     KEYS.get_or_init(|| {
         // t48: the send limits are read on every submitting batch; keeping them
         // here keeps that batch on published inputs. Above 64 keys the whole
         // published path turns off (see feature_gate's policy_keys test).
-        let mut keys = vec!["access.protocols", "mail.allowSend", "limit.recipients_per_message",
-            "limit.send_per_hour", "limit.send_per_day"];
+        let mut keys = vec![
+            "access.protocols",
+            "mail.allowSend",
+            "limit.recipients_per_message",
+            "limit.send_per_hour",
+            "limit.send_per_day",
+        ];
         for id in JMAP_FEATURES {
             keys.extend_from_slice(crate::features::feature(id)?.capability_keys);
         }
-        keys.sort_unstable(); keys.dedup();
+        keys.sort_unstable();
+        keys.dedup();
         (keys.len() <= 64).then_some(keys)
-    }).as_deref()
+    })
+    .as_deref()
 }
-pub(crate) fn needed(def: &crate::settings_registry::SettingDef,
-    subject: &mw_store::settings_policy::CanonicalSettingSubject) -> bool
-{
+pub(crate) fn needed(
+    def: &crate::settings_registry::SettingDef,
+    subject: &mw_store::settings_policy::CanonicalSettingSubject,
+) -> bool {
     if !subject.account_id.is_empty() {
         matches!(def.key, "session.idleSecs" | "session.absoluteSecs")
             || policy_keys().is_some_and(|keys| keys.contains(&def.key))
     } else if !subject.address.is_empty() || subject.domain.is_empty() {
         def.key == "signin.domainMode"
-    } else { def.key.starts_with("ratelimit.") }
+    } else {
+        def.key.starts_with("ratelimit.")
+    }
 }
 impl Prepared {
-    pub(crate) fn build(entry: &Published, session: &Session, store: &Store,
+    pub(crate) fn build(
+        entry: &Published,
+        session: &Session,
+        store: &Store,
         route: impl FnOnce(&crate::domain_config::IdentitySnapshot, bool) -> Option<Arc<RouteData>>,
     ) -> Option<Self> {
         use mw_store::settings_policy::SettingSubject;
         let account = entry.snapshot.account().ok()??;
         let namespaces = entry.snapshot.native_subjects(store).ok()??;
-        if session.jmap_url != "engine" || session.api_url != "engine"
-            || account.id != session.account_id || account.kind == mw_store::AccountKind::Ews
+        if session.jmap_url != "engine"
+            || session.api_url != "engine"
+            || account.id != session.account_id
+            || account.kind == mw_store::AccountKind::Ews
             || session.credentials.username.trim() != account.username.trim()
             || entry.snapshot.linked_policy_required().ok()?
-        { return None; }
-        let input = crate::domain_config::QualifiedIdentityInput::parse(&session.credentials.username).ok()??;
+        {
+            return None;
+        }
+        let input =
+            crate::domain_config::QualifiedIdentityInput::parse(&session.credentials.username)
+                .ok()??;
         let row = entry.snapshot.domains().remove(&input.domain)?.ok()?;
-        if row.second_alias { return None; }
+        if row.second_alias {
+            return None;
+        }
         let identity = Arc::new(crate::domain_config::IdentitySnapshot::from_qualified(
-            input, row.canonical, row.configuration, false));
-        if !identity.matches_existing_identity(&account.username) { return None; }
-        let listed = entry.value(&SettingSubject::default(), "signin.domainMode")?.value == "listed";
-        let domain_subject = SettingSubject { personal_owner: None,
-            domain: &identity.identity.domain, account_id: "", address: &identity.identity.address };
+            input,
+            row.canonical,
+            row.configuration,
+            false,
+        ));
+        if !identity.matches_existing_identity(&account.username) {
+            return None;
+        }
+        let listed = entry
+            .value(&SettingSubject::default(), "signin.domainMode")?
+            .value
+            == "listed";
+        let domain_subject = SettingSubject {
+            personal_owner: None,
+            domain: &identity.identity.domain,
+            account_id: "",
+            address: &identity.identity.address,
+        };
         let domain_listed = entry.value(&domain_subject, "signin.domainMode")?.value == "listed";
         let route = route(&identity, domain_listed)?;
         let upstream = route.upstream.clone();
         let configuration = route.configuration.clone();
-        let clock_subject = SettingSubject { personal_owner: None,
-            domain: session.username.rsplit_once('@').map_or("", |(_, domain)| domain),
-            account_id: &session.account_id, address: &session.username };
-        let idle = entry.value(&clock_subject, "session.idleSecs")?.value.as_u64()
+        let clock_subject = SettingSubject {
+            personal_owner: None,
+            domain: session
+                .username
+                .rsplit_once('@')
+                .map_or("", |(_, domain)| domain),
+            account_id: &session.account_id,
+            address: &session.username,
+        };
+        let idle = entry
+            .value(&clock_subject, "session.idleSecs")?
+            .value
+            .as_u64()
             .unwrap_or(crate::hardening::MAILBOX_IDLE_SECS);
-        let absolute = entry.value(&clock_subject, "session.absoluteSecs")?.value.as_u64()
+        let absolute = entry
+            .value(&clock_subject, "session.absoluteSecs")?
+            .value
+            .as_u64()
             .unwrap_or(crate::hardening::MAILBOX_ABSOLUTE_CAP_SECS);
         let raw = session.username.trim().to_ascii_lowercase();
-        let subject = SettingSubject { personal_owner: None,
-            domain: raw.rsplit_once('@')?.1, account_id: &session.account_id, address: &raw };
+        let subject = SettingSubject {
+            personal_owner: None,
+            domain: raw.rsplit_once('@')?.1,
+            account_id: &session.account_id,
+            address: &raw,
+        };
         let canonical = entry.canonical(&subject)?;
-        let feature_values = policy_keys()?.iter().map(|key|
-            entry.value(&subject, key).map(|row| (*key, row.value.clone())))
+        let feature_values = policy_keys()?
+            .iter()
+            .map(|key| {
+                entry
+                    .value(&subject, key)
+                    .map(|row| (*key, row.value.clone()))
+            })
             .collect::<Option<Vec<_>>>()?;
         let rate_domain = crate::rate_leeway::domain_of(&session.username).to_owned();
-        let rate_rows = entry.values(&SettingSubject { domain: &rate_domain, ..Default::default() },
-            |def| def.key.starts_with("ratelimit."))?;
+        let rate_rows = entry.values(
+            &SettingSubject {
+                domain: &rate_domain,
+                ..Default::default()
+            },
+            |def| def.key.starts_with("ratelimit."),
+        )?;
         let knobs = crate::rate_leeway::Knobs::from_rows(&rate_rows);
         let subject = crate::settings_routes::UserSubject {
             proxy_policy_owner: None,
             personal_owner: Some(namespaces.storage_authority),
             record_owner: Some(namespaces.policy.personal_subject),
-            domain: canonical.domain.clone(), account_id: canonical.account_id.clone(),
+            domain: canonical.domain.clone(),
+            account_id: canonical.account_id.clone(),
             address: canonical.address.clone(),
         };
-        Some(Self { account, identity, upstream, configuration, _route: route, listed, idle, absolute, subject, feature_values, rate_domain, knobs })
+        Some(Self {
+            account,
+            identity,
+            upstream,
+            configuration,
+            _route: route,
+            listed,
+            idle,
+            absolute,
+            subject,
+            feature_values,
+            rate_domain,
+            knobs,
+        })
     }
     pub(crate) fn value(&self, key: &str) -> Option<&serde_json::Value> {
-        self.feature_values.iter().find(|(name, _)| *name == key).map(|(_, value)| value)
+        self.feature_values
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value)
     }
     pub(crate) fn rate_knobs(&self, domain: &str) -> Option<crate::rate_leeway::Knobs> {
         (domain == self.rate_domain).then_some(self.knobs)
     }
     pub(crate) fn retained_bytes(&self) -> usize {
         // Conservative logical retention charge, not an allocator/RSS claim.
-        let account = [&self.account.id, &self.account.host, &self.account.tls,
-            &self.account.username, &self.account.sync_policy_json].iter().map(|s| s.len()).sum::<usize>();
-        let routing = self.identity.row.as_ref().map_or(0, |row| row.upstream_json.len());
-        let features = self.feature_values.iter().fold(0usize, |bytes, (key, value)|
-            bytes.saturating_add(key.len()).saturating_add(serde_json::to_vec(value)
-                .map_or(usize::MAX, |v| v.len())).saturating_add(96));
+        let account = [
+            &self.account.id,
+            &self.account.host,
+            &self.account.tls,
+            &self.account.username,
+            &self.account.sync_policy_json,
+        ]
+        .iter()
+        .map(|s| s.len())
+        .sum::<usize>();
+        let routing = self
+            .identity
+            .row
+            .as_ref()
+            .map_or(0, |row| row.upstream_json.len());
+        let features = self
+            .feature_values
+            .iter()
+            .fold(0usize, |bytes, (key, value)| {
+                bytes
+                    .saturating_add(key.len())
+                    .saturating_add(serde_json::to_vec(value).map_or(usize::MAX, |v| v.len()))
+                    .saturating_add(96)
+            });
         // Expanded per-user identity still owns raw domain metadata; the parsed
         // configuration's conservative charge belongs to the shared route.
-        account.saturating_mul(2).saturating_add(routing.saturating_mul(2))
-            .saturating_add(features).saturating_add(2048)
+        account
+            .saturating_mul(2)
+            .saturating_add(routing.saturating_mul(2))
+            .saturating_add(features)
+            .saturating_add(2048)
     }
 }
 
@@ -319,7 +505,8 @@ pub(crate) async fn layer(State(state): State<AppState>, request: Request, next:
     // SSO callback) expedite explicitly at the write (security_center.rs).
     let expedite = (snapshot::expedites(request.method(), request.uri().path())
         && snapshot::presents_credential(request.headers()))
-        .then(|| state.native_publication.clone()).flatten();
+    .then(|| state.native_publication.clone())
+    .flatten();
     // Boxed: keeps this extra frame from growing every router poll stack.
     let response = Box::pin(scoped(state, request, next)).await;
     if snapshot::may_have_committed(response.status())
@@ -331,33 +518,56 @@ pub(crate) async fn layer(State(state): State<AppState>, request: Request, next:
 }
 
 async fn scoped(state: AppState, request: Request, next: Next) -> Response {
-    #[cfg(feature="load-test-fixtures")]
-    if !crate::request_inputs_fixture::enabled() { return next.run(request).await; }
+    #[cfg(feature = "load-test-fixtures")]
+    if !crate::request_inputs_fixture::enabled() {
+        return next.run(request).await;
+    }
     #[cfg(test)]
-    if !test_control::enabled() { return next.run(request).await; }
-    let eligible_route = eligible_route(request.method(), request.uri().path(), request.uri().query());
+    if !test_control::enabled() {
+        return next.run(request).await;
+    }
+    let eligible_route = eligible_route(
+        request.method(),
+        request.uri().path(),
+        request.uri().query(),
+    );
     let headers = request.headers();
     // Selector expansion and other credential kinds retain their complete
     // original path. No body is consumed or source work queued here.
-    if !eligible_route || state.engine.is_none()
+    if !eligible_route
+        || state.engine.is_none()
         || !snapshot::published_inputs(&state)
         || crate::session_persistence::flush_seconds() == 0
-        || headers.contains_key(header::AUTHORIZATION) || headers.contains_key("x-api-key")
+        || headers.contains_key(header::AUTHORIZATION)
+        || headers.contains_key("x-api-key")
         || headers.contains_key(crate::linked_accounts::SELECTOR)
         || headers.contains_key("x-mailwoman-read-shape")
-    { return next.run(request).await; }
+    {
+        return next.run(request).await;
+    }
     let Some(cookie) = crate::cookie_value(headers).filter(|s| !s.is_empty() && s.len() <= 1024)
-    else { return next.run(request).await; };
+    else {
+        return next.run(request).await;
+    };
     // Action frames keep their original readers, except (t34 bounded mode) a
     // WEBMAIL frame whose socket actor is exactly this cookie's session.
     if crate::websocket_actions::has_frame_actor()
-        && (snapshot::mode() == snapshot::Mode::Off || !crate::websocket_actions::webmail_frame_for(&cookie))
-    { return next.run(request).await; }
+        && (snapshot::mode() == snapshot::Mode::Off
+            || !crate::websocket_actions::webmail_frame_for(&cookie))
+    {
+        return next.run(request).await;
+    }
     let held_allowed = request.uri().path() == "/api/me";
-    #[cfg(feature="load-test-fixtures")]
+    #[cfg(feature = "load-test-fixtures")]
     crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Context);
-    let scope = Arc::new(Scope { state, cookie, first: OnceCell::new(), body: Mutex::new(None), held_allowed,
-        owed: AtomicBool::new(false) });
+    let scope = Arc::new(Scope {
+        state,
+        cookie,
+        first: OnceCell::new(),
+        body: Mutex::new(None),
+        held_allowed,
+        owed: AtomicBool::new(false),
+    });
     SCOPE.scope(scope, next.run(request)).await
 }
 
@@ -376,10 +586,15 @@ async fn scoped(state: AppState, request: Request, next: Next) -> Response {
 /// * any write method; any request with the linked-account selector, an
 ///   `Authorization` header or an API key (checked in `scoped`).
 pub(crate) const WARM_READS: &[&str] = &[
-    "/api/account/preferences", "/api/account/appearance",
-    "/api/account/appearance/customization", "/api/account/notifications",
-    "/api/account/notification-center", "/api/settings", "/api/features",
-    "/api/policy", "/api/bootstrap",
+    "/api/account/preferences",
+    "/api/account/appearance",
+    "/api/account/appearance/customization",
+    "/api/account/notifications",
+    "/api/account/notification-center",
+    "/api/settings",
+    "/api/features",
+    "/api/policy",
+    "/api/bootstrap",
 ];
 
 /// Routes that may install published request inputs. A query string keeps the
@@ -407,79 +622,143 @@ pub(crate) fn eligible_route(method: &Method, path: &str, query: Option<&str>) -
 /// can be present.
 fn account_check_only(query: &str) -> bool {
     query.strip_prefix("accountId=").is_some_and(|value| {
-        !value.is_empty() && value.len() <= 256
-            && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'%'))
+        !value.is_empty()
+            && value.len() <= 256
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'%'))
     })
 }
 
 pub(crate) async fn current(store: &Store) -> Option<Arc<Current>> {
-    if ORIGINAL_READER.try_with(|bypass| *bypass).unwrap_or(false) { return None; }
+    if ORIGINAL_READER.try_with(|bypass| *bypass).unwrap_or(false) {
+        return None;
+    }
     let scope = SCOPE.try_with(Arc::clone).ok()?;
-    if scope.state.store.cache_scope() != store.cache_scope() { return None; }
-    scope.first.get_or_init(|| async {
-        let process = process_environment()?;
-        let environment = &*process.environment;
-        let entry = scope.state.native_publication.as_ref()?.request_inputs_by_fingerprint(&scope.cookie, &process.fingerprint)?;
-        let prepared = entry.request.as_ref()?;
-        if entry.environment.as_deref()? != environment { return None; }
-        let guard = entry.guard.as_ref()?;
-        if !guard.ordinary_supported() { return None; }
-        #[cfg(feature="load-test-fixtures")]
-        crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::FirstFence);
-        let (idle, absolute) = effective_clock(&scope.state, prepared);
-        // Bounded mode may reuse a mirror-certified fence. A reused fence that
-        // fails ANY check below is never acted on: the same checks then run on a
-        // fresh fence, which is exactly the off-mode path.
-        let mut allow_reuse = true;
-        loop {
-            let observed = Box::pin(entry.guard_fence.read(&scope.state, &scope.cookie, &entry.domains,
-                &entry.subjects, allow_reuse,
-                |fence| snapshot::touch_not_due(store, fence) && snapshot::clocks_clear(fence, idle, absolute)))
-                .await.ok()??;
-            #[cfg(test)] if !observed.reused { test_control::record(|counts| counts.first_fences += 1); }
-            match first_frame(&scope, store, &process.fingerprint, &entry, prepared, guard, &observed) {
-                Some(current) => return Some(current),
-                None if observed.reused => allow_reuse = false,
-                None => return None,
+    if scope.state.store.cache_scope() != store.cache_scope() {
+        return None;
+    }
+    scope
+        .first
+        .get_or_init(|| async {
+            let process = process_environment()?;
+            let environment = &*process.environment;
+            let entry = scope
+                .state
+                .native_publication
+                .as_ref()?
+                .request_inputs_by_fingerprint(&scope.cookie, &process.fingerprint)?;
+            let prepared = entry.request.as_ref()?;
+            if entry.environment.as_deref()? != environment {
+                return None;
             }
-        }
-    }).await.clone()
+            let guard = entry.guard.as_ref()?;
+            if !guard.ordinary_supported() {
+                return None;
+            }
+            #[cfg(feature = "load-test-fixtures")]
+            crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::FirstFence);
+            let (idle, absolute) = effective_clock(&scope.state, prepared);
+            // Bounded mode may reuse a mirror-certified fence. A reused fence that
+            // fails ANY check below is never acted on: the same checks then run on a
+            // fresh fence, which is exactly the off-mode path.
+            let mut allow_reuse = true;
+            loop {
+                let observed = Box::pin(entry.guard_fence.read(
+                    &scope.state,
+                    &scope.cookie,
+                    &entry.domains,
+                    &entry.subjects,
+                    allow_reuse,
+                    |fence| {
+                        snapshot::touch_not_due(store, fence)
+                            && snapshot::clocks_clear(fence, idle, absolute)
+                    },
+                ))
+                .await
+                .ok()??;
+                #[cfg(test)]
+                if !observed.reused {
+                    test_control::record(|counts| counts.first_fences += 1);
+                }
+                match first_frame(
+                    &scope,
+                    store,
+                    &process.fingerprint,
+                    &entry,
+                    prepared,
+                    guard,
+                    &observed,
+                ) {
+                    Some(current) => return Some(current),
+                    None if observed.reused => allow_reuse = false,
+                    None => return None,
+                }
+            }
+        })
+        .await
+        .clone()
 }
 
 /// Effective idle/absolute seconds from the published policy, exactly as
 /// `Current::clock_policy` computes them for the original clock check.
 fn effective_clock(state: &AppState, prepared: &Prepared) -> (u64, u64) {
-    (prepared.idle.min(state.hardening.idle_timeout.as_secs()),
-     crate::hardening::mailbox_absolute_secs(prepared.absolute, state.hardening.absolute_timeout.as_secs()))
+    (
+        prepared.idle.min(state.hardening.idle_timeout.as_secs()),
+        crate::hardening::mailbox_absolute_secs(
+            prepared.absolute,
+            state.hardening.absolute_timeout.as_secs(),
+        ),
+    )
 }
 
-fn first_frame(scope: &Scope, store: &Store, fingerprint: &str, entry: &Arc<Published>,
-    prepared: &Prepared, guard: &crate::published_guard_inputs::PreparedGuardInputs,
+fn first_frame(
+    scope: &Scope,
+    store: &Store,
+    fingerprint: &str,
+    entry: &Arc<Published>,
+    prepared: &Prepared,
+    guard: &crate::published_guard_inputs::PreparedGuardInputs,
     observed: &snapshot::Observed,
 ) -> Option<Arc<Current>> {
     let fence = &observed.fence;
     if !entry.environment.as_ref()?.unchanged()
-        || !entry.matches(fence) || !guard.matches_configuration(store, fence).ok()?
-        || fence.primary_policy_revision(store).ok()??.number().is_none()
+        || !entry.matches(fence)
+        || !guard.matches_configuration(store, fence).ok()?
+        || fence
+            .primary_policy_revision(store)
+            .ok()??
+            .number()
+            .is_none()
     {
         // A certified reuse does not by itself prove the entry stale; the fresh
         // retry decides, exactly as without the snapshot.
         if !observed.reused {
-            scope.state.native_publication.as_ref()?.discard_request_inputs_by_fingerprint(&scope.cookie, fingerprint, entry);
+            scope
+                .state
+                .native_publication
+                .as_ref()?
+                .discard_request_inputs_by_fingerprint(&scope.cookie, fingerprint, entry);
         }
         return None;
     }
-    #[cfg(test)] test_control::record(|counts| counts.session_decodes += 1);
+    #[cfg(test)]
+    test_control::record(|counts| counts.session_decodes += 1);
     let source = entry.snapshot.session(store).ok()??;
     let session = source.session;
     let account = &prepared.account;
     // Classify unsupported frame shapes before publishing ANY input into
     // original readers. In particular a linked-login policy is not absent.
-    if session.id != fence.session_id() || session.account_id != fence.account_id()
-        || account.id != session.account_id || session.jmap_url != "engine"
-        || session.api_url != "engine" || account.kind == mw_store::AccountKind::Ews
+    if session.id != fence.session_id()
+        || session.account_id != fence.account_id()
+        || account.id != session.account_id
+        || session.jmap_url != "engine"
+        || session.api_url != "engine"
+        || account.kind == mw_store::AccountKind::Ews
         || session.credentials.username.trim() != account.username.trim()
-    { return None; }
+    {
+        return None;
+    }
     let (created, activity) = fence.clocks();
     let (idle, absolute) = effective_clock(&scope.state, prepared);
     // t50hp-e22: with the touch buffer a due touch is recorded in memory by
@@ -490,13 +769,22 @@ fn first_frame(scope: &Scope, store: &Store, fingerprint: &str, entry: &Arc<Publ
         || chrono::DateTime::parse_from_rfc3339(activity).is_err()
         || snapshot::touch_selects_path(store, fence)
         || (store.session_touch_buffered() && !snapshot::clocks_clear(fence, idle, absolute))
-    { return None; }
+    {
+        return None;
+    }
     let first = fence.clone();
-    #[cfg(test)] test_control::frame_ready();
-    #[cfg(feature="load-test-fixtures")]
+    #[cfg(test)]
+    test_control::frame_ready();
+    #[cfg(feature = "load-test-fixtures")]
     crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Ready);
-    Some(Arc::new(Current { entry: entry.clone(), current: Mutex::new((first.clone(), observed.built)), first,
-        session, used: AtomicBool::new(false), guard: std::sync::OnceLock::new() }))
+    Some(Arc::new(Current {
+        entry: entry.clone(),
+        current: Mutex::new((first.clone(), observed.built)),
+        first,
+        session,
+        used: AtomicBool::new(false),
+        guard: std::sync::OnceLock::new(),
+    }))
 }
 pub(crate) async fn scope_current() -> Option<Arc<Current>> {
     let scope = SCOPE.try_with(Arc::clone).ok()?;
@@ -506,21 +794,38 @@ pub(crate) async fn scope_current() -> Option<Arc<Current>> {
 /// Called only at the owning CONFIG guard's explicit pre-Next return. Never
 /// replaces a downstream response after CORS/security/status decoration.
 pub(crate) async fn terminal(response: Response) -> Response {
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return response; };
-    let Some(Some(current)) = scope.first.get() else { return response; };
-    if !current.used.load(Ordering::Relaxed) { return response; }
-    if reobserve(&scope, current).await.is_ok() { response } else { refused() }
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return response;
+    };
+    let Some(Some(current)) = scope.first.get() else {
+        return response;
+    };
+    if !current.used.load(Ordering::Relaxed) {
+        return response;
+    }
+    if reobserve(&scope, current).await.is_ok() {
+        response
+    } else {
+        refused()
+    }
 }
 
 /// A CONFIG effect must not borrow an older first guard's version. Call this
 /// at its ORIGINAL load point, even when the earlier configuration was off.
 /// Changing consumed input is a terminal refusal, never an Option miss that
 /// falls into a different loader or lets an old disabled branch skip effects.
-pub(crate) async fn effect_boundary(store: &Store, guard: crate::published_guard_context::Guard) -> Result<(), Response> {
-    let Some(current) = current(store).await else { return Ok(()); };
+pub(crate) async fn effect_boundary(
+    store: &Store,
+    guard: crate::published_guard_context::Guard,
+) -> Result<(), Response> {
+    let Some(current) = current(store).await else {
+        return Ok(());
+    };
     let scope = SCOPE.try_with(Arc::clone).map_err(|_| refused())?;
-    #[cfg(test)] test_control::before_effect(guard).await;
-    #[cfg(not(test))] let _ = guard;
+    #[cfg(test)]
+    test_control::before_effect(guard).await;
+    #[cfg(not(test))]
+    let _ = guard;
     reobserve(&scope, &current).await.map_err(|_| refused())
 }
 
@@ -539,13 +844,21 @@ pub(crate) async fn effect_boundary(store: &Store, guard: crate::published_guard
 /// was taken on current DATA. A later observation that does not match is the
 /// usual terminal refusal, and the deferred decision had no effect. A refusal
 /// answered by the guard itself uses data observed in this request.
-pub(crate) async fn decision_boundary(store: &Store, guard: crate::published_guard_context::Guard) -> Result<(), Response> {
-    let Some(_current) = current(store).await else { return Ok(()); };
+pub(crate) async fn decision_boundary(
+    store: &Store,
+    guard: crate::published_guard_context::Guard,
+) -> Result<(), Response> {
+    let Some(_current) = current(store).await else {
+        return Ok(());
+    };
     let scope = SCOPE.try_with(Arc::clone).map_err(|_| refused())?;
-    #[cfg(test)] test_control::before_effect(guard).await;
-    #[cfg(not(test))] let _ = guard;
+    #[cfg(test)]
+    test_control::before_effect(guard).await;
+    #[cfg(not(test))]
+    let _ = guard;
     scope.owed.store(true, Ordering::Relaxed);
-    #[cfg(test)] test_control::record(|counts| counts.deferred_boundaries += 1);
+    #[cfg(test)]
+    test_control::record(|counts| counts.deferred_boundaries += 1);
     Ok(())
 }
 
@@ -553,8 +866,12 @@ pub(crate) async fn decision_boundary(store: &Store, guard: crate::published_gua
 /// observation, unless a later observation already did. Called by the
 /// innermost guard layer ([`settle_layer`]).
 pub(crate) async fn settle() -> Result<(), Response> {
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return Ok(()); };
-    if !scope.owed.swap(false, Ordering::Relaxed) { return Ok(()); }
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return Ok(());
+    };
+    if !scope.owed.swap(false, Ordering::Relaxed) {
+        return Ok(());
+    }
     refresh().await
 }
 
@@ -564,7 +881,9 @@ pub(crate) async fn settle() -> Result<(), Response> {
 /// (authentication telemetry, its data reads, its answer) follow a source
 /// observation made after the last guard.
 pub(crate) async fn settle_layer(request: Request, next: Next) -> Response {
-    if let Err(response) = settle().await { return response; }
+    if let Err(response) = settle().await {
+        return response;
+    }
     // t50hp-e9 (N1): a GET handler on published inputs resolves its settings
     // at the revision its source observation carries (read in the fence
     // statement, or certified by the mirror), not with a statement of its own
@@ -579,7 +898,9 @@ pub(crate) async fn settle_layer(request: Request, next: Next) -> Response {
 }
 async fn scope_revision() -> Option<mw_store::settings_policy::SettingsReadRevision> {
     let scope = SCOPE.try_with(Arc::clone).ok()?;
-    revision(&scope.state.store, false).await.filter(|proof| proof.number().is_some())
+    revision(&scope.state.store, false)
+        .await
+        .filter(|proof| proof.number().is_some())
 }
 
 /// [`refresh`] for an authentication point followed, on every path that can
@@ -587,11 +908,18 @@ async fn scope_revision() -> Option<mw_store::settings_policy::SettingsReadRevis
 /// connector boundary and its `seal` before dispatch). Marks the observation
 /// owed instead of reading it.
 pub(crate) fn defer_refresh() {
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return; };
-    let Some(Some(current)) = scope.first.get() else { return; };
-    if !current.used.load(Ordering::Relaxed) { return; }
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return;
+    };
+    let Some(Some(current)) = scope.first.get() else {
+        return;
+    };
+    if !current.used.load(Ordering::Relaxed) {
+        return;
+    }
     scope.owed.store(true, Ordering::Relaxed);
-    #[cfg(test)] test_control::record(|counts| counts.deferred_boundaries += 1);
+    #[cfg(test)]
+    test_control::record(|counts| counts.deferred_boundaries += 1);
 }
 
 /// Borrow stored DATA for the same actor at the original guard's load point.
@@ -602,9 +930,14 @@ pub(crate) async fn stored_session(
     id: &str,
     guard: crate::published_guard_context::Guard,
 ) -> Result<Option<Session>, Response> {
-    let Some(inputs) = current(store).await else { return Ok(None); };
-    if inputs.session.id != id { return Ok(None); }
-    #[cfg(test)] test_control::before_stored(guard).await;
+    let Some(inputs) = current(store).await else {
+        return Ok(None);
+    };
+    if inputs.session.id != id {
+        return Ok(None);
+    }
+    #[cfg(test)]
+    test_control::before_stored(guard).await;
     // t50hp-e9: request protection uses the row as evidence for its decisions
     // (tier, a user-agent block exemption); its accounting effects validate at
     // `Context::admit`. Session watch acts on the row (records, alerts,
@@ -615,44 +948,55 @@ pub(crate) async fn stored_session(
         effect_boundary(store, guard).await?;
     }
     inputs.consume();
-    #[cfg(test)] test_control::record(|counts| counts.stored_reader_hits += 1);
+    #[cfg(test)]
+    test_control::record(|counts| counts.stored_reader_hits += 1);
     Ok(Some(inputs.session.clone()))
 }
 
 pub(crate) fn active() -> bool {
     !ORIGINAL_READER.try_with(|bypass| *bypass).unwrap_or(false)
-        && SCOPE.try_with(|scope| matches!(scope.first.get(), Some(Some(_)))).unwrap_or(false)
+        && SCOPE
+            .try_with(|scope| matches!(scope.first.get(), Some(Some(_))))
+            .unwrap_or(false)
 }
 
 #[cfg(test)]
 pub(crate) mod test_control {
     #[derive(Clone, Copy, Default, Debug)]
     pub(crate) struct Counts {
-        pub first_fences: u64, pub refresh_fences: u64, pub session_decodes: u64,
-        pub legacy_session_reads: u64, pub failure_classifications: u64,
-        pub stored_reader_hits: u64, pub legacy_guard_session_reads: u64,
+        pub first_fences: u64,
+        pub refresh_fences: u64,
+        pub session_decodes: u64,
+        pub legacy_session_reads: u64,
+        pub failure_classifications: u64,
+        pub stored_reader_hits: u64,
+        pub legacy_guard_session_reads: u64,
         /// t50hp-e9: boundaries that deferred their observation.
         pub deferred_boundaries: u64,
         /// Frames installed for the request (first_frame accepted a fence).
         pub frames_ready: u64,
     }
     tokio::task_local! { static FROZEN_ENV: Option<std::sync::Arc<super::ProcessEnvironment>>; }
-    pub(super) fn frozen_environment() -> Option<Option<std::sync::Arc<super::ProcessEnvironment>>> {
+    pub(super) fn frozen_environment() -> Option<Option<std::sync::Arc<super::ProcessEnvironment>>>
+    {
         FROZEN_ENV.try_with(Clone::clone).ok()
     }
     /// Run `future` as if `freeze_environment` had captured `frozen` (test-only;
     /// the process-wide freeze is never set by the unit test binary).
     pub(crate) async fn with_frozen_environment<F: std::future::Future>(
-        frozen: Option<std::sync::Arc<super::ProcessEnvironment>>, future: F) -> F::Output {
+        frozen: Option<std::sync::Arc<super::ProcessEnvironment>>,
+        future: F,
+    ) -> F::Output {
         FROZEN_ENV.scope(frozen, future).await
     }
-    pub(crate) fn capture_process_environment() -> Option<std::sync::Arc<super::ProcessEnvironment>> {
+    pub(crate) fn capture_process_environment() -> Option<std::sync::Arc<super::ProcessEnvironment>>
+    {
         super::ProcessEnvironment::capture()
     }
     tokio::task_local! { static ENABLED: bool; static COUNTS: std::cell::RefCell<Counts>;
-        static CONNECTOR: std::sync::Arc<tokio::sync::Notify>;
-        static EFFECT: std::sync::Arc<EffectPause>;
-        static STORED: std::sync::Arc<EffectPause>; }
+    static CONNECTOR: std::sync::Arc<tokio::sync::Notify>;
+    static EFFECT: std::sync::Arc<EffectPause>;
+    static STORED: std::sync::Arc<EffectPause>; }
     pub(crate) struct EffectPause {
         guard: u32,
         /// One pause per probe: a guard may pass its load point twice (a
@@ -663,13 +1007,18 @@ pub(crate) mod test_control {
     }
     impl EffectPause {
         pub(crate) fn new(guard: crate::published_guard_context::Guard) -> std::sync::Arc<Self> {
-            std::sync::Arc::new(Self { guard: guard as u32, fired: std::sync::atomic::AtomicBool::new(false),
-                entered: tokio::sync::Notify::new(), release: tokio::sync::Notify::new() })
+            std::sync::Arc::new(Self {
+                guard: guard as u32,
+                fired: std::sync::atomic::AtomicBool::new(false),
+                entered: tokio::sync::Notify::new(),
+                release: tokio::sync::Notify::new(),
+            })
         }
     }
     /// Process-wide switch for requests that start in tasks of their own
     /// (`/api/bootstrap` sections), which no task-local reaches.
-    static PROCESS_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static PROCESS_ENABLED: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
     static PROCESS_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     pub(super) fn enabled() -> bool {
         ENABLED.try_with(|enabled| *enabled).unwrap_or(false)
@@ -695,52 +1044,84 @@ pub(crate) mod test_control {
     pub(crate) async fn scope<F: std::future::Future>(enabled: bool, future: F) -> F::Output {
         ENABLED.scope(enabled, future).await
     }
-    pub(crate) async fn measure<F: std::future::Future>(enabled: bool, future: F) -> (F::Output, Counts) {
-        COUNTS.scope(std::cell::RefCell::new(Counts::default()), async {
-            let output = scope(enabled, future).await;
-            let counts = COUNTS.with(|counts| *counts.borrow());
-            (output, counts)
-        }).await
+    pub(crate) async fn measure<F: std::future::Future>(
+        enabled: bool,
+        future: F,
+    ) -> (F::Output, Counts) {
+        COUNTS
+            .scope(std::cell::RefCell::new(Counts::default()), async {
+                let output = scope(enabled, future).await;
+                let counts = COUNTS.with(|counts| *counts.borrow());
+                (output, counts)
+            })
+            .await
     }
     pub(crate) fn connector_waiting() {
         let _ = CONNECTOR.try_with(|entered| entered.notify_one());
     }
-    pub(crate) async fn connector_probe<F: std::future::Future>(entered: std::sync::Arc<tokio::sync::Notify>, future: F) -> F::Output {
+    pub(crate) async fn connector_probe<F: std::future::Future>(
+        entered: std::sync::Arc<tokio::sync::Notify>,
+        future: F,
+    ) -> F::Output {
         CONNECTOR.scope(entered, future).await
     }
     pub(super) async fn before_effect(guard: crate::published_guard_context::Guard) {
-        let Ok(pause) = EFFECT.try_with(std::sync::Arc::clone) else { return; };
-        if pause.guard != guard as u32 || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed) { return; }
+        let Ok(pause) = EFFECT.try_with(std::sync::Arc::clone) else {
+            return;
+        };
+        if pause.guard != guard as u32
+            || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
         pause.entered.notify_one();
         tokio::time::timeout(std::time::Duration::from_secs(10), pause.release.notified())
-            .await.expect("bounded actual guard-load pause");
+            .await
+            .expect("bounded actual guard-load pause");
     }
     pub(super) async fn before_stored(guard: crate::published_guard_context::Guard) {
-        let Ok(pause) = STORED.try_with(std::sync::Arc::clone) else { return; };
-        if pause.guard != guard as u32 || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed) { return; }
+        let Ok(pause) = STORED.try_with(std::sync::Arc::clone) else {
+            return;
+        };
+        if pause.guard != guard as u32
+            || pause.fired.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
         pause.entered.notify_one();
         tokio::time::timeout(std::time::Duration::from_secs(10), pause.release.notified())
-            .await.expect("bounded actual stored-session reader pause");
+            .await
+            .expect("bounded actual stored-session reader pause");
     }
-    pub(crate) async fn stored_probe<F: std::future::Future>(pause: std::sync::Arc<EffectPause>, future: F) -> F::Output {
+    pub(crate) async fn stored_probe<F: std::future::Future>(
+        pause: std::sync::Arc<EffectPause>,
+        future: F,
+    ) -> F::Output {
         STORED.scope(pause, future).await
     }
-    pub(crate) async fn effect_probe<F: std::future::Future>(pause: std::sync::Arc<EffectPause>, future: F) -> F::Output {
+    pub(crate) async fn effect_probe<F: std::future::Future>(
+        pause: std::sync::Arc<EffectPause>,
+        future: F,
+    ) -> F::Output {
         EFFECT.scope(pause, future).await
     }
 }
 
 impl Current {
     pub(crate) fn matches_session(&self, session: &Session) -> bool {
-        session.id == self.session.id && session.account_id == self.session.account_id
+        session.id == self.session.id
+            && session.account_id == self.session.account_id
             && session.username == self.session.username
     }
     pub(crate) fn matches_subject(&self, subject: &crate::settings_routes::UserSubject) -> bool {
         self.entry.request.as_ref().is_some_and(|inputs| {
             let expected = &inputs.subject;
-            expected.account_id == subject.account_id && expected.domain == subject.domain
-                && expected.address == subject.address && expected.proxy_policy_owner == subject.proxy_policy_owner
-                && expected.personal_owner == subject.personal_owner && expected.record_owner == subject.record_owner
+            expected.account_id == subject.account_id
+                && expected.domain == subject.domain
+                && expected.address == subject.address
+                && expected.proxy_policy_owner == subject.proxy_policy_owner
+                && expected.personal_owner == subject.personal_owner
+                && expected.record_owner == subject.record_owner
         })
     }
     pub(crate) fn session(&self) -> &Session {
@@ -751,21 +1132,29 @@ impl Current {
         self.current.lock().ok().map(|s| s.0.clone())
     }
     pub(crate) fn consume(&self) {
-        #[cfg(feature="load-test-fixtures")]
-        if !self.used.swap(true,Ordering::Relaxed) {
+        #[cfg(feature = "load-test-fixtures")]
+        if !self.used.swap(true, Ordering::Relaxed) {
             crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Consumed);
         }
-        #[cfg(not(feature="load-test-fixtures"))]
-        self.used.store(true,Ordering::Relaxed);
+        #[cfg(not(feature = "load-test-fixtures"))]
+        self.used.store(true, Ordering::Relaxed);
     }
 
-    pub(crate) fn gate(&self, account: bool) -> Result<crate::account_gate::AccountGate, mw_store::StoreError> {
+    pub(crate) fn gate(
+        &self,
+        account: bool,
+    ) -> Result<crate::account_gate::AccountGate, mw_store::StoreError> {
         let inputs = self.prepared()?;
         self.consume();
         Ok(self.entry.gates[usize::from(account)].evaluate(&self.entry.directory, inputs.listed))
     }
     pub(crate) fn prepared(&self) -> Result<&Prepared, mw_store::StoreError> {
-        self.entry.request.as_deref().ok_or(mw_store::StoreError::Invalid("request input typed coverage"))
+        self.entry
+            .request
+            .as_deref()
+            .ok_or(mw_store::StoreError::Invalid(
+                "request input typed coverage",
+            ))
     }
     /// t50hp-e9: the session's personal storage authority from the entry
     /// (published from the same source the fence certifies: session principal
@@ -774,22 +1163,32 @@ impl Current {
         self.consume();
         self.entry.guard_authority.clone()
     }
-    pub(crate) fn subject(&self) -> Result<crate::settings_routes::UserSubject, mw_store::StoreError> {
+    pub(crate) fn subject(
+        &self,
+    ) -> Result<crate::settings_routes::UserSubject, mw_store::StoreError> {
         let source = &self.prepared()?.subject;
         self.consume();
         Ok(crate::settings_routes::UserSubject {
             proxy_policy_owner: source.proxy_policy_owner.clone(),
-            personal_owner: source.personal_owner.clone(), record_owner: source.record_owner.clone(),
-            domain: source.domain.clone(), account_id: source.account_id.clone(), address: source.address.clone(),
+            personal_owner: source.personal_owner.clone(),
+            record_owner: source.record_owner.clone(),
+            domain: source.domain.clone(),
+            account_id: source.account_id.clone(),
+            address: source.address.clone(),
         })
     }
-    pub(crate) fn clock_policy(&self, state: &AppState) -> Result<crate::security_center::ClockPolicy, mw_store::StoreError> {
+    pub(crate) fn clock_policy(
+        &self,
+        state: &AppState,
+    ) -> Result<crate::security_center::ClockPolicy, mw_store::StoreError> {
         let inputs = self.prepared()?;
         self.consume();
         Ok(crate::security_center::ClockPolicy {
             idle_secs: inputs.idle.min(state.hardening.idle_timeout.as_secs()),
-            absolute_secs: crate::hardening::mailbox_absolute_secs(inputs.absolute,
-                state.hardening.absolute_timeout.as_secs()),
+            absolute_secs: crate::hardening::mailbox_absolute_secs(
+                inputs.absolute,
+                state.hardening.absolute_timeout.as_secs(),
+            ),
         })
     }
 }
@@ -797,38 +1196,61 @@ impl Current {
 /// Queue only after the ORIGINAL authentication chain succeeds. Invalid
 /// cookies and header-only traffic cannot allocate publication work.
 pub(crate) fn authenticated(session: &Session) {
-    #[cfg(feature="load-test-fixtures")]
-    if !crate::request_inputs_fixture::enabled() { return; }
-    if ORIGINAL_READER.try_with(|bypass| *bypass).unwrap_or(false) { return; }
-    if active() { return; }
+    #[cfg(feature = "load-test-fixtures")]
+    if !crate::request_inputs_fixture::enabled() {
+        return;
+    }
+    if ORIGINAL_READER.try_with(|bypass| *bypass).unwrap_or(false) {
+        return;
+    }
+    if active() {
+        return;
+    }
     let _ = SCOPE.try_with(|scope| {
-        if scope.cookie == session.id && session.jmap_url == "engine"
+        if scope.cookie == session.id
+            && session.jmap_url == "engine"
             && let Some(worker) = &scope.state.native_publication
-        { worker.hint_request_inputs(&scope.cookie, &session.account_id); }
+        {
+            worker.hint_request_inputs(&scope.cookie, &session.account_id);
+        }
     });
 }
 
 fn refused() -> Response {
-    let mut response = (StatusCode::SERVICE_UNAVAILABLE,
-        Json(serde_json::json!({"code":"requestInputSourceChanged","notDispatched":true})))
+    let mut response = (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(serde_json::json!({"code":"requestInputSourceChanged","notDispatched":true})),
+    )
         .into_response();
-    response.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
-    response.headers_mut().insert(header::RETRY_AFTER, "1".parse().unwrap());
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    response
+        .headers_mut()
+        .insert(header::RETRY_AFTER, "1".parse().unwrap());
     response
 }
 
 /// Body waits and dispatch waits each require a NEW database observation.
 /// Changed consumed input can never fall back into an inner-only auth retry.
 pub(crate) async fn refresh() -> Result<(), Response> {
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return Ok(()); };
-    let Some(Some(current)) = scope.first.get() else { return Ok(()); };
-    if !current.used.load(Ordering::Relaxed) { return Ok(()); }
-    if reobserve(&scope, current).await.is_err() { return Err(classify_failure(&scope).await); }
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return Ok(());
+    };
+    let Some(Some(current)) = scope.first.get() else {
+        return Ok(());
+    };
+    if !current.used.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    if reobserve(&scope, current).await.is_err() {
+        return Err(classify_failure(&scope).await);
+    }
     Ok(())
 }
 
 async fn reobserve(scope: &Scope, current: &Current) -> Result<(), ()> {
-    #[cfg(feature="load-test-fixtures")]
+    #[cfg(feature = "load-test-fixtures")]
     crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::RefreshFence);
     let (idle, absolute) = effective_clock(&scope.state, current.prepared().map_err(|_| ())?);
     let mut allow_reuse = true;
@@ -836,23 +1258,43 @@ async fn reobserve(scope: &Scope, current: &Current) -> Result<(), ()> {
         // Bounded mode: this request's own last observation, then the entry's
         // slot, each only while the mirror certifies it. Otherwise fresh SQL.
         let own = current.current.lock().map_err(|_| ())?.clone();
-        let observed = Box::pin(current.entry.guard_fence.read_preferring(&scope.state, &scope.cookie,
-            &current.entry.domains, &current.entry.subjects, allow_reuse, own,
-            |fence| snapshot::clocks_clear(fence, idle, absolute)))
-            .await.map_err(|_| ())?.ok_or(())?;
-        #[cfg(test)] if !observed.reused { test_control::record(|counts| counts.refresh_fences += 1); }
+        let observed = Box::pin(current.entry.guard_fence.read_preferring(
+            &scope.state,
+            &scope.cookie,
+            &current.entry.domains,
+            &current.entry.subjects,
+            allow_reuse,
+            own,
+            |fence| snapshot::clocks_clear(fence, idle, absolute),
+        ))
+        .await
+        .map_err(|_| ())?
+        .ok_or(())?;
+        #[cfg(test)]
+        if !observed.reused {
+            test_control::record(|counts| counts.refresh_fences += 1);
+        }
         let fence = &observed.fence;
         if current.first.same_published_source(fence).unwrap_or(false)
             && current.entry.matches(fence)
-            && current.entry.environment.as_ref().is_some_and(|environment| environment.unchanged())
-            && current.entry.guard.as_ref().is_some_and(|guard|
-                guard.matches_configuration(&scope.state.store, fence).unwrap_or(false))
+            && current
+                .entry
+                .environment
+                .as_ref()
+                .is_some_and(|environment| environment.unchanged())
+            && current.entry.guard.as_ref().is_some_and(|guard| {
+                guard
+                    .matches_configuration(&scope.state.store, fence)
+                    .unwrap_or(false)
+            })
         {
             *current.current.lock().map_err(|_| ())? = (fence.clone(), observed.built);
             scope.owed.store(false, Ordering::Relaxed);
             return Ok(());
         }
-        if !observed.reused { return Err(()); }
+        if !observed.reused {
+            return Err(());
+        }
         allow_reuse = false;
     }
 }
@@ -861,9 +1303,15 @@ async fn reobserve(scope: &Scope, current: &Current) -> Result<(), ()> {
 /// authentication here: the owning HTTP handler seals/classifies its refusal
 /// once before returning an upstream error, preserving terminal cleanup/body.
 pub(crate) async fn connector_boundary() -> Result<(), String> {
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return Ok(()); };
-    let Some(Some(current)) = scope.first.get() else { return Ok(()); };
-    reobserve(&scope, current).await.map_err(|_| "request input source changed".to_owned())
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return Ok(());
+    };
+    let Some(Some(current)) = scope.first.get() else {
+        return Ok(());
+    };
+    reobserve(&scope, current)
+        .await
+        .map_err(|_| "request input source changed".to_owned())
 }
 
 async fn classify_failure(scope: &Scope) -> Response {
@@ -871,14 +1319,24 @@ async fn classify_failure(scope: &Scope) -> Response {
 }
 
 async fn failure_only(scope: &Scope) -> Response {
-    #[cfg(test)] test_control::record(|counts| counts.failure_classifications += 1);
+    #[cfg(test)]
+    test_control::record(|counts| counts.failure_classifications += 1);
     // This path can classify a terminal failure and perform its cleanup, but
     // cannot perform successful auth effects: no check/reseed, session touch,
     // adaptive account admission, target adoption, queue hint or connector.
     let state = &scope.state;
-    let Ok((mut session, _)) = state.store.get_primary_session_with_activity(&scope.cookie).await
-        else { return crate::unauthorized(); };
-    if state.sessions.expired(&scope.cookie, &state.hardening).is_some() {
+    let Ok((mut session, _)) = state
+        .store
+        .get_primary_session_with_activity(&scope.cookie)
+        .await
+    else {
+        return crate::unauthorized();
+    };
+    if state
+        .sessions
+        .expired(&scope.cookie, &state.hardening)
+        .is_some()
+    {
         let _ = state.store.delete_session(&scope.cookie).await;
         state.sessions.forget(&scope.cookie);
         return crate::session_expired();
@@ -907,19 +1365,32 @@ async fn failure_only(scope: &Scope) -> Response {
             crate::account_gate::stop_engine_work(state, &session.account_id);
             crate::unauthorized()
         }
-        Ok(gate) if gate.password_change_required && !scope.held_allowed => crate::account_gate::password_change_required(),
+        Ok(gate) if gate.password_change_required && !scope.held_allowed => {
+            crate::account_gate::password_change_required()
+        }
         Ok(_) => refused(),
     }
 }
 
 pub(crate) async fn seal() -> Result<(), Response> {
     refresh().await?;
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return Ok(()); };
-    let Some(Some(current)) = scope.first.get() else { return Ok(()); };
-    if !current.used.load(Ordering::Relaxed) { return Ok(()); }
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return Ok(());
+    };
+    let Some(Some(current)) = scope.first.get() else {
+        return Ok(());
+    };
+    if !current.used.load(Ordering::Relaxed) {
+        return Ok(());
+    }
     // Pure clock/process decisions are evaluated using NOW and the LAST source
     // observation. The original timeout helper owns any terminal cleanup.
-    if scope.state.sessions.expired(&current.session.id, &scope.state.hardening).is_some() {
+    if scope
+        .state
+        .sessions
+        .expired(&current.session.id, &scope.state.hardening)
+        .is_some()
+    {
         return Err(classify_failure(&scope).await);
     }
     crate::security_center::enforce_session_clock(&scope.state, &current.session).await
@@ -927,11 +1398,17 @@ pub(crate) async fn seal() -> Result<(), Response> {
 
 pub(crate) async fn body_boundary(body: &[u8]) -> Result<(), Response> {
     use sha2::{Digest, Sha256};
-    let Ok(scope) = SCOPE.try_with(Arc::clone) else { return Ok(()); };
+    let Ok(scope) = SCOPE.try_with(Arc::clone) else {
+        return Ok(());
+    };
     let digest: [u8; 32] = Sha256::digest(body).into();
     let previous = *scope.body.lock().map_err(|_| refused())?;
     if let Some(previous) = previous {
-        return if previous == digest { Ok(()) } else { Err(refused()) };
+        return if previous == digest {
+            Ok(())
+        } else {
+            Err(refused())
+        };
     }
     // An initial lookup begun only now is already after the body wait. An
     // earlier consumed frame must be freshly re-observed, not silently reused.
@@ -941,10 +1418,15 @@ pub(crate) async fn body_boundary(body: &[u8]) -> Result<(), Response> {
     Ok(())
 }
 
-pub(crate) async fn revision(store: &Store, after_body: bool)
-    -> Option<mw_store::settings_policy::SettingsReadRevision>
-{
-    if after_body && !SCOPE.try_with(|scope| scope.body.lock().ok().is_some_and(|body| body.is_some())).ok()? {
+pub(crate) async fn revision(
+    store: &Store,
+    after_body: bool,
+) -> Option<mw_store::settings_policy::SettingsReadRevision> {
+    if after_body
+        && !SCOPE
+            .try_with(|scope| scope.body.lock().ok().is_some_and(|body| body.is_some()))
+            .ok()?
+    {
         return None;
     }
     let inputs = current(store).await?;

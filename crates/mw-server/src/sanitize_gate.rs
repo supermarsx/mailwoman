@@ -34,7 +34,10 @@ pub(crate) struct Lru {
 
 impl Lru {
     pub(crate) fn with_capacity(cap: usize) -> Lru {
-        Lru { cap, ..Lru::default() }
+        Lru {
+            cap,
+            ..Lru::default()
+        }
     }
     pub(crate) fn get(&mut self, key: &Key) -> Option<Arc<str>> {
         let hit = self.map.get(key)?.clone();
@@ -54,7 +57,9 @@ impl Lru {
         self.map.insert(key, value);
         self.order.push_back(key);
         while self.bytes > self.cap || self.map.len() > CACHE_ENTRIES {
-            let Some(oldest) = self.order.pop_front() else { break };
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
             if let Some(v) = self.map.remove(&oldest) {
                 self.bytes -= v.len();
             }
@@ -77,7 +82,10 @@ pub(crate) struct Gate {
 
 impl Default for Gate {
     fn default() -> Self {
-        Self { cache: Mutex::new(Lru::with_capacity(CACHE_BYTES)), flights: Mutex::default() }
+        Self {
+            cache: Mutex::new(Lru::with_capacity(CACHE_BYTES)),
+            flights: Mutex::default(),
+        }
     }
 }
 
@@ -93,7 +101,9 @@ impl Gate {
         }
         if flights.len() >= MAX_FLIGHTS {
             flights.retain(|_, cell| cell.strong_count() > 0);
-            if flights.len() >= MAX_FLIGHTS { return None; }
+            if flights.len() >= MAX_FLIGHTS {
+                return None;
+            }
         }
         let cell = Arc::new(OnceCell::new());
         flights.insert(key, Arc::downgrade(&cell));
@@ -103,16 +113,26 @@ impl Gate {
     /// The gate belongs to one AppState's immutable renderer/jail configuration.
     /// An error or cancelled initializer leaves its cell open for a waiter.
     pub(crate) async fn run<E, F>(
-        &self, key: Key, render: impl FnOnce(tokio::sync::SemaphorePermit<'static>) -> F,
+        &self,
+        key: Key,
+        render: impl FnOnce(tokio::sync::SemaphorePermit<'static>) -> F,
     ) -> Result<Arc<str>, E>
-    where F: std::future::Future<Output = Result<String, E>> {
+    where
+        F: std::future::Future<Output = Result<String, E>>,
+    {
         let cached = || self.cache.lock().ok()?.get(&key);
-        if let Some(hit) = cached() { return Ok(hit); }
+        if let Some(hit) = cached() {
+            return Ok(hit);
+        }
         let load = || async {
             let slot = permit().await;
-            if let Some(hit) = cached() { return Ok(hit); }
+            if let Some(hit) = cached() {
+                return Ok(hit);
+            }
             let html: Arc<str> = render(slot).await?.into();
-            if let Ok(mut cache) = self.cache.lock() { cache.put(key, html.clone()); }
+            if let Ok(mut cache) = self.cache.lock() {
+                cache.put(key, html.clone());
+            }
             Ok(html)
         };
         match self.flight(key) {
@@ -125,17 +145,29 @@ impl Gate {
 /// Wait for a sanitise slot.
 pub(crate) async fn permit() -> tokio::sync::SemaphorePermit<'static> {
     static PERMITS: OnceLock<Semaphore> = OnceLock::new();
-    PERMITS.get_or_init(|| {
-        Semaphore::new(std::thread::available_parallelism().map_or(2, usize::from).clamp(2, 8))
-    }).acquire().await.expect("sanitize semaphore is never closed")
+    PERMITS
+        .get_or_init(|| {
+            Semaphore::new(
+                std::thread::available_parallelism()
+                    .map_or(2, usize::from)
+                    .clamp(2, 8),
+            )
+        })
+        .acquire()
+        .await
+        .expect("sanitize semaphore is never closed")
 }
 
 /// Sanitise in-process on the blocking pool (CPU-bound; keeps async workers free).
-pub(crate) async fn sanitize_blocking(html: String, slot: tokio::sync::SemaphorePermit<'static>) -> Result<String, tokio::task::JoinError> {
+pub(crate) async fn sanitize_blocking(
+    html: String,
+    slot: tokio::sync::SemaphorePermit<'static>,
+) -> Result<String, tokio::task::JoinError> {
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
         mw_sanitize::sanitize_email_html(&html)
-    }).await
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -159,7 +191,12 @@ mod tests {
     #[tokio::test]
     async fn blocking_sanitize_matches_the_direct_call() {
         let html = "<p onclick=x()>hi<script>1</script></p>";
-        assert_eq!(sanitize_blocking(html.into(), permit().await).await.unwrap(), mw_sanitize::sanitize_email_html(html));
+        assert_eq!(
+            sanitize_blocking(html.into(), permit().await)
+                .await
+                .unwrap(),
+            mw_sanitize::sanitize_email_html(html)
+        );
         let _p = permit().await;
     }
 
@@ -193,27 +230,40 @@ mod tests {
     async fn failures_cancelled_leaders_and_separate_renderers_do_not_reuse_results() {
         let gate = Gate::default();
         let input = key("same HTML");
-        let mut leader = Box::pin(gate.run(input, |_slot| std::future::pending::<Result<String, ()>>()));
+        let mut leader =
+            Box::pin(gate.run(input, |_slot| std::future::pending::<Result<String, ()>>()));
         assert!(futures_util::poll!(&mut leader).is_pending());
         let mut follower = Box::pin(gate.run(input, |_slot| async { Err::<String, _>(()) }));
         assert!(futures_util::poll!(&mut follower).is_pending());
         drop(leader);
         assert!(follower.await.is_err());
-        let result = gate.run(input, |_slot| async { Ok::<_, ()>("filtered".to_owned()) }).await.unwrap();
+        let result = gate
+            .run(input, |_slot| async { Ok::<_, ()>("filtered".to_owned()) })
+            .await
+            .unwrap();
         assert_eq!(&*result, "filtered");
-        assert!(Gate::default().run(input, |_slot| async { Err::<String, _>(()) }).await.is_err());
+        assert!(
+            Gate::default()
+                .run(input, |_slot| async { Err::<String, _>(()) })
+                .await
+                .is_err()
+        );
     }
 
     #[test]
     fn active_keys_and_empty_cache_results_are_bounded() {
         let gate = Gate::default();
-        let held = (0..MAX_FLIGHTS).map(|n| gate.flight(key(&n.to_string())).unwrap()).collect::<Vec<_>>();
+        let held = (0..MAX_FLIGHTS)
+            .map(|n| gate.flight(key(&n.to_string())).unwrap())
+            .collect::<Vec<_>>();
         assert!(gate.flight(key("extra")).is_none());
         assert!(Arc::ptr_eq(&held[0], &gate.flight(key("0")).unwrap()));
         drop(held);
         assert!(gate.flight(key("extra")).is_some());
         let mut cache = Lru::with_capacity(16);
-        for n in 0..=CACHE_ENTRIES { cache.put(key(&n.to_string()), Arc::from("")); }
+        for n in 0..=CACHE_ENTRIES {
+            cache.put(key(&n.to_string()), Arc::from(""));
+        }
         assert_eq!(cache.len(), CACHE_ENTRIES);
     }
 }

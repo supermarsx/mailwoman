@@ -1242,50 +1242,114 @@ mod authed_session_unit_tests {
         let unit = store.authed_session_unit(id).await.unwrap();
         let (session, last_seen) = store.get_primary_session_with_activity(id).await.unwrap();
         assert_eq!(
-            (&unit.session.id, &unit.session.account_id, &unit.session.username, &unit.session.jmap_url, &unit.session.api_url),
-            (&session.id, &session.account_id, &session.username, &session.jmap_url, &session.api_url)
+            (
+                &unit.session.id,
+                &unit.session.account_id,
+                &unit.session.username,
+                &unit.session.jmap_url,
+                &unit.session.api_url
+            ),
+            (
+                &session.id,
+                &session.account_id,
+                &session.username,
+                &session.jmap_url,
+                &session.api_url
+            )
         );
-        assert_eq!(unit.session.credentials.username, session.credentials.username);
-        assert_eq!(unit.session.credentials.password, session.credentials.password);
+        assert_eq!(
+            unit.session.credentials.username,
+            session.credentials.username
+        );
+        assert_eq!(
+            unit.session.credentials.password,
+            session.credentials.password
+        );
         assert_eq!(unit.last_seen, last_seen);
-        assert_eq!(Some(unit.clocks.clone()), store.session_activity_clock(id).await.unwrap());
+        assert_eq!(
+            Some(unit.clocks.clone()),
+            store.session_activity_clock(id).await.unwrap()
+        );
         assert_eq!(
             unit.linked_policy_required,
-            store.linked_direct_login_policy_required(id, account).await.unwrap()
+            store
+                .linked_direct_login_policy_required(id, account)
+                .await
+                .unwrap()
         );
         unit
     }
     async fn exercise(store: Store) {
         let suffix = uuid::Uuid::new_v4().simple().to_string();
         let account = format!("acct-unit-{suffix}");
-        let creds = Credentials { username: format!("unit-{suffix}@example.test"), password: "synthetic".into() };
-        let id = store.create_session(&account, &creds.username, "engine", "engine", &creds).await.unwrap();
+        let creds = Credentials {
+            username: format!("unit-{suffix}@example.test"),
+            password: "synthetic".into(),
+        };
+        let id = store
+            .create_session(&account, &creds.username, "engine", "engine", &creds)
+            .await
+            .unwrap();
         let unit = same_as_separate_reads(&store, &id, &account).await;
         assert!(!unit.linked_policy_required);
-        assert_eq!(unit.clocks.0, unit.clocks.1, "no activity yet: activity = created");
+        assert_eq!(
+            unit.clocks.0, unit.clocks.1,
+            "no activity yet: activity = created"
+        );
         // Activity recorded: the same row's new clock, never the old one.
-        assert!(store.record_session_activity(&id, "2000-01-01T00:00:00Z").await.unwrap());
+        assert!(
+            store
+                .record_session_activity(&id, "2000-01-01T00:00:00Z")
+                .await
+                .unwrap()
+        );
         let unit = same_as_separate_reads(&store, &id, &account).await;
         assert_eq!(unit.clocks.1, "2000-01-01T00:00:00Z");
         // The account becomes a linked-mailbox target: the policy flag follows.
         let principal = format!("p-unit-{suffix}");
         let link = format!("l-unit-{suffix}");
-        sql(&store, "INSERT INTO identity_principal(id,state,created_at) VALUES(?1,'active',1)", &[&principal]).await;
+        sql(
+            &store,
+            "INSERT INTO identity_principal(id,state,created_at) VALUES(?1,'active',1)",
+            &[&principal],
+        )
+        .await;
         q("INSERT INTO linked_account(id,owner_principal_id,child_principal_id,child_subject,account_id,display_name,sealed_session,revision,created_at) VALUES(?1,?2,?2,?3,?4,'Unit',?5,'r',1)")
             .bind(link.as_str()).bind(principal.as_str()).bind(format!("subject-{suffix}")).bind(account.as_str())
             .bind(vec![0u8; 8]).execute(&store.backend).await.unwrap();
         let unit = same_as_separate_reads(&store, &id, &account).await;
         assert!(unit.linked_policy_required);
         // An internal (linked) session row is not a primary session.
-        sql(&store, "UPDATE sessions SET linked_internal=1 WHERE id=?1", &[&id]).await;
-        assert!(matches!(store.authed_session_unit(&id).await, Err(StoreError::NotFound)));
+        sql(
+            &store,
+            "UPDATE sessions SET linked_internal=1 WHERE id=?1",
+            &[&id],
+        )
+        .await;
+        assert!(matches!(
+            store.authed_session_unit(&id).await,
+            Err(StoreError::NotFound)
+        ));
         assert!(store.get_primary_session_with_activity(&id).await.is_err());
-        sql(&store, "UPDATE sessions SET linked_internal=0 WHERE id=?1", &[&id]).await;
+        sql(
+            &store,
+            "UPDATE sessions SET linked_internal=0 WHERE id=?1",
+            &[&id],
+        )
+        .await;
         // Signed out / revoked: no row.
         store.delete_session(&id).await.unwrap();
-        assert!(matches!(store.authed_session_unit(&id).await, Err(StoreError::NotFound)));
+        assert!(matches!(
+            store.authed_session_unit(&id).await,
+            Err(StoreError::NotFound)
+        ));
         sql(&store, "DELETE FROM linked_account WHERE id=?1", &[&link]).await;
-        sql(&store, "DELETE FROM identity_principal WHERE id=?1", &[&principal]).await;
+        sql(
+            &store,
+            "DELETE FROM identity_principal WHERE id=?1",
+            &[&principal],
+        )
+        .await;
     }
     #[tokio::test]
     async fn sqlite_unit_equals_the_separate_reads() {
@@ -1293,7 +1357,10 @@ mod authed_session_unit_tests {
     }
     #[tokio::test]
     async fn postgres_unit_equals_the_separate_reads() {
-        let Some(url) = std::env::var("MW_TEST_PG").ok().filter(|url| !url.is_empty()) else {
+        let Some(url) = std::env::var("MW_TEST_PG")
+            .ok()
+            .filter(|url| !url.is_empty())
+        else {
             eprintln!("[authed_session_unit] MW_TEST_PG unset: Postgres leg not run");
             return;
         };

@@ -420,8 +420,12 @@ pub(crate) async fn push_permission(
             let matches = if subject == owner {
                 account_registered
             } else {
-                state.store.list_personal_push_subscriptions(&subject).await?
-                    .iter().any(|row| endpoint_matches(row, &query.endpoint_hash))
+                state
+                    .store
+                    .list_personal_push_subscriptions(&subject)
+                    .await?
+                    .iter()
+                    .any(|row| endpoint_matches(row, &query.endpoint_hash))
             };
             if matches {
                 registered = true;
@@ -607,7 +611,9 @@ async fn wake_allowed(store: &Store, account: &str) -> bool {
         return false;
     };
     config.enabled
-        && crate::notification_policy::opaque_channels_allowed(store,&subject.as_subject()).await.unwrap_or(false)
+        && crate::notification_policy::opaque_channels_allowed(store, &subject.as_subject())
+            .await
+            .unwrap_or(false)
         && config.rules.is_empty()
         && !crate::notification_policy::quiet_at(&config.quiet_hours, chrono::Utc::now())
         && crate::notification_policy::allowed(
@@ -653,7 +659,11 @@ async fn dispatch_wakes(store: &Store, change: &StateChange, sent: &mut WakeDedu
     {
         return;
     }
-    if !config.rules.is_empty() || !crate::notification_policy::opaque_channels_allowed(store,&subject.as_subject()).await.unwrap_or(false) {
+    if !config.rules.is_empty()
+        || !crate::notification_policy::opaque_channels_allowed(store, &subject.as_subject())
+            .await
+            .unwrap_or(false)
+    {
         return;
     } // Opaque wakes cannot safely evaluate content rules.
     if !config.enabled
@@ -984,7 +994,10 @@ async fn vapid_contact_for(store: &Store) -> String {
 /// [`vapid_contact_for`] for a given effective setting value: a non-empty string
 /// wins; `null`, an empty string or a failed read falls back to [`vapid_contact`].
 fn vapid_contact_with_setting(setting: Option<&serde_json::Value>) -> String {
-    match setting.and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()) {
+    match setting
+        .and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
         Some(contact) => contact.to_string(),
         None => vapid_contact(),
     }
@@ -1164,11 +1177,21 @@ mod tests {
         let body = &src[src.find("async fn dispatch_wakes(").unwrap()..];
         let body = &body[..body.find("\n}").unwrap()];
         let check = body.find("sent.is_repeat(&sub.id, change)").unwrap();
-        let send = body.find("let result = match sub.transport.as_str()").unwrap();
+        let send = body
+            .find("let result = match sub.transport.as_str()")
+            .unwrap();
         assert!(check < send, "dedupe must run before the send");
         let ok = body.find("Ok(_) => {").unwrap();
-        assert!(body[ok..].trim_start_matches("Ok(_) => {").trim_start().starts_with("sent.record(&sub.id, change);"));
-        assert!(!body[..ok].contains("sent.record("), "only an accepted send is recorded");
+        assert!(
+            body[ok..]
+                .trim_start_matches("Ok(_) => {")
+                .trim_start()
+                .starts_with("sent.record(&sub.id, change);")
+        );
+        assert!(
+            !body[..ok].contains("sent.record("),
+            "only an accepted send is recorded"
+        );
     }
 
     #[test]
@@ -1723,9 +1746,14 @@ mod tests {
             send_unifiedpush(None, &sub("unifiedpush"))
                 .await
                 .unwrap_err(),
-            send_webpush(None, &sub("webpush"), Some(scalar.as_slice()), "mailto:ops@example.org")
-                .await
-                .unwrap_err(),
+            send_webpush(
+                None,
+                &sub("webpush"),
+                Some(scalar.as_slice()),
+                "mailto:ops@example.org",
+            )
+            .await
+            .unwrap_err(),
         ];
         for e in errors {
             let text = format!("{e:#}");

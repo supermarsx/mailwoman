@@ -13,7 +13,10 @@ Content-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain
 
 fn names(raw: &[u8]) -> (bool, Vec<Option<String>>) {
     let e = parse(raw).unwrap().email;
-    (e.has_attachment, e.attachments.iter().map(|a| a.name.clone()).collect())
+    (
+        e.has_attachment,
+        e.attachments.iter().map(|a| a.name.clone()).collect(),
+    )
 }
 
 #[test]

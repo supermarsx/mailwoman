@@ -89,23 +89,35 @@ pub(crate) struct PgWitness {
 fn warn_unstable() {
     static WARNED: AtomicBool = AtomicBool::new(false);
     if !WARNED.swap(true, Ordering::Relaxed) {
-        eprintln!("[mw-store] request protection witness: the PostgreSQL session is not stable (a transaction pooler?); write-behind accounting will not own. Use a direct connection or a session-mode pooler.");
+        eprintln!(
+            "[mw-store] request protection witness: the PostgreSQL session is not stable (a transaction pooler?); write-behind accounting will not own. Use a direct connection or a session-mode pooler."
+        );
     }
 }
 impl std::fmt::Debug for PgWitness {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PgWitness").field("stable", &self.stable.load(Ordering::Relaxed)).finish_non_exhaustive()
+        f.debug_struct("PgWitness")
+            .field("stable", &self.stable.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
     }
 }
 
 async fn read_state(connection: &mut sqlx::PgConnection) -> Result<Option<StateLine>, StoreError> {
-    let row = timed(sqlx::query("SELECT value FROM settings WHERE key=$1").bind(STATE_KEY).fetch_optional(&mut *connection)).await?;
+    let row = timed(
+        sqlx::query("SELECT value FROM settings WHERE key=$1")
+            .bind(STATE_KEY)
+            .fetch_optional(&mut *connection),
+    )
+    .await?;
     Ok(match row {
         None => Some(StateLine::default()),
         Some(row) => StateLine::parse(&row.try_get::<String, _>("value").map_err(db)?),
     })
 }
-async fn write_state(connection: &mut sqlx::PgConnection, state: StateLine) -> Result<(), StoreError> {
+async fn write_state(
+    connection: &mut sqlx::PgConnection,
+    state: StateLine,
+) -> Result<(), StoreError> {
     timed(
         sqlx::query("INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
             .bind(STATE_KEY)
@@ -119,14 +131,23 @@ async fn write_state(connection: &mut sqlx::PgConnection, state: StateLine) -> R
 /// session holding the participant lock?
 async fn alone_now(connection: &mut sqlx::PgConnection, id: &str) -> Result<bool, StoreError> {
     let row = timed(
-        sqlx::query(&format!("SELECT pg_try_advisory_lock(hashtextextended({SCOPE},719307)) AS alone"))
-            .bind(id)
-            .fetch_one(&mut *connection),
+        sqlx::query(&format!(
+            "SELECT pg_try_advisory_lock(hashtextextended({SCOPE},719307)) AS alone"
+        ))
+        .bind(id)
+        .fetch_one(&mut *connection),
     )
     .await?;
     let alone: bool = row.try_get("alone").map_err(db)?;
     if alone {
-        timed(sqlx::query(&format!("SELECT pg_advisory_unlock(hashtextextended({SCOPE},719307))")).bind(id).execute(&mut *connection)).await?;
+        timed(
+            sqlx::query(&format!(
+                "SELECT pg_advisory_unlock(hashtextextended({SCOPE},719307))"
+            ))
+            .bind(id)
+            .execute(&mut *connection),
+        )
+        .await?;
     }
     Ok(alone)
 }
@@ -135,7 +156,9 @@ impl PgWitness {
     /// Open the witness session, prove it is a stable server session, take the
     /// shared participant lock and count the join (see module docs).
     pub(crate) async fn join(pool: &sqlx::PgPool, id: &str) -> Result<(Self, bool), StoreError> {
-        let options = (*pool.connect_options()).clone().application_name("mailwoman-protection-witness");
+        let options = (*pool.connect_options())
+            .clone()
+            .application_name("mailwoman-protection-witness");
         let mut connection = timed(options.connect()).await?;
         timed(connection.execute(sqlx::raw_sql(
             "SET statement_timeout='2s'; SET lock_timeout='2s'; SET idle_in_transaction_session_timeout='10s'",
@@ -149,7 +172,11 @@ impl PgWitness {
         let second = timed(sqlx::query("SELECT pg_backend_pid() AS pid, current_setting('mw.protection_witness',true) AS token").fetch_one(&mut connection)).await?;
         let pid = first.try_get::<i32, _>("pid").map_err(db)?;
         let stable = pid == second.try_get::<i32, _>("pid").map_err(db)?
-            && second.try_get::<Option<String>, _>("token").map_err(db)?.as_deref() == Some(token.as_str());
+            && second
+                .try_get::<Option<String>, _>("token")
+                .map_err(db)?
+                .as_deref()
+                == Some(token.as_str());
         if !stable {
             warn_unstable();
         }
@@ -157,7 +184,14 @@ impl PgWitness {
         // the admission lock): retry the shared lock briefly.
         let until = Instant::now() + STATEMENT_TIMEOUT;
         loop {
-            let row = timed(sqlx::query(&format!("SELECT pg_try_advisory_lock_shared(hashtextextended({SCOPE},719307)) AS held")).bind(id).fetch_one(&mut connection)).await?;
+            let row = timed(
+                sqlx::query(&format!(
+                    "SELECT pg_try_advisory_lock_shared(hashtextextended({SCOPE},719307)) AS held"
+                ))
+                .bind(id)
+                .fetch_one(&mut connection),
+            )
+            .await?;
             if row.try_get::<bool, _>("held").map_err(db)? {
                 break;
             }
@@ -167,7 +201,14 @@ impl PgWitness {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let mut tx = timed(connection.begin()).await?;
-        timed(sqlx::query(&format!("SELECT pg_advisory_xact_lock(hashtextextended({SCOPE},719308))")).bind(id).execute(&mut *tx)).await?;
+        timed(
+            sqlx::query(&format!(
+                "SELECT pg_advisory_xact_lock(hashtextextended({SCOPE},719308))"
+            ))
+            .bind(id)
+            .execute(&mut *tx),
+        )
+        .await?;
         let mut state = read_state(&mut tx).await?.unwrap_or_default();
         state.joins = state.joins.saturating_add(1);
         let mine = state.joins;
@@ -181,7 +222,8 @@ impl PgWitness {
         timed(tx.commit()).await?;
         let mut acknowledged = !wait;
         if wait {
-            let until = tokio::time::Instant::now() + join_wait(window).min(super::owner::JOIN_WAIT_CAP);
+            let until =
+                tokio::time::Instant::now() + join_wait(window).min(super::owner::JOIN_WAIT_CAP);
             while tokio::time::Instant::now() < until {
                 tokio::time::sleep(POLL).await;
                 let current = read_state(&mut connection).await?;
@@ -221,12 +263,18 @@ impl PgWitness {
     }
     async fn check_at(&self, window: Duration) -> Result<Ownership, StoreError> {
         let mut slot = self.connection.lock().await;
-        let Some(connection) = slot.as_mut() else { return Ok(Ownership::Lost) };
+        let Some(connection) = slot.as_mut() else {
+            return Ok(Ownership::Lost);
+        };
         let mut tx = timed(connection.begin()).await?;
         let admitted = timed(sqlx::query(&format!("SELECT pg_try_advisory_xact_lock(hashtextextended({SCOPE},719308)) AS admitted, pg_is_in_recovery() AS standby, pg_backend_pid() AS pid, current_setting('mw.protection_witness',true) AS token")).bind(&self.id).fetch_one(&mut *tx)).await?;
         // Every check: still the session that holds this participant's lock?
         let same = admitted.try_get::<i32, _>("pid").map_err(db)? == self.pid
-            && admitted.try_get::<Option<String>, _>("token").map_err(db)?.as_deref() == Some(self.token.as_str());
+            && admitted
+                .try_get::<Option<String>, _>("token")
+                .map_err(db)?
+                .as_deref()
+                == Some(self.token.as_str());
         if !same && self.stable.swap(false, Ordering::AcqRel) {
             warn_unstable();
         }
@@ -241,7 +289,10 @@ impl PgWitness {
         // The grace counts from the first Alone check after ANY other result
         // (e15a C1 residual): another participant, Busy or a failed check.
         let quiet = {
-            let mut since = self.alone_since.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut since = self
+                .alone_since
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if alone {
                 since.get_or_insert_with(Instant::now).elapsed() >= GRACE
             } else {
@@ -254,18 +305,32 @@ impl PgWitness {
             && !standby
             && self.stable.load(Ordering::Acquire)
             && self.joined_at.elapsed() >= GRACE;
-        let seen_joins = *self.seen_joins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let seen_joins = *self
+            .seen_joins
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let changed = state.is_none_or(|state| Some(state.joins) != seen_joins);
         let mut next = state.unwrap_or_default();
         next.acknowledged = next.joins;
         next.owner = may_own;
-        next.window_ms = if may_own { u64::try_from(window.as_millis()).unwrap_or(u64::MAX) } else { 0 };
+        next.window_ms = if may_own {
+            u64::try_from(window.as_millis()).unwrap_or(u64::MAX)
+        } else {
+            0
+        };
         if state != Some(next) && !standby {
             write_state(&mut tx, next).await?;
         }
         timed(tx.commit()).await?;
-        *self.seen_joins.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(next.joins);
-        Ok(if may_own { Ownership::Alone { changed } } else { Ownership::Shared })
+        *self
+            .seen_joins
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(next.joins);
+        Ok(if may_own {
+            Ownership::Alone { changed }
+        } else {
+            Ownership::Shared
+        })
     }
 
     /// Probe the witness session (`SELECT 1` under the timeout). A dead
@@ -273,7 +338,9 @@ impl PgWitness {
     pub(crate) async fn probe(&self) -> bool {
         let mut slot = self.connection.lock().await;
         let ok = match slot.as_mut() {
-            Some(connection) => timed(sqlx::query("SELECT 1").execute(&mut *connection)).await.is_ok(),
+            Some(connection) => timed(sqlx::query("SELECT 1").execute(&mut *connection))
+                .await
+                .is_ok(),
             None => false,
         };
         if !ok {
@@ -286,7 +353,10 @@ impl PgWitness {
         self.alive.load(Ordering::Acquire)
     }
     fn not_alone(&self) {
-        *self.alone_since.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *self
+            .alone_since
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
     pub(crate) async fn backend_pid(&self) -> Option<i32> {
         self.connection.lock().await.as_ref().map(|_| self.pid)

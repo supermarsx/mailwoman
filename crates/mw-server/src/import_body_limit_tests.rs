@@ -97,20 +97,30 @@ async fn expect_continue_gets_the_413_before_any_body_is_sent() {
         .unwrap();
     let mut reader = tokio::io::BufReader::new(connection);
     let mut status = String::new();
-    tokio::time::timeout(std::time::Duration::from_secs(5), reader.read_line(&mut status))
-        .await
-        .expect("no answer without the body")
-        .unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        reader.read_line(&mut status),
+    )
+    .await
+    .expect("no answer without the body")
+    .unwrap();
     assert!(status.starts_with("HTTP/1.1 413"), "{status:?}");
     let mut rest = Vec::new();
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), reader.read_to_end(&mut rest)).await;
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        reader.read_to_end(&mut rest),
+    )
+    .await;
     let text = String::from_utf8_lossy(&rest);
     assert!(text.contains("maxMessageBytes"), "{text}");
 }
 
 /// A client that writes the whole body before reading (as a plain socket
 /// writer or a streaming upload does) must still read the refusal.
-async fn write_all_then_read(address: SocketAddr, body_len: usize) -> std::result::Result<String, String> {
+async fn write_all_then_read(
+    address: SocketAddr,
+    body_len: usize,
+) -> std::result::Result<String, String> {
     let mut connection = tokio::net::TcpStream::connect(address).await.unwrap();
     connection
         .write_all(
@@ -123,15 +133,21 @@ async fn write_all_then_read(address: SocketAddr, body_len: usize) -> std::resul
     let mut sent = 0;
     while sent < body_len {
         let n = chunk.len().min(body_len - sent);
-        connection.write_all(&chunk[..n]).await.map_err(|e| format!("body write after {sent} bytes: {e}"))?;
+        connection
+            .write_all(&chunk[..n])
+            .await
+            .map_err(|e| format!("body write after {sent} bytes: {e}"))?;
         sent += n;
     }
     let mut reader = tokio::io::BufReader::new(connection);
     let mut status = String::new();
-    tokio::time::timeout(std::time::Duration::from_secs(10), reader.read_line(&mut status))
-        .await
-        .map_err(|_| "no status line".to_string())?
-        .map_err(|e| format!("read: {e}"))?;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        reader.read_line(&mut status),
+    )
+    .await
+    .map_err(|_| "no status line".to_string())?
+    .map_err(|e| format!("read: {e}"))?;
     Ok(status)
 }
 
@@ -140,7 +156,12 @@ async fn a_client_that_writes_the_whole_oversized_body_first_reads_the_413() {
     let address = serve(Arc::new(tokio::sync::Semaphore::new(2))).await;
     for size in [OVERSIZED, FAR_OVERSIZED] {
         let status = write_all_then_read(address, size).await;
-        assert!(status.as_deref().is_ok_and(|s| s.starts_with("HTTP/1.1 413")), "{size}: {status:?}");
+        assert!(
+            status
+                .as_deref()
+                .is_ok_and(|s| s.starts_with("HTTP/1.1 413")),
+            "{size}: {status:?}"
+        );
     }
 }
 
@@ -155,10 +176,13 @@ async fn a_body_declared_over_the_drain_bound_is_answered_without_reading_it() {
         .unwrap();
     let mut reader = tokio::io::BufReader::new(connection);
     let mut status = String::new();
-    tokio::time::timeout(std::time::Duration::from_secs(5), reader.read_line(&mut status))
-        .await
-        .expect("answered without the body")
-        .unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        reader.read_line(&mut status),
+    )
+    .await
+    .expect("answered without the body")
+    .unwrap();
     assert!(status.starts_with("HTTP/1.1 413"), "{status:?}");
 }
 
@@ -166,5 +190,10 @@ async fn a_body_declared_over_the_drain_bound_is_answered_without_reading_it() {
 async fn a_client_that_writes_the_whole_body_first_reads_the_429() {
     let address = serve(Arc::new(tokio::sync::Semaphore::new(0))).await;
     let status = write_all_then_read(address, 16 * 1024 * 1024).await;
-    assert!(status.as_deref().is_ok_and(|s| s.starts_with("HTTP/1.1 429")), "{status:?}");
+    assert!(
+        status
+            .as_deref()
+            .is_ok_and(|s| s.starts_with("HTTP/1.1 429")),
+        "{status:?}"
+    );
 }

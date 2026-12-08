@@ -603,7 +603,8 @@ async fn put_global(
     {
         return Err(AdminApiError::stale(None, None));
     }
-    if key.starts_with("security.protection.") || key.starts_with("security.protocol.")
+    if key.starts_with("security.protection.")
+        || key.starts_with("security.protocol.")
         || key.starts_with("security.health.")
     {
         state.request_protection.invalidate();
@@ -715,9 +716,10 @@ pub(crate) async fn write_global_values(
         {
             return Err(AdminApiError::stale(None, None));
         }
-        if key.starts_with("security.protection.") || key.starts_with("security.protocol.")
-        || key.starts_with("security.health.")
-    {
+        if key.starts_with("security.protection.")
+            || key.starts_with("security.protocol.")
+            || key.starts_with("security.health.")
+        {
             state.request_protection.invalidate();
         }
         if key.starts_with("web.assets.cache.") {
@@ -765,7 +767,8 @@ async fn delete_global(
     {
         return Err(AdminApiError::stale(None, None));
     }
-    if key.starts_with("security.protection.") || key.starts_with("security.protocol.")
+    if key.starts_with("security.protection.")
+        || key.starts_with("security.protocol.")
         || key.starts_with("security.health.")
     {
         state.request_protection.invalidate();
@@ -1213,7 +1216,8 @@ impl UserSubject {
         session: &mw_store::Session,
     ) -> Result<Self, mw_store::StoreError> {
         if let Some(inputs) = crate::request_inputs::current(store).await
-            && inputs.matches_session(session) {
+            && inputs.matches_session(session)
+        {
             return inputs.subject();
         }
         let unavailable =
@@ -1241,7 +1245,11 @@ impl UserSubject {
                 .await?
                 .ok_or_else(unavailable)?;
             let record_owner = Some(subjects.policy.personal_subject.clone());
-            (subjects.policy, record_owner, Some(subjects.storage_authority))
+            (
+                subjects.policy,
+                record_owner,
+                Some(subjects.storage_authority),
+            )
         };
         let raw = Self::of(session);
         let canonical = store.canonical_setting_subject(&raw.as_subject()).await?;
@@ -1391,9 +1399,16 @@ pub(crate) async fn user_layer_rows(
     // t50hp-e9: the personal rows of this layer in ONE statement (they were
     // two `get_setting` reads and a notification-rules read); same rows, same
     // parsing below.
-    let appearance_key = personal_owner.map(|owner| crate::prefs_routes::personal_storage::key("appearance", owner));
-    let mdn_key = proxy_policy_owner.is_none().then(|| mw_engine::Engine::mdn_policy_key(account_id));
-    let keys: Vec<&str> = appearance_key.iter().chain(mdn_key.iter()).map(String::as_str).collect();
+    let appearance_key =
+        personal_owner.map(|owner| crate::prefs_routes::personal_storage::key("appearance", owner));
+    let mdn_key = proxy_policy_owner
+        .is_none()
+        .then(|| mw_engine::Engine::mdn_policy_key(account_id));
+    let keys: Vec<&str> = appearance_key
+        .iter()
+        .chain(mdn_key.iter())
+        .map(String::as_str)
+        .collect();
     let (stored, notifications) = state.store.personal_layer(&keys, record_owner).await?;
     if let Some(prefs) = appearance_key
         .as_ref()
@@ -1459,8 +1474,11 @@ pub(crate) async fn effective_for_session(
         subject.proxy_policy_owner.as_deref(),
     )
     .await?;
-    let mut entry=registry::effective_for_with(&state.store,key,&subject.as_subject(),&extra).await?;
-    if let Some(value)=entry.as_mut(){inherit_linked_settings(state,session,std::slice::from_mut(value)).await?;}
+    let mut entry =
+        registry::effective_for_with(&state.store, key, &subject.as_subject(), &extra).await?;
+    if let Some(value) = entry.as_mut() {
+        inherit_linked_settings(state, session, std::slice::from_mut(value)).await?;
+    }
     Ok(entry)
 }
 
@@ -1483,8 +1501,14 @@ pub(crate) async fn effective_selected_for_session(
         subject.proxy_policy_owner.as_deref(),
     )
     .await?;
-    let entries = registry::effective_selected_for(&state.store, keys, &subject.as_subject(), &extra).await?;
-    let positions: Vec<usize> = entries.iter().enumerate().filter(|(_, e)| e.is_some()).map(|(i, _)| i).collect();
+    let entries =
+        registry::effective_selected_for(&state.store, keys, &subject.as_subject(), &extra).await?;
+    let positions: Vec<usize> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.is_some())
+        .map(|(i, _)| i)
+        .collect();
     let mut present: Vec<Effective> = entries.iter().flatten().cloned().collect();
     if !present.is_empty() {
         inherit_linked_settings(state, session, &mut present).await?;
@@ -1526,7 +1550,9 @@ async fn user_list(State(state): State<AppState>, headers: HeaderMap) -> Respons
     .await
     {
         Ok(mut all) => {
-            if let Err(e)=inherit_linked_settings(&state,&session,&mut all).await{return server_error(e);}
+            if let Err(e) = inherit_linked_settings(&state, &session, &mut all).await {
+                return server_error(e);
+            }
             let map: Map<String, Value> = all
                 .iter()
                 .map(|e| (e.key.clone(), e.to_user_json()))
@@ -1538,38 +1564,122 @@ async fn user_list(State(state): State<AppState>, headers: HeaderMap) -> Respons
 }
 
 /// Preferences always belong to the selected mailbox. Sharing is explicit through inheritance.
-async fn subject_for(state:&AppState,_headers:&HeaderMap,session:&mw_store::Session,_key:&str)->Result<UserSubject,Response>{
-    UserSubject::resolved(&state.store,session).await.map_err(server_error)
+async fn subject_for(
+    state: &AppState,
+    _headers: &HeaderMap,
+    session: &mw_store::Session,
+    _key: &str,
+) -> Result<UserSubject, Response> {
+    UserSubject::resolved(&state.store, session)
+        .await
+        .map_err(server_error)
 }
 
-const INHERIT_GROUPS_KEY:&str="accounts.settings.inheritGroups";
-fn inherit_group(key:&str)->Option<&'static str>{
-    let def=registry::lookup(key)?;
-    if !def.user_override || def.dedicated_route.is_some() || USER_LAYER_ELSEWHERE.iter().any(|(other,_)|*other==key){return None;}
-    match def.category {"appearance"|"reader"|"compose"|"folders"|"notifications"|"time"|"interface"|"privacy"=>Some(def.category),_ if key.starts_with("mail.")=>Some("mail"),_=>None}
+const INHERIT_GROUPS_KEY: &str = "accounts.settings.inheritGroups";
+fn inherit_group(key: &str) -> Option<&'static str> {
+    let def = registry::lookup(key)?;
+    if !def.user_override
+        || def.dedicated_route.is_some()
+        || USER_LAYER_ELSEWHERE.iter().any(|(other, _)| *other == key)
+    {
+        return None;
+    }
+    match def.category {
+        "appearance" | "reader" | "compose" | "folders" | "notifications" | "time"
+        | "interface" | "privacy" => Some(def.category),
+        _ if key.starts_with("mail.") => Some("mail"),
+        _ => None,
+    }
 }
-fn inherit_value(child:&mut Effective,parent:&Effective,groups:&[Value]){
-    let selected:Vec<&str>=groups.iter().filter_map(Value::as_str).collect();
-    let fallback=matches!(child.source,mw_store::settings_policy::SettingSource::Default|mw_store::settings_policy::SettingSource::EnvFallback);
-    if linked_settings_inheritance::should_inherit(inherit_group(&child.key),&selected,child.user_value.is_some(),child.locked(),fallback){child.value=parent.value.clone();child.inherited=true;}
+fn inherit_value(child: &mut Effective, parent: &Effective, groups: &[Value]) {
+    let selected: Vec<&str> = groups.iter().filter_map(Value::as_str).collect();
+    let fallback = matches!(
+        child.source,
+        mw_store::settings_policy::SettingSource::Default
+            | mw_store::settings_policy::SettingSource::EnvFallback
+    );
+    if linked_settings_inheritance::should_inherit(
+        inherit_group(&child.key),
+        &selected,
+        child.user_value.is_some(),
+        child.locked(),
+        fallback,
+    ) {
+        child.value = parent.value.clone();
+        child.inherited = true;
+    }
 }
-async fn inherit_linked_settings(state:&AppState,session:&mw_store::Session,entries:&mut [Effective])->Result<(),mw_store::StoreError>{
-    if session.id.is_empty(){return Ok(());}
+async fn inherit_linked_settings(
+    state: &AppState,
+    session: &mw_store::Session,
+    entries: &mut [Effective],
+) -> Result<(), mw_store::StoreError> {
+    if session.id.is_empty() {
+        return Ok(());
+    }
     // t50hp-e9: a published frame is a PRIMARY session: its fence selects the
     // row only with `linked_internal=0`, and a linked context needs the row's
     // `linked_internal=2` (linked_context_authority). A change of the column
     // bumps the session epoch the frame matches, so there is nothing to inherit.
-    if let Some(inputs)=crate::request_inputs::current(&state.store).await && inputs.matches_session(session){inputs.consume();return Ok(());}
-    let Some(authority)=state.store.linked_context_authority(&session.id).await? else{return Ok(());};
-    let subject=UserSubject::resolved(&state.store,session).await?;
-    let extra=user_layer_rows(state,&subject.account_id,subject.personal_owner.as_deref(),subject.record_owner.as_deref(),subject.proxy_policy_owner.as_deref()).await?;
-    let config=registry::effective_for_with(&state.store,INHERIT_GROUPS_KEY,&subject.as_subject(),&extra).await?;
-    let Some(groups)=config.as_ref().and_then(|entry|entry.value.as_array()).filter(|groups|!groups.is_empty()) else{return Ok(());};
-    if !entries.iter().any(|entry|inherit_group(&entry.key).is_some_and(|group|groups.iter().any(|value|value.as_str()==Some(group)))){return Ok(());}
-    let parent=UserSubject::resolved(&state.store,&authority.parent).await?;
-    let extra=user_layer_rows(state,&parent.account_id,parent.personal_owner.as_deref(),parent.record_owner.as_deref(),parent.proxy_policy_owner.as_deref()).await?;
-    let values=registry::effective_all_with(&state.store,&parent.as_subject(),SettingDef::user_visible,&extra).await?;
-    for entry in entries{if let Some(parent)=values.iter().find(|value|value.key==entry.key){inherit_value(entry,parent,groups);}}
+    if let Some(inputs) = crate::request_inputs::current(&state.store).await
+        && inputs.matches_session(session)
+    {
+        inputs.consume();
+        return Ok(());
+    }
+    let Some(authority) = state.store.linked_context_authority(&session.id).await? else {
+        return Ok(());
+    };
+    let subject = UserSubject::resolved(&state.store, session).await?;
+    let extra = user_layer_rows(
+        state,
+        &subject.account_id,
+        subject.personal_owner.as_deref(),
+        subject.record_owner.as_deref(),
+        subject.proxy_policy_owner.as_deref(),
+    )
+    .await?;
+    let config = registry::effective_for_with(
+        &state.store,
+        INHERIT_GROUPS_KEY,
+        &subject.as_subject(),
+        &extra,
+    )
+    .await?;
+    let Some(groups) = config
+        .as_ref()
+        .and_then(|entry| entry.value.as_array())
+        .filter(|groups| !groups.is_empty())
+    else {
+        return Ok(());
+    };
+    if !entries.iter().any(|entry| {
+        inherit_group(&entry.key)
+            .is_some_and(|group| groups.iter().any(|value| value.as_str() == Some(group)))
+    }) {
+        return Ok(());
+    }
+    let parent = UserSubject::resolved(&state.store, &authority.parent).await?;
+    let extra = user_layer_rows(
+        state,
+        &parent.account_id,
+        parent.personal_owner.as_deref(),
+        parent.record_owner.as_deref(),
+        parent.proxy_policy_owner.as_deref(),
+    )
+    .await?;
+    let values = registry::effective_all_with(
+        &state.store,
+        &parent.as_subject(),
+        SettingDef::user_visible,
+        &extra,
+    )
+    .await?;
+    for entry in entries {
+        if let Some(parent) = values.iter().find(|value| value.key == entry.key) {
+            inherit_value(entry, parent, groups);
+        }
+    }
     Ok(())
 }
 
@@ -1589,10 +1699,18 @@ pub(crate) async fn user_put(
         Ok(s) => s,
         Err(r) => return r,
     };
-    if key==crate::linked_login::KEY {
-        match crate::linked_login::user_control(&state,&session).await {
-            Ok(true)=>{},Ok(false)=>return user_error(StatusCode::FORBIDDEN,"setting_locked","Linked mailbox login policy is controlled by your administrator".into(),None),
-            Err(error)=>return server_error(error),
+    if key == crate::linked_login::KEY {
+        match crate::linked_login::user_control(&state, &session).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return user_error(
+                    StatusCode::FORBIDDEN,
+                    "setting_locked",
+                    "Linked mailbox login policy is controlled by your administrator".into(),
+                    None,
+                );
+            }
+            Err(error) => return server_error(error),
         }
     }
 
@@ -1664,7 +1782,12 @@ pub(crate) async fn user_put(
     )
     .await
     {
-        return user_error(StatusCode::CONFLICT, "signinGeographySelfLockout", detail, Some("/value"));
+        return user_error(
+            StatusCode::CONFLICT,
+            "signinGeographySelfLockout",
+            detail,
+            Some("/value"),
+        );
     }
     let row = SettingValueRow {
         scope: SettingScope::User,
@@ -1687,7 +1810,7 @@ pub(crate) async fn user_put(
         return server_error(e);
     }
     state.push.preferences_changed(Some(&session.account_id));
-    match effective_for_session(&state,&session,&key).await {
+    match effective_for_session(&state, &session, &key).await {
         Ok(Some(e)) => Json(e.to_user_json()).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => server_error(e),
@@ -1703,10 +1826,18 @@ pub(crate) async fn user_delete(
         Ok(s) => s,
         Err(r) => return r,
     };
-    if key==crate::linked_login::KEY {
-        match crate::linked_login::user_control(&state,&session).await {
-            Ok(true)=>{},Ok(false)=>return user_error(StatusCode::FORBIDDEN,"setting_locked","Linked mailbox login policy is controlled by your administrator".into(),None),
-            Err(error)=>return server_error(error),
+    if key == crate::linked_login::KEY {
+        match crate::linked_login::user_control(&state, &session).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return user_error(
+                    StatusCode::FORBIDDEN,
+                    "setting_locked",
+                    "Linked mailbox login policy is controlled by your administrator".into(),
+                    None,
+                );
+            }
+            Err(error) => return server_error(error),
         }
     }
 
@@ -1736,7 +1867,7 @@ pub(crate) async fn user_delete(
         return server_error(e);
     }
     state.push.preferences_changed(Some(&session.account_id));
-    match effective_for_session(&state,&session,&key).await {
+    match effective_for_session(&state, &session, &key).await {
         Ok(Some(e)) => Json(e.to_user_json()).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => server_error(e),
@@ -1758,7 +1889,10 @@ mod account_wide_tests {
             ("mail.accountUnreadBadge", "false"),
             ("mail.focusedInbox", "false"),
         ] {
-            assert!(inherit_group(key).is_some(), "{key} supports explicit inheritance");
+            assert!(
+                inherit_group(key).is_some(),
+                "{key} supports explicit inheritance"
+            );
             let def = registry::lookup(key).unwrap_or_else(|| panic!("{key} is registered"));
             assert!(def.user_visible(), "{key} reaches GET /api/settings");
             assert!(

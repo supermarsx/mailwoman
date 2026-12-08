@@ -49,7 +49,14 @@ fn tokenize(s: &str) -> Option<Vec<Tok<'_>>> {
     while i < bytes.len() {
         if bytes[i] != b'<' {
             let end = s[i..].find('<').map_or(s.len(), |n| i + n);
-            toks.push(Tok { kind: Kind::Text, name: "", raw: &s[i..end], bare: false, live: true, pair: usize::MAX });
+            toks.push(Tok {
+                kind: Kind::Text,
+                name: "",
+                raw: &s[i..end],
+                bare: false,
+                live: true,
+                pair: usize::MAX,
+            });
             i = end;
             continue;
         }
@@ -91,7 +98,14 @@ fn tokenize(s: &str) -> Option<Vec<Tok<'_>>> {
             Kind::Open
         };
         let bare = !closing && body.len() == name.len();
-        toks.push(Tok { kind, name, raw, bare, live: true, pair: usize::MAX });
+        toks.push(Tok {
+            kind,
+            name,
+            raw,
+            bare,
+            live: true,
+            pair: usize::MAX,
+        });
         i = j + 1;
     }
     // Pair opens with closes.

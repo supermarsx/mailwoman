@@ -1032,7 +1032,9 @@ async fn metrics_scrapers_skip_only_the_user_agent_rules() {
     mw_server::observability::set_metrics_token(Some("t32-metrics-token".into()));
     let scraper = client(90);
     let get = |path: &str, token: Option<&str>| {
-        let mut request = scraper.get(format!("{base}{path}")).header("user-agent", "curl/8.0");
+        let mut request = scraper
+            .get(format!("{base}{path}"))
+            .header("user-agent", "curl/8.0");
         if let Some(token) = token {
             request = request.bearer_auth(token);
         }
@@ -1041,13 +1043,28 @@ async fn metrics_scrapers_skip_only_the_user_agent_rules() {
     // The endpoint's own bearer check still refuses; the user-agent rule does not.
     assert_eq!(get("/metrics", None).await.unwrap().status(), 401);
     assert_eq!(get("/metrics", Some("wrong")).await.unwrap().status(), 401);
-    assert_eq!(get("/metrics", Some("t32-metrics-token")).await.unwrap().status(), 200);
+    assert_eq!(
+        get("/metrics", Some("t32-metrics-token"))
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     // The same client on an ordinary path is still blocked by the rule...
     let other = get("/api/me", None).await.unwrap();
     assert_eq!(other.status(), 429);
-    assert_eq!(other.json::<Value>().await.unwrap()["code"], "requestProtectionLimited");
+    assert_eq!(
+        other.json::<Value>().await.unwrap()["code"],
+        "requestProtectionLimited"
+    );
     // ...and that block does not reach the scrape endpoint.
-    assert_eq!(get("/metrics", Some("t32-metrics-token")).await.unwrap().status(), 200);
+    assert_eq!(
+        get("/metrics", Some("t32-metrics-token"))
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     assert_eq!(get("/metrics", None).await.unwrap().status(), 401);
     mw_server::observability::set_metrics_token(None);
 }
@@ -1410,7 +1427,6 @@ async fn cms_fingerprint_assets_enforce_on_the_first_request_with_default_policy
     );
 }
 
-
 /// A WebSocket upgrade's request extensions are connection-lived, while the
 /// policy revision proof is valid only for one dispatched action/request.
 #[tokio::test]
@@ -1424,55 +1440,117 @@ async fn websocket_actions_refresh_settings_revision_for_each_frame() {
         ("security.protection.rateMode", json!("off")),
         ("security.protection.adaptiveMode", json!("off")),
         ("security.protection.userAgentMode", json!("off")),
-    ]).await;
-    let response = client(1).post(format!("{base}/api/login"))
+    ])
+    .await;
+    let response = client(1)
+        .post(format!("{base}/api/login"))
         .json(&json!({"username": mw_mock_jmap::USER, "password": mw_mock_jmap::PASS}))
-        .send().await.unwrap();
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
-    let cookies = response.headers().get_all("set-cookie").iter()
-        .map(|header| header.to_str().unwrap().split(';').next().unwrap().to_owned())
+    let cookies = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|header| {
+            header
+                .to_str()
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
         .collect::<Vec<_>>();
-    let csrf = cookies.iter().find_map(|cookie| cookie.strip_prefix("mw_csrf=")).unwrap().to_owned();
+    let csrf = cookies
+        .iter()
+        .find_map(|cookie| cookie.strip_prefix("mw_csrf="))
+        .unwrap()
+        .to_owned();
     let _ = response.bytes().await.unwrap();
     let mut request = format!("{}/jmap/actions", base.replacen("http://", "ws://", 1))
-        .into_client_request().unwrap();
-    request.headers_mut().insert("cookie", cookies.join("; ").parse().unwrap());
-    request.headers_mut().insert("origin", base.parse().unwrap());
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("cookie", cookies.join("; ").parse().unwrap());
+    request
+        .headers_mut()
+        .insert("origin", base.parse().unwrap());
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
     let ready = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
-        .await.unwrap().unwrap().unwrap();
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     let ready: Value = serde_json::from_str(ready.to_text().unwrap()).unwrap();
     assert_eq!(ready["type"], "ready");
     let body = json!({"using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
         "methodCalls": [["Email/query", {"accountId": mw_mock_jmap::ACCOUNT_ID, "limit": 1}, "query"]]}).to_string();
     let headers = json!({"content-type": "application/json", "x-csrf-token": csrf});
-    socket.send(Message::Text(json!({"id": "warm", "method": "POST", "path": "/jmap/api",
-        "headers": headers, "body": body}).to_string().into())).await.unwrap();
+    socket
+        .send(Message::Text(
+            json!({"id": "warm", "method": "POST", "path": "/jmap/api",
+        "headers": headers, "body": body})
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
     let warm = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
-        .await.unwrap().unwrap().unwrap();
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     let warm: Value = serde_json::from_str(warm.to_text().unwrap()).unwrap();
     assert_eq!(warm["id"], "warm");
-    assert_eq!(warm["status"], 200, "control request must reach real JMAP: {warm}");
+    assert_eq!(
+        warm["status"], 200,
+        "control request must reach real JMAP: {warm}"
+    );
     let payload: Value = serde_json::from_str(warm["body"].as_str().unwrap()).unwrap();
     assert_eq!(payload["methodResponses"][0][0], "Email/query");
-    assert!(payload["methodResponses"][0][1]["ids"].as_array().is_some_and(|ids| !ids.is_empty()),
-        "control query must return a seeded message");
+    assert!(
+        payload["methodResponses"][0][1]["ids"]
+            .as_array()
+            .is_some_and(|ids| !ids.is_empty()),
+        "control query must return a seeded message"
+    );
 
     // Change the backing database while the socket remains open. Deliberately
     // call no config-cache invalidation hook and perform no new handshake.
-    store.put_setting_policy(&SettingPolicyRow {
-        key: "security.protocol.methodMode".into(), global_value: Some(json!("enforce").to_string()),
-        allow_user_override: false, global_locked: false,
-        updated_by: "external-policy-writer".into(), updated_at: 2,
-    }).await.unwrap();
-    socket.send(Message::Text(json!({"id": "after-policy-change", "method": "POST", "path": "/jmap/api",
-        "headers": headers, "body": body}).to_string().into())).await.unwrap();
+    store
+        .put_setting_policy(&SettingPolicyRow {
+            key: "security.protocol.methodMode".into(),
+            global_value: Some(json!("enforce").to_string()),
+            allow_user_override: false,
+            global_locked: false,
+            updated_by: "external-policy-writer".into(),
+            updated_at: 2,
+        })
+        .await
+        .unwrap();
+    socket
+        .send(Message::Text(
+            json!({"id": "after-policy-change", "method": "POST", "path": "/jmap/api",
+        "headers": headers, "body": body})
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
     let refused = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
-        .await.unwrap().unwrap().unwrap();
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
     let refused: Value = serde_json::from_str(refused.to_text().unwrap()).unwrap();
     assert_eq!(refused["id"], "after-policy-change");
-    assert_eq!(refused["status"], 405,
-        "new frame must discard handshake revision and observe the new method policy: {refused}");
+    assert_eq!(
+        refused["status"], 405,
+        "new frame must discard handshake revision and observe the new method policy: {refused}"
+    );
     socket.close(None).await.unwrap();
     store.close().await;
 }
@@ -1482,33 +1560,56 @@ async fn websocket_actions_refresh_settings_revision_for_each_frame() {
 #[tokio::test]
 async fn native_enforced_profile_preserves_defaults_and_enforces_typed_anomalies() {
     let (base, store) = fixture(&[
-        ("security.protection.rateMode",json!("enforce")),
-        ("security.protection.adaptiveMode",json!("enforce")),
-        ("security.protection.probePathMode",json!("enforce")),
-        ("security.protection.userAgentMode",json!("enforce")),
-    ]).await;
-    let policy = mw_server::fixture_profile::protection_policy_witness(&store).await.unwrap();
-    assert_eq!(policy["noExemptions"],true);
-    assert_eq!(policy["defaultsExceptModes"],true);
-    assert_eq!(policy["parsed"]["rateMode"],"enforce");
-    assert_eq!(policy["parsed"]["adaptiveMode"],"enforce");
-    assert_eq!(policy["parsed"]["probePathMode"],"enforce");
-    assert_eq!(policy["parsed"]["userAgent"]["mode"],"enforce");
-    assert_eq!(policy["parsed"]["storageFailure"],"closed");
-    assert_eq!(policy["parsed"]["clientRequests"],600);
-    assert_eq!(policy["parsed"]["accountRequests"],1800);
-    assert_eq!(policy["parsed"]["short"]["absolute_anomalies"],20);
-    let caller=client(63);
-    login(&caller,&base).await;
+        ("security.protection.rateMode", json!("enforce")),
+        ("security.protection.adaptiveMode", json!("enforce")),
+        ("security.protection.probePathMode", json!("enforce")),
+        ("security.protection.userAgentMode", json!("enforce")),
+    ])
+    .await;
+    let policy = mw_server::fixture_profile::protection_policy_witness(&store)
+        .await
+        .unwrap();
+    assert_eq!(policy["noExemptions"], true);
+    assert_eq!(policy["defaultsExceptModes"], true);
+    assert_eq!(policy["parsed"]["rateMode"], "enforce");
+    assert_eq!(policy["parsed"]["adaptiveMode"], "enforce");
+    assert_eq!(policy["parsed"]["probePathMode"], "enforce");
+    assert_eq!(policy["parsed"]["userAgent"]["mode"], "enforce");
+    assert_eq!(policy["parsed"]["storageFailure"], "closed");
+    assert_eq!(policy["parsed"]["clientRequests"], 600);
+    assert_eq!(policy["parsed"]["accountRequests"], 1800);
+    assert_eq!(policy["parsed"]["short"]["absolute_anomalies"], 20);
+    let caller = client(63);
+    login(&caller, &base).await;
     for _ in 0..20 {
-        let response=caller.post(format!("{base}/jmap/api")).header("content-type","application/json").body("{not-json").send().await.unwrap();
-        assert_eq!(response.status(),400);let _=response.bytes().await.unwrap();
+        let response = caller
+            .post(format!("{base}/jmap/api"))
+            .header("content-type", "application/json")
+            .body("{not-json")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 400);
+        let _ = response.bytes().await.unwrap();
     }
-    let response=caller.get(format!("{base}/api/me")).send().await.unwrap();
-    assert_eq!(response.status(),429);
+    let response = caller.get(format!("{base}/api/me")).send().await.unwrap();
+    assert_eq!(response.status(), 429);
     assert!(response.headers().contains_key("retry-after"));
-    assert_eq!(response.json::<Value>().await.unwrap()["code"],"requestProtectionLimited");
-    let events=store.request_protection_events(chrono::Utc::now().timestamp(),None,100).await.unwrap();
-    assert!(events.iter().any(|event|event.enforced && event.reason=="short-absolute" && event.snapshot.short.anomalous==20));
-    assert_eq!(policy,mw_server::fixture_profile::protection_policy_witness(&store).await.unwrap());
+    assert_eq!(
+        response.json::<Value>().await.unwrap()["code"],
+        "requestProtectionLimited"
+    );
+    let events = store
+        .request_protection_events(chrono::Utc::now().timestamp(), None, 100)
+        .await
+        .unwrap();
+    assert!(events.iter().any(|event| event.enforced
+        && event.reason == "short-absolute"
+        && event.snapshot.short.anomalous == 20));
+    assert_eq!(
+        policy,
+        mw_server::fixture_profile::protection_policy_witness(&store)
+            .await
+            .unwrap()
+    );
 }

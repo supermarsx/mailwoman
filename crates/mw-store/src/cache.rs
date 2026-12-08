@@ -27,11 +27,11 @@ const MESSAGE_MEMBERSHIP_SELECTS: [&str; 3] = [
 ];
 
 #[cfg(test)]
-#[path = "message_delete_source_tests.rs"]
-mod message_delete_source_tests;
-#[cfg(test)]
 #[path = "message_ingest_history_tests.rs"]
 mod ingest_history_tests;
+#[cfg(test)]
+#[path = "message_delete_source_tests.rs"]
+mod message_delete_source_tests;
 
 #[cfg(test)]
 #[path = "message_batch_ownership_tests.rs"]
@@ -296,13 +296,15 @@ async fn resolve_thread_tx(
     {
         return Ok(existing);
     }
-    let inserted = q("INSERT INTO threads (thread_id, account_id, root_message_id) VALUES (?1, ?2, ?3)
-         ON CONFLICT(account_id, root_message_id) DO NOTHING RETURNING thread_id")
-        .bind(candidate)
-        .bind(account_id)
-        .bind(thread.root)
-        .fetch_all_tx(tx)
-        .await?;
+    let inserted = q(
+        "INSERT INTO threads (thread_id, account_id, root_message_id) VALUES (?1, ?2, ?3)
+         ON CONFLICT(account_id, root_message_id) DO NOTHING RETURNING thread_id",
+    )
+    .bind(candidate)
+    .bind(account_id)
+    .bind(thread.root)
+    .fetch_all_tx(tx)
+    .await?;
     if let Some(row) = inserted.first() {
         return Ok(row.get_string("thread_id"));
     }
@@ -329,18 +331,23 @@ const LOCAL_UID_PROBES: u32 = 64;
 /// message walks the same sequence and finds its own row again. Callers hold
 /// the account's ingest lock, so the free slot cannot be taken concurrently.
 /// UIDs stay odd, hence non-zero, and within 32 bits.
-async fn local_ingest_target(tx: &mut crate::backend::Tx, m: &MessageUpsert<'_>) -> Result<(u32, Option<Row>), StoreError> {
+async fn local_ingest_target(
+    tx: &mut crate::backend::Tx,
+    m: &MessageUpsert<'_>,
+) -> Result<(u32, Option<Row>), StoreError> {
     let mut uid = m.uid;
     for _ in 0..LOCAL_UID_PROBES {
-        let row = q("SELECT stable_id, flags_json, message_id, size FROM messages
-             WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = 0 AND uid = ?3")
-            .bind(m.account_id)
-            .bind(m.mailbox_id)
-            .bind(i64::from(uid))
-            .fetch_all_tx(tx)
-            .await?
-            .into_iter()
-            .next();
+        let row = q(
+            "SELECT stable_id, flags_json, message_id, size FROM messages
+             WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = 0 AND uid = ?3",
+        )
+        .bind(m.account_id)
+        .bind(m.mailbox_id)
+        .bind(i64::from(uid))
+        .fetch_all_tx(tx)
+        .await?
+        .into_iter()
+        .next();
         match row {
             None => return Ok((uid, None)),
             Some(row)
@@ -352,7 +359,9 @@ async fn local_ingest_target(tx: &mut crate::backend::Tx, m: &MessageUpsert<'_>)
             Some(_) => uid = uid.wrapping_add(2) | 1,
         }
     }
-    Err(StoreError::Corrupt("no free local UID in the mailbox".into()))
+    Err(StoreError::Corrupt(
+        "no free local UID in the mailbox".into(),
+    ))
 }
 
 async fn opaque_ingest_target(
@@ -360,12 +369,10 @@ async fn opaque_ingest_target(
     m: &MessageUpsert<'_>,
     opaque_id: &str,
 ) -> Result<OpaqueIngestTarget, StoreError> {
-    let alias = q(
-        "SELECT p.stable_id, m.mailbox_id FROM pop3_uidl p
+    let alias = q("SELECT p.stable_id, m.mailbox_id FROM pop3_uidl p
         LEFT JOIN messages m ON m.stable_id=p.stable_id AND m.account_id=p.account_id
                             AND m.uidvalidity=0
-        WHERE p.account_id=?1 AND p.uidl=?2",
-    )
+        WHERE p.account_id=?1 AND p.uidl=?2")
     .bind(m.account_id)
     .bind(opaque_id)
     .fetch_all_tx(tx)
@@ -373,7 +380,9 @@ async fn opaque_ingest_target(
     .into_iter()
     .next();
     let previous_alias = alias.as_ref().map(|row| row.get_string("stable_id"));
-    let source = alias.as_ref().and_then(|row| row.get_opt_string("mailbox_id"));
+    let source = alias
+        .as_ref()
+        .and_then(|row| row.get_opt_string("mailbox_id"));
     let source_mailbox = source.as_deref().unwrap_or(m.mailbox_id);
     let expected_mailboxes = if source_mailbox == m.mailbox_id { 1 } else { 2 };
     if crate::publication_mutations::lock_mailboxes(tx, m.account_id, source_mailbox, m.mailbox_id)
@@ -387,19 +396,21 @@ async fn opaque_ingest_target(
         Some(
             q("SELECT stable_id, mailbox_id, uid, flags_json FROM messages
                 WHERE account_id=?1 AND stable_id=?2 AND mailbox_id=?3 AND uidvalidity=0")
-                .bind(m.account_id)
-                .bind(stable_id)
-                .bind(source)
-                .fetch_all_tx(tx)
-                .await?
-                .into_iter()
-                .next()
-                .ok_or(StoreError::SourceChanged)?,
+            .bind(m.account_id)
+            .bind(stable_id)
+            .bind(source)
+            .fetch_all_tx(tx)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or(StoreError::SourceChanged)?,
         )
     } else {
         None
     };
-    if source.as_deref() == Some(m.mailbox_id) && let Some(existing) = &message {
+    if source.as_deref() == Some(m.mailbox_id)
+        && let Some(existing) = &message
+    {
         return Ok(OpaqueIngestTarget {
             uid: u32_from(existing, "uid"),
             previous_alias,
@@ -411,10 +422,8 @@ async fn opaque_ingest_target(
     // occupied numeric coordinate never establishes opaque provider identity.
     for probe in 0..128 {
         let uid = (m.uid | 1).wrapping_add(probe * 2);
-        let occupied = q(
-            "SELECT stable_id FROM messages
-             WHERE account_id=?1 AND mailbox_id=?2 AND uidvalidity=0 AND uid=?3",
-        )
+        let occupied = q("SELECT stable_id FROM messages
+             WHERE account_id=?1 AND mailbox_id=?2 AND uidvalidity=0 AND uid=?3")
         .bind(m.account_id)
         .bind(m.mailbox_id)
         .bind(i64::from(uid))
@@ -429,7 +438,9 @@ async fn opaque_ingest_target(
             });
         }
     }
-    Err(StoreError::Corrupt("no free pseudo-UID for the opaque message".into()))
+    Err(StoreError::Corrupt(
+        "no free pseudo-UID for the opaque message".into(),
+    ))
 }
 
 async fn publish_opaque_alias(
@@ -448,13 +459,15 @@ async fn publish_opaque_alias(
             .execute_tx(tx)
             .await?
     } else {
-        q("INSERT INTO pop3_uidl(account_id,uidl,stable_id) VALUES (?1,?2,?3)
-           ON CONFLICT(account_id,uidl) DO NOTHING")
-            .bind(account_id)
-            .bind(opaque_id)
-            .bind(stable_id)
-            .execute_tx(tx)
-            .await?
+        q(
+            "INSERT INTO pop3_uidl(account_id,uidl,stable_id) VALUES (?1,?2,?3)
+           ON CONFLICT(account_id,uidl) DO NOTHING",
+        )
+        .bind(account_id)
+        .bind(opaque_id)
+        .bind(stable_id)
+        .execute_tx(tx)
+        .await?
     };
     if written != 1 {
         return Err(StoreError::SourceChanged);
@@ -463,10 +476,15 @@ async fn publish_opaque_alias(
 }
 
 fn same_ingest_flags(left: &str, right: &str) -> bool {
-    if left == right { return true; }
+    if left == right {
+        return true;
+    }
     let values = |json: &str| -> Option<BTreeSet<String>> {
         let flags: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
-        flags.into_iter().map(|flag| serde_json::to_string(&flag).ok()).collect()
+        flags
+            .into_iter()
+            .map(|flag| serde_json::to_string(&flag).ok())
+            .collect()
     };
     matches!((values(left), values(right)), (Some(left), Some(right)) if left == right)
 }
@@ -572,12 +590,12 @@ pub(crate) async fn shift_counters_tx(
          total = CASE WHEN total + ?3 < 0 THEN 0 ELSE total + ?3 END,
          unread = CASE WHEN unread + ?4 < 0 THEN 0 ELSE unread + ?4 END
        WHERE id = ?1 AND account_id = ?2")
-        .bind(mailbox_id)
-        .bind(account_id)
-        .bind(total)
-        .bind(unread)
-        .execute_tx(tx)
-        .await?;
+    .bind(mailbox_id)
+    .bind(account_id)
+    .bind(total)
+    .bind(unread)
+    .execute_tx(tx)
+    .await?;
     Ok(())
 }
 
@@ -850,10 +868,11 @@ impl Store {
     /// Shared pure decoder for one already owner-scoped source observation.
     /// Sealed bytes ARE the existing opaque CAS revision, not a raw/body hash.
     pub(crate) fn decode_account_credentials_with_revision(
-        &self, revision:Vec<u8>,
-    )->Result<(crate::Credentials,Vec<u8>),StoreError>{
-        let credentials=crate::decode_creds(&self.key.open(&revision)?)?;
-        Ok((credentials,revision))
+        &self,
+        revision: Vec<u8>,
+    ) -> Result<(crate::Credentials, Vec<u8>), StoreError> {
+        let credentials = crate::decode_creds(&self.key.open(&revision)?)?;
+        Ok((credentials, revision))
     }
 
     /// Opaque randomized sealed-credential revision; never expose or log it.
@@ -980,7 +999,16 @@ impl Store {
             .bind(serde_json::to_string(ids).expect("a slice of strings serializes"))
             .fetch_all(&self.backend)
             .await?;
-        Ok(rows.iter().map(|row| (row.get_string("id"), row.get_string("name"), row.get_opt_string("role"))).collect())
+        Ok(rows
+            .iter()
+            .map(|row| {
+                (
+                    row.get_string("id"),
+                    row.get_string("name"),
+                    row.get_opt_string("role"),
+                )
+            })
+            .collect())
     }
 
     /// The account's login username and its mailboxes ([`Store::list_mailboxes`]
@@ -1033,8 +1061,9 @@ impl Store {
         }
         let (username, mailboxes) = Self::decode_account_mailboxes(&folders)?;
         let counters = with_state.then(|| crate::state_counters::read_session_states(counters));
-        let settings_revision =
-            self.settings_revision_from_snapshot(self.request_settings_revision().or(settings_revision));
+        let settings_revision = self.settings_revision_from_snapshot(
+            self.request_settings_revision().or(settings_revision),
+        );
         Ok(AccountMailboxSnapshot {
             username,
             mailboxes,
@@ -1113,7 +1142,10 @@ impl Store {
     /// from the same statement (t50hp-e26: the unread-count shortcut must not
     /// answer for an account whose index is withheld). Fail closed: an
     /// enabled row, or any row that is not explicitly disabled, is zero-access.
-    pub async fn get_mailbox_with_zero_access(&self, id: &str) -> Result<(Mailbox, bool), StoreError> {
+    pub async fn get_mailbox_with_zero_access(
+        &self,
+        id: &str,
+    ) -> Result<(Mailbox, bool), StoreError> {
         let row = q(
             "SELECT m.id, m.account_id, m.name, m.role, m.uidvalidity, m.uidnext, m.highestmodseq, m.total, m.unread, m.parent_id,
                     CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access
@@ -1124,7 +1156,10 @@ impl Store {
         .fetch_optional(&self.backend)
         .await?
         .ok_or(StoreError::NotFound)?;
-        Ok((Self::mailbox_from_row(&row), row.get_i64("zero_access") != 0))
+        Ok((
+            Self::mailbox_from_row(&row),
+            row.get_i64("zero_access") != 0,
+        ))
     }
 
     /// Refresh a mailbox's upstream position and the server's own MESSAGES /
@@ -1296,21 +1331,38 @@ impl Store {
         m: &MessageUpsert<'_>,
     ) -> Result<(String, bool), StoreError> {
         let tx = self.backend.begin().await?;
-        self.upsert_message_tx(m, tx, false).await.map(|outcome| (outcome.stable_id, outcome.existed))
+        self.upsert_message_tx(m, tx, false)
+            .await
+            .map(|outcome| (outcome.stable_id, outcome.existed))
     }
 
     /// Store the immutable MIME body and attach it atomically against background GC.
-    pub async fn upsert_message_with_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(String, bool), StoreError> {
-        self.upsert_body(m, raw, false, false, None).await.map(|outcome| (outcome.stable_id, outcome.existed))
+    pub async fn upsert_message_with_body(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+    ) -> Result<(String, bool), StoreError> {
+        self.upsert_body(m, raw, false, false, None)
+            .await
+            .map(|outcome| (outcome.stable_id, outcome.existed))
     }
 
     /// Engine ingestion atomically records real Email and Mailbox changes with
     /// the message. An identical retry repairs indexing without growing history.
-    pub async fn ingest_message_with_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<MessageIngestOutcome, StoreError> {
+    pub async fn ingest_message_with_body(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+    ) -> Result<MessageIngestOutcome, StoreError> {
         self.ingest_message_with_index_debt(m, raw, false).await
     }
 
-    pub async fn ingest_message_with_index_debt(&self, m: &MessageUpsert<'_>, raw: &[u8], defer_index: bool) -> Result<MessageIngestOutcome, StoreError> {
+    pub async fn ingest_message_with_index_debt(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+        defer_index: bool,
+    ) -> Result<MessageIngestOutcome, StoreError> {
         self.upsert_body(m, raw, true, defer_index, None).await
     }
 
@@ -1335,7 +1387,8 @@ impl Store {
         raw: &[u8],
         defer_index: bool,
     ) -> Result<MessageIngestOutcome, StoreError> {
-        self.ingest_opaque_message_threaded(m, opaque_id, raw, defer_index, None).await
+        self.ingest_opaque_message_threaded(m, opaque_id, raw, defer_index, None)
+            .await
     }
 
     /// As [`Store::ingest_opaque_message_with_index_debt`], with the thread
@@ -1355,7 +1408,8 @@ impl Store {
         let blob_ref = self.body_reference(m.account_id, raw);
         let sealed = self.prepare_body_seal(m.account_id, raw, &blob_ref).await?;
         let mut tx = self.backend.begin().await?;
-        let body = self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, &mut tx)
+        let body = self
+            .put_body_tx(m.account_id, &blob_ref, raw, sealed, false, &mut tx)
             .await?;
         let message = MessageUpsert {
             blob_ref: Some(&blob_ref),
@@ -1377,8 +1431,12 @@ impl Store {
         Ok(outcome)
     }
 
-    pub(crate) async fn prepare_message_body(&self, m: &MessageUpsert<'_>, raw: &[u8]) -> Result<(Option<String>, Option<Vec<u8>>), StoreError> {
-        let blob_ref=self.body_reference(m.account_id,raw);
+    pub(crate) async fn prepare_message_body(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+    ) -> Result<(Option<String>, Option<Vec<u8>>), StoreError> {
+        let blob_ref = self.body_reference(m.account_id, raw);
         // An engine-local message (UIDVALIDITY 0, or no UID) never has a body
         // lease: `register_refetchable_cached_body` refuses those coordinates,
         // so the expiry read below cannot match. Its body is sealed without
@@ -1391,42 +1449,114 @@ impl Store {
         // immutable body and immediately expire it again. Changed content or
         // coordinates still get a normal cache fill; explicit reader refills use
         // cache_refetched_message_body and bypass this background suppression.
-        let expired=q(MESSAGE_BODY_EXPIRED_SQL)
-            .bind(m.account_id).bind(m.mailbox_id).bind(i64::from(m.uidvalidity)).bind(i64::from(m.uid)).bind(&blob_ref).fetch_optional(&self.backend).await?.is_some();
-        if expired { return Ok((None, None)); }
+        let expired = q(MESSAGE_BODY_EXPIRED_SQL)
+            .bind(m.account_id)
+            .bind(m.mailbox_id)
+            .bind(i64::from(m.uidvalidity))
+            .bind(i64::from(m.uid))
+            .bind(&blob_ref)
+            .fetch_optional(&self.backend)
+            .await?
+            .is_some();
+        if expired {
+            return Ok((None, None));
+        }
         let sealed = self.prepare_body_seal(m.account_id, raw, &blob_ref).await?;
         Ok((Some(blob_ref), sealed))
     }
 
-    pub(crate) async fn upsert_prepared_body_tx(&self, m: &MessageUpsert<'_>, raw: &[u8], prepared: (Option<String>, Option<Vec<u8>>), record_changes: bool, tx: &mut crate::backend::Tx) -> Result<MessageIngestOutcome, StoreError> {
-        self.upsert_prepared_body_threaded_tx(m, raw, prepared, record_changes, tx, None).await
+    pub(crate) async fn upsert_prepared_body_tx(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+        prepared: (Option<String>, Option<Vec<u8>>),
+        record_changes: bool,
+        tx: &mut crate::backend::Tx,
+    ) -> Result<MessageIngestOutcome, StoreError> {
+        self.upsert_prepared_body_threaded_tx(m, raw, prepared, record_changes, tx, None)
+            .await
     }
 
-    async fn upsert_prepared_body_threaded_tx(&self, m: &MessageUpsert<'_>, raw: &[u8], prepared: (Option<String>, Option<Vec<u8>>), record_changes: bool, tx: &mut crate::backend::Tx, thread: Option<IngestThread<'_>>) -> Result<MessageIngestOutcome, StoreError> {
+    async fn upsert_prepared_body_threaded_tx(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+        prepared: (Option<String>, Option<Vec<u8>>),
+        record_changes: bool,
+        tx: &mut crate::backend::Tx,
+        thread: Option<IngestThread<'_>>,
+    ) -> Result<MessageIngestOutcome, StoreError> {
         let (blob_ref, sealed) = prepared;
         if let Some(blob_ref) = blob_ref {
-            let body = self.put_body_tx(m.account_id, &blob_ref, raw, sealed, false, tx).await?;
-            self.upsert_message_in_tx(&MessageUpsert { blob_ref: Some(&blob_ref), ..m.clone() }, tx, record_changes, None, body, thread).await
+            let body = self
+                .put_body_tx(m.account_id, &blob_ref, raw, sealed, false, tx)
+                .await?;
+            self.upsert_message_in_tx(
+                &MessageUpsert {
+                    blob_ref: Some(&blob_ref),
+                    ..m.clone()
+                },
+                tx,
+                record_changes,
+                None,
+                body,
+                thread,
+            )
+            .await
         } else {
             // An identical background replay preserves an expired body's cleaned
             // envelope, including a concurrent explicit reader refill.
-            self.upsert_message_in_tx(&MessageUpsert { blob_ref: None, envelope: None, ..m.clone() }, tx, record_changes, None, BodyCheck::Unchecked, thread).await
+            self.upsert_message_in_tx(
+                &MessageUpsert {
+                    blob_ref: None,
+                    envelope: None,
+                    ..m.clone()
+                },
+                tx,
+                record_changes,
+                None,
+                BodyCheck::Unchecked,
+                thread,
+            )
+            .await
         }
     }
 
-    async fn upsert_body(&self, m: &MessageUpsert<'_>, raw: &[u8], record_changes: bool, defer_index: bool, thread: Option<IngestThread<'_>>) -> Result<MessageIngestOutcome, StoreError> {
+    async fn upsert_body(
+        &self,
+        m: &MessageUpsert<'_>,
+        raw: &[u8],
+        record_changes: bool,
+        defer_index: bool,
+        thread: Option<IngestThread<'_>>,
+    ) -> Result<MessageIngestOutcome, StoreError> {
         let prepared = self.prepare_message_body(m, raw).await?;
         let mut tx = self.backend.begin().await?;
-        let outcome = self.upsert_prepared_body_threaded_tx(m, raw, prepared, record_changes, &mut tx, thread).await?;
+        let outcome = self
+            .upsert_prepared_body_threaded_tx(m, raw, prepared, record_changes, &mut tx, thread)
+            .await?;
         if defer_index {
-            crate::publication_mutations::record_index_debt(&mut tx, m.account_id, std::slice::from_ref(&outcome.stable_id), "reconcile").await?;
+            crate::publication_mutations::record_index_debt(
+                &mut tx,
+                m.account_id,
+                std::slice::from_ref(&outcome.stable_id),
+                "reconcile",
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(outcome)
     }
 
-    async fn upsert_message_tx(&self, m: &MessageUpsert<'_>, mut tx: crate::backend::Tx, skip_unchanged: bool) -> Result<MessageIngestOutcome, StoreError> {
-        let outcome = self.upsert_message_in_tx(m, &mut tx, skip_unchanged, None, BodyCheck::Unchecked, None).await?;
+    async fn upsert_message_tx(
+        &self,
+        m: &MessageUpsert<'_>,
+        mut tx: crate::backend::Tx,
+        skip_unchanged: bool,
+    ) -> Result<MessageIngestOutcome, StoreError> {
+        let outcome = self
+            .upsert_message_in_tx(m, &mut tx, skip_unchanged, None, BodyCheck::Unchecked, None)
+            .await?;
         tx.commit().await?;
         Ok(outcome)
     }
@@ -1442,18 +1572,31 @@ impl Store {
     ) -> Result<MessageIngestOutcome, StoreError> {
         // `put_body_tx` already took the per-account body lock in this
         // transaction and confirmed the body row of this account.
-        let body = if m.blob_ref.is_some() { body } else { BodyCheck::Unchecked };
+        let body = if m.blob_ref.is_some() {
+            body
+        } else {
+            BodyCheck::Unchecked
+        };
         if body == BodyCheck::Unchecked {
             crate::background_maintenance::lock_body_account(tx, m.account_id).await?;
         }
-        crate::header_envelope::lock_parent(tx,m.account_id).await?;
+        crate::header_envelope::lock_parent(tx, m.account_id).await?;
         if let Some(blob) = m.blob_ref {
             if body == BodyCheck::Unchecked
-                && q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(blob).bind(m.account_id).fetch_opt_scalar_string_tx(tx).await?.is_none() {
+                && q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2")
+                    .bind(blob)
+                    .bind(m.account_id)
+                    .fetch_opt_scalar_string_tx(tx)
+                    .await?
+                    .is_none()
+            {
                 return Err(StoreError::NotFound);
             }
             if body != (BodyCheck::Ensured { inserted: true }) {
-                q("DELETE FROM body_gc_candidate WHERE blob_ref=?1").bind(blob).execute_tx(tx).await?;
+                q("DELETE FROM body_gc_candidate WHERE blob_ref=?1")
+                    .bind(blob)
+                    .execute_tx(tx)
+                    .await?;
             }
         }
         let allocated;
@@ -1468,13 +1611,14 @@ impl Store {
         } else {
             // A missing mailbox and a foreign one have the same outcome. The
             // statement also locks the mailbox row and reads its role.
-            let Some(mailbox) = q("UPDATE mailboxes SET id=id WHERE id=?1 AND account_id=?2 RETURNING role")
-                .bind(m.mailbox_id)
-                .bind(m.account_id)
-                .fetch_all_tx(tx)
-                .await?
-                .into_iter()
-                .next()
+            let Some(mailbox) =
+                q("UPDATE mailboxes SET id=id WHERE id=?1 AND account_id=?2 RETURNING role")
+                    .bind(m.mailbox_id)
+                    .bind(m.account_id)
+                    .fetch_all_tx(tx)
+                    .await?
+                    .into_iter()
+                    .next()
             else {
                 return Err(StoreError::NotFound);
             };
@@ -1488,14 +1632,14 @@ impl Store {
                 allocated = m.clone();
                 q("SELECT stable_id, flags_json FROM messages
                  WHERE account_id = ?1 AND mailbox_id = ?2 AND uidvalidity = ?3 AND uid = ?4")
-                    .bind(m.account_id)
-                    .bind(m.mailbox_id)
-                    .bind(m.uidvalidity as i64)
-                    .bind(m.uid as i64)
-                    .fetch_all_tx(tx)
-                    .await?
-                    .into_iter()
-                    .next()
+                .bind(m.account_id)
+                .bind(m.mailbox_id)
+                .bind(m.uidvalidity as i64)
+                .bind(m.uid as i64)
+                .fetch_all_tx(tx)
+                .await?
+                .into_iter()
+                .next()
             };
             let m = &allocated;
 
@@ -1507,16 +1651,16 @@ impl Store {
                          WHERE account_id = ?1 AND mailbox_id = ?2 AND message_id = ?3
                            AND internaldate = ?4 AND size = ?5 AND uidvalidity != ?6
                          LIMIT 1")
-                        .bind(m.account_id)
-                        .bind(m.mailbox_id)
-                        .bind(mid)
-                        .bind(date)
-                        .bind(to_i64(m.size))
-                        .bind(m.uidvalidity as i64)
-                        .fetch_all_tx(tx)
-                        .await?
-                        .into_iter()
-                        .next(),
+                    .bind(m.account_id)
+                    .bind(m.mailbox_id)
+                    .bind(mid)
+                    .bind(date)
+                    .bind(to_i64(m.size))
+                    .bind(m.uidvalidity as i64)
+                    .fetch_all_tx(tx)
+                    .await?
+                    .into_iter()
+                    .next(),
                     _ => None,
                 },
             };
@@ -1565,7 +1709,9 @@ impl Store {
                     && previous.get_opt_string("internaldate").as_deref() == m.internaldate
                     && previous.get_i64("size") == to_i64(m.size)
                     && same_ingest_flags(&previous.get_string("flags_json"), m.flags_json)
-                    && m.blob_ref.is_none_or(|blob| previous.get_opt_string("blob_ref").as_deref() == Some(blob));
+                    && m.blob_ref.is_none_or(|blob| {
+                        previous.get_opt_string("blob_ref").as_deref() == Some(blob)
+                    });
                 // Ciphertexts have randomized nonces. Compare plaintext only
                 // when every cheap field matches; missing input means preserve.
                 let same_envelope = if same_fields {
@@ -1581,12 +1727,28 @@ impl Store {
                             None => false,
                         },
                     }
-                } else { false };
+                } else {
+                    false
+                };
                 if same_fields && same_envelope {
                     if let Some(opaque_id) = opaque_id {
-                        publish_opaque_alias(tx, m.account_id, opaque_id, &stable_id, previous_alias.as_deref()).await?;
+                        publish_opaque_alias(
+                            tx,
+                            m.account_id,
+                            opaque_id,
+                            &stable_id,
+                            previous_alias.as_deref(),
+                        )
+                        .await?;
                     }
-                    return Ok(MessageIngestOutcome { stable_id, existed, changed: false, email_state: None, mailbox_role, thread_id: m.thread_id.map(str::to_owned) });
+                    return Ok(MessageIngestOutcome {
+                        stable_id,
+                        existed,
+                        changed: false,
+                        email_state: None,
+                        mailbox_role,
+                        thread_id: m.thread_id.map(str::to_owned),
+                    });
                 }
             }
         }
@@ -1622,7 +1784,14 @@ impl Store {
         .execute_tx(tx)
         .await?;
         if let Some(opaque_id) = opaque_id {
-            publish_opaque_alias(tx, m.account_id, opaque_id, &stable_id, previous_alias.as_deref()).await?;
+            publish_opaque_alias(
+                tx,
+                m.account_id,
+                opaque_id,
+                &stable_id,
+                previous_alias.as_deref(),
+            )
+            .await?;
         }
         let now_unread = flags_json_is_unread(m.flags_json);
         let (total_delta, unread_delta) = if let Some(source) = &source_mailbox {
@@ -1645,15 +1814,23 @@ impl Store {
 
         let mut email_state = None;
         if skip_unchanged {
-            crate::header_envelope::refresh_tx(tx,&self.key,m.account_id,&stable_id,m.envelope).await?;
+            crate::header_envelope::refresh_tx(tx, &self.key, m.account_id, &stable_id, m.envelope)
+                .await?;
             let now = chrono::Utc::now().to_rfc3339();
             for (kind, id, op) in [
-                ("Email", stable_id.as_str(), if existed { "updated" } else { "created" }),
+                (
+                    "Email",
+                    stable_id.as_str(),
+                    if existed { "updated" } else { "created" },
+                ),
                 ("Mailbox", m.mailbox_id, "updated"),
             ]
             .into_iter()
-            .chain(source_mailbox.as_deref().map(|source| ("Mailbox", source, "updated")))
-            {
+            .chain(
+                source_mailbox
+                    .as_deref()
+                    .map(|source| ("Mailbox", source, "updated")),
+            ) {
                 let rows = q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
                    VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
                      SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
@@ -1662,14 +1839,24 @@ impl Store {
                     .bind(m.account_id).bind(kind).bind(id).bind(op).bind(&now)
                     .fetch_all_tx(tx).await?;
                 if kind == "Email" {
-                    email_state = rows.first().and_then(|row| u64::try_from(row.get_i64("state")).ok());
+                    email_state = rows
+                        .first()
+                        .and_then(|row| u64::try_from(row.get_i64("state")).ok());
                 }
             }
         }
         if !skip_unchanged {
-            crate::header_envelope::refresh_tx(tx,&self.key,m.account_id,&stable_id,m.envelope).await?;
+            crate::header_envelope::refresh_tx(tx, &self.key, m.account_id, &stable_id, m.envelope)
+                .await?;
         }
-        Ok(MessageIngestOutcome { stable_id, existed, changed: true, email_state, mailbox_role, thread_id: m.thread_id.map(str::to_owned) })
+        Ok(MessageIngestOutcome {
+            stable_id,
+            existed,
+            changed: true,
+            email_state,
+            mailbox_role,
+            thread_id: m.thread_id.map(str::to_owned),
+        })
     }
 
     /// Fetch a message row by stable id.
@@ -1703,7 +1890,8 @@ impl Store {
         .fetch_optional(&self.backend)
         .await?
         .ok_or(StoreError::NotFound)?;
-        let envelope = row.get_opt_blob("envelope_json")
+        let envelope = row
+            .get_opt_blob("envelope_json")
             .map(|sealed| self.key.open(&sealed))
             .transpose()?;
         Ok((Self::message_from_row(&row), envelope))
@@ -1840,31 +2028,47 @@ impl Store {
             [] => return Ok(Vec::new()),
             [id] => (0, Cow::Borrowed(id.as_str())),
             _ => (
-                if self.backend.dialect() == Dialect::Sqlite { 1 } else { 2 },
+                if self.backend.dialect() == Dialect::Sqlite {
+                    1
+                } else {
+                    2
+                },
                 Cow::Owned(id_list_json(stable_ids)),
             ),
         };
         static SQL: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
-        let sql = &SQL.get_or_init(|| [
-            "m.stable_id = ?1",
-            "m.stable_id IN (SELECT value FROM json_each(?1))",
-            "m.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
-        ].map(|id_filter| format!(
-                "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,
+        let sql = &SQL.get_or_init(|| {
+            [
+                "m.stable_id = ?1",
+                "m.stable_id IN (SELECT value FROM json_each(?1))",
+                "m.stable_id IN (SELECT value FROM json_array_elements_text(?1::json))",
+            ]
+            .map(|id_filter| {
+                format!(
+                    "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,
                         m.message_id, m.thread_id, m.internaldate, m.size, m.flags_json,
                         m.blob_ref, m.cache_revision, mb.name AS source_name
                  FROM messages m
                  LEFT JOIN mailboxes mb ON mb.id = m.mailbox_id AND mb.account_id = m.account_id
                                        AND m.uidvalidity <> 0
                  WHERE m.account_id = ?2 AND {id_filter}"
-            ))
-        )[variant];
+                )
+            })
+        })[variant];
         let rows = q(sql)
             .bind(ids.as_ref())
             .bind(account_id)
             .fetch_all(&self.backend)
             .await?;
-        Ok(rows.iter().map(|row| (Self::message_from_row(row), row.get_opt_string("source_name"))).collect())
+        Ok(rows
+            .iter()
+            .map(|row| {
+                (
+                    Self::message_from_row(row),
+                    row.get_opt_string("source_name"),
+                )
+            })
+            .collect())
     }
 
     /// Current mailbox and flags for a narrow Email/get readback. The account
@@ -1874,7 +2078,9 @@ impl Store {
         account_id: &str,
         stable_ids: &[String],
     ) -> Result<HashMap<String, (String, String)>, StoreError> {
-        self.message_membership_snapshot(account_id, stable_ids, false).await.map(|(memberships, _)| memberships)
+        self.message_membership_snapshot(account_id, stable_ids, false)
+            .await
+            .map(|(memberships, _)| memberships)
     }
 
     /// Fetch membership readback and its JMAP state in the same snapshot.
@@ -1882,8 +2088,15 @@ impl Store {
         &self,
         account_id: &str,
         stable_ids: &[String],
-    ) -> Result<(HashMap<String, (String, String)>, crate::SessionStateCounters), StoreError> {
-        self.message_membership_snapshot(account_id, stable_ids, true).await
+    ) -> Result<
+        (
+            HashMap<String, (String, String)>,
+            crate::SessionStateCounters,
+        ),
+        StoreError,
+    > {
+        self.message_membership_snapshot(account_id, stable_ids, true)
+            .await
     }
 
     async fn message_membership_snapshot(
@@ -1891,42 +2104,73 @@ impl Store {
         account_id: &str,
         stable_ids: &[String],
         with_state: bool,
-    ) -> Result<(HashMap<String, (String, String)>, crate::SessionStateCounters), StoreError> {
+    ) -> Result<
+        (
+            HashMap<String, (String, String)>,
+            crate::SessionStateCounters,
+        ),
+        StoreError,
+    > {
         use std::borrow::Cow;
         if stable_ids.len() > 5000 {
-            return Err(StoreError::Invalid("message projection batch exceeds 5000 IDs"));
+            return Err(StoreError::Invalid(
+                "message projection batch exceeds 5000 IDs",
+            ));
         }
         let selection = match stable_ids {
-            [] if !with_state => return Ok((HashMap::new(), crate::state_counters::read_session_states([]))),
+            [] if !with_state => {
+                return Ok((
+                    HashMap::new(),
+                    crate::state_counters::read_session_states([]),
+                ));
+            }
             [id] => (0, Cow::Borrowed(id.as_str())),
             _ => (
-                if self.backend.dialect() == Dialect::Sqlite { 1 } else { 2 },
+                if self.backend.dialect() == Dialect::Sqlite {
+                    1
+                } else {
+                    2
+                },
                 Cow::Owned(id_list_json(stable_ids)),
             ),
         };
         let (variant, ids) = selection;
         static WITH_STATE: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         let sql = if with_state {
-            &WITH_STATE.get_or_init(|| MESSAGE_MEMBERSHIP_SELECTS.map(|select| format!(
-                "SELECT 'member' AS family, '' AS type, CAST(NULL AS BIGINT) AS state,
+            &WITH_STATE.get_or_init(|| {
+                MESSAGE_MEMBERSHIP_SELECTS.map(|select| {
+                    format!(
+                        "SELECT 'member' AS family, '' AS type, CAST(NULL AS BIGINT) AS state,
                         stable_id, mailbox_id, flags_json FROM ({select}) members
                  UNION ALL SELECT family,type,state,NULL,NULL,NULL FROM ({}) counters",
-                crate::state_counters::session_states_sql(),
-            )))[variant]
+                        crate::state_counters::session_states_sql(),
+                    )
+                })
+            })[variant]
         } else {
             MESSAGE_MEMBERSHIP_SELECTS[variant]
         };
-        let rows = q(sql).bind(account_id).bind(ids.as_ref()).fetch_all(&self.backend).await?;
+        let rows = q(sql)
+            .bind(account_id)
+            .bind(ids.as_ref())
+            .fetch_all(&self.backend)
+            .await?;
         let mut members = HashMap::with_capacity(stable_ids.len());
         let mut counters = Vec::new();
         for row in rows {
             if with_state && row.get_string("family") != "member" {
                 counters.push(row);
             } else {
-                members.insert(row.get_string("stable_id"), (row.get_string("mailbox_id"), row.get_string("flags_json")));
+                members.insert(
+                    row.get_string("stable_id"),
+                    (row.get_string("mailbox_id"), row.get_string("flags_json")),
+                );
             }
         }
-        Ok((members, crate::state_counters::read_session_states(counters)))
+        Ok((
+            members,
+            crate::state_counters::read_session_states(counters),
+        ))
     }
 
     /// Fresh owned message coordinates and optional local metadata in one read.
@@ -1939,26 +2183,40 @@ impl Store {
         stable_ids: &[String],
     ) -> Result<Vec<Option<(Message, Option<crate::StoredMeta>)>>, StoreError> {
         if stable_ids.len() > 5000 {
-            return Err(StoreError::Invalid("message projection batch exceeds 5000 IDs"));
+            return Err(StoreError::Invalid(
+                "message projection batch exceeds 5000 IDs",
+            ));
         }
-        if stable_ids.is_empty() { return Ok(Vec::new()); }
+        if stable_ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let sql = match self.backend.dialect() {
-            Dialect::Sqlite => "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))",
-            Dialect::Postgres => "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))",
+            Dialect::Sqlite => {
+                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))"
+            }
+            Dialect::Postgres => {
+                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
+            }
         };
-        let rows=q(sql).bind(id_list_json(stable_ids)).bind(account_id).fetch_all(&self.backend).await?;
-        let found=rows.iter().map(Self::message_with_meta_from_row).collect();
-        Ok(project_in_order(stable_ids,found))
+        let rows = q(sql)
+            .bind(id_list_json(stable_ids))
+            .bind(account_id)
+            .fetch_all(&self.backend)
+            .await?;
+        let found = rows.iter().map(Self::message_with_meta_from_row).collect();
+        Ok(project_in_order(stable_ids, found))
     }
 
-    fn message_with_meta_from_row(row:&Row)->(String,(Message,Option<crate::StoredMeta>)) {
-        let message=Self::message_from_row(row);
-        let metadata=row.get_opt_string("meta_stable_id").map(|_|crate::StoredMeta {
-            pinned:row.get_i64("pinned")!=0,
-            snoozed_until:row.get_opt_string("snoozed_until"),
-            follow_up_at:row.get_opt_string("follow_up_at"),
-        });
-        (message.stable_id.clone(),(message,metadata))
+    fn message_with_meta_from_row(row: &Row) -> (String, (Message, Option<crate::StoredMeta>)) {
+        let message = Self::message_from_row(row);
+        let metadata = row
+            .get_opt_string("meta_stable_id")
+            .map(|_| crate::StoredMeta {
+                pinned: row.get_i64("pinned") != 0,
+                snoozed_until: row.get_opt_string("snoozed_until"),
+                follow_up_at: row.get_opt_string("follow_up_at"),
+            });
+        (message.stable_id.clone(), (message, metadata))
     }
 
     /// [`Store::get_account_messages_with_metas`] plus the owning account's
@@ -1976,21 +2234,40 @@ impl Store {
         &self,
         account_id: &str,
         stable_ids: &[String],
-    ) -> Result<(Vec<Option<(Message, Option<crate::StoredMeta>)>>, Option<bool>), StoreError> {
+    ) -> Result<
+        (
+            Vec<Option<(Message, Option<crate::StoredMeta>)>>,
+            Option<bool>,
+        ),
+        StoreError,
+    > {
         if stable_ids.len() > 5000 {
-            return Err(StoreError::Invalid("message projection batch exceeds 5000 IDs"));
+            return Err(StoreError::Invalid(
+                "message projection batch exceeds 5000 IDs",
+            ));
         }
-        if stable_ids.is_empty() { return Ok((Vec::new(), None)); }
+        if stable_ids.is_empty() {
+            return Ok((Vec::new(), None));
+        }
         let sql = match self.backend.dialect() {
-            Dialect::Sqlite => "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))",
-            Dialect::Postgres => "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))",
+            Dialect::Sqlite => {
+                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_each(?1))"
+            }
+            Dialect::Postgres => {
+                "SELECT m.stable_id,m.account_id,m.mailbox_id,m.uid,m.uidvalidity,m.message_id,m.thread_id,m.internaldate,m.size,m.flags_json,m.blob_ref,m.cache_revision,mm.stable_id AS meta_stable_id,mm.pinned,mm.snoozed_until,mm.follow_up_at,CAST(CASE WHEN z.account_id IS NULL THEN 0 WHEN z.enabled=0 THEN 0 ELSE 1 END AS BIGINT) AS zero_access FROM messages m LEFT JOIN message_meta mm ON mm.stable_id=m.stable_id LEFT JOIN zeroaccess_accounts z ON z.account_id=m.account_id WHERE m.account_id=?2 AND m.stable_id IN(SELECT value FROM json_array_elements_text(?1::json))"
+            }
         };
-        let rows=q(sql).bind(id_list_json(stable_ids)).bind(account_id).fetch_all(&self.backend).await?;
+        let rows = q(sql)
+            .bind(id_list_json(stable_ids))
+            .bind(account_id)
+            .fetch_all(&self.backend)
+            .await?;
         // Every row is owned by `account_id` (the WHERE clause), so they all
         // carry the same flag; any row answering zero-access wins regardless.
-        let zero_access=(!rows.is_empty()).then(||rows.iter().any(|row|row.get_i64("zero_access")!=0));
-        let found=rows.iter().map(Self::message_with_meta_from_row).collect();
-        Ok((project_in_order(stable_ids,found),zero_access))
+        let zero_access =
+            (!rows.is_empty()).then(|| rows.iter().any(|row| row.get_i64("zero_access") != 0));
+        let found = rows.iter().map(Self::message_with_meta_from_row).collect();
+        Ok((project_in_order(stable_ids, found), zero_access))
     }
 
     /// Open a whole page of sealed envelopes in **one** statement (26.20 t22-e1).
@@ -2224,8 +2501,10 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> Result<Option<(Vec<String>, u64)>, StoreError> {
-        Ok(self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, false)
-            .await?.map(|page| (page.ids, page.total)))
+        Ok(self
+            .owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, false)
+            .await?
+            .map(|page| (page.ids, page.total)))
     }
 
     /// Fetch the page, total, and request-local session counters in one SQL
@@ -2237,8 +2516,10 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> Result<Option<(Vec<String>, u64, crate::SessionStateCounters)>, StoreError> {
-        Ok(self.owned_mailbox_page_snapshot(account_id, mailbox_id, limit, offset)
-            .await?.map(|page| (page.ids, page.total, page.counters)))
+        Ok(self
+            .owned_mailbox_page_snapshot(account_id, mailbox_id, limit, offset)
+            .await?
+            .map(|page| (page.ids, page.total, page.counters)))
     }
 
     pub async fn owned_mailbox_page_snapshot(
@@ -2248,7 +2529,8 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> Result<Option<OwnedMailboxPage>, StoreError> {
-        self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, true).await
+        self.owned_mailbox_message_page_inner(account_id, mailbox_id, limit, offset, true)
+            .await
     }
 
     async fn owned_mailbox_message_page_inner(
@@ -2286,14 +2568,23 @@ impl Store {
             ]
         });
         let rows = q(&sql[usize::from(with_state)])
-            .bind(account_id).bind(mailbox_id).bind(limit.max(0)).bind(offset.max(0))
-            .fetch_all(&self.backend).await?;
+            .bind(account_id)
+            .bind(mailbox_id)
+            .bind(limit.max(0))
+            .bind(offset.max(0))
+            .fetch_all(&self.backend)
+            .await?;
         let mut counters = crate::SessionStateCounters {
-            mail: HashMap::new(), pim: HashMap::new(), crypto: HashMap::new(),
+            mail: HashMap::new(),
+            pim: HashMap::new(),
+            crypto: HashMap::new(),
         };
         if !with_state {
             return Ok(rows.first().map(|first| OwnedMailboxPage {
-                ids: rows.iter().filter_map(|row| row.get_opt_string("type")).collect(),
+                ids: rows
+                    .iter()
+                    .filter_map(|row| row.get_opt_string("type"))
+                    .collect(),
                 total: first.get_i64("state").max(0) as u64,
                 unread: None,
                 counters,
@@ -2307,7 +2598,9 @@ impl Store {
             let map = match row.get_string("family").as_str() {
                 "page" => {
                     total = Some(state);
-                    unread = row.get_opt_i64("unread").and_then(|value| u64::try_from(value).ok());
+                    unread = row
+                        .get_opt_i64("unread")
+                        .and_then(|value| u64::try_from(value).ok());
                     ids.extend(row.get_opt_string("type"));
                     continue;
                 }
@@ -2318,7 +2611,12 @@ impl Store {
             };
             map.insert(row.get_string("type"), state);
         }
-        Ok(total.map(|total| OwnedMailboxPage { ids, total, unread, counters }))
+        Ok(total.map(|total| OwnedMailboxPage {
+            ids,
+            total,
+            unread,
+            counters,
+        }))
     }
 
     /// The account's Sent mailbox (the first `role='sent'` mailbox in
@@ -2334,15 +2632,19 @@ impl Store {
         limit: i64,
     ) -> Result<Option<(String, Vec<(String, Option<String>)>)>, StoreError> {
         static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let rows = q(SQL.get_or_init(|| format!("{FOCUS_SENT_SQL} ORDER BY internaldate DESC NULLS LAST,uid DESC,stable_id")))
-            .bind(account_id)
-            .bind(limit.max(0))
-            .fetch_all(&self.backend)
-            .await?;
+        let rows = q(SQL.get_or_init(|| {
+            format!("{FOCUS_SENT_SQL} ORDER BY internaldate DESC NULLS LAST,uid DESC,stable_id")
+        }))
+        .bind(account_id)
+        .bind(limit.max(0))
+        .fetch_all(&self.backend)
+        .await?;
         Ok(Self::decode_focus_sent(&rows))
     }
 
-    pub(crate) fn decode_focus_sent(rows: &[Row]) -> Option<(String, Vec<(String, Option<String>)>)> {
+    pub(crate) fn decode_focus_sent(
+        rows: &[Row],
+    ) -> Option<(String, Vec<(String, Option<String>)>)> {
         let sent = rows.first()?.get_string("sent_id");
         let page = rows
             .iter()
@@ -2459,8 +2761,14 @@ impl Store {
     /// coordinate with concurrent batches and source-CAS moves. A missing id
     /// retains the original `NotFound` result.
     pub async fn set_flags(&self, stable_id: &str, flags_json: &str) -> Result<(), StoreError> {
-        let written = self.set_flags_batch(&[(stable_id.to_owned(), flags_json.to_owned())]).await?;
-        if written[0] { Ok(()) } else { Err(StoreError::NotFound) }
+        let written = self
+            .set_flags_batch(&[(stable_id.to_owned(), flags_json.to_owned())])
+            .await?;
+        if written[0] {
+            Ok(())
+        } else {
+            Err(StoreError::NotFound)
+        }
     }
 
     /// Apply a whole page of flag writes in a **bounded** number of statements,
@@ -2513,7 +2821,8 @@ impl Store {
         updates: &[(String, String)],
         op: &str,
     ) -> Result<(Vec<bool>, Option<u64>), StoreError> {
-        self.set_flags_batch_inner(updates, Some((account_id, op))).await
+        self.set_flags_batch_inner(updates, Some((account_id, op)))
+            .await
     }
 
     async fn set_flags_batch_inner(
@@ -2534,34 +2843,54 @@ impl Store {
         // One write job (a savepoint in the group writer's batch with
         // MW_SQLITE_WRITER=group, otherwise its own transaction, as before).
         if self.backend.dialect() == Dialect::Postgres {
-            return self.set_flags_batch_pg(updates, &desired, &ids, record).await;
+            return self
+                .set_flags_batch_pg(updates, &desired, &ids, record)
+                .await;
         }
-        crate::backend::write_job!(self.backend, crate::backend::WriteLane::Normal, |tx| async {
-        // PostgreSQL follows the same account -> mailbox -> message lock order
-        // as source-CAS moves/deletes. Discovery is only a lock plan: recheck it
-        // after locking, before using any flags to calculate unread deltas.
-        let planned = if self.backend.dialect() == Dialect::Postgres {
-            let rows = q("SELECT stable_id,account_id,mailbox_id FROM messages WHERE stable_id IN (SELECT value FROM json_array_elements_text(?1::json))")
+        crate::backend::write_job!(
+            self.backend,
+            crate::backend::WriteLane::Normal,
+            |tx| async {
+                // PostgreSQL follows the same account -> mailbox -> message lock order
+                // as source-CAS moves/deletes. Discovery is only a lock plan: recheck it
+                // after locking, before using any flags to calculate unread deltas.
+                let planned = if self.backend.dialect() == Dialect::Postgres {
+                    let rows = q("SELECT stable_id,account_id,mailbox_id FROM messages WHERE stable_id IN (SELECT value FROM json_array_elements_text(?1::json))")
                 .bind(id_list_json(&ids)).fetch_all_tx(tx).await?;
-            let locations: std::collections::BTreeMap<String, (String, String)> = rows.iter()
-                .map(|r| (r.get_string("stable_id"), (r.get_string("account_id"), r.get_string("mailbox_id"))))
-                .collect();
-            let accounts: std::collections::BTreeSet<&str> = locations.values().map(|(a, _)| a.as_str()).collect();
-            for account in accounts {
-                crate::background_maintenance::lock_body_account(tx, account).await?;
-                crate::header_envelope::lock_parent(tx, account).await?;
-            }
-            let mailboxes: std::collections::BTreeSet<(&str, &str)> = locations.values().map(|(a, m)| (a.as_str(), m.as_str())).collect();
-            for (account, mailbox) in mailboxes {
-                q("SELECT id FROM mailboxes WHERE account_id=?1 AND id=?2 FOR UPDATE")
-                    .bind(account).bind(mailbox).fetch_all_tx(tx).await?;
-            }
-            Some(locations)
-        } else { None };
+                    let locations: std::collections::BTreeMap<String, (String, String)> = rows
+                        .iter()
+                        .map(|r| {
+                            (
+                                r.get_string("stable_id"),
+                                (r.get_string("account_id"), r.get_string("mailbox_id")),
+                            )
+                        })
+                        .collect();
+                    let accounts: std::collections::BTreeSet<&str> =
+                        locations.values().map(|(a, _)| a.as_str()).collect();
+                    for account in accounts {
+                        crate::background_maintenance::lock_body_account(tx, account).await?;
+                        crate::header_envelope::lock_parent(tx, account).await?;
+                    }
+                    let mailboxes: std::collections::BTreeSet<(&str, &str)> = locations
+                        .values()
+                        .map(|(a, m)| (a.as_str(), m.as_str()))
+                        .collect();
+                    for (account, mailbox) in mailboxes {
+                        q("SELECT id FROM mailboxes WHERE account_id=?1 AND id=?2 FOR UPDATE")
+                            .bind(account)
+                            .bind(mailbox)
+                            .fetch_all_tx(tx)
+                            .await?;
+                    }
+                    Some(locations)
+                } else {
+                    None
+                };
 
-        // (1) the stored state of every id: which mailbox it counts towards and
-        // whether it is counting right now.
-        let sql = match self.backend.dialect() {
+                // (1) the stored state of every id: which mailbox it counts towards and
+                // whether it is counting right now.
+                let sql = match self.backend.dialect() {
             Dialect::Sqlite => {
                 "SELECT stable_id, account_id, mailbox_id, flags_json FROM messages
                  WHERE stable_id IN (SELECT value FROM json_each(?1))"
@@ -2571,136 +2900,158 @@ impl Store {
                  WHERE stable_id IN (SELECT value FROM json_array_elements_text(?1::json)) ORDER BY stable_id FOR UPDATE"
             }
         };
-        let rows = q(sql)
-            .bind(id_list_json(&ids))
-            .fetch_all_tx(tx)
-            .await?;
+                let rows = q(sql).bind(id_list_json(&ids)).fetch_all_tx(tx).await?;
 
-        if let Some(planned) = planned {
-            let current: std::collections::BTreeMap<String, (String, String)> = rows.iter()
-                .map(|r| (r.get_string("stable_id"), (r.get_string("account_id"), r.get_string("mailbox_id"))))
-                .collect();
-            if current != planned {
-                return Err(StoreError::SourceChanged);
-            }
-        }
+                if let Some(planned) = planned {
+                    let current: std::collections::BTreeMap<String, (String, String)> = rows
+                        .iter()
+                        .map(|r| {
+                            (
+                                r.get_string("stable_id"),
+                                (r.get_string("account_id"), r.get_string("mailbox_id")),
+                            )
+                        })
+                        .collect();
+                    if current != planned {
+                        return Err(StoreError::SourceChanged);
+                    }
+                }
 
-        // Net unread delta per mailbox, and which ids actually exist.
-        let mut delta: HashMap<String, i64> = HashMap::new();
-        let mut present: HashSet<String> = HashSet::with_capacity(rows.len());
-        for r in &rows {
-            let stable_id = r.get_string("stable_id");
-            let Some(flags) = desired.get(stable_id.as_str()) else {
-                continue;
-            };
-            let was_unread = flags_json_is_unread(&r.get_string("flags_json"));
-            match (was_unread, flags_json_is_unread(flags)) {
-                (true, false) => *delta.entry(r.get_string("mailbox_id")).or_default() -= 1,
-                (false, true) => *delta.entry(r.get_string("mailbox_id")).or_default() += 1,
-                _ => {}
-            }
-            present.insert(stable_id);
-        }
-        if let Some((account_id, _)) = record {
-            // Only this account's rows: a foreign id is not written.
-            let foreign: HashSet<String> = rows
-                .iter()
-                .filter(|r| r.get_string("account_id") != account_id)
-                .map(|r| r.get_string("stable_id"))
-                .collect();
-            if !foreign.is_empty() {
-                present.retain(|id| !foreign.contains(id));
-                delta.clear();
+                // Net unread delta per mailbox, and which ids actually exist.
+                let mut delta: HashMap<String, i64> = HashMap::new();
+                let mut present: HashSet<String> = HashSet::with_capacity(rows.len());
                 for r in &rows {
                     let stable_id = r.get_string("stable_id");
-                    let Some(flags) = desired.get(stable_id.as_str()) else { continue };
-                    if !present.contains(&stable_id) {
+                    let Some(flags) = desired.get(stable_id.as_str()) else {
                         continue;
-                    }
-                    match (flags_json_is_unread(&r.get_string("flags_json")), flags_json_is_unread(flags)) {
+                    };
+                    let was_unread = flags_json_is_unread(&r.get_string("flags_json"));
+                    match (was_unread, flags_json_is_unread(flags)) {
                         (true, false) => *delta.entry(r.get_string("mailbox_id")).or_default() -= 1,
                         (false, true) => *delta.entry(r.get_string("mailbox_id")).or_default() += 1,
                         _ => {}
                     }
+                    present.insert(stable_id);
                 }
-            }
-        }
-        if present.is_empty() {
-            return Ok((updates.iter().map(|_| false).collect(), None));
-        }
+                if let Some((account_id, _)) = record {
+                    // Only this account's rows: a foreign id is not written.
+                    let foreign: HashSet<String> = rows
+                        .iter()
+                        .filter(|r| r.get_string("account_id") != account_id)
+                        .map(|r| r.get_string("stable_id"))
+                        .collect();
+                    if !foreign.is_empty() {
+                        present.retain(|id| !foreign.contains(id));
+                        delta.clear();
+                        for r in &rows {
+                            let stable_id = r.get_string("stable_id");
+                            let Some(flags) = desired.get(stable_id.as_str()) else {
+                                continue;
+                            };
+                            if !present.contains(&stable_id) {
+                                continue;
+                            }
+                            match (
+                                flags_json_is_unread(&r.get_string("flags_json")),
+                                flags_json_is_unread(flags),
+                            ) {
+                                (true, false) => {
+                                    *delta.entry(r.get_string("mailbox_id")).or_default() -= 1
+                                }
+                                (false, true) => {
+                                    *delta.entry(r.get_string("mailbox_id")).or_default() += 1
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                if present.is_empty() {
+                    return Ok((updates.iter().map(|_| false).collect(), None));
+                }
 
-        // (2) one UPDATE for the whole page, joined against the pairs encoded as
-        // a JSON array of two-element arrays. Reverse order plus a first-seen
-        // filter IS the last-wins rule, applied here rather than left to the
-        // join. The JSON is ours, not stored data, so it is always well formed.
-        let mut emitted: HashSet<&str> = HashSet::with_capacity(present.len());
-        let mut pairs: Vec<[&str; 2]> = Vec::with_capacity(present.len());
-        for (id, flags) in updates.iter().rev() {
-            if present.contains(id.as_str()) && emitted.insert(id.as_str()) {
-                pairs.push([id.as_str(), flags.as_str()]);
-            }
-        }
-        let payload = serde_json::to_string(&pairs).expect("pairs always serialize");
-        let sql = match self.backend.dialect() {
-            // `UPDATE … FROM` (SQLite 3.33+, Postgres always) so the id list is
-            // expanded ONCE. As a correlated subquery per row it would re-parse
-            // the whole payload for every message in the page.
-            Dialect::Sqlite => {
-                "UPDATE messages SET flags_json = j.f
+                // (2) one UPDATE for the whole page, joined against the pairs encoded as
+                // a JSON array of two-element arrays. Reverse order plus a first-seen
+                // filter IS the last-wins rule, applied here rather than left to the
+                // join. The JSON is ours, not stored data, so it is always well formed.
+                let mut emitted: HashSet<&str> = HashSet::with_capacity(present.len());
+                let mut pairs: Vec<[&str; 2]> = Vec::with_capacity(present.len());
+                for (id, flags) in updates.iter().rev() {
+                    if present.contains(id.as_str()) && emitted.insert(id.as_str()) {
+                        pairs.push([id.as_str(), flags.as_str()]);
+                    }
+                }
+                let payload = serde_json::to_string(&pairs).expect("pairs always serialize");
+                let sql = match self.backend.dialect() {
+                    // `UPDATE … FROM` (SQLite 3.33+, Postgres always) so the id list is
+                    // expanded ONCE. As a correlated subquery per row it would re-parse
+                    // the whole payload for every message in the page.
+                    Dialect::Sqlite => {
+                        "UPDATE messages SET flags_json = j.f
                  FROM (SELECT json_extract(value, '$[0]') AS id,
                               json_extract(value, '$[1]') AS f
                        FROM json_each(?1)) j
                  WHERE messages.stable_id = j.id"
-            }
-            Dialect::Postgres => {
-                "UPDATE messages SET flags_json = j.f
+                    }
+                    Dialect::Postgres => {
+                        "UPDATE messages SET flags_json = j.f
                  FROM (SELECT x ->> 0 AS id, x ->> 1 AS f
                        FROM json_array_elements(?1::json) x) j
                  WHERE messages.stable_id = j.id"
-            }
-        };
-        q(sql).bind(payload).execute_tx(tx).await?;
+                    }
+                };
+                q(sql).bind(payload).execute_tx(tx).await?;
 
-        // (3) one counter statement per mailbox that actually changed. The floor
-        // is a `CASE` rather than `MAX`/`GREATEST`, which are not the same
-        // function in the two dialects.
-        for (mailbox_id, d) in delta {
-            if d == 0 {
-                continue;
-            }
-            q("UPDATE mailboxes
+                // (3) one counter statement per mailbox that actually changed. The floor
+                // is a `CASE` rather than `MAX`/`GREATEST`, which are not the same
+                // function in the two dialects.
+                for (mailbox_id, d) in delta {
+                    if d == 0 {
+                        continue;
+                    }
+                    q("UPDATE mailboxes
                  SET unread = CASE WHEN unread + ?2 < 0 THEN 0 ELSE unread + ?2 END
                  WHERE id = ?1")
-            .bind(&mailbox_id)
-            .bind(d)
-            .execute_tx(tx)
-            .await?;
-        }
-
-        // W11: the change rows of the written ids, same transaction. On
-        // PostgreSQL the per-account lock that serialises the change log
-        // (lock_body_account, 719304) is already held above.
-        let state = match record {
-            Some((account_id, op)) => {
-                let mut written: Vec<String> = Vec::with_capacity(present.len());
-                let mut seen = HashSet::with_capacity(present.len());
-                for (id, _) in updates {
-                    if present.contains(id.as_str()) && seen.insert(id.as_str()) {
-                        written.push(id.clone());
-                    }
-                }
-                let rows = crate::v2::record_changes_insert(self.backend.dialect(), account_id, "Email", &written, op)
-                    .fetch_all_tx(tx)
+                    .bind(&mailbox_id)
+                    .bind(d)
+                    .execute_tx(tx)
                     .await?;
-                rows.first().map(|r| r.get_i64_idx(0) as u64)
+                }
+
+                // W11: the change rows of the written ids, same transaction. On
+                // PostgreSQL the per-account lock that serialises the change log
+                // (lock_body_account, 719304) is already held above.
+                let state = match record {
+                    Some((account_id, op)) => {
+                        let mut written: Vec<String> = Vec::with_capacity(present.len());
+                        let mut seen = HashSet::with_capacity(present.len());
+                        for (id, _) in updates {
+                            if present.contains(id.as_str()) && seen.insert(id.as_str()) {
+                                written.push(id.clone());
+                            }
+                        }
+                        let rows = crate::v2::record_changes_insert(
+                            self.backend.dialect(),
+                            account_id,
+                            "Email",
+                            &written,
+                            op,
+                        )
+                        .fetch_all_tx(tx)
+                        .await?;
+                        rows.first().map(|r| r.get_i64_idx(0) as u64)
+                    }
+                    None => None,
+                };
+                Ok::<_, StoreError>((
+                    updates
+                        .iter()
+                        .map(|(id, _)| present.contains(id.as_str()))
+                        .collect(),
+                    state,
+                ))
             }
-            None => None,
-        };
-        Ok::<_, StoreError>((updates
-            .iter()
-            .map(|(id, _)| present.contains(id.as_str()))
-            .collect(), state))
-        })
+        )
     }
 
     /// PostgreSQL form of `set_flags_batch_inner`: the same locks in the same
@@ -2725,8 +3076,11 @@ impl Store {
         ids: &[String],
         record: Option<(&str, &str)>,
     ) -> Result<(Vec<bool>, Option<u64>), StoreError> {
-        crate::backend::write_job!(self.backend, crate::backend::WriteLane::Normal, |tx| async {
-            let rows = q("WITH ids AS (SELECT value AS id FROM json_array_elements_text(?1::json)),
+        crate::backend::write_job!(
+            self.backend,
+            crate::backend::WriteLane::Normal,
+            |tx| async {
+                let rows = q("WITH ids AS (SELECT value AS id FROM json_array_elements_text(?1::json)),
                  loc AS MATERIALIZED (SELECT stable_id, account_id, mailbox_id FROM messages WHERE stable_id IN (SELECT id FROM ids)),
                  adv AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtextextended(a.account_id,719304)) FROM (SELECT DISTINCT account_id FROM loc ORDER BY account_id) a),
                  acc AS MATERIALIZED (SELECT id FROM accounts WHERE id IN (SELECT account_id FROM loc) AND (SELECT count(*) FROM adv) >= 0 ORDER BY id FOR KEY SHARE),
@@ -2738,47 +3092,55 @@ impl Store {
                 .bind(id_list_json(ids))
                 .fetch_all_tx(tx)
                 .await?;
-            if rows.iter().any(|r| r.get_i64("planned") != 1) {
-                return Err(StoreError::SourceChanged);
-            }
-            let mut delta: HashMap<String, i64> = HashMap::new();
-            let mut present: HashSet<String> = HashSet::with_capacity(rows.len());
-            for r in &rows {
-                let stable_id = r.get_string("stable_id");
-                let Some(flags) = desired.get(stable_id.as_str()) else { continue };
-                if record.is_some_and(|(account_id, _)| r.get_string("account_id") != account_id) {
-                    continue;
+                if rows.iter().any(|r| r.get_i64("planned") != 1) {
+                    return Err(StoreError::SourceChanged);
                 }
-                match (flags_json_is_unread(&r.get_string("flags_json")), flags_json_is_unread(flags)) {
-                    (true, false) => *delta.entry(r.get_string("mailbox_id")).or_default() -= 1,
-                    (false, true) => *delta.entry(r.get_string("mailbox_id")).or_default() += 1,
-                    _ => {}
+                let mut delta: HashMap<String, i64> = HashMap::new();
+                let mut present: HashSet<String> = HashSet::with_capacity(rows.len());
+                for r in &rows {
+                    let stable_id = r.get_string("stable_id");
+                    let Some(flags) = desired.get(stable_id.as_str()) else {
+                        continue;
+                    };
+                    if record
+                        .is_some_and(|(account_id, _)| r.get_string("account_id") != account_id)
+                    {
+                        continue;
+                    }
+                    match (
+                        flags_json_is_unread(&r.get_string("flags_json")),
+                        flags_json_is_unread(flags),
+                    ) {
+                        (true, false) => *delta.entry(r.get_string("mailbox_id")).or_default() -= 1,
+                        (false, true) => *delta.entry(r.get_string("mailbox_id")).or_default() += 1,
+                        _ => {}
+                    }
+                    present.insert(stable_id);
                 }
-                present.insert(stable_id);
-            }
-            if present.is_empty() {
-                return Ok((updates.iter().map(|_| false).collect(), None));
-            }
-            let mut emitted: HashSet<&str> = HashSet::with_capacity(present.len());
-            let mut pairs: Vec<[&str; 2]> = Vec::with_capacity(present.len());
-            for (id, flags) in updates.iter().rev() {
-                if present.contains(id.as_str()) && emitted.insert(id.as_str()) {
-                    pairs.push([id.as_str(), flags.as_str()]);
+                if present.is_empty() {
+                    return Ok((updates.iter().map(|_| false).collect(), None));
                 }
-            }
-            let mut written: Vec<String> = Vec::with_capacity(present.len());
-            let mut seen: HashSet<&str> = HashSet::with_capacity(present.len());
-            for (id, _) in updates {
-                if present.contains(id.as_str()) && seen.insert(id.as_str()) {
-                    written.push(id.clone());
+                let mut emitted: HashSet<&str> = HashSet::with_capacity(present.len());
+                let mut pairs: Vec<[&str; 2]> = Vec::with_capacity(present.len());
+                for (id, flags) in updates.iter().rev() {
+                    if present.contains(id.as_str()) && emitted.insert(id.as_str()) {
+                        pairs.push([id.as_str(), flags.as_str()]);
+                    }
                 }
-            }
-            let deltas: Vec<(String, i64)> = delta.into_iter().filter(|(_, d)| *d != 0).collect();
-            let payload = serde_json::to_string(&pairs).expect("pairs always serialize");
-            let deltas = serde_json::to_string(&deltas).expect("deltas always serialize");
-            let now = chrono::Utc::now().to_rfc3339();
-            let (account_id, op) = record.unwrap_or(("", ""));
-            let row = q("WITH j AS (SELECT x ->> 0 AS id, x ->> 1 AS f FROM json_array_elements(?1::json) x),
+                let mut written: Vec<String> = Vec::with_capacity(present.len());
+                let mut seen: HashSet<&str> = HashSet::with_capacity(present.len());
+                for (id, _) in updates {
+                    if present.contains(id.as_str()) && seen.insert(id.as_str()) {
+                        written.push(id.clone());
+                    }
+                }
+                let deltas: Vec<(String, i64)> =
+                    delta.into_iter().filter(|(_, d)| *d != 0).collect();
+                let payload = serde_json::to_string(&pairs).expect("pairs always serialize");
+                let deltas = serde_json::to_string(&deltas).expect("deltas always serialize");
+                let now = chrono::Utc::now().to_rfc3339();
+                let (account_id, op) = record.unwrap_or(("", ""));
+                let row = q("WITH j AS (SELECT x ->> 0 AS id, x ->> 1 AS f FROM json_array_elements(?1::json) x),
                  upd AS (UPDATE messages SET flags_json = j.f FROM j WHERE messages.stable_id = j.id RETURNING messages.stable_id),
                  cnt AS (UPDATE mailboxes SET unread = CASE WHEN unread + d.delta < 0 THEN 0 ELSE unread + d.delta END
                          FROM (SELECT x ->> 0 AS id, CAST(x ->> 1 AS BIGINT) AS delta FROM json_array_elements(?2::json) x) d
@@ -2804,9 +3166,19 @@ impl Store {
                 .bind(i64::from(record.is_some()))
                 .fetch_all_tx(tx)
                 .await?;
-            let state = row.first().and_then(|r| r.get_opt_i64("state")).map(|s| s as u64);
-            Ok::<_, StoreError>((updates.iter().map(|(id, _)| present.contains(id.as_str())).collect(), state))
-        })
+                let state = row
+                    .first()
+                    .and_then(|r| r.get_opt_i64("state"))
+                    .map(|s| s as u64);
+                Ok::<_, StoreError>((
+                    updates
+                        .iter()
+                        .map(|(id, _)| present.contains(id.as_str()))
+                        .collect(),
+                    state,
+                ))
+            }
+        )
     }
 
     /// Assign a message to a thread.
@@ -2856,14 +3228,19 @@ impl Store {
             tx.commit().await?;
             return Ok(());
         };
-        let (account, mailbox) = (owner.get_string("account_id"), owner.get_string("mailbox_id"));
+        let (account, mailbox) = (
+            owner.get_string("account_id"),
+            owner.get_string("mailbox_id"),
+        );
         crate::publication_mutations::lock_mailboxes(&mut tx, &account, &mailbox, &mailbox).await?;
         q("DELETE FROM message_embeddings WHERE stable_id = ?1")
             .bind(stable_id)
             .execute_tx(&mut tx)
             .await?;
-        let deleted = q("DELETE FROM messages WHERE stable_id = ?1 AND mailbox_id = ?2
-             RETURNING flags_json")
+        let deleted = q(
+            "DELETE FROM messages WHERE stable_id = ?1 AND mailbox_id = ?2
+             RETURNING flags_json",
+        )
         .bind(stable_id)
         .bind(&mailbox)
         .fetch_all_tx(&mut tx)
@@ -2880,11 +3257,19 @@ impl Store {
     /// flag/body changes remain eligible; moves and rekeys do not. Counters use
     /// the flags returned by the actual deletion, never the caller's snapshot.
     /// Email destruction and Mailbox update history commit atomically with it.
-    pub async fn delete_synced_message_if_source(&self, expected: &Message) -> Result<bool, StoreError> {
-        self.delete_synced_message_with_index_debt(expected, false).await
+    pub async fn delete_synced_message_if_source(
+        &self,
+        expected: &Message,
+    ) -> Result<bool, StoreError> {
+        self.delete_synced_message_with_index_debt(expected, false)
+            .await
     }
 
-    pub async fn delete_synced_message_with_index_debt(&self, expected: &Message, defer_index: bool) -> Result<bool, StoreError> {
+    pub async fn delete_synced_message_with_index_debt(
+        &self,
+        expected: &Message,
+        defer_index: bool,
+    ) -> Result<bool, StoreError> {
         let mut tx = self.backend.begin().await?;
         // Ingest locks mailbox before message. Match that order on PostgreSQL
         // without a no-op write; SQLite's first DELETE obtains its writer lock.
@@ -2894,29 +3279,53 @@ impl Store {
         if self.backend.dialect() == Dialect::Postgres {
             crate::background_maintenance::lock_body_account(&mut tx, &expected.account_id).await?;
             q("SELECT id FROM mailboxes WHERE id=?1 AND account_id=?2 FOR UPDATE")
-                .bind(&expected.mailbox_id).bind(&expected.account_id)
-                .fetch_opt_scalar_string_tx(&mut tx).await?;
+                .bind(&expected.mailbox_id)
+                .bind(&expected.account_id)
+                .fetch_opt_scalar_string_tx(&mut tx)
+                .await?;
         }
         let rows = q("DELETE FROM messages WHERE stable_id=?1 AND account_id=?2
             AND mailbox_id=?3 AND uidvalidity=?4 AND uid=?5 RETURNING mailbox_id,flags_json")
-            .bind(&expected.stable_id).bind(&expected.account_id).bind(&expected.mailbox_id)
-            .bind(expected.uidvalidity as i64).bind(expected.uid as i64)
-            .fetch_all_tx(&mut tx).await?;
-        let Some(row) = rows.first() else { tx.commit().await?; return Ok(false); };
+        .bind(&expected.stable_id)
+        .bind(&expected.account_id)
+        .bind(&expected.mailbox_id)
+        .bind(expected.uidvalidity as i64)
+        .bind(expected.uid as i64)
+        .fetch_all_tx(&mut tx)
+        .await?;
+        let Some(row) = rows.first() else {
+            tx.commit().await?;
+            return Ok(false);
+        };
         if defer_index {
-            crate::publication_mutations::record_index_debt(&mut tx, &expected.account_id, std::slice::from_ref(&expected.stable_id), "delete").await?;
+            crate::publication_mutations::record_index_debt(
+                &mut tx,
+                &expected.account_id,
+                std::slice::from_ref(&expected.stable_id),
+                "delete",
+            )
+            .await?;
         }
         let mailbox = row.get_string("mailbox_id");
         q("DELETE FROM message_embeddings WHERE stable_id=?1 AND account_id=?2")
-            .bind(&expected.stable_id).bind(&expected.account_id).execute_tx(&mut tx).await?;
+            .bind(&expected.stable_id)
+            .bind(&expected.account_id)
+            .execute_tx(&mut tx)
+            .await?;
         q("UPDATE mailboxes SET total=CASE WHEN total>0 THEN total-1 ELSE 0 END WHERE id=?1 AND account_id=?2")
             .bind(&mailbox).bind(&expected.account_id).execute_tx(&mut tx).await?;
         if flags_json_is_unread(&row.get_string("flags_json")) {
             q("UPDATE mailboxes SET unread=unread-1 WHERE id=?1 AND account_id=?2 AND unread>0")
-                .bind(&mailbox).bind(&expected.account_id).execute_tx(&mut tx).await?;
+                .bind(&mailbox)
+                .bind(&expected.account_id)
+                .execute_tx(&mut tx)
+                .await?;
         }
-        let now=chrono::Utc::now().to_rfc3339();
-        for (kind,id,op) in [("Email",expected.stable_id.as_str(),"destroyed"),("Mailbox",mailbox.as_str(),"updated")] {
+        let now = chrono::Utc::now().to_rfc3339();
+        for (kind, id, op) in [
+            ("Email", expected.stable_id.as_str(), "destroyed"),
+            ("Mailbox", mailbox.as_str(), "updated"),
+        ] {
             q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
                VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
                  SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
@@ -2960,18 +3369,23 @@ impl Store {
         // retried against its new source.
         for _ in 0..4 {
             let mut tx = self.backend.begin().await?;
-            let Some(current) = q("SELECT account_id, mailbox_id FROM messages WHERE stable_id = ?1")
-                .bind(stable_id)
-                .fetch_all_tx(&mut tx)
-                .await?
-                .into_iter()
-                .next()
+            let Some(current) =
+                q("SELECT account_id, mailbox_id FROM messages WHERE stable_id = ?1")
+                    .bind(stable_id)
+                    .fetch_all_tx(&mut tx)
+                    .await?
+                    .into_iter()
+                    .next()
             else {
                 tx.commit().await?;
                 return Err(StoreError::NotFound);
             };
-            let (account, from) = (current.get_string("account_id"), current.get_string("mailbox_id"));
-            crate::publication_mutations::lock_mailboxes(&mut tx, &account, &from, new_mailbox_id).await?;
+            let (account, from) = (
+                current.get_string("account_id"),
+                current.get_string("mailbox_id"),
+            );
+            crate::publication_mutations::lock_mailboxes(&mut tx, &account, &from, new_mailbox_id)
+                .await?;
             let moved = q(
                 "UPDATE messages SET mailbox_id = ?2, uid = ?3, uidvalidity = ?4
                  WHERE stable_id = ?1 AND mailbox_id = ?5 RETURNING flags_json",
@@ -3021,9 +3435,10 @@ impl Store {
     /// account-bound reference prevents both cross-account correlation and an
     /// ever-growing duplicate blob on every authoritative resync.
     pub async fn put_body(&self, account_id: &str, plaintext: &[u8]) -> Result<String, StoreError> {
-        let (reference,sealed)=self.prepare_body(account_id,plaintext).await?;
+        let (reference, sealed) = self.prepare_body(account_id, plaintext).await?;
         let mut tx = self.backend.begin().await?;
-        self.put_body_tx(account_id,&reference,plaintext,sealed,true,&mut tx).await?;
+        self.put_body_tx(account_id, &reference, plaintext, sealed, true, &mut tx)
+            .await?;
         tx.commit().await?;
         Ok(reference)
     }
@@ -3031,45 +3446,102 @@ impl Store {
     /// Refill an expired cache only if the message still has the coordinates and
     /// revision for which the backend returned bytes. Local originals never use
     /// this entry point; the engine fences it with backend refetch capability.
-    pub async fn cache_refetched_message_body(&self, message:&Message, raw:&[u8])->Result<bool,StoreError>{
-        if message.uidvalidity==0 || message.uid==0{return Ok(false);}
-        let (reference,sealed)=self.prepare_body(&message.account_id,raw).await?;
-        let mut tx=self.backend.begin().await?;
-        self.put_body_tx(&message.account_id,&reference,raw,sealed,false,&mut tx).await?;
+    pub async fn cache_refetched_message_body(
+        &self,
+        message: &Message,
+        raw: &[u8],
+    ) -> Result<bool, StoreError> {
+        if message.uidvalidity == 0 || message.uid == 0 {
+            return Ok(false);
+        }
+        let (reference, sealed) = self.prepare_body(&message.account_id, raw).await?;
+        let mut tx = self.backend.begin().await?;
+        self.put_body_tx(&message.account_id, &reference, raw, sealed, false, &mut tx)
+            .await?;
         let n=q("UPDATE messages SET blob_ref=?1 WHERE stable_id=?2 AND account_id=?3 AND mailbox_id=?4 AND uidvalidity=?5 AND uid=?6 AND cache_revision=?7")
             .bind(&reference).bind(&message.stable_id).bind(&message.account_id).bind(&message.mailbox_id).bind(i64::from(message.uidvalidity)).bind(i64::from(message.uid)).bind(&message.cache_revision).execute_tx(&mut tx).await?;
-        if n>0{q("DELETE FROM body_gc_candidate WHERE blob_ref=?1").bind(&reference).execute_tx(&mut tx).await?;}
-        tx.commit().await?;Ok(n>0)
+        if n > 0 {
+            q("DELETE FROM body_gc_candidate WHERE blob_ref=?1")
+                .bind(&reference)
+                .execute_tx(&mut tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(n > 0)
     }
 
     // Hashing and normally sealing happen before taking the database write lock.
-    fn body_reference(&self,account_id:&str,plaintext:&[u8])->String{
-        use sha2::{Digest,Sha256};
-        let account_key=seal::hmac_sha256(&self.key.derive("mw-body-reference-v1"),account_id.as_bytes());
-        let tag=seal::hmac_sha256(&account_key,&Sha256::digest(plaintext));
-        tag.iter().map(|byte|format!("{byte:02x}")).collect()
+    fn body_reference(&self, account_id: &str, plaintext: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        let account_key = seal::hmac_sha256(
+            &self.key.derive("mw-body-reference-v1"),
+            account_id.as_bytes(),
+        );
+        let tag = seal::hmac_sha256(&account_key, &Sha256::digest(plaintext));
+        tag.iter().map(|byte| format!("{byte:02x}")).collect()
     }
-    async fn prepare_body(&self,account_id:&str,plaintext:&[u8])->Result<(String,Option<Vec<u8>>),StoreError>{
-        let reference=self.body_reference(account_id,plaintext);
-        let sealed=self.prepare_body_seal(account_id,plaintext,&reference).await?;
-        Ok((reference,sealed))
+    async fn prepare_body(
+        &self,
+        account_id: &str,
+        plaintext: &[u8],
+    ) -> Result<(String, Option<Vec<u8>>), StoreError> {
+        let reference = self.body_reference(account_id, plaintext);
+        let sealed = self
+            .prepare_body_seal(account_id, plaintext, &reference)
+            .await?;
+        Ok((reference, sealed))
     }
-    async fn prepare_body_seal(&self,account_id:&str,plaintext:&[u8],reference:&str)->Result<Option<Vec<u8>>,StoreError>{
-        let exists=q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(reference).bind(account_id).fetch_optional(&self.backend).await?.is_some();
-        Ok(if exists {None}else{Some(self.key.seal(plaintext)?)} )
+    async fn prepare_body_seal(
+        &self,
+        account_id: &str,
+        plaintext: &[u8],
+        reference: &str,
+    ) -> Result<Option<Vec<u8>>, StoreError> {
+        let exists = q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2")
+            .bind(reference)
+            .bind(account_id)
+            .fetch_optional(&self.backend)
+            .await?
+            .is_some();
+        Ok(if exists {
+            None
+        } else {
+            Some(self.key.seal(plaintext)?)
+        })
     }
     /// Ensure the account's body row inside `tx` (taking the per-account body
     /// lock). The result says whether the row is known to exist for this
     /// account, and whether this call inserted it; a conflicting row of another
     /// account leaves it `Unchecked`, and the message write then refuses.
-    async fn put_body_tx(&self,account_id:&str,blob_ref:&str,plaintext:&[u8],prepared:Option<Vec<u8>>,lease:bool,tx:&mut crate::backend::Tx)->Result<BodyCheck,StoreError>{
-        crate::background_maintenance::lock_body_account(tx,account_id).await?;
+    async fn put_body_tx(
+        &self,
+        account_id: &str,
+        blob_ref: &str,
+        plaintext: &[u8],
+        prepared: Option<Vec<u8>>,
+        lease: bool,
+        tx: &mut crate::backend::Tx,
+    ) -> Result<BodyCheck, StoreError> {
+        crate::background_maintenance::lock_body_account(tx, account_id).await?;
         let mut check = BodyCheck::Ensured { inserted: false };
-        if q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2").bind(blob_ref).bind(account_id).fetch_opt_scalar_string_tx(tx).await?.is_none(){
+        if q("SELECT blob_ref FROM bodies WHERE blob_ref=?1 AND account_id=?2")
+            .bind(blob_ref)
+            .bind(account_id)
+            .fetch_opt_scalar_string_tx(tx)
+            .await?
+            .is_none()
+        {
             // GC may have removed an old unreferenced copy since prepare_body.
-            let sealed=match prepared {Some(bytes)=>bytes,None=>self.key.seal(plaintext)?};
+            let sealed = match prepared {
+                Some(bytes) => bytes,
+                None => self.key.seal(plaintext)?,
+            };
             let inserted = q("INSERT INTO bodies(blob_ref,account_id,sealed_bytes) VALUES(?1,?2,?3) ON CONFLICT(blob_ref) DO NOTHING").bind(blob_ref).bind(account_id).bind(sealed).execute_tx(tx).await? == 1;
-            check = if inserted { BodyCheck::Ensured { inserted: !lease } } else { BodyCheck::Unchecked };
+            check = if inserted {
+                BodyCheck::Ensured { inserted: !lease }
+            } else {
+                BodyCheck::Unchecked
+            };
         }
         if lease {
             q("INSERT INTO body_gc_candidate(blob_ref,first_seen) VALUES(?1,?2) ON CONFLICT(blob_ref) DO UPDATE SET first_seen=excluded.first_seen").bind(blob_ref).bind(Utc::now().timestamp()).execute_tx(tx).await?;
@@ -3137,9 +3609,9 @@ impl Store {
         envelope: &[u8],
     ) -> Result<bool, StoreError> {
         let sealed = self.key.seal(envelope)?;
-        let mut tx=self.backend.begin().await?;
-        crate::background_maintenance::lock_body_account(&mut tx,account_id).await?;
-        crate::header_envelope::lock_parent(&mut tx,account_id).await?;
+        let mut tx = self.backend.begin().await?;
+        crate::background_maintenance::lock_body_account(&mut tx, account_id).await?;
+        crate::header_envelope::lock_parent(&mut tx, account_id).await?;
         let updated=q("UPDATE messages SET envelope_json=?1 WHERE account_id=?2 AND stable_id=?3 AND blob_ref=?4")
             .bind(sealed)
             .bind(account_id)
@@ -3147,8 +3619,18 @@ impl Store {
             .bind(expected_blob_ref)
             .execute_tx(&mut tx)
             .await? == 1;
-        if updated {crate::header_envelope::refresh_tx(&mut tx,&self.key,account_id,stable_id,Some(envelope)).await?;}
-        tx.commit().await?;Ok(updated)
+        if updated {
+            crate::header_envelope::refresh_tx(
+                &mut tx,
+                &self.key,
+                account_id,
+                stable_id,
+                Some(envelope),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(updated)
     }
 
     /// Merge a derived projection only while the caller's complete message
@@ -3167,14 +3649,24 @@ impl Store {
             return Ok(false);
         }
         let sealed = self.key.seal(envelope)?;
-        let mut tx=self.backend.begin().await?;
-        crate::background_maintenance::lock_body_account(&mut tx,account_id).await?;
-        crate::header_envelope::lock_parent(&mut tx,account_id).await?;
+        let mut tx = self.backend.begin().await?;
+        crate::background_maintenance::lock_body_account(&mut tx, account_id).await?;
+        crate::header_envelope::lock_parent(&mut tx, account_id).await?;
         let updated=q("UPDATE messages SET envelope_json=?1 WHERE account_id=?2 AND stable_id=?3 AND blob_ref=?4 AND cache_revision=?5")
             .bind(sealed).bind(account_id).bind(stable_id).bind(expected_blob_ref).bind(expected_revision)
             .execute_tx(&mut tx).await? == 1;
-        if updated {crate::header_envelope::refresh_tx(&mut tx,&self.key,account_id,stable_id,Some(envelope)).await?;}
-        tx.commit().await?;Ok(updated)
+        if updated {
+            crate::header_envelope::refresh_tx(
+                &mut tx,
+                &self.key,
+                account_id,
+                stable_id,
+                Some(envelope),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(updated)
     }
 
     // ---- threads --------------------------------------------------------
@@ -3681,9 +4173,18 @@ mod tests {
             size: 6,
             ..first.clone()
         };
-        let a = s.ingest_message_with_index_debt(&first, b"first", false).await.unwrap();
-        let b = s.ingest_message_with_index_debt(&second, b"second", false).await.unwrap();
-        assert_ne!(a.stable_id, b.stable_id, "the second local message replaced the first");
+        let a = s
+            .ingest_message_with_index_debt(&first, b"first", false)
+            .await
+            .unwrap();
+        let b = s
+            .ingest_message_with_index_debt(&second, b"second", false)
+            .await
+            .unwrap();
+        assert_ne!(
+            a.stable_id, b.stable_id,
+            "the second local message replaced the first"
+        );
         assert!(!b.existed);
 
         let a_row = s.get_message(&a.stable_id).await.unwrap();
@@ -3691,12 +4192,18 @@ mod tests {
         assert_eq!(a_row.message_id.as_deref(), Some("<first@local.test>"));
         assert_eq!(a_row.uid, 7);
         assert_eq!(
-            s.get_body(a_row.blob_ref.as_deref().unwrap()).await.unwrap().as_deref(),
+            s.get_body(a_row.blob_ref.as_deref().unwrap())
+                .await
+                .unwrap()
+                .as_deref(),
             Some(b"first".as_slice())
         );
         assert_eq!(b_row.message_id.as_deref(), Some("<second@local.test>"));
         assert_eq!(
-            s.get_body(b_row.blob_ref.as_deref().unwrap()).await.unwrap().as_deref(),
+            s.get_body(b_row.blob_ref.as_deref().unwrap())
+                .await
+                .unwrap()
+                .as_deref(),
             Some(b"second".as_slice())
         );
         // Still an engine-local coordinate: uidvalidity 0, non-zero odd UID.
@@ -3707,10 +4214,22 @@ mod tests {
 
         // Re-ingesting the same message (same Message-ID and size) at the
         // derived pseudo-UID stays idempotent for both of them.
-        let again_a = s.ingest_message_with_index_debt(&first, b"first", false).await.unwrap();
-        let again_b = s.ingest_message_with_index_debt(&second, b"second", false).await.unwrap();
-        assert_eq!((again_a.stable_id.as_str(), again_a.existed), (a.stable_id.as_str(), true));
-        assert_eq!((again_b.stable_id.as_str(), again_b.existed), (b.stable_id.as_str(), true));
+        let again_a = s
+            .ingest_message_with_index_debt(&first, b"first", false)
+            .await
+            .unwrap();
+        let again_b = s
+            .ingest_message_with_index_debt(&second, b"second", false)
+            .await
+            .unwrap();
+        assert_eq!(
+            (again_a.stable_id.as_str(), again_a.existed),
+            (a.stable_id.as_str(), true)
+        );
+        assert_eq!(
+            (again_b.stable_id.as_str(), again_b.existed),
+            (b.stable_id.as_str(), true)
+        );
         assert_eq!(s.get_message(&b.stable_id).await.unwrap().uid, b_row.uid);
         assert_eq!(s.get_mailbox(&drafts).await.unwrap().total, 2);
 
@@ -3720,7 +4239,10 @@ mod tests {
             size: 5,
             ..first.clone()
         };
-        let c = s.ingest_message_with_index_debt(&third, b"third", false).await.unwrap();
+        let c = s
+            .ingest_message_with_index_debt(&third, b"third", false)
+            .await
+            .unwrap();
         assert!(!c.existed);
         let mut uids = HashSet::new();
         for id in [&a.stable_id, &b.stable_id, &c.stable_id] {
@@ -3731,10 +4253,23 @@ mod tests {
 
         // Synced rows (uidvalidity != 0) keep plain coordinate identity.
         let inbox = seed_mailbox(s, &account, "INBOX", 9).await;
-        let synced = MessageUpsert { mailbox_id: &inbox, uidvalidity: 9, ..first.clone() };
-        let x = s.ingest_message_with_index_debt(&synced, b"first", false).await.unwrap();
-        let replaced = MessageUpsert { message_id: Some("<other@sync.test>"), ..synced.clone() };
-        let y = s.ingest_message_with_index_debt(&replaced, b"other", false).await.unwrap();
+        let synced = MessageUpsert {
+            mailbox_id: &inbox,
+            uidvalidity: 9,
+            ..first.clone()
+        };
+        let x = s
+            .ingest_message_with_index_debt(&synced, b"first", false)
+            .await
+            .unwrap();
+        let replaced = MessageUpsert {
+            message_id: Some("<other@sync.test>"),
+            ..synced.clone()
+        };
+        let y = s
+            .ingest_message_with_index_debt(&replaced, b"other", false)
+            .await
+            .unwrap();
         assert_eq!(x.stable_id, y.stable_id);
     }
 
@@ -3870,27 +4405,82 @@ mod tests {
 
     #[tokio::test]
     async fn envelope_revision_repair_preserves_concurrent_unknown_metadata_and_flags() {
-        let store=store().await;
-        let account=seed_account(&store).await;
-        let mailbox=seed_mailbox(&store,&account,"INBOX",100).await;
-        let body=store.put_body(&account,b"immutable raw").await.unwrap();
-        let mut row=msg(&account,&mailbox,1,100,"<revision@example.org>","2026-01-01T00:00:00Z");
-        row.blob_ref=Some(&body);
-        row.envelope=Some(br#"{"subject":"kept","unknown":"before"}"#);
-        let id=store.upsert_message(&row).await.unwrap();
-        let stale=store.get_message(&id).await.unwrap();
-        let current=br#"{"subject":"kept","unknown":"concurrent"}"#;
-        store.repair_message_envelope(&account,&id,&body,current).await.unwrap();
-        assert!(!store.repair_message_envelope_revision(&account,&id,&body,&stale.cache_revision,br#"{"bodyValues":{"1":{"value":"stale"}}}"#).await.unwrap());
-        assert_eq!(store.get_envelope(&id).await.unwrap().unwrap(),current);
-        let before_flags=store.get_message(&id).await.unwrap();
-        store.set_flags(&id,"[\"Seen\"]").await.unwrap();
-        assert!(!store.repair_message_envelope_revision(&account,&id,&body,&before_flags.cache_revision,current).await.unwrap());
-        let fresh=store.get_message(&id).await.unwrap();
-        let merged=br#"{"subject":"kept","unknown":"concurrent","bodyValues":{"1":{"value":"fresh"}}}"#;
-        assert!(!store.repair_message_envelope_revision("foreign",&id,&body,&fresh.cache_revision,merged).await.unwrap());
-        assert!(store.repair_message_envelope_revision(&account,&id,&body,&fresh.cache_revision,merged).await.unwrap());
-        assert_eq!(store.get_envelope(&id).await.unwrap().unwrap(),merged);
+        let store = store().await;
+        let account = seed_account(&store).await;
+        let mailbox = seed_mailbox(&store, &account, "INBOX", 100).await;
+        let body = store.put_body(&account, b"immutable raw").await.unwrap();
+        let mut row = msg(
+            &account,
+            &mailbox,
+            1,
+            100,
+            "<revision@example.org>",
+            "2026-01-01T00:00:00Z",
+        );
+        row.blob_ref = Some(&body);
+        row.envelope = Some(br#"{"subject":"kept","unknown":"before"}"#);
+        let id = store.upsert_message(&row).await.unwrap();
+        let stale = store.get_message(&id).await.unwrap();
+        let current = br#"{"subject":"kept","unknown":"concurrent"}"#;
+        store
+            .repair_message_envelope(&account, &id, &body, current)
+            .await
+            .unwrap();
+        assert!(
+            !store
+                .repair_message_envelope_revision(
+                    &account,
+                    &id,
+                    &body,
+                    &stale.cache_revision,
+                    br#"{"bodyValues":{"1":{"value":"stale"}}}"#
+                )
+                .await
+                .unwrap()
+        );
+        assert_eq!(store.get_envelope(&id).await.unwrap().unwrap(), current);
+        let before_flags = store.get_message(&id).await.unwrap();
+        store.set_flags(&id, "[\"Seen\"]").await.unwrap();
+        assert!(
+            !store
+                .repair_message_envelope_revision(
+                    &account,
+                    &id,
+                    &body,
+                    &before_flags.cache_revision,
+                    current
+                )
+                .await
+                .unwrap()
+        );
+        let fresh = store.get_message(&id).await.unwrap();
+        let merged =
+            br#"{"subject":"kept","unknown":"concurrent","bodyValues":{"1":{"value":"fresh"}}}"#;
+        assert!(
+            !store
+                .repair_message_envelope_revision(
+                    "foreign",
+                    &id,
+                    &body,
+                    &fresh.cache_revision,
+                    merged
+                )
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .repair_message_envelope_revision(
+                    &account,
+                    &id,
+                    &body,
+                    &fresh.cache_revision,
+                    merged
+                )
+                .await
+                .unwrap()
+        );
+        assert_eq!(store.get_envelope(&id).await.unwrap().unwrap(), merged);
     }
 
     #[tokio::test]
@@ -4859,15 +5449,14 @@ mod tests {
         let crate::backend::Backend::Postgres(pool) = s.backend() else {
             unreachable!("opened via open_postgres")
         };
-        async fn without_row_triggers(
-            pool: &sqlx::PgPool,
-            statements: &[(&str, &[&str])],
-        ) {
+        async fn without_row_triggers(pool: &sqlx::PgPool, statements: &[(&str, &[&str])]) {
             use sqlx::Executor as _;
             let mut tx = pool.begin().await.unwrap();
             tx.execute("SET LOCAL session_replication_role = replica")
                 .await
-                .expect("the deep-offset seed needs a role allowed to set session_replication_role");
+                .expect(
+                    "the deep-offset seed needs a role allowed to set session_replication_role",
+                );
             for (sql, args) in statements {
                 let mut query = sqlx::query(sql);
                 for arg in *args {
@@ -4947,7 +5536,10 @@ mod tests {
         // the same quadratic cost); the account cascade then takes the rest.
         without_row_triggers(
             pool,
-            &[("DELETE FROM messages WHERE account_id = $1", &[account_id.as_str()])],
+            &[(
+                "DELETE FROM messages WHERE account_id = $1",
+                &[account_id.as_str()],
+            )],
         )
         .await;
         q("DELETE FROM accounts WHERE id = ?1")
@@ -5089,14 +5681,33 @@ mod tests {
         let second = seed_account(&s).await;
         let body = b"From: sender@example.test\r\n\r\nUnchanged message";
         let id = s.put_body(&first, body).await.unwrap();
-        let ciphertext = q("SELECT sealed_bytes FROM bodies WHERE blob_ref=?1").bind(&id)
-            .fetch_one(s.backend()).await.unwrap().get_blob("sealed_bytes");
-        for _ in 0..20 { assert_eq!(s.put_body(&first, body).await.unwrap(), id); }
-        assert_eq!(q("SELECT sealed_bytes FROM bodies WHERE blob_ref=?1").bind(&id)
-            .fetch_one(s.backend()).await.unwrap().get_blob("sealed_bytes"), ciphertext);
+        let ciphertext = q("SELECT sealed_bytes FROM bodies WHERE blob_ref=?1")
+            .bind(&id)
+            .fetch_one(s.backend())
+            .await
+            .unwrap()
+            .get_blob("sealed_bytes");
+        for _ in 0..20 {
+            assert_eq!(s.put_body(&first, body).await.unwrap(), id);
+        }
+        assert_eq!(
+            q("SELECT sealed_bytes FROM bodies WHERE blob_ref=?1")
+                .bind(&id)
+                .fetch_one(s.backend())
+                .await
+                .unwrap()
+                .get_blob("sealed_bytes"),
+            ciphertext
+        );
         assert_ne!(s.put_body(&second, body).await.unwrap(), id);
         assert_ne!(s.put_body(&first, b"Changed message").await.unwrap(), id);
-        assert_eq!(q("SELECT COUNT(*) FROM bodies").fetch_scalar_i64(s.backend()).await.unwrap(), 3);
+        assert_eq!(
+            q("SELECT COUNT(*) FROM bodies")
+                .fetch_scalar_i64(s.backend())
+                .await
+                .unwrap(),
+            3
+        );
         assert_eq!(s.get_body(&id).await.unwrap().unwrap(), body);
     }
 
@@ -5106,13 +5717,22 @@ mod tests {
         let account = seed_account(&s).await;
         let mut tasks = tokio::task::JoinSet::new();
         for _ in 0..8 {
-            let s = s.clone(); let account = account.clone();
+            let s = s.clone();
+            let account = account.clone();
             tasks.spawn(async move { s.put_body(&account, b"Concurrent body").await.unwrap() });
         }
         let mut ids = std::collections::BTreeSet::new();
-        while let Some(result) = tasks.join_next().await { ids.insert(result.unwrap()); }
+        while let Some(result) = tasks.join_next().await {
+            ids.insert(result.unwrap());
+        }
         assert_eq!(ids.len(), 1);
-        assert_eq!(q("SELECT COUNT(*) FROM bodies").fetch_scalar_i64(s.backend()).await.unwrap(), 1);
+        assert_eq!(
+            q("SELECT COUNT(*) FROM bodies")
+                .fetch_scalar_i64(s.backend())
+                .await
+                .unwrap(),
+            1
+        );
     }
 
     #[tokio::test]

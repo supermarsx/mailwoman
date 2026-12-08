@@ -358,9 +358,10 @@ pub fn check_move(from: &str, to: &str, g: &Gate<'_>) -> Result<(), &'static str
             }
         }
         "assessing" | "contained" | "detected"
-            if matches!(from, "closed" | "not-notifiable") && reason.is_empty() => {
-                return Err("needsReopenReason");
-            }
+            if matches!(from, "closed" | "not-notifiable") && reason.is_empty() =>
+        {
+            return Err("needsReopenReason");
+        }
         _ => {}
     }
     Ok(())

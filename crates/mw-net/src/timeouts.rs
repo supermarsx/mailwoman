@@ -54,16 +54,22 @@ pub const READ_VAR: &str = "MW_UPSTREAM_READ_TIMEOUT_SECS";
 pub const MAX_MESSAGE_VAR: &str = "MW_UPSTREAM_MAX_MESSAGE_MIB";
 
 /// Parse the three variables; an unset or empty one keeps its default.
-pub fn parse_upstream_timeouts(var: impl Fn(&str) -> Option<String>) -> Result<UpstreamTimeouts, String> {
+pub fn parse_upstream_timeouts(
+    var: impl Fn(&str) -> Option<String>,
+) -> Result<UpstreamTimeouts, String> {
     let mut out = UpstreamTimeouts::default();
     let field = |name: &str, min: u64, max: u64, slot: &mut Duration| -> Result<(), String> {
-        let Some(raw) = var(name).filter(|raw| !raw.trim().is_empty()) else { return Ok(()) };
+        let Some(raw) = var(name).filter(|raw| !raw.trim().is_empty()) else {
+            return Ok(());
+        };
         let secs = raw
             .trim()
             .parse::<u64>()
             .ok()
             .filter(|secs| (min..=max).contains(secs))
-            .ok_or_else(|| format!("{name} must be a whole number of seconds from {min} to {max}, got {raw:?}"))?;
+            .ok_or_else(|| {
+                format!("{name} must be a whole number of seconds from {min} to {max}, got {raw:?}")
+            })?;
         *slot = Duration::from_secs(secs);
         Ok(())
     };
@@ -76,7 +82,11 @@ pub fn parse_upstream_timeouts(var: impl Fn(&str) -> Option<String>) -> Result<U
             .parse::<u64>()
             .ok()
             .filter(|mib| (1..=1024).contains(mib))
-            .ok_or_else(|| format!("{MAX_MESSAGE_VAR} must be a whole number of MiB from 1 to 1024, got {raw:?}"))?;
+            .ok_or_else(|| {
+                format!(
+                    "{MAX_MESSAGE_VAR} must be a whole number of MiB from 1 to 1024, got {raw:?}"
+                )
+            })?;
         out.max_message = mib * 1024 * 1024;
     }
     Ok(out)
@@ -93,13 +103,15 @@ pub fn upstream_timeouts() -> UpstreamTimeouts {
         return over;
     }
     static CONFIGURED: OnceLock<UpstreamTimeouts> = OnceLock::new();
-    *CONFIGURED.get_or_init(|| match parse_upstream_timeouts(|name| std::env::var(name).ok()) {
-        Ok(timeouts) => timeouts,
-        Err(error) => {
-            eprintln!("[mw-net] {error}; using the default upstream timeouts");
-            UpstreamTimeouts::default()
-        }
-    })
+    *CONFIGURED.get_or_init(
+        || match parse_upstream_timeouts(|name| std::env::var(name).ok()) {
+            Ok(timeouts) => timeouts,
+            Err(error) => {
+                eprintln!("[mw-net] {error}; using the default upstream timeouts");
+                UpstreamTimeouts::default()
+            }
+        },
+    )
 }
 
 /// Run `future` (and everything it awaits in this task) with other bounds.
@@ -109,7 +121,10 @@ pub async fn with_upstream_timeouts<F: Future>(timeouts: UpstreamTimeouts, futur
 }
 
 pub(crate) fn timed_out(what: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, format!("upstream {what} timed out"))
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        format!("upstream {what} timed out"),
+    )
 }
 
 /// `future` within `limit`, else a `TimedOut` I/O error naming `what`.
@@ -117,7 +132,9 @@ pub async fn within<T, F>(limit: Duration, what: &str, future: F) -> io::Result<
 where
     F: Future<Output = io::Result<T>>,
 {
-    tokio::time::timeout(limit, future).await.map_err(|_| timed_out(what))?
+    tokio::time::timeout(limit, future)
+        .await
+        .map_err(|_| timed_out(what))?
 }
 
 /// The bound of one response: starts at `base` and grows by one second per
@@ -142,7 +159,12 @@ impl ReadDeadline {
         Self::new(t.greeting, t.min_rate)
     }
     pub fn new(base: Duration, min_rate: u64) -> Self {
-        Self { started: tokio::time::Instant::now(), base, min_rate: min_rate.max(1), received: 0 }
+        Self {
+            started: tokio::time::Instant::now(),
+            base,
+            min_rate: min_rate.max(1),
+            received: 0,
+        }
     }
     fn deadline(&self) -> tokio::time::Instant {
         let earned = Duration::from_secs_f64(self.received as f64 / self.min_rate as f64);
@@ -168,7 +190,10 @@ mod tests {
     #[test]
     fn variables_parse_within_their_ranges() {
         let none = |_: &str| None;
-        assert_eq!(parse_upstream_timeouts(none).unwrap(), UpstreamTimeouts::default());
+        assert_eq!(
+            parse_upstream_timeouts(none).unwrap(),
+            UpstreamTimeouts::default()
+        );
         let set = |name: &str| match name {
             CONNECT_VAR => Some("5".to_owned()),
             GREETING_VAR => Some(" 20 ".to_owned()),
@@ -176,10 +201,23 @@ mod tests {
             _ => None,
         };
         let parsed = parse_upstream_timeouts(set).unwrap();
-        assert_eq!((parsed.connect, parsed.greeting, parsed.read),
-            (Duration::from_secs(5), Duration::from_secs(20), Duration::from_secs(300)));
-        for (name, raw) in [(CONNECT_VAR, "0"), (CONNECT_VAR, "121"), (GREETING_VAR, "x"), (READ_VAR, "4"), (READ_VAR, "601")] {
-            let err = parse_upstream_timeouts(|n: &str| (n == name).then(|| raw.to_owned())).unwrap_err();
+        assert_eq!(
+            (parsed.connect, parsed.greeting, parsed.read),
+            (
+                Duration::from_secs(5),
+                Duration::from_secs(20),
+                Duration::from_secs(300)
+            )
+        );
+        for (name, raw) in [
+            (CONNECT_VAR, "0"),
+            (CONNECT_VAR, "121"),
+            (GREETING_VAR, "x"),
+            (READ_VAR, "4"),
+            (READ_VAR, "601"),
+        ] {
+            let err =
+                parse_upstream_timeouts(|n: &str| (n == name).then(|| raw.to_owned())).unwrap_err();
             assert!(err.contains(name), "{err}");
         }
     }
@@ -196,7 +234,11 @@ mod tests {
         let started = std::time::Instant::now();
         let err = silent.read(client.read(&mut buf)).await.unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
-        assert!(started.elapsed() >= base && started.elapsed() < base * 4, "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() >= base && started.elapsed() < base * 4,
+            "{:?}",
+            started.elapsed()
+        );
         drop(server);
 
         // One byte every 100 ms: earns 1/16384 s per byte, so it ends near 300 ms.

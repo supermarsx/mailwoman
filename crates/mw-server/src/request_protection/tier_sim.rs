@@ -86,11 +86,17 @@ fn action_name(a: UaAction) -> &'static str {
 }
 
 /// The lookup the tester describes.
-pub(super) fn lookup_of(input: &TierInput) -> Result<(Option<std::net::IpAddr>, CountryLookup), ()> {
+pub(super) fn lookup_of(
+    input: &TierInput,
+) -> Result<(Option<std::net::IpAddr>, CountryLookup), ()> {
     let state = input
         .country_state
         .as_deref()
-        .unwrap_or(if input.country.is_some() { "found" } else { "notFound" });
+        .unwrap_or(if input.country.is_some() {
+            "found"
+        } else {
+            "notFound"
+        });
     // Documentation addresses stand in for the source: public (not local) and
     // never in a real database, so only the described lookup matters.
     let public: Option<std::net::IpAddr> = "203.0.113.50".parse().ok();
@@ -127,7 +133,11 @@ pub(super) fn effects(
         })
     };
     let scales = i.subject_kind == "client";
-    let client_budget = if scales { budget(i.subject_budget) } else { None };
+    let client_budget = if scales {
+        budget(i.subject_budget)
+    } else {
+        None
+    };
 
     // Sign-in cooldown and challenge.
     let cooldown = t.scale_wait(i.cooldown_secs, tier);
@@ -143,7 +153,11 @@ pub(super) fn effects(
         None | Some("normal") => None,
         Some(class) if UA_CLASSES.contains(&class) => {
             let configured = t.ua_action(class);
-            Some((class, configured, crate::request_protection::class_outcome(configured, signed_in)))
+            Some((
+                class,
+                configured,
+                crate::request_protection::class_outcome(configured, signed_in),
+            ))
         }
         Some(_) => return Err(()),
     };
@@ -151,7 +165,9 @@ pub(super) fn effects(
     // Unknown-country admin-discovery block.
     let admin = if input.admin_probe {
         let (ip, lookup) = lookup_of(input)?;
-        Some(admin_probe_effect(tier, ip, &lookup, &t.geo, &i.shared, &seen))
+        Some(admin_probe_effect(
+            tier, ip, &lookup, &t.geo, &i.shared, &seen,
+        ))
     } else {
         None
     };
@@ -250,7 +266,10 @@ mod tests {
         }
     }
     fn input(tier: &str) -> TierInput {
-        TierInput { tier: Some(tier.into()), ..Default::default() }
+        TierInput {
+            tier: Some(tier.into()),
+            ..Default::default()
+        }
     }
 
     /// The simulator's numbers are the live functions' numbers, for every tier.
@@ -265,11 +284,21 @@ mod tests {
             ("unknown", Tier::Unknown),
         ] {
             let out = effects(&input(name), &inputs(&trust), |_| false).unwrap();
-            assert_eq!(out["requestBudget"]["effective"], json!(trust.scale_limit(120, tier)), "{name}");
-            assert_eq!(out["signinCooldown"]["effectiveSecs"], json!(trust.scale_wait(3, tier)), "{name}");
+            assert_eq!(
+                out["requestBudget"]["effective"],
+                json!(trust.scale_limit(120, tier)),
+                "{name}"
+            );
+            assert_eq!(
+                out["signinCooldown"]["effectiveSecs"],
+                json!(trust.scale_wait(3, tier)),
+                "{name}"
+            );
             assert_eq!(
                 out["challenge"]["effectiveDifficulty"],
-                json!(crate::signin_challenge::scaled_difficulty(&trust, 2000, tier)),
+                json!(crate::signin_challenge::scaled_difficulty(
+                    &trust, 2000, tier
+                )),
                 "{name}"
             );
             assert_eq!(out["percent"], json!(trust.percent(tier)), "{name}");
@@ -280,7 +309,10 @@ mod tests {
         assert_eq!(known["requestBudget"]["effective"], json!(240));
         assert_eq!(known["signinCooldown"]["effectiveSecs"], json!(2));
         assert_eq!(known["challenge"]["effectiveDifficulty"], json!(1000));
-        let low = Policy { unknown_percent: 50, ..Policy::default() };
+        let low = Policy {
+            unknown_percent: 50,
+            ..Policy::default()
+        };
         let unknown = effects(&input("unknown"), &inputs(&low), |_| false).unwrap();
         assert_eq!(unknown["requestBudget"]["effective"], json!(60));
         assert_eq!(unknown["signinCooldown"]["effectiveSecs"], json!(6));
@@ -290,14 +322,27 @@ mod tests {
     fn user_agent_actions_follow_the_trust_policy_and_signed_in_is_never_blocked() {
         let trust = Policy::default();
         for class in UA_CLASSES {
-            for (name, tier) in [("unknown", Tier::Unknown), ("authenticated", Tier::Authenticated)] {
+            for (name, tier) in [
+                ("unknown", Tier::Unknown),
+                ("authenticated", Tier::Authenticated),
+            ] {
                 let mut i = input(name);
                 i.ua_class = Some(class.into());
                 let out = effects(&i, &inputs(&trust), |_| false).unwrap();
                 let configured = trust.ua_action(class);
-                let live = crate::request_protection::class_outcome(configured, tier == Tier::Authenticated);
-                assert_eq!(out["userAgentAction"]["configured"], json!(action_name(configured)));
-                assert_eq!(out["userAgentAction"]["effective"], json!(action_name(live)), "{class} {name}");
+                let live = crate::request_protection::class_outcome(
+                    configured,
+                    tier == Tier::Authenticated,
+                );
+                assert_eq!(
+                    out["userAgentAction"]["configured"],
+                    json!(action_name(configured))
+                );
+                assert_eq!(
+                    out["userAgentAction"]["effective"],
+                    json!(action_name(live)),
+                    "{class} {name}"
+                );
             }
         }
         let mut i = input("authenticated");
@@ -316,11 +361,18 @@ mod tests {
     fn heightened_mode_effects_come_from_the_shared_helpers() {
         let trust = Policy::default();
         let mut i = inputs(&trust);
-        i.heightened = HeightenedInput { on: true, force_challenge: true, pace_percent: Some(300) };
+        i.heightened = HeightenedInput {
+            on: true,
+            force_challenge: true,
+            pace_percent: Some(300),
+        };
         let out = effects(&input("unknown"), &i, |_| false).unwrap();
         assert_eq!(
             out["signinCooldown"]["heightenedSecs"],
-            json!(crate::signin_cooldown::heightened_wait(trust.scale_wait(3, Tier::Unknown), 300))
+            json!(crate::signin_cooldown::heightened_wait(
+                trust.scale_wait(3, Tier::Unknown),
+                300
+            ))
         );
         assert_eq!(out["signinCooldown"]["heightenedSecs"], 9);
         assert_eq!(out["challenge"]["forcedByHeightened"], true);
@@ -330,7 +382,11 @@ mod tests {
     #[test]
     fn the_admin_probe_block_matches_the_live_country_decision() {
         let trust = Policy::default();
-        let probe = |tier: &str, country: Option<&str>, state: &str, seen: bool, rules_fail_unknown: bool| {
+        let probe = |tier: &str,
+                     country: Option<&str>,
+                     state: &str,
+                     seen: bool,
+                     rules_fail_unknown: bool| {
             let mut t = trust.clone();
             t.geo.lookup_failure_unknown = rules_fail_unknown;
             let mut i = input(tier);
@@ -340,24 +396,60 @@ mod tests {
             let out = effects(&i, &inputs(&t), |_| seen).unwrap();
             // The same inputs through the live decision.
             let (ip, lookup) = lookup_of(&i).unwrap();
-            let (_, verdict) = crate::admin_probe::geo_decision(ip, &lookup, &t.geo, &crate::geo_lookup::Shared::default(), |_| seen);
+            let (_, verdict) = crate::admin_probe::geo_decision(
+                ip,
+                &lookup,
+                &t.geo,
+                &crate::geo_lookup::Shared::default(),
+                |_| seen,
+            );
             (out["adminProbe"].clone(), verdict)
         };
         use crate::trust_tier::CountryVerdict::*;
         let (v, live) = probe("unknown", Some("RU"), "found", false, false);
-        assert_eq!((v["result"].as_str(), live), (Some("counted"), Some(Unknown)));
-        assert_eq!((v["threshold"].clone(), v["blockSecs"].clone(), v["windowSecs"].clone()), (json!(3), json!(3600), json!(600)));
+        assert_eq!(
+            (v["result"].as_str(), live),
+            (Some("counted"), Some(Unknown))
+        );
+        assert_eq!(
+            (
+                v["threshold"].clone(),
+                v["blockSecs"].clone(),
+                v["windowSecs"].clone()
+            ),
+            (json!(3), json!(3600), json!(600))
+        );
         let (v, live) = probe("unknown", Some("PT"), "found", true, false);
-        assert_eq!((v["result"].as_str(), live), (Some("knownCountry"), Some(Known)));
+        assert_eq!(
+            (v["result"].as_str(), live),
+            (Some("knownCountry"), Some(Known))
+        );
         let (v, live) = probe("unknown", None, "notFound", false, false);
-        assert_eq!((v["result"].as_str(), live), (Some("unresolvedNotBlocked"), Some(Unresolved)));
+        assert_eq!(
+            (v["result"].as_str(), live),
+            (Some("unresolvedNotBlocked"), Some(Unresolved))
+        );
         assert_eq!(v["cause"], "not-found");
         let (v, live) = probe("unknown", None, "notFound", false, true);
-        assert_eq!((v["result"].as_str(), live), (Some("counted"), Some(Unknown)));
+        assert_eq!(
+            (v["result"].as_str(), live),
+            (Some("counted"), Some(Unknown))
+        );
         let (v, live) = probe("unknown", None, "noDatabase", false, false);
-        assert_eq!((v["result"].as_str(), live, v["cause"].as_str()), (Some("unresolvedNotBlocked"), Some(Unresolved), Some("no-database")));
+        assert_eq!(
+            (v["result"].as_str(), live, v["cause"].as_str()),
+            (
+                Some("unresolvedNotBlocked"),
+                Some(Unresolved),
+                Some("no-database")
+            )
+        );
         let (v, live) = probe("unknown", None, "local", false, true);
-        assert_eq!((v["result"].as_str(), live), (Some("localNetwork"), None), "a private source is never a stranger");
+        assert_eq!(
+            (v["result"].as_str(), live),
+            (Some("localNetwork"), None),
+            "a private source is never a stranger"
+        );
         let (v, _) = probe("known", Some("RU"), "found", false, false);
         assert_eq!(v["result"], "notApplicable");
         let (v, _) = probe("authenticated", Some("RU"), "found", false, false);
@@ -368,7 +460,10 @@ mod tests {
         let mut i = input("unknown");
         i.admin_probe = true;
         i.country = Some("RU".into());
-        assert_eq!(effects(&i, &inputs(&t), |_| false).unwrap()["adminProbe"]["threshold"], 1);
+        assert_eq!(
+            effects(&i, &inputs(&t), |_| false).unwrap()["adminProbe"]["threshold"],
+            1
+        );
     }
 
     #[test]

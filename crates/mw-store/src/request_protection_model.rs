@@ -568,8 +568,7 @@ fn sim_window(
 pub fn simulate(policy: &Policy, input: &SimInput) -> SimOutcome {
     let signal = input.signal.unwrap_or(Signal::Normal);
     let adaptive_on = policy.adaptive_mode != Mode::Off;
-    let anomaly =
-        adaptive_on && signal.counts(policy.signals);
+    let anomaly = adaptive_on && signal.counts(policy.signals);
     let counted = |c: Counts| Counts {
         normal: c.normal + u64::from(adaptive_on && signal == Signal::Normal),
         anomalous: c.anomalous + u64::from(anomaly),

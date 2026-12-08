@@ -662,7 +662,9 @@ mod tests {
     #[ignore = "manual release benchmark; run without concurrent builds"]
     fn lowercase_release_benchmark() {
         if cfg!(debug_assertions) {
-            panic!("run cargo test -p mw-cpu --release lowercase_release_benchmark -- --ignored --nocapture");
+            panic!(
+                "run cargo test -p mw-cpu --release lowercase_release_benchmark -- --ignored --nocapture"
+            );
         }
         use std::{hint::black_box, time::Instant};
         println!(

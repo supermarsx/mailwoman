@@ -261,9 +261,7 @@ impl Store {
                 first_signin_at: r.get_opt_i64("first_signin_at"),
                 status: r.get_string("status"),
             })
-            .filter(|p| {
-                domains.is_none_or(|d| d.iter().any(|x| x.eq_ignore_ascii_case(&p.domain)))
-            })
+            .filter(|p| domains.is_none_or(|d| d.iter().any(|x| x.eq_ignore_ascii_case(&p.domain))))
             .collect())
     }
 
@@ -273,8 +271,10 @@ impl Store {
         address: &str,
         expires_at: Option<i64>,
     ) -> Result<bool, StoreError> {
-        let n = q("UPDATE mail_user SET expires_at=?2 WHERE address=?1 AND first_signin_at IS NULL \
-                   AND origin IN ('provisioned','import') AND status='active'")
+        let n = q(
+            "UPDATE mail_user SET expires_at=?2 WHERE address=?1 AND first_signin_at IS NULL \
+                   AND origin IN ('provisioned','import') AND status='active'",
+        )
         .bind(address)
         .bind(expires_at)
         .execute(&self.backend)
@@ -284,8 +284,10 @@ impl Store {
 
     /// Remove a pending entry (before first sign-in). `false` when it is not pending.
     pub async fn revoke_pending_user(&self, address: &str) -> Result<bool, StoreError> {
-        let n = q("DELETE FROM mail_user WHERE address=?1 AND first_signin_at IS NULL \
-                   AND origin IN ('provisioned','import') AND status='active'")
+        let n = q(
+            "DELETE FROM mail_user WHERE address=?1 AND first_signin_at IS NULL \
+                   AND origin IN ('provisioned','import') AND status='active'",
+        )
         .bind(address)
         .execute(&self.backend)
         .await?;
@@ -294,9 +296,11 @@ impl Store {
 
     /// Delete pending entries that expired before `before` (cleanup, bounded).
     pub async fn purge_expired_pending(&self, before: i64) -> Result<u64, StoreError> {
-        Ok(q("DELETE FROM mail_user WHERE address IN (SELECT address FROM mail_user \
+        Ok(q(
+            "DELETE FROM mail_user WHERE address IN (SELECT address FROM mail_user \
               WHERE first_signin_at IS NULL AND origin IN ('provisioned','import') \
-              AND expires_at IS NOT NULL AND expires_at<?1 LIMIT 1000)")
+              AND expires_at IS NOT NULL AND expires_at<?1 LIMIT 1000)",
+        )
         .bind(before)
         .execute(&self.backend)
         .await?)
@@ -305,9 +309,11 @@ impl Store {
     /// Consume a pending entry at first sign-in. Compare-and-swap on
     /// `first_signin_at IS NULL`: of two concurrent sign-ins exactly one gets `true`.
     pub async fn consume_pending_user(&self, address: &str, now: i64) -> Result<bool, StoreError> {
-        let n = q("UPDATE mail_user SET first_signin_at=?2 WHERE address=?1 AND first_signin_at IS NULL \
+        let n = q(
+            "UPDATE mail_user SET first_signin_at=?2 WHERE address=?1 AND first_signin_at IS NULL \
                    AND origin IN ('provisioned','import') AND status='active' \
-                   AND (expires_at IS NULL OR expires_at>?2)")
+                   AND (expires_at IS NULL OR expires_at>?2)",
+        )
         .bind(address)
         .bind(now)
         .execute(&self.backend)
@@ -333,32 +339,77 @@ mod tests {
     #[tokio::test]
     async fn pending_entry_is_consumed_once_and_expires() {
         let s = Store::open_in_memory(ServerKey::generate()).await.unwrap();
-        assert!(s.put_provisioned_user("ada@x.test", "provisioned", Some("n"), Some(100), "root", 1).await.unwrap());
-        assert!(!s.put_provisioned_user("ada@x.test", "provisioned", None, None, "root", 1).await.unwrap());
-        let st = s.directory_standing(&["ada@x.test"]).await.unwrap().unwrap();
+        assert!(
+            s.put_provisioned_user("ada@x.test", "provisioned", Some("n"), Some(100), "root", 1)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !s.put_provisioned_user("ada@x.test", "provisioned", None, None, "root", 1)
+                .await
+                .unwrap()
+        );
+        let st = s
+            .directory_standing(&["ada@x.test"])
+            .await
+            .unwrap()
+            .unwrap();
         assert!(st.is_pending(50) && st.is_pending_admin_entry(50));
         assert!(!st.is_pending(100), "expired");
-        assert!(s.extend_pending_user("ada@x.test", Some(500)).await.unwrap());
+        assert!(
+            s.extend_pending_user("ada@x.test", Some(500))
+                .await
+                .unwrap()
+        );
         // two concurrent sign-ins: exactly one consumes
-        let (a, b) = tokio::join!(s.consume_pending_user("ada@x.test", 60), s.consume_pending_user("ada@x.test", 60));
+        let (a, b) = tokio::join!(
+            s.consume_pending_user("ada@x.test", 60),
+            s.consume_pending_user("ada@x.test", 60)
+        );
         assert_eq!([a.unwrap(), b.unwrap()].iter().filter(|x| **x).count(), 1);
-        let st = s.directory_standing(&["ada@x.test"]).await.unwrap().unwrap();
+        let st = s
+            .directory_standing(&["ada@x.test"])
+            .await
+            .unwrap()
+            .unwrap();
         assert!(st.has_signed_in() && !st.is_pending(60));
-        assert!(!s.revoke_pending_user("ada@x.test").await.unwrap(), "consumed entries are not revocable");
+        assert!(
+            !s.revoke_pending_user("ada@x.test").await.unwrap(),
+            "consumed entries are not revocable"
+        );
     }
 
     #[tokio::test]
     async fn revoke_purge_and_domain_wide_cap() {
         let s = Store::open_in_memory(ServerKey::generate()).await.unwrap();
-        s.put_provisioned_user("a@x.test", "provisioned", None, Some(10), "root", 1).await.unwrap();
-        s.put_provisioned_user("b@x.test", "provisioned", None, None, "root", 1).await.unwrap();
+        s.put_provisioned_user("a@x.test", "provisioned", None, Some(10), "root", 1)
+            .await
+            .unwrap();
+        s.put_provisioned_user("b@x.test", "provisioned", None, None, "root", 1)
+            .await
+            .unwrap();
         assert!(s.revoke_pending_user("b@x.test").await.unwrap());
         assert_eq!(s.purge_expired_pending(11).await.unwrap(), 1);
         assert!(s.directory_standing(&["a@x.test"]).await.unwrap().is_none());
-        s.put_signin_allow("w1", "x.test", "*", None, None, Some(1), "root", 1).await.unwrap();
-        assert!(s.signin_allow_match("x.test", "zed", 5).await.unwrap().is_some());
-        let (a, b) = tokio::join!(s.consume_signin_allow("w1", 5), s.consume_signin_allow("w1", 5));
+        s.put_signin_allow("w1", "x.test", "*", None, None, Some(1), "root", 1)
+            .await
+            .unwrap();
+        assert!(
+            s.signin_allow_match("x.test", "zed", 5)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        let (a, b) = tokio::join!(
+            s.consume_signin_allow("w1", 5),
+            s.consume_signin_allow("w1", 5)
+        );
         assert_eq!([a.unwrap(), b.unwrap()].iter().filter(|x| **x).count(), 1);
-        assert!(s.signin_allow_match("x.test", "zed", 5).await.unwrap().is_none());
+        assert!(
+            s.signin_allow_match("x.test", "zed", 5)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 }

@@ -519,16 +519,18 @@ pub(crate) fn invalidate() {
 }
 /// Read the policy with single-flight refresh. Invalidating during an awaited
 /// read prevents that read from publishing into the newer settings generation.
-async fn published_policy(store:&mw_store::Store)->Option<Arc<Policy>> {
-    let current=crate::published_guard_context::current_for(store).await?;
-    let value=current.inputs.trust()?;
+async fn published_policy(store: &mw_store::Store) -> Option<Arc<Policy>> {
+    let current = crate::published_guard_context::current_for(store).await?;
+    let value = current.inputs.trust()?;
     current.used(crate::published_guard_context::Guard::Trust);
-    lock().adopt(store.instance_id(),persist::salt(store));
-    hydrate_once(store,&value).await;
+    lock().adopt(store.instance_id(), persist::salt(store));
+    hydrate_once(store, &value).await;
     Some(value)
 }
 pub(crate) async fn policy(store: &mw_store::Store) -> Arc<Policy> {
-    if let Some(value)=published_policy(store).await {return value;}
+    if let Some(value) = published_policy(store).await {
+        return value;
+    }
     match store.settings_read_revision().await {
         Ok(revision) => policy_at_revision(store, &revision).await,
         Err(_) => last_known(store).await,
@@ -540,7 +542,9 @@ pub(crate) async fn policy_for_request(
     store: &mw_store::Store,
     request: &mut axum::extract::Request,
 ) -> Arc<Policy> {
-    if let Some(value)=published_policy(store).await {return value;}
+    if let Some(value) = published_policy(store).await {
+        return value;
+    }
     match crate::settings_request_revision::get(store, request).await {
         Ok(revision) => policy_at_revision(store, &revision).await,
         Err(_) => last_known(store).await,
@@ -561,7 +565,9 @@ pub(crate) async fn policy_at_revision(
     if revision.scope() != store.instance_id() {
         return Arc::new(Policy::default());
     }
-    if let Some(value)=published_policy(store).await {return value;}
+    if let Some(value) = published_policy(store).await {
+        return value;
+    }
     let value = cache()
         .get(store.instance_id(), revision.number(), || async {
             settings_registry::effective_all_at_revision(
@@ -593,9 +599,7 @@ const HYDRATE_RETRY: Duration = Duration::from_secs(30);
 async fn hydrate_once(store: &mw_store::Store, policy: &Policy) {
     {
         let mut k = lock();
-        if k.hydrated
-            || k.hydrating
-            || k.hydrate_after.is_some_and(|after| Instant::now() < after)
+        if k.hydrated || k.hydrating || k.hydrate_after.is_some_and(|after| Instant::now() < after)
         {
             return;
         }
@@ -1116,8 +1120,14 @@ mod hydration_tests {
             let store = adopted_store().await;
             // Polled once (the store read is pending), then dropped.
             let _ = tokio::time::timeout(Duration::ZERO, hydrate_once(&store, &policy)).await;
-            let Some(after_drop) = state(&store) else { continue };
-            assert_eq!(after_drop, (false, false, false), "a dropped hydration must not count as done");
+            let Some(after_drop) = state(&store) else {
+                continue;
+            };
+            assert_eq!(
+                after_drop,
+                (false, false, false),
+                "a dropped hydration must not count as done"
+            );
             hydrate_once(&store, &policy).await;
             let Some(done) = state(&store) else { continue };
             assert_eq!(done, (true, false, false));
@@ -1128,13 +1138,22 @@ mod hydration_tests {
 
     #[tokio::test]
     async fn a_failed_store_read_leaves_the_table_unhydrated_with_a_retry_time() {
-        let policy = Policy { persist: true, ..Policy::default() };
+        let policy = Policy {
+            persist: true,
+            ..Policy::default()
+        };
         for _ in 0..5 {
             let store = adopted_store().await;
             store.close().await;
             hydrate_once(&store, &policy).await;
-            let Some(failed) = state(&store) else { continue };
-            assert_eq!(failed, (false, false, true), "a store error must not count as hydrated");
+            let Some(failed) = state(&store) else {
+                continue;
+            };
+            assert_eq!(
+                failed,
+                (false, false, true),
+                "a store error must not count as hydrated"
+            );
             // Within the retry delay a later request does not hammer the store.
             hydrate_once(&store, &policy).await;
             let Some(again) = state(&store) else { continue };

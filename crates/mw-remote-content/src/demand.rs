@@ -18,15 +18,16 @@ impl Demands {
             self.0
                 .retain(|_, (_, seen)| now.saturating_duration_since(*seen) < TTL);
         }
-        if !self.0.contains_key(&key) && self.0.len() >= CAPACITY
+        if !self.0.contains_key(&key)
+            && self.0.len() >= CAPACITY
             && let Some(oldest) = self
                 .0
                 .iter()
                 .min_by_key(|(_, (_, seen))| *seen)
                 .map(|(key, _)| *key)
-            {
-                self.0.remove(&oldest);
-            }
+        {
+            self.0.remove(&oldest);
+        }
         let item = self.0.entry(key).or_insert((0, now));
         item.0 = item.0.max(images.min(512));
         item.1 = now;

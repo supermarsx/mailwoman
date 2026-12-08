@@ -162,14 +162,20 @@ pub(crate) fn resolve_configured(
             }
             if engine {
                 if let Some((endpoint, protocol)) = config.mail() {
-                    return Ok(Configured::Resolved(Upstream::Mail(endpoint.mail_url(protocol)), configured));
+                    return Ok(Configured::Resolved(
+                        Upstream::Mail(endpoint.mail_url(protocol)),
+                        configured,
+                    ));
                 }
                 if config.jmap.is_some() {
                     return Err(ResolveError::NotConfigured);
                 }
             } else {
                 if let Some(jmap) = &config.jmap {
-                    return Ok(Configured::Resolved(Upstream::Jmap(jmap.session_url.clone()), configured));
+                    return Ok(Configured::Resolved(
+                        Upstream::Jmap(jmap.session_url.clone()),
+                        configured,
+                    ));
                 }
                 if config.mail().is_some() {
                     return Err(ResolveError::NotConfigured);

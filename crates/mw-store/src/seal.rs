@@ -177,11 +177,21 @@ fn stream_nonce(prefix: &[u8; STREAM_PREFIX], counter: u32, last: bool) -> [u8; 
 
 impl StreamSealer {
     /// Seal the next chunk; `last` marks the final one (it may be empty).
-    pub(crate) fn seal_chunk(&mut self, plaintext: &[u8], last: bool) -> Result<Vec<u8>, SealError> {
+    pub(crate) fn seal_chunk(
+        &mut self,
+        plaintext: &[u8],
+        last: bool,
+    ) -> Result<Vec<u8>, SealError> {
         let nonce = stream_nonce(&self.prefix, self.counter, last);
         self.counter = self.counter.checked_add(1).ok_or(SealError::Decrypt)?;
         self.cipher
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: plaintext, aad: STREAM_MAGIC })
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: plaintext,
+                    aad: STREAM_MAGIC,
+                },
+            )
             .map_err(|_| SealError::Decrypt)
     }
 }
@@ -201,7 +211,13 @@ impl StreamOpener {
         let nonce = stream_nonce(&self.prefix, self.counter, last);
         self.counter = self.counter.checked_add(1).ok_or(SealError::Decrypt)?;
         self.cipher
-            .decrypt(XNonce::from_slice(&nonce), Payload { msg: sealed, aad: STREAM_MAGIC })
+            .decrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: sealed,
+                    aad: STREAM_MAGIC,
+                },
+            )
             .map_err(|_| SealError::Decrypt)
     }
 }
@@ -271,7 +287,13 @@ impl ServerKey {
             let (chunk, tail) = rest.split_at(if last { rest.len() } else { full });
             let nonce = stream_nonce(&prefix, counter, last);
             let plain = cipher
-                .decrypt(XNonce::from_slice(&nonce), Payload { msg: chunk, aad: STREAM_MAGIC })
+                .decrypt(
+                    XNonce::from_slice(&nonce),
+                    Payload {
+                        msg: chunk,
+                        aad: STREAM_MAGIC,
+                    },
+                )
                 .map_err(|_| SealError::Decrypt)?;
             out.extend_from_slice(&plain);
             if last {
@@ -302,13 +324,19 @@ mod open_owned_tests {
             let opened = key.open_owned(sealed).unwrap();
             assert_eq!(opened, plain, "{len}");
             let at = opened.as_ptr() as usize;
-            assert!(len == 0 || (start..end).contains(&at), "{len}: a new buffer was allocated");
+            assert!(
+                len == 0 || (start..end).contains(&at),
+                "{len}: a new buffer was allocated"
+            );
         }
         let mut tampered = key.seal(b"body").unwrap();
         let last = tampered.len() - 1;
         tampered[last] ^= 1;
         assert!(key.open_owned(tampered).is_err());
-        assert!(matches!(key.open_owned(vec![0; 3]), Err(SealError::Truncated)));
+        assert!(matches!(
+            key.open_owned(vec![0; 3]),
+            Err(SealError::Truncated)
+        ));
     }
 }
 

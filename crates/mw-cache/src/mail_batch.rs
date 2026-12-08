@@ -56,10 +56,13 @@ impl Cache {
                 let result = async {
                     let pipeline = client.pipeline();
                     for (_, key) in chunk {
-                        pipeline.getrange::<(), _>(key.as_str(), 0, max_sealed).await?;
+                        pipeline
+                            .getrange::<(), _>(key.as_str(), 0, max_sealed)
+                            .await?;
                     }
                     Ok::<_, FredError>(pipeline.try_all::<Bytes>().await)
-                }.await;
+                }
+                .await;
                 let replies = match result {
                     Ok(replies) => replies,
                     Err(error) => {
@@ -78,7 +81,9 @@ impl Cache {
                     if sealed.is_empty() || sealed.len() > max_sealed {
                         continue;
                     }
-                    let Some(opened) = self.open_mail_value(key, &sealed) else { continue };
+                    let Some(opened) = self.open_mail_value(key, &sealed) else {
+                        continue;
+                    };
                     bytes += opened.len();
                     if bytes > MAX_MAIL_BATCH_BYTES {
                         return Err(CacheError::Store("mail probe byte budget exceeded".into()));
@@ -104,7 +109,8 @@ impl Cache {
         value: PlaintextDerived<&[u8]>,
         max_value_bytes: usize,
     ) -> CacheResult<()> {
-        self.insert_mail_bytes_batch(class, account, &[(key, value)], max_value_bytes).await
+        self.insert_mail_bytes_batch(class, account, &[(key, value)], max_value_bytes)
+            .await
     }
 
     /// Populate validated projections in bounded batches.
@@ -118,7 +124,8 @@ impl Cache {
         if entries.len() > MAX_MAIL_BATCH_KEYS
             || entries.iter().any(|(key, _)| key.len() > 4096)
             || entries.iter().map(|(key, _)| key.len()).sum::<usize>() > MAX_MAIL_BATCH_KEY_BYTES
-            || max_value_bytes == 0 || max_value_bytes > MAIL_ENTRY_BYTES
+            || max_value_bytes == 0
+            || max_value_bytes > MAIL_ENTRY_BYTES
         {
             return Err(CacheError::Store("mail insertion limit exceeded".into()));
         }
@@ -137,15 +144,31 @@ impl Cache {
                 if memory {
                     self.mail_put(&nk, value.0.to_vec(), ttl).await;
                 }
-                if let Some(pipeline) = &pipeline && let Some(sealed) = self.seal_mail_value(&nk, value.0) {
-                    match pipeline.set::<(), _, _>(nk.as_str(), sealed, Some(Expiration::EX(ttl as i64)), None, false).await {
+                if let Some(pipeline) = &pipeline
+                    && let Some(sealed) = self.seal_mail_value(&nk, value.0)
+                {
+                    match pipeline
+                        .set::<(), _, _>(
+                            nk.as_str(),
+                            sealed,
+                            Some(Expiration::EX(ttl as i64)),
+                            None,
+                            false,
+                        )
+                        .await
+                    {
                         Ok(()) => queued = true,
                         Err(error) => self.note_redis_down(&error),
                     }
                 }
             }
             if queued && let Some(pipeline) = pipeline {
-                for error in pipeline.try_all::<()>().await.into_iter().filter_map(Result::err) {
+                for error in pipeline
+                    .try_all::<()>()
+                    .await
+                    .into_iter()
+                    .filter_map(Result::err)
+                {
                     self.note_redis_down(&error);
                 }
             }

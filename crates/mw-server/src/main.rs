@@ -562,7 +562,9 @@ async fn async_main(runtime: mw_server::runtime_workers::Plan) -> std::process::
     // sockets own detached actions, so drain those before storage/telemetry
     // flushing and retain the logging workers for an honest uncertain result.
     if !mw_server::shutdown_websocket_actions().await {
-        tracing::warn!("WebSocket actions did not drain within 2 seconds; dispatched actions may have an unknown outcome and must not be replayed automatically");
+        tracing::warn!(
+            "WebSocket actions did not drain within 2 seconds; dispatched actions may have an unknown outcome and must not be replayed automatically"
+        );
     }
     if was_serving {
         // t34: accepted index publication jobs (journal mode) and queued
@@ -574,7 +576,10 @@ async fn async_main(runtime: mw_server::runtime_workers::Plan) -> std::process::
     let _ = mw_server::flush_http_telemetry().await;
     mw_server::observability::shutdown_otlp();
     if !mw_server::observability::log_files::shutdown_output_worker().await {
-        eprintln!("Mailwoman log output did not drain within 2 seconds; {} output events may remain unwritten.",mw_server::observability::log_files::pending_output_events());
+        eprintln!(
+            "Mailwoman log output did not drain within 2 seconds; {} output events may remain unwritten.",
+            mw_server::observability::log_files::pending_output_events()
+        );
     }
     result
 }
@@ -818,13 +823,16 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     // opens, and log the effective modes once.
     mw_server::t34_modes::validate_startup(&config.db_path, config.mode == ServerMode::Engine)
         .map_err(|e| anyhow::anyhow!("refusing to start: {e}"))?;
-    mw_server::proxy_posture::validate_startup().map_err(|e| anyhow::anyhow!("refusing to start: {e}"))?;
+    mw_server::proxy_posture::validate_startup()
+        .map_err(|e| anyhow::anyhow!("refusing to start: {e}"))?;
     mw_server::push::validate_startup().map_err(|e| anyhow::anyhow!("refusing to start: {e}"))?;
     let app = build_app(config).await?;
     // Keep the engine and protection runtime alive past the HTTP server so the
     // shutdown drain below can finish their queued work.
     mw_server::t34_modes::hold_for_shutdown();
-    mw_server::t34_modes::validate_guard_snapshot_store().await.map_err(|e| anyhow::anyhow!("refusing to start: {e}"))?;
+    mw_server::t34_modes::validate_guard_snapshot_store()
+        .await
+        .map_err(|e| anyhow::anyhow!("refusing to start: {e}"))?;
 
     // Decide the transport: ACME > external cert > plaintext.
     let tls = if !args.acme.is_empty() {
@@ -943,7 +951,10 @@ async fn healthcheck(args: HealthArgs) -> std::process::ExitCode {
         .build()
         .expect("reqwest client builds");
     let mut request = client.get(&url);
-    if let Some(token) = std::env::var("MW_HEALTH_TOKEN").ok().filter(|t| !t.is_empty()) {
+    if let Some(token) = std::env::var("MW_HEALTH_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty())
+    {
         request = request.header("X-Health-Token", token);
     }
     match request.send().await {

@@ -37,12 +37,24 @@ const ADMIN_TOKEN: &str = "t32-f17-admin-token";
 static LIVE_ADMIN_TOKEN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 fn admin_cookie_header() -> String {
     let live = LIVE_ADMIN_TOKEN.lock().unwrap();
-    format!("mw_admin_session={}", if live.is_empty() { ADMIN_TOKEN } else { live.as_str() })
+    format!(
+        "mw_admin_session={}",
+        if live.is_empty() {
+            ADMIN_TOKEN
+        } else {
+            live.as_str()
+        }
+    )
 }
 fn adopt_rotated_session(response: &reqwest::Response) {
     for value in response.headers().get_all("set-cookie") {
-        if let Some(rest) = value.to_str().unwrap_or_default().strip_prefix("mw_admin_session=") {
-            *LIVE_ADMIN_TOKEN.lock().unwrap() = rest.split(';').next().unwrap_or_default().to_string();
+        if let Some(rest) = value
+            .to_str()
+            .unwrap_or_default()
+            .strip_prefix("mw_admin_session=")
+        {
+            *LIVE_ADMIN_TOKEN.lock().unwrap() =
+                rest.split(';').next().unwrap_or_default().to_string();
         }
     }
 }

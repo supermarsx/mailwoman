@@ -295,7 +295,10 @@ impl StepUpState {
     /// An admin session id was rotated: its proof, factor fingerprint and failure
     /// count follow it to the new id; the old id keeps nothing.
     pub(crate) fn move_admin(&self, old_hash: &str, new_hash: &str) {
-        let (old, new) = (Holder::Admin(old_hash.into()), Holder::Admin(new_hash.into()));
+        let (old, new) = (
+            Holder::Admin(old_hash.into()),
+            Holder::Admin(new_hash.into()),
+        );
         let mut inner = self.lock();
         if let Some(v) = inner.proofs.remove(&old) {
             inner.proofs.insert(new.clone(), v);

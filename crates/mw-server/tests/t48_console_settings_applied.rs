@@ -92,10 +92,24 @@ async fn security_txt_follows_the_about_settings() {
     let absent = http.get(&url).send().await.unwrap();
     assert_eq!(absent.status(), 404, "no contact, no file");
 
-    put_global(&store, "about.securityPolicyUrl", "\"https://example.org/policy\"").await;
-    assert_eq!(http.get(&url).send().await.unwrap().status(), 404, "a policy alone is not enough");
+    put_global(
+        &store,
+        "about.securityPolicyUrl",
+        "\"https://example.org/policy\"",
+    )
+    .await;
+    assert_eq!(
+        http.get(&url).send().await.unwrap().status(),
+        404,
+        "a policy alone is not enough"
+    );
 
-    put_global(&store, "about.securityContact", "\"mailto:security@example.org\"").await;
+    put_global(
+        &store,
+        "about.securityContact",
+        "\"mailto:security@example.org\"",
+    )
+    .await;
     let resp = http.get(&url).send().await.unwrap();
     assert_eq!(resp.status(), 200);
     assert_eq!(
@@ -105,10 +119,16 @@ async fn security_txt_follows_the_about_settings() {
     let body = resp.text().await.unwrap();
     let lines: Vec<&str> = body.lines().collect();
     assert_eq!(lines[0], "Contact: mailto:security@example.org");
-    assert!(lines[1].starts_with("Expires: ") && lines[1].ends_with("T00:00:00Z"), "{body}");
+    assert!(
+        lines[1].starts_with("Expires: ") && lines[1].ends_with("T00:00:00Z"),
+        "{body}"
+    );
     let expires = chrono::DateTime::parse_from_rfc3339(&lines[1]["Expires: ".len()..]).unwrap();
     let days = (expires.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
-    assert!((363..=365).contains(&days), "expires in about a year: {body}");
+    assert!(
+        (363..=365).contains(&days),
+        "expires in about a year: {body}"
+    );
     assert_eq!(lines[2], "Policy: https://example.org/policy");
     assert_eq!(lines.len(), 3, "{body}");
 }
@@ -157,7 +177,15 @@ async fn a_domain_import_limit_refuses_a_larger_import() {
 
     let formats = |http: reqwest::Client| {
         let url = format!("{base}/api/import/formats");
-        async move { http.get(url).send().await.unwrap().json::<Value>().await.unwrap() }
+        async move {
+            http.get(url)
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        }
     };
     let before = formats(http.clone()).await;
     assert_eq!(before["maxMessages"], 20_000, "{before}");
@@ -189,7 +217,10 @@ async fn a_domain_import_limit_refuses_a_larger_import() {
     let body: Value = refused.json().await.unwrap();
     assert_eq!(status, 400, "{body}");
     assert!(
-        body["error"].as_str().unwrap().contains("too many messages"),
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("too many messages"),
         "{body}"
     );
 

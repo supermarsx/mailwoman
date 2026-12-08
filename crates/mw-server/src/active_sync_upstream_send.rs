@@ -100,9 +100,10 @@ fn prepare(msg: Outgoing, primary_address: &str) -> Result<(Vec<u8>, Vec<String>
         ));
     }
     if let Some(sender) = headers.sender
-        && mailbox_list(&sender)?.as_slice() != [primary_address] {
-            return Err(unsupported("Sender must match the primary address"));
-        }
+        && mailbox_list(&sender)?.as_slice() != [primary_address]
+    {
+        return Err(unsupported("Sender must match the primary address"));
+    }
     if headers.bcc.is_some_and(|bcc| !bcc.trim().is_empty()) {
         return Err(unsupported("Bcc delivery is unavailable"));
     }

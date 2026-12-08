@@ -5,7 +5,9 @@
 //! Runs once with synchronous accounting and once (in a child process) with
 //! `MW_REQUEST_PROTECTION_ACCOUNTING=write-behind`.
 use mw_server::{AppConfig, HardeningConfig, SecurityConfig, ServerMode, V6Config, build_app_full};
-use mw_store::{ServerKey, Store, request_protection_model::Signal, settings_policy::SettingPolicyRow};
+use mw_store::{
+    ServerKey, Store, request_protection_model::Signal, settings_policy::SettingPolicyRow,
+};
 use serde_json::json;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 mod common;
@@ -14,9 +16,12 @@ async fn serve(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
     format!("http://{address}")
 }
@@ -95,7 +100,10 @@ async fn mailbox_cookie(base: &str, ip: u8) -> String {
         .get_all(reqwest::header::SET_COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok()?.split(';').next().map(str::to_owned))
-        .filter(|pair| pair.split_once('=').is_some_and(|(_, value)| !value.is_empty()))
+        .filter(|pair| {
+            pair.split_once('=')
+                .is_some_and(|(_, value)| !value.is_empty())
+        })
         .collect();
     assert!(!cookies.is_empty());
     cookies.join("; ")
@@ -120,17 +128,34 @@ async fn probe_block_rules() {
     let unblocked = status(browser.get(format!("{base}/.environment"))).await;
     assert_ne!(unblocked, 429);
     for site in ["cross-site", "same-site", "Cross-Site"] {
-        let hit = status(browser.get(format!("{base}/.env")).header("sec-fetch-site", site)).await;
+        let hit = status(
+            browser
+                .get(format!("{base}/.env"))
+                .header("sec-fetch-site", site),
+        )
+        .await;
         assert_eq!(hit, unblocked, "{site}: response unchanged, no block");
     }
     assert_eq!(probe_rows(&store).await, 0, "no probe-path subject created");
     assert_eq!(status(browser.get(format!("{base}/api/me"))).await, 401);
     // A typed URL and a request without the header (scanners) still count.
-    assert_eq!(status(client(61).get(format!("{base}/.env")).header("sec-fetch-site", "none")).await, 429);
+    assert_eq!(
+        status(
+            client(61)
+                .get(format!("{base}/.env"))
+                .header("sec-fetch-site", "none")
+        )
+        .await,
+        429
+    );
     assert_eq!(probe_rows(&store).await, 1);
     let scanner = client(62);
     assert_eq!(status(scanner.get(format!("{base}/.env"))).await, 429);
-    assert_eq!(status(scanner.get(format!("{base}/api/me"))).await, 429, "source blocked");
+    assert_eq!(
+        status(scanner.get(format!("{base}/api/me"))).await,
+        429,
+        "source blocked"
+    );
     assert_eq!(probe_rows(&store).await, 2);
     // 2. A verified mailbox session passes an active probe block; anonymous
     // and forged-cookie requests from the same address stay blocked.
@@ -138,7 +163,10 @@ async fn probe_block_rules() {
     let anonymous = client(63);
     assert_eq!(status(anonymous.get(format!("{base}/cmd_sco"))).await, 429);
     let user = builder(63).build().unwrap();
-    assert_eq!(status(user.get(format!("{base}/api/me")).header("cookie", &cookie)).await, 200);
+    assert_eq!(
+        status(user.get(format!("{base}/api/me")).header("cookie", &cookie)).await,
+        200
+    );
     assert_eq!(status(anonymous.get(format!("{base}/api/me"))).await, 429);
     let forged: String = cookie
         .split("; ")
@@ -149,14 +177,28 @@ async fn probe_block_rules() {
         })
         .collect::<Vec<_>>()
         .join("; ");
-    assert_eq!(status(user.get(format!("{base}/api/me")).header("cookie", forged)).await, 429);
+    assert_eq!(
+        status(user.get(format!("{base}/api/me")).header("cookie", forged)).await,
+        429
+    );
     // 3. A signed-in user's own probe-path request is not recorded.
     let rows = probe_rows(&store).await;
     let cookie = mailbox_cookie(&base, 64).await;
     let user = builder(64).build().unwrap();
-    assert_ne!(status(user.get(format!("{base}/.git/config")).header("cookie", &cookie)).await, 429);
+    assert_ne!(
+        status(
+            user.get(format!("{base}/.git/config"))
+                .header("cookie", &cookie)
+        )
+        .await,
+        429
+    );
     assert_eq!(probe_rows(&store).await, rows);
-    assert_eq!(status(client(64).get(format!("{base}/api/me"))).await, 401, "no block recorded");
+    assert_eq!(
+        status(client(64).get(format!("{base}/api/me"))).await,
+        401,
+        "no block recorded"
+    );
     // 4. An administrator mistyping a console URL ending in a catalogued
     // segment does not block their own address.
     let admin = client(65);
@@ -167,11 +209,17 @@ async fn probe_block_rules() {
         .await
         .unwrap();
     assert_eq!(login.status(), 200);
-    assert_ne!(status(admin.get(format!("{base}/admin/security/console"))).await, 429);
+    assert_ne!(
+        status(admin.get(format!("{base}/admin/security/console"))).await,
+        429
+    );
     assert_eq!(probe_rows(&store).await, rows);
     assert_eq!(status(client(65).get(format!("{base}/api/me"))).await, 401);
     // The same console path without a session is still a probe.
-    assert_eq!(status(client(66).get(format!("{base}/admin/security/console"))).await, 429);
+    assert_eq!(
+        status(client(66).get(format!("{base}/admin/security/console"))).await,
+        429
+    );
 }
 
 #[tokio::test]
@@ -198,6 +246,10 @@ async fn probe_block_rules_hold_with_write_behind_accounting() {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "{text}\n{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "{text}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(text.contains("1 passed"), "{text}");
 }

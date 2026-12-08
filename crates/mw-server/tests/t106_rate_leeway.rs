@@ -53,13 +53,18 @@ async fn fixture(domain: &str, users: &[&str], settings: &[(&str, Value)]) -> Fi
         .iter()
         .map(|u| (format!("{u}@{domain}"), "testpass".to_owned()))
         .collect();
-    let refs: Vec<(&str, &str)> = accounts.iter().map(|(u, p)| (u.as_str(), p.as_str())).collect();
+    let refs: Vec<(&str, &str)> = accounts
+        .iter()
+        .map(|(u, p)| (u.as_str(), p.as_str()))
+        .collect();
     let mail = MockPop3::start_accounts(&refs).await;
     let db = test_db::unique_dir("t106")
         .join("db.sqlite")
         .to_string_lossy()
         .into_owned();
-    let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap()).await.unwrap();
+    let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap())
+        .await
+        .unwrap();
     store.put_domain_config(&row(domain, &mail)).await.unwrap();
     put(&store, "signin.retryCooldownSecs", json!(0)).await;
     for (key, value) in settings {
@@ -118,7 +123,11 @@ fn echo() -> Value {
 }
 
 /// `n` simultaneous Core/echo requests; the statuses and the refusals' headers.
-async fn burst(client: &reqwest::Client, base: &str, n: usize) -> (Vec<u16>, Vec<reqwest::header::HeaderMap>) {
+async fn burst(
+    client: &reqwest::Client,
+    base: &str,
+    n: usize,
+) -> (Vec<u16>, Vec<reqwest::header::HeaderMap>) {
     let calls = (0..n).map(|_| async {
         let r = client
             .post(format!("{base}/jmap/api"))
@@ -237,7 +246,11 @@ async fn anonymous_consent_budget_stays_strict_and_paces_the_client() {
             last = Some(r.headers().clone());
         }
     }
-    assert_eq!(statuses.iter().filter(|s| **s == 429).count(), 3, "{statuses:?}");
+    assert_eq!(
+        statuses.iter().filter(|s| **s == 429).count(),
+        3,
+        "{statuses:?}"
+    );
     let h = last.unwrap();
     assert_eq!(h.get("retry-after").unwrap(), "60");
     assert_eq!(h.get("ratelimit-limit").unwrap(), "3");
@@ -263,14 +276,22 @@ async fn signed_in_accounts_are_not_charged_to_the_shared_address() {
     let bob = sign_in(&f.base, "bob@agg.example").await;
     for client in [&alice, &bob] {
         for _ in 0..40 {
-            let r = client.get(format!("{}/jmap/session", f.base)).send().await.unwrap();
+            let r = client
+                .get(format!("{}/jmap/session", f.base))
+                .send()
+                .await
+                .unwrap();
             assert_eq!(r.status(), 200);
         }
     }
     let anonymous = reqwest::Client::builder().no_proxy().build().unwrap();
     let mut refused = None;
     for _ in 0..12 {
-        let r = anonymous.get(format!("{}/api/me", f.base)).send().await.unwrap();
+        let r = anonymous
+            .get(format!("{}/api/me", f.base))
+            .send()
+            .await
+            .unwrap();
         if r.status() == 429 {
             refused = Some(r);
             break;

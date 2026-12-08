@@ -1019,7 +1019,10 @@ impl crate::Engine {
         }
         let q = conj.projection(account_id, ProjectionSort::ReceivedDesc);
         let ids = if let Some(count) = source_count.filter(|count| count.is_none()) {
-            let (ids, messages) = self.store().projection_ids_with_account_count(&q, limit as i64 + 1).await?;
+            let (ids, messages) = self
+                .store()
+                .projection_ids_with_account_count(&q, limit as i64 + 1)
+                .await?;
             *count = Some(messages);
             ids
         } else {
@@ -1040,12 +1043,17 @@ impl crate::Engine {
         budget: &mut usize,
         mut source_count: Option<&mut Option<u64>>,
     ) -> Result<Expr, PlanFail> {
-        if let Some(ids) = self.meta_ids_within(account_id, conj, *budget, source_count.as_deref_mut()).await? {
+        if let Some(ids) = self
+            .meta_ids_within(account_id, conj, *budget, source_count.as_deref_mut())
+            .await?
+        {
             *budget -= ids.len();
             return Ok(id_set(ids));
         }
         if let Some(complement) = conj.complement()
-            && let Some(ids) = self.meta_ids_within(account_id, &complement, *budget, source_count).await?
+            && let Some(ids) = self
+                .meta_ids_within(account_id, &complement, *budget, source_count)
+                .await?
         {
             *budget -= ids.len();
             return Ok(complement_expr(conj, ids));

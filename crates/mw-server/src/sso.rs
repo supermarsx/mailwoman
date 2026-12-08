@@ -161,7 +161,9 @@ impl SsoProviderSource {
 /// Build a serve-ready [`SsoEntry`] (metadata + constructed provider) from a store
 /// row: parse the JSON config + claim map, attach the unsealed secret, and construct
 /// the matching provider. A malformed row / config is dropped (logged), never served.
-pub(crate) fn build_entry_from_row(row: &mw_store::SsoConfigRow) -> Result<SsoEntry, mw_sso::SsoError> {
+pub(crate) fn build_entry_from_row(
+    row: &mw_store::SsoConfigRow,
+) -> Result<SsoEntry, mw_sso::SsoError> {
     let config: SsoConfig = serde_json::from_str(&row.config_json)
         .map_err(|e| mw_sso::SsoError::Config(format!("bad config json: {e}")))?;
     let claim_map: ClaimMap = serde_json::from_str(&row.claim_map_json).unwrap_or_default();
@@ -289,11 +291,7 @@ impl PendingFlows {
 
     /// Redeem a token exactly once (removes it). `None` ⇒ unknown / reused / expired
     /// (the caller treats all three as [`SsoError::Replay`](mw_sso::SsoError::Replay)).
-    async fn take(
-        &self,
-        store: &Store,
-        token: &str,
-    ) -> Option<(PendingState, Option<String>)> {
+    async fn take(&self, store: &Store, token: &str) -> Option<(PendingState, Option<String>)> {
         let payload = store.take_ephemeral(PENDING_KIND, token).await.ok()??;
         let entry: PendingEntry = serde_json::from_slice(&payload).ok()?;
         Some((entry.state, entry.browser_fingerprint))
@@ -1002,7 +1000,12 @@ mod tests {
             relay_state: Some("/inbox".into()),
         };
         flows
-            .insert(&store, "tok".into(), ps.clone(), Some("browser-digest".into()))
+            .insert(
+                &store,
+                "tok".into(),
+                ps.clone(),
+                Some("browser-digest".into()),
+            )
             .await;
         // A second PendingFlows over the same store is another server instance (or
         // the same one after a restart): it redeems the flow.

@@ -232,7 +232,11 @@ mod tests {
     fn ordered_hit_search_and_its_document_loads_are_timed_only_when_enabled() {
         let _lock = TEST_LOCK.lock().unwrap();
         let index = crate::Index::open_in_ram().unwrap();
-        for (id, subject) in [("a", "readtimingprobe one"), ("b", "readtimingprobe two"), ("c", "other")] {
+        for (id, subject) in [
+            ("a", "readtimingprobe one"),
+            ("b", "readtimingprobe two"),
+            ("c", "other"),
+        ] {
             index
                 .upsert(&crate::IndexDoc {
                     stable_id: id.into(),
@@ -247,16 +251,30 @@ mod tests {
         set_enabled(false);
         let before = snapshot();
         assert_eq!(index.search_hits(&query, 0).unwrap().ids.len(), 2);
-        assert_eq!(snapshot().search_reads["hitSearch"].calls, before.search_reads["hitSearch"].calls);
+        assert_eq!(
+            snapshot().search_reads["hitSearch"].calls,
+            before.search_reads["hitSearch"].calls
+        );
         set_enabled(true);
         let _enabled = Enabled;
         assert_eq!(index.search_hits(&query, 0).unwrap().ids.len(), 2);
         let after = snapshot();
         set_enabled(false);
         for name in READ_NAMES {
-            assert_eq!(after.search_reads[name].calls, before.search_reads[name].calls + 1, "{name}");
-            assert_eq!(after.search_reads[name].bytes, before.search_reads[name].bytes + 2, "{name}");
-            assert_eq!(after.search_reads[name].failures, before.search_reads[name].failures, "{name}");
+            assert_eq!(
+                after.search_reads[name].calls,
+                before.search_reads[name].calls + 1,
+                "{name}"
+            );
+            assert_eq!(
+                after.search_reads[name].bytes,
+                before.search_reads[name].bytes + 2,
+                "{name}"
+            );
+            assert_eq!(
+                after.search_reads[name].failures, before.search_reads[name].failures,
+                "{name}"
+            );
         }
     }
     #[test]

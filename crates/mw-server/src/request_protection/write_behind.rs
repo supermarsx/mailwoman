@@ -71,8 +71,8 @@ use mw_store::{
     EscalationGuard, Store, StoreError, WriteEscalation, WriteLane, WriteLaneRequest,
     request_protection::{
         Ownership, PreparedProtection, ProtectionObservation, ProtectionOutcome,
-        ProtectionParticipant, ProtectionSource, SUBJECT_CAPACITY, StoredProtection,
-        SubjectKeyer, evaluate_protection,
+        ProtectionParticipant, ProtectionSource, SUBJECT_CAPACITY, StoredProtection, SubjectKeyer,
+        evaluate_protection,
     },
     request_protection_model::{Decision, Policy, Signal, State},
 };
@@ -99,7 +99,8 @@ pub(crate) const PG_OWNERSHIP_VAR: &str = "MW_REQUEST_PROTECTION_PG_OWNERSHIP";
 /// Ownership (the advisory-lock witness) on PostgreSQL: off unless
 /// `MW_REQUEST_PROTECTION_PG_OWNERSHIP=on` (e15a C1-C3). Off, write-behind on
 /// PostgreSQL uses the re-read rule with the compare-and-set flush.
-pub(crate) static PG_OWNERSHIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static PG_OWNERSHIP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// An owner trusts its cache again only after the writers marker has not
 /// changed for this long.
 const MARKER_QUIET: Duration = Duration::from_secs(2);
@@ -153,7 +154,9 @@ impl AccountingConfig {
             None | Some("") | Some("off") => false,
             Some("on") => true,
             Some(other) => {
-                return Err(format!("{PG_OWNERSHIP_VAR}={other:?} is invalid; use \"off\" or \"on\""));
+                return Err(format!(
+                    "{PG_OWNERSHIP_VAR}={other:?} is invalid; use \"off\" or \"on\""
+                ));
             }
         };
         PG_OWNERSHIP.store(pg_ownership, Ordering::Relaxed);
@@ -161,9 +164,14 @@ impl AccountingConfig {
         let http_requests = crate::inbound_http::HttpLimits::from_env_without_probe()
             .map(|limits| limits.requests)
             .unwrap_or_else(|_| crate::inbound_http::HttpLimits::default().requests);
-        let explicit = read(MAX_PENDING_VAR).filter(|raw| !raw.trim().is_empty()).map(|_| config.max_pending);
+        let explicit = read(MAX_PENDING_VAR)
+            .filter(|raw| !raw.trim().is_empty())
+            .map(|_| config.max_pending);
         config.max_pending = max_pending_for(explicit, http_requests)?;
-        REREAD_MS.store(u64::try_from(reread.as_millis()).unwrap_or(u64::MAX), Ordering::Relaxed);
+        REREAD_MS.store(
+            u64::try_from(reread.as_millis()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
         Ok(config)
     }
     /// S, the re-read interval of an idle cached subject while not owned.
@@ -238,7 +246,9 @@ pub(crate) fn parse_reread(raw: Option<&str>, flush_every: Duration) -> Result<D
             .ok()
             .filter(|ms| (50..=5000).contains(ms))
             .map(Duration::from_millis)
-            .ok_or_else(|| format!("{REREAD_VAR}={raw:?} is invalid; use an integer from 50 to 5000"))?,
+            .ok_or_else(|| {
+                format!("{REREAD_VAR}={raw:?} is invalid; use an integer from 50 to 5000")
+            })?,
     };
     let limit = DEFAULT_WINDOW / u32::try_from(BOUND_DIVISOR).unwrap_or(1);
     if flush_every + reread > limit {
@@ -266,7 +276,10 @@ const LOAD_REFUSAL: Decision = Decision {
 /// the queue at least twice the in-flight limit, the hard cap (twice the queue)
 /// cannot be reached by in-flight requests alone. Unset: the larger of the
 /// default and this floor (capped at 65536). Set below it: start-up is refused.
-pub(crate) fn max_pending_for(configured: Option<usize>, http_requests: usize) -> Result<usize, String> {
+pub(crate) fn max_pending_for(
+    configured: Option<usize>,
+    http_requests: usize,
+) -> Result<usize, String> {
     let floor = http_requests.saturating_mul(2).min(65536);
     match configured {
         None => Ok(AccountingConfig::default().max_pending.max(floor)),
@@ -287,10 +300,16 @@ pub(crate) struct Answer {
 }
 impl Answer {
     fn ok(decision: Decision) -> Self {
-        Self { decision, storage_failed: false }
+        Self {
+            decision,
+            storage_failed: false,
+        }
     }
     fn failed(decision: Decision) -> Self {
-        Self { decision, storage_failed: true }
+        Self {
+            decision,
+            storage_failed: true,
+        }
     }
 }
 
@@ -383,7 +402,10 @@ struct Pending {
 }
 impl Pending {
     fn source(&self) -> ProtectionSource<'_> {
-        ProtectionSource { country: self.country.as_deref(), ip: self.ip.as_deref() }
+        ProtectionSource {
+            country: self.country.as_deref(),
+            ip: self.ip.as_deref(),
+        }
     }
     fn observation(&self) -> ProtectionObservation<'_> {
         ProtectionObservation {
@@ -397,7 +419,13 @@ impl Pending {
     }
     fn replay(&self, state: &mut State, expires_at: &mut i64) {
         evaluate_protection(
-            state, expires_at, &self.prepared, &self.policy, self.now, self.signal, self.source(),
+            state,
+            expires_at,
+            &self.prepared,
+            &self.policy,
+            self.now,
+            self.signal,
+            self.source(),
         );
     }
 }
@@ -417,7 +445,8 @@ struct Entry {
 impl Entry {
     fn loaded(row: Option<StoredProtection>, at: Instant) -> Self {
         let persisted = row.is_some();
-        let (state, expires_at) = row.map_or((State::default(), 0), |row| (row.state, row.expires_at));
+        let (state, expires_at) =
+            row.map_or((State::default(), 0), |row| (row.state, row.expires_at));
         Self {
             state,
             expires_at,
@@ -432,8 +461,7 @@ impl Entry {
     /// which is the most current view this process has; it is never re-read. Without
     /// pending observations: valid while owned, else for one flush interval.
     fn usable(&self, reread: Duration, owned: bool) -> bool {
-        !self.pending.is_empty()
-            || (!self.stale && (owned || self.synced_at.elapsed() < reread))
+        !self.pending.is_empty() || (!self.stale && (owned || self.synced_at.elapsed() < reread))
     }
 }
 
@@ -446,7 +474,9 @@ struct Orphan {
     batch: Vec<Arc<Pending>>,
     /// `stale_epoch` taken before the task's database read (N3).
     epoch: u64,
-    task: tokio::task::JoinHandle<Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError>>,
+    task: tokio::task::JoinHandle<
+        Result<Vec<(ProtectionOutcome, Option<StoredProtection>)>, StoreError>,
+    >,
 }
 /// Keeps a group whose caller is cancelled mid-wait for the next drain.
 struct OrphanGuard<'a> {
@@ -463,7 +493,15 @@ impl Drop for OrphanGuard<'_> {
 
 enum Recorded {
     Full(Decision),
-    Queued { pending: Arc<Pending>, decision: Decision, through: bool, transition: bool, full: bool, tight: bool, queued: usize },
+    Queued {
+        pending: Arc<Pending>,
+        decision: Decision,
+        through: bool,
+        transition: bool,
+        full: bool,
+        tight: bool,
+        queued: usize,
+    },
 }
 
 pub(crate) struct WriteBehind {
@@ -544,7 +582,9 @@ impl WriteBehind {
             participant: Mutex::new(None),
             joining: tokio::sync::Mutex::new(()),
             ownership: std::sync::atomic::AtomicBool::new(ownership),
-            cas_conflicts_seen: AtomicU64::new(mw_store::request_protection::request_protection_witness_status().cas_conflicts),
+            cas_conflicts_seen: AtomicU64::new(
+                mw_store::request_protection::request_protection_witness_status().cas_conflicts,
+            ),
             owned_until_ms: AtomicU64::new(0),
             epoch: Instant::now(),
             window: mw_store::request_protection::ownership_window(config.flush_every)
@@ -579,7 +619,9 @@ impl WriteBehind {
                         () = tokio::time::sleep(every) => {}
                         () = wake.notified() => {}
                     }
-                    let Some(accounting) = weak.upgrade() else { break };
+                    let Some(accounting) = weak.upgrade() else {
+                        break;
+                    };
                     if accounting.flush_pending().await.is_err() {
                         super::warning();
                     }
@@ -593,7 +635,9 @@ impl WriteBehind {
         let check_every = every / 2;
         tokio::spawn(async move {
             loop {
-                let Some(accounting) = weak.upgrade() else { break };
+                let Some(accounting) = weak.upgrade() else {
+                    break;
+                };
                 accounting.check_ownership().await;
                 drop(accounting);
                 tokio::time::sleep(check_every).await;
@@ -605,7 +649,8 @@ impl WriteBehind {
     /// A policy window shorter than `BOUND_DIVISOR x (F + S)`: rate window or
     /// short adaptive window.
     fn window_too_short(&self, policy: &Policy) -> bool {
-        let window = u64::from(policy.rate_window_secs.min(policy.short.seconds)).saturating_mul(1000);
+        let window =
+            u64::from(policy.rate_window_secs.min(policy.short.seconds)).saturating_mul(1000);
         // F + S + 2D with D the latest flush time (e15a C4): a slow database
         // moves more windows to the synchronous path instead of exceeding the bound.
         let flush = self.counters.flush_last_ms.load(Ordering::Relaxed);
@@ -678,7 +723,8 @@ impl WriteBehind {
         // A row changed under an owner's flush (PostgreSQL CAS conflict) means a
         // writer outside the witness, such as an older binary (e15a C3): stop
         // owning for the life of this process.
-        let conflicts = mw_store::request_protection::request_protection_witness_status().cas_conflicts;
+        let conflicts =
+            mw_store::request_protection::request_protection_witness_status().cas_conflicts;
         if conflicts > self.cas_conflicts_seen.swap(conflicts, Ordering::Relaxed) && self.owned() {
             self.ownership.store(false, Ordering::Relaxed);
             self.lose_ownership();
@@ -750,7 +796,10 @@ impl WriteBehind {
                 self.lose_ownership();
                 // Join again (new lock handle) before the next write.
                 let mut slot = lock(&self.participant);
-                if slot.as_ref().is_some_and(|current| Arc::ptr_eq(current, &participant)) {
+                if slot
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(current, &participant))
+                {
                     *slot = None;
                 }
             }
@@ -808,7 +857,9 @@ impl WriteBehind {
                 entries.insert(key.to_owned(), loaded(row));
             }
         }
-        let entry = entries.get_mut(key).expect("entry present under its shard lock");
+        let entry = entries
+            .get_mut(key)
+            .expect("entry present under its shard lock");
         entry.last_used = Instant::now();
         Ok(f(entry))
     }
@@ -856,7 +907,9 @@ impl WriteBehind {
         signal: Option<Signal>,
         source: ProtectionSource<'_>,
     ) -> Answer {
-        let answer = self.record_inner(kind, value, policy, now, signal, source).await;
+        let answer = self
+            .record_inner(kind, value, policy, now, signal, source)
+            .await;
         self.counted(answer)
     }
 
@@ -880,114 +933,146 @@ impl WriteBehind {
         // a degraded store or a drain that does not make room drops.
         let mut attempts = 0;
         loop {
-        let owned = self.owned();
-        let recorded = self
-            .with_entry(&key, kind, now, |entry| {
-                let mut queue = lock(&self.queue);
-                // At MAX_PENDING the observation is still recorded and written
-                // through (backpressure). Only beyond twice that, which needs
-                // write-throughs to keep failing, is it not recorded.
-                let full = queue.len() >= self.max_pending;
-                if queue.len() >= self.max_pending.saturating_mul(2) {
-                    // Refusals still apply; nothing is recorded.
-                    let (mut state, mut expires_at) = (entry.state.clone(), entry.expires_at);
+            let owned = self.owned();
+            let recorded = self
+                .with_entry(&key, kind, now, |entry| {
+                    let mut queue = lock(&self.queue);
+                    // At MAX_PENDING the observation is still recorded and written
+                    // through (backpressure). Only beyond twice that, which needs
+                    // write-throughs to keep failing, is it not recorded.
+                    let full = queue.len() >= self.max_pending;
+                    if queue.len() >= self.max_pending.saturating_mul(2) {
+                        // Refusals still apply; nothing is recorded.
+                        let (mut state, mut expires_at) = (entry.state.clone(), entry.expires_at);
+                        let step = evaluate_protection(
+                            &mut state,
+                            &mut expires_at,
+                            &prepared,
+                            policy,
+                            now,
+                            signal,
+                            source,
+                        );
+                        return Recorded::Full(step.decision);
+                    }
+                    let new_row = !entry.persisted || entry.expires_at <= now;
                     let step = evaluate_protection(
-                        &mut state, &mut expires_at, &prepared, policy, now, signal, source,
+                        &mut entry.state,
+                        &mut entry.expires_at,
+                        &prepared,
+                        policy,
+                        now,
+                        signal,
+                        source,
                     );
-                    return Recorded::Full(step.decision);
+                    let pending = Arc::new(Pending {
+                        seq: self.next_seq.fetch_add(1, Ordering::Relaxed),
+                        kind,
+                        value: value.to_owned(),
+                        prepared: prepared.clone(),
+                        policy: policy.clone(),
+                        now,
+                        signal,
+                        country: source.country.map(str::to_owned),
+                        ip: source.ip.map(str::to_owned),
+                        durable: OnceLock::new(),
+                    });
+                    entry.pending.push_back(pending.clone());
+                    queue.push_back(pending.clone());
+                    // Typed rejection signals are written through: never deferred.
+                    let typed =
+                        matches!(signal, Some(Signal::CredentialRejected | Signal::Malformed));
+                    // Not owned: a window shorter than BOUND_DIVISOR x (F + S) is
+                    // accounted synchronously, so the stated bound holds for it too.
+                    let tight = !owned && self.window_too_short(policy);
+                    Recorded::Queued {
+                        pending,
+                        decision: step.decision,
+                        through: step.transition || new_row || typed || full || tight,
+                        tight,
+                        transition: step.transition,
+                        full,
+                        queued: queue.len(),
+                    }
+                })
+                .await;
+            let (pending, decision, through, transition, queued) = match recorded {
+                Err(_) => return Answer::failed(Decision::default()),
+                Ok(Recorded::Full(decision)) => {
+                    let healthy = lock(&self.degraded_since).is_none();
+                    #[cfg(test)]
+                    let drained = if *lock(&self.drain_makes_no_room) {
+                        Ok(())
+                    } else {
+                        self.flush_pending().await
+                    };
+                    #[cfg(not(test))]
+                    let drained = self.flush_pending().await;
+                    if healthy && attempts < 3 && drained.is_ok() {
+                        attempts += 1;
+                        bump(&self.counters.full_waits, 1);
+                        continue;
+                    }
+                    bump(&self.counters.dropped, 1);
+                    if healthy {
+                        // Load alone filled the queue: never admit uncounted, whatever
+                        // `storageFailure` says (it is for failing storage).
+                        bump(&self.counters.load_refusals, 1);
+                        return Answer::ok(if decision.enforced {
+                            decision
+                        } else {
+                            LOAD_REFUSAL
+                        });
+                    }
+                    return Answer::failed(decision);
                 }
-                let new_row = !entry.persisted || entry.expires_at <= now;
-                let step = evaluate_protection(
-                    &mut entry.state, &mut entry.expires_at, &prepared, policy, now, signal, source,
-                );
-                let pending = Arc::new(Pending {
-                    seq: self.next_seq.fetch_add(1, Ordering::Relaxed),
-                    kind,
-                    value: value.to_owned(),
-                    prepared: prepared.clone(),
-                    policy: policy.clone(),
-                    now,
-                    signal,
-                    country: source.country.map(str::to_owned),
-                    ip: source.ip.map(str::to_owned),
-                    durable: OnceLock::new(),
-                });
-                entry.pending.push_back(pending.clone());
-                queue.push_back(pending.clone());
-                // Typed rejection signals are written through: never deferred.
-                let typed = matches!(signal, Some(Signal::CredentialRejected | Signal::Malformed));
-                // Not owned: a window shorter than BOUND_DIVISOR x (F + S) is
-                // accounted synchronously, so the stated bound holds for it too.
-                let tight = !owned && self.window_too_short(policy);
-                Recorded::Queued {
+                Ok(Recorded::Queued {
                     pending,
-                    decision: step.decision,
-                    through: step.transition || new_row || typed || full || tight,
-                    tight,
-                    transition: step.transition,
+                    decision,
+                    through,
+                    transition,
                     full,
-                    queued: queue.len(),
-                }
-            })
-            .await;
-        let (pending, decision, through, transition, queued) = match recorded {
-            Err(_) => return Answer::failed(Decision::default()),
-            Ok(Recorded::Full(decision)) => {
-                let healthy = lock(&self.degraded_since).is_none();
-                #[cfg(test)]
-                let drained = if *lock(&self.drain_makes_no_room) { Ok(()) } else { self.flush_pending().await };
-                #[cfg(not(test))]
-                let drained = self.flush_pending().await;
-                if healthy && attempts < 3 && drained.is_ok() {
-                    attempts += 1;
-                    bump(&self.counters.full_waits, 1);
-                    continue;
-                }
-                bump(&self.counters.dropped, 1);
-                if healthy {
-                    // Load alone filled the queue: never admit uncounted, whatever
-                    // `storageFailure` says (it is for failing storage).
-                    bump(&self.counters.load_refusals, 1);
-                    return Answer::ok(if decision.enforced { decision } else { LOAD_REFUSAL });
-                }
-                return Answer::failed(decision);
-            }
-            Ok(Recorded::Queued { pending, decision, through, transition, full, tight, queued }) => {
-                if full {
-                    bump(&self.counters.backpressure_writes, 1);
-                }
-                if tight {
-                    bump(&self.counters.short_window_write_throughs, 1);
-                }
-                (pending, decision, through, transition, queued)
-            }
-        };
-        if queued >= BATCH {
-            self.wake.notify_one();
-        }
-        if through {
-            bump(&self.counters.write_throughs, 1);
-            // Only a transition (throttle, block, stage change) is T0 and uses
-            // the group writer's priority lane; first rows and typed rejections,
-            // which anonymous traffic can produce at will, wait on the normal
-            // lane (review G2). Without the group writer the lane changes nothing.
-            let (lane, _urgent): (WriteLaneRequest, Option<EscalationGuard>) = if transition {
-                (WriteLane::Priority.into(), Some(self.escalation.raise()))
-            } else {
-                // Escalatable too: a transition that queues behind this
-                // drain's `flushing` moves it to the priority lane (re-check G1).
-                (WriteLaneRequest::escalatable(&self.escalation), None)
-            };
-            let flushed = self.drain(pending.seq, lane).await;
-            return match (flushed, pending.durable.get()) {
-                (Ok(()), Some(durable)) => Answer::ok(*durable),
-                _ => {
-                    bump(&self.counters.write_through_failures, 1);
-                    Answer::failed(decision)
+                    tight,
+                    queued,
+                }) => {
+                    if full {
+                        bump(&self.counters.backpressure_writes, 1);
+                    }
+                    if tight {
+                        bump(&self.counters.short_window_write_throughs, 1);
+                    }
+                    (pending, decision, through, transition, queued)
                 }
             };
-        }
-        return Answer { decision, storage_failed: self.degraded_too_long() };
+            if queued >= BATCH {
+                self.wake.notify_one();
+            }
+            if through {
+                bump(&self.counters.write_throughs, 1);
+                // Only a transition (throttle, block, stage change) is T0 and uses
+                // the group writer's priority lane; first rows and typed rejections,
+                // which anonymous traffic can produce at will, wait on the normal
+                // lane (review G2). Without the group writer the lane changes nothing.
+                let (lane, _urgent): (WriteLaneRequest, Option<EscalationGuard>) = if transition {
+                    (WriteLane::Priority.into(), Some(self.escalation.raise()))
+                } else {
+                    // Escalatable too: a transition that queues behind this
+                    // drain's `flushing` moves it to the priority lane (re-check G1).
+                    (WriteLaneRequest::escalatable(&self.escalation), None)
+                };
+                let flushed = self.drain(pending.seq, lane).await;
+                return match (flushed, pending.durable.get()) {
+                    (Ok(()), Some(durable)) => Answer::ok(*durable),
+                    _ => {
+                        bump(&self.counters.write_through_failures, 1);
+                        Answer::failed(decision)
+                    }
+                };
+            }
+            return Answer {
+                decision,
+                storage_failed: self.degraded_too_long(),
+            };
         }
     }
 
@@ -1059,16 +1144,23 @@ impl WriteBehind {
         // Normal lane, escalated to priority while a transition or an admin
         // clear waits for `flushing` (review G1).
         let started = Instant::now();
-        let result = self.drain(last, WriteLaneRequest::escalatable(&self.escalation)).await;
+        let result = self
+            .drain(last, WriteLaneRequest::escalatable(&self.escalation))
+            .await;
         // D in the multi-process bound: the longest flush so far.
         let took = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.counters.flush_max_ms.fetch_max(took, Ordering::Relaxed);
+        self.counters
+            .flush_max_ms
+            .fetch_max(took, Ordering::Relaxed);
         self.counters.flush_last_ms.store(took, Ordering::Relaxed);
         result
     }
 
     /// Graceful shutdown: commit everything queued before `deadline`.
-    pub(crate) async fn flush_all(&self, deadline: tokio::time::Instant) -> Result<(), FlushIncomplete> {
+    pub(crate) async fn flush_all(
+        &self,
+        deadline: tokio::time::Instant,
+    ) -> Result<(), FlushIncomplete> {
         let done = tokio::time::timeout_at(deadline, self.flush_pending()).await;
         let remaining = lock(&self.queue).len();
         match done {
@@ -1079,12 +1171,19 @@ impl WriteBehind {
 
     /// One group of at most 64 from the front of the queue, one writer transaction
     /// (set-based in the store when every subject has a row). Caller holds `flushing`.
-    async fn flush_batch(&self, participant: &Arc<ProtectionParticipant>, lane: WriteLaneRequest) -> Result<(), StoreError> {
+    async fn flush_batch(
+        &self,
+        participant: &Arc<ProtectionParticipant>,
+        lane: WriteLaneRequest,
+    ) -> Result<(), StoreError> {
         let batch: Vec<Arc<Pending>> = lock(&self.queue).iter().take(BATCH).cloned().collect();
         if batch.is_empty() {
             return Ok(());
         }
-        match self.store_group(participant, batch.clone(), lane.clone()).await {
+        match self
+            .store_group(participant, batch.clone(), lane.clone())
+            .await
+        {
             Ok((results, epoch)) => {
                 self.committed(&batch, results, epoch);
                 Ok(())
@@ -1093,8 +1192,13 @@ impl WriteBehind {
             // same group forever. Isolate it so the rest of the queue still commits.
             Err(StoreError::Corrupt(_)) => {
                 for pending in &batch {
-                    match self.store_group(participant, vec![pending.clone()], lane.clone()).await {
-                        Ok((results, epoch)) => self.committed(std::slice::from_ref(pending), results, epoch),
+                    match self
+                        .store_group(participant, vec![pending.clone()], lane.clone())
+                        .await
+                    {
+                        Ok((results, epoch)) => {
+                            self.committed(std::slice::from_ref(pending), results, epoch)
+                        }
                         Err(StoreError::Corrupt(_)) => self.rejected(pending),
                         Err(error) => return Err(self.degrade(error)),
                     }
@@ -1122,22 +1226,34 @@ impl WriteBehind {
         // is not overwritten when its rows are booked (here or by settle_orphan).
         let epoch = self.stale_epoch.load(Ordering::SeqCst);
         // The request's statement measurement follows the group into its task.
-        let task = tokio::spawn(mw_store::pool_telemetry::in_current_measurement(async move {
-            let observations: Vec<_> = group.iter().map(|pending| pending.observation()).collect();
-            store.request_protection_batch_in(&participant, &observations, lane).await
-        }));
-        let mut guard = OrphanGuard { owner: self, orphan: Some(Orphan { batch, epoch, task }) };
+        let task = tokio::spawn(mw_store::pool_telemetry::in_current_measurement(
+            async move {
+                let observations: Vec<_> =
+                    group.iter().map(|pending| pending.observation()).collect();
+                store
+                    .request_protection_batch_in(&participant, &observations, lane)
+                    .await
+            },
+        ));
+        let mut guard = OrphanGuard {
+            owner: self,
+            orphan: Some(Orphan { batch, epoch, task }),
+        };
         let orphan = guard.orphan.as_mut().expect("orphan present");
         let joined = (&mut orphan.task).await;
         guard.orphan = None;
-        joined.unwrap_or_else(|_| Err(StoreError::Db(sqlx::Error::WorkerCrashed))).map(|results| (results, epoch))
+        joined
+            .unwrap_or_else(|_| Err(StoreError::Db(sqlx::Error::WorkerCrashed)))
+            .map(|results| (results, epoch))
     }
 
     /// Book a group whose caller was cancelled after handing it to its task.
     /// Caller holds `flushing`, so no other group of the queue is in flight.
     async fn settle_orphan(&self) {
         let orphan = lock(&self.orphan).take();
-        let Some(Orphan { batch, epoch, task }) = orphan else { return };
+        let Some(Orphan { batch, epoch, task }) = orphan else {
+            return;
+        };
         match task.await {
             Ok(Ok(results)) => self.committed(&batch, results, epoch),
             // Not stored: the observations stay queued and the next group
@@ -1180,8 +1296,14 @@ impl WriteBehind {
             // before it visits any shard, so a mark that has not yet reached
             // this shard is seen here (e15a N3).
             let marked = self.stale_epoch.load(Ordering::SeqCst) != epoch;
-            let Some(entry) = entries.get_mut(key) else { continue };
-            while entry.pending.front().is_some_and(|pending| pending.seq <= seq) {
+            let Some(entry) = entries.get_mut(key) else {
+                continue;
+            };
+            while entry
+                .pending
+                .front()
+                .is_some_and(|pending| pending.seq <= seq)
+            {
                 entry.pending.pop_front();
             }
             match stored {
@@ -1239,7 +1361,12 @@ impl WriteBehind {
 
     /// Administrative clear: commit what is pending, clear the row with its
     /// expected revision, then restart the cached subject from an absent row.
-    pub(crate) async fn clear(&self, key: &str, expected: &str, now: i64) -> Result<bool, StoreError> {
+    pub(crate) async fn clear(
+        &self,
+        key: &str,
+        expected: &str,
+        now: i64,
+    ) -> Result<bool, StoreError> {
         // An admin clear is T0: a timer flush holding `flushing` escalates.
         let _urgent = self.escalation.raise();
         // Hold the flusher out until the cached subject matches the cleared row.
@@ -1251,7 +1378,10 @@ impl WriteBehind {
             self.settle_orphan().await;
         }
         let participant = self.participant().await?;
-        let cleared = self.store.clear_request_protection_as(&participant, key, expected, now).await?;
+        let cleared = self
+            .store
+            .clear_request_protection_as(&participant, key, expected, now)
+            .await?;
         let mut entries = lock(self.shard(key));
         if cleared && let Some(entry) = entries.get_mut(key) {
             if entry.pending.is_empty() {

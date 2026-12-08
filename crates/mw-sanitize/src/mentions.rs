@@ -135,14 +135,16 @@ fn walk(
                 return;
             }
             if tag == "a"
-                && let Some(href) = attrs.iter().find(|a| a.name.local.as_ref() == "href") {
-                    let mut label = String::new();
-                    text(node, &mut label, 0);
-                    if label.trim().starts_with('@')
-                        && let Some(address) = mailto(&href.value) {
-                            out.insert(address);
-                        }
+                && let Some(href) = attrs.iter().find(|a| a.name.local.as_ref() == "href")
+            {
+                let mut label = String::new();
+                text(node, &mut label, 0);
+                if label.trim().starts_with('@')
+                    && let Some(address) = mailto(&href.value)
+                {
+                    out.insert(address);
                 }
+            }
             drop(attrs);
             for child in node.children.borrow().iter() {
                 walk(child, own, out, visits, depth + 1);

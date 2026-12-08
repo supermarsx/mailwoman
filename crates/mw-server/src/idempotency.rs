@@ -146,7 +146,8 @@ impl Ledger {
             let Some(victim) = victim else { return false };
             self.remove(&victim);
         }
-        slot.charged.store(size, std::sync::atomic::Ordering::Relaxed);
+        slot.charged
+            .store(size, std::sync::atomic::Ordering::Relaxed);
         self.bytes += size;
         *self.owner_bytes.entry(slot.owner).or_default() += size;
         true
@@ -157,9 +158,11 @@ impl Ledger {
 /// 64 MiB when the limit is unknown.
 pub(crate) fn budget() -> usize {
     static BUDGET: OnceLock<usize> = OnceLock::new();
-    *BUDGET.get_or_init(|| match crate::inbound_http::resources::Resources::probe(false).memory_bytes {
-        Some(memory) => (memory / 64).clamp(16 << 20, 256 << 20) as usize,
-        None => 64 << 20,
+    *BUDGET.get_or_init(|| {
+        match crate::inbound_http::resources::Resources::probe(false).memory_bytes {
+            Some(memory) => (memory / 64).clamp(16 << 20, 256 << 20) as usize,
+            None => 64 << 20,
+        }
     })
 }
 /// One credential's share of [`budget`].
@@ -216,7 +219,12 @@ fn record_id(owner: &[u8], method: &str, path: &str, key: &str) -> [u8; 32] {
 
 /// The slot for `id`, made when there is none (or the one there expired or was
 /// made for another body: then `Err(())` when it is still live).
-fn slot(id: [u8; 32], owner: [u8; 32], request_hash: [u8; 32], now: Instant) -> Result<Arc<Slot>, ()> {
+fn slot(
+    id: [u8; 32],
+    owner: [u8; 32],
+    request_hash: [u8; 32],
+    now: Instant,
+) -> Result<Arc<Slot>, ()> {
     let mut ledger = ledger().lock().unwrap_or_else(|e| e.into_inner());
     if let Some(existing) = ledger.slots.get(&id)
         && now.duration_since(existing.created) < TTL
@@ -350,11 +358,16 @@ pub(crate) async fn layer(request: Request, next: Next) -> Response {
         }
     };
     let size = body.len()
-        + parts.headers.iter().map(|(name, value)| name.as_str().len() + value.len()).sum::<usize>();
-    let kept = ledger()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .charge(&id, &slot, size, Instant::now());
+        + parts
+            .headers
+            .iter()
+            .map(|(name, value)| name.as_str().len() + value.len())
+            .sum::<usize>();
+    let kept =
+        ledger()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .charge(&id, &slot, size, Instant::now());
     if !kept {
         *answer = Some(replay_unavailable());
         return Response::from_parts(parts, Body::from(body));
@@ -396,13 +409,17 @@ async fn collect_up_to(body: Body, limit: usize) -> Result<Bytes, Body> {
                 read.into_iter().map(Ok::<_, std::io::Error>),
             )));
         };
-        let Ok(data) = frame.into_data() else { continue };
+        let Ok(data) = frame.into_data() else {
+            continue;
+        };
         size += data.len();
         read.push(data);
         if size > limit {
             let head = futures_util::stream::iter(read.into_iter().map(Ok::<_, axum::Error>));
             let rest = body.into_data_stream();
-            return Err(Body::from_stream(futures_util::StreamExt::chain(head, rest)));
+            return Err(Body::from_stream(futures_util::StreamExt::chain(
+                head, rest,
+            )));
         }
     }
     let mut out = Vec::with_capacity(size);
@@ -447,7 +464,10 @@ mod tests {
         let id = record_id(b"cookie\0slot-test", "POST", "/t", "k");
         let now = Instant::now();
         let first = slot(id, [0; 32], [1; 32], now).unwrap();
-        assert!(Arc::ptr_eq(&first, &slot(id, [0; 32], [1; 32], now).unwrap()));
+        assert!(Arc::ptr_eq(
+            &first,
+            &slot(id, [0; 32], [1; 32], now).unwrap()
+        ));
         // Its request succeeded (an answer is kept): another body is refused.
         *first.answer.try_lock().unwrap() = Some(Stored {
             status: StatusCode::OK,
@@ -479,7 +499,10 @@ mod tests {
             body: Bytes::new(),
         });
         assert!(slot(id, [0; 32], [3; 32], now).is_err());
-        assert!(Arc::ptr_eq(&next, &slot(id, [0; 32], [2; 32], now).unwrap()));
+        assert!(Arc::ptr_eq(
+            &next,
+            &slot(id, [0; 32], [2; 32], now).unwrap()
+        ));
     }
 
     fn kept(id: [u8; 32], owner: u8, size: usize, now: Instant) -> (Arc<Slot>, bool) {
@@ -507,7 +530,11 @@ mod tests {
         }
         let mine = ledger().lock().unwrap().owner_bytes[&[0xA1; 32]];
         assert!(mine <= share, "{mine} > {share}");
-        assert_eq!(slots[0].charged.load(std::sync::atomic::Ordering::Relaxed), 0, "oldest dropped first");
+        assert_eq!(
+            slots[0].charged.load(std::sync::atomic::Ordering::Relaxed),
+            0,
+            "oldest dropped first"
+        );
         assert!(!ledger().lock().unwrap().slots.contains_key(&ids[0]));
         // Another credential is unaffected by the first one's share.
         let other = record_id(b"cookie budget-b", "POST", "/t", "k");
@@ -520,20 +547,33 @@ mod tests {
         let later = now + TTL + Duration::from_secs(1);
         ledger().lock().unwrap().expire(later);
         let ledger = ledger().lock().unwrap();
-        assert!(!ledger.owner_bytes.contains_key(&[0xA1; 32]) && !ledger.owner_bytes.contains_key(&[0xB2; 32]));
+        assert!(
+            !ledger.owner_bytes.contains_key(&[0xA1; 32])
+                && !ledger.owner_bytes.contains_key(&[0xB2; 32])
+        );
     }
 
     /// An answer too large to keep still reaches the caller intact.
     #[tokio::test]
     async fn an_answer_too_large_to_keep_is_passed_through_whole() {
-        let chunks: Vec<Result<Bytes, std::io::Error>> =
-            (0..40).map(|n| Ok(Bytes::from(vec![n as u8; 64 * 1024]))).collect();
+        let chunks: Vec<Result<Bytes, std::io::Error>> = (0..40)
+            .map(|n| Ok(Bytes::from(vec![n as u8; 64 * 1024])))
+            .collect();
         let body = Body::from_stream(futures_util::stream::iter(chunks));
-        let whole = collect_up_to(body, MAX_STORED_BODY).await.expect_err("above the limit");
+        let whole = collect_up_to(body, MAX_STORED_BODY)
+            .await
+            .expect_err("above the limit");
         let bytes = axum::body::to_bytes(whole, usize::MAX).await.unwrap();
         assert_eq!(bytes.len(), 40 * 64 * 1024);
-        assert!(bytes.chunks(64 * 1024).enumerate().all(|(n, chunk)| chunk.iter().all(|b| *b == n as u8)));
-        let small = collect_up_to(Body::from("ok"), MAX_STORED_BODY).await.unwrap();
+        assert!(
+            bytes
+                .chunks(64 * 1024)
+                .enumerate()
+                .all(|(n, chunk)| chunk.iter().all(|b| *b == n as u8))
+        );
+        let small = collect_up_to(Body::from("ok"), MAX_STORED_BODY)
+            .await
+            .unwrap();
         assert_eq!(&small[..], b"ok");
     }
 }

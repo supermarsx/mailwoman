@@ -239,7 +239,11 @@ impl Dims {
             &self.backend,
         ]
         .iter()
-        .all(|d| d.len() <= MAX_DIM_LEN && d.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
+        .all(|d| {
+            d.len() <= MAX_DIM_LEN
+                && d.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        })
     }
 }
 
@@ -260,11 +264,17 @@ impl MetricRow {
         }
         if self.metric.is_empty()
             || self.metric.len() > MAX_METRIC_LEN
-            || !self.metric.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+            || !self
+                .metric
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
         {
             return bad("metric");
         }
-        if !RESOLUTIONS.contains(&self.resolution) || self.start < 0 || self.start % self.resolution != 0 {
+        if !RESOLUTIONS.contains(&self.resolution)
+            || self.start < 0
+            || self.start % self.resolution != 0
+        {
             return bad("bucket");
         }
         if !self.dims.valid() {
@@ -299,7 +309,6 @@ pub struct MetricsStats {
     pub instances: u64,
 }
 
-
 fn to_row(r: &crate::backend::Row) -> Result<MetricRow, StoreError> {
     let agg = Agg {
         count: r.get_i64("sample_count").max(0) as u64,
@@ -309,7 +318,9 @@ fn to_row(r: &crate::backend::Row) -> Result<MetricRow, StoreError> {
         sketch: Sketch::decode(&r.get_blob("sketch"))?,
     };
     if !agg.valid() {
-        return Err(StoreError::Corrupt("invalid stored metric aggregate".into()));
+        return Err(StoreError::Corrupt(
+            "invalid stored metric aggregate".into(),
+        ));
     }
     Ok(MetricRow {
         instance: r.get_string("instance_id"),
@@ -328,7 +339,11 @@ fn to_row(r: &crate::backend::Row) -> Result<MetricRow, StoreError> {
 }
 
 fn check_prefix(prefix: &str) -> Result<String, StoreError> {
-    if prefix.len() > MAX_METRIC_LEN || !prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b)) {
+    if prefix.len() > MAX_METRIC_LEN
+        || !prefix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+    {
         return Err(StoreError::Corrupt("invalid metric prefix".into()));
     }
     Ok(format!("{prefix}%"))
@@ -339,7 +354,9 @@ impl Store {
     /// retry after an uncertain commit never counts twice.
     pub async fn save_metric_rows(&self, rows: &[MetricRow], now: i64) -> Result<(), StoreError> {
         if rows.len() > 5000 {
-            return Err(StoreError::Corrupt("too many metric rows in one flush".into()));
+            return Err(StoreError::Corrupt(
+                "too many metric rows in one flush".into(),
+            ));
         }
         for r in rows {
             r.check()?;
@@ -353,7 +370,12 @@ impl Store {
     }
 
     /// Rows overlapping `[from, to)` whose metric starts with `prefix`.
-    pub async fn load_metric_rows(&self, prefix: &str, from: i64, to: i64) -> Result<Vec<MetricRow>, StoreError> {
+    pub async fn load_metric_rows(
+        &self,
+        prefix: &str,
+        from: i64,
+        to: i64,
+    ) -> Result<Vec<MetricRow>, StoreError> {
         if to <= from {
             return Ok(Vec::new());
         }
@@ -365,7 +387,9 @@ impl Store {
             .fetch_all(&self.backend)
             .await?;
         if rows.len() > MAX_READ_ROWS {
-            return Err(StoreError::Corrupt("metric range exceeds the bounded scan; choose a shorter range".into()));
+            return Err(StoreError::Corrupt(
+                "metric range exceeds the bounded scan; choose a shorter range".into(),
+            ));
         }
         rows.iter().map(to_row).collect()
     }
@@ -422,7 +446,13 @@ impl Store {
         Ok(report)
     }
 
-    async fn fold(&self, from_res: i64, to_res: i64, cutoff: i64, now: i64) -> Result<u64, StoreError> {
+    async fn fold(
+        &self,
+        from_res: i64,
+        to_res: i64,
+        cutoff: i64,
+        now: i64,
+    ) -> Result<u64, StoreError> {
         let mut folded = 0u64;
         loop {
             let mut tx = self.backend.begin().await?;
@@ -439,12 +469,24 @@ impl Store {
             let mut groups: BTreeMap<(String, String, i64, Dims), Agg> = BTreeMap::new();
             for r in &rows {
                 groups
-                    .entry((r.instance.clone(), r.metric.clone(), r.start / to_res * to_res, r.dims.clone()))
+                    .entry((
+                        r.instance.clone(),
+                        r.metric.clone(),
+                        r.start / to_res * to_res,
+                        r.dims.clone(),
+                    ))
                     .or_default()
                     .merge(&r.agg);
             }
             for ((instance, metric, start, dims), agg) in groups {
-                let target = MetricRow { instance, metric, start, resolution: to_res, dims, agg };
+                let target = MetricRow {
+                    instance,
+                    metric,
+                    start,
+                    resolution: to_res,
+                    dims,
+                    agg,
+                };
                 upsert(&mut tx, &target, now, true).await?;
             }
             for r in &rows {
@@ -472,7 +514,12 @@ impl Store {
 
 /// Insert or update one row. `merge` adds to an existing row (rollup); otherwise the
 /// row is an absolute snapshot that only replaces a smaller one.
-async fn upsert(tx: &mut crate::backend::Tx, r: &MetricRow, now: i64, merge: bool) -> Result<(), StoreError> {
+async fn upsert(
+    tx: &mut crate::backend::Tx,
+    r: &MetricRow,
+    now: i64,
+    merge: bool,
+) -> Result<(), StoreError> {
     let mut agg = r.agg.clone();
     if merge {
         let existing = q("SELECT instance_id,metric,bucket_start,resolution_seconds,dim_domain,dim_folder_class,dim_client_kind,dim_device_class,dim_backend,sample_count,sum_value,min_value,max_value,sketch FROM metrics_bucket WHERE instance_id=?1 AND metric=?2 AND bucket_start=?3 AND resolution_seconds=?4 AND dim_domain=?5 AND dim_folder_class=?6 AND dim_client_kind=?7 AND dim_device_class=?8 AND dim_backend=?9")
@@ -570,10 +617,15 @@ mod tests {
         for q in [0.5, 0.95, 0.99] {
             let got = a.quantile(q).unwrap();
             let t = truth(vu.clone(), q);
-            assert!((got - t).abs() / t <= RELATIVE_ERROR + 0.01, "q{q}: {got} vs {t}");
+            assert!(
+                (got - t).abs() / t <= RELATIVE_ERROR + 0.01,
+                "q{q}: {got} vs {t}"
+            );
         }
         // Percentiles are never averaged: the median of the union is not the mean of medians.
-        let mid = (sketch_of(va.clone()).0.quantile(0.5).unwrap() + sketch_of(vb.clone()).0.quantile(0.5).unwrap()) / 2.0;
+        let mid = (sketch_of(va.clone()).0.quantile(0.5).unwrap()
+            + sketch_of(vb.clone()).0.quantile(0.5).unwrap())
+            / 2.0;
         assert!((a.quantile(0.5).unwrap() - mid).abs() > 1.0);
     }
 
@@ -598,40 +650,90 @@ mod tests {
             metric: metric.into(),
             start,
             resolution,
-            dims: Dims { client_kind: "web".into(), device_class: "desktop".into(), ..Dims::default() },
+            dims: Dims {
+                client_kind: "web".into(),
+                device_class: "desktop".into(),
+                ..Dims::default()
+            },
             agg,
         }
     }
 
     async fn store() -> Store {
-        Store::open_in_memory(crate::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
     async fn rows_round_trip_are_idempotent_and_validated() {
         let s = store().await;
-        let r = row("a", "imageProxy.outcome.miss", 600, MINUTE, &[100, 200, 4000]);
+        let r = row(
+            "a",
+            "imageProxy.outcome.miss",
+            600,
+            MINUTE,
+            &[100, 200, 4000],
+        );
         for _ in 0..2 {
-            s.save_metric_rows(std::slice::from_ref(&r), 700).await.unwrap();
+            s.save_metric_rows(std::slice::from_ref(&r), 700)
+                .await
+                .unwrap();
         }
         let got = s.load_metric_rows("imageProxy.", 0, 1000).await.unwrap();
         assert_eq!(got, vec![r.clone()]);
         // A smaller snapshot never replaces a larger one.
         let smaller = row("a", "imageProxy.outcome.miss", 600, MINUTE, &[100]);
         s.save_metric_rows(&[smaller], 710).await.unwrap();
-        assert_eq!(s.load_metric_rows("imageProxy.", 0, 1000).await.unwrap()[0].agg.count, 3);
-        assert!(s.load_metric_rows("clientTiming.", 0, 1000).await.unwrap().is_empty());
+        assert_eq!(
+            s.load_metric_rows("imageProxy.", 0, 1000).await.unwrap()[0]
+                .agg
+                .count,
+            3
+        );
+        assert!(
+            s.load_metric_rows("clientTiming.", 0, 1000)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         for bad in [
-            MetricRow { metric: "bad metric".into(), ..r.clone() },
-            MetricRow { start: 601, ..r.clone() },
-            MetricRow { resolution: 5, ..r.clone() },
-            MetricRow { dims: Dims { domain: "a b".into(), ..Dims::default() }, ..r.clone() },
-            MetricRow { instance: String::new(), ..r.clone() },
+            MetricRow {
+                metric: "bad metric".into(),
+                ..r.clone()
+            },
+            MetricRow {
+                start: 601,
+                ..r.clone()
+            },
+            MetricRow {
+                resolution: 5,
+                ..r.clone()
+            },
+            MetricRow {
+                dims: Dims {
+                    domain: "a b".into(),
+                    ..Dims::default()
+                },
+                ..r.clone()
+            },
+            MetricRow {
+                instance: String::new(),
+                ..r.clone()
+            },
         ] {
             assert!(s.save_metric_rows(&[bad], 0).await.is_err());
         }
         let stats = s.metrics_stats("imageProxy.").await.unwrap();
-        assert_eq!((stats.rows, stats.first_bucket, stats.last_flush, stats.instances), (1, Some(600), Some(700), 1));
+        assert_eq!(
+            (
+                stats.rows,
+                stats.first_bucket,
+                stats.last_flush,
+                stats.instances
+            ),
+            (1, Some(600), Some(700), 1)
+        );
         assert_eq!(s.reset_metrics("imageProxy.").await.unwrap(), 1);
         assert_eq!(s.metrics_stats("imageProxy.").await.unwrap().rows, 0);
     }
@@ -644,7 +746,15 @@ mod tests {
         let mut expect = Agg::default();
         for inst in ["a", "b"] {
             let rows: Vec<MetricRow> = (0..30)
-                .map(|m| row(inst, "clientTiming.load", day0 + 5 * HOUR + m * MINUTE, MINUTE, &[100 + m as u64, 5000]))
+                .map(|m| {
+                    row(
+                        inst,
+                        "clientTiming.load",
+                        day0 + 5 * HOUR + m * MINUTE,
+                        MINUTE,
+                        &[100 + m as u64, 5000],
+                    )
+                })
                 .collect();
             for r in &rows {
                 expect.merge(&r.agg);
@@ -652,28 +762,61 @@ mod tests {
             s.save_metric_rows(&rows, day0).await.unwrap();
         }
         // A recent minute row stays.
-        s.save_metric_rows(&[row("a", "clientTiming.load", day0 + 4 * DAY, MINUTE, &[7])], day0).await.unwrap();
+        s.save_metric_rows(
+            &[row("a", "clientTiming.load", day0 + 4 * DAY, MINUTE, &[7])],
+            day0,
+        )
+        .await
+        .unwrap();
         let now = day0 + 4 * DAY + 10 * MINUTE;
         let r1 = s.rollup_metrics(now, 48, 400, 400).await.unwrap();
         assert_eq!(r1.minutes_folded, 60);
-        let rows = s.load_metric_rows("clientTiming.", 0, now + DAY).await.unwrap();
-        assert_eq!(rows.iter().filter(|r| r.resolution == HOUR).count(), 2, "one hour row per instance");
+        let rows = s
+            .load_metric_rows("clientTiming.", 0, now + DAY)
+            .await
+            .unwrap();
+        assert_eq!(
+            rows.iter().filter(|r| r.resolution == HOUR).count(),
+            2,
+            "one hour row per instance"
+        );
         assert_eq!(rows.iter().filter(|r| r.resolution == MINUTE).count(), 1);
         let mut merged = Agg::default();
         for r in rows.iter().filter(|r| r.resolution == HOUR) {
             merged.merge(&r.agg);
         }
-        assert_eq!(merged, expect, "hour rows hold exactly the merged minute sketches");
+        assert_eq!(
+            merged, expect,
+            "hour rows hold exactly the merged minute sketches"
+        );
         // Hours older than hour_days become one day row per instance; running again changes nothing.
         let r2 = s.rollup_metrics(now, 48, 2, 400).await.unwrap();
         assert_eq!(r2.hours_folded, 2);
-        assert_eq!(s.rollup_metrics(now, 48, 2, 400).await.unwrap().hours_folded, 0);
-        let rows = s.load_metric_rows("clientTiming.", 0, now + DAY).await.unwrap();
+        assert_eq!(
+            s.rollup_metrics(now, 48, 2, 400)
+                .await
+                .unwrap()
+                .hours_folded,
+            0
+        );
+        let rows = s
+            .load_metric_rows("clientTiming.", 0, now + DAY)
+            .await
+            .unwrap();
         assert_eq!(rows.iter().filter(|r| r.resolution == DAY).count(), 2);
         // Day rows past dayBucketsDays go; 0 keeps them.
-        assert_eq!(s.rollup_metrics(now, 48, 2, 0).await.unwrap().days_pruned, 0);
-        assert_eq!(s.rollup_metrics(now, 48, 2, 3).await.unwrap().days_pruned, 2);
-        let left = s.load_metric_rows("clientTiming.", 0, now + DAY).await.unwrap();
+        assert_eq!(
+            s.rollup_metrics(now, 48, 2, 0).await.unwrap().days_pruned,
+            0
+        );
+        assert_eq!(
+            s.rollup_metrics(now, 48, 2, 3).await.unwrap().days_pruned,
+            2
+        );
+        let left = s
+            .load_metric_rows("clientTiming.", 0, now + DAY)
+            .await
+            .unwrap();
         assert_eq!(left.len(), 1);
     }
 }

@@ -400,12 +400,18 @@ impl Store {
         now: i64,
         retention_days: i64,
     ) -> Result<(), StoreError> {
-        self.save_request_metrics_with_minute_retention(instance,buckets,now,retention_days,48).await
+        self.save_request_metrics_with_minute_retention(instance, buckets, now, retention_days, 48)
+            .await
     }
     /// Keep hourly snapshots while expiring minute detail under the shared policy.
     pub async fn save_request_metrics_with_minute_retention(
-        &self,instance:&str,buckets:&[Bucket],now:i64,retention_days:i64,minute_hours:i64,
-    )->Result<(),StoreError>{
+        &self,
+        instance: &str,
+        buckets: &[Bucket],
+        now: i64,
+        retention_days: i64,
+        minute_hours: i64,
+    ) -> Result<(), StoreError> {
         if instance.is_empty()
             || instance.len() > 64
             || buckets.len() > 256
@@ -416,8 +422,8 @@ impl Store {
                 "invalid metrics snapshot bounds".into(),
             ));
         }
-        let cutoff=now.saturating_sub(retention_days*86400);
-        let minute_cutoff=now.saturating_sub(minute_hours*3600).max(cutoff);
+        let cutoff = now.saturating_sub(retention_days * 86400);
+        let minute_cutoff = now.saturating_sub(minute_hours * 3600).max(cutoff);
         let mut tx = self.backend.begin().await?;
         for bucket in buckets {
             if ![60, 3600].contains(&bucket.seconds)
@@ -431,7 +437,9 @@ impl Store {
                 return Err(StoreError::Corrupt("invalid metrics bucket".into()));
             }
             // Retried snapshots must not resurrect minute rows already aged out.
-            if bucket.seconds==60&&bucket.start+60<=minute_cutoff {continue;}
+            if bucket.seconds == 60 && bucket.start + 60 <= minute_cutoff {
+                continue;
+            }
             let data = serde_json::to_string(&bucket.counts)
                 .map_err(|e| StoreError::Corrupt(e.to_string()))?;
             if data.len() as i64 > MAX_BUCKET_JSON_BYTES {
@@ -448,22 +456,38 @@ impl Store {
     }
     /// Drop historical path samples while preserving counts and latency sketches.
     /// Each pass is bounded; already minimized buckets are not rewritten.
-    pub async fn minimize_request_metric_details(&self,now:i64,detail_days:i64)->Result<u64,StoreError>{
-        if !(0..=1095).contains(&detail_days){return Err(StoreError::Corrupt("invalid request detail retention".into()))}
-        let cutoff=now.saturating_sub(detail_days*86400);
-        let mut tx=self.backend.begin().await?;
+    pub async fn minimize_request_metric_details(
+        &self,
+        now: i64,
+        detail_days: i64,
+    ) -> Result<u64, StoreError> {
+        if !(0..=1095).contains(&detail_days) {
+            return Err(StoreError::Corrupt(
+                "invalid request detail retention".into(),
+            ));
+        }
+        let cutoff = now.saturating_sub(detail_days * 86400);
+        let mut tx = self.backend.begin().await?;
         let rows=q(r#"SELECT instance_id,bucket_seconds,bucket_start,counts_json FROM request_metrics_bucket WHERE bucket_start+bucket_seconds<=?1 AND counts_json LIKE '%"paths":%' ORDER BY bucket_start LIMIT 200"#)
             .bind(cutoff).fetch_all_tx(&mut tx).await?;
-        let mut changed=0;
-        for row in rows{
-            let mut counts:Counts=serde_json::from_str(&row.get_string("counts_json")).map_err(|e|StoreError::Corrupt(e.to_string()))?;
-            let Some(detail)=counts.not_found.as_mut() else{continue};
-            if detail.paths.is_empty(){continue} detail.paths.clear();
-            let data=serde_json::to_string(&counts).map_err(|e|StoreError::Corrupt(e.to_string()))?;
+        let mut changed = 0;
+        for row in rows {
+            let mut counts: Counts = serde_json::from_str(&row.get_string("counts_json"))
+                .map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            let Some(detail) = counts.not_found.as_mut() else {
+                continue;
+            };
+            if detail.paths.is_empty() {
+                continue;
+            }
+            detail.paths.clear();
+            let data =
+                serde_json::to_string(&counts).map_err(|e| StoreError::Corrupt(e.to_string()))?;
             changed+=q("UPDATE request_metrics_bucket SET counts_json=?4 WHERE instance_id=?1 AND bucket_seconds=?2 AND bucket_start=?3")
                 .bind(row.get_string("instance_id")).bind(row.get_i64("bucket_seconds")).bind(row.get_i64("bucket_start")).bind(data).execute_tx(&mut tx).await?;
         }
-        tx.commit().await?;Ok(changed)
+        tx.commit().await?;
+        Ok(changed)
     }
     /// Minute precision for recent ranges, hourly precision for older ranges.
     /// Fail closed when the bounded raw scan cannot represent all replicas.
@@ -1068,38 +1092,153 @@ mod not_found_tests {
 }
 
 #[cfg(test)]
-mod minimization_tests{
- use super::*;
- #[tokio::test]async fn removes_expired_paths_without_losing_long_term_counters(){
-  let store=Store::open(":memory:",crate::ServerKey::from_hex(&"11".repeat(32)).unwrap()).await.unwrap();
-  let start=1700000000/3600*3600;
-  let mut counts=Counts::default();for _ in 0..3{counts.record(200,1);}counts.not_found=Some(NotFound{count:2,paths:vec![NotFoundPath{method:"GET".into(),path:"/missing".into(),count:2,error:0}]});
-  let b=Bucket{seconds:3600,start,observed_from:start,observed_to:start+3600,counts};
-  store.save_request_metrics("minimize",&[b],start+40*86400,1095).await.unwrap();
-  assert_eq!(store.minimize_request_metric_details(start+40*86400,30).await.unwrap(),1);
-  assert_eq!(store.minimize_request_metric_details(start+40*86400,30).await.unwrap(),0);
-  let saved=store.request_metrics_history(start,start+3600,3600).await.unwrap();
-  assert_eq!(saved[0].counts.requests,3);assert_eq!(saved[0].counts.not_found.as_ref().unwrap().count,2);assert!(saved[0].counts.not_found.as_ref().unwrap().paths.is_empty());
- }
+mod minimization_tests {
+    use super::*;
+    #[tokio::test]
+    async fn removes_expired_paths_without_losing_long_term_counters() {
+        let store = Store::open(
+            ":memory:",
+            crate::ServerKey::from_hex(&"11".repeat(32)).unwrap(),
+        )
+        .await
+        .unwrap();
+        let start = 1700000000 / 3600 * 3600;
+        let mut counts = Counts::default();
+        for _ in 0..3 {
+            counts.record(200, 1);
+        }
+        counts.not_found = Some(NotFound {
+            count: 2,
+            paths: vec![NotFoundPath {
+                method: "GET".into(),
+                path: "/missing".into(),
+                count: 2,
+                error: 0,
+            }],
+        });
+        let b = Bucket {
+            seconds: 3600,
+            start,
+            observed_from: start,
+            observed_to: start + 3600,
+            counts,
+        };
+        store
+            .save_request_metrics("minimize", &[b], start + 40 * 86400, 1095)
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .minimize_request_metric_details(start + 40 * 86400, 30)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store
+                .minimize_request_metric_details(start + 40 * 86400, 30)
+                .await
+                .unwrap(),
+            0
+        );
+        let saved = store
+            .request_metrics_history(start, start + 3600, 3600)
+            .await
+            .unwrap();
+        assert_eq!(saved[0].counts.requests, 3);
+        assert_eq!(saved[0].counts.not_found.as_ref().unwrap().count, 2);
+        assert!(saved[0].counts.not_found.as_ref().unwrap().paths.is_empty());
+    }
 }
 
 #[cfg(test)]
 mod minute_retention_tests {
- use super::*;
- #[tokio::test]
- async fn shorter_minute_retention_preserves_hourly_histograms_and_does_not_resurrect_detail(){
-  let store=Store::open_in_memory(crate::ServerKey::generate()).await.unwrap();let now=100*3600;
-  let mut counts=Counts::default();for status in [200,404,500]{counts.record(status,100);}
-  let old=now-90*60;let hour=old/3600*3600;
-  let snapshots=vec![Bucket{seconds:60,start:old,observed_from:old,observed_to:old+60,counts:counts.clone()},
-   Bucket{seconds:3600,start:hour,observed_from:old,observed_to:old+60,counts:counts.clone()},
-   Bucket{seconds:60,start:now-1800,observed_from:now-1800,observed_to:now-1740,counts:counts.clone()}];
-  store.save_request_metrics("retention-fixture",&snapshots,now,30).await.unwrap();
-  assert_eq!(store.request_metrics_history(old,old+60,60).await.unwrap().len(),1);
-  for _ in 0..2{store.save_request_metrics_with_minute_retention("retention-fixture",&snapshots,now,30,1).await.unwrap();}
-  assert!(store.request_metrics_history(old,old+60,60).await.unwrap().is_empty());
-  assert_eq!(store.request_metrics_history(now-1800,now-1740,60).await.unwrap().len(),1);
-  let saved=store.request_metrics_history(hour,hour+3600,3600).await.unwrap();assert_eq!(saved.len(),1);assert_eq!(saved[0].counts,counts);
-  assert!(store.save_request_metrics_with_minute_retention("retention-fixture",&[],now,30,0).await.is_err());
- }
+    use super::*;
+    #[tokio::test]
+    async fn shorter_minute_retention_preserves_hourly_histograms_and_does_not_resurrect_detail() {
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        let now = 100 * 3600;
+        let mut counts = Counts::default();
+        for status in [200, 404, 500] {
+            counts.record(status, 100);
+        }
+        let old = now - 90 * 60;
+        let hour = old / 3600 * 3600;
+        let snapshots = vec![
+            Bucket {
+                seconds: 60,
+                start: old,
+                observed_from: old,
+                observed_to: old + 60,
+                counts: counts.clone(),
+            },
+            Bucket {
+                seconds: 3600,
+                start: hour,
+                observed_from: old,
+                observed_to: old + 60,
+                counts: counts.clone(),
+            },
+            Bucket {
+                seconds: 60,
+                start: now - 1800,
+                observed_from: now - 1800,
+                observed_to: now - 1740,
+                counts: counts.clone(),
+            },
+        ];
+        store
+            .save_request_metrics("retention-fixture", &snapshots, now, 30)
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .request_metrics_history(old, old + 60, 60)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        for _ in 0..2 {
+            store
+                .save_request_metrics_with_minute_retention(
+                    "retention-fixture",
+                    &snapshots,
+                    now,
+                    30,
+                    1,
+                )
+                .await
+                .unwrap();
+        }
+        assert!(
+            store
+                .request_metrics_history(old, old + 60, 60)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            store
+                .request_metrics_history(now - 1800, now - 1740, 60)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        let saved = store
+            .request_metrics_history(hour, hour + 3600, 3600)
+            .await
+            .unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].counts, counts);
+        assert!(
+            store
+                .save_request_metrics_with_minute_retention("retention-fixture", &[], now, 30, 0)
+                .await
+                .is_err()
+        );
+    }
 }

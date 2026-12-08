@@ -17,9 +17,12 @@ async fn serve(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
     format!("http://{addr}")
 }
@@ -48,9 +51,12 @@ struct Fixture {
 async fn fixture() -> Fixture {
     let upstream = serve(mw_mock_jmap::router()).await;
     let db = common::test_db::unique_db_path("t50-data-requests");
-    let store = mw_store::Store::open(db.to_str().unwrap(), mw_store::ServerKey::from_hex(KEY).unwrap())
-        .await
-        .unwrap();
+    let store = mw_store::Store::open(
+        db.to_str().unwrap(),
+        mw_store::ServerKey::from_hex(KEY).unwrap(),
+    )
+    .await
+    .unwrap();
     set(&store, "signin.retryCooldownSecs", json!(0)).await;
     // The approval below is made directly; the step-up proof is covered by t50_data_requests.
     set(&store, "dsr.admin.stepUp", json!(false)).await;
@@ -84,9 +90,17 @@ async fn fixture() -> Fixture {
     if let Some(a) = &signed.storage_authority {
         headers.insert(auth::STORAGE_AUTHORITY_HEADER, a.parse().unwrap());
     }
-    let user = reqwest::Client::builder().no_proxy().default_headers(headers).build().unwrap();
+    let user = reqwest::Client::builder()
+        .no_proxy()
+        .default_headers(headers)
+        .build()
+        .unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(3100)).await;
-    let admin = reqwest::Client::builder().no_proxy().cookie_store(true).build().unwrap();
+    let admin = reqwest::Client::builder()
+        .no_proxy()
+        .cookie_store(true)
+        .build()
+        .unwrap();
     let r = admin
         .post(format!("{base}/admin/login"))
         .json(&json!({"username":"root","password":"hunter2"}))
@@ -117,7 +131,10 @@ impl Fixture {
                     username: mw_mock_jmap::USER,
                     sync_policy_json: "{}",
                 },
-                &mw_store::Credentials { username: mw_mock_jmap::USER.into(), password: "x".into() },
+                &mw_store::Credentials {
+                    username: mw_mock_jmap::USER.into(),
+                    password: "x".into(),
+                },
             )
             .await
             .unwrap();
@@ -136,19 +153,42 @@ impl Fixture {
         id
     }
     async fn file(&self, body: Value) -> (u16, Value) {
-        let r = self.user.post(format!("{}/api/privacy/requests", self.base)).json(&body).send().await.unwrap();
+        let r = self
+            .user
+            .post(format!("{}/api/privacy/requests", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
     async fn user_post(&self, path: &str, body: Value) -> (u16, Value) {
-        let r = self.user.post(format!("{}/api/privacy/requests{path}", self.base)).json(&body).send().await.unwrap();
+        let r = self
+            .user
+            .post(format!("{}/api/privacy/requests{path}", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
     async fn admin_post(&self, path: &str, body: Value) -> (u16, Value) {
-        let r = self.admin.post(format!("{}/admin/dsr{path}", self.base)).json(&body).send().await.unwrap();
+        let r = self
+            .admin
+            .post(format!("{}/admin/dsr{path}", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
     async fn admin_get(&self, path: &str) -> Value {
-        let r = self.admin.get(format!("{}/admin/dsr{path}", self.base)).send().await.unwrap();
+        let r = self
+            .admin
+            .get(format!("{}/admin/dsr{path}", self.base))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), 200, "{path}");
         r.json().await.unwrap()
     }
@@ -157,22 +197,43 @@ impl Fixture {
     }
 }
 
-
 impl Fixture {
     async fn user_get(&self, path: &str) -> (u16, Value) {
-        let r = self.user.get(format!("{}{path}", self.base)).send().await.unwrap();
+        let r = self
+            .user
+            .get(format!("{}{path}", self.base))
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
     async fn user_post_raw(&self, path: &str, body: Value) -> (u16, Value) {
-        let r = self.user.post(format!("{}{path}", self.base)).json(&body).send().await.unwrap();
+        let r = self
+            .user
+            .post(format!("{}{path}", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
     async fn admin_raw_post(&self, path: &str, body: Value) -> (u16, Value) {
-        let r = self.admin.post(format!("{}{path}", self.base)).json(&body).send().await.unwrap();
+        let r = self
+            .admin
+            .post(format!("{}{path}", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
     async fn admin_raw_get(&self, path: &str) -> (u16, Value) {
-        let r = self.admin.get(format!("{}{path}", self.base)).send().await.unwrap();
+        let r = self
+            .admin
+            .get(format!("{}{path}", self.base))
+            .send()
+            .await
+            .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
 }
@@ -188,20 +249,35 @@ async fn an_approved_restriction_request_restricts_and_the_assistant_route_refus
     // but it is not refused for restriction).
     let (_, before) = f.user_get("/api/assist/config").await;
     assert_ne!(before["code"], "processing_restricted", "{before}");
-    assert_eq!(f.user_get("/api/privacy/restriction").await.1["active"], false);
+    assert_eq!(
+        f.user_get("/api/privacy/restriction").await.1["active"],
+        false
+    );
 
-    let (status, body) = f.file(json!({"kind":"restriction","details":"I contest the accuracy"})).await;
+    let (status, body) = f
+        .file(json!({"kind":"restriction","details":"I contest the accuracy"}))
+        .await;
     assert_eq!(status, 201, "{body}");
     let id = body["request"]["id"].as_str().unwrap().to_string();
-    let (status, body) = f.admin_post(&format!("/{id}/approve"), json!({"note":"ok"})).await;
+    let (status, body) = f
+        .admin_post(&format!("/{id}/approve"), json!({"note":"ok"}))
+        .await;
     assert_eq!(status, 200, "{body}");
 
     // Applied straight away (restriction.autoApplyOnApproval defaults on).
     let (_, now) = f.user_get("/api/privacy/restriction").await;
     assert_eq!(now["active"], true, "{now}");
     assert_eq!(now["source"], "dsr");
-    let scopes: Vec<&str> = now["scopes"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    assert!(scopes.contains(&"assistant") && scopes.contains(&"push"), "{scopes:?}");
+    let scopes: Vec<&str> = now["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        scopes.contains(&"assistant") && scopes.contains(&"push"),
+        "{scopes:?}"
+    );
 
     // The choke point answers.
     let (status, refused) = f.user_get("/api/assist/config").await;
@@ -211,12 +287,23 @@ async fn an_approved_restriction_request_restricts_and_the_assistant_route_refus
 
     // The request's trail records the application.
     let detail = f.admin_get(&format!("/{id}")).await;
-    assert!(detail.to_string().contains("restriction-applied"), "{detail}");
+    assert!(
+        detail.to_string().contains("restriction-applied"),
+        "{detail}"
+    );
 
     // An administrator lifts it with a reason; the route works again.
-    let (status, _) = f.admin_raw_post("/admin/restrictions/lift", json!({"address": mw_mock_jmap::USER, "reason": "settled"})).await;
+    let (status, _) = f
+        .admin_raw_post(
+            "/admin/restrictions/lift",
+            json!({"address": mw_mock_jmap::USER, "reason": "settled"}),
+        )
+        .await;
     assert_eq!(status, 200);
-    assert_eq!(f.user_get("/api/privacy/restriction").await.1["active"], false);
+    assert_eq!(
+        f.user_get("/api/privacy/restriction").await.1["active"],
+        false
+    );
     let (_, after) = f.user_get("/api/assist/config").await;
     assert_ne!(after["code"], "processing_restricted", "{after}");
     let (_, list) = f.admin_raw_get("/admin/restrictions?all=true").await;
@@ -231,17 +318,42 @@ async fn auto_apply_off_leaves_the_request_for_the_administrator_to_apply() {
     set(&f.store, "restriction.autoApplyOnApproval", json!(false)).await;
     let (_, body) = f.file(json!({"kind":"restriction"})).await;
     let id = body["request"]["id"].as_str().unwrap().to_string();
-    f.admin_post(&format!("/{id}/approve"), json!({"note":""})).await;
-    assert_eq!(f.user_get("/api/privacy/restriction").await.1["active"], false);
+    f.admin_post(&format!("/{id}/approve"), json!({"note":""}))
+        .await;
+    assert_eq!(
+        f.user_get("/api/privacy/restriction").await.1["active"],
+        false
+    );
 
     // Admin applies it by hand, with chosen scopes and a reason.
-    let (status, body) = f.admin_raw_post("/admin/restrictions", json!({"address": mw_mock_jmap::USER, "scopes": ["indexing"], "reason": "manual"})).await;
+    let (status, body) = f
+        .admin_raw_post(
+            "/admin/restrictions",
+            json!({"address": mw_mock_jmap::USER, "scopes": ["indexing"], "reason": "manual"}),
+        )
+        .await;
     assert_eq!(status, 201, "{body}");
     let (_, now) = f.user_get("/api/privacy/restriction").await;
     assert_eq!(now["scopes"], json!(["indexing"]));
     // A reason is required, and unknown scopes are refused.
-    assert_eq!(f.admin_raw_post("/admin/restrictions", json!({"address": mw_mock_jmap::USER, "scopes": ["indexing"], "reason": " "})).await.0, 422);
-    assert_eq!(f.admin_raw_post("/admin/restrictions", json!({"address": mw_mock_jmap::USER, "scopes": ["bogus"], "reason": "x"})).await.0, 422);
+    assert_eq!(
+        f.admin_raw_post(
+            "/admin/restrictions",
+            json!({"address": mw_mock_jmap::USER, "scopes": ["indexing"], "reason": " "})
+        )
+        .await
+        .0,
+        422
+    );
+    assert_eq!(
+        f.admin_raw_post(
+            "/admin/restrictions",
+            json!({"address": mw_mock_jmap::USER, "scopes": ["bogus"], "reason": "x"})
+        )
+        .await
+        .0,
+        422
+    );
 }
 
 #[tokio::test]
@@ -249,7 +361,12 @@ async fn restrictions_can_be_switched_off() {
     let f = fixture().await;
     f.native_account().await;
     set(&f.store, "restriction.enabled", json!(false)).await;
-    let (status, body) = f.admin_raw_post("/admin/restrictions", json!({"address": mw_mock_jmap::USER, "reason": "x"})).await;
+    let (status, body) = f
+        .admin_raw_post(
+            "/admin/restrictions",
+            json!({"address": mw_mock_jmap::USER, "reason": "x"}),
+        )
+        .await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(body["code"], "restrictionDisabled");
 }
@@ -264,7 +381,12 @@ async fn a_consent_based_assistant_waits_for_a_yes_and_stops_on_withdrawal() {
     // Default off: the purpose is listed undecided, with its basis.
     let (status, view) = f.user_get("/api/privacy/consents").await;
     assert_eq!(status, 200, "{view}");
-    let assistant = view["purposes"].as_array().unwrap().iter().find(|p| p["id"] == "assistant").unwrap();
+    let assistant = view["purposes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "assistant")
+        .unwrap();
     assert_eq!(assistant["state"], "unset");
     assert_eq!(assistant["basis"], "consent");
     assert_eq!(assistant["defaultOn"], false);
@@ -272,12 +394,22 @@ async fn a_consent_based_assistant_waits_for_a_yes_and_stops_on_withdrawal() {
     // The runtime check is the ledger.
     let account = f.session_account().await;
     assert!(!mw_server_allowed(&f, &account, "assistant").await);
-    let (status, view) = f.user_post_raw("/api/privacy/consents/assistant", json!({"decision":"granted"})).await;
+    let (status, view) = f
+        .user_post_raw(
+            "/api/privacy/consents/assistant",
+            json!({"decision":"granted"}),
+        )
+        .await;
     assert_eq!(status, 200, "{view}");
     assert!(mw_server_allowed(&f, &account, "assistant").await);
 
     // Withdrawal is one call and takes effect at once.
-    let (status, _) = f.user_post_raw("/api/privacy/consents/assistant", json!({"decision":"withdrawn"})).await;
+    let (status, _) = f
+        .user_post_raw(
+            "/api/privacy/consents/assistant",
+            json!({"decision":"withdrawn"}),
+        )
+        .await;
     assert_eq!(status, 200);
     assert!(!mw_server_allowed(&f, &account, "assistant").await);
 
@@ -285,7 +417,11 @@ async fn a_consent_based_assistant_waits_for_a_yes_and_stops_on_withdrawal() {
     let (_, view) = f.user_get("/api/privacy/consents").await;
     let receipts = view["receipts"].as_array().unwrap();
     assert_eq!(receipts.len(), 2, "{view}");
-    assert!(receipts.iter().all(|r| r["purpose"] == "assistant" && r["version"] == 1 && r["source"] == "settings"));
+    assert!(
+        receipts
+            .iter()
+            .all(|r| r["purpose"] == "assistant" && r["version"] == 1 && r["source"] == "settings")
+    );
 }
 
 #[tokio::test]
@@ -294,12 +430,21 @@ async fn raising_the_text_version_asks_again() {
     f.native_account().await;
     set(&f.store, "consent.push.basis", json!("consent")).await;
     let account = f.session_account().await;
-    f.user_post_raw("/api/privacy/consents/push", json!({"decision":"granted"})).await;
+    f.user_post_raw("/api/privacy/consents/push", json!({"decision":"granted"}))
+        .await;
     assert!(mw_server_allowed(&f, &account, "push").await);
     set(&f.store, "consent.push.version", json!(2)).await;
-    assert!(!mw_server_allowed(&f, &account, "push").await, "version 1 consent no longer counts");
+    assert!(
+        !mw_server_allowed(&f, &account, "push").await,
+        "version 1 consent no longer counts"
+    );
     let (_, view) = f.user_get("/api/privacy/consents").await;
-    let push = view["purposes"].as_array().unwrap().iter().find(|p| p["id"] == "push").unwrap();
+    let push = view["purposes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "push")
+        .unwrap();
     assert_eq!(push["state"], "stale");
 }
 
@@ -311,14 +456,46 @@ async fn a_feature_opt_out_blocks_that_feature_even_when_the_basis_is_not_consen
     // Default basis for the assistant is not consent, so it is allowed...
     assert!(mw_server_allowed(&f, &account, "assistant.summarize").await);
     // ...until the person switches this one feature off.
-    let (status, _) = f.user_post_raw("/api/privacy/consents/assistant.summarize", json!({"decision":"withdrawn"})).await;
+    let (status, _) = f
+        .user_post_raw(
+            "/api/privacy/consents/assistant.summarize",
+            json!({"decision":"withdrawn"}),
+        )
+        .await;
     assert_eq!(status, 200);
     assert!(!mw_server_allowed(&f, &account, "assistant.summarize").await);
-    assert!(mw_server_allowed(&f, &account, "assistant.draft").await, "other features are untouched");
+    assert!(
+        mw_server_allowed(&f, &account, "assistant.draft").await,
+        "other features are untouched"
+    );
     // Unknown purposes and decisions are refused; preference purposes are managed elsewhere.
-    assert_eq!(f.user_post_raw("/api/privacy/consents/assistant.nope", json!({"decision":"granted"})).await.0, 404);
-    assert_eq!(f.user_post_raw("/api/privacy/consents/assistant", json!({"decision":"maybe"})).await.0, 400);
-    assert_eq!(f.user_post_raw("/api/privacy/consents/analytics", json!({"decision":"granted"})).await.0, 409);
+    assert_eq!(
+        f.user_post_raw(
+            "/api/privacy/consents/assistant.nope",
+            json!({"decision":"granted"})
+        )
+        .await
+        .0,
+        404
+    );
+    assert_eq!(
+        f.user_post_raw(
+            "/api/privacy/consents/assistant",
+            json!({"decision":"maybe"})
+        )
+        .await
+        .0,
+        400
+    );
+    assert_eq!(
+        f.user_post_raw(
+            "/api/privacy/consents/analytics",
+            json!({"decision":"granted"})
+        )
+        .await
+        .0,
+        409
+    );
 }
 
 #[tokio::test]
@@ -327,8 +504,26 @@ async fn the_overview_reports_categories_consents_and_restriction() {
     f.native_account().await;
     let (status, o) = f.user_get("/api/privacy/overview").await;
     assert_eq!(status, 200, "{o}");
-    let ids: Vec<&str> = o["categories"].as_array().unwrap().iter().filter_map(|c| c["id"].as_str()).collect();
-    for want in ["mail", "contacts", "calendars", "notes", "devices", "signInHistory", "audit", "assistant", "push", "tracking", "consents", "requests"] {
+    let ids: Vec<&str> = o["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["id"].as_str())
+        .collect();
+    for want in [
+        "mail",
+        "contacts",
+        "calendars",
+        "notes",
+        "devices",
+        "signInHistory",
+        "audit",
+        "assistant",
+        "push",
+        "tracking",
+        "consents",
+        "requests",
+    ] {
         assert!(ids.contains(&want), "{want} in {ids:?}");
     }
     assert_eq!(o["restriction"]["active"], false);
@@ -337,7 +532,12 @@ async fn the_overview_reports_categories_consents_and_restriction() {
     // Retention comes from the administrator's setting.
     set(&f.store, "retention.ipAddresses.days", json!(45)).await;
     let (_, o) = f.user_get("/api/privacy/overview").await;
-    let sign_in = o["categories"].as_array().unwrap().iter().find(|c| c["id"] == "signInHistory").unwrap();
+    let sign_in = o["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "signInHistory")
+        .unwrap();
     assert_eq!(sign_in["retention"]["days"], 45);
     assert_eq!(sign_in["retention"]["source"], "setting");
 }
@@ -346,17 +546,45 @@ async fn the_overview_reports_categories_consents_and_restriction() {
 async fn the_admin_consent_overview_counts_current_decisions_and_exports_csv() {
     let f = fixture().await;
     f.native_account().await;
-    f.user_post_raw("/api/privacy/consents/push", json!({"decision":"granted"})).await;
-    f.user_post_raw("/api/privacy/consents/assistant", json!({"decision":"granted"})).await;
-    f.user_post_raw("/api/privacy/consents/assistant", json!({"decision":"withdrawn"})).await;
+    f.user_post_raw("/api/privacy/consents/push", json!({"decision":"granted"}))
+        .await;
+    f.user_post_raw(
+        "/api/privacy/consents/assistant",
+        json!({"decision":"granted"}),
+    )
+    .await;
+    f.user_post_raw(
+        "/api/privacy/consents/assistant",
+        json!({"decision":"withdrawn"}),
+    )
+    .await;
     let (status, stats) = f.admin_raw_get("/admin/consents/stats").await;
     assert_eq!(status, 200, "{stats}");
-    let row = |p: &str| stats["purposes"].as_array().unwrap().iter().find(|r| r["purpose"] == p).cloned().unwrap();
+    let row = |p: &str| {
+        stats["purposes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["purpose"] == p)
+            .cloned()
+            .unwrap()
+    };
     assert_eq!(row("push")["granted"], 1);
     assert_eq!(row("assistant")["withdrawn"], 1);
     assert_eq!(row("assistant")["withdrawalRate"], 1.0);
-    assert!(stats["series"].as_array().unwrap().iter().any(|d| d["granted"].as_i64().unwrap_or(0) > 0));
-    let csv = f.admin.get(format!("{}/admin/consents/ledger.csv", f.base)).send().await.unwrap();
+    assert!(
+        stats["series"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["granted"].as_i64().unwrap_or(0) > 0)
+    );
+    let csv = f
+        .admin
+        .get(format!("{}/admin/consents/ledger.csv", f.base))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(csv.status(), 200);
     let text = csv.text().await.unwrap();
     assert!(text.starts_with("time,domain,purpose,decision,version,basis,source,accountId"));
@@ -368,7 +596,11 @@ impl Fixture {
     async fn session_account(&self) -> String {
         let (_, o) = self.user_get("/api/account/sessions").await;
         let _ = o;
-        let accounts = self.store.lifecycle_account_bindings(mw_mock_jmap::USER).await.unwrap();
+        let accounts = self
+            .store
+            .lifecycle_account_bindings(mw_mock_jmap::USER)
+            .await
+            .unwrap();
         accounts.first().cloned().expect("a bound account")
     }
 }

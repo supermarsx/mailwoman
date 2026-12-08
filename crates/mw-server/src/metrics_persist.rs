@@ -89,7 +89,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// Fold every non-empty dimension into `other`.
 fn overflow(d: &Dims) -> Dims {
-    let f = |s: &String| if s.is_empty() { String::new() } else { "other".to_owned() };
+    let f = |s: &String| {
+        if s.is_empty() {
+            String::new()
+        } else {
+            "other".to_owned()
+        }
+    };
     Dims {
         domain: f(&d.domain),
         folder_class: f(&d.folder_class),
@@ -122,12 +128,22 @@ impl Recorder {
         &self.instance
     }
 
-    fn slot<R>(&self, now: i64, metric: &'static str, dims: &Dims, f: impl FnOnce(&mut Agg) -> R) -> Option<R> {
+    fn slot<R>(
+        &self,
+        now: i64,
+        metric: &'static str,
+        dims: &Dims,
+        f: impl FnOnce(&mut Agg) -> R,
+    ) -> Option<R> {
         if !self.enabled.load(Relaxed) {
             return None;
         }
         let minute = now.max(0) / MINUTE * MINUTE;
-        let mut dims = if self.dimensions.load(Relaxed) { dims.clone() } else { Dims::default() };
+        let mut dims = if self.dimensions.load(Relaxed) {
+            dims.clone()
+        } else {
+            Dims::default()
+        };
         let mut inner = lock(&self.inner);
         let known = inner.sets.entry((metric, minute)).or_default();
         if !known.contains(&dims) {
@@ -139,7 +155,10 @@ impl Recorder {
         let entry = inner
             .entries
             .entry((metric, minute, dims))
-            .or_insert_with(|| Entry { agg: Agg::default(), dirty: false });
+            .or_insert_with(|| Entry {
+                agg: Agg::default(),
+                dirty: false,
+            });
         entry.dirty = true;
         Some(f(&mut entry.agg))
     }
@@ -221,7 +240,9 @@ impl Recorder {
         let cutoff = now - KEEP_CLEAN_SECS;
         {
             let mut inner = lock(&self.inner);
-            inner.entries.retain(|(_, start, _), e| e.dirty || *start >= cutoff);
+            inner
+                .entries
+                .retain(|(_, start, _), e| e.dirty || *start >= cutoff);
             inner.sets.retain(|(_, start), _| *start >= cutoff);
         }
         self.last_flush.store(now, Relaxed);
@@ -397,7 +418,10 @@ impl Settings {
 /// days, prune days. Returns the rows folded or pruned.
 pub(crate) async fn rollup(store: &Store, now: i64) -> Result<u64, StoreError> {
     let s = Settings::load(store).await;
-    Ok(store.rollup_metrics(now, s.minute_hours, s.hour_days, s.day_days).await?.total())
+    Ok(store
+        .rollup_metrics(now, s.minute_hours, s.hour_days, s.day_days)
+        .await?
+        .total())
 }
 
 // ── reading ─────────────────────────────────────────────────────────────────────
@@ -418,9 +442,13 @@ fn source(name: &str) -> Option<Source> {
             divisor: 1000.0,
             counter: false,
             groups: &[
-                ("total", |m| m.starts_with("imageProxy.outcome.") && m != "imageProxy.outcome.cancelled"),
+                ("total", |m| {
+                    m.starts_with("imageProxy.outcome.") && m != "imageProxy.outcome.cancelled"
+                }),
                 ("miss", |m| m == "imageProxy.outcome.miss"),
-                ("hit", |m| m == "imageProxy.outcome.hitRam" || m == "imageProxy.outcome.hitDisk"),
+                ("hit", |m| {
+                    m == "imageProxy.outcome.hitRam" || m == "imageProxy.outcome.hitDisk"
+                }),
                 ("queue", |m| m == "imageProxy.phase.queue"),
                 ("cache", |m| m == "imageProxy.phase.cache"),
                 ("upstream", |m| m == "imageProxy.phase.upstream"),
@@ -441,7 +469,9 @@ fn source(name: &str) -> Option<Source> {
                 ("folderLoadCold", |m| m == "clientTiming.folderLoadCold"),
                 ("folderLoadCached", |m| m == "clientTiming.folderLoadCached"),
                 ("messageLoadCold", |m| m == "clientTiming.messageLoadCold"),
-                ("messageLoadCached", |m| m == "clientTiming.messageLoadCached"),
+                ("messageLoadCached", |m| {
+                    m == "clientTiming.messageLoadCached"
+                }),
             ],
         },
         "rateLimit" => Source {
@@ -533,7 +563,9 @@ fn build_groups(rows: &[MetricRow], src: &Source, from: i64, step: i64, n: usize
                 p.merge(&r.agg);
             }
             let key = if src.counter {
-                r.metric[src.prefix.len()..].rsplit_once('.').map_or(String::new(), |(c, _)| c.to_owned())
+                r.metric[src.prefix.len()..]
+                    .rsplit_once('.')
+                    .map_or(String::new(), |(c, _)| c.to_owned())
             } else {
                 r.dims.device_class.clone()
             };
@@ -577,7 +609,12 @@ fn unavailable() -> AdminApiError {
 }
 
 /// The persisted-history payload for one source and range.
-pub(crate) async fn payload(store: &Store, source_name: &str, range: &str, now: i64) -> Result<Option<Value>, StoreError> {
+pub(crate) async fn payload(
+    store: &Store,
+    source_name: &str,
+    range: &str,
+    now: i64,
+) -> Result<Option<Value>, StoreError> {
     let (Some(src), Some(span)) = (source(source_name), range_secs(range)) else {
         return Ok(None);
     };
@@ -619,8 +656,18 @@ pub(crate) async fn payload(store: &Store, source_name: &str, range: &str, now: 
 }
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, "/metrics/persisted", C::ObservabilityRead, read_route);
-    r.admin_endpoint(Method::POST, "/metrics/persisted/reset", C::SettingsWrite, reset_route);
+    r.admin_endpoint(
+        Method::GET,
+        "/metrics/persisted",
+        C::ObservabilityRead,
+        read_route,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        "/metrics/persisted/reset",
+        C::SettingsWrite,
+        reset_route,
+    );
 }
 
 async fn read_route(
@@ -637,11 +684,20 @@ async fn read_route(
         let _ = tokio::time::timeout(Duration::from_secs(5), r.flush(now)).await;
     }
     let range = q.range.as_deref().unwrap_or("24h");
-    let body = tokio::time::timeout(Duration::from_secs(8), payload(&state.store, &q.source, range, now))
-        .await
-        .map_err(|_| unavailable())?
-        .map_err(|_| unavailable())?
-        .ok_or_else(|| AdminApiError::new(StatusCode::BAD_REQUEST, "invalidQuery", "Unknown source or range."))?;
+    let body = tokio::time::timeout(
+        Duration::from_secs(8),
+        payload(&state.store, &q.source, range, now),
+    )
+    .await
+    .map_err(|_| unavailable())?
+    .map_err(|_| unavailable())?
+    .ok_or_else(|| {
+        AdminApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalidQuery",
+            "Unknown source or range.",
+        )
+    })?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response())
 }
 
@@ -658,9 +714,15 @@ async fn reset_route(
 ) -> Result<Response, AdminApiError> {
     ctx.require_unscoped(C::SettingsWrite)?;
     let Some(src) = source(&input.source) else {
-        return Err(AdminApiError::new(StatusCode::BAD_REQUEST, "invalidQuery", "Unknown source."));
+        return Err(AdminApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalidQuery",
+            "Unknown source.",
+        ));
     };
-    let removed = reset(&state.store, &input.source, src.prefix).await.map_err(|_| unavailable())?;
+    let removed = reset(&state.store, &input.source, src.prefix)
+        .await
+        .map_err(|_| unavailable())?;
     let entry = mw_admin::AuditLogEntry {
         id: uuid::Uuid::new_v4().to_string(),
         ts: chrono::Utc::now().to_rfc3339(),
@@ -674,7 +736,11 @@ async fn reset_route(
     if let Err(e) = state.v6.admin.audit(entry).await {
         tracing::warn!("metrics reset audit entry not recorded: {e}");
     }
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({"removed": removed}))).into_response())
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({"removed": removed})),
+    )
+        .into_response())
 }
 
 /// Delete the stored buckets of one source and forget its in-memory state.
@@ -699,11 +765,28 @@ mod tests {
     #[test]
     fn persisted_p99_series_uses_merged_sketches_and_keeps_empty_points_null() {
         let mut fast = Agg::default();
-        for _ in 0..100 { fast.record(10); }
-        let mut slow = Agg::default(); slow.record(100_000);
+        for _ in 0..100 {
+            fast.record(10);
+        }
+        let mut slow = Agg::default();
+        slow.record(100_000);
         let rows = [
-            MetricRow {instance:"a".into(),metric:"clientTiming.load".into(),start:0,resolution:60,dims:dims("desktop"),agg:fast},
-            MetricRow {instance:"b".into(),metric:"clientTiming.load".into(),start:60,resolution:60,dims:dims("mobile"),agg:slow},
+            MetricRow {
+                instance: "a".into(),
+                metric: "clientTiming.load".into(),
+                start: 0,
+                resolution: 60,
+                dims: dims("desktop"),
+                agg: fast,
+            },
+            MetricRow {
+                instance: "b".into(),
+                metric: "clientTiming.load".into(),
+                start: 60,
+                resolution: 60,
+                dims: dims("mobile"),
+                agg: slow,
+            },
         ];
         let src = source("clientTiming").unwrap();
         let groups = build_groups(&rows, &src, 0, 120, 2);
@@ -713,16 +796,24 @@ mod tests {
         assert!(load["series"]["p99"][0].as_f64().unwrap() < 20.0);
         assert!(load["series"]["p99"][1].is_null());
         let single = build_groups(&rows[1..], &src, 0, 120, 1);
-        assert_eq!(single["load"]["series"]["p99"][0], single["load"]["series"]["p50"][0]);
+        assert_eq!(
+            single["load"]["series"]["p99"][0],
+            single["load"]["series"]["p50"][0]
+        );
         assert!(single["load"]["series"]["p99"][0].is_number());
     }
 
-
     async fn store() -> Store {
-        Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap()
     }
     fn dims(device: &str) -> Dims {
-        Dims { client_kind: "web".into(), device_class: device.into(), ..Dims::default() }
+        Dims {
+            client_kind: "web".into(),
+            device_class: device.into(),
+            ..Dims::default()
+        }
     }
     const T: i64 = 1_800_000_000;
 
@@ -735,24 +826,52 @@ mod tests {
         let s = store().await;
         let a = Recorder::new(s.clone());
         for i in 0..400u64 {
-            a.record_value(T + (i as i64 % 50) * 60, "clientTiming.load", 200 + i * 9, &dims("desktop"));
-            a.record_value(T + 30, "clientTiming.folderLoadCold", 50 + i, &dims("mobile"));
+            a.record_value(
+                T + (i as i64 % 50) * 60,
+                "clientTiming.load",
+                200 + i * 9,
+                &dims("desktop"),
+            );
+            a.record_value(
+                T + 30,
+                "clientTiming.folderLoadCold",
+                50 + i,
+                &dims("mobile"),
+            );
         }
         assert_eq!(a.flush(T + 4000).await.unwrap(), 51);
-        let before = payload(&s, "clientTiming", "24h", T + 3000).await.unwrap().unwrap();
+        let before = payload(&s, "clientTiming", "24h", T + 3000)
+            .await
+            .unwrap()
+            .unwrap();
         // "Restart": the in-memory state is gone; a new process has a new instance id.
         drop(a);
         let b = Recorder::new(s.clone());
-        let after = payload(&s, "clientTiming", "24h", T + 3000).await.unwrap().unwrap();
-        assert_eq!(group(&before, "load")["totals"], group(&after, "load")["totals"]);
+        let after = payload(&s, "clientTiming", "24h", T + 3000)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            group(&before, "load")["totals"],
+            group(&after, "load")["totals"]
+        );
         let totals = &group(&after, "load")["totals"];
         assert_eq!(totals["count"], 400);
-        let (p50, p95) = (totals["p50"].as_f64().unwrap(), totals["p95"].as_f64().unwrap());
+        let (p50, p95) = (
+            totals["p50"].as_f64().unwrap(),
+            totals["p95"].as_f64().unwrap(),
+        );
         // True values: samples 200 + 9i, i in 0..400.
         let t50 = 200.0 + 9.0 * 199.0;
         let t95 = 200.0 + 9.0 * 379.0;
-        assert!((p50 - t50).abs() / t50 <= mb::RELATIVE_ERROR + 0.01, "{p50} vs {t50}");
-        assert!((p95 - t95).abs() / t95 <= mb::RELATIVE_ERROR + 0.01, "{p95} vs {t95}");
+        assert!(
+            (p50 - t50).abs() / t50 <= mb::RELATIVE_ERROR + 0.01,
+            "{p50} vs {t50}"
+        );
+        assert!(
+            (p95 - t95).abs() / t95 <= mb::RELATIVE_ERROR + 0.01,
+            "{p95} vs {t95}"
+        );
         let p = &after["persistence"];
         assert_eq!(p["historySince"], T / 60 * 60);
         assert!(p["rows"].as_u64().unwrap() >= 51);
@@ -760,7 +879,10 @@ mod tests {
         // New samples after the restart add to the same history.
         b.record_value(T + 100, "clientTiming.load", 100_000, &dims("desktop"));
         b.flush(T + 4100).await.unwrap();
-        let more = payload(&s, "clientTiming", "24h", T + 3000).await.unwrap().unwrap();
+        let more = payload(&s, "clientTiming", "24h", T + 3000)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(group(&more, "load")["totals"]["count"], 401);
         assert_eq!(more["persistence"]["instances"], 2);
     }
@@ -774,8 +896,14 @@ mod tests {
         }
         let rows = r.dirty_rows();
         assert_eq!(rows.len(), MAX_DIM_SETS + 1);
-        let other = rows.iter().find(|r| r.dims.device_class == "other").unwrap();
-        assert_eq!((other.agg.count, other.dims.client_kind.as_str()), (20, "other"));
+        let other = rows
+            .iter()
+            .find(|r| r.dims.device_class == "other")
+            .unwrap();
+        assert_eq!(
+            (other.agg.count, other.dims.client_kind.as_str()),
+            (20, "other")
+        );
         // Another metric in the same minute has its own budget.
         r.record_value(T, "clientTiming.ttfb", 5, &dims("zz"));
         assert_eq!(r.dirty_rows().len(), MAX_DIM_SETS + 2);
@@ -802,7 +930,10 @@ mod tests {
         }
         a.flush(T + 10).await.unwrap();
         b.flush(T + 10).await.unwrap();
-        let v = payload(&s, "imageProxy", "1h", T + 20).await.unwrap().unwrap();
+        let v = payload(&s, "imageProxy", "1h", T + 20)
+            .await
+            .unwrap()
+            .unwrap();
         let miss = &group(&v, "miss")["totals"];
         assert_eq!(miss["count"], 1000);
         // 90% of the requests took 20 ms: the median is ~20 ms, not (20 + 4000) / 2.
@@ -813,7 +944,10 @@ mod tests {
         b.record_count(T, "rateLimit.jmap.rejected", 4, &none);
         a.flush(T + 11).await.unwrap();
         b.flush(T + 11).await.unwrap();
-        let v = payload(&s, "rateLimit", "1h", T + 20).await.unwrap().unwrap();
+        let v = payload(&s, "rateLimit", "1h", T + 20)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(group(&v, "rejected")["totals"]["count"], 7);
         assert_eq!(group(&v, "rejected")["breakdown"]["jmap"]["count"], 7);
     }
@@ -824,10 +958,17 @@ mod tests {
         let r = Recorder::new(s.clone());
         r.record_value(T, "clientTiming.load", 300, &Dims::default());
         assert_eq!(r.flush(T + 1).await.unwrap(), 1);
-        assert_eq!(r.flush(T + 2).await.unwrap(), 0, "clean minutes are not rewritten");
+        assert_eq!(
+            r.flush(T + 2).await.unwrap(),
+            0,
+            "clean minutes are not rewritten"
+        );
         r.record_value(T, "clientTiming.load", 400, &Dims::default());
         assert_eq!(r.flush(T + 3).await.unwrap(), 1);
-        let v = payload(&s, "clientTiming", "1h", T + 60).await.unwrap().unwrap();
+        let v = payload(&s, "clientTiming", "1h", T + 60)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(group(&v, "load")["totals"]["count"], 2);
         // Persistence off: nothing is recorded or written, and the read says so.
         let off = Recorder::new(s.clone());
@@ -848,7 +989,10 @@ mod tests {
         assert!(stats.last_flush.is_some());
         assert_eq!(reset(&s, "imageProxy", IMAGE).await.unwrap(), 1);
         assert_eq!(s.metrics_stats(IMAGE).await.unwrap().rows, 0);
-        assert!(r.dirty_rows().is_empty(), "the reset also forgets the in-memory minutes");
+        assert!(
+            r.dirty_rows().is_empty(),
+            "the reset also forgets the in-memory minutes"
+        );
         ACTIVE.store(false, Relaxed);
         if let Ok(mut g) = global().write() {
             *g = None;
@@ -857,7 +1001,13 @@ mod tests {
 
     #[test]
     fn steps_keep_the_chart_to_about_ninety_six_points() {
-        for (label, expect_unit) in [("1h", 60), ("24h", 60), ("7d", 3600), ("30d", 3600), ("1y", 86_400)] {
+        for (label, expect_unit) in [
+            ("1h", 60),
+            ("24h", 60),
+            ("7d", 3600),
+            ("30d", 3600),
+            ("1y", 86_400),
+        ] {
             let span = range_secs(label).unwrap();
             let step = step_for(span);
             assert_eq!(step % expect_unit, 0, "{label}");

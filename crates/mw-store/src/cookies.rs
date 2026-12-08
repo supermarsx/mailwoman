@@ -130,11 +130,13 @@ impl Store {
         domain: &str,
         before: i64,
     ) -> Result<u64, StoreError> {
-        Ok(q("DELETE FROM cookie_consent WHERE domain=?1 AND created_at<?2")
-            .bind(domain)
-            .bind(before)
-            .execute(&self.backend)
-            .await?)
+        Ok(
+            q("DELETE FROM cookie_consent WHERE domain=?1 AND created_at<?2")
+                .bind(domain)
+                .bind(before)
+                .execute(&self.backend)
+                .await?,
+        )
     }
 
     /// Delete every consent row of one account (an erasure request).

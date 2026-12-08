@@ -274,7 +274,11 @@ fn build_arf(from: &str, to: &str, feedback_type: &str, original: &[u8]) -> Vec<
 /// Read on every report so a console change applies at once.
 async fn abuse_address(store: &mw_store::Store, identity: &str) -> Option<String> {
     let clean = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
-    if let Some(env) = std::env::var("MW_ABUSE_ADDRESS").ok().as_deref().and_then(clean) {
+    if let Some(env) = std::env::var("MW_ABUSE_ADDRESS")
+        .ok()
+        .as_deref()
+        .and_then(clean)
+    {
         return Some(env);
     }
     let parse = |raw: &str| {
@@ -312,7 +316,9 @@ mod tests {
         if std::env::var_os("MW_ABUSE_ADDRESS").is_some() {
             return;
         }
-        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
         assert_eq!(super::abuse_address(&store, "a@one.example").await, None);
         store
             .put_setting_policy(&SettingPolicyRow {
@@ -337,8 +343,18 @@ mod tests {
             })
             .await
             .unwrap();
-        assert_eq!(super::abuse_address(&store, "a@One.Example").await.as_deref(), Some("abuse@one.example"));
-        assert_eq!(super::abuse_address(&store, "b@two.example").await.as_deref(), Some("abuse@example.org"));
+        assert_eq!(
+            super::abuse_address(&store, "a@One.Example")
+                .await
+                .as_deref(),
+            Some("abuse@one.example")
+        );
+        assert_eq!(
+            super::abuse_address(&store, "b@two.example")
+                .await
+                .as_deref(),
+            Some("abuse@example.org")
+        );
     }
 
     use super::*;
@@ -367,4 +383,3 @@ mod tests {
         assert_eq!(hostile[1], "To: abuse@example.orgX-Injected: 1");
     }
 }
-

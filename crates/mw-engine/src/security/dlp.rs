@@ -1094,14 +1094,25 @@ mod tests {
         assert_eq!(f(None, None), None);
         assert_eq!(f(None, Some("null")), None);
         assert_eq!(f(None, Some("\"\"")), None);
-        assert_eq!(f(None, Some("\" dlp@example.org \"")).as_deref(), Some("dlp@example.org"));
-        assert_eq!(f(Some("env@example.org".into()), Some("\"dlp@example.org\"")).as_deref(), Some("env@example.org"));
-        assert_eq!(f(Some("  ".into()), Some("\"dlp@example.org\"")).as_deref(), Some("dlp@example.org"));
+        assert_eq!(
+            f(None, Some("\" dlp@example.org \"")).as_deref(),
+            Some("dlp@example.org")
+        );
+        assert_eq!(
+            f(Some("env@example.org".into()), Some("\"dlp@example.org\"")).as_deref(),
+            Some("env@example.org")
+        );
+        assert_eq!(
+            f(Some("  ".into()), Some("\"dlp@example.org\"")).as_deref(),
+            Some("dlp@example.org")
+        );
     }
 
     #[tokio::test]
     async fn saved_admin_address_is_read_from_the_store() {
-        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap();
+        let store = mw_store::Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap();
         if std::env::var_os("MW_DLP_ADMIN").is_some() {
             return;
         }
@@ -1117,7 +1128,10 @@ mod tests {
             })
             .await
             .unwrap();
-        assert_eq!(super::dlp_admin_address(&store).await.as_deref(), Some("sec@example.org"));
+        assert_eq!(
+            super::dlp_admin_address(&store).await.as_deref(),
+            Some("sec@example.org")
+        );
     }
 
     use super::*;

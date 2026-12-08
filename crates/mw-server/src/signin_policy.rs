@@ -34,10 +34,10 @@
 //! (`signin-new-user-refused`, reason `new_user_refused`, rule, type, domain).
 use std::future::Future;
 
+use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -209,7 +209,10 @@ async fn own_value(
             .await?
             .and_then(|p| p.global_value),
     };
-    Ok(raw.as_deref().and_then(parse_json_string).and_then(|v| Rule::parse(&v)))
+    Ok(raw
+        .as_deref()
+        .and_then(parse_json_string)
+        .and_then(|v| Rule::parse(&v)))
 }
 
 /// The effective rule for `(domain, type)` and the key and scope that supplied it.
@@ -331,7 +334,10 @@ pub async fn admit(
                     .address
                     .rsplit_once('@')
                     .map_or(canonical.address.as_str(), |(l, _)| l);
-                if let Some(entry) = store.signin_allow_match(&canonical.domain, local, at).await? {
+                if let Some(entry) = store
+                    .signin_allow_match(&canonical.domain, local, at)
+                    .await?
+                {
                     return Ok(Admission::Admit(Spend::Allow(entry.id)));
                 }
             }
@@ -355,7 +361,11 @@ pub async fn reserve(store: &Store, spend: &Spend) -> Result<bool, StoreError> {
 pub async fn complete(store: &Store, spend: &Spend) {
     if let Spend::Pending(names) = spend {
         for name in names {
-            if store.consume_pending_user(name, now()).await.unwrap_or(false) {
+            if store
+                .consume_pending_user(name, now())
+                .await
+                .unwrap_or(false)
+            {
                 break;
             }
         }
@@ -366,7 +376,13 @@ pub async fn complete(store: &Store, spend: &Spend) {
 
 pub async fn explains(store: &Store) -> bool {
     match store.get_setting_policy("signin.refusalDetail").await {
-        Ok(Some(p)) => p.global_value.as_deref().and_then(parse_json_string).as_deref() != Some("uniform"),
+        Ok(Some(p)) => {
+            p.global_value
+                .as_deref()
+                .and_then(parse_json_string)
+                .as_deref()
+                != Some("uniform")
+        }
         _ => true,
     }
 }
@@ -438,13 +454,48 @@ pub async fn gate(
 pub(crate) const PREPROVISION_ROUTE: &str = "/preprovisioned-users";
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
-    r.admin_endpoint(Method::GET, crate::settings_registry::SIGNIN_POLICY_ROUTE, Capability::SettingsRead, read);
-    r.admin_endpoint(Method::PUT, crate::settings_registry::SIGNIN_POLICY_ROUTE, Capability::SettingsWrite, save);
-    r.admin_endpoint(Method::GET, "/signin-policy/preview", Capability::SettingsRead, preview);
-    r.admin_endpoint(Method::GET, PREPROVISION_ROUTE, Capability::UsersRead, pending_list);
-    r.admin_endpoint(Method::POST, PREPROVISION_ROUTE, Capability::UsersCreate, pending_add);
-    r.admin_endpoint(Method::PUT, "/preprovisioned-users/{address}", Capability::UsersWrite, pending_extend);
-    r.admin_endpoint(Method::DELETE, "/preprovisioned-users/{address}", Capability::UsersDelete, pending_revoke);
+    r.admin_endpoint(
+        Method::GET,
+        crate::settings_registry::SIGNIN_POLICY_ROUTE,
+        Capability::SettingsRead,
+        read,
+    );
+    r.admin_endpoint(
+        Method::PUT,
+        crate::settings_registry::SIGNIN_POLICY_ROUTE,
+        Capability::SettingsWrite,
+        save,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        "/signin-policy/preview",
+        Capability::SettingsRead,
+        preview,
+    );
+    r.admin_endpoint(
+        Method::GET,
+        PREPROVISION_ROUTE,
+        Capability::UsersRead,
+        pending_list,
+    );
+    r.admin_endpoint(
+        Method::POST,
+        PREPROVISION_ROUTE,
+        Capability::UsersCreate,
+        pending_add,
+    );
+    r.admin_endpoint(
+        Method::PUT,
+        "/preprovisioned-users/{address}",
+        Capability::UsersWrite,
+        pending_extend,
+    );
+    r.admin_endpoint(
+        Method::DELETE,
+        "/preprovisioned-users/{address}",
+        Capability::UsersDelete,
+        pending_revoke,
+    );
 }
 
 fn all_keys() -> impl Iterator<Item = &'static str> {
@@ -452,7 +503,8 @@ fn all_keys() -> impl Iterator<Item = &'static str> {
 }
 
 fn value_of(raw: Option<&str>) -> Value {
-    raw.and_then(|r| serde_json::from_str::<Value>(r).ok()).unwrap_or(Value::Null)
+    raw.and_then(|r| serde_json::from_str::<Value>(r).ok())
+        .unwrap_or(Value::Null)
 }
 
 /// The global values, the domain overrides the admin may see, and warnings.
@@ -464,10 +516,17 @@ async fn view(state: &AppState, ctx: &AdminCtx) -> Result<Value, AdminApiError> 
         let def = crate::settings_registry::lookup(key).expect("registered signin key");
         defaults.insert(key.into(), def.default_value());
         let policy = state.store.get_setting_policy(key).await?;
-        global.insert(key.into(), value_of(policy.as_ref().and_then(|p| p.global_value.as_deref())));
+        global.insert(
+            key.into(),
+            value_of(policy.as_ref().and_then(|p| p.global_value.as_deref())),
+        );
         if def.scopes == crate::settings_registry::Scopes::GlobalDomain {
             let mut rows = serde_json::Map::new();
-            for row in state.store.list_setting_values(key, SettingScope::Domain, None, 500).await? {
+            for row in state
+                .store
+                .list_setting_values(key, SettingScope::Domain, None, 500)
+                .await?
+            {
                 let visible = ctx
                     .scope(Capability::SettingsRead)
                     .is_none_or(|s| s.allows(&row.scope_id));
@@ -481,7 +540,10 @@ async fn view(state: &AppState, ctx: &AdminCtx) -> Result<Value, AdminApiError> 
     let mut warnings = Vec::new();
     for key in std::iter::once(BASE_KEY).chain(TYPE_KEYS) {
         let v = global.get(key).and_then(Value::as_str).unwrap_or("");
-        if matches!(Rule::parse(v), Some(Rule::Preprovisioned | Rule::Provisioned | Rule::Closed)) {
+        if matches!(
+            Rule::parse(v),
+            Some(Rule::Preprovisioned | Rule::Provisioned | Rule::Closed)
+        ) {
             warnings.push(json!({"code": "existingAccountsUnaffected", "key": key}));
             break;
         }
@@ -509,7 +571,10 @@ fn refusal(r: crate::settings_registry::Refusal) -> AdminApiError {
 
 fn private(value: Value) -> Response {
     let tag = etag_of(&value);
-    with_etag(([(header::CACHE_CONTROL, "private, no-store")], Json(value)), &tag)
+    with_etag(
+        ([(header::CACHE_CONTROL, "private, no-store")], Json(value)),
+        &tag,
+    )
 }
 
 async fn read(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
@@ -546,7 +611,11 @@ async fn save(
 ) -> Result<Response, AdminApiError> {
     ctx.require(Capability::SettingsWrite)?;
     if body.changes.is_empty() || body.changes.len() > 64 {
-        return Err(AdminApiError::invalid("invalidChanges", "between 1 and 64 changes are required", "/changes"));
+        return Err(AdminApiError::invalid(
+            "invalidChanges",
+            "between 1 and 64 changes are required",
+            "/changes",
+        ));
     }
     let before = view(&state, &ctx).await?;
     check_if_match(&headers, &etag_of(&before), None, None)?;
@@ -556,27 +625,46 @@ async fn save(
         let field = format!("/changes/{i}/value");
         let def = crate::settings_registry::lookup(&c.key)
             .filter(|d| d.dedicated_route == Some(crate::settings_registry::SIGNIN_POLICY_ROUTE))
-            .ok_or_else(|| AdminApiError::invalid("unknownKey", format!("{} is not a sign-in policy key", c.key), format!("/changes/{i}/key")))?;
-        let value = crate::settings_registry::validate(def, &c.value, &field)
-            .map_err(refusal)?;
+            .ok_or_else(|| {
+                AdminApiError::invalid(
+                    "unknownKey",
+                    format!("{} is not a sign-in policy key", c.key),
+                    format!("/changes/{i}/key"),
+                )
+            })?;
+        let value = crate::settings_registry::validate(def, &c.value, &field).map_err(refusal)?;
         let domain = match c.scope.as_deref().unwrap_or("global") {
             "global" => {
                 ctx.require_unscoped(Capability::SettingsWrite)?;
-                crate::settings_registry::refuse_if_pinned(def, &crate::settings_registry::process_env)
-                    .map_err(refusal)?;
+                crate::settings_registry::refuse_if_pinned(
+                    def,
+                    &crate::settings_registry::process_env,
+                )
+                .map_err(refusal)?;
                 None
             }
             "domain" => {
                 if def.scopes != crate::settings_registry::Scopes::GlobalDomain {
-                    return Err(AdminApiError::invalid("notDomainScoped", format!("{} has no domain values", c.key), format!("/changes/{i}/scope")));
+                    return Err(AdminApiError::invalid(
+                        "notDomainScoped",
+                        format!("{} has no domain values", c.key),
+                        format!("/changes/{i}/scope"),
+                    ));
                 }
                 let domain = c.domain.as_deref().unwrap_or("");
-                let domain = crate::domain_config::normalize_domain(domain)
-                    .map_err(|e| AdminApiError::invalid("invalidDomain", e, format!("/changes/{i}/domain")))?;
+                let domain = crate::domain_config::normalize_domain(domain).map_err(|e| {
+                    AdminApiError::invalid("invalidDomain", e, format!("/changes/{i}/domain"))
+                })?;
                 ctx.require_domain_for(Capability::SettingsWrite, &domain)?;
                 Some(domain)
             }
-            _ => return Err(AdminApiError::invalid("invalidScope", "scope is global or domain", format!("/changes/{i}/scope"))),
+            _ => {
+                return Err(AdminApiError::invalid(
+                    "invalidScope",
+                    "scope is global or domain",
+                    format!("/changes/{i}/scope"),
+                ));
+            }
         };
         plan.push((c.key.clone(), domain, value));
     }
@@ -592,7 +680,10 @@ async fn save(
     for (key, domain, value) in &plan {
         match domain {
             Some(domain) if value.is_null() => {
-                state.store.delete_setting_value(SettingScope::Domain, domain, key).await?;
+                state
+                    .store
+                    .delete_setting_value(SettingScope::Domain, domain, key)
+                    .await?;
             }
             Some(domain) => {
                 state
@@ -616,13 +707,19 @@ async fn save(
                     Some(SettingPolicyRow {
                         key: key.clone(),
                         global_value: Some(value.to_string()),
-                        allow_user_override: current.as_ref().is_some_and(|p| p.allow_user_override),
+                        allow_user_override: current
+                            .as_ref()
+                            .is_some_and(|p| p.allow_user_override),
                         global_locked: current.as_ref().is_some_and(|p| p.global_locked),
                         updated_by: ctx.username.clone(),
                         updated_at: at,
                     })
                 };
-                if !state.store.compare_setting_policy(key, current.as_ref(), replacement.as_ref()).await? {
+                if !state
+                    .store
+                    .compare_setting_policy(key, current.as_ref(), replacement.as_ref())
+                    .await?
+                {
                     return Err(AdminApiError::stale(None, None));
                 }
             }
@@ -662,7 +759,13 @@ async fn preview(
         "linked.imap" | "linked" => SigninType::Linked("imap"),
         "linked.pop3" => SigninType::Linked("pop3"),
         "linked.ews" => SigninType::Linked("ews"),
-        _ => return Err(AdminApiError::invalid("invalidType", "unknown type", "/type")),
+        _ => {
+            return Err(AdminApiError::invalid(
+                "invalidType",
+                "unknown type",
+                "/type",
+            ));
+        }
     };
     let canonical = crate::domain_config::canonical(&state.store, &q.address, None)
         .await
@@ -699,8 +802,12 @@ async fn int_key(store: &Store, key: &str, default: i64) -> i64 {
 
 /// `(default ttl days, max ttl days)`.
 async fn ttl_limits(store: &Store) -> (i64, i64) {
-    let max = int_key(store, "signin.preprovision.maxTtlDays", 90).await.max(1);
-    let default = int_key(store, "signin.preprovision.ttlDays", 30).await.clamp(1, max);
+    let max = int_key(store, "signin.preprovision.maxTtlDays", 90)
+        .await
+        .max(1);
+    let default = int_key(store, "signin.preprovision.ttlDays", 30)
+        .await
+        .clamp(1, max);
     (default, max)
 }
 
@@ -719,7 +826,10 @@ fn entry_json(p: &mw_store::signin_admission::PendingUser, at: i64) -> Value {
     })
 }
 
-async fn pending_list(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, AdminApiError> {
+async fn pending_list(
+    State(state): State<AppState>,
+    ctx: AdminCtx,
+) -> Result<Response, AdminApiError> {
     ctx.require(Capability::UsersRead)?;
     let filter: Option<Vec<String>> = ctx
         .domain_filter(Capability::UsersRead)
@@ -727,7 +837,10 @@ async fn pending_list(State(state): State<AppState>, ctx: AdminCtx) -> Result<Re
     let at = chrono::Utc::now().timestamp();
     // Bounded cleanup rides on the list read (no separate scheduler to configure).
     let _ = cleanup(&state.store).await;
-    let rows = state.store.list_pending_users(filter.as_deref(), 1000).await?;
+    let rows = state
+        .store
+        .list_pending_users(filter.as_deref(), 1000)
+        .await?;
     let (default, max) = ttl_limits(&state.store).await;
     Ok(private(json!({
         "entries": rows.iter().map(|p| entry_json(p, at)).collect::<Vec<_>>(),
@@ -759,19 +872,39 @@ async fn pending_add(
     let (default, max) = ttl_limits(&state.store).await;
     let ttl = body.ttl_days.unwrap_or(default);
     if !(1..=max).contains(&ttl) {
-        return Err(AdminApiError::invalid("invalidTtl", format!("ttlDays must be between 1 and {max}"), "/ttlDays"));
+        return Err(AdminApiError::invalid(
+            "invalidTtl",
+            format!("ttlDays must be between 1 and {max}"),
+            "/ttlDays",
+        ));
     }
-    if body.note.as_deref().is_some_and(|n| n.chars().count() > 200 || n.chars().any(char::is_control)) {
-        return Err(AdminApiError::invalid("invalidNote", "note is at most 200 characters", "/note"));
+    if body
+        .note
+        .as_deref()
+        .is_some_and(|n| n.chars().count() > 200 || n.chars().any(char::is_control))
+    {
+        return Err(AdminApiError::invalid(
+            "invalidNote",
+            "note is at most 200 characters",
+            "/note",
+        ));
     }
     let items: Vec<String> = body
         .addresses
         .iter()
-        .flat_map(|a| a.split(['\n', ',', ';']).map(|s| s.trim().to_string()).collect::<Vec<_>>())
+        .flat_map(|a| {
+            a.split(['\n', ',', ';'])
+                .map(|s| s.trim().to_string())
+                .collect::<Vec<_>>()
+        })
         .filter(|s| !s.is_empty())
         .collect();
     if items.is_empty() || items.len() > BULK_CAP {
-        return Err(AdminApiError::invalid("invalidAddresses", format!("between 1 and {BULK_CAP} addresses are required"), "/addresses"));
+        return Err(AdminApiError::invalid(
+            "invalidAddresses",
+            format!("between 1 and {BULK_CAP} addresses are required"),
+            "/addresses",
+        ));
     }
     let at = chrono::Utc::now().timestamp();
     let expires = Some(at + ttl * DAY);
@@ -784,8 +917,15 @@ async fn pending_add(
                 results.push(json!({"address": item, "result": "domainWideDisabled"}));
                 continue;
             }
-            let Some(cap) = body.domain_wide_max_uses.filter(|c| (1..=100_000).contains(c)) else {
-                return Err(AdminApiError::invalid("invalidCap", "domainWideMaxUses (1-100000) is required for *@domain entries", "/domainWideMaxUses"));
+            let Some(cap) = body
+                .domain_wide_max_uses
+                .filter(|c| (1..=100_000).contains(c))
+            else {
+                return Err(AdminApiError::invalid(
+                    "invalidCap",
+                    "domainWideMaxUses (1-100000) is required for *@domain entries",
+                    "/domainWideMaxUses",
+                ));
             };
             let domain = match crate::domain_config::normalize_domain(domain) {
                 Ok(d) => d,
@@ -796,7 +936,16 @@ async fn pending_add(
             };
             state
                 .store
-                .put_signin_allow(&uuid::Uuid::new_v4().to_string(), &domain, "*", body.note.as_deref(), expires, Some(cap), &ctx.username, at)
+                .put_signin_allow(
+                    &uuid::Uuid::new_v4().to_string(),
+                    &domain,
+                    "*",
+                    body.note.as_deref(),
+                    expires,
+                    Some(cap),
+                    &ctx.username,
+                    at,
+                )
                 .await?;
             results.push(json!({"address": item, "result": "added"}));
             continue;
@@ -809,14 +958,24 @@ async fn pending_add(
             }
         };
         if let Err(e) = ctx.require_domain(&canonical.domain) {
-            results.push(json!({"address": item, "result": "outOfScope", "code": e.code.to_string()}));
+            results
+                .push(json!({"address": item, "result": "outOfScope", "code": e.code.to_string()}));
             continue;
         }
         let added = state
             .store
-            .put_provisioned_user(&canonical.address, "provisioned", body.note.as_deref(), expires, &ctx.username, at)
+            .put_provisioned_user(
+                &canonical.address,
+                "provisioned",
+                body.note.as_deref(),
+                expires,
+                &ctx.username,
+                at,
+            )
             .await?;
-        results.push(json!({"address": canonical.address, "result": if added { "added" } else { "exists" }}));
+        results.push(
+            json!({"address": canonical.address, "result": if added { "added" } else { "exists" }}),
+        );
     }
     let added = results.iter().filter(|r| r["result"] == "added").count();
     crate::admin_accounts::audit(
@@ -828,7 +987,11 @@ async fn pending_add(
         Some(json!({"requested": results.len(), "added": added, "ttlDays": ttl})),
     )
     .await;
-    Ok((StatusCode::OK, Json(json!({"results": results, "added": added}))).into_response())
+    Ok((
+        StatusCode::OK,
+        Json(json!({"results": results, "added": added})),
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
@@ -850,13 +1013,31 @@ async fn pending_extend(
     ctx.require_domain(&canonical.domain)?;
     let (_, max) = ttl_limits(&state.store).await;
     if !(1..=max).contains(&body.ttl_days) {
-        return Err(AdminApiError::invalid("invalidTtl", format!("ttlDays must be between 1 and {max}"), "/ttlDays"));
+        return Err(AdminApiError::invalid(
+            "invalidTtl",
+            format!("ttlDays must be between 1 and {max}"),
+            "/ttlDays",
+        ));
     }
     let at = chrono::Utc::now().timestamp();
-    if !state.store.extend_pending_user(&canonical.address, Some(at + body.ttl_days * DAY)).await? {
-        return Err(AdminApiError::not_found("no pending entry for this address"));
+    if !state
+        .store
+        .extend_pending_user(&canonical.address, Some(at + body.ttl_days * DAY))
+        .await?
+    {
+        return Err(AdminApiError::not_found(
+            "no pending entry for this address",
+        ));
     }
-    crate::admin_accounts::audit(&state, &ctx, "preprovisioned-user-extended", &format!("user:{}", canonical.address), None, Some(json!({"ttlDays": body.ttl_days}))).await;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "preprovisioned-user-extended",
+        &format!("user:{}", canonical.address),
+        None,
+        Some(json!({"ttlDays": body.ttl_days})),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -871,9 +1052,19 @@ async fn pending_revoke(
         .map_err(|e| AdminApiError::invalid("invalidAddress", e, "/address"))?;
     ctx.require_domain(&canonical.domain)?;
     if !state.store.revoke_pending_user(&canonical.address).await? {
-        return Err(AdminApiError::not_found("no pending entry for this address"));
+        return Err(AdminApiError::not_found(
+            "no pending entry for this address",
+        ));
     }
-    crate::admin_accounts::audit(&state, &ctx, "preprovisioned-user-revoked", &format!("user:{}", canonical.address), None, None).await;
+    crate::admin_accounts::audit(
+        &state,
+        &ctx,
+        "preprovisioned-user-revoked",
+        &format!("user:{}", canonical.address),
+        None,
+        None,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -892,7 +1083,9 @@ mod tests {
     use mw_store::settings_policy::SettingValueRow;
 
     async fn store() -> Store {
-        Store::open_in_memory(mw_store::ServerKey::generate()).await.unwrap()
+        Store::open_in_memory(mw_store::ServerKey::generate())
+            .await
+            .unwrap()
     }
 
     async fn set_global(s: &Store, key: &str, v: &str) {
@@ -929,7 +1122,11 @@ mod tests {
     #[tokio::test]
     async fn default_is_open_everywhere() {
         let s = store().await;
-        for ty in [SigninType::Mail, SigninType::Sso, SigninType::Linked("imap")] {
+        for ty in [
+            SigninType::Mail,
+            SigninType::Sso,
+            SigninType::Linked("imap"),
+        ] {
             assert_eq!(rule(&s, "x.test", ty).await, Rule::Open);
         }
     }
@@ -940,15 +1137,31 @@ mod tests {
         set_global(&s, BASE_KEY, "closed").await;
         assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Closed);
         set_domain(&s, BASE_KEY, "x.test", "open").await;
-        assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Open, "domain base beats global base");
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Mail).await,
+            Rule::Open,
+            "domain base beats global base"
+        );
         assert_eq!(rule(&s, "y.test", SigninType::Mail).await, Rule::Closed);
         set_global(&s, "signin.newUsers.mail", "provisioned").await;
-        assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Provisioned, "type global beats domain base");
-        assert_eq!(rule(&s, "x.test", SigninType::Sso).await, Rule::Open, "other types keep the base");
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Mail).await,
+            Rule::Provisioned,
+            "type global beats domain base"
+        );
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Sso).await,
+            Rule::Open,
+            "other types keep the base"
+        );
         set_domain(&s, "signin.newUsers.mail", "x.test", "closed").await;
         assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Closed);
         set_domain(&s, "signin.newUsers.mail", "x.test", "inherit").await;
-        assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Provisioned, "inherit defers to the next level");
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Mail).await,
+            Rule::Provisioned,
+            "inherit defers to the next level"
+        );
     }
 
     #[tokio::test]
@@ -956,8 +1169,14 @@ mod tests {
         let s = store().await;
         set_global(&s, "signin.newUsers.linked", "closed").await;
         set_global(&s, "signin.newUsers.linked.imap", "open").await;
-        assert_eq!(rule(&s, "x.test", SigninType::Linked("imap")).await, Rule::Open);
-        assert_eq!(rule(&s, "x.test", SigninType::Linked("pop3")).await, Rule::Closed);
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Linked("imap")).await,
+            Rule::Open
+        );
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Linked("pop3")).await,
+            Rule::Closed
+        );
         assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Open);
     }
 
@@ -965,33 +1184,92 @@ mod tests {
     async fn legacy_known_reads_as_preprovisioned() {
         let s = store().await;
         set_global(&s, BASE_KEY, "known").await;
-        assert_eq!(rule(&s, "x.test", SigninType::Mail).await, Rule::Preprovisioned);
+        assert_eq!(
+            rule(&s, "x.test", SigninType::Mail).await,
+            Rule::Preprovisioned
+        );
     }
 
     #[tokio::test]
     async fn decisions_for_new_and_existing_users() {
         let s = store().await;
         let mail = SigninType::Mail;
-        assert!(admit(&s, "new@x.test", mail, false).await.unwrap().is_admit(), "open admits");
+        assert!(
+            admit(&s, "new@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit(),
+            "open admits"
+        );
         set_global(&s, BASE_KEY, "closed").await;
-        assert!(!admit(&s, "new@x.test", mail, false).await.unwrap().is_admit());
-        assert!(admit(&s, "new@x.test", mail, true).await.unwrap().is_admit(), "existing account is never refused");
-        s.put_provisioned_user("signed@x.test", "provisioned", None, None, "root", 1).await.unwrap();
+        assert!(
+            !admit(&s, "new@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit()
+        );
+        assert!(
+            admit(&s, "new@x.test", mail, true)
+                .await
+                .unwrap()
+                .is_admit(),
+            "existing account is never refused"
+        );
+        s.put_provisioned_user("signed@x.test", "provisioned", None, None, "root", 1)
+            .await
+            .unwrap();
         s.consume_pending_user("signed@x.test", 2).await.unwrap();
-        assert!(admit(&s, "signed@x.test", mail, false).await.unwrap().is_admit(), "prior sign-in is existing");
+        assert!(
+            admit(&s, "signed@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit(),
+            "prior sign-in is existing"
+        );
         // closed refuses even a pending entry
-        s.put_provisioned_user("pend@x.test", "provisioned", None, None, "root", 1).await.unwrap();
-        assert!(!admit(&s, "pend@x.test", mail, false).await.unwrap().is_admit());
+        s.put_provisioned_user("pend@x.test", "provisioned", None, None, "root", 1)
+            .await
+            .unwrap();
+        assert!(
+            !admit(&s, "pend@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit()
+        );
 
         set_global(&s, BASE_KEY, "preprovisioned").await;
         let a = admit(&s, "Pend@X.test", mail, false).await.unwrap();
         assert!(matches!(a, Admission::Admit(Spend::Pending(_))));
-        assert!(!admit(&s, "other@x.test", mail, false).await.unwrap().is_admit());
-        s.put_provisioned_user("imp@x.test", "import", None, None, "sync", 1).await.unwrap();
-        assert!(!admit(&s, "imp@x.test", mail, false).await.unwrap().is_admit(), "preprovisioned needs an admin entry");
+        assert!(
+            !admit(&s, "other@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit()
+        );
+        s.put_provisioned_user("imp@x.test", "import", None, None, "sync", 1)
+            .await
+            .unwrap();
+        assert!(
+            !admit(&s, "imp@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit(),
+            "preprovisioned needs an admin entry"
+        );
         set_global(&s, BASE_KEY, "provisioned").await;
-        assert!(admit(&s, "imp@x.test", mail, false).await.unwrap().is_admit(), "provisioned also admits imported entries");
-        assert!(!admit(&s, "other@x.test", mail, false).await.unwrap().is_admit());
+        assert!(
+            admit(&s, "imp@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit(),
+            "provisioned also admits imported entries"
+        );
+        assert!(
+            !admit(&s, "other@x.test", mail, false)
+                .await
+                .unwrap()
+                .is_admit()
+        );
     }
 
     #[tokio::test]
@@ -999,24 +1277,56 @@ mod tests {
         let s = store().await;
         set_global(&s, BASE_KEY, "preprovisioned").await;
         let past = chrono::Utc::now().timestamp() - 10;
-        s.put_provisioned_user("old@x.test", "provisioned", None, Some(past), "root", 1).await.unwrap();
-        assert!(!admit(&s, "old@x.test", SigninType::Mail, false).await.unwrap().is_admit());
-        s.put_provisioned_user("new@x.test", "provisioned", None, None, "root", 1).await.unwrap();
-        let Admission::Admit(spend) = admit(&s, "new@x.test", SigninType::Mail, false).await.unwrap() else { panic!() };
+        s.put_provisioned_user("old@x.test", "provisioned", None, Some(past), "root", 1)
+            .await
+            .unwrap();
+        assert!(
+            !admit(&s, "old@x.test", SigninType::Mail, false)
+                .await
+                .unwrap()
+                .is_admit()
+        );
+        s.put_provisioned_user("new@x.test", "provisioned", None, None, "root", 1)
+            .await
+            .unwrap();
+        let Admission::Admit(spend) = admit(&s, "new@x.test", SigninType::Mail, false)
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
         complete(&s, &spend).await;
         complete(&s, &spend).await;
-        let st = s.directory_standing(&["new@x.test"]).await.unwrap().unwrap();
+        let st = s
+            .directory_standing(&["new@x.test"])
+            .await
+            .unwrap()
+            .unwrap();
         assert!(st.has_signed_in());
         // after consumption the entry no longer admits a "new" user (an account exists by then)
-        assert!(admit(&s, "new@x.test", SigninType::Mail, false).await.unwrap().is_admit(), "signed-in user is existing");
+        assert!(
+            admit(&s, "new@x.test", SigninType::Mail, false)
+                .await
+                .unwrap()
+                .is_admit(),
+            "signed-in user is existing"
+        );
     }
 
     #[tokio::test]
     async fn domain_wide_entry_needs_the_switch_and_respects_its_cap() {
         let s = store().await;
         set_global(&s, BASE_KEY, "preprovisioned").await;
-        s.put_signin_allow("w", "x.test", "*", None, None, Some(1), "root", 1).await.unwrap();
-        assert!(!admit(&s, "a@x.test", SigninType::Mail, false).await.unwrap().is_admit(), "off by default");
+        s.put_signin_allow("w", "x.test", "*", None, None, Some(1), "root", 1)
+            .await
+            .unwrap();
+        assert!(
+            !admit(&s, "a@x.test", SigninType::Mail, false)
+                .await
+                .unwrap()
+                .is_admit(),
+            "off by default"
+        );
         set_global(&s, "signin.preprovision.domainWide", "true").await;
         // stored as JSON bool text for Bool kinds
         s.put_setting_policy(&SettingPolicyRow {
@@ -1026,11 +1336,23 @@ mod tests {
             global_locked: false,
             updated_by: "t".into(),
             updated_at: 1,
-        }).await.unwrap();
-        let Admission::Admit(spend) = admit(&s, "a@x.test", SigninType::Mail, false).await.unwrap() else { panic!("admit") };
+        })
+        .await
+        .unwrap();
+        let Admission::Admit(spend) = admit(&s, "a@x.test", SigninType::Mail, false)
+            .await
+            .unwrap()
+        else {
+            panic!("admit")
+        };
         assert!(reserve(&s, &spend).await.unwrap());
         assert!(!reserve(&s, &spend).await.unwrap(), "cap of one use");
-        assert!(!admit(&s, "b@x.test", SigninType::Mail, false).await.unwrap().is_admit());
+        assert!(
+            !admit(&s, "b@x.test", SigninType::Mail, false)
+                .await
+                .unwrap()
+                .is_admit()
+        );
     }
 
     #[test]
@@ -1051,17 +1373,44 @@ mod tests {
     async fn cleanup_removes_only_long_expired_entries() {
         let s = store().await;
         let now = chrono::Utc::now().timestamp();
-        s.put_provisioned_user("gone@x.test", "provisioned", None, Some(now - 90 * DAY), "root", 1).await.unwrap();
-        s.put_provisioned_user("recent@x.test", "provisioned", None, Some(now - DAY), "root", 1).await.unwrap();
+        s.put_provisioned_user(
+            "gone@x.test",
+            "provisioned",
+            None,
+            Some(now - 90 * DAY),
+            "root",
+            1,
+        )
+        .await
+        .unwrap();
+        s.put_provisioned_user(
+            "recent@x.test",
+            "provisioned",
+            None,
+            Some(now - DAY),
+            "root",
+            1,
+        )
+        .await
+        .unwrap();
         assert_eq!(cleanup(&s).await.unwrap(), 1);
-        assert!(s.directory_standing(&["recent@x.test"]).await.unwrap().is_some());
+        assert!(
+            s.directory_standing(&["recent@x.test"])
+                .await
+                .unwrap()
+                .is_some()
+        );
     }
 
     #[test]
     fn every_policy_key_is_registered_on_the_dedicated_route() {
         for key in all_keys() {
             let def = crate::settings_registry::lookup(key).expect(key);
-            assert_eq!(def.dedicated_route, Some(crate::settings_registry::SIGNIN_POLICY_ROUTE), "{key}");
+            assert_eq!(
+                def.dedicated_route,
+                Some(crate::settings_registry::SIGNIN_POLICY_ROUTE),
+                "{key}"
+            );
         }
     }
 }

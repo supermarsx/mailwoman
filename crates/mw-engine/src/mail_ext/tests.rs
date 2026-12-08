@@ -133,18 +133,34 @@ async fn large_mime_delivery_and_historical_import_keep_their_bodies_and_arrival
     for (uid, subject) in [(1, "delivery"), (2, "historical import")] {
         let raw = RawMessage {
             message_ref: MessageRef::Imap {
-                mailbox: RawMailboxRef { name: "INBOX".into(), uidvalidity: 1 },
-                uidvalidity: 1, uid,
+                mailbox: RawMailboxRef {
+                    name: "INBOX".into(),
+                    uidvalidity: 1,
+                },
+                uidvalidity: 1,
+                uid,
             },
             raw: raw_msg(&format!("<{uid}@test.invalid>"), subject, None, &[], &body),
-            flags: vec![], internaldate: None,
+            flags: vec![],
+            internaldate: None,
         };
-        let id = if uid == 1 { engine.ingest(&account, &mailbox, raw).await }
-            else { engine.ingest_import(&account, &mailbox, raw, None).await }.unwrap();
+        let id = if uid == 1 {
+            engine.ingest(&account, &mailbox, raw).await
+        } else {
+            engine.ingest_import(&account, &mailbox, raw, None).await
+        }
+        .unwrap();
         let row = engine.email_get(&account, &json!({"ids":[id],"properties":["subject","bodyValues"],"fetchTextBodyValues":true})).await;
         let email = &row["list"][0];
         assert_eq!(email["subject"], subject);
-        let text = email["bodyValues"].as_object().unwrap().values().next().unwrap()["value"].as_str().unwrap();
+        let text = email["bodyValues"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()["value"]
+            .as_str()
+            .unwrap();
         assert_eq!(text.lines().count(), 8192);
         assert!(text.lines().all(|line| line == "large text part"));
         ids.push(id);
@@ -160,28 +176,73 @@ async fn email_get_projects_requested_properties_without_changing_default_or_ext
     let raw = b"Message-ID: <projection@example.invalid>\r\nFrom: sender@example.invalid\r\nTo: recipient@example.invalid\r\nSubject: Projection\r\nExpires: Tue, 01 Jan 2030 00:00:00 +0000\r\nDisposition-Notification-To: receipt@example.invalid\r\nContent-Type: text/plain\r\n\r\nBody content".to_vec();
     let id = ingest(&engine, &account, &mailbox, raw, 1, "2024-01-01T00:00:00Z").await;
     let row = engine.store().get_message(&id).await.unwrap();
-    let mut envelope: Value = serde_json::from_slice(&engine.store().get_envelope(&id).await.unwrap().unwrap()).unwrap();
+    let mut envelope: Value =
+        serde_json::from_slice(&engine.store().get_envelope(&id).await.unwrap().unwrap()).unwrap();
     envelope["futureMetadata"] = json!({"preserved":true});
-    engine.store().repair_message_envelope(&account, &id, row.blob_ref.as_deref().unwrap(),
-        &serde_json::to_vec(&envelope).unwrap()).await.unwrap();
+    engine
+        .store()
+        .repair_message_envelope(
+            &account,
+            &id,
+            row.blob_ref.as_deref().unwrap(),
+            &serde_json::to_vec(&envelope).unwrap(),
+        )
+        .await
+        .unwrap();
     let all = engine.email_get(&account, &json!({"ids":[id]})).await;
     assert!(all["list"][0]["bodyValues"].is_object());
     assert_eq!(all["list"][0]["futureMetadata"], json!({"preserved":true}));
-    assert_eq!(engine.email_get(&account, &json!({"ids":[id],"properties":null})).await, all);
-    let headers = engine.email_get(&account, &json!({"ids":[id,id],"properties":["subject","from"]})).await;
+    assert_eq!(
+        engine
+            .email_get(&account, &json!({"ids":[id],"properties":null}))
+            .await,
+        all
+    );
+    let headers = engine
+        .email_get(
+            &account,
+            &json!({"ids":[id,id],"properties":["subject","from"]}),
+        )
+        .await;
     let rows = headers["list"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0], rows[1]);
-    assert_eq!(rows[0].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["from","id","subject"]);
-    for properties in [json!([]),json!(["unknownProperty"])] {
-        let only_id = engine.email_get(&account, &json!({"ids":[id],"properties":properties})).await;
+    assert_eq!(
+        rows[0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["from", "id", "subject"]
+    );
+    for properties in [json!([]), json!(["unknownProperty"])] {
+        let only_id = engine
+            .email_get(&account, &json!({"ids":[id],"properties":properties}))
+            .await;
         assert_eq!(only_id["list"], json!([{"id":id}]));
     }
-    let properties = ["bodyValues","attachments","mailwomanMentions","mailwomanCalendar","mailwomanAuth","mailwomanMdn","header:Expires:asText","futureMetadata"];
-    let selected = engine.email_get(&account, &json!({"ids":[id],"properties":properties})).await;
+    let properties = [
+        "bodyValues",
+        "attachments",
+        "mailwomanMentions",
+        "mailwomanCalendar",
+        "mailwomanAuth",
+        "mailwomanMdn",
+        "header:Expires:asText",
+        "futureMetadata",
+    ];
+    let selected = engine
+        .email_get(&account, &json!({"ids":[id],"properties":properties}))
+        .await;
     let object = selected["list"][0].as_object().unwrap();
     assert_eq!(object.len(), properties.len() + 1);
-    for property in properties { assert!(object.contains_key(property), "missing {property}: {selected}"); }
+    for property in properties {
+        assert!(
+            object.contains_key(property),
+            "missing {property}: {selected}"
+        );
+    }
     assert_eq!(object["bodyValues"], all["list"][0]["bodyValues"]);
     assert_eq!(object["futureMetadata"], json!({"preserved":true}));
     assert!(object["mailwomanMdn"].is_object());
@@ -198,11 +259,35 @@ async fn email_get_never_exposes_foreign_ids_in_headers_bodies_or_extensions() {
     let foreign = named_account(&engine, "foreign@isolation.invalid").await;
     let own_box = mailbox(&engine, &owner, "INBOX", Some("inbox")).await;
     let foreign_box = mailbox(&engine, &foreign, "INBOX", Some("inbox")).await;
-    let own_id = ingest(&engine, &owner, &own_box,
-        raw_msg("<own@isolation.invalid>", "Owner", None, &[], "owner body"), 1, "2024-01-01T00:00:00Z").await;
-    let foreign_id = ingest(&engine, &foreign, &foreign_box,
-        raw_msg("<foreign@isolation.invalid>", "FOREIGN SECRET", None, &[], "foreign body"), 1, "2024-01-01T00:00:00Z").await;
-    engine.store().register_refetchable_cached_body(&foreign, &foreign_id).await.unwrap();
+    let own_id = ingest(
+        &engine,
+        &owner,
+        &own_box,
+        raw_msg("<own@isolation.invalid>", "Owner", None, &[], "owner body"),
+        1,
+        "2024-01-01T00:00:00Z",
+    )
+    .await;
+    let foreign_id = ingest(
+        &engine,
+        &foreign,
+        &foreign_box,
+        raw_msg(
+            "<foreign@isolation.invalid>",
+            "FOREIGN SECRET",
+            None,
+            &[],
+            "foreign body",
+        ),
+        1,
+        "2024-01-01T00:00:00Z",
+    )
+    .await;
+    engine
+        .store()
+        .register_refetchable_cached_body(&foreign, &foreign_id)
+        .await
+        .unwrap();
     let lease_before = engine.store().cached_body_expiry_stats().await.unwrap();
     let foreign_envelope = engine.store().get_envelope(&foreign_id).await.unwrap();
     for mut args in [
@@ -217,15 +302,28 @@ async fn email_get_never_exposes_foreign_ids_in_headers_bodies_or_extensions() {
         let rows = result["list"].as_array().unwrap();
         assert_eq!(rows.len(), 2, "foreign IDs must be notFound: {result}");
         assert!(rows.iter().all(|row| row["id"] == own_id));
-        assert_eq!(result["notFound"], json!([foreign_id,foreign_id,"missing"]));
-        assert_eq!(engine.store().get_envelope(&foreign_id).await.unwrap(), foreign_envelope);
+        assert_eq!(
+            result["notFound"],
+            json!([foreign_id, foreign_id, "missing"])
+        );
+        assert_eq!(
+            engine.store().get_envelope(&foreign_id).await.unwrap(),
+            foreign_envelope
+        );
     }
-    assert_eq!(serde_json::to_value(engine.store().cached_body_expiry_stats().await.unwrap()).unwrap(), serde_json::to_value(lease_before).unwrap());
+    assert_eq!(
+        serde_json::to_value(engine.store().cached_body_expiry_stats().await.unwrap()).unwrap(),
+        serde_json::to_value(lease_before).unwrap()
+    );
     let before = engine.search().doc_fetch_count();
     let result = engine.email_get(&owner, &json!({"ids":[foreign_id,foreign_id],"properties":["id","mailwomanMentions","mailwomanCalendar"]})).await;
     assert_eq!(result["list"], json!([]));
-    assert_eq!(result["notFound"], json!([foreign_id,foreign_id]));
-    assert_eq!(engine.search().doc_fetch_count(), before, "foreign IDs must never reach the search index");
+    assert_eq!(result["notFound"], json!([foreign_id, foreign_id]));
+    assert_eq!(
+        engine.search().doc_fetch_count(),
+        before,
+        "foreign IDs must never reach the search index"
+    );
     engine.store().close().await;
 }
 
@@ -235,24 +333,99 @@ async fn identical_ingest_repairs_index_without_growing_change_history() {
     let account = account(&engine).await;
     let mailbox = mailbox(&engine, &account, "INBOX", Some("inbox")).await;
     let bytes = raw_msg("<replayed@ingest.invalid>", "Replay", None, &[], "Body");
-    let id = ingest(&engine, &account, &mailbox, bytes.clone(), 1, "2024-01-01T00:00:00Z").await;
-    let email_state = engine.store().current_state(&account, "Email").await.unwrap();
-    let mailbox_state = engine.store().current_state(&account, "Mailbox").await.unwrap();
+    let id = ingest(
+        &engine,
+        &account,
+        &mailbox,
+        bytes.clone(),
+        1,
+        "2024-01-01T00:00:00Z",
+    )
+    .await;
+    let email_state = engine
+        .store()
+        .current_state(&account, "Email")
+        .await
+        .unwrap();
+    let mailbox_state = engine
+        .store()
+        .current_state(&account, "Mailbox")
+        .await
+        .unwrap();
     assert_eq!(email_state, 1);
     assert_eq!(mailbox_state, 1);
     assert!(engine.search().fetch_doc(&id).unwrap().is_some());
     engine.search().delete(&id).unwrap();
     assert!(engine.search().fetch_doc(&id).unwrap().is_none());
     for _ in 0..2 {
-        assert_eq!(ingest(&engine, &account, &mailbox, bytes.clone(), 1, "2024-01-01T00:00:00Z").await, id);
-        assert_eq!(engine.store().current_state(&account, "Email").await.unwrap(), email_state);
-        assert_eq!(engine.store().current_state(&account, "Mailbox").await.unwrap(), mailbox_state);
+        assert_eq!(
+            ingest(
+                &engine,
+                &account,
+                &mailbox,
+                bytes.clone(),
+                1,
+                "2024-01-01T00:00:00Z"
+            )
+            .await,
+            id
+        );
+        assert_eq!(
+            engine
+                .store()
+                .current_state(&account, "Email")
+                .await
+                .unwrap(),
+            email_state
+        );
+        assert_eq!(
+            engine
+                .store()
+                .current_state(&account, "Mailbox")
+                .await
+                .unwrap(),
+            mailbox_state
+        );
     }
-    assert!(engine.search().fetch_doc(&id).unwrap().is_some(), "unchanged retry must repair an incomplete index write");
-    let changed = raw_msg("<replayed@ingest.invalid>", "Replay", None, &[], "Changed body");
-    assert_eq!(ingest(&engine, &account, &mailbox, changed, 1, "2024-01-01T00:00:00Z").await, id);
-    assert_eq!(engine.store().current_state(&account, "Email").await.unwrap(), email_state + 1);
-    assert_eq!(engine.store().current_state(&account, "Mailbox").await.unwrap(), mailbox_state + 1);
+    assert!(
+        engine.search().fetch_doc(&id).unwrap().is_some(),
+        "unchanged retry must repair an incomplete index write"
+    );
+    let changed = raw_msg(
+        "<replayed@ingest.invalid>",
+        "Replay",
+        None,
+        &[],
+        "Changed body",
+    );
+    assert_eq!(
+        ingest(
+            &engine,
+            &account,
+            &mailbox,
+            changed,
+            1,
+            "2024-01-01T00:00:00Z"
+        )
+        .await,
+        id
+    );
+    assert_eq!(
+        engine
+            .store()
+            .current_state(&account, "Email")
+            .await
+            .unwrap(),
+        email_state + 1
+    );
+    assert_eq!(
+        engine
+            .store()
+            .current_state(&account, "Mailbox")
+            .await
+            .unwrap(),
+        mailbox_state + 1
+    );
     engine.store().close().await;
 }
 

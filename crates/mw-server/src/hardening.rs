@@ -48,8 +48,11 @@ pub const MAILBOX_ABSOLUTE_CAP_SECS: u64 = 15 * 24 * 60 * 60;
 
 /// Zero means no absolute cutoff. Either nonzero policy or deployment cap wins.
 pub(crate) fn mailbox_absolute_secs(policy: u64, deployment: u64) -> u64 {
-    [policy, deployment].into_iter().filter(|value| *value > 0)
-        .min().map_or(0, |value| value.min(MAILBOX_ABSOLUTE_CAP_SECS))
+    [policy, deployment]
+        .into_iter()
+        .filter(|value| *value > 0)
+        .min()
+        .map_or(0, |value| value.min(MAILBOX_ABSOLUTE_CAP_SECS))
 }
 
 /// Tunable hardening knobs (populated from the CLI/env).
@@ -454,7 +457,9 @@ impl SessionGuard {
         let mut map = self.inner.lock().expect("session guard lock");
         match map.get(id).copied() {
             Some(t) => {
-                if !cfg.absolute_timeout.is_zero() && now.duration_since(t.created) > cfg.absolute_timeout {
+                if !cfg.absolute_timeout.is_zero()
+                    && now.duration_since(t.created) > cfg.absolute_timeout
+                {
                     map.remove(id);
                     return Err(Expiry::Absolute);
                 }
@@ -472,7 +477,10 @@ impl SessionGuard {
                 Ok(())
             }
             None => {
-                let sweep_at = self.sweep_at.load(std::sync::atomic::Ordering::Relaxed).max(SESSION_GUARD_SWEEP_FLOOR);
+                let sweep_at = self
+                    .sweep_at
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    .max(SESSION_GUARD_SWEEP_FLOOR);
                 if map.len() >= sweep_at {
                     map.retain(|_, t| {
                         !(now.duration_since(t.last_seen) > cfg.idle_timeout
@@ -559,7 +567,10 @@ mod tests {
             assert!(map.len() <= 64);
         }
         assert!(map.contains_key(&3), "an entry without an order is kept");
-        assert!(map.contains_key(&9_999) && !map.contains_key(&4), "the oldest went first");
+        assert!(
+            map.contains_key(&9_999) && !map.contains_key(&4),
+            "the oldest went first"
+        );
     }
 
     /// t63 (7): clocks of sessions never seen again are swept once past their
@@ -567,7 +578,10 @@ mod tests {
     #[test]
     fn session_guard_sweeps_expired_clocks() {
         let guard = SessionGuard::new();
-        let cfg = HardeningConfig { idle_timeout: Duration::from_secs(60), ..Default::default() };
+        let cfg = HardeningConfig {
+            idle_timeout: Duration::from_secs(60),
+            ..Default::default()
+        };
         let start = Instant::now();
         for n in 0..(SESSION_GUARD_SWEEP_FLOOR * 3) {
             guard.check_at(&format!("old-{n}"), &cfg, start).unwrap();
@@ -577,7 +591,11 @@ mod tests {
         for n in 0..(SESSION_GUARD_SWEEP_FLOOR * 3) {
             guard.check_at(&format!("new-{n}"), &cfg, later).unwrap();
         }
-        assert!(guard.tracked() <= SESSION_GUARD_SWEEP_FLOOR * 4, "{}", guard.tracked());
+        assert!(
+            guard.tracked() <= SESSION_GUARD_SWEEP_FLOOR * 4,
+            "{}",
+            guard.tracked()
+        );
         assert!(guard.check_at("live", &cfg, later).is_ok());
     }
 
@@ -919,9 +937,20 @@ mod tests {
         let start = Instant::now();
         assert!(guard.check_at("rolling", &config, start).is_ok());
         for day in [3, 8, 13, 18] {
-            assert!(guard.check_at("rolling", &config, start + Duration::from_secs(day * 86400)).is_ok());
+            assert!(
+                guard
+                    .check_at("rolling", &config, start + Duration::from_secs(day * 86400))
+                    .is_ok()
+            );
         }
-        assert_eq!(guard.expired_at("rolling", &config, start + Duration::from_secs(25 * 86400 + 1)), Some(Expiry::Idle));
+        assert_eq!(
+            guard.expired_at(
+                "rolling",
+                &config,
+                start + Duration::from_secs(25 * 86400 + 1)
+            ),
+            Some(Expiry::Idle)
+        );
     }
 
     #[test]

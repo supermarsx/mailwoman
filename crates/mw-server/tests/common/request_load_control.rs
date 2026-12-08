@@ -159,7 +159,9 @@ pub async fn run(
     ] {
         let value = match std::env::var(key) {
             Ok(value) => value,
-            Err(std::env::VarError::NotUnicode(_)) if key == "MW_LOAD_FIXTURE_REQUEST_INPUTS_EXPECT" => {
+            Err(std::env::VarError::NotUnicode(_))
+                if key == "MW_LOAD_FIXTURE_REQUEST_INPUTS_EXPECT" =>
+            {
                 return Err("external request-input expectation must be Unicode".into());
             }
             Err(_) => continue,

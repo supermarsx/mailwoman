@@ -41,8 +41,8 @@
 //! parameters from links.
 
 pub mod appearance;
-pub mod mentions;
 mod document_layout;
+pub mod mentions;
 mod reader;
 mod tidy;
 pub use reader::{sanitize_email_html_reader, sanitize_email_html_reader_safe};
@@ -187,7 +187,8 @@ impl Recorded {
         let before = (self.refs.len(), self.blocked.len());
         let style = sanitize_declaration_list_with(value, Some(self));
         if before == (self.refs.len(), self.blocked.len())
-            && self.inline_styles.len() < MAX_ENTRIES && style.len() <= MAX_ENTRY_BYTES
+            && self.inline_styles.len() < MAX_ENTRIES
+            && style.len() <= MAX_ENTRY_BYTES
         {
             self.inline_styles.insert(value.to_owned(), style.clone());
         }
@@ -357,18 +358,30 @@ fn sanitize_core(
 
 /// Both entry paths check the size and nesting of this exact input before
 /// reaching here. Reader quarantine inspects it between the check and clean.
-fn sanitize_within_limits(input: &str, opts: &SanitizeOptions, embedded: bool) -> (String, RemoteReferences) {
+fn sanitize_within_limits(
+    input: &str,
+    opts: &SanitizeOptions,
+    embedded: bool,
+) -> (String, RemoteReferences) {
     let placeholders = opts.remote_images == RemoteImages::Placeholder;
     thread_local! {
         static STRIP: Cell<Option<BodyCleaner>> = const { Cell::new(None) };
         static PLACEHOLDER: Cell<Option<BodyCleaner>> = const { Cell::new(None) };
         static SIGNATURE: Cell<Option<BodyCleaner>> = const { Cell::new(None) };
     }
-    let policy = if embedded { &SIGNATURE } else if placeholders { &PLACEHOLDER } else { &STRIP };
+    let policy = if embedded {
+        &SIGNATURE
+    } else if placeholders {
+        &PLACEHOLDER
+    } else {
+        &STRIP
+    };
     let (body, mut rec) = policy.with(|slot| {
         // The checked-out cleaner belongs to this call. A nested call would
         // get a separate one, and unwinding drops the checked-out instance.
-        let cleaner = slot.take().unwrap_or_else(|| body_cleaner(placeholders, embedded));
+        let cleaner = slot
+            .take()
+            .unwrap_or_else(|| body_cleaner(placeholders, embedded));
         *cleaner.recorded.lock().expect("sanitize record lock") = Recorded::new(*opts);
         let body = cleaner.builder.clean(input).to_string();
         let recorded = std::mem::replace(
@@ -492,9 +505,14 @@ fn body_cleaner(placeholders: bool, embedded: bool) -> BodyCleaner {
         let record = || sink.lock().expect("sanitize record lock");
         if attribute == "data-mw-filename" {
             let name = value.trim();
-            return (embedded && element == "img" && !name.is_empty() && name.len() <= 512
-                && !name.chars().any(|character| character.is_control() || matches!(character, '/' | '\\')))
-                .then_some(Cow::Borrowed(name));
+            return (embedded
+                && element == "img"
+                && !name.is_empty()
+                && name.len() <= 512
+                && !name
+                    .chars()
+                    .any(|character| character.is_control() || matches!(character, '/' | '\\')))
+            .then_some(Cow::Borrowed(name));
         }
         if embedded && is_data_url(value) {
             return (element == "img" && attribute == "src" && is_embedded_image(value))
@@ -1543,7 +1561,11 @@ mod tests {
         use super::*;
         let fragment = r#"<table><tr><td style="color:red"><img src="https://cdn.example/a"><a href="https://example.org/?utm_source=x">link"#;
         let second = r#"<body style="margin:0"><img src="https://example.org/pixel.gif" width="1" height="1"><p>second"#;
-        let custom = SanitizeOptions { block_trackers: false, clean_links: false, ..SanitizeOptions::READER };
+        let custom = SanitizeOptions {
+            block_trackers: false,
+            clean_links: false,
+            ..SanitizeOptions::READER
+        };
         for (input, opts, embedded) in [
             (fragment, SanitizeOptions::READER, false),
             (second, custom, false),
@@ -1574,7 +1596,10 @@ mod tests {
                     "background:url(https://list-manage.com/pixel.gif)",
                     "background-image:url(cid:inline)",
                 ] {
-                    assert_eq!(cached.inline_style(value), sanitize_declaration_list_with(value, Some(&mut direct)));
+                    assert_eq!(
+                        cached.inline_style(value),
+                        sanitize_declaration_list_with(value, Some(&mut direct))
+                    );
                 }
             }
             assert_eq!(cached.refs, direct.refs);
@@ -1596,7 +1621,9 @@ mod tests {
 
     #[test]
     fn signature_sanitizer_keeps_inert_image_filenames() {
-        let html = format!(r#"<p data-mw-filename="other"><img src="{PNG}" data-mw-filename="Logo &amp; brand.png" alt="company"></p>"#);
+        let html = format!(
+            r#"<p data-mw-filename="other"><img src="{PNG}" data-mw-filename="Logo &amp; brand.png" alt="company"></p>"#
+        );
         let signature = super::sanitize_signature_html(&html);
         assert!(signature.contains(r#"data-mw-filename="Logo &amp; brand.png""#));
         assert!(!signature.contains(r#"data-mw-filename="other""#));

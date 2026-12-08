@@ -175,7 +175,10 @@ async fn full_admission_waits_for_a_slot_and_aborted_waiters_keep_real_worker_pe
     assert_eq!(cache.status()["runningLoads"], 2);
     gate.release();
     assert_eq!(&overflow.await.unwrap().bytes[..], b"late");
-    until(&cache, |s| s["pendingUnique"] == 0 && s["admissionWaiting"] == 0).await;
+    until(&cache, |s| {
+        s["pendingUnique"] == 0 && s["admissionWaiting"] == 0
+    })
+    .await;
     until(&cache, |_| {
         cache.workers.available_permits() == WORKERS && cache.queue.available_permits() == QUEUED
     })
@@ -231,23 +234,41 @@ async fn owned_budget_entries_and_oversized_bypass_are_enforced() {
         ..Config::default()
     });
     let payload = vec![b'x'; 1024 * 1024];
-    let mut entry_bytes=0;
+    let mut entry_bytes = 0;
     for n in 0..9 {
         let path = format!("{n}.js");
         std::fs::write(directory.path().join(&path), &payload).unwrap();
-        let prepared=get(&cache, &path).await;
-        let gzip=prepared.encodings.gzip.as_ref().expect("compressible fixture must retain gzip");
-        let brotli=prepared.encodings.brotli.as_ref().expect("compressible fixture must retain Brotli");
-        let actual=payload.len()+gzip.bytes.len()+brotli.bytes.len();
-        assert_eq!(prepared.charge,actual,"all three owned representations count toward the budget");
-        if n==0 {entry_bytes=actual;} else {assert_eq!(entry_bytes,actual);}
+        let prepared = get(&cache, &path).await;
+        let gzip = prepared
+            .encodings
+            .gzip
+            .as_ref()
+            .expect("compressible fixture must retain gzip");
+        let brotli = prepared
+            .encodings
+            .brotli
+            .as_ref()
+            .expect("compressible fixture must retain Brotli");
+        let actual = payload.len() + gzip.bytes.len() + brotli.bytes.len();
+        assert_eq!(
+            prepared.charge, actual,
+            "all three owned representations count toward the budget"
+        );
+        if n == 0 {
+            entry_bytes = actual;
+        } else {
+            assert_eq!(entry_bytes, actual);
+        }
     }
-    let capacity=8*1024*1024/entry_bytes;
-    assert_eq!(capacity,7,"eight raw1MiB files leave no room for their encodings");
-    assert_eq!(cache.status()["residentOwnedBytes"],capacity*entry_bytes);
-    assert!(capacity*entry_bytes<=8*1024*1024);
-    assert_eq!(cache.status()["entries"],capacity);
-    assert_eq!(cache.status()["counters"]["evictions"],9-capacity);
+    let capacity = 8 * 1024 * 1024 / entry_bytes;
+    assert_eq!(
+        capacity, 7,
+        "eight raw1MiB files leave no room for their encodings"
+    );
+    assert_eq!(cache.status()["residentOwnedBytes"], capacity * entry_bytes);
+    assert!(capacity * entry_bytes <= 8 * 1024 * 1024);
+    assert_eq!(cache.status()["entries"], capacity);
+    assert_eq!(cache.status()["counters"]["evictions"], 9 - capacity);
     std::fs::write(directory.path().join("big.js"), vec![b'x'; 1024 * 1024 + 1]).unwrap();
     get(&cache, "big.js").await;
     get(&cache, "big.js").await;
@@ -384,8 +405,8 @@ fn actual_static_router_keeps_head_etag_csp_console_and_admin_auth() {
                     )
                     .unwrap();
                     std::fs::create_dir(web.join("assets")).unwrap();
-                    let public_js=b"export const publicStaticFixture='content';\n".repeat(512);
-                    std::fs::write(web.join("assets/public-ABC12345.js"),&public_js).unwrap();
+                    let public_js = b"export const publicStaticFixture='content';\n".repeat(512);
+                    std::fs::write(web.join("assets/public-ABC12345.js"), &public_js).unwrap();
                     let (router, _) = crate::build_app_full(
                         crate::AppConfig {
                             db_path: directory
@@ -450,25 +471,70 @@ fn actual_static_router_keeps_head_etag_csp_console_and_admin_auth() {
                     assert!(to_bytes(unchanged.into_body(), 1).await.unwrap().is_empty());
                     // The actual production router must select the SAME encoding
                     // for GET/HEAD/304, not a raw-length HEAD over encoded bytes.
-                    let encoded_request=|method:Method|Request::builder().method(method)
-                        .uri("/assets/public-ABC12345.js").header(header::ACCEPT_ENCODING,"gzip")
-                        .body(Body::empty()).unwrap();
-                    let encoded=router.clone().oneshot(encoded_request(Method::GET)).await.unwrap();
-                    assert_eq!(encoded.status(),StatusCode::OK);
-                    assert_eq!(encoded.headers()[header::CONTENT_ENCODING],"gzip");
-                    assert!(encoded.headers().get_all(header::VARY).iter().any(|v|v.to_str().unwrap().contains("Accept-Encoding")));
-                    let encoded_tag=encoded.headers()[header::ETAG].clone();
-                    let encoded_length=encoded.headers()[header::CONTENT_LENGTH].clone();
-                    let encoded_body=to_bytes(encoded.into_body(),public_js.len()).await.unwrap();
-                    let mut decoded=Vec::new();std::io::Read::read_to_end(&mut flate2::read::MultiGzDecoder::new(encoded_body.as_ref()),&mut decoded).unwrap();
-                    assert_eq!(decoded,public_js);
-                    let encoded_head=router.clone().oneshot(encoded_request(Method::HEAD)).await.unwrap();
-                    assert_eq!(encoded_head.status(),StatusCode::OK);assert_eq!(encoded_head.headers()[header::CONTENT_LENGTH],encoded_length);
-                    assert_eq!(encoded_head.headers()[header::ETAG],encoded_tag);
-                    assert!(to_bytes(encoded_head.into_body(),1).await.unwrap().is_empty());
-                    let mut revalidate=encoded_request(Method::GET);revalidate.headers_mut().insert(header::IF_NONE_MATCH,encoded_tag.clone());
-                    let encoded_304=router.clone().oneshot(revalidate).await.unwrap();assert_eq!(encoded_304.status(),StatusCode::NOT_MODIFIED);
-                    assert_eq!(encoded_304.headers()[header::CONTENT_ENCODING],"gzip");assert!(to_bytes(encoded_304.into_body(),1).await.unwrap().is_empty());
+                    let encoded_request = |method: Method| {
+                        Request::builder()
+                            .method(method)
+                            .uri("/assets/public-ABC12345.js")
+                            .header(header::ACCEPT_ENCODING, "gzip")
+                            .body(Body::empty())
+                            .unwrap()
+                    };
+                    let encoded = router
+                        .clone()
+                        .oneshot(encoded_request(Method::GET))
+                        .await
+                        .unwrap();
+                    assert_eq!(encoded.status(), StatusCode::OK);
+                    assert_eq!(encoded.headers()[header::CONTENT_ENCODING], "gzip");
+                    assert!(
+                        encoded
+                            .headers()
+                            .get_all(header::VARY)
+                            .iter()
+                            .any(|v| v.to_str().unwrap().contains("Accept-Encoding"))
+                    );
+                    let encoded_tag = encoded.headers()[header::ETAG].clone();
+                    let encoded_length = encoded.headers()[header::CONTENT_LENGTH].clone();
+                    let encoded_body = to_bytes(encoded.into_body(), public_js.len())
+                        .await
+                        .unwrap();
+                    let mut decoded = Vec::new();
+                    std::io::Read::read_to_end(
+                        &mut flate2::read::MultiGzDecoder::new(encoded_body.as_ref()),
+                        &mut decoded,
+                    )
+                    .unwrap();
+                    assert_eq!(decoded, public_js);
+                    let encoded_head = router
+                        .clone()
+                        .oneshot(encoded_request(Method::HEAD))
+                        .await
+                        .unwrap();
+                    assert_eq!(encoded_head.status(), StatusCode::OK);
+                    assert_eq!(
+                        encoded_head.headers()[header::CONTENT_LENGTH],
+                        encoded_length
+                    );
+                    assert_eq!(encoded_head.headers()[header::ETAG], encoded_tag);
+                    assert!(
+                        to_bytes(encoded_head.into_body(), 1)
+                            .await
+                            .unwrap()
+                            .is_empty()
+                    );
+                    let mut revalidate = encoded_request(Method::GET);
+                    revalidate
+                        .headers_mut()
+                        .insert(header::IF_NONE_MATCH, encoded_tag.clone());
+                    let encoded_304 = router.clone().oneshot(revalidate).await.unwrap();
+                    assert_eq!(encoded_304.status(), StatusCode::NOT_MODIFIED);
+                    assert_eq!(encoded_304.headers()[header::CONTENT_ENCODING], "gzip");
+                    assert!(
+                        to_bytes(encoded_304.into_body(), 1)
+                            .await
+                            .unwrap()
+                            .is_empty()
+                    );
                     let console_path = format!("/{}", crate::console_page());
                     // An extensionless console page is a real navigation only
                     // with browser navigation metadata (or an HTML Accept).
@@ -512,10 +578,11 @@ fn actual_static_router_keeps_head_etag_csp_console_and_admin_auth() {
                         .await
                         .unwrap();
                     assert_eq!(map.status(), StatusCode::NOT_FOUND);
-                    let cross_origin = router.clone().oneshot(request(
-                        Method::POST,
-                        "/admin/maintenance/web-assets/clear",
-                    )).await.unwrap();
+                    let cross_origin = router
+                        .clone()
+                        .oneshot(request(Method::POST, "/admin/maintenance/web-assets/clear"))
+                        .await
+                        .unwrap();
                     assert_eq!(cross_origin.status(), StatusCode::FORBIDDEN);
                     for (method, path) in [
                         (Method::GET, "/admin/maintenance/web-assets"),
@@ -524,8 +591,12 @@ fn actual_static_router_keeps_head_etag_csp_console_and_admin_auth() {
                         // Pass the existing origin guard so this request actually
                         // reaches the independent administrator authentication gate.
                         let mut incoming = request(method.clone(), path);
-                        incoming.headers_mut().insert(header::HOST, "localhost".parse().unwrap());
-                        incoming.headers_mut().insert(header::ORIGIN, "http://localhost".parse().unwrap());
+                        incoming
+                            .headers_mut()
+                            .insert(header::HOST, "localhost".parse().unwrap());
+                        incoming
+                            .headers_mut()
+                            .insert(header::ORIGIN, "http://localhost".parse().unwrap());
                         let denied = router.clone().oneshot(incoming).await.unwrap();
                         assert_eq!(denied.status(), StatusCode::UNAUTHORIZED, "{method} {path}");
                     }
@@ -637,31 +708,68 @@ async fn pdf_embedded_fallback_revalidates_into_matching_deployed_override() {
 #[tokio::test]
 async fn adapted_prefix_css_is_encoded_once_on_miss_and_policy_changes_clear_variants() {
     use crate::public_asset_compression::Coding;
-    let (directory,cache)=fixture();
-    let raw=b".fixture{background:url('/fonts/fixture.woff2')}\n".repeat(512);
-    let expected=crate::adapt_asset_to_base("fixture.css",raw.clone(),"/mail");
-    assert_ne!(expected,raw,"fixture must actually exercise prefix adaptation");
-    std::fs::write(directory.path().join("fixture.css"),&raw).unwrap();
-    let sidecar=crate::public_asset_compression::prepare(&raw,true,1024*1024,|_|None);
-    std::fs::write(directory.path().join("fixture.css.gz"),&sidecar.gzip.unwrap().bytes).unwrap();
-    let first=get(&cache,"fixture.css").await;
-    let gzip=first.encodings.gzip.as_ref().unwrap();
-    assert!(gzip.generated,"the old unadapted sidecar cannot certify prefix CSS");
-    let mut decoder=flate2::read::MultiGzDecoder::new(gzip.bytes.as_ref());
-    let mut decoded=Vec::new();std::io::Read::read_to_end(&mut decoder,&mut decoded).unwrap();
-    assert_eq!(decoded,expected);
-    let before=cache.status();let second=get(&cache,"fixture.css").await;let after=cache.status();
-    assert_eq!(before["counters"]["generatedEncodings"],after["counters"]["generatedEncodings"]);
-    assert_eq!(first.encodings.get(Coding::Gzip).unwrap().bytes.as_ptr(),second.encodings.get(Coding::Gzip).unwrap().bytes.as_ptr());
-    assert!(after["residentOwnedBytes"].as_u64().unwrap()<=after["config"]["budgetMiB"].as_u64().unwrap()*1024*1024);
-    cache.apply(Config {preload:Preload::Off,compression_enabled:false,..Default::default()});
-    let disabled=get(&cache,"fixture.css").await;
-    assert!(disabled.encodings.gzip.is_none()&&disabled.encodings.brotli.is_none());
-    cache.apply(Config {enabled:false,preload:Preload::Off,..Default::default()});
-    let generated=cache.status()["counters"]["generatedEncodings"].clone();
-    for _ in 0..2 {let uncached=get(&cache,"fixture.css").await;assert!(uncached.encodings.gzip.is_none()&&uncached.encodings.brotli.is_none());}
-    assert_eq!(cache.status()["compressionEffectiveEnabled"],false);
-    assert_eq!(cache.status()["counters"]["generatedEncodings"],generated,"cache-off cannot generate on every request");
+    let (directory, cache) = fixture();
+    let raw = b".fixture{background:url('/fonts/fixture.woff2')}\n".repeat(512);
+    let expected = crate::adapt_asset_to_base("fixture.css", raw.clone(), "/mail");
+    assert_ne!(
+        expected, raw,
+        "fixture must actually exercise prefix adaptation"
+    );
+    std::fs::write(directory.path().join("fixture.css"), &raw).unwrap();
+    let sidecar = crate::public_asset_compression::prepare(&raw, true, 1024 * 1024, |_| None);
+    std::fs::write(
+        directory.path().join("fixture.css.gz"),
+        &sidecar.gzip.unwrap().bytes,
+    )
+    .unwrap();
+    let first = get(&cache, "fixture.css").await;
+    let gzip = first.encodings.gzip.as_ref().unwrap();
+    assert!(
+        gzip.generated,
+        "the old unadapted sidecar cannot certify prefix CSS"
+    );
+    let mut decoder = flate2::read::MultiGzDecoder::new(gzip.bytes.as_ref());
+    let mut decoded = Vec::new();
+    std::io::Read::read_to_end(&mut decoder, &mut decoded).unwrap();
+    assert_eq!(decoded, expected);
+    let before = cache.status();
+    let second = get(&cache, "fixture.css").await;
+    let after = cache.status();
+    assert_eq!(
+        before["counters"]["generatedEncodings"],
+        after["counters"]["generatedEncodings"]
+    );
+    assert_eq!(
+        first.encodings.get(Coding::Gzip).unwrap().bytes.as_ptr(),
+        second.encodings.get(Coding::Gzip).unwrap().bytes.as_ptr()
+    );
+    assert!(
+        after["residentOwnedBytes"].as_u64().unwrap()
+            <= after["config"]["budgetMiB"].as_u64().unwrap() * 1024 * 1024
+    );
+    cache.apply(Config {
+        preload: Preload::Off,
+        compression_enabled: false,
+        ..Default::default()
+    });
+    let disabled = get(&cache, "fixture.css").await;
+    assert!(disabled.encodings.gzip.is_none() && disabled.encodings.brotli.is_none());
+    cache.apply(Config {
+        enabled: false,
+        preload: Preload::Off,
+        ..Default::default()
+    });
+    let generated = cache.status()["counters"]["generatedEncodings"].clone();
+    for _ in 0..2 {
+        let uncached = get(&cache, "fixture.css").await;
+        assert!(uncached.encodings.gzip.is_none() && uncached.encodings.brotli.is_none());
+    }
+    assert_eq!(cache.status()["compressionEffectiveEnabled"], false);
+    assert_eq!(
+        cache.status()["counters"]["generatedEncodings"],
+        generated,
+        "cache-off cannot generate on every request"
+    );
 }
 
 fn write(root: &std::path::Path, path: &str, bytes: &[u8]) {
@@ -688,7 +796,11 @@ fn expire_mutable(cache: &Cache) {
 #[tokio::test]
 async fn deployed_hashed_entry_outlives_revalidate_seconds_and_unhashed_does_not() {
     let (directory, cache) = fixture();
-    write(directory.path(), "assets/app-AbCd1234.js", b"hashed build bytes");
+    write(
+        directory.path(),
+        "assets/app-AbCd1234.js",
+        b"hashed build bytes",
+    );
     write(directory.path(), "sw.js", b"unhashed worker");
     let first = get(&cache, "assets/app-AbCd1234.js").await;
     get(&cache, "sw.js").await;
@@ -705,7 +817,11 @@ async fn deployed_hashed_entry_outlives_revalidate_seconds_and_unhashed_does_not
         }
     }
     // Disk changes under a hashed name are not re-read; a new build has new names.
-    write(directory.path(), "assets/app-AbCd1234.js", b"rewritten in place");
+    write(
+        directory.path(),
+        "assets/app-AbCd1234.js",
+        b"rewritten in place",
+    );
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let later = get(&cache, "assets/app-AbCd1234.js").await;
     assert_eq!(later.bytes.as_ptr(), first.bytes.as_ptr());
@@ -720,7 +836,10 @@ async fn expired_unhashed_entry_with_unchanged_stamp_is_kept_without_reread() {
     let (directory, cache) = fixture();
     write(directory.path(), "sw.js", &b"// worker\n".repeat(400));
     let old = get(&cache, "sw.js").await;
-    assert!(old.encodings.gzip.is_some(), "fixture must exercise encoding work");
+    assert!(
+        old.encodings.gzip.is_some(),
+        "fixture must exercise encoding work"
+    );
     let generated = cache.status()["counters"]["generatedEncodings"].clone();
     expire_mutable(&cache);
     let kept = get(&cache, "sw.js").await;
@@ -731,13 +850,20 @@ async fn expired_unhashed_entry_with_unchanged_stamp_is_kept_without_reread() {
     assert_eq!(status["counters"]["revalidatedUnchanged"], 1);
     assert_eq!(status["counters"]["generatedEncodings"], generated);
     assert_eq!(status["entries"], 1);
-    assert_eq!(status["residentOwnedBytes"].as_u64().unwrap() as usize, old.charge);
+    assert_eq!(
+        status["residentOwnedBytes"].as_u64().unwrap() as usize,
+        old.charge
+    );
 }
 
 #[tokio::test]
 async fn shell_change_bumps_generation_and_drops_the_previous_build() {
     let (directory, cache) = fixture();
-    write(directory.path(), "index.html", b"<script src=\"./assets/a-AbCd1234.js\"></script>");
+    write(
+        directory.path(),
+        "index.html",
+        b"<script src=\"./assets/a-AbCd1234.js\"></script>",
+    );
     write(directory.path(), "assets/a-AbCd1234.js", b"build one");
     get(&cache, "index.html").await;
     get(&cache, "assets/a-AbCd1234.js").await;
@@ -748,7 +874,11 @@ async fn shell_change_bumps_generation_and_drops_the_previous_build() {
     assert_eq!(cache.status()["generation"], before);
     assert_eq!(resident(&cache).len(), 2);
     // A new build: new shell (different length), new hashed names.
-    write(directory.path(), "index.html", b"<script src=\"./assets/b-EfGh5678.js\"></script> ");
+    write(
+        directory.path(),
+        "index.html",
+        b"<script src=\"./assets/b-EfGh5678.js\"></script> ",
+    );
     write(directory.path(), "assets/b-EfGh5678.js", b"build two");
     expire_mutable(&cache);
     let shell = get(&cache, "index.html").await;
@@ -758,7 +888,11 @@ async fn shell_change_bumps_generation_and_drops_the_previous_build() {
     assert_eq!(status["counters"]["shellChanges"], 1);
     assert_eq!(status["counters"]["clears"], 0);
     assert_eq!(resident(&cache), ["index.html".to_string()].into());
-    assert_eq!(*cache.preload.borrow(), before + 1, "the preloader is told to run again");
+    assert_eq!(
+        *cache.preload.borrow(),
+        before + 1,
+        "the preloader is told to run again"
+    );
     // The old hashed file is no longer resident; a request reads disk again.
     let misses = status["counters"]["misses"].as_u64().unwrap();
     get(&cache, "assets/a-AbCd1234.js").await;
@@ -777,7 +911,11 @@ async fn shell_load_from_an_older_generation_cannot_bump_or_insert() {
     let raw = {
         let cache = cache.clone();
         tokio::spawn(async move {
-            cache.get(Source::Web, Variant::Raw, "index.html").await.unwrap().unwrap()
+            cache
+                .get(Source::Web, Variant::Raw, "index.html")
+                .await
+                .unwrap()
+                .unwrap()
         })
     };
     gate.entered(1).await;
@@ -854,12 +992,18 @@ async fn app_preload_loads_the_listed_set_and_reports_progress() {
     assert_eq!(status["counters"]["preloadLoaded"], expected.len());
     // Every preloaded hashed file is a permanent entry.
     for (key, entry) in &cache.lock().entries {
-        assert_eq!(entry.expires.is_none(), crate::is_content_hashed(&key.path), "{}", key.path);
+        assert_eq!(
+            entry.expires.is_none(),
+            crate::is_content_hashed(&key.path),
+            "{}",
+            key.path
+        );
     }
     // A clear starts a new pass that fills the same set again.
     cache.clear();
     until(&cache, |s| {
-        s["preloadProgress"]["state"] == "done" && s["preloadProgress"]["generation"] == s["generation"]
+        s["preloadProgress"]["state"] == "done"
+            && s["preloadProgress"]["generation"] == s["generation"]
     })
     .await;
     assert_eq!(resident(&cache), expected);
@@ -896,7 +1040,11 @@ async fn app_preload_stops_at_three_quarters_of_the_entry_limit() {
     let (directory, cache) = fixture();
     app_build(directory.path());
     for n in 0..40 {
-        write(directory.path(), &format!("assets/chunk{n}-AbCd{n:04}.js"), b"x");
+        write(
+            directory.path(),
+            &format!("assets/chunk{n}-AbCd{n:04}.js"),
+            b"x",
+        );
     }
     cache.apply(Config {
         max_entries: 16,
@@ -941,7 +1089,8 @@ fn build_walk_skips_links_junctions_and_deep_or_unsafe_names() {
         {
             links += 1;
         }
-        if std::os::windows::fs::symlink_dir(outside.path(), root.path().join("assets/dir")).is_ok() {
+        if std::os::windows::fs::symlink_dir(outside.path(), root.path().join("assets/dir")).is_ok()
+        {
             links += 1;
         }
         let made = std::process::Command::new("cmd")
@@ -951,12 +1100,20 @@ fn build_walk_skips_links_junctions_and_deep_or_unsafe_names() {
             .output()
             .unwrap();
         assert!(made.status.success(), "junction fixture: {made:?}");
-        assert!(root.path().join("assets/junction/secret-AbCd1234.js").exists());
+        assert!(
+            root.path()
+                .join("assets/junction/secret-AbCd1234.js")
+                .exists()
+        );
         links += 1;
     }
     assert!(links >= 1, "at least one link fixture must exist");
     let listed = walk(root.path());
-    assert_eq!(listed, ["assets/real-AbCd1234.js".to_string()], "links, junctions and over-deep files are not listed");
+    assert_eq!(
+        listed,
+        ["assets/real-AbCd1234.js".to_string()],
+        "links, junctions and over-deep files are not listed"
+    );
     #[cfg(windows)]
     std::fs::remove_dir(root.path().join("assets").join("junction")).unwrap();
     // The plan never contains anything the request guard would refuse.
@@ -976,7 +1133,13 @@ fn build_walk_skips_links_junctions_and_deep_or_unsafe_names() {
         None,
         "",
     );
-    assert_eq!(plan, ["assets/ok-AbCd1234.js", "assets/catalog.en.app-AbCd1234.json"]);
+    assert_eq!(
+        plan,
+        [
+            "assets/ok-AbCd1234.js",
+            "assets/catalog.en.app-AbCd1234.json"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -1005,21 +1168,39 @@ async fn large_wasm_is_retained_under_default_limits_and_brotli_negotiated() {
     assert!(status["counters"]["validatedSidecars"].as_u64().unwrap() >= 1);
     assert!(!prepared.encodings.brotli.as_ref().unwrap().generated);
     let mut headers = axum::http::HeaderMap::new();
-    headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate, br"));
+    headers.insert(
+        header::ACCEPT_ENCODING,
+        HeaderValue::from_static("gzip, deflate, br"),
+    );
     let response = crate::asset_response_prepared(path, "application/wasm", &prepared, &headers);
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CONTENT_ENCODING], "br");
-    assert_eq!(response.headers()[header::CONTENT_LENGTH], brotli.len().to_string());
-    assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
     assert_eq!(
-        prepared.encodings.get(Coding::Brotli).unwrap().bytes.as_ref(),
+        response.headers()[header::CONTENT_LENGTH],
+        brotli.len().to_string()
+    );
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+    assert_eq!(
+        prepared
+            .encodings
+            .get(Coding::Brotli)
+            .unwrap()
+            .bytes
+            .as_ref(),
         &brotli[..]
     );
 }
 
 /// 100 distinct cold files requested at the same instant (a barrier releases
 /// all requests together), each load holding its worker briefly.
-async fn hundred_simultaneous_distinct_misses(cache: Arc<Cache>, source: Source, paths: Vec<String>) {
+async fn hundred_simultaneous_distinct_misses(
+    cache: Arc<Cache>,
+    source: Source,
+    paths: Vec<String>,
+) {
     assert_eq!(paths.len(), 100);
     *cache.before_load.lock().unwrap() =
         Some(Arc::new(|_| std::thread::sleep(Duration::from_millis(5))));
@@ -1033,13 +1214,19 @@ async fn hundred_simultaneous_distinct_misses(cache: Arc<Cache>, source: Source,
         }));
     }
     for (task, path) in tasks.into_iter().zip(&paths) {
-        let prepared = task.await.unwrap().unwrap_or_else(|_| panic!("503 for {path}"));
+        let prepared = task
+            .await
+            .unwrap()
+            .unwrap_or_else(|_| panic!("503 for {path}"));
         assert!(prepared.is_some(), "{path} exists");
     }
     let status = cache.status();
     assert_eq!(status["counters"]["busy"], 0, "{status}");
     assert_eq!(status["counters"]["loads"], 100);
-    assert!(status["counters"]["admissionWaits"].as_u64().unwrap() > 0, "{status}");
+    assert!(
+        status["counters"]["admissionWaits"].as_u64().unwrap() > 0,
+        "{status}"
+    );
     assert_eq!(status["admissionWaiting"], 0);
     assert_eq!(status["pendingUnique"], 0);
 }
@@ -1047,9 +1234,15 @@ async fn hundred_simultaneous_distinct_misses(cache: Arc<Cache>, source: Source,
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn hundred_simultaneous_cold_requests_get_no_busy_answer_from_a_deployed_directory() {
     let (directory, cache) = fixture();
-    let paths: Vec<String> = (0..100).map(|n| format!("assets/c{n}-AbCd{n:04}.js")).collect();
+    let paths: Vec<String> = (0..100)
+        .map(|n| format!("assets/c{n}-AbCd{n:04}.js"))
+        .collect();
     for (n, path) in paths.iter().enumerate() {
-        write(directory.path(), path, format!("chunk {n}").repeat(200).as_bytes());
+        write(
+            directory.path(),
+            path,
+            format!("chunk {n}").repeat(200).as_bytes(),
+        );
     }
     hundred_simultaneous_distinct_misses(cache, Source::Web, paths).await;
 }
@@ -1137,7 +1330,10 @@ fn a_load_started_during_runtime_shutdown_finishes_instead_of_deadlocking() {
     let answer = outcome
         .recv_timeout(Duration::from_secs(10))
         .expect("a load spawned during runtime shutdown deadlocked on the cache lock");
-    assert!(matches!(answer, Some(Err(Busy))), "the cancelled load answers busy: {answer:?}");
+    assert!(
+        matches!(answer, Some(Err(Busy))),
+        "the cancelled load answers busy: {answer:?}"
+    );
     let status = cache.status();
     assert_eq!(status["pendingUnique"], 0, "{status}");
     assert_eq!(status["runningLoads"], 0, "{status}");

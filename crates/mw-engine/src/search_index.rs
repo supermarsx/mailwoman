@@ -143,9 +143,24 @@ pub(crate) fn build_index_doc(
         mailbox_id: mailbox_id.to_string(),
         from: addr_str(&email.from),
         address_version: 1,
-        from_addresses: email.from.iter().flatten().map(|address|address.email.clone()).collect(),
-        to_addresses: email.to.iter().flatten().map(|address|address.email.clone()).collect(),
-        cc_addresses: email.cc.iter().flatten().map(|address|address.email.clone()).collect(),
+        from_addresses: email
+            .from
+            .iter()
+            .flatten()
+            .map(|address| address.email.clone())
+            .collect(),
+        to_addresses: email
+            .to
+            .iter()
+            .flatten()
+            .map(|address| address.email.clone())
+            .collect(),
+        cc_addresses: email
+            .cc
+            .iter()
+            .flatten()
+            .map(|address| address.email.clone())
+            .collect(),
         from_domains: email
             .from
             .iter()
@@ -161,7 +176,11 @@ pub(crate) fn build_index_doc(
         body: body_text(email),
         date: unix_secs(email.received_at.as_deref()),
         sent_at: email.sent_at.as_deref().map(|date| unix_secs(Some(date))),
-        from_address: email.from.as_ref().and_then(|from| from.first()).map(|from| from.email.trim().to_lowercase()),
+        from_address: email
+            .from
+            .as_ref()
+            .and_then(|from| from.first())
+            .map(|from| from.email.trim().to_lowercase()),
         has_attachment: email.has_attachment,
         keywords,
         size: email.size,
@@ -232,7 +251,8 @@ pub(crate) fn build_search_query(
     };
     // Every other condition: the planner's single reading of the filter
     // (t50hp-e31; the same clauses this function built inline before).
-    let Some(conjuncts) = crate::query_plan::filter_conjuncts(filter, Some(account_mailboxes)) else {
+    let Some(conjuncts) = crate::query_plan::filter_conjuncts(filter, Some(account_mailboxes))
+    else {
         return match_nothing(sort);
     };
     let mut clauses = vec![scope];
@@ -243,7 +263,10 @@ pub(crate) fn build_search_query(
 /// The account/mailbox scope of an index query, or `None` when it must match
 /// nothing (see [`build_search_query`]: an empty scope and a folder the account
 /// does not own both match nothing).
-pub(crate) fn scope_expr(account_mailboxes: &[String], scope_mailbox: Option<&str>) -> Option<Expr> {
+pub(crate) fn scope_expr(
+    account_mailboxes: &[String],
+    scope_mailbox: Option<&str>,
+) -> Option<Expr> {
     let owned = |mb: &str| account_mailboxes.iter().any(|m| m == mb);
     match scope_mailbox {
         Some(mb) if owned(mb) => Some(Expr::Clause(Clause::Mailbox(mb.to_string()))),
@@ -285,12 +308,24 @@ pub(crate) fn has_mentions_me(expr: &Expr) -> bool {
 pub(crate) fn expand_mentions_me(expr: &mut Expr, addresses: &[String]) {
     match expr {
         Expr::Clause(Clause::Mention(value)) if value.eq_ignore_ascii_case("me") => {
-            *expr = if addresses.is_empty() { Expr::Not(Box::new(Expr::All)) }
-            else { Expr::Or(addresses.iter().map(|address| Expr::Clause(Clause::Mention(address.to_lowercase()))).collect()) };
+            *expr = if addresses.is_empty() {
+                Expr::Not(Box::new(Expr::All))
+            } else {
+                Expr::Or(
+                    addresses
+                        .iter()
+                        .map(|address| Expr::Clause(Clause::Mention(address.to_lowercase())))
+                        .collect(),
+                )
+            };
         }
-        Expr::And(parts) | Expr::Or(parts) => for part in parts { expand_mentions_me(part, addresses); },
+        Expr::And(parts) | Expr::Or(parts) => {
+            for part in parts {
+                expand_mentions_me(part, addresses);
+            }
+        }
         Expr::Not(inner) => expand_mentions_me(inner, addresses),
-        _ => {},
+        _ => {}
     }
 }
 
@@ -310,9 +345,15 @@ mod tests {
 
     #[test]
     fn mentions_me_expands_only_the_operator_and_keeps_boolean_scope() {
-        let mut expr = mw_search::parse_query("subject:me OR (mentions:me AND -mentions:other@example.org)").unwrap().expr;
+        let mut expr =
+            mw_search::parse_query("subject:me OR (mentions:me AND -mentions:other@example.org)")
+                .unwrap()
+                .expr;
         assert!(has_mentions_me(&expr));
-        expand_mentions_me(&mut expr, &["ME@example.org".into(), "alias@example.org".into()]);
+        expand_mentions_me(
+            &mut expr,
+            &["ME@example.org".into(), "alias@example.org".into()],
+        );
         assert!(!has_mentions_me(&expr));
         let debug = format!("{expr:?}");
         assert!(debug.contains("alias@example.org"));
@@ -335,12 +376,26 @@ mod tests {
             };
             let mut keywords = vec!["$seen".to_string()];
             keywords.extend(list.map(|l| format!("$list:{l}")));
-            build_index_doc(id, "account", "owned", &email, keywords, vec![], String::new(), false, None, None)
+            build_index_doc(
+                id,
+                "account",
+                "owned",
+                &email,
+                keywords,
+                vec![],
+                String::new(),
+                false,
+                None,
+                None,
+            )
         };
         idx.upsert(&doc("urgent", Some("high"), None)).unwrap();
-        idx.upsert(&doc("slow", Some("low"), Some("news.example.org"))).unwrap();
-        idx.upsert(&doc("plain", None, Some("news.example.org"))).unwrap();
-        idx.upsert(&doc("other", None, Some("dev.example.org"))).unwrap();
+        idx.upsert(&doc("slow", Some("low"), Some("news.example.org")))
+            .unwrap();
+        idx.upsert(&doc("plain", None, Some("news.example.org")))
+            .unwrap();
+        idx.upsert(&doc("other", None, Some("dev.example.org")))
+            .unwrap();
         let search = |q: &str| {
             let mut ids = idx
                 .search(
@@ -361,7 +416,9 @@ mod tests {
 
         // A message that replaces another is found by the replaced message's Message-ID.
         let mut replacement = doc("v2", None, None);
-        replacement.keywords.push("$supersedes:v1@example.org".into());
+        replacement
+            .keywords
+            .push("$supersedes:v1@example.org".into());
         idx.upsert(&replacement).unwrap();
         assert_eq!(search("supersedes:<V1@example.org>"), ["v2"]);
         assert!(search("supersedes:v9@example.org").is_empty());
@@ -522,9 +579,28 @@ mod tests {
 }
 
 /// Whether this filter needs punctuation-preserving parsed-address terms.
-pub(crate) fn has_address_glob(filter:&EmailFilter)->bool {
- fn has(expr:&Expr)->bool{match expr{Expr::Clause(Clause::Wildcard{field,value})=>matches!(field,mw_search::TextField::From|mw_search::TextField::To|mw_search::TextField::Cc|mw_search::TextField::All)&&value.contains('@'),Expr::And(items)|Expr::Or(items)=>items.iter().any(has),Expr::Not(inner)=>has(inner),_=>false}}
- filter.text.as_deref().and_then(|text|mw_search::parse_query(text).ok()).is_some_and(|query|has(&query.expr))
+pub(crate) fn has_address_glob(filter: &EmailFilter) -> bool {
+    fn has(expr: &Expr) -> bool {
+        match expr {
+            Expr::Clause(Clause::Wildcard { field, value }) => {
+                matches!(
+                    field,
+                    mw_search::TextField::From
+                        | mw_search::TextField::To
+                        | mw_search::TextField::Cc
+                        | mw_search::TextField::All
+                ) && value.contains('@')
+            }
+            Expr::And(items) | Expr::Or(items) => items.iter().any(has),
+            Expr::Not(inner) => has(inner),
+            _ => false,
+        }
+    }
+    filter
+        .text
+        .as_deref()
+        .and_then(|text| mw_search::parse_query(text).ok())
+        .is_some_and(|query| has(&query.expr))
 }
 
 pub(crate) fn filters_on_attachments(filter: &EmailFilter) -> bool {
@@ -537,13 +613,18 @@ pub(crate) fn filters_on_attachments(filter: &EmailFilter) -> bool {
         }
     }
     filter.has_attachment.is_some()
-        || filter.text.as_deref().and_then(|text| mw_search::parse_query(text).ok())
+        || filter
+            .text
+            .as_deref()
+            .and_then(|text| mw_search::parse_query(text).ok())
             .is_some_and(|query| contains_attachment(&query.expr))
 }
 
 /// A single sender-domain term and SQL metadata can be evaluated from headers.
 pub(crate) fn is_sender_domain_filter(filter: &EmailFilter) -> bool {
-    let Some(text) = &filter.text else { return false };
+    let Some(text) = &filter.text else {
+        return false;
+    };
     let mut metadata = filter.clone();
     metadata.text = None;
     !needs_content_index(&metadata)
@@ -551,4 +632,15 @@ pub(crate) fn is_sender_domain_filter(filter: &EmailFilter) -> bool {
             .is_ok_and(|query| matches!(query.expr, Expr::Clause(Clause::FromDomain(_))))
 }
 
-pub(crate) fn needs_content_index(filter:&EmailFilter)->bool{filter.text.is_some()||filter.from.is_some()||filter.to.is_some()||filter.cc.is_some()||filter.subject.is_some()||filter.body.is_some()||filter.filename.is_some()||filter.has_attachment.is_some()||filter.has_calendar.is_some()||filter.calendar_end_after.is_some()}
+pub(crate) fn needs_content_index(filter: &EmailFilter) -> bool {
+    filter.text.is_some()
+        || filter.from.is_some()
+        || filter.to.is_some()
+        || filter.cc.is_some()
+        || filter.subject.is_some()
+        || filter.body.is_some()
+        || filter.filename.is_some()
+        || filter.has_attachment.is_some()
+        || filter.has_calendar.is_some()
+        || filter.calendar_end_after.is_some()
+}

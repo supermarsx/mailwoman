@@ -108,7 +108,9 @@ fn would_send(tool: &str) -> bool {
     t.contains("send") || t.contains("reply") || t.contains("forward")
 }
 
-fn empty_arguments()->Value { json!({}) }
+fn empty_arguments() -> Value {
+    json!({})
+}
 
 fn clip(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
@@ -139,7 +141,11 @@ pub fn parse_actions(block: &str) -> Vec<ProposedAction> {
         return Vec::new();
     };
     raw.into_iter()
-        .filter(|a| !a.tool.trim().is_empty() && a.arguments.is_object() && a.arguments.to_string().len() <= 16384)
+        .filter(|a| {
+            !a.tool.trim().is_empty()
+                && a.arguments.is_object()
+                && a.arguments.to_string().len() <= 16384
+        })
         .take(MAX_ACTIONS)
         .enumerate()
         .map(|(i, a)| {
@@ -364,4 +370,16 @@ mod tests {
     }
 }
 
-#[cfg(test)]mod structured_action_tests{use super::*;#[test]fn proposal_arguments_are_bounded_objects(){let actions=parse_actions(r#"[{"tool":"mail.search","arguments":{"query":"from:alice"}}]"#);assert_eq!(actions[0].arguments,json!({"query":"from:alice"}));assert!(parse_actions(r#"[{"tool":"mail.archive","arguments":["m1"]}]"#).is_empty());let large=json!([{"tool":"settings.set","arguments":{"value":"x".repeat(16385)}}]);assert!(parse_actions(&large.to_string()).is_empty());}}
+#[cfg(test)]
+mod structured_action_tests {
+    use super::*;
+    #[test]
+    fn proposal_arguments_are_bounded_objects() {
+        let actions =
+            parse_actions(r#"[{"tool":"mail.search","arguments":{"query":"from:alice"}}]"#);
+        assert_eq!(actions[0].arguments, json!({"query":"from:alice"}));
+        assert!(parse_actions(r#"[{"tool":"mail.archive","arguments":["m1"]}]"#).is_empty());
+        let large = json!([{"tool":"settings.set","arguments":{"value":"x".repeat(16385)}}]);
+        assert!(parse_actions(&large.to_string()).is_empty());
+    }
+}

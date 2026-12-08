@@ -653,11 +653,7 @@ async fn carddav_pull_keeps_favourites_and_the_photo_and_sees_deletes() {
     }
     h.fake.put(
         "/book/c1.vcf",
-        &vcard(
-            "ann",
-            "Ann Lee",
-            "X-CUSTOM:keep\r\nCATEGORIES:favorite\r\n",
-        ),
+        &vcard("ann", "Ann Lee", "X-CUSTOM:keep\r\nCATEGORIES:favorite\r\n"),
     );
     h.sync().await;
     let ann_after = h.store.get_contact(&ann.id).await.unwrap().unwrap();

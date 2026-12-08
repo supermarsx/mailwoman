@@ -266,4 +266,3 @@ fn answered_and_forwarded_operators_select_by_keyword() {
     assert_eq!(find(&idx, "is:answered is:forwarded"), ids(&["both"]));
     assert_eq!(find(&idx, "-is:answered"), ids(&["fwd", "plain"]));
 }
-

@@ -256,14 +256,18 @@ impl UploadBackend for FsUploadBackend {
         // Same temp-then-rename as `put`; an aborted write removes the temp file.
         let tmp = dir.join(format!("{storage_key}.tmp"));
         let written = async {
-            let mut file = std::fs::File::create(&tmp).map_err(|e| UploadError::Io(e.to_string()))?;
+            let mut file =
+                std::fs::File::create(&tmp).map_err(|e| UploadError::Io(e.to_string()))?;
             while let Some(part) = parts.next_part().await? {
-                file.write_all(&part).map_err(|e| UploadError::Io(e.to_string()))?;
+                file.write_all(&part)
+                    .map_err(|e| UploadError::Io(e.to_string()))?;
             }
             file.sync_all().map_err(|e| UploadError::Io(e.to_string()))
         }
         .await;
-        match written.and_then(|()| std::fs::rename(&tmp, &path).map_err(|e| UploadError::Io(e.to_string()))) {
+        match written
+            .and_then(|()| std::fs::rename(&tmp, &path).map_err(|e| UploadError::Io(e.to_string())))
+        {
             Ok(()) => Ok(()),
             Err(e) => {
                 let _ = std::fs::remove_file(&tmp);
@@ -338,7 +342,10 @@ pub struct UploadReader {
 }
 
 enum ReadMode {
-    Stream { opener: seal::StreamOpener, parts: Box<dyn PartReader> },
+    Stream {
+        opener: seal::StreamOpener,
+        parts: Box<dyn PartReader>,
+    },
     Whole(Option<Vec<u8>>),
 }
 
@@ -541,7 +548,10 @@ impl Store {
         let storage_key = seal::random_token();
         let blob_id = format!("U{storage_key}");
         let account_key = account_dir_token(account_id);
-        let total = match self.write_streamed(&account_key, &storage_key, body, cap).await? {
+        let total = match self
+            .write_streamed(&account_key, &storage_key, body, cap)
+            .await?
+        {
             Ok(total) => total,
             Err(refused) => return Ok(refused),
         };
@@ -562,7 +572,10 @@ impl Store {
             let _ = self.uploads.delete(&account_key, &storage_key).await;
             return Err(e.into());
         }
-        Ok(StreamedUpload::Stored { blob_id, size: total })
+        Ok(StreamedUpload::Stored {
+            blob_id,
+            size: total,
+        })
     }
 
     /// Seal `body` chunk by chunk into the object `(account_key, storage_key)`.
@@ -590,7 +603,10 @@ impl Store {
             done: false,
             refused: None,
         };
-        let written = self.uploads.put_parts(account_key, storage_key, &mut source).await;
+        let written = self
+            .uploads
+            .put_parts(account_key, storage_key, &mut source)
+            .await;
         let (total, refused) = (source.total, source.refused.take());
         match (written, refused) {
             (_, Some(Refused::TooLarge)) => Ok(Err(StreamedUpload::TooLarge)),
@@ -624,16 +640,27 @@ impl Store {
     }
 
     /// Read a spool back, one chunk at a time.
-    pub async fn spool_reader(&self, account_id: &str, key: &str) -> Result<Option<UploadReader>, StoreError> {
+    pub async fn spool_reader(
+        &self,
+        account_id: &str,
+        key: &str,
+    ) -> Result<Option<UploadReader>, StoreError> {
         self.reader(&spool_dir_token(account_id), key).await
     }
 
     /// Remove a spool. A missing spool is not an error.
     pub async fn spool_delete(&self, account_id: &str, key: &str) -> Result<(), StoreError> {
-        Ok(self.uploads.delete(&spool_dir_token(account_id), key).await?)
+        Ok(self
+            .uploads
+            .delete(&spool_dir_token(account_id), key)
+            .await?)
     }
 
-    async fn reader(&self, account_key: &str, storage_key: &str) -> Result<Option<UploadReader>, StoreError> {
+    async fn reader(
+        &self,
+        account_key: &str,
+        storage_key: &str,
+    ) -> Result<Option<UploadReader>, StoreError> {
         let Some(mut parts) = self.uploads.open_parts(account_key, storage_key).await? else {
             return Ok(None);
         };
@@ -653,7 +680,10 @@ impl Store {
                 ReadMode::Whole(Some(self.key.open_owned(all)?))
             }
         };
-        Ok(Some(UploadReader { mode, pending: None }))
+        Ok(Some(UploadReader {
+            mode,
+            pending: None,
+        }))
     }
 
     /// Resolve an upload for `account_id`, unsealing the object bytes. Account-scoped:
@@ -762,20 +792,20 @@ impl Store {
     ) -> Result<Vec<(String, String, String)>, StoreError> {
         use std::collections::HashSet;
         let cutoff = (Utc::now() - older_than).to_rfc3339();
-        let rows = q(
-            "SELECT blob_id, account_id, storage_key FROM uploaded_blobs WHERE created_at < ?1",
-        )
-        .bind(&cutoff)
-        .fetch_all(&self.backend)
-        .await?;
+        let rows =
+            q("SELECT blob_id, account_id, storage_key FROM uploaded_blobs WHERE created_at < ?1")
+                .bind(&cutoff)
+                .fetch_all(&self.backend)
+                .await?;
         if rows.is_empty() {
             return Ok(Vec::new());
         }
         let mut kept: HashSet<String> = HashSet::new();
         let mut kept_accounts: HashSet<String> = HashSet::new();
-        for r in q("SELECT c.photo_blob_id AS blob_id FROM contacts c WHERE c.photo_blob_id LIKE 'U%'")
-            .fetch_all(&self.backend)
-            .await?
+        for r in
+            q("SELECT c.photo_blob_id AS blob_id FROM contacts c WHERE c.photo_blob_id LIKE 'U%'")
+                .fetch_all(&self.backend)
+                .await?
         {
             kept.insert(r.get_string("blob_id"));
         }
@@ -919,7 +949,8 @@ mod tests {
         ) -> Result<(), UploadError> {
             let mut all = Vec::new();
             while let Some(part) = parts.next_part().await? {
-                self.largest_part.fetch_max(part.len(), std::sync::atomic::Ordering::SeqCst);
+                self.largest_part
+                    .fetch_max(part.len(), std::sync::atomic::Ordering::SeqCst);
                 all.extend_from_slice(&part);
             }
             self.objects.lock().unwrap().insert(key.into(), all);
@@ -942,22 +973,42 @@ mod tests {
             .await
             .unwrap()
             .with_upload_backend(backend.clone());
-        for total in [0usize, 1, seal::STREAM_CHUNK, seal::STREAM_CHUNK + 1, 5 * 1024 * 1024 + 123] {
+        for total in [
+            0usize,
+            1,
+            seal::STREAM_CHUNK,
+            seal::STREAM_CHUNK + 1,
+            5 * 1024 * 1024 + 123,
+        ] {
             let (data, parts) = pieces(total, 7 * 1024);
             let mut body = futures_util::stream::iter(parts);
             let outcome = store
                 .put_upload_stream("acct-a", "application/pdf", &mut body, 50_000_000)
                 .await
                 .unwrap();
-            let StreamedUpload::Stored { blob_id, size } = outcome else { panic!("{total}: {outcome:?}") };
+            let StreamedUpload::Stored { blob_id, size } = outcome else {
+                panic!("{total}: {outcome:?}")
+            };
             assert_eq!(size as usize, total);
             let got = store.get_upload("acct-a", &blob_id).await.unwrap().unwrap();
             assert_eq!(got.bytes, data, "{total} bytes round trip");
             assert_eq!(got.content_type, "application/pdf");
-            assert!(store.get_upload("acct-b", &blob_id).await.unwrap().is_none(), "account-scoped");
+            assert!(
+                store
+                    .get_upload("acct-b", &blob_id)
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "account-scoped"
+            );
         }
-        let largest = backend.largest_part.load(std::sync::atomic::Ordering::SeqCst);
-        assert!(largest <= seal::STREAM_CHUNK + 16, "a part held more than one chunk: {largest}");
+        let largest = backend
+            .largest_part
+            .load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            largest <= seal::STREAM_CHUNK + 16,
+            "a part held more than one chunk: {largest}"
+        );
     }
 
     #[tokio::test]
@@ -973,7 +1024,8 @@ mod tests {
         assert_eq!(outcome, StreamedUpload::TooLarge);
         let left: Vec<_> = walk(&root);
         assert!(left.is_empty(), "no object or temp file left: {left:?}");
-        let mut failing = futures_util::stream::iter(vec![Ok(vec![1u8; 10]), Err("reset".to_string())]);
+        let mut failing =
+            futures_util::stream::iter(vec![Ok(vec![1u8; 10]), Err("reset".to_string())]);
         let outcome = store
             .put_upload_stream("acct-a", "text/plain", &mut failing, 200 * 1024)
             .await
@@ -984,10 +1036,18 @@ mod tests {
     }
 
     fn walk(dir: &Path) -> Vec<PathBuf> {
-        let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
         entries
             .flatten()
-            .flat_map(|e| if e.path().is_dir() { walk(&e.path()) } else { vec![e.path()] })
+            .flat_map(|e| {
+                if e.path().is_dir() {
+                    walk(&e.path())
+                } else {
+                    vec![e.path()]
+                }
+            })
             .collect()
     }
 
@@ -999,7 +1059,11 @@ mod tests {
         let key = ServerKey::generate();
         let (mut sealer, mut object) = key.stream_sealer();
         let chunks: Vec<Vec<u8>> = (0..3)
-            .map(|i| sealer.seal_chunk(&vec![i as u8; seal::STREAM_CHUNK], false).unwrap())
+            .map(|i| {
+                sealer
+                    .seal_chunk(&vec![i as u8; seal::STREAM_CHUNK], false)
+                    .unwrap()
+            })
             .collect();
         for c in &chunks {
             object.extend_from_slice(c);
@@ -1012,7 +1076,10 @@ mod tests {
         let mut flipped = object.clone();
         flipped[head + 10] ^= 1;
         assert!(key.open_upload(flipped).is_err(), "changed byte");
-        assert!(key.open_upload(object[..head + 3 * full].to_vec()).is_err(), "dropped last chunk");
+        assert!(
+            key.open_upload(object[..head + 3 * full].to_vec()).is_err(),
+            "dropped last chunk"
+        );
         let mut swapped = object[..head].to_vec();
         swapped.extend_from_slice(&chunks[1]);
         swapped.extend_from_slice(&chunks[0]);
@@ -1042,7 +1109,14 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(size as usize, data.len());
-        assert!(store.upload_size("acct-a", &format!("U{key}")).await.unwrap().is_none(), "no row");
+        assert!(
+            store
+                .upload_size("acct-a", &format!("U{key}"))
+                .await
+                .unwrap()
+                .is_none(),
+            "no row"
+        );
         let mut reader = store.spool_reader("acct-a", &key).await.unwrap().unwrap();
         let mut back = Vec::new();
         let mut largest = 0;
@@ -1052,7 +1126,10 @@ mod tests {
         }
         assert_eq!(back, data);
         assert!(largest <= seal::STREAM_CHUNK, "{largest}");
-        assert!(store.spool_reader("acct-b", &key).await.unwrap().is_none(), "account-scoped");
+        assert!(
+            store.spool_reader("acct-b", &key).await.unwrap().is_none(),
+            "account-scoped"
+        );
         // Drop the last sealed chunk on disk: reading must fail, not end early.
         let file = walk(&root).into_iter().next().expect("the spool file");
         let bytes = std::fs::read(&file).unwrap();
@@ -1083,10 +1160,20 @@ mod tests {
             .await
             .unwrap()
             .with_upload_backend(Arc::new(Recording::default()));
-        let blob = store.put_upload("acct-a", "text/plain", b"one-shot body").await.unwrap();
+        let blob = store
+            .put_upload("acct-a", "text/plain", b"one-shot body")
+            .await
+            .unwrap();
         let key = blob.trim_start_matches('U');
-        let mut reader = store.reader(&account_dir_token("acct-a"), key).await.unwrap().unwrap();
-        assert_eq!(reader.next_chunk().await.unwrap().unwrap(), b"one-shot body");
+        let mut reader = store
+            .reader(&account_dir_token("acct-a"), key)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            reader.next_chunk().await.unwrap().unwrap(),
+            b"one-shot body"
+        );
         assert!(reader.next_chunk().await.unwrap().is_none());
     }
 
@@ -1343,9 +1430,18 @@ mod tests {
             )
             .await
             .unwrap();
-        let in_draft = store.put_upload(&account, "text/plain", b"draft").await.unwrap();
-        let photo = store.put_upload(&account, "image/png", b"photo").await.unwrap();
-        let unused = store.put_upload(&account, "text/plain", b"unused").await.unwrap();
+        let in_draft = store
+            .put_upload(&account, "text/plain", b"draft")
+            .await
+            .unwrap();
+        let photo = store
+            .put_upload(&account, "image/png", b"photo")
+            .await
+            .unwrap();
+        let unused = store
+            .put_upload(&account, "text/plain", b"unused")
+            .await
+            .unwrap();
 
         let state = serde_json::to_vec(&serde_json::json!({
             "attachments": [{"blobId": in_draft, "name": "a.txt", "size": 5}]
@@ -1380,7 +1476,13 @@ mod tests {
         assert_eq!(store.count_sweepable_uploads(past_all).await.unwrap(), 1);
         assert_eq!(store.sweep_uploads(past_all).await.unwrap(), 1);
         assert!(store.get_upload(&account, &unused).await.unwrap().is_none());
-        assert!(store.get_upload(&account, &in_draft).await.unwrap().is_some());
+        assert!(
+            store
+                .get_upload(&account, &in_draft)
+                .await
+                .unwrap()
+                .is_some()
+        );
         assert!(store.get_upload(&account, &photo).await.unwrap().is_some());
 
         // The draft is saved and its state still names the upload: still kept.
@@ -1399,7 +1501,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(store.sweep_uploads(past_all).await.unwrap(), 1);
-        assert!(store.get_upload(&account, &in_draft).await.unwrap().is_none());
+        assert!(
+            store
+                .get_upload(&account, &in_draft)
+                .await
+                .unwrap()
+                .is_none()
+        );
         assert!(store.get_upload(&account, &photo).await.unwrap().is_some());
 
         let _ = std::fs::remove_dir_all(&root);
@@ -1408,7 +1516,10 @@ mod tests {
     #[test]
     fn upload_ids_are_found_in_editor_state() {
         let id = format!("U{}", "a1".repeat(32));
-        let text = format!("{{\"blobId\":\"{id}\",\"other\":\"U12\",\"x\":\"{}\"}}", "U".repeat(3));
+        let text = format!(
+            "{{\"blobId\":\"{id}\",\"other\":\"U12\",\"x\":\"{}\"}}",
+            "U".repeat(3)
+        );
         assert_eq!(upload_ids_in(text.as_bytes()), vec![id]);
         assert!(upload_ids_in(b"").is_empty());
     }

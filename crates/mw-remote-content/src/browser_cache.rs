@@ -28,7 +28,13 @@ mod tests {
     }
     #[test]
     fn three_years_is_supported_without_changing_link_authorization() {
-        assert_eq!(cache_control(true,MAX_AGE_SECS),"private, max-age=94608000, must-revalidate");
-        assert_eq!(cache_control(true,1),"private, max-age=60, must-revalidate");
+        assert_eq!(
+            cache_control(true, MAX_AGE_SECS),
+            "private, max-age=94608000, must-revalidate"
+        );
+        assert_eq!(
+            cache_control(true, 1),
+            "private, max-age=60, must-revalidate"
+        );
     }
 }

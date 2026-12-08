@@ -677,33 +677,51 @@ async fn live_validated_mail_is_encrypted_across_cache_instances() {
 
     let oversized = format!("{key}:oversized");
     let another = format!("{key}:another");
-    first.insert_mail_bytes_batch(
-        CacheClass::MessageBodies,
-        AccountPosture::Standard,
-        &[
-            (&oversized, PlaintextDerived::new(&[b'x'; 256][..])),
-            (&another, PlaintextDerived::new(b"second batch value".as_slice())),
-        ],
-        256,
-    ).await.unwrap();
-    let mut keys = (0..10).map(|i| format!("{key}:missing:{i}")).collect::<Vec<_>>();
+    first
+        .insert_mail_bytes_batch(
+            CacheClass::MessageBodies,
+            AccountPosture::Standard,
+            &[
+                (&oversized, PlaintextDerived::new(&[b'x'; 256][..])),
+                (
+                    &another,
+                    PlaintextDerived::new(b"second batch value".as_slice()),
+                ),
+            ],
+            256,
+        )
+        .await
+        .unwrap();
+    let mut keys = (0..10)
+        .map(|i| format!("{key}:missing:{i}"))
+        .collect::<Vec<_>>();
     keys[0] = key.clone();
     keys[1] = oversized.clone();
     keys[3] = another.clone();
     keys[9] = key.clone();
-    let results = second.probe_mail_bytes_batch(
-        CacheClass::MessageBodies,
-        &keys,
-        AccountPosture::Standard,
-        128,
-    ).await.unwrap().into_inner();
+    let results = second
+        .probe_mail_bytes_batch(
+            CacheClass::MessageBodies,
+            &keys,
+            AccountPosture::Standard,
+            128,
+        )
+        .await
+        .unwrap()
+        .into_inner();
     let mut expected = vec![None; keys.len()];
     expected[0] = Some(plaintext.to_vec());
     expected[3] = Some(b"second batch value".to_vec());
     expected[9] = Some(plaintext.to_vec());
     assert_eq!(results, expected);
-    first.invalidate_ephemeral(CacheClass::MessageBodies, &oversized).await.unwrap();
-    first.invalidate_ephemeral(CacheClass::MessageBodies, &another).await.unwrap();
+    first
+        .invalidate_ephemeral(CacheClass::MessageBodies, &oversized)
+        .await
+        .unwrap();
+    first
+        .invalidate_ephemeral(CacheClass::MessageBodies, &another)
+        .await
+        .unwrap();
 
     first
         .invalidate_ephemeral(CacheClass::MessageBodies, &key)

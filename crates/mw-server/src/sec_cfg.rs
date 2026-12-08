@@ -75,9 +75,11 @@ pub(crate) async fn values(store: &mw_store::Store, prefix: &'static str) -> Arc
     let rows =
         settings_registry::effective_all(store, &Default::default(), |d| d.key.starts_with(prefix))
             .await;
-    let fresh = rows
-        .ok()
-        .map(|rows| Arc::new(Values::from_pairs(rows.into_iter().map(|r| (r.key, r.value)))));
+    let fresh = rows.ok().map(|rows| {
+        Arc::new(Values::from_pairs(
+            rows.into_iter().map(|r| (r.key, r.value)),
+        ))
+    });
     let mut guard = lock();
     let value = match (fresh, guard.by_store.get(&key)) {
         (Some(v), _) => v,

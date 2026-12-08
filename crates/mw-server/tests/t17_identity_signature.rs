@@ -151,11 +151,19 @@ async fn identity_signature_name_round_trips_through_the_prefs_route() {
         "{}",
         signature.text().await.unwrap()
     );
-    let reply_signature = c.post(format!("{base}/api/account/signatures"))
+    let reply_signature = c
+        .post(format!("{base}/api/account/signatures"))
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
         .json(&json!({"name":"reply-template","body":"Short reply","isDefault":false}))
-        .send().await.unwrap();
-    assert_eq!(reply_signature.status(), 200, "{}", reply_signature.text().await.unwrap());
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        reply_signature.status(),
+        200,
+        "{}",
+        reply_signature.text().await.unwrap()
+    );
 
     // POST an identity carrying signatureName (the 26.16-dropped, 26.17-persisted field).
     // This fixture uses the upstream address so it remains eligible for later
@@ -207,27 +215,78 @@ async fn identity_signature_name_round_trips_through_the_prefs_route() {
         .json(&json!({"id":id,"name":"Work","email":mw_mock_jmap::USER,"signatureName":"work-template","replySignatureName":""}))
         .send().await.unwrap();
     assert_eq!(disabled.status(), 200, "{}", disabled.text().await.unwrap());
-    let disabled:Value = c.get(format!("{base}/api/account/identities")).send().await.unwrap().json().await.unwrap();
-    assert_eq!(disabled["identities"].as_array().unwrap().iter().find(|item|item["id"]==id).unwrap()["replySignatureName"], "");
+    let disabled: Value = c
+        .get(format!("{base}/api/account/identities"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        disabled["identities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap()["replySignatureName"],
+        ""
+    );
     let inherit = c.post(format!("{base}/api/account/identities"))
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
         .json(&json!({"id":id,"name":"Work","email":mw_mock_jmap::USER,"signatureName":"work-template"}))
         .send().await.unwrap();
     assert_eq!(inherit.status(), 200, "{}", inherit.text().await.unwrap());
-    let inherited:Value = c.get(format!("{base}/api/account/identities")).send().await.unwrap().json().await.unwrap();
-    assert!(inherited["identities"].as_array().unwrap().iter().find(|item|item["id"]==id).unwrap().get("replySignatureName").is_none());
+    let inherited: Value = c
+        .get(format!("{base}/api/account/identities"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        inherited["identities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap()
+            .get("replySignatureName")
+            .is_none()
+    );
     let foreign = c.post(format!("{base}/api/account/identities"))
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
         .json(&json!({"id":id,"name":"Work","email":mw_mock_jmap::USER,"replySignatureName":"unowned-template"}))
         .send().await.unwrap();
-    assert!(!foreign.status().is_success(), "unowned reply templates must be refused");
+    assert!(
+        !foreign.status().is_success(),
+        "unowned reply templates must be refused"
+    );
     let reply_only = c.post(format!("{base}/api/account/identities"))
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
         .json(&json!({"id":id,"name":"Work","email":mw_mock_jmap::USER,"signatureName":"","replySignatureName":"reply-template"}))
         .send().await.unwrap();
-    assert_eq!(reply_only.status(), 200, "{}", reply_only.text().await.unwrap());
-    let reply_only:Value = c.get(format!("{base}/api/account/identities")).send().await.unwrap().json().await.unwrap();
-    let reply_only = reply_only["identities"].as_array().unwrap().iter().find(|item|item["id"]==id).unwrap();
+    assert_eq!(
+        reply_only.status(),
+        200,
+        "{}",
+        reply_only.text().await.unwrap()
+    );
+    let reply_only: Value = c
+        .get(format!("{base}/api/account/identities"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let reply_only = reply_only["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == id)
+        .unwrap();
     assert_eq!(reply_only["signatureName"], "");
     assert_eq!(reply_only["replySignatureName"], "reply-template");
 
@@ -364,49 +423,99 @@ async fn large_html_signature_respects_byte_limits_and_preserves_embedded_logos(
     let escaped = serde_json::to_string(&dto).unwrap().replace('A', "\\u0041");
     assert!(escaped.len() > 6 * HTML_LIMIT - 1024);
     assert!(escaped.len() < JSON_LIMIT);
-    let saved = c.post(&url)
+    let saved = c
+        .post(&url)
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
         .header("content-type", "application/json")
-        .body(escaped).send().await.unwrap();
+        .body(escaped)
+        .send()
+        .await
+        .unwrap();
     assert_eq!(saved.status(), 200, "{}", saved.text().await.unwrap());
     let list: Value = c.get(&url).send().await.unwrap().json().await.unwrap();
     let stored = &list["signatures"][0];
     // The sanitizer tidies trailing whitespace, so the padding that fills the byte limit collapses to at most one space.
-    assert_eq!(stored["html"].as_str().unwrap().trim_end(), dto["html"].as_str().unwrap().trim_end(), "the complete raster data URL survives sanitization and persistence");
+    assert_eq!(
+        stored["html"].as_str().unwrap().trim_end(),
+        dto["html"].as_str().unwrap().trim_end(),
+        "the complete raster data URL survives sanitization and persistence"
+    );
     assert_eq!(stored["body"], dto["body"]);
     assert_eq!(stored["text"], dto["text"]);
-    let resaved = c.post(&url)
+    let resaved = c
+        .post(&url)
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
-        .json(stored).send().await.unwrap();
-    assert_eq!(resaved.status(), 200, "stored signatures must save unchanged");
+        .json(stored)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resaved.status(),
+        200,
+        "stored signatures must save unchanged"
+    );
     let mut expansion = dto.clone();
     let expanding_html = format!("<p>{}</p>", "&".repeat(HTML_LIMIT / 2));
     assert!(expanding_html.len() < HTML_LIMIT);
     assert!(mw_sanitize::sanitize_signature_html(&expanding_html).len() > HTML_LIMIT);
     expansion["html"] = json!(expanding_html);
-    let rejected = c.post(&url)
+    let rejected = c
+        .post(&url)
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
-        .json(&expansion).send().await.unwrap();
-    assert_eq!(rejected.status(), 400, "sanitizer expansion must not exceed the stored HTML limit");
+        .json(&expansion)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        rejected.status(),
+        400,
+        "sanitizer expansion must not exceed the stored HTML limit"
+    );
     let unchanged: Value = c.get(&url).send().await.unwrap().json().await.unwrap();
-    assert_eq!(unchanged["signatures"][0]["html"].as_str().unwrap().trim_end(), dto["html"].as_str().unwrap().trim_end());
+    assert_eq!(
+        unchanged["signatures"][0]["html"]
+            .as_str()
+            .unwrap()
+            .trim_end(),
+        dto["html"].as_str().unwrap().trim_end()
+    );
     for field in ["html", "body", "text"] {
         let mut oversized = dto.clone();
         oversized[field] = json!(format!("{}x", oversized[field].as_str().unwrap()));
-        let rejected = c.post(&url)
+        let rejected = c
+            .post(&url)
             .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
-            .json(&oversized).send().await.unwrap();
-        assert_eq!(rejected.status(), 400, "one byte over the {field} limit must be refused");
+            .json(&oversized)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            rejected.status(),
+            400,
+            "one byte over the {field} limit must be refused"
+        );
     }
-    let oversized_envelope = c.post(&url)
+    let oversized_envelope = c
+        .post(&url)
         .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
         .header("content-type", "application/json")
-        .body(" ".repeat(JSON_LIMIT + 1)).send().await.unwrap();
+        .body(" ".repeat(JSON_LIMIT + 1))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(oversized_envelope.status(), 413);
-    let anonymous = client().post(&url)
+    let anonymous = client()
+        .post(&url)
         .header("content-type", "application/json")
-        .body("invalid JSON").send().await.unwrap();
-    assert_eq!(anonymous.status(), 401, "authentication must run before JSON extraction");
+        .body("invalid JSON")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        anonymous.status(),
+        401,
+        "authentication must run before JSON extraction"
+    );
 }
 
 #[tokio::test]
@@ -449,16 +558,27 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
         async move {
             let r = post(body).await;
             assert_eq!(r.status(), 200);
-            r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string()
+            r.json::<Value>().await.unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string()
         }
     };
-    let first = create(json!({"name":"Me","email":"me@example.test","replyTo":"help@example.test"})).await;
+    let first =
+        create(json!({"name":"Me","email":"me@example.test","replyTo":"help@example.test"})).await;
     let second = create(json!({"name":"Other","email":"other@example.test"})).await;
     let rows = list().await;
     let default_of = |rows: &[Value]| -> Vec<String> {
-        rows.iter().filter(|r| r["isDefault"] == true).map(|r| r["id"].as_str().unwrap().to_string()).collect()
+        rows.iter()
+            .filter(|r| r["isDefault"] == true)
+            .map(|r| r["id"].as_str().unwrap().to_string())
+            .collect()
     };
-    assert_eq!(default_of(&rows), [first.clone()], "the first identity is the default");
+    assert_eq!(
+        default_of(&rows),
+        [first.clone()],
+        "the first identity is the default"
+    );
 
     let made = c
         .post(format!("{base}/api/account/identities/{second}/default"))
@@ -477,19 +597,42 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
     assert_eq!(missing.status(), 404);
 
     // Variants: label required, base must exist, no nesting.
-    assert_eq!(post(json!({"name":"V","email":"v@example.test","variantOf":first})).await.status(), 400);
-    assert_eq!(post(json!({"name":"V","email":"v@example.test","variantOf":"nope","label":"X"})).await.status(), 400);
-    assert_eq!(post(json!({"name":"V","email":"v@example.test","label":"X"})).await.status(), 400);
-    let variant = create(json!({"name":"Me (news)","email":"me@example.test","variantOf":first,"label":"News"})).await;
     assert_eq!(
-        post(json!({"name":"W","email":"w@example.test","variantOf":variant,"label":"Nested"})).await.status(),
+        post(json!({"name":"V","email":"v@example.test","variantOf":first}))
+            .await
+            .status(),
+        400
+    );
+    assert_eq!(
+        post(json!({"name":"V","email":"v@example.test","variantOf":"nope","label":"X"}))
+            .await
+            .status(),
+        400
+    );
+    assert_eq!(
+        post(json!({"name":"V","email":"v@example.test","label":"X"}))
+            .await
+            .status(),
+        400
+    );
+    let variant = create(
+        json!({"name":"Me (news)","email":"me@example.test","variantOf":first,"label":"News"}),
+    )
+    .await;
+    assert_eq!(
+        post(json!({"name":"W","email":"w@example.test","variantOf":variant,"label":"Nested"}))
+            .await
+            .status(),
         400
     );
     let rows = list().await;
     let v = rows.iter().find(|r| r["id"] == variant.as_str()).unwrap();
     assert_eq!(v["variantOf"], first.as_str());
     assert_eq!(v["label"], "News");
-    assert!(v.get("replyTo").is_none(), "REST returns raw fields; the client resolves inheritance");
+    assert!(
+        v.get("replyTo").is_none(),
+        "REST returns raw fields; the client resolves inheritance"
+    );
 
     // A base with variants needs a choice.
     let refused = c
@@ -501,7 +644,9 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
     assert_eq!(refused.status(), 409);
     assert_eq!(refused.json::<Value>().await.unwrap()["variants"], 1);
     let promoted = c
-        .delete(format!("{base}/api/account/identities/{first}?variants=promote"))
+        .delete(format!(
+            "{base}/api/account/identities/{first}?variants=promote"
+        ))
         .header(h, &authority)
         .send()
         .await
@@ -510,7 +655,10 @@ async fn identity_default_and_variants_work_through_the_prefs_routes() {
     let rows = list().await;
     let v = rows.iter().find(|r| r["id"] == variant.as_str()).unwrap();
     assert!(v.get("variantOf").is_none());
-    assert_eq!(v["replyTo"], "help@example.test", "promotion copies inherited fields");
+    assert_eq!(
+        v["replyTo"], "help@example.test",
+        "promotion copies inherited fields"
+    );
     assert_eq!(default_of(&rows), [second.clone()]);
 
     // Deleting the default promotes another.

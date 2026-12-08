@@ -113,9 +113,23 @@ pub fn subject_hash(key: &[u8; 32], address: &str) -> String {
 }
 
 /// The stable pseudonym of a value under one key generation.
-pub fn pseudonym(key: &[u8; 32], generation: i64, kind: &str, value: &str, algorithm: &str) -> String {
-    let len = if algorithm == "hmac-sha256-32" { 32 } else { 16 };
-    let norm = if kind == "person" { normalise(value) } else { value.to_string() };
+pub fn pseudonym(
+    key: &[u8; 32],
+    generation: i64,
+    kind: &str,
+    value: &str,
+    algorithm: &str,
+) -> String {
+    let len = if algorithm == "hmac-sha256-32" {
+        32
+    } else {
+        16
+    };
+    let norm = if kind == "person" {
+        normalise(value)
+    } else {
+        value.to_string()
+    };
     let h = hex(&mac(key, kind, &norm));
     format!("scrubbed-{generation}-{}", &h[..len])
 }
@@ -210,11 +224,12 @@ impl Store {
 
     /// The newest key generation, created on first use.
     pub async fn scrub_key_current(&self, now: i64) -> Result<(i64, [u8; 32]), StoreError> {
-        if let Some(generation) = q("SELECT COALESCE(MAX(gen),0) FROM scrub_key WHERE retired_at IS NULL")
-            .fetch_scalar_i64(&self.backend)
-            .await
-            .ok()
-            .filter(|g| *g > 0)
+        if let Some(generation) =
+            q("SELECT COALESCE(MAX(gen),0) FROM scrub_key WHERE retired_at IS NULL")
+                .fetch_scalar_i64(&self.backend)
+                .await
+                .ok()
+                .filter(|g| *g > 0)
             && let Some(k) = self.scrub_key_get(generation).await?
         {
             return Ok((generation, k));
@@ -244,7 +259,11 @@ impl Store {
 
     /// Add a new generation and retire the previous ones. A retired generation is
     /// destroyed `retain_days` later (`None` keeps it).
-    pub async fn scrub_rotate(&self, now: i64, retain_days: Option<i64>) -> Result<i64, StoreError> {
+    pub async fn scrub_rotate(
+        &self,
+        now: i64,
+        retain_days: Option<i64>,
+    ) -> Result<i64, StoreError> {
         let next = q("SELECT COALESCE(MAX(gen),0) FROM scrub_key")
             .fetch_scalar_i64(&self.backend)
             .await?
@@ -273,33 +292,37 @@ impl Store {
     }
 
     pub async fn scrub_key_infos(&self) -> Result<Vec<KeyInfo>, StoreError> {
-        Ok(q("SELECT gen,created_at,retired_at,destroy_after FROM scrub_key ORDER BY gen")
-            .fetch_all(&self.backend)
-            .await?
-            .iter()
-            .map(|r| KeyInfo {
-                generation: r.get_i64("gen"),
-                created_at: r.get_i64("created_at"),
-                retired_at: r.get_opt_i64("retired_at"),
-                destroy_after: r.get_opt_i64("destroy_after"),
-            })
-            .collect())
+        Ok(
+            q("SELECT gen,created_at,retired_at,destroy_after FROM scrub_key ORDER BY gen")
+                .fetch_all(&self.backend)
+                .await?
+                .iter()
+                .map(|r| KeyInfo {
+                    generation: r.get_i64("gen"),
+                    created_at: r.get_i64("created_at"),
+                    retired_at: r.get_opt_i64("retired_at"),
+                    destroy_after: r.get_opt_i64("destroy_after"),
+                })
+                .collect(),
+        )
     }
 
     /// Key rows as stored, for carrying to a restored store.
     pub async fn scrub_key_rows(&self) -> Result<Vec<KeyRow>, StoreError> {
-        Ok(q("SELECT gen,sealed_key,created_at,retired_at,destroy_after FROM scrub_key ORDER BY gen")
-            .fetch_all(&self.backend)
-            .await?
-            .iter()
-            .map(|r| KeyRow {
-                generation: r.get_i64("gen"),
-                sealed_key: r.get_blob("sealed_key"),
-                created_at: r.get_i64("created_at"),
-                retired_at: r.get_opt_i64("retired_at"),
-                destroy_after: r.get_opt_i64("destroy_after"),
-            })
-            .collect())
+        Ok(q(
+            "SELECT gen,sealed_key,created_at,retired_at,destroy_after FROM scrub_key ORDER BY gen",
+        )
+        .fetch_all(&self.backend)
+        .await?
+        .iter()
+        .map(|r| KeyRow {
+            generation: r.get_i64("gen"),
+            sealed_key: r.get_blob("sealed_key"),
+            created_at: r.get_i64("created_at"),
+            retired_at: r.get_opt_i64("retired_at"),
+            destroy_after: r.get_opt_i64("destroy_after"),
+        })
+        .collect())
     }
 
     /// Insert a key generation taken from another store sealed with the same
@@ -325,8 +348,14 @@ impl Store {
         now: i64,
     ) -> Result<i64, StoreError> {
         let (generation, key) = self.scrub_key_current(now).await?;
-        self.erasure_tombstone_add(&subject_hash(&key, address), generation, scope, request_id, now)
-            .await
+        self.erasure_tombstone_add(
+            &subject_hash(&key, address),
+            generation,
+            scope,
+            request_id,
+            now,
+        )
+        .await
     }
 
     // ---- the scrub -------------------------------------------------------------
@@ -370,7 +399,8 @@ impl Store {
         raw.retain(|s| s.trim().len() >= 4);
         raw.sort();
         raw.dedup();
-        let needles: Vec<(String, String)> = raw.iter().map(|n| (n.clone(), person.clone())).collect();
+        let needles: Vec<(String, String)> =
+            raw.iter().map(|n| (n.clone(), person.clone())).collect();
 
         for t in TARGETS {
             for (needle, _) in &needles {
@@ -384,7 +414,8 @@ impl Store {
                 };
                 for r in rows {
                     let id = r.get_string("id");
-                    let old: Vec<Option<String>> = t.cols.iter().map(|c| r.get_opt_string(c)).collect();
+                    let old: Vec<Option<String>> =
+                        t.cols.iter().map(|c| r.get_opt_string(c)).collect();
                     let mut new: Vec<Option<String>> = old
                         .iter()
                         .map(|v| v.as_ref().map(|s| replace_needles(s, &needles)))
@@ -450,8 +481,14 @@ impl Store {
         }
         if !opts.dry_run && opts.tombstone && report.errors.is_empty() {
             report.tombstone_seq = Some(
-                self.erasure_tombstone_add(&subject_hash(&key, &p.address), generation, "scrub", request_id, now)
-                    .await?,
+                self.erasure_tombstone_add(
+                    &subject_hash(&key, &p.address),
+                    generation,
+                    "scrub",
+                    request_id,
+                    now,
+                )
+                .await?,
             );
         }
         Ok(report)
@@ -546,7 +583,8 @@ impl Store {
             .await?;
         rep.head_matches = match (&head, &prev) {
             (Some(h), Some((seq, hash))) => {
-                h.get_i64("last_id") == *seq && h.get_opt_string("hash").as_deref() == Some(hash.as_str())
+                h.get_i64("last_id") == *seq
+                    && h.get_opt_string("hash").as_deref() == Some(hash.as_str())
             }
             (None, None) => true,
             // Rows exist but were never sealed into a head: nothing to compare.
@@ -575,14 +613,21 @@ impl Store {
         let mut seen: std::collections::BTreeSet<String> = Default::default();
         for (needle, _) in needles {
             let pat = like_escape(needle);
-            let rows = q(CHAIN_SELECT_MATCHING).bind(&pat).fetch_all(&self.backend).await?;
+            let rows = q(CHAIN_SELECT_MATCHING)
+                .bind(&pat)
+                .fetch_all(&self.backend)
+                .await?;
             for r in rows {
                 let mut row = chain_row(&r);
                 if !seen.insert(row.id.clone()) {
                     continue;
                 }
                 let before = row.clone();
-                let actor_hit = needles.iter().any(|(n, _)| row.actor.to_ascii_lowercase().contains(&n.to_ascii_lowercase()));
+                let actor_hit = needles.iter().any(|(n, _)| {
+                    row.actor
+                        .to_ascii_lowercase()
+                        .contains(&n.to_ascii_lowercase())
+                });
                 row.actor = replace_needles(&row.actor, needles);
                 row.target = row.target.map(|t| replace_needles(&t, needles));
                 row.detail_json = replace_needles(&row.detail_json, needles);
@@ -621,7 +666,10 @@ impl Store {
             .fetch_opt_scalar_string(&self.backend)
             .await?;
         // Re-seal from the first changed row to the end.
-        let rows = q(CHAIN_SELECT_FROM).bind(from).fetch_all(&self.backend).await?;
+        let rows = q(CHAIN_SELECT_FROM)
+            .bind(from)
+            .fetch_all(&self.backend)
+            .await?;
         let mut prev: Option<(i64, String)> = None;
         let mut last_seq = from;
         let mut new_head = None;
@@ -776,17 +824,29 @@ mod tests {
         let k1 = [1u8; 32];
         let k2 = [2u8; 32];
         let a = pseudonym(&k1, 1, "person", "Ana@Example.org", DEFAULT_ALGORITHM);
-        assert_eq!(a, pseudonym(&k1, 1, "person", " ana@example.org ", DEFAULT_ALGORITHM));
-        assert_ne!(a, pseudonym(&k2, 1, "person", "ana@example.org", DEFAULT_ALGORITHM));
+        assert_eq!(
+            a,
+            pseudonym(&k1, 1, "person", " ana@example.org ", DEFAULT_ALGORITHM)
+        );
+        assert_ne!(
+            a,
+            pseudonym(&k2, 1, "person", "ana@example.org", DEFAULT_ALGORITHM)
+        );
         assert!(a.starts_with("scrubbed-1-") && a.len() == "scrubbed-1-".len() + 16);
         assert!(!a.contains("ana"));
-        assert_eq!(pseudonym(&k1, 1, "person", "x@y.z", "hmac-sha256-32").len(), "scrubbed-1-".len() + 32);
+        assert_eq!(
+            pseudonym(&k1, 1, "person", "x@y.z", "hmac-sha256-32").len(),
+            "scrubbed-1-".len() + 32
+        );
     }
 
     #[test]
     fn needles_replace_case_insensitively() {
         let n = vec![("ana@example.org".to_string(), "P".to_string())];
-        assert_eq!(replace_needles("a ANA@example.org b ana@example.org", &n), "a P b P");
+        assert_eq!(
+            replace_needles("a ANA@example.org b ana@example.org", &n),
+            "a P b P"
+        );
         assert_eq!(like_escape("a_b%c"), "%a!_b!%c%");
     }
 }

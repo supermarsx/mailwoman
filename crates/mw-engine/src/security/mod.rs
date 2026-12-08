@@ -24,8 +24,8 @@
 //! signing happen in the browser WASM worker, never here.
 
 pub mod convert;
-pub mod dispatch;
 pub(crate) mod cpu_work;
+pub mod dispatch;
 pub mod dlp;
 pub mod geoip;
 pub mod geoip_fixture;

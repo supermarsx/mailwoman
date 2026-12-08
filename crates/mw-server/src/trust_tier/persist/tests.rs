@@ -57,7 +57,14 @@ fn a_tampered_truncated_or_foreign_snapshot_is_rejected() {
     assert_eq!(open(&edited, &KEY).err(), Some(Reject::Mac));
     // Edit the MAC.
     let mut bad_mac = raw.clone();
-    bad_mac.replace_range(PREFIX_V1.len()..PREFIX_V1.len() + 1, if &raw[PREFIX_V1.len()..PREFIX_V1.len() + 1] == "0" { "1" } else { "0" });
+    bad_mac.replace_range(
+        PREFIX_V1.len()..PREFIX_V1.len() + 1,
+        if &raw[PREFIX_V1.len()..PREFIX_V1.len() + 1] == "0" {
+            "1"
+        } else {
+            "0"
+        },
+    );
     assert_eq!(open(&bad_mac, &KEY).err(), Some(Reject::Mac));
     // Cut off.
     assert!(open(&raw[..raw.len() - 5], &KEY).is_err());
@@ -114,7 +121,9 @@ fn entries_past_the_window_are_dropped_at_save_and_at_load() {
 #[test]
 fn the_capacity_keeps_the_newest_entries() {
     let now = 5000;
-    let rows: Vec<(String, i64)> = (0..20).map(|i| (format!("192.0.2.{i}"), now - 100 + i)).collect();
+    let rows: Vec<(String, i64)> = (0..20)
+        .map(|i| (format!("192.0.2.{i}"), now - 100 + i))
+        .collect();
     let refs: Vec<(&str, i64)> = rows.iter().map(|(a, t)| (a.as_str(), *t)).collect();
     let k = table(&refs);
     let raw = sealed(&k, now, DAY, 5);
@@ -157,7 +166,10 @@ fn a_forgotten_time_discards_older_entries_everywhere() {
     let now = 10_000;
     let raw = sealed(&table(&[("192.0.2.1", now - 500)]), now, DAY, 100);
     let mut k = KnownStore::from_parts(SALT, HashMap::new(), HashMap::new(), now - 100);
-    assert_eq!(k.merge_restored(open(&raw, &KEY).unwrap(), now, DAY, 100), 0);
+    assert_eq!(
+        k.merge_restored(open(&raw, &KEY).unwrap(), now, DAY, 100),
+        0
+    );
     assert_eq!(k.len(), 0);
     // A snapshot that carries the cut-off passes it on.
     let cleared = KnownStore::from_parts(SALT, HashMap::new(), HashMap::new(), now - 100);
@@ -188,7 +200,10 @@ fn hashes_are_stable_for_one_server_key_and_differ_across_keys() {
     assert_eq!(a.key(ip("203.0.113.5")), b.key(ip("203.0.113.5")));
     assert_ne!(a.key(ip("203.0.113.5")), c.key(ip("203.0.113.5")));
     // The process-random salt of `new()` is not what a store-bound table uses.
-    assert_ne!(a.key(ip("203.0.113.5")), KnownStore::new().key(ip("203.0.113.5")));
+    assert_ne!(
+        a.key(ip("203.0.113.5")),
+        KnownStore::new().key(ip("203.0.113.5"))
+    );
 }
 
 async fn fresh_store(key: &mw_store::ServerKey) -> mw_store::Store {
@@ -209,7 +224,10 @@ async fn a_store_backed_save_survives_a_restart_and_only_writes_when_changed() {
     // Hashes come from the server key, so a second store with the same key agrees.
     let twin = fresh_store(&key).await;
     assert_eq!(salt(&store), salt(&twin));
-    assert_ne!(salt(&store), salt(&fresh_store(&mw_store::ServerKey::generate()).await));
+    assert_ne!(
+        salt(&store),
+        salt(&fresh_store(&mw_store::ServerKey::generate()).await)
+    );
 
     // Nothing changed yet: no write.
     assert_eq!(save(&store, false).await, Ok(Saved::Skipped));
@@ -223,7 +241,10 @@ async fn a_store_backed_save_survives_a_restart_and_only_writes_when_changed() {
     assert!(status().last_saved.is_some());
     // Unchanged again: skipped, row untouched.
     assert_eq!(save(&store, false).await, Ok(Saved::Skipped));
-    assert_eq!(store.get_setting(SETTING_KEY).await.unwrap().unwrap(), first);
+    assert_eq!(
+        store.get_setting(SETTING_KEY).await.unwrap().unwrap(),
+        first
+    );
 
     // "Restart": a cold table, then the saved copy is loaded.
     restart(&store);
@@ -241,7 +262,10 @@ async fn a_store_backed_save_survives_a_restart_and_only_writes_when_changed() {
     restore(&other, &policy).await;
     assert_eq!(status().entries, 0);
     // Garbage in the row is ignored too.
-    other.set_setting(SETTING_KEY, "not a snapshot").await.unwrap();
+    other
+        .set_setting(SETTING_KEY, "not a snapshot")
+        .await
+        .unwrap();
     restore(&other, &policy).await;
     assert_eq!(status().entries, 0);
 }
@@ -276,13 +300,19 @@ async fn persistence_off_writes_nothing_and_loads_nothing() {
     {
         let mut state = cache().state.write().unwrap();
         let epoch = state.epoch;
-        let revision = state.values.get(&store.instance_id()).and_then(|entry| entry.revision);
-        state.values.insert(store.instance_id(), Cached {
-            at: Instant::now(),
-            epoch,
-            revision,
-            value: off.clone(),
-        });
+        let revision = state
+            .values
+            .get(&store.instance_id())
+            .and_then(|entry| entry.revision);
+        state.values.insert(
+            store.instance_id(),
+            Cached {
+                at: Instant::now(),
+                epoch,
+                revision,
+                value: off.clone(),
+            },
+        );
     }
     record_success(ip("198.51.100.41"), "someone");
     let before = store.get_setting(SETTING_KEY).await.unwrap();
@@ -296,13 +326,19 @@ async fn persistence_off_writes_nothing_and_loads_nothing() {
     {
         let mut state = cache().state.write().unwrap();
         let epoch = state.epoch;
-        let revision = state.values.get(&store.instance_id()).and_then(|entry| entry.revision);
-        state.values.insert(store.instance_id(), Cached {
-            at: Instant::now(),
-            epoch,
-            revision,
-            value: on,
-        });
+        let revision = state
+            .values
+            .get(&store.instance_id())
+            .and_then(|entry| entry.revision);
+        state.values.insert(
+            store.instance_id(),
+            Cached {
+                at: Instant::now(),
+                epoch,
+                revision,
+                value: on,
+            },
+        );
     }
 }
 

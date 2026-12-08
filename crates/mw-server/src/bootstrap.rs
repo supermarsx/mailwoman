@@ -55,7 +55,11 @@ pub(crate) struct Section {
 }
 
 const fn section(name: &'static str, path: &'static str) -> Section {
-    Section { name, path, target: Target::Path }
+    Section {
+        name,
+        path,
+        target: Target::Path,
+    }
 }
 
 /// Response order. Independent sections may start alongside `me`.
@@ -198,14 +202,29 @@ async fn collect(response: Response) -> Outcome {
             let v = v.trim_start().to_ascii_lowercase();
             v.starts_with("application/json") || v.starts_with("application/problem+json")
         });
-    let set_cookie = headers.get_all(header::SET_COOKIE).iter().cloned().collect();
-    let body = to_bytes(response.into_body(), SECTION_BODY_LIMIT).await.ok();
-    Outcome { status, etag, json, body, set_cookie }
+    let set_cookie = headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .cloned()
+        .collect();
+    let body = to_bytes(response.into_body(), SECTION_BODY_LIMIT)
+        .await
+        .ok();
+    Outcome {
+        status,
+        etag,
+        json,
+        body,
+        set_cookie,
+    }
 }
 
 /// Send one sub-request through the router from a fresh task.
 async fn dispatch(router: axum::Router, request: Request) -> Outcome {
-    let response = router.oneshot(request).await.unwrap_or_else(|never| match never {});
+    let response = router
+        .oneshot(request)
+        .await
+        .unwrap_or_else(|never| match never {});
     collect(response).await
 }
 
@@ -222,7 +241,10 @@ fn section_etag(outcome: &Outcome) -> Option<String> {
     if let Some(etag) = &outcome.etag {
         return Some(etag.clone());
     }
-    outcome.body.as_ref().map(|b| format!("\"{}\"", strong_hash(b)))
+    outcome
+        .body
+        .as_ref()
+        .map(|b| format!("\"{}\"", strong_hash(b)))
 }
 
 /// The `me` section's account id, used for the one dependent target.
@@ -245,7 +267,10 @@ pub(crate) fn forwarded_cookies(name: &str, outcome: &Outcome) -> Vec<HeaderValu
     outcome
         .set_cookie
         .iter()
-        .filter(|v| v.to_str().is_ok_and(|s| s.trim_start().starts_with(&prefix)))
+        .filter(|v| {
+            v.to_str()
+                .is_ok_and(|s| s.trim_start().starts_with(&prefix))
+        })
         .cloned()
         .collect()
 }
@@ -340,7 +365,9 @@ pub(crate) async fn run_sections(
     let mut tasks = tokio::task::JoinSet::new();
     let me_request = sub_request(&SECTIONS[0], None, outer_uri, version, headers, peer);
     let me_router = router.clone();
-    let me_task = tasks.spawn(async move { (0, dispatch(me_router, me_request).await) }).id();
+    let me_task = tasks
+        .spawn(async move { (0, dispatch(me_router, me_request).await) })
+        .id();
     let mut account = None;
     let mut next = 1;
     loop {
@@ -361,7 +388,9 @@ pub(crate) async fn run_sections(
             tasks.spawn(async move { (index, dispatch(router, request).await) });
             next += 1;
         }
-        let Some(joined) = tasks.join_next().await else { break };
+        let Some(joined) = tasks.join_next().await else {
+            break;
+        };
         match joined {
             Ok((index, outcome)) => {
                 if index == 0 {
@@ -440,7 +469,10 @@ fn respond(
         response
     };
     let headers = response.headers_mut();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(CACHE_CONTROL));
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(CACHE_CONTROL),
+    );
     headers.insert(header::VARY, HeaderValue::from_static(VARY));
     if let Some(tag) = tag {
         headers.insert(header::ETAG, tag);

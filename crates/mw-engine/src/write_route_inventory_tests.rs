@@ -11,7 +11,9 @@ struct WriteBackend(AtomicU32);
 #[async_trait::async_trait]
 impl AccountBackend for WriteBackend {
     async fn capabilities(&self) -> crate::backend::Result<crate::backend::BackendCaps> {
-        Err(crate::backend::EngineError::Unsupported("capabilities".into()))
+        Err(crate::backend::EngineError::Unsupported(
+            "capabilities".into(),
+        ))
     }
     async fn list_mailboxes(&self) -> crate::backend::Result<Vec<crate::backend::RawMailbox>> {
         Ok(Vec::new())
@@ -23,7 +25,10 @@ impl AccountBackend for WriteBackend {
     ) -> crate::backend::Result<crate::backend::MailboxDelta> {
         Err(crate::backend::EngineError::Unsupported("sync".into()))
     }
-    async fn fetch_raw(&self, _: &[crate::backend::MessageRef]) -> crate::backend::Result<Vec<crate::backend::RawMessage>> {
+    async fn fetch_raw(
+        &self,
+        _: &[crate::backend::MessageRef],
+    ) -> crate::backend::Result<Vec<crate::backend::RawMessage>> {
         Err(crate::backend::EngineError::Unsupported("fetch".into()))
     }
     async fn store_flags(
@@ -39,8 +44,14 @@ impl AccountBackend for WriteBackend {
         refs: &[crate::backend::MessageRef],
         to: &crate::backend::RawMailboxRef,
     ) -> crate::backend::Result<crate::backend::MoveOutcome> {
-        let uids = refs.iter().map(|_| self.0.fetch_add(1, Ordering::Relaxed)).collect();
-        Ok(crate::backend::MoveOutcome::Uidplus { uidvalidity: to.uidvalidity, uids })
+        let uids = refs
+            .iter()
+            .map(|_| self.0.fetch_add(1, Ordering::Relaxed))
+            .collect();
+        Ok(crate::backend::MoveOutcome::Uidplus {
+            uidvalidity: to.uidvalidity,
+            uids,
+        })
     }
     async fn append(
         &self,
@@ -54,10 +65,16 @@ impl AccountBackend for WriteBackend {
             uid: self.0.fetch_add(1, Ordering::Relaxed),
         })
     }
-    async fn expunge_messages(&self, _: &[crate::backend::MessageRef]) -> crate::backend::Result<()> {
+    async fn expunge_messages(
+        &self,
+        _: &[crate::backend::MessageRef],
+    ) -> crate::backend::Result<()> {
         Ok(())
     }
-    async fn watch(&self, _: crate::backend::ChangeSink) -> crate::backend::Result<crate::backend::WatchHandle> {
+    async fn watch(
+        &self,
+        _: crate::backend::ChangeSink,
+    ) -> crate::backend::Result<crate::backend::WatchHandle> {
         Err(crate::backend::EngineError::Unsupported("watch".into()))
     }
     // As the rig's fixture backend (native_fixture_backend.rs).
@@ -67,12 +84,20 @@ impl AccountBackend for WriteBackend {
 }
 
 fn shape(sql: &str) -> String {
-    sql.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect()
+    sql.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(160)
+        .collect()
 }
 
 async fn mailbox(hot: &Hot, role: &str) -> String {
     let response = hot
-        .send(&hot.a, vec![json!(["Mailbox/get", {"accountId": hot.a, "properties": ["id", "role"]}, "m"])])
+        .send(
+            &hot.a,
+            vec![json!(["Mailbox/get", {"accountId": hot.a, "properties": ["id", "role"]}, "m"])],
+        )
         .await;
     method_responses(&response)[0][1]["list"]
         .as_array()
@@ -89,18 +114,54 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
     let (response, stmts) = counted(&hot.threads, hot.send(&hot.a, calls)).await;
     let all: Vec<String> = stmts.0.iter().map(|s| shape(&s.sql)).collect();
     if route == "move" {
-        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,")).count(), 1);
-        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM")).count(), 1, "{all:#?}");
-        assert!(!all.iter().any(|sql| sql.starts_with("SELECT id, account_id, name, role, uidvalidity, uidnext, highestmodseq,")), "{all:#?}");
+        assert_eq!(
+            all.iter()
+                .filter(|sql| sql.starts_with(
+                    "SELECT m.stable_id, m.account_id, m.mailbox_id, m.uid, m.uidvalidity,"
+                ))
+                .count(),
+            1
+        );
+        assert_eq!(
+            all.iter()
+                .filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM"))
+                .count(),
+            1,
+            "{all:#?}"
+        );
+        assert!(
+            !all.iter().any(|sql| sql.starts_with(
+                "SELECT id, account_id, name, role, uidvalidity, uidnext, highestmodseq,"
+            )),
+            "{all:#?}"
+        );
     }
     if route == "keywords" {
-        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM")).count(), 1, "{all:#?}");
+        assert_eq!(
+            all.iter()
+                .filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM"))
+                .count(),
+            1,
+            "{all:#?}"
+        );
     }
     if route == "goal-mix-write (2 set + 2 get)" {
-        assert_eq!(all.iter().filter(|sql| sql.starts_with("SELECT 'member' AS family")).count(), 2, "{all:#?}");
+        assert_eq!(
+            all.iter()
+                .filter(|sql| sql.starts_with("SELECT 'member' AS family"))
+                .count(),
+            2,
+            "{all:#?}"
+        );
     }
-    let commits = all.iter().filter(|s| s.eq_ignore_ascii_case("COMMIT")).count();
-    let begins = all.iter().filter(|s| s.to_ascii_uppercase().starts_with("BEGIN")).count();
+    let commits = all
+        .iter()
+        .filter(|s| s.eq_ignore_ascii_case("COMMIT"))
+        .count();
+    let begins = all
+        .iter()
+        .filter(|s| s.to_ascii_uppercase().starts_with("BEGIN"))
+        .count();
     println!(
         "WRITE_INVENTORY {}",
         json!({"backend": backend, "route": route, "statements": all.len(), "begins": begins, "commits": commits, "sql": all})
@@ -136,11 +197,22 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
         // One transaction: the thread row, the body, the message, its change
         // rows and its index journal row commit together.
         assert_eq!(commits, 1, "{all:#?}");
-        assert!(all.iter().all(|sql| !sql.contains("message_body_cache_lease")), "{all:#?}");
+        assert!(
+            all.iter()
+                .all(|sql| !sql.contains("message_body_cache_lease")),
+            "{all:#?}"
+        );
     }
     if let Some(budget) = budget {
-        let cost = if backend == "postgres" { all.len() + commits } else { all.len() };
-        assert!(cost <= budget, "{backend} {route}: {cost} > budget {budget}: {all:#?}");
+        let cost = if backend == "postgres" {
+            all.len() + commits
+        } else {
+            all.len()
+        };
+        assert!(
+            cost <= budget,
+            "{backend} {route}: {cost} > budget {budget}: {all:#?}"
+        );
     }
     response
 }
@@ -159,34 +231,74 @@ async fn inventory(hot: Hot, backend: &str) {
     }
     let drafts = mailbox(&hot, "drafts").await;
     let sent = mailbox(&hot, "sent").await;
-    let (k, m, d) = (hot.a_ids[0].clone(), hot.a_ids[1].clone(), hot.a_ids[2].clone());
+    let (k, m, d) = (
+        hot.a_ids[0].clone(),
+        hot.a_ids[1].clone(),
+        hot.a_ids[2].clone(),
+    );
     // Warm the caches the routes use (state, mailboxes) once.
-    hot.send(&a, vec![json!(["Email/get", {"accountId": a, "ids": [k], "properties": ["keywords"]}, "w"])]).await;
+    hot.send(
+        &a,
+        vec![json!(["Email/get", {"accountId": a, "ids": [k], "properties": ["keywords"]}, "w"])],
+    )
+    .await;
     let r = report(&hot, backend, "keywords", vec![json!(["Email/set", {"accountId": a, "update": {k.clone(): {"keywords/$seen": true}}}, "s"])]).await;
-    assert!(method_responses(&r)[0][1]["updated"].get(&k).is_some(), "{r}");
+    assert!(
+        method_responses(&r)[0][1]["updated"].get(&k).is_some(),
+        "{r}"
+    );
     assert_eq!(
         method_responses(&r)[0][1]["newState"],
-        hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(),
+        hot.engine
+            .type_state(&a, crate::change::ChangeType::Email)
+            .await
+            .unwrap(),
         "{r}",
     );
     let r = report(&hot, backend, "move", vec![json!(["Email/set", {"accountId": a, "update": {m.clone(): {"mailboxIds": {sent.clone(): true}}}}, "s"])]).await;
-    assert!(method_responses(&r)[0][1]["updated"].get(&m).is_some(), "{r}");
+    assert!(
+        method_responses(&r)[0][1]["updated"].get(&m).is_some(),
+        "{r}"
+    );
     assert_eq!(
         method_responses(&r)[0][1]["newState"],
-        hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(),
+        hot.engine
+            .type_state(&a, crate::change::ChangeType::Email)
+            .await
+            .unwrap(),
         "{r}",
     );
-    let r = report(&hot, backend, "destroy", vec![json!(["Email/set", {"accountId": a, "destroy": [d]}, "s"])]).await;
-    assert!(method_responses(&r)[0][1]["destroyed"].as_array().is_some_and(|v| !v.is_empty()), "{r}");
+    let r = report(
+        &hot,
+        backend,
+        "destroy",
+        vec![json!(["Email/set", {"accountId": a, "destroy": [d]}, "s"])],
+    )
+    .await;
+    assert!(
+        method_responses(&r)[0][1]["destroyed"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty()),
+        "{r}"
+    );
     let r = report(&hot, backend, "draft-create", vec![json!(["Email/set", {"accountId": a, "create": {"c1": {
         "mailboxIds": {drafts.clone(): true}, "keywords": {"$draft": true},
         "from": [{"email": "owner@hot.invalid"}], "to": [{"email": "friend@hot.invalid"}],
         "subject": "inventory", "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": "hello"}}}}}, "s"])]).await;
-    assert!(method_responses(&r)[0][1]["created"].get("c1").is_some(), "{r}");
-    let local_draft = method_responses(&r)[0][1]["created"]["c1"]["id"].as_str().unwrap().to_owned();
+    assert!(
+        method_responses(&r)[0][1]["created"].get("c1").is_some(),
+        "{r}"
+    );
+    let local_draft = method_responses(&r)[0][1]["created"]["c1"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(
         method_responses(&r)[0][1]["newState"],
-        hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(),
+        hot.engine
+            .type_state(&a, crate::change::ChangeType::Email)
+            .await
+            .unwrap(),
         "{r}",
     );
     // The goal-mix write request: two Email/set with an Email/get after each.
@@ -201,7 +313,10 @@ async fn inventory(hot: Hot, backend: &str) {
     .await;
     let methods = method_responses(&response);
     for (write, read, id) in [(0, 1, &x), (2, 3, &y)] {
-        assert_eq!(methods[read][1]["state"], methods[write][1]["newState"], "{response}");
+        assert_eq!(
+            methods[read][1]["state"], methods[write][1]["newState"],
+            "{response}"
+        );
         assert_eq!(methods[read][1]["list"][0]["id"], json!(id), "{response}");
     }
 
@@ -216,10 +331,17 @@ async fn inventory(hot: Hot, backend: &str) {
     assert_eq!(coordinates.destination_uidvalidity, 100);
     let foreign = store.get_message(&hot.b_ids[0]).await.unwrap();
     for (owner, source, destination) in [
-        (&hot.b, id, &sent), (&a, &foreign.stable_id, &sent), (&a, id, &foreign.mailbox_id),
+        (&hot.b, id, &sent),
+        (&a, &foreign.stable_id, &sent),
+        (&a, id, &foreign.mailbox_id),
         (&a, &d, &sent),
     ] {
-        assert!(matches!(store.message_move_coordinates(owner, source, destination).await, Err(mw_store::StoreError::NotFound)));
+        assert!(matches!(
+            store
+                .message_move_coordinates(owner, source, destination)
+                .await,
+            Err(mw_store::StoreError::NotFound)
+        ));
     }
     let r = hot.send(&a, vec![
         json!(["Email/set", {"accountId": a, "update": {id: {"keywords/$seen": true, "mailboxIds": {sent.clone(): true}}}}, "both"]),
@@ -227,19 +349,40 @@ async fn inventory(hot: Hot, backend: &str) {
     ]).await;
     let methods = method_responses(&r);
     assert!(methods[0][1]["updated"].get(id).is_some(), "{r}");
-    assert_eq!(methods[1][1]["list"][0]["mailboxIds"], json!({sent.clone(): true}));
+    assert_eq!(
+        methods[1][1]["list"][0]["mailboxIds"],
+        json!({sent.clone(): true})
+    );
     assert_eq!(methods[1][1]["list"][0]["keywords"]["$seen"], true);
-    assert!(!store.relocate_message_if_current_recorded(&coordinates.message, &drafts, 20_000, 100).await.unwrap());
+    assert!(
+        !store
+            .relocate_message_if_current_recorded(&coordinates.message, &drafts, 20_000, 100)
+            .await
+            .unwrap()
+    );
 
     let local = store.get_message(&local_draft).await.unwrap();
     assert_eq!(local.uidvalidity, 0);
-    let r = hot.send(&a, vec![json!(["Email/set", {
+    let r = hot
+        .send(
+            &a,
+            vec![json!(["Email/set", {
         "accountId": a, "update": {local_draft.clone(): {"mailboxIds": {sent.clone(): true}}}
-    }, "local"])]).await;
-    assert!(method_responses(&r)[0][1]["updated"].get(&local_draft).is_some(), "{r}");
+    }, "local"])],
+        )
+        .await;
+    assert!(
+        method_responses(&r)[0][1]["updated"]
+            .get(&local_draft)
+            .is_some(),
+        "{r}"
+    );
     let moved_local = store.get_message(&local_draft).await.unwrap();
     assert_eq!(moved_local.mailbox_id, sent);
-    assert_eq!(moved_local.uid, crate::jmap::pseudo_uid(local.message_id.as_deref().unwrap_or(&local_draft)));
+    assert_eq!(
+        moved_local.uid,
+        crate::jmap::pseudo_uid(local.message_id.as_deref().unwrap_or(&local_draft))
+    );
 }
 
 /// t121-e17: the draft save (`Email/set create` into Drafts, the rig's
@@ -257,16 +400,32 @@ async fn draft_inventory(hot: Hot, backend: &str) {
         ),
     );
     let drafts = mailbox(&hot, "drafts").await;
-    let create = |n: usize| vec![json!(["Email/set", {"accountId": a, "create": {"c": {
+    let create = |n: usize| {
+        vec![json!(["Email/set", {"accountId": a, "create": {"c": {
         "mailboxIds": {drafts.clone(): true}, "keywords": {"$draft": true, "$seen": true},
         "from": [{"email": "owner@hot.invalid"}], "to": [{"email": "friend@hot.invalid"}],
-        "subject": "inventory", "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": format!("hello {n}")}}}}}, "s"])];
+        "subject": "inventory", "textBody": [{"partId": "t"}], "bodyValues": {"t": {"value": format!("hello {n}")}}}}}, "s"])]
+    };
     for n in 0..3 {
-        let route = if n == 2 { "draft-create" } else { "draft-create (warm-up)" };
+        let route = if n == 2 {
+            "draft-create"
+        } else {
+            "draft-create (warm-up)"
+        };
         let r = report(&hot, backend, route, create(n)).await;
         let methods = method_responses(&r);
-        let id = methods[0][1]["created"]["c"]["id"].as_str().unwrap_or_else(|| panic!("{r}")).to_owned();
-        assert_eq!(methods[0][1]["newState"], hot.engine.type_state(&a, crate::change::ChangeType::Email).await.unwrap(), "{r}");
+        let id = methods[0][1]["created"]["c"]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{r}"))
+            .to_owned();
+        assert_eq!(
+            methods[0][1]["newState"],
+            hot.engine
+                .type_state(&a, crate::change::ChangeType::Email)
+                .await
+                .unwrap(),
+            "{r}"
+        );
         // The save returns before the index has the draft; let that
         // publication finish so it is not counted in the discard below.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -275,8 +434,18 @@ async fn draft_inventory(hot: Hot, backend: &str) {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        let route = if n == 2 { "draft-destroy" } else { "draft-destroy (warm-up)" };
-        let r = report(&hot, backend, route, vec![json!(["Email/set", {"accountId": a, "destroy": [id.clone()]}, "s"])]).await;
+        let route = if n == 2 {
+            "draft-destroy"
+        } else {
+            "draft-destroy (warm-up)"
+        };
+        let r = report(
+            &hot,
+            backend,
+            route,
+            vec![json!(["Email/set", {"accountId": a, "destroy": [id.clone()]}, "s"])],
+        )
+        .await;
         assert_eq!(method_responses(&r)[0][1]["destroyed"], json!([id]), "{r}");
     }
 }
@@ -289,7 +458,9 @@ async fn draft_route_inventory_sqlite() {
 #[tokio::test]
 async fn draft_route_inventory_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: draft route inventory on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: draft route inventory on PostgreSQL",
+        );
         return;
     };
     draft_inventory(hot, "postgres").await;
@@ -303,7 +474,9 @@ async fn write_route_inventory_sqlite() {
 #[tokio::test]
 async fn write_route_inventory_postgres() {
     let Some(hot) = Hot::pg().await else {
-        mw_test_gate::skip("DATABASE_URL_PG and MW_E14_PG_DSN unset: write route inventory on PostgreSQL");
+        mw_test_gate::skip(
+            "DATABASE_URL_PG and MW_E14_PG_DSN unset: write route inventory on PostgreSQL",
+        );
         return;
     };
     inventory(hot, "postgres").await;
@@ -318,7 +491,9 @@ async fn write_route_inventory_postgres() {
 #[ignore = "explicit PostgreSQL cost run; set MW_E19_PG_COST=1"]
 async fn write_route_pg_cost() {
     assert_eq!(std::env::var("MW_E19_PG_COST").as_deref(), Ok("1"));
-    let Some(hot) = Hot::pg().await else { panic!("DATABASE_URL_PG required") };
+    let Some(hot) = Hot::pg().await else {
+        panic!("DATABASE_URL_PG required")
+    };
     for account in [&hot.a, &hot.b] {
         hot.engine.register_backend(
             account.clone(),
@@ -345,9 +520,21 @@ async fn write_route_pg_cost() {
     };
     // Database CPU of the server container (MW_E19_PG_CONTAINER), from its cgroup.
     let cpu = || -> i64 {
-        let Ok(name) = std::env::var("MW_E19_PG_CONTAINER") else { return 0 };
-        let out = std::process::Command::new("docker").args(["exec", &name, "cat", "/sys/fs/cgroup/cpu.stat"]).env("MSYS_NO_PATHCONV", "1").output().unwrap();
-        String::from_utf8_lossy(&out.stdout).lines().find_map(|l| l.strip_prefix("usage_usec ").map(|v| v.trim().parse().unwrap())).unwrap_or(0)
+        let Ok(name) = std::env::var("MW_E19_PG_CONTAINER") else {
+            return 0;
+        };
+        let out = std::process::Command::new("docker")
+            .args(["exec", &name, "cat", "/sys/fs/cgroup/cpu.stat"])
+            .env("MSYS_NO_PATHCONV", "1")
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find_map(|l| {
+                l.strip_prefix("usage_usec ")
+                    .map(|v| v.trim().parse().unwrap())
+            })
+            .unwrap_or(0)
     };
     let ids: Vec<String> = hot.a_ids[..20].to_vec();
     let cpu0 = cpu();
@@ -357,7 +544,10 @@ async fn write_route_pg_cost() {
         let id = &ids[n % ids.len()];
         let on = (n / ids.len()) % 2 == 0;
         let r = hot.send(&a, vec![json!(["Email/set", {"accountId": a, "update": {id.clone(): {"keywords/$seen": if on { json!(true) } else { Value::Null }}}}, "s"])]).await;
-        assert!(method_responses(&r)[0][1]["updated"].get(id).is_some(), "{r}");
+        assert!(
+            method_responses(&r)[0][1]["updated"].get(id).is_some(),
+            "{r}"
+        );
     }
     let keywords_elapsed = started.elapsed();
     let mid = lsn().await;
@@ -365,9 +555,16 @@ async fn write_route_pg_cost() {
     let started = std::time::Instant::now();
     for n in 0..100usize {
         let id = &ids[n % ids.len()];
-        let to = if (n / ids.len()) % 2 == 0 { &sent } else { &inbox };
+        let to = if (n / ids.len()) % 2 == 0 {
+            &sent
+        } else {
+            &inbox
+        };
         let r = hot.send(&a, vec![json!(["Email/set", {"accountId": a, "update": {id.clone(): {"mailboxIds": {to.clone(): true}}}}, "s"])]).await;
-        assert!(method_responses(&r)[0][1]["updated"].get(id).is_some(), "{r}");
+        assert!(
+            method_responses(&r)[0][1]["updated"].get(id).is_some(),
+            "{r}"
+        );
     }
     let moves_elapsed = started.elapsed();
     let end = lsn().await;

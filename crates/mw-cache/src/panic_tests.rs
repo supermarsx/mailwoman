@@ -35,14 +35,23 @@ where
 async fn a_memory_layer_panic_fails_only_that_operation_and_the_next_one_works() {
     let cache = small_cache(4);
     for i in 0..16 {
-        cache.mem_put(&namespaced(CacheClass::Sessions, &format!("k{i}")), vec![1], 0).await;
+        cache
+            .mem_put(
+                &namespaced(CacheClass::Sessions, &format!("k{i}")),
+                vec![1],
+                0,
+            )
+            .await;
     }
     let before = memory_layer_panics();
     cache.inner.panic_once.store(true, AtomicOrdering::SeqCst);
     // Maintenance runs inside these calls; none of them may panic.
     let c = cache.clone();
     assert!(!panics(async move { c.run_pending_memory_tasks().await }).await);
-    assert!(memory_layer_panics() > before, "the contained panic is counted");
+    assert!(
+        memory_layer_panics() > before,
+        "the contained panic is counted"
+    );
     assert!(
         cache.inner.layer(Layer::General).0 >= 1 || cache.inner.layer(Layer::Mail).0 >= 1,
         "the panicked instance was replaced"
@@ -56,7 +65,11 @@ async fn a_memory_layer_panic_fails_only_that_operation_and_the_next_one_works()
             c.inner.memory_get(Layer::General, &key).await.is_some()
         })
         .await;
-        assert_eq!(ok.ok(), Some(true), "round {round}: the memory layer did not recover");
+        assert_eq!(
+            ok.ok(),
+            Some(true),
+            "round {round}: the memory layer did not recover"
+        );
     }
 }
 
@@ -66,15 +79,23 @@ async fn a_memory_layer_panic_fails_only_that_operation_and_the_next_one_works()
 async fn cache_get_answers_from_the_loader_through_a_memory_layer_panic() {
     let cache = small_cache(4);
     for i in 0..16 {
-        cache.mem_put(&namespaced(CacheClass::Sessions, &format!("k{i}")), vec![1], 0).await;
+        cache
+            .mem_put(
+                &namespaced(CacheClass::Sessions, &format!("k{i}")),
+                vec![1],
+                0,
+            )
+            .await;
     }
     cache.inner.panic_once.store(true, AtomicOrdering::SeqCst);
     for round in 0..20 {
         let c = cache.clone();
         let got = tokio::spawn(async move {
-            c.get(CacheClass::Sessions, &format!("q{round}"), || async move { Ok::<_, CacheError>(round) })
-                .await
-                .ok()
+            c.get(CacheClass::Sessions, &format!("q{round}"), || async move {
+                Ok::<_, CacheError>(round)
+            })
+            .await
+            .ok()
         })
         .await;
         assert_eq!(got.ok().flatten(), Some(round), "round {round}");
@@ -91,7 +112,13 @@ async fn a_mostly_unique_working_set_keeps_the_memory_layer_working() {
     for i in 0..50_000usize {
         let key = namespaced(CacheClass::Sessions, &format!("k{i}"));
         cache.mem_put(&key, vec![1u8; 8], 0).await;
-        let _ = cache.inner.memory_get(Layer::General, &namespaced(CacheClass::Sessions, &format!("k{}", i / 2))).await;
+        let _ = cache
+            .inner
+            .memory_get(
+                Layer::General,
+                &namespaced(CacheClass::Sessions, &format!("k{}", i / 2)),
+            )
+            .await;
         if i % 64 == 0 {
             cache.run_pending_memory_tasks().await;
         }
@@ -101,13 +128,15 @@ async fn a_mostly_unique_working_set_keeps_the_memory_layer_working() {
     assert!(cache.inner.memory_get(Layer::General, &key).await.is_some());
 }
 
-
 /// The moka overflow is handled by building moka (only moka) without overflow
 /// checks; every other package keeps them in release.
 #[test]
 fn moka_alone_is_built_without_overflow_checks() {
     let manifest = include_str!("../../../Cargo.toml").replace("\r\n", "\n");
-    assert!(manifest.contains("[profile.release]\noverflow-checks = true"), "release hardening kept");
+    assert!(
+        manifest.contains("[profile.release]\noverflow-checks = true"),
+        "release hardening kept"
+    );
     // `perf` inherits release and restates the moka exemption so the measured
     // build matches release apart from LTO and codegen units.
     for profile in ["release", "dev", "perf"] {
@@ -125,7 +154,10 @@ fn moka_alone_is_built_without_overflow_checks() {
 #[test]
 fn the_release_profile_itself_strips_symbols() {
     let manifest = include_str!("../../../Cargo.toml").replace("\r\n", "\n");
-    let start = manifest.find("\n[profile.release]\n").expect("[profile.release] table") + 1;
+    let start = manifest
+        .find("\n[profile.release]\n")
+        .expect("[profile.release] table")
+        + 1;
     let body = &manifest[start + "[profile.release]\n".len()..];
     let table = &body[..body.find("\n[").map_or(body.len(), |end| end + 1)];
     assert!(

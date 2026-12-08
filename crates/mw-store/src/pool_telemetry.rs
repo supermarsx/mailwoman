@@ -87,7 +87,9 @@ impl QuerySnapshot {
         self.acquire.merge(&other.acquire);
         self.commits.sqlite.merge(&other.commits.sqlite);
         self.commits.postgres.merge(&other.commits.postgres);
-        self.autocommit_writes = self.autocommit_writes.saturating_add(other.autocommit_writes);
+        self.autocommit_writes = self
+            .autocommit_writes
+            .saturating_add(other.autocommit_writes);
     }
     /// Database commits caused by the counted work: transaction commits plus
     /// autocommit write statements.
@@ -210,18 +212,28 @@ impl QueryTimer {
             Class::Other
         };
         #[cfg(not(feature = "query-shape-diagnostics"))]
-        { Self::new(class) }
+        {
+            Self::new(class)
+        }
         #[cfg(feature = "query-shape-diagnostics")]
         {
-            let mut timer=Self::new(class);
-            timer.shape=shapes::capture(sql,class);
+            let mut timer = Self::new(class);
+            timer.shape = shapes::capture(sql, class);
             timer
         }
     }
     #[cfg(feature = "query-shape-diagnostics")]
-    pub(crate) fn returned_rows(&mut self,rows:u64){if let Some(shape)=&mut self.shape{shape.returned=Some(rows);}}
+    pub(crate) fn returned_rows(&mut self, rows: u64) {
+        if let Some(shape) = &mut self.shape {
+            shape.returned = Some(rows);
+        }
+    }
     #[cfg(feature = "query-shape-diagnostics")]
-    pub(crate) fn affected_rows(&mut self,rows:u64){if let Some(shape)=&mut self.shape{shape.affected=Some(rows);}}
+    pub(crate) fn affected_rows(&mut self, rows: u64) {
+        if let Some(shape) = &mut self.shape {
+            shape.affected = Some(rows);
+        }
+    }
     fn new(class: Class) -> Self {
         Self {
             class,
@@ -230,7 +242,7 @@ impl QueryTimer {
             success: false,
             direct: false,
             #[cfg(feature = "query-shape-diagnostics")]
-            shape:None,
+            shape: None,
         }
     }
     pub(crate) fn success(&mut self) {
@@ -246,7 +258,9 @@ impl Drop for QueryTimer {
     fn drop(&mut self) {
         let micros = self.started.elapsed().as_micros().min(u64::MAX as u128) as u64;
         #[cfg(feature = "query-shape-diagnostics")]
-        if let Some(shape)=self.shape.take(){shape.finish(self.success,micros);}
+        if let Some(shape) = self.shape.take() {
+            shape.finish(self.success, micros);
+        }
         PROCESS.operation(self.class).add(micros, self.success);
         let autocommit = self.direct && self.success && matches!(self.class, Class::Write);
         if autocommit {

@@ -33,7 +33,10 @@ use std::{net::IpAddr, sync::Arc};
 /// Coarse path class for logs: never the path itself.
 fn path_class(path: &str) -> &'static str {
     let admin = mw_admin::config::admin_path();
-    if path.strip_prefix(admin.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('/')) {
+    if path
+        .strip_prefix(admin.as_str())
+        .is_some_and(|r| r.is_empty() || r.starts_with('/'))
+    {
         "admin"
     } else if path.starts_with("/jmap") || path.starts_with("/.well-known/jmap") {
         "jmap"
@@ -52,7 +55,11 @@ pub(crate) async fn summary(state: &AppState) -> serde_json::Value {
     stats::snapshot(&config)
 }
 
-pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+pub(crate) async fn guard(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     // In-process synthetic requests carry no peer; production always installs
     // `ConnectInfo`. Like `source_bans::guard`, nothing is assumed for them.
     if crate::scope_mw::proxy::peer_ip(request.extensions()).is_none() {
@@ -61,15 +68,26 @@ pub(crate) async fn guard(State(state): State<AppState>, mut request: Request, n
     // The health-access guard rewrites refused probe paths before they reach us.
     // Admitted probes use the background snapshot and still report anomalies.
     let config = if crate::health_access::is_probe_path(request.uri().path()) {
-        state.request_protection.protocol.probe_snapshot(&state.store)
+        state
+            .request_protection
+            .protocol
+            .probe_snapshot(&state.store)
             .unwrap_or_else(|| Arc::new(Config::default()))
-    } else if let Some(current)=crate::published_guard_context::current().await {
+    } else if let Some(current) = crate::published_guard_context::current().await {
         current.used(crate::published_guard_context::Guard::Protocol);
         current.inputs.protocol()
-    }else {match crate::settings_request_revision::get(&state.store,&mut request).await{
-        Ok(revision)=>state.request_protection.protocol.get_at_revision(&state.store,&revision).await,
-        Err(_)=>Arc::new(Config::default()),
-    }};
+    } else {
+        match crate::settings_request_revision::get(&state.store, &mut request).await {
+            Ok(revision) => {
+                state
+                    .request_protection
+                    .protocol
+                    .get_at_revision(&state.store, &revision)
+                    .await
+            }
+            Err(_) => Arc::new(Config::default()),
+        }
+    };
     run(config, Some(&state), request, next).await
 }
 
@@ -84,7 +102,10 @@ async fn run(
         return next.run(request).await;
     };
     let proxies = proxy::ProxyConfig::from_env();
-    let admin_path = request.headers().contains_key(header::UPGRADE).then(mw_admin::config::admin_path);
+    let admin_path = request
+        .headers()
+        .contains_key(header::UPGRADE)
+        .then(mw_admin::config::admin_path);
     let view = check::View {
         method: request.method(),
         uri: request.uri(),
@@ -154,14 +175,20 @@ async fn run(
         if signals
             && !probe
             && let Some(source) = source
-            && let Some(limited) =
-                crate::request_protection::observe_source(state, source, mw_store::request_protection_model::Signal::Protocol).await
+            && let Some(limited) = crate::request_protection::observe_source(
+                state,
+                source,
+                mw_store::request_protection_model::Signal::Protocol,
+            )
+            .await
         {
             return limited;
         }
     }
     match reject {
-        Some(finding) => crate::request_inputs::terminal(rejection(&finding, &config, version)).await,
+        Some(finding) => {
+            crate::request_inputs::terminal(rejection(&finding, &config, version)).await
+        }
         None => next.run(request).await,
     }
 }

@@ -18,7 +18,14 @@ fn effective_columns(postgres: bool, table: &str) -> BTreeSet<String> {
     match table {
         "messages" => journaled_columns(if postgres { PG_MB } else { SQLITE_MB }, table),
         "message_meta" => BTreeSet::new(),
-        _ => journaled_columns(if postgres { PG_MIGRATION } else { SQLITE_MIGRATION }, table),
+        _ => journaled_columns(
+            if postgres {
+                PG_MIGRATION
+            } else {
+                SQLITE_MIGRATION
+            },
+            table,
+        ),
     }
 }
 
@@ -890,7 +897,9 @@ async fn index_journal_trigger_columns_cover_the_index_source_reader() {
                 "reader reads messages columns not journaled: {missing:?}"
             );
             assert!(
-                read_mm.difference(&journaled_mm).all(|c| exempt_meta.contains(c)),
+                read_mm
+                    .difference(&journaled_mm)
+                    .all(|c| exempt_meta.contains(c)),
                 "meta: {read_mm:?} vs {journaled_mm:?}"
             );
             let missing: Vec<_> = read_l

@@ -149,8 +149,13 @@ pub(crate) fn measure<'a, T: Send + 'a>(
     operation: impl Future<Output = T> + Send + 'a,
 ) -> impl Future<Output = T> + Send + 'a {
     if mw_store::pool_telemetry::shapes::active() {
-        Either::Left(mw_store::pool_telemetry::shapes::in_phase(phase.query_phase(),measure_timings(phase,operation)))
-    } else { Either::Right(measure_timings(phase,operation)) }
+        Either::Left(mw_store::pool_telemetry::shapes::in_phase(
+            phase.query_phase(),
+            measure_timings(phase, operation),
+        ))
+    } else {
+        Either::Right(measure_timings(phase, operation))
+    }
 }
 pub(crate) fn measure_timings<'a, T: Send + 'a>(
     phase: Phase,
@@ -245,7 +250,11 @@ pub(crate) async fn health_access(
     request: Request,
     next: Next,
 ) -> Response {
-    measure(Phase::HealthAccess, crate::health_access::layer(state, request, next)).await
+    measure(
+        Phase::HealthAccess,
+        crate::health_access::layer(state, request, next),
+    )
+    .await
 }
 #[cfg(not(feature = "sql-shape-diagnostics"))]
 pub(crate) use crate::health_access::layer as health_access;
@@ -412,20 +421,41 @@ mod tests {
 /// No policy, exemptions or counters are changed; callers must retain unknown errors.
 #[cfg(feature = "load-test-fixtures")]
 pub async fn protection_policy_witness(store: &mw_store::Store) -> Result<Value, &'static str> {
-    let before = store.settings_read_revision().await.map_err(|_| "policy revision unavailable")?;
-    if before.number().is_none() { return Err("policy revision missing"); }
-    let rows = crate::settings_registry::effective_all_at_revision(store, &Default::default(),
-        |definition| definition.key.starts_with("security.protection."), &before)
-        .await.map_err(|_| "policy source unavailable")?;
-    let no_exemptions = ["exemptClients", "exemptAccounts", "exemptAdmins", "userAgentExceptions"]
-        .iter().all(|suffix| rows.iter().find(|row| row.key == format!("security.protection.{suffix}"))
-            .is_some_and(|row| row.value.as_array().is_some_and(Vec::is_empty)));
+    let before = store
+        .settings_read_revision()
+        .await
+        .map_err(|_| "policy revision unavailable")?;
+    if before.number().is_none() {
+        return Err("policy revision missing");
+    }
+    let rows = crate::settings_registry::effective_all_at_revision(
+        store,
+        &Default::default(),
+        |definition| definition.key.starts_with("security.protection."),
+        &before,
+    )
+    .await
+    .map_err(|_| "policy source unavailable")?;
+    let no_exemptions = [
+        "exemptClients",
+        "exemptAccounts",
+        "exemptAdmins",
+        "userAgentExceptions",
+    ]
+    .iter()
+    .all(|suffix| {
+        rows.iter()
+            .find(|row| row.key == format!("security.protection.{suffix}"))
+            .is_some_and(|row| row.value.as_array().is_some_and(Vec::is_empty))
+    });
     // Bind every resolved protection input, including patterns not present in
     // Config::summary, to the registered production default except the four modes.
     let defaults_except_modes = rows.iter().all(|row| {
         let expected = match row.key.as_str() {
-            "security.protection.rateMode" | "security.protection.adaptiveMode"
-            | "security.protection.probePathMode" | "security.protection.userAgentMode" => json!("enforce"),
+            "security.protection.rateMode"
+            | "security.protection.adaptiveMode"
+            | "security.protection.probePathMode"
+            | "security.protection.userAgentMode" => json!("enforce"),
             _ => match crate::settings_registry::lookup(&row.key) {
                 Some(definition) => definition.default_value(),
                 None => return false,
@@ -435,9 +465,14 @@ pub async fn protection_policy_witness(store: &mw_store::Store) -> Result<Value,
     });
     let parsed = crate::request_protection::config::Config::parse(rows)
         .map_err(|_| "policy parse failed")?;
-    let after = store.settings_read_revision().await.map_err(|_| "policy revision unavailable")?;
+    let after = store
+        .settings_read_revision()
+        .await
+        .map_err(|_| "policy revision unavailable")?;
     if before.number() != after.number() || before.scope() != after.scope() {
         return Err("policy source changed");
     }
-    Ok(json!({"kind":"native-protection-policy-v1","parsed":parsed.summary(),"noExemptions":no_exemptions,"defaultsExceptModes":defaults_except_modes}))
+    Ok(
+        json!({"kind":"native-protection-policy-v1","parsed":parsed.summary(),"noExemptions":no_exemptions,"defaultsExceptModes":defaults_except_modes}),
+    )
 }

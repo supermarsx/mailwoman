@@ -160,7 +160,12 @@ async fn viewer_assets_are_embedded_with_script_and_style_types_even_over_a_stal
         ("pdfjs/web/cmaps/78-H.bcmap", "application/octet-stream"),
         ("pdfjs/web/locale/locale.json", "application/json"),
     ] {
-        let r = f.client.get(format!("{}/{path}", f.base)).send().await.unwrap();
+        let r = f
+            .client
+            .get(format!("{}/{path}", f.base))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.status(), StatusCode::OK, "{path}");
         let ct = r.headers()["content-type"].to_str().unwrap().to_owned();
         assert!(ct.starts_with(mime), "{path}: {ct}");
@@ -169,7 +174,11 @@ async fn viewer_assets_are_embedded_with_script_and_style_types_even_over_a_stal
         // every file it loads is a cross-origin request: CORS for scripts, fonts, wasm
         // and fetch, and a CORP that admits the no-cors stylesheet.
         assert_eq!(r.headers()["access-control-allow-origin"], "*", "{path}");
-        assert_eq!(r.headers()["cross-origin-resource-policy"], "cross-origin", "{path}");
+        assert_eq!(
+            r.headers()["cross-origin-resource-policy"],
+            "cross-origin",
+            "{path}"
+        );
         let etag = r.headers()["etag"].to_str().unwrap().to_owned();
         assert!(!r.bytes().await.unwrap().is_empty(), "{path}");
         let cached = f
@@ -202,7 +211,12 @@ async fn a_viewer_asset_miss_is_plain_text_404_never_json() {
                 .starts_with("text/plain"),
             "{path}"
         );
-        assert!(r.text().await.unwrap().contains("PDF viewer asset not found"));
+        assert!(
+            r.text()
+                .await
+                .unwrap()
+                .contains("PDF viewer asset not found")
+        );
     }
     let post = f
         .client
