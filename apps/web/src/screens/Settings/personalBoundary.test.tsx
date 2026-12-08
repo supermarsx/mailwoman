@@ -5,6 +5,9 @@ import {Notifications} from './Notifications.tsx';
 import {activateAccountPreferences,suspendAccountPreferences,preferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
 import type {SettingsService} from './service.ts';
 import type {NotificationConfig} from './types.ts';
+import {stripIsolates} from '../../i18n/bidi.ts';
+// The signature list wraps names in bidi isolates (89a381c65); match on the visible text.
+const visible={normalizer:(text:string)=>stripIsolates(text).trim()};
 afterEach(()=>suspendAccountPreferences());
 it('disposes unsaved private editor state when only verified realm changes',async()=>{
  activateAccountPreferences('1','msa1_first_verified_authority');
@@ -13,9 +16,9 @@ it('disposes unsaved private editor state when only verified realm changes',asyn
  fireEvent.click(await screen.findByRole('button',{name:'Edit'}));
  fireEvent.input(screen.getByLabelText('Signature'),{target:{value:'Unsaved private first'}});
  suspendAccountPreferences();activateAccountPreferences('1','msa1_second_verified_authority');
- await screen.findByText('Second realm');
+ await screen.findByText('Second realm',visible);
  expect(screen.queryByDisplayValue('Unsaved private first')).not.toBeInTheDocument();
- expect(screen.queryByText('Private first')).not.toBeInTheDocument();
+ expect(screen.queryByText('Private first',visible)).not.toBeInTheDocument();
 });
 it('cannot hydrate a new realm with a delayed old notification response',async()=>{
  activateAccountPreferences('1','msa1_first_verified_authority');
