@@ -1864,13 +1864,16 @@ impl Store {
                     .as_deref()
                     .map(|source| ("Mailbox", source, "updated")),
             ) {
-                let rows = q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
-                   VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
-                     SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
-                     UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
-                   ) heads),?3,?4,?5) RETURNING state")
-                    .bind(m.account_id).bind(kind).bind(id).bind(op).bind(&now)
-                    .fetch_all_tx(tx).await?;
+                let rows = crate::v2::record_change_row(
+                    self.backend.dialect(),
+                    m.account_id,
+                    kind,
+                    id,
+                    op,
+                    &now,
+                )
+                .fetch_all_tx(tx)
+                .await?;
                 if kind == "Email" {
                     email_state = rows
                         .first()
@@ -3099,9 +3102,9 @@ impl Store {
     ///    (moved since the plan) fails the call with `SourceChanged` before any
     ///    write, as the separate-statement form did.
     /// 2. Write: one statement with the flag UPDATE, the unread counter UPDATE
-    ///    and (W11) the change rows, `RETURNING` the new state. Its snapshot is
-    ///    taken after the locks of statement 1, so `MAX(state)+1` sees every
-    ///    earlier writer of the account.
+    ///    and (W11) the change rows, `RETURNING` the new state. The state comes
+    ///    from the account's Email head row (`UPDATE … RETURNING` under the
+    ///    row lock, t121-e5), after the locks of statement 1.
     async fn set_flags_batch_pg(
         &self,
         updates: &[(String, String)],
@@ -3178,14 +3181,11 @@ impl Store {
                  cnt AS (UPDATE mailboxes SET unread = CASE WHEN unread + d.delta < 0 THEN 0 ELSE unread + d.delta END
                          FROM (SELECT x ->> 0 AS id, CAST(x ->> 1 AS BIGINT) AS delta FROM json_array_elements(?2::json) x) d
                          WHERE mailboxes.id = d.id RETURNING 1),
+                 h AS (INSERT INTO change_heads (account_id, type, head) SELECT ?3, 'Email', 1 WHERE ?7 = 1
+                       ON CONFLICT (account_id, type) DO UPDATE SET head = change_heads.head + 1 RETURNING head),
                  ch AS (INSERT INTO changes (account_id, type, state, stable_id, op, at)
-                        SELECT ?3, 'Email', s.next, w.value, ?5, ?6
-                        FROM (SELECT COALESCE(MAX(state), 0) + 1 AS next FROM (
-                              SELECT MAX(state) AS state FROM changes WHERE account_id=?3 AND type='Email'
-                              UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?3 AND type='Email'
-                              ) heads) s,
-                             json_array_elements_text(?4::json) w
-                        WHERE ?7 = 1
+                        SELECT ?3, 'Email', h.head, w.value, ?5, ?6
+                        FROM h, json_array_elements_text(?4::json) w
                         RETURNING state)
                  SELECT CAST((SELECT count(*) FROM upd) AS BIGINT) AS n,
                         CAST((SELECT count(*) FROM cnt) AS BIGINT) AS c,
@@ -3307,7 +3307,7 @@ impl Store {
         // Ingest locks mailbox before message. Match that order on PostgreSQL
         // without a no-op write; SQLite's first DELETE obtains its writer lock.
         // The account's change-log lock comes first, as in ingest and the
-        // mailbox paths: the Email/Mailbox rows below allocate MAX(state)+1,
+        // mailbox paths: the Email/Mailbox rows below allocate the next state,
         // which races `record_change` and ingest without it (t54).
         if self.backend.dialect() == Dialect::Postgres {
             crate::background_maintenance::lock_body_account(&mut tx, &expected.account_id).await?;
@@ -3359,13 +3359,16 @@ impl Store {
             ("Email", expected.stable_id.as_str(), "destroyed"),
             ("Mailbox", mailbox.as_str(), "updated"),
         ] {
-            q("INSERT INTO changes(account_id,type,state,stable_id,op,at)
-               VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
-                 SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
-                 UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
-               ) heads),?3,?4,?5)")
-                .bind(&expected.account_id).bind(kind).bind(id).bind(op).bind(&now)
-                .execute_tx(&mut tx).await?;
+            crate::v2::record_change_row(
+                self.backend.dialect(),
+                &expected.account_id,
+                kind,
+                id,
+                op,
+                &now,
+            )
+            .fetch_all_tx(&mut tx)
+            .await?;
         }
         tx.commit().await?;
         Ok(true)

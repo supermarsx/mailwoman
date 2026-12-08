@@ -586,31 +586,12 @@ async fn record_changes_tx(
     if ids.is_empty() {
         return Ok(None);
     }
-    let sql = if is_pg(tx) {
-        "INSERT INTO changes (account_id, type, state, stable_id, op, at)
-         SELECT ?1, ?2, s.next, j.value, ?4, ?5
-         FROM (SELECT COALESCE(MAX(state), 0) + 1 AS next FROM (
-               SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
-               UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
-               ) heads) s,
-              json_array_elements_text(?3::json) j
-         RETURNING state"
+    let dialect = if is_pg(tx) {
+        crate::backend::Dialect::Postgres
     } else {
-        "INSERT INTO changes (account_id, type, state, stable_id, op, at)
-         SELECT ?1, ?2, s.next, j.value, ?4, ?5
-         FROM (SELECT COALESCE(MAX(state), 0) + 1 AS next FROM (
-               SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
-               UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
-               ) heads) s,
-              json_each(?3) j
-         RETURNING state"
+        crate::backend::Dialect::Sqlite
     };
-    let rows = q(sql)
-        .bind(account_id)
-        .bind(kind)
-        .bind(ids_json(ids))
-        .bind(op)
-        .bind(now())
+    let rows = crate::v2::record_changes_insert(dialect, account_id, kind, ids, op)
         .fetch_all_tx(tx)
         .await?;
     Ok(rows.first().map(|r| r.get_i64_idx(0) as u64))

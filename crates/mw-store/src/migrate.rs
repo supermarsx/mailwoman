@@ -1203,6 +1203,15 @@ const TABLES: &[TableSpec] = &[
             ]
         },
     },
+    // t121-e5: the head rows. Copied after `changes`; on a SQLite destination
+    // the 0142 trigger has already written them from the copied rows, so the
+    // copy takes the source's head where it is newer.
+    TableSpec {
+        name: "change_heads",
+        select: "SELECT account_id,type,head FROM change_heads",
+        insert: "INSERT INTO change_heads(account_id,type,head) VALUES(?1,?2,?3) ON CONFLICT(account_id,type) DO UPDATE SET head=excluded.head WHERE excluded.head>change_heads.head",
+        map: |r| vec![t(r, "account_id"), t(r, "type"), i(r, "head")],
+    },
     TableSpec {
         name: "change_log_maintenance_cursor",
         select: "SELECT id,account_id,type,updated_at FROM change_log_maintenance_cursor",

@@ -421,6 +421,7 @@ pub const RULES: &[Rule] = &[
     del!("changes", "account_id", Bind::Account),
     del!("pim_changes", "account_id", Bind::Account),
     del!("change_log_checkpoint", "account_id", Bind::Account),
+    del!("change_heads", "account_id", Bind::Account),
     keep!(
         "authority_epoch",
         "global/domain and opaque session/watch epochs remain operational; explicit final-order person rules below remove account/subject/principal identifiers; absent-source session/watch cleanup still requires an explicit bounded maintenance invocation"

@@ -211,6 +211,7 @@ index of a restored install.
 | `bridge_oauth_tokens` | `bridge_account_id IN (SELECT bridge_id FROM bridge_accounts WHERE account_id=id) OR bridge_account_id=id` | deleted | `integrations` (marker: present, not exported) | - |
 | `calendar_shares` | `calendar_id IN (SELECT id FROM calendars WHERE account_id=id)` | removed with its parent row | - | - |
 | `calendars` | `account_id=id` | deleted | `calendars` (built by code) | - |
+| `change_heads` | `account_id=id` | deleted | - | - |
 | `change_log_checkpoint` | `account_id=id` | deleted | - | - |
 | `change_log_maintenance_cursor` | - | kept: one global scheduler seek boundary, not message history; deleted account boundaries are replaced by the next reservation | - | - |
 | `changes` | `account_id=id` | deleted | - | - |

@@ -124,7 +124,7 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
         );
         assert_eq!(
             all.iter()
-                .filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM"))
+                .filter(|sql| sql.starts_with("SELECT COALESCE((SELECT head FROM change_heads"))
                 .count(),
             1,
             "{all:#?}"
@@ -139,7 +139,7 @@ async fn report(hot: &Hot, backend: &str, route: &str, calls: Vec<Value>) -> Val
     if route == "keywords" {
         assert_eq!(
             all.iter()
-                .filter(|sql| sql.starts_with("SELECT COALESCE(MAX(state),0) FROM"))
+                .filter(|sql| sql.starts_with("SELECT COALESCE((SELECT head FROM change_heads"))
                 .count(),
             1,
             "{all:#?}"

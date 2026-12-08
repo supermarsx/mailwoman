@@ -551,19 +551,15 @@ impl Store {
                          WHERE id=?3 AND account_id=?2 AND ?11=1 AND EXISTS(SELECT 1 FROM upd) RETURNING 1),
                  dst AS (UPDATE mailboxes SET total=total+1, unread=CASE WHEN ?12=1 THEN unread+1 ELSE unread END
                          WHERE id=?8 AND account_id=?2 AND ?11=1 AND EXISTS(SELECT 1 FROM upd) RETURNING 1),
+                 he AS (INSERT INTO change_heads (account_id, type, head) SELECT ?2, 'Email', 1 WHERE ?13=1 AND EXISTS(SELECT 1 FROM upd)
+                        ON CONFLICT (account_id, type) DO UPDATE SET head = change_heads.head + 1 RETURNING head),
+                 hm AS (INSERT INTO change_heads (account_id, type, head) SELECT ?2, 'Mailbox', 1 WHERE ?13=1 AND EXISTS(SELECT 1 FROM upd)
+                        ON CONFLICT (account_id, type) DO UPDATE SET head = change_heads.head + 1 RETURNING head),
                  ce AS (INSERT INTO changes (account_id, type, state, stable_id, op, at)
-                        SELECT ?2, 'Email', s.next, ?1, 'updated', ?14
-                        FROM (SELECT COALESCE(MAX(state), 0) + 1 AS next FROM (
-                              SELECT MAX(state) AS state FROM changes WHERE account_id=?2 AND type='Email'
-                              UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?2 AND type='Email') heads) s
-                        WHERE ?13=1 AND EXISTS(SELECT 1 FROM upd) RETURNING state),
+                        SELECT ?2, 'Email', he.head, ?1, 'updated', ?14 FROM he RETURNING state),
                  cm AS (INSERT INTO changes (account_id, type, state, stable_id, op, at)
-                        SELECT ?2, 'Mailbox', s.next, b.value, 'updated', ?14
-                        FROM (SELECT COALESCE(MAX(state), 0) + 1 AS next FROM (
-                              SELECT MAX(state) AS state FROM changes WHERE account_id=?2 AND type='Mailbox'
-                              UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?2 AND type='Mailbox') heads) s,
-                             json_array_elements_text(?15::json) b
-                        WHERE ?13=1 AND EXISTS(SELECT 1 FROM upd) RETURNING 1),
+                        SELECT ?2, 'Mailbox', hm.head, b.value, 'updated', ?14
+                        FROM hm, json_array_elements_text(?15::json) b RETURNING 1),
                  journal AS (INSERT INTO index_publication_journal(account_id,stable_id,mode)
                              SELECT ?2, ?1, 'metadata' FROM upd WHERE ?16=1 RETURNING 1)
                  SELECT CAST((SELECT count(*) FROM upd) AS BIGINT) AS n,(SELECT state FROM ce) AS email_state,

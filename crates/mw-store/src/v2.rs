@@ -943,15 +943,21 @@ impl Store {
         op: &str,
     ) -> Result<u64, StoreError> {
         let now = chrono::Utc::now().to_rfc3339();
-        let insert = q(
-            "INSERT INTO changes (account_id, type, state, stable_id, op, at)
+        let insert = q(match self.backend.dialect() {
+            Dialect::Sqlite => "INSERT INTO changes (account_id, type, state, stable_id, op, at)
              VALUES (
                  ?1, ?2,
                  (SELECT COALESCE(MAX(state), 0) + 1 FROM (SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2 UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2) heads),
                  ?3, ?4, ?5
              )
              RETURNING state",
-        )
+            // The state comes from the (account, type) head row (t121-e5).
+            Dialect::Postgres => "WITH h AS (INSERT INTO change_heads (account_id, type, head) VALUES (?1, ?2, 1)
+                   ON CONFLICT (account_id, type) DO UPDATE SET head = change_heads.head + 1 RETURNING head)
+             INSERT INTO changes (account_id, type, state, stable_id, op, at)
+             SELECT ?1, ?2, h.head, ?3, ?4, ?5 FROM h
+             RETURNING state",
+        })
         .bind(account_id)
         .bind(kind)
         .bind(stable_id)
@@ -1027,14 +1033,49 @@ impl Store {
     }
 
     /// The current (max) state for an `(account, type)`, `0` if none yet.
+    /// Read by key from the head row (t121-e5), which every change writer
+    /// keeps at the newest state of the log (retention checkpoint included).
     pub async fn current_state(&self, account_id: &str, kind: &str) -> Result<u64, StoreError> {
         let n =
-            q("SELECT COALESCE(MAX(state),0) FROM (SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2 UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2) heads")
+            q("SELECT COALESCE((SELECT head FROM change_heads WHERE account_id=?1 AND type=?2),0)")
                 .bind(account_id)
                 .bind(kind)
                 .fetch_scalar_i64(&self.backend)
                 .await?;
         Ok(n as u64)
+    }
+
+    /// Consistency audit of the head rows (t121-e5): every `(account, type)`
+    /// whose head row differs from the newest state in the log and the
+    /// retention checkpoint, as `(account, type, logged, head)`. Empty when
+    /// every writer kept its head.
+    pub async fn change_head_mismatches(
+        &self,
+    ) -> Result<Vec<(String, String, u64, u64)>, StoreError> {
+        let rows = q("SELECT l.account_id, l.type, l.state AS logged, COALESCE(h.head, 0) AS head FROM (
+                SELECT account_id, type, MAX(state) AS state FROM (
+                    SELECT account_id, type, state FROM changes
+                    UNION ALL SELECT account_id, type, head_state AS state FROM change_log_checkpoint
+                ) x GROUP BY account_id, type
+            ) l LEFT JOIN change_heads h ON h.account_id = l.account_id AND h.type = l.type
+            WHERE COALESCE(h.head, 0) <> l.state
+            UNION ALL
+            SELECT h.account_id, h.type, 0 AS logged, h.head FROM change_heads h
+            WHERE NOT EXISTS (SELECT 1 FROM changes c WHERE c.account_id = h.account_id AND c.type = h.type)
+              AND NOT EXISTS (SELECT 1 FROM change_log_checkpoint k WHERE k.account_id = h.account_id AND k.type = h.type)")
+            .fetch_all(&self.backend)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                (
+                    r.get_string("account_id"),
+                    r.get_string("type"),
+                    r.get_i64("logged").max(0) as u64,
+                    r.get_i64("head").max(0) as u64,
+                )
+            })
+            .collect())
     }
 
     /// Change rows strictly newer than `since`, oldest-first — **unbounded**.
@@ -1217,6 +1258,38 @@ pub(crate) async fn lock_change_log(
     Ok(())
 }
 
+/// One change row at the next state of `(account_id, kind)`, `RETURNING
+/// state`. The caller holds the change-log serialisation (SQLite single
+/// writer; PostgreSQL `lock_change_log` / lock_body_account). PostgreSQL
+/// allocates from the head row; SQLite reads `MAX(state)+1` and its trigger
+/// moves the head row (t121-e5).
+pub(crate) fn record_change_row(
+    dialect: Dialect,
+    account_id: &str,
+    kind: &str,
+    stable_id: &str,
+    op: &str,
+    at: &str,
+) -> crate::backend::Sql {
+    let sql = match dialect {
+        Dialect::Sqlite => "INSERT INTO changes(account_id,type,state,stable_id,op,at)
+               VALUES(?1,?2,(SELECT COALESCE(MAX(state),0)+1 FROM (
+                 SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
+                 UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
+               ) heads),?3,?4,?5) RETURNING state",
+        Dialect::Postgres => "WITH h AS (INSERT INTO change_heads (account_id, type, head) VALUES (?1, ?2, 1)
+                   ON CONFLICT (account_id, type) DO UPDATE SET head = change_heads.head + 1 RETURNING head)
+               INSERT INTO changes(account_id,type,state,stable_id,op,at)
+               SELECT ?1, ?2, h.head, ?3, ?4, ?5 FROM h RETURNING state",
+    };
+    q(sql)
+        .bind(account_id)
+        .bind(kind)
+        .bind(stable_id)
+        .bind(op)
+        .bind(at)
+}
+
 /// The `record_changes` INSERT: N rows at ONE new state (`MAX+1` evaluated
 /// once), `RETURNING state`. The caller holds the change-log serialisation
 /// (SQLite single writer; PostgreSQL `lock_change_log` / lock_body_account).
@@ -1239,14 +1312,14 @@ pub(crate) fn record_changes_insert(
                       json_each(?3) j
                  RETURNING state"
             }
+            // One allocation from the head row for the whole batch (the CTE
+            // runs once), N rows at that state (t121-e5).
             Dialect::Postgres => {
-                "INSERT INTO changes (account_id, type, state, stable_id, op, at)
-                 SELECT ?1, ?2, s.next, j.value, ?4, ?5
-                 FROM (SELECT COALESCE(MAX(state), 0) + 1 AS next FROM (
-                       SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type=?2
-                       UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type=?2
-                       ) heads) s,
-                      json_array_elements_text(?3::json) j
+                "WITH h AS (INSERT INTO change_heads (account_id, type, head) VALUES (?1, ?2, 1)
+                       ON CONFLICT (account_id, type) DO UPDATE SET head = change_heads.head + 1 RETURNING head)
+                 INSERT INTO changes (account_id, type, state, stable_id, op, at)
+                 SELECT ?1, ?2, h.head, j.value, ?4, ?5
+                 FROM h, json_array_elements_text(?3::json) j
                  RETURNING state"
             }
         };
@@ -2569,3 +2642,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "change_heads_tests.rs"]
+mod change_heads_tests;

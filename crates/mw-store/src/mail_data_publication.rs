@@ -507,7 +507,7 @@ pub(crate) fn joined_mail_data_sql(
     };
     let core = |kind: &str| {
         format!(
-            "(SELECT COALESCE(MAX(state),0) FROM (SELECT MAX(state) AS state FROM changes WHERE account_id={account} AND type='{kind}' UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id={account} AND type='{kind}') heads)"
+            "(SELECT COALESCE((SELECT head FROM change_heads WHERE account_id={account} AND type='{kind}'),0))"
         )
     };
     let sum = |table: &str, kinds: &str| {

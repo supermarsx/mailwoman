@@ -382,6 +382,13 @@ async fn locator_chunk_work_is_bounded_despite_large_target_and_unrelated_histor
     let report = prune(&store, &target, 64).await;
     let chunk_steps = count.swap(0, Ordering::Relaxed);
     let control = store.current_states(&target).await.unwrap();
+    // t121-e5: `current_states` reads the head rows; the control that must
+    // scan is the same counter computed over the retained history.
+    crate::q("SELECT type, MAX(state) AS state FROM changes WHERE account_id=?1 GROUP BY type")
+        .bind(&target)
+        .fetch_all(&store.backend)
+        .await
+        .unwrap();
     let scan_steps = count.load(Ordering::Relaxed);
     pin.pool()
         .acquire()

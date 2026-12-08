@@ -24,20 +24,10 @@ use std::collections::HashMap;
 use crate::backend::q;
 use crate::{Store, StoreError};
 
-const CORE_MAIL_STATES_SQL: &str = "SELECT 'Email' AS type, MAX(state) AS state FROM (
-                SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type='Email'
-                UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type='Email'
-             ) email_head HAVING MAX(state) IS NOT NULL
-             UNION ALL
-             SELECT 'Mailbox' AS type, MAX(state) AS state FROM (
-                SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type='Mailbox'
-                UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type='Mailbox'
-             ) mailbox_head HAVING MAX(state) IS NOT NULL
-             UNION ALL
-             SELECT 'EmailSubmission' AS type, MAX(state) AS state FROM (
-                SELECT MAX(state) AS state FROM changes WHERE account_id=?1 AND type='EmailSubmission'
-                UNION ALL SELECT head_state AS state FROM change_log_checkpoint WHERE account_id=?1 AND type='EmailSubmission'
-             ) submission_head HAVING MAX(state) IS NOT NULL";
+// The head rows (t121-e5) hold the newest state of each type, the retention
+// checkpoint included; a type the account never wrote has no row (absent).
+const CORE_MAIL_STATES_SQL: &str = "SELECT type, head AS state FROM change_heads
+             WHERE account_id=?1 AND type IN ('Email','Mailbox','EmailSubmission')";
 
 /// Request-local counters, never an authorization or cross-request cache.
 pub struct SessionStateCounters {
@@ -145,8 +135,8 @@ pub(crate) fn read_session_states(
 
 impl Store {
     /// The three mail counters consumed by JMAP session state and mail push.
-    /// One statement gives one snapshot; indexed MAX probes avoid scanning an
-    /// account's retained history. Untouched counters remain absent. Custom
+    /// One statement gives one snapshot; it reads the account's head rows by
+    /// key, not the retained history. Untouched counters remain absent. Custom
     /// datatype callers must continue using [`Store::current_states`].
     pub async fn current_core_mail_states(
         &self,
@@ -163,10 +153,7 @@ impl Store {
         account_id: &str,
     ) -> Result<HashMap<String, u64>, StoreError> {
         self.counters(
-            "SELECT type, MAX(state) AS state FROM (
-                SELECT type,state FROM changes WHERE account_id=?1
-                UNION ALL SELECT type,head_state AS state FROM change_log_checkpoint WHERE account_id=?1
-             ) counters GROUP BY type",
+            "SELECT type, head AS state FROM change_heads WHERE account_id=?1",
             account_id,
         )
         .await
@@ -231,6 +218,13 @@ mod tests {
         assert_eq!(counts.read.calls, 1);
         crate::q("INSERT INTO change_log_checkpoint(account_id,type,head_state,pruned_through) VALUES(?1,'Email',17,17)")
             .bind(&owner).execute(&s.backend).await.unwrap();
+        // Pruned history: the head row (t121-e5) holds the checkpointed state,
+        // as the 0142 seed and every writer leave it.
+        crate::q("INSERT INTO change_heads(account_id,type,head) VALUES(?1,'Email',17)")
+            .bind(&owner)
+            .execute(&s.backend)
+            .await
+            .unwrap();
         s.record_change(&owner, "Mailbox", "m", "created")
             .await
             .unwrap();
@@ -427,6 +421,14 @@ mod tests {
             ("CustomKind", 9),
         ] {
             crate::q("INSERT INTO change_log_checkpoint(account_id,type,head_state,pruned_through) VALUES(?1,?2,?3,?3)").bind(&account).bind(kind).bind(head as i64).execute(&s.backend).await.unwrap();
+            // The head row holds the checkpointed state (t121-e5, 0142 seed).
+            crate::q("INSERT INTO change_heads(account_id,type,head) VALUES(?1,?2,?3)")
+                .bind(&account)
+                .bind(kind)
+                .bind(head as i64)
+                .execute(&s.backend)
+                .await
+                .unwrap();
         }
         let core = s.current_core_mail_states(&account).await.unwrap();
         let all = s.current_states(&account).await.unwrap();
@@ -502,18 +504,10 @@ mod tests {
             .into_iter()
             .map(|row| row.get::<String, _>("detail"))
             .collect::<Vec<_>>();
-        assert_eq!(
+        // t121-e5: the reader is a key lookup on the head rows.
+        assert!(
             plan.iter()
-                .filter(|line| line.contains("SEARCH changes USING"))
-                .count(),
-            3,
-            "{plan:?}"
-        );
-        assert_eq!(
-            plan.iter()
-                .filter(|line| line.contains("SEARCH change_log_checkpoint USING"))
-                .count(),
-            3,
+                .all(|line| line.contains("SEARCH change_heads USING")),
             "{plan:?}"
         );
         assert!(
@@ -535,7 +529,21 @@ mod tests {
         let core = s.current_core_mail_states(&account).await.unwrap();
         let fast_steps = count.swap(0, Ordering::Relaxed);
         let generic = s.current_states(&account).await.unwrap();
+        assert!(
+            count.swap(0, Ordering::Relaxed) <= 2,
+            "the generic reader reads head rows too"
+        );
+        // Control: the same counters computed over the retained history do
+        // scan, so the probe would see a scan in the readers above.
+        let scanned = crate::q(
+            "SELECT type, MAX(state) AS state FROM changes WHERE account_id=?1 GROUP BY type",
+        )
+        .bind(&account)
+        .fetch_all(&s.backend)
+        .await
+        .unwrap();
         let generic_steps = count.load(Ordering::Relaxed);
+        assert_eq!(scanned.len(), 4);
         pin.pool()
             .acquire()
             .await

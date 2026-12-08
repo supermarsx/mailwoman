@@ -51,6 +51,7 @@ const TABLES: &[&str] = &[
     "mail_data_rows",
     "mail_data_outbox",
     "changes",
+    "change_heads",
     "change_log_checkpoint",
     "pim_changes",
     "crypto_changes",

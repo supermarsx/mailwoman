@@ -997,9 +997,11 @@ pub(crate) mod session_state_tests {
                 1,
                 "{what}: one PIM statement; got {folded:#?}"
             );
+            // t121-e5: the mail states come from the head rows, which hold
+            // checkpointed (pruned) history too.
             assert!(
-                folded.0[0].sql.contains("change_log_checkpoint"),
-                "{what}: the same statement retains mail checkpoints"
+                folded.0[0].sql.contains("change_heads"),
+                "{what}: the same statement reads the mail head rows"
             );
         }
 
@@ -1340,8 +1342,9 @@ pub(crate) mod session_state_tests {
             session_state, 1,
             "one joint change-log statement serves the method state and sessionState; got {stmts:#?}"
         );
+        // t121-e5: the mail states are read from the head rows.
         assert_eq!(
-            stmts.against("FROM changes"),
+            stmts.against("FROM change_heads"),
             1,
             "no separate method state read: {stmts:#?}"
         );
