@@ -1100,3 +1100,46 @@ async fn embedded_file_above_the_owned_file_limit_still_gets_encodings() {
     assert_eq!(owned.status()["counters"]["oversize"], 1);
     assert_eq!(owned.status()["entries"], 0);
 }
+
+/// A load started while the runtime shuts down (the preloader can be mid-pass
+/// when a server or a test drops its runtime) must not deadlock. `tokio::spawn`
+/// on a runtime that is shutting down drops the new task, and with it the job,
+/// on the calling thread at once; the job's `Drop` finishes it under the cache
+/// lock. Spawning while that lock was held self-deadlocked the thread, which
+/// hung the runtime's drop forever (t121-cifix: image-tier auth test). Here the
+/// runtime is already shut down, so the same drop-on-spawn happens on this
+/// thread; the call runs on its own thread so a regression fails in 10 s
+/// instead of hanging the test binary.
+#[test]
+fn a_load_started_during_runtime_shutdown_finishes_instead_of_deadlocking() {
+    let (directory, cache) = fixture();
+    std::fs::write(directory.path().join("late.js"), b"late payload").unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let handle = runtime.handle().clone();
+    runtime.shutdown_background();
+    let (done, outcome) = std::sync::mpsc::channel();
+    let probe = cache.clone();
+    std::thread::spawn(move || {
+        let _context = handle.enter();
+        let mut load = std::pin::pin!(probe.get(Source::Web, Variant::Public, "late.js"));
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        // The cancelled job answers its waiters before `get` first returns Pending.
+        let answer = match load.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(answer) => Some(answer.map(|value| value.is_some())),
+            std::task::Poll::Pending => None,
+        };
+        let _ = done.send(answer);
+    });
+    let answer = outcome
+        .recv_timeout(Duration::from_secs(10))
+        .expect("a load spawned during runtime shutdown deadlocked on the cache lock");
+    assert!(matches!(answer, Some(Err(Busy))), "the cancelled load answers busy: {answer:?}");
+    let status = cache.status();
+    assert_eq!(status["pendingUnique"], 0, "{status}");
+    assert_eq!(status["runningLoads"], 0, "{status}");
+    assert_eq!(status["counters"]["loadFailures"], 1, "{status}");
+}

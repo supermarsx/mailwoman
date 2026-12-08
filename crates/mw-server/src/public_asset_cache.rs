@@ -781,7 +781,9 @@ impl Cache {
         let deadline = tokio::time::Instant::now() + OBSERVE;
         let mut admission: Option<OwnedSemaphorePermit> = None;
         let mut previous: Option<(Prepared, Stamp)> = None;
-        let mut receiver = loop {
+        // A new load is only prepared under the lock; it is spawned after the
+        // lock is released (see `spawn_job`).
+        let (mut receiver, job) = loop {
             {
                 let mut s = self.lock();
                 let key = Key {
@@ -815,7 +817,7 @@ impl Cache {
                 }
                 if let Some(flight) = s.pending.get(&key).cloned() {
                     s.stats.coalesced = s.stats.coalesced.saturating_add(1);
-                    break flight.result.subscribe();
+                    break (flight.result.subscribe(), None);
                 }
                 if preload {
                     if !s.pending.is_empty() || s.waiting > 0 {
@@ -824,7 +826,8 @@ impl Cache {
                     }
                     match self.workers.clone().try_acquire_owned() {
                         Ok(worker) => {
-                            break self.spawn_job(&mut s, key, Some(worker), None, true, previous.take());
+                            let (receiver, job) = self.prepare_job(&mut s, key, Some(worker), None, true, previous.take());
+                            break (receiver, Some(job));
                         }
                         Err(_) => {
                             s.stats.preload_skipped = s.stats.preload_skipped.saturating_add(1);
@@ -836,7 +839,8 @@ impl Cache {
                     .take()
                     .or_else(|| self.queue.clone().try_acquire_owned().ok())
                 {
-                    break self.spawn_job(&mut s, key, None, Some(queued), false, previous.take());
+                    let (receiver, job) = self.prepare_job(&mut s, key, None, Some(queued), false, previous.take());
+                    break (receiver, Some(job));
                 }
                 // All dispatcher slots are taken: wait for one instead of refusing.
                 s.waiting += 1;
@@ -854,6 +858,10 @@ impl Cache {
                 }
             }
         };
+        // The cache lock was released when the loop above broke out of its block.
+        if let Some(job) = job {
+            Self::spawn_job(job);
+        }
         // A slot taken while waiting is not needed to join another load.
         drop(admission);
         let observed = tokio::time::timeout_at(deadline, async {
@@ -876,7 +884,10 @@ impl Cache {
             }
         }
     }
-    fn spawn_job(
+    /// Registers a load as pending (under the caller's lock) and returns the job
+    /// that performs it. The caller spawns it with [`Self::spawn_job`] only after
+    /// releasing the lock.
+    fn prepare_job(
         self: &Arc<Self>,
         s: &mut Inner,
         key: Key,
@@ -884,7 +895,7 @@ impl Cache {
         queued: Option<OwnedSemaphorePermit>,
         preload: bool,
         previous: Option<(Prepared, Stamp)>,
-    ) -> watch::Receiver<Option<Result<Option<Prepared>, Busy>>> {
+    ) -> (watch::Receiver<Option<Result<Option<Prepared>, Busy>>>, Job) {
         let (sender, receiver) = watch::channel(None);
         let flight = Arc::new(Flight { result: sender });
         s.pending.insert(key.clone(), flight.clone());
@@ -892,7 +903,7 @@ impl Cache {
         if worker.is_some() {
             s.running += 1;
         }
-        let mut job = Job {
+        let job = Job {
             config: s.config,
             cache: self.clone(),
             key,
@@ -904,6 +915,14 @@ impl Cache {
             previous,
             done: false,
         };
+        (receiver, job)
+    }
+    /// Runs a prepared job. Must be called WITHOUT the cache lock held: while the
+    /// runtime shuts down, `tokio::spawn` cancels the new task at once and drops
+    /// its future on the calling thread, and the job's `Drop` takes the cache
+    /// lock to finish it (a std mutex is not re-entrant, so spawning under the
+    /// lock deadlocked that worker and with it the runtime's shutdown).
+    fn spawn_job(mut job: Job) {
         tokio::spawn(async move {
             if job.worker.is_none() {
                 let Ok(worker) = job.cache.workers.clone().acquire_owned().await else {
@@ -926,7 +945,6 @@ impl Cache {
             })
             .await;
         });
-        receiver
     }
 }
 struct Job {
