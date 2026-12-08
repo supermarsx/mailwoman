@@ -24,6 +24,7 @@ import type { EmailGetResponse, JmapRequest } from '../api/jmap-types.ts';
 import { setReadingPane } from '../components/readingPane.ts';
 import {accountUiPreferences,setAccountUiPreferences} from '../api/accountPreferences.ts';
 import {draftEditorState} from '../api/accountDrafts.ts';
+import {reportOffline} from '../offline/runtime.ts';
 
 // Workspace cases exercise retained real panes, not cold module delivery. Move
 // their Vite transform cost into setup, like Compose.test.tsx; the separate
@@ -35,6 +36,13 @@ beforeAll(async()=>{
   await import('./Settings.tsx');
   await import('../components/compose/RichTextEditor.tsx');
 },60_000);
+// Nothing reaches the network. Node's fetch refuses a relative URL with a
+// TypeError, which the offline client reads as "network down" (isOffline, module
+// state); since 15a62f95e every later apiFetch then re-verifies /api/me first and
+// fails, and composers disable their draft commands. A test that needs answers
+// stubs fetch itself, replacing this one.
+beforeEach(()=>{vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status:404})));});
+afterEach(()=>reportOffline(false));
 beforeEach(async()=>{suspendAccountPreferences();localStorage.removeItem(WORKSPACE_STORAGE_KEY);history.replaceState(null,'','#/mail');await new Promise(resolve=>setTimeout(resolve,0));});
 
 // Account-scoped slices unregister observers/dispose children through onCleanup.
