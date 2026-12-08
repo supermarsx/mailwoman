@@ -174,6 +174,7 @@ impl Store {
             .execute_tx(&mut tx)
             .await?;
         tx.commit().await?;
+        crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
         Ok(true)
     }
     pub async fn set_session_authentication(
@@ -331,6 +332,9 @@ impl Store {
                 .await?;
         }
         tx.commit().await?;
+        if !evicted.is_empty() {
+            crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
+        }
         Ok(evicted)
     }
     pub async fn list_security_sessions(

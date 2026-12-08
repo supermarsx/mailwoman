@@ -242,6 +242,7 @@ impl Store {
         q("UPDATE mail_user SET status=?2,status_changed_at=?3,status_changed_by=?4,deleted_at=?5 WHERE address=?1").bind(address).bind(status).bind(now).bind(actor).bind(deleted_at).execute_tx(&mut tx).await?;
         q("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key(address)).bind(&revision).execute_tx(&mut tx).await?;
         tx.commit().await?;
+        crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
         Ok(LifecycleChange::Applied {
             state: UserLifecycle {
                 directory_address: address.clone(),

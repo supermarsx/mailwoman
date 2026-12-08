@@ -307,6 +307,9 @@ impl Store {
                     })
             }
             Dialect::Postgres => {
+                // t121-p1-e1 (A-PG-2): every required trigger is enabled ALWAYS
+                // (migration 0140): an origin-only trigger is skipped under
+                // session_replication_role=replica with no catalog change.
                 let mut required = triggers(true);
                 required.extend(triggers_from(postgres_extra, true));
                 let mut functions = functions();
@@ -317,7 +320,7 @@ impl Store {
                 let names =
                     serde_json::to_string(&required.iter().map(|r| &r.name).collect::<Vec<_>>())
                         .map_err(|_| invalid("schema names encoding"))?;
-                let rows=q("SELECT w.value AS name,c.relname AS table_name,p.proname AS function_name,CAST(t.tgtype AS BIGINT) AS kind,CAST(CASE WHEN t.tgenabled='O' AND NOT t.tgisinternal AND t.tgqual IS NULL AND t.tgnargs=0 AND t.tgattr::text='' AND t.tgconstraint=0 AND NOT t.tgdeferrable AND NOT t.tginitdeferred AND t.tgnewtable IS NULL AND pn.nspname=current_schema() THEN 1 ELSE 0 END AS BIGINT) AS enabled,COALESCE(CAST(t.tgoldtable AS TEXT),'') AS old_table FROM json_array_elements_text(?1::json) w LEFT JOIN pg_catalog.pg_trigger t ON t.tgname=w.value AND t.tgrelid IN(SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema()) LEFT JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid LEFT JOIN pg_catalog.pg_proc p ON p.oid=t.tgfoid LEFT JOIN pg_catalog.pg_namespace pn ON pn.oid=p.pronamespace ORDER BY w.value LIMIT 193").bind(names).fetch_all(&self.backend).await?;
+                let rows=q("SELECT w.value AS name,c.relname AS table_name,p.proname AS function_name,CAST(t.tgtype AS BIGINT) AS kind,CAST(CASE WHEN t.tgenabled='A' AND NOT t.tgisinternal AND t.tgqual IS NULL AND t.tgnargs=0 AND t.tgattr::text='' AND t.tgconstraint=0 AND NOT t.tgdeferrable AND NOT t.tginitdeferred AND t.tgnewtable IS NULL AND pn.nspname=current_schema() THEN 1 ELSE 0 END AS BIGINT) AS enabled,COALESCE(CAST(t.tgoldtable AS TEXT),'') AS old_table FROM json_array_elements_text(?1::json) w LEFT JOIN pg_catalog.pg_trigger t ON t.tgname=w.value AND t.tgrelid IN(SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema()) LEFT JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid LEFT JOIN pg_catalog.pg_proc p ON p.oid=t.tgfoid LEFT JOIN pg_catalog.pg_namespace pn ON pn.oid=p.pronamespace ORDER BY w.value LIMIT 193").bind(names).fetch_all(&self.backend).await?;
                 if rows.len() != required.len()
                     || rows.iter().any(|r| {
                         let (Ok(Some(name)), Ok(Some(table)), Ok(Some(function))) = (

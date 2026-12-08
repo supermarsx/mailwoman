@@ -927,7 +927,7 @@ async fn pg_disabled_dropped_or_replaced_required_definitions_change_the_stamp()
         let disabled = pg.stamp().await;
         assert_ne!(disabled, base, "DISABLE {name}");
         assert!(!valid(&pg).await, "disabled {name} disqualifies");
-        pg.exec(&format!("ALTER TABLE {table} ENABLE TRIGGER {name}"))
+        pg.exec(&format!("ALTER TABLE {table} ENABLE ALWAYS TRIGGER {name}"))
             .await;
         assert_ne!(pg.stamp().await, disabled, "ENABLE {name}");
         assert!(valid(&pg).await, "re-enabled {name}");
@@ -941,7 +941,7 @@ async fn pg_disabled_dropped_or_replaced_required_definitions_change_the_stamp()
     assert!(mirror.poll_now().await.unwrap());
     assert_eq!(mirror.counters().schema_flushes, 1);
     assert!(!mirror.still_valid(&current, built));
-    pg.exec("ALTER TABLE settings_revision ENABLE TRIGGER authority_change_log_revision")
+    pg.exec("ALTER TABLE settings_revision ENABLE ALWAYS TRIGGER authority_change_log_revision")
         .await;
     // A replaced function body changes the stamp and fails validation.
     let base = pg.stamp().await;
@@ -1460,5 +1460,257 @@ async fn pg_missing_watermark_row_flushes() {
     assert!(mirror.poll_now().await.unwrap());
     assert_eq!(mirror.counters().watermark_flushes, 1);
     assert!(!mirror.still_valid(&current, built));
+    pg.done().await;
+}
+
+// ---------------------------------------------------------------------------
+// t121-p1-e1: A-PG-4 (backoff), A-2 (wall clock), A-PG-3 (fence xmax),
+// A-PG-2 (ALWAYS triggers), A-1 (store-level expedite).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn repeated_flushes_back_off_and_the_first_one_does_not() {
+    let interval = Duration::from_millis(250);
+    assert_eq!(pause_after(0, interval), Pause::Wakeable(interval));
+    assert_eq!(
+        pause_after(1, interval),
+        Pause::None,
+        "a cold mirror warms up at once"
+    );
+    assert_eq!(pause_after(2, interval), Pause::Backoff(interval));
+    assert_eq!(pause_after(3, interval), Pause::Backoff(interval * 2));
+    assert_eq!(pause_after(4, interval), Pause::Backoff(interval * 4));
+    assert_eq!(pause_after(5, interval), Pause::Backoff(interval * 8));
+    assert_eq!(
+        pause_after(u32::MAX, interval),
+        Pause::Backoff(interval * 8),
+        "capped at 2 x bound"
+    );
+}
+
+/// A-PG-4: a mirror whose every poll flushes (as when poll latency exceeds
+/// bound / 2) polls at a bounded rate, not in a busy loop, even with expedites.
+#[tokio::test]
+async fn sqlite_mirror_that_always_flushes_polls_at_a_bounded_rate() {
+    let s = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    let mirror = EpochMirror::for_store(&s, BOUND); // interval 25 ms
+    mirror.force_every_poll_to_flush();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let before = mirror.counters().polls;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(1) {
+        mirror.expedite();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let polls = mirror.counters().polls - before;
+    // Backoff caps at 8 intervals (200 ms): about 5 polls a second. A busy
+    // loop would make thousands.
+    assert!(polls <= 12, "{polls} polls in one second");
+    assert!(
+        mirror.stamp_gen().is_none(),
+        "never fresh while every poll flushes"
+    );
+    drop(mirror);
+    s.close().await;
+}
+
+/// A-2: the monotonic clock does not advance across a suspend; the wall clock
+/// does. A mirror whose wall clock says the last poll is older than the bound
+/// is not fresh, whatever the monotonic clock says.
+async fn suspended_wall_clock_is_not_fresh(s: &Store, bound: Duration) {
+    let (_, session) = seed(s).await;
+    let mirror = EpochMirror::manual(s, bound);
+    settle(&mirror).await;
+    let (current, built) = stamped(s, &mirror, &session).await;
+    assert!(mirror.still_valid(&current, built));
+    mirror.suspend_wall_clock(bound * 3);
+    assert!(!mirror.is_fresh() && mirror.stamp_gen().is_none());
+    assert!(!mirror.still_valid(&current, built));
+    assert!(!mirror.globals_unchanged(built));
+    mirror.poll_now().await.unwrap();
+    if s.uses_sqlite() {
+        // SQLite has no gap rule: the next complete poll is fresh again.
+        assert!(mirror.is_fresh());
+    } else {
+        assert_eq!(
+            mirror.counters().gap_flushes,
+            1,
+            "the wall-clock gap flushes"
+        );
+        assert!(!mirror.still_valid(&current, built));
+    }
+}
+
+#[tokio::test]
+async fn sqlite_suspended_wall_clock_is_not_fresh() {
+    let s = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    suspended_wall_clock_is_not_fresh(&s, Duration::from_secs(3)).await;
+    s.close().await;
+}
+
+#[tokio::test]
+async fn pg_suspended_wall_clock_is_not_fresh() {
+    let Some(pg) = pg("pg_suspended_wall_clock_is_not_fresh").await else {
+        return;
+    };
+    suspended_wall_clock_is_not_fresh(&pg.store, PG_BOUND).await;
+    pg.done().await;
+}
+
+/// A-PG-3: a fence whose snapshot is older than poll G (as a lagging standby
+/// behind a read-routing proxy would serve) is not certified at G, even when
+/// no scope it observed changed. A fence read after G is.
+#[tokio::test]
+async fn pg_fence_older_than_the_stamping_poll_is_not_certified() {
+    let Some(pg) = pg("pg_fence_older_than_the_stamping_poll_is_not_certified").await else {
+        return;
+    };
+    let (_, session) = seed(&pg.store).await;
+    let mirror = EpochMirror::manual(&pg.store, PG_BOUND);
+    settle(&mirror).await;
+    let (old, early) = stamped(&pg.store, &mirror, &session).await;
+    let old_xmax = old
+        .postgres_xmax()
+        .expect("a primary publication fence carries its xmax");
+    assert!(mirror.still_valid(&old, early));
+    // Advance the xid counter without touching any scope the fence observed.
+    for _ in 0..3 {
+        pg.exec("SELECT pg_catalog.pg_current_xact_id()").await;
+    }
+    mirror.poll_now().await.unwrap();
+    let late = mirror.stamp_gen().unwrap();
+    assert!(
+        mirror.still_valid(&old, early),
+        "still valid at the generation it was stamped at"
+    );
+    assert!(
+        !mirror.still_valid(&old, late),
+        "an older snapshot (xmax {old_xmax}) never certifies at a later poll"
+    );
+    let current = fence(&pg.store, &session).await;
+    assert!(current.postgres_xmax().unwrap() > old_xmax);
+    assert!(mirror.still_valid(&current, late));
+    pg.done().await;
+}
+
+/// A-PG-2: under session_replication_role=replica (a superuser seed, or a
+/// logical-replication apply worker) the authority triggers still fire, so the
+/// mirror applies the change. Re-enabling one as origin-only disqualifies the
+/// schema.
+#[tokio::test]
+async fn pg_replica_role_writes_still_invalidate() {
+    let Some(pg) = pg("pg_replica_role_writes_still_invalidate").await else {
+        return;
+    };
+    let (_, session) = seed(&pg.store).await;
+    // Re-enabling a required trigger as origin-only disqualifies the schema.
+    let current = fence(&pg.store, &session).await;
+    assert!(
+        pg.store
+            .validate_native_publication_schema(&current)
+            .await
+            .unwrap()
+    );
+    pg.exec("ALTER TABLE sessions ENABLE TRIGGER authority_sessions")
+        .await;
+    let origin_only = fence(&pg.store, &session).await;
+    assert!(
+        !pg.store
+            .validate_native_publication_schema(&origin_only)
+            .await
+            .unwrap(),
+        "an origin-only required trigger disqualifies published inputs"
+    );
+    pg.exec("ALTER TABLE sessions ENABLE ALWAYS TRIGGER authority_sessions")
+        .await;
+    let always = fence(&pg.store, &session).await;
+    assert!(
+        pg.store
+            .validate_native_publication_schema(&always)
+            .await
+            .unwrap()
+    );
+
+    let mirror = EpochMirror::manual(&pg.store, PG_BOUND);
+    settle(&mirror).await;
+    let (current, built) = stamped(&pg.store, &mirror, &session).await;
+    let applied = mirror.counters().rows_applied;
+    let mut c = pg.conn().await;
+    sqlx::query("BEGIN").execute(&mut c).await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut c)
+        .await
+        .expect("the test role may set session_replication_role");
+    sqlx::query("DELETE FROM sessions WHERE id=$1")
+        .bind(session.as_str())
+        .execute(&mut c)
+        .await
+        .unwrap();
+    sqlx::query("COMMIT").execute(&mut c).await.unwrap();
+    assert!(!mirror.poll_now().await.unwrap(), "applied, not flushed");
+    assert!(mirror.counters().rows_applied > applied);
+    assert!(
+        !mirror.still_valid(&current, built),
+        "the revocation is seen"
+    );
+    pg.done().await;
+}
+
+/// A-1: the Store's revoking helpers expedite the process mirror after their
+/// commit, whoever calls them (a background task, a request that answers 4xx).
+async fn store_revocations_expedite(s: &Store) {
+    let (account, session) = seed(s).await;
+    let mirror = EpochMirror::for_store(s, Duration::from_secs(5));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while mirror.stamp_gen().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let expedites = mirror.counters().expedites;
+    s.delete_session(&session).await.unwrap();
+    assert_eq!(mirror.counters().expedites, expedites + 1, "delete_session");
+    let creds = Credentials {
+        username: "person@mirror.test".into(),
+        password: "fixture-secret-never-log".into(),
+    };
+    s.create_session(&account, "person@mirror.test", "engine", "engine", &creds)
+        .await
+        .unwrap();
+    assert_eq!(s.delete_sessions_for_account(&account).await.unwrap(), 1);
+    assert_eq!(
+        mirror.counters().expedites,
+        expedites + 2,
+        "delete_sessions_for_account"
+    );
+    assert_eq!(s.delete_sessions_for_account(&account).await.unwrap(), 0);
+    assert_eq!(
+        mirror.counters().expedites,
+        expedites + 2,
+        "nothing deleted: no expedite"
+    );
+    s.delete_session("not-a-session").await.unwrap();
+    assert_eq!(
+        mirror.counters().expedites,
+        expedites + 2,
+        "an unknown session id does not expedite"
+    );
+    drop(mirror);
+}
+
+#[tokio::test]
+async fn sqlite_store_revocations_expedite() {
+    let s = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    store_revocations_expedite(&s).await;
+    s.close().await;
+}
+
+#[tokio::test]
+async fn pg_store_revocations_expedite() {
+    let Some(pg) = pg("pg_store_revocations_expedite").await else {
+        return;
+    };
+    store_revocations_expedite(&pg.store).await;
     pg.done().await;
 }

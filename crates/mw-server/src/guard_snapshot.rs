@@ -69,9 +69,34 @@ pub(crate) enum Mode {
     Bounded(Duration),
 }
 
-/// Pure parser for the two switches. Unset mode is `off`; unset bound is the
-/// default. Any other value is an error (startup must refuse it).
-pub(crate) fn parse(mode: Option<&str>, bound: Option<&str>) -> Result<Mode, String> {
+/// What the environment asks for. `Unset` is decided at start-up, once the
+/// database is open (`guard_snapshot_startup::resolve`): it can only end as a
+/// mode whose preconditions hold, never as a refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Requested {
+    Unset(Duration),
+    Off,
+    Bounded(Duration),
+}
+impl Requested {
+    /// The mode before start-up has resolved an unset value: unset is `off`, so
+    /// nothing starts a mirror or uses published inputs on PostgreSQL before the
+    /// preconditions have been checked.
+    pub(crate) fn before_resolution(self) -> Mode {
+        match self {
+            Requested::Bounded(bound) => Mode::Bounded(bound),
+            Requested::Unset(_) | Requested::Off => Mode::Off,
+        }
+    }
+}
+
+/// Pure parser for the two switches, keeping an unset mode apart from `off`.
+/// Unset bound is the default. Any other value is an error (startup must
+/// refuse it).
+pub(crate) fn parse_requested(
+    mode: Option<&str>,
+    bound: Option<&str>,
+) -> Result<Requested, String> {
     let bound = match bound.map(str::trim) {
         None | Some("") => mirror::DEFAULT_STALENESS,
         Some(raw) => {
@@ -88,20 +113,26 @@ pub(crate) fn parse(mode: Option<&str>, bound: Option<&str>) -> Result<Mode, Str
         }
     };
     match mode.map(str::trim) {
-        None | Some("") | Some("off") => Ok(Mode::Off),
-        Some("bounded") => Ok(Mode::Bounded(bound)),
+        None | Some("") => Ok(Requested::Unset(bound)),
+        Some("off") => Ok(Requested::Off),
+        Some("bounded") => Ok(Requested::Bounded(bound)),
         Some(other) => Err(format!(
             "MW_GUARD_SNAPSHOT must be off or bounded, got {other:?}"
         )),
     }
 }
 
-fn configured() -> &'static Result<Mode, String> {
-    static MODE: OnceLock<Result<Mode, String>> = OnceLock::new();
+/// [`parse_requested`] as the mode before start-up resolution (unset is `off`).
+pub(crate) fn parse(mode: Option<&str>, bound: Option<&str>) -> Result<Mode, String> {
+    parse_requested(mode, bound).map(Requested::before_resolution)
+}
+
+fn configured() -> &'static Result<Requested, String> {
+    static MODE: OnceLock<Result<Requested, String>> = OnceLock::new();
     MODE.get_or_init(|| {
         let mode = std::env::var("MW_GUARD_SNAPSHOT").ok();
         let bound = std::env::var("MW_GUARD_SNAPSHOT_MAX_STALENESS_MS").ok();
-        let parsed = parse(mode.as_deref(), bound.as_deref());
+        let parsed = parse_requested(mode.as_deref(), bound.as_deref());
         if let Err(error) = &parsed {
             tracing::error!("{error}; guard snapshot stays off");
         }
@@ -109,20 +140,40 @@ fn configured() -> &'static Result<Mode, String> {
     })
 }
 
-/// For the startup path (t34 e8): an invalid value must stop the server. Until
-/// that is wired, an invalid value leaves the mode `off` (fresh path) and logs.
-#[allow(dead_code)] // wired at startup by t34 e8 (lib.rs/main.rs)
+/// For the startup path (t34 e8): an invalid value must stop the server.
 pub(crate) fn validate_startup() -> Result<Mode, String> {
+    configured().clone().map(Requested::before_resolution)
+}
+
+/// What the environment asks for (start-up resolution reads it).
+pub(crate) fn requested() -> Result<Requested, String> {
     configured().clone()
 }
 
-/// Process-immutable effective mode. Invalid configuration is `off`.
+/// The mode start-up resolved (t121-p1-e1, review t49pg-e5 (4)). Set once,
+/// after the store is open and before the listener binds.
+static EFFECTIVE: OnceLock<Mode> = OnceLock::new();
+
+/// Record the resolved mode. Only the first call counts; returns whether this
+/// one did.
+pub(crate) fn set_effective(mode: Mode) -> bool {
+    EFFECTIVE.set(mode).is_ok()
+}
+
+/// Process-immutable effective mode: the one start-up resolved, else the
+/// configured value with unset as `off`. Invalid configuration is `off`.
 pub(crate) fn mode() -> Mode {
     #[cfg(test)]
     if let Some(mode) = test_control::mode() {
         return mode;
     }
-    configured().clone().unwrap_or(Mode::Off)
+    if let Some(mode) = EFFECTIVE.get() {
+        return *mode;
+    }
+    configured()
+        .clone()
+        .map(Requested::before_resolution)
+        .unwrap_or(Mode::Off)
 }
 
 /// The live mirror for this AppState, started on first use in `bounded` mode.
@@ -550,6 +601,30 @@ mod touch_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unset_is_kept_apart_from_off_and_is_off_until_resolved() {
+        let default = mirror::DEFAULT_STALENESS;
+        assert_eq!(parse_requested(None, None), Ok(Requested::Unset(default)));
+        assert_eq!(
+            parse_requested(Some(" "), Some("250")),
+            Ok(Requested::Unset(Duration::from_millis(250)))
+        );
+        assert_eq!(parse_requested(Some("off"), None), Ok(Requested::Off));
+        assert_eq!(
+            parse_requested(Some("bounded"), None),
+            Ok(Requested::Bounded(default))
+        );
+        assert_eq!(Requested::Unset(default).before_resolution(), Mode::Off);
+        assert_eq!(Requested::Off.before_resolution(), Mode::Off);
+        assert_eq!(
+            Requested::Bounded(default).before_resolution(),
+            Mode::Bounded(default)
+        );
+        assert!(
+            parse_requested(None, Some("99")).is_err(),
+            "an invalid bound fails when unset too"
+        );
+    }
     #[test]
     fn switch_values_parse_or_fail_clearly() {
         assert_eq!(parse(None, None), Ok(Mode::Off));

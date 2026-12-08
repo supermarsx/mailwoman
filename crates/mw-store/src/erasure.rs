@@ -190,6 +190,10 @@ impl Store {
                 }
             }
         }
+        // t121-p1-e1 (A-1): the erasure deleted the person's sessions and
+        // directory rows; also when it ran from the scheduled task, and also when
+        // some statement failed (whatever was deleted is committed).
+        crate::authority_publication::mirror::expedite_store(self);
         (counts, errors)
     }
 

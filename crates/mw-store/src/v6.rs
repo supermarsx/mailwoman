@@ -900,6 +900,9 @@ impl Store {
             .bind(account_id)
             .execute(&self.backend)
             .await?;
+        if n > 0 {
+            crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
+        }
         Ok(n)
     }
 
@@ -1161,6 +1164,9 @@ impl Store {
                 .bind(&id)
                 .execute(&self.backend)
                 .await?;
+        }
+        if removed > 0 {
+            crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
         }
         Ok(removed)
     }

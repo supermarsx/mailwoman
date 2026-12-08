@@ -855,10 +855,16 @@ impl Store {
     }
 
     pub async fn delete_session(&self, id: &str) -> Result<(), StoreError> {
-        q("DELETE FROM sessions WHERE id = ?1")
+        let deleted = q("DELETE FROM sessions WHERE id = ?1")
             .bind(id)
             .execute(&self.backend)
             .await?;
+        // t121-p1-e1 (A-1): a committed revocation expedites the guard-snapshot
+        // mirror. Only when a row went: a request carrying an unknown session
+        // id (anyone can send one) must not keep reuse off (t34-e9 S3).
+        if deleted > 0 {
+            crate::authority_publication::mirror::expedite_store(self);
+        }
         Ok(())
     }
 

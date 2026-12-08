@@ -280,9 +280,20 @@ async fn postgres_each_failed_precondition_refuses_with_its_message_and_starts_n
         error.contains("triggers or functions") && error.contains("missing, disabled or changed"),
         "{error}"
     );
+    // 0140: re-enabling as origin-only is refused too (A-PG-2).
     exec(
         &url,
         "ALTER TABLE authority_epoch ENABLE TRIGGER authority_change_log_epoch",
+    )
+    .await;
+    let error = validate(&store, Mode::Bounded(BOUND)).await.unwrap_err();
+    assert!(
+        error.contains("triggers or functions"),
+        "origin-only: {error}"
+    );
+    exec(
+        &url,
+        "ALTER TABLE authority_epoch ENABLE ALWAYS TRIGGER authority_change_log_epoch",
     )
     .await;
     exec(
@@ -378,4 +389,183 @@ async fn postgres_a_failure_after_start_warns_once_then_recovers_once() {
     assert!(mirror.is_fresh());
     drop(mirror);
     store.close().await;
+}
+
+// ---- t121-p1-e1: resolving an unset MW_GUARD_SNAPSHOT (review t49pg-e5 (4)) ----
+
+const UNSET: Requested = Requested::Unset(BOUND);
+
+async fn no_mirror_connection_soon(dsn: &str) {
+    // A dropped mirror's poll task ends within one interval; its connection
+    // closes with it.
+    for _ in 0..50 {
+        if mirror_connections(dsn).await == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("a degraded start left a poll connection open");
+}
+
+#[tokio::test]
+async fn sqlite_unset_stays_off_and_explicit_values_are_kept() {
+    let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+    for default_on in [false, true] {
+        let resolved = resolve_with(&store, UNSET, None, default_on).await.unwrap();
+        assert_eq!(
+            resolved,
+            Resolved {
+                mode: Mode::Off,
+                warning: None
+            }
+        );
+    }
+    assert_eq!(
+        resolve(&store, Requested::Off).await.unwrap().mode,
+        Mode::Off
+    );
+    assert_eq!(
+        resolve(&store, Requested::Bounded(BOUND))
+            .await
+            .unwrap()
+            .mode,
+        Mode::Bounded(BOUND)
+    );
+    store.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn postgres_unset_follows_the_default_switch() {
+    let Some(dsn) = pg_dsn() else { return };
+    let url = pg_schema(&dsn).await;
+    let store = open(&url).await;
+    // Default off: nothing is checked and no connection is opened.
+    let resolved = resolve_with(&store, UNSET, None, false).await.unwrap();
+    assert_eq!(
+        resolved,
+        Resolved {
+            mode: Mode::Off,
+            warning: None
+        }
+    );
+    assert_eq!(mirror_connections(&dsn).await, 0);
+    assert_eq!(
+        resolve(&store, UNSET).await.unwrap().mode,
+        if DEFAULT_ON_POSTGRES {
+            Mode::Bounded(BOUND)
+        } else {
+            Mode::Off
+        }
+    );
+    release();
+    no_mirror_connection_soon(&dsn).await;
+    // Default on, every precondition holds: bounded, with the warm mirror kept.
+    let resolved = resolve_with(&store, UNSET, None, true).await.unwrap();
+    assert_eq!(
+        resolved,
+        Resolved {
+            mode: Mode::Bounded(BOUND),
+            warning: None
+        }
+    );
+    let mirror = STARTED
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the started mirror is kept");
+    assert!(mirror.is_live() && mirror.is_fresh());
+    assert_eq!(mirror_connections(&dsn).await, 1);
+    release();
+    drop(mirror);
+    no_mirror_connection_soon(&dsn).await;
+    store.close().await;
+}
+
+/// Each precondition: unset (default on) degrades to off with one warning
+/// naming it and leaves no mirror; explicit `bounded` refuses.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn postgres_each_failed_precondition_degrades_unset_and_refuses_explicit() {
+    let Some(dsn) = pg_dsn() else { return };
+    let degrade = |store: Store, facts: Option<PostgresSnapshotFacts>, needle: &'static str| {
+        let dsn = dsn.clone();
+        async move {
+            let resolved = resolve_with(&store, UNSET, facts, true)
+                .await
+                .expect("unset never refuses");
+            assert_eq!(resolved.mode, Mode::Off, "{needle}");
+            let warning = resolved.warning.expect("one warning");
+            assert!(
+                warning.contains(needle) && warning.contains("not set"),
+                "{warning}"
+            );
+            assert!(
+                STARTED.lock().unwrap().is_none(),
+                "no started mirror after a degrade"
+            );
+            let refused = resolve_with(&store, Requested::Bounded(BOUND), facts, true)
+                .await
+                .unwrap_err();
+            assert!(
+                refused.contains(needle),
+                "explicit bounded refuses: {refused}"
+            );
+            no_mirror_connection_soon(&dsn).await;
+            store.close().await;
+        }
+    };
+    // Simulated: PostgreSQL 12, a standby.
+    let store = open(&pg_schema(&dsn).await).await;
+    degrade(
+        store,
+        Some(PostgresSnapshotFacts {
+            server_version_num: 120_000,
+            ..good()
+        }),
+        "PostgreSQL 13 or later",
+    )
+    .await;
+    let store = open(&pg_schema(&dsn).await).await;
+    degrade(
+        store,
+        Some(PostgresSnapshotFacts {
+            in_recovery: true,
+            ..good()
+        }),
+        "pg_is_in_recovery() is true",
+    )
+    .await;
+    // Real: the 0120 column missing.
+    let url = pg_schema(&dsn).await;
+    let store = open(&url).await;
+    exec(&url, "ALTER TABLE authority_change_log DROP COLUMN xid").await;
+    degrade(store, None, "authority_change_log.xid").await;
+    // Real: a required trigger disabled; then origin-only (A-PG-2).
+    let url = pg_schema(&dsn).await;
+    let store = open(&url).await;
+    exec(
+        &url,
+        "ALTER TABLE authority_epoch DISABLE TRIGGER authority_change_log_epoch",
+    )
+    .await;
+    degrade(store, None, "triggers or functions").await;
+    let url = pg_schema(&dsn).await;
+    let store = open(&url).await;
+    exec(
+        &url,
+        "ALTER TABLE sessions ENABLE TRIGGER authority_sessions",
+    )
+    .await;
+    degrade(store, None, "triggers or functions").await;
+    // Real: the first poll cannot complete.
+    let url = pg_schema(&dsn).await;
+    let store = open(&url).await;
+    let mut locker = sqlx::PgConnection::connect(&url).await.unwrap();
+    sqlx::query("BEGIN").execute(&mut locker).await.unwrap();
+    sqlx::query("LOCK TABLE authority_change_log IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut locker)
+        .await
+        .unwrap();
+    degrade(store, None, "one complete poll").await;
+    sqlx::query("ROLLBACK").execute(&mut locker).await.unwrap();
+    locker.close().await.unwrap();
 }

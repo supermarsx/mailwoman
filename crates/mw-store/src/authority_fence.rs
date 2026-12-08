@@ -16,6 +16,9 @@ pub struct NativeAuthorityFence {
     primary_revision: Option<crate::settings_policy::SettingsReadRevision>,
     publication_schema: Option<String>,
     mail_data: Option<crate::mail_data_publication::MailDataFence>,
+    /// PostgreSQL publication fences: the statement snapshot's xmax, read from a
+    /// server not in recovery; `None` otherwise (t121-p1-e1, review A-PG-3).
+    postgres_xmax: Option<u64>,
 }
 impl fmt::Debug for NativeAuthorityFence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -44,6 +47,15 @@ impl NativeAuthorityFence {
     }
     pub fn publication_schema(&self) -> Option<&str> {
         self.publication_schema.as_deref()
+    }
+    /// PostgreSQL publication fences only: `pg_snapshot_xmax` of the snapshot
+    /// this fence read, when the server was not in recovery. The guard
+    /// snapshot mirror certifies a fence only when this is at or above the xmax
+    /// of the poll it was stamped at, so a fence served by a lagging standby
+    /// (a read-routing proxy) is never reused. `None` on SQLite, for
+    /// non-publication fences and for a server in recovery.
+    pub fn postgres_xmax(&self) -> Option<u64> {
+        self.postgres_xmax
     }
     pub fn versions(&self) -> &AuthorityVersions {
         &self.versions
@@ -370,6 +382,17 @@ impl Store {
         } else {
             None
         };
+        // A-PG-3: one value per statement; every row carries the same columns.
+        let postgres_xmax = match rows.first() {
+            Some(first) if publication && self.backend.dialect() == Dialect::Postgres => {
+                (first.get_opt_i64("in_recovery") == Some(0))
+                    .then(|| first.try_get_opt_string("snapshot_xmax"))
+                    .transpose()?
+                    .flatten()
+                    .and_then(|xmax| xmax.parse::<u64>().ok())
+            }
+            _ => None,
+        };
         let mut source = None;
         let mut stamps = BTreeMap::new();
         for row in rows {
@@ -467,6 +490,7 @@ impl Store {
             primary_revision,
             publication_schema,
             mail_data,
+            postgres_xmax,
         }))
     }
 }
@@ -475,8 +499,20 @@ pub(super) fn publication_sql(dialect: Dialect) -> &'static str {
     static SQL: OnceLock<[String; 2]> = OnceLock::new();
     &SQL.get_or_init(||std::array::from_fn(|pg| {
         let d=if pg==1 {Dialect::Postgres}else{Dialect::Sqlite};
-        format!("SELECT f.*,{} AS publication_schema FROM ({}) f ORDER BY f.tag,f.scope_kind,f.scope_id",super::schema::stamp_expression(d),fence_sql(d))
+        format!("SELECT f.*,{} AS publication_schema,{} FROM ({}) f ORDER BY f.tag,f.scope_kind,f.scope_id",super::schema::stamp_expression(d),primary_snapshot_columns(d),fence_sql(d))
     }))[usize::from(dialect==Dialect::Postgres)]
+}
+
+/// `snapshot_xmax` and `in_recovery` of the statement's own snapshot (A-PG-3).
+fn primary_snapshot_columns(dialect: Dialect) -> &'static str {
+    match dialect {
+        Dialect::Postgres => {
+            "CAST(pg_catalog.pg_snapshot_xmax(pg_catalog.pg_current_snapshot()) AS TEXT) AS snapshot_xmax,CAST(CASE WHEN pg_catalog.pg_is_in_recovery() THEN 1 ELSE 0 END AS BIGINT) AS in_recovery"
+        }
+        Dialect::Sqlite => {
+            "CAST(NULL AS TEXT) AS snapshot_xmax,CAST(NULL AS BIGINT) AS in_recovery"
+        }
+    }
 }
 
 fn publication_mail_sql(dialect: Dialect) -> &'static str {
@@ -484,6 +520,6 @@ fn publication_mail_sql(dialect: Dialect) -> &'static str {
     &SQL.get_or_init(||std::array::from_fn(|pg| {
         let d=if pg==1 {Dialect::Postgres}else{Dialect::Sqlite};
         let data=crate::mail_data_publication::joined_mail_data_sql(d,"f.account_id","?4");
-        format!("SELECT f.*,{} AS publication_schema,CASE WHEN f.tag='source' AND f.account_id=?5 THEN {data} ELSE CAST(NULL AS TEXT) END AS mail_data FROM ({}) f ORDER BY f.tag,f.scope_kind,f.scope_id",super::schema::stamp_expression(d),fence_sql(d))
+        format!("SELECT f.*,{} AS publication_schema,{},CASE WHEN f.tag='source' AND f.account_id=?5 THEN {data} ELSE CAST(NULL AS TEXT) END AS mail_data FROM ({}) f ORDER BY f.tag,f.scope_kind,f.scope_id",super::schema::stamp_expression(d),primary_snapshot_columns(d),fence_sql(d))
     }))[usize::from(dialect==Dialect::Postgres)]
 }

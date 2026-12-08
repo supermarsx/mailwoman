@@ -19,13 +19,23 @@
 //! Mode off, and SQLite in either mode, run none of this and open no extra
 //! connection.
 //!
+//! An UNSET `MW_GUARD_SNAPSHOT` is decided here too ([`resolve`], t121-p1-e1,
+//! review t49pg-e5 (4)). On PostgreSQL, while [`DEFAULT_ON_POSTGRES`] is true,
+//! the same checks run; when all pass the effective mode is `bounded`, when one
+//! fails the server logs ONE warning naming it and runs with the snapshot off
+//! (no mirror, no poll connection, no published inputs on PostgreSQL) instead of
+//! refusing to start. An explicit `bounded` still refuses. On SQLite an unset
+//! value stays `off`. The resolved mode is recorded before the listener binds
+//! (`guard_snapshot::set_effective`), and until then an unset value is `off`, so
+//! nothing on PostgreSQL uses the snapshot before its preconditions were checked.
+//!
 //! After start-up a failure does not exit. The mirror already stops reuse when
 //! it is not fresh (every request then reads fresh). [`Monitor`] adds the
 //! operator-facing side: when the mirror has been not fresh for longer than a
 //! grace period it logs ONE warning, sets the `mw_guard_snapshot_degraded`
 //! gauge and the witness flag; when polls succeed again it logs ONE recovery
 //! and clears them. No per-request log lines.
-use crate::request_inputs::snapshot::Mode;
+use crate::request_inputs::snapshot::{Mode, Requested};
 use mw_store::Store;
 use mw_store::authority_publication::{PostgresSnapshotFacts, mirror::EpochMirror};
 use std::sync::{
@@ -130,6 +140,63 @@ pub(crate) async fn validate_with(
     Err(format!(
         "MW_GUARD_SNAPSHOT=bounded on PostgreSQL: the dedicated poll connection could not be established or one complete poll did not succeed ({last}); the poll needs one extra connection to the primary that allows REPEATABLE READ; check the connection limit and the database URL or {HOW_TO_TURN_OFF}"
     ))
+}
+
+/// Whether an unset `MW_GUARD_SNAPSHOT` turns the snapshot on for PostgreSQL
+/// when every precondition holds.
+pub(crate) const DEFAULT_ON_POSTGRES: bool = false;
+
+/// The start-up decision: the effective mode, and the one warning to log when
+/// an unset value fell back to `off` on PostgreSQL.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Resolved {
+    pub(crate) mode: Mode,
+    pub(crate) warning: Option<String>,
+}
+
+/// Decide the effective mode for `requested` against the open store. `Err`
+/// only for an explicit `bounded` whose preconditions fail: refuse to start.
+pub(crate) async fn resolve(store: &Store, requested: Requested) -> Result<Resolved, String> {
+    resolve_with(store, requested, None, DEFAULT_ON_POSTGRES).await
+}
+
+/// [`resolve`] with the server facts simulated (`facts`, the seam of
+/// [`validate_with`]) and the default chosen by the caller (tests).
+pub(crate) async fn resolve_with(
+    store: &Store,
+    requested: Requested,
+    facts: Option<PostgresSnapshotFacts>,
+    default_on_postgres: bool,
+) -> Result<Resolved, String> {
+    let check = |bound: Duration| async move {
+        match facts {
+            Some(facts) => validate_with(store, bound, facts).await,
+            None => validate(store, Mode::Bounded(bound)).await,
+        }
+    };
+    let quiet = |mode| Resolved {
+        mode,
+        warning: None,
+    };
+    match requested {
+        Requested::Off => Ok(quiet(Mode::Off)),
+        Requested::Bounded(bound) => check(bound).await.map(|()| quiet(Mode::Bounded(bound))),
+        Requested::Unset(_) if store.uses_sqlite() || !default_on_postgres => Ok(quiet(Mode::Off)),
+        Requested::Unset(bound) => match check(bound).await {
+            Ok(()) => Ok(quiet(Mode::Bounded(bound))),
+            Err(reason) => {
+                // No mirror may outlive a degrade: published inputs on
+                // PostgreSQL follow a live mirror (guard_snapshot::published_inputs).
+                release();
+                Ok(Resolved {
+                    mode: Mode::Off,
+                    warning: Some(format!(
+                        "guard snapshot stays off on PostgreSQL (MW_GUARD_SNAPSHOT is not set, so this is not a refusal): {reason}"
+                    )),
+                })
+            }
+        },
+    }
 }
 
 /// Drop the start-up reference (graceful shutdown); the monitor and the poll

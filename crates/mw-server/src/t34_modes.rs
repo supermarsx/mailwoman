@@ -147,14 +147,7 @@ pub(crate) fn validate_from(
 impl Modes {
     /// The one startup log line.
     pub fn summary(&self) -> String {
-        let guard = match self.guard {
-            snapshot::Mode::Off => "off".to_owned(),
-            snapshot::Mode::Bounded(bound) if self.postgres => format!(
-                "bounded ({} ms; PostgreSQL: multi-process-safe within the bound, one extra database connection per process)",
-                bound.as_millis()
-            ),
-            snapshot::Mode::Bounded(bound) => format!("bounded ({} ms)", bound.as_millis()),
-        };
+        let guard = effective_guard_text(self.guard, self.postgres);
         let index = match &self.index {
             None => "not used (proxy mode)".to_owned(),
             Some(options) => format!(
@@ -262,13 +255,40 @@ pub(crate) fn held_store() -> Option<mw_store::Store> {
 }
 
 /// Start-up check of the guard snapshot against the database the app opened
-/// (PostgreSQL only; a no-op in mode off and on SQLite). Call after
-/// [`hold_for_shutdown`]. `Err` names what failed: refuse to start.
+/// (PostgreSQL only; a no-op in mode off and on SQLite), and the decision for
+/// an unset `MW_GUARD_SNAPSHOT` (`guard_snapshot_startup::resolve`). Call after
+/// [`hold_for_shutdown`] and before the listener binds: the resolved mode is
+/// recorded here. `Err` names what failed for an explicit `bounded`: refuse to
+/// start. An unset value whose preconditions fail logs one warning and runs
+/// with the snapshot off.
 pub async fn validate_guard_snapshot_store() -> Result<(), String> {
     let Some(store) = held_store() else {
         return Ok(());
     };
-    crate::guard_snapshot_startup::validate(&store, snapshot::mode()).await
+    let requested = snapshot::requested()?;
+    let resolved = crate::guard_snapshot_startup::resolve(&store, requested).await?;
+    if let Some(warning) = &resolved.warning {
+        tracing::warn!("{warning}");
+    }
+    snapshot::set_effective(resolved.mode);
+    if requested.before_resolution() != resolved.mode {
+        tracing::info!(
+            "t34 modes: guard snapshot {} (MW_GUARD_SNAPSHOT not set)",
+            effective_guard_text(resolved.mode, !store.uses_sqlite())
+        );
+    }
+    Ok(())
+}
+
+fn effective_guard_text(mode: snapshot::Mode, postgres: bool) -> String {
+    match mode {
+        snapshot::Mode::Off => "off".to_owned(),
+        snapshot::Mode::Bounded(bound) if postgres => format!(
+            "bounded ({} ms; PostgreSQL: multi-process-safe within the bound, one extra database connection per process)",
+            bound.as_millis()
+        ),
+        snapshot::Mode::Bounded(bound) => format!("bounded ({} ms)", bound.as_millis()),
+    }
 }
 
 /// Budget for saving each metric recorder at shutdown.

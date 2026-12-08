@@ -70,10 +70,19 @@
 //! a poll that started after C has applied it, or no complete poll started after C
 //! and the mirror is no longer fresh. When polls fail or fall behind, nothing is
 //! fresh, [`EpochMirror::stamp_gen`] returns `None` and callers take the existing
-//! fresh SQL path. Freshness uses only this process's monotonic clock. The bound
+//! fresh SQL path. Freshness is measured twice and both must hold: on this
+//! process's monotonic clock, and on the wall clock (review A-2). The monotonic
+//! clock does not advance while a host is suspended or a VM is paused, so on it
+//! alone a resumed process would count a stale poll as fresh for up to the
+//! suspend time plus the bound; the wall clock does advance. A wall clock that
+//! moved backwards makes the mirror not fresh until the next poll. The gap rule
+//! uses the larger of the two gaps. The bound
 //! only holds for changes that fire the authority triggers; a writer that
 //! disables triggers is outside the contract (disabling or dropping a trigger on
-//! a stamped table does change the schema stamp, so the next poll flushes).
+//! a stamped table does change the schema stamp, so the next poll flushes). On
+//! PostgreSQL the authority and change-log triggers are enabled ALWAYS
+//! (migration 0140), so they also fire under `session_replication_role=replica`
+//! and in logical-replication apply; the validator requires that.
 //!
 //! # Correctness of `still_valid(fence, G)`
 //!
@@ -96,6 +105,13 @@
 //!   increasing order, and every xid below `xmax` that is not in `xip` had
 //!   finished when `P` was taken). Either way poll K selects X's row and applies
 //!   it, or its page is full and it flushes. Sequence order plays no part.
+//!
+//! PostgreSQL also needs the fence to have read the primary at or after poll G
+//! (review A-PG-3): a fence served by a lagging standby, for example through a
+//! read-routing proxy, could be older than poll G. The fence statement returns
+//! `pg_is_in_recovery()` and `pg_snapshot_xmax(pg_current_snapshot())`;
+//! `still_valid` accepts it only from a server not in recovery and with an xmax
+//! at or above poll G's (xmax never decreases on one primary).
 //!
 //! This argument depends on two facts:
 //! 1. **Single read snapshot.** The fence and the poll must each read in ONE
@@ -159,7 +175,7 @@ use std::{
         Arc, Mutex, Weak,
         atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 /// Smallest accepted staleness bound.
@@ -190,6 +206,8 @@ const MAX_SNAPSHOT_TEXT: usize = 1 << 20;
 pub struct MirrorGen {
     instance: u64,
     generation: u64,
+    /// PostgreSQL: xmax of poll `generation`'s snapshot (A-PG-3); 0 on SQLite.
+    pg_xmax: u64,
 }
 
 /// Monotonic counters for fixtures and diagnostics.
@@ -249,6 +267,8 @@ struct State {
     poll_gen: u64,
     cursor: i64,
     last_complete_started: Option<Instant>,
+    /// The same instant on the wall clock (A-2).
+    last_complete_started_wall: Option<SystemTime>,
     expedite_cleared: u64,
     evicted_floor_gen: u64,
     schema: Option<String>,
@@ -257,6 +277,8 @@ struct State {
     changed: HashMap<(String, String), u64>,
     /// PostgreSQL: the snapshot of the last applied poll, and its xmin.
     pg_snapshot: Option<(String, u64)>,
+    /// PostgreSQL: that snapshot's xmax (0 before the first poll and on SQLite).
+    pg_xmax: u64,
 }
 
 /// Held for the whole poll, so polls never overlap.
@@ -286,6 +308,9 @@ pub struct EpochMirror {
     /// measures no gap; this switches the gap rule off to model it.
     #[cfg(test)]
     gap_rule_off: std::sync::atomic::AtomicBool,
+    /// Test hook: every poll flushes (models a poll that always gap-flushes).
+    #[cfg(test)]
+    force_flush: std::sync::atomic::AtomicBool,
 }
 impl fmt::Debug for EpochMirror {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -293,6 +318,57 @@ impl fmt::Debug for EpochMirror {
             .field("bound", &self.bound)
             .field("inert", &self.store.is_none())
             .finish_non_exhaustive()
+    }
+}
+
+/// Process mirrors by `Store::cache_scope()`, weakly.
+fn registry() -> &'static Mutex<HashMap<uuid::Uuid, Weak<EpochMirror>>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<uuid::Uuid, Weak<EpochMirror>>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Expedite this Store's process mirror, if one runs (review A-1). The Store's
+/// revoking helpers call this after their commit (session deletion, user
+/// lifecycle changes, erasure), so a revocation made in this process makes the
+/// next request read fresh whichever code path made it: a background task, a
+/// request that answers 4xx after committing, or an ordinary request. A no-op
+/// when no mirror was started (nothing can be cached then).
+pub(crate) fn expedite_store(store: &Store) {
+    let mirror = registry()
+        .lock()
+        .ok()
+        .and_then(|registry| registry.get(&store.cache_scope()).and_then(Weak::upgrade));
+    if let Some(mirror) = mirror {
+        mirror.expedite();
+    }
+}
+
+/// What the poll task does after a poll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pause {
+    /// Poll again at once.
+    None,
+    /// Sleep, or poll at once on an expedite.
+    Wakeable(Duration),
+    /// Sleep the whole time.
+    Backoff(Duration),
+}
+
+/// Longest backoff, in poll intervals (8 intervals = 2 x bound).
+const MAX_BACKOFF_INTERVALS: u32 = 8;
+
+/// After a poll that did not flush (or failed): one interval, cut short by an
+/// expedite. After the first flush in a row: poll again at once, so a cold
+/// mirror warms up without waiting. After further flushes in a row (review
+/// A-PG-4: every poll gap-flushes when poll latency exceeds bound / 2, or the
+/// log keeps overflowing): back off 1, 2, 4, then 8 intervals, so a struggling
+/// database is not polled in a busy loop. The mirror is not fresh meanwhile and
+/// every request reads fresh.
+fn pause_after(flushes_in_a_row: u32, interval: Duration) -> Pause {
+    match flushes_in_a_row {
+        0 => Pause::Wakeable(interval),
+        1 => Pause::None,
+        n => Pause::Backoff(interval * (1u32 << (n - 2).min(3)).min(MAX_BACKOFF_INTERVALS)),
     }
 }
 
@@ -348,6 +424,33 @@ impl EpochMirror {
             counters: Counters::default(),
             #[cfg(test)]
             gap_rule_off: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            force_flush: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// Test hook: every later poll flushes.
+    #[cfg(test)]
+    pub(crate) fn force_every_poll_to_flush(&self) {
+        self.force_flush.store(true, Ordering::SeqCst);
+    }
+    #[cfg(test)]
+    fn forced_flush(&self) -> bool {
+        self.force_flush.load(Ordering::SeqCst)
+    }
+    #[cfg(not(test))]
+    fn forced_flush(&self) -> bool {
+        false
+    }
+
+    /// Test hook: the wall clock moved `by` since the last complete poll while
+    /// the monotonic clock did not (a suspended host or paused VM).
+    #[cfg(test)]
+    pub(crate) fn suspend_wall_clock(&self, by: Duration) {
+        if let Ok(mut state) = self.state.lock() {
+            state.last_complete_started_wall = state
+                .last_complete_started_wall
+                .and_then(|wall| wall.checked_sub(by));
         }
     }
 
@@ -382,8 +485,7 @@ impl EpochMirror {
         if !valid_staleness(bound) || tokio::runtime::Handle::try_current().is_err() {
             return Arc::new(Self::new(store, bound, false));
         }
-        static REGISTRY: OnceLock<Mutex<HashMap<uuid::Uuid, Weak<EpochMirror>>>> = OnceLock::new();
-        let Ok(mut registry) = REGISTRY.get_or_init(|| Mutex::new(HashMap::new())).lock() else {
+        let Ok(mut registry) = registry().lock() else {
             return Arc::new(Self::new(store, bound, false));
         };
         registry.retain(|_, mirror| mirror.strong_count() > 0);
@@ -400,15 +502,27 @@ impl EpochMirror {
         let wake = mirror.wake.clone();
         let interval = mirror.interval;
         tokio::spawn(async move {
+            let mut flushes_in_a_row = 0u32;
             loop {
                 let Some(mirror) = weak.upgrade() else { break };
                 let flushed = mirror.poll_now().await.unwrap_or(false);
                 drop(mirror);
-                if !flushed {
-                    tokio::select! {
-                        _ = tokio::time::sleep(interval) => {}
-                        _ = wake.notified() => {}
+                flushes_in_a_row = if flushed {
+                    flushes_in_a_row.saturating_add(1)
+                } else {
+                    0
+                };
+                match pause_after(flushes_in_a_row, interval) {
+                    Pause::None => {}
+                    Pause::Wakeable(pause) => {
+                        tokio::select! {
+                            _ = tokio::time::sleep(pause) => {}
+                            _ = wake.notified() => {}
+                        }
                     }
+                    // An expedite does not cut a backoff short: until the next
+                    // poll completes, every check fails and requests read fresh.
+                    Pause::Backoff(pause) => tokio::time::sleep(pause).await,
                 }
             }
         });
@@ -457,6 +571,28 @@ impl EpochMirror {
                 .last_complete_started
                 .and_then(|started| started.checked_add(self.bound))
                 .is_some_and(|until| now < until)
+            && state
+                .last_complete_started_wall
+                .is_some_and(|started| wall_age(started).is_some_and(|age| age < self.bound))
+    }
+
+    fn postgres(&self) -> bool {
+        self.store
+            .as_ref()
+            .is_some_and(|store| store.backend.dialect() == Dialect::Postgres)
+    }
+
+    /// The gap rule: more than `bound` between the start of the last complete
+    /// poll and `completed`, on the monotonic clock or on the wall clock (A-2:
+    /// a suspended host's monotonic clock measures no gap). A wall clock that
+    /// went backwards counts as a gap.
+    fn gap_exceeds_bound(&self, state: &State, completed: Instant) -> bool {
+        state
+            .last_complete_started
+            .is_none_or(|last| completed.saturating_duration_since(last) > self.bound)
+            || state
+                .last_complete_started_wall
+                .is_none_or(|last| wall_age(last).is_none_or(|age| age > self.bound))
     }
 
     /// Whether a complete poll started less than `bound` ago.
@@ -475,6 +611,7 @@ impl EpochMirror {
             MirrorGen {
                 instance: self.instance,
                 generation: state.poll_gen,
+                pg_xmax: state.pg_xmax,
             },
         )
     }
@@ -501,6 +638,10 @@ impl EpochMirror {
             let versions = fence.versions();
             self.valid_locked(&state, built, Instant::now())
                 && versions.store == self.store_id
+                && (!self.postgres()
+                    || fence
+                        .postgres_xmax()
+                        .is_some_and(|xmax| xmax >= built.pg_xmax))
                 && state.generation.as_ref() == Some(&versions.generation)
                 && fence
                     .publication_schema()
@@ -567,7 +708,8 @@ impl EpochMirror {
     /// Run one poll now (the background task calls this too; polls never
     /// overlap). Returns `Ok(true)` when this poll flushed every cached
     /// observation, so nothing stamps until the next poll (the background task
-    /// then polls again at once). An inert mirror returns `Ok(false)` without SQL.
+    /// then polls again at once, and backs off after repeated flushes: see
+    /// [`pause_after`]). An inert mirror returns `Ok(false)` without SQL.
     pub async fn poll_now(&self) -> Result<bool, StoreError> {
         let Some(store) = &self.store else {
             return Ok(false);
@@ -586,7 +728,7 @@ impl EpochMirror {
 
     async fn poll_sqlite(&self, store: &Store) -> Result<bool, StoreError> {
         let expedite_seen = self.expedite_requested.load(Ordering::SeqCst);
-        let started = Instant::now();
+        let started = (Instant::now(), SystemTime::now());
         let cursor = self
             .state
             .lock()
@@ -675,6 +817,7 @@ impl EpochMirror {
                 flush = true;
             }
         }
+        flush |= self.forced_flush();
         if flush {
             // Every fence stamped at or before this poll goes cold, and a fence
             // stamped after this poll was read after this snapshot, so it already
@@ -727,7 +870,7 @@ impl EpochMirror {
         number: u64,
         flush: bool,
         schema: Option<String>,
-        started: Instant,
+        (started, started_wall): (Instant, SystemTime),
         expedite_seen: u64,
     ) {
         if flush {
@@ -740,6 +883,7 @@ impl EpochMirror {
         // `started`.
         if state.schema.is_some() {
             state.last_complete_started = Some(started);
+            state.last_complete_started_wall = Some(started_wall);
             state.expedite_cleared = state.expedite_cleared.max(expedite_seen);
         }
     }
@@ -783,7 +927,7 @@ impl EpochMirror {
         slot: &mut PollSlot,
     ) -> Result<bool, StoreError> {
         let expedite_seen = self.expedite_requested.load(Ordering::SeqCst);
-        let started = Instant::now();
+        let started = (Instant::now(), SystemTime::now());
         let previous = self
             .state
             .lock()
@@ -852,6 +996,7 @@ impl EpochMirror {
         }
         let (snapshot, xmin, schema, pruned) =
             meta.ok_or_else(|| corrupt("authority change log head is missing"))?;
+        let xmax = snapshot_xmax(&snapshot)?;
         let truncated = page.len() as i64 == PAGE;
         let (flush, complete) = {
             let mut state = self
@@ -886,11 +1031,7 @@ impl EpochMirror {
                     flush = true;
                 }
                 // The gap rule (module doc, Pruning).
-                if self.gap_rule_on()
-                    && state
-                        .last_complete_started
-                        .is_none_or(|last| completed.saturating_duration_since(last) > self.bound)
-                {
+                if self.gap_rule_on() && self.gap_exceeds_bound(&state, completed) {
                     bump(&self.counters.gap_flushes);
                     flush = true;
                 }
@@ -903,11 +1044,13 @@ impl EpochMirror {
                     flush = true;
                 }
             }
+            flush |= self.forced_flush();
             if !flush {
                 self.apply(&mut state, page.into_iter(), number);
             }
             // After a flush every fence stamped at or before this poll goes cold, and
             // a fence stamped after it reflects every row this snapshot shows.
+            state.pg_xmax = xmax;
             state.pg_snapshot = Some((snapshot, xmin));
             let complete = schema.is_some();
             self.finish(&mut state, number, flush, schema, started, expedite_seen);
@@ -1018,6 +1161,20 @@ async fn read_postgres(
         .await?;
     sqlx::query("COMMIT").execute(&mut *conn).await?;
     Ok(rows)
+}
+
+/// Wall-clock time since `since`; `None` when the wall clock is now earlier.
+fn wall_age(since: SystemTime) -> Option<Duration> {
+    SystemTime::now().duration_since(since).ok()
+}
+
+/// The xmax of a `pg_snapshot` text (`xmin:xmax:xip,...`).
+fn snapshot_xmax(snapshot: &str) -> Result<u64, StoreError> {
+    snapshot
+        .split(':')
+        .nth(1)
+        .and_then(|xmax| xmax.parse::<u64>().ok())
+        .ok_or_else(|| corrupt("authority change log snapshot xmax"))
 }
 
 async fn timeout<T>(

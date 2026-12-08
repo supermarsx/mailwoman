@@ -3,7 +3,7 @@ title: Optional consistency trade-off modes
 ---
 # Optional consistency trade-off modes
 
-Three start-up switches let a single-process SQLite installation do less database work per request. Each one changes a consistency guarantee, which is stated below. All three are **off by default**. With none of the variables set, the server behaves as it did before these switches existed.
+Three start-up switches let the server do less database work per request. Each one changes a consistency guarantee, which is stated below. All three are **off by default**. With none of the variables set, the server behaves as it did before these switches existed.
 
 No throughput figures are published for these modes yet. Do not turn them on to reach a capacity target; turn one on only when you accept the trade described for it.
 
@@ -15,7 +15,7 @@ No throughput figures are published for these modes yet. Do not turn them on to 
 
 ## Before you start
 
-- **Single process on SQLite.** The guard snapshot and journal acknowledgement are built for one server process that owns one SQLite file. On PostgreSQL the guard snapshot does nothing (the server logs a warning and keeps the default behaviour), and journal acknowledgement stops start-up. Write-behind accounting works on both backends and with several processes (see its section for the bound).
+- **Backends and processes.** Journal acknowledgement is built for one server process that owns one SQLite file; on PostgreSQL it stops start-up. The guard snapshot works on SQLite and on PostgreSQL, with one process or several (see its section for the bound and the PostgreSQL requirements). Write-behind accounting works on both backends and with several processes (see its section for the bound).
 - **A restart applies a change.** All the variables are read once at start-up.
 - **Invalid values stop start-up.** Before it opens the database, the server checks every variable on this page. An unknown word or a number out of range stops it with `refusing to start: <VARIABLE>…` naming the variable.
 
@@ -33,11 +33,15 @@ In proxy mode there is no search index, so the line says `index publication not 
 
 A background task polls the database for authority changes every quarter of the staleness bound (at least every 25 ms). A reused result is accepted only while the last complete poll is younger than the bound and shows no change to anything the result depended on. When polls fail or fall behind, every request reads fresh.
 
-**The trade.** A change made **by another process** on the same database file (for example the `mailwoman admin` command, or a second server process) is honoured within the staleness bound, `MW_GUARD_SNAPSHOT_MAX_STALENESS_MS` (default 1000 ms, range 100 to 5000). During that window a request can still be admitted with the state from before the change. A revocation made **through this server** (sign-out, session revoke, password change, an administrator disabling an account) makes the next request read fresh.
+**The trade.** A change made **by another process** on the same database (for example the `mailwoman admin` command, or a second server process) is honoured within the staleness bound, `MW_GUARD_SNAPSHOT_MAX_STALENESS_MS` (default 1000 ms, range 100 to 5000). During that window a request can still be admitted with the state from before the change. A revocation made **through this server** makes the next request read fresh: sign-out, session revoke, password change, an administrator disabling an account, and every session deletion, account lifecycle change or erasure the server makes itself, including scheduled erasures and other background tasks.
+
+The bound is measured on two clocks, the process's monotonic clock and the wall clock, and both must agree that the last complete poll is recent. A host that was suspended or a virtual machine that was paused therefore reads fresh after it resumes until its next poll completes. When polls keep failing or keep finding that they must start over (for example because each poll takes longer than half the bound), the poller waits longer between attempts, up to twice the bound, instead of polling the database continuously; every request reads fresh meanwhile.
 
 What is never reused: bearer tokens, API keys, administrator requests, linked-mailbox selections, request-protection counters and the final check of mail data. Session clocks (idle and absolute expiry) are re-checked; when a reused session would come within two minutes of a deadline, the request reads fresh. A session's activity update (`last_seen`) no longer forces a fresh read: the request records it in memory and the server writes it within 5 seconds. So a revocation made **by another process** is honoured only through the staleness bound (and, for revocations made through this server, the immediate fresh read described above); a busy session is not otherwise sent back to a fresh read.
 
-PostgreSQL: no poller is started and every request reads fresh.
+**PostgreSQL.** The snapshot works with several server processes on one database: each process runs its own poller and honours a change made by any of them within the bound. Each process keeps one extra database connection for the poller (count it against `max_connections`); it must reach the primary directly or through a session-mode pooler. At start-up, with `MW_GUARD_SNAPSHOT=bounded`, the server refuses to start, naming what failed, when any of these does not hold: PostgreSQL 13 or later; the database URL points at the primary (`pg_is_in_recovery()` is false); the migrations are applied; the authority triggers are present and enabled ALWAYS (`ALTER TABLE … ENABLE TRIGGER` without `ALWAYS` counts as changed); the poll connection opens and one complete poll succeeds.
+
+The authority triggers fire for every writer, also under `session_replication_role = replica` and in logical-replication apply. The poller deletes change-log rows older than a minute; each deletion records the newest deleted row in the database in the same transaction, so a poller that missed rows (for example after its host was suspended) notices from the database, not from its clock, and starts over. A read that a proxy routes to a standby is never reused: each authority read reports the server's recovery state and snapshot position, and the server reuses it only when it came from the primary at or after the poll it is checked against. Two places are outside the contract: writes made with the triggers disabled, and data the snapshot keeps for the whole process (the source ban list and setting values) when a proxy sends reads to a standby that lags behind.
 
 ## Journal acknowledgement for search-index publication
 

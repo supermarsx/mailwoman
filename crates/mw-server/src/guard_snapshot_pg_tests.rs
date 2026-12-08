@@ -593,8 +593,10 @@ fn postgres_disabled_or_dropped_required_trigger_stops_reuse_and_publication() {
         ))
         .await;
         stopped(format!("disabled {log}")).await;
-        f.pg(&format!("ALTER TABLE authority_epoch ENABLE TRIGGER {log}"))
-            .await;
+        f.pg(&format!(
+            "ALTER TABLE authority_epoch ENABLE ALWAYS TRIGGER {log}"
+        ))
+        .await;
         f.ready(&f.b, SHORT).await;
         assert!(f.entry(&f.b), "re-enabled: published again");
         f.reusing(&f.b, SHORT, false).await;
@@ -660,12 +662,14 @@ async fn cross_process(url: String, case: &'static str) {
     // The mirror's own clock: monotonic, this process.
     let committed = tokio::time::Instant::now();
     tokio::time::sleep_until(committed + BOUND).await;
-    let after = send(&f.b, f.me(), SHORT).await;
+    // Checked before B's next request: that request may itself clean up the
+    // revoked session through B's Store, which expedites B (t121-p1-e1, A-1).
     assert_eq!(
         mirror.counters().expedites,
         expedites,
         "{case}: B was never expedited"
     );
+    let after = send(&f.b, f.me(), SHORT).await;
     assert_eq!(
         after.snap.reused, 0,
         "{case}: no fence reuse in B at commit + bound"

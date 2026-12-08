@@ -9,13 +9,13 @@ This note records the mechanism and its coverage. No throughput figures are publ
 
 In `bounded` mode a request may reuse a fence that an earlier request of the same published entry read. Reuse requires the process `EpochMirror` (`crates/mw-store/src/authority_publication/mirror.rs`) to prove that no authority change applied since that fence was read: the caller takes the mirror generation `G` before the fence statement starts and stores it with the fence; `still_valid(fence, G)` fails once any scope the fence observed has `changed_gen > G`.
 
-The mirror polls `authority_change_log` (migration 0115) every `bound / 4`, at least every 25 ms, in one SQL statement. It is fresh while the last complete poll started less than `MW_GUARD_SNAPSHOT_MAX_STALENESS_MS` ago (default 1000 ms, range 100 to 5000). A change committed at time C is refused by every check made at or after C + bound, in every process sharing the SQLite file. When polls fail or fall behind nothing is fresh and callers take the fresh SQL path.
+The mirror polls `authority_change_log` (migration 0115; PostgreSQL 0120) every `bound / 4`, at least every 25 ms, in one SQL statement (PostgreSQL: one statement in a `REPEATABLE READ READ ONLY` transaction on a dedicated connection). It is fresh while the last complete poll started less than `MW_GUARD_SNAPSHOT_MAX_STALENESS_MS` ago (default 1000 ms, range 100 to 5000) on both the monotonic clock and the wall clock (the monotonic clock stands still while a host is suspended). A change committed at time C is refused by every check made at or after C + bound, in every process sharing the database. When polls fail or fall behind nothing is fresh and callers take the fresh SQL path. After repeated polls that start over, the poller backs off up to 8 poll intervals instead of polling continuously.
 
 ## Invalidation sources
 
 - Authority triggers (0111, 0112, 0114) write `authority_epoch`; 0115 appends one change-log row per epoch or `settings_revision` write, in the writer's transaction, including raw SQL writers that keep triggers enabled.
-- Local revocations call `expedite`: no cached fence validates until a poll that started after the call completes. The request layer expedites after every credentialed state-changing request that did not answer 4xx (except `POST /jmap/api` and `POST /api/mail/refresh`). Writers that commit and then answer 4xx expedite at the write: sign-in session-cap eviction and the session-watch theft revoke.
-- The mirror flushes everything (all cached fences go cold) on a full page, a cursor older than the retained horizon, a missing cursor row, a schema-stamp change or a SQLite generation change.
+- Local revocations call `expedite`: no cached fence validates until a poll that started after the call completes. The request layer expedites after every credentialed state-changing request that did not answer 4xx (except `POST /jmap/api` and `POST /api/mail/refresh`). The Store's revoking helpers (session deletion and eviction, session rotation, principal retirement, user lifecycle changes, erasure) also expedite after their commit, so background tasks and requests that commit and then answer 4xx are covered whatever the call site.
+- The mirror flushes everything (all cached fences go cold) on a full page, a cursor older than the retained horizon, a missing cursor row, a schema-stamp change or a SQLite generation change. PostgreSQL also: the first poll, a gap of more than the bound between complete polls (either clock), an xmin that went backwards, and a prune watermark (migration 0139) at or above the previous poll snapshot's xmin.
 
 ## Coverage
 
@@ -33,7 +33,12 @@ Out of contract: a connection with triggers disabled, or a deletion of change-lo
 
 On one SQLite file every process runs its own mirror over the same change log, so a change made by any process is honoured everywhere within the bound. Only local revocations are expedited; a revocation made by another process takes up to the bound.
 
-PostgreSQL: the log sequence is not commit-ordered, so the mirror is inert (`stamp_gen` is always `None`) and every request reads fresh. Migration 0118 drops the 0115 triggers there.
+PostgreSQL (t49pg, t121-p1): the log sequence is not commit-ordered, so the poll selects rows by transaction id against the previous poll's snapshot (`xid >= xmax(P)` or `xid` in `xip(P)`), which also catches a transaction that commits late. Requirements and checks:
+
+- Pruning: the poller deletes rows below a mark recorded at least 60 s earlier. A statement-level `AFTER DELETE` trigger (0139) records the largest deleted xid in `authority_change_log_pruned`, in the deleting transaction, for every DELETE. A poll reads it in its own snapshot and starts over when it is at or above the previous snapshot's xmin, so a poller whose clock stood still while another process pruned rows it needed does not keep a revoked session's fence (review t49pg-e5 A-PG-1).
+- Triggers: every authority and change-log trigger is enabled ALWAYS (0140), so writes under `session_replication_role = replica` and logical-replication apply bump epochs too; the validator requires `tgenabled = 'A'` (A-PG-2).
+- Primary: each publication fence returns `pg_is_in_recovery()` and its snapshot xmax; a fence is reused only when it came from the primary with an xmax at or above that of the poll it was stamped at (A-PG-3). Global-only memos (source bans, settings-revision memos) carry no such position: a read-routing proxy that sends autocommit reads to a lagging standby is outside the contract for them.
+- Start-up refuses an explicit `bounded` when a precondition fails (`guard_snapshot_startup.rs`); an unset value is resolved there (`resolve`).
 
 ## Relationship to the other publication notes
 

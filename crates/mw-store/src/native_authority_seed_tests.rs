@@ -440,6 +440,14 @@ async fn publication_schema_contract(s: Store) {
         .execute(&s.backend)
         .await
         .unwrap();
+    if s.backend.dialect() == Dialect::Postgres {
+        // 0140 (A-PG-2): required triggers are enabled ALWAYS; CREATE TRIGGER
+        // alone makes an origin-only one, which the validator refuses.
+        q("ALTER TABLE settings ENABLE ALWAYS TRIGGER authority_settings")
+            .execute(&s.backend)
+            .await
+            .unwrap();
+    }
     let restored = s
         .native_publication_fence(&session, &["authority.test".into()], &[])
         .await

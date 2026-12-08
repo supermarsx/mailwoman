@@ -397,6 +397,7 @@ impl Store {
         q("DELETE FROM linked_credential WHERE owner_principal_id=?1 OR link_id IN (SELECT id FROM linked_account WHERE child_principal_id=?1)")
             .bind(principal).execute_tx(&mut tx).await?;
         tx.commit().await?;
+        crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
         Ok(changed == 1)
     }
 }
