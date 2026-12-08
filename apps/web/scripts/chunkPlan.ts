@@ -25,6 +25,15 @@
  *                 mailbox
  *   mail-lazy     panes of the mailbox loaded on demand (templates, unified
  *                 inbox); may import mail
+ *   settings-lazy Settings sections loaded on demand (Mail features, package
+ *                 tracking); may
+ *                 import settings. Not `rare`: rare is a leaf that also holds
+ *                 the sign-in and consent screens, so a section there made
+ *                 opening it fetch login, admin-common and the admin shell
+ *                 (t120-e5r, t126-e3, t138). The Assistant, Mailing lists and
+ *                 Smart archive sections stay in rare for now: their code
+ *                 shared with the admin Assist section would land in
+ *                 shared-lazy, on the compose and Settings paths (t138)
  *   admin, admin-common, admin-section.<path>
  *                 the admin console: the shell with its first view
  *                 (dashboard), code several sections share, and one chunk per
@@ -88,6 +97,7 @@ export const CHUNK_LAYERS = {
   plugins: 7,
   about: 7,
   'mail-lazy': 8,
+  'settings-lazy': 8,
   'admin-common': 8,
   'admin-section': 9,
   rare: 10,
@@ -123,7 +133,7 @@ export const VENDOR_CHUNKS: ReadonlySet<ChunkName> = new Set(['vendor-core', 've
  */
 export const BASE_OF: ReadonlyMap<ChunkName, ChunkName> = new Map([['core-lazy', 'core'], ['dialogs', 'shared']]);
 /** Panes only their parent screen loads: a module only the two reach goes to the parent. */
-export const PARENT_OF: ReadonlyMap<ChunkName, ChunkName> = new Map([['mail-lazy', 'mail']]);
+export const PARENT_OF: ReadonlyMap<ChunkName, ChunkName> = new Map([['mail-lazy', 'mail'], ['settings-lazy', 'settings']]);
 
 /** Modules of the entry chunk: the bootstrap and the route table. */
 export const ENTRY_MODULES: readonly RegExp[] = [
@@ -171,7 +181,8 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/wasm\/mw-sanitize\/mw_sanitize\.js$/, 'editor'],
   [/^src\/components\/compose\/(?:RichTextEditor|HtmlSourceEditor)\.tsx$/, 'editor'],
   [/^src\/screens\/Settings\.tsx$/, 'settings'],
-  [/^src\/screens\/Settings\/(?:AssistantPreferences|MailFeaturePreferences|MailingListPreferences|SmartArchivePreferences)\.tsx$/, 'rare'],
+  [/^src\/screens\/Settings\/(?:MailFeaturePreferences|Packages)\.tsx$/, 'settings-lazy'],
+  [/^src\/screens\/Settings\/(?:AssistantPreferences|MailingListPreferences|SmartArchivePreferences)\.tsx$/, 'rare'],
   [/^src\/screens\/Settings\/Signatures\.tsx$/, 'settings'],
   [/^src\/screens\/Admin\/(?:index\.tsx$|shell\/|Dashboard\/)/, 'admin'],
   [/^src\/screens\/Admin\/(?!index\.tsx$|shell\/|Dashboard\/)/, 'admin-section'],
@@ -181,19 +192,40 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/modules\/sso\/index\.ts$/, 'admin'],
   [/^src\/shell\/mounts\.tsx$/, 'pim'],
   [/^src\/modules\/(?:contacts|notes|tasks|notifications|calendar)\/index\.tsx$/, 'pim'],
-  [/^src\/modules\/keys\/index\.tsx$/, 'crypto-ui'],
+  // The keys module opens from the module bar like the PIM modules, and the
+  // idle fill loads pim anyway: one chunk with them, not a file of its own (t138).
+  [/^src\/modules\/keys\/index\.tsx$/, 'pim'],
   [/^src\/viewers\/[A-Za-z]+Viewer\.tsx$/, 'viewers'],
   [/^src\/viewers\/originalHtml\.ts$/, 'viewers'],
   [/^src\/about\/texts\/[0-9a-f]\.json$/, 'licences'],
   [/^src\/about\/(?!texts\/)/, 'about'],
-  [/^src\/plugins-ui\/Tier\.tsx$/, 'plugins'],
+  // The UI-plugin tier mounts with the mailbox, after the first paint, as the
+  // layers above do: one chunk with them, not a file of its own (t138).
+  [/^src\/plugins-ui\/Tier\.tsx$/, 'core-lazy'],
   [/^src\/offline\/(?:nativeBackground|nativeReplaySchedule|synchronize|calendarExpansion)\.ts$/, 'core-lazy'],
   [/^src\/platform\/tauri\.ts$/, 'core-lazy'],
   [/^src\/components\/StepUpDialog\.tsx$/, 'core-lazy'],
+  // Loaded right after the first render or on first use (components/lazyLayers.ts,
+  // App.tsx; t138): not needed for the first paint.
+  [/^src\/components\/(?:TooltipLayer|SnoozeDialog|StoragePersistencePrompt|NotificationPermissionPrompt)\.tsx$/, 'core-lazy'],
+  [/^src\/cookies\/ConsentLayer\.tsx$/, 'core-lazy'],
+  // Folder icon collection and editor / viewer glyphs (components/Icon.tsx loadExtraIcons).
+  [/^src\/components\/iconsExtra\.tsx$/, 'core-lazy'],
+  [/^src\/realtime\/loginMailSummary\.ts$/, 'core-lazy'],
   [/^src\/worker\/networkCore\.ts$/, 'core-lazy'],
   [/^src\/observability\/e2eHook\.tsx$/, 'core-lazy'],
   [/^src\/brands\/paths\.[a-z]+\.generated\.ts$/, 'brand-paths'],
   [/^src\/brands\/registry\.generated\.ts$/, 'brand-index'],
+  // The bundled sender icon list (paths and small inlined images, about 180 KB br):
+  // loaded on the first sender icon lookup, with the brand index (t138).
+  [/^src\/components\/senderIcons\/all\.ts$/, 'brand-index'],
+  // Lazy parts of mailbox panes (t138): the reader's translation bar, the
+  // attachment checksum section and its digest helper.
+  [/^src\/modules\/assist\/MessageTranslation\.tsx$/, 'mail-lazy'],
+  [/^src\/files\/hash\/(?:ChecksumSection\.tsx|digestBlob\.ts)$/, 'viewers'],
+  // The offline queue notice (shared) opens the send-time editor lazily: in
+  // dialogs, never a chunk above shared, so a mailbox change does not rename shared.
+  [/^src\/components\/OutboxEditTime\.tsx$/, 'dialogs'],
   [/^src\/modules\/passwd\/ForcedPasswordChange\.tsx$/, 'rare'],
   [/^src\/screens\/(?:Consent|IdentityConsent)\/index\.tsx$/, 'rare'],
   [/^src\/screens\/Settings\/ProviderConnections\.tsx$/, 'rare'],

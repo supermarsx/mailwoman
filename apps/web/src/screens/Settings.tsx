@@ -3,7 +3,6 @@ import {requestSettings} from '../state/settingsRequest.ts';
 import {settingsConfirmed} from '../api/settings.ts';
 import {SETTINGS_PANE_CATALOGS} from '../boot/settingsPrefetch.ts';
 import {preferenceAccount,preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
-import ProductSecurity from '../about/ProductSecurity.tsx';
 import {SettingsTransfer} from './Settings/SettingsTransfer.tsx';
 import {InterfacePreferences} from './Settings/InterfacePreferences.tsx';
 import {CachePreferences} from './Settings/CachePreferences.tsx';
@@ -84,12 +83,8 @@ import {DraftSavePreferences} from './Settings/DraftSavePreferences.tsx';
 import { ComposePreferences } from './Settings/ComposePreferences.tsx';
 import { UndoRedoPreferences } from './Settings/UndoRedoPreferences.tsx';
 import {MailInteractionPreferences} from './Settings/MailInteractionPreferences.tsx';
-// Static, not lazy: as a dynamic import it is placed in the `rare` chunk, which imports the admin and
-// login chunks, so opening Shortcuts fetched those too (t120-e5r).
-import {MailFeaturePreferences} from './Settings/MailFeaturePreferences.tsx';
 import { KeyboardShortcuts } from './Settings/KeyboardShortcuts.tsx';
 import { TimeZones } from './Settings/TimeZones.tsx';
-import { Packages } from './Settings/Packages.tsx';
 import { Labels } from './Settings/Labels.tsx';
 import {ContactAppearance} from './Settings/ContactAppearance.tsx';
 import { ReaderAppearanceSettings } from './Settings/ReaderAppearance.tsx';
@@ -123,10 +118,20 @@ import { applyDerivedBadge, derivedBadgeFor, DERIVED_BADGES, type DerivedBadge }
 // Each retained section owns its Suspense boundary; metadata stays eager.
 const loadAssistantPreferences=()=>import('./Settings/AssistantPreferences.tsx');
 const loadMailingListPreferences=()=>import('./Settings/MailingListPreferences.tsx');
+// Lazy again (t138): the sections above are in the `settings-lazy` chunk, which imports only
+// settings and lower chunks, never rare, login or the admin console (t120-e5r had made this one static
+// because the `rare` chunk it was in pulled those).
+const loadMailFeaturePreferences=()=>import('./Settings/MailFeaturePreferences.tsx');
+const loadPackages=()=>import('./Settings/Packages.tsx');
 /** Fetch the sections this pane loads on demand, so a section switch finds them in memory. */
-export function preloadSettingsSections():Promise<unknown>{return Promise.allSettled([loadAssistantPreferences(),loadMailingListPreferences()]);}
+export function preloadSettingsSections():Promise<unknown>{return Promise.allSettled([loadAssistantPreferences(),loadMailFeaturePreferences(),loadMailingListPreferences(),loadPackages()]);}
 const AssistantPreferences=lazy(()=>loadAssistantPreferences().then(module=>({default:module.AssistantPreferences})));
 const MailingListPreferences=lazy(()=>loadMailingListPreferences().then(module=>({default:module.MailingListPreferences})));
+const MailFeaturePreferences=lazy(()=>loadMailFeaturePreferences().then(module=>({default:module.MailFeaturePreferences})));
+const Packages=lazy(()=>loadPackages().then(module=>({default:module.Packages})));
+// The About page's security section (the `about` chunk, which the console's Compliance tab loads too): on
+// first open, not with Settings (t138).
+const ProductSecurity=lazy(()=>import('../about/ProductSecurity.tsx'));
 
 // Option labels are Fluent ids resolved through `t()` at render (reactive).
 const MODE_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> = [

@@ -11,7 +11,7 @@ const chunks: TierChunk[] = [
   chunk('shared', ['core'], ['assets/shared-1.css']),
   chunk('mail', ['shared', 'core', 'index'], ['assets/mail-1.css']),
   chunk('mail-lazy', ['mail']),
-  chunk('plugins', ['shared-lazy']),
+  chunk('core-lazy', ['core']),
   chunk('shared-lazy', ['admin-lazy']),
   chunk('admin-lazy'),
   chunk('editor', ['shared-lazy']),
@@ -39,8 +39,8 @@ const read = (path: string): string => workers[path] ?? '';
 describe('offline tiers (t52w)', () => {
   const tiers = offlineTiers(chunks, files, read);
 
-  it('app: the entry closure, the mailbox, plugins, compose, editor and sign-in, their CSS, the boot script', () => {
-    for (const name of ['index', 'core', 'vendor-core', 'shared', 'mail', 'mail-lazy', 'plugins', 'shared-lazy', 'admin-lazy', 'editor', 'compose', 'login']) {
+  it('app: the entry closure, the mailbox, core-lazy (plugin tier), compose, editor and sign-in, their CSS, the boot script', () => {
+    for (const name of ['index', 'core', 'vendor-core', 'shared', 'mail', 'mail-lazy', 'core-lazy', 'shared-lazy', 'admin-lazy', 'editor', 'compose', 'login']) {
       expect(tiers.app, name).toContain(`/assets/${name}-1.js`);
     }
     for (const css of ['core', 'shared', 'mail', 'compose', 'login']) expect(tiers.app).toContain(`/assets/${css}-1.css`);

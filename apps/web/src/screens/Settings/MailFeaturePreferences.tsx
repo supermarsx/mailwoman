@@ -6,7 +6,6 @@ import {For,type JSX} from 'solid-js';
 import {useSetting} from './useSetting.ts';
 import {SettingRow} from './layout/SettingRow.tsx';
 import {SettingsCard} from './layout/SettingsCard.tsx';
-export {MAIL_CARD_SPECS} from './layout/mailFeatureSpecs.ts';
 import {isRowActionsMode,MAIL_FEATURE_DEFAULTS,mailFeatureKey,ROW_ACTIONS_MODE_DEFAULT,ROW_ACTIONS_MODE_KEY,ROW_ACTIONS_MODES,type MailFeature,type RowActionsMode} from '../../state/mailFeatures.ts';
 import {loadCatalog,t} from '../../i18n';
 void loadCatalog('context-menus');

@@ -56,10 +56,24 @@ test('representative dynamic import targets map to their chunks, each by exactly
     'src/state/smartArchivePlanner.ts': 'core-lazy',
     'src/components/SmartArchivePicker.tsx': 'core-lazy',
     'src/screens/Settings/AssistantPreferences.tsx': 'rare',
-    'src/screens/Settings/MailFeaturePreferences.tsx': 'rare',
+    'src/screens/Settings/MailFeaturePreferences.tsx': 'settings-lazy',
+    'src/screens/Settings/Packages.tsx': 'settings-lazy',
     'src/screens/Settings/MailingListPreferences.tsx': 'rare',
     'src/screens/Settings/SmartArchivePreferences.tsx': 'rare',
-    'src/modules/keys/index.tsx': 'crypto-ui',
+    'src/modules/keys/index.tsx': 'pim',
+    'src/plugins-ui/Tier.tsx': 'core-lazy',
+    'src/components/TooltipLayer.tsx': 'core-lazy',
+    'src/components/SnoozeDialog.tsx': 'core-lazy',
+    'src/components/NotificationPermissionPrompt.tsx': 'core-lazy',
+    'src/components/StoragePersistencePrompt.tsx': 'core-lazy',
+    'src/cookies/ConsentLayer.tsx': 'core-lazy',
+    'src/components/iconsExtra.tsx': 'core-lazy',
+    'src/realtime/loginMailSummary.ts': 'core-lazy',
+    'src/components/senderIcons/all.ts': 'brand-index',
+    'src/modules/assist/MessageTranslation.tsx': 'mail-lazy',
+    'src/files/hash/ChecksumSection.tsx': 'viewers',
+    'src/files/hash/digestBlob.ts': 'viewers',
+    'src/components/OutboxEditTime.tsx': 'dialogs',
     'src/viewers/PdfViewer.tsx': 'viewers',
     'src/components/properties/MessageProperties.tsx': 'dialogs',
     'src/about/ThirdPartyList.tsx': 'about',
@@ -94,6 +108,9 @@ test('owner sets resolve by the documented rules', () => {
   assert.equal(r(['rare', 'settings']), 'settings', 'a leaf owner yields to a screen');
   assert.equal(r(['rare', 'mail']), 'shared', 'lazy preferences share helpers below the mailbox screen');
   assert.equal(r(['rare']), 'rare');
+  assert.equal(r(['settings', 'settings-lazy']), 'settings', 'a Settings section and Settings only: Settings');
+  assert.equal(r(['settings-lazy', 'mail']), 'shared');
+  assert.equal(r(['rare', 'settings-lazy']), 'settings-lazy', 'a leaf owner yields to a Settings section');
   assert.equal(r(['core-lazy', 'mail']), 'core', 'core-lazy never imports above core');
   assert.equal(r(['dialogs', 'settings']), 'shared', 'dialogs never import above shared');
   assert.equal(r(['dialogs', 'login', 'mail']), 'core', 'the lowest layer wins');

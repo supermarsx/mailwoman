@@ -8,7 +8,8 @@
 // Tiers, by chunk (scripts/chunkPlan.ts names):
 //   app   what an offline start into the mailbox needs: the entry with its
 //         static closure (vendor-core, core), the mailbox and its panes (mail,
-//         mail-lazy), the UI-plugin tier the mailbox mounts (plugins), compose
+//         mail-lazy), what core loads after the first paint (core-lazy: the
+//         UI-plugin tier the mailbox mounts, tooltip and consent layers), compose
 //         with the editor, and the sign-in screen; their stylesheets; the
 //         workers these chunks start (network, calendar, sanitizer, crypto, the
 //         pbkdf2 helper) and the sanitizer's wasm, needed to show any HTML
@@ -24,7 +25,7 @@
 // is stored by the cache-first rule.
 
 /** Chunks of the app tier besides the entry's closure. */
-export const APP_CHUNKS: readonly string[] = ['mail', 'mail-lazy', 'plugins', 'compose', 'editor', 'login'];
+export const APP_CHUNKS: readonly string[] = ['mail', 'mail-lazy', 'core-lazy', 'compose', 'editor', 'login'];
 /** Chunks the idle fill downloads. */
 export const IDLE_CHUNKS: readonly string[] = ['settings', 'pim'];
 /** Built files never installed by the app tier, even when an app chunk names them. */
