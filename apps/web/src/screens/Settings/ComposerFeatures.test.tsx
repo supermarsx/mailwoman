@@ -26,10 +26,11 @@ vi.mock('../../api/settings.ts', async (importOriginal) => {
 
 import { ComposerFeatures, COMPOSER_FEATURES_CARD, rowId } from './ComposerFeatures.tsx';
 import { COMPOSE_FEATURES, composeFeatureKey } from '../../components/compose/composeFeatures.ts';
+import { activateAccountPreferences, suspendAccountPreferences } from '../../api/accountPreferenceLifecycle.ts';
 
 const setMap = (m: Record<string, Entry>): void => fx.set(m);
-beforeEach(() => { setMap({}); fx.write.mockClear(); fx.reset.mockClear(); });
-afterEach(cleanup);
+beforeEach(() => { setMap({}); fx.write.mockReset().mockResolvedValue({}); fx.reset.mockReset().mockResolvedValue({}); });
+afterEach(() => { cleanup(); suspendAccountPreferences(); });
 
 it('renders every user-editable COMPOSE_FEATURES entry exactly once, and matches the search index', () => {
   const { container } = render(() => <ComposerFeatures />);
@@ -55,8 +56,9 @@ it('shows the administrator lock note and disables a locked switch', () => {
 it('master toggle writes every unlocked feature in the group', async () => {
   setMap({ [composeFeatureKey('layout.themes')]: { value: true, source: 'domain', locked: true } });
   render(() => <ComposerFeatures />);
-  fireEvent.click(document.getElementById('cf-group-layout')!);
-  await waitFor(() => expect(fx.write).toHaveBeenCalled());
+  const master = document.getElementById('cf-group-layout') as HTMLInputElement;
+  fireEvent.click(master);
+  await waitFor(() => expect(master.disabled).toBe(false));
   const keys = fx.write.mock.calls.map((c) => c[0]);
   expect(keys).not.toContain(composeFeatureKey('layout.themes'));
   expect(keys).toContain(composeFeatureKey('layout.columns'));
@@ -68,11 +70,84 @@ it('applies the Simple profile and resets only user values', async () => {
   render(() => <ComposerFeatures />);
   fireEvent.change(document.getElementById('cf-preset')!, { target: { value: 'simple' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply profile' }));
-  await waitFor(() => expect(fx.write).toHaveBeenCalled());
+  await screen.findByText(/Profile applied/);
   expect(fx.write).toHaveBeenCalledWith(composeFeatureKey('layout.columns'), false);
   expect(fx.write).toHaveBeenCalledWith(composeFeatureKey('layout.defaultFont'), true);
-  await screen.findByText(/Profile applied/);
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
-  await waitFor(() => expect(fx.reset).toHaveBeenCalledWith(composeFeatureKey('layout.defaultFont')));
+  await screen.findByText('Reset to defaults.');
+  expect(fx.reset).toHaveBeenCalledWith(composeFeatureKey('layout.defaultFont'));
   expect(fx.reset).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a refused individual toggle at the last confirmed value', async () => {
+  fx.write.mockRejectedValueOnce(new Error('refused'));
+  render(() => <ComposerFeatures />);
+  const control = document.getElementById(rowId('layout.columns')) as HTMLInputElement;
+  fireEvent.click(control);
+  await screen.findByText('This could not be saved. Try again.');
+  expect(control.checked).toBe(true);
+});
+
+it('shows a partly saved group and retries only the refused write with its original value', async () => {
+  const key = composeFeatureKey('layout.columns');
+  const entries: Record<string, Entry> = {};
+  let denyColumns = true;
+  fx.write.mockImplementation(async (name, value) => {
+    if (name === key && denyColumns) throw new Error('refused');
+    entries[name] = { value, source: 'user', locked: false };
+    setMap({ ...entries });
+    return {};
+  });
+  render(() => <ComposerFeatures />);
+  const master = document.getElementById('cf-group-layout') as HTMLInputElement;
+  fireEvent.click(master);
+  await screen.findByText('Could not save. Try again.');
+  expect(master.checked).toBe(false);
+  expect(master.indeterminate).toBe(true);
+  expect((document.getElementById(rowId('layout.columns')) as HTMLInputElement).checked).toBe(true);
+  fx.write.mockClear();
+  denyColumns = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(master.indeterminate).toBe(false));
+  expect(fx.write.mock.calls).toEqual([[key, false]]);
+  expect(screen.queryByText('Could not save. Try again.')).toBeNull();
+});
+
+it('waits for the preset batch to settle even when an early write is refused', async () => {
+  let release!: () => void;
+  fx.write.mockRejectedValueOnce(new Error('refused')).mockImplementationOnce(async () => {
+    await new Promise<void>(resolve => { release = resolve; });
+    return {};
+  });
+  render(() => <ComposerFeatures />);
+  const apply = screen.getByRole('button', { name: 'Apply profile' }) as HTMLButtonElement;
+  fireEvent.click(apply);
+  expect(fx.write).toHaveBeenCalledTimes(4);
+  await Promise.resolve();
+  expect(apply.disabled).toBe(true);
+  expect(screen.queryByText('Could not save. Try again.')).toBeNull();
+  release();
+  await screen.findByText('Could not save. Try again.');
+  expect(apply.disabled).toBe(false);
+  expect(screen.queryByText(/Profile applied/)).toBeNull();
+  expect(fx.write).toHaveBeenCalledTimes(COMPOSE_FEATURES.filter(f => !f.adminOnly).length);
+});
+
+it('stops deferred preset writes when the active account changes', async () => {
+  activateAccountPreferences('first', 'test-authority-first');
+  let release!: () => void;
+  fx.write.mockImplementationOnce(async () => {
+    await new Promise<void>(resolve => { release = resolve; });
+    return {};
+  });
+  render(() => <ComposerFeatures />);
+  const apply = screen.getByRole('button', { name: 'Apply profile' }) as HTMLButtonElement;
+  fireEvent.click(apply);
+  expect(fx.write).toHaveBeenCalledTimes(4);
+  activateAccountPreferences('second', 'test-authority-second');
+  release();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(apply.disabled).toBe(false);
+  expect(fx.write).toHaveBeenCalledTimes(4);
+  expect(screen.queryByText(/Profile applied/)).toBeNull();
 });
