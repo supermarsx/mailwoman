@@ -254,8 +254,11 @@ slash redirects to `/mail/`.
 
 ## HTTP/3
 
-Mailwoman does not speak HTTP/3. A proxy can accept HTTP/3 from browsers and talk
-HTTP/1.1 to Mailwoman; the forwarded headers work the same way.
+Mailwoman accepts HTTP/1.1 and HTTP/2. For browser HTTP/3, the reverse proxy
+terminates QUIC and forwards each request to Mailwoman. The two connections
+negotiate their protocols independently. The bundled Caddy deployment uses
+pooled HTTP/1.1 connections to the app. A proxy can also use cleartext HTTP/2
+with prior knowledge on the private network, or negotiate HTTP/2 over TLS.
 
 | Configuration | HTTP/3 |
 |---|---|
@@ -263,7 +266,8 @@ HTTP/1.1 to Mailwoman; the forwarded headers work the same way.
 | `deploy.sh --domain` (its own Caddy) | On by default; `--http-protocols 'h1 h2'` turns it off. Publishes `443/udp`. See [deploy.sh](script.md). |
 | nginx ([`proxy/nginx/mailwoman.conf`](proxy/README.md), [`nginx.conf`](https://github.com/supermarsx/mailwoman/blob/master/docs/deploy/nginx.conf)) | `listen … quic reuseport;`, `http3 on;` and an `Alt-Svc` header. Needs nginx built with `--with-http_v3_module`. |
 | Traefik ([`proxy/traefik/traefik.yml`](proxy/README.md)) | `http3: {}` on the `websecure` entry point |
-| HAProxy, Apache httpd, Envoy, IIS examples | Not configured |
+| Envoy example | Uses TCP. To serve HTTP/3, configure a QUIC listener and advertise it through `Alt-Svc`. [Envoy HTTP/3](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/http/http3) |
+| HAProxy, Apache httpd, IIS examples | Not configured |
 
 HTTP/3 runs over **UDP 443**. Open it in the host firewall (for example
 `ufw allow 443/udp`), in cloud security groups and on any balancer in front, and
