@@ -32,6 +32,12 @@ test('five persisted workspace modes retain panes and fit the viewport',async({p
     }
     const panes=page.locator('.workspace-panes > .workspace-pane');
     await expect(panes).toHaveCount(4);
+    const settingsTab=page.getByRole('tab',{name:'Settings',exact:true});
+    const settingsPane=panes.filter({has:page.locator('[data-settings-workspace]')});
+    const contactsTab=page.getByRole('tab',{name:'Contacts',exact:true});
+    await expect(settingsPane).toBeVisible();
+    await contactsTab.click();
+    await expect(settingsPane).toBeHidden();
     await panes.evaluateAll(elements=>elements.forEach((element,index)=>element.setAttribute('data-retained-proof',String(index))));
     for(const [mode,label] of modes){
       await group.getByRole('button',{name:label,exact:true}).click();
@@ -40,7 +46,9 @@ test('five persisted workspace modes retain panes and fit the viewport',async({p
       await expect(page.locator('.workspace-panes')).toHaveAttribute('data-layout',actual);
       await expect(panes).toHaveCount(4);
       expect(await panes.evaluateAll(elements=>elements.every((element,index)=>element.getAttribute('data-retained-proof')===String(index)))).toBe(true);
-      await expect(page.locator('.workspace-panes > .workspace-pane:visible')).toHaveCount(actual==='tabs'?1:actual.startsWith('masonry')?4:2);
+      const visiblePanes=page.locator('.workspace-panes > .workspace-pane:visible');
+      await expect(visiblePanes).toHaveCount(actual==='tabs'?1:actual.startsWith('masonry')?3:2);
+      await expect(settingsPane).toBeHidden();
       if(actual==='side-by-side'||actual==='stack'){
         const first=await page.locator('.workspace-pane[data-view-slot="0"]:visible').boundingBox();
         const second=await page.locator('.workspace-pane[data-view-slot="1"]:visible').boundingBox();
@@ -50,12 +58,19 @@ test('five persisted workspace modes retain panes and fit the viewport',async({p
         await expect(page.getByRole('separator',{name:'Resize workspace panes'})).toBeVisible();
       }
       if(actual.startsWith('masonry')){
-        const boxes=await panes.evaluateAll(elements=>elements.map(element=>{const r=element.getBoundingClientRect();return {width:r.width,height:r.height};}));
+        const boxes=await visiblePanes.evaluateAll(elements=>elements.map(element=>{const r=element.getBoundingClientRect();return {width:r.width,height:r.height};}));
         if(actual==='masonry-side-by-side')expect(boxes[0]!.height).toBeGreaterThan(boxes[1]!.height*1.5);
         else expect(boxes[0]!.width).toBeGreaterThan(boxes[1]!.width*1.5);
       }
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
       expect(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1)).toBe(true);
+      await settingsTab.click();
+      await expect(settingsPane).toBeVisible();
+      await expect(visiblePanes).toHaveCount(1);
+      await expect(page.locator('.workspace-panes')).toHaveAttribute('data-layout','tabs');
+      await contactsTab.click();
+      await expect(settingsPane).toBeHidden();
+      await expect(page.locator('.workspace-panes')).toHaveAttribute('data-layout',actual);
     }
     await page.reload();
     await expect(group.getByRole('button',{name:'Masonry stacked',exact:true})).toHaveAttribute('aria-pressed','true');
