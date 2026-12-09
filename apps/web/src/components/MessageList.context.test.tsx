@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@solidjs/testing-library';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@solidjs/testing-library';
 import {MessageList} from './MessageList.tsx';
 import {makeClient,mkEmail} from './appHarness.tsx';
 import {createAppState} from '../state/store.ts';
@@ -7,9 +7,10 @@ import {AppContext} from '../state/context.ts';
 import {suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
 import {createSignal} from 'solid-js';
 import {loadPrefs,savePrefs} from '../screens/Settings/prefs.ts';
+import * as transport from '../api/transport.ts';
 const interactionPolicy=vi.hoisted(()=>({modifiers:true,drag:true}));
 vi.mock('./mailInteractions.ts',()=>({modifierSelectionEnabled:()=>interactionPolicy.modifiers,dragToFolderEnabled:()=>interactionPolicy.drag}));
-afterEach(()=>{cleanup();localStorage.clear();interactionPolicy.modifiers=true;interactionPolicy.drag=true;});
+afterEach(()=>{cleanup();localStorage.clear();interactionPolicy.modifiers=true;interactionPolicy.drag=true;vi.restoreAllMocks();});
 it('opens snooze and labels in separate second-level menus',async()=>{
  const app=createAppState(makeClient({emails:[mkEmail('nested',{subject:'Nested actions'})]}));
  app.tags=()=>[{id:'work',name:'Work',color:'#112233',icon:'tag'}];
@@ -101,6 +102,62 @@ it('context searches use the indicated sender or subject as typed field values',
  fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Search related messages'}));fireEvent.click(screen.getByRole('menuitem',{name:'Search this sender'}));expect(search).toHaveBeenLastCalledWith('from','sender@example.org');
  fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Search related messages'}));fireEvent.click(screen.getByRole('menuitem',{name:'Search messages from this domain'}));expect(search).toHaveBeenLastCalledWith('from-domain','example.org');
  fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Search related messages'}));fireEvent.click(screen.getByRole('menuitem',{name:'Search the same subject'}));expect(search).toHaveBeenLastCalledWith('subject','Quoted " OR from:other');
+});
+it.each(['folder','search'] as const)('opens a conversation from the %s result context menu',async surface=>{
+ const threadId=`conversation-${surface}`;
+ const current=mkEmail('context-current',{threadId,subject:'Conversation message'});
+ const earlier=mkEmail('context-earlier',{threadId,subject:'Earlier conversation',mailboxIds:{archive:true}});
+ const client=makeClient();
+ const fallback=client.jmap;
+ const jmap=vi.fn<typeof client.jmap>(async (request,options)=>{
+  const [method,,tag]=request.methodCalls[0]!;
+  if(method==='Thread/get')return {sessionState:'s',methodResponses:[[method,{accountId:'acct1',list:[{id:threadId,emailIds:[earlier.id,current.id]}]},tag]]};
+  if(tag==='members')return {sessionState:'s',methodResponses:[[method,{accountId:'acct1',list:[current,earlier]},tag]]};
+  return fallback(request,options);
+ });
+ client.jmap=jmap;
+ vi.spyOn(transport,'createConfiguredClient').mockReturnValue(client);
+ const app=createAppState(makeClient({emails:[current]}));
+ render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);
+ await app.login({username:'me@example.org',password:'p'});
+ if(surface==='search'){
+  await app.searchMessageField('subject',current.subject!);
+  expect(app.searchActive()).toBe(true);
+ }
+ const row=(await screen.findByText('Conversation message')).closest('button')!;
+ fireEvent.contextMenu(row);
+ const view=await screen.findByRole('menuitem',{name:'View conversation'});
+ if(surface==='search'){
+  fireEvent.click(screen.getByRole('menuitem',{name:'Search related messages'}));
+  const submenu=screen.getAllByRole('menu').at(-1)!;
+  fireEvent.click(within(submenu).getByRole('menuitem',{name:'View conversation'}));
+ }else fireEvent.click(view);
+ const dialog=await screen.findByRole('dialog',{name:'View conversation'});
+ const table=await within(dialog).findByRole('table');
+ expect(within(table).getByRole('button',{name:current.subject!})).toHaveAttribute('aria-current','true');
+ expect(within(table).getByText('Archive')).toBeVisible();
+ const open=vi.spyOn(app,'openMessage').mockResolvedValue();
+ fireEvent.click(within(table).getByRole('button',{name:earlier.subject!}));
+ expect(open).toHaveBeenCalledWith(earlier.id);
+ const conversationCalls=jmap.mock.calls.flatMap(([request])=>request.methodCalls.filter(([, ,tag])=>tag==='thread'||tag==='members'));
+ expect(conversationCalls.map(([method])=>method)).toEqual(['Thread/get','Email/get']);
+});
+it.each([undefined,'single-context-thread'])('offers no conversation in either menu for %s',async threadId=>{
+ const client=makeClient();
+ const fallback=client.jmap;
+ const thread=vi.fn(async ():ReturnType<typeof fallback>=>({sessionState:'s',methodResponses:[['Thread/get',{
+  accountId:'acct1',list:[{id:threadId,emailIds:['single']}],
+ },'thread']]}));
+ client.jmap=(request,options)=>request.methodCalls[0]?.[0]==='Thread/get'?thread():fallback(request,options);
+ vi.spyOn(transport,'createConfiguredClient').mockReturnValue(client);
+ const app=createAppState(makeClient({emails:[mkEmail('single',{subject:'Single message',...(threadId?{threadId}:{})})]}));
+ render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);
+ await app.login({username:'me@example.org',password:'p'});
+ fireEvent.contextMenu((await screen.findByText('Single message')).closest('button')!);
+ await waitFor(()=>expect(thread).toHaveBeenCalledTimes(threadId?1:0));
+ expect(screen.queryByRole('menuitem',{name:'View conversation'})).toBeNull();
+ fireEvent.click(screen.getByRole('menuitem',{name:'Search related messages'}));
+ expect(screen.queryByRole('menuitem',{name:'View conversation'})).toBeNull();
 });
 it('an action chosen from a row menu that re-renders the row gives focus back to that row\'s More actions',async()=>{
  const app=createAppState(makeClient({emails:[mkEmail('a',{subject:'Focus A'}),mkEmail('b',{subject:'Focus B'})]}));

@@ -18,6 +18,7 @@ export function relatedSearchActions(
   mailboxIds: readonly string[],
   run: (field: 'from' | 'from-domain' | 'subject' | 'in', value: string) => void,
   domainSearch = false,
+  conversation?: ContextAction,
 ): ContextAction[] {
   const rows: ContextAction[] = [];
   const from = relatedSearchValue(email, 'from');
@@ -28,10 +29,11 @@ export function relatedSearchActions(
   if (subject) rows.push({ id: 'search:subject', label: t('search-refine-subject'), icon: 'mail', run: () => run('subject', subject) });
   const folder = Object.keys(email.mailboxIds ?? {}).find((id) => email.mailboxIds[id] && mailboxIds.includes(id));
   if (folder) rows.push({ id: 'search:in', label: t('search-refine-folder'), icon: 'folder', run: () => run('in', folder) });
+  if (conversation) rows.push({ ...conversation, separatorBefore: rows.length > 0 });
   return rows;
 }
 
-export function ReaderSearchMenu(props: { email: Email }): JSX.Element {
+export function ReaderSearchMenu(props: { email: Email; conversation?: () => ContextAction | undefined }): JSX.Element {
   const app = useApp();
   const realtime = useRealtime();
   onMount(() => void loadCatalog('search'));
@@ -43,7 +45,7 @@ export function ReaderSearchMenu(props: { email: Email }): JSX.Element {
     actions: () => relatedSearchActions(props.email, app.mailboxes().map((m) => m.id), (field, value) => {
       if (realtime.subTabs.tabs().some((tab) => tab.id === 'mail')) realtime.subTabs.activate('mail');
       void app.searchMessageField(field, value);
-    },app.supportsFromDomainSearch()),
+    },app.supportsFromDomainSearch(),props.conversation?.()),
   });
   return (
     <>

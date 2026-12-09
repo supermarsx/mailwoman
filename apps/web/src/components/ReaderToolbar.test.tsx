@@ -94,6 +94,25 @@ describe('reader action row: conversation and links',()=>{
   toolbar();
   await waitFor(()=>expect(state.jmap).toHaveBeenCalledTimes(1));await Promise.resolve();
   expect(screen.queryByRole('button',{name:'View conversation'})).toBeNull();
+  fireEvent.click(await screen.findByRole('button',{name:'Search related messages'}));
+  expect(screen.queryByRole('menuitem',{name:'View conversation'})).toBeNull();
+ });
+ it('opens the same conversation table from the reader Search related menu',async()=>{
+  const receivedAt='2026-12-01T10:00:00Z';
+  state.jmap.mockResolvedValueOnce(thread(['m0','m1'])).mockResolvedValueOnce({methodResponses:[['Email/get',{accountId:'a',list:[
+   {id:'m0',threadId:'t1',subject:'Earlier',from:[{name:'Ada',email:'ada@example.org'}],receivedAt,mailboxIds:{}},
+   {id:'m1',threadId:'t1',subject:'Hello',mailboxIds:{}},
+  ]},'members']]});
+  toolbar();
+  fireEvent.click(await screen.findByRole('button',{name:'Search related messages'}));
+  fireEvent.click(await screen.findByRole('menuitem',{name:'View conversation'}));
+  const dialog=await screen.findByRole('dialog',{name:'View conversation'});
+  const table=await within(dialog).findByRole('table');
+  expect(within(table).getAllByRole('columnheader').map(header=>header.textContent)).toEqual(['Subject','Sender','Date']);
+  const earlier=within(table).getByRole('row',{name:/Earlier/});
+  expect(within(earlier).getByRole('cell',{name:'Ada'})).toBeVisible();
+  expect(earlier.querySelector('time')).toHaveAttribute('datetime',receivedAt);
+  expect(state.jmap).toHaveBeenCalledTimes(2);
  });
  it('opens the conversation dialog from the row and keeps its members',async()=>{
   state.jmap.mockResolvedValueOnce(thread(['m0','m1'])).mockResolvedValueOnce({methodResponses:[['Email/get',{accountId:'a',list:[{id:'m0',threadId:'t1',subject:'Earlier',mailboxIds:{}},{id:'m1',threadId:'t1',subject:'Hello',mailboxIds:{}}]},'members']]});

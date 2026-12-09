@@ -33,6 +33,7 @@ import {exportFromMenu} from './exportDialog/openExport.ts';
 import {dialogActionsFor,messageActionRows} from './messageMenuActions.ts';
 import {saveRowsFor} from '../modules/contacts/saveFromMessage.rows.ts';
 import {createMessageOrder} from './messageOrder.ts';
+import {createConversation} from './Conversation.tsx';
 /** "Always move to Focused / Other" for a message's sender (t94), while the
  * Focused inbox is on. Shared by this menu (the row menu too) and the reader. */
 export function focusActions(app:Partial<Pick<ReturnType<typeof useApp>,'focusedInbox'|'senderFocus'|'alwaysMoveSender'>>,message:Email):ContextAction[] {
@@ -51,6 +52,13 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   void loadCatalog('search'); // t112: its ids show wherever it is mounted
  const app=useApp();
  const order=createMessageOrder(()=>app.showToast('error',t('mail-list-order-error')));
+ const [conversationTarget,setConversationTarget]=createSignal<Email>();
+ const conversation=createConversation({
+  threadId:()=>conversationTarget()?.threadId??undefined,
+  messageId:()=>conversationTarget()?.id,
+  active:()=>conversationTarget()!==undefined,
+  ...(opening?.onOpenMessage?{onOpenMessage:opening.onOpenMessage}:{}),
+ });
  // Attachment parts and reply/forward targets are not in the list row: fetched once per message when the menu opens, kept for the session.
  const [extras,setExtras]=createSignal<ReadonlyMap<string,MessageExtras|'failed'>>(new Map());
  const [policy,setPolicy]=createSignal<AttachmentPolicy>();
@@ -101,6 +109,8 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
  const actions=():ContextAction[]=>{
   const owner=preferenceAccount();if(!owner||owner.id!==app.accountId())return [];
   const message=app.messages().find(value=>value.id===email()?.id)??(opening?.allowRetainedMessage?email():undefined);if(!message)return [];const id=message.id;const busy=app.listLoading();
+  const viewConversation=conversationTarget()?.id===id&&conversationTarget()?.threadId===message.threadId
+   ?conversation.action():undefined;
   const rows:ContextAction[]=[
    {id:'open',label:t('mail-context-open-message'),icon:ACTION_ICONS.open,run:()=>opening?.onOpenMessage?opening.onOpenMessage(id):app.openMessage(id)},
    {id:'read',label:t(message.keywords?.$seen?'mail-mark-unread':'mail-mark-read'),icon:message.keywords?.$seen?ACTION_ICONS.markUnread:ACTION_ICONS.markRead,run:()=>app.markRead(id,!message.keywords?.$seen)},
@@ -114,6 +124,7 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
    {id:'reply-all',label:t('mail-context-reply-all'),icon:'replyAll',...(mailFeature('allowReply')?{}:{disabled:true,title:mailFeatureOffTitle()}),run:()=>{void replyFromList(app,id,'replyAll');}},
    {id:'forward',label:t('mail-context-forward'),icon:'forward',...(mailFeature('allowForward')?{}:{disabled:true,title:mailFeatureOffTitle()}),run:()=>{void replyFromList(app,id,'forward');}});
   if(opening?.onOpenMessageTab){const openTab=opening.onOpenMessageTab;rows.splice(1,0,{id:'open-tab',label:t('mail-context-open-new-tab'),icon:'openTab',run:()=>openTab(id)});}
+  if(viewConversation)rows.splice(1,0,viewConversation);
   {const draft=drafts?.onOpenReplyDraft?drafts.replyDraft(id):undefined,openDraft=drafts?.onOpenReplyDraft;
    if(draft&&openDraft){const at=rows.findIndex(row=>row.id==='forward');rows.splice(at+1,0,{id:'view-reply-draft',label:t('mail-reply-draft-view'),icon:'eye',run:()=>requestDraftPreview(draft.id)},{id:'open-reply-draft',label:t('mail-reply-draft-open'),icon:'compose',run:()=>openDraft(draft.id)});}}
   const members=membersOf(message);
@@ -165,6 +176,7 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   // t88: scope a search to the message's folder (its chip shows in the filter bar).
   {const folder=Object.keys(message.mailboxIds??{}).find(id=>message.mailboxIds[id]&&app.mailboxes().some(box=>box.id===id));if(folder)searches.push({id:'search:in',label:t('search-refine-folder'),icon:ACTION_ICONS.searchFolder,run:()=>app.searchMessageField('in',folder)});}
   const domain=relatedSenderDomain(message);if(domain&&app.supportsFromDomainSearch())searches.splice(1,0,{id:'search:from-domain',label:t('mail-context-search-domain'),icon:'domains',run:()=>app.searchMessageField('from-domain',domain)});
+  if(viewConversation)searches.push({...viewConversation,separatorBefore:searches.length>0});
   if(searches.length)rows.push({id:'search',label:t('search-refine-menu'),icon:'search',separatorBefore:true,children:searches,run:()=>{}});
   // t94: the sender's Focused inbox override; the current choice is checked.
   for(const row of focusActions(app,message))rows.push(row);
@@ -207,7 +219,19 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   return actions.map(admitted).filter((value):value is ContextAction=>value!==undefined);
  };
  const menu=createContextMenu({preferenceKey:'message',label:()=>t('mail-more-actions'),scope:()=>`${app.accountId()}:${preferenceAccount()?.generation}:${app.selectedMailboxId()}:${email()?.id}:${JSON.stringify([...app.selectedIds()].sort())}`,actions,restoreFocus:trigger=>{const row=Array.from(document.querySelectorAll<HTMLElement>('.list__row')).find(value=>value.dataset['emailId']===email()?.id);const more=trigger?.classList.contains('msg-more__toggle')?row?.closest('.list__slot')?.querySelector<HTMLElement>('.msg-more__toggle'):undefined;(more??row)?.focus();},onError:()=>app.showToast('error',t('mail-context-failed'))});
- createEffect(()=>{const message=email();if(menu.isOpen()&&message)untrack(()=>{const current=app.messages().find(value=>value.id===message.id)??message;prefetch(current);for(const member of membersOf(current))prefetch(member);});});
- onCleanup(observePreferenceAccount(()=>menu.close(false)));
- return {...menu,actions};
+ createEffect(()=>{
+  const message=email();
+  if(menu.isOpen()&&message)untrack(()=>{
+   const current=app.messages().find(value=>value.id===message.id)??message;
+   setConversationTarget(current);
+   prefetch(current);
+   for(const member of membersOf(current))prefetch(member);
+  });
+  else if(!conversation.open())queueMicrotask(()=>{
+   // Selecting a leaf closes the context menu immediately before running its action.
+   if(!menu.isOpen()&&!conversation.open())setConversationTarget(undefined);
+  });
+ });
+ onCleanup(observePreferenceAccount(()=>{menu.close(false);setConversationTarget(undefined);}));
+ return {...menu,actions,menu:()=> <>{menu.menu()}{conversation.dialog()}</>};
 }
