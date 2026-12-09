@@ -56,6 +56,7 @@ Click a contact to see its card on the right.
 
 The card shows the email addresses, phone numbers, notes and group memberships the
 contact has. Clicking an email address starts a new message to that person.
+Use the globe at the end of the card's action row to visit an email domain in a separate tab. A contact with addresses at different domains has one action per domain.
 
 **Share contact** offers **Send contact by email**, **Copy as vCard** and
 **Download .vcf**.

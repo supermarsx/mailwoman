@@ -17,7 +17,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { createContextMenu, type ContextAction } from '../../components/ContextMenu.tsx';
 import { contactComposeInitial } from '../../components/AddressContactCard.tsx';
-import { ContactDomainLink } from './ContactDomainLink.tsx';
+import { ContactDomainLink, contactLinkDomain } from './ContactDomainLink.tsx';
 import { requestCompose } from '../../state/pendingCompose.ts';
 import { ContactShareMenu, createShareActions } from './ContactShare.tsx';
 import { ContactEditor } from './ContactEditor.tsx';
@@ -386,6 +386,14 @@ function Sidebar(props: {
 function BusinessCard(props: { card: ContactCard; onEdit: () => void; onManageMembership: (groupId: Id | null) => void }): JSX.Element {
   const app = useApp();
   const card = () => props.card;
+  const domainAddresses = createMemo(() => {
+    const addresses = new Map<string, string>();
+    for (const { value } of card().emails) {
+      const domain = contactLinkDomain(value);
+      if (domain && !addresses.has(domain)) addresses.set(domain, value);
+    }
+    return [...addresses.values()];
+  });
 
   return (
     <article class={css.card} aria-label={t('contacts-card', { name: contactDisplayName(card()) })}>
@@ -410,6 +418,7 @@ function BusinessCard(props: { card: ContactCard; onEdit: () => void; onManageMe
           <ContactShareMenu card={card} triggerClass={css.buttonGhost} label onCompose={requestCompose} />
           <button type="button" class={css.button} onClick={props.onEdit}><Icon name="edit"/>{t('common-edit')}</button>
           <button type="button" class={css.buttonGhost} onClick={() => void app.deleteContact(card().id)}><Icon name="delete"/>{t('common-delete')}</button>
+          <For each={domainAddresses()}>{address => <ContactDomainLink address={address} class={css.buttonGhost}/>}</For>
         </div>
       </div>
 
@@ -417,7 +426,7 @@ function BusinessCard(props: { card: ContactCard; onEdit: () => void; onManageMe
         <div class={css.fieldGroup}>
           <span class={css.fieldLabel}>{t('contacts-email')}</span>
           <For each={card().emails}>
-            {(e) => <div class={css.fieldRow}><a href={`mailto:${e.value}`} onClick={event=>{const initial=contactComposeInitial(e.value,card().name.full);if(initial){event.preventDefault();requestCompose(initial);}}}><bdi>{e.value}</bdi></a><ContactDomainLink address={e.value}/> <Show when={e.context}><span class={css.chip}><bdi>{e.context}</bdi></span></Show></div>}
+            {(e) => <div class={css.fieldRow}><a href={`mailto:${e.value}`} onClick={event=>{const initial=contactComposeInitial(e.value,card().name.full);if(initial){event.preventDefault();requestCompose(initial);}}}><bdi>{e.value}</bdi></a> <Show when={e.context}><span class={css.chip}><bdi>{e.context}</bdi></span></Show></div>}
           </For>
         </div>
       </Show>

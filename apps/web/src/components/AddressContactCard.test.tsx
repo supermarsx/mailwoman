@@ -37,6 +37,8 @@ describe('address contact card', () => {
     expect(link).toHaveAttribute('href', 'https://mail.example.org/');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link.parentElement).toBe(screen.getByRole('group', { name: /contact actions/i }));
+    expect(link.parentElement?.lastElementChild).toBe(link);
   });
   it('skips the website action for an address literal', async () => {
     setup({ address: 'person@[IPv6:2001:DB8::1]' }).open();

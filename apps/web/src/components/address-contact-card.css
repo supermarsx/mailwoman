@@ -19,7 +19,6 @@
 .address-card__header > div { flex: 1; min-inline-size: 0; }
 .address-card__header h2 { font-size: 1.05em; margin: 0 0 .2rem; overflow-wrap: anywhere; }
 .address-card__header > button { flex: none; padding: .35rem; }
-.address-card__email-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
 .address-card__address { display: block; font-size: .85em; color: var(--text-dim); overflow-wrap: anywhere; user-select: text; }
 .address-card__information { overflow-wrap: anywhere; user-select: text; }
 .address-card__information dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: .3rem .7rem; font-size: .9em; }
@@ -31,7 +30,7 @@
 .address-card__save > p { margin: 0 0 .35rem; color: var(--text-dim); }
 .address-card__save > input:not([type="checkbox"]):not([type="radio"]), .address-card__save > select { box-sizing: border-box; max-inline-size: 100%; min-inline-size: 0; padding: .5rem; border: 1px solid var(--border); background: var(--bg-alt); color: var(--text); font: inherit; }
 .address-card__save > button { align-self: start; }
-.address-card__actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: .5rem; margin-block: .8rem 0; min-inline-size: 0; }
+.address-card__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .5rem; margin-block: .8rem 0; min-inline-size: 0; }
 .address-card__action { flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; inline-size: 2.25rem; block-size: 2.25rem; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); cursor: pointer; }
 .address-card__action:hover:not(:disabled), .address-card__action--on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-alt)); color: var(--accent); }
 .address-card__action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
