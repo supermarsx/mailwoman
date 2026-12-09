@@ -4926,7 +4926,7 @@ pub static REGISTRY: &[SettingDef] = &[
     ),
     def!(
         "appearance.uiScale",
-        int(50, 200),
+        int(50, 400),
         "100",
         GDU,
         "appearance",
@@ -13580,6 +13580,16 @@ mod tests {
             json!("manrope")
         );
         assert!(validate(font, &json!("unsupported-font"), "/value").is_err());
+    }
+
+    #[test]
+    fn interface_scale_accepts_up_to_four_hundred_percent() {
+        let scale = lookup("appearance.uiScale").unwrap();
+        assert_eq!(
+            validate(scale, &json!(400), "/value").unwrap(),
+            json!(400)
+        );
+        assert!(validate(scale, &json!(401), "/value").is_err());
     }
 
     #[test]

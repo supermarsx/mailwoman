@@ -238,7 +238,7 @@ appearance-preference-mail-afterMove-help = 移动成功后，可保持打开、
 appearance-preference-option-keep = 保持邮件打开
 
 appearance-preference-appearance-uiScale = 界面缩放比例 (%)
-appearance-ui-scale-help = 调整整个界面的控件、文字和间距（50–200%）。邮件缩放独立设置。
+appearance-ui-scale-help = 调整整个界面的控件、文字和间距（50–400%）。邮件缩放独立设置。
 
 appearance-preference-mail-messageListPreviewLines = 邮件预览行数
 appearance-preview-lines-help = 最多显示五行邮件正文。关闭后隐藏预览；列表行高会自动调整。

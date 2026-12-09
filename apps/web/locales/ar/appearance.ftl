@@ -238,7 +238,7 @@ appearance-preference-mail-afterMove-help = اختر إبقاء الرسالة �
 appearance-preference-option-keep = إبقاء الرسالة مفتوحة
 
 appearance-preference-appearance-uiScale = مقياس الواجهة (%)
-appearance-ui-scale-help = يغير حجم عناصر التحكم والنصوص والمسافات في الواجهة كلها (50–200%). تكبير الرسائل مستقل.
+appearance-ui-scale-help = يغير حجم عناصر التحكم والنصوص والمسافات في الواجهة كلها (50–400%). تكبير الرسائل مستقل.
 
 appearance-preference-mail-messageListPreviewLines = أسطر معاينة الرسالة
 appearance-preview-lines-help = عرض خمسة أسطر من نص الرسالة كحد أقصى. يخفي الإيقاف المعاينة ويتكيف ارتفاع الصف تلقائيًا.

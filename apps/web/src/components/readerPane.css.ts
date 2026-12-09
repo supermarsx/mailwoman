@@ -6,8 +6,8 @@
 // column and only shows the reader as a full-width overlay while a message is
 // open (`.reader--open`, set by Reader.tsx).
 //
-// Every override is guarded to the desktop width (≥ 761px) so it never fights the
-// narrow-viewport media query in app.css (≤ 760px), which stacks the shell into
+// Every override is guarded to the desktop layout width (> 760px) so it never fights the
+// narrow-viewport container query in app.css (≤ 760px), which stacks the shell into
 // one pane and shows the open reader as a full-height view whatever this setting
 // is. The 220px offset matches the shell's fixed sidebar column in app.css.
 // Regions are split by the 3px rule in the control border colour (t32), the
@@ -16,7 +16,8 @@
 import { globalStyle } from '@vanilla-extract/css';
 import { vars } from '../theme/contract.css.ts';
 
-const DESKTOP = 'screen and (min-width: 761px)';
+const DESKTOP = 'app-viewport (width > 760px)';
+const NARROW = 'app-viewport (max-width: 760px)';
 
 // Keep the already configured skeleton over the opaque frame until its current
 // document has parsed. Never show the empty bridge's default canvas in between.
@@ -28,28 +29,28 @@ globalStyle('.reader__frame-loading', {inlineSize:'100%',boxSizing:'border-box',
 globalStyle('.reader[data-switching] .reader__header', {pointerEvents:'none'});
 
 // One loading surface spans body fetching, sanitization and opaque-frame presentation.
-globalStyle('.reader__content', {position:'relative',display:'flex',flexDirection:'column',flex:'1 1 14rem',minInlineSize:0,minBlockSize:'14rem','@media':{'(max-width: 760px)':{minBlockSize:0}}});
+globalStyle('.reader__content', {position:'relative',display:'flex',flexDirection:'column',flex:'1 1 14rem',minInlineSize:0,minBlockSize:'14rem','@container':{[NARROW]:{minBlockSize:0}}});
 globalStyle('.reader__content-stage', {display:'flex',flexDirection:'column',flex:'1 1 auto',minInlineSize:0,minBlockSize:0});
 globalStyle('.reader__loading-overlay', {position:'absolute',insetBlockStart:0,insetInlineStart:0,inlineSize:'100%',zIndex:1,pointerEvents:'none'});
 
-globalStyle(':root .reader--open .reader__header', {'@media':{'(max-width: 760px)':{paddingBlock:'4px',paddingInline:'8px',maxBlockSize:'min(calc(42dvh / var(--mw-ui-zoom, 1)), 17rem)'}}});
-globalStyle(':root .reader--open .reader__subject', {'@media':{'(max-width: 760px)':{fontSize:'1rem',lineHeight:'1.25',marginBlockEnd:'4px'}}});
-globalStyle(':root .reader--open .reader__subject-row', {'@media':{'(max-width: 760px)':{marginBlockEnd:'4px'}}});
-globalStyle(':root .reader--open .reader__subject-row > .reader__subject', {'@media':{'(max-width: 760px)':{marginBlockEnd:0}}});
-globalStyle(':root .reader--open .reader__close', {'@media':{'(max-width: 760px) and (pointer: fine)':{minHeight:'32px',marginBlockEnd:'4px',paddingBlock:'3px'}}});
+globalStyle(':root .reader--open .reader__header', {'@container':{[NARROW]:{paddingBlock:'4px',paddingInline:'8px',maxBlockSize:'min(calc(42dvh / var(--mw-ui-zoom, 1)), 17rem)'}}});
+globalStyle(':root .reader--open .reader__subject', {'@container':{[NARROW]:{fontSize:'1rem',lineHeight:'1.25',marginBlockEnd:'4px'}}});
+globalStyle(':root .reader--open .reader__subject-row', {'@container':{[NARROW]:{marginBlockEnd:'4px'}}});
+globalStyle(':root .reader--open .reader__subject-row > .reader__subject', {'@container':{[NARROW]:{marginBlockEnd:0}}});
+globalStyle(':root .reader--open .reader__close', {'@media':{'(pointer: fine)':{'@container':{[NARROW]:{minHeight:'32px',marginBlockEnd:'4px',paddingBlock:'3px'}}}}});
 
 // ── bottom: list on top, reader beneath (within the content column) ──────────
 globalStyle(':root[data-reading-pane="bottom"] .shell', {
-  '@media': { [DESKTOP]: { gridTemplateColumns: '220px minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) minmax(0, 1fr)' } },
+  '@container': { [DESKTOP]: { gridTemplateColumns: '220px minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) minmax(0, 1fr)' } },
 });
 globalStyle(':root[data-reading-pane="bottom"] .sidebar', {
-  '@media': { [DESKTOP]: { gridColumn: '1', gridRow: '1 / 3' } },
+  '@container': { [DESKTOP]: { gridColumn: '1', gridRow: '1 / 3' } },
 });
 globalStyle(':root[data-reading-pane="bottom"] .mail-pane', {
-  '@media': { [DESKTOP]: { gridColumn: '2', gridRow: '1', minHeight: 0 } },
+  '@container': { [DESKTOP]: { gridColumn: '2', gridRow: '1', minHeight: 0 } },
 });
 globalStyle(':root[data-reading-pane="bottom"] .reader', {
-  '@media': {
+  '@container': {
     [DESKTOP]: {
       gridColumn: '2',
       gridRow: '2',
@@ -61,18 +62,18 @@ globalStyle(':root[data-reading-pane="bottom"] .reader', {
 
 // ── off: no persistent reader; list takes the whole content column ───────────
 globalStyle(':root[data-reading-pane="off"] .shell', {
-  '@media': { [DESKTOP]: { gridTemplateColumns: '220px 1fr' } },
+  '@container': { [DESKTOP]: { gridTemplateColumns: '220px 1fr' } },
 });
 globalStyle(':root[data-reading-pane="off"] .mail-pane', {
-  '@media': { [DESKTOP]: { gridColumn: '2' } },
+  '@container': { [DESKTOP]: { gridColumn: '2' } },
 });
 // Hidden when nothing is open …
 globalStyle(':root[data-reading-pane="off"] .reader:not(.reader--open)', {
-  '@media': { [DESKTOP]: { display: 'none' } },
+  '@container': { [DESKTOP]: { display: 'none' } },
 });
 // … and a full-content overlay while reading (its own back button closes it).
 globalStyle(':root[data-reading-pane="off"] .reader.reader--open', {
-  '@media': {
+  '@container': {
     [DESKTOP]: {
       position: 'fixed',
       insetBlock: 0,

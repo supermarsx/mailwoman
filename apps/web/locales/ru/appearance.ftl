@@ -238,7 +238,7 @@ appearance-preference-mail-afterMove-help = После успешного пер
 appearance-preference-option-keep = Оставить сообщение открытым
 
 appearance-preference-appearance-uiScale = Масштаб интерфейса (%)
-appearance-ui-scale-help = Изменяет размер элементов управления, текста и отступов (50–200%). Масштаб сообщений задаётся отдельно.
+appearance-ui-scale-help = Изменяет размер элементов управления, текста и отступов (50–400%). Масштаб сообщений задаётся отдельно.
 
 appearance-preference-mail-messageListPreviewLines = Строки предпросмотра письма
 appearance-preview-lines-help = Показывать до пяти строк текста письма. Выключено скрывает предпросмотр; высота строк меняется автоматически.

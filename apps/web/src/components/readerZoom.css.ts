@@ -44,8 +44,8 @@ export const box = style({
   overflow: 'hidden',
   border: 'var(--border-rule) solid var(--border-strong)',
   background: 'var(--surface)',
-  '@media': {
-    '(max-width: 760px)': { selectors: { '.reader--open &': { flex: '1 1 0', minHeight: 0 } } },
+  '@container': {
+    'app-viewport (max-width: 760px)': { selectors: { '.reader--open &': { flex: '1 1 0', minHeight: 0 } } },
   },
 });
 globalStyle(`${box} > iframe.reader__frame`, {

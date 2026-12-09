@@ -238,7 +238,7 @@ appearance-preference-mail-afterMove-help = Kies na een geslaagde verplaatsing: 
 appearance-preference-option-keep = Bericht openhouden
 
 appearance-preference-appearance-uiScale = Interfaceschaal (%)
-appearance-ui-scale-help = Schaalt alle bedieningselementen, tekst en ruimte (50–200%). Berichtzoom blijft onafhankelijk.
+appearance-ui-scale-help = Schaalt alle bedieningselementen, tekst en ruimte (50–400%). Berichtzoom blijft onafhankelijk.
 
 appearance-preference-mail-messageListPreviewLines = Regels berichtvoorbeeld
 appearance-preview-lines-help = Toon maximaal vijf regels berichttekst. Uit verbergt het voorbeeld; de rijhoogte past zich automatisch aan.

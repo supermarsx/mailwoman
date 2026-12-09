@@ -1,6 +1,7 @@
 import {createEffect, onCleanup} from 'solid-js';
 import {settings} from '../api/settings.ts';
 import {UI_TEXT_ACTIVE_PROPERTY, UI_TEXT_MIXED_PROPERTY} from './uiFontToken.ts';
+import {MAX_INTERFACE_SCALE_PERCENT, MIN_INTERFACE_SCALE_PERCENT} from './interfaceScale.ts';
 
 /** Scoped to the app lifecycle, reset when settings/account ownership changes. */
 export function useInterfacePreferences(): void {
@@ -10,8 +11,10 @@ export function useInterfacePreferences(): void {
   createEffect(() => {
     const map = settings();
     clear();
-    const scale=map['appearance.uiScale']?.value;
-    if(typeof scale==='number'&&Number.isFinite(scale)&&scale>=50&&scale<=200){root.style.setProperty('--mw-ui-zoom',String(scale/100));}
+    const scale = map['appearance.uiScale']?.value;
+    if (typeof scale === 'number' && scale >= MIN_INTERFACE_SCALE_PERCENT && scale <= MAX_INTERFACE_SCALE_PERCENT) {
+      root.style.setProperty('--mw-ui-zoom', String(scale / 100));
+    }
     const size = map['appearance.fontSize']?.value;
     if (typeof size === 'number' && size >= 12 && size <= 24) {root.style.setProperty('--mw-ui-scale', String(size / 14));root.style.setProperty('--mw-ui-font-size', `${size}px`);}
     const weight = map['appearance.fontWeight']?.value;

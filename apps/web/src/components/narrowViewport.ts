@@ -1,18 +1,19 @@
 // The narrow-viewport (phone-width) switch for the mailbox shell.
 //
 // The LAYOUT is CSS: `styles/app.css` turns the shell into a single-pane stack
-// under `@media (max-width: 760px)`, and `readerPane.css.ts` guards the desktop
-// reading-pane overrides to the complementary `min-width: 761px`. This module is
+// at a layout width of 760px, including when interface scaling narrows the available
+// space. `readerPane.css.ts` guards the desktop overrides above that width. This module is
 // the JS-observable companion to that breakpoint, for the things CSS cannot do:
 // moving focus into the reader when it covers the list, making the covered list
 // inert, and rendering the top bar only where the folder list is a drawer.
 //
-// jsdom-safe: without `matchMedia` the viewport reads as wide and never changes.
+// Environments without layout use the physical viewport media query when available.
 
 import { createSignal, onCleanup, type Accessor } from 'solid-js';
 
-/** Must stay in step with the `max-width` in styles/app.css. */
-export const NARROW_QUERY = '(max-width: 760px)';
+/** Must stay in step with the app-viewport container query in styles/app.css. */
+const NARROW_WIDTH = 760;
+export const NARROW_QUERY = `(max-width: ${NARROW_WIDTH}px)`;
 
 /**
  * A live "is the viewport at phone width" accessor. Call inside a component (or
@@ -20,10 +21,17 @@ export const NARROW_QUERY = '(max-width: 760px)';
  */
 export function createNarrowViewport(): Accessor<boolean> {
   const mql = typeof matchMedia === 'function' ? matchMedia(NARROW_QUERY) : null;
-  const [narrow, setNarrow] = createSignal(mql?.matches === true);
+  const root = document.documentElement;
+  const readNarrow = () => root.clientWidth > 0 ? root.clientWidth <= NARROW_WIDTH : mql?.matches === true;
+  const [narrow, setNarrow] = createSignal(readNarrow());
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => setNarrow(readNarrow()));
+    observer.observe(root);
+    onCleanup(() => observer.disconnect());
+  }
   if (mql !== null && typeof mql.addEventListener === 'function') {
-    const onChange = (e: MediaQueryListEvent): void => {
-      setNarrow(e.matches);
+    const onChange = (): void => {
+      setNarrow(readNarrow());
     };
     mql.addEventListener('change', onChange);
     onCleanup(() => mql.removeEventListener('change', onChange));

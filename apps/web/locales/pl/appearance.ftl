@@ -238,7 +238,7 @@ appearance-preference-mail-afterMove-help = Po udanym przeniesieniu pozostaw otw
 appearance-preference-option-keep = Pozostaw wiadomość otwartą
 
 appearance-preference-appearance-uiScale = Skala interfejsu (%)
-appearance-ui-scale-help = Zmienia rozmiar elementów sterujących, tekstu i odstępów (50–200%). Powiększenie wiadomości jest niezależne.
+appearance-ui-scale-help = Zmienia rozmiar elementów sterujących, tekstu i odstępów (50–400%). Powiększenie wiadomości jest niezależne.
 
 appearance-preference-mail-messageListPreviewLines = Wiersze podglądu wiadomości
 appearance-preview-lines-help = Wyświetl do pięciu wierszy wiadomości. Wyłączony ukrywa podgląd; wysokość wierszy dostosowuje się automatycznie.

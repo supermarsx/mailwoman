@@ -2841,7 +2841,7 @@ admin-settings-help-notifications-login-summary-minimum-away-minutes = Slaat kor
 admin-settings-key-notifications-login-summary-lookback-days = Maximale terugblik (dagen)
 admin-settings-help-notifications-login-summary-lookback-days = Maximaal aantal dagen na een lange afwezigheid.
 admin-settings-key-appearance-ui-scale = Interfaceschaal (%)
-admin-settings-help-appearance-ui-scale = Schaalt alle bedieningselementen, tekst en ruimte (50–200%). Berichtzoom blijft onafhankelijk.
+admin-settings-help-appearance-ui-scale = Schaalt alle bedieningselementen, tekst en ruimte (50–400%). Berichtzoom blijft onafhankelijk.
 
 admin-settings-key-web-prefetch-modules = Ongeopende schermen vooraf laden
 admin-settings-help-web-prefetch-modules = Laadt instellingen, opstellen, de editor en andere modules tijdens inactiviteit. Standaard uit voor minder opstartdownloads; schermen laden bij het openen.

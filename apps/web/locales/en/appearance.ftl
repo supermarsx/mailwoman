@@ -236,7 +236,7 @@ appearance-preference-mail-afterMove-help = Choose what happens after a successf
 appearance-preference-option-keep = Keep message open
 
 appearance-preference-appearance-uiScale = Interface scale (%)
-appearance-ui-scale-help = Resize the entire interface, including controls, text and spacing (50–200%). Message zoom remains independent.
+appearance-ui-scale-help = Resize the entire interface, including controls, text and spacing (50–400%). Message zoom remains independent.
 
 appearance-preference-mail-messageListPreviewLines = Message preview lines
 appearance-preview-lines-help = Show up to five lines of message text. Off hides body previews; row heights adapt automatically.

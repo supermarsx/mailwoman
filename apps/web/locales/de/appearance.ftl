@@ -238,7 +238,7 @@ appearance-preference-mail-afterMove-help = Nach erfolgreichem Verschieben geöf
 appearance-preference-option-keep = Nachricht geöffnet lassen
 
 appearance-preference-appearance-uiScale = Oberflächenskalierung (%)
-appearance-ui-scale-help = Skaliert alle Bedienelemente, Texte und Abstände (50–200 %). Der Nachrichtenzoom bleibt unabhängig.
+appearance-ui-scale-help = Skaliert alle Bedienelemente, Texte und Abstände (50–400 %). Der Nachrichtenzoom bleibt unabhängig.
 
 appearance-preference-mail-messageListPreviewLines = Zeilen der Nachrichtenvorschau
 appearance-preview-lines-help = Bis zu fünf Zeilen Nachrichtentext anzeigen. Aus blendet die Vorschau aus; die Zeilenhöhe passt sich automatisch an.

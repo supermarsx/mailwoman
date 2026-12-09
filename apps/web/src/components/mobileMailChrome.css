@@ -17,7 +17,7 @@
  .reader[data-scroll-hide-links] [data-reader-privacy]:not([data-has-images]),
  .reader[data-scroll-hide-images][data-scroll-hide-links] [data-reader-privacy]
 ):not(:focus-within):not(:has([aria-modal="true"],[aria-haspopup][aria-expanded="true"])) {display:none;}
-@media(max-width:760px){
+@container app-viewport (max-width:760px){
  .workspace-shell[data-mobile-list-compact="true"] > .shell__bar:not(:has(:focus-visible)),
  .workspace-shell[data-mobile-list-compact="true"] .mail-topbar:not(:has(:focus-visible)),
  .workspace-shell[data-mobile-list-compact="true"] .mail-list-search-chrome:not(:has(:focus-visible)) {display:none;}

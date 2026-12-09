@@ -3,13 +3,14 @@ import {For, Show, onMount} from 'solid-js';
 import {loadCatalog, t} from '../../i18n';
 import {MESSAGE_LIST_GROUPS, MESSAGE_LIST_ORDERS} from '../../components/messageOrder.ts';
 import {CONVERSATIONS_KEY,conversationsAllowed} from '../../components/conversationPreference.ts';
+import {MAX_INTERFACE_SCALE_PERCENT, MIN_INTERFACE_SCALE_PERCENT} from '../../theme/interfaceScale.ts';
 import {useSetting} from './useSetting.ts';
 import {SettingRow} from './layout/SettingRow.tsx';
 import type {CardSpec} from './layout/rows.tsx';
 import * as css from './styles.css.ts';
 
 const fields: {key:string; fallback:string|number|boolean; choices?:readonly string[]; choicePrefix?:string; help?:string; min?:number; max?:number; color?:boolean}[] = [
-  {key:'appearance.uiScale',fallback:100,min:50,max:200,help:'appearance-ui-scale-help'},
+  {key:'appearance.uiScale',fallback:100,min:MIN_INTERFACE_SCALE_PERCENT,max:MAX_INTERFACE_SCALE_PERCENT,help:'appearance-ui-scale-help'},
   {key:'appearance.fontSize',fallback:14,min:12,max:24},
   {key:'appearance.fontWeight',fallback:'400',choices:['300','400','500','600']},
   {key:'appearance.fontColor',fallback:'',color:true},

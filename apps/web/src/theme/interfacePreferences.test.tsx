@@ -2,11 +2,13 @@ import {afterEach, expect, it} from 'vitest';
 import {render, waitFor} from '@solidjs/testing-library';
 import {clearSettings, loadSettings} from '../api/settings.ts';
 import {useInterfacePreferences} from './interfacePreferences.ts';
+import {interfacePixels} from './interfaceScale.ts';
 afterEach(()=>{clearSettings();document.documentElement.removeAttribute('style');});
-it('applies app-wide scale independently of body zoom and resets account-owned scale',async()=>{
- await loadSettings({fetcher:async()=>new Response(JSON.stringify({settings:{'appearance.uiScale':{value:150,source:'global',locked:true},'reader.zoom':{value:80,source:'user',locked:false}}}))});
+it.each([150, 400])('applies %i percent independently of body zoom and resets account-owned scale',async(scale)=>{
+ await loadSettings({fetcher:async()=>new Response(JSON.stringify({settings:{'appearance.uiScale':{value:scale,source:'global',locked:true},'reader.zoom':{value:80,source:'user',locked:false}}}))});
  const view=render(()=>{useInterfacePreferences();return null;});
- expect(document.documentElement.style.getPropertyValue('--mw-ui-zoom')).toBe('1.5');
+ expect(document.documentElement.style.getPropertyValue('--mw-ui-zoom')).toBe(String(scale / 100));
+ expect(interfacePixels(48)).toBe(4800 / scale);
  clearSettings();expect(document.documentElement.style.getPropertyValue('--mw-ui-zoom')).toBe('');view.unmount();
 });
 it('applies policy text settings and clears them on account reset and unmount',async()=>{

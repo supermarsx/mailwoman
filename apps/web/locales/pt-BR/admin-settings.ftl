@@ -2841,7 +2841,7 @@ admin-settings-help-notifications-login-summary-minimum-away-minutes = Omite o r
 admin-settings-key-notifications-login-summary-lookback-days = Período máximo (dias)
 admin-settings-help-notifications-login-summary-lookback-days = Número máximo de dias a contar após uma ausência prolongada.
 admin-settings-key-appearance-ui-scale = Escala da interface (%)
-admin-settings-help-appearance-ui-scale = Redimensiona toda a interface, incluindo controles, texto e espaçamento (50–200%). O zoom das mensagens é independente.
+admin-settings-help-appearance-ui-scale = Redimensiona toda a interface, incluindo controles, texto e espaçamento (50–400%). O zoom das mensagens é independente.
 
 admin-settings-key-web-prefetch-modules = Pré-carregar telas ainda não abertas
 admin-settings-help-web-prefetch-modules = Carrega Configurações, Escrever, o editor e outros módulos durante a inatividade. Desativado por padrão para reduzir os downloads iniciais; as telas continuam carregando ao serem abertas.

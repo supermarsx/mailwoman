@@ -222,7 +222,7 @@ appearance-preference-mail-afterMove-help = Elija mantener abierto, abrir el men
 appearance-preference-option-keep = Mantener el mensaje abierto
 
 appearance-preference-appearance-uiScale = Escala de la interfaz (%)
-appearance-ui-scale-help = Cambia el tamaño de controles, texto y espacios de toda la interfaz (50–200%). El zoom de los mensajes es independiente.
+appearance-ui-scale-help = Cambia el tamaño de controles, texto y espacios de toda la interfaz (50–400%). El zoom de los mensajes es independiente.
 
 appearance-preference-mail-messageListPreviewLines = Líneas de vista previa
 appearance-preview-lines-help = Muestra hasta cinco líneas del mensaje. Desactivada oculta el texto; la altura se adapta automáticamente.

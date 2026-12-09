@@ -222,7 +222,7 @@ appearance-preference-mail-afterMove-help = 移動成功後に開いたままに
 appearance-preference-option-keep = メッセージを開いたままにする
 
 appearance-preference-appearance-uiScale = インターフェースの倍率 (%)
-appearance-ui-scale-help = 操作部品、文字、余白を含む画面全体を拡大・縮小します（50～200%）。メッセージの倍率とは独立しています。
+appearance-ui-scale-help = 操作部品、文字、余白を含む画面全体を拡大・縮小します（50～400%）。メッセージの倍率とは独立しています。
 
 appearance-preference-mail-messageListPreviewLines = メッセージのプレビュー行数
 appearance-preview-lines-help = メッセージ本文を最大 5 行表示します。オフでは非表示になり、行の高さは自動調整されます。
