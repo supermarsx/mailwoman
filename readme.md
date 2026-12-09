@@ -15,7 +15,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/public/screenshots/mailbox-dark.png" width="100%" alt="The Mailwoman mailbox in the default dark theme: a folder sidebar on the left, a message list with flagged and unread demo messages in the middle, and an open message titled 'Agenda for Monday's planning session' in the reading pane on the right">
+  <img src="docs/public/screenshots/core/mailbox.webp" width="100%" alt="The Mailwoman Inbox in dark mode, with folders, unread counts and demo messages">
   <br>
   <sub>The mailbox in the default dark theme. Demo data from the in-repo JMAP mock; all names and addresses are fictional.</sub>
 </p>

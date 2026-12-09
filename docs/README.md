@@ -43,7 +43,7 @@ and can replace a themed deployment after an unrelated app commit.
   Put the class in braces directly after the image or list, no space before `{`:
 
   ```md
-  ![The mailbox with the folder list, message list and reader](/screenshots/core/mailbox.webp){.mw-shot}
+  ![The Inbox with the folder sidebar and demo message list](/screenshots/core/mailbox.webp){.mw-shot}
 
   ![The compose toolbar](/screenshots/core/compose-toolbar.webp){.mw-crop}
 

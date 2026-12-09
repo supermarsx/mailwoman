@@ -16,27 +16,32 @@
           "goto": "/"
         },
         {
-          "click": {
-            "role": "button", "name": "Sam Okoye",
+          "waitFor": {
+            "role": "button",
+            "name": "Sam Okoye",
             "exact": false
           }
         },
         {
-          "waitFor": {
-            "role": "heading",
-            "name": "Re: Spring catalogue: print proof"
+          "click": {
+            "role": "button",
+            "name": "@mail-reading-pane"
           }
         },
         {
           "click": {
-            "role": "heading",
-            "name": "Re: Spring catalogue: print proof"
+            "role": "menuitemradio",
+            "name": "@mail-reading-pane-off"
+          }
+        },
+        {
+          "waitForHidden": {
+            "css": ".reader"
           }
         }
       ],
       "shot": "full",
-      "alt": "The mailbox: folders on the left, the Inbox message list in the middle, and an opened message with a PDF attachment on the right.",
-      "note": "Opens a message that is already read, so the unread counts do not depend on how fast the capture runs."
+      "alt": "The mailbox in dark mode, with the folder sidebar and an Inbox filled with demo conversations."
     },
     {
       "id": "reader-actions",

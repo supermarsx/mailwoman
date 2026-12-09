@@ -400,7 +400,7 @@ container and a browser). The harness takes one of four slots in
 ## Using an image on a page
 
 ```md
-![The mailbox: folders on the left, the Inbox message list in the middle, and an opened message on the right.](/screenshots/core/mailbox.webp){.mw-shot}
+![The Inbox with the folder sidebar and demo messages.](/screenshots/core/mailbox.webp){.mw-shot}
 ```
 
 - `{.mw-shot}` for full shots, `{.mw-crop}` for crops. `check.mjs` checks the class.
@@ -528,7 +528,7 @@ These are the entries of `manifest/_core.json`.
 
 The mailbox (`mailbox`, full shot, stack E, seed `mail-basic`):
 
-![The mailbox: folders on the left, the Inbox message list in the middle, and an opened message with a PDF attachment on the right.](/screenshots/core/mailbox.webp){.mw-shot}
+![The Inbox with the folder sidebar and demo messages.](/screenshots/core/mailbox.webp){.mw-shot}
 
 The message actions toolbar with callouts (`reader-actions`, element crop):
 

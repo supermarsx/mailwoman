@@ -37,16 +37,19 @@
       "serverBuilt": "2026-11-21T06:28:40.506Z"
     },
     "mailbox": {
-      "hash": "e15d6a8fb4e99334",
-      "bytes": 99062,
+      "hash": "e756739ed6bfd549",
+      "bytes": 108556,
       "width": 1440,
       "height": 900,
       "quality": 0.9,
       "kind": "full",
-      "commit": "b26ba4b5",
+      "commit": "5bd7e07a4",
       "stack": "E",
-      "web": "given",
-      "serverBuilt": "2026-11-21T06:28:40.506Z"
+      "web": "b1125abcc7d87148",
+      "webRevision": "fab1a3646+local changes",
+      "webBuiltAt": "2026-12-09T21:02:56.996Z",
+      "webGiven": true,
+      "serverBuilt": "2026-12-09T21:09:32.265Z"
     },
     "reader-actions": {
       "hash": "04f7c102eaa3a129",
