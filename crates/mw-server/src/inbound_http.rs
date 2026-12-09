@@ -45,6 +45,8 @@ use tokio::{
 pub mod adaptive;
 #[path = "http_admission.rs"]
 pub mod admission;
+#[path = "http3.rs"]
+pub mod http3;
 #[path = "http_limits.rs"]
 pub mod limits;
 #[path = "http_live.rs"]
@@ -57,9 +59,40 @@ type Cancellation = Shared<BoxFuture<'static, ()>>;
 
 /// Serve the configured router, retaining trusted peer identity and HTTP upgrades.
 pub async fn serve<L, F>(
+    listener: L,
+    router: Router,
+    limits: HttpLimits,
+    shutdown: F,
+) -> io::Result<()>
+where
+    L: Listener<Addr = SocketAddr> + Send + 'static,
+    L::Io: Send + 'static,
+    F: Future<Output = ()> + Send,
+{
+    serve_transports(listener, router, limits, None, shutdown).await
+}
+
+/// Serve HTTPS over TCP and an already bound HTTP/3 endpoint over UDP.
+pub async fn serve_with_http3<L, F>(
+    listener: L,
+    router: Router,
+    limits: HttpLimits,
+    endpoint: quinn::Endpoint,
+    shutdown: F,
+) -> io::Result<()>
+where
+    L: Listener<Addr = SocketAddr> + Send + 'static,
+    L::Io: Send + 'static,
+    F: Future<Output = ()> + Send,
+{
+    serve_transports(listener, router, limits, Some(endpoint), shutdown).await
+}
+
+async fn serve_transports<L, F>(
     mut listener: L,
     router: Router,
     limits: HttpLimits,
+    endpoint: Option<quinn::Endpoint>,
     shutdown: F,
 ) -> io::Result<()>
 where
@@ -87,6 +120,33 @@ where
     for warning in limits.warnings() {
         tracing::warn!("{warning}");
     }
+    let (h3_stop, h3_shutdown) = oneshot::channel();
+    let h3 = if let Some(endpoint) = endpoint {
+        let bound_port = endpoint.local_addr()?.port();
+        let advertised_port = std::env::var("MW_PUBLIC_URL")
+            .ok()
+            .and_then(|value| url::Url::parse(&value).ok())
+            .filter(|url| url.scheme() == "https")
+            .and_then(|url| url.port_or_known_default())
+            .unwrap_or(bound_port);
+        let advertisement =
+            header::HeaderValue::from_str(&format!("h3=\":{advertised_port}\"; ma=300"))
+                .expect("a numeric UDP port makes a valid Alt-Svc value");
+        let availability = Arc::new(AtomicBool::new(true));
+        let running = Http3Availability(availability.clone());
+        let app = router.clone();
+        let http_admission = admission.clone();
+        let task = tokio::spawn(async move {
+            let _running = running;
+            http3::serve(endpoint, app, limits, http_admission, async move {
+                let _ = h3_shutdown.await;
+            })
+            .await;
+        });
+        Some((advertisement, availability, task))
+    } else {
+        None
+    };
     let graceful = GracefulShutdown::new();
     let mut tasks = JoinSet::new();
     let (_cancel_tx, cancel_rx) = oneshot::channel::<()>();
@@ -123,102 +183,26 @@ where
         };
         let app = router.clone();
         let admission = admission.clone();
+        let h3_advertisement = h3
+            .as_ref()
+            .filter(|_| !admission.is_trusted_proxy(peer.ip()))
+            .map(|(value, availability, _)| (value.clone(), availability.clone()));
         let watcher = graceful.watcher();
         tasks.spawn(async move {
             let service = service_fn(move |request: Request<Incoming>| {
                 let app = app.clone();
                 let admission = admission.clone();
                 let first_request = first_request.clone();
+                let h3_advertisement = h3_advertisement.clone();
                 async move {
                     first_request.store(true, Ordering::Release);
-                    let version = request.version();
-                    let header_bytes = request.headers().iter().fold(
-                        request.uri().to_string().len() + request.method().as_str().len() + 12,
-                        |sum, (key, value)| {
-                            sum.saturating_add(key.as_str().len() + value.len() + 4)
-                        },
-                    );
-                    if request.headers().len() > limits.headers
-                        || header_bytes > limits.header_bytes
+                    let mut response = dispatch(app, admission, limits, peer, request).await;
+                    if let Some((value, available)) = h3_advertisement
+                        && available.load(Ordering::Acquire)
                     {
-                        return Ok::<_, Infallible>(refusal(
-                            StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
-                            "Request headers exceed configured limits",
-                            version,
-                        ));
+                        response.headers_mut().insert(header::ALT_SVC, value);
                     }
-                    // At the request limit this waits (bounded, FIFO) for a slot;
-                    // a client that goes away while waiting drops this future and
-                    // with it its place in the queue.
-                    let (pool, sampled) = admission::classify(request.uri().path());
-                    let mut permit = match admission
-                        .admit_from(
-                            pool,
-                            sampled,
-                            request.uri().path(),
-                            Some(peer.ip()),
-                            request.headers(),
-                        )
-                        .await
-                    {
-                        Ok(permit) => permit,
-                        // Deadline, full queue, or a full stream or probe pool.
-                        Err(_) => {
-                            let mut response = refusal(
-                                StatusCode::SERVICE_UNAVAILABLE,
-                                "Server request capacity reached",
-                                version,
-                            );
-                            response
-                                .headers_mut()
-                                .insert(header::RETRY_AFTER, header::HeaderValue::from_static("1"));
-                            return Ok(response);
-                        }
-                    };
-                    let (mut parts, body) = request.into_parts();
-                    parts.extensions.insert(ConnectInfo(peer));
-                    let complete = Arc::new(AtomicBool::new(body.is_end_stream()));
-                    let expired = Arc::new(AtomicBool::new(false));
-                    let body = IngressBody {
-                        inner: body,
-                        deadline: Box::pin(tokio::time::sleep(limits.body_timeout)),
-                        complete: complete.clone(),
-                        expired: expired.clone(),
-                        finished: false,
-                    };
-                    let service = TowerToHyperService::new(app);
-                    let mut response = service
-                        .call(Request::from_parts(parts, Body::new(body)))
-                        .await?;
-                    permit.headers_ready();
-                    if expired.load(Ordering::Acquire) {
-                        response = refusal(
-                            StatusCode::REQUEST_TIMEOUT,
-                            "Request body timed out",
-                            version,
-                        );
-                    }
-                    if version != Version::HTTP_2 && !complete.load(Ordering::Acquire) {
-                        // Do not let Hyper drain an abandoned slow HTTP1 body
-                        // outside the ingress deadline wrapper.
-                        if response.status() == StatusCode::SWITCHING_PROTOCOLS {
-                            response = refusal(
-                                StatusCode::BAD_REQUEST,
-                                "Upgrade request body must be empty",
-                                version,
-                            );
-                        }
-                        response.headers_mut().insert(
-                            header::CONNECTION,
-                            header::HeaderValue::from_static("close"),
-                        );
-                    }
-                    Ok(response.map(|body| {
-                        Body::new(ResponseLease {
-                            inner: body,
-                            _permit: permit,
-                        })
-                    }))
+                    Ok::<_, Infallible>(response)
                 }
             });
             let mut builder = Builder::new(TokioExecutor::new());
@@ -247,20 +231,154 @@ where
         });
     }
     drop(listener);
-    let _ = tokio::time::timeout(limits.shutdown_timeout, graceful.shutdown()).await;
+    if let Some((_, available, _)) = &h3 {
+        available.store(false, Ordering::Release);
+    }
+    let _ = h3_stop.send(());
+    let tcp_shutdown = tokio::time::timeout(limits.shutdown_timeout, graceful.shutdown());
+    let quic_shutdown = async {
+        if let Some((_, _, mut task)) = h3
+            && tokio::time::timeout(limits.shutdown_timeout, &mut task)
+                .await
+                .is_err()
+        {
+            task.abort();
+            let _ = task.await;
+        }
+    };
+    tokio::join!(
+        async {
+            let _ = tcp_shutdown.await;
+        },
+        quic_shutdown
+    );
     tasks.abort_all();
     while tasks.join_next().await.is_some() {}
     Ok(())
 }
+
+struct Http3Availability(Arc<AtomicBool>);
+
+impl Drop for Http3Availability {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+pub(super) async fn dispatch<B>(
+    app: Router,
+    admission: Arc<Admission>,
+    limits: HttpLimits,
+    peer: SocketAddr,
+    request: Request<B>,
+) -> Response<Body>
+where
+    B: HttpBody<Data = Bytes> + Send + Unpin + 'static,
+    B::Error: Into<axum::BoxError>,
+{
+    let version = request.version();
+    let header_bytes = request.headers().iter().fold(
+        request.uri().to_string().len() + request.method().as_str().len() + 12,
+        |sum, (key, value)| sum.saturating_add(key.as_str().len() + value.len() + 4),
+    );
+    if request.headers().len() > limits.headers || header_bytes > limits.header_bytes {
+        return refusal(
+            StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+            "Request headers exceed configured limits",
+            version,
+        );
+    }
+    // At the request limit this waits (bounded, FIFO) for a slot;
+    // a client that goes away while waiting drops this future and
+    // with it its place in the queue.
+    let (pool, sampled) = admission::classify(request.uri().path());
+    let mut permit = match admission
+        .admit_from(
+            pool,
+            sampled,
+            request.uri().path(),
+            Some(peer.ip()),
+            request.headers(),
+        )
+        .await
+    {
+        Ok(permit) => permit,
+        // Deadline, full queue, or a full stream or probe pool.
+        Err(_) => {
+            let mut response = refusal(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Server request capacity reached",
+                version,
+            );
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, header::HeaderValue::from_static("1"));
+            return response;
+        }
+    };
+    let (mut parts, body) = request.into_parts();
+    parts.extensions.insert(ConnectInfo(peer));
+    let complete = Arc::new(AtomicBool::new(body.is_end_stream()));
+    let expired = Arc::new(AtomicBool::new(false));
+    let body = IngressBody {
+        inner: body,
+        deadline: Box::pin(tokio::time::sleep(limits.body_timeout)),
+        complete: complete.clone(),
+        expired: expired.clone(),
+        finished: false,
+    };
+    let service = TowerToHyperService::new(app);
+    let mut response = service
+        .call(Request::from_parts(parts, Body::new(body)))
+        .await
+        .unwrap_or_else(|error| match error {});
+    permit.headers_ready();
+    if expired.load(Ordering::Acquire) {
+        response = refusal(
+            StatusCode::REQUEST_TIMEOUT,
+            "Request body timed out",
+            version,
+        );
+    }
+    if is_http1(version) && !complete.load(Ordering::Acquire) {
+        // Do not let Hyper drain an abandoned slow HTTP1 body
+        // outside the ingress deadline wrapper.
+        if response.status() == StatusCode::SWITCHING_PROTOCOLS {
+            response = refusal(
+                StatusCode::BAD_REQUEST,
+                "Upgrade request body must be empty",
+                version,
+            );
+        }
+        response.headers_mut().insert(
+            header::CONNECTION,
+            header::HeaderValue::from_static("close"),
+        );
+    }
+    response.map(|body| {
+        Body::new(ResponseLease {
+            inner: body,
+            _permit: permit,
+        })
+    })
+}
+
 fn refusal(status: StatusCode, message: &'static str, version: Version) -> Response<Body> {
     let mut response = (status, message).into_response();
-    if version != Version::HTTP_2 {
+    if is_http1(version) {
         response.headers_mut().insert(
             header::CONNECTION,
             header::HeaderValue::from_static("close"),
         );
     }
     response
+}
+
+fn is_http1(version: Version) -> bool {
+    matches!(
+        version,
+        Version::HTTP_09 | Version::HTTP_10 | Version::HTTP_11
+    )
 }
 
 struct ConnectionIo<I> {
@@ -380,14 +498,18 @@ impl<I: AsyncRead + AsyncWrite + Unpin> AsyncWrite for ConnectionIo<I> {
         Pin::new(&mut this.inner).poll_write_vectored(cx, bufs)
     }
 }
-struct IngressBody {
-    inner: Incoming,
+struct IngressBody<B> {
+    inner: B,
     deadline: Pin<Box<Sleep>>,
     complete: Arc<AtomicBool>,
     expired: Arc<AtomicBool>,
     finished: bool,
 }
-impl HttpBody for IngressBody {
+impl<B> HttpBody for IngressBody<B>
+where
+    B: HttpBody<Data = Bytes> + Unpin,
+    B::Error: Into<axum::BoxError>,
+{
     type Data = Bytes;
     type Error = Box<dyn std::error::Error + Send + Sync>;
     fn poll_frame(
@@ -423,7 +545,7 @@ impl HttpBody for IngressBody {
             }
             Poll::Ready(Some(Err(error))) => {
                 this.finished = true;
-                Poll::Ready(Some(Err(Box::new(error))))
+                Poll::Ready(Some(Err(error.into())))
             }
             Poll::Ready(None) => {
                 this.finished = true;

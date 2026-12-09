@@ -31,6 +31,7 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-acme-staging"></a>`MW_ACME_STAGING` | readOnly | plain | false | boot | use the ACME staging directory | needed before the database opens or to reach the console |
 | <a id="mw-tls-cert"></a>`MW_TLS_CERT` | readOnly | path |  | boot | certificate file (reloaded on SIGHUP) | needed before the database opens or to reach the console |
 | <a id="mw-tls-key"></a>`MW_TLS_KEY` | readOnly | secret |  | boot | private key file (reloaded on SIGHUP) | needed before the database opens or to reach the console |
+| <a id="mw-http3"></a>`MW_HTTP3` | readOnly | plain | true | boot | enable HTTP/3 on the UDP port of the direct HTTPS listener | needed before the database opens or to reach the console |
 | <a id="mw-http-max-header-bytes"></a>`MW_HTTP_MAX_HEADER_BYTES` | readOnly | plain | 32768 | boot | HTTP request header budget in bytes (8192..65536; restart required) | needed before the database opens or to reach the console |
 | <a id="mw-http-max-headers"></a>`MW_HTTP_MAX_HEADERS` | readOnly | plain | 100 | boot | HTTP request header count (16..256; restart required) | needed before the database opens or to reach the console |
 | <a id="mw-http-header-timeout-ms"></a>`MW_HTTP_HEADER_TIMEOUT_MS` | readOnly | plain | 10000 | boot | HTTP opening and HTTP1 header deadline in milliseconds (1000..60000; restart required) | needed before the database opens or to reach the console |

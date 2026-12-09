@@ -516,6 +516,14 @@ pub static CATALOGUE: &[Knob] = &[
         "private key file (reloaded on SIGHUP)",
     ),
     boot(
+        "MW_HTTP3",
+        Gr::Listener,
+        Plain,
+        R::Boot,
+        "true",
+        "enable HTTP/3 on the UDP port of the direct HTTPS listener",
+    ),
+    boot(
         "MW_HTTP_MAX_HEADER_BYTES",
         Gr::Listener,
         Plain,

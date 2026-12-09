@@ -155,6 +155,9 @@ chrono-tz = { workspace = true }
 # back the external-cert hot-reload listener (already in-tree, vetted by e0).
 tokio-tungstenite = { workspace = true }
 tokio-rustls-acme = { workspace = true }
+h3.workspace = true
+h3-quinn.workspace = true
+quinn.workspace = true
 futures-util = { workspace = true }
 rustls = { workspace = true }
 tokio-rustls = { workspace = true }

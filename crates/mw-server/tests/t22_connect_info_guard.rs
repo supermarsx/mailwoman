@@ -18,19 +18,9 @@
 //! degrades to "unknown" with nothing to notice. This test turns the claim into
 //! something that fails loudly.
 //!
-//! Scope, stated rather than implied: this checks the **wiring in `main.rs`** and the
-//! one serve loop it calls. Since 9ae23aee ("bound HTTP admission and enable HTTP2
-//! serving") `main.rs` no longer calls `axum::serve` itself: both production arms
-//! (plaintext/PROXY-protocol and TLS) call `mw_server::inbound_http::serve`, a
-//! hand-rolled hyper loop that inserts `ConnectInfo(peer)` into each request's
-//! extensions before handing it to the router. So the check has two parts:
-//!
-//! 1. `main.rs` has exactly [`EXPECTED_SERVE_SITES`] production serve sites, and each
-//!    one is either `inbound_http::serve(` or an `axum::serve(` paired with
-//!    `into_make_service_with_connect_info`;
-//! 2. `inbound_http::serve` takes `peer` from `listener.accept()`, inserts
-//!    `ConnectInfo(peer)` into the request parts, and its single router call is made
-//!    with those same parts, after the insert.
+//! The production launcher uses the bounded ingress for plaintext and TLS. Both
+//! the TCP and QUIC paths hand the accepted peer and request to the same dispatcher,
+//! which attaches the peer address to the request before calling the router.
 //!
 //! No separate admin bind exists; every other `axum::serve` in the workspace is inside
 //! a `#[cfg(test)]` module or a test file, except `mw-mock-jmap`'s dev mock binary,
@@ -42,17 +32,16 @@ use std::path::Path;
 /// A direct axum serve call, which must be paired with the connect-info make-service.
 const AXUM_SERVE: &str = "axum::serve(";
 const CONNECT_INFO: &str = "into_make_service_with_connect_info";
-/// The bounded serve loop both production arms use since 9ae23aee.
+/// The bounded TCP-only and TCP+QUIC entry points.
 const INBOUND_SERVE: &str = "inbound_http::serve(";
+const INBOUND_SERVE_H3: &str = "inbound_http::serve_with_http3(";
 
-/// Both production serve arms — plaintext (via `ProxyAcceptor`) and TLS. Asserted as
-/// a floor so a scan that quietly stopped matching fails rather than passing
-/// vacuously: "found no unguarded mounts" and "found no mounts" are not the same
-/// result, and they look identical in a green test.
-const EXPECTED_SERVE_SITES: usize = 2;
+/// Plaintext, TLS with QUIC, and TLS fallback all use bounded ingress.
+const EXPECTED_SERVE_SITES: usize = 3;
 
-/// Needles inside `inbound_http::serve`.
-const SERVE_FN: &str = "pub async fn serve<";
+const SERVE_FN: &str = "async fn serve_transports<";
+const DISPATCH_FN: &str = "pub(super) async fn dispatch<";
+const DISPATCH_REQUEST: &str = "dispatch(app, admission, limits, peer, request)";
 const ACCEPT: &str = "connection=listener.accept()";
 const PEER_BINDING: &str = "let (io, peer) =";
 const INSERT: &str = "parts.extensions.insert(ConnectInfo(peer));";
@@ -92,39 +81,46 @@ fn check_main(src: &str) -> (usize, Vec<String>) {
             ));
         }
     }
-    sites += src.matches(INBOUND_SERVE).count();
+    sites += src.matches(INBOUND_SERVE).count() + src.matches(INBOUND_SERVE_H3).count();
     (sites, problems)
 }
 
-/// Part 2: `inbound_http::serve` installs `ConnectInfo(peer)` on every request it
-/// hands to the router.
+fn function_body<'a>(src: &'a str, signature: &str) -> Option<&'a str> {
+    let source = &src[src.find(signature)?..];
+    Some(&source[..source.find("\n}\n").unwrap_or(source.len())])
+}
+
+/// The TCP listener and shared dispatcher preserve the accepted peer.
 fn check_inbound(src: &str) -> Vec<String> {
     let mut problems = Vec::new();
-    let Some(start) = src.find(SERVE_FN) else {
+    let Some(tcp) = function_body(src, SERVE_FN) else {
         return vec![format!("inbound_http.rs: `{SERVE_FN}` not found")];
     };
-    // The function ends at the first column-0 closing brace after its signature.
-    let end = src[start..]
-        .find("\n}\n")
-        .map_or_else(|| src.len(), |e| start + e);
-    let body = &src[start..end];
-
-    for needle in [ACCEPT, PEER_BINDING, SPLIT] {
-        if !body.contains(needle) {
-            problems.push(format!("inbound_http::serve: `{needle}` not found"));
+    for needle in [ACCEPT, PEER_BINDING, DISPATCH_REQUEST] {
+        if !tcp.contains(needle) {
+            problems.push(format!("TCP listener: `{needle}` not found"));
         }
+    }
+    if tcp.contains(ROUTER_CALL) {
+        problems.push("TCP listener calls the router outside shared dispatch".into());
+    }
+    let Some(body) = function_body(src, DISPATCH_FN) else {
+        return vec![format!("inbound_http.rs: `{DISPATCH_FN}` not found")];
+    };
+    if !body.contains(SPLIT) {
+        problems.push(format!("shared dispatcher: `{SPLIT}` not found"));
     }
     let inserts: Vec<usize> = body.match_indices(INSERT).map(|(i, _)| i).collect();
     let calls: Vec<usize> = body.match_indices(ROUTER_CALL).map(|(i, _)| i).collect();
     if inserts.len() != 1 {
         problems.push(format!(
-            "inbound_http::serve: expected exactly one `{INSERT}`, found {}",
+            "shared dispatcher: expected exactly one `{INSERT}`, found {}",
             inserts.len()
         ));
     }
     if calls.len() != 1 {
         problems.push(format!(
-            "inbound_http::serve: expected exactly one router `{ROUTER_CALL}` (every request \
+            "shared dispatcher: expected exactly one router `{ROUTER_CALL}` (every request \
              reaches the app through it), found {} — a second call site could hand the \
              router a request without ConnectInfo",
             calls.len()
@@ -135,7 +131,7 @@ fn check_inbound(src: &str) -> Vec<String> {
             && !(split < ins && ins < call)
         {
             problems.push(
-                "inbound_http::serve: ConnectInfo must be inserted after the request is \
+                "shared dispatcher: ConnectInfo must be inserted after the request is \
                  split and before the router call"
                     .into(),
             );
@@ -145,10 +141,26 @@ fn check_inbound(src: &str) -> Vec<String> {
         let stmt_end = after_call.find(".await").unwrap_or(after_call.len());
         if !after_call[..stmt_end].contains(REBUILD) {
             problems.push(format!(
-                "inbound_http::serve: the router call is not made with `{REBUILD}` — the \
+                "shared dispatcher: the router call is not made with `{REBUILD}` — the \
                  request it receives may not carry ConnectInfo"
             ));
         }
+    }
+    problems
+}
+
+fn check_quic(src: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for needle in [
+        "let peer = incoming.remote_address();",
+        "dispatch(app, admission, limits, peer, request.map(|()| body))",
+    ] {
+        if !src.contains(needle) {
+            problems.push(format!("QUIC listener: `{needle}` not found"));
+        }
+    }
+    if src.contains("TowerToHyperService") || src.contains(".oneshot(request") {
+        problems.push("QUIC listener calls the router outside shared dispatch".into());
     }
     problems
 }
@@ -157,6 +169,7 @@ fn check_inbound(src: &str) -> Vec<String> {
 fn every_production_mount_installs_connect_info() {
     let main_rs = read("src/main.rs");
     let inbound_rs = read("src/inbound_http.rs");
+    let quic_rs = read("src/http3.rs");
 
     let (sites, mut problems) = check_main(&main_rs);
     assert_eq!(
@@ -165,9 +178,10 @@ fn every_production_mount_installs_connect_info() {
          either a mount was added or removed (update this floor deliberately), or this \
          scan has stopped matching and is no longer checking anything"
     );
-    if main_rs.contains(INBOUND_SERVE) {
+    if main_rs.contains(INBOUND_SERVE) || main_rs.contains(INBOUND_SERVE_H3) {
         problems.extend(check_inbound(&inbound_rs));
     }
+    problems.extend(check_quic(&quic_rs));
 
     assert!(
         problems.is_empty(),
@@ -243,7 +257,7 @@ fn the_guard_detects_seeded_breaks_in_the_real_serve_loop() {
         "a second router call that skips the insert must be reported"
     );
 
-    let renamed = real.replacen(SERVE_FN, "pub async fn serve_inner<", 1);
+    let renamed = real.replacen(SERVE_FN, "async fn missing_tcp_listener<", 1);
     assert!(
         !check_inbound(&renamed).is_empty(),
         "a scan that no longer finds the serve loop must fail, not pass"

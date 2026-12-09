@@ -52,6 +52,7 @@ TLS-terminating proxy or give it a certificate.
 | `--acme-staging` | `MW_ACME_STAGING` | off | Uses the Let's Encrypt staging directory. |
 | `--tls-cert <FILE>` | `MW_TLS_CERT` | none | Certificate chain (PEM). Reloaded on `SIGHUP` on Unix systems; on Windows restart the server. |
 | `--tls-key <FILE>` | `MW_TLS_KEY` | none | Private key (PEM). |
+| `--http3=false` | `MW_HTTP3` | on | Turns off [native HTTP/3](../deploy/acme.md#http-3) on the direct HTTPS listener. |
 | `--coep` | `MW_COEP` | on | Sends `Cross-Origin-Embedder-Policy: require-corp`. |
 | `--csrf-strict` | `MW_CSRF_STRICT` | off | Requires the double-submit CSRF token on every cookie-authorised write. |
 | `--session-idle-secs <N>` | `MW_SESSION_IDLE_SECS` | `604800` | Idle session timeout, in seconds. |

@@ -303,6 +303,8 @@ pub struct TlsListener {
     acceptor: Acceptor,
     /// Where certificates come from; kept so the configuration can be rebuilt.
     resolver: Arc<dyn ResolvesServerCert>,
+    /// UDP must not bypass a configured TCP PROXY protocol boundary.
+    proxy_protocol_enabled: bool,
     /// The configuration in use and the floor it was built for.
     config: (MinTls, Arc<ServerConfig>),
     /// The domain names handed to ACME; empty in external-cert mode.
@@ -346,7 +348,9 @@ impl TlsListener {
         let tcp = TcpListener::bind(addr)
             .await
             .with_context(|| format!("binding {addr}"))?;
-        let tcp = ProxyAcceptor::with_limits(tcp, proxy_protocol::Config::from_env(), limits)
+        let proxy_protocol = proxy_protocol::Config::from_env();
+        let proxy_protocol_enabled = !proxy_protocol.is_off();
+        let tcp = ProxyAcceptor::with_limits(tcp, proxy_protocol, limits)
             .with_context(|| format!("reading the bound address of {addr}"))?;
         match tls {
             TlsConfig::External { cert, key } => {
@@ -360,6 +364,7 @@ impl TlsListener {
                         tcp,
                         acceptor: Acceptor::External,
                         resolver: resolver.clone(),
+                        proxy_protocol_enabled,
                         config: (floor, Arc::new(config)),
                         acme_domains,
                     },
@@ -401,6 +406,7 @@ impl TlsListener {
                         tcp,
                         acceptor: Acceptor::Acme(acceptor),
                         resolver,
+                        proxy_protocol_enabled,
                         config: (floor, Arc::new(config)),
                         acme_domains,
                     },
@@ -414,6 +420,19 @@ impl TlsListener {
     /// passed to `AcmeConfig`. Empty in external-cert mode.
     pub fn acme_domains(&self) -> &[String] {
         &self.acme_domains
+    }
+
+    /// Prepare a QUIC TLS configuration with the same live certificate resolver
+    /// as TCP. Enablement is restricted to listeners that accept direct peers.
+    pub fn http3_config(&self) -> Option<ServerConfig> {
+        if self.proxy_protocol_enabled {
+            return None;
+        }
+        Some(
+            ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+                .with_no_client_auth()
+                .with_cert_resolver(self.resolver.clone()),
+        )
     }
 
     /// The configuration for the floor in force, rebuilt if the floor has changed

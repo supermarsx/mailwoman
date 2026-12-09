@@ -254,14 +254,16 @@ slash redirects to `/mail/`.
 
 ## HTTP/3
 
-Mailwoman accepts HTTP/1.1 and HTTP/2. For browser HTTP/3, the reverse proxy
-terminates QUIC and forwards each request to Mailwoman. The two connections
-negotiate their protocols independently. The bundled Caddy deployment uses
-pooled HTTP/1.1 connections to the app. A proxy can also use cleartext HTTP/2
-with prior knowledge on the private network, or negotiate HTTP/2 over TLS.
+Mailwoman serves [native HTTP/3](acme.md#http-3) when it terminates HTTPS
+directly. A reverse proxy can terminate QUIC instead. With a proxy, the
+browser-facing and upstream connections negotiate their protocols independently.
+The bundled Caddy deployment uses pooled HTTP/1.1 connections to the app. A proxy
+can also use cleartext HTTP/2 with prior knowledge on the private network, or
+negotiate HTTP/2 over TLS.
 
 | Configuration | HTTP/3 |
 |---|---|
+| [Direct Mailwoman HTTPS](acme.md#http-3) | On by default on the configured HTTPS port over UDP. TCP continues serving if the UDP listener cannot start. |
 | Caddy ([`proxy/caddy/Caddyfile`](proxy/README.md)) | On by default for every TLS site |
 | `deploy.sh --domain` (its own Caddy) | On by default; `--http-protocols 'h1 h2'` turns it off. Publishes `443/udp`. See [deploy.sh](script.md). |
 | nginx ([`proxy/nginx/mailwoman.conf`](proxy/README.md), [`nginx.conf`](https://github.com/supermarsx/mailwoman/blob/master/docs/deploy/nginx.conf)) | `listen … quic reuseport;`, `http3 on;` and an `Alt-Svc` header. Needs nginx built with `--with-http_v3_module`. |
@@ -269,12 +271,11 @@ with prior knowledge on the private network, or negotiate HTTP/2 over TLS.
 | Envoy example | Uses TCP. To serve HTTP/3, configure a QUIC listener and advertise it through `Alt-Svc`. [Envoy HTTP/3](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/http/http3) |
 | HAProxy, Apache httpd, IIS examples | Not configured |
 
-HTTP/3 runs over **UDP 443**. Open it in the host firewall (for example
+HTTP/3 uses **UDP on the HTTPS port**, usually 443. Open it in the host firewall (for example
 `ufw allow 443/udp`), in cloud security groups and on any balancer in front, and
 publish it in containers (`"443:443/udp"` next to `"443:443/tcp"`). Browsers start on
 TCP, read `Alt-Svc`, and move to HTTP/3 on later requests; if UDP is blocked they
-stay on TCP without an error. WebSocket connections use TCP, so the TCP listener and
-its WebSocket settings remain necessary.
+stay on TCP without an error. Mailwoman's native listener serves WebSockets over TCP.
 
 nginx does not create a `Host` header for HTTP/3 requests, so `$http_host` is empty
 there. The example vhost sends `$mw_host` (a `map` that falls back to `$host` plus the

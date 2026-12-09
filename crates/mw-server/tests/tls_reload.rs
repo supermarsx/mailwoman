@@ -142,6 +142,116 @@ async fn external_cert_listener_serves_and_hot_reloads() {
 }
 
 #[tokio::test]
+async fn cached_acme_certificate_serves_tcp_and_native_http3() {
+    use axum::http::{Request, StatusCode, Version};
+    use bytes::Buf;
+    use mw_server::inbound_http::{HttpLimits, http3, serve_with_http3};
+    use std::{
+        net::{SocketAddr, TcpListener, UdpSocket},
+        time::Duration,
+    };
+    use tokio_rustls_acme::{CertCache, caches::DirCache};
+
+    const DOMAIN: &str = "mail.example.test";
+    // Seed a certificate that the real ACME state can load without contacting a CA.
+    let cert = rcgen::generate_simple_self_signed(vec![DOMAIN.into()]).unwrap();
+    let pem = format!("{}\n{}", cert.signing_key.serialize_pem(), cert.cert.pem());
+    let cache_dir = tempfile::tempdir().unwrap();
+    let domains = vec![DOMAIN.into()];
+    DirCache::new(cache_dir.path())
+        .store_cert(
+            &domains,
+            "https://acme-staging-v02.api.letsencrypt.org/directory",
+            pem.as_bytes(),
+        )
+        .await
+        .unwrap();
+    // UDP and TCP have different reserved port ranges on Windows. The OS may
+    // allocate a TCP port that we cannot bind for UDP, so reserve UDP first.
+    let udp_reservation = (0..32)
+        .find_map(|_| {
+            let udp = UdpSocket::bind("127.0.0.1:0").ok()?;
+            TcpListener::bind(udp.local_addr().ok()?).ok()?;
+            Some(udp)
+        })
+        .expect("free socket pair for the ACME fixture");
+    let addr = udp_reservation.local_addr().unwrap();
+    let (listener, reloadable) = TlsListener::bind(
+        &addr.to_string(),
+        &TlsConfig::Acme {
+            domains,
+            contact: None,
+            cache_dir: cache_dir.path().to_owned(),
+            staging: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(reloadable.is_none());
+    let limits = HttpLimits::default();
+    drop(udp_reservation);
+    let endpoint = http3::bind(addr, listener.http3_config().unwrap(), &limits).unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel();
+    let app = Router::new().route("/healthz", get(|| async { "ok" }));
+    let server = tokio::spawn(serve_with_http3(listener, app, limits, endpoint, async {
+        let _ = shutdown.await;
+    }));
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(cert.cert.der().clone()).unwrap();
+    let mut tls = rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    tls.alpn_protocols = vec![b"h2".to_vec()];
+    let tcp_tls = TlsConnector::from(Arc::new(tls.clone()));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let tcp = TcpStream::connect(addr).await.unwrap();
+            let name = ServerName::try_from(DOMAIN).unwrap();
+            if let Ok(stream) = tcp_tls.connect(name, tcp).await {
+                assert_eq!(stream.get_ref().1.alpn_protocol(), Some(b"h2".as_slice()));
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("TCP must pick up the cached ACME certificate");
+
+    tls.alpn_protocols = vec![b"h3".to_vec()];
+    let mut client = quinn::Endpoint::client(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+    let quic = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
+    client.set_default_client_config(quinn::ClientConfig::new(Arc::new(quic)));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let connection = client.connect(addr, DOMAIN).unwrap().await.unwrap();
+        let (mut driver, mut send) = h3::client::new(h3_quinn::Connection::new(connection))
+            .await
+            .unwrap();
+        let driver =
+            tokio::spawn(async move { std::future::poll_fn(|cx| driver.poll_close(cx)).await });
+        let request = Request::get(format!("https://{DOMAIN}:{}/healthz", addr.port()))
+            .body(())
+            .unwrap();
+        let mut stream = send.send_request(request).await.unwrap();
+        stream.finish().await.unwrap();
+        let response = stream.recv_response().await.unwrap();
+        assert_eq!(response.version(), Version::HTTP_3);
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut body = Vec::new();
+        while let Some(mut chunk) = stream.recv_data().await.unwrap() {
+            body.extend(chunk.copy_to_bytes(chunk.remaining()));
+        }
+        assert_eq!(body, b"ok");
+        driver.abort();
+    })
+    .await
+    .expect("QUIC must use the same ACME certificate as TCP");
+    drop(client);
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn silent_tls_peer_does_not_block_a_second_valid_handshake() {
     let (listener, _) = TlsListener::bind(
         "127.0.0.1:0",

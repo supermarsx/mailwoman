@@ -42,7 +42,9 @@ only to Mailwoman's own listener; a reverse proxy in front has its own.
 
 ## HTTP connections and requests
 
-These apply to HTTP/1.1 and HTTP/2, with or without TLS.
+Connection and request admission is shared across HTTP/1.1, HTTP/2 and native
+HTTP/3. QUIC also uses the TLS negotiation deadline and applies the handshake cap
+to its own handshake pool.
 
 | Variable | What it limits | Default | Range |
 |---|---|---:|---:|
@@ -50,9 +52,9 @@ These apply to HTTP/1.1 and HTTP/2, with or without TLS.
 | `MW_HTTP_MAX_REQUESTS` | Requests in progress at once, each counted until its response body is sent | derived, at least 256 | 1–16384 |
 | `MW_HTTP_MAX_HEADER_BYTES` | Total size of a request's headers | 32768 | 8192–65536 |
 | `MW_HTTP_MAX_HEADERS` | Number of request headers | 100 | 16–256 |
-| `MW_HTTP_HEADER_TIMEOUT_MS` | Time to open the connection and send each HTTP/1 request's headers | 10000 | 1000–60000 |
+| `MW_HTTP_HEADER_TIMEOUT_MS` | Time to open the connection and send request headers, including each HTTP/1 or HTTP/3 request's headers | 10000 | 1000–60000 |
 | `MW_HTTP_BODY_TIMEOUT_MS` | Time to receive a request body | 60000 | 1000–300000 |
-| `MW_HTTP2_MAX_STREAMS` | Concurrent HTTP/2 streams on one connection | derived, 32–100 | 1–128 |
+| `MW_HTTP2_MAX_STREAMS` | Concurrent HTTP/2 or HTTP/3 request streams on one connection | derived, 32–100 | 1–128 |
 | `MW_HTTP_SHUTDOWN_TIMEOUT_MS` | Time requests in progress get to finish when the server stops | 30000 | 1000–120000 |
 | `MW_HTTP_REQUEST_QUEUE_MS` | How long a request at the request limit waits for a slot; `0` refuses at once | 200 | 0–2000 |
 | `MW_HTTP_REQUEST_QUEUE_MAX` | Requests that may wait for a slot at once | the request limit | 1–65536 |
@@ -79,7 +81,7 @@ value is never lower than the fixed value of earlier releases (1024, 256, 32).
   connections, outbound HTTP and files.
 - **Requests** = max(64 × C, 16 × P), at least 256, at most the lower of 16384 and
   M / 4 MiB.
-- **HTTP/2 streams per connection** = an eighth of the request limit, from 32 to 100.
+- **HTTP/2 and HTTP/3 streams per connection** = an eighth of the request limit, from 32 to 100.
   One connection can then hold at most an eighth of the request slots.
 - **Queue size** = the request limit.
 

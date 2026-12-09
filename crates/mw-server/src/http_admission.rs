@@ -201,6 +201,12 @@ fn metric(outcome: &'static str) {
 }
 
 impl Admission {
+    pub(super) fn is_trusted_proxy(&self, peer: std::net::IpAddr) -> bool {
+        self.forwarding
+            .as_ref()
+            .is_some_and(|config| config.is_trusted(peer))
+    }
+
     pub fn new(limits: &HttpLimits) -> Arc<Self> {
         Self::build(limits, None, trusted_forwarding())
     }

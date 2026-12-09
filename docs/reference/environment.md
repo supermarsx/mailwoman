@@ -34,6 +34,7 @@ Built-in certificates, your own certificate files, and transport headers.
 | [`MW_ACME_STAGING`](../admin/configuration.md#mw-acme-staging) | use the ACME staging directory |
 | [`MW_TLS_CERT`](../admin/configuration.md#mw-tls-cert) | certificate file (reloaded on SIGHUP) |
 | [`MW_TLS_KEY`](../admin/configuration.md#mw-tls-key) | private key file (reloaded on SIGHUP) |
+| [`MW_HTTP3`](../admin/configuration.md#mw-http3) | native HTTP/3 on direct HTTPS, enabled by default |
 | [`MW_TLS_HANDSHAKE_TIMEOUT_MS`](../admin/configuration.md#mw-tls-handshake-timeout-ms) | complete inbound TLS handshake deadline in milliseconds (1000..60000; restart required) |
 | [`MW_TLS_MAX_HANDSHAKES`](../admin/configuration.md#mw-tls-max-handshakes) | maximum simultaneous inbound TLS handshakes (1..1024; restart required) |
 | [`MW_HSTS`](../admin/configuration.md#mw-hsts) | send Strict-Transport-Security |

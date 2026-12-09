@@ -7,8 +7,30 @@ alone on a host or behind a TCP balancer. If a proxy already handles TLS, keep
 Mailwoman on plain HTTP behind it and see [Running behind a reverse
 proxy](reverse-proxy.md) instead.
 
-When TLS is on, the listener on `--bind` serves HTTPS only, with HTTP/2 and
-HTTP/1.1. There is no separate plain-HTTP listener and no redirect from port 80.
+When TLS is on, the TCP listener on `--bind` serves HTTPS with HTTP/2 and
+HTTP/1.1. A plain HTTP redirect on port 80 requires a separate listener.
+
+## HTTP/3
+
+Direct HTTPS also starts HTTP/3 on the same address and port over UDP by
+default. Mailwoman advertises the QUIC listener in `Alt-Svc` when it starts.
+Allow inbound UDP on that port in the firewall and publish it if running the
+server in a container. Clients can fall back to HTTPS over TCP when the path
+blocks UDP. If Mailwoman cannot bind UDP, it logs the failure and continues
+serving HTTPS over TCP without advertising HTTP/3.
+
+If NAT maps a different public port to the listener, set `MW_PUBLIC_URL` to the
+public HTTPS URL, including its port when it differs from 443. Mailwoman advertises
+that public port. Forward both TCP and UDP from it to the local listener port.
+
+Set `MW_HTTP3=false` or pass `--http3=false` to use TCP only. Mailwoman also uses
+TCP only when PROXY protocol is enabled. WebSockets continue to use the TCP
+listener. The HTTPS and QUIC listeners share the same certificates.
+[Protocol checks](reverse-proxy.md#http-3)
+
+Some HTTP/3 clients send an empty DATA frame before more request data. The
+current HTTP/3 library rejects that upload. HTTP/2 is available for those
+clients. [Upstream issue](https://github.com/hyperium/h3/issues/372)
 
 ## Requirements
 
@@ -101,6 +123,7 @@ On Windows there is no `SIGHUP`; restart the server to load a new certificate.
 | `--acme-staging` | `MW_ACME_STAGING` | Use the Let's Encrypt staging directory | off |
 | `--tls-cert` | `MW_TLS_CERT` | Certificate chain (PEM) | unset |
 | `--tls-key` | `MW_TLS_KEY` | Private key (PEM) | unset |
+| `--http3=false` | `MW_HTTP3` | Turns off native HTTP/3 on the direct HTTPS listener | true |
 
 When both ACME and a certificate pair are configured, ACME is used. The TLS
 handshake timeout and concurrency limits are on [Connection

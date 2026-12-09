@@ -199,6 +199,9 @@ libc = "0.2"
 windows-sys = { version = "0.61.2", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }
 
 [dev-dependencies]
+h3.workspace = true
+h3-quinn.workspace = true
+quinn.workspace = true
 tempfile = "3"
 rcgen = "0.14"
 russh = { workspace = true }

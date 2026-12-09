@@ -8,7 +8,8 @@ use std::time::Duration;
 
 mod db_cmd;
 
-use clap::{Parser, Subcommand};
+use axum::serve::Listener as _;
+use clap::{ArgAction, Parser, Subcommand};
 
 use mw_server::fonts::{self, GoogleFonts, PullOptions};
 use mw_server::tls::proxy_protocol::{self, ProxyAcceptor};
@@ -406,6 +407,9 @@ struct ServeArgs {
     /// External TLS private key (PEM) (env: MW_TLS_KEY).
     #[arg(long, env = "MW_TLS_KEY")]
     tls_key: Option<PathBuf>,
+    /// Also serve HTTP/3 over UDP when serving HTTPS directly (env: MW_HTTP3).
+    #[arg(long, env = "MW_HTTP3", default_value_t = true, action = ArgAction::Set)]
+    http3: bool,
 
     // ---- Hardening (plan §7.4) ----
     /// Emit COEP `require-corp` (crossOriginIsolated) (env: MW_COEP).
@@ -870,7 +874,31 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
             if let Some(resolver) = resolver {
                 spawn_reload_on_sighup(resolver);
             }
-            tracing::info!("mailwoman listening on https://{} (TLS)", args.bind);
+            let addr = listener.local_addr()?;
+            tracing::info!("mailwoman listening on https://{addr} (TLS)");
+            if args.http3 {
+                if let Some(config) = listener.http3_config() {
+                    match mw_server::inbound_http::http3::bind(addr, config, &http_limits) {
+                        Ok(endpoint) => {
+                            tracing::info!("mailwoman listening for HTTP/3 on UDP {addr}");
+                            return mw_server::inbound_http::serve_with_http3(
+                                listener,
+                                app,
+                                http_limits,
+                                endpoint,
+                                shutdown_signal(),
+                            )
+                            .await
+                            .map_err(Into::into);
+                        }
+                        Err(error) => {
+                            tracing::warn!(%addr, %error, "HTTP/3 unavailable, continuing with TCP HTTPS");
+                        }
+                    }
+                } else {
+                    tracing::info!("native HTTP/3 disabled because TCP PROXY protocol is enabled");
+                }
+            }
             mw_server::inbound_http::serve(listener, app, http_limits, shutdown_signal()).await?;
         }
     }
