@@ -59,8 +59,7 @@ export function Language(props: LanguageProps): JSX.Element {
   async function choose(v: string): Promise<void> {
     if (!isLanguageChoice(v)) return;
     setSaved(false);
-    storeLanguage(v);
-    apply(localeFor(v));
+    if(setting.entry()===undefined){storeLanguage(v);apply(localeFor(v));}
     if (await setting.set(v)) setSaved(true);
   }
 

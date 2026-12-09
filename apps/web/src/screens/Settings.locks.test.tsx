@@ -130,6 +130,23 @@ describe('Settings › language', () => {
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('fr');
   });
 
+  it('keeps the confirmed account language when the write is refused', async () => {
+    const fetcher = vi.fn<Fetcher>(async (_u, init) =>
+      init?.method === 'PUT'
+        ? json(503, {code:'temporarilyUnavailable'})
+        : json(200, {settings:{'ui.language':free('fr')}}),
+    );
+    await loadSettings({fetcher});
+    const onLocale=vi.fn();
+    render(()=><Language onLocale={onLocale}/>);
+    fireEvent.focus(screen.getByRole('combobox',{name:t('settings-policy-language')}));
+    fireEvent.click(screen.getByRole('option',{name:'Deutsch'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('settings-policy-error-generic'));
+    expect(onLocale).toHaveBeenLastCalledWith('fr');
+    expect(bootLocale()).toBe('fr');
+    expect(screen.getByRole('status')).not.toHaveTextContent(t('settings-policy-language-saved'));
+  });
+
   it('junk in storage is ignored at start', () => {
     localStorage.setItem(LOCALE_STORAGE_KEY, 'klingon');
     expect(bootLocale()).toBeNull();
