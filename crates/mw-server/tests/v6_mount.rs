@@ -148,16 +148,25 @@ async fn step_up(c: &reqwest::Client, server: &str) {
 
 #[tokio::test]
 async fn admin_key_lifetime_is_enforced_for_api_and_mcp_keys() {
-    let mock = spawn_mock().await;
+    spawn_mock().await;
     let base = spawn_server(ServerMode::Proxy, admin_v6()).await;
     let c = client();
-    let account_id = login(&c, &base, &mock).await;
+    let signed = c
+        .post(format!("{base}/api/login"))
+        .json(&json!({"username": mw_mock_jmap::USER, "password": mw_mock_jmap::PASS}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(signed.status(), 200);
+    let signed: Value = signed.json().await.unwrap();
+    let account_id = signed["accountId"].as_str().unwrap();
+    let storage_authority = signed["storageAuthority"].as_str().unwrap();
     let key = "security.apiKeys.maxLifetimeDays";
     let key_url = format!("{base}/api/keys");
     let user_settings_url = format!("{base}/api/settings");
     let admin_setting_url = format!("{base}/admin/settings/{key}");
     let mint = |scope: &mw_oauth::Scope| c.post(&key_url).json(&json!({"scope": scope}));
-    let mut scope = mw_oauth::Scope::read_only(&account_id);
+    let mut scope = mw_oauth::Scope::read_only(account_id);
 
     step_up(&c, &base).await;
     let old = mint(&scope).send().await.unwrap();
@@ -210,6 +219,7 @@ async fn admin_key_lifetime_is_enforced_for_api_and_mcp_keys() {
     assert_eq!(settings["settings"][key]["locked"], true);
     assert_eq!(
         c.put(format!("{user_settings_url}/{key}"))
+            .header("x-mailwoman-storage-authority", storage_authority)
             .json(&json!({"value": 0}))
             .send()
             .await
