@@ -396,6 +396,7 @@ impl SettingDef {
                     | "compose.headers.allowThreadingEdit"
                     | "compose.headers.allowCustom"
                     | "compose.headers.allowReturnReceiptTo"
+                    | API_KEY_MAX_LIFETIME_DAYS
             )
             // t39-e7: the storage meter warns at the admin's thresholds; the
             // user reads them and cannot change them (scope is global/domain).
@@ -452,6 +453,9 @@ const PUBLIC_KEYS: &[&str] = &[
 /// `signin.domainMode` and `signin.refusalDetail` (e66): those writes need
 /// `signin.policy` and the impact confirmation, which the generic routes do not do.
 pub const SIGNIN_POLICY_ROUTE: &str = "/signin-policy";
+
+pub const API_KEY_MAX_LIFETIME_DAYS: &str = "security.apiKeys.maxLifetimeDays";
+pub const API_KEY_LIFETIME_DAYS_LIMIT: i64 = 3650;
 
 const BYTES_MAX: i64 = 1 << 50;
 
@@ -6387,6 +6391,14 @@ pub static REGISTRY: &[SettingDef] = &[
         G,
         "security",
         "How long rotated-session markers and per-session security state are kept; at least the longest session lifetime."
+    ),
+    def!(
+        API_KEY_MAX_LIFETIME_DAYS,
+        int(0, API_KEY_LIFETIME_DAYS_LIMIT),
+        "0",
+        GDA,
+        "security",
+        "Maximum lifetime in days for newly created API and MCP keys. A positive value requires an expiry within that many days. Zero allows keys without an expiry. Existing keys keep their expiry."
     ),
     def!(
         "security.alerts.countryChange",

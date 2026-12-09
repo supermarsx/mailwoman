@@ -11,10 +11,14 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use base64::Engine as _;
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use mw_oauth::{AuthorizeRequest, OAuthStore, Scope, ScopeSelector, TokenRequest, mint_api_key};
+use mw_settings::settings_registry::{
+    self, API_KEY_LIFETIME_DAYS_LIMIT, API_KEY_MAX_LIFETIME_DAYS,
+};
 use mw_store::linked_accounts::LinkedGrantKind;
 
 /// The at-rest hash of an opaque OAuth code or token (mw_oauth's own transform).
@@ -422,6 +426,35 @@ struct CreateKeyReq {
     scope: Scope,
 }
 
+fn check_key_expiry(
+    expiry: Option<&str>,
+    max_days: i64,
+    now: DateTime<Utc>,
+) -> Result<(), (&'static str, &'static str)> {
+    if max_days == 0 {
+        return Ok(());
+    }
+    let expiry = expiry.ok_or((
+        "apiKeyExpiryRequired",
+        "An expiry is required for new keys.",
+    ))?;
+    let future = DateTime::parse_from_rfc3339(expiry)
+        .ok()
+        .map(|date| date.with_timezone(&Utc))
+        .filter(|date| *date > now)
+        .ok_or((
+            "apiKeyExpiryInvalid",
+            "Expiry must be a future RFC 3339 timestamp.",
+        ))?;
+    if future - now > TimeDelta::days(max_days) {
+        return Err((
+            "apiKeyExpiryTooLong",
+            "Expiry is beyond the maximum key lifetime.",
+        ));
+    }
+    Ok(())
+}
+
 async fn create_key(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
@@ -443,6 +476,34 @@ async fn create_key(
         return (
             StatusCode::FORBIDDEN,
             Json(json!({ "error": "account mismatch" })),
+        )
+            .into_response();
+    }
+    let subject = match crate::settings_routes::UserSubject::resolved(&state.store, &session).await
+    {
+        Ok(subject) => subject,
+        Err(e) => return server_error(e),
+    };
+    let max_days = match settings_registry::effective_for(
+        &state.store,
+        API_KEY_MAX_LIFETIME_DAYS,
+        &subject.as_subject(),
+    )
+    .await
+    {
+        Ok(Some(setting)) => match setting.value.as_i64() {
+            Some(days) if (0..=API_KEY_LIFETIME_DAYS_LIMIT).contains(&days) => days,
+            _ => return server_error("invalid API key lifetime policy"),
+        },
+        Ok(None) => return server_error("missing API key lifetime policy"),
+        Err(e) => return server_error(e),
+    };
+    if let Err((code, message)) =
+        check_key_expiry(body.scope.expires_at.as_deref(), max_days, Utc::now())
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "code": code, "error": message, "maxLifetimeDays": max_days })),
         )
             .into_response();
     }

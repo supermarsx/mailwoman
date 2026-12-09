@@ -50,9 +50,12 @@ apikeys-all-folders = Wszystkie foldery
 apikeys-folder-ids = Identyfikatory folderów (rozdzielone przecinkami)
 apikeys-folder-subset-aria = Wybrane foldery
 apikeys-constraints = Ograniczenia
-apikeys-expiry = Wygaśnięcie (RFC 3339, puste = bez wygaśnięcia)
-apikeys-expiry-aria = Wygaśnięcie
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Okres ważności (dni)
+apikeys-expiry-recommended = Ustaw krótki okres ważności, aby ograniczyć czas, przez jaki skradziony klucz może być używany.
+apikeys-expiry-policy = Administrator wymaga terminu wygaśnięcia. Maksymalna liczba dni to { $days }.
+apikeys-expiry-never = Bez terminu wygaśnięcia (niezalecane)
+apikeys-expiry-invalid = Wpisz dodatnią liczbę całkowitą dni.
+apikeys-expiry-too-long = Wpisz całkowitą liczbę dni od 1 do { $days }.
 apikeys-rate-limit = Limit żądań (żądań/min, puste = bez limitu)
 apikeys-rate-limit-aria = Limit żądań
 apikeys-ip-allowlist = Lista dozwolonych IP (CIDR/IP, rozdzielone przecinkami; puste = dowolne)

@@ -1821,6 +1821,9 @@ spam classification applies the recipient account's domain and profile policy.
 <a id="cap.api_keys"></a>
 `cap.api_keys` — API-key policy. Check the feature catalogue for enforcement coverage.
 
+<a id="security.apiKeys.maxLifetimeDays"></a>
+`security.apiKeys.maxLifetimeDays` sets the maximum lifetime, in days, of newly created API and MCP keys. Set it in the admin console at server, domain or individual user scope. A positive value requires an expiry within that many days. The default of `0` allows keys without an expiry. Prefer a positive cap, and replace older keys that were created without an expiry. The setting affects key creation. Existing keys retain their expiry and can be revoked in **Integrations → API & MCP keys**.
+
 <a id="cap.oauth_apps"></a>
 `cap.oauth_apps` — OAuth-application policy. Check the feature catalogue for enforcement coverage.
 
@@ -5290,6 +5293,7 @@ Every key in the settings registry, generated from the registry and checked agai
 | [`cap.export`](#cap.export) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |
 | [`cap.import`](#cap.import) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |
 | [`cap.api_keys`](#cap.api_keys) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |
+| [`security.apiKeys.maxLifetimeDays`](#security.apiKeys.maxLifetimeDays) | whole number from 0 to 3,650 | `0` | server, domain, one user (administrator only) |  | Enforced for new API and MCP keys. |
 | [`cap.oauth_apps`](#cap.oauth_apps) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |
 | [`cap.rules`](#cap.rules) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |
 | [`cap.rules.forward`](#cap.rules.forward) | on or off | `true` | server, domain, one user (administrator only) |  | Applied by the server. |

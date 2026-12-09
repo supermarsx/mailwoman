@@ -22,6 +22,14 @@ export interface CreateKeyRequest {
   readonly scope: ApiKeyScope;
 }
 
+type KeyExpiryErrorCode = 'apiKeyExpiryRequired' | 'apiKeyExpiryInvalid' | 'apiKeyExpiryTooLong';
+
+export class KeyExpiryPolicyError extends Error {
+  constructor(readonly code: KeyExpiryErrorCode, readonly maxLifetimeDays: number | undefined) {
+    super(code);
+  }
+}
+
 /**
  * The API-key service backing the create/list/revoke UI.
  * Endpoints (e11 to satisfy):
@@ -44,6 +52,14 @@ export class ApiKeyService {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    if (res.status === 422) {
+      const problem = await res.json().catch(() => undefined);
+      const code = problem?.code;
+      if (code === 'apiKeyExpiryRequired' || code === 'apiKeyExpiryTooLong' || code === 'apiKeyExpiryInvalid') {
+        const cap = problem.maxLifetimeDays;
+        throw new KeyExpiryPolicyError(code, typeof cap === 'number' && Number.isSafeInteger(cap) && cap >= 0 ? cap : undefined);
+      }
+    }
     return jsonOrThrow<MintedKey>(res);
   }
 

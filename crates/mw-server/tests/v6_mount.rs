@@ -6,6 +6,7 @@
 
 use std::net::SocketAddr;
 
+use chrono::{TimeDelta, Utc};
 use serde_json::{Value, json};
 
 use mw_server::{AppConfig, HardeningConfig, SecurityConfig, ServerMode, V6Config, build_app_full};
@@ -142,6 +143,122 @@ async fn step_up(c: &reqwest::Client, server: &str) {
     assert!(
         status.is_success() && body["ok"] == json!(true),
         "step-up must be granted: {status} {body}"
+    );
+}
+
+#[tokio::test]
+async fn admin_key_lifetime_is_enforced_for_api_and_mcp_keys() {
+    let mock = spawn_mock().await;
+    let base = spawn_server(ServerMode::Proxy, admin_v6()).await;
+    let c = client();
+    let account_id = login(&c, &base, &mock).await;
+    let key = "security.apiKeys.maxLifetimeDays";
+    let key_url = format!("{base}/api/keys");
+    let user_settings_url = format!("{base}/api/settings");
+    let admin_setting_url = format!("{base}/admin/settings/{key}");
+    let mint = |scope: &mw_oauth::Scope| c.post(&key_url).json(&json!({"scope": scope}));
+    let mut scope = mw_oauth::Scope::read_only(&account_id);
+
+    step_up(&c, &base).await;
+    let old = mint(&scope).send().await.unwrap();
+    assert_eq!(old.status(), 200);
+    let old: Value = old.json().await.unwrap();
+    let old_prefix = old["record"]["prefix"].as_str().unwrap();
+    assert!(old["record"]["scope"]["expiresAt"].is_null());
+
+    let a = client();
+    assert_eq!(
+        a.post(format!("{base}/admin/login"))
+            .json(&json!({"username": "root", "password": "hunter2"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let setting = a.get(&admin_setting_url).send().await.unwrap();
+    assert_eq!(setting.status(), 200);
+    let etag = setting.headers()["etag"].clone();
+    assert_eq!(
+        a.put(&admin_setting_url)
+            .header("If-Match", etag.clone())
+            .json(&json!({"globalValue": -1}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        422
+    );
+    let saved = a
+        .put(&admin_setting_url)
+        .header("If-Match", etag)
+        .json(&json!({"globalValue": 2}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), 200, "{}", saved.text().await.unwrap());
+
+    let settings: Value = c
+        .get(&user_settings_url)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(settings["settings"][key]["value"], 2);
+    assert_eq!(settings["settings"][key]["locked"], true);
+    assert_eq!(
+        c.put(format!("{user_settings_url}/{key}"))
+            .json(&json!({"value": 0}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+
+    let now = Utc::now();
+    let past = (now - TimeDelta::days(1)).to_rfc3339();
+    let too_far = (now + TimeDelta::days(3)).to_rfc3339();
+    let valid = (now + TimeDelta::days(1)).to_rfc3339();
+    for tools in [vec![], vec!["mail.search".to_string()]] {
+        scope.mcp_tools = tools;
+        step_up(&c, &base).await;
+        for (expiry, code) in [
+            (None, "apiKeyExpiryRequired"),
+            (Some("invalid"), "apiKeyExpiryInvalid"),
+            (Some(past.as_str()), "apiKeyExpiryInvalid"),
+            (Some(too_far.as_str()), "apiKeyExpiryTooLong"),
+        ] {
+            scope.expires_at = expiry.map(str::to_string);
+            let response = mint(&scope).send().await.unwrap();
+            assert_eq!(response.status(), 422);
+            let response: Value = response.json().await.unwrap();
+            assert_eq!(response["code"], code);
+            assert_eq!(response["maxLifetimeDays"], 2);
+        }
+        // Failed validation leaves the outstanding single-use proof available.
+        scope.expires_at = Some(valid.clone());
+        let response = mint(&scope).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    }
+
+    let keys: Vec<Value> = c.get(&key_url).send().await.unwrap().json().await.unwrap();
+    assert_eq!(keys.len(), 3);
+    assert!(
+        keys.iter()
+            .any(|key| key["prefix"] == old_prefix && key["scope"]["expiresAt"].is_null())
+    );
+    assert!(keys.iter().any(|key| key["scope"]["expiresAt"] == valid
+        && key["scope"]["mcpTools"] == json!(["mail.search"])));
+    assert_eq!(
+        c.post(format!("{key_url}/{old_prefix}/revoke"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
     );
 }
 

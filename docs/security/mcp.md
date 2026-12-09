@@ -33,6 +33,9 @@ order:
 Each attempt, allowed or refused, writes an audit entry. `initialize` and
 `tools/list` do not need a credential.
 
+Set a finite expiry when creating an MCP key. The administrator can require an
+expiry and set a maximum lifetime for new API and MCP keys. [Key lifetime policy](/admin/settings#security.apiKeys.maxLifetimeDays)
+
 | Tool | Needs | Output marked untrusted |
 |---|---|---|
 | `mail.search` | read, mail | yes (`mail-body`) |

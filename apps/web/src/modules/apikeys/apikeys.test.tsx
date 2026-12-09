@@ -1,13 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { ApiKeys } from './ApiKeys.tsx';
 import { McpKeys, withTool } from './McpKeys.tsx';
 import { scopeToWire, scopeFromWire, readOnlyScope, UNATTENDED_SEND_DISCLOSURE } from './types.ts';
 import { t } from '../../test/i18n.ts';
 import { ToastRegion } from '../../components/toast/index.ts';
+import { clearSettings, loadSettings } from '../../api/settings.ts';
 
 function okJson(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
+afterEach(clearSettings);
+
+async function setLifetimePolicy(maxLifetimeDays: number): Promise<void> {
+  await loadSettings({ fetcher: async () => okJson({
+    settings: { 'security.apiKeys.maxLifetimeDays': { value: maxLifetimeDays, locked: true, source: 'global' } },
+  }) });
 }
 
 describe('scope wire mapping (mirrors mw-oauth::Scope)', () => {
@@ -59,6 +68,7 @@ describe('API keys — shown once', () => {
       scope: Record<string, unknown>;
     };
     expect(body.scope).toHaveProperty('ip_allowlist');
+    expect(Date.parse(String(body.scope.expires_at)) - Date.now()).toBeCloseTo(90 * 86_400_000, -4);
 
     fireEvent.click(screen.getByRole('button',{name:'Back'}));
     expect(screen.getByRole('alertdialog')).toBeVisible();
@@ -76,6 +86,65 @@ describe('API keys — shown once', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/label/));
+  });
+});
+
+describe('API and MCP key expiry', () => {
+  it('uses the administrator maximum as the default and rejects a longer API key locally', async () => {
+    await setLifetimePolicy(30);
+    const fetcher = vi.fn(async () => okJson({ displayToken: 'mwk_test.secret' }));
+    render(() => <ApiKeys accountId="acct-1" fetcher={fetcher} initialKeys={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.input(screen.getByLabelText('Key label'), { target: { value: 'Backup' } });
+    const lifetime = screen.getByLabelText('Lifetime (days)');
+    expect(lifetime).toHaveValue('30');
+    expect(screen.queryByRole('checkbox', { name: /No expiry/ })).toBeNull();
+    fireEvent.input(lifetime, { target: { value: '31' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/between 1 and 30/);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('lets an MCP key opt out explicitly under an uncapped policy', async () => {
+    await setLifetimePolicy(0);
+    const fetcher = vi.fn(async (_input: string, _init?: RequestInit) => okJson({
+      displayToken: 'mwk_test.secret', record: { scope: readOnlyScope('a') },
+    }));
+    render(() => <McpKeys accountId="a" fetcher={fetcher} />);
+    const lifetime = screen.getByLabelText('Lifetime (days)');
+    expect(lifetime).toHaveValue('90');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'No expiry (not recommended)' }));
+    expect(lifetime).toBeDisabled();
+    fireEvent.input(screen.getByLabelText('MCP key label'), { target: { value: 'Mail agent' } });
+    fireEvent.click(screen.getByLabelText('Search mail'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create MCP key' }));
+    await screen.findByTestId('minted-mcp-key');
+    const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    expect(body.scope).toMatchObject({ expires_at: null, mcp_tools: ['mail.search'] });
+  });
+
+  it('uses the updated server policy after a refusal and retains the MCP form', async () => {
+    await setLifetimePolicy(0);
+    const fetcher = vi.fn(async (_input: string, _init?: RequestInit) => okJson({
+      displayToken: 'mwk_test.secret', record: { scope: readOnlyScope('a') },
+    })).mockResolvedValueOnce(new Response(JSON.stringify({
+      code: 'apiKeyExpiryTooLong', maxLifetimeDays: 14,
+    }), { status: 422 }));
+    render(() => <McpKeys accountId="a" fetcher={fetcher} />);
+    const label = screen.getByLabelText('MCP key label');
+    fireEvent.input(label, { target: { value: 'Mail agent' } });
+    fireEvent.click(screen.getByLabelText('Search mail'));
+    const create = screen.getByRole('button', { name: 'Create MCP key' });
+    fireEvent.click(create);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/between 1 and 14/);
+    expect(label).toHaveValue('Mail agent');
+    expect(screen.getByLabelText('Lifetime (days)')).toHaveValue('14');
+    expect(screen.queryByRole('checkbox', { name: /No expiry/ })).toBeNull();
+    fireEvent.click(create);
+    await screen.findByTestId('minted-mcp-key');
+    const body = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(Date.parse(body.scope.expires_at) - Date.now()).toBeCloseTo(14 * 86_400_000, -4);
+    expect(body.scope.mcp_tools).toEqual(['mail.search']);
   });
 });
 

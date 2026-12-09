@@ -50,9 +50,12 @@ apikeys-all-folders = جميع المجلدات
 apikeys-folder-ids = معرّفات المجلدات (مفصولة بفواصل)
 apikeys-folder-subset-aria = مجموعة فرعية من المجلدات
 apikeys-constraints = القيود
-apikeys-expiry = انتهاء الصلاحية (RFC 3339، فارغ = بلا انتهاء)
-apikeys-expiry-aria = انتهاء الصلاحية
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = مدة الصلاحية (بالأيام)
+apikeys-expiry-recommended = اختر مدة صلاحية قصيرة للحد من فترة استخدام المفتاح إذا سُرق.
+apikeys-expiry-policy = يفرض المسؤول انتهاء الصلاحية. الحد الأقصى لعدد الأيام هو { $days }.
+apikeys-expiry-never = بلا انتهاء للصلاحية (غير موصى به)
+apikeys-expiry-invalid = أدخل عددًا صحيحًا موجبًا من الأيام.
+apikeys-expiry-too-long = أدخل عددًا صحيحًا من الأيام بين 1 و{ $days }.
 apikeys-rate-limit = حد المعدل (طلبات/دقيقة، فارغ = بلا حد)
 apikeys-rate-limit-aria = حد المعدل
 apikeys-ip-allowlist = قائمة عناوين IP المسموح بها (CIDR/IP، مفصولة بفواصل؛ فارغ = أي عنوان)

@@ -488,6 +488,7 @@ export const KNOWN_KEYS: readonly string[] = [
   'cap.export',
   'cap.import',
   'cap.api_keys',
+  'security.apiKeys.maxLifetimeDays',
   'cap.oauth_apps',
   'cap.rules',
   'cap.rules.forward',

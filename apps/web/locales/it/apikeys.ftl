@@ -50,9 +50,12 @@ apikeys-all-folders = Tutte le cartelle
 apikeys-folder-ids = ID delle cartelle (separati da virgole)
 apikeys-folder-subset-aria = Sottoinsieme di cartelle
 apikeys-constraints = Vincoli
-apikeys-expiry = Scadenza (RFC 3339, vuoto = nessuna scadenza)
-apikeys-expiry-aria = Scadenza
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Durata (giorni)
+apikeys-expiry-recommended = Scegli una durata breve per limitare il tempo di utilizzo di una chiave rubata.
+apikeys-expiry-policy = L’amministratore richiede una scadenza. Il numero massimo di giorni è { $days }.
+apikeys-expiry-never = Senza scadenza (sconsigliato)
+apikeys-expiry-invalid = Inserisci un numero intero positivo di giorni.
+apikeys-expiry-too-long = Inserisci un numero intero di giorni tra 1 e { $days }.
 apikeys-rate-limit = Limite di frequenza (richieste/min, vuoto = illimitato)
 apikeys-rate-limit-aria = Limite di frequenza
 apikeys-ip-allowlist = IP consentiti (CIDR/IP, separati da virgole; vuoto = qualsiasi)

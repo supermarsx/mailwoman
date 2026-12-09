@@ -41,6 +41,12 @@ Users create keys in **Settings** → **API access** → **API keys**.
 3. Copy the key and select **I have saved it**. The key is shown once and cannot
    be retrieved again.
 
+Choose the shortest expiry that covers the job. A key without an expiry can be
+used until someone revokes it, so avoid that option for both API and MCP keys.
+The form suggests up to 90 days and follows shorter administrator limits.
+Administrators can require an expiry and cap the lifetime of new keys at server,
+domain or user scope. Existing keys retain their expiry. [Key lifetime policy](/admin/settings#security.apiKeys.maxLifetimeDays)
+
 ![A new API key shown once, with the warning to copy it now, Copy and I have saved it; the secret itself is greyed out in this image.](/screenshots/security/apikeys-reveal.webp){.mw-crop}
 
 How keys are built and stored:

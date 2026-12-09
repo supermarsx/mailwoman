@@ -1,6 +1,6 @@
 // Scope builder (SPEC §20.1, plan §3 e8). Builds a typed `ApiKeyScope` from the UI:
 // verbs (read/send/delete), account & folder selectors, mail-vs-PIM surface, no-send,
-// expiry, per-key IP allowlist, and rate limit. A narrower scope can never escalate
+// per-key IP allowlist, and rate limit. A narrower scope can never escalate
 // (enforced server-side by `Scope::allows`); this UI just assembles the request.
 
 import { Show, onMount, type JSX } from 'solid-js';
@@ -113,16 +113,6 @@ export function ScopeBuilder(props: ScopeBuilderProps): JSX.Element {
 
       <div class={css.field} role="group" aria-label={t('apikeys-constraints')}>
         <span class={css.subHeading}>{t('apikeys-constraints')}</span>
-        <label class={css.field}>
-          <span class={css.meta}>{t('apikeys-expiry')}</span>
-          <input
-            class={css.input}
-            aria-label={t('apikeys-expiry-aria')}
-            value={props.scope.expiresAt ?? ''}
-            placeholder={t('apikeys-expiry-placeholder')}
-            onInput={(e) => set({ expiresAt: e.currentTarget.value.trim() === '' ? null : e.currentTarget.value.trim() })}
-          />
-        </label>
         <label class={css.field}>
           <span class={css.meta}>{t('apikeys-rate-limit')}</span>
           <input

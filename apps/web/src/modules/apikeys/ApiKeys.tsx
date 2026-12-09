@@ -4,6 +4,7 @@ import {t,isolate,loadCatalog} from '../../i18n';
 import {formatDateTime} from '../../i18n/format.ts';
 import {ApiKeyService,type Fetcher} from './service.ts';
 import {ScopeBuilder,summarizeScope} from './ScopeBuilder.tsx';
+import {createKeyExpiry,KeyExpiryField} from './KeyExpiryField.tsx';
 import {readOnlyScope,type ApiKeyRecord,type ApiKeyScope,type MintedKey} from './types.ts';
 import {toast} from '../../components/toast/index.ts';
 import {Icon} from '../../components/Icon.tsx';
@@ -62,16 +63,20 @@ function OwnedApiKeys(props:ApiKeysProps):JSX.Element {
 }
 function ApiKeyEditor(props:{accountId:string;service:ApiKeyService;onCreated:()=>void;onBack:()=>Promise<unknown>}):JSX.Element {
   const initial=readOnlyScope(props.accountId);
+  const expiry=createKeyExpiry();
   const [label,setLabel]=createSignal(''),[scope,setScope]=createSignal<ApiKeyScope>(initial);
   const [minted,setMinted]=createSignal<MintedKey|null>(null),[busy,setBusy]=createSignal(false),[error,setError]=createSignal('');
   let disposed=false;onCleanup(()=>{disposed=true;setMinted(null);});
-  const guard=useEditorGuard(()=>busy()||!!minted()||!!label()||JSON.stringify(scope())!==JSON.stringify(initial),busy);
+  const guard=useEditorGuard(()=>busy()||!!minted()||!!label()||expiry.changed()||JSON.stringify(scope())!==JSON.stringify(initial),busy);
   async function create():Promise<void>{
     if(busy()||minted())return;
     if(!label().trim()){setError(t('apikeys-error-need-label'));return;}
-    setError('');setBusy(true);
-    try{const result=await props.service.create({label:label().trim(),accountId:props.accountId,scope:scope()});if(disposed)return;setMinted(result);setLabel('');setScope(initial);props.onCreated();}
-    catch(cause){if(!disposed)toast.error(cause instanceof Error?cause.message:t('apikeys-error-create'));}
+    setError('');
+    const expiresAt=expiry.expiresAt();
+    if(expiresAt===undefined)return;
+    setBusy(true);
+    try{const result=await props.service.create({label:label().trim(),accountId:props.accountId,scope:{...scope(),expiresAt}});if(disposed)return;setMinted(result);setLabel('');setScope(initial);props.onCreated();}
+    catch(cause){if(!disposed&&!expiry.showPolicyError(cause))toast.error(cause instanceof Error?cause.message:t('apikeys-error-create'));}
     finally{if(!disposed)setBusy(false);}
   }
   async function copy(secret:string):Promise<void>{
@@ -83,6 +88,7 @@ function ApiKeyEditor(props:{accountId:string;service:ApiKeyService;onCreated:()
     <Show when={minted()} fallback={<form class={layout.form} onSubmit={event=>{event.preventDefault();void create();}}>
       <fieldset class={layout.fields} disabled={busy()}>
         <label class={css.field}><span class={css.subHeading}>{t('apikeys-label')}</span><input class={`${css.input} ${layout.control}`} value={label()} placeholder={t('apikeys-label-placeholder')} aria-label={t('apikeys-label-aria')} onInput={event=>setLabel(event.currentTarget.value)}/></label>
+        <KeyExpiryField expiry={expiry}/>
         <ScopeBuilder scope={scope()} onChange={setScope}/>
         <Show when={error()}><p class={css.error} role="alert">{error()}</p></Show>
         <div class={css.row}><button type="submit" class={css.button}><Icon name="key"/>{t('apikeys-create')}</button><button type="button" class={css.ghost} onClick={()=>void guard.leave(async()=>{await props.onBack();})}>{t('common-cancel')}</button></div>

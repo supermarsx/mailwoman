@@ -55,9 +55,12 @@ apikeys-all-folders = All folders
 apikeys-folder-ids = Folder ids (comma-separated)
 apikeys-folder-subset-aria = Folder subset
 apikeys-constraints = Constraints
-apikeys-expiry = Expiry (RFC 3339, empty = no expiry)
-apikeys-expiry-aria = Expiry
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Lifetime (days)
+apikeys-expiry-recommended = Use a short lifetime to limit how long a stolen key can be used.
+apikeys-expiry-policy = Your administrator requires an expiry. The maximum number of days is { $days }.
+apikeys-expiry-never = No expiry (not recommended)
+apikeys-expiry-invalid = Enter a positive whole number of days.
+apikeys-expiry-too-long = Enter a whole number of days between 1 and { $days }.
 apikeys-rate-limit = Rate limit (requests/min, empty = unlimited)
 apikeys-rate-limit-aria = Rate limit
 apikeys-ip-allowlist = IP allowlist (CIDR/IP, comma-separated; empty = any)

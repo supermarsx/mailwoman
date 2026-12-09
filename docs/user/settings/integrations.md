@@ -67,7 +67,7 @@ API keys are scoped. Each key is hashed at rest, shown once and individually rev
 | **Surface** | **Mail**, **PIM (calendar / tasks / notes / contacts)** and **Manage Sieve scripts**. Mail is ticked to start with. |
 | **Accounts** | **All accounts**, or only the account you are in. |
 | **Folders** | **All folders**, or a comma-separated list of folder ids. |
-| **Expiry (RFC 3339, empty = no expiry)** | When the key stops working, for example `2026-12-31T00:00:00Z`. |
+| **Lifetime (days)** | How many days the key works after creation. The form suggests 90 days or your administrator's lower limit. Choose the shortest lifetime that works. **No expiry (not recommended)** is available only when your administrator permits it. |
 | **Rate limit (requests/min, empty = unlimited)** | A request cap for the key. |
 | **IP allowlist (CIDR/IP, comma-separated; empty = any)** | Only these addresses may use the key. |
 
@@ -77,7 +77,7 @@ Creating a key requires a fresh security confirmation and creates a notice in [N
 
 ![The MCP keys card: a label, a checkbox for each tool, and the Create MCP key button.](/screenshots/user-settings/integrations-mcp-keys.webp){.mw-crop}
 
-An MCP key lets an AI agent use the Model Context Protocol to work with your account with exactly the tools you choose. Mail bodies returned to the agent are labelled untrusted input, and each tool is granted individually. Enter a **Label**, tick at least one tool, and select **Create MCP key**. The secret is shown once.
+An MCP key lets an AI agent use the Model Context Protocol to work with your account with exactly the tools you choose. Mail bodies returned to the agent are labelled untrusted input, and each tool is granted individually. Enter a **Label**, tick at least one tool, choose a **Lifetime (days)**, and select **Create MCP key**. The same lifetime policy applies to API and MCP keys. The secret is shown once.
 
 | Tool | What it allows |
 |---|---|
@@ -92,7 +92,7 @@ An MCP key lets an AI agent use the Model Context Protocol to work with your acc
 | **Write tasks** | Create or update tasks. |
 | **Read contacts** | Read contacts. |
 
-API keys and MCP keys are stored as records and have no entry in the settings reference. See [Model Context Protocol access](/security/mcp) and [API keys and OAuth](/security/api-keys-oauth).
+The administrator can cap the lifetime of new keys. See [API key lifetime policy](/admin/settings#security.apiKeys.maxLifetimeDays), [Model Context Protocol access](/security/mcp) and [API keys and OAuth](/security/api-keys-oauth).
 
 ## Troubleshooting
 

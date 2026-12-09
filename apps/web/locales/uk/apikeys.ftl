@@ -50,9 +50,12 @@ apikeys-all-folders = Усі теки
 apikeys-folder-ids = Ідентифікатори тек (через кому)
 apikeys-folder-subset-aria = Вибрані теки
 apikeys-constraints = Обмеження
-apikeys-expiry = Термін дії (RFC 3339, порожньо = безстроково)
-apikeys-expiry-aria = Термін дії
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Термін дії (у днях)
+apikeys-expiry-recommended = Виберіть короткий термін дії, щоб обмежити час, протягом якого можна скористатися викраденим ключем.
+apikeys-expiry-policy = Адміністратор вимагає вказати термін дії. Максимальна кількість днів — { $days }.
+apikeys-expiry-never = Безстроково (не рекомендовано)
+apikeys-expiry-invalid = Введіть додатне ціле число днів.
+apikeys-expiry-too-long = Введіть ціле число днів від 1 до { $days }.
 apikeys-rate-limit = Обмеження частоти (запитів/хв, порожньо = без обмежень)
 apikeys-rate-limit-aria = Обмеження частоти
 apikeys-ip-allowlist = Список дозволених IP (CIDR/IP через кому; порожньо = будь-які)

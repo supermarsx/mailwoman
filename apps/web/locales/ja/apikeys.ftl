@@ -50,9 +50,12 @@ apikeys-all-folders = すべてのフォルダー
 apikeys-folder-ids = フォルダー ID（カンマ区切り）
 apikeys-folder-subset-aria = 対象フォルダー
 apikeys-constraints = 制約
-apikeys-expiry = 有効期限（RFC 3339、空欄 = 無期限）
-apikeys-expiry-aria = 有効期限
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = 有効期間（日数）
+apikeys-expiry-recommended = キーが盗まれた場合に使われる期間を抑えるため、有効期間は短く設定してください。
+apikeys-expiry-policy = 管理者は有効期限の設定を必須にしています。上限は { $days } 日です。
+apikeys-expiry-never = 無期限（非推奨）
+apikeys-expiry-invalid = 日数を正の整数で入力してください。
+apikeys-expiry-too-long = 1 から { $days } までの整数で日数を入力してください。
 apikeys-rate-limit = レート制限（リクエスト/分、空欄 = 無制限）
 apikeys-rate-limit-aria = レート制限
 apikeys-ip-allowlist = IP 許可リスト（CIDR/IP、カンマ区切り、空欄 = すべて）

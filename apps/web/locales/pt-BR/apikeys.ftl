@@ -50,9 +50,12 @@ apikeys-all-folders = Todas as pastas
 apikeys-folder-ids = IDs das pastas (separados por vírgula)
 apikeys-folder-subset-aria = Subconjunto de pastas
 apikeys-constraints = Restrições
-apikeys-expiry = Expiração (RFC 3339, vazio = sem expiração)
-apikeys-expiry-aria = Expiração
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Validade (dias)
+apikeys-expiry-recommended = Use um período curto para limitar o tempo de uso de uma chave roubada.
+apikeys-expiry-policy = Seu administrador exige uma data de expiração. O número máximo de dias é { $days }.
+apikeys-expiry-never = Sem expiração (não recomendado)
+apikeys-expiry-invalid = Digite um número inteiro positivo de dias.
+apikeys-expiry-too-long = Digite um número inteiro de dias entre 1 e { $days }.
 apikeys-rate-limit = Limite de taxa (solicitações/min, vazio = ilimitado)
 apikeys-rate-limit-aria = Limite de taxa
 apikeys-ip-allowlist = Lista de IPs permitidos (CIDR/IP, separados por vírgula; vazio = qualquer)

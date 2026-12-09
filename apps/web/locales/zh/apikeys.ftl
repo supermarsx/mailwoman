@@ -50,9 +50,12 @@ apikeys-all-folders = 所有文件夹
 apikeys-folder-ids = 文件夹 ID（以逗号分隔）
 apikeys-folder-subset-aria = 文件夹子集
 apikeys-constraints = 限制条件
-apikeys-expiry = 过期时间（RFC 3339，留空 = 永不过期）
-apikeys-expiry-aria = 过期时间
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = 有效期（天）
+apikeys-expiry-recommended = 请设置较短的有效期，限制密钥被盗后可使用的时间。
+apikeys-expiry-policy = 管理员要求设置过期时间。有效期最多为 { $days } 天。
+apikeys-expiry-never = 永不过期（不推荐）
+apikeys-expiry-invalid = 请输入大于零的整数天数。
+apikeys-expiry-too-long = 请输入 1 到 { $days } 之间的整数天数。
 apikeys-rate-limit = 速率限制（每分钟请求数，留空 = 不限制）
 apikeys-rate-limit-aria = 速率限制
 apikeys-ip-allowlist = IP 允许列表（CIDR/IP，以逗号分隔；留空 = 任意）

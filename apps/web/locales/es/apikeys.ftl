@@ -50,9 +50,12 @@ apikeys-all-folders = Todas las carpetas
 apikeys-folder-ids = ID de carpetas (separados por comas)
 apikeys-folder-subset-aria = Subconjunto de carpetas
 apikeys-constraints = Restricciones
-apikeys-expiry = Caducidad (RFC 3339, vacío = sin caducidad)
-apikeys-expiry-aria = Caducidad
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Validez (días)
+apikeys-expiry-recommended = Elige un periodo de validez corto para limitar el tiempo de uso de una clave robada.
+apikeys-expiry-policy = Tu administrador exige una fecha de caducidad. El máximo de días es { $days }.
+apikeys-expiry-never = Sin caducidad (no recomendado)
+apikeys-expiry-invalid = Introduce un número entero positivo de días.
+apikeys-expiry-too-long = Introduce un número entero de días entre 1 y { $days }.
 apikeys-rate-limit = Límite de frecuencia (solicitudes/min, vacío = ilimitado)
 apikeys-rate-limit-aria = Límite de frecuencia
 apikeys-ip-allowlist = Lista de IP permitidas (CIDR/IP, separadas por comas; vacío = cualquiera)

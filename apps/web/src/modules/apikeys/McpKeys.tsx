@@ -10,6 +10,7 @@
 import { createSignal, For, Show, onMount, type JSX } from 'solid-js';
 import { t, loadCatalog } from '../../i18n';
 import { ApiKeyService, type Fetcher } from './service.ts';
+import { createKeyExpiry, KeyExpiryField } from './KeyExpiryField.tsx';
 import { MCP_TOOLS, readOnlyScope, type ApiKeyScope, type MintedKey } from './types.ts';
 import { toast } from '../../components/toast/index.ts';
 import * as css from './styles.css.ts';
@@ -37,6 +38,7 @@ function withTool(scope: ApiKeyScope, toolId: string, on: boolean, sends: boolea
 export function McpKeys(props: McpKeysProps): JSX.Element {
   onMount(() => void loadCatalog('apikeys'));
   const service = new ApiKeyService(props.fetcher);
+  const expiry = createKeyExpiry();
   const [label, setLabel] = createSignal('');
 
   async function copySecret(secret: string): Promise<void> {
@@ -57,8 +59,8 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
   const sendGranted = (): boolean => scope().mcpTools.includes('mail.send');
 
   async function onCreate(): Promise<void> {
+    if (busy() || minted()) return;
     setError('');
-    setMinted(null);
     if (label().trim() === '') {
       setError(t('apikeys-mcp-error-need-label'));
       return;
@@ -67,13 +69,16 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
       setError(t('apikeys-mcp-error-need-tool'));
       return;
     }
+    const expiresAt = expiry.expiresAt();
+    if (expiresAt === undefined) return;
     setBusy(true);
     try {
-      setMinted(await service.create({ label: label().trim(), accountId: props.accountId, scope: scope() }));
+      setMinted(await service.create({ label: label().trim(), accountId: props.accountId, scope: { ...scope(), expiresAt } }));
       setLabel('');
       setScope({ ...readOnlyScope(props.accountId), mcpTools: [] });
+      expiry.reset();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t('apikeys-mcp-error-create'));
+      if (!expiry.showPolicyError(e)) toast.error(e instanceof Error ? e.message : t('apikeys-mcp-error-create'));
     } finally {
       setBusy(false);
     }
@@ -95,6 +100,8 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
             onInput={(e) => setLabel(e.currentTarget.value)}
           />
         </label>
+
+        <KeyExpiryField expiry={expiry} disabled={busy() || !!minted()} />
 
         <span class={css.subHeading}>{t('apikeys-tools')}</span>
         <div class={css.grid} role="group" aria-label={t('apikeys-tools-group')}>
@@ -132,7 +139,7 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
           </div>
         </Show>
 
-        <button type="button" class={css.button} disabled={busy()} onClick={() => void onCreate()}>
+        <button type="button" class={css.button} disabled={busy() || !!minted()} onClick={() => void onCreate()}>
           {t('apikeys-mcp-create')}
         </button>
 
@@ -163,7 +170,6 @@ export function McpKeys(props: McpKeysProps): JSX.Element {
           )}
         </Show>
 
-        {/* The field check stays here; a failed request is a toast (t32 f39). */}
         <Show when={error() !== ''}>
           <p class={css.error} role="alert">
             {error()}

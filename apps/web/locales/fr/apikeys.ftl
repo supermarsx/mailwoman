@@ -50,9 +50,12 @@ apikeys-all-folders = Tous les dossiers
 apikeys-folder-ids = Identifiants de dossiers (séparés par des virgules)
 apikeys-folder-subset-aria = Sous-ensemble de dossiers
 apikeys-constraints = Contraintes
-apikeys-expiry = Expiration (RFC 3339, vide = aucune expiration)
-apikeys-expiry-aria = Expiration
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Durée de validité (en jours)
+apikeys-expiry-recommended = Choisissez une durée courte pour limiter le temps pendant lequel une clé volée peut être utilisée.
+apikeys-expiry-policy = Votre administrateur exige une expiration. Le nombre maximal de jours est de { $days }.
+apikeys-expiry-never = Sans expiration (déconseillé)
+apikeys-expiry-invalid = Saisissez un nombre entier positif de jours.
+apikeys-expiry-too-long = Saisissez un nombre entier de jours compris entre 1 et { $days }.
 apikeys-rate-limit = Limite de débit (requêtes/min, vide = illimité)
 apikeys-rate-limit-aria = Limite de débit
 apikeys-ip-allowlist = Liste d’IP autorisées (CIDR/IP, séparées par des virgules ; vide = toutes)

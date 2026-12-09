@@ -50,9 +50,12 @@ apikeys-all-folders = Все папки
 apikeys-folder-ids = Идентификаторы папок (через запятую)
 apikeys-folder-subset-aria = Подмножество папок
 apikeys-constraints = Ограничения
-apikeys-expiry = Срок действия (RFC 3339, пусто = бессрочно)
-apikeys-expiry-aria = Срок действия
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Срок действия (в днях)
+apikeys-expiry-recommended = Выберите короткий срок действия, чтобы сократить время, в течение которого можно использовать украденный ключ.
+apikeys-expiry-policy = Администратор требует указать срок действия. Максимальное количество дней — { $days }.
+apikeys-expiry-never = Бессрочно (не рекомендуется)
+apikeys-expiry-invalid = Введите положительное целое число дней.
+apikeys-expiry-too-long = Введите целое число дней от 1 до { $days }.
 apikeys-rate-limit = Ограничение частоты (запросов/мин, пусто = без ограничений)
 apikeys-rate-limit-aria = Ограничение частоты
 apikeys-ip-allowlist = Разрешённые IP (CIDR/IP через запятую; пусто = любые)

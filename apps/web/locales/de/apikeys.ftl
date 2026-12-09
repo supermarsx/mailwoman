@@ -50,9 +50,12 @@ apikeys-all-folders = Alle Ordner
 apikeys-folder-ids = Ordner-IDs (durch Kommas getrennt)
 apikeys-folder-subset-aria = Ordnerauswahl
 apikeys-constraints = Einschränkungen
-apikeys-expiry = Ablauf (RFC 3339, leer = kein Ablauf)
-apikeys-expiry-aria = Ablauf
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Gültigkeitsdauer (Tage)
+apikeys-expiry-recommended = Wählen Sie eine kurze Laufzeit, damit ein gestohlener Schlüssel nur begrenzt genutzt werden kann.
+apikeys-expiry-policy = Ihre Administration verlangt ein Ablaufdatum. Die Höchstdauer in Tagen beträgt { $days }.
+apikeys-expiry-never = Ohne Ablaufdatum (nicht empfohlen)
+apikeys-expiry-invalid = Geben Sie eine positive ganze Zahl von Tagen ein.
+apikeys-expiry-too-long = Geben Sie eine ganze Zahl zwischen 1 und { $days } ein.
 apikeys-rate-limit = Ratenbegrenzung (Anfragen/Min., leer = unbegrenzt)
 apikeys-rate-limit-aria = Ratenbegrenzung
 apikeys-ip-allowlist = IP-Zulassungsliste (CIDR/IP, durch Kommas getrennt; leer = alle)

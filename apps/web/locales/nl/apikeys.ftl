@@ -50,9 +50,12 @@ apikeys-all-folders = Alle mappen
 apikeys-folder-ids = Map-id's (kommagescheiden)
 apikeys-folder-subset-aria = Selectie van mappen
 apikeys-constraints = Beperkingen
-apikeys-expiry = Vervaldatum (RFC 3339, leeg = verloopt niet)
-apikeys-expiry-aria = Vervaldatum
-apikeys-expiry-placeholder = 2026-12-31T00:00:00Z
+apikeys-expiry = Geldigheidsduur (dagen)
+apikeys-expiry-recommended = Kies een korte looptijd om te beperken hoe lang een gestolen sleutel gebruikt kan worden.
+apikeys-expiry-policy = Je beheerder vereist een vervaldatum. Het maximale aantal dagen is { $days }.
+apikeys-expiry-never = Geen vervaldatum (afgeraden)
+apikeys-expiry-invalid = Voer een positief geheel aantal dagen in.
+apikeys-expiry-too-long = Voer een geheel aantal dagen tussen 1 en { $days } in.
 apikeys-rate-limit = Snelheidslimiet (verzoeken/min, leeg = onbeperkt)
 apikeys-rate-limit-aria = Snelheidslimiet
 apikeys-ip-allowlist = Toegestane IP-adressen (CIDR/IP, kommagescheiden; leeg = alle)
