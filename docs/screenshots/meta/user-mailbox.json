@@ -324,17 +324,18 @@
     },
     "folder-tab": {
       "hash": "e6529ac95c290465",
-      "bytes": 52902,
+      "bytes": 51838,
       "width": 1440,
       "height": 900,
       "quality": 0.9,
       "kind": "full",
-      "commit": "1a34df22",
+      "commit": "aea9d698f",
       "stack": "E",
-      "web": "f435a2aaa9e57755",
-      "webRevision": "eef765c3+local changes",
-      "webBuiltAt": "2026-11-23T04:00:00.491Z",
-      "serverBuilt": "2026-11-21T06:28:40.506Z"
+      "web": "mw-current-web-final",
+      "webRevision": "unknown",
+      "webBuiltAt": "2026-12-09T21:48:44.106Z",
+      "webGiven": true,
+      "serverBuilt": "2026-12-09T21:22:00.366Z"
     },
     "folders-create": {
       "hash": "abe47e8b662e069f",

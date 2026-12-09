@@ -1,7 +1,15 @@
 import {style,globalStyle} from '@vanilla-extract/css';
 import {vars} from '../theme/contract.css.ts';
 export const pane=style({display:'flex',flexDirection:'column',height:'100%',minHeight:0,minWidth:0});
-export const toolbar=style({display:'flex',alignItems:'center',justifyContent:'space-between',gap:'.5rem',padding:'.5rem',flexWrap:'wrap',flexShrink:0});
+const toolbar=style({display:'flex',alignItems:'center',gap:vars.space[2],padding:`${vars.space[1]} ${vars.space[2]}`,flexWrap:'wrap',flexShrink:0});
+export const headingBar=style([toolbar,{borderBlockEnd:`${vars.border.hair} solid ${vars.color.border}`}]);
+export const footer=style([toolbar,{borderBlockStart:`${vars.border.hair} solid ${vars.color.border}`}]);
+export const title=style({margin:0,fontSize:'1rem',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'});
+export const actions=style({display:'flex',alignItems:'center',flexWrap:'wrap',gap:vars.space[1]});
+export const pagination=style([actions,{flexWrap:'nowrap'}]);
+export const button=style({selectors:{'&&':{minHeight:32,padding:`0 ${vars.space[2]}`,gap:vars.space[1]}},'@media':{'(pointer: coarse)':{selectors:{'&&':{minHeight:44}}}}});
+export const pageButton=style([button,{selectors:{'&&&':{minWidth:32,padding:0,justifyContent:'center'}},'@media':{'(pointer: coarse)':{selectors:{'&&&':{minWidth:44}}}}}]);
+export const status=style({fontSize:'0.8rem',color:vars.color.textDim,fontVariantNumeric:'tabular-nums'});
 export const confirmation=style({padding:'.5rem',border:`2px solid ${vars.color.warning}`,background:vars.color.surface,color:vars.color.text});
 export const viewport=style({overflow:'auto',flex:'1 1 0',minHeight:0,padding:0});
 export const list=style({listStyle:'none',margin:0,padding:0});

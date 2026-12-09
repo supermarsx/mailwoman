@@ -27,6 +27,7 @@ import {loadCatalog,t} from '../i18n/index.ts';
 import type {Email} from '../api/jmap-types.ts';
 import * as css from './folderPane.css.ts';
 import {ACTION_ICONS} from '../actionIcons.ts';
+import {Icon} from './Icon.tsx';
 
 export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:string;active:boolean;selecting?:boolean;onSelectionModeChange?:(enabled:boolean)=>void;/** Shown beside a message opened from it (t51): next/previous still walk this list. */companion?:boolean;onOpen:(id:string)=>void;registerRefresh?:(refresh:()=>void)=>void;beforeGlobalAction?:()=>void}):JSX.Element{
  const app=useApp();
@@ -114,7 +115,15 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
   if(next!==null){event.preventDefault();const target=rows[Math.max(0,Math.min(rows.length-1,next))];target?.focus();if(modifierSelectionEnabled()&&event.shiftKey&&target?.dataset['folderMessage'])view.select(target.dataset['folderMessage'],true);}
  }
  return <div class={`${css.pane} list`} style={folderViewStyle(app.density(),props.mailboxId)} data-list-style={folderViewValue('style',props.mailboxId)} data-view-highlight={folderViewValue('highlight',props.mailboxId)}>
-  <header class={css.toolbar}><h2>{box()?.name??t('folder-tabs-unavailable')}</h2><button type="button" class="btn btn--ghost" disabled={disabled()} onClick={()=>void manualRefresh()}>{t('folder-tabs-refresh')}</button><button type="button" class="btn btn--ghost" disabled={disabled()||!view.messages().length} onClick={view.selectAll}>{t('folder-tabs-select-page')}</button><Show when={box()&&canRename(box()!)}><button ref={renameButton} type="button" class="btn btn--ghost" disabled={!admitted()} onClick={()=>setRenaming(true)}>{t('rename-folder-action')}</button></Show><Show when={box()&&canEmpty(box()!)}><button type="button" class="btn btn--ghost" disabled={disabled()} onClick={()=>setEmptying(true)}>{t('empty-folder-action')}</button></Show></header>
+  <header class={css.headingBar}>
+   <h2 class={css.title} title={box()?.name}>{box()?.name??t('folder-tabs-unavailable')}</h2>
+   <div class={css.actions}>
+    <button type="button" class={`btn btn--ghost ${css.button}`} disabled={disabled()} onClick={()=>void manualRefresh()}><Icon name="refresh"/>{t('folder-tabs-refresh')}</button>
+    <button type="button" class={`btn btn--ghost ${css.button}`} disabled={disabled()||!view.messages().length} onClick={view.selectAll}><Icon name="bulkSelect"/>{t('folder-tabs-select-page')}</button>
+    <Show when={box()&&canRename(box()!)}><button ref={renameButton} type="button" class={`btn btn--ghost ${css.button}`} disabled={!admitted()} onClick={()=>setRenaming(true)}><Icon name="edit"/>{t('rename-folder-action')}</button></Show>
+    <Show when={box()&&canEmpty(box()!)}><button type="button" class={`btn btn--ghost ${css.button}`} disabled={disabled()} onClick={()=>setEmptying(true)}><Icon name="emptyFolder"/>{t('empty-folder-action')}</button></Show>
+   </div>
+  </header>
   <Show when={renaming()&&box()&&renameContext()}>{context=><RenameFolderDialog box={box()!} context={context()} {...(viewport?.ownerDocument&&viewport.ownerDocument!==document?{mount:viewport.ownerDocument.body}:{})} onClose={()=>{setRenaming(false);queueMicrotask(()=>renameButton?.focus());}}/>}</Show>
   <Show when={emptying()&&box()&&emptyAbility()}>{ability=><EmptyFolderDialog box={box()!} ability={ability()} onClose={()=>setEmptying(false)} onEmptied={()=>{view.retainSelection([]);void reconcile();}}/>}</Show>
   <Show when={confirmDelete()}>{ids=><ConfirmDialog open title={t('folder-tabs-permanent-title')} body={t('folder-tabs-permanent-confirm',{count:ids().length})} confirmLabel={t('mail-trash-permanent')} cancelLabel={t('folder-tabs-cancel')} mount={viewport?.ownerDocument.body} onCancel={()=>setConfirmDelete(null)} onConfirm={confirmPermanent}/>}</Show>
@@ -137,6 +146,12 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
   </div>
   <SelectionBar count={view.selection().size} total={view.messages().length} selectAll={view.selectAll} clear={()=>{view.retainSelection([]);props.onSelectionModeChange?.(false);}} actions={barActions()} busy={busy()} returnFocus={focusList} scope={`${props.mailboxId}:${view.position()}`}/>
   </div>
-  <footer class={css.toolbar}><button type="button" class="btn" disabled={disabled()||view.position()===0} onClick={()=>void view.load(Math.max(0,view.position()-100))}>{t('folder-tabs-previous')}</button><span role="status">{t('folder-tabs-position',{start:view.messages().length?view.position()+1:0,end:view.position()+view.messages().length,total:view.total()??'?',selected:view.selection().size})}</span><button type="button" class="btn" disabled={disabled()||(view.total()===null?view.messages().length<100:view.position()+view.messages().length>=view.total()!)} onClick={()=>void view.load(view.position()+100)}>{t('folder-tabs-next')}</button></footer>
+  <footer class={css.footer}>
+   <div class={css.pagination}>
+    <button type="button" class={`btn ${css.pageButton}`} aria-label={t('folder-tabs-previous')} title={t('folder-tabs-previous')} disabled={disabled()||view.position()===0} onClick={()=>void view.load(Math.max(0,view.position()-100))}><Icon name="chevronLeft"/></button>
+    <button type="button" class={`btn ${css.pageButton}`} aria-label={t('folder-tabs-next')} title={t('folder-tabs-next')} disabled={disabled()||(view.total()===null?view.messages().length<100:view.position()+view.messages().length>=view.total()!)} onClick={()=>void view.load(view.position()+100)}><Icon name="chevron"/></button>
+   </div>
+   <span role="status" class={css.status}>{t('folder-tabs-position',{start:view.messages().length?view.position()+1:0,end:view.position()+view.messages().length,total:view.total()??'?',selected:view.selection().size})}</span>
+  </footer>
  </div>;
 }
