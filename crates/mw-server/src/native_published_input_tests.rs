@@ -979,29 +979,169 @@ fn guard_snapshot_witness_counts_activity_only_in_bounded_mode() {
 }
 
 #[test]
-fn postgres_declared_read_uses_guard_inputs_and_rejects_revocation_before_dispatch() {
-    use crate::{published_guard_context, request_inputs::snapshot::{pg_tests, test_control as snap}};
-    let Some(dsn) = pg_tests::pg_dsn() else { return };
+fn postgres_declared_read_reuses_ordinary_context_until_revocation() {
+    use crate::request_inputs::{
+        snapshot::{pg_tests, test_control as snap},
+        test_control as inputs,
+    };
+    let Some(dsn) = pg_tests::pg_dsn() else {
+        return;
+    };
     run_fixture(move || async move {
         let f = Fixture::new_on(Some(pg_tests::pg_schema(&dsn).await)).await;
         let expected = f.send(true).await;
         assert_eq!(expected.0, StatusCode::OK);
+        let authority = f
+            .writer
+            .session_storage_authority(&f.session)
+            .await
+            .unwrap()
+            .unwrap();
+        let bound = mw_store::authority_publication::mirror::DEFAULT_STALENESS;
+        let mode = crate::request_inputs::snapshot::Mode::Bounded(bound);
         let declared = || {
             let mut request = snapcase::mail(&f);
-            request.headers_mut().insert("x-mailwoman-read-shape", "native-metadata-v1".parse().unwrap());
+            request.headers_mut().insert(
+                "x-mailwoman-read-shape",
+                "native-metadata-v1".parse().unwrap(),
+            );
+            request
+                .headers_mut()
+                .insert("x-mailwoman-account", f.account.parse().unwrap());
+            request
+                .headers_mut()
+                .insert("x-mailwoman-storage-authority", authority.parse().unwrap());
             request
         };
-        let request = |mode| published_guard_context::test_control::count(snap::with_mode(
-            mode, test_control::count_published(f.router.clone().oneshot(declared()))
-        ));
-        let ((off, _), used) = request(snapcase::OFF).await;
-        assert_eq!(off.unwrap().status(), StatusCode::OK);
-        assert_eq!(used, 0);
-        let mut ready = false;
-        for _ in 0..200 {
-            let ((reply, _), used) = request(snapcase::SHORT).await;
+        let send = |request| {
+            snap::measure(snap::with_mode(
+                mode,
+                inputs::measure(
+                    true,
+                    test_control::count_published(f.router.clone().oneshot(request)),
+                ),
+            ))
+        };
+        let mut reused = false;
+        let mut last = None;
+        for _ in 0..400 {
+            let (((reply, dispatch), input), snapshot) = send(declared()).await;
             let reply = reply.unwrap();
             assert_eq!(reply.status(), StatusCode::OK);
+            if input.frames_ready > 0 && snapshot.reused > 0 && snapshot.fresh == 0 {
+                assert_eq!(dispatch.ordinary_dispatches, 1);
+                assert_eq!(dispatch.dispatches + dispatch.prepared_results, 0);
+                let bytes = to_bytes(reply.into_body(), 4 * 1024 * 1024).await.unwrap();
+                assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), expected.1);
+                reused = true;
+                break;
+            }
+            last = Some((dispatch, input, snapshot));
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(
+            reused,
+            "declared requests alone should warm and reuse the ordinary context: {last:?}"
+        );
+
+        let mut wrong_target = declared();
+        wrong_target.headers_mut().insert(
+            "x-mailwoman-storage-authority",
+            "wrong-authority".parse().unwrap(),
+        );
+        let (((reply, dispatch), _), _) = send(wrong_target).await;
+        assert_eq!(reply.unwrap().status(), StatusCode::CONFLICT);
+        assert_eq!(
+            dispatch.ordinary_dispatches
+                + dispatch.dispatches
+                + dispatch.prepared_results
+                + dispatch.restart_dispatches,
+            0
+        );
+
+        let mut invalid = declared();
+        *invalid.body_mut() = Body::from("{}");
+        let (((reply, dispatch), _), _) = send(invalid).await;
+        assert_eq!(reply.unwrap().status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            dispatch.ordinary_dispatches
+                + dispatch.dispatches
+                + dispatch.prepared_results
+                + dispatch.restart_dispatches,
+            0
+        );
+
+        f.writer.delete_session(&f.session).await.unwrap();
+        tokio::time::sleep(bound).await;
+        let (((reply, dispatch), _), _) = send(declared()).await;
+        assert!(!reply.unwrap().status().is_success());
+        assert_eq!(
+            dispatch.ordinary_dispatches
+                + dispatch.dispatches
+                + dispatch.prepared_results
+                + dispatch.restart_dispatches,
+            0
+        );
+    });
+}
+
+#[test]
+fn postgres_declared_read_uses_guard_inputs_and_rejects_revocation_before_dispatch() {
+    use crate::{
+        published_guard_context,
+        request_inputs::{
+            snapshot::{pg_tests, test_control as snap},
+            test_control as inputs,
+        },
+    };
+    let Some(dsn) = pg_tests::pg_dsn() else {
+        return;
+    };
+    run_fixture(move || async move {
+        let f = Fixture::new_on(Some(pg_tests::pg_schema(&dsn).await)).await;
+        policy(
+            &f.writer,
+            "performance.preparedMail",
+            serde_json::to_value(mw_engine::PreparedMailOptions {
+                enabled: true,
+                ..Default::default()
+            })
+            .unwrap(),
+        )
+        .await;
+        let expected = f.send(true).await;
+        assert_eq!(expected.0, StatusCode::OK);
+        let declared = || {
+            let mut request = snapcase::mail(&f);
+            request.headers_mut().insert(
+                "x-mailwoman-read-shape",
+                "native-metadata-v1".parse().unwrap(),
+            );
+            request
+        };
+        let request = |mode| {
+            published_guard_context::test_control::count(snap::with_mode(
+                mode,
+                inputs::measure(
+                    true,
+                    test_control::count_published(f.router.clone().oneshot(declared())),
+                ),
+            ))
+        };
+        let (((off, _), _), used) = request(snapcase::OFF).await;
+        assert_eq!(off.unwrap().status(), StatusCode::OK);
+        assert_eq!(used, 0);
+        snapcase::started(&f, snapcase::SHORT).await;
+        snapcase::reusing(&f, snapcase::SHORT, || snapcase::mail(&f)).await;
+        let mut ready = false;
+        for _ in 0..200 {
+            let (((reply, _), inputs), used) = request(snapcase::SHORT).await;
+            let reply = reply.unwrap();
+            assert_eq!(reply.status(), StatusCode::OK);
+            assert_eq!(
+                inputs.frames_ready, 0,
+                "prepared mail keeps the declared admission path"
+            );
             if used != 0 {
                 let body = to_bytes(reply.into_body(), 4 * 1024 * 1024).await.unwrap();
                 assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), expected.1);
@@ -1010,7 +1150,10 @@ fn postgres_declared_read_uses_guard_inputs_and_rejects_revocation_before_dispat
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        assert!(ready, "declared PostgreSQL request must consume published guard inputs");
+        assert!(
+            ready,
+            "declared PostgreSQL request must consume published guard inputs"
+        );
 
         let pause = test_control::pause(test_control::Stage::BeforeConnector, &f.session);
         let pending = request(snapcase::SHORT);
@@ -1021,12 +1164,22 @@ fn postgres_declared_read_uses_guard_inputs_and_rejects_revocation_before_dispat
         }
         f.writer.delete_session(&f.session).await.unwrap();
         pause.release.notify_one();
-        let ((reply, counts), used) = pending.await;
-        assert_ne!(used, 0, "the revoked request had borrowed the published inputs");
+        let (((reply, counts), _), used) = pending.await;
+        assert_ne!(
+            used, 0,
+            "the revoked request had borrowed the published inputs"
+        );
         assert!(!reply.unwrap().status().is_success());
-        assert_eq!(counts.dispatches + counts.ordinary_dispatches + counts.prepared_results, 0);
+        assert_eq!(
+            counts.dispatches
+                + counts.ordinary_dispatches
+                + counts.prepared_results
+                + counts.restart_dispatches,
+            0
+        );
     });
 }
+
 // t49pg-e2: PostgreSQL. Mode off keeps today's path (the published lookup is
 // never consulted). Bounded mode with a live mirror serves the same reply
 // from the published entry, with a certified reuse once the mirror is fresh.

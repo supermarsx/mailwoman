@@ -99,18 +99,21 @@ struct Scope {
     body: Mutex<Option<[u8; 32]>>,
 }
 tokio::task_local! {static SCOPE:Arc<Scope>;}
-pub(crate) async fn layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
+pub(crate) fn declared(request: &Request) -> bool {
     let c = contract();
-    let declared = request.method().as_str() == c.method
+    request.method().as_str() == c.method
         && request.uri().path() == c.path
         && request
             .headers()
             .get(c.header.as_str())
             .and_then(|v| v.to_str().ok())
-            == Some(c.value.as_str());
-    if !declared {
+            == Some(c.value.as_str())
+}
+pub(crate) async fn layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if !declared(&request) {
         return next.run(request).await;
     }
+    let c = contract();
     let h = request.headers();
     // A WS original-router request has an exact in-memory Body size without a
     // wire Content-Length. This reads metadata only, never polls the body.

@@ -1139,6 +1139,9 @@ pub(crate) async fn try_dispatch(
     }
     // No further asynchronous policy/credential lookup occurs before dispatch.
     // Engine retains its own fresh ownership and posture checks for data reads.
+    if !final_source.prepared_mail.enabled {
+        crate::request_inputs::authenticated(&final_source.session);
+    }
     #[cfg(test)]
     test_control::record_dispatch();
     let dispatch = state.engine.as_ref()?.handle_jmap_with_sieve(

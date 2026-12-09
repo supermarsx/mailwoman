@@ -212,6 +212,7 @@ pub(crate) struct Prepared {
     pub(crate) configuration: Arc<crate::domain_config::UpstreamConfig>,
     _route: Arc<RouteData>,
     listed: bool,
+    prepared_mail_disabled: bool,
     idle: u64,
     absolute: u64,
     subject: crate::settings_routes::UserSubject,
@@ -309,6 +310,7 @@ pub(crate) fn needed(
             || policy_keys().is_some_and(|keys| keys.contains(&def.key))
     } else if !subject.address.is_empty() || subject.domain.is_empty() {
         def.key == "signin.domainMode"
+            || subject.domain.is_empty() && def.key == "performance.preparedMail"
     } else {
         def.key.starts_with("ratelimit.")
     }
@@ -352,6 +354,12 @@ impl Prepared {
             .value(&SettingSubject::default(), "signin.domainMode")?
             .value
             == "listed";
+        // The worker drops the effective policy rows after this projection.
+        let prepared_mail_disabled = entry
+            .value(&SettingSubject::default(), "performance.preparedMail")
+            .and_then(|row| row.value.get("enabled"))
+            .and_then(serde_json::Value::as_bool)
+            == Some(false);
         let domain_subject = SettingSubject {
             personal_owner: None,
             domain: &identity.identity.domain,
@@ -421,6 +429,7 @@ impl Prepared {
             configuration,
             _route: route,
             listed,
+            prepared_mail_disabled,
             idle,
             absolute,
             subject,
@@ -477,6 +486,7 @@ impl Prepared {
 struct Scope {
     state: AppState,
     cookie: String,
+    declared_read: bool,
     first: OnceCell<Option<Arc<Current>>>,
     body: Mutex<Option<[u8; 32]>>,
     held_allowed: bool,
@@ -535,8 +545,10 @@ async fn scoped(state: AppState, request: Request, next: Next) -> Response {
         request.uri().query(),
     );
     let headers = request.headers();
-    // Selector expansion and other credential kinds retain their complete
-    // original path. No body is consumed or source work queued here.
+    let declared_read = headers.contains_key("x-mailwoman-read-shape");
+    // Selector expansion and other credential kinds retain their original
+    // path. PostgreSQL declared reads can borrow the ordinary frame once its
+    // fenced policy confirms that prepared responses are disabled.
     if !eligible_route
         || state.engine.is_none()
         || !snapshot::published_inputs(&state)
@@ -544,7 +556,11 @@ async fn scoped(state: AppState, request: Request, next: Next) -> Response {
         || headers.contains_key(header::AUTHORIZATION)
         || headers.contains_key("x-api-key")
         || headers.contains_key(crate::linked_accounts::SELECTOR)
-        || headers.contains_key("x-mailwoman-read-shape")
+        || declared_read
+            && (state.store.uses_sqlite()
+                || !matches!(snapshot::mode(), snapshot::Mode::Bounded(bound)
+                    if bound <= mw_store::authority_publication::mirror::DEFAULT_STALENESS)
+                || !crate::published_guard_context::declared(&request))
     {
         return next.run(request).await;
     }
@@ -566,6 +582,7 @@ async fn scoped(state: AppState, request: Request, next: Next) -> Response {
     let scope = Arc::new(Scope {
         state,
         cookie,
+        declared_read,
         first: OnceCell::new(),
         body: Mutex::new(None),
         held_allowed,
@@ -693,7 +710,20 @@ pub(crate) async fn current(store: &Store) -> Option<Arc<Current>> {
                     guard,
                     &observed,
                 ) {
-                    Some(current) => return Some(current),
+                    Some(current) => {
+                        // Validate the frame before reading this policy so
+                        // an old enabled value cannot block future warmup.
+                        if scope.declared_read && !prepared.prepared_mail_disabled {
+                            return None;
+                        }
+                        #[cfg(test)]
+                        test_control::frame_ready();
+                        #[cfg(feature = "load-test-fixtures")]
+                        crate::request_inputs_fixture::record(
+                            crate::request_inputs_fixture::Event::Ready,
+                        );
+                        return Some(current);
+                    }
                     None if observed.reused => allow_reuse = false,
                     None => return None,
                 }
@@ -776,10 +806,6 @@ fn first_frame(
         return None;
     }
     let first = fence.clone();
-    #[cfg(test)]
-    test_control::frame_ready();
-    #[cfg(feature = "load-test-fixtures")]
-    crate::request_inputs_fixture::record(crate::request_inputs_fixture::Event::Ready);
     Some(Arc::new(Current {
         entry: entry.clone(),
         current: Mutex::new((first.clone(), observed.built)),
