@@ -461,6 +461,7 @@ mail-headers-copy = Koppen kopiëren
 mail-headers-copied = Koppen gekopieerd.
 mail-headers-copy-failed = De koppen konden niet worden gekopieerd. Selecteer de tekst om hem handmatig te kopiëren.
 mail-attachment-failed = Deze bijlage kon niet worden gedownload. Probeer het opnieuw zodra er verbinding is.
+mail-native-file-read-failed = Een of meer bestanden uit de andere app konden niet worden gelezen.
 mail-compose-rt-rule = Horizontale lijn
 mail-compose-signature-new = Nieuwe berichten
 mail-compose-signature-replies = Antwoorden

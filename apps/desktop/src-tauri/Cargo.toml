@@ -27,6 +27,7 @@ tauri = { workspace = true }
 tauri-plugin-notification = { workspace = true }
 tauri-plugin-os = { workspace = true }
 tauri-plugin-deep-link = { workspace = true }
+tauri-plugin-single-instance = "2"
 # NB: tauri-plugin-biometric is `#![cfg(mobile)]` (Android/iOS only), so it is NOT
 # a desktop dep — desktop biometric app-lock (Windows Hello / passphrase fallback)
 # is wired by e1 through a desktop-native path. The plugin is used by apps/mobile.
@@ -35,12 +36,15 @@ tauri-plugin-shell = { workspace = true }
 tauri-plugin-updater = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+base64 = { workspace = true }
 # Self-contained mode (e3) generates a 32-byte one-time `MW_SERVER_KEY` for the
 # spawned sibling `mw-server` from the OS CSPRNG.
 getrandom = { workspace = true }
 # UI-bundle integrity gate (§7.4 / e7): re-hash the embedded SPA assets at launch
 # and compare against the build-emitted `bundle-hash.json`. RustCrypto, Apache/MIT.
 sha2 = { workspace = true }
+drag = "2.1.1"
+tempfile = "3"
 
 # Native notifications with click delivery (t32 f25, D-23): the plugin's desktop
 # builder drops the toast handle, so `notifications.rs` shows the toast through

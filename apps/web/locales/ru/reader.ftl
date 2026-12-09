@@ -144,6 +144,7 @@ reader-option-list = компактный список
 reader-attachment-tooltip-size = Размер : { $size }
 
 reader-attachment-tooltip-type = Тип файла : { $type }
+reader-attachment-drag-desktop = Перетащить файл на рабочий стол
 
 reader-attachmentsTooltipName = Название файла в приложении инструментальные советы
 

@@ -13,6 +13,16 @@ it('recognizes RFC822 and Outlook formats including generic download MIME', () =
   for (const mime of ['message/rfc822', 'MESSAGE/GLOBAL; charset=UTF-8', 'application/ms-tnef', 'application/vnd.ms-tnef']) expect(viewerKindFor(mime)).toBe('message');
   expect(viewerKindFor('application/octet-stream', 'winmail.dat')).toBe('message');
   expect(viewerKindFor('', 'forwarded.EML')).toBe('message');
+  expect(viewerKindFor('application/octet-stream', 'forwarded.MSG')).toBe('message');
+});
+it('previews Outlook messages through the compound-file sandbox', async () => {
+  vi.mocked(apiFetch)
+    .mockResolvedValueOnce(new Response('abc'))
+    .mockResolvedValueOnce(Response.json({subject:'Outlook message',html:'<p>Preview body</p>'}));
+  const {container} = render(() => <MessageAttachmentViewer {...props} mime="application/vnd.ms-outlook" name="message.msg"/>);
+  await screen.findByRole('heading', {name:'Outlook message'});
+  expect(apiFetch).toHaveBeenLastCalledWith('/webmail/api/import/oft', expect.objectContaining({method:'POST',body:'{"contentBase64":"YWJj"}'}));
+  expect(container.querySelector('iframe')).toHaveAttribute('sandbox','');
 });
 it('posts through the configured deployment prefix and uses an opaque frame', async () => {
   vi.mocked(apiFetch).mockResolvedValueOnce(new Response('abc')).mockResolvedValueOnce(new Response(JSON.stringify({ preview: { format: 'eml', subject: '<b>Subject</b>', html: '<p>Body</p>', attachments: [], warnings: [] } })));

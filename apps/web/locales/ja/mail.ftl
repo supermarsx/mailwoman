@@ -427,6 +427,7 @@ mail-headers-copy = ヘッダーをコピー
 mail-headers-copied = ヘッダーをコピーしました。
 mail-headers-copy-failed = ヘッダーをコピーできませんでした。テキストを選択して手動でコピーしてください。
 mail-attachment-failed = この添付ファイルをダウンロードできませんでした。接続が利用できるときにもう一度お試しください。
+mail-native-file-read-failed = 別のアプリから受け取った一部のファイルを読み込めませんでした。
 mail-compose-rt-rule = 水平線
 mail-compose-signature-new = 新規メッセージ
 mail-compose-signature-replies = 返信

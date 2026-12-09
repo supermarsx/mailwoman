@@ -491,6 +491,7 @@ mail-headers-copy = Kopiuj nagłówki
 mail-headers-copied = Skopiowano nagłówki.
 mail-headers-copy-failed = Nie udało się skopiować nagłówków. Zaznacz tekst, aby skopiować go ręcznie.
 mail-attachment-failed = Nie udało się pobrać tego załącznika. Spróbuj ponownie, gdy połączenie będzie dostępne.
+mail-native-file-read-failed = Nie udało się odczytać co najmniej jednego pliku z innej aplikacji.
 mail-compose-rt-rule = Linia pozioma
 mail-compose-signature-new = Nowe wiadomości
 mail-compose-signature-replies = Odpowiedzi

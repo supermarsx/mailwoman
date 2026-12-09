@@ -1823,6 +1823,15 @@ export function Compose(props: DraftAttachmentHandlers & {
     }
   }
 
+  let pendingNativeFiles = initial?.nativeFiles;
+  createEffect(() => {
+    if (!pendingNativeFiles?.length || !uploadUrl() || !ownsDraft()) return;
+    const files = pendingNativeFiles;
+    pendingNativeFiles = undefined;
+    if (featureOn('compose.attachments')) void onFilesPicked(files);
+    else setAttachError(t('mail-compose-upload-unavailable'));
+  });
+
   /** Put a created share link at the end of the body (t39 L7): name and size,
    *  the link, and its expiry and password state, as text or as a paragraph. */
   function insertShareLink(file: File, link: ShareLink): void {
@@ -2548,6 +2557,7 @@ export function Compose(props: DraftAttachmentHandlers & {
           visible={()=>visibleTabs()}
           history={editorApi}
           showHistory={()=>richMode()}
+          htmlViewTab="message"
           headingActions={()=><Show when={centralizedCommands()}><SaveDraftAction/></Show>}
           tabs={[
             {id:'message',before:()=><>
@@ -2557,7 +2567,6 @@ export function Compose(props: DraftAttachmentHandlers & {
                   <Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show>
                   <RibbonItem><DiscardAction/></RibbonItem>
                   <RibbonItem><RecallAction/></RibbonItem>
-          htmlViewTab="message"
                   <Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show>
                 </RibbonGroup>
               </Show>
@@ -2612,6 +2621,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                 </RibbonItem></Show>
               </RibbonGroup>
             </>},
+            {id:'format',after:()=><RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>},
             {id:'insert',before:()=><><Show when={centralizedCommands()&&noticesEnabled()&&noticeTemplates().length>0}><RibbonGroup label={t('notices-title')} icon="file" priority={20}><RibbonItem><RibbonPopover label={t('notices-title')} icon="file" buttonClass="btn btn--ghost"><NoticeOptions ribbon/></RibbonPopover></RibbonItem></RibbonGroup></Show>
               <RibbonGroup label={t('response-templates-title')} priority={65} icon="book" testId="compose-response-templates"><RibbonItem><ResponseTemplates disabled={busy()} onInsert={insertResponseTemplate}/></RibbonItem></RibbonGroup>
               {/* New-file attach (26.15 §1): pick a local file, upload its bytes to the
@@ -2621,10 +2631,10 @@ export function Compose(props: DraftAttachmentHandlers & {
                   input is visually hidden behind the styled label. */}
               <InsertGroups host={insertHost} showAttach={featureOn('compose.attachments')} attachItems={()=><>
                 <Show when={featAttachFile()}><RibbonItem size="large">
-            {id:'format',after:()=><RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>},
                   <label class={`btn btn--ghost compose-rib__large ${a11y.focusable}`}>
                     <Icon name="attachment"/><span class="compose-rib__text">{uploading() ? t('mail-compose-uploading') : t('mail-compose-attach-file')}</span>
                     <input
+                      ref={attachmentInput}
                       type="file"
                       multiple
                       class={a11y.srOnly}
@@ -2634,7 +2644,6 @@ export function Compose(props: DraftAttachmentHandlers & {
                         const input = e.currentTarget;
                         void onFilesPicked(input.files).finally(() => {
                           // Reset so re-selecting the same file fires another change.
-                      ref={attachmentInput}
                           input.value = '';
                         });
                       }}

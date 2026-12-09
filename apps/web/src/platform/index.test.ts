@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPlatform, isTauri, setPlatform, type Platform } from './index.ts';
 import { createBrowserPlatform } from './browser.ts';
 import { createTauriPlatform,invokeBackground } from './tauri.ts';
@@ -114,15 +114,17 @@ describe('native (tauri) platform', () => {
 describe('native (tauri) platform over __TAURI_INTERNALS__', () => {
   interface Call {
     cmd: string;
-    args?: Record<string, unknown>;
+    args?: Record<string, unknown> | Uint8Array;
   }
   function fakeShell(answers: Record<string, unknown>): { calls: Call[]; callbacks: ((e: unknown) => void)[] } {
     const calls: Call[] = [];
     const callbacks: ((e: unknown) => void)[] = [];
     (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args?: Record<string, unknown>) => {
+      invoke: async (cmd: string, args?: Record<string, unknown> | Uint8Array) => {
         calls.push(args === undefined ? { cmd } : { cmd, args });
-        if (cmd in answers) return answers[cmd];
+        const answer = answers[cmd];
+        if (typeof answer === 'function') return answer();
+        if (cmd in answers) return answer;
         return null;
       },
       transformCallback: (cb: (e: unknown) => void) => {
@@ -132,6 +134,22 @@ describe('native (tauri) platform over __TAURI_INTERNALS__', () => {
     };
     return { calls, callbacks };
   }
+
+  it('sends attachment names and exact bytes as one binary invocation', async () => {
+    const shell = fakeShell({});
+    const platform = await createTauriPlatform();
+    await platform.startDragOut([
+      {name:'Dépliant.pdf',mime:'application/pdf',bytes:Uint8Array.of(0,255)},
+      {name:'note.txt',mime:'text/plain',bytes:Uint8Array.of(42)},
+    ]);
+    const body = shell.calls.find(call => call.cmd==='mw_dragout_start')?.args as Uint8Array;
+    const metadataLength = new DataView(body.buffer, body.byteOffset).getUint32(0, true);
+    expect(JSON.parse(new TextDecoder().decode(body.subarray(4,4+metadataLength)))).toEqual([
+      {name:'Dépliant.pdf',size:2},{name:'note.txt',size:1},
+    ]);
+    expect([...body.subarray(4+metadataLength)]).toEqual([0,255,42]);
+    await expect(platform.startDragOut([{name:'missing',mime:'application/octet-stream'}])).rejects.toThrow('Missing drag attachment bytes');
+  });
 
   it('leaves the injected server address as it is and asks the shell for none (t32)', async () => {
     const shell = fakeShell({ mw_server_get_selected: 'https://typed.example.org' });
@@ -183,5 +201,43 @@ describe('native (tauri) platform over __TAURI_INTERNALS__', () => {
     off();
     await new Promise((r) => setTimeout(r, 0));
     expect(shell.calls).toContainEqual({ cmd: 'plugin:event|unlisten', args: { event: 'mw://open-url', eventId: 7 } });
+  });
+
+  it('drains cold native shares in order and handles warm wake-ups once', async () => {
+    const queued: unknown[] = [
+      {kind:'open',files:[{name:'invite.ics',mime:'text/calendar',bytesB64:'QUJD'}]},
+      {kind:'share',text:'From another app',files:[{name:'failed',mime:'text/plain'}]},
+    ];
+    const shell = fakeShell({'plugin:event|listen':7,mw_share_take_pending:() => queued.shift() ?? null});
+    const native = await createTauriPlatform();
+    const deliver = vi.fn();
+    const off = native.onShareTarget(deliver);
+    await vi.waitFor(() => expect(deliver).toHaveBeenCalledTimes(2));
+    expect(deliver.mock.calls[0]?.[0]).toMatchObject({kind:'open',files:[{name:'invite.ics',bytes:new Uint8Array([65,66,67])}]});
+    expect(deliver.mock.calls[1]?.[0]).toMatchObject({kind:'share',text:'From another app',files:[],failedFiles:1});
+    queued.push({kind:'share',title:'Warm share'});
+    shell.callbacks[0]?.({payload:null});
+    shell.callbacks[0]?.({payload:null});
+    await vi.waitFor(() => expect(deliver).toHaveBeenCalledTimes(3));
+    off();
+    queued.push({kind:'share',title:'Disposed'});
+    shell.callbacks[0]?.({payload:null});
+    expect(queued).toHaveLength(1);
+  });
+
+  it('drains cold-start URL delivery once the listener is ready, then drains warm events', async () => {
+    const cold = 'mailto:cold@example.test';
+    const warm = 'mailto:warm@example.test';
+    const answers: Record<string, unknown> = { 'plugin:event|listen': 7, mw_take_open_urls: [cold] };
+    const shell = fakeShell(answers);
+    const seen: string[] = [];
+    const off = (await createTauriPlatform()).onOpenUrl(url => seen.push(url));
+    await vi.waitFor(() => expect(seen).toEqual([cold]));
+    expect(shell.calls.map(call => call.cmd).filter(cmd => ['plugin:event|listen', 'mw_take_open_urls'].includes(cmd)))
+      .toEqual(['plugin:event|listen', 'mw_take_open_urls']);
+    answers.mw_take_open_urls = [warm];
+    shell.callbacks[0]?.({ payload: warm });
+    await vi.waitFor(() => expect(seen).toEqual([cold, warm]));
+    off();
   });
 });

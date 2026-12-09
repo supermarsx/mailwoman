@@ -111,6 +111,7 @@ reader-option-list = Lista de Compact
 reader-attachment-tooltip-size = tamanho : { $size }
 
 reader-attachment-tooltip-type = Tipo de arquivo: { $type }
+reader-attachment-drag-desktop = Arrastar o ficheiro para o ambiente de trabalho
 
 reader-attachmentsTooltipName = Nome de arquivo em adesão de ferramentas
 

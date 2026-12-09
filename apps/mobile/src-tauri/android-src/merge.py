@@ -38,6 +38,7 @@ PROGUARD = GEN / "app" / "proguard-mailwoman.pro"
 
 KOTLIN_FILES = [
     "MailwomanMobilePlugin.kt",
+    "MailtoIntent.kt",
     "UnifiedPushReceiver.kt",
     "FlagSecurePlugin.kt",
 ]
@@ -51,10 +52,19 @@ GRADLE_DEPS = [
     'implementation("androidx.security:security-crypto:1.1.0-alpha06")',
 ]
 
+MAILTO_SENDTO_FILTER = """
+        <intent-filter>
+            <action android:name="android.intent.action.SENDTO" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:scheme="mailto" />
+        </intent-filter>
+"""
+
 ACTIVITY_INTENT_FILTERS = """
         <!-- Mailwoman share target + file handlers + deep links (t7-e2, merged by android-src/merge.py). -->
         <intent-filter>
             <action android:name="android.intent.action.SEND" />
+            <action android:name="android.intent.action.SEND_MULTIPLE" />
             <category android:name="android.intent.category.DEFAULT" />
             <data android:mimeType="text/plain" />
             <data android:mimeType="message/rfc822" />
@@ -70,6 +80,13 @@ ACTIVITY_INTENT_FILTERS = """
             <data android:mimeType="text/calendar" />
             <data android:mimeType="text/vcard" />
             <data android:mimeType="application/vnd.ms-outlook" />
+            <data android:mimeType="application/x-eml" />
+            <data android:mimeType="application/ics" />
+            <data android:mimeType="text/x-vcalendar" />
+            <data android:mimeType="application/vcard" />
+            <data android:mimeType="text/x-vcard" />
+            <data android:mimeType="application/x-msg" />
+            <data android:mimeType="application/x-msmsg" />
         </intent-filter>
         <intent-filter android:autoVerify="false">
             <action android:name="android.intent.action.VIEW" />
@@ -78,7 +95,7 @@ ACTIVITY_INTENT_FILTERS = """
             <data android:scheme="mailto" />
             <data android:scheme="mailwoman" />
         </intent-filter>
-"""
+""" + MAILTO_SENDTO_FILTER
 
 APPLICATION_RECEIVER = """
         <!-- UnifiedPush receiver (t7-e2, merged by android-src/merge.py). -->
@@ -111,6 +128,7 @@ PROGUARD_RULES = """# R8 rules for the Gradle deps added by android-src/merge.py
 
 # A stable marker so every injection is idempotent across re-runs.
 MARKER = "android-src/merge.py"
+ACTIVITY_MARKER = "<!-- Mailwoman share target + file handlers + deep links"
 
 
 def fail(msg: str) -> None:
@@ -127,6 +145,25 @@ def copy_kotlin() -> None:
             fail(f"missing tracked Kotlin template {src}")
         shutil.copy2(src, JAVA_DIR / name)
         print(f"    copied {name}")
+    wire_mailto_activity()
+
+
+def wire_mailto_activity() -> None:
+    path = JAVA_DIR / "MainActivity.kt"
+    text = path.read_text(encoding="utf-8")
+    if "normalizeMailtoIntent" in text:
+        return
+    on_create = "super.onCreate(savedInstanceState)"
+    if text.count(on_create) != 1 or "override fun onNewIntent" in text:
+        fail("unrecognized Tauri MainActivity lifecycle")
+    text = text.replace(on_create, f"setIntent(normalizeMailtoIntent(intent))\n    {on_create}")
+    last_member = text.rfind("}")
+    warm = """
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(normalizeMailtoIntent(intent) ?: intent)
+  }
+"""
+    path.write_text(text[:last_member] + warm + text[last_member:], encoding="utf-8")
 
 
 def add_gradle_deps() -> None:
@@ -162,7 +199,36 @@ def merge_manifest() -> None:
         fail(f"{MANIFEST} not found — did 'tauri android init' run?")
     text = MANIFEST.read_text(encoding="utf-8")
     if MARKER in text:
-        print("    already merged — skipping")
+        # Older generated shells are already marked merged. Refresh only the
+        # entries in the two tracked filters and keep the rest of the activity.
+        original = text
+        activity = text.find(ACTIVITY_MARKER)
+        if activity < 0:
+            fail("merged share/file-handler filters not found")
+        for filter_text in ACTIVITY_INTENT_FILTERS.split("<intent-filter>")[1:3]:
+            expected = filter_text.split("</intent-filter>", 1)[0].splitlines()
+            start = text.index("<intent-filter>", activity)
+            end = text.index("</intent-filter>", start)
+            installed = text[start:end]
+            additions = [
+                line for line in expected
+                if line.strip().startswith(("<action ", "<data "))
+                and line.strip() not in installed
+            ]
+            if additions:
+                insert_at = text.rfind("\n", start, end) + 1
+                added = "\n".join(additions) + "\n"
+                text = text[:insert_at] + added + text[insert_at:]
+                end += len(added)
+            activity = end + len("</intent-filter>")
+        activity_end = text.index("</activity>", activity)
+        if '"android.intent.action.SENDTO"' not in text[activity:activity_end]:
+            text = text[:activity_end] + MAILTO_SENDTO_FILTER + text[activity_end:]
+        if text != original:
+            MANIFEST.write_text(text, encoding="utf-8")
+            print("    refreshed link, share, and file-handler entries")
+        else:
+            print("    already merged — skipping")
         return
     text = _inject_before(text, "</activity>", ACTIVITY_INTENT_FILTERS, "intent-filters")
     text = _inject_before(text, "</application>", APPLICATION_RECEIVER, "UnifiedPush receiver")

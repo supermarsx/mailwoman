@@ -446,6 +446,7 @@ mail-headers-copy = 复制邮件头
 mail-headers-copied = 邮件头已复制。
 mail-headers-copy-failed = 无法复制邮件头。请选中文本后手动复制。
 mail-attachment-failed = 无法下载此附件。请在网络可用时重试。
+mail-native-file-read-failed = 无法读取来自其他应用的一个或多个文件。
 mail-compose-rt-rule = 水平线
 mail-compose-signature-new = 新邮件
 mail-compose-signature-replies = 回复

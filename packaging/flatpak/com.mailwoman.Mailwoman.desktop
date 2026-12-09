@@ -10,4 +10,4 @@ Categories=Network;Email;Office;
 Keywords=email;mail;imap;jmap;calendar;contacts;
 StartupNotify=true
 StartupWMClass=Mailwoman
-MimeType=x-scheme-handler/mailto;x-scheme-handler/mailwoman;message/rfc822;text/calendar;text/vcard;
+MimeType=x-scheme-handler/mailto;x-scheme-handler/mailwoman;message/rfc822;text/calendar;text/vcard;application/vnd.ms-outlook;

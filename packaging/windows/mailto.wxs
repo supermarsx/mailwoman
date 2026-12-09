@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?if $(sys.BUILDARCH)="x64" Or $(sys.BUILDARCH)="arm64"?>
+  <?define MailtoWin64 = "yes" ?>
+<?else?>
+  <?define MailtoWin64 = "no" ?>
+<?endif?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="MailwomanMailto" Guid="5973668D-0517-4DB8-9CD2-4FD411869343" Win64="$(var.MailtoWin64)">
+        <RegistryKey Root="HKLM" Key="Software\Classes\Mailwoman.Mailto">
+          <RegistryValue Type="string" Value="Mailwoman email link" />
+          <RegistryValue Name="URL Protocol" Type="string" Value="" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLDIR]mailwoman-desktop.exe&quot;,0" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLDIR]mailwoman-desktop.exe&quot; &quot;%1&quot;" />
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Mailwoman\Desktop\Capabilities">
+          <RegistryValue Name="ApplicationName" Type="string" Value="Mailwoman" />
+          <RegistryValue Name="ApplicationDescription" Type="string" Value="Compose email with Mailwoman" />
+          <RegistryValue Key="URLAssociations" Name="mailto" Type="string" Value="Mailwoman.Mailto" />
+        </RegistryKey>
+        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="Mailwoman"
+                       Type="string" Value="Software\Mailwoman\Desktop\Capabilities" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

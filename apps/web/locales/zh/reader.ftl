@@ -130,6 +130,7 @@ reader-option-list = 共用列表
 reader-attachment-tooltip-size = 尺寸: { $size }
 
 reader-attachment-tooltip-type = 文件类型: { $type }
+reader-attachment-drag-desktop = 将文件拖到桌面
 
 reader-attachmentsTooltipName = 文件名称在附件工具提示
 

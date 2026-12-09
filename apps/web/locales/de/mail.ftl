@@ -442,6 +442,7 @@ mail-headers-copy = Kopfzeilen kopieren
 mail-headers-copied = Kopfzeilen kopiert.
 mail-headers-copy-failed = Die Kopfzeilen konnten nicht kopiert werden. Markieren Sie den Text, um ihn manuell zu kopieren.
 mail-attachment-failed = Dieser Anhang konnte nicht heruntergeladen werden. Versuchen Sie es erneut, sobald eine Verbindung besteht.
+mail-native-file-read-failed = Mindestens eine Datei aus der anderen App konnte nicht gelesen werden.
 mail-compose-rt-rule = Horizontale Linie
 mail-compose-signature-new = Neue Nachrichten
 mail-compose-signature-replies = Antworten

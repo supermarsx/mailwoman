@@ -34,7 +34,7 @@ import type {
 
 /** The part of `__TAURI_INTERNALS__` this module uses (Tauri 2). */
 interface TauriInternals {
-  invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+  invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T>;
   /** Register a JS callback the shell can call; returns its id. */
   transformCallback<T>(callback: (payload: T) => void, once?: boolean): number;
 }
@@ -48,7 +48,7 @@ function internals(): TauriInternals {
 }
 
 /** `invoke` a shell command, returning the typed result. */
-async function invoke<T = void>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+async function invoke<T = void>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
   return internals().invoke<T>(cmd, args);
 }
 
@@ -63,7 +63,7 @@ export async function invokeBackground(command:'mw_background_replay_schedule'|'
  * callback and ask the event plugin to deliver `event` to it; the disposer asks
  * the plugin to stop.
  */
-function bridge<T>(event: string, handler: (payload: T) => void): Unsubscribe {
+function bridge<T>(event: string, handler: (payload: T) => void, ready?: () => void): Unsubscribe {
   let eventId: number | null = null;
   let disposed = false;
   const unlisten = (id: number): void => {
@@ -74,10 +74,13 @@ function bridge<T>(event: string, handler: (payload: T) => void): Unsubscribe {
     const id = await ipc.invoke<number>('plugin:event|listen', {
       event,
       target: { kind: 'Any' },
-      handler: ipc.transformCallback<{ payload: T }>((e) => handler(e.payload)),
+      handler: ipc.transformCallback<{ payload: T }>((e) => { if (!disposed) handler(e.payload); }),
     });
     if (disposed) unlisten(id);
-    else eventId = id;
+    else {
+      eventId = id;
+      ready?.();
+    }
   })().catch(() => {
     /* the shell has no such event source: nothing to bridge. */
   });
@@ -85,6 +88,110 @@ function bridge<T>(event: string, handler: (payload: T) => void): Unsubscribe {
     disposed = true;
     if (eventId !== null) unlisten(eventId);
   };
+}
+
+function listenForNativeShares(deliver: (payload: ShareTargetPayload) => void): Unsubscribe {
+  let disposed = false;
+  let draining = false;
+  let pending = false;
+  const wake = async (): Promise<void> => {
+    pending = true;
+    if (draining || disposed) return;
+    draining = true;
+    try {
+      while (pending && !disposed) {
+        pending = false;
+        const row = await invoke<NativeShare | null>('mw_share_take_pending');
+        if (row && !disposed) {
+          pending = true;
+          deliver(decodeNativeShare(row));
+        }
+      }
+    } catch {
+      // Older shells have no native share queue.
+    } finally {
+      draining = false;
+    }
+  };
+  const off = bridge('mw://share-target', () => void wake(), () => void wake());
+  return () => { disposed = true; off(); };
+}
+
+function listenForOpenedUrls(kind: PlatformKind, deliver: (url: string) => void): Unsubscribe {
+  const event = 'mw://open-url';
+  let disposed = false;
+  if (kind !== 'desktop') {
+    let starting = true;
+    const observed = new Set<string>();
+    const off = bridge<string>(event, url => {
+      if (starting) observed.add(url);
+      deliver(url);
+    }, () => {
+      void invoke<unknown>('plugin:deep-link|get_current').then(urls => {
+        if (disposed || !Array.isArray(urls)) return;
+        for (const url of urls) {
+          if (typeof url === 'string' && !observed.has(url)) deliver(url);
+        }
+      }).catch(() => undefined).finally(() => { starting = false; observed.clear(); });
+    });
+    return () => { disposed = true; off(); };
+  }
+
+  let hasQueue: boolean | undefined;
+  let draining = false;
+  let pending = false;
+  const startupEvents: string[] = [];
+  async function drain(): Promise<void> {
+    pending = true;
+    if (draining || disposed || hasQueue === false) return;
+    draining = true;
+    try {
+      while (pending && !disposed) {
+        pending = false;
+        const urls = await invoke<unknown>('mw_take_open_urls');
+        if (!Array.isArray(urls)) throw new Error('No native URL queue');
+        hasQueue = true;
+        startupEvents.length = 0;
+        for (const url of urls) {
+          if (!disposed && typeof url === 'string') deliver(url);
+        }
+      }
+    } catch {
+      hasQueue = false;
+      if (!disposed) startupEvents.forEach(deliver);
+      startupEvents.length = 0;
+    } finally {
+      draining = false;
+    }
+  }
+
+  const off = bridge<string>(event, url => {
+    if (hasQueue === false) {
+      deliver(url);
+      return;
+    }
+    if (hasQueue === undefined && startupEvents.length < 32) startupEvents.push(url);
+    void drain();
+  }, () => void drain());
+  return () => { disposed = true; off(); };
+}
+
+interface NativeShare extends Omit<ShareTargetPayload, 'kind' | 'files'> {
+  kind?: ShareTargetPayload['kind'];
+  files?: { name: string; mime: string; bytesB64?: string }[];
+}
+
+export function decodeNativeShare(row: NativeShare): ShareTargetPayload {
+  const { files, kind, ...rest } = row;
+  let failedFiles = row.failedFiles ?? 0;
+  const decoded: NonNullable<ShareTargetPayload['files']> = [];
+  for (const {name, mime, bytesB64} of files ?? []) {
+    try {
+      if (typeof bytesB64 !== 'string') throw new Error('Missing bytes');
+      decoded.push({name, mime, bytes: Uint8Array.from(atob(bytesB64), value => value.charCodeAt(0))});
+    } catch { failedFiles++; }
+  }
+  return {...rest, kind: kind === 'open' ? 'open' : 'share', files: decoded, failedFiles};
 }
 
 /** Read the shell-injected platform descriptor (`__MW_CONFIG__.platform`). */
@@ -175,8 +282,7 @@ export async function createTauriPlatform(): Promise<Platform> {
     setBadgeCount: (count: number) => invoke('mw_set_badge_count', { count }),
 
     // ── Deep links / mailto:. ──
-    onOpenUrl: (cb: (url: string) => void): Unsubscribe =>
-      bridge<string>('mw://open-url', cb),
+    onOpenUrl: cb => listenForOpenedUrls(kind, cb),
     registerMailtoHandler: () => invoke('mw_register_mailto_handler'),
 
     // ── Screen-capture protection (e4: Win/macOS content-protection, FLAG_SECURE). ──
@@ -188,19 +294,30 @@ export async function createTauriPlatform(): Promise<Platform> {
     biometricAuthenticate: ({ reason }) =>
       invoke<boolean>('mw_biometric_authenticate', { reason }),
 
-    // ── Share / drag-out (e1 `mw_dragout_materialize`, bytes as number[]). ──
-    onShareTarget: (cb: (payload: ShareTargetPayload) => void): Unsubscribe =>
-      bridge<ShareTargetPayload>('mw://share-target', cb),
-    // e1 materializes temp files from raw bytes; blobId → bytes must be resolved
-    // by the caller first. Uint8Array → number[] for IPC serialization.
-    startDragOut: (files) =>
-      invoke('mw_dragout_materialize', {
-        files: files.map((f) => ({
-          name: f.name,
-          mime: f.mime,
-          bytes: f.bytes !== undefined ? Array.from(f.bytes) : [],
-        })),
-      }),
+    // ── Share / drag-out. ──
+    onShareTarget: listenForNativeShares,
+    async startDragOut(files) {
+      if (kind !== 'desktop') return;
+      const metadata = files.map(file => {
+        if (!file.bytes) throw new Error('Missing drag attachment bytes');
+        return {name: file.name, size: file.bytes.length};
+      });
+      const header = new TextEncoder().encode(JSON.stringify(metadata));
+      const length = metadata.reduce((total, file) => total + file.size, 0);
+      if (!files.length || files.length > 200 || header.length > 65_536 || length > 200 * 1024 * 1024) {
+        throw new Error('Drag attachments exceed the allowed size or count');
+      }
+      // Little-endian header length, UTF-8 metadata, then the attachment bytes.
+      const payload = new Uint8Array(4 + header.length + length);
+      new DataView(payload.buffer).setUint32(0, header.length, true);
+      payload.set(header, 4);
+      let offset = 4 + header.length;
+      for (const file of files) {
+        payload.set(file.bytes!, offset);
+        offset += file.bytes!.length;
+      }
+      await invoke('mw_dragout_start', payload);
+    },
 
     // ── Push (desktop WebPush / Android UnifiedPush / iOS APNs). ──
     pushSubscribe: () => invoke<PushSubscriptionInfo | null>('mw_push_subscribe'),

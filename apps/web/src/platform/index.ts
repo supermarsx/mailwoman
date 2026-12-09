@@ -78,10 +78,12 @@ export type SelfContainedStatus = 'off' | 'starting' | 'ready' | 'error';
 
 /** A payload handed in by the OS share sheet / file handler (loose by design). */
 export interface ShareTargetPayload {
+  kind: 'share' | 'open';
   title?: string;
   text?: string;
   url?: string;
-  files?: { name: string; mime: string; bytes?: Uint8Array; blobId?: string }[];
+  files?: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }[];
+  failedFiles?: number;
 }
 
 /** A file the user drags OUT of the app (attachment → desktop/other app). */

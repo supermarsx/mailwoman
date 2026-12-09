@@ -123,6 +123,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 app.manage(CaptureBridge { handle: capture });
                 // Notification taps come back over a channel (t32 f25).
                 notifications::register_action_handler(app)?;
+                share::register_wake_handler(app)?;
             }
             #[cfg(target_os = "ios")]
             {

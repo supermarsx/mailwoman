@@ -169,6 +169,7 @@ mail-attachment-open = Attachment { $name }
 mail-attachment-close = Close attachment
 mail-attachment-loading = Loading attachment…
 mail-attachment-failed = This attachment could not be downloaded. Try again when the connection is available.
+mail-native-file-read-failed = One or more files from the other app could not be read.
 
 # -- Reader: decrypt ---------------------------------------------------------
 mail-encrypted-region = Encrypted message

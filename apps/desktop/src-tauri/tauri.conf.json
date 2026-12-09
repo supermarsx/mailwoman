@@ -13,10 +13,23 @@
       "csp": null
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["mailto", "mailwoman"]
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
     "category": "Productivity",
+    "fileAssociations": [
+      { "ext": ["eml"], "name": "Email Message", "mimeType": "message/rfc822", "contentTypes": ["com.apple.mail.email"], "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["ics"], "name": "iCalendar File", "mimeType": "text/calendar", "contentTypes": ["com.apple.ical.ics"], "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["vcf"], "name": "vCard Contact", "mimeType": "text/vcard", "contentTypes": ["public.vcard"], "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["msg"], "name": "Outlook Message", "mimeType": "application/vnd.ms-outlook", "contentTypes": ["com.microsoft.outlook.msg"], "role": "Viewer", "rank": "Alternate" }
+    ],
     "shortDescription": "Mailwoman thin desktop shell",
     "longDescription": "Mailwoman desktop shell (Tauri v2): the same web SPA the server serves, plus native OS integration and an optional self-contained local server. Thin client — no protocol logic in the shell.",
     "resources": ["resources/mw-server*"],
@@ -35,11 +48,13 @@
       "deb": {
         "section": "mail",
         "priority": "optional",
+        "desktopTemplate": "../../../packaging/linux/mailwoman.desktop.hbs",
         "depends": []
       },
       "rpm": {
         "release": "1",
         "epoch": 0,
+        "desktopTemplate": "../../../packaging/linux/mailwoman.desktop.hbs",
         "depends": []
       },
       "appimage": {

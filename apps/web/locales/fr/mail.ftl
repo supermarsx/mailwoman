@@ -464,6 +464,7 @@ mail-headers-copy = Copier les en-têtes
 mail-headers-copied = En-têtes copiés.
 mail-headers-copy-failed = Les en-têtes n’ont pas pu être copiés. Sélectionnez le texte pour le copier manuellement.
 mail-attachment-failed = Cette pièce jointe n’a pas pu être téléchargée. Réessayez lorsque la connexion sera disponible.
+mail-native-file-read-failed = Impossible de lire un ou plusieurs fichiers de l’autre application.
 mail-compose-rt-rule = Ligne horizontale
 mail-compose-signature-new = Nouveaux messages
 mail-compose-signature-replies = Réponses

@@ -136,6 +136,7 @@ reader-option-list = Compakt Liste
 reader-attachment-tooltip-size = Größe : { $size }
 
 reader-attachment-tooltip-type = Datei Typ : { $type }
+reader-attachment-drag-desktop = Datei auf den Desktop ziehen
 
 reader-attachmentsTooltipName = Dateinamen in Anlagentoolstips
 

@@ -29,6 +29,7 @@ pub mod deeplink;
 pub mod dragout;
 pub mod keychain;
 pub mod notifications;
+pub mod open_files;
 pub mod push;
 pub mod selfcontained;
 pub mod serverconfig;
@@ -37,6 +38,7 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+#[cfg(target_os = "macos")]
 use tauri_plugin_deep_link::DeepLinkExt;
 
 /// The product name: `MW_SHELL_PRODUCT_NAME` at build time (`scripts/build-shells.*`,
@@ -262,7 +264,29 @@ pub fn run() {
     }
     let context = tauri::generate_context!();
     let updater = updater_configured(context.config().plugins.0.get("updater"));
-    let mut builder = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if !background::is_background() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if args
+                .iter()
+                .any(|argument| argument == "--background-replay")
+            {
+                return;
+            }
+            deeplink::capture_arguments(app, args.iter().skip(1).map(String::as_str));
+            open_files::capture_arguments(
+                app,
+                args.iter().skip(1).map(std::ffi::OsStr::new),
+                std::path::Path::new(&cwd),
+            );
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+    builder = builder
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
@@ -275,6 +299,8 @@ pub fn run() {
         // Self-contained mode's child-process manager (e3), reachable from the
         // `mw_*_local_server` commands and the quit handler.
         .manage(selfcontained::LocalServer::new())
+        .manage(open_files::OpenFiles::default())
+        .manage(deeplink::OpenUrls::default())
         .invoke_handler(tauri::generate_handler![
             // e1 — OS keychain (session bearer + secure store).
             keychain::mw_keychain_set,
@@ -285,11 +311,13 @@ pub fn run() {
             badge::mw_set_badge_count,
             // e1 — deep-link / default-mailto.
             deeplink::mw_register_mailto_handler,
+            open_files::mw_share_take_pending,
+            deeplink::mw_take_open_urls,
             // e1 — biometric app-lock (Windows Hello / honest fallback).
             biometric::mw_biometric_available,
             biometric::mw_biometric_authenticate,
             // e1 — drag-out attachments.
-            dragout::mw_dragout_materialize,
+            dragout::mw_dragout_start,
             // e4 — screen-capture protection.
             capture::mw_set_capture_protection,
             // e3 — self-contained local mw-server lifecycle.
@@ -324,20 +352,38 @@ pub fn run() {
             // Deep-link bridge (e1): forward OS-delivered mailto:/mailwoman: URLs to
             // the SPA's `onOpenUrl` via the `mw://open-url` event. Filtered so only
             // handled schemes reach the frontend.
-            let handle = app.handle().clone();
-            app.deep_link().on_open_url(move |event| {
-                for url in event.urls() {
-                    let s = url.as_str();
-                    if deeplink::is_handled_url(s) {
-                        let _ = deeplink::emit_open_url(&handle, s);
+            let background = background::is_background();
+            if !background {
+                deeplink::capture_arguments(
+                    app.handle(),
+                    std::env::args_os()
+                        .skip(1)
+                        .filter_map(|arg| arg.into_string().ok()),
+                );
+                open_files::capture_arguments(
+                    app.handle(),
+                    std::env::args_os().skip(1),
+                    &std::env::current_dir().unwrap_or_default(),
+                );
+                #[cfg(target_os = "macos")]
+                {
+                    let handle = app.handle().clone();
+                    app.deep_link().on_open_url(move |event| {
+                        for url in event.urls() {
+                            let _ = deeplink::emit_open_url(&handle, url.as_str());
+                        }
+                    });
+                    if let Ok(Some(urls)) = app.deep_link().get_current() {
+                        for url in urls {
+                            let _ = deeplink::emit_open_url(app.handle(), url.as_str());
+                        }
                     }
                 }
-            });
+            }
 
             // Read once at start: a provisioning file changed while the app runs
             // applies at the next start.
             let server = serverconfig::server_url();
-            let background = background::is_background();
             #[cfg(target_os = "macos")]
             if background {
                 app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
@@ -381,6 +427,13 @@ pub fn run() {
         .unwrap_or_else(|e| fatal(&format!("the desktop shell could not start: {e}")));
 
     app.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Opened { urls } = &event {
+            open_files::capture_paths(
+                app_handle,
+                urls.iter().filter_map(|url| url.to_file_path().ok()),
+            );
+        }
         // On quit, kill any self-contained `mw-server` sibling so it never orphans.
         if let RunEvent::ExitRequested { .. } = event {
             let _ = app_handle.state::<selfcontained::LocalServer>().stop();

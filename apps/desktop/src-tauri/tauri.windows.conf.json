@@ -1,0 +1,20 @@
+{
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["mailwoman"]
+      }
+    }
+  },
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "../../../packaging/windows/mailto.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["../../../packaging/windows/mailto.wxs"],
+        "componentRefs": ["MailwomanMailto"]
+      }
+    }
+  }
+}

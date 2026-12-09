@@ -5,19 +5,20 @@
 import { createSignal } from 'solid-js';
 import type { ComposeInitial } from '../components/compose/reply.ts';
 
-const [pending, setPending] = createSignal<ComposeInitial | null>(null);
+const MAX_PENDING_COMPOSERS = 32;
+const [pending, setPending] = createSignal<ComposeInitial[]>([]);
 
 /** The draft the shell should open in a new composer, if any. */
-export const pendingCompose = pending;
+export const pendingCompose = (): ComposeInitial | null => pending()[0] ?? null;
 
 /** Ask the shell to open this draft in a composer. */
 export function requestCompose(draft: ComposeInitial): void {
-  setPending(draft);
+  setPending(drafts => [...drafts.slice(-(MAX_PENDING_COMPOSERS - 1)), draft]);
 }
 
 /** Mark the request handled and return it. */
 export function takePendingCompose(): ComposeInitial | null {
-  const draft = pending();
-  setPending(null);
+  const draft = pendingCompose();
+  if (draft) setPending(drafts => drafts.slice(1));
   return draft;
 }

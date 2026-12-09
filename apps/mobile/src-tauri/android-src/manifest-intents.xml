@@ -4,9 +4,10 @@
      HANDLER for mail/PIM document types (.eml/.ics/.vcf/.msg). e2 wires the matching
      capability commands (`onShareTarget`, file open) to the SPA. -->
 
-<!-- Share target: receive shared text / a single stream (e.g. share an email). -->
+<!-- Share target: receive shared text, one file or multiple files. -->
 <intent-filter>
     <action android:name="android.intent.action.SEND" />
+    <action android:name="android.intent.action.SEND_MULTIPLE" />
     <category android:name="android.intent.category.DEFAULT" />
     <data android:mimeType="text/plain" />
     <data android:mimeType="message/rfc822" />
@@ -24,6 +25,13 @@
     <data android:mimeType="text/calendar" />
     <data android:mimeType="text/vcard" />
     <data android:mimeType="application/vnd.ms-outlook" />
+    <data android:mimeType="application/x-eml" />
+    <data android:mimeType="application/ics" />
+    <data android:mimeType="text/x-vcalendar" />
+    <data android:mimeType="application/vcard" />
+    <data android:mimeType="text/x-vcard" />
+    <data android:mimeType="application/x-msg" />
+    <data android:mimeType="application/x-msmsg" />
 </intent-filter>
 
 <!-- Deep links: mailto: (default-mail handler) + the mailwoman: app scheme. -->
@@ -33,6 +41,11 @@
     <category android:name="android.intent.category.BROWSABLE" />
     <data android:scheme="mailto" />
     <data android:scheme="mailwoman" />
+</intent-filter>
+<intent-filter>
+    <action android:name="android.intent.action.SENDTO" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <data android:scheme="mailto" />
 </intent-filter>
 
 <!-- ═══════════════════════════════════════════════════════════════════════

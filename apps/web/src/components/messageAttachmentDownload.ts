@@ -21,7 +21,7 @@ const safe=(name:string):string=>name.replace(/[/:*?"<>|\u0000-\u001f]+/g,'_').s
 function save(blob:Blob,name:string):void {
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10_000);
 }
-async function bytes(app:DownloadApp,emailId:string,item:Named,signal?:AbortSignal,acknowledge=false):Promise<Blob> {
+export async function downloadAttachmentBytes(app:DownloadApp,emailId:string,item:Named,signal?:AbortSignal,acknowledge=false):Promise<Blob> {
  const template=app.downloadUrl(),account=app.accountId();
  if(!template||!account||!item.part.blobId)throw new Error('no download');
  const url=attachmentPolicyUrl(buildDownloadUrl(template,{accountId:account,blobId:item.part.blobId,name:item.name,mime:item.mime}),emailId,false,acknowledge,true);
@@ -31,7 +31,7 @@ async function bytes(app:DownloadApp,emailId:string,item:Named,signal?:AbortSign
 }
 /** Save one attachment through the policy-checked `/jmap/download` URL (`download=true`, the server refuses it when mail.allowDownload is off). */
 export async function downloadOne(app:DownloadApp,emailId:string,item:Named,acknowledge=false):Promise<void> {
- try{save(await bytes(app,emailId,item,undefined,acknowledge),safe(item.name));app.showToast('success',t('mail-attachment-downloaded',{name:item.name}));}
+ try{save(await downloadAttachmentBytes(app,emailId,item,undefined,acknowledge),safe(item.name));app.showToast('success',t('mail-attachment-downloaded',{name:item.name}));}
  catch{app.showToast('error',t('mail-attachment-download-failed'));}
 }
 /** One folder name per message: unsafe characters replaced, and a repeated subject numbered so two messages never share a folder. */
@@ -53,7 +53,7 @@ export async function downloadZip(app:DownloadApp,groups:{emailId:string;label:s
    const seen=new Set<string>();
    for(const item of group.items){
     if(files>=ZIP_MAX_FILES||total+item.size>ZIP_MAX_BYTES){capped=true;break outer;}
-    const blob=await bytes(app,group.emailId,item);
+    const blob=await downloadAttachmentBytes(app,group.emailId,item);
     let name=safe(item.name);for(let n=2;seen.has(name);n++)name=safe(item.name).replace(/(\.[^.]*)?$/,` (${n})$1`);seen.add(name);
     total+=blob.size;files++;
     entries.push({name:picked.length>1?`${group.label}/${name}`:name,data:new Uint8Array(await blob.arrayBuffer())});

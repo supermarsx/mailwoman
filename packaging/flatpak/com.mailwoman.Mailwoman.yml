@@ -27,6 +27,9 @@ finish-args:
   - --talk-name=org.freedesktop.secrets
   # Native notifications with actions:
   - --talk-name=org.freedesktop.Notifications
+  # Hand off another desktop launch to the running Mailwoman window.
+  - --talk-name=org.com_mailwoman_desktop.SingleInstance
+  - --own-name=org.com_mailwoman_desktop.SingleInstance
   # Attachment save / drag-out only — no broad host filesystem:
   - --filesystem=xdg-download:rw
 

@@ -161,6 +161,7 @@ mail-attachment-open = Anexo { $name }
 mail-attachment-close = Fechar anexo
 mail-attachment-loading = A carregar anexo…
 mail-attachment-failed = Não foi possível transferir este anexo. Tente novamente quando houver ligação.
+mail-native-file-read-failed = Não foi possível ler um ou mais ficheiros da outra aplicação.
 
 # -- Reader: decrypt ---------------------------------------------------------
 mail-encrypted-region = Mensagem encriptada

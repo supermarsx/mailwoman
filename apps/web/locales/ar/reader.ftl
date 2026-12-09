@@ -150,6 +150,7 @@ reader-option-list = قائمة Compact
 reader-attachment-tooltip-size = حجم : { $size }
 
 reader-attachment-tooltip-type = نوع الملفات : { $type }
+reader-attachment-drag-desktop = اسحب الملف إلى سطح المكتب
 
 reader-attachmentsTooltipName = اسم الملف في ملصقات أدوات
 

@@ -13,7 +13,7 @@ import { loadCatalog } from '../i18n/catalog.ts';
 void loadCatalog('privacy');
 
 interface ExtractedFile { name: string; mime: string; size: number; dataBase64: string; kind: 'file' | 'message' }
-interface Preview { format: 'eml' | 'tnef'; subject?: string; from?: string; to?: string; date?: string; text?: string; html?: string; attachments: ExtractedFile[]; warnings: string[] }
+interface Preview { format: 'eml' | 'tnef' | 'msg'; subject?: string; from?: string; to?: string; date?: string; text?: string; html?: string; attachments: ExtractedFile[]; warnings: string[] }
 const MAX_BYTES = 4 * 1024 * 1024;
 
 export function MessageAttachmentViewer(props: ViewerProps): JSX.Element {
@@ -30,6 +30,13 @@ export function MessageAttachmentViewer(props: ViewerProps): JSX.Element {
       if (bytes.length > MAX_BYTES) throw new Error(t('common-message-preview-too-large'));
       let binary = '';
       for (let index = 0; index < bytes.length; index += 8192) binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
+      if (props.mime === 'application/vnd.ms-outlook' || /\.msg$/i.test(props.name)) {
+        const reply = await apiFetch(`${transportBase()}/api/import/oft`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contentBase64: btoa(binary) }) });
+        if (!reply.ok) throw new Error(t('common-message-preview-failed'));
+        const content = await reply.json() as { html?: unknown; subject?: unknown };
+        if (typeof content.html !== 'string') throw new Error(t('common-message-preview-failed'));
+        return {format:'msg',html:content.html,...(typeof content.subject === 'string' ? {subject:content.subject} : {}),attachments:[],warnings:[]} satisfies Preview;
+      }
       const format = /tnef/i.test(props.mime) || /winmail\.dat$/i.test(props.name) ? 'tnef' : 'eml';
       const response = await apiFetch(`${transportBase()}/api/attachments/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ format, bytesBase64: btoa(binary) }) });
       if (!response.ok) throw new Error(t('common-message-preview-failed'));

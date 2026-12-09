@@ -130,6 +130,7 @@ reader-option-list = コンパクトリスト
 reader-attachment-tooltip-size = サイズ: { $size }
 
 reader-attachment-tooltip-type = ファイルタイプ: { $type }
+reader-attachment-drag-desktop = ファイルをデスクトップにドラッグ
 
 reader-attachmentsTooltipName = ファイル名 タブレット タブレット タブレット
 

@@ -103,6 +103,8 @@ import { createSettingsNavigation, type SettingsNavigation } from './Settings/na
 import '../styles/workspace.css.ts';
 import { Icon } from '../components/Icon.tsx';
 import { AttachmentTab, type AttachmentTabItem } from '../viewers/AttachmentTab.tsx';
+import { filesFromNativeShare, pendingNativeShares, takeNativeShares } from '../platform/incomingShares.ts';
+import { escapeHtml } from '../viewers/sandbox.ts';
 import { buildDownloadUrl,readLocalAttachment } from '../viewers/attachments.ts';
 import {saveBlob} from '../components/properties/folderExport.ts';
 import type { StripItem } from '../viewers/ThumbnailStrip.tsx';
@@ -435,9 +437,9 @@ export function MailboxScreen(): JSX.Element {
   // A renamed folder (t65, here or on another device) keeps its id: its open
   // folder and sharing tabs take the new name.
   createEffect(()=>{const boxes=boxById();for(const pane of panes()){if((pane.kind!=='folder'&&pane.kind!=='sharing')||!pane.reference)continue;const box=boxes.get(pane.reference);if(box&&box.name!==pane.title){pane.title=box.name;subTabs.rename(pane.id,box.name);}}});
-  function openAttachmentTab(item:StripItem,restoring=false,split=false):void {
+  function openAttachmentTab(item:StripItem & {localFile?:File},restoring=false,split=false):void {
     const accountId=app.accountId();const template=app.downloadUrl();
-    const local=item.blobId.startsWith('mw-local:');
+    const local=!!item.localFile||item.blobId.startsWith('mw-local:');
     if(!accountId||(!template&&!local))return;
     if(!restoring)noteWorkspaceIntent();
     router.navigate('mail');
@@ -452,6 +454,26 @@ export function MailboxScreen(): JSX.Element {
       subTabs.open({id,kind:'attachment',title:item.name});
     });
   }
+  createEffect(() => {
+    if (!app.accountId() || pendingNativeShares().length === 0) return;
+    for (const share of takeNativeShares()) {
+      const files = filesFromNativeShare(share);
+      if (share.failedFiles) toast.error(t('mail-native-file-read-failed'));
+      if (share.kind === 'open') {
+        for (const file of files) {
+          openAttachmentTab({ localFile: file, blobId: `native:${crypto.randomUUID()}`, name: file.name, size: file.size, mime: file.type });
+        }
+        continue;
+      }
+      const bodyText = [share.text, share.url && !share.text?.includes(share.url) ? share.url : undefined].filter(Boolean).join('\n\n');
+      if (!files.length && !bodyText && !share.title) continue;
+      openComposer({
+        mode: 'new', to: '', cc: '', subject: (share.title ?? '').replace(/[\r\n]/g, ' '),
+        bodyText, bodyHtml: bodyText ? `<p>${escapeHtml(bodyText).replace(/\r?\n/g, '<br>')}</p>` : '',
+        attachments: [], inReplyTo: [], references: [], quotesDecrypted: false, nativeFiles: files,
+      });
+    }
+  });
   const openAttachmentFromReader=(item:StripItem,split=false):void=>{
     if(split){let opener=subTabs.activeId();if(opener==='mail'&&previewId){openMessageTab(previewId);opener=subTabs.activeId();}setWorkspaceLayout('side-by-side');if(opener&&opener!=='mail')views.openBeside(opener);}
     openAttachmentTab(item,false,split);

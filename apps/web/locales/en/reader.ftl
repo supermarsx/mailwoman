@@ -62,6 +62,7 @@ reader-option-compact = Compact
 reader-option-list = Compact list
 reader-attachment-tooltip-size = Size: { $size }
 reader-attachment-tooltip-type = File type: { $type }
+reader-attachment-drag-desktop = Drag file to the desktop
 reader-attachmentsTooltipName = File name in attachment tooltips
 reader-attachmentsTooltipName-help = Show the full file name when hovering over or focusing an attachment.
 reader-attachmentsTooltipSize = File size in attachment tooltips

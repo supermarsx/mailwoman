@@ -360,10 +360,12 @@ export function freeBusy(
   return request(CAL_USING, [['Calendar/freeBusy', args, callId]]);
 }
 
-/**
- * Import an ICS / `.hol` document into a calendar. `event_import`
- * (`events.rs:500-505`) reads the document from `blob`.
- */
+/** Preview a calendar document without importing it. */
+export function eventsParse(accountId: Id, blob: string, callId = 'parse'): JmapRequest {
+  return request(CAL_USING, [['CalendarEvent/parse', { accountId, blob }, callId]]);
+}
+
+/** Import an ICS / `.hol` document into a calendar. */
 export function eventsImport(
   accountId: Id,
   calendarId: Id,

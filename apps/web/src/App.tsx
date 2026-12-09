@@ -22,7 +22,8 @@ import { createConfiguredClient } from './api/transport.ts';
 import { isNativeAuth, nativeServerBase } from './api/serverAddress.ts';
 import { stripBase } from './api/basePath.ts';
 import { isConsolePage } from './api/adminPath.ts';
-import { getPlatform, initPlatform } from './platform/index.ts';
+import { getPlatform, initPlatform, isTauri, platformReady } from './platform/index.ts';
+import { queueNativeShare } from './platform/incomingShares.ts';
 import { capabilityEnabled } from './platform/capabilities.ts';
 import { ToastRegion } from './components/toast/index.ts';
 import { ConnectionToast } from './realtime/ConnectionToast.tsx';
@@ -315,14 +316,33 @@ export function App(): JSX.Element {
     void getPlatform().setBadgeCount(app.messages().filter(message=>message.keywords?.['$seen']!==true).length);
   });
 
-  // V5 deep links / mailto (plan §3 e6). Inert in a browser (onOpenUrl never
-  // fires); in a shell the OS hands mailto:/mailwoman: URLs here. Gated.
-  if (capabilityEnabled('deepLinks')) {
-    const off = getPlatform().onOpenUrl((url) => {
-      window.dispatchEvent(new CustomEvent('mw:open-url', { detail: url }));
-    });
-    onCleanup(off);
+  if (isTauri()) {
+    let stopShares: (() => void) | undefined;
+    void initPlatform().then(platform => {
+      if (!disposed) stopShares = platform.onShareTarget(queueNativeShare);
+    }).catch(() => undefined);
+    onCleanup(() => stopShares?.());
   }
+
+  onMount(() => {
+    if (!capabilityEnabled('deepLinks')) return;
+    let active = true;
+    let off: (() => void) | undefined;
+    onCleanup(() => { active = false; off?.(); });
+    void platformReady().then(async platform => {
+      if (!active) return;
+      const [{ nativeMailtoDraft }, { requestCompose }] = await Promise.all([
+        import('./platform/mailto.ts'),
+        import('./state/pendingCompose.ts'),
+      ]);
+      if (!active) return;
+      off = platform.onOpenUrl(url => {
+        const draft = nativeMailtoDraft(url);
+        if (draft) requestCompose(draft);
+        else if (/^mailwoman:/i.test(url)) window.dispatchEvent(new CustomEvent('mw:open-url', { detail: url }));
+      });
+    }).catch(() => undefined);
+  });
 
   // t99: once a mail session is up and the first list had time to load, fetch
   // the next likely chunks (reader/Settings catalogs, Calendar, Contacts) while

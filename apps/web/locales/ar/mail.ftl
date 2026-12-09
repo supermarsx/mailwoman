@@ -544,6 +544,7 @@ mail-headers-copy = نسخ الترويسات
 mail-headers-copied = تم نسخ الترويسات.
 mail-headers-copy-failed = تعذّر نسخ الترويسات. حدّد النص لنسخه يدويًا.
 mail-attachment-failed = تعذّر تنزيل هذا المرفق. حاول مرة أخرى عند توفر الاتصال.
+mail-native-file-read-failed = تعذّرت قراءة ملف واحد أو أكثر من التطبيق الآخر.
 mail-compose-rt-rule = خط أفقي
 mail-compose-signature-new = الرسائل الجديدة
 mail-compose-signature-replies = الردود

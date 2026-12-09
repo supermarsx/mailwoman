@@ -442,6 +442,7 @@ mail-headers-copy = Copia intestazioni
 mail-headers-copied = Intestazioni copiate.
 mail-headers-copy-failed = Impossibile copiare le intestazioni. Selezionare il testo per copiarlo manualmente.
 mail-attachment-failed = Impossibile scaricare questo allegato. Riprovare quando la connessione sarà disponibile.
+mail-native-file-read-failed = Impossibile leggere uno o più file dell’altra app.
 mail-compose-rt-rule = Linea orizzontale
 mail-compose-signature-new = Nuovi messaggi
 mail-compose-signature-replies = Risposte

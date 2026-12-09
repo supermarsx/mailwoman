@@ -491,6 +491,7 @@ mail-headers-copy = Копировать заголовки
 mail-headers-copied = Заголовки скопированы.
 mail-headers-copy-failed = Не удалось скопировать заголовки. Выделите текст и скопируйте его вручную.
 mail-attachment-failed = Не удалось скачать это вложение. Повторите попытку, когда появится подключение.
+mail-native-file-read-failed = Не удалось прочитать один или несколько файлов из другого приложения.
 mail-compose-rt-rule = Горизонтальная линия
 mail-compose-signature-new = Новые сообщения
 mail-compose-signature-replies = Ответы

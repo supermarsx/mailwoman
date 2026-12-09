@@ -1,6 +1,6 @@
 import {useFileRibbon} from '../components/CommandRibbonContext.tsx';
 import {MessageLoading} from '../components/MessageLoading.tsx';
-import { createResource, createSignal, For, Show, onCleanup, type JSX } from 'solid-js';
+import { createResource, createSignal, For, lazy, Show, Suspense, onCleanup, type JSX } from 'solid-js';
 import { apiFetch } from '../api/http.ts';
 import { attachmentDecision, attachmentPolicyUrl, loadAttachmentPolicy } from '../api/attachmentPolicy.ts';
 import { Icon } from '../components/Icon.tsx';
@@ -17,18 +17,21 @@ import {readLocalAttachment} from './attachments.ts';
 import {saveBlob} from '../components/properties/folderExport.ts';
 import {toast} from '../components/toast/toast.ts';
 
-export interface AttachmentTabItem extends StripItem { downloadUrl: string }
+const LocalPimDocument = lazy(() => import('./LocalPimDocument.tsx'));
+
+export interface AttachmentTabItem extends StripItem { downloadUrl: string; localFile?: File }
 export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
   const [policy]=createResource(loadAttachmentPolicy);
   const [acknowledged,setAcknowledged]=createSignal(false);
   const decision=()=>policy.state==='ready'?attachmentDecision(policy()!,props.item):undefined;
   const permitted=()=>decision()?.allowed && (!decision()?.warning || acknowledged());
-  const local=()=>props.item.blobId.startsWith('mw-local:');
+  const local=()=>!!props.item.localFile||props.item.blobId.startsWith('mw-local:');
   const download=()=>local()?props.item.blobId:attachmentPolicyUrl(props.item.downloadUrl,props.item.emailId,false,acknowledged(),true);
   const abort = new AbortController();
   let objectUrl: string | undefined;
   onCleanup(() => { abort.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); });
   async function fetchPreview():Promise<Blob>{
+    if(props.item.localFile)return props.item.localFile;
     if(local())return readLocalAttachment(props.item.blobId,abort.signal);
     const response=await apiFetch(attachmentPolicyUrl(props.item.downloadUrl,props.item.emailId,true,acknowledged()),{signal:abort.signal});
     if(!response.ok)throw new Error(t('mail-attachment-failed'));
@@ -37,7 +40,7 @@ export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
   async function downloadLocal():Promise<void>{
     if(!permitted()||!mailFeature('allowDownload'))return;
     try {
-      const blob=await readLocalAttachment(props.item.blobId,abort.signal);
+      const blob=props.item.localFile??await readLocalAttachment(props.item.blobId,abort.signal);
       if(permitted()&&mailFeature('allowDownload'))saveBlob(blob,props.item.name.replace(/[\\/]/g,'_'));
     } catch { if(!abort.signal.aborted)toast.error(t('mail-attachment-download-failed')); }
   }
@@ -73,7 +76,15 @@ export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
     <Show when={ready()}>{loaded => <>
       <For each={loaded().info.warnings}>{warning => <p class="attachment-tab__warning" role="status"><Icon name="alert"/>{t(`mail-file-warning-${warning}`)}</p>}</For>
       <Show when={!loaded().info.blockPreview} fallback={<p>{t('mail-file-preview-blocked')}</p>}>
-        <div class="attachment-tab__viewer"><AttachmentViewer part={{ partId: null, blobId: props.item.blobId, size: loaded().size, type: props.item.mime }} blobUrl={loaded().url} mime={props.item.mime} name={props.item.name} onDetails={setExtra}/></div>
+        <div class="attachment-tab__viewer">
+          {(() => {
+            const preview = () => <AttachmentViewer part={{ partId: null, blobId: props.item.blobId, size: loaded().size, type: props.item.mime }} blobUrl={loaded().url} mime={props.item.mime} name={props.item.name} onDetails={setExtra}/>;
+            const localFile = props.item.localFile;
+            return localFile && ['text/calendar','text/vcard'].includes(localFile.type)
+              ? <Suspense fallback={<MessageLoading/>}><LocalPimDocument file={localFile} fallback={preview()}/></Suspense>
+              : preview();
+          })()}
+        </div>
       </Show>
     </>}</Show>
   </section>;

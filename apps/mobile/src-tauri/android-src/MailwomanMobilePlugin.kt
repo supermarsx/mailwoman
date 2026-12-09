@@ -33,6 +33,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.util.Base64
 import android.webkit.WebView
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -47,12 +48,33 @@ import app.tauri.plugin.Plugin
 import org.json.JSONArray
 import org.json.JSONObject
 import org.unifiedpush.android.connector.UnifiedPush
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 private const val BADGE_CHANNEL_ID = "mailwoman_badge"
 private const val BADGE_NOTIFICATION_ID = 0x4D57 // 'MW'
-// Guard: never inline more than 8 MiB of shared file bytes over the IPC bridge;
-// larger shares are passed as a content URI for the SPA to stream.
+// Bound Android provider reads and each native-to-WebView payload.
 private const val MAX_INLINE_BYTES = 8 * 1024 * 1024
+private const val MAX_PENDING_SHARES = 4
+private const val MAX_SHARE_FILES = 32
+
+private val OPEN_FILE_TYPES = mapOf(
+    "message/rfc822" to "message/rfc822",
+    "application/x-eml" to "message/rfc822",
+    "text/calendar" to "text/calendar",
+    "text/x-vcalendar" to "text/calendar",
+    "application/ics" to "text/calendar",
+    "text/vcard" to "text/vcard",
+    "text/x-vcard" to "text/vcard",
+    "application/vcard" to "text/vcard",
+    "application/vnd.ms-outlook" to "application/vnd.ms-outlook",
+    "application/x-msg" to "application/vnd.ms-outlook",
+    "application/x-msmsg" to "application/vnd.ms-outlook",
+)
 
 @InvokeArg
 class SetBadgeArgs {
@@ -61,6 +83,11 @@ class SetBadgeArgs {
 
 @InvokeArg
 class NotificationActionHandlerArgs {
+    lateinit var handler: Channel
+}
+
+@InvokeArg
+class ShareWakeHandlerArgs {
     lateinit var handler: Channel
 }
 
@@ -163,9 +190,14 @@ class KeychainDeleteArgs {
 @TauriPlugin
 class MailwomanMobilePlugin(private val activity: android.app.Activity) : Plugin(activity) {
 
-    // A payload captured from a share/open intent, awaiting `takePendingShare`.
-    @Volatile
-    private var pendingShare: JSObject? = null
+    private val shareLock = Any()
+    private val pendingShares = ArrayDeque<JSObject>()
+    private var shareWakeHandler: Channel? = null
+    private var failedShares = 0
+    private val shareReader = ThreadPoolExecutor(
+        1, 1, 10, TimeUnit.SECONDS, ArrayBlockingQueue(MAX_PENDING_SHARES),
+    ) { task -> Thread(task, "mailwoman-share-reader").apply { isDaemon = true } }
+        .apply { allowCoreThreadTimeOut(true) }
 
     // Where notification taps go (set by the Rust side at start), and a tap that
     // arrived before it was set (the app was started by the tap).
@@ -248,73 +280,166 @@ class MailwomanMobilePlugin(private val activity: android.app.Activity) : Plugin
 
     @Command
     fun takePendingShare(invoke: Invoke) {
-        val payload = pendingShare
-        pendingShare = null
-        // Tauri's `resolve` needs a JSObject, so wrap in `{ payload: <obj|null> }`;
-        // the Rust side reads `.payload` and maps JSON null → None.
+        val payload = synchronized(shareLock) {
+            pendingShares.removeFirstOrNull() ?: if (failedShares > 0) {
+                failedShare("share", failedShares).also { failedShares = 0 }
+            } else null
+        }
         invoke.resolve(JSObject().apply { put("payload", payload ?: JSONObject.NULL) })
+    }
+
+    @Command
+    fun setShareWakeHandler(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareWakeHandlerArgs::class.java)
+        val ready = synchronized(shareLock) {
+            shareWakeHandler = args.handler
+            pendingShares.isNotEmpty() || failedShares > 0
+        }
+        if (ready) wakeShares(args.handler)
+        invoke.resolve(JSObject())
     }
 
     private fun captureShareIntent(intent: Intent?) {
         if (intent == null) return
-        val payload = when (intent.action) {
-            Intent.ACTION_SEND -> shareFromSend(intent)
-            Intent.ACTION_VIEW -> shareFromView(intent)
-            else -> null
-        } ?: return
-        pendingShare = payload
-        // Also push it to a live webview so an already-open SPA reacts immediately.
-        trigger("shareTarget", payload)
-    }
-
-    private fun shareFromSend(intent: Intent): JSObject? {
-        val out = JSObject()
-        intent.getStringExtra(Intent.EXTRA_SUBJECT)?.let { out.put("title", it) }
-        intent.getStringExtra(Intent.EXTRA_TEXT)?.let { out.put("text", it) }
-        @Suppress("DEPRECATION")
-        val stream: Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        stream?.let { uri ->
-            readFile(uri)?.let { out.put("files", JSONArray().put(it)) }
+        val kind = when (intent.action) {
+            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> "share"
+            Intent.ACTION_VIEW -> when (intent.data?.scheme) {
+                "content", "file" -> "open"
+                else -> return
+            }
+            else -> return
         }
-        return if (out.length() == 0) null else out
+        val received = Intent(intent)
+        // The launch intent can be seen again when the webview is recreated.
+        intent.action = null
+        try {
+            shareReader.execute {
+                val payload = runCatching { sharePayload(received, kind) }
+                    .getOrElse { failedShare(kind, 1) }
+                if (payload != null) queueShare(payload)
+            }
+        } catch (_: RejectedExecutionException) {
+            queueShare(failedShare(kind, 1))
+        }
     }
 
-    private fun shareFromView(intent: Intent): JSObject? {
-        val uri = intent.data ?: return null
-        val file = readFile(uri) ?: return null
-        return JSObject().apply { put("files", JSONArray().put(file)) }
+    private fun queueShare(payload: JSObject) {
+        val handler = synchronized(shareLock) {
+            if (pendingShares.size < MAX_PENDING_SHARES) pendingShares.addLast(payload)
+            else failedShares = failedShares.coerceAtMost(Int.MAX_VALUE - 1) + 1
+            shareWakeHandler
+        }
+        handler?.let(::wakeShares)
     }
 
-    // Read a content:// or file:// URI into a `{ name, mime, bytesB64 }` object.
-    // e6's `tauri.ts` decodes `bytesB64` → Uint8Array for the frozen
-    // ShareTargetPayload. Oversized files carry `contentUri` instead of bytes.
-    private fun readFile(uri: Uri): JSObject? {
+    private fun wakeShares(handler: Channel) {
+        // Payloads are pulled exactly once through the FIFO, even after a cold launch.
+        runCatching { handler.send(JSObject()) }
+    }
+
+    private fun failedShare(kind: String, count: Int) = JSObject().apply {
+        put("kind", kind)
+        put("failedFiles", count)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharePayload(intent: Intent, kind: String): JSObject? {
+        val out = JSObject()
+        val uris = linkedSetOf<Uri>()
+        var failed = 0
+        if (kind == "open") {
+            intent.data?.let(uris::add)
+        } else {
+            val clip = intent.clipData
+            intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.take(1024)
+                ?.toString()?.takeIf(String::isNotBlank)?.let { out.put("title", it) }
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+                ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+            text?.take(64 * 1024)?.toString()?.takeIf(String::isNotBlank)
+                ?.let { out.put("text", it) }
+            if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+                val streams = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                streams.take(MAX_SHARE_FILES).forEach(uris::add)
+                failed += (streams.size - MAX_SHARE_FILES).coerceAtLeast(0)
+            } else {
+                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(uris::add)
+            }
+            if (clip != null) {
+                for (i in 0 until clip.itemCount.coerceAtMost(MAX_SHARE_FILES)) {
+                    clip.getItemAt(i).uri?.let(uris::add)
+                }
+                failed += (clip.itemCount - MAX_SHARE_FILES).coerceAtLeast(0)
+            }
+        }
+        var remaining = MAX_INLINE_BYTES
+        val files = JSONArray()
+        for (uri in uris.take(MAX_SHARE_FILES)) {
+            val entry = runCatching { readSharedFile(uri, intent.type, kind == "open", remaining) }
+                .getOrNull()
+            if (entry == null) failed += 1
+            else {
+                remaining -= entry.first
+                files.put(entry.second)
+            }
+        }
+        failed += (uris.size - MAX_SHARE_FILES).coerceAtLeast(0)
+        if (files.length() > 0) out.put("files", files)
+        if (failed > 0) out.put("failedFiles", failed)
+        if (out.length() == 0) return null
+        return out.apply { put("kind", kind) }
+    }
+
+    private fun readSharedFile(
+        uri: Uri, declaredType: String?, open: Boolean, limit: Int,
+    ): Pair<Int, JSObject>? {
+        if (!canReadSharedUri(uri)) return null
         val resolver = activity.contentResolver
-        val mime = resolver.getType(uri) ?: guessMime(uri)
-        val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "shared"
-        val obj = JSObject().apply {
+        val name = (queryDisplayName(uri) ?: uri.lastPathSegment ?: "shared")
+            .replace(Regex("[\\\\/\\p{Cntrl}]"), "_").take(255)
+        val providerType = mimeType(runCatching { resolver.getType(uri) }.getOrNull())
+        val intentType = mimeType(declaredType)
+        val detected = guessMime(name) ?: providerType?.let(OPEN_FILE_TYPES::get)
+            ?: intentType?.let(OPEN_FILE_TYPES::get)
+        if (open && detected == null) return null
+        val mime = detected ?: providerType ?: intentType ?: "application/octet-stream"
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val result = ByteArrayOutputStream()
+            val chunk = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(chunk, 0, minOf(chunk.size, limit - result.size() + 1))
+                if (count < 0) break
+                if (count == 0 || count > limit - result.size()) return null
+                result.write(chunk, 0, count)
+            }
+            result.toByteArray()
+        } ?: return null
+        return bytes.size to JSObject().apply {
             put("name", name)
             put("mime", mime)
+            put("bytesB64", Base64.encodeToString(bytes, Base64.NO_WRAP))
         }
-        return try {
-            resolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.size <= MAX_INLINE_BYTES) {
-                    obj.put("bytesB64", Base64.encodeToString(bytes, Base64.NO_WRAP))
-                } else {
-                    obj.put("contentUri", uri.toString())
-                }
-                obj
-            }
-        } catch (e: Exception) {
-            obj.put("contentUri", uri.toString())
-            obj
+    }
+
+    private fun mimeType(value: String?): String? =
+        value?.substringBefore(';')?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && !it.contains('*') }
+
+    @Suppress("DEPRECATION")
+    private fun canReadSharedUri(uri: Uri): Boolean {
+        if (uri.scheme == "content") {
+            val authority = uri.authority?.substringAfterLast('@') ?: return false
+            val provider = activity.packageManager.resolveContentProvider(authority, 0)
+            return provider?.packageName != activity.packageName
         }
+        if (uri.scheme != "file" || !uri.authority.isNullOrEmpty()) return false
+        val file = File(uri.path ?: return false).canonicalFile
+        val public = Environment.getExternalStorageDirectory().canonicalPath + File.separator
+        return file.path.startsWith(public)
+            && !file.path.startsWith(public + "Android" + File.separator)
     }
 
     private fun queryDisplayName(uri: Uri): String? {
         return try {
-            activity.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                 if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
             }
@@ -323,12 +448,12 @@ class MailwomanMobilePlugin(private val activity: android.app.Activity) : Plugin
         }
     }
 
-    private fun guessMime(uri: Uri): String = when (uri.toString().substringAfterLast('.').lowercase()) {
+    private fun guessMime(name: String): String? = when (name.substringAfterLast('.', "").lowercase()) {
         "eml" -> "message/rfc822"
         "ics" -> "text/calendar"
         "vcf" -> "text/vcard"
         "msg" -> "application/vnd.ms-outlook"
-        else -> "application/octet-stream"
+        else -> null
     }
 
     // ── Badge ────────────────────────────────────────────────────────────────

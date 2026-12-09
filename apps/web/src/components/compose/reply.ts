@@ -51,6 +51,8 @@ export interface ComposeInitial {
   references: string[];
   /** The original's attachments, carried by blob id (forward only). */
   attachments: { name: string; blobId: string; size: number; contentType: string | null }[];
+  /** Files shared into the native app, pending attachment upload in the composer. */
+  nativeFiles?: File[];
   /** Images materialized through the reader proxy and uploaded for this reply. */
   inline?:StoredInlineImage[];
   /** Present when the images were held back for the user to decide. */

@@ -118,7 +118,10 @@ import { extractHtmlBody } from '../state/slices/mail.ts';
 import {MessagePrivacyBar} from './MessagePrivacyBar.tsx';
 import { NoticeButton, ReaderNoticeBar, noticeCss } from './ReaderNoticeBar.tsx';
 import { AttachmentDownloadButton } from './AttachmentDownloadButton.tsx';
-import { downloadBarItem,downloadBarAll, isDownloadButtonMode, type BarItem } from './attachmentsBarDownload.ts';
+import { downloadBarItem,downloadBarAll, isDownloadButtonMode, toNamed, type BarItem } from './attachmentsBarDownload.ts';
+import { downloadAttachmentBytes, ZIP_MAX_BYTES } from './messageAttachmentDownload.ts';
+import { DesktopAttachmentDragButton } from './DesktopAttachmentDragButton.tsx';
+import { getPlatform } from '../platform/index.ts';
 import { createContextMenu, type ContextAction } from './ContextMenu.tsx';
 import { formatBytes } from '../i18n/format.ts';
 import { createRemoteImageLoad } from './remoteImageToast.ts';
@@ -425,6 +428,21 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
     ];
   }});
   const openAttachmentMenu=(item:StripItem,event:MouseEvent|KeyboardEvent)=>{setContextItem(item);attachmentMenu.open(event);};
+  const canDragToDesktop=(item:StripItem):boolean=>{
+    const accepted=decision(item);
+    return getPlatform().platform().kind==='desktop'&&allowDownload()&&accepted?.allowed===true&&!accepted.warning&&item.size<=ZIP_MAX_BYTES;
+  };
+  async function prepareDesktopDrag(item:StripItem,signal:AbortSignal):Promise<(() => Promise<void>)|undefined> {
+    const owner=preferenceAccount(),account=app.accountId(),emailId=props.email.id;
+    const current=()=>!!owner&&owner.id===account&&preferenceAccountIsCurrent(owner)&&account===app.accountId()&&emailId===props.email.id&&
+      !signal.aborted&&canDragToDesktop(item)&&items().some(row=>row.blobId===item.blobId);
+    if(!current())return;
+    const blob=await downloadAttachmentBytes(app,emailId,toNamed(item),signal);
+    if(!current())return;
+    if(blob.size>ZIP_MAX_BYTES)throw new Error('Attachment exceeds drag size');
+    const bytes=new Uint8Array(await blob.arrayBuffer());
+    return async()=>{if(current())await getPlatform().startDragOut([{name:item.name,mime:item.mime,bytes}]);};
+  }
   const AttachmentStrip = (strip: {items:BarItem[]}): JSX.Element => (
         <ThumbnailStrip
           density={attachmentDensity()}
@@ -435,7 +453,13 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
           onSelect={(it) => {setAcknowledged(false); if(props.onOpenAttachment)props.onOpenAttachment(it);else setOpenItem(it);}}
           {...(attachmentThumbnailsEnabled()?{resolveThumb:(item:StripItem,signal?:AbortSignal)=>blobUrlFor(item,false,signal)}:{})}
           actionMode={downloadMode()==='never'?'always':downloadMode() as 'always'|'hover'}
-          renderAction={item=><div class="reader-attachment-actions"><Show when={downloadMode()!=='never'}><AttachmentDownloadButton app={app} item={item} emailId={props.email.id} policy={attachmentPolicy.state==='ready'?attachmentPolicy():undefined} allowDownload={allowDownload()}/></Show><button type="button" class="mw-thumb__download" data-no-toggle="" aria-label={t('mail-more-actions')} aria-haspopup="menu" aria-expanded={attachmentMenu.isOpen()&&contextItem()?.blobId===item.blobId} onClick={event=>{event.stopPropagation();setContextItem(item);attachmentMenu.toggleBelow(event.currentTarget);}}><Icon name="more"/></button></div>}
+          renderAction={item=><div class="reader-attachment-actions">
+            <Show when={canDragToDesktop(item)}><DesktopAttachmentDragButton prepare={signal=>prepareDesktopDrag(item,signal)}
+              onError={()=>app.showToast('error',t('mail-attachment-download-failed'))}
+              download={()=>{if(canDragToDesktop(item))void downloadBarItem(app,props.email.id,item,attachmentPolicy());}}/></Show>
+            <Show when={downloadMode()!=='never'}><AttachmentDownloadButton app={app} item={item} emailId={props.email.id} policy={attachmentPolicy.state==='ready'?attachmentPolicy():undefined} allowDownload={allowDownload()}/></Show>
+            <button type="button" class="mw-thumb__download" data-no-toggle="" aria-label={t('mail-more-actions')} aria-haspopup="menu" aria-expanded={attachmentMenu.isOpen()&&contextItem()?.blobId===item.blobId} onClick={event=>{event.stopPropagation();setContextItem(item);attachmentMenu.toggleBelow(event.currentTarget);}}><Icon name="more"/></button>
+          </div>}
 
         />
   );

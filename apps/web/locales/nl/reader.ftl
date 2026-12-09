@@ -136,6 +136,7 @@ reader-option-list = Compact lijst
 reader-attachment-tooltip-size = Grootte : { $size }
 
 reader-attachment-tooltip-type = Bestand type : { $type }
+reader-attachment-drag-desktop = Bestand naar het bureaublad slepen
 
 reader-attachmentsTooltipName = Bestandnaam in de bijlage tooltips
 

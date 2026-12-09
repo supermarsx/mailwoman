@@ -22,11 +22,13 @@ pub const HANDLED_SCHEMES: [&str; 2] = ["mailto", "mailwoman"];
 
 /// True when `url` is one the SPA should act on (a `mailto:`/`mailwoman:` link).
 pub fn is_handled_url(url: &str) -> bool {
-    HANDLED_SCHEMES.iter().any(|scheme| {
-        url.len() > scheme.len()
-            && url[..scheme.len()].eq_ignore_ascii_case(scheme)
-            && url.as_bytes()[scheme.len()] == b':'
-    })
+    url.len() <= 64 * 1024
+        && !url.chars().any(char::is_control)
+        && url.split_once(':').is_some_and(|(prefix, _)| {
+            HANDLED_SCHEMES
+                .iter()
+                .any(|scheme| prefix.eq_ignore_ascii_case(scheme))
+        })
 }
 
 /// Emit an opened URL to the frontend — the single choke point for the
@@ -63,6 +65,7 @@ mod tests {
         assert!(!is_handled_url("https://example.com"));
         assert!(!is_handled_url("mailto")); // no colon
         assert!(!is_handled_url("mailtox:foo")); // scheme is a prefix but not delimited
+        assert!(!is_handled_url("éé€foo:value"));
         assert!(!is_handled_url(""));
     }
 }
