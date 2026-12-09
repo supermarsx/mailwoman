@@ -1087,6 +1087,63 @@ async fn sender_authority_publication_hides_unverified_rows_and_keeps_primary() 
 }
 
 #[tokio::test]
+async fn identity_reads_preserve_an_edited_seed_without_granting_sender_authority() {
+    let h = setup(SentAppend::Accept, Smtp::Deliver).await;
+    let response = jmap(&h, json!([["Identity/get", {}, "get"]])).await;
+    let id = format!("identity-{}", h.account_id);
+    assert!(
+        result(&response, "get")["list"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == id)
+    );
+    let store = h.engine.store();
+    let mut profile = store
+        .get_native_personal_identity(&h.account_id, &id)
+        .await
+        .unwrap()
+        .unwrap();
+    profile.name = "My edited profile".into();
+    profile.email = "edited@example.net".into();
+    profile.organization = Some("My organization".into());
+    store
+        .upsert_native_personal_identity(&profile)
+        .await
+        .unwrap();
+
+    let response = jmap(
+        &h,
+        json!([["Identity/get", {}, "get"], ["Identity/query", {}, "query"]]),
+    )
+    .await;
+    let list = result(&response, "get")["list"].as_array().unwrap();
+    assert!(!list.iter().any(|row| row["id"] == id));
+    let ids = result(&response, "query")["ids"].as_array().unwrap();
+    assert!(!ids.iter().any(|value| *value == id));
+    let saved = store
+        .get_native_personal_identity(&h.account_id, &id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.email, profile.email);
+    assert_eq!(saved.name, profile.name);
+    assert_eq!(saved.organization, profile.organization);
+    assert!(
+        h.engine
+            .sender_address_allowed(&h.account_id, "me@example.org")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !h.engine
+            .sender_address_allowed(&h.account_id, &saved.email)
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
 async fn sender_authority_foreign_identity_is_indistinguishable_from_missing() {
     let h = setup(SentAppend::Accept, Smtp::Deliver).await;
     let foreign = h

@@ -226,6 +226,16 @@ impl Store {
             .ok_or(StoreError::NotFound)?;
         self.upsert_personal_identity(&owned).await
     }
+
+    /// Seed a native identity without replacing a personal profile.
+    pub async fn seed_native_personal_identity(&self, row: &IdentityRow) -> Result<(), StoreError> {
+        let mut owned = row.clone();
+        owned.account_id = self
+            .native_personal_subject(&row.account_id)
+            .await?
+            .ok_or(StoreError::NotFound)?;
+        self.seed_personal_identity(&owned).await
+    }
 }
 
 fn personal_notification_rules_from_row(r: &Row) -> NotificationRulesRow {

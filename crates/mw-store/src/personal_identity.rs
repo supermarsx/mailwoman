@@ -160,10 +160,30 @@ impl Store {
     /// `false` never clears the flag (move the default by making another one).
     /// Fails with [`StoreError::Invalid`] on a bad `variant_of`.
     pub async fn upsert_personal_identity(&self, i: &IdentityRow) -> Result<(), StoreError> {
+        self.write_personal_identity(i, false).await
+    }
+
+    /// Seed a configured identity only when its ID and address are both absent.
+    /// Serialize with profile edits so seeding cannot undo a concurrent save.
+    pub(crate) async fn seed_personal_identity(&self, i: &IdentityRow) -> Result<(), StoreError> {
+        self.write_personal_identity(i, true).await
+    }
+
+    async fn write_personal_identity(
+        &self,
+        i: &IdentityRow,
+        seed_only: bool,
+    ) -> Result<(), StoreError> {
         let mut tx = self.backend.begin().await?;
         lock_owner(&mut tx, &i.account_id).await?;
         let rows = owner_rows(&mut tx, &i.account_id).await?;
         let existing = rows.iter().find(|r| r.id == i.id);
+        if seed_only
+            && (existing.is_some() || rows.iter().any(|r| r.email.eq_ignore_ascii_case(&i.email)))
+        {
+            tx.commit().await?;
+            return Ok(());
+        }
         if let Some(base_id) = &i.variant_of {
             if base_id == &i.id {
                 return Err(StoreError::Invalid(
@@ -407,6 +427,38 @@ mod tests {
     }
 
     async fn run(store: Store) {
+        let seed_owner = "pi-seed-owner";
+        let primary = row(seed_owner, "stable-primary", "primary@example.test");
+        store.seed_personal_identity(&primary).await.unwrap();
+        let edited = IdentityRow {
+            name: "My edited profile".into(),
+            email: "edited@example.test".into(),
+            organization: Some("My organization".into()),
+            ..primary.clone()
+        };
+        let (save, seed) = tokio::join!(
+            store.upsert_personal_identity(&edited),
+            store.seed_personal_identity(&primary)
+        );
+        save.unwrap();
+        seed.unwrap();
+        store.seed_personal_identity(&primary).await.unwrap();
+        let from_a = row(seed_owner, "advertised-a", "ALIAS@example.test");
+        let from_b = row(seed_owner, "advertised-b", "alias@example.test");
+        let (a, b) = tokio::join!(
+            store.seed_personal_identity(&from_a),
+            store.seed_personal_identity(&from_b)
+        );
+        a.unwrap();
+        b.unwrap();
+        let seeded = store.list_personal_identities(seed_owner).await.unwrap();
+        assert_eq!(seeded.len(), 2);
+        let saved = seeded.iter().find(|r| r.id == edited.id).unwrap();
+        assert_eq!(saved.name, edited.name);
+        assert_eq!(saved.email, edited.email);
+        assert_eq!(saved.organization, edited.organization);
+        assert!(saved.is_default);
+
         let o = "pi-owner";
         // The first identity is the default automatically.
         store

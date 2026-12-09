@@ -5247,9 +5247,13 @@ impl Engine {
         })
     }
 
-    /// Seed a `configured` identity from the account's own address if none
-    /// exist yet, so `Identity/get` always returns at least the primary from.
+    /// Seed a `configured` identity from the account's own address without
+    /// changing an existing personal profile.
     async fn ensure_default_identity(&self, account_id: &str, rt: &AccountRuntime) {
+        if rt.identity.is_empty() {
+            return;
+        }
+        let id = format!("identity-{account_id}");
         let existing = self
             .store()
             .list_native_personal_identities(account_id)
@@ -5257,8 +5261,7 @@ impl Engine {
             .unwrap_or_default();
         if existing
             .iter()
-            .any(|row| row.email.eq_ignore_ascii_case(&rt.identity))
-            || rt.identity.is_empty()
+            .any(|row| row.id == id || row.email.eq_ignore_ascii_case(&rt.identity))
         {
             return;
         }
@@ -5271,8 +5274,8 @@ impl Engine {
             .map(|m| m.id);
         let _ = self
             .store()
-            .upsert_native_personal_identity(&IdentityRow {
-                id: format!("identity-{account_id}"),
+            .seed_native_personal_identity(&IdentityRow {
+                id,
                 account_id: account_id.to_string(),
                 name: String::new(),
                 email: rt.identity.clone(),
@@ -5295,10 +5298,8 @@ impl Engine {
 
     /// Pull the deployment's server-advertised allowed-froms (`MW_ALLOWED_FROMS`,
     /// source `"server"`) into the identity store, beyond the single configured
-    /// seed. Deduped by email against existing rows (case-insensitive) so repeated
-    /// access is idempotent; the row id is derived from the address so the same
-    /// allowed-from never duplicates. Best-effort — a store error leaves the
-    /// configured identities intact.
+    /// seed. A matching ID or case-insensitive email keeps the existing
+    /// profile. The store repeats this check under the owner lock.
     async fn ensure_server_identities(&self, account_id: &str) {
         let advertised = crate::identity::load_server_identities();
         if advertised.is_empty() {
@@ -5316,13 +5317,17 @@ impl Engine {
             if email.is_empty() {
                 continue;
             }
-            if existing.iter().any(|r| r.email.eq_ignore_ascii_case(email)) {
+            let id = format!("identity-server-{account_id}-{}", identity_slug(email));
+            if existing
+                .iter()
+                .any(|r| r.id == id || r.email.eq_ignore_ascii_case(email))
+            {
                 continue;
             }
             let _ = self
                 .store()
-                .upsert_native_personal_identity(&IdentityRow {
-                    id: format!("identity-server-{account_id}-{}", identity_slug(email)),
+                .seed_native_personal_identity(&IdentityRow {
+                    id,
                     account_id: account_id.to_string(),
                     name: si.name.clone(),
                     email: email.to_string(),
