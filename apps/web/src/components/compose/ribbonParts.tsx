@@ -14,6 +14,7 @@ import {interfacePixels} from '../../theme/interfaceScale.ts';
 // Esc closes it and returns focus to the button, and so does a press outside.
 
 import {
+  createEffect,
   createSignal,
   createUniqueId,
   onCleanup,
@@ -111,6 +112,11 @@ export function RibbonPopover(props: RibbonPopoverProps): JSX.Element {
   let buttonEl: HTMLButtonElement | undefined;
   let popEl: HTMLDivElement | undefined;
   let release: (() => void) | null = null;
+  createEffect(() => {
+    if (open()) return;
+    release?.();
+    release = null;
+  });
 
   function place(): void {
     const rect = buttonEl?.getBoundingClientRect();

@@ -191,6 +191,14 @@ describe('isMailbox', () => {
 });
 
 describe('sendEnvelope', () => {
+  it('uses compose labels as local keywords without inserting MIME headers', () => {
+    const input={from:{name:null,email:'me@example.org'},to:'you@example.org',subject:'Hi',htmlBody:'Hello',
+      draftMailboxId:'drafts',tagIds:['work','work','$flagged','invalid keyword','mw-followup-completed']};
+    const spec=draftCreateSpec(input);
+    expect(spec['keywords']).toEqual({$draft:true,$seen:true,work:true});
+    expect(Object.keys(spec).filter(key=>key.startsWith('header:'))).toEqual([]);
+    expect(sendEnvelope('a',input).methodCalls[0]?.[1]).toMatchObject({create:{draft:spec}});
+  });
   it('creates a draft and submits it via creation-id back-reference in one request', () => {
     const r = sendEnvelope('acct1', {
       from: { name: 'Me', email: 'me@example.org' },

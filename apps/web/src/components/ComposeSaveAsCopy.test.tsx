@@ -7,6 +7,7 @@ import {AppContext} from '../state/context.ts';
 import {clearSettings,loadSettings} from '../api/settings.ts';
 import {toast} from './toast/toast.ts';
 import {isTrackedDraftId,listDrafts} from './compose/drafts-store.ts';
+import {parseRecipients} from '../api/jmap.ts';
 
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
 beforeAll(async()=>{await import('./compose/RichTextEditor.tsx');},60000);
@@ -33,6 +34,10 @@ it('Save as copy keeps the original draft and continues on a second draft with a
  const actions=within(view.container.querySelector<HTMLElement>('.compose__header')!);
  fireEvent.input(await screen.findByLabelText('To'),{target:{value:'someone@example.org'}});
  fireEvent.input(screen.getByLabelText('Subject'),{target:{value:'Quarterly plan'}});
+ fireEvent.click(screen.getByRole('button',{name:'Labels'}));
+ const labels=within(screen.getByRole('dialog',{name:'Labels'}));
+ fireEvent.click(labels.getByRole('checkbox',{name:'Work'}));
+ fireEvent.keyDown(labels.getByRole('checkbox',{name:'Work'}),{key:'Escape'});
  await waitFor(()=>expect(actions.getByRole('button',{name:'Save to Drafts'})).toBeEnabled());
  fireEvent.click(actions.getByRole('button',{name:'Save to Drafts'}));
  await waitFor(()=>expect(puts).toHaveLength(1));
@@ -44,7 +49,9 @@ it('Save as copy keeps the original draft and continues on a second draft with a
  expect(copy.id).not.toBe(originalId);
  expect(isTrackedDraftId(copy.id)).toBe(true);
  expect(copy.state.subject).toBe('Quarterly plan');
- expect(copy.state.to).toBe('someone@example.org');
+ expect(parseRecipients(String(copy.state.to)).map(recipient=>recipient.email)).toEqual(['someone@example.org']);
+ expect(copy.state.tagIds).toEqual(['work']);
+ expect(puts[0]!.state.tagIds).toEqual(['work']);
  expect(puts[0]!.state.subject).toBe('Quarterly plan'); // the original keeps its last saved state
  expect(puts.filter(p=>p.id===originalId)).toHaveLength(1); // and is not written again
  await waitFor(()=>expect(success).toHaveBeenCalledWith(expect.stringContaining('Copy saved')));
@@ -56,4 +63,10 @@ it('Save as copy keeps the original draft and continues on a second draft with a
  await waitFor(()=>expect(puts).toHaveLength(3));
  expect(puts[2]!.id).toBe(copy.id);
  expect(puts[0]!.state.subject).toBe('Quarterly plan');
+
+ view.unmount();
+ render(()=><AppContext.Provider value={app}><Compose embedded resumeDraftId={copy.id} onClose={()=>{}}/></AppContext.Provider>);
+ await waitFor(()=>expect(screen.getByLabelText('Subject')).toHaveValue('Quarterly plan v2'));
+ fireEvent.click(screen.getByRole('button',{name:'Labels'}));
+ expect(within(screen.getByRole('dialog',{name:'Labels'})).getByRole('checkbox',{name:'Work'})).toBeChecked();
 });

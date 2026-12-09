@@ -348,7 +348,7 @@ export function composeSurface(page: Page) {
 
 /** Choose an editor explicitly when a scenario depends on that editor's model. */
 export async function selectComposeFormat(page: Page, dialog: Locator, format: 'plain' | 'rich' | 'html'): Promise<void> {
-  await dialog.getByRole('tab', { name: 'Format text', exact: true }).click();
+  await dialog.getByRole('tab', { name: 'Message', exact: true }).click();
   const select = dialog.getByTestId('format-toggle');
   await revealRibbonControl(page, dialog, select);
   await select.click();

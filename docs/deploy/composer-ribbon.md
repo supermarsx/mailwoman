@@ -32,7 +32,7 @@ Below the row, **Message header** folds and unfolds the recipient and subject fi
 
 ## The ribbon tabs
 
-The ribbon has six tabs: **Format text**, **Insert**, **Layout**, **Table layout**, **Security** and **Delivery**. **Format text** is open when a message starts. Its groups are **HTML**, **Clipboard**, **Format Painter**, **Font**, **Paragraph**, **Styles**, **Editing**, **View**, **Recipients** and **Message type**.
+When a message starts, **Message** opens with common formatting, attachments, signatures, recipient tools, labels, and importance. **Format text** has the full formatting controls. **Insert**, **Layout**, **Security** and **Delivery** each have their own tools. **Table layout** and **Picture** appear when the selected content supports them.
 
 - **Undo** and **Redo** each have a small arrow beside them that opens the **Undo history**. It lists up to 20 steps, so you can go back or forward several at once.
 - **Visual editor** and **HTML source** in the **HTML** group switch between editing the message and editing its HTML.

@@ -38,7 +38,7 @@ After you choose **Send** the message waits in your **Outbox** before it leaves,
 4. The **Subject** field.
 {.mw-callouts}
 
-While you type in **To**, Cc or Bcc, Mailwoman suggests matching contacts. A suggestion matches the name or the organisation of a contact.
+While you type in **To**, **Cc** or **Bcc**, Mailwoman suggests matching contacts and shows their email addresses. To search the address book and choose the recipient field, open **Address book** on the **Message** tab.
 
 ![The To field with the letters pri typed and a list of matching contacts below it.](/screenshots/user-mailbox/compose-suggest.webp){.mw-crop}
 
@@ -54,13 +54,17 @@ An encrypted message lists the key of every recipient, so a Bcc recipient would 
 
 ## The editor ribbon
 
-The ribbon has six tabs. Choose a tab to see its tools. The pin at the right end of the tab row is named **Always show ribbon (Ctrl+F1)**. When it is pressed the ribbon stays open; when it is not, the ribbon hides while you are not using it.
+Choose a ribbon tab to see its tools. The pin at the right end of the tab row is named **Always show ribbon (Ctrl+F1)**. Press it to keep the ribbon open.
+
+### Message
+
+The ribbon opens on **Message**. Use it for bold, italics, underlining, lists, signatures, file attachments, recipients, labels and importance. Labels are saved on your draft and your saved sent copy. **Message type** switches between plain text, rich text and HTML. In HTML mode, choose **Visual editor** or **HTML source** to switch views.
 
 ### Format text
 
 ![The Format text tab of the editor ribbon: HTML and Visual editor, Clipboard, Format Painter, Font, Paragraph, Styles, Editing, View, Recipients and Message type.](/screenshots/user-mailbox/compose-ribbon-format.webp){.mw-crop}
 
-**Format text** has the groups **HTML** (**Visual editor** and **HTML source**), **Clipboard**, **Format Painter**, **Font**, **Paragraph**, **Styles**, **Editing**, **View**, **Recipients** and **Message type**. The **Message type** button, shown as **HTML**, chooses between an HTML message and a plain text message.
+**Format text** has the full formatting tools, including **Clipboard**, **Format Painter**, **Font**, **Paragraph**, **Styles**, **Editing** and **View**.
 
 ### Insert
 

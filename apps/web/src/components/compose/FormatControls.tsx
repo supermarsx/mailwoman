@@ -202,6 +202,16 @@ export function createFormatControls(adapter: FormatAdapter) {
     </button>
   );
 
+  const listButton = (kind: ListKind, compact = false): JSX.Element => {
+    const bullet = kind === 'bullet';
+    const active = (): boolean => adapter.listType()?.kind === kind;
+    return button(bullet ? 'cfmt-bullets' : 'cfmt-numbering', bullet ? 'bulletList' : 'numberList', () => {
+      const style = active() ? adapter.listType()!.style : (bullet ? lastBullet() : lastOrdered());
+      remember(kind, style);
+      adapter.applyList(kind, style);
+    }, { testId: `rt-${compact ? 'message-' : ''}${kind}`, pressed: active });
+  };
+
   const splitList = (kind: ListKind): JSX.Element => {
     const defs = kind === 'bullet' ? BULLET_STYLES : ORDERED_STYLES;
     const last = kind === 'bullet' ? lastBullet : lastOrdered;
@@ -217,7 +227,7 @@ export function createFormatControls(adapter: FormatAdapter) {
     return (
       <Feature id="format.lists">
         <div class="cfmt-split" role="group" aria-label={label}>
-          {button(kind === 'bullet' ? 'cfmt-bullets' : 'cfmt-numbering', kind === 'bullet' ? 'bulletList' : 'numberList', () => { remember(kind, active() ? current() : last()); adapter.applyList(kind, active() ? current() : last()); }, { testId: kind === 'bullet' ? 'rt-bullet' : 'rt-ordered', pressed: active })}
+          {listButton(kind)}
           <Feature id="format.listTypes">
             <MenuButton label={t(kind === 'bullet' ? 'cfmt-bullet-types' : 'cfmt-numbering-types')} icon="chevronDown" testId={kind === 'bullet' ? 'rt-bullet-types' : 'rt-ordered-types'} disabled={!ready()}>
               {(close) => (
@@ -269,6 +279,7 @@ export function createFormatControls(adapter: FormatAdapter) {
     ),
     bulletList: (): JSX.Element => splitList('bullet'),
     numberList: (): JSX.Element => splitList('ordered'),
+    quickList: (kind: ListKind): JSX.Element => <Feature id="format.lists">{listButton(kind, true)}</Feature>,
     indentButtons: (): JSX.Element => (
       <Feature id="format.indent">
         <div class="compose-rib__row">

@@ -9,6 +9,7 @@
 import { toast } from '../components/toast/index.ts';
 import { listDrafts, newDraftId, saveDraft, type StoredDraft } from '../components/compose/drafts-store.ts';
 import { preferenceAccount } from '../api/accountPreferenceLifecycle.ts';
+import { composeLabelIds } from '../api/composeLabels.ts';
 import { cancelSubmission, responseFor, sendSubmissionNow } from '../api/jmap.ts';
 import type { EmailSubmissionSetResponse, JmapRequest, JmapResponse } from '../api/jmap-types.ts';
 import { loadCatalog, t } from '../i18n';
@@ -47,6 +48,7 @@ export function draftFromSend(input: SendInput, now = Date.now()): StoredDraft |
   if (input.identity?.id) draft.identityId = input.identity.id;
   if (input.fromOverride) draft.fromOverride = input.fromOverride;
   if (input.importance) draft.importance = input.importance;
+  if (input.tagIds?.length) draft.tagIds = composeLabelIds(input.tagIds);
   if (input.sentMailboxId) draft.sentMailboxId = input.sentMailboxId;
   if (input.replyTo !== undefined) draft.replyTo = input.replyTo;
   if (input.requestReadReceipt) draft.requestReceipt = true;

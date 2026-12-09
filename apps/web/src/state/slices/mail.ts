@@ -234,6 +234,7 @@ export interface SendInput {
   htmlBody: string;
   textBody?: string;
   importance?: 'high'|'normal'|'low';
+  tagIds?: string[];
   /** Send as this identity (its from-address); `null` = the account's own. */
   identity?: Identity | null;
   /** One-message alias, resolved against current server authority before submission. */
@@ -3072,6 +3073,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
       ...(input.references !== undefined && input.references.length > 0 ? { references: input.references } : {}),
       subject: input.subject,
       ...(input.importance ? {importance:input.importance} : {}),
+      ...(input.tagIds?.length ? {tagIds:input.tagIds} : {}),
       htmlBody: input.htmlBody,
       ...(input.textBody !== undefined ? {textBody: input.textBody} : {}),
       holdSeconds,

@@ -9,6 +9,7 @@
 import { CAP_CORE, CAP_MAIL, type EmailAddress, type EmailBodyPart, type EmailBodyValue, type Id, type JmapRequest, type JmapResponse } from '../api/jmap-types.ts';
 import { cancelSubmission, request, responseFor } from '../api/jmap.ts';
 import { preferenceAccount } from '../api/accountPreferenceLifecycle.ts';
+import { composeLabelIds } from '../api/composeLabels.ts';
 import { newDraftId, saveDraft, type StoredDraft } from '../components/compose/drafts-store.ts';
 import { formatAddressList } from '../components/compose/reply.ts';
 import { updateApplied } from './queuedSend.ts';
@@ -26,6 +27,7 @@ interface FetchedEmail {
   cc?: EmailAddress[] | null;
   bcc?: EmailAddress[] | null;
   subject?: string | null;
+  keywords?: Record<string, boolean>;
   messageId?: string[] | null;
   inReplyTo?: string[] | null;
   references?: string[] | null;
@@ -43,7 +45,7 @@ function emailGetForRecall(accountId: Id, id: Id): JmapRequest {
     {
       accountId,
       ids: [id],
-      properties: ['id', 'to', 'cc', 'bcc', 'subject', 'inReplyTo', 'references', 'htmlBody', 'textBody', 'attachments', 'bodyValues'],
+      properties: ['id', 'to', 'cc', 'bcc', 'subject', 'keywords', 'inReplyTo', 'references', 'htmlBody', 'textBody', 'attachments', 'bodyValues'],
       fetchHTMLBodyValues: true,
       fetchTextBodyValues: true,
       maxBodyValueBytes: 2_000_000,
@@ -78,6 +80,8 @@ export function draftFromEmail(email: FetchedEmail, identityId: string | null, a
   if (email.inReplyTo?.length) draft.inReplyTo = email.inReplyTo;
   if (email.references?.length) draft.references = email.references;
   if (identityId !== null) draft.identityId = identityId;
+  const tagIds = composeLabelIds(Object.keys(email.keywords ?? {}).filter(id => email.keywords?.[id] === true));
+  if (tagIds.length) draft.tagIds = tagIds;
   const files = (email.attachments ?? []).filter((p) => p.blobId !== null);
   const inline = files.filter((p) => p.disposition === 'inline' && p.cid);
   const plain = files.filter((p) => !(p.disposition === 'inline' && p.cid));

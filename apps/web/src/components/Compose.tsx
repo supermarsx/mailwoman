@@ -90,6 +90,8 @@ import { AsyncBoundary } from './ErrorBoundary.tsx';
 import type { EditorContext, RichTextApi } from './compose/RichTextEditor.tsx';
 import {RibbonGroup,RibbonItem} from './bars/index.ts';
 import {BodyModeGroup,EditorRibbon,createEditorRibbon,type BodyMode} from './compose/EditorRibbon.tsx';
+import {AddressBookAction,ComposeLabels} from './compose/MessageRibbonControls.tsx';
+import {composeLabelIds} from '../api/composeLabels.ts';
 import {RibbonPopover} from './compose/ribbonParts.tsx';
 import {
   RecallPanel,
@@ -369,12 +371,13 @@ export function Compose(props: DraftAttachmentHandlers & {
     setIdentityId(value);
   };
   const [importance,setImportance]=createSignal<'high'|'normal'|'low'>(((v:unknown)=>v==='high'||v==='low'?v:'normal')(settings()['mail.compose.priority.default']?.value));
+  const [tagIds, setTagIds] = createSignal<string[]>([]);
   const [customFrom, setCustomFrom] = createSignal(false);
   const fromSelection = () => customFrom() ? '__custom_from__' : identityId();
   const fromHelpId = createUniqueId();
   // The composer ribbon (t38; shared with the signature editor, t49): the open
   // tab, and the slots where the editor's groups join each tab.
-  const ribbon=createEditorRibbon<'security'|'delivery'|'layout'>('format');
+  const ribbon=createEditorRibbon<'security'|'delivery'|'layout'>('message');
   const ribbonTab=ribbon.tab,setRibbonTab=ribbon.setTab,showRibbonTab=ribbon.show;
   createEffect(()=>{if(unlockOpen())showRibbonTab('security');});
   const [fromVisibleOverride,setFromVisibleOverride] = createSignal<boolean|null>(null);
@@ -414,6 +417,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const NO_SENT_COPY='__none';
   const featSentFolder=useComposeFeature('options.sentFolder');
   const featImportance=useComposeFeature('options.importance');
+  const importanceAllowed=()=>featImportance()&&settings()['mail.compose.priority.enabled']?.value!==false;
   const sentPolicy=createMemo(()=>{const s=settings();return parseSentFolderPolicy({mode:s['compose.sentFolder.mode']?.value,fixedId:s['compose.sentFolder.fixedId']?.value,perIdentity:s['compose.sentFolder.perIdentity']?.value,rules:s['compose.sentFolder.rules']?.value,skipCopy:s['compose.sentFolder.skipCopy']?.value});});
   const sentResolution=createMemo(()=>{
     if(!featSentFolder())return null;
@@ -449,6 +453,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [uploadUrl, setUploadUrl] = createSignal<string | null>(null);
   const [maxUploadSize, setMaxUploadSize] = createSignal<number>(50_000_000);
   const [uploading, setUploading] = createSignal(false);
+  let attachmentInput: HTMLInputElement | undefined;
   const [attachError, setAttachError] = createSignal<string | null>(null);
   // Images placed in the body (t29-e12): uploaded blobs with a Content-ID each.
   // The body refers to them by `cid:`; the editor shows `previewUrl`.
@@ -917,7 +922,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       setBodyHtml(restoreQuote?quoteBeforePlain!.html:plainToHtml(body()));
       quoteBeforePlain=undefined;
     }
-    if(mode!=='rich'&&ribbonTab()==='table')setRibbonTab('format');
+    if(mode!=='rich'&&ribbonTab()==='table')setRibbonTab('message');
     if(sourceMode()!==(mode==='html'))setEditorApi(null);
     setSourceMode(mode==='html');
     setRichMode(mode!=='plain');
@@ -1056,7 +1061,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   function draftHasMeaningfulContent():boolean {
     if ([to(),cc(),bcc(),subject()].some(value=>value.trim()!=='') ||
       attachments().length || inlineImages().some(image=>!renderedSignatureCids.has(image.cid)) ||
-      draftOptionsEdited() || replyToEdited() || draftSource() || sendAt() ||
+      tagIds().length || draftOptionsEdited() || replyToEdited() || draftSource() || sendAt() ||
       cryptoState()?.sign || cryptoState()?.encrypt) return true;
     if (richMode()) {
       const hasPlainText=body().trim()!=='';
@@ -1114,6 +1119,7 @@ export function Compose(props: DraftAttachmentHandlers & {
     identityTouched = true;cancelReplySender();setAutoPick(null);setIdentityId(d.identityId ?? '');
     setFromOverride(d.fromOverride ?? '');
     setImportance(d.importance ?? 'normal');
+    setTagIds(composeLabelIds(d.tagIds));
     setCustomFrom(Boolean(d.fromOverride));
     setInsertedSignatures(new Set(d.insertedSignatures ?? []));
     setNoticeMode(d.noticeMode??'auto');setNoticeIds(d.noticeIds??[]);
@@ -1486,7 +1492,7 @@ export function Compose(props: DraftAttachmentHandlers & {
        pendingDraft=undefined;
       setTo('');setCc('');setBcc('');setSubject('');setBody('');setBodyHtml('');setIdentityId('');setFromOverride('');setCustomFrom(false);
       for (const image of inlineImages()) if (image.previewUrl) URL.revokeObjectURL(image.previewUrl);
-      setInlineImages([]);setAttachments([]);setDrafts([]);props.onClose();
+      setInlineImages([]);setAttachments([]);setTagIds([]);setDrafts([]);props.onClose();
     }
   });
   function currentDraftSnapshot(force=false):StoredDraft|null {
@@ -1502,6 +1508,7 @@ export function Compose(props: DraftAttachmentHandlers & {
       ...(['uncertain','saving','conflict'].includes(remoteStatus())?{serverStatus:'uncertain' as const}:{}),
       identityId: identityId(),
       importance:importance(),
+      ...(featureOn('labels') && tagIds().length ? { tagIds: [...tagIds()] } : {}),
       includeFileHashes:includeFileHashes(),attachPublicKey:attachPublicKey(),...(effectiveSentCopy()?{sentMailboxId:effectiveSentCopy()}:{}),
       ...(customFrom() ? {fromOverride: fromOverride()} : {}),
       bodyFormat: richMode() ? 'html' : 'plain',
@@ -2145,7 +2152,8 @@ export function Compose(props: DraftAttachmentHandlers & {
         ...(msgOpts().remindIfNoReply===true&&msgOpts().replyBy&&msgOpts().replyBy!.getTime()>Date.now()&&!skipSentCopy()?{followUpAt:msgOpts().replyBy!.toISOString()}:{}),
         ...(builtHeaders().headers.length>0?{headers:builtHeaders().headers}:{}),
         ...(featReplyTo()&&replyToValue()!==undefined?{replyTo:replyToValue()!}:{}),
-        ...(importance()!=='normal'&&featImportance()&&settings()['mail.compose.priority.enabled']?.value!==false?{importance:importance()}:{}),
+        ...(importance()!=='normal'&&importanceAllowed()?{importance:importance()}:{}),
+        ...(featureOn('labels') && tagIds().length ? { tagIds: [...tagIds()] } : {}),
         ...(customFrom() ? {fromOverride: fromOverride()} : {}),
         sendAt: sendAtIso,
         // V7 (§18.4): Nextcloud-materialised blob attachments (empty ⇒ omitted).
@@ -2208,10 +2216,10 @@ export function Compose(props: DraftAttachmentHandlers & {
   const replyToShown = () => featReplyTo() && replyToRowVisible({ show: replyToSetting(), hasValue: replyToText().trim() !== '', toggled: replyToToggled(), repliesToReplyTo: repliesToReplyTo() });
   const replyToCheck = createMemo(() => checkReplyTo(replyToText(), identity()?.email ?? ''));
   const replyToValue = () => replyToForSend({ edited: replyToEdited(), text: replyToText(), allowOverride: replyToAllowed() });
-  const visibleTabs=():('format'|'insert'|'layout'|'table'|'picture'|'security'|'delivery')[]=>richMode()
-    ?['format','insert','layout',...(sourceMode()||editorContext().table?['table' as const]:[]),...(!sourceMode()&&editorContext().image?['picture' as const]:[]),'security','delivery']
-    :['format','insert','layout','security','delivery'];
-  createEffect(()=>{if(!visibleTabs().includes(ribbonTab() as never))setRibbonTab('format');});
+  const visibleTabs=():('message'|'format'|'insert'|'layout'|'table'|'picture'|'security'|'delivery')[]=>richMode()
+    ?['message','format','insert','layout',...(sourceMode()||editorContext().table?['table' as const]:[]),...(!sourceMode()&&editorContext().image?['picture' as const]:[]),'security','delivery']
+    :['message','format','insert','layout','security','delivery'];
+  createEffect(()=>{if(!visibleTabs().includes(ribbonTab()))setRibbonTab('message');});
   const noRecipients=()=>to().trim()===''&&cc().trim()===''&&bcc().trim()===''&&(attempted()||subject().trim()!==''||hasAuthoredBody());
   const lacksAttachment=createMemo(()=>policyOf('missingAttachment')!=='allow'&&attachments().length===0&&inlineImages().length===0&&!attachPublicKey()&&mentionsAttachment(body()));
   const severityOf=(id:CheckId):'danger'|'warning'=>policyOf(id)==='deny'?'danger':'warning';
@@ -2542,24 +2550,58 @@ export function Compose(props: DraftAttachmentHandlers & {
           showHistory={()=>richMode()}
           headingActions={()=><Show when={centralizedCommands()}><SaveDraftAction/></Show>}
           tabs={[
-            {id:'format',after:()=><>
+            {id:'message',before:()=><>
               <Show when={centralizedCommands()}>
                 <RibbonGroup label={t('mail-compose-title')} icon="sent" priority={100} testId="compose-group-message">
                   <RibbonItem size="large"><SendAction ribbon/></RibbonItem>
                   <Show when={featureOn('compose.scheduled_send')&&mailFeature('allowSend')}><RibbonItem><ScheduleAction/></RibbonItem></Show>
                   <RibbonItem><DiscardAction/></RibbonItem>
                   <RibbonItem><RecallAction/></RibbonItem>
+          htmlViewTab="message"
                   <Show when={!props.embedded}><RibbonItem><CloseAction/></RibbonItem></Show>
                 </RibbonGroup>
               </Show>
-              <RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>
-              <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
-              <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={70} icon="users" testId="compose-group-recipients">
+            </>,after:()=><>
+              <Show when={featureOn('compose.attachments')&&featAttachFile()}>
+                <RibbonGroup label={t('mail-compose-attachments')} priority={82} icon="attachment" testId="compose-message-attach">
+                  <RibbonItem size="large"><button type="button" class="btn btn--ghost compose-rib__large" disabled={busy()||uploading()||uploadUrl()===null||!ownsDraft()||app.accountId()===null} onClick={()=>attachmentInput?.click()}>
+                    <Icon name="attachment"/><span class="compose-rib__text">{uploading()?t('mail-compose-uploading'):t('mail-compose-attach-file')}</span>
+                  </button></RibbonItem>
+                </RibbonGroup>
+              </Show>
+              <SignatureGroup compact controller={signatureController} groups={signatureGroups} disabled={()=>busy()||!ownsDraft()}
+                onEdit={(_mode,target)=>{signatureReturnTo=target;setSignatureManager(true);}} onError={setError}/>
+              <Show when={featureOn('compose.rich_text')}><BodyModeGroup label={t('mail-compose-ribbon-message-type')} priority={62} value={()=>!richMode()?'plain':sourceMode()?'html':'rich'} onChange={mode=>{noteDraftOption();changeFormat(mode);}}/></Show>
+              <RibbonGroup label={t('mail-compose-ribbon-recipients')} priority={84} icon="users" testId="compose-group-recipients">
+                <Show when={featureOn('contacts')}><RibbonItem><AddressBookAction cards={()=>app.contacts()} lookup={query=>app.autocompleteContacts?.(query)??Promise.resolve([])} scope={composerAuthority}
+                  disabled={busy()||!ownsDraft()} onPick={(field,contact)=>{
+                    if(!ownsDraft()||busy())return;
+                    const [read,write]=recipientFields[field];
+                    const otherValues=(['to','cc','bcc'] as const).filter(other=>other!==field).map(other=>recipientFields[other][0]());
+                    const next=toWithMention(read(),otherValues[0]??'',otherValues[1]??'',contact,separator()==='semicolon'?';':',');
+                    if(field==='bcc'&&next!==read())bccEdited=true;
+                    write(next);
+                    if(field!=='to')setCcBccOpen(true);
+                    revealHeader();queueMicrotask(()=>recipientInputs[field]?.focus());
+                  }}/></RibbonItem></Show>
                 <RibbonItem><button type="button" class="btn btn--ghost" onClick={checkNames} data-tooltip={t('mail-compose-check-names-help')}><Icon name="check"/><span class="compose-rib__text">{t('mail-compose-check-names')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-show-cc-bcc" aria-pressed={ccBccOpen()} onClick={()=>setCcBccOpen(!ccBccOpen())}><Icon name="users"/><span class="compose-rib__text">{t('mail-compose-show-cc-bcc')}</span></button></RibbonItem>
                 <RibbonItem><button type="button" class="btn btn--ghost" aria-pressed={showFrom()} onClick={()=>setFromVisibleOverride(!showFrom())}><Icon name="mail"/><span class="compose-rib__text">{t('mail-compose-from')}</span></button></RibbonItem>
               </RibbonGroup>
-              <RibbonGroup label={t('mail-compose-drafts')} icon="file" priority={95} testId="compose-group-drafts">
+              <Show when={featureOn('labels')||importanceAllowed()}><RibbonGroup label={t(featureOn('labels')?'mail-labels-menu':'mail-compose-group-priority')} priority={78} icon={featureOn('labels')?'tag':'flag'} testId="compose-message-labels">
+                <Show when={featureOn('labels')}><RibbonItem><ComposeLabels tags={ownsDraft()&&app.accountId()!==null?app.tags():[]} selected={tagIds()} disabled={busy()||!ownsDraft()||app.accountId()===null} onToggle={(id,active)=>{
+                  if(busy()||!ownsDraft()||!featureOn('labels')||!app.tags().some(tag=>tag.id===id))return;
+                  noteDraftOption();setTagIds(ids=>active?composeLabelIds([...ids,id]):ids.filter(value=>value!==id));
+                }}/></RibbonItem></Show>
+                <Show when={importanceAllowed()}><RibbonItem>
+                  <RibbonPopover label={t('mail-compose-importance')} icon="flag" buttonClass="btn btn--ghost" disabled={busy()||!ownsDraft()}>
+                    <div class="compose-rt__menu" role="group" aria-label={t('mail-compose-importance')}>
+                      <For each={['high','normal','low'] as const}>{value=><button type="button" class="compose-rt__menuitem" aria-pressed={importance()===value} onClick={()=>{noteDraftOption();setImportance(value);}}><Icon name={importance()===value?'check':'flag'}/><span>{t(`mail-compose-importance-${value}`)}</span></button>}</For>
+                    </div>
+                  </RibbonPopover>
+                </RibbonItem></Show>
+              </RibbonGroup></Show>
+              <RibbonGroup label={t('mail-compose-drafts')} icon="file" priority={65} testId="compose-group-drafts">
                 <RibbonItem size="large"><DraftsAction/></RibbonItem>
                 <Show when={composerAuthority()?.storageAuthority&&!protectedDraft()}><RibbonItem><SaveAsCopyAction disabled={draftCommandBusy()||busy()||uploading()} onSave={saveAsCopy}/></RibbonItem></Show>
                 <Show when={composerAuthority()?.storageAuthority&&!protectedDraft()&&draftDownloadAllowed()}><RibbonItem>
@@ -2579,6 +2621,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                   input is visually hidden behind the styled label. */}
               <InsertGroups host={insertHost} showAttach={featureOn('compose.attachments')} attachItems={()=><>
                 <Show when={featAttachFile()}><RibbonItem size="large">
+            {id:'format',after:()=><RibbonGroup label={t('mail-compose-group-editing')} icon="delete" priority={60} testId="compose-group-clear"><RibbonItem><button type="button" class="btn btn--ghost" data-testid="compose-clear-body" disabled={busy()||signatureController.busy()||!ownsDraft()} onClick={clearMessageBody}><Icon name="delete"/><span class="compose-rib__text">{t('mail-compose-clear-body')}</span></button></RibbonItem></RibbonGroup>},
                   <label class={`btn btn--ghost compose-rib__large ${a11y.focusable}`}>
                     <Icon name="attachment"/><span class="compose-rib__text">{uploading() ? t('mail-compose-uploading') : t('mail-compose-attach-file')}</span>
                     <input
@@ -2591,6 +2634,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                         const input = e.currentTarget;
                         void onFilesPicked(input.files).finally(() => {
                           // Reset so re-selecting the same file fires another change.
+                      ref={attachmentInput}
                           input.value = '';
                         });
                       }}
@@ -2762,7 +2806,7 @@ export function Compose(props: DraftAttachmentHandlers & {
                 </RibbonItem></Show>
               </RibbonGroup></Show>
               <RibbonGroup label={t('mail-compose-group-priority')} priority={12} icon="flag" testId="compose-delivery-priority">
-                <Show when={settings()['mail.compose.priority.enabled']?.value!==false&&featImportance()}><RibbonItem><label class="compose-rib__field"><span class="compose-rib__text">{t('mail-compose-importance')}</span><select value={importance()} onChange={event=>{noteDraftOption();setImportance(event.currentTarget.value as 'high'|'normal'|'low');}}><For each={['high','normal','low'] as const}>{value=><option value={value}>{t(`mail-compose-importance-${value}`)}</option>}</For></select></label></RibbonItem></Show>
+                <Show when={importanceAllowed()}><RibbonItem><label class="compose-rib__field"><span class="compose-rib__text">{t('mail-compose-importance')}</span><select value={importance()} onChange={event=>{noteDraftOption();setImportance(event.currentTarget.value as 'high'|'normal'|'low');}}><For each={['high','normal','low'] as const}>{value=><option value={value}>{t(`mail-compose-importance-${value}`)}</option>}</For></select></label></RibbonItem></Show>
               </RibbonGroup>
               <RibbonGroup label={t('mail-compose-group-receipts')} priority={14} icon="mailCheck" testId="compose-delivery-receipts">
                 <SendOptions

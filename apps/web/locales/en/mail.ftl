@@ -716,6 +716,8 @@ mail-drag-too-many = Drag up to { $count } messages at a time. Select a smaller 
 mail-subtab-reorder-help = Drag to reorder tabs, or press Ctrl+Shift+Left or Right on the active tab.
 
 mail-compose-ribbon = Editor ribbon
+mail-compose-ribbon-message = Message
+mail-compose-labels-empty = No labels are available for this account.
 mail-compose-ribbon-format = Format text
 mail-compose-ribbon-insert = Insert
 mail-compose-font = Font

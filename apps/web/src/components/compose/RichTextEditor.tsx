@@ -15,7 +15,7 @@ import {effectActive,currentEffectValue,toggleEffect,sortSelection,applyListStyl
 import {chainCommands} from 'prosemirror-commands';
 import './compose-lists.css';
 import {RibbonGroup,RibbonItem} from '../bars/index.ts';
-import {EDITOR_TABS,SLOT_TABS,EditorRibbon,createEditorRibbon,type EditorSlots,type EditorTab} from './EditorRibbon.tsx';
+import {COMPOSE_EDITOR_TABS,EDITOR_TABS,SLOT_TABS,EditorRibbon,createEditorRibbon,type EditorSlots,type EditorTab} from './EditorRibbon.tsx';
 import {PictureGroups} from './PictureGroups.tsx';
 import {TableLayoutGroups} from './TableLayoutGroups.tsx';
 import {imageStyle,cleanImageLook} from './imageAttrs.ts';
@@ -124,6 +124,7 @@ const BUTTONS: readonly ToolbarButton[] = [
 ];
 /** Bold, italic, underline, strike: the Font group's second row. */
 const MARK_BUTTONS = BUTTONS.filter((b) => b.activeMark !== undefined);
+const QUICK_MARK_BUTTONS = MARK_BUTTONS.filter((b) => b.id !== 'strike');
 /** Lists and quote: the Paragraph group's first row. */
 const BLOCK_BUTTONS = BUTTONS.filter((b) => b.activeMark === undefined && b.id === 'quote');
 
@@ -579,9 +580,9 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   };
   const fmt=createFormatControls(fmtAdapter);
   const gallery=createStylesGallery({ready:()=>activeState()!==null,currentId:()=>{const s=activeState();return s?currentStyleId(s):'normal';},apply:style=>execute(applyStyleDef(style)),capture:()=>{const s=view?.state;return s?captureStyle(s):null;}});
-  const markButton=(btn:ToolbarButton):JSX.Element=>{
+  const markButton=(btn:ToolbarButton,compact=false):JSX.Element=>{
     const active=()=>{const s=activeState();return s!==null&&btn.activeMark!==undefined?markActive(s,btn.activeMark):false;};
-    const button=<button type="button" class={`compose-rt__btn ${a11y.focusable}`} classList={{'compose-rt__btn--active':active()}} aria-pressed={active()} aria-label={t(btn.labelKey)} title={t(btn.labelKey)} data-testid={`rt-${btn.id}`} onMouseDown={e=>e.preventDefault()} onClick={()=>run(btn.command)}><Icon name={btn.glyph}/></button>;
+    const button=<button type="button" class={`compose-rt__btn ${a11y.focusable}`} classList={{'compose-rt__btn--active':active()}} aria-pressed={active()} aria-label={t(btn.labelKey)} title={t(btn.labelKey)} data-testid={`rt-${compact?'message-':''}${btn.id}`} onMouseDown={e=>e.preventDefault()} onClick={()=>run(btn.command)}><Icon name={btn.glyph}/></button>;
     return btn.id==='strike'?<Feature id="format.strikethrough">{button}</Feature>:button;
   };
   const row=(...controls:JSX.Element[]):JSX.Element=><div class="compose-rib__row">{controls}</div>;
@@ -632,13 +633,13 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         <select class="compose-rib__size" aria-label={t('mail-compose-font-size')} data-tooltip={t('mail-compose-font-size')} value={fontValue('fontSize')} onChange={event=>setTextStyle('fontSize',event.currentTarget.value)}><option value="">{t('mail-compose-font-inherit')}</option><Show when={fontValue('fontSize')&&!COMPOSE_FONT_SIZES.some(size=>`${size}pt`===fontValue('fontSize'))}><option value={fontValue('fontSize')}>{fontValue('fontSize')}</option></Show><For each={COMPOSE_FONT_SIZES}>{size=><option value={`${size}pt`}>{size} pt</option>}</For></select>,
         fmt.fontSteps(),
       )}</RibbonItem>
-      <RibbonItem>{row(<For each={MARK_BUTTONS}>{markButton}</For>,tools.changeCase(),fmt.clearFormatting())}</RibbonItem>
+      <RibbonItem>{row(<For each={MARK_BUTTONS}>{btn=>markButton(btn)}</For>,tools.changeCase(),fmt.clearFormatting())}</RibbonItem>
       <RibbonItem>{row(tools.textColor(),tools.clearColor(),tools.highlight(),tools.clearHighlight(),fmt.effects(),fmt.fontDialog())}</RibbonItem>
     </RibbonGroup></Show>
     <Show when={has('paragraph')}><RibbonGroup label={t('mail-compose-group-paragraph')} priority={80} icon="paragraph" testId="rt-group-paragraph">
       <RibbonItem>{row(fmt.bulletList(),fmt.numberList(),fmt.indentButtons(),fmt.sortMenu())}</RibbonItem>
       <RibbonItem>{row(fmt.alignButtons(),fmt.lineSpacing(),fmt.direction())}</RibbonItem>
-      <RibbonItem>{row(<For each={BLOCK_BUTTONS}>{markButton}</For>,tools.markers(),tools.paragraphOptions())}</RibbonItem>
+      <RibbonItem>{row(<For each={BLOCK_BUTTONS}>{btn=>markButton(btn)}</For>,tools.markers(),tools.paragraphOptions())}</RibbonItem>
     </RibbonGroup></Show>
     <Show when={has('paragraph')}><Feature id="format.stylesRibbon"><RibbonGroup label={t('cfmt-group-styles')} priority={70} icon="heading" testId="rt-group-styles">
       <RibbonItem>{gallery.tiles()}</RibbonItem><RibbonItem>{gallery.menu()}</RibbonItem><RibbonItem>{gallery.actions()}</RibbonItem>
@@ -689,7 +690,11 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   // The Table layout tab: rows, columns, cells, then the cell shading and the table itself.
   const tableGroups=():JSX.Element=><Show when={has('table')}><TableLayoutGroups state={activeState} execute={execute} shading={tools.tableShading} clearShading={tools.clearTableShading}/></Show>;
 
-  const groupsFor=(tab:EditorTab):JSX.Element=>tab==='format'?formatGroups():tab==='insert'?insertGroups():tab==='picture'?pictureGroups():tableGroups();
+  const messageGroups=():JSX.Element=><RibbonGroup label={t('mail-compose-ribbon-format')} priority={90} icon="bold" testId="rt-group-message-format">
+    <Show when={has('font')}><RibbonItem>{row(<For each={QUICK_MARK_BUTTONS}>{btn=>markButton(btn,true)}</For>)}</RibbonItem></Show>
+    <Show when={has('paragraph')}><RibbonItem>{row(fmt.quickList('bullet'),fmt.quickList('ordered'))}</RibbonItem></Show>
+  </RibbonGroup>;
+  const groupsFor=(tab:EditorTab):JSX.Element=>tab==='message'?messageGroups():tab==='format'?formatGroups():tab==='insert'?insertGroups():tab==='picture'?pictureGroups():tableGroups();
 
   // Without a host ribbon, the editor shows the same `EditorRibbon` of its own (editor tabs only).
   const own=props.ribbonSlots===undefined?createEditorRibbon():undefined;
@@ -698,7 +703,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
   return (
     <div class="compose-rt" data-testid="compose-rt" data-markers={markers()}>
       <Show when={own}>{state=><Show when={props.toolbarMount} fallback={ownRibbon(state())}>{mount=><Portal mount={mount()}>{ownRibbon(state())}</Portal>}</Show>}</Show>
-      <For each={SLOT_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groupsFor(tab)}</InRibbonSlot>}</Show>}</For>
+      <For each={COMPOSE_EDITOR_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groupsFor(tab)}</InRibbonSlot>}</Show>}</For>
       <div class="compose-rt__surface" data-zoom={zoom()} data-surface={background()} data-tone={darkSurface()?'dark':'light'} ref={host} />
       <Show when={editorError()}><p class="compose-rt__error" role="alert">{editorError()}</p></Show>
       <div class="compose-rt__footer" data-detached-local><label>{t('mail-editor-zoom')}<select aria-label={t('mail-editor-zoom')} value={zoom()} onChange={event=>setZoom(Number(event.currentTarget.value))}><For each={[75,100,125,150,200]}>{value=><option value={value}>{value}%</option>}</For></select></label></div>

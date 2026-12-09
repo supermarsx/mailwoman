@@ -448,6 +448,18 @@ async fn save(
     if let Err(code) = request.state.validate() {
         return failure(StatusCode::BAD_REQUEST, code);
     }
+    if !request.state.tag_ids.is_empty() {
+        let subject = match crate::settings_routes::UserSubject::resolved(&state.store, &session)
+            .await
+        {
+            Ok(subject) => subject,
+            Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftPolicyUnavailable"),
+        };
+        if let Err(response) = crate::user_router::require_feature(&state, &subject, "labels").await
+        {
+            return response;
+        }
+    }
     let Some(engine) = &state.engine else {
         return failure(StatusCode::NOT_IMPLEMENTED, "upstreamDraftsUnavailable");
     };

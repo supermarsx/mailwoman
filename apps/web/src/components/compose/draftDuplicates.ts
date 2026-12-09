@@ -22,6 +22,7 @@ export interface DuplicateContent {
   replyTo?: string;
   messageOptions?: string;
   importance?: string;
+  tagIds?: string[];
   inReplyTo?: string[];
   references?: string[];
   attachments?: ReadonlyArray<{name: string; blobId: string; size: number; contentType?: string | null}>;
@@ -50,7 +51,7 @@ function fingerprint(c: DuplicateContent): string {
   return JSON.stringify([
     c.subject, c.bodyFormat ?? 'html', c.bodyHtml.trim(), c.bodyText.trim(),
     c.identityId ?? '', c.fromOverride ?? '', c.replyTo ?? '', c.messageOptions ?? '', c.importance ?? 'normal',
-    c.inReplyTo ?? [], c.references ?? [],
+    [...(c.tagIds ?? [])].sort(), c.inReplyTo ?? [], c.references ?? [],
     (c.attachments ?? []).map(a => [a.name, a.blobId, a.size, a.contentType ?? '']),
     (c.inline ?? []).map(i => [i.blobId ?? '', i.cid ?? '', i.name ?? '', i.size ?? 0]),
   ]);

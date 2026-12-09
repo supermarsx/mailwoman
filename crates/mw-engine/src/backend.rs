@@ -159,9 +159,10 @@ pub trait AccountBackend: Send + Sync {
         &self,
         mailbox: &RawMailboxRef,
         raw: &[u8],
+        flags: &[Flag],
         received_at: &str,
     ) -> std::result::Result<MessageRef, DraftAppendError> {
-        self.append_with_date(mailbox, raw, &[Flag::Draft], received_at)
+        self.append_with_date(mailbox, raw, flags, received_at)
             .await
             .map_err(DraftAppendError::Uncertain)
     }

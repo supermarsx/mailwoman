@@ -5,6 +5,12 @@ import type {StoredDraft} from '../components/compose/drafts-store.ts';
 const base={id:'d1',accountId:'a',savedAt:1,to:'',subject:'s',bodyHtml:'',bodyText:''} as unknown as StoredDraft;
 
 describe('server-side drafts carry Reply-To and the message options',()=>{
+ it('round-trips compose labels while filtering reserved or invalid keywords',()=>{
+  const state=draftEditorState({...base,tagIds:['work','work','$flagged','bad label','mw-followup-completed']});
+  const document={accountId:'a',storageAuthority:'s',id:'d1',revision:'r',emailId:null,savedAt:5,status:'saved',cleanupPending:false,summary:{},state} as AccountDraftDocument;
+  expect(state.tagIds).toEqual(['work']);
+  expect(localAccountDraft(document).tagIds).toEqual(['work']);
+ });
  it('writes them into the editor state only when set',()=>{
   expect(draftEditorState(base)).not.toHaveProperty('replyTo');
   expect(draftEditorState(base)).not.toHaveProperty('messageOptions');

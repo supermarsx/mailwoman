@@ -5955,7 +5955,8 @@ impl Engine {
                     )),
                 ),
                 Err(e) => {
-                    let (copy_id, filing_error) = self.file_sent_copy(account_id, rt, sent).await;
+                    let (copy_id, filing_error) =
+                        self.file_sent_copy(account_id, rt, email_id, sent).await;
                     let mut note = format!(
                         "sent, but onSuccessUpdateEmail could not be applied ({e}); a copy \
                          was filed into Sent instead"
@@ -5967,7 +5968,8 @@ impl Engine {
                 }
             },
             _ => {
-                let (copy_id, filing_error) = self.file_sent_copy(account_id, rt, sent).await;
+                let (copy_id, filing_error) =
+                    self.file_sent_copy(account_id, rt, email_id, sent).await;
                 let problem = filing_error
                     .map(|e| format!("sent, but filing the copy into Sent failed: {e}"));
                 (Filed::SentCopy, copy_id, problem)
@@ -6410,9 +6412,16 @@ impl Engine {
 
         // File into Sent: upstream APPEND + local re-file. A plugin/bridge
         // backend's `submit` export *transmits* rather than appends (the send
+        email_id: &str,
         // already fired through `rt.submitter`), and the provider files the
         // message into its own Sent folder on send — so a second upstream append
         // here would RE-SEND. Skip it for plugin-backed accounts; the local re-file
+        let mut flags = vec![Flag::Seen];
+        if let Ok(draft) = self.current_owned_message(account_id, email_id).await {
+            flags.extend(flags_from_json(&draft.flags_json).into_iter().filter(
+                |flag| matches!(flag, Flag::Keyword(id) if crate::mapping::is_compose_label_id(id)),
+            ));
+        }
         // below still surfaces the sent copy on the JMAP Sent mailbox. Standards
         // IMAP keeps the upstream APPEND, whose failure (e.g. a tagged `NO
         // [OVERQUOTA]`) no longer propagates: the local copy is still made.
@@ -6424,7 +6433,7 @@ impl Engine {
                 };
                 let mut upstream = None;
                 if !self.is_plugin_backed(account_id) {
-                    match tolerant(rt.backend.append(&sent_ref, &sent.raw, &[Flag::Seen]).await) {
+                    match tolerant(rt.backend.append(&sent_ref, &sent.raw, &flags).await) {
                         Ok(at) => upstream = at,
                         Err(e) => first_err = Some(e),
                     }
@@ -6441,7 +6450,7 @@ impl Engine {
                         let msg = RawMessage {
                             message_ref: at,
                             raw: sent.raw,
-                            flags: vec![Flag::Seen],
+                            flags,
                             internaldate: Some(now_rfc3339()),
                         };
                         self.ingest(account_id, &sent_id, msg).await
@@ -6454,7 +6463,7 @@ impl Engine {
                             &sent_ref,
                             &message_id,
                             sent.raw,
-                            &[Flag::Seen],
+                            &flags,
                         )
                         .await
                     }

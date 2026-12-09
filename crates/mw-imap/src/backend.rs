@@ -287,6 +287,7 @@ impl AccountBackend for ImapBackend {
         &self,
         mailbox: &RawMailboxRef,
         raw: &[u8],
+        flags: &[Flag],
         received_at: &str,
     ) -> std::result::Result<MessageRef, DraftAppendError> {
         use crate::error::ImapError;
@@ -296,7 +297,7 @@ impl AccountBackend for ImapBackend {
             .await
             .map_err(|_| DraftAppendError::Refused)?;
         session
-            .append_with_date(&mailbox.name, raw, &[Flag::Draft], received_at)
+            .append_with_date(&mailbox.name, raw, flags, received_at)
             .await
             .map_err(|error| match error {
                 ImapError::No(_) | ImapError::Bad(_) | ImapError::Unsupported(_) => {

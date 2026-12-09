@@ -1,3 +1,4 @@
+use mw_engine::mapping::is_compose_label_id;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -12,6 +13,8 @@ pub struct EditorState {
     pub from_override: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub importance: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_ids: Vec<String>,
     #[serde(default)]
     pub to: String,
     #[serde(default)]
@@ -185,6 +188,14 @@ impl EditorState {
             })
             .collect::<Vec<_>>();
         let reply_to = draft_addresses(&email["replyTo"]);
+        let tag_ids: Vec<_> = email["keywords"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(id, value)| value.as_bool() == Some(true) && is_compose_label_id(id))
+            .map(|(id, _)| id)
+            .take(100)
+            .collect();
         // Keep the existing message body when the composer resumes, including
         // drafts that deliberately omit the current automatic signature.
         let state: Self = serde_json::from_value(json!({
@@ -197,6 +208,7 @@ impl EditorState {
             "inReplyTo":email["inReplyTo"].as_array().map(Vec::as_slice).unwrap_or_default(),
             "references":email["references"].as_array().map(Vec::as_slice).unwrap_or_default(),
             "importance":email["mailwomanPriority"].as_str().filter(|value| matches!(*value,"high"|"normal"|"low")),
+            "tagIds":tag_ids,
             "insertedSignatures":[identity_id],"noticeMode":"none","attachments":attachments,"inline":inline,
         })).map_err(|_| "draftStateUnavailable")?;
         state.validate()?;
@@ -245,6 +257,8 @@ impl EditorState {
                 .as_deref()
                 .is_some_and(|mode| !matches!(mode, "auto" | "none" | "manual"))
             || !ids(&self.notice_ids, 20)
+            || self.tag_ids.len() > 100
+            || self.tag_ids.iter().any(|id| !is_compose_label_id(id))
             || !ids(&self.inserted_signatures, 128)
             || !ids(&self.in_reply_to, 100)
             || !ids(&self.references, 100)
@@ -284,6 +298,9 @@ impl EditorState {
     }
     pub fn compose_spec(&self) -> Value {
         let mut spec = json!({"keywords":{"$draft":true,"$seen":true},"to":recipients(&self.to),"cc":recipients(&self.cc),"bcc":recipients(&self.bcc),"subject":self.subject,"inReplyTo":self.in_reply_to,"references":self.references});
+        for id in &self.tag_ids {
+            spec["keywords"][id] = Value::Bool(true);
+        }
         let importance = self.importance.as_deref().unwrap_or("normal");
         spec["header:Importance:asText"] = json!(importance);
         spec["header:X-Priority:asText"] = json!(match importance {

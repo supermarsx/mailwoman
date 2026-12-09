@@ -227,7 +227,7 @@ describe('Compose', () => {
     await chooseComposeFormat('html');
     const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
     await waitFor(()=>expect(frame.contentDocument?.getElementById('mw-native-editor')).toHaveAttribute('lang','pt'));
-    const panel=screen.getByTestId('html-view-group').closest('[data-ribbon-tab="format"]')!;
+    const panel=screen.getByTestId('html-view-group').closest('[data-ribbon-tab="message"]')!;
     expect(Array.from(panel.querySelectorAll('[data-ribbon-group]')).at(-1)).toHaveAttribute('data-testid','html-view-group');
   });
 
@@ -245,6 +245,7 @@ describe('Compose', () => {
       fireEvent.click(screen.getByRole('tab',{name:'Insert'}));
       fireEvent.click(screen.getByRole('tab',{name:'Format text'}));
       expect(screen.getByLabelText('Subject')).toHaveValue('Ribbon send');
+      fireEvent.click(screen.getByRole('tab',{name:'Message'}));
       const button=screen.getByRole('button',{name:'Send'}) as HTMLButtonElement;
       expect(target.contains(button)).toBe(true);expect(button.form).toBe(document.querySelector('form.compose'));
       fireEvent.click(button);await waitFor(()=>expect(send).toHaveBeenCalledWith(expect.objectContaining({subject:'Ribbon send'})));
@@ -731,10 +732,13 @@ describe('Compose', () => {
     const { app } = renderWithApp(() => <Compose onClose={() => undefined} />, { identities: IDENTITIES });
     await app.login({ username: 'me@example.org', password: 'p' });
 
-    fireEvent.click(screen.getByRole('tab', {name:'Insert'}));
     const input = (await screen.findByLabelText('Attach a file')) as HTMLInputElement;
     // The picker enables once the session probe lands (uploadUrl + accountId).
     await waitFor(() => expect(input.disabled).toBe(false));
+    const selectFile = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole('button', {name:'Attach a file'}));
+    expect(selectFile).toHaveBeenCalledOnce();
+    selectFile.mockRestore();
 
     const file = new File(['hello'], 'note.txt', { type: 'text/plain' });
     fireEvent.change(input, { target: { files: [file] } });
@@ -869,6 +873,8 @@ describe('Compose', () => {
   it('defaults to visual native HTML with the full ribbon and source view, then switches to plain text', async () => {
     renderWithApp(() => <Compose onClose={() => undefined} />);
     expect(await screen.findByTitle('Visual editor')).toBeInTheDocument();
+    expect(screen.getByRole('tab',{name:'Message'})).toHaveAttribute('aria-selected','true');
+    expect(screen.getByTestId('rt-message-bold')).toBeInTheDocument();
     expect(screen.getByTestId('format-toggle')).toHaveValue('html');
     expect(screen.getByRole('tab',{name:'Visual editor'})).toHaveAttribute('aria-selected','true');
     expect(screen.getByRole('tab',{name:'HTML source'})).toBeInTheDocument();

@@ -6,12 +6,19 @@ import {chooseComposeFormat,structuredComposeEditor} from './compose/nativeHtmlT
 // Real geometry (88 px groups, no vertical overflow, the fold order) needs a
 // layout engine; it is measured in Chromium and Firefox (logs/t38-e5.md).
 
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@solidjs/testing-library';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { createRoot } from 'solid-js';
 import { Compose } from './Compose.tsx';
-import { renderWithApp } from './appHarness.tsx';
+import { makeClient, renderWithApp } from './appHarness.tsx';
 import { clearSettings, loadSettings, type Fetcher } from '../api/settings.ts';
 import { HOVER_OPEN_MS } from './bars/index.ts';
+import { AppContext } from '../state/context.ts';
+import { createAppState } from '../state/store.ts';
+import { allowSendChecks } from './compose/sendChecksTestSettings.ts';
+import { recipientList } from './compose/recipientTestUtils.ts';
+import { reportOffline } from '../offline/runtime.ts';
+import { clearFeatures, loadFeatures } from '../state/features.ts';
 
 beforeAll(() => {
   Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
@@ -22,6 +29,20 @@ beforeAll(() => {
 });
 
 beforeEach(() => clearSettings());
+
+const disposers: (() => void)[] = [];
+afterEach(() => { for (const dispose of disposers.splice(0)) dispose(); clearFeatures(); });
+
+async function authenticatedComposer(): Promise<ReturnType<typeof createAppState>> {
+  reportOffline(false);
+  const app = createRoot(dispose => {
+    disposers.push(dispose);
+    return createAppState(makeClient());
+  });
+  await app.login({username:'me@example.org',password:'p'});
+  render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined} /></AppContext.Provider>);
+  return app;
+}
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -51,6 +72,16 @@ describe('composer ribbon (t38)', () => {
     await screen.findByTestId('rt-bold');
     expect(bar()).toHaveAttribute('data-reveal', 'overlay');
     expect(bar()).toHaveAttribute('data-mode', 'pinned');
+    expect(screen.getByRole('tab', { name: 'Message' })).toHaveAttribute('aria-selected', 'true');
+    expect(groupIds('message')).toEqual([
+      'rt-group-message-format',
+      'compose-message-attach',
+      'message-compose-group-signature',
+      'compose-group-message-type',
+      'compose-group-recipients',
+      'compose-message-labels',
+      'compose-group-drafts',
+    ]);
 
     expect(groupIds('format')).toEqual([
       'rt-group-clipboard',
@@ -59,13 +90,8 @@ describe('composer ribbon (t38)', () => {
       'rt-group-styles',
       'rt-group-editing',
       'rt-group-view',
-      // The format painter sits after View (23b994f95); Recipients follows the body controls
-      // (2bbe44d51); the Drafts group holds the draft and EML actions (d0c8a6f90).
       'rt-group-painter',
       'compose-group-clear',
-      'compose-group-message-type',
-      'compose-group-recipients',
-      'compose-group-drafts',
     ]);
     expect(groupIds('insert')).toEqual(['compose-response-templates', 'compose-attach', 'insert-group-illustrations', 'insert-group-links', 'insert-group-cards', 'insert-group-symbols', 'rt-group-table-insert', 'compose-group-signature']);
     expect(groupIds('table')).toEqual(['rt-group-table-rows', 'rt-group-table-columns', 'rt-group-table-cells', 'rt-group-table-shading', 'rt-group-table']);
@@ -112,12 +138,71 @@ describe('composer ribbon (t38)', () => {
     await chooseComposeFormat('plain');
     await waitFor(() => expect(screen.queryByTestId('rt-bold')).toBeNull());
     expect(screen.queryByRole('tab', { name: 'Table' })).toBeNull();
-    expect(groupIds('format')).toEqual(['compose-group-clear', 'compose-group-message-type', 'compose-group-recipients', 'compose-group-drafts']);
+    expect(groupIds('format')).toEqual(['compose-group-clear']);
+    expect(groupIds('message')).not.toContain('rt-group-message-format');
     await chooseComposeFormat('rich');
     await structuredComposeEditor();
     await screen.findByTestId('rt-bold');
     expect(groupIds('format')[0]).toBe('rt-group-clipboard');
   });
+
+  it('uses the editor commands from Message and sends the selected account label', async () => {
+    await allowSendChecks();
+    const app = await authenticatedComposer();
+    const send = vi.spyOn(app, 'sendMessage').mockResolvedValue(undefined);
+    const editor = await structuredComposeEditor();
+    const message = within(tabPanel('message'));
+    fireEvent.click(message.getByRole('button', {name:'Bold'}));
+    expect(message.getByRole('button', {name:'Bold'})).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('tab', {name:'Format text'}));
+    expect(within(tabPanel('format')).getByRole('button', {name:'Bold'})).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('compose-richtext')).toBe(editor);
+    fireEvent.click(screen.getByRole('tab', {name:'Message'}));
+
+    fireEvent.click(message.getByRole('button', {name:'Labels'}));
+    const labels = within(message.getByRole('dialog', {name:'Labels'}));
+    fireEvent.click(labels.getByRole('checkbox', {name:'Work'}));
+    fireEvent.click(labels.getByRole('checkbox', {name:'Personal'}));
+    fireEvent.click(labels.getByRole('checkbox', {name:'Personal'}));
+    fireEvent.keyDown(labels.getByRole('checkbox', {name:'Work'}), {key:'Escape'});
+    fireEvent.input(screen.getByLabelText('To'), {target:{value:'someone@example.org'}});
+    fireEvent.input(screen.getByLabelText('Subject'), {target:{value:'Quick commands'}});
+    fireEvent.click(screen.getByRole('button', {name:'Send'}));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({tagIds:['work']})));
+  }, 15_000);
+
+  it('adds the address selected in the address book to the chosen recipient field', async () => {
+    const app = await authenticatedComposer();
+    vi.spyOn(app, 'autocompleteContacts').mockResolvedValue([
+      {cardId:'first',name:'Alex Chen',email:'alex@north.test',display:'Alex Chen <alex@north.test>',isFavorite:false,score:1},
+      {cardId:'second',name:'Alex Chen',email:'alex@south.test',display:'Alex Chen <alex@south.test>',isFavorite:false,score:1},
+    ]);
+    fireEvent.click(screen.getByRole('button', {name:'Address book'}));
+    const book = within(screen.getByRole('dialog', {name:'Address book'}));
+    fireEvent.change(book.getByRole('combobox', {name:'Recipients'}), {target:{value:'bcc'}});
+    fireEvent.input(book.getByRole('searchbox', {name:'Search contacts'}), {target:{value:'Alex'}});
+    expect(await book.findByRole('button', {name:/alex@north.test/})).toBeInTheDocument();
+    fireEvent.click(book.getByRole('button', {name:/alex@south.test/}));
+    expect(recipientList(screen.getByLabelText('Bcc'))).toContain('alex@south.test');
+    expect(recipientList(screen.getByLabelText('To'))).toBe('');
+    expect(screen.queryByRole('dialog', {name:'Address book'})).toBeNull();
+  }, 15_000);
+
+  it('hides the label picker and omits selected labels when the account disables labels', async () => {
+    await allowSendChecks();
+    const app = await authenticatedComposer();
+    const send = vi.spyOn(app, 'sendMessage').mockResolvedValue(undefined);
+    await chooseComposeFormat('plain');
+    fireEvent.click(screen.getByRole('button', {name:'Labels'}));
+    fireEvent.click(within(screen.getByRole('dialog', {name:'Labels'})).getByRole('checkbox', {name:'Work'}));
+    await loadFeatures({refresh:true,fetcher:async()=>json(200,{features:{labels:{enabled:false,limits:{},settings:{}}}})});
+    expect(screen.queryByRole('button', {name:'Labels'})).toBeNull();
+    fireEvent.input(screen.getByLabelText('To'), {target:{value:'someone@example.org'}});
+    fireEvent.input(screen.getByLabelText('Subject'), {target:{value:'With labels disabled'}});
+    fireEvent.click(screen.getByRole('button', {name:'Send'}));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(send.mock.calls[0]?.[0]).not.toHaveProperty('tagIds');
+  }, 15_000);
 
   it('auto-hide: a tab opens the ribbon in the flow and Esc closes it back to the tab', async () => {
     await ribbonMode('auto');

@@ -322,6 +322,7 @@ impl AccountBackend for ActiveSyncBackend {
         &self,
         _: &RawMailboxRef,
         _: &[u8],
+        _: &[Flag],
         _: &str,
     ) -> std::result::Result<MessageRef, DraftAppendError> {
         Err(DraftAppendError::Refused)

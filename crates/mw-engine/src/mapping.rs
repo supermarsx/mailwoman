@@ -162,6 +162,15 @@ pub fn keywords_to_flags(keywords: &HashMap<String, bool>) -> Vec<Flag> {
     out
 }
 
+/// Labels chosen in Compose are registry keywords, never internal message flags.
+pub fn is_compose_label_id(id: &str) -> bool {
+    let token = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+    id.len() <= 128
+        && id != "mw-followup-completed"
+        && id.as_bytes().first().is_some_and(|byte| token(*byte))
+        && id.bytes().all(|byte| token(byte) || byte == b'-')
+}
+
 /// Compute the `(add, remove)` flag deltas to take `current` to `desired`.
 ///
 /// IMAP-internal `\Recent`/`\Deleted` are never emitted — they are not

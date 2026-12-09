@@ -67,11 +67,11 @@ async function closeFolded(page: Page): Promise<void> {
 }
 async function setSource(page: Page, compose: Locator, html: string): Promise<void> {
   const toggle = compose.getByTestId('format-toggle');
-  await reach(page, 'Format text', 'Message type', toggle);
+  await reach(page, 'Message', 'Message type', toggle);
   await toggle.selectOption('html');
   await compose.getByLabel('HTML source', { exact: true }).fill(html);
   await closeFolded(page);
-  await reach(page, 'Format text', 'Message type', toggle);
+  await reach(page, 'Message', 'Message type', toggle);
   await toggle.selectOption('rich');
   await closeFolded(page);
 }
@@ -226,14 +226,14 @@ test('Check Names, the From button and High importance', async ({ page }, info) 
   const check = ribbon(page).getByRole('button', { name: 'Check names', exact: true });
   // An unknown name is reported and left as typed.
   await to.fill('Nobody Known At All');
-  await reach(page, 'Format text', 'Recipients', check);
+  await reach(page, 'Message', 'Recipients', check);
   await check.click();
   await expect(compose.getByRole('alert').filter({ hasText: 'Choose a full email address' })).toContainText('Nobody Known At All');
   await expect(to).toHaveValue('Nobody Known At All');
   // A contact's name resolves to "Name" <address>.
   await closeFolded(page);
   await to.fill(name);
-  await reach(page, 'Format text', 'Recipients', check);
+  await reach(page, 'Message', 'Recipients', check);
   await check.click();
   await expect(to).toHaveValue(`"${name}" <${email}>`);
   await expect(page.getByText('1 contact name(s) resolved', { exact: false })).toBeVisible();
@@ -242,12 +242,12 @@ test('Check Names, the From button and High importance', async ({ page }, info) 
   const fromButton = ribbon(page).getByRole('button', { name: 'From', exact: true });
   const fromField = compose.locator('label.compose__from');
   await expect(fromField).toHaveCount(0);
-  await reach(page, 'Format text', 'Recipients', fromButton);
+  await reach(page, 'Message', 'Recipients', fromButton);
   await fromButton.click();
   await expect(fromButton).toHaveAttribute('aria-pressed', 'true');
   await expect(fromField.first()).toBeVisible();
   await shot(page, 'from-shown');
-  await reach(page, 'Format text', 'Recipients', fromButton);
+  await reach(page, 'Message', 'Recipients', fromButton);
   await fromButton.click();
   await expect(fromButton).toHaveAttribute('aria-pressed', 'false');
   await expect(fromField).toHaveCount(0);

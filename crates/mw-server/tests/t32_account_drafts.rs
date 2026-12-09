@@ -236,7 +236,7 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
         .as_str()
         .unwrap_or_else(|| panic!("{upload}"));
     let endpoint = format!("{base}/api/account/drafts/draft-test");
-    let input = json!({"operationId":"operation-one","expectedRevision":null,"state":{"version":1,"bodyFormat":"plain","subject":"Saved across devices","bodyText":"Never sent","to":"incomplete, valid@example.test","bcc":"private@example.test","attachments":[{"blobId":blob,"name":"note.txt","size":1,"contentType":"text/plain"}]}});
+    let input = json!({"operationId":"operation-one","expectedRevision":null,"state":{"version":1,"bodyFormat":"plain","subject":"Saved across devices","bodyText":"Never sent","tagIds":["work"],"to":"incomplete, valid@example.test","bcc":"private@example.test","attachments":[{"blobId":blob,"name":"note.txt","size":1,"contentType":"text/plain"}]}});
     assert_eq!(
         client
             .put(&endpoint)
@@ -308,6 +308,21 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
     assert_eq!(loaded.headers()["cache-control"], "no-store");
     let loaded: Value = loaded.json().await.unwrap();
     assert_eq!(loaded["state"]["bcc"], "private@example.test");
+    assert_eq!(loaded["state"]["tagIds"], json!(["work"]));
+    let email_id = saved["emailId"].as_str().unwrap();
+    let account_id = login["accountId"].as_str().unwrap();
+    let flags: Value = client
+        .post(format!("{base}/jmap/api"))
+        .header("x-mailwoman-account", account_id)
+        .header("x-mailwoman-storage-authority", authority)
+        .json(&json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],
+            "methodCalls":[["Email/get",{"accountId":account_id,"ids":[email_id],"properties":["keywords"]},"keywords"]]}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(
+        flags["methodResponses"][0][1]["list"][0]["keywords"]["work"], true,
+        "{flags}"
+    );
+
     assert_eq!(loaded["revision"], saved["revision"]);
     assert!(loaded["state"].get("editorMode").is_none());
     let mut conflict = input.clone();

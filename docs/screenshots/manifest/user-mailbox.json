@@ -3500,7 +3500,7 @@
     },
     "padding": 6
    },
-   "alt": "The Format text tab of the editor ribbon: HTML and Visual editor, Clipboard, Format Painter, Font, Paragraph, Styles, Editing, View, Recipients and Message type."
+   "alt": "The Format text tab of the editor ribbon with the Clipboard, Font, Paragraph, Styles, Editing, View and Format Painter tools."
   },
   {
    "id": "compose-ribbon-insert",

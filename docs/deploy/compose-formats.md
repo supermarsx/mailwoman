@@ -4,11 +4,11 @@ This page explains the three body formats the composer offers, where an unsent m
 
 ## Message type
 
-The **Message type** group on the **Format text** tab of the composer ribbon switches the body between three formats:
+The **Message type** group on the **Message** tab of the composer ribbon switches the body between three formats:
 
 ![The composer ribbon with marker 1 on the Format text tab and marker 2 on the Message type control, set to HTML.](/screenshots/deploy/compose-message-type.webp){.mw-crop}
 
-1. The **Format text** tab.
+1. The **Message** tab.
 2. The **Message type** control.
 {.mw-callouts}
 

@@ -493,7 +493,7 @@
         "element": [
           {
             "role": "tab",
-            "name": "@mail-compose-ribbon-format"
+            "name": "@mail-compose-ribbon-message"
           },
           {
             "testid": "compose-group-message-type"
@@ -501,13 +501,13 @@
         ],
         "padding": 8
       },
-      "alt": "The composer ribbon with marker 1 on the Format text tab and marker 2 on the Message type control, set to HTML.",
+      "alt": "The composer ribbon with marker 1 on the Message tab and marker 2 on the Message type control, set to HTML.",
       "callouts": [
         {
           "n": 1,
           "target": {
             "role": "tab",
-            "name": "@mail-compose-ribbon-format"
+            "name": "@mail-compose-ribbon-message"
           },
           "place": "top"
         },

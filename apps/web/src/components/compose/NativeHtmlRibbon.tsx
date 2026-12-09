@@ -18,6 +18,7 @@ import * as a11y from '../mailA11y.css.ts';
 void loadCatalog('compose-format');
 
 const SIZES=[8,9,10,11,12,14,16,18,20,24,28,32,36,48,72];
+const NATIVE_SLOT_TABS: readonly EditorTab[] = ['message', ...EDITOR_TABS];
 const tableActions:[NativeTableAction,IconName][]=[['row-before','tableRowBefore'],['row-after','tableRowAfter'],['row-delete','tableRowDelete'],['column-before','tableColumnBefore'],['column-after','tableColumnAfter'],['column-delete','tableColumnDelete'],['merge','tableMerge'],['split','tableSplit'],['header','tableHeader'],['delete','delete']];
 export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>number;ready:()=>boolean;ribbonSlots?:()=>EditorSlots;externalHistory?:boolean;history:()=>RichTextApi|null;format:NativeFormat;painter:Painter;fontDialogRequest?:()=>number;clipboard:(action:'copy'|'cut'|'paste',mode?:PasteMode)=>Promise<void>;images:(files:File[])=>void;canImages:boolean;report:(message:string)=>void;zoom:(value:number)=>void;view:()=>{dark:boolean;markers:boolean};toggleView:(kind:'dark'|'markers')=>void}):JSX.Element {
  void loadCatalog('color-picker');
@@ -34,7 +35,7 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
  const execute=(run:()=>boolean|void)=>{try{if(run()===false)props.report(t('mail-editor-selection-required'));else props.report('');}catch{props.report(t('mail-editor-selection-required'));}};
  const button=(key:string,icon:IconName,run:()=>boolean|void,options:{label?:string;testId?:string;disabled?:()=>boolean;pressed?:()=>boolean;large?:boolean;iconOnly?:boolean}={}):JSX.Element=><button type="button" class={`compose-rt__btn${options.large?' compose-rib__large':''}`} disabled={!props.ready()||options.disabled?.()} aria-label={options.label??t(`mail-editor-${key}`)} aria-pressed={options.pressed?.()} title={options.label??t(`mail-editor-${key}`)} data-testid={options.testId??`native-${key}`} onMouseDown={event=>event.preventDefault()} onClick={()=>execute(run)}><Icon name={icon}/><Show when={!options.iconOnly}><span class="compose-rib__text">{options.label??t(`mail-editor-${key}`)}</span></Show></button>;
  const row=(...children:JSX.Element[]) => <div class="compose-rib__row">{children}</div>;
- const mark=(name:string,icon:IconName,key=name)=>button(key,icon,()=>props.commands.exec(name),{label:t(`mail-compose-rt-${key}`),testId:`rt-${key}`,pressed:()=>active(name),iconOnly:true});
+ const mark=(name:string,icon:IconName,key=name,compact=false)=>button(key,icon,()=>props.commands.exec(name),{label:t(`mail-compose-rt-${key}`),testId:`rt-${compact?'message-':''}${key}`,pressed:()=>active(name),iconOnly:true});
  const color=(key:'text-color'|'highlight'|'table-shading'|'shading',property:string,cell=false):JSX.Element=><ColorField variant="ribbon" keepSelection showValue={false} label={t(`mail-editor-${key}`)} value={colorValue(property)} fallback={key==='text-color'?'#000000':key==='highlight'?'#ffff00':'#eeeeee'} emptyLabel={t('color-picker-no-colour')} contrast={{against:key==='text-color'?'#ffffff':'#000000',use:'text',againstLabel:()=>t(key==='text-color'?'color-picker-against-white-message':'color-picker-against-black-text')}} onChange={value=>execute(()=>{if(cell)return props.commands.cellStyle(property,value??'');if(key==='shading')props.commands.blockStyle(property,value??'');else props.commands.inlineStyle(property,value??(key==='text-color'?'#1c1e21':'transparent'));})} testId={`editor-color-${key}`}/>;
 
  const block=():HTMLElement|null=>{props.version();return props.format.currentBlock();};
@@ -81,6 +82,10 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
  const fmt=createFormatControls(fmtAdapter);
  createEffect(on(()=>props.fontDialogRequest?.()??0,()=>{fmt.openFontDialog();},{defer:true}));
  const gallery=createStylesGallery({ready:props.ready,currentId:()=>{props.version();return props.format.currentStyleId();},apply:style=>execute(()=>props.format.applyStyle(style)),capture:()=>props.format.captureStyle()});
+ const messageGroups=():JSX.Element=><RibbonGroup label={t('mail-compose-ribbon-format')} priority={90} icon="bold" testId="rt-group-message-format">
+  <RibbonItem>{row(mark('bold','bold','bold',true),mark('italic','italic','italic',true),mark('underline','underline','underline',true))}</RibbonItem>
+  <RibbonItem>{row(fmt.quickList('bullet'),fmt.quickList('ordered'))}</RibbonItem>
+ </RibbonGroup>;
  const formatGroups=():JSX.Element=><>
   <RibbonGroup label={t('mail-compose-group-clipboard')} priority={100} icon="paste" testId="rt-group-clipboard">
    <RibbonItem>{fmt.pasteButton()}</RibbonItem><RibbonItem>{button('cut','cut',()=>{void props.clipboard('cut');},{iconOnly:true})}</RibbonItem><RibbonItem>{button('copy','clone',()=>{void props.clipboard('copy');},{iconOnly:true})}</RibbonItem>
@@ -122,6 +127,6 @@ export function NativeHtmlRibbon(props:{commands:NativeHtmlCommands;version:()=>
   <RibbonGroup label={t('mail-compose-ribbon-table')} priority={30} icon="table" testId="rt-group-table-insert"><RibbonItem><label>{t('mail-editor-table-rows')}<input type="number" min="1" max="20" value={rows()} onInput={event=>setRows(Number(event.currentTarget.value))}/></label></RibbonItem><RibbonItem><label>{t('mail-editor-table-columns')}<input type="number" min="1" max="10" value={columns()} onInput={event=>setColumns(Number(event.currentTarget.value))}/></label></RibbonItem><RibbonItem>{button('table-insert','table',()=>props.commands.insertTable(rows(),columns()))}</RibbonItem></RibbonGroup>
  </>;
  const tableGroups=():JSX.Element=><><RibbonGroup label={t('mail-compose-ribbon-table')} priority={30} icon="table" testId="rt-group-table"><For each={tableActions}>{([name,icon])=><RibbonItem>{button(`table-${name}`,icon,()=>props.commands.table(name),{disabled:()=>{props.version();return !props.commands.canTable(name);}})}</RibbonItem>}</For></RibbonGroup><RibbonGroup label={t('mail-editor-table-shading')} priority={25} icon="paint" testId="rt-group-table-shading"><RibbonItem>{color('table-shading','background-color',true)}</RibbonItem><RibbonItem>{button('clear-shading','clearFormat',()=>props.commands.cellStyle('background-color',''))}</RibbonItem></RibbonGroup></>;
- const groups=(tab:EditorTab)=>tab==='format'?formatGroups():tab==='insert'?insertGroups():tableGroups();
- return <><Show when={own}>{state=><EditorRibbon state={state()} tabs={EDITOR_TABS.map(id=>({id}))} visible={()=>EDITOR_TABS} history={props.history} showHistory={()=>!props.externalHistory}/>}</Show><For each={EDITOR_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groups(tab)}</InRibbonSlot>}</Show>}</For></>;
+ const groups=(tab:EditorTab)=>tab==='message'?messageGroups():tab==='format'?formatGroups():tab==='insert'?insertGroups():tableGroups();
+ return <><Show when={own}>{state=><EditorRibbon state={state()} tabs={EDITOR_TABS.map(id=>({id}))} visible={()=>EDITOR_TABS} history={props.history} showHistory={()=>!props.externalHistory}/>}</Show><For each={NATIVE_SLOT_TABS}>{tab=><Show when={slots()[tab]} keyed>{target=><InRibbonSlot target={target}>{groups(tab)}</InRibbonSlot>}</Show>}</For></>;
 }

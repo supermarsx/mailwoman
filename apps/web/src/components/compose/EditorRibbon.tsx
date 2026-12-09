@@ -35,14 +35,15 @@ import { t } from '../../i18n/index.ts';
 import './richtext.css';
 import './compose-extras.css';
 
-export type EditorTab = 'format' | 'insert' | 'table' | 'picture';
+export type EditorTab = 'message' | 'format' | 'insert' | 'table' | 'picture';
 /** The tabs every editor ribbon has. */
 export const EDITOR_TABS: readonly EditorTab[] = ['format', 'insert', 'table'];
 /** Every tab the rich-text editor can fill with groups: the always-present ones and the contextual Picture tab. */
 export const SLOT_TABS: readonly EditorTab[] = [...EDITOR_TABS, 'picture'];
+export const COMPOSE_EDITOR_TABS: readonly EditorTab[] = ['message', ...SLOT_TABS];
 export type EditorSlots = Partial<Record<EditorTab | 'htmlView', RibbonSlotTarget>>;
 
-const isEditorTab = (tab: string): tab is EditorTab => (SLOT_TABS as readonly string[]).includes(tab);
+const isEditorTab = (tab: string): tab is EditorTab => (COMPOSE_EDITOR_TABS as readonly string[]).includes(tab);
 
 /** The ribbon's state, created by its host: the open tab, the editor's slots and the bar. */
 export interface EditorRibbonState<T extends string> {
@@ -108,6 +109,8 @@ export interface EditorRibbonProps<T extends string> {
   /** The editor whose history the header's undo and redo act on. */
   history: () => RichTextApi | null;
   showHistory: () => boolean;
+  /** The tab that contains the visual/source view switch in native HTML mode. */
+  htmlViewTab?: 'format' | 'message';
   headingActions?: () => JSX.Element;
   /** The bar's mode handle; defaults to the `composerRibbon` preference. */
   bar?: BarModeHandle;
@@ -250,7 +253,7 @@ export function EditorRibbon<T extends string>(props: EditorRibbonProps<T>): JSX
                   {(name) => <RibbonSlot name={name()} onTarget={state.setSlot(name())} />}
                 </Show>
                 {spec.after?.()}
-                <Show when={spec.id === 'format'}>
+                <Show when={spec.id === (props.htmlViewTab ?? 'format')}>
                   <RibbonSlot name="html-view" onTarget={state.setSlot('htmlView')} />
                 </Show>
               </RibbonPanel>
@@ -270,11 +273,12 @@ export function BodyModeGroup(props: {
   value: () => BodyMode;
   onChange: (mode: BodyMode) => void;
   label: string;
+  priority?: number;
   testId?: string;
   selectTestId?: string;
 }): JSX.Element {
   return (
-    <RibbonGroup label={props.label} priority={85} icon="mail" testId={props.testId ?? 'compose-group-message-type'}>
+    <RibbonGroup label={props.label} priority={props.priority ?? 85} icon="mail" testId={props.testId ?? 'compose-group-message-type'}>
       <RibbonItem>
         <IconSelect label={props.label} value={props.value()} testId={props.selectTestId ?? 'format-toggle'} showLabel options={[
           {value:'plain',label:t('mail-compose-format-plain'),icon:'paragraph'},

@@ -661,6 +661,8 @@ mail-drag-too-many = Arraste até { $count } mensagens de cada vez. Selecione um
 mail-subtab-reorder-help = Arraste para reordenar os separadores ou prima Ctrl+Shift+Esquerda ou Direita no separador ativo.
 
 mail-compose-ribbon = Friso do editor
+mail-compose-ribbon-message = Mensagem
+mail-compose-labels-empty = Não existem etiquetas disponíveis para esta conta.
 mail-compose-ribbon-format = Formatar texto
 mail-compose-ribbon-insert = Inserir
 mail-compose-font = Tipo de letra

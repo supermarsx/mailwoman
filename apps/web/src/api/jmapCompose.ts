@@ -1,6 +1,7 @@
 // Pure composition builders shared by tabs and background replay.
 import {CAP_CORE,CAP_MAIL,CAP_SUBMISSION,type EmailAddress,type Id,type Invocation,type JmapRequest} from './jmap-types.ts';
 import {request} from './jmapWire.ts';
+import {composeLabelIds} from './composeLabels.ts';
 const SUBMISSION_USING=[CAP_CORE,CAP_MAIL,CAP_SUBMISSION];
 export interface DraftInput {
   accountDraft?:{id:string;revision:string};
@@ -21,6 +22,7 @@ export interface DraftInput {
   /** Explicit plain text mode; when present no HTML body is sent. */
   textBody?: string;
   importance?: 'high'|'normal'|'low';
+  tagIds?: string[];
   replyTo?: EmailAddress[];
   organization?: string;
   /** Send without keeping a copy: the Email is destroyed once the submission succeeded. */
@@ -82,6 +84,7 @@ export function draftCreateSpec(input: DraftInput): Record<string, unknown> {
   const spec: Record<string, unknown> = {
     mailboxIds: { [input.draftMailboxId]: true },
     keywords: {
+      ...Object.fromEntries(composeLabelIds(input.tagIds).map(id => [id, true])),
       $draft: true,
       $seen: true,
       ...(input.requestReadReceipt ? { $mailwomanReadReceiptRequested: true } : {}),

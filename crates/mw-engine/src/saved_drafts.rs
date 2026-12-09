@@ -55,6 +55,7 @@ pub struct PreparedAccountDraft {
     runtime: AccountRuntime,
     mailbox: mw_store::Mailbox,
     raw: Vec<u8>,
+    flags: Vec<Flag>,
     message_id: String,
     received_at: String,
 }
@@ -105,7 +106,7 @@ impl Engine {
             let result = self.email_get(account_id, &json!({
                 "ids": [email_id],
                 "properties": ["id","from","to","cc","bcc","replyTo","subject","inReplyTo","references",
-                    "htmlBody","textBody","bodyValues","attachments","mailwomanInlineParts","mailwomanPriority"],
+                    "htmlBody","textBody","bodyValues","attachments","mailwomanInlineParts","mailwomanPriority","keywords"],
                 "fetchAllBodyValues": true
             })).await;
             let after = self.store().get_message(email_id).await?;
@@ -194,6 +195,18 @@ impl Engine {
             .render_draft_mime(account_id, spec, identity_id, &message_id)
             .await
             .map_err(refused)?;
+        let mut flags = vec![Flag::Draft];
+        flags.extend(
+            spec["keywords"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(id, value)| {
+                    value.as_bool() == Some(true) && crate::mapping::is_compose_label_id(id)
+                })
+                .take(100)
+                .map(|(id, _)| Flag::Keyword(id.clone())),
+        );
         let view = self.mailbox_role_view(account_id).await?;
         let mailbox = view
             .mailboxes
@@ -207,6 +220,7 @@ impl Engine {
             runtime,
             mailbox,
             raw,
+            flags,
             message_id,
             received_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         })
@@ -356,6 +370,7 @@ impl Engine {
                     uidvalidity: prepared.mailbox.uidvalidity,
                 },
                 &prepared.raw,
+                &prepared.flags,
                 &prepared.received_at,
             )
             .await?;
@@ -387,7 +402,7 @@ impl Engine {
             RawMessage {
                 message_ref: reference,
                 raw: prepared.raw,
-                flags: vec![Flag::Draft],
+                flags: prepared.flags,
                 internaldate: Some(prepared.received_at),
             },
             None,

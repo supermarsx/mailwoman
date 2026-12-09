@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {build,preview,loadConfigFromFile,type PreviewServer} from 'vite';
+import {revealRibbonControl} from './helpers.ts';
 test.describe('compose and settings workspace',()=>{
  test.describe.configure({mode:'default'});
  let server:PreviewServer,origin:string;
@@ -36,14 +37,16 @@ test.describe('compose and settings workspace',()=>{
   await expect(compose.getByTestId('compose-auto-signature')).toHaveCount(0);
   await editor.press('Control+Home');await editor.pressSequentially('A message before the signature. ');
   const formatTab=compose.getByRole('tab',{name:'Format text',exact:true});
+  const messageTab=compose.getByRole('tab',{name:'Message',exact:true});
   const insertTab=compose.getByRole('tab',{name:'Insert',exact:true});
   await formatTab.press('ArrowRight');
   await expect(insertTab).toBeFocused();
   await expect(compose.getByRole('tabpanel', {name:'Insert',exact:true})).toBeVisible();
   await insertTab.press('Home');
-  await expect(formatTab).toBeFocused();
+  await expect(messageTab).toBeFocused();
+  await formatTab.click();
   const clear=compose.getByTestId('compose-clear-body');
-  if(!await clear.isVisible())await compose.getByTestId('compose-group-clear').getByRole('button',{name:'More Editing commands'}).click();
+  await revealRibbonControl(page,compose.getByRole('tabpanel',{name:'Format text',exact:true}),clear);
   await expect(clear).toBeVisible();await clear.click();
   await expect(editor).toHaveText('');await expect(subject).toHaveValue('Compact composer');
   await page.getByTestId('toast-region').getByRole('button',{name:'Undo',exact:true}).click();
@@ -66,21 +69,25 @@ test.describe('compose and settings workspace',()=>{
   }
  });
 
- test('keeps draft saving in the top bar and orders Format Text around the editor tools',async({page})=>{
+ test('keeps draft saving in the top bar and opens the compact Message ribbon first',async({page})=>{
   await page.route('**/api/**',route=>route.fulfill({json:route.request().url().includes('/settings')?{settings:{}}:{}}));
   await page.route('**/api/account/drafts',route=>route.fulfill({json:{accountId:'acct1',storageAuthority:'compose-fixture-authority',supported:true,items:[]}}));
   await page.goto(origin+'?compose-workspace');
   const compose=page.locator('form.compose');
   const format=compose.locator('[data-ribbon-tab="format"]');
+  const message=compose.locator('[data-ribbon-tab="message"]');
   await expect(compose.locator('.compose__header').getByRole('button',{name:'Save to Drafts'})).toBeEnabled();
   await expect(format.getByRole('button',{name:'Save to Drafts',includeHidden:true})).toHaveCount(0);
   await expect(format.getByTestId('rt-group-painter')).toBeAttached();
   const groups=format.locator('[data-ribbon-group]');
   await expect(groups.nth(0)).toHaveAttribute('data-testid','rt-group-clipboard');
   await expect(groups.nth(1)).toHaveAttribute('data-testid','rt-group-font');
-  await expect(groups.last()).toHaveAttribute('data-testid','html-view-group');
-  const order=await groups.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
-  expect(order.slice(-3)).toEqual(['compose-group-recipients','compose-group-drafts','html-view-group']);
+  await expect(groups.last()).toHaveAttribute('data-testid','compose-group-clear');
+  await expect(message).toBeVisible();
+  await expect(format).toBeHidden();
+  await expect(message.getByTestId('html-view-group')).toBeAttached();
+  const order=await message.locator('[data-ribbon-group]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
+  expect(order).toEqual(['rt-group-message-format','compose-message-attach','message-compose-group-signature','compose-group-message-type','compose-group-recipients','compose-message-labels','compose-group-drafts','html-view-group']);
   await expect(format.getByTestId('rt-paste').locator('xpath=ancestor::*[@data-ribbon-item][1]')).toHaveAttribute('data-ribbon-item','small');
   const editor=compose.frameLocator('iframe[title="Visual editor"]').locator('#mw-native-editor');
   await editor.fill('Bom dia, gostaria de confirmar se podemos reunir amanhã para falar sobre os próximos passos do projeto.');

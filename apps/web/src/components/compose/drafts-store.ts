@@ -2,6 +2,7 @@ import {publishOfflineChange,observeOfflineChanges} from '../../offline/events.t
 import {createSignal} from 'solid-js';
 import {offlineVault} from '../../offline/vault.ts';
 import {uuidv7} from '../../platform/uuid.ts';
+import {isComposeLabelId} from '../../api/composeLabels.ts';
 // Local draft persistence for the universal Drafts drawer (W9).
 //
 // Composer drafts are sealed into the encrypted offline vault so a
@@ -52,6 +53,7 @@ export interface StoredDraft {
   identityId?: string;
   fromOverride?: string;
   importance?: 'high'|'normal'|'low';
+  tagIds?: string[];
   bodyFormat?: 'plain' | 'html';
   /** HTML's editor choice; absent legacy HTML opens in the native visual editor. */
   editorMode?: 'rich'|'html';
@@ -163,6 +165,7 @@ function isDraft(d: unknown): d is StoredDraft {
     typeof r.accountId === 'string' && r.accountId.length > 0 &&
     typeof r.storageAuthority==='string'&&/^[A-Za-z0-9_-]{16,256}$/.test(r.storageAuthority)&&
     optional(r.importance,value=>value==='high'||value==='normal'||value==='low') &&
+    optional(r.tagIds,value=>Array.isArray(value)&&value.length<=100&&value.every(isComposeLabelId)) &&
     optional(r.fromOverride, value => typeof value === 'string' && value.length <= 254 && !/[\r\n]/.test(value)) &&
     optional(r.serverStatus,value=>value==='saved'||value==='uncertain'||value==='refused') &&
     optional(r.serverRevision, isString) &&
