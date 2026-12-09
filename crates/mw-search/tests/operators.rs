@@ -3,7 +3,10 @@
 //! returns the correct stable ids; sorts, boolean, and phrase are exercised;
 //! and the index→search→delete→relocate lifecycle is asserted.
 
-use mw_search::{Index, IndexDoc, SearchQuery, Sort, SortField, parse_query};
+use mw_search::{
+    Index, IndexDoc, SearchQuery, Sort, SortField, parse_query, unavailable_gmail_search,
+    uses_advanced_search,
+};
 
 /// Load the fixture corpus (four hand-built messages).
 fn corpus() -> Vec<IndexDoc> {
@@ -106,6 +109,98 @@ fn date_and_size_range_operators() {
     assert_eq!(find(&idx, "larger:10000"), ids(&["m1", "m3"]));
     assert_eq!(find(&idx, "smaller:10000"), ids(&["m2", "m4"]));
     assert_eq!(find(&idx, "larger:1k"), ids(&["m1", "m2", "m3", "m4"]));
+}
+
+#[test]
+fn gmail_group_date_size_and_label_aliases() {
+    let idx = indexed();
+    assert_eq!(
+        find(&idx, "{from:alice subject:invoice} has:attachment"),
+        ids(&["m1", "m3"])
+    );
+    assert_eq!(find(&idx, "subject:(quarterly report)"), ids(&["m1"]));
+    assert_eq!(find(&idx, "subject:{report invoice}"), ids(&["m1", "m3"]));
+    assert_eq!(find(&idx, "subject:(quarterly -invoice)"), ids(&["m1"]));
+    assert_eq!(find(&idx, "newer:2020/01/01"), ids(&["m1", "m2", "m4"]));
+    assert_eq!(find(&idx, "older:01/03/2020"), ids(&["m1", "m3"]));
+    assert_eq!(find(&idx, "older_than:1d"), ids(&["m1", "m2", "m3", "m4"]));
+    assert_eq!(find(&idx, "newer_than:1d"), ids(&[]));
+    assert_eq!(find(&idx, "size:10k"), ids(&["m1", "m3"]));
+    assert_eq!(find(&idx, "label:Work"), ids(&["m1"]));
+    assert_eq!(find(&idx, "has:userlabels"), ids(&["m1", "m2", "m3"]));
+    assert_eq!(find(&idx, "has:nouserlabels"), ids(&["m4"]));
+    assert_eq!(find(&idx, "in:anywhere invoice"), ids(&["m3"]));
+    assert_eq!(find(&idx, "+quarterly"), ids(&["m1"]));
+    assert!(parse_query("{from:alice subject:invoice").is_err());
+}
+
+#[test]
+fn operator_detection_uses_the_query_tokens() {
+    for query in [
+        "mentions:me",
+        "subject:\"dinner and a movie\"",
+        "from:amy OR(from:anne)",
+        "{first second}",
+        "+unicorn",
+        "-movie",
+        "holiday AROUND 10 vacation",
+        "\"secret AROUND 25 birthday\"",
+        "has:purple-question",
+        "category:social",
+    ] {
+        assert!(uses_advanced_search(query), "{query}");
+    }
+    for query in [
+        "notes from yesterday",
+        "meeting at 10:30 re: budget",
+        "\"from:amy OR to:danny\"",
+        "some-time C++",
+    ] {
+        assert!(!uses_advanced_search(query), "{query}");
+    }
+    for query in ["category:primary", "before:2026/12/01 has:\"blue-star\""] {
+        assert!(unavailable_gmail_search(query).is_some(), "{query}");
+        assert!(parse_query(query).is_err(), "{query}");
+    }
+    for query in ["has:yellow-star", "\"category:primary\""] {
+        assert!(unavailable_gmail_search(query).is_none(), "{query}");
+    }
+}
+
+#[test]
+fn gmail_proximity_observes_distance_order_and_field() {
+    let idx = Index::open_in_ram().expect("open ram index");
+    let documents = [
+        ("forward", "holiday summer vacation", ""),
+        ("reverse", "vacation summer holiday", ""),
+        ("distant", "holiday long summer vacation", ""),
+        ("different", "holiday", "vacation"),
+    ]
+    .map(|(id, subject, body)| IndexDoc {
+        stable_id: id.into(),
+        account_id: "one".into(),
+        subject: subject.into(),
+        body: body.into(),
+        ..Default::default()
+    });
+    idx.upsert_batch(&documents).expect("index documents");
+    assert_eq!(
+        find(&idx, "holiday AROUND 1 vacation"),
+        ids(&["forward", "reverse"])
+    );
+    assert_eq!(
+        find(&idx, "subject:(holiday AROUND 1 vacation)"),
+        ids(&["forward", "reverse"])
+    );
+    assert_eq!(
+        find(&idx, "\"holiday AROUND 1 vacation\""),
+        ids(&["forward"])
+    );
+    assert_eq!(
+        find(&idx, "subject:\"vacation AROUND 2 holiday\""),
+        ids(&["reverse"])
+    );
+    assert!(find(&idx, "holiday AROUND 0 vacation").is_empty());
 }
 
 #[test]

@@ -18,8 +18,9 @@ import type { OfflineQuery } from '../offline/search.ts';
 
 /** Engine operators plus the local-only include:trash option. Unknown fields stay literal. */
 export const OPERATORS = [
-  'from', 'from-domain', 'to', 'cc', 'subject', 'body', 'text', 'filename', 'tag', 'mentions', 'in', 'has', 'is',
-  'before', 'after', 'larger', 'smaller', 'pinned', 'include',
+  'from', 'from-domain', 'to', 'cc', 'bcc', 'subject', 'body', 'text', 'filename', 'tag', 'label', 'category',
+  'mentions', 'in', 'has', 'is', 'before', 'after', 'older', 'newer', 'older_than', 'newer_than',
+  'larger', 'smaller', 'size', 'list', 'supersedes', 'deliveredto', 'rfc822msgid', 'header', 'pinned', 'include',
 ] as const;
 export type Operator = (typeof OPERATORS)[number];
 
@@ -36,7 +37,7 @@ export const EMPTY_QUERY: SearchQuery = { terms: [] };
 
 const ATTACHMENT_WORDS = ['attachment', 'attachments', 'file', 'files'];
 const CALENDAR_WORDS = ['calendar', 'event', 'events', 'invite', 'invitation', 'invitations'];
-const KEYWORDS = new Set(['AND', 'and', '&&', 'OR', 'or', '||', 'NOT', 'not']);
+const KEYWORDS = new Set(['AND', '&&', 'OR', '||', 'NOT']);
 
 export function isOperator(name: string): name is Operator {
   return (OPERATORS as readonly string[]).includes(name);
@@ -57,12 +58,12 @@ export function canonicalValue(op: Operator, value: string): string {
     if (lower === 'replied') return 'answered';
     if (lower === 'unreplied' || lower === 'notanswered') return 'unanswered';
     if (lower === 'notforwarded') return 'unforwarded';
-    if (lower === 'highpriority' || lower === 'important') return 'high-priority';
+    if (lower === 'highpriority') return 'high-priority';
     if (lower === 'lowpriority') return 'low-priority';
     return lower;
   }
   if (op === 'include') return lower;
-  if (op === 'larger' || op === 'smaller') return lower;
+  if (op === 'larger' || op === 'smaller' || op === 'size' || op === 'older_than' || op === 'newer_than') return lower;
   return value;
 }
 
@@ -71,8 +72,8 @@ export function canonicalValue(op: Operator, value: string): string {
 // ---------------------------------------------------------------------------
 
 type Tok =
-  | { t: 'lparen'; start: number; end: number }
-  | { t: 'rparen'; start: number; end: number }
+  | { t: 'lparen' | 'lbrace'; start: number; end: number }
+  | { t: 'rparen' | 'rbrace'; start: number; end: number }
   | { t: 'and' | 'or' | 'not'; start: number; end: number }
   | { t: 'atom'; start: number; end: number; field: Operator | null; value: string; quoted: boolean };
 
@@ -112,9 +113,11 @@ function lex(input: string): Tok[] {
     }
     if (c === '(') { out.push({ t: 'lparen', start: i, end: i + 1 }); i += 1; continue; }
     if (c === ')') { out.push({ t: 'rparen', start: i, end: i + 1 }); i += 1; continue; }
+    if (c === '{') { out.push({ t: 'lbrace', start: i, end: i + 1 }); i += 1; continue; }
+    if (c === '}') { out.push({ t: 'rbrace', start: i, end: i + 1 }); i += 1; continue; }
     if (c === '-') {
       const next = chars[i + 1];
-      if (next !== undefined && !isSpace(next) && next !== ')') out.push({ t: 'not', start: i, end: i + 1 });
+      if (next !== undefined && !isSpace(next) && next !== ')' && next !== '}') out.push({ t: 'not', start: i, end: i + 1 });
       i += 1;
       continue;
     }
@@ -126,24 +129,25 @@ function lex(input: string): Tok[] {
     }
     let j = i;
     let word = '';
-    while (j < chars.length && !isSpace(chars[j]) && chars[j] !== '(' && chars[j] !== ')' && chars[j] !== '"' && chars[j] !== '|') {
+    while (j < chars.length && !isSpace(chars[j]) && !'(){}"|'.includes(chars[j]!)) {
       word += chars[j];
       j += 1;
     }
     const start = i;
     i = j;
-    if (word === 'AND' || word === 'and' || word === '&&') { out.push({ t: 'and', start, end: i }); continue; }
-    if (word === 'OR' || word === 'or') { out.push({ t: 'or', start, end: i }); continue; }
-    if (word === 'NOT' || word === 'not') { out.push({ t: 'not', start, end: i }); continue; }
+    const keyword = word.toUpperCase();
+    if (keyword === 'AND' || word === '&&') { out.push({ t: 'and', start, end: i }); continue; }
+    if (keyword === 'OR') { out.push({ t: 'or', start, end: i }); continue; }
+    if (keyword === 'NOT') { out.push({ t: 'not', start, end: i }); continue; }
     const colon = word.indexOf(':');
     if (colon >= 0) {
       const field = word.slice(0, colon).toLowerCase();
       const value = word.slice(colon + 1);
       if (isOperator(field)) {
-        if (value === '' && chars[i] === '"') {
+        if ((value === '' || (field === 'header' && value.endsWith(':'))) && chars[i] === '"') {
           const [phrase, next] = readQuoted(chars, i + 1);
           i = next;
-          out.push({ t: 'atom', start, end: i, field, value: phrase, quoted: true });
+          out.push({ t: 'atom', start, end: i, field, value: value + phrase, quoted: true });
           continue;
         }
         out.push({ t: 'atom', start, end: i, field, value, quoted: false });
@@ -162,11 +166,21 @@ function lex(input: string): Tok[] {
 function hasTopLevelOr(toks: readonly Tok[]): boolean {
   let depth = 0;
   for (const tok of toks) {
-    if (tok.t === 'lparen') depth += 1;
-    else if (tok.t === 'rparen') depth = Math.max(0, depth - 1);
+    if (tok.t === 'lparen' || tok.t === 'lbrace') depth += 1;
+    else if (tok.t === 'rparen' || tok.t === 'rbrace') depth = Math.max(0, depth - 1);
     else if (tok.t === 'or' && depth === 0) return true;
   }
   return false;
+}
+
+function needsVerbatimTerms(tokens: readonly Tok[]): boolean {
+  return tokens.some((token, index) => {
+    if (token.t !== 'atom' || token.quoted) return false;
+    if (token.value.startsWith('+')) return true;
+    const next = tokens[index + 1];
+    return (token.value === 'AROUND' && next?.t === 'atom' && /^\d+$/.test(next.value))
+      || (token.field !== null && token.value === '' && (next?.t === 'lparen' || next?.t === 'lbrace'));
+  });
 }
 
 /** Parse the search input into terms. Never throws. */
@@ -176,7 +190,7 @@ export function parseQuery(input: string): SearchQuery {
   const toks = lex(input);
   if (toks.length === 0) return EMPTY_QUERY;
   // A top-level OR is one expression chip, including both of its branches.
-  if (hasTopLevelOr(toks)) return { terms: [{ kind: 'expr', text: input.trim() }] };
+  if (hasTopLevelOr(toks) || needsVerbatimTerms(toks)) return { terms: [{ kind: 'expr', text: input.trim() }] };
 
   const terms: Term[] = [];
   let i = 0;
@@ -190,14 +204,14 @@ export function parseQuery(input: string): SearchQuery {
     while (k < toks.length && toks[k]!.t === 'not') { negated = !negated; k += 1; }
     const head = toks[k];
     if (head === undefined) break; // trailing NOT: the engine errors and falls back; nothing to show
-    if (head.t === 'lparen' || head.t === 'rparen') {
+    if (head.t === 'lparen' || head.t === 'rparen' || head.t === 'lbrace' || head.t === 'rbrace') {
       // A group (with its NOTs) is kept verbatim as one expression.
       let d = 0;
       let m = k;
       for (; m < toks.length; m += 1) {
         const t = toks[m]!;
-        if (t.t === 'lparen') d += 1;
-        else if (t.t === 'rparen') { d -= 1; if (d <= 0) { m += 1; break; } }
+        if (t.t === 'lparen' || t.t === 'lbrace') d += 1;
+        else if (t.t === 'rparen' || t.t === 'rbrace') { d -= 1; if (d <= 0) { m += 1; break; } }
       }
       const end = toks[Math.min(m, toks.length) - 1]!.end;
       terms.push({ kind: 'expr', text: slice(runStart, end) });
@@ -232,12 +246,12 @@ export function quote(value: string): string {
 
 /** Whether a field value can be written bare after `op:`. */
 function bareFieldValue(value: string): boolean {
-  return value !== '' && !/[\s()"|]/u.test(value);
+  return value !== '' && !/[\s(){}"|]/u.test(value);
 }
 
 /** Whether a free-text word can be written bare (it must not lex as anything else). */
 function bareWord(word: string): boolean {
-  if (!bareFieldValue(word) || word.startsWith('-') || KEYWORDS.has(word)) return false;
+  if (!bareFieldValue(word) || word.startsWith('-') || word.startsWith('+') || word === 'AROUND' || KEYWORDS.has(word.toUpperCase())) return false;
   const colon = word.indexOf(':');
   return colon < 0 || !isOperator(word.slice(0, colon).toLowerCase());
 }
@@ -429,6 +443,9 @@ export interface ScopeMailbox { readonly id: string; readonly name: string; read
 /** Includes scopes nested in Boolean expressions, without matching quoted text. */
 export function hasFolderScope(input: string): boolean { return lex(input).some(token => token.t === 'atom' && token.field === 'in'); }
 
+const virtualScope = (token: Extract<Tok, {t:'atom'}>): boolean =>
+  !token.quoted && ['anywhere','snoozed'].includes(token.value.toLowerCase());
+
 /** How `in:` names a mailbox in the input: its name when no other mailbox shares
  *  it (case-insensitively), else its id. */
 export function scopeValue(mailbox: ScopeMailbox, all: readonly ScopeMailbox[]): string {
@@ -443,7 +460,8 @@ export function resolveScope(value: string, all: readonly ScopeMailbox[]): Scope
   const lower = value.toLowerCase();
   const byName = all.filter((m) => m.name.toLowerCase() === lower);
   if (byName.length === 1) return byName[0]!;
-  const byRole = all.filter((m) => (m.role ?? '').toLowerCase() === lower);
+  const role = lower === 'spam' ? 'junk' : lower === 'draft' ? 'drafts' : lower === 'bin' ? 'trash' : lower;
+  const byRole = all.filter((m) => (m.role ?? '').toLowerCase() === role);
   return byRole.length === 1 ? byRole[0]! : null;
 }
 
@@ -457,7 +475,7 @@ export function serverQueryText(input: string, all: readonly ScopeMailbox[]): st
   const pieces: string[] = [];
   let start = 0;
   for (const token of lex(base)) {
-    if (token.t !== 'atom' || token.field !== 'in') continue;
+    if (token.t !== 'atom' || token.field !== 'in' || virtualScope(token)) continue;
     const box = resolveScope(token.value, all);
     if (!box || box.id === token.value) continue;
     pieces.push(chars.slice(start,token.start).join(''), serializeTerm(fieldTerm('in',box.id)));
@@ -491,9 +509,10 @@ export function excludedSearchMailboxes(query:SearchQuery,all:readonly ScopeMail
     for (const token of lex(term.text)) {
       if (token.t === 'not') { negateNext = !negateNext; continue; }
       const negated = groups[groups.length-1] !== negateNext;
-      if (token.t === 'lparen') groups.push(negated);
-      else if (token.t === 'rparen' && groups.length > 1) groups.pop();
+      if (token.t === 'lparen' || token.t === 'lbrace') groups.push(negated);
+      else if ((token.t === 'rparen' || token.t === 'rbrace') && groups.length > 1) groups.pop();
       else if (!negated && token.t === 'atom' && token.field === 'in') {
+        if (!token.quoted && token.value.toLowerCase() === 'anywhere') return [];
         const box = resolveScope(token.value, all);
         if (box) excluded.delete(box.id);
       }
@@ -512,7 +531,9 @@ export function excludedSearchMailboxes(query:SearchQuery,all:readonly ScopeMail
 export function offlineQueryOf(input: string, all?:readonly ScopeMailbox[]): OfflineQuery {
   if(new TextEncoder().encode(input).length>4096)throw new RangeError('Search query exceeds 4096 bytes');
   const query = parseQuery(input);
-  if (query.terms.some(term=>term.kind==='expr') && lex(input).some(token=>token.t==='or')) {
+  const tokens=lex(input);
+  if ((query.terms.some(term=>term.kind==='expr') && (needsVerbatimTerms(tokens)||tokens.some(token=>token.t==='or'||token.t==='lbrace')))
+    || query.terms.some(term=>term.kind==='field'&&['bcc','label','older','newer','older_than','newer_than','size','rfc822msgid'].includes(term.op))) {
     return {expression:serverQueryText(input,all??[])};
   }
   const out: { -readonly [K in keyof OfflineQuery]: OfflineQuery[K] } = {};
@@ -527,6 +548,7 @@ export function offlineQueryOf(input: string, all?:readonly ScopeMailbox[]): Off
     }
     const { op, value } = term;
     if(!term.quoted&&['text','from','to','cc','subject','body'].includes(op)&&wildcard(value)){(out.patterns??=[]).push({field:op as 'text'|'from'|'to'|'cc'|'subject'|'body',value});continue;}
+    if(op==='in'&&!term.quoted&&value.toLowerCase()==='anywhere')continue;
     if(op==='in'&&all){out.inMailbox=resolveScope(value,all)?.id??value;}
     else if ((op === 'from' || op === 'to' || op === 'cc' || op === 'subject' || op === 'body') && out[op] === undefined) out[op] = value;
     else if (op === 'from-domain' && out.fromDomain === undefined) out.fromDomain = value;

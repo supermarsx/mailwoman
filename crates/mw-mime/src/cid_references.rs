@@ -1,4 +1,4 @@
-//! Discover inline resource references; this does not sanitize or authorize HTML.
+//! Discover inline resource and anchor URLs without authorizing or fetching them.
 use cssparser::{Parser, ParserInput, Token};
 use html5ever::tendril::TendrilSink;
 use markup5ever_rcdom::{NodeData, RcDom};
@@ -48,6 +48,28 @@ pub fn html_cid_references(html: &str) -> Vec<String> {
         nodes.extend(node.children.borrow().iter().rev().cloned());
     }
     out
+}
+
+/// Extract bounded link targets from actual anchor attributes. No URL is fetched.
+#[must_use]
+pub fn html_link_targets(html: &str) -> Vec<String> {
+    let dom = html5ever::parse_document(RcDom::default(), Default::default()).one(html);
+    let mut nodes = vec![dom.document.clone()];
+    let mut links = Vec::new();
+    while let Some(node) = nodes.pop() {
+        if let NodeData::Element { name, attrs, .. } = &node.data
+            && name.local.as_ref() == "a"
+            && let Some(href) = attrs.borrow().iter().find(|attr| attr.name.local.as_ref() == "href")
+            && href.value.len() <= 2048
+        {
+            links.push(href.value.to_string());
+            if links.len() == 128 {
+                break;
+            }
+        }
+        nodes.extend(node.children.borrow().iter().rev().cloned());
+    }
+    links
 }
 
 fn add_url(value: &str, out: &mut Vec<String>) {

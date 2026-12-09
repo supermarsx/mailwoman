@@ -124,6 +124,10 @@ pub struct ProjectionQuery<'a> {
     /// time is set in message_meta, or the message carries a keyword of that
     /// name. `Some(true)` = it holds, `Some(false)` = it does not.
     pub follow_up_active: Option<bool>,
+    /// Searchable account state. The indexes do not own these mutable values.
+    pub user_labels: Option<bool>,
+    pub snoozed: Option<bool>,
+    pub muted: Option<bool>,
     /// internaldate >= this (inclusive).
     pub received_after: Option<i64>,
     /// internaldate < this (exclusive).
@@ -150,6 +154,9 @@ impl<'a> ProjectionQuery<'a> {
             pinned: None,
             follow_up: false,
             follow_up_active: None,
+            user_labels: None,
+            snoozed: None,
+            muted: None,
             received_after: None,
             received_before: None,
             size_larger: None,
@@ -184,6 +191,9 @@ struct Shape {
     flagged: u8,
     keywords: u8,
     not_keywords: bool,
+    user_labels: bool,
+    snoozed: bool,
+    muted: bool,
     within: bool,
     sort: u8,
 }
@@ -328,6 +338,9 @@ fn build(
             _ => 2,
         },
         not_keywords: !n.not_keywords.is_empty(),
+        user_labels: query.user_labels.is_some(),
+        snoozed: query.snoozed.is_some(),
+        muted: query.muted.is_some(),
         within: query.within.is_some(),
         sort: query.sort as u8,
     };
@@ -437,6 +450,25 @@ fn build(
         let list = b.list(&ks);
         b.sql.push_str(&format!(
             " AND NOT EXISTS(SELECT 1 FROM message_keyword nk WHERE nk.stable_id=s.stable_id AND nk.keyword IN {list})"
+        ));
+    }
+    if let Some(user_labels) = query.user_labels {
+        let value = b.arg(Arg::Int(i64::from(user_labels)));
+        b.sql.push_str(&format!(
+            " AND (CASE WHEN EXISTS(SELECT 1 FROM message_keyword ul WHERE ul.stable_id=s.stable_id AND ul.keyword<>'' AND SUBSTR(ul.keyword,1,1)<>'$' AND ul.keyword<>'mw-followup-completed') THEN 1 ELSE 0 END)={value}"
+        ));
+    }
+    if let Some(snoozed) = query.snoozed {
+        let value = b.arg(Arg::Int(i64::from(snoozed)));
+        let now = b.arg(Arg::Text(chrono::Utc::now().to_rfc3339()));
+        b.sql.push_str(&format!(
+            " AND (CASE WHEN EXISTS(SELECT 1 FROM message_meta sm WHERE sm.stable_id=s.stable_id AND sm.snoozed_until>{now}) THEN 1 ELSE 0 END)={value}"
+        ));
+    }
+    if let Some(muted) = query.muted {
+        let value = b.arg(Arg::Int(i64::from(muted)));
+        b.sql.push_str(&format!(
+            " AND (CASE WHEN EXISTS(SELECT 1 FROM messages mu JOIN sender_controls mc ON mc.account_id=mu.account_id AND mc.thread_id=mu.thread_id WHERE mu.stable_id=s.stable_id AND mc.action IN ('ignore-conversation','mute')) THEN 1 ELSE 0 END)={value}"
         ));
     }
     let pinned = b.arg(Arg::OptInt(query.pinned.map(i64::from)));

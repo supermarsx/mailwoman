@@ -8,6 +8,7 @@
 //! [`backend`] seam; the orchestration itself is filled in by e6.
 
 mod attachment_metadata;
+mod gmail_search;
 mod header_metadata;
 mod header_projection;
 mod index_publication;
@@ -23,6 +24,7 @@ pub use index_publication::{
 pub use mail_data_publication::{
     PreparedMailOptions, PreparedMailStatus, PreparedMetadataBytes, PreparedMetadataCandidate,
 };
+pub use mw_search::uses_advanced_search;
 pub use query_plan::QueryPlanStatus;
 pub use unread_count_shortcut::UnreadCountShortcutStatus;
 #[cfg(test)]
@@ -47,6 +49,7 @@ pub mod jmap;
 pub mod maintenance;
 pub mod mapping;
 pub mod meta;
+mod mime_search;
 pub mod pim;
 pub mod query;
 pub mod rules;

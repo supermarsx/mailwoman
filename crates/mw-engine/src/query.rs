@@ -106,6 +106,13 @@ impl EmailFilter {
         }
         let filter: Self =
             serde_json::from_value(value).map_err(|_| "search filter field has an invalid type")?;
+        if let Some(reason) = filter
+            .text
+            .as_deref()
+            .and_then(mw_search::unavailable_gmail_search)
+        {
+            return Err(reason);
+        }
         if let Some(ids) = &filter.in_mailboxes
             && (ids.len() > 512
                 || ids

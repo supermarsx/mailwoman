@@ -8,6 +8,21 @@ import {
 const rt = (input: string): string => serializeQuery(parseQuery(input));
 
 describe('parseQuery', () => {
+  it('preserves Gmail fields, scoped groups and exact and proximity expressions when adding filters', () => {
+    const text='subject:{+receipt invoice} {bcc:sales@example.org from:me} header:List-Id:billing invoice AROUND 3 payment';
+    const query=parseQuery(text);
+    expect(serializeQuery(setField(query,'newer_than','7D'))).toBe(text+' newer_than:7d');
+    expect(rt('label:receipts deliveredto:team@example.org older:2026/01/01 size:2M')).toBe('label:receipts deliveredto:team@example.org older:2026/01/01 size:2m');
+    expect(rt('header:X-Custom:"meeting notes"')).toBe('header:"X-Custom:meeting notes"');
+  });
+
+  it('keeps in:anywhere as a virtual scope including Trash, even in a brace group', () => {
+    const folders=[{id:'one',name:'Anywhere'},{id:'trash-id',name:'Deleted mail',role:'trash'}];
+    expect(serverQueryText('{in:anywhere subject:invoice}',folders)).toBe('{in:anywhere subject:invoice}');
+    expect(excludedSearchMailboxes(parseQuery('{in:anywhere subject:invoice}'),folders)).toEqual([]);
+    expect(excludedSearchMailboxes(parseQuery('-{in:anywhere subject:invoice}'),folders)).toEqual(['trash-id']);
+    expect(offlineQueryOf('in:anywhere',folders)).toEqual({});
+  });
   it('reads field operators, bare words and phrases', () => {
     expect(parseQuery('from:x subject:y').terms).toEqual([
       { kind: 'field', op: 'from', value: 'x', negated: false, quoted: false },
@@ -132,8 +147,8 @@ describe('chips', () => {
 
   it('high and low priority are chips, negation is a minus, spellings are canonical', () => {
     const q = parseQuery('is:high-priority -is:low-priority is:important');
-    expect(chipsOf(q).map((c) => c.kind)).toEqual(['priority', 'priority', 'priority']);
-    expect(serializeQuery(q)).toBe('is:high-priority -is:low-priority is:high-priority');
+    expect(chipsOf(q).map((c) => c.kind)).toEqual(['priority', 'priority', 'other']);
+    expect(serializeQuery(q)).toBe('is:high-priority -is:low-priority is:important');
     expect(serializeQuery({ terms: [toggleTerm(fieldTerm('is', 'high-priority'))] })).toBe('-is:high-priority');
     expect(serializeQuery({ terms: [toggleTerm(fieldTerm('is', 'low-priority', true))] })).toBe('is:low-priority');
   });

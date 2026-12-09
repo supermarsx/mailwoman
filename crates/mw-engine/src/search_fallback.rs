@@ -266,6 +266,7 @@ impl Engine {
             Some(doc)
                 if !doc.content_incomplete
                     && doc.address_version >= 1
+                    && doc.mime_search.is_some()
                     && message.internaldate.is_some()
                     && (!verify_attachments || correction.is_some()) =>
             {

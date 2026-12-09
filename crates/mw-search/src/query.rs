@@ -1,13 +1,14 @@
 //! Operator query parser + AST (plan §0.1).
 //!
 //! Grammar (case-insensitive `AND`/`OR`/`NOT`, implicit `AND` between adjacent
-//! atoms, `(`/`)` grouping, quoted phrases, `-atom` = `NOT atom`):
+//! atoms, `(`/`)` grouping, `{`/`}` alternatives, quoted phrases, and `-atom` = `NOT atom`):
 //!
 //! ```text
 //! or    := and (('OR' | '|' | '||') and)*
 //! and   := unary (AND? unary)*
 //! unary := NOT unary | '-' unary | atom
-//! atom  := '(' or ')' | field ':' value | WORD | '"' PHRASE '"'
+//! atom  := '(' or ')' | '{' alternative+ '}' | field ':' (value | group)
+//!          | WORD | '+' WORD | '"' PHRASE '"'
 //! ```
 //!
 //! Inside a quoted phrase `\"` is a literal quote and `\\` a literal backslash
@@ -19,6 +20,8 @@
 //! `is:unread|read|flagged|unflagged|pinned|answered|unanswered|forwarded|unforwarded|high-priority|low-priority` ·
 //! `larger:`/`smaller:` (size) ·
 //! `tag:` (keyword) · `pinned:true|false`.
+//! Gmail-compatible spellings and syntax include `label:`, `older:`/`newer:`,
+//! `older_than:`/`newer_than:`, `size:`, field groups, and `AROUND` proximity.
 //!
 //! Text terms additionally support (SPEC §10.4):
 //! - **fuzzy** — a trailing `~` (`helo~`) does a typo-tolerant match; an
@@ -137,8 +140,8 @@ const MAX_DEPTH: usize = 64;
 /// so a query can exhaust memory without ever nesting.
 ///
 /// [`lex`] first collects the whole input into a `Vec<char>` (**4 bytes per
-/// ASCII byte**) and then a `Vec<Tok>` (**`size_of::<Tok>()` is 40 bytes**,
-/// measured), with word tokens each carrying their own `String`. Measured with
+/// ASCII byte**) and then a `Vec<Tok>`, with word tokens each carrying their
+/// own `String`. The original 40-byte tokens were measured with
 /// a counting allocator against the 2 MiB axum default body limit that
 /// `/jmap/api` runs under, one request peaked at:
 ///
@@ -159,8 +162,8 @@ const MAX_DEPTH: usize = 64;
 /// 4 KiB is far above anything a person types: it is ~600 average words, ~40×
 /// the longest query text in this crate's own tests, and enough for well over a
 /// hundred `from:someone@example.com OR …` terms. Measured at exactly the cap,
-/// the worst shape now peaks at **182 312 B (~178 KB)** per request — the
-/// bound, measured rather than extrapolated from the ratio.
+/// the worst shape in that measurement peaked at **182 312 B (~178 KB)** per
+/// request. Token size may change as the grammar grows.
 ///
 /// Checked **before** [`lex`] runs, so an oversized query allocates nothing at
 /// all rather than being measured after the fact.
@@ -173,6 +176,9 @@ const FUZZY_DEFAULT_DISTANCE: u8 = 1;
 /// Upper bound on fuzzy edit distance (Tantivy's Levenshtein automaton caps at
 /// 2); larger explicit distances are clamped here.
 const FUZZY_MAX_DISTANCE: u8 = 2;
+/// Ordered proximity expands to one position query for each allowed gap.
+pub(crate) const MAX_PROXIMITY_GAP: u32 = 100;
+pub(crate) const HAS_USER_LABEL: &str = "$mw:has-user-label";
 
 /// Which field(s) a text clause searches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,14 +242,32 @@ pub enum Clause {
     },
     /// Prefix / wildcard text: a `*` glob in the term (`term*`, `*term`, `t*m`).
     Wildcard { field: TextField, value: String },
+    /// Two words with at most `distance` intervening terms in one indexed field.
+    Proximity {
+        field: TextField,
+        left: String,
+        right: String,
+        distance: u32,
+        ordered: bool,
+    },
     /// Exact normalized sender mailbox domain (`from-domain:`), never display-name text.
     FromDomain(String),
+    /// Evidence found in locally retained MIME or its parsed envelope.
+    MimeMetadata(crate::MimeMetadataQuery),
+    /// An exact address resolved from the account's `me` operand.
+    Address { field: TextField, value: String },
+    /// `from:me` or `to:me`; requires the native account's addresses.
+    SelfAddress(TextField),
     /// Exact JMAP keyword present (`tag:`, `is:read`, `is:flagged`).
     Keyword(String),
     /// Exact JMAP keyword absent (`is:unread` = not `$seen`).
     NotKeyword(String),
     /// `in:` — message lives in this mailbox id.
     Mailbox(String),
+    /// A mailbox token as typed, resolved against the native account's folders.
+    MailboxName(String),
+    /// Authoritative account metadata used by the native query planner.
+    Metadata { field: Metadata, present: bool },
     /// `has:attachment`.
     HasAttachment(bool),
     /// `pinned:` / `is:pinned`.
@@ -277,6 +301,13 @@ pub enum Clause {
     /// t50hp-e31: the document belongs to this account (the `account_id`
     /// term). Engine-built only; no operator.
     Account(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Metadata {
+    UserLabels,
+    Snoozed,
+    Muted,
 }
 
 /// Boolean AST over [`Clause`]s.
@@ -357,9 +388,17 @@ impl Default for Sort {
 enum Tok {
     LParen,
     RParen,
+    LBrace,
+    RBrace,
     And,
     Or,
     Not,
+    Scope(TextField),
+    Bare(String, bool),
+    Exact(String),
+    QuotedField(TextField, String),
+    Around(u32),
+    Unsupported(&'static str),
     Atom(Expr),
 }
 
@@ -372,6 +411,10 @@ fn is_operator(name: &str) -> bool {
             | "mentions"
             | "to"
             | "cc"
+            | "bcc"
+            | "deliveredto"
+            | "rfc822msgid"
+            | "header"
             | "subject"
             | "body"
             | "text"
@@ -379,43 +422,61 @@ fn is_operator(name: &str) -> bool {
             | "filename"
             | "before"
             | "after"
+            | "older"
+            | "newer"
+            | "older_than"
+            | "newer_than"
             | "in"
             | "is"
+            | "size"
             | "larger"
             | "smaller"
             | "tag"
+            | "label"
+            | "category"
             | "list"
             | "supersedes"
             | "pinned"
     )
 }
 
-/// Parse a `YYYY-MM-DD` (or bare unix-seconds) date to a Unix timestamp at UTC
-/// midnight. Returns `None` on malformed input (never panics).
+fn text_operator(field: &str) -> Option<TextField> {
+    Some(match field {
+        "from" => TextField::From,
+        "to" => TextField::To,
+        "cc" => TextField::Cc,
+        "subject" => TextField::Subject,
+        "body" => TextField::Body,
+        "filename" => TextField::Filename,
+        "text" => TextField::All,
+        _ => return None,
+    })
+}
+
+/// Parse an absolute date at UTC midnight, or accept Unix seconds directly.
 fn parse_date(s: &str) -> Option<i64> {
     let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
-    // Bare integer = already unix seconds.
     if let Ok(secs) = s.parse::<i64>() {
         return Some(secs);
     }
-    let mut parts = s.split('-');
-    let y: i64 = parts.next()?.parse().ok()?;
-    let m: i64 = parts.next()?.parse().ok()?;
-    let d: i64 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return None;
-    }
-    // Days-from-civil (Howard Hinnant's algorithm) — leap-year correct, no deps.
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400; // [0, 399]
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1; // [0, 365]
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
-    let days = era * 146097 + doe - 719468;
-    Some(days * 86400)
+    ["%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y"]
+        .iter()
+        .find_map(|format| chrono::NaiveDate::parse_from_str(s, format).ok())
+        .and_then(|date| date.and_hms_opt(0, 0, 0))
+        .map(|midnight| midnight.and_utc().timestamp())
+}
+
+fn relative_date(s: &str, now: chrono::DateTime<chrono::Utc>) -> Option<i64> {
+    let s = s.trim();
+    let (amount, unit) = s.split_at_checked(s.len().checked_sub(1)?)?;
+    let amount = amount.parse::<u32>().ok()?;
+    let date = match unit {
+        "d" | "D" => now.checked_sub_days(chrono::Days::new(u64::from(amount))),
+        "m" | "M" => now.checked_sub_months(chrono::Months::new(amount)),
+        "y" | "Y" => now.checked_sub_months(chrono::Months::new(amount.checked_mul(12)?)),
+        _ => return None,
+    }?;
+    Some(date.timestamp())
 }
 
 /// Parse a size with an optional `k`/`m`/`g` suffix (1000-based). `None` on error.
@@ -502,19 +563,43 @@ fn is_calendar_word(value: &str) -> bool {
 
 /// Build the leaf [`Expr`] for a `field:value` operator (or a literal term when
 /// `field` is not a known operator).
-fn operator_atom(field: &str, value: String, phrase: bool) -> Expr {
+fn operator_atom(
+    field: &str,
+    value: String,
+    phrase: bool,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Expr {
     let f = field.to_ascii_lowercase();
+    if let Some(text_field) = text_operator(&f) {
+        if !phrase
+            && matches!(text_field, TextField::From | TextField::To)
+            && value.eq_ignore_ascii_case("me")
+        {
+            return Expr::Clause(Clause::SelfAddress(text_field));
+        }
+        return Expr::Clause(text_clause(text_field, value, phrase));
+    }
     let clause = match f.as_str() {
-        "from" => text_clause(TextField::From, value, phrase),
         "from-domain" => Clause::FromDomain(value.trim().to_ascii_lowercase()),
+        "bcc" => Clause::MimeMetadata(crate::MimeMetadataQuery::Bcc(value)),
+        "deliveredto" => Clause::MimeMetadata(crate::MimeMetadataQuery::DeliveredTo(value)),
+        "rfc822msgid" => Clause::MimeMetadata(crate::MimeMetadataQuery::MessageId(value)),
+        "header" => {
+            let (name, value) = match value.split_once(':') {
+                Some((name, value)) => (name, Some(value.to_owned())),
+                None => (value.as_str(), None),
+            };
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Header {
+                name: name.to_owned(),
+                value,
+            })
+        }
         "mentions" => Clause::Mention(value.trim().to_ascii_lowercase()),
-        "to" => text_clause(TextField::To, value, phrase),
-        "cc" => text_clause(TextField::Cc, value, phrase),
-        "subject" => text_clause(TextField::Subject, value, phrase),
-        "body" => text_clause(TextField::Body, value, phrase),
-        "filename" => text_clause(TextField::Filename, value, phrase),
-        "text" => text_clause(TextField::All, value, phrase),
-        "tag" => Clause::Keyword(value),
+        "label" if value.eq_ignore_ascii_case("encryptedmail") => {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Encrypted)
+        }
+        "label" if value.eq_ignore_ascii_case("important") => return important_messages(),
+        "tag" | "label" => Clause::Keyword(value),
         // `supersedes:<Message-ID>`: messages that say they replace that one.
         "supersedes" if value.trim_matches(['<', '>']).contains('@') => Clause::Keyword(format!(
             "$supersedes:{}",
@@ -525,18 +610,60 @@ fn operator_atom(field: &str, value: String, phrase: bool) -> Expr {
             "$list:{}",
             value.trim_matches(['<', '>']).trim().to_ascii_lowercase()
         )),
-        "in" => Clause::Mailbox(value),
+        "in" if value.eq_ignore_ascii_case("anywhere") => return Expr::All,
+        "in" if value.eq_ignore_ascii_case("snoozed") => Clause::Metadata {
+            field: Metadata::Snoozed,
+            present: true,
+        },
+        "in" => Clause::MailboxName(value),
         // `has:` names one thing, in four spellings. Any other value falls to
         // the unknown-operator arm below: `HasAttachment(false)` would answer
         // `has:attachments` with every message that has none.
         "has" if is_attachment_word(&value) => Clause::HasAttachment(true),
         "has" if is_calendar_word(&value) => Clause::HasCalendar(true),
+        "has" if value.eq_ignore_ascii_case("userlabels") => Clause::Metadata {
+            field: Metadata::UserLabels,
+            present: true,
+        },
+        "has" if value.eq_ignore_ascii_case("nouserlabels") => Clause::Metadata {
+            field: Metadata::UserLabels,
+            present: false,
+        },
+        "has" if value.eq_ignore_ascii_case("yellow-star") => {
+            Clause::Keyword(KW_FLAGGED.to_string())
+        }
+        "has"
+            if ["images", "inline-image"]
+                .iter()
+                .any(|name| value.eq_ignore_ascii_case(name)) =>
+        {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::InlineImage)
+        }
+        "has" if value.eq_ignore_ascii_case("youtube") => {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Youtube)
+        }
+        "has" if value.eq_ignore_ascii_case("drive") => {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Drive)
+        }
+        "has" if value.eq_ignore_ascii_case("document") => {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Document)
+        }
+        "has" if value.eq_ignore_ascii_case("spreadsheet") => {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Spreadsheet)
+        }
+        "has" if value.eq_ignore_ascii_case("presentation") => {
+            Clause::MimeMetadata(crate::MimeMetadataQuery::Presentation)
+        }
         "pinned" => Clause::Pinned(!value.eq_ignore_ascii_case("false") && value != "0"),
         "is" => match value.to_ascii_lowercase().as_str() {
             "unread" => Clause::NotKeyword(KW_SEEN.to_string()),
             "read" => Clause::Keyword(KW_SEEN.to_string()),
             "flagged" | "starred" => Clause::Keyword(KW_FLAGGED.to_string()),
             "unflagged" => Clause::NotKeyword(KW_FLAGGED.to_string()),
+            "muted" => Clause::Metadata {
+                field: Metadata::Muted,
+                present: true,
+            },
             "pinned" => Clause::Pinned(true),
             "followup" | "follow-up" => Clause::FollowUp,
             "finished" | "completed" => Clause::Keyword(KW_FOLLOWUP_COMPLETED.to_string()),
@@ -546,22 +673,29 @@ fn operator_atom(field: &str, value: String, phrase: bool) -> Expr {
             }
             "forwarded" => Clause::Keyword(KW_FORWARDED.to_string()),
             "unforwarded" | "notforwarded" => Clause::NotKeyword(KW_FORWARDED.to_string()),
-            "high-priority" | "highpriority" | "important" => {
-                Clause::Keyword(KW_PRIORITY_HIGH.to_string())
-            }
+            "important" => return important_messages(),
+            "high-priority" | "highpriority" => Clause::Keyword(KW_PRIORITY_HIGH.to_string()),
             "low-priority" | "lowpriority" => Clause::Keyword(KW_PRIORITY_LOW.to_string()),
             // Unknown `is:x` — treat the token as a keyword filter.
             other => Clause::Keyword(other.to_string()),
         },
-        "before" => Clause::DateRange {
+        "before" | "older" => Clause::DateRange {
             after: None,
             before: parse_date(&value),
         },
-        "after" => Clause::DateRange {
+        "after" | "newer" => Clause::DateRange {
             after: parse_date(&value),
             before: None,
         },
-        "larger" => Clause::SizeRange {
+        "older_than" => Clause::DateRange {
+            after: None,
+            before: relative_date(&value, now),
+        },
+        "newer_than" => Clause::DateRange {
+            after: relative_date(&value, now),
+            before: None,
+        },
+        "larger" | "size" => Clause::SizeRange {
             larger: parse_size(&value),
             smaller: None,
         },
@@ -579,8 +713,17 @@ fn operator_atom(field: &str, value: String, phrase: bool) -> Expr {
     Expr::Clause(clause)
 }
 
+fn important_messages() -> Expr {
+    Expr::Or(
+        [KW_PRIORITY_HIGH, "$important", "$Important"]
+            .into_iter()
+            .map(|keyword| Expr::Clause(Clause::Keyword(keyword.to_owned())))
+            .collect(),
+    )
+}
+
 /// Split raw text into tokens, honouring quotes, parens, and `field:value`.
-fn lex(input: &str) -> Vec<Tok> {
+fn lex(input: &str, now: chrono::DateTime<chrono::Utc>) -> Vec<Tok> {
     let chars: Vec<char> = input.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -603,9 +746,20 @@ fn lex(input: &str) -> Vec<Tok> {
                 out.push(Tok::RParen);
                 i += 1;
             }
+            '{' => {
+                out.push(Tok::LBrace);
+                i += 1;
+            }
+            '}' => {
+                out.push(Tok::RBrace);
+                i += 1;
+            }
             '-' => {
                 // Leading '-' negates the following atom (only when it prefixes one).
-                if i + 1 < chars.len() && !chars[i + 1].is_whitespace() && chars[i + 1] != ')' {
+                if i + 1 < chars.len()
+                    && !chars[i + 1].is_whitespace()
+                    && !matches!(chars[i + 1], ')' | '}')
+                {
                     out.push(Tok::Not);
                     i += 1;
                 } else {
@@ -614,17 +768,13 @@ fn lex(input: &str) -> Vec<Tok> {
             }
             '"' => {
                 let (phrase, next) = read_quoted(&chars, i + 1);
-                out.push(Tok::Atom(Expr::Clause(text_clause(
-                    TextField::All,
-                    phrase,
-                    true,
-                ))));
+                out.push(Tok::Bare(phrase, true));
                 i = next;
             }
             _ => {
                 let (word, next) = read_word(&chars, i);
                 i = next;
-                out.push(classify_word(&chars, word, &mut i));
+                out.push(classify_word(&chars, word, &mut i, now));
             }
         }
     }
@@ -637,7 +787,7 @@ fn read_word(chars: &[char], start: usize) -> (String, usize) {
     let mut s = String::new();
     while i < chars.len() {
         let c = chars[i];
-        if c.is_whitespace() || matches!(c, '(' | ')' | '"' | '|') {
+        if c.is_whitespace() || matches!(c, '(' | ')' | '{' | '}' | '"' | '|') {
             break;
         }
         s.push(c);
@@ -678,27 +828,95 @@ fn read_quoted(chars: &[char], start: usize) -> (String, usize) {
 
 /// Turn a bare word into a keyword token or an atom. Handles `field:value` and
 /// `field:"quoted value"` (the quote is consumed via `i`).
-fn classify_word(chars: &[char], word: String, i: &mut usize) -> Tok {
-    match word.as_str() {
-        "AND" | "and" | "&&" => return Tok::And,
-        "OR" | "or" => return Tok::Or,
-        "NOT" | "not" => return Tok::Not,
+fn classify_word(
+    chars: &[char],
+    word: String,
+    i: &mut usize,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Tok {
+    match word.to_ascii_lowercase().as_str() {
+        "and" | "&&" => return Tok::And,
+        "or" => return Tok::Or,
+        "not" => return Tok::Not,
         _ => {}
+    }
+    if word == "AROUND" {
+        let start = *i + chars[*i..].iter().take_while(|c| c.is_whitespace()).count();
+        let (distance, end) = read_word(chars, start);
+        if let Ok(distance) = distance.parse() {
+            *i = end;
+            return Tok::Around(distance);
+        }
     }
     if let Some(colon) = word.find(':') {
         let (field, rest) = word.split_at(colon);
         let value = &rest[1..]; // skip ':'
-        if is_operator(&field.to_ascii_lowercase()) {
+        let lower = field.to_ascii_lowercase();
+        if is_operator(&lower) {
+            if let Some(reason) = unavailable_provider_operator(&lower, value) {
+                return Tok::Unsupported(reason);
+            }
+            if value.is_empty()
+                && matches!(chars.get(*i), Some('(' | '{'))
+                && let Some(field) = text_operator(&lower)
+            {
+                return Tok::Scope(field);
+            }
             // `field:` with an immediately-following quoted value.
             if value.is_empty() && *i < chars.len() && chars[*i] == '"' {
                 let (phrase, next) = read_quoted(chars, *i + 1);
                 *i = next;
-                return Tok::Atom(operator_atom(field, phrase, true));
+                if let Some(reason) = unavailable_provider_operator(&lower, &phrase) {
+                    return Tok::Unsupported(reason);
+                }
+                if let Some(field) = text_operator(&lower) {
+                    return Tok::QuotedField(field, phrase);
+                }
+                return Tok::Atom(operator_atom(field, phrase, true, now));
             }
-            return Tok::Atom(operator_atom(field, value.to_string(), false));
+            if lower == "header" && value.ends_with(':') && chars.get(*i) == Some(&'"') {
+                let (phrase, next) = read_quoted(chars, *i + 1);
+                *i = next;
+                return Tok::Atom(operator_atom(field, format!("{value}{phrase}"), true, now));
+            }
+            if let Some(exact) = value.strip_prefix('+').filter(|exact| !exact.is_empty())
+                && text_operator(&lower).is_some()
+            {
+                return Tok::Atom(operator_atom(field, exact.to_string(), true, now));
+            }
+            return Tok::Atom(operator_atom(field, value.to_string(), false, now));
         }
     }
-    Tok::Atom(Expr::Clause(text_clause(TextField::All, word, false)))
+    if let Some(exact) = word.strip_prefix('+').filter(|exact| !exact.is_empty()) {
+        return Tok::Exact(exact.to_string());
+    }
+    Tok::Bare(word, false)
+}
+
+fn unavailable_provider_operator(field: &str, value: &str) -> Option<&'static str> {
+    if field == "category" {
+        return Some("Gmail inbox categories require Gmail's private classification metadata");
+    }
+    if field == "has"
+        && [
+            "orange-star",
+            "red-star",
+            "purple-star",
+            "blue-star",
+            "green-star",
+            "red-bang",
+            "orange-guillemet",
+            "yellow-bang",
+            "green-check",
+            "blue-info",
+            "purple-question",
+        ]
+        .iter()
+        .any(|style| value.eq_ignore_ascii_case(style))
+    {
+        return Some("Gmail custom stars require Gmail's private star metadata");
+    }
+    None
 }
 
 // ---------------------------------------------------------------------------
@@ -710,6 +928,8 @@ struct Parser {
     pos: usize,
     /// Current recursion depth, capped at [`MAX_DEPTH`].
     depth: usize,
+    /// The field inherited by unqualified terms inside an operator group.
+    field: TextField,
 }
 
 impl Parser {
@@ -725,12 +945,33 @@ impl Parser {
         t
     }
 
-    /// `or := and (OR and)*`
-    fn parse_or(&mut self) -> Result<Expr, String> {
-        let mut terms = vec![self.parse_and()?];
-        while matches!(self.peek(), Some(Tok::Or)) {
-            self.bump();
-            terms.push(self.parse_and()?);
+    fn next_is_term(&self) -> bool {
+        matches!(
+            self.peek(),
+            Some(
+                Tok::Not
+                    | Tok::LParen
+                    | Tok::LBrace
+                    | Tok::Scope(_)
+                    | Tok::Bare(_, _)
+                    | Tok::Exact(_)
+                    | Tok::QuotedField(_, _)
+                    | Tok::Unsupported(_)
+                    | Tok::Atom(_)
+            )
+        )
+    }
+
+    /// Adjacent terms are alternatives within braces.
+    fn parse_or(&mut self, in_braces: bool) -> Result<Expr, String> {
+        let mut terms = vec![self.parse_and(!in_braces)?];
+        loop {
+            if matches!(self.peek(), Some(Tok::Or)) {
+                self.bump();
+            } else if !in_braces || !self.next_is_term() {
+                break;
+            }
+            terms.push(self.parse_and(!in_braces)?);
         }
         Ok(if terms.len() == 1 {
             terms.pop().expect("len checked")
@@ -739,8 +980,7 @@ impl Parser {
         })
     }
 
-    /// `and := unary (AND? unary)*` — adjacency is implicit AND.
-    fn parse_and(&mut self) -> Result<Expr, String> {
+    fn parse_and(&mut self, implicit_and: bool) -> Result<Expr, String> {
         let mut terms = vec![self.parse_unary()?];
         loop {
             match self.peek() {
@@ -748,8 +988,7 @@ impl Parser {
                     self.bump();
                     terms.push(self.parse_unary()?);
                 }
-                // Implicit AND: another atom/NOT/'(' follows without OR/')'.
-                Some(Tok::Not) | Some(Tok::LParen) | Some(Tok::Atom(_)) => {
+                _ if implicit_and && self.next_is_term() => {
                     terms.push(self.parse_unary()?);
                 }
                 _ => break,
@@ -784,26 +1023,161 @@ impl Parser {
             let inner = self.parse_unary()?;
             return Ok(Expr::Not(Box::new(inner)));
         }
-        self.parse_atom()
+        let left = self.parse_atom()?;
+        if let Some(Tok::Around(distance)) = self.peek() {
+            let distance = *distance;
+            self.bump();
+            let right = self.parse_atom()?;
+            return proximity(left, right, distance, false);
+        }
+        Ok(left)
     }
 
-    /// `atom := '(' or ')' | ATOM`
     fn parse_atom(&mut self) -> Result<Expr, String> {
         match self.bump() {
-            Some(Tok::LParen) => {
-                let inner = self.parse_or()?;
-                match self.bump() {
-                    Some(Tok::RParen) => Ok(inner),
-                    _ => Err("unbalanced parenthesis".to_string()),
-                }
+            Some(Tok::LParen) => self.parse_group(false),
+            Some(Tok::LBrace) => self.parse_group(true),
+            Some(Tok::Scope(field)) => {
+                let old = std::mem::replace(&mut self.field, field);
+                let inner = self.parse_atom();
+                self.field = old;
+                inner
             }
+            Some(Tok::Bare(value, phrase)) => scoped_text(self.field, value, phrase),
+            Some(Tok::Exact(value)) => Ok(Expr::Clause(text_clause(self.field, value, true))),
+            Some(Tok::QuotedField(field, value)) => scoped_text(field, value, true),
+            Some(Tok::Unsupported(reason)) => Err(reason.into()),
             Some(Tok::Atom(e)) => Ok(e),
             Some(Tok::RParen) => Err("unexpected ')'".to_string()),
-            Some(Tok::And) | Some(Tok::Or) => Err("dangling boolean operator".to_string()),
+            Some(Tok::RBrace) => Err("unexpected '}'".to_string()),
+            Some(Tok::And | Tok::Or) => Err("dangling boolean operator".to_string()),
+            Some(Tok::Around(_)) => Err("AROUND requires two words".to_string()),
             Some(Tok::Not) => Err("dangling NOT".to_string()),
             None => Err("unexpected end of query".to_string()),
         }
     }
+
+    fn parse_group(&mut self, in_braces: bool) -> Result<Expr, String> {
+        let inner = self.parse_or(in_braces)?;
+        match (in_braces, self.bump()) {
+            (false, Some(Tok::RParen)) | (true, Some(Tok::RBrace)) => Ok(inner),
+            (false, _) => Err("unbalanced parenthesis".to_string()),
+            (true, _) => Err("unbalanced braces".to_string()),
+        }
+    }
+}
+
+fn scoped_text(field: TextField, value: String, phrase: bool) -> Result<Expr, String> {
+    if !phrase
+        && matches!(field, TextField::From | TextField::To)
+        && value.eq_ignore_ascii_case("me")
+    {
+        return Ok(Expr::Clause(Clause::SelfAddress(field)));
+    }
+    if phrase && let Some((left, distance, right)) = quoted_proximity(&value) {
+        return proximity(
+            Expr::Clause(text_clause(field, left.to_owned(), true)),
+            Expr::Clause(text_clause(field, right.to_owned(), true)),
+            distance,
+            true,
+        );
+    }
+    Ok(Expr::Clause(text_clause(field, value, phrase)))
+}
+
+fn quoted_proximity(value: &str) -> Option<(&str, u32, &str)> {
+    let mut words = value.split_whitespace();
+    let (left, "AROUND", distance, right) =
+        (words.next()?, words.next()?, words.next()?, words.next()?)
+    else {
+        return None;
+    };
+    (words.next().is_none()).then_some((left, distance.parse().ok()?, right))
+}
+
+/// Detect operator syntax using the parser's tokenizer. Plain terms and ordinary
+/// quoted strings use the basic search feature.
+pub fn uses_advanced_search(text: &str) -> bool {
+    if text.len() > MAX_QUERY_BYTES {
+        // The native parser refuses these. Keep an oversized query from
+        // bypassing operator checks on a proxy deployment.
+        return true;
+    }
+    if !text.bytes().any(|b| {
+        matches!(
+            b,
+            b':' | b'(' | b')' | b'{' | b'}' | b'-' | b'+' | b'|' | b'&' | b'"'
+        )
+    }) && !text.split_whitespace().any(|word| {
+        word == "AROUND"
+            || ["and", "or", "not"]
+                .iter()
+                .any(|op| word.eq_ignore_ascii_case(op))
+    }) {
+        return false;
+    }
+    lex(text, chrono::DateTime::UNIX_EPOCH)
+        .into_iter()
+        .any(|token| match token {
+            Tok::Bare(value, quoted) => quoted && quoted_proximity(&value).is_some(),
+            _ => true,
+        })
+}
+
+/// Explain Gmail provider metadata that native mail accounts do not retain.
+pub fn unavailable_gmail_search(text: &str) -> Option<&'static str> {
+    if text.len() > MAX_QUERY_BYTES
+        || ![b"category:".as_slice(), b"has:"]
+            .into_iter()
+            .any(|prefix| {
+                text.as_bytes()
+                    .windows(prefix.len())
+                    .any(|bytes| bytes.eq_ignore_ascii_case(prefix))
+            })
+    {
+        return None;
+    }
+    lex(text, chrono::DateTime::UNIX_EPOCH)
+        .into_iter()
+        .find_map(|token| match token {
+            Tok::Unsupported(reason) => Some(reason),
+            _ => None,
+        })
+}
+
+fn proximity(left: Expr, right: Expr, distance: u32, ordered: bool) -> Result<Expr, String> {
+    let (
+        Expr::Clause(Clause::Text {
+            field: left_field,
+            value: left,
+            ..
+        }),
+        Expr::Clause(Clause::Text {
+            field: right_field,
+            value: right,
+            ..
+        }),
+    ) = (left, right)
+    else {
+        return Err("AROUND requires two words".into());
+    };
+    let field = match (left_field, right_field) {
+        (TextField::All, field) | (field, TextField::All) => field,
+        (a, b) if a == b => a,
+        _ => return Err("AROUND requires terms in the same field".into()),
+    };
+    if distance > MAX_PROXIMITY_GAP {
+        return Err(format!(
+            "AROUND accepts up to {MAX_PROXIMITY_GAP} intervening words"
+        ));
+    }
+    Ok(Expr::Clause(Clause::Proximity {
+        field,
+        left,
+        right,
+        distance,
+        ordered,
+    }))
 }
 
 /// Normalize a DNS A-label domain for exact mailbox-domain matching.
@@ -850,7 +1224,7 @@ pub(crate) fn parse_expr(text: &str) -> Result<Expr, String> {
             text.len()
         ));
     }
-    let toks = lex(text);
+    let toks = lex(text, chrono::Utc::now());
     if toks.is_empty() {
         return Ok(Expr::All);
     }
@@ -858,8 +1232,9 @@ pub(crate) fn parse_expr(text: &str) -> Result<Expr, String> {
         toks,
         pos: 0,
         depth: 0,
+        field: TextField::All,
     };
-    let expr = p.parse_or()?;
+    let expr = p.parse_or(false)?;
     if p.pos != p.toks.len() {
         return Err("trailing tokens after query".to_string());
     }
@@ -938,7 +1313,7 @@ mod tests {
         );
         assert_eq!(
             cl("in:INBOX"),
-            Expr::Clause(Clause::Mailbox("INBOX".into()))
+            Expr::Clause(Clause::MailboxName("INBOX".into()))
         );
         assert_eq!(cl("tag:Work"), Expr::Clause(Clause::Keyword("Work".into())));
         assert_eq!(
@@ -1082,7 +1457,7 @@ mod tests {
         );
         assert_eq!(
             cl("in:\"Sent Items\""),
-            Expr::Clause(Clause::Mailbox("Sent Items".into()))
+            Expr::Clause(Clause::MailboxName("Sent Items".into()))
         );
         assert_eq!(
             cl("is:flagged"),

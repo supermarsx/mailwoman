@@ -66,6 +66,7 @@ mail-auth = { workspace = true, default-features = false, features = ["ring", "a
 mime_guess = { workspace = true }
 # security_verdicts cache key: a stable hash of the raw message (plan §2.4).
 sha2 = { workspace = true }
+url = { workspace = true }
 # DLP custom-regex detector (plan §1.8). Built-in detectors (PAN/IBAN/SSN) are
 # hand-scanned; custom-regex rules compile a user pattern.
 regex = { workspace = true }

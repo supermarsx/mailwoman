@@ -217,6 +217,96 @@ async fn stale_index_fields_are_not_read_sqlite() {
 }
 
 #[tokio::test]
+async fn gmail_account_operators_read_owned_folders_identities_and_live_metadata() {
+    let w = World::new(
+        Store::open_in_memory(ServerKey::generate()).await.unwrap(),
+        30,
+    )
+    .await;
+    let account = &w.a;
+    let rows = w.rows(account).await;
+    let store = w.engine.store();
+    store
+        .upsert_native_personal_identity(&mw_store::IdentityRow {
+            id: "gmail-search-fixture-identity".into(),
+            account_id: account.id.clone(),
+            email: "o1@fixture.invalid".into(),
+            source: "configured".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let mine = id_set(&query(&w, account, json!({"text":"to:me"}), false).await);
+    assert!(!mine.is_empty());
+    let primary = id_set(&query(&w, account, json!({"text":"to:o0@fixture.invalid"}), false).await);
+    let alias = id_set(&query(&w, account, json!({"text":"to:o1@fixture.invalid"}), false).await);
+    assert!(!alias.is_empty());
+    assert_eq!(mine, primary.union(&alias).cloned().collect());
+    assert_eq!(
+        id_set(&query(&w, &w.b, json!({"text":"to:me"}), false).await),
+        id_set(&query(&w, &w.b, json!({"text":"to:o0@fixture.invalid"}), false).await),
+    );
+    assert_eq!(
+        id_set(&query(&w, account, json!({"text":"in:archive"}), false).await),
+        oracle_set(&rows, |row| row.mailbox == account.folder("Archive")),
+    );
+
+    let one = &rows[0];
+    let other = &rows[1];
+    for (row, when) in [
+        (one, "2999-01-01T00:00:00Z"),
+        (other, "2000-01-01T00:00:00Z"),
+    ] {
+        let mut meta = store
+            .get_message_meta(&row.id)
+            .await
+            .unwrap()
+            .unwrap_or_default();
+        meta.snoozed_until = Some(when.into());
+        store.upsert_message_meta(&row.id, &meta).await.unwrap();
+    }
+    set_flags_sql_only(&w, &one.id, vec![Flag::Keyword("external-tag".into())]).await;
+    set_flags_sql_only(
+        &w,
+        &other.id,
+        vec![
+            Flag::Seen,
+            Flag::Keyword(mw_search::KW_FOLLOWUP_COMPLETED.into()),
+        ],
+    )
+    .await;
+    let thread_id = store.get_message(&one.id).await.unwrap().thread_id.unwrap();
+    store
+        .insert_sender_control(&mw_store::SenderControlRow {
+            account_id: account.id.clone(),
+            thread_id: Some(thread_id),
+            address: None,
+            action: "ignore-conversation".into(),
+            mail_rule_id: None,
+            at: "2020-01-01T00:00:00Z".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        id_set(
+            &query(
+                &w,
+                account,
+                json!({"text":"in:snoozed is:muted has:userlabels"}),
+                false
+            )
+            .await
+        ),
+        BTreeSet::from([one.id.clone()]),
+    );
+    let without_labels =
+        id_set(&query(&w, account, json!({"text":"has:nouserlabels"}), false).await);
+    assert!(without_labels.contains(&other.id));
+    assert!(!without_labels.contains(&one.id));
+}
+
+#[tokio::test]
 async fn stale_index_fields_are_not_read_postgres() {
     let Some((store, pg)) = private_pg("stale").await else {
         return;

@@ -807,14 +807,47 @@ impl Row {
                     phrase,
                 } => self.text(*field, value, *phrase),
                 Clause::Wildcard { field, value } => self.wildcard(*field, value),
+                Clause::Proximity {
+                    field,
+                    left,
+                    right,
+                    distance,
+                    ordered,
+                } => self
+                    .field_values(*field)
+                    .iter()
+                    .map(|value| tokenize(value))
+                    .any(|tokens| {
+                        tokens.iter().enumerate().any(|(i, token)| {
+                            let following = tokens.iter().skip(i + 1).take(*distance as usize + 1);
+                            (token == left && following.clone().any(|token| token == right))
+                                || (!ordered
+                                    && token == right
+                                    && following.into_iter().any(|token| token == left))
+                        })
+                    }),
                 Clause::Fuzzy { .. } => panic!("the oracle does not model fuzzy terms"),
                 Clause::FromDomain(d) => match mw_search::normalize_sender_domain(d) {
                     Some(d) => self.c.from.rsplit_once('@').map(|(_, x)| x) == Some(d.as_str()),
                     None => false,
                 },
+                Clause::MimeMetadata(_) => panic!("the oracle has no retained MIME metadata"),
                 Clause::Keyword(k) => self.keywords.contains(k),
                 Clause::NotKeyword(k) => !self.keywords.contains(k),
-                Clause::Mailbox(m) => &self.mailbox == m,
+                Clause::Mailbox(m) | Clause::MailboxName(m) => &self.mailbox == m,
+                Clause::Metadata { field, present } => match field {
+                    mw_search::Metadata::UserLabels => {
+                        self.keywords.iter().any(|keyword| {
+                            !keyword.is_empty()
+                                && !keyword.starts_with('$')
+                                && keyword != mw_search::KW_FOLLOWUP_COMPLETED
+                        }) == *present
+                    }
+                    mw_search::Metadata::Snoozed | mw_search::Metadata::Muted => !present,
+                },
+                Clause::Address { .. } | Clause::SelfAddress(_) => {
+                    panic!("the oracle has no account identity context")
+                }
                 Clause::HasAttachment(b) => self.c.has_attachment == *b,
                 Clause::Pinned(b) => self.pinned == *b,
                 Clause::FollowUp => self.follow_up(),

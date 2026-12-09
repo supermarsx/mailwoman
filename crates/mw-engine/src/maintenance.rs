@@ -1098,6 +1098,7 @@ mod tests {
                     mailbox_id: mailbox,
                     subject: "Stale membership".into(),
                     address_version: 1,
+                    mime_search: Some(Vec::new()),
                     ..Default::default()
                 })
                 .unwrap();
@@ -1107,6 +1108,7 @@ mod tests {
                     account_id: healthy_account,
                     mailbox_id: healthy_mailbox,
                     address_version: 1,
+                    mime_search: Some(Vec::new()),
                     ..Default::default()
                 })
                 .unwrap();
@@ -1132,6 +1134,70 @@ mod tests {
         assert!(engine.search_index_status().await.unwrap().ready());
         assert!(engine.search().fetch_doc("stale").unwrap().is_none());
         assert_eq!(engine.query_ids(&account, &request).await.unwrap(), [id]);
+        assert!(engine.reconcile_search_index().await.unwrap().is_none());
+        drop(engine);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn retained_index_backfills_mime_terms_without_losing_ordinary_search() {
+        let store = Store::open_in_memory(ServerKey::generate()).await.unwrap();
+        let (account, mailbox) = account_with_inbox(&store, "backfill@x").await;
+        let raw = b"Message-ID: <retained@example.org>\r\nFrom: source@example.org\r\n\
+            To: owner@example.org\r\nBcc: hidden@example.org\r\nDelivered-To: alias@example.org\r\n\
+            X-Calendar: Accepted with note\r\nSubject: Retained body\r\n\r\nordinary text";
+        let id = seed(&store, &account, &mailbox, 1, "retained@example.org", raw).await;
+        let content_ref = store.get_message(&id).await.unwrap().blob_ref;
+        let dir = std::env::temp_dir().join(format!(
+            "mw-retained-mime-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_micros(),
+        ));
+        {
+            let index = mw_search::Index::open_sealed(&dir, store.search_file_key()).unwrap();
+            index
+                .upsert(&mw_search::IndexDoc {
+                    stable_id: id.clone(),
+                    account_id: account.clone(),
+                    mailbox_id: mailbox,
+                    subject: "Retained body".into(),
+                    body: "ordinary text".into(),
+                    address_version: 1,
+                    source_content_ref: content_ref,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        let engine = Engine::open_with_search(store, &dir).unwrap();
+        let find = |text| serde_json::json!({"filter":{"text":text}});
+        let text = "header:X-Calendar:\"accepted with note\"";
+        for query in ["body:ordinary", text] {
+            assert_eq!(
+                engine.query_ids(&account, &find(query)).await.unwrap(),
+                [id.clone()],
+                "{query}"
+            );
+        }
+        assert!(!engine.index_rebuild.membership_verified(&account));
+        let repaired = engine.reconcile_search_index().await.unwrap().unwrap();
+        assert_eq!(
+            (repaired.accounts, repaired.indexed, repaired.failed),
+            (1, 1, 0)
+        );
+        assert!(engine.index_rebuild.membership_verified(&account));
+        for query in [
+            "body:ordinary",
+            "bcc:hidden@example.org",
+            "deliveredto:alias@example.org",
+            "rfc822msgid:<retained@example.org>",
+            text,
+        ] {
+            assert_eq!(
+                engine.query_ids(&account, &find(query)).await.unwrap(),
+                [id.clone()],
+                "{query}"
+            );
+        }
         assert!(engine.reconcile_search_index().await.unwrap().is_none());
         drop(engine);
         let _ = std::fs::remove_dir_all(dir);

@@ -2636,30 +2636,35 @@ async fn oversized_document(
     current: Option<&mw_search::IndexDoc>,
     content: &str,
 ) -> Result<mw_search::IndexDoc> {
-    if let Some(doc) = current
-        .filter(|doc| !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content))
-    {
+    let cached = current
+        .filter(|doc| !doc.content_incomplete && doc.source_content_ref.as_deref() == Some(content));
+    if let Some(doc) = cached.filter(|doc| doc.mime_search.is_some()) {
         return Ok(doc.clone());
     }
     let message = observation
         .message
         .as_ref()
         .ok_or_else(|| error("source is no longer owned"))?;
-    let mut email = if observation
+    let (mut email, headers) = if observation
         .envelope_bytes
         .is_some_and(|bytes| bytes <= limit)
     {
         store
             .index_publication_envelope(message, limit)
             .await?
-            .and_then(|bytes| serde_json::from_slice::<mw_jmap::Email>(&bytes).ok())
+            .and_then(|bytes| retained_index_envelope(&bytes))
             .unwrap_or_default()
     } else {
-        mw_jmap::Email::default()
+        Default::default()
     };
     email.body_values.clear();
     email.received_at = message.internaldate.clone().or(email.received_at);
     email.size = message.size;
+    if let Some(doc) = cached {
+        let mut doc = doc.clone();
+        doc.mime_search = Some(retained_mime_terms(&email, &headers));
+        return Ok(doc);
+    }
     let filenames = email
         .attachments
         .iter()
@@ -2677,8 +2682,23 @@ async fn oversized_document(
         None,
         None,
     );
+    if let Some(terms) = &mut doc.mime_search {
+        crate::mime_search::add_projected_headers(terms, &headers);
+    }
     doc.content_incomplete = true;
     Ok(doc)
+}
+
+fn retained_index_envelope(bytes: &[u8]) -> Option<(mw_jmap::Email, Vec<(String, String)>)> {
+    let value = serde_json::from_slice(bytes).ok()?;
+    let headers = crate::header_projection::read(&value).unwrap_or_default();
+    Some((serde_json::from_value(value).ok()?, headers))
+}
+
+fn retained_mime_terms(email: &mw_jmap::Email, headers: &[(String, String)]) -> Vec<String> {
+    let mut terms = crate::mime_search::envelope_terms(email);
+    crate::mime_search::add_projected_headers(&mut terms, headers);
+    terms
 }
 
 fn document_from_source(
@@ -2697,12 +2717,12 @@ fn document_from_source(
         }
         _ => None,
     };
-    let mut email = if let Some(email) = parsed {
-        email
+    let (mut email, headers) = if let Some(email) = parsed {
+        (email, Vec::new())
     } else if let Some(envelope) = envelope.as_ref() {
         raw = None;
-        serde_json::from_slice::<mw_jmap::Email>(envelope)
-            .map_err(|_| error("current source envelope is invalid"))?
+        retained_index_envelope(envelope)
+            .ok_or_else(|| error("current source envelope is invalid"))?
     } else {
         return Err(error(
             "index source bytes are unavailable; repair remains pending",
@@ -2726,6 +2746,9 @@ fn document_from_source(
             doc.cc_addresses = email.cc.iter().flatten().map(|a| a.email.clone()).collect();
             doc.address_version = 1;
             doc.has_attachment = email.has_attachment;
+            if doc.mime_search.is_none() {
+                doc.mime_search = Some(retained_mime_terms(&email, &headers));
+            }
             return Ok((doc, false));
         }
         if !allow_envelope_only {
@@ -2750,21 +2773,26 @@ fn document_from_source(
     } else {
         (Vec::new(), String::new(), None, None)
     };
-    Ok((
-        crate::search_index::build_index_doc(
-            &message.stable_id,
-            &message.account_id,
-            &message.mailbox_id,
-            &email,
-            keywords,
-            filenames,
-            text,
-            pinned,
-            calendar,
-            list_signal,
-        ),
-        envelope_only,
-    ))
+    let mut doc = crate::search_index::build_index_doc(
+        &message.stable_id,
+        &message.account_id,
+        &message.mailbox_id,
+        &email,
+        keywords,
+        filenames,
+        text,
+        pinned,
+        calendar,
+        list_signal,
+    );
+    if let Some(terms) = &mut doc.mime_search {
+        if let Some(raw) = &raw {
+            crate::mime_search::add_raw_headers(terms, raw);
+        } else {
+            crate::mime_search::add_projected_headers(terms, &headers);
+        }
+    }
+    Ok((doc, envelope_only))
 }
 async fn erase(context: &Context, core: &Core, job: &Job) -> Result<IndexPublicationReceipt> {
     {

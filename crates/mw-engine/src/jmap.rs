@@ -1156,13 +1156,17 @@ impl Engine {
         // tables with the page in SQL (R1); everything else enumerates
         // through `search_ids_ordered`, which plans it again with the owned
         // folders. A saved-search folder keeps its two enumerations here.
-        if let Some(route) = self.plan_query(
-            &filter,
-            additional_filter.as_ref(),
-            &sort,
-            &tie_breakers,
-            semantic,
-        )? {
+        if let Some((route, _)) = self
+            .plan_query(
+                account_id,
+                &filter,
+                additional_filter.as_ref(),
+                &sort,
+                &tie_breakers,
+                semantic,
+            )
+            .await?
+        {
             match route {
                 crate::query_plan::Route::Sql(conj, order) => {
                     return self
@@ -1266,10 +1270,15 @@ impl Engine {
         if filter.semantic.or(semantic) == Some(true) {
             return Ok(None);
         }
-        let Some(Route::Combined {
-            top: Some(top),
-            nodes,
-        }) = self.plan_query(filter, None, &sort, tie_breakers, semantic)?
+        let Some((
+            Route::Combined {
+                top: Some(top),
+                nodes,
+            },
+            _,
+        )) = self
+            .plan_query(account_id, filter, None, &sort, tie_breakers, semantic)
+            .await?
         else {
             return Ok(None);
         };
@@ -1280,7 +1289,7 @@ impl Engine {
             return Ok(None);
         }
         let ready = self
-            .content_index_ready(account_id, search_index::has_address_glob(filter), true)
+            .content_index_ready(account_id, search_index::needs_address_terms(filter), true)
             .await?;
         *shared_index_ready = Some(ready);
         if !ready
@@ -1444,14 +1453,16 @@ impl Engine {
 
     /// The planner's route for `filter` AND `extra` (a saved-search folder's
     /// caller conditions), or `None` when the conditions match nothing.
-    fn plan_query(
+    async fn plan_query(
         &self,
+        account_id: &str,
         filter: &EmailFilter,
         extra: Option<&EmailFilter>,
         sort: &mw_search::Sort,
         tie_breakers: &[mw_search::Sort],
         semantic: Option<bool>,
-    ) -> std::result::Result<Option<crate::query_plan::Route>, QueryFail> {
+    ) -> std::result::Result<Option<(crate::query_plan::Route, Vec<mw_search::Expr>)>, QueryFail>
+    {
         use crate::query_plan::{Scope, filter_conjuncts};
         let Some(mut conjuncts) = filter_conjuncts(filter, None) else {
             return Ok(None);
@@ -1472,8 +1483,9 @@ impl Engine {
             None => Scope::Account,
         };
         let semantic_on = filter.semantic.or(semantic) == Some(true);
+        crate::gmail_search::resolve_account_operators(self, account_id, &mut conjuncts).await?;
         crate::query_plan::plan(&conjuncts, &scope, sort, tie_breakers, semantic_on)
-            .map(Some)
+            .map(|route| Some((route, conjuncts)))
             .map_err(|m| QueryFail::Engine(EngineError::Protocol(m.into())))
     }
 
@@ -1769,16 +1781,16 @@ impl Engine {
         let scope = filter.in_mailbox.as_deref();
         // One plan over every condition: the filter's, and for a saved-search
         // folder the caller's as well (AND; design part 6 single plan).
-        let route = match self.plan_query(filter, extra, &sort, tie_breakers, semantic)? {
-            Some(route) => route,
-            None => Route::Nothing,
-        };
+        let (route, conjuncts) = self
+            .plan_query(account_id, filter, extra, &sort, tie_breakers, semantic)
+            .await?
+            .unwrap_or((Route::Nothing, Vec::new()));
         let mut fallback = None;
         let mut resident = None;
         let mut combined_clauses = None;
         if matches!(route, Route::Index | Route::Combined { .. }) {
-            let address = search_index::has_address_glob(filter)
-                || extra.is_some_and(search_index::has_address_glob);
+            let address = search_index::needs_address_terms(filter)
+                || extra.is_some_and(search_index::needs_address_terms);
             let shared_ready = match shared_index_ready {
                 Some(ready) => ready,
                 None if let Route::Combined { top: None, nodes } = &route => {
@@ -1889,13 +1901,7 @@ impl Engine {
                 let mut clauses = vec![mw_search::Expr::Clause(mw_search::Clause::Account(
                     account_id.to_owned(),
                 ))];
-                clauses
-                    .extend(crate::query_plan::filter_conjuncts(filter, None).unwrap_or_default());
-                if let Some(extra) = extra {
-                    clauses.extend(
-                        crate::query_plan::filter_conjuncts(extra, None).unwrap_or_default(),
-                    );
-                }
+                clauses.extend(conjuncts);
                 let sq = search_index::from_clauses(clauses, sort);
                 let mut hits = self.index_hits(index, account_id, sq, tie_breakers).await?;
                 let own = self.confirm_owned(account_id, &hits.ids).await?;
@@ -1978,7 +1984,7 @@ impl Engine {
         filter: &EmailFilter,
     ) -> Result<bool> {
         let mut required = search_index::needs_content_index(filter);
-        let mut address = search_index::has_address_glob(filter);
+        let mut address = search_index::needs_address_terms(filter);
         let pending_attachments = self.attachment_repairs.pending(account_id);
         let mut attachment = pending_attachments && search_index::filters_on_attachments(filter);
         if let Some(mailbox) = &filter.in_mailbox
@@ -1997,7 +2003,7 @@ impl Engine {
                     let stored = EmailFilter::parse_saved_json(&saved.query_json)
                         .map_err(|message| EngineError::Protocol(message.into()))?;
                     required |= search_index::needs_content_index(&stored);
-                    address |= search_index::has_address_glob(&stored);
+                    address |= search_index::needs_address_terms(&stored);
                     attachment |=
                         pending_attachments && search_index::filters_on_attachments(&stored);
                 }
@@ -6406,22 +6412,22 @@ impl Engine {
         &self,
         account_id: &str,
         rt: &AccountRuntime,
+        email_id: &str,
         sent: Transmitted,
     ) -> (Option<String>, Option<EngineError>) {
         let mut first_err: Option<EngineError> = None;
-
-        // File into Sent: upstream APPEND + local re-file. A plugin/bridge
-        // backend's `submit` export *transmits* rather than appends (the send
-        email_id: &str,
-        // already fired through `rt.submitter`), and the provider files the
-        // message into its own Sent folder on send — so a second upstream append
-        // here would RE-SEND. Skip it for plugin-backed accounts; the local re-file
         let mut flags = vec![Flag::Seen];
         if let Ok(draft) = self.current_owned_message(account_id, email_id).await {
             flags.extend(flags_from_json(&draft.flags_json).into_iter().filter(
                 |flag| matches!(flag, Flag::Keyword(id) if crate::mapping::is_compose_label_id(id)),
             ));
         }
+
+        // File into Sent: upstream APPEND + local re-file. A plugin/bridge
+        // backend's `submit` export *transmits* rather than appends (the send
+        // already fired through `rt.submitter`), and the provider files the
+        // message into its own Sent folder on send — so a second upstream append
+        // here would RE-SEND. Skip it for plugin-backed accounts; the local re-file
         // below still surfaces the sent copy on the JMAP Sent mailbox. Standards
         // IMAP keeps the upstream APPEND, whose failure (e.g. a tagged `NO
         // [OVERQUOTA]`) no longer propagates: the local copy is still made.

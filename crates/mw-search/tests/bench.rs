@@ -105,6 +105,7 @@ fn synthetic_corpus() -> Vec<IndexDoc> {
             attachment_text: String::new(),
             source_content_ref: None,
             content_incomplete: false,
+            mime_search: None,
             address_version: 0,
             from_addresses: vec![],
             to_addresses: vec![],

@@ -191,6 +191,7 @@ pub(crate) fn build_index_doc(
         list_signal,
         source_content_ref: None,
         content_incomplete: false,
+        mime_search: Some(crate::mime_search::envelope_terms(email)),
     }
 }
 
@@ -579,9 +580,10 @@ mod tests {
 }
 
 /// Whether this filter needs punctuation-preserving parsed-address terms.
-pub(crate) fn has_address_glob(filter: &EmailFilter) -> bool {
+pub(crate) fn needs_address_terms(filter: &EmailFilter) -> bool {
     fn has(expr: &Expr) -> bool {
         match expr {
+            Expr::Clause(Clause::SelfAddress(_) | Clause::Address { .. }) => true,
             Expr::Clause(Clause::Wildcard { field, value }) => {
                 matches!(
                     field,

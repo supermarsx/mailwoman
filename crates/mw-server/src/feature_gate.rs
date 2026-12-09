@@ -213,40 +213,7 @@ fn percent_decode(s: &str) -> String {
 
 // ─── JMAP rules ──────────────────────────────────────────────────────────────
 
-/// The search operators `mw-search` understands (`crates/mw-search/src/query.rs`
-/// `is_operator`); `name:value` with one of these is an operator search.
-const SEARCH_OPERATORS: &[&str] = &[
-    "from",
-    "to",
-    "cc",
-    "subject",
-    "body",
-    "text",
-    "has",
-    "filename",
-    "before",
-    "after",
-    "in",
-    "is",
-    "larger",
-    "smaller",
-    "tag",
-    "pinned",
-    "mentions",
-    "from-domain",
-    "list",
-    "supersedes",
-];
-
-fn has_operator(text: &str) -> bool {
-    text.split(|character: char| character.is_whitespace() || matches!(character, '(' | ')'))
-        .any(|token| {
-            let token = token.trim_start_matches(['-', '(', '"']);
-            token.split_once(':').is_some_and(|(name, value)| {
-                !value.is_empty() && SEARCH_OPERATORS.contains(&name.to_ascii_lowercase().as_str())
-            })
-        })
-}
+use mw_engine::uses_advanced_search as has_operator;
 
 /// Walk a JMAP filter (conditions and operators) for `f`.
 fn any_condition(filter: &Value, f: &dyn Fn(&serde_json::Map<String, Value>) -> bool) -> bool {
@@ -1356,6 +1323,12 @@ mod tests {
             "from-domain:example.org",
             "list:news",
             "supersedes:old@example.org",
+            "{from:me bcc:team@example.org}",
+            "subject:(review planning)",
+            "invoice AROUND 3 payment",
+            "+exact",
+            "header:List-Id:engineering",
+            "newer_than:2d",
         ] {
             assert!(super::has_operator(text), "{text}");
             assert!(super::jmap_features(&serde_json::json!({"methodCalls":[["Email/query",{"filter":{"text":text}},"q"]]})).contains("search.operators"));
@@ -1364,6 +1337,8 @@ mod tests {
             "hello",
             "meeting at 10:30 re: budget",
             "mentions me in conversation",
+            r#""bcc:team@example.org""#,
+            r#""review OR planning""#,
         ] {
             assert!(!super::has_operator(text), "{text}");
         }

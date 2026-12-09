@@ -37,7 +37,7 @@ mod quoted_addresses;
 
 pub use build::{Attachment, ComposeExtras, ComposeRequest, InlinePart, build, build_with};
 pub use check::{generate_content_id, validate_content_id, validate_mailbox};
-pub use cid_references::html_cid_references;
+pub use cid_references::{html_cid_references, html_link_targets};
 pub use dsn::{DsnRecipient, DsnReport, parse_dsn};
 pub use header_privacy::{HeaderPrivacyError, strip_mailer_headers};
 pub use mdn::{

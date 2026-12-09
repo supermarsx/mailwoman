@@ -122,7 +122,10 @@ pub(crate) fn classify(c: &Clause) -> LeafClass {
         Clause::Text { .. } => LeafClass::Content,
         Clause::Fuzzy { .. } => LeafClass::Content,
         Clause::Wildcard { .. } => LeafClass::Content,
+        Clause::Proximity { .. } => LeafClass::Content,
         Clause::FromDomain(_) => LeafClass::Content,
+        Clause::MimeMetadata(_) => LeafClass::Content,
+        Clause::Address { .. } | Clause::SelfAddress(_) => LeafClass::Content,
         Clause::HasAttachment(_) => LeafClass::Content,
         Clause::Mention(_) => LeafClass::Content,
         Clause::HasCalendar(_) => LeafClass::Content,
@@ -130,7 +133,7 @@ pub(crate) fn classify(c: &Clause) -> LeafClass {
         Clause::CalendarEndAfter(_) => LeafClass::Content,
         // Slice 2: folder membership is SQL (the index's mailbox field is
         // not read any more).
-        Clause::Mailbox(_) => LeafClass::Meta,
+        Clause::Mailbox(_) | Clause::MailboxName(_) | Clause::Metadata { .. } => LeafClass::Meta,
         Clause::DateRange { .. } => LeafClass::Either,
         Clause::SizeRange { .. } => LeafClass::Either,
         Clause::IdSet(_) => LeafClass::Resolved,
@@ -302,6 +305,9 @@ pub(crate) struct MetaConj {
     pub(crate) pinned: Option<bool>,
     pub(crate) follow_up: bool,
     pub(crate) follow_up_active: Option<bool>,
+    pub(crate) user_labels: Option<bool>,
+    pub(crate) snoozed: Option<bool>,
+    pub(crate) muted: Option<bool>,
     pub(crate) after: Option<i64>,
     pub(crate) before: Option<i64>,
     pub(crate) larger: Option<u64>,
@@ -405,7 +411,7 @@ impl MetaConj {
                 self.follow_up = true;
                 true
             }
-            Clause::Mailbox(m) => {
+            Clause::Mailbox(m) | Clause::MailboxName(m) => {
                 self.meta_leaves += 1;
                 if positive {
                     self.intersect_in(std::slice::from_ref(m));
@@ -416,6 +422,16 @@ impl MetaConj {
                     }
                     self.normalise_not_in(m);
                 }
+                true
+            }
+            Clause::Metadata { field, present } => {
+                let slot = match field {
+                    mw_search::Metadata::UserLabels => &mut self.user_labels,
+                    mw_search::Metadata::Snoozed => &mut self.snoozed,
+                    mw_search::Metadata::Muted => &mut self.muted,
+                };
+                Self::set_flag(slot, *present == positive, &mut self.nothing);
+                self.meta_leaves += 1;
                 true
             }
             // Dates stay with the index (t49pg-e5b F3): its date is the
@@ -441,7 +457,10 @@ impl MetaConj {
             Clause::Text { .. } => false,
             Clause::Fuzzy { .. } => false,
             Clause::Wildcard { .. } => false,
+            Clause::Proximity { .. } => false,
             Clause::FromDomain(_) => false,
+            Clause::MimeMetadata(_) => false,
+            Clause::Address { .. } | Clause::SelfAddress(_) => false,
             Clause::HasAttachment(_) => false,
             Clause::Mention(_) => false,
             Clause::HasCalendar(_) => false,
@@ -467,14 +486,16 @@ impl MetaConj {
             Expr::And(items) => items.iter().all(|i| self.absorb(i)),
             Expr::Or(items)
                 if !items.is_empty()
-                    && items
-                        .iter()
-                        .all(|i| matches!(i, Expr::Clause(Clause::Mailbox(_)))) =>
+                    && items.iter().all(|i| {
+                        matches!(i, Expr::Clause(Clause::Mailbox(_) | Clause::MailboxName(_)))
+                    }) =>
             {
                 let ids: Vec<String> = items
                     .iter()
                     .filter_map(|i| match i {
-                        Expr::Clause(Clause::Mailbox(m)) => Some(m.clone()),
+                        Expr::Clause(Clause::Mailbox(m) | Clause::MailboxName(m)) => {
+                            Some(m.clone())
+                        }
                         _ => None,
                     })
                     .collect();
@@ -512,7 +533,10 @@ impl MetaConj {
         let conditions = self.keywords.len()
             + self.not_keywords.len()
             + usize::from(self.pinned.is_some())
-            + usize::from(self.follow_up_active.is_some());
+            + usize::from(self.follow_up_active.is_some())
+            + usize::from(self.user_labels.is_some())
+            + usize::from(self.snoozed.is_some())
+            + usize::from(self.muted.is_some());
         // Slice 2: a folder of the subtree's own (`in:M` nested in OR/NOT)
         // cannot be put back on the index side (its mailbox field is not
         // maintained), so such a subtree has no complement (t49pg-e5b F1).
@@ -539,11 +563,17 @@ impl MetaConj {
             self.not_keywords.as_slice(),
             self.pinned,
             self.follow_up_active,
+            self.user_labels,
+            self.snoozed,
+            self.muted,
         ) {
-            ([k], [], None, None) => c.not_keywords.push(k.clone()),
-            ([], [k], None, None) => c.keywords.push(k.clone()),
-            ([], [], Some(p), None) => c.pinned = Some(!p),
-            ([], [], None, Some(a)) => c.follow_up_active = Some(!a),
+            ([k], [], _, _, _, _, _) => c.not_keywords.push(k.clone()),
+            ([], [k], _, _, _, _, _) => c.keywords.push(k.clone()),
+            ([], [], Some(p), _, _, _, _) => c.pinned = Some(!p),
+            ([], [], _, Some(a), _, _, _) => c.follow_up_active = Some(!a),
+            ([], [], _, _, Some(labels), _, _) => c.user_labels = Some(!labels),
+            ([], [], _, _, _, Some(snoozed), _) => c.snoozed = Some(!snoozed),
+            ([], [], _, _, _, _, Some(muted)) => c.muted = Some(!muted),
             _ => return None,
         }
         Some(c)
@@ -566,6 +596,9 @@ impl MetaConj {
             pinned: self.pinned,
             follow_up: self.follow_up,
             follow_up_active: self.follow_up_active,
+            user_labels: self.user_labels,
+            snoozed: self.snoozed,
+            muted: self.muted,
             received_after: self.after,
             received_before: self.before,
             size_larger: self.larger,
@@ -841,6 +874,9 @@ impl MetaConj {
             && self.pinned.is_none()
             && !self.follow_up
             && self.follow_up_active.is_none()
+            && self.user_labels.is_none()
+            && self.snoozed.is_none()
+            && self.muted.is_none()
             && self.larger.is_none()
             && self.smaller.is_none()
             && (self.in_mailboxes.is_some() || !self.not_in.is_empty())

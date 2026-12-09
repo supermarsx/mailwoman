@@ -17,7 +17,7 @@ Under the search box a row of chips shows how Mailwoman read the query: **Folder
 ## Search for messages
 
 1. Click the search box (**Search mail**).
-2. Type a query, for example `from:alice subject:invoice larger:1mb`, and press Enter, or click **Search**.
+2. Type a query, for example `from:alice subject:invoice larger:1m`, and press Enter, or click **Search**.
 3. Open a result by clicking its row.
 4. To clear the search, click the **×** in the search box, or press Esc.
 
@@ -31,22 +31,30 @@ Words you type are matched against the message text. Put a phrase in quotes to m
 |---|---|
 | `from:` | messages from a sender (name or address) |
 | `from-domain:` | messages from a domain |
-| `to:`, `cc:` | messages to or copied to someone |
+| `to:`, `cc:`, `bcc:` | messages addressed or copied to someone. Bcc requires a retained Bcc header |
+| `from:me`, `to:me` | messages matching your current mailbox address or a saved sending identity |
 | `subject:` | words in the subject |
 | `body:` | words in the message text |
 | `text:` | words in all the message text |
 | `filename:` | an attachment file name |
-| `tag:` | a label |
+| `tag:`, `label:` | a label |
+| `list:` | a mailing list by its List-ID |
+| `deliveredto:`, `rfc822msgid:`, `header:` | delivery address, exact Message-ID, or a retained header. Use `header:List-Id` for header presence and `header:X-Custom:"meeting notes"` for its value |
 | `mentions:` | messages that mention someone |
-| `in:` | messages in one folder |
-| `has:attachment` | messages with an attachment (`has:calendar` for an event) |
-| `is:` | state: `is:unread`, `is:read`, `is:flagged`, `is:answered`, `is:unanswered`, `is:forwarded`, `is:unforwarded`, `is:followup`, `is:finished`, `is:high-priority`, `is:low-priority` |
-| `after:`, `before:` | a date, written `YYYY-MM-DD` |
-| `larger:`, `smaller:` | a size such as `500k`, `2m` or `1g` |
+| `in:` | a folder, a role such as `in:archive`, or `in:snoozed`. Use `in:anywhere` to include all folders allowed by your policy, including Trash |
+| `has:attachment`, `has:images`, `has:calendar` | attachments, inline images or calendar events |
+| `has:userlabels`, `has:nouserlabels` | messages with or without user labels |
+| `has:youtube`, `has:drive`, `has:document`, `has:spreadsheet`, `has:presentation` | recognized YouTube, Drive, Docs, Sheets or Slides links in the message |
+| `is:` | state such as `read`, `unread`, `starred`, `muted`, `important`, `answered`, `forwarded`, `followup`, `finished` or `high-priority` |
+| `after:`, `before:`, `newer:`, `older:` | an absolute date. Use `YYYY-MM-DD`, `YYYY/MM/DD` or `MM/DD/YYYY` |
+| `newer_than:`, `older_than:` | a relative date such as `7d`, `2m` or `1y` |
+| `size:`, `larger:`, `smaller:` | thresholds in bytes, optionally suffixed with `k`, `m` or `g` |
 | `pinned:` or `is:pinned` | pinned messages |
 | `include:trash` | also search the Trash folder |
 
-Use a space or `AND` to require both terms. Use `OR`, `|` or `||` to accept either term, as in `invoice|receipt`. A leading `-` or `NOT` excludes a term. AND binds more tightly than OR. Use parentheses to group alternatives, for example `(from:alice | from:bob) has:attachment`. A group or an OR appears as one **Expression** chip. To keep a pipe inside a phrase or field value, quote it, as in `subject:"Review | Q4"`.
+Use a space or `AND` to require both terms. Use `OR`, `|`, `||` or braces to accept alternatives, as in `{invoice receipt}`. A leading `-` or `NOT` excludes a term. Parentheses group expressions, and a field can apply to a whole group, as in `subject:(invoice overdue)`. Prefix a word with `+` for an exact match. Use `invoice AROUND 5 payment` for nearby words, or quote the whole proximity expression to require that order. A group or an OR appears as one **Expression** chip. Quote a literal pipe, as in `subject:"Review | Q4"`.
+
+These operators use the information available to Mailwoman in engine mode. `label:encryptedmail` finds locally recognized S/MIME or OpenPGP encryption. Gmail inbox categories and custom star colors require Gmail's private metadata. The native search reports these as unavailable. JMAP proxy mode uses the upstream server's operators, and offline search is limited to cached data. [Gmail's published operator reference](https://support.google.com/mail/answer/7190)
 
 ## Build a query with Filters
 
@@ -90,7 +98,7 @@ Address-pattern updates preserve the existing search index and refresh address c
 
 ## Search from a message
 
-In the reader, **Search related messages** offers a ready-made search: the messages from this sender, with this subject, from this sender's domain, or in this folder. See [Reading messages](/user/mailbox/reading).
+In the reader, **Search related messages** offers searches by sender, subject, sender domain or folder. When a conversation is available, choose **View conversation** to see its messages. Both actions are also available from message context menus. [Reading messages](/user/mailbox/reading)
 
 ## Saved searches
 

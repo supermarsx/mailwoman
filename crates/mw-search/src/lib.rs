@@ -16,10 +16,12 @@
 //! turns operator text into a [`SearchQuery`]; [`Index::search`] runs it and
 //! returns `stableId`s in sort order.
 
+mod mime_metadata;
 mod publication;
 mod query;
 mod sealed_directory;
 pub mod timing;
+pub use mime_metadata::MimeMetadataQuery;
 pub use publication::{PublicationChange, PublicationOwnerClaim, PublicationReceipt};
 mod list_projection;
 mod projection_observation;
@@ -32,10 +34,11 @@ pub use list_projection::{ListProjection, MAX_LIST_PROJECTION_IDS, RecipientProj
 pub mod rerank;
 
 pub use query::{
-    Clause, Expr, IdSet, KW_PRIORITY_HIGH, KW_PRIORITY_LOW, Sort, SortField, TextField,
+    Clause, Expr, IdSet, KW_PRIORITY_HIGH, KW_PRIORITY_LOW, Metadata, Sort, SortField, TextField,
     normalize_sender_domain,
 };
 pub use query::{KW_FOLLOWUP_ACTIVE, KW_FOLLOWUP_COMPLETED};
+pub use query::{unavailable_gmail_search, uses_advanced_search};
 pub use rerank::{cosine, rerank_by_cosine};
 
 use std::ops::Bound;
@@ -125,6 +128,10 @@ pub struct IndexDoc {
     /// The bounded publication retained headers but could not read full MIME.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub content_incomplete: bool,
+    /// Bounded MIME search terms. An empty value was projected from available
+    /// source; a missing field belongs to an index built before this projection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime_search: Option<Vec<String>>,
 }
 
 const INCOMPLETE_CONTENT_TERM: &str = "$mw:content:partial";
@@ -870,6 +877,11 @@ impl Index {
         if doc.address_version >= 1 {
             td.add_text(f.keywords, "$mw:address:v1");
         }
+        if doc.keywords.iter().any(|keyword| {
+            !keyword.is_empty() && !keyword.starts_with('$') && keyword != KW_FOLLOWUP_COMPLETED
+        }) {
+            td.add_text(f.keywords, query::HAS_USER_LABEL);
+        }
         for (prefix, addresses) in [
             ("$mw:address:from:", &doc.from_addresses),
             ("$mw:address:to:", &doc.to_addresses),
@@ -906,8 +918,20 @@ impl Index {
             td.add_text(f.filename, name);
         }
         for kw in &doc.keywords {
-            if !kw.starts_with("$mw:address:") && kw != INCOMPLETE_CONTENT_TERM {
+            if !kw.starts_with("$mw:address:")
+                && !kw.starts_with(mime_metadata::PREFIX)
+                && kw != INCOMPLETE_CONTENT_TERM
+            {
                 td.add_text(f.keywords, kw);
+            }
+        }
+        if let Some(terms) = &doc.mime_search {
+            td.add_text(f.keywords, mime_metadata::COVERAGE);
+            for term in terms.iter().map(String::as_str).filter(|term| {
+                term.starts_with(mime_metadata::PREFIX)
+                    && *term != mime_metadata::COVERAGE
+            }) {
+                td.add_text(f.keywords, term);
             }
         }
         td.add_text(f.from_sort, doc.from.to_lowercase());
@@ -1200,8 +1224,8 @@ impl Index {
         Ok(ids)
     }
 
-    /// Certify each owned message ID against one live searcher generation.
-    /// Postings give exact bindings without loading stored bodies or JSON.
+    /// Certify each owned message ID and its search projections against one
+    /// live searcher generation, without loading stored bodies or JSON.
     pub fn account_membership_matches(
         &self,
         account_id: &str,
@@ -1218,19 +1242,23 @@ impl Index {
         if stable_ids.is_empty() {
             return Ok(true);
         }
-        let with_addresses = BooleanQuery::new(vec![
+        let with_search_metadata = BooleanQuery::new(vec![
             (Occur::Must, Box::new(account)),
             (
                 Occur::Must,
                 term_query(self.fields.keywords, "$mw:address:v1"),
             ),
+            (
+                Occur::Must,
+                term_query(self.fields.keywords, mime_metadata::COVERAGE),
+            ),
         ]);
-        let addresses = searcher.search(&with_addresses, &DocSetCollector)?;
-        if addresses.len() != stable_ids.len() {
+        let projected = searcher.search(&with_search_metadata, &DocSetCollector)?;
+        if projected.len() != stable_ids.len() {
             return Ok(false);
         }
         let mut by_segment = HashMap::<_, HashSet<_>>::new();
-        for address in addresses {
+        for address in projected {
             by_segment
                 .entry(address.segment_ord)
                 .or_default()
@@ -1611,6 +1639,49 @@ fn clause_query(c: &Clause, f: &Fields) -> Box<dyn Query> {
                 fuzzy_field_query(fld, &tokens, *distance)
             })
         }
+        Clause::Proximity {
+            field,
+            left,
+            right,
+            distance,
+            ordered,
+        } => {
+            let left = tokenize(left);
+            let right = tokenize(right);
+            let ([left], [right]) = (left.as_slice(), right.as_slice()) else {
+                return Box::new(EmptyQuery);
+            };
+            fan_out(text_field(f, *field), |field| {
+                let left = Term::from_field_text(field, left);
+                let right = Term::from_field_text(field, right);
+                if *ordered || left == right {
+                    let distance = (*distance).min(query::MAX_PROXIMITY_GAP) as usize;
+                    let gaps = (1..=distance + 1)
+                        .map(|gap| {
+                            let query = PhraseQuery::new_with_offset(vec![
+                                (0, left.clone()),
+                                (gap, right.clone()),
+                            ]);
+                            (Occur::Should, Box::new(query) as Box<dyn Query>)
+                        })
+                        .collect();
+                    Box::new(BooleanQuery::new(gaps))
+                } else {
+                    // Trying both orientations keeps the distance symmetric despite
+                    // the phrase scorer's extra cost for a transposition.
+                    Box::new(BooleanQuery::new(
+                        vec![(left.clone(), right.clone()), (right, left)]
+                            .into_iter()
+                            .map(|(first, second)| {
+                                let mut query = PhraseQuery::new(vec![first, second]);
+                                query.set_slop(*distance);
+                                (Occur::Should, Box::new(query) as Box<dyn Query>)
+                            })
+                            .collect(),
+                    ))
+                }
+            })
+        }
         Clause::Wildcard { field, value } => {
             let pattern = wildcard_pattern(value);
             if pattern.is_empty() {
@@ -1652,9 +1723,32 @@ fn clause_query(c: &Clause, f: &Fields) -> Box<dyn Query> {
             Some(domain) => term_query(f.from_domain, &domain),
             None => Box::new(EmptyQuery),
         },
+        Clause::MimeMetadata(value) => value.term().map_or_else(
+            || Box::new(EmptyQuery) as Box<dyn Query>,
+            |term| term_query(f.keywords, &term),
+        ),
+        Clause::Address { field, value } => {
+            let prefix = match field {
+                TextField::From => "$mw:address:from:",
+                TextField::To => "$mw:address:to:",
+                _ => return Box::new(EmptyQuery),
+            };
+            term_query(
+                f.keywords,
+                &format!("{prefix}{}", value.trim().to_lowercase()),
+            )
+        }
+        Clause::SelfAddress(_) => Box::new(EmptyQuery),
         Clause::Keyword(kw) => term_query(f.keywords, kw),
         Clause::NotKeyword(kw) => negate(term_query(f.keywords, kw)),
-        Clause::Mailbox(m) => term_query(f.mailbox, m),
+        Clause::Mailbox(m) | Clause::MailboxName(m) => term_query(f.mailbox, m),
+        Clause::Metadata { field, present } => {
+            let query = match field {
+                Metadata::UserLabels => term_query(f.keywords, query::HAS_USER_LABEL),
+                Metadata::Snoozed | Metadata::Muted => Box::new(EmptyQuery),
+            };
+            if *present { query } else { negate(query) }
+        }
         Clause::HasAttachment(b) => u64_term(f.has_attachment, u64::from(*b)),
         Clause::Pinned(b) => u64_term(f.pinned, u64::from(*b)),
         Clause::FollowUp => Box::new(BooleanQuery::new(vec![

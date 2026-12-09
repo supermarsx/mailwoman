@@ -270,12 +270,16 @@ fn fallback_source_document_batches_are_account_scoped_and_byte_bounded() {
 }
 
 #[test]
-fn membership_verification_requires_distinct_owned_ids_with_address_terms() {
+fn membership_verification_requires_distinct_owned_ids_with_search_metadata() {
     let index = Index::open_in_ram().unwrap();
     let mut one = document("one", "owner");
     one.address_version = 1;
+    one.mime_search = Some(Vec::new());
     let mut two = document("two", "other");
     two.address_version = 1;
+    index.publish_batch(&[upsert(two.clone())]).unwrap();
+    assert!(!index.account_membership_matches("other", &["two".into()]).unwrap());
+    two.mime_search = Some(Vec::new());
     index.publish_batch(&[upsert(one), upsert(two)]).unwrap();
     assert!(index.account_membership_matches("empty", &[]).unwrap());
     assert!(!index.account_membership_matches("owner", &[]).unwrap());
@@ -295,6 +299,7 @@ fn membership_verification_requires_distinct_owned_ids_with_address_terms() {
     duplicate.add_text(index.fields.account_id, "owner");
     duplicate.add_text(index.fields.stable_id, "one");
     duplicate.add_text(index.fields.keywords, "$mw:address:v1");
+    duplicate.add_text(index.fields.keywords, crate::mime_metadata::COVERAGE);
     writer.add_document(duplicate).unwrap();
     writer.commit().unwrap();
     index.reader.reload().unwrap();

@@ -211,6 +211,28 @@ fn every_clause_variant_has_its_class() {
             Content,
         ),
         (Clause::FromDomain("a.b".into()), Content),
+        (
+            Clause::MimeMetadata(mw_search::MimeMetadataQuery::DeliveredTo("a@b".into())),
+            Content,
+        ),
+        (
+            Clause::Address {
+                field: TextField::From,
+                value: "ali@example.com".into(),
+            },
+            Content,
+        ),
+        (Clause::SelfAddress(TextField::To), Content),
+        (
+            Clause::Proximity {
+                field: TextField::Subject,
+                left: "first".into(),
+                right: "second".into(),
+                distance: 4,
+                ordered: false,
+            },
+            Content,
+        ),
         (Clause::Keyword("$seen".into()), Meta),
         (Clause::Keyword("label".into()), Meta),
         (Clause::Keyword("$list:x".into()), Derived),
@@ -222,6 +244,14 @@ fn every_clause_variant_has_its_class() {
         (Clause::NotKeyword("$flagged".into()), Meta),
         (Clause::NotKeyword("$list:x".into()), Derived),
         (Clause::Mailbox("mb".into()), Meta),
+        (Clause::MailboxName("INBOX".into()), Meta),
+        (
+            Clause::Metadata {
+                field: mw_search::Metadata::Snoozed,
+                present: true,
+            },
+            Meta,
+        ),
         (Clause::HasAttachment(true), Content),
         (Clause::Pinned(true), Meta),
         (Clause::FollowUp, Meta),
