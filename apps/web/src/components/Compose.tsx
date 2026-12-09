@@ -460,31 +460,32 @@ export function Compose(props: DraftAttachmentHandlers & {
   const composeLanguage=createComposeLanguage(body,liveDraftVersion,quoteLanguageAnchor);
   const [offerState, setOfferState] = createSignal<'ask'|'loading'|'done'|'dismissed'|'cancelled'|'error'>(imageOffer ? 'ask' : 'dismissed');
   let offerAbort: AbortController | undefined;
+  let quoteBeforePlain: {text:string;html:string} | undefined;
   async function includeQuoteImages(trust: boolean): Promise<void> {
-    if (!imageOffer || offerState() === 'loading') return;
+    if (!imageOffer || !richMode() || offerState() === 'loading') return;
+    const id = draftId;
     const controller = new AbortController(); offerAbort = controller; setOfferState('loading');
+    const current = () => offerAbort === controller && !controller.signal.aborted && draftId === id && ownsDraft() && richMode();
     try {
       if (trust) await imageOffer.trust().catch(() => undefined);
+      if (!current()) return;
       const result = await imageOffer.include(controller.signal);
-      if (controller.signal.aborted) { setOfferState('cancelled'); return; }
-      if (!ownsDraft()) return;
-      const api = editorApi();
+      if (!current()) return;
+      if (result.inline.length === 0) { setOfferState('error'); return; }
+      await editorApi()?.whenReady?.();
+      if (!current()) return;
       // The quote is swapped where it stands, so what the user wrote around it
       // is kept and the original never appears twice. The editor emits the new
       // text itself; setting `body` here would make a native editor flatten it.
-      const swapped = richMode() ? swapQuote(bodyHtml(), result.bodyHtml, imageOffer.anchor, imageOffer.kind) : null;
-      if (richMode() && swapped === null) { setOfferState('done'); return; } // the user removed the quote
+      const swapped = swapQuote(bodyHtml(), result.bodyHtml, imageOffer.anchor, imageOffer.kind);
+      if (swapped === null) { setOfferState('done'); return; }
       const added = result.inline.map((image) => ({ ...image, previewUrl: null }));
       setInlineImages((cur) => [...cur, ...added]);
-      if (swapped !== null) {
-        if (api?.replaceHtml) api.replaceHtml(swapped); else if (api) api.setHtml(swapped); else setBodyHtml(swapped);
-      } else {
-        const anchorAt = body().indexOf(imageOffer.anchor), freshAt = result.bodyText.indexOf(imageOffer.anchor);
-        if (anchorAt >= 0 && freshAt >= 0) { const next = body().slice(0, anchorAt) + result.bodyText.slice(freshAt); setBody(next); setBodyHtml(plainToHtml(next)); }
-      }
+      const api = editorApi();
+      if (api?.replaceHtml) api.replaceHtml(swapped); else if (api) api.setHtml(swapped); else setBodyHtml(swapped);
       void loadPreviews(added);
-      setOfferState(result.inline.length > 0 ? 'done' : 'error');
-    } catch { setOfferState(controller.signal.aborted ? 'cancelled' : 'error'); }
+      setOfferState('done');
+    } catch { if (current()) setOfferState('error'); }
   }
   function cancelQuoteImages(): void { offerAbort?.abort(); setOfferState('cancelled'); }
   onCleanup(() => offerAbort?.abort());
@@ -892,6 +893,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   }
   function applyFormat(mode:BodyMode):void {
     if(richMode()&&mode==='plain'){
+      if(offerState()==='loading')cancelQuoteImages();
       const applied=signatureController.applied();
       if(applied){
         const root=inertBody(bodyHtml()),region=locate(root,applied.sig.text);
@@ -902,8 +904,14 @@ export function Compose(props: DraftAttachmentHandlers & {
           setBody(ensureSignaturePlainSpacing(plain,imageOffer?.anchor));
         }
       }
+      if(imageOffer)quoteBeforePlain={text:body(),html:bodyHtml()};
     }
-    if(!richMode() && mode!=='plain')setBodyHtml(plainToHtml(body()));
+    if(!richMode() && mode!=='plain'){
+      const restoreQuote=quoteBeforePlain?.text===body();
+      if(quoteBeforePlain&&!restoreQuote)setOfferState('dismissed');
+      setBodyHtml(restoreQuote?quoteBeforePlain!.html:plainToHtml(body()));
+      quoteBeforePlain=undefined;
+    }
     if(mode!=='rich'&&ribbonTab()==='table')setRibbonTab('format');
     if(sourceMode()!==(mode==='html'))setEditorApi(null);
     setSourceMode(mode==='html');
@@ -1088,6 +1096,11 @@ export function Compose(props: DraftAttachmentHandlers & {
     setRemoteStatus(resumedUncertain?'uncertain':'idle');
     setRemoteSaveProblem(undefined);
     setRemoteCleanupPending(false);setRemoteDiscardPending(false);
+    if(draftId!==d.id){
+      offerAbort?.abort();
+      setOfferState('dismissed');
+      quoteBeforePlain=undefined;
+    }
     draftId = d.id;
     setSendOutcomeUnknown(d.sendOutcomeUnknown===true);
     setRemoteRevision(d.serverRevision??null);
@@ -2831,7 +2844,7 @@ export function Compose(props: DraftAttachmentHandlers & {
               </Suspense>
             </AsyncBoundary>
           </Show>
-          <Show when={imageOffer && ['ask', 'loading', 'cancelled', 'error'].includes(offerState())}>
+          <Show when={richMode() && imageOffer && ['ask', 'loading', 'cancelled', 'error'].includes(offerState())}>
             <div class="compose__image-offer" role="group" aria-label={t('mail-reply-images-title')} data-testid="compose-image-offer" aria-busy={offerState() === 'loading'}>
               <span class="compose__image-offer-text" role="status">
                 {offerState() === 'loading' ? t('mail-reply-images-loading') : offerState() === 'cancelled' ? t('mail-reply-images-cancelled') : offerState() === 'error' ? t('mail-reply-images-failed') : t('mail-reply-images-ask')}

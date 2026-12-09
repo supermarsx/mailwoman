@@ -4,8 +4,8 @@
 // sanitizer (WASM), as the reader builds it.
 import { allowSendChecks } from './compose/sendChecksTestSettings.ts';
 import { chooseComposeFormat } from './compose/nativeHtmlTestHarness.ts';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { cleanup, render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { Compose } from './Compose.tsx';
 import { makeClient } from './appHarness.tsx';
 import { createAppState } from '../state/store.ts';
@@ -15,8 +15,12 @@ import { quoteForForward, quoteForReply } from './compose/quote.ts';
 import { withoutImagePlaceholders } from './compose/htmlSource.ts';
 import { textFromDoc, docFromHtml } from './compose/richtext.ts';
 import type { ComposeImageOffer, ComposeInitial } from './compose/reply.ts';
+import * as attachmentDownload from '../viewers/attachments.ts';
+import * as sandbox from '../viewers/sandbox.ts';
+import { reportOffline } from '../offline/runtime.ts';
 
 beforeEach(async () => { clearDrafts(); localStorage.clear(); await allowSendChecks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** What the reader hands the quote: sanitised HTML whose inline image is a
  *  part this reply does not own yet, and whose remote image is blocked. */
@@ -127,6 +131,44 @@ describe('the quoted original in the visual editor', () => {
     expect(sent).toContain('src="cid:r1@mailwoman"');
     expect(sent).not.toMatch(/data-mw-|mw-rc|cdn\.example/);
     expect(sent.match(/<img/g)).toHaveLength(1);
+  }, 30_000);
+
+  it.each([
+    ['image-only', '<p><img src="cid:logo" alt="" width="120" height="40"></p>'],
+    ['styled', '<style>p { color: red }</style><p>Styled original <img src="cid:logo" alt="" width="120" height="40"></p>'],
+  ])('Include images previews the uploaded part in a reply with %s content after typing an answer', async (_kind, html) => {
+    const dataUrl = 'data:image/png;base64,AAAA';
+    const session = await makeClient().session();
+    reportOffline(false);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/jmap/session') ? Response.json(session) : new Response(null, { status: 404 }),
+    ));
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { revokeObjectURL: vi.fn() }));
+    const download = vi.spyOn(attachmentDownload, 'fetchObjectUrl').mockResolvedValue('blob:reply-image');
+    vi.spyOn(sandbox, 'blobUrlToDataUrl').mockResolvedValue(dataUrl);
+    const cid = 'copied@mailwoman';
+    const included = await quoteForReply({ html: html.replace('cid:logo', `cid:${cid}`), ownedCids: new Set([cid]) }, ATTRIBUTION);
+    const imageOffer: ComposeImageOffer = {
+      domain: 'example.org', canTrust: false, anchor: ATTRIBUTION, kind: 'reply',
+      include: vi.fn().mockResolvedValue({ bodyHtml: included.html, bodyText: included.text, inline: [{ cid, blobId: 'b1', name: 'logo.png', type: 'image/png', size: 3 }] }),
+      trust: vi.fn().mockResolvedValue(undefined),
+    };
+    const { client, onClose } = await open({ ...await initialFor('reply', { html }), imageOffer });
+    const editor = await nativeEditor();
+    await waitFor(() => expect(editor.querySelector('blockquote img[data-mw-ph]')).toBeTruthy());
+    editor.querySelector('p')!.textContent = 'Typed answer';
+    fireEvent.input(editor);
+    fireEvent.click(screen.getByTestId('image-offer-include'));
+    await waitFor(() => expect(imageOffer.include).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(download).toHaveBeenCalledOnce();
+      expect(editor.querySelector('blockquote img')?.getAttribute('src')).toBe(dataUrl);
+    });
+    expect(editor.textContent).toContain('Typed answer');
+    expect(editor.textContent?.match(/Alice wrote:/g)).toHaveLength(1);
+    const sent = await send(client, onClose);
+    expect(sent).toContain(`src="cid:${cid}"`);
+    expect(sent).toContain('Typed answer');
   }, 30_000);
 });
 

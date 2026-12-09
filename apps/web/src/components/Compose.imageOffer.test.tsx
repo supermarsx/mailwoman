@@ -1,4 +1,4 @@
-import {structuredComposeEditor} from './compose/nativeHtmlTestHarness.ts';
+import {chooseComposeFormat,structuredComposeEditor} from './compose/nativeHtmlTestHarness.ts';
 import {describe,it,expect,beforeAll,beforeEach,vi} from 'vitest';
 import {cleanup,render,screen,fireEvent,waitFor} from '@solidjs/testing-library';
 import {Compose} from './Compose.tsx';
@@ -62,5 +62,27 @@ describe('reply images prompt',()=>{
   expect(editor.textContent?.match(/original text/g)).toHaveLength(1);
   expect(editor.textContent?.match(/Alice wrote:/g)).toHaveLength(1);
   expect(editor.querySelectorAll('blockquote')).toHaveLength(1);
+ });
+ it('cancels the copy in plain text and offers a working retry when the editor returns to HTML',async()=>{
+  const result={bodyHtml:withImage,bodyText:base.bodyText,inline:[{cid:'r1@mailwoman',blobId:'b1',name:'a.png',type:'image/png',size:3}]};
+  let firstSignal!:AbortSignal;
+  let finishFirst!:()=>void;
+  const include=vi.fn().mockImplementationOnce((signal:AbortSignal)=>{
+   firstSignal=signal;
+   return new Promise(resolve=>{finishFirst=()=>resolve(result);});
+  }).mockResolvedValue(result);
+  await open(offer({include}));
+  fireEvent.click(screen.getByRole('button',{name:'Include images'}));
+  await waitFor(()=>expect(include).toHaveBeenCalledOnce());
+  await chooseComposeFormat('plain');
+  expect(firstSignal.aborted).toBe(true);
+  expect(screen.queryByTestId('compose-image-offer')).toBeNull();
+  await chooseComposeFormat('html');
+  fireEvent.click(screen.getByRole('button',{name:'Load again'}));
+  finishFirst();
+  await waitFor(()=>expect(screen.queryByTestId('compose-image-offer')).toBeNull());
+  expect(include).toHaveBeenCalledTimes(2);
+  const frame=await screen.findByTitle('Visual editor') as HTMLIFrameElement;
+  await waitFor(()=>expect(frame.contentDocument?.querySelectorAll('blockquote img')).toHaveLength(1));
  });
 });

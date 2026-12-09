@@ -96,7 +96,15 @@ async function reduce(source: QuoteSource): Promise<Quote> {
     const original=await normalizeHtmlSource(cleaned.documentElement.outerHTML,owned);
     const html=fitQuoteHtml(scopeQuoteHtml(original.html));
     const hasOwnedImage=referencedCids(html).some(cid=>owned.has(cid));
-    return original.text.trim()!==''||hasOwnedImage?{html,text:original.text}:{html:'',text:''};
+    if(original.text.trim()!==''||hasOwnedImage)return {html,text:original.text};
+    // An image-only message still needs a quote the composer can replace
+    // after copying its images. The reader's image references become inert
+    // placeholders here, and hidden images alone do not create a quote.
+    const hasImageReference=Array.from(cleaned.images).some(image=>
+      /^(?:cid:|mw-rc:\d+$|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(image.getAttribute('src')?.trim()??'')&&
+      blockedImageKind(image).kind!=='hidden',
+    );
+    return hasImageReference&&rt.inertBody(html).querySelector('img')?{html,text:original.text}:{html:'',text:''};
   }
   const text = source.text ?? '';
   if (text.trim() === '') return { html: '', text: '' };
