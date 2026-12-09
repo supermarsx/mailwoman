@@ -100,8 +100,7 @@ impl<R: Runtime> CaptureBridge<R> {
 /// Build the Mailwoman mobile native-bridge plugin.
 ///
 /// This is a **setup-only** plugin: its sole job is to register the native
-/// Android/iOS plugin handles ([`MobileBridge`] for the capability plugin,
-/// [`CaptureBridge`] for e4's FLAG_SECURE plugin) as managed Tauri state. The
+/// Android/iOS capability plugin handle ([`MobileBridge`]) as managed Tauri state. The
 /// capability COMMANDS themselves are registered at the APP level in `lib.rs`'s
 /// `invoke_handler` with their frozen bare `mw_*` names, so the SPA's
 /// `invoke('mw_push_subscribe')` etc. resolve directly (a plugin `invoke_handler`
@@ -117,10 +116,6 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 let handle = _api
                     .register_android_plugin(ANDROID_PLUGIN_IDENTIFIER, "MailwomanMobilePlugin")?;
                 app.manage(MobileBridge { handle });
-                // e4's FLAG_SECURE plugin is a separate @TauriPlugin class.
-                let capture =
-                    _api.register_android_plugin(ANDROID_PLUGIN_IDENTIFIER, "FlagSecurePlugin")?;
-                app.manage(CaptureBridge { handle: capture });
                 // Notification taps come back over a channel (t32 f25).
                 notifications::register_action_handler(app)?;
                 share::register_wake_handler(app)?;
@@ -134,6 +129,20 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             }
             // Desktop host: no native plugin to register; commands degrade.
             let _ = app;
+            Ok(())
+        })
+        .build()
+}
+
+/// Android registers native classes by the Rust plugin name. Keep capture
+/// protection under its own name so it cannot replace the capability plugin.
+#[cfg(target_os = "android")]
+pub fn init_capture<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("mailwoman-capture")
+        .setup(|app, api| {
+            let handle =
+                api.register_android_plugin(ANDROID_PLUGIN_IDENTIFIER, "FlagSecurePlugin")?;
+            app.manage(CaptureBridge { handle });
             Ok(())
         })
         .build()

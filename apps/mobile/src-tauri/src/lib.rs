@@ -152,6 +152,8 @@ pub fn run() {
     // registration is gated to the mobile targets.
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_biometric::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(commands::init_capture());
     builder
         .setup(|app| {
             // Before the first webview exists: no stored service worker may answer
