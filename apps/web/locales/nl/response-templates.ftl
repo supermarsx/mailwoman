@@ -26,6 +26,7 @@ response-templates-personal-help = Persoonlijke sjablonen zijn alleen voor u bes
 response-templates-personal-blocked = Uw beheerder heeft persoonlijke sjablonen uitgeschakeld. Gedeelde sjablonen blijven beschikbaar wanneer sjablonen zijn ingeschakeld.
 response-templates-limits = Maximaal 20 sjablonen, met namen tot 80 tekens en platte berichttekst tot 8.000 tekens per sjabloon. De bibliotheek mag maximaal 64 KiB groot zijn.
 response-templates-save = Sjablonen opslaan
+response-templates-save-one = Sjabloon opslaan
 response-templates-discard-button = Wijzigingen negeren
 response-templates-discard = Niet-opgeslagen sjabloonwijzigingen negeren?
 response-templates-saving = Sjablonen opslaan…

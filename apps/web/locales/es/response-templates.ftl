@@ -26,6 +26,7 @@ response-templates-personal-help = Las plantillas personales solo están disponi
 response-templates-personal-blocked = Su administrador ha desactivado las plantillas personales. Las plantillas compartidas siguen disponibles cuando las plantillas están activadas.
 response-templates-limits = Hasta 20 plantillas, con nombres de hasta 80 caracteres y texto sin formato de hasta 8000 caracteres cada una. La biblioteca puede ocupar hasta 64 KiB.
 response-templates-save = Guardar plantillas
+response-templates-save-one = Guardar plantilla
 response-templates-discard-button = Descartar cambios
 response-templates-discard = ¿Descartar los cambios de plantillas sin guardar?
 response-templates-saving = Guardando plantillas…

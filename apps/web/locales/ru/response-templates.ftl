@@ -26,6 +26,7 @@ response-templates-personal-help = Личные шаблоны доступны 
 response-templates-personal-blocked = Администратор отключил личные шаблоны. Общие шаблоны остаются доступны, пока шаблоны включены.
 response-templates-limits = До 20 шаблонов; название до 80 символов, простой текст сообщения до 8000 символов в каждом. Размер библиотеки может достигать 64 КиБ.
 response-templates-save = Сохранить шаблоны
+response-templates-save-one = Сохранить шаблон
 response-templates-discard-button = Отменить изменения
 response-templates-discard = Отменить несохранённые изменения шаблонов?
 response-templates-saving = Сохранение шаблонов…

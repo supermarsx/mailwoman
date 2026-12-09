@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {matchingTemplates,validResponseTemplates} from './responseTemplateModel.ts';
+import {matchingTemplates,rebaseTemplateLibrary,validResponseTemplates} from './responseTemplateModel.ts';
 import {parseDraft} from '../../screens/Admin/Settings/value.ts';
 const row={id:'hello',title:'Welcome',body:'  Hello\n<b>literal text</b>\t'};
 it('preserves literal text and searches both title and body',()=>{expect(validResponseTemplates([row])).toBe(true);expect(matchingTemplates([row],'LITERAL')).toEqual([row]);expect(parseDraft({type:'messageTemplates'},JSON.stringify([row]),false)).toEqual({ok:true,value:[row]});});
@@ -8,3 +8,10 @@ it('enforces individual and aggregate size bounds in the friendly admin editor t
 
 
 it('accepts bounded HTML alongside the literal plain-text alternative',()=>{const rich={...row,html:'<p><strong>Formatted</strong></p>'};expect(validResponseTemplates([rich])).toBe(true);expect(parseDraft({type:'messageTemplates'},JSON.stringify([rich]),false)).toEqual({ok:true,value:[rich]});expect(validResponseTemplates([{...rich,html:'x'.repeat(32001)}])).toBe(false);});
+
+it('keeps unsaved edits and removals when a template is saved from another tab',()=>{
+ const removed={...row,id:'removed'};
+ const draft={...row,body:'Pending change'};
+ const added={...row,id:'added'};
+ expect(rebaseTemplateLibrary([row,removed],[draft],[row,removed,added])).toEqual([draft,added]);
+});

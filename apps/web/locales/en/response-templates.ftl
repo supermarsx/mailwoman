@@ -21,6 +21,7 @@ response-templates-personal-help = Personal templates are available only to you.
 response-templates-personal-blocked = Your administrator has disabled personal templates. Shared templates remain available when templates are enabled.
 response-templates-limits = Up to 20 templates, with names up to 80 characters and plain message text up to 8,000 characters each. The library may use up to 64 KiB.
 response-templates-save = Save templates
+response-templates-save-one = Save template
 response-templates-discard-button = Discard changes
 response-templates-discard = Discard unsaved template changes?
 response-templates-saving = Saving templates…

@@ -26,6 +26,7 @@ response-templates-personal-help = القوالب الشخصية متاحة لك
 response-templates-personal-blocked = عطّل المسؤول القوالب الشخصية. تبقى القوالب المشتركة متاحة عند تفعيل القوالب.
 response-templates-limits = حتى 20 قالبًا، بأسماء تصل إلى 80 حرفًا ونص رسالة عادي يصل إلى 8,000 حرف لكل قالب. قد تصل المكتبة إلى 64 كيبي بايت.
 response-templates-save = حفظ القوالب
+response-templates-save-one = حفظ القالب
 response-templates-discard-button = تجاهل التغييرات
 response-templates-discard = تجاهل تغييرات القوالب غير المحفوظة؟
 response-templates-saving = جارٍ حفظ القوالب…

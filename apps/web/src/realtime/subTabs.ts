@@ -8,7 +8,7 @@
 
 import { batch, createSignal, type Accessor } from 'solid-js';
 
-export type SubTabKind = 'messages' | 'composer' | 'settings' | 'attachment' | 'module' | 'attachments' | 'outbox' | 'sharing' | 'folder';
+export type SubTabKind = 'messages' | 'composer' | 'template' | 'settings' | 'attachment' | 'module' | 'attachments' | 'outbox' | 'sharing' | 'folder';
 
 export interface SubTab {
   id: string;

@@ -97,6 +97,54 @@ function supplyLinkedAccount():void {
 }
 
 describe('retained mailbox workspace',()=>{
+  it('creates a personal template in its own save-only tab and keeps cancellation out of Drafts', async()=>{
+    await Promise.all([import('./Templates.tsx'),import('./TemplateDraftPane.tsx')]);
+    const {app,realtime,show,client}=setup();
+    await app.login({username:'me@example.org',password:'p'});
+    const entry=(value:unknown)=>({value,source:'user',locked:false});
+    const writes=vi.fn();
+    await loadSettings({refresh:true,fetcher:async(input,init)=>{
+      if(String(input).endsWith('/api/settings/mail.templates.personal')&&init?.method==='PUT'){
+        const content=JSON.parse(String(init.body)) as {value:unknown};writes(content.value);
+        return Response.json(entry(content.value));
+      }
+      return Response.json({settings:{'mail.templates.enabled':entry(true),'mail.templates.allowPersonal':entry(true),'mail.templates.personal':entry([])}});
+    }});
+    onTestFinished(()=>clearSettings());
+    show();
+    fireEvent.click(await screen.findByRole('button',{name:'Templates'}));
+    const library=await screen.findByRole('tabpanel',{name:'Templates'});
+    const add=(await within(library).findAllByRole('button',{name:'Add template'},{timeout:5000})).at(-1)!;
+    await waitFor(()=>expect(add).toBeEnabled());
+    fireEvent.click(add);
+    expect(await screen.findByRole('tab',{name:'New template'})).toHaveAttribute('aria-selected','true');
+    const template=within(await screen.findByRole('main',{name:'New template'}));
+    expect(template.getByRole('tab',{name:'Message'})).toHaveAttribute('aria-selected','true');
+    expect(template.queryByRole('button',{name:'Send'})).toBeNull();
+    expect(template.queryByRole('button',{name:'Save to Drafts'})).toBeNull();
+    expect(template.getByRole('button',{name:'Save template'})).toBeDisabled();
+    fireEvent.input(template.getByLabelText('Template name'),{target:{value:'Do not save'}});
+    fireEvent.click(template.getByRole('button',{name:'Cancel'}));
+    fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Discard unsaved template changes?'})).getByRole('button',{name:'Discard changes'}));
+    await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('surface:acct1:templates'));
+    expect(writes).not.toHaveBeenCalled();
+
+    fireEvent.click(add);
+    const next=within(await screen.findByRole('main',{name:'New template'}));
+    fireEvent.input(next.getByLabelText('Template name'),{target:{value:'Meeting reply'}});
+    fireEvent.input(next.getByLabelText('Subject (optional)'),{target:{value:'Meeting recap'}});
+    fireEvent.click(next.getByRole('button',{name:'Message type'}));
+    fireEvent.click(await screen.findByRole('menuitemradio',{name:'Plain text'}));
+    fireEvent.input(await next.findByRole('textbox',{name:'Message text'}),{target:{value:'Thanks for coming.'}});
+    expect(await screen.findByRole('tab',{name:'Meeting reply'})).toHaveAttribute('aria-selected','true');
+    expect(writes).not.toHaveBeenCalled();
+    fireEvent.click(next.getByRole('button',{name:'Save template'}));
+    await waitFor(()=>expect(realtime.subTabs.activeId()).toBe('surface:acct1:templates'));
+    expect(writes).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({title:'Meeting reply',subject:'Meeting recap',body:'Thanks for coming.'})]);
+    expect(within(library).getByRole('button',{name:'Meeting reply'})).toBeVisible();
+    expect(vi.mocked(client.jmap).mock.calls.flatMap(([body])=>body.methodCalls).map(([method])=>method)).not.toContain('Email/set');
+  }, 30_000);
+
   async function openUnmanagedDraft(action:'edit'|'delete',withAttachment=false){
     const storageAuthority='test-storage-authority-acct1';
     const draftId='adopted-a';

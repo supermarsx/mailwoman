@@ -785,18 +785,18 @@
       "serverBuilt": "2026-11-21T06:28:40.506Z"
     },
     "templates-editor": {
-      "hash": "931d62148ee9948d",
-      "bytes": 65346,
+      "hash": "3b4af73c441286f3",
+      "bytes": 44576,
       "width": 1440,
       "height": 900,
       "quality": 0.9,
       "kind": "full",
-      "commit": "f823e09e",
+      "commit": "5e0b67ca0",
       "stack": "E",
-      "web": "994ceebcda39814c",
-      "webRevision": "36d39e20+local changes",
-      "webBuiltAt": "2026-11-23T06:01:18.941Z",
-      "serverBuilt": "2026-11-21T06:28:40.506Z"
+      "web": "eb05fe4159cbb131",
+      "webRevision": "5e0b67ca0+local changes",
+      "webBuiltAt": "2026-12-09T21:46:33.567Z",
+      "serverBuilt": "2026-12-09T21:22:00.366Z"
     },
     "templates-screen": {
       "hash": "114b40e38a9befca",

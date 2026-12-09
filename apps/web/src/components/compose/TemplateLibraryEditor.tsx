@@ -11,18 +11,19 @@ import * as table from '../../screens/Settings/managementTable.css.ts';
 import * as ux from '../../screens/Admin/shell/ux.css.ts';
 import {Icon} from '../Icon.tsx';
 
-export function TemplateLibraryEditor(props:{value:readonly ResponseTemplate[];onChange:(next:ResponseTemplate[])=>void;disabled?:boolean;id?:string;describedBy?:string|undefined;onUse?:(row:ResponseTemplate)=>void}):JSX.Element{
+export function TemplateLibraryEditor(props:{value:readonly ResponseTemplate[];onChange:(next:ResponseTemplate[])=>void;disabled?:boolean;id?:string;describedBy?:string|undefined;onUse?:(row:ResponseTemplate)=>void;onCreate?:()=>void;createDisabled?:boolean}):JSX.Element{
  void loadCatalog('response-templates');
  const fallbackId=createUniqueId(),[selected,setSelected]=createSignal<string|null>(null),[query,setQuery]=createSignal('');
  const item=createMemo(()=>props.value.find(row=>row.id===selected()));
  const rows=createMemo(()=>matchingTemplates(props.value,query()));
  const bulk=createRangeSelection({ids:()=>rows().map(row=>row.id),scope:()=>JSON.stringify([props.id??fallbackId,query()])});
  const update=(patch:Partial<ResponseTemplate>):void=>{if(props.disabled)return;const id=selected();props.onChange(props.value.map(row=>row.id===id?{...row,...patch}:row));};
- function add():void{if(props.disabled||props.value.length>=TEMPLATE_LIMIT)return;const row={id:newIdempotencyKey(),title:rawT('response-templates-untitled'),body:''};props.onChange([...props.value,row]);setSelected(row.id);setQuery('');}
+ const canAdd=()=>!props.disabled&&!props.createDisabled&&props.value.length<TEMPLATE_LIMIT;
+ function add():void{if(!canAdd())return;if(props.onCreate){props.onCreate();return;}const row={id:newIdempotencyKey(),title:rawT('response-templates-untitled'),body:''};props.onChange([...props.value,row]);setSelected(row.id);setQuery('');}
  return <div data-range-selection-root class={css.library} id={props.id??fallbackId} aria-describedby={props.describedBy}>
   <Show when={!item()}>
   <div class={table.bar}><label class={table.search}>{t('response-templates-search')}<SearchInput class={css.control}  value={query()} onInput={event=>setQuery(event.currentTarget.value)}/></label>
-  <div class={css.actions}><RangeSelectionToggle selection={bulk}/><span>{t('response-templates-count',{count:props.value.length,max:TEMPLATE_LIMIT})}</span><button type="button" class="btn" disabled={props.disabled||props.value.length>=TEMPLATE_LIMIT} onClick={add}><Icon name="plus"/>{t('response-templates-add')}</button></div></div>
+  <div class={css.actions}><RangeSelectionToggle selection={bulk}/><span>{t('response-templates-count',{count:props.value.length,max:TEMPLATE_LIMIT})}</span><button type="button" class="btn" disabled={!canAdd()} onClick={add}><Icon name="plus"/>{t('response-templates-add')}</button></div></div>
   <Show when={rows().length>0}><div class={table.scroll} role="region" aria-label={t('response-templates-library')} tabindex="0"><table class={table.table}><thead><tr><th class={table.heading}>{t('response-templates-name')}</th><th class={`${table.heading} ${table.previewColumn}`}>{t('response-templates-body')}</th><th class={`${table.heading} ${table.actionColumn}`}><span>{t('common-actions')}</span></th></tr></thead><tbody><For each={rows()}>{row=><tr class={table.row} data-current={selected()===row.id?'true':undefined} tabIndex={0} data-selection-id={row.id} data-bulk-selected={bulk.selected().has(row.id)} onClick={event=>{if(!(event.target as Element).closest('button,input,a'))bulk.click(row.id,event);}} onKeyDown={event=>{if(event.target===event.currentTarget)bulk.keydown(row.id,event);}}>
    <td class={table.cell}><div class={table.name}><Icon name={row.subject||row.to?'mail':'file'}/><button type="button" class={table.title} aria-pressed={selected()===row.id} title={row.title} onClick={event=>bulk.click(row.id,event,()=>setSelected(row.id))}>{row.title||t('response-templates-untitled')}</button></div><Show when={row.subject}><span class={table.text}>{row.subject}</span></Show></td>
    <td class={`${table.cell} ${table.previewColumn}`}><span class={table.text} title={row.body}>{row.body.slice(0,160)}</span><Show when={row.to}><span class={table.text}>{row.to}</span></Show></td>

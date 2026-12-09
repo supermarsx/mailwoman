@@ -15,18 +15,20 @@ Templates are saved messages and snippets of text you use often: a full message 
 ## Create a template
 
 1. Choose **Templates** in the sidebar.
-2. In the **Personal** list, choose **Add template**.
+2. In the **Personal** list, choose **Add template**. A **New template** tab opens.
 3. Type a **Template name**.
 4. To make a full message, fill in **Subject (optional)**, **To (optional)**, **Cc (optional)** or **Bcc (optional)**. Leave them empty for a snippet you want to reuse in any message.
-5. Write the text in the editor. It has the same tools as the composer.
-6. Choose **Back**, then **Save templates** at the foot of the list. Until you save, **Discard changes** drops what you changed.
+5. Write the text in the editor. Use **Message** for common formatting, and **Format text** and **Insert** for more tools.
+6. Choose **Save template** to add it to your personal library and close the editor. Choose **Cancel** to leave without saving. If you have entered anything, confirm **Discard changes**.
 
-![The editor for a new personal template: the Template name, the optional Subject, To, Cc and Bcc fields, the text editor, and the Back and Compose from template buttons.](/screenshots/user-mailbox/templates-editor.webp){.mw-shot}
+![The new personal template tab with Save template and Cancel controls, template name, optional message headers and the formatting ribbon.](/screenshots/user-mailbox/templates-editor.webp){.mw-shot}
 
 1. **Template name**.
-2. **Subject (optional)**. **To**, **Cc** and **Bcc** are beside it.
-3. **Compose from template** opens a new message made from this template.
+2. **Subject (optional)**, with **To**, **Cc**, and **Bcc** beside it.
+3. **Save template** returns you to the library.
 {.mw-callouts}
+
+The editor saves only a template. To write a message from it, return to **Templates** and choose **Compose from template** on its row.
 
 A template holds up to 8,000 characters of plain message text, and a name up to 80 characters. You can keep up to 20 templates, and the library may use up to 64 KiB. The count beside **Add template** shows how many you have, for example **2 of 20 templates**.
 
@@ -46,7 +48,7 @@ If you have no templates yet, the list says **Create personal templates in Setti
 
 ## Remove a template
 
-Choose **Remove template** on a row, then **Save templates**.
+Choose **Remove template** on a row, then **Save templates**. To change an existing personal template, choose **Edit**, make your changes, then choose **Back** and **Save templates**.
 
 ## Options
 

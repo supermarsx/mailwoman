@@ -58,7 +58,7 @@ export const COMPOSE_CARDS: readonly CardSpec[] = [
   ] },
 ];
 
-export function ComposePreferences(props:{drafts?:JSX.Element}): JSX.Element {
+export function ComposePreferences(props:{drafts?:JSX.Element;onCreateTemplate?:()=>void}): JSX.Element {
   onMount(()=>{void loadCatalog('settings');void loadCatalog('settings-policy');void loadCatalog('mentions');});
   const quote = useSetting<'classic'|'outlook'>('mail.quoteStyle', 'classic', (v): v is 'classic'|'outlook' => v === 'classic' || v === 'outlook');
   const showFrom = useSetting<boolean>('mail.showFrom', false);
@@ -151,7 +151,7 @@ export function ComposePreferences(props:{drafts?:JSX.Element}): JSX.Element {
       {id:'editor',label:'cf-card-title',cards:['compose-card-defaults','compose-card-features'],content:<><ComposeDefaults/><ComposerFeatures/></>},
       {id:'delivery',label:'cd-title',cards:['compose-card-delivery','compose-card-send-delay','compose-card-scheduled-send','compose-card-drafts'],content:<><ComposeDelivery/>{props.drafts}</>},
       {id:'notices',label:'notices-title',cards:['compose-card-notices'],content:<MessageNotices/>},
-      {id:'templates',label:'response-templates-title',cards:['compose-card-templates'],content:<ResponseTemplatePreferences/>},
+      {id:'templates',label:'response-templates-title',cards:['compose-card-templates'],content:<ResponseTemplatePreferences {...(props.onCreateTemplate?{onCreate:props.onCreateTemplate}:{})}/>},
     ]}/>
   </>;
 }

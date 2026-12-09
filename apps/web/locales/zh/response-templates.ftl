@@ -26,6 +26,7 @@ response-templates-personal-help = 个人模板仅你本人可用。共享模板
 response-templates-personal-blocked = 管理员已停用个人模板。启用模板时，共享模板仍然可用。
 response-templates-limits = 最多 20 个模板，名称最多 80 个字符，每个模板的纯文本邮件内容最多 8,000 个字符。模板库最大可达 64 KiB。
 response-templates-save = 保存模板
+response-templates-save-one = 保存模板
 response-templates-discard-button = 放弃更改
 response-templates-discard = 放弃未保存的模板更改？
 response-templates-saving = 正在保存模板…

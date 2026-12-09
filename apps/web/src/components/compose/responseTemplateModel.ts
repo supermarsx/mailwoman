@@ -32,3 +32,16 @@ function hasControl(text:string,allowWhitespace:boolean):boolean{return [...text
 export function matchingTemplates(rows:readonly ResponseTemplate[],query:string):ResponseTemplate[]{
  const needle=query.trim().toLocaleLowerCase();return rows.filter(row=>`${row.title}\n${row.subject ?? ''}\n${row.body}`.toLocaleLowerCase().includes(needle));
 }
+
+/** Keep local edits and removals while adopting templates saved in another tab. */
+export function rebaseTemplateLibrary(previous:readonly ResponseTemplate[], draft:readonly ResponseTemplate[], latest:readonly ResponseTemplate[]):ResponseTemplate[]{
+ const original=new Map(previous.map(row=>[row.id,row]));
+ const current=new Map(draft.map(row=>[row.id,row]));
+ const rebased=latest.flatMap(row=>{
+  const prior=original.get(row.id),local=current.get(row.id);
+  if(prior&&!local)return [];
+  return [local&&JSON.stringify(local)!==JSON.stringify(prior)?local:row];
+ });
+ const included=new Set(rebased.map(row=>row.id));
+ return [...rebased,...draft.filter(row=>!included.has(row.id)&&!original.has(row.id))];
+}

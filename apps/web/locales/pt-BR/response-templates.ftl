@@ -26,6 +26,7 @@ response-templates-personal-help = Os modelos pessoais ficam disponíveis apenas
 response-templates-personal-blocked = O administrador desativou os modelos pessoais. Os modelos compartilhados continuam disponíveis quando os modelos estão ativados.
 response-templates-limits = Até 20 modelos, com nomes de até 80 caracteres e texto simples de até 8.000 caracteres cada. A biblioteca pode ocupar até 64 KiB.
 response-templates-save = Salvar modelos
+response-templates-save-one = Salvar modelo
 response-templates-discard-button = Descartar alterações
 response-templates-discard = Descartar as alterações não salvas dos modelos?
 response-templates-saving = Salvando modelos…

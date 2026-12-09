@@ -2636,10 +2636,29 @@
      "waitFor": {
       "label": "@response-templates-name"
      }
+    },
+    {
+     "fill": {
+      "label": "@response-templates-name",
+      "value": "Meeting follow-up"
+     }
+    },
+    {
+     "fill": {
+      "label": "@response-templates-header-subject",
+      "value": "Notes from our meeting"
+     }
+    },
+    {
+     "fill": {
+      "role": "textbox",
+      "name": "@response-templates-body",
+      "value": "Thanks for making time to meet today. I’ve included the next steps below."
+     }
     }
    ],
    "shot": "full",
-   "alt": "The editor for a new personal template: the Template name, the optional Subject, To, Cc and Bcc fields, the text editor, and the Back and Compose from template buttons.",
+   "alt": "The new personal template tab with Save template and Cancel controls, template name, optional message headers and the formatting ribbon.",
    "callouts": [
     {
      "n": 1,
@@ -2659,8 +2678,7 @@
      "n": 3,
      "target": {
       "role": "button",
-      "name": "@response-templates-compose",
-      "last": true
+      "name": "@response-templates-save-one"
      },
      "place": "left"
     }

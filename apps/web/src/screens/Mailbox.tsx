@@ -153,6 +153,7 @@ const SharingDialog = lazy(() => import('./SharingDialog.tsx').then(module => ({
 const UnifiedMail = lazy(() => import('./UnifiedMail.tsx'));
 void loadCatalog('workspace-mail');
 const Templates = lazy(() => import('./Templates.tsx'));
+const TemplateDraftPane = lazy(() => import('./TemplateDraftPane.tsx'));
 void loadCatalog('response-templates');
 // i18n: the ids this file shows live in these catalogs, which load with it.
 void loadCatalog('folder-dnd');
@@ -208,7 +209,7 @@ export function MailboxScreen(): JSX.Element {
     subTabs.move('mail', 0);
   }
   seedMailTab();
-  interface Pane { focusOnly?:boolean; draftPreview?:StoredDraft; sourceMailboxId?:string; autoDetach?:boolean; opener?:string; refresh?:()=>void; detach?:DetachedPaneHandle; beforeClose?:(discard?:boolean)=>Promise<boolean>; dirty?:()=>boolean; requestDraftDiscard?:()=>void; discardDraftOnOpen?:boolean; draftMessageId?:string; id:string; kind:'messages'|'composer'|'settings'|'attachment'|'module'|'outbox'|'attachments'|'sharing'|'folder'; title:string; surface?:ShellSurface; reference?:string; draftId?:string; accountId?:string; view?:MessageView; initial?:ComposeInitial; navigation?:SettingsNavigation; attachment?:AttachmentTabItem }
+  interface Pane { focusOnly?:boolean; draftPreview?:StoredDraft; sourceMailboxId?:string; autoDetach?:boolean; opener?:string; refresh?:()=>void; detach?:DetachedPaneHandle; beforeClose?:(discard?:boolean)=>Promise<boolean>; dirty?:()=>boolean; requestDraftDiscard?:()=>void; discardDraftOnOpen?:boolean; draftMessageId?:string; id:string; kind:'messages'|'composer'|'template'|'settings'|'attachment'|'module'|'outbox'|'attachments'|'sharing'|'folder'; title:string; surface?:ShellSurface; reference?:string; draftId?:string; accountId?:string; view?:MessageView; initial?:ComposeInitial; navigation?:SettingsNavigation; attachment?:AttachmentTabItem }
   const [panes,setPanes]=createSignal<Pane[]>([]);
   const activePane=createMemo(()=>panes().find(pane=>pane.id===subTabs.activeId()));
   const [workspaceReady,setWorkspaceReady]=createSignal(false);
@@ -290,7 +291,7 @@ export function MailboxScreen(): JSX.Element {
     if(slot===null||!isSplitLayout(effectiveLayout()))return;
     const id=workspaceTabDragId(event,drop);
     const pane=id?panes().find(pane=>pane.id===id):undefined;
-    if(!id||!pane||pane.kind==='settings')return;
+    if(!id||!pane||pane.kind==='settings'||pane.kind==='template')return;
     event.preventDefault();
     if(drop){
       setDropView(null);
@@ -536,6 +537,17 @@ export function MailboxScreen(): JSX.Element {
     const id=`settings:${app.accountId() ?? ''}`;if(!canOpenPane(id))return;
     if(!panes().some(pane=>pane.id===id)) setPanes(old=>[...old,{id,kind:'settings',focusOnly:true,title:rawT('mail-nav-settings'),navigation:createSettingsNavigation()}]);
     subTabs.open({id,kind:'settings',title:rawT('mail-nav-settings')});
+  }
+  function openTemplateEditor():void {
+    const owner=preferenceAccount();
+    if(!owner||owner.id!==app.accountId()||!preferenceAccountIsCurrent(owner))return;
+    const id=`template:${owner.id}`;
+    if(!canOpenPane(id))return;
+    noteWorkspaceIntent();
+    const title=rawT('response-templates-untitled');
+    const opener=subTabs.activeId();
+    if(!panes().some(pane=>pane.id===id))setPanes(old=>[...old,{id,kind:'template',focusOnly:true,title,...(opener?{opener}:{})}]);
+    subTabs.open({id,kind:'template',title});
   }
   // A menu asked for a Settings section (Create filter, Mute this list): open the tab and go there.
   createEffect(on(settingsRequest,request=>{if(!request)return;openSettings();queueMicrotask(()=>{const pane=panes().find(item=>item.id===`settings:${app.accountId() ?? ''}`);void pane?.navigation?.navigate({section:request.section,...(request.card?{card:request.card}:{})});});},{defer:true}));
@@ -955,12 +967,14 @@ export function MailboxScreen(): JSX.Element {
   createEffect(()=>{
     const owner=workspaceOwner();draftRevision();const tabs=subTabs.tabs(),activeId=subTabs.activeId();const currentPanes=panes();
     if(!workspaceReady()||!owner?.storageAuthority||!preferenceAccountIsCurrent(owner)||settingsLoadStatus()!=='ready'||settings()['mail.resumeTabs']?.value===false)return;
-    const references:WorkspaceReference[]=tabs.filter(tab=>!currentPanes.find(pane=>pane.id===tab.id)?.draftPreview).slice(0,32).map(tab=>{
+    const references:WorkspaceReference[]=tabs.flatMap(tab=>{
       const pane=currentPanes.find(value=>value.id===tab.id);
+      if(tab.kind==='template'||pane?.draftPreview)return [];
       const reference=pane?.kind==='composer'?pane.draftId:pane?.attachment?.blobId??pane?.reference;
-      return {id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane?.kind==='attachment'&&!pane.focusOnly?{split:true}:{})};
-    });
-    saveWorkspace({version:2,accountId:owner.id,storageAuthority:owner.storageAuthority,tabs:references,activeId:activeId??'mail',layout:workspaceLayout(),viewAssignments:views.assignments()});
+      return [{id:tab.id,kind:tab.kind,pinned:tab.pinned,...(reference?{reference}:{}),...(pane?.attachment?.emailId?{messageId:pane.attachment.emailId}:{}),...(pane?.kind==='attachment'&&!pane.focusOnly?{split:true as const}:{})}];
+    }).slice(0,MAX_WORKSPACE_TABS);
+    const active=currentPanes.find(pane=>pane.id===activeId);
+    saveWorkspace({version:2,accountId:owner.id,storageAuthority:owner.storageAuthority,tabs:references,activeId:(active?.kind==='template'?active.opener:activeId)??'mail',layout:workspaceLayout(),viewAssignments:views.assignments()});
   });
   // t109: per mailbox, the folder, the pane's message, the list's top row and
   // the search are kept for this browser tab (state/sessionRestore.ts), and the
@@ -1598,7 +1612,7 @@ export function MailboxScreen(): JSX.Element {
         <Show when={app.layout()!=='ribbon'}><CollapsibleBar id="mailTopBar" revealPolicy="push" class="mail-topbar">
         {workspaceCommands()}
         </CollapsibleBar></Show>
-        <Show when={app.layout()==='ribbon'}><div ref={setComposerRibbonMount}/><Show when={activePane()?.kind!=='composer'||activePane()?.detach?.isDetached()}><Ribbon onCloseMessage={openReaderEmail()?closeActiveReader:undefined} readerActions={commandRibbon.reader()?.actions} preview={commandRibbon.preview()} onPreviewTarget={commandRibbon.setFileTarget} onCompose={openNewMessage} onOpenSettings={openSettings} email={activePane()?.view?.openEmail()??(previewVisible()?preview()?.openEmail():undefined)??app.messages().find(message=>app.selectedIds().has(message.id))} onOpenMessage={id=>openPreview(id)} onOpenMessageTab={id=>openMessageTab(id)} onCreateFolder={mailFeature('showCreateFolderButton')&&!unifiedMailboxActive()&&createFolderAbility()?.manages!==false?()=>setCreatingFolder(true):undefined} workspaceActions={ribbonMailActions()} layoutActions={ribbonLayoutActions()} searchActions={<><MessageOrderMenu showLabel order={messageOrder} scope={()=>`${app.accountId()}:${preferenceAccount()?.generation}:${app.selectedMailboxId()}`} class={ribbonButton}/><UndoRedoControl/></>} search={<><SearchBox onSearch={()=>{router.navigate('mail');subTabs.activate('mail');}}/><InboxTabs/><EventsViewBar/></>}/></Show></Show>
+        <Show when={app.layout()==='ribbon'}><div ref={setComposerRibbonMount}/><Show when={(activePane()?.kind!=='composer'&&activePane()?.kind!=='template')||activePane()?.detach?.isDetached()}><Ribbon onCloseMessage={openReaderEmail()?closeActiveReader:undefined} readerActions={commandRibbon.reader()?.actions} preview={commandRibbon.preview()} onPreviewTarget={commandRibbon.setFileTarget} onCompose={openNewMessage} onOpenSettings={openSettings} email={activePane()?.view?.openEmail()??(previewVisible()?preview()?.openEmail():undefined)??app.messages().find(message=>app.selectedIds().has(message.id))} onOpenMessage={id=>openPreview(id)} onOpenMessageTab={id=>openMessageTab(id)} onCreateFolder={mailFeature('showCreateFolderButton')&&!unifiedMailboxActive()&&createFolderAbility()?.manages!==false?()=>setCreatingFolder(true):undefined} workspaceActions={ribbonMailActions()} layoutActions={ribbonLayoutActions()} searchActions={<><MessageOrderMenu showLabel order={messageOrder} scope={()=>`${app.accountId()}:${preferenceAccount()?.generation}:${app.selectedMailboxId()}`} class={ribbonButton}/><UndoRedoControl/></>} search={<><SearchBox onSearch={()=>{router.navigate('mail');subTabs.activate('mail');}}/><InboxTabs/><EventsViewBar/></>}/></Show></Show>
         {paneCloseMenu.menu()}
         <PropertiesHost/><ExportDialogHost/>
         <div class={a11y.srOnly} role="status" aria-live="polite" aria-atomic="true" data-testid="message-opened-status">{openedNotice()}</div>
@@ -1629,11 +1643,12 @@ export function MailboxScreen(): JSX.Element {
               </Show>
               <Show when={pane.surface === 'templates'}>
                 <AsyncBoundary><Suspense fallback={<AsyncPending message={t('mail-loading')}/>}>
-                  <Templates onCompose={initial => openComposer(initial)} />
+                  <Templates onCompose={initial => openComposer(initial)} onCreate={openTemplateEditor} />
                 </Suspense></AsyncBoundary>
               </Show>
               <Show when={pane.kind==='module'&&APP_NAV_MODULES.find(module=>module.id===pane.surface)}>{module=><main class="module-pane" data-surface={module().id} data-mw-surface><AsyncBoundary><Suspense fallback={<AsyncPending message={t('mail-module-loading',{module:module().label})}/>}><Dynamic component={module().mount()}/></Suspense></AsyncBoundary></main>}</Show>
-              <Show when={pane.kind==='settings' && pane.navigation}>{navigation=><Settings embedded navigation={navigation()} onClose={()=>void closePane(pane.id)}/>}</Show>
+              <Show when={pane.kind==='template'}><AsyncBoundary><Suspense fallback={<AsyncPending message={t('mail-loading')}/> }><TemplateDraftPane onClose={()=>void closePane(pane.id)} onTitleChange={title=>subTabs.rename(pane.id,title||rawT('response-templates-untitled'))} registerBeforeClose={(handler,dirty)=>{pane.beforeClose=handler;pane.dirty=dirty;}}/></Suspense></AsyncBoundary></Show>
+              <Show when={pane.kind==='settings' && pane.navigation}>{navigation=><Settings embedded navigation={navigation()} onClose={()=>void closePane(pane.id)} onCreateTemplate={openTemplateEditor}/>}</Show>
               </>}</DetachedWorkspacePane></CommandRibbonScope>
             </section></PaneNavigationContext.Provider>}</For>
             <Show when={showSplitViews()}>

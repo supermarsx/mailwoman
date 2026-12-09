@@ -9,7 +9,7 @@ import { ResponseTemplatePreferences } from './Settings/ResponseTemplatePreferen
 import { SettingsCard } from './Settings/layout/SettingsCard.tsx';
 import * as table from './Settings/managementTable.css.ts';
 
-export default function Templates(props: { onCompose: (draft: ComposeInitial) => void }): JSX.Element {
+export default function Templates(props: { onCompose: (draft: ComposeInitial) => void; onCreate?:()=>void }): JSX.Element {
   void loadCatalog('response-templates');
   const enabled = () => settings()['mail.templates.enabled']?.value === true;
   const shared = createMemo(() => {
@@ -41,7 +41,7 @@ export default function Templates(props: { onCompose: (draft: ComposeInitial) =>
         <SettingsCard id="shared-template-library" title={t('response-templates-shared')} wide>
           <TemplateLibraryEditor value={shared()} onChange={() => {}} disabled onUse={compose} />
         </SettingsCard>
-        <ResponseTemplatePreferences onUse={compose} />
+        <ResponseTemplatePreferences onUse={compose} {...(props.onCreate?{onCreate:props.onCreate}:{})} />
       </Show>
     </main>
   );

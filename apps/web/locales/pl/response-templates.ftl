@@ -26,6 +26,7 @@ response-templates-personal-help = Szablony osobiste są dostępne tylko dla Cie
 response-templates-personal-blocked = Administrator wyłączył szablony osobiste. Szablony udostępnione pozostają dostępne, gdy szablony są włączone.
 response-templates-limits = Maksymalnie 20 szablonów; nazwa do 80 znaków, zwykły tekst wiadomości do 8000 znaków w każdym. Biblioteka może zajmować do 64 KiB.
 response-templates-save = Zapisz szablony
+response-templates-save-one = Zapisz szablon
 response-templates-discard-button = Odrzuć zmiany
 response-templates-discard = Odrzucić niezapisane zmiany szablonów?
 response-templates-saving = Zapisywanie szablonów…

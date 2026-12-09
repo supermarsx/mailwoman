@@ -26,6 +26,7 @@ response-templates-personal-help = 個人用テンプレートは自分だけが
 response-templates-personal-blocked = 管理者が個人用テンプレートを無効にしています。テンプレートが有効な場合、共有テンプレートは引き続き使用できます。
 response-templates-limits = テンプレートは最大 20 件、名前は最大 80 文字、プレーンテキストの本文は 1 件あたり最大 8,000 文字です。ライブラリは最大 64 KiB まで使用できます。
 response-templates-save = テンプレートを保存
+response-templates-save-one = テンプレートを保存
 response-templates-discard-button = 変更を破棄
 response-templates-discard = 保存されていないテンプレートの変更を破棄しますか？
 response-templates-saving = テンプレートを保存中…

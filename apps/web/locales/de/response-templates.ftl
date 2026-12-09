@@ -26,6 +26,7 @@ response-templates-personal-help = Persönliche Vorlagen sind nur für Sie verf�
 response-templates-personal-blocked = Ihre Administration hat persönliche Vorlagen deaktiviert. Geteilte Vorlagen bleiben verfügbar, wenn Vorlagen aktiviert sind.
 response-templates-limits = Bis zu 20 Vorlagen, mit Namen von bis zu 80 Zeichen und reinem Nachrichtentext von bis zu 8.000 Zeichen pro Vorlage. Die Bibliothek darf bis zu 64 KiB belegen.
 response-templates-save = Vorlagen speichern
+response-templates-save-one = Vorlage speichern
 response-templates-discard-button = Änderungen verwerfen
 response-templates-discard = Ungespeicherte Vorlagenänderungen verwerfen?
 response-templates-saving = Vorlagen werden gespeichert …
