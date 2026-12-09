@@ -1,14 +1,16 @@
 import {afterEach,it,expect,vi} from 'vitest';
 import {render,screen,fireEvent,waitFor,within} from '@solidjs/testing-library';
+import {createSignal} from 'solid-js';
 import {ReaderReplyState} from './ReplyState.tsx';
 import {activateAccountPreferences,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
 import {toast,toasts} from './toast/toast.ts';
 const state=vi.hoisted(()=>({discard:vi.fn(async()=>{})}));
+const draft={id:'draft',emailId:'message',savedAt:1,subject:'First reply'};
 vi.mock('./compose/replyDrafts.ts',()=>({discardReplyDraft:state.discard}));
 afterEach(()=>{suspendAccountPreferences();toast.clear();vi.clearAllMocks();});
 it('asks before discarding, leaves the reply on cancel, and does not open its composer',async()=>{
  activateAccountPreferences('a','test-storage-authority-a');const open=vi.fn();
- render(()=><ReaderReplyState answered={false} draft={{id:'draft',emailId:'message',savedAt:1}} onOpen={open}/>);
+ render(()=><ReaderReplyState answered={false} drafts={[draft]} onOpen={open}/>);
  fireEvent.click(screen.getByTestId('reader-discard-reply'));
  const first=await screen.findByRole('alertdialog',{name:'Discard this reply?'});expect(state.discard).not.toHaveBeenCalled();expect(open).not.toHaveBeenCalled();
  fireEvent.click(within(first).getByRole('button',{name:'Cancel'}));expect(state.discard).not.toHaveBeenCalled();
@@ -16,7 +18,7 @@ it('asks before discarding, leaves the reply on cancel, and does not open its co
  fireEvent.click(within(second).getByRole('button',{name:'Discard'}));await waitFor(()=>expect(state.discard).toHaveBeenCalledOnce());expect(open).not.toHaveBeenCalled();
 });
 it('cancels a pending confirmation after account replacement',async()=>{
- activateAccountPreferences('a','test-storage-authority-a');render(()=><ReaderReplyState answered={false} draft={{id:'draft',emailId:'message',savedAt:1}}/>);
+ activateAccountPreferences('a','test-storage-authority-a');render(()=><ReaderReplyState answered={false} drafts={[draft]}/>);
  fireEvent.click(screen.getByTestId('reader-discard-reply'));const dialog=await screen.findByRole('alertdialog');
  activateAccountPreferences('a','replacement-storage-authority');fireEvent.click(within(dialog).getByRole('button',{name:'Discard'}));await Promise.resolve();expect(state.discard).not.toHaveBeenCalled();
 });
@@ -24,7 +26,7 @@ it('shows progress for the pending discard and clears it when the account confir
  let finish!:()=>void;
  state.discard.mockImplementationOnce(()=>new Promise<void>(resolve=>{finish=resolve;}));
  activateAccountPreferences('a','test-storage-authority-a');
- render(()=><ReaderReplyState answered={false} draft={{id:'draft',emailId:'message',savedAt:1}}/>);
+ render(()=><ReaderReplyState answered={false} drafts={[draft]}/>);
  const discard=screen.getByTestId('reader-discard-reply');fireEvent.click(discard);
  const dialog=await screen.findByRole('alertdialog');
  fireEvent.click(within(dialog).getByRole('button',{name:'Discard'}));
@@ -32,4 +34,23 @@ it('shows progress for the pending discard and clears it when the account confir
  expect(discard).toBeDisabled();
  finish();await waitFor(()=>expect(toasts()).toHaveLength(0));
  expect(discard).not.toBeDisabled();
+});
+it('lists each reply draft and opens or discards the selected draft',async()=>{
+ activateAccountPreferences('a','test-storage-authority-a');
+ const other={...draft,id:'other',subject:'Second reply',savedAt:60_001};
+ const [drafts,setDrafts]=createSignal([draft,other]);
+ const open=vi.fn();
+ render(()=><ReaderReplyState answered={false} drafts={drafts()} onOpen={open}/>);
+ const notices=screen.getAllByTestId('reply-in-progress-notice');
+ expect(notices[0]).toHaveTextContent(draft.subject);
+ expect(notices[1]).toHaveTextContent(other.subject);
+ fireEvent.click(within(notices[1]!).getByRole('button',{name:'Open draft'}));
+ expect(open).toHaveBeenCalledWith(other.id);
+ fireEvent.click(within(notices[0]!).getByTestId('reader-discard-reply'));
+ const dialog=await screen.findByRole('alertdialog');
+ fireEvent.click(within(dialog).getByRole('button',{name:'Discard'}));
+ await waitFor(()=>expect(state.discard).toHaveBeenCalledWith(expect.anything(),draft));
+ setDrafts([other]);
+ expect(screen.getAllByTestId('reply-in-progress-notice')).toHaveLength(1);
+ expect(screen.getByRole('button',{name:'Open draft'})).toHaveAttribute('data-reply-draft-id',other.id);
 });

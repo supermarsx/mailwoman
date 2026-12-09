@@ -5,7 +5,7 @@ import {useCommandRibbon} from './CommandRibbonContext.tsx';
 import {AttachmentWarningBar} from './AttachmentWarningBar.tsx';
 import {AsyncError} from './AsyncState.tsx';
 import {ReaderReplyState} from './ReplyState.tsx';
-import {createReplyDraftIndex} from './compose/replyDrafts.ts';
+import {createReplyDraftGroups} from './compose/replyDrafts.ts';
 import {RemoteImageDownloads} from './RemoteImageDownloads.tsx';
 import {SaveToNextcloud} from '../modules/nextcloud/SaveToNextcloud.tsx';
 import {
@@ -788,7 +788,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
     return reply?.account===app.accountId()&&reply?.email===app.openEmail()?.id?reply:undefined;
   };
   createEffect(()=>{if(quickReply()&&!activeQuickReply())setQuickReply(undefined);});
-  const replyDrafts=createReplyDraftIndex(app.accountId);
+  const replyDrafts=createReplyDraftGroups(app.accountId);
   const [linkAuthority,setLinkAuthority]=createSignal(preferenceAccount());
   onCleanup(observePreferenceAccount(account=>setLinkAuthority(account)));
   onMount(() => { void loadCatalog('remote-images'); void loadCatalog('privacy'); void loadCatalog('contacts'); void loadCatalog('reader'); });
@@ -1728,7 +1728,7 @@ function ReaderBody(props: ReaderProps): JSX.Element {
                   </span>
                 </div>
               </Show>
-              <ReaderReplyState answered={email().keywords?.['$answered']===true} draft={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
+              <ReaderReplyState answered={email().keywords?.['$answered']===true} drafts={replyDrafts().get(email().id)} onOpen={props.onOpenReplyDraft}/>
               <Show when={!switching()}><AutoTagSection email={email()} /></Show>
             </header>
             <div class="reader__content" aria-busy={!contentPresented()}>

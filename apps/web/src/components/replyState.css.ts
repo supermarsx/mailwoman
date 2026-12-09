@@ -6,6 +6,7 @@ export const reader=style({display:'flex',alignItems:'center',gap:'0.25rem 0.5re
 export const notice=style({display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:'0.25rem 0.5rem',flex:'1 1 16rem',minInlineSize:0,boxSizing:'border-box',padding:'0.125rem 0.5rem',border:`${vars.border.rule} solid ${vars.color.accent}`,borderRadius:vars.radius.sm,background:vars.color.selection,color:vars.color.accent});
 export const noticeClickable=style({cursor:'pointer'});
 export const noticeText=style({display:'inline-flex',alignItems:'center',gap:'0.25rem',minInlineSize:0,fontSize:'0.9em',fontWeight:600});
+export const noticeDetail=style({flex:'1 1 8rem',minInlineSize:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:'0.85em'});
 
 export const noticeActions=style({display:'inline-flex',alignItems:'center',justifyContent:'flex-end',gap:'0.25rem',flexShrink:0,marginInlineStart:'auto'});
 

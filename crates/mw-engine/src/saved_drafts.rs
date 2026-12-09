@@ -127,6 +127,11 @@ impl Engine {
     }
 
     pub async fn account_draft_support(&self, account_id: &str) -> Result<()> {
+        self.account_draft_mailbox_id(account_id).await.map(|_| ())
+    }
+
+    /// The effective upstream Drafts folder after verifying save support.
+    pub async fn account_draft_mailbox_id(&self, account_id: &str) -> Result<String> {
         if self
             .store()
             .get_zeroaccess(account_id)
@@ -152,17 +157,17 @@ impl Engine {
             ));
         }
         let view = self.mailbox_role_view(account_id).await?;
-        if view.problems.iter().any(|p| p.role == "drafts")
-            || !view
+        if !view.problems.iter().any(|p| p.role == "drafts")
+            && let Some(mailbox) = view
                 .mailboxes
-                .iter()
-                .any(|m| m.role.as_deref() == Some("drafts") && m.uidvalidity > 0)
+                .into_iter()
+                .find(|m| m.role.as_deref() == Some("drafts") && m.uidvalidity > 0)
         {
-            return Err(EngineError::Unsupported(
-                "map an existing upstream Drafts folder before saving".into(),
-            ));
+            return Ok(mailbox.id);
         }
-        Ok(())
+        Err(EngineError::Unsupported(
+            "map an existing upstream Drafts folder before saving".into(),
+        ))
     }
     /// Resolve current identity, attachments and role without performing an upstream write.
     /// This method performs no APPEND and never transmits a message.

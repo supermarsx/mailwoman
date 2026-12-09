@@ -4,16 +4,24 @@ import {waitFor} from '@solidjs/testing-library';
 import {activateAccountPreferences,suspendAccountPreferences,preferenceAccount} from '../../api/accountPreferenceLifecycle.ts';
 import {registerLiveReplyDraft} from './liveReplyDrafts.ts';
 import {draftEditorState,localAccountDraft,type AccountDraftDocument} from '../../api/accountDrafts.ts';
-import {createReplyDraftIndex,discardReplyDraft} from './replyDrafts.ts';
+import {createReplyDraftGroups,createReplyDraftIndex,discardReplyDraft} from './replyDrafts.ts';
+import type {MailboxChange,StateChange} from '../../contracts/push.ts';
 import {clearDrafts,deleteDraft,saveDraft,listDrafts,type StoredDraft} from './drafts-store.ts';
 const authority='test-storage-authority-a';
 const draft=(id:string,over:Partial<StoredDraft>={}):StoredDraft=>({id,accountId:'a',storageAuthority:authority,to:'person@example.org',subject:'Reply',bodyHtml:'<p>Reply text</p>',bodyText:'Reply text',savedAt:1,source:{emailId:'message',keyword:'$answered'},...over});
 const remote=(id:string,over:Partial<AccountDraftDocument>={}):AccountDraftDocument=>({id,accountId:'a',storageAuthority:authority,revision:'r1',emailId:'server-draft',savedAt:2,status:'saved',cleanupPending:false,summary:{source:{emailId:'message',keyword:'$answered'}},...over});
 vi.mock('../../api/websocketActions.ts',async original=>({...await original<typeof import('../../api/websocketActions.ts')>(),websocketAction:vi.fn(async()=>undefined)}));
+const events=vi.hoisted(()=>({state:new Set<(event:StateChange)=>void>(),mailbox:new Set<(event:MailboxChange)=>void>()}));
+vi.mock('../../realtime/context.ts',async original=>({...await original<typeof import('../../realtime/context.ts')>(),useRealtime:()=>({
+ onStateChange:(callback:(event:StateChange)=>void)=>{events.state.add(callback);return()=>events.state.delete(callback);},
+ onMailboxChange:(callback:(event:MailboxChange)=>void)=>{events.mailbox.add(callback);return()=>events.mailbox.delete(callback);},
+})}));
 let dispose:()=>void;
 beforeEach(()=>{clearDrafts();localStorage.clear();activateAccountPreferences('a',authority);vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({accountId:'a',storageAuthority:authority,supported:true,items:[]}))));});
-afterEach(()=>{dispose?.();suspendAccountPreferences();vi.unstubAllGlobals();});
+afterEach(()=>{dispose?.();suspendAccountPreferences();vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers();});
 function index(){return createRoot(stop=>{dispose=stop;const [account,setAccount]=createSignal<string|null>('a');return {value:createReplyDraftIndex(account),setAccount};});}
+function groups(){return createRoot(stop=>{dispose=stop;const account=()=> 'a';return {value:createReplyDraftGroups(account),first:createReplyDraftIndex(account)};});}
+const list=(items:AccountDraftDocument[])=>Response.json({accountId:'a',storageAuthority:authority,supported:true,items});
 it('updates pending state on save/delete without falsely treating a draft or forward as answered',async()=>{
  const state=index();saveDraft(draft('reply'));expect(state.value().get('message')?.id).toBe('reply');
  saveDraft(draft('forward',{source:{emailId:'other',keyword:'$forwarded'}}));const legacy=draft('legacy');delete legacy.source;saveDraft(legacy);
@@ -44,6 +52,70 @@ it('drops late remote metadata after account authority changes or a local deleti
  release(new Response(JSON.stringify({accountId:'a',storageAuthority:authority,supported:true,items:[remote('late')]})));await new Promise(resolve=>setTimeout(resolve,0));expect(state.value().size).toBe(0);
  saveDraft(draft('local'));expect(state.value().size).toBe(1);activateAccountPreferences('a','replacement-storage-authority');expect(state.value().size).toBe(0);
  state.setAccount('b');expect(state.value().size).toBe(0);
+});
+
+it('groups distinct reply copies, deduplicates saved/live IDs and keeps live-only labels private',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>list([
+  remote('remote',{savedAt:5,summary:{subject:'Remote copy',source:{emailId:'message',keyword:'$answered'}}}),
+  remote('same',{savedAt:1,summary:{subject:'Earlier subject',source:{emailId:'message',keyword:'$answered'}}}),
+ ])));
+ saveDraft(draft('same',{savedAt:2,subject:'Saved subject'}));
+ saveDraft(draft('local',{savedAt:6_000,subject:'Local copy'}));
+ const state=groups();
+ await waitFor(()=>expect(state.value().get('message')?.map(item=>item.id)).toEqual(['local','remote','same']));
+ const release=registerLiveReplyDraft(preferenceAccount()!,'same',{emailId:'message',keyword:'$answered'});
+ const releasePrivate=registerLiveReplyDraft(preferenceAccount()!,'private',{emailId:'message',keyword:'$answered'});
+ try{
+  const replies=state.value().get('message')!;
+  expect(new Set(replies.slice(0,2).map(item=>item.id))).toEqual(new Set(['same','private']));
+  expect(replies.slice(2).map(item=>item.id)).toEqual(['local','remote']);
+  expect(replies.find(item=>item.id==='same')?.subject).toBe('Saved subject');
+  expect(replies.find(item=>item.id==='private')).not.toHaveProperty('subject');
+  expect(state.first().get('message')).toEqual(replies[0]);
+  expect(fetch).toHaveBeenCalledOnce();
+ }finally{release();releasePrivate();}
+});
+
+it('keeps recovery copies and active composers when the account lists a missing backing message or tombstone',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>list([
+  remote('moved',{backingDraftPresent:false}),remote('remote-only-moved',{backingDraftPresent:false}),
+  remote('newer',{backingDraftPresent:false}),remote('ready'),
+ ])));
+ saveDraft(draft('moved',{serverRevision:'r1'}));
+ saveDraft(draft('tombstoned',{serverRevision:'r1'}));
+ saveDraft(draft('newer',{serverRevision:'r2'}));
+ saveDraft(draft('recoverable',{serverRevision:'r1',serverStatus:'uncertain'}));
+ saveDraft(draft('local'));
+ const state=groups();
+ await waitFor(()=>expect(state.value().get('message')?.map(item=>item.id)).toEqual(['ready','local','newer','recoverable']));
+ expect(listDrafts('a',authority).map(item=>item.id)).toContain('moved');
+ expect(listDrafts('a',authority).map(item=>item.id)).toContain('tombstoned');
+ const release=registerLiveReplyDraft(preferenceAccount()!,'moved',{emailId:'message',keyword:'$answered'});
+ try{expect(state.first().get('message')?.id).toBe('moved');}finally{release();}
+});
+
+it('shares a fresh, account-scoped realtime refresh across reply controls while keeping state on transient errors',async()=>{
+ vi.useFakeTimers();
+ vi.spyOn(document,'hidden','get').mockReturnValue(false);
+ const fetcher=vi.fn<()=>Promise<Response>>().mockImplementationOnce(async()=>list([remote('remote')]))
+  .mockImplementationOnce(async()=>new Response(null,{status:503}))
+  .mockImplementation(async()=>list([]));
+ vi.stubGlobal('fetch',fetcher);
+ const state=groups();await vi.advanceTimersByTimeAsync(1);
+ expect(state.first().get('message')?.id).toBe('remote');expect(fetcher).toHaveBeenCalledOnce();
+ function changed(accountId:string):void {for(const handler of events.state)handler({'@type':'StateChange',changed:{[accountId]:{Email:'e1'}}});}
+ function mailboxChanged(storageAuthority:string):void {for(const handler of events.mailbox)handler({'@type':'MailboxChange',link:null,storageAuthority,changed:{Mailbox:'m1'}});}
+ changed('another');mailboxChanged('another-authority');
+ await vi.advanceTimersByTimeAsync(15_000);expect(fetcher).toHaveBeenCalledOnce();
+ changed('a');changed('a');window.dispatchEvent(new Event('focus'));
+ await vi.advanceTimersByTimeAsync(250);
+ expect(fetcher).toHaveBeenCalledTimes(2);
+ expect(state.first().get('message')?.id).toBe('remote');
+ await vi.advanceTimersByTimeAsync(30_001);
+ mailboxChanged(authority);
+ await vi.advanceTimersByTimeAsync(250);
+ expect(fetcher).toHaveBeenCalledTimes(3);
+ expect(state.value().size).toBe(0);expect(state.first().size).toBe(0);
 });
 
 it('discards a local reply without a network request',async()=>{

@@ -16,7 +16,7 @@ export interface DraftEditorState {
  replyTo?:string;messageOptions?:string;
  requestReceipt:boolean;requestDeliveryReceipt:boolean;openTracking:boolean;protectedContent:boolean;
 }
-export interface AccountDraftDocument {accountId:string;storageAuthority:string;id:string;revision:string|null;emailId:string|null;savedAt:number;status:'saved'|'uncertain'|'refused';cleanupPending:boolean;summary:{subject?:string;bodyFormat?:string;source?:NonNullable<StoredDraft['source']>};state?:DraftEditorState}
+export interface AccountDraftDocument {accountId:string;storageAuthority:string;id:string;revision:string|null;emailId:string|null;savedAt:number;status:'saved'|'uncertain'|'refused';cleanupPending:boolean;backingDraftPresent?:boolean;summary:{subject?:string;bodyFormat?:string;source?:NonNullable<StoredDraft['source']>};state?:DraftEditorState}
 export interface AccountDraftList {accountId:string;storageAuthority:string;supported:boolean;reason?:string|null;maximumDrafts?:number;items:AccountDraftDocument[]}
 export class DraftSaveError extends Error {constructor(readonly code:string,readonly retryAfterMs=30_000){super(code);this.name='DraftSaveError';}}
 interface DraftListCache {key:string;until:number;value?:AccountDraftList;error?:unknown;pending?:Promise<AccountDraftList>;controller:AbortController}
@@ -56,14 +56,17 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   if(method!=='GET')draftListCache=undefined;
   return value;
  }
- function list():Promise<AccountDraftList>{
+ function list(options?:{refresh?:boolean}):Promise<AccountDraftList>{
   if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))return Promise.reject(new DraftSaveError('accountChanged'));
   if(signal?.aborted)return Promise.reject(new DOMException('Request aborted','AbortError'));
   const key=JSON.stringify([owner.id,owner.storageAuthority,owner.generation]);
   const existing=draftListCache;
   if(existing?.key===key){
    if(existing.pending)return listForCaller(existing.pending,signal);
-   if(existing.until>Date.now())return existing.value?listForCaller(Promise.resolve(existing.value),signal):Promise.reject(existing.error);
+   if(existing.until>Date.now()){
+    if(!existing.value)return Promise.reject(existing.error);
+    if(!options?.refresh)return listForCaller(Promise.resolve(existing.value),signal);
+   }
   }
   const entry:DraftListCache={key,until:0,controller:new AbortController()};draftListCache=entry;
   const timeout=setTimeout(()=>entry.controller.abort(),10_000);

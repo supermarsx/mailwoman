@@ -10,7 +10,7 @@ import { makeClient } from './appHarness.tsx';
 import { createAppState } from '../state/store.ts';
 import { AppContext } from '../state/context.ts';
 import { clearDrafts,listDrafts,saveDraft } from './compose/drafts-store.ts';
-import {createReplyDraftIndex} from './compose/replyDrafts.ts';
+import {createReplyDraftGroups} from './compose/replyDrafts.ts';
 import {ReaderReplyState} from './ReplyState.tsx';
 import {liveReplyDrafts} from './compose/liveReplyDrafts.ts';
 import {preferenceAccount} from '../api/accountPreferenceLifecycle.ts';
@@ -384,7 +384,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
   });
   it('offers a direct live reply control for a protected unsaved reply without storing its contents',async()=>{
     const {app}=await open(reply({quotesDecrypted:true,source:{emailId:'protected-original',keyword:'$answered'}})),openDraft=vi.fn();
-    function Pending(){const index=createReplyDraftIndex(app.accountId);return <ReaderReplyState answered={false} draft={index().get('protected-original')} onOpen={openDraft}/>;}
+    function Pending(){const index=createReplyDraftGroups(app.accountId);return <ReaderReplyState answered={false} drafts={index().get('protected-original')} onOpen={openDraft}/>;}
     render(()=><Pending/>);
     const button=await screen.findByRole('button',{name:'Open draft'});expect(screen.getByTestId('reader-reply-state')).toHaveTextContent('Reply in progress');
     expect(listDrafts('acct1','test-storage-authority-acct1')).toEqual([]);expect(localStorage.getItem('mw.compose.drafts.v2')).toBeNull();
@@ -395,7 +395,7 @@ describe('Compose quoting the decrypted text of an encrypted message', () => {
 
   it('discards an active private reply from the reader only after confirmation',async()=>{
     const {app,onClose}=await open(reply({quotesDecrypted:true,source:{emailId:'discard-original',keyword:'$answered'}}));
-    function Pending(){const index=createReplyDraftIndex(app.accountId);return <ReaderReplyState answered={false} draft={index().get('discard-original')}/>;}
+    function Pending(){const index=createReplyDraftGroups(app.accountId);return <ReaderReplyState answered={false} drafts={index().get('discard-original')}/>;}
     render(()=><Pending/>);
     fireEvent.click(await screen.findByTestId('reader-discard-reply'));
     const dialog=await screen.findByRole('alertdialog',{name:'Discard this reply?'});expect(onClose).not.toHaveBeenCalled();

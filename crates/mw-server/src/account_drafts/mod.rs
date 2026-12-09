@@ -11,7 +11,7 @@ use axum::{
     routing::{get, post},
 };
 use model::EditorState;
-use mw_engine::backend::DraftAppendError;
+use mw_engine::backend::{DraftAppendError, Flag};
 use mw_store::account_drafts::{
     AccountDraft, DraftClaim, DraftDiscard, DraftSave, MAX_DRAFT_STATE,
 };
@@ -98,30 +98,77 @@ pub(crate) fn router() -> Router<AppState> {
             },
         ))
 }
+
+fn confirmed_backing_email(row: &AccountDraft) -> Option<&str> {
+    if row.status == "saved" && row.revision.is_some() {
+        row.email_id.as_deref()
+    } else {
+        None
+    }
+}
+
 async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let (session, authority, owner) = match context(&state, &headers, false).await {
         Ok(v) => v,
         Err(e) => return e,
     };
-    let supported = match &state.engine {
+    let drafts_mailbox = match &state.engine {
         Some(engine) => {
-            crate::engine_mode::ensure_account(engine, &session.account_id)
+            if crate::engine_mode::ensure_account(engine, &session.account_id)
                 .await
                 .is_ok()
-                && engine
-                    .account_draft_support(&session.account_id)
+            {
+                engine
+                    .account_draft_mailbox_id(&session.account_id)
                     .await
-                    .is_ok()
+                    .ok()
+            } else {
+                None
+            }
         }
-        None => false,
+        None => None,
     };
     let rows = match state.store.account_drafts(&owner).await {
         Ok(v) => v,
         Err(_) => return failure(StatusCode::SERVICE_UNAVAILABLE, "draftStateUnavailable"),
     };
+    let supported = drafts_mailbox.is_some();
+    let backing = if let Some(mailbox) = drafts_mailbox {
+        let ids = rows
+            .iter()
+            .filter(|row| row.account_id == session.account_id)
+            .filter_map(confirmed_backing_email)
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        state
+            .store
+            .account_message_memberships(&session.account_id, &ids)
+            .await
+            .ok()
+            .map(|memberships| (mailbox, memberships))
+    } else {
+        None
+    };
     let items: Result<Vec<_>, _> = rows
         .iter()
-        .map(|r| document(r, &authority, false))
+        .map(|row| {
+            let mut item = document(row, &authority, false)?;
+            // A missing or moved copy can clear an activity indicator without
+            // discarding the logical editor state. An unresolved check leaves
+            // the indicator alone, as does a save whose outcome is uncertain.
+            if row.account_id == session.account_id
+                && let Some(id) = confirmed_backing_email(row)
+                && let Some((mailbox, memberships)) = &backing
+                && memberships.get(id).is_none_or(|(actual, flags)| {
+                    actual != mailbox
+                        || serde_json::from_str::<Vec<Flag>>(flags)
+                            .is_ok_and(|flags| !flags.contains(&Flag::Draft))
+                })
+            {
+                item["backingDraftPresent"] = json!(false);
+            }
+            Ok(item)
+        })
         .collect();
     match items{Ok(items)=>Json(json!({"accountId":session.account_id,"storageAuthority":authority,"supported":supported,"reason":if supported{Value::Null}else{json!("upstreamDraftsUnavailable")},"items":items,"maximumDrafts":100})).into_response(),Err(e)=>e}
 }

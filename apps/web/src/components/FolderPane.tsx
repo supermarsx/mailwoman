@@ -4,7 +4,7 @@ import {messageTimeZone} from './TimeHelpers.tsx';
 import {createEffect,on,createMemo,createSignal,For,onCleanup,onMount,Show,untrack,type JSX} from 'solid-js';
 import {SelectionBar,type SelectionAction} from './SelectionBar.tsx';
 import {ReaderReplyState} from './ReplyState.tsx';
-import {createReplyDraftIndex} from './compose/replyDrafts.ts';
+import {createReplyDraftGroups} from './compose/replyDrafts.ts';
 import {ConfirmDialog} from '../screens/Admin/shell/ConfirmDialog.tsx';
 import * as barCss from './selectionBar.css.ts';
 import {useApp} from '../state/context.ts';
@@ -30,7 +30,7 @@ import {ACTION_ICONS} from '../actionIcons.ts';
 
 export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:string;active:boolean;selecting?:boolean;onSelectionModeChange?:(enabled:boolean)=>void;/** Shown beside a message opened from it (t51): next/previous still walk this list. */companion?:boolean;onOpen:(id:string)=>void;registerRefresh?:(refresh:()=>void)=>void;beforeGlobalAction?:()=>void}):JSX.Element{
  const app=useApp();
- const replyDrafts=createReplyDraftIndex(app.accountId);
+ const replyDrafts=createReplyDraftGroups(app.accountId);
  const owner=preferenceAccount(),client=createConfiguredClient(),controller=new AbortController();
  const box=()=>app.mailboxes().find(value=>value.id===props.mailboxId);
  const view=createFolderView(client,props.mailboxId,()=>!!box());
@@ -128,9 +128,9 @@ export function FolderPane(props:{onOpenReplyDraft?:(id:string)=>void;mailboxId:
     <For each={rowIds()}>{(id,index)=>{let last=rowById().get(id)!;const email=():Email=>{const found=rowById().get(id);if(found)last=found;return last;};return <><Show when={headerAt(index())}>{header=><li class={css.confirmation}>{header().label} · {header().count}</li>}</Show><li class={css.row} data-selected={view.selection().has(id)} data-unread={!email().keywords?.['$seen']}>
      <input type="checkbox" disabled={busy()} checked={view.selection().has(id)} aria-label={t('folder-tabs-select',{subject:email().subject??''})} onChange={()=>view.select(id,false,true)}/>
      <button type="button" disabled={busy()} class={`list__row ${rowCss.row} ${css.message}`} classList={{'list__row--unread':!email().keywords?.['$seen'],'list__row--selected':view.selection().has(id),[bulkCss.selectedRow]:view.selection().has(id)}} data-folder-message={id} onKeyDown={event=>key(event,id)} onClick={event=>{const extend=modifierSelectionEnabled()&&event.shiftKey,toggle=modifierSelectionEnabled()&&(event.ctrlKey||event.metaKey);view.select(id,extend,toggle||props.selecting===true);if(!props.selecting&&!extend&&!toggle&&view.current())props.onOpen(id);}}>
-      <MessageRowContent folderId={props.mailboxId} email={email()} selected={view.selection().has(id)} replyDraft={replyDrafts().get(id)}/>
+      <MessageRowContent folderId={props.mailboxId} email={email()} selected={view.selection().has(id)} replyDraft={replyDrafts().get(id)?.[0]}/>
      </button>
-     <Show when={replyDrafts().get(id)&&props.onOpenReplyDraft}><ReaderReplyState answered={false} draft={replyDrafts().get(id)} onOpen={props.onOpenReplyDraft}/></Show>
+     <Show when={replyDrafts().get(id)&&props.onOpenReplyDraft}><ReaderReplyState answered={false} drafts={replyDrafts().get(id)} onOpen={props.onOpenReplyDraft}/></Show>
     </li></>;}}</For>
    </ul>
    <Show when={!view.loading()&&!view.error()&&view.messages().length===0&&!sync.pending()&&!sync.failed()}><p>{t('folder-tabs-empty')}</p></Show>

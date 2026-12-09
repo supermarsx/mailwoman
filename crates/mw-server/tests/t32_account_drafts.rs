@@ -438,6 +438,7 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
             .find(|item| item["id"] == format!("editor-{mode}"))
             .unwrap();
         assert_eq!(item["summary"]["source"], source);
+        assert!(item.get("backingDraftPresent").is_none());
         assert!(
             item.get("state").is_none(),
             "listing must not expose editor bodies"
@@ -454,6 +455,61 @@ async fn drafts_confirm_upstream_and_fence_replay_authority_and_partial_content(
                 !String::from_utf8_lossy(&raw[0]).contains(keyword),
                 "saving a draft must not apply source keywords"
             );
+        }
+        if mode == "rich" {
+            // A mail client can remove the message through Email/set without
+            // touching the durable editor record behind the reply indicator.
+            let destroyed: Value = client
+                .post(format!("{base}/jmap/api"))
+                .header("x-mailwoman-account", login["accountId"].as_str().unwrap())
+                .header("x-mailwoman-storage-authority", authority)
+                .json(
+                    &json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],
+                    "methodCalls":[["Email/set",{"accountId":login["accountId"],
+                        "destroy":[saved["emailId"]]},"destroy"]]}),
+                )
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(
+                destroyed["methodResponses"][0][1]["destroyed"],
+                json!([saved["emailId"]])
+            );
+            let listed: Value = client
+                .get(format!("{base}/api/account/drafts"))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            let item = listed["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["id"] == "editor-rich")
+                .unwrap();
+            assert_eq!(item["backingDraftPresent"], false);
+            assert_eq!(item["summary"]["source"], source);
+            let recovered: Value = client
+                .get(&endpoint)
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(recovered["revision"], saved["revision"]);
+            assert_eq!(recovered["state"], saved["state"]);
         }
         let response = client
             .delete(&endpoint)
