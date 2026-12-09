@@ -1,10 +1,11 @@
 import {defineConfig} from 'vitepress';
-import {buildSidebar} from './sidebar.mjs';
+import {buildSidebar,pageNavigation} from './sidebar.mjs';
 
 const base=process.env.DOCS_BASE??'/';
 const repo='https://github.com/supermarsx/mailwoman';
 
 const sidebar=buildSidebar();
+const navigation=pageNavigation(sidebar);
 
 export default defineConfig({
  title:'Mailwoman',
@@ -12,6 +13,12 @@ export default defineConfig({
  description:'The Mailwoman user and administrator manual.',
  lang:'en-US',
  base,appearance:'dark',cleanUrls:true,lastUpdated:true,
+ transformPageData(page){
+  const {frontmatter,relativePath}=page;
+  const adjacent=frontmatter.redirect?undefined:navigation.get(relativePath.replaceAll('\\','/'));
+  frontmatter.prev??=adjacent?.prev??false;
+  frontmatter.next??=adjacent?.next??false;
+ },
  // Stubs left at moved paths: a no-JS fallback redirect (the theme also
  // redirects in script) and no entry in the search index.
  transformHead({pageData}){
@@ -36,7 +43,7 @@ export default defineConfig({
   nav:[
    {text:'Use',link:'/user/',activeMatch:'^/(user|getting-started)/'},
    {text:'Deploy',link:'/deploy/README',activeMatch:'^/deploy/'},
-   {text:'Administer',link:'/admin/index',activeMatch:'^/admin/'},
+   {text:'Administer',link:'/admin/',activeMatch:'^/admin/'},
    {text:'Security',link:'/security/README',activeMatch:'^/security/'},
    {text:'Reference',link:'/reference/cli',activeMatch:'^/reference/'},
    {text:'Project',items:[

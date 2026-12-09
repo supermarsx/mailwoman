@@ -120,11 +120,28 @@ const engineering=()=>{
 
 export function buildSidebar(){
  used.clear();
+ const startPages=list(['getting-started/what-is-mailwoman','getting-started/install-quick','getting-started/first-sign-in']);
+ const placed=new Set(used);
  const start=group('Start here',[{text:'Welcome',link:'/'},
-  ...list(['getting-started/what-is-mailwoman','getting-started/install-quick','getting-started/first-sign-in']),
-  ...dirItems('getting-started').filter(i=>!used.has(pageOf(i.link))),{text:'Documentation map',link:'/README'}],false);
+  ...startPages,...dirItems('getting-started').filter(i=>!i.link||!placed.has(pageOf(i.link))),
+  {text:'Documentation map',link:'/README'}],false);
  used.add('README.md');used.add('index.md');
  // Groups that claim pages run before the catch-alls (Administering's More, Engineering).
  const u=using(),a=administering(),s=security(),i=integrations(),r=reference(),c=changelog(),e=engineering();
  return [start,u,a,s,i,r,c,e].filter(g=>g.items.length);
+}
+
+export function pageNavigation(sidebar) {
+ const pages=[];
+ function visit(items) {
+  for(const item of items) {
+   if(item.link) pages.push({text:item.text,link:item.link});
+   if(item.items) visit(item.items);
+  }
+ }
+ visit(sidebar);
+ return new Map(pages.map((page,index)=>[pageOf(page.link),{
+  prev:pages[index-1]??false,
+  next:pages[index+1]??false,
+ }]));
 }
