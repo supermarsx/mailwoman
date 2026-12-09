@@ -127,6 +127,7 @@ ENV MW_PRODUCT_SUPPORT_UNTIL=${MW_PRODUCT_SUPPORT_UNTIL} MW_BUILD_REVISION=${MW_
 # binaries OUT of the (non-persisted) cache mount so later stages can COPY them.
 RUN --mount=type=bind,from=rust-source,source=/src,target=/mw-input,ro \
     --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,id=mailwoman-source-target-gnu-v1-${TARGETPLATFORM},target=/mw-build-cache,sharing=locked \
     printf '%s' "$MW_BUILD_REVISION" | grep -Eq '^[0-9a-f]{40}$' \
     && python3 --version \
@@ -225,6 +226,7 @@ RUN printf 'nonroot:x:65532:65532:nonroot:/data:/sbin/nologin\n' > /etc/mw-passw
     && mkdir -p /data-empty /tmp-empty
 RUN --mount=type=bind,from=rust-source,source=/src,target=/mw-input,ro \
     --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,id=mailwoman-source-target-musl-v1,target=/mw-build-cache,sharing=locked \
     printf '%s' "$MW_BUILD_REVISION" | grep -Eq '^[0-9a-f]{40}$' \
     && python3 --version \

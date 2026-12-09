@@ -206,6 +206,7 @@ Export the most recent build invocation's report without exporting the source tr
 
 ```sh
 docker buildx build --target build-timings \
+  --build-arg MW_BUILD_REVISION="$(git rev-parse HEAD)" \
   --output type=local,dest=.orchestration/build-timings .
 ```
 

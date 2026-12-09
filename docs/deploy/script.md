@@ -135,6 +135,8 @@ By default `deploy` builds the image from the checkout. You can use a published 
 
 The build uses the Dockerfile target `runtime-static`, the same target CI scans, signs and publishes: a `scratch` image with statically linked x86_64 binaries. Docker builds the web client in a separate stage, so a change to the web client alone reuses the cached Rust build when the same builder and its cache are kept. The first build compiles every dependency; pruning the builder cache brings that back.
 
+If a source build is slow, export the [Cargo timing report](../perf/build-profile.md) on the same builder. It shows which crates rebuilt and where compilation spent the time. For a configuration-only deployment, use `--no-build`. To deploy a published build without compiling, use `--prebuilt`.
+
 | Option | What it does | Default |
 |---|---|---|
 | `--build-jobs N` | Concurrent Cargo jobs (1 to 999). Lower it if the build runs out of memory. This is separate from `CPU_LIMIT` and `MEMORY_LIMIT`, which limit the running app. | `8` |

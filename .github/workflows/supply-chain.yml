@@ -79,6 +79,7 @@ jobs:
           cache-map: |
             {
               ".orchestration/docker-mounts/cargo-registry": "/usr/local/cargo/registry",
+              ".orchestration/docker-mounts/cargo-git": "/usr/local/cargo/git",
               ".orchestration/docker-mounts/pnpm": "/root/.local/share/pnpm/store",
               ".orchestration/docker-mounts/jsx": {"target": "/web/node_modules/.vite", "id": "mailwoman-web-transform-v1"}
             }
