@@ -14,6 +14,7 @@ mod common;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::mock_mail::MockPop3;
 use mw_server::{AppConfig, HardeningConfig, SecurityConfig, ServerMode, V6Config};
@@ -509,6 +510,70 @@ async fn linked_access_renews_from_the_sealed_credential_and_renews_inline_when_
     // No response ever carried either password.
     seen.assert_never(CHILD_PASS);
     seen.assert_never(CHILD_PASS_NEW);
+}
+
+#[tokio::test]
+async fn overlapping_idle_renewals_share_the_failed_attempt_and_cooldown() {
+    let seen = Seen::default();
+    let parents = MockPop3::start_accounts(&[("parent@example.org", PARENT_PASS)]).await;
+    let child = MockPop3::start_accounts(&[("child@child.test", CHILD_PASS)]).await;
+    let (child_addr, child_target) = forwarder(child.addr).await;
+    let dir = common::test_db::unique_dir("mw-t48-restore-cooldown");
+    let db = dir.join("mw.db").to_string_lossy().into_owned();
+    policy(&db, "signin.retryCooldownSecs", "0").await;
+    policy(&db, "accounts.linkingEnabled", "true").await;
+    domain(&db, "example.org", "pop3", parents.addr).await;
+    domain(&db, "child.test", "pop3", child_addr).await;
+    let base = serve(&db).await;
+    let owner = sign_in(&seen, &base, "parent@example.org", PARENT_PASS).await;
+    owner.step_up(&seen, PARENT_PASS).await;
+    let linked = seen
+        .json(
+            owner
+                .http
+                .post(format!("{base}/api/accounts/link"))
+                .json(&json!({"username":"child@child.test","password":CHILD_PASS}))
+                .send()
+                .await
+                .unwrap(),
+            201,
+        )
+        .await;
+    let id = linked["account"]["id"].as_str().unwrap();
+    assert_eq!(owner.entry(&seen, id).await["status"], "ready");
+
+    let outage = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    *child_target.lock().unwrap() = outage.local_addr().unwrap();
+    idle_out(&db).await;
+    let (entry, switched, ()) = tokio::join!(
+        owner.entry(&seen, id),
+        owner.switch(&seen, id, 503),
+        async {
+            let (first, _) = tokio::time::timeout(Duration::from_secs(10), outage.accept())
+                .await
+                .expect("an idle child triggers one upstream renewal")
+                .unwrap();
+            // Keep the first POP3 greeting pending while the other route reaches
+            // the renewal gate, then fail it without a password refusal.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            drop(first);
+            assert!(
+                tokio::time::timeout(Duration::from_secs(2), outage.accept())
+                    .await
+                    .is_err(),
+                "a queued or repeated request must honor the first failure's cooldown"
+            );
+        }
+    );
+    assert_eq!(entry["status"], "disabled");
+    assert_eq!(entry["renewal"], "automatic");
+    assert_eq!(switched["code"], "linkedAccountUnavailable");
+
+    // An explicit successful renewal can use the live child during cooldown.
+    *child_target.lock().unwrap() = child.addr;
+    let renewed = owner.renew(&seen, id, CHILD_PASS, 200).await;
+    assert_eq!(renewed["account"]["status"], "ready");
+    owner.switch(&seen, id, 200).await;
 }
 
 /// Live: a Greenmail IMAP child stays linked across a server restart and an

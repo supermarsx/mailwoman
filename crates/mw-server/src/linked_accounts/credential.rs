@@ -294,16 +294,8 @@ pub(crate) async fn live_source(
     }
     // After a transient upstream failure, wait before signing in again, so
     // listings and realtime checks do not hammer (or lock out) the mailbox.
-    if BACKOFF
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(link)
-        .is_some_and(|until| std::time::Instant::now() < *until)
-    {
-        return Err(failure(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "linkedAccountUnavailable",
-        ));
+    if let Some(response) = waiting_for_retry(link) {
+        return Err(response);
     }
     // One renewal per link at a time (per process): a listing, a mailbox
     // request and the realtime stream may all notice the lapse together. Across
@@ -318,10 +310,36 @@ pub(crate) async fn live_source(
         .or_default()
         .clone();
     let held = gate.lock().await;
-    let result = match current(state, parent, link).await? {
-        Some(found) => Ok(Some(found)),
-        None => renew(state, parent, link).await,
+    let result = match current(state, parent, link).await {
+        Ok(Some(found)) => {
+            BACKOFF
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(link);
+            Ok(Some(found))
+        }
+        Ok(None) => match waiting_for_retry(link) {
+            // A listing, switch, or stream may already have been waiting for
+            // the failed renewal when it entered cooldown.
+            Some(response) => Err(response),
+            None => {
+                let result = renew(state, parent, link).await;
+                let mut backoff = BACKOFF.lock().unwrap_or_else(|e| e.into_inner());
+                if matches!(&result, Err(response) if response.status() == StatusCode::SERVICE_UNAVAILABLE)
+                {
+                    backoff.insert(
+                        link.to_string(),
+                        std::time::Instant::now() + std::time::Duration::from_secs(60),
+                    );
+                } else {
+                    backoff.remove(link);
+                }
+                result
+            }
+        },
+        Err(response) => Err(response),
     };
+    // Publish cooldown before a queued caller can recheck it.
     drop(held);
     {
         let mut map = RENEWING.lock().unwrap_or_else(|e| e.into_inner());
@@ -329,25 +347,20 @@ pub(crate) async fn live_source(
             map.remove(link);
         }
     }
-    {
-        let mut backoff = BACKOFF.lock().unwrap_or_else(|e| e.into_inner());
-        match &result {
-            Err(r) if r.status() == StatusCode::SERVICE_UNAVAILABLE => {
-                backoff.insert(
-                    link.to_string(),
-                    std::time::Instant::now() + std::time::Duration::from_secs(60),
-                );
-            }
-            _ => {
-                backoff.remove(link);
-            }
-        }
-    }
     result
 }
 
 static BACKOFF: LazyLock<Mutex<HashMap<String, std::time::Instant>>> =
     LazyLock::new(Default::default);
+
+fn waiting_for_retry(link: &str) -> Option<Response> {
+    let waiting = BACKOFF
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(link)
+        .is_some_and(|until| std::time::Instant::now() < *until);
+    waiting.then(|| failure(StatusCode::SERVICE_UNAVAILABLE, "linkedAccountUnavailable"))
+}
 
 /// Erase a still-stored secret that may no longer be kept.
 async fn enforce_policy(
