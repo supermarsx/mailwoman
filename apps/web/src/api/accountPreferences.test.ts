@@ -86,6 +86,33 @@ it('a change made inside the 400 ms debounce is sent with keepalive when the pag
  expect(localStorage.getItem('mw.account-prefs:v1:realm-aaaaaaaaaaaaaaaa:pending')).toBeNull();
  next.dispose();
 });
+it('replays the surviving edit when an older PUT advances the ETag after pagehide',async()=>{
+ vi.useFakeTimers();localStorage.clear();
+ const realm={id:'a',generation:1,storageAuthority:'realm-cccccccccccccccc'};
+ let server:{preferences:AccountUiPreferences;etag:string}={preferences:{direction:'ltr'},etag:'"0"'};
+ const predecessor=deferred<typeof server>();
+ const save=vi.fn(()=>predecessor.promise);
+ const first=createAccountPreferencesSync({load:async()=>server,save},vi.fn(),vi.fn(),()=>true);
+ first.bind(realm);await vi.advanceTimersByTimeAsync(0);
+ first.update({direction:'rtl'});const writing=first.flush();
+ first.update({markRead:'never'});
+ window.dispatchEvent(new Event('pagehide'));
+ expect(save).toHaveBeenCalledOnce();
+ const pendingKey='mw.account-prefs:v1:realm-cccccccccccccccc:pending';
+ expect(JSON.parse(localStorage.getItem(pendingKey)!)).toEqual({patch:{direction:'rtl',markRead:'never'},base:'"0"'});
+ server={preferences:{direction:'rtl'},etag:'"1"'};
+ predecessor.resolve(server);await writing;
+ expect(JSON.parse(localStorage.getItem(pendingKey)!)).toEqual({patch:{markRead:'never'},base:'"1"'});
+ first.dispose();
+
+ const replay=vi.fn(async(preferences:AccountUiPreferences)=>({preferences,etag:'"2"'}));
+ const next=createAccountPreferencesSync({load:async()=>server,save:replay},vi.fn(),vi.fn(),()=>true);
+ try{
+  next.bind({...realm,generation:2});await vi.advanceTimersByTimeAsync(0);
+  expect(replay).toHaveBeenCalledExactlyOnceWith({direction:'rtl',markRead:'never'},'"1"',undefined);
+  expect(localStorage.getItem(pendingKey)).toBeNull();
+ }finally{next.dispose();}
+});
 it('a left-over write is not replayed once the server has moved on (t67)',async()=>{
  vi.useFakeTimers();localStorage.clear();
  localStorage.setItem('mw.account-prefs:v1:realm-bbbbbbbbbbbbbbbb:pending',JSON.stringify({patch:{markRead:'never'},base:'"0"'}));

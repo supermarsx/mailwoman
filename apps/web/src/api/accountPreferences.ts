@@ -161,6 +161,8 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Set until the first load after bind: a write left by the previous page. */
   let left: PendingAccountWrite | null = null;
+  /** The pending record this authenticated page wrote while going away. */
+  let leaving: {base: string; serializedPatch: string} | null = null;
   const active = (value: PreferenceAccount): boolean => account === value && current(value);
   function rebaseIcons(): void {
     if (!Object.keys(iconEdits).length) { delete dirty.folderIcons; return; }
@@ -177,6 +179,10 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
     const labels={...shownBase().folderLabels};for(const [id,edit] of Object.entries(folderLabelEdits)){if(edit.value===null)delete labels[id];else labels[id]=edit.value;}dirty.folderLabels=labels;
   }
   const emit = (): void => { rebaseIcons();rebaseTags();rebaseFolderLabels(); publish({...shownBase(), ...dirty}); };
+  function rememberLeaving(storage: PendingWriteStore<PendingAccountWrite>, value: PendingAccountWrite | null): void {
+    leaving = value ? {base: value.base, serializedPatch: JSON.stringify(value.patch)} : null;
+    storage.write(value);
+  }
   function schedule(): void {
     clearTimeout(timer);
     timer = setTimeout(() => { timer = undefined; void flush(); }, 400);
@@ -216,9 +222,10 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
     const sentTags = {...tagEdits};
     const sentFolderLabels={...folderLabelEdits};
     const sent = {...base, ...dirty};
+    const sentEtag = etag;
     report('saving');
     try {
-      const saved = await transport.save(sent, etag, keepalive ? { keepalive: true } : undefined);
+      const saved = await transport.save(sent, sentEtag, keepalive ? { keepalive: true } : undefined);
       if (!active(owner)) return;
       base = normalizeAccountUiPreferences(saved.preferences); etag = saved.etag;
       for (const key of Object.keys(sentEdits) as (keyof AccountUiPreferences)[]) {
@@ -229,8 +236,22 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
       }
       for(const [id,edit] of Object.entries(sentTags)){if(tagEdits[id]?.serial===edit.serial)delete tagEdits[id];}
       for(const [id,edit] of Object.entries(sentFolderLabels)){if(folderLabelEdits[id]?.serial===edit.serial)delete folderLabelEdits[id];}
-      emit(); report(Object.keys(dirty).length ? 'saving' : 'synced');
-      if (!Object.keys(dirty).length) pendingStore(owner).write(null);
+      emit();
+      if (!active(owner)) return;
+      const hasDirty = Object.keys(dirty).length > 0;
+      if (leaving) {
+        const storage = pendingStore(owner);
+        const stored = storage.read();
+        // Another page may have taken over this slot in the meantime.
+        if (stored?.base !== leaving.base || JSON.stringify(stored.patch) !== leaving.serializedPatch) {
+          leaving = null;
+        } else if (!hasDirty || leaving.base === sentEtag) {
+          // A predecessor acknowledged during pagehide moved the server's
+          // ETag. Replay only the surviving edits against that new baseline.
+          rememberLeaving(storage, hasDirty ? {patch: {...dirty}, base: saved.etag} : null);
+        }
+      }
+      report(hasDirty ? 'saving' : 'synced');
       reschedule = true;
     } catch (error) {
       if (!active(owner)) return;
@@ -250,7 +271,7 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
   function flushOnHide(): void {
     const owner = account;
     if (!owner || !active(owner) || !Object.keys(dirty).length || !etag) return;
-    pendingStore(owner).write({ patch: {...dirty}, base: etag });
+    rememberLeaving(pendingStore(owner), {patch: {...dirty}, base: etag});
     if (timer === undefined || busy) return;
     clearTimeout(timer); timer = undefined;
     void flush(true);
@@ -262,6 +283,7 @@ export function createAccountPreferencesSync(transport: AccountPreferencesApi, p
       clearTimeout(refreshTimer);refreshTimer=undefined;
       stopHide?.(); stopHide = next ? onPageHide(flushOnHide) : null;
       left = next ? pendingStore(next).read() : null;
+      leaving = null;
       account = next; base = {}; kept = null; loaded = false; dirty = {}; edits = {}; iconEdits = {}; tagEdits = {}; folderLabelEdits={}; etag = null; busy = false; refreshRequested=false;
       emit(); reportShown(false); report(next ? 'loading' : 'idle');
       if (next) void refresh();
