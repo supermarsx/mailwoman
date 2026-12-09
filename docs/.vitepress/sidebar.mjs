@@ -18,7 +18,10 @@ const title=file=>{
  return clean(h1??front??basename(file,'.md').replaceAll('-',' '));
 };
 const rel=file=>relative(root,file).replaceAll('\\','/');
-const linkOf=file=>'/'+rel(file).replace(/\.md$/,'');
+// VitePress normalizes index.md to a trailing slash when matching active
+// links and footer navigation, but doesn't normalize a bare /index link.
+const linkOf=file=>('/'+rel(file)).replace(/\/index\.md$/,'/').replace(/\.md$/,'');
+const pageOf=link=>link.slice(1)+(link.endsWith('/')?'index.md':'.md');
 const used=new Set();
 const fileOf=p=>resolve(root,p+'.md');
 function page(p){
@@ -92,7 +95,7 @@ const administering=()=>{
  const elsewhere=/^\/(admin|deploy)\/(settings|configuration|config-catalogue|erasure-coverage|scan-path-catalog|load-baseline-2026-10-26)$/;
  const placed=new Set(used);
  const more=[...dirItems('admin').filter(i=>!i.items),...dirItems('deploy',['deploy/proxy','deploy/upgrade-notes']).filter(i=>!i.items)]
-  .filter(i=>!elsewhere.test(i.link)&&!placed.has(i.link.slice(1)+'.md'));
+  .filter(i=>!elsewhere.test(i.link)&&!placed.has(pageOf(i.link)));
  return group('Administering',[...groups,...(more.length?[group('More',more)]:[])]);
 };
 
@@ -119,7 +122,7 @@ export function buildSidebar(){
  used.clear();
  const start=group('Start here',[{text:'Welcome',link:'/'},
   ...list(['getting-started/what-is-mailwoman','getting-started/install-quick','getting-started/first-sign-in']),
-  ...dirItems('getting-started').filter(i=>!used.has(i.link.slice(1)+'.md')),{text:'Documentation map',link:'/README'}],false);
+  ...dirItems('getting-started').filter(i=>!used.has(pageOf(i.link))),{text:'Documentation map',link:'/README'}],false);
  used.add('README.md');used.add('index.md');
  // Groups that claim pages run before the catch-alls (Administering's More, Engineering).
  const u=using(),a=administering(),s=security(),i=integrations(),r=reference(),c=changelog(),e=engineering();

@@ -231,20 +231,20 @@ body {font-feature-settings:'kern' 1;}
 .VPBadge {border:var(--mw-rule-hair) solid var(--mw-border-strong);font-weight:700;}
 
 /* ── Landing page ───────────────────────────────────────────────────────── */
-.VPHome {position:relative;}
-.VPHero .name, .VPHero .name .clip {font-weight:900;text-transform:uppercase;letter-spacing:.02em;color:var(--mw-text);-webkit-text-fill-color:var(--mw-text);background:none;}
-.VPHero .text {font-weight:800;letter-spacing:-.02em;}
-.VPHero .tagline {color:var(--mw-text-dim);font-weight:500;}
-.VPHero .image-bg {display:none;}
-.VPHero .image-container {transform:none!important;}
-.VPHero .image-src {max-inline-size:220px;max-block-size:220px;outline:var(--mw-rule-heavy) solid var(--mw-border-strong);box-shadow:10px 10px 0 0 var(--mw-yellow);}
-@media (min-width:960px) {.VPHero .image-src {max-inline-size:300px;max-block-size:300px;}}
-@media (max-width:959px) {.VPHero .image {margin-block:-8px 40px!important;} .VPHero .image-container {block-size:240px!important;inline-size:240px!important;}}
+.VPHome .VPHero {padding-block:calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 1.5rem) 1rem;}
+.VPHome .VPHero .name {font-size:clamp(1.65rem,6.6vw,2.75rem);line-height:1.15;max-inline-size:none;}
+.VPHome .VPHero .name, .VPHome .VPHero .name .clip {font-weight:900;text-transform:uppercase;letter-spacing:.02em;color:var(--mw-text);-webkit-text-fill-color:var(--mw-text);background:none;}
+.VPHome .VPHero .tagline {padding-block-start:.375rem;font-size:1.125rem;line-height:1.4;color:var(--mw-text-dim);}
+.VPHome .VPHero .actions {padding-block-start:.75rem;}
 /* A Bauhaus band under the hero: three blocks in the primaries. */
-.VPHome .VPHero::after {content:'';display:block;block-size:14px;margin-block-start:48px;
+.VPHome .VPHero::after {content:'';display:block;block-size:5px;margin:1.25rem auto 0;max-inline-size:1152px;
  background:linear-gradient(90deg,var(--mw-blue) 0 50%,var(--mw-yellow) 50% 75%,var(--mw-red) 75% 100%);}
+.VPHome .VPFeatures .items {margin:-5px;}
+.VPHome .VPFeatures .item {padding:5px;}
+.VPHome .VPFeature .box {padding:.75rem .875rem;}
+.VPHome .VPFeature .details {padding-block-start:.125rem;line-height:1.35;}
 .VPFeature {border:var(--mw-rule) solid var(--mw-border-strong)!important;background:var(--mw-surface)!important;position:relative;transition:box-shadow .12s,transform .12s;}
-.VPFeature::before {content:'';position:absolute;inset-block-start:-2px;inset-inline:-2px;block-size:8px;background:var(--mw-blue);}
+.VPFeature::before {content:'';position:absolute;inset-block-start:-2px;inset-inline:-2px;block-size:3px;background:var(--mw-blue);}
 .VPFeatures .item:nth-child(3n+2) .VPFeature::before {background:var(--mw-yellow);}
 .VPFeatures .item:nth-child(3n) .VPFeature::before {background:var(--mw-red);}
 .VPFeature.link:hover {box-shadow:6px 6px 0 0 var(--mw-shadow-ink);transform:translate(-3px,-3px);}
@@ -253,7 +253,9 @@ body {font-feature-settings:'kern' 1;}
 .VPFeature .details {color:var(--mw-text-dim)!important;}
 .VPFeature .link-text-value {color:var(--mw-link)!important;font-weight:700;}
 .VPFeature .icon {border-radius:0!important;background:var(--mw-bg-sink)!important;border:var(--mw-rule) solid var(--mw-border-strong);}
-.VPHome .vp-doc {padding-block-start:2rem;}
+.VPHome {position:relative;margin-block-end:3rem;}
+.VPHome .vp-doc {padding-block-start:1rem;}
+.VPHome .vp-doc img.mw-shot {max-inline-size:min(100%,52rem);margin-block:0 1.25rem;}
 .mw-shot {border:var(--mw-rule-heavy) solid var(--mw-border-strong);box-shadow:8px 8px 0 0 var(--mw-blue);display:block;inline-size:100%;block-size:auto;margin-block:1rem 2rem;}
 
 /* ── 404 ────────────────────────────────────────────────────────────────── */
