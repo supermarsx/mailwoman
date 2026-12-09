@@ -161,6 +161,7 @@ export const CONFIRM_FIRST_KEYS: readonly string[] = [
   'mail.reader.unsafeHtmlMode',
   'mail.replyCopyToOriginal',
   'mail.replyFrom.headerPriority',
+  'mail.replyFrom.useVirtualIdentity',
   'mail.replyFromMode',
   'mail.replyImageTrustedDomains',
   'mail.replyImages',

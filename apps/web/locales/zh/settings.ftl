@@ -99,6 +99,8 @@ settings-sig-error-generic = 无法保存签名。
 
 # Identities
 settings-ident-title = 发件身份
+settings-ident-virtual-reply = 回复时使用已授权的别名
+settings-ident-virtual-reply-help = 如果原始投递地址已获授权发送邮件且没有已保存的发件身份，则使用该地址。此地址仅用于本次回复。
 settings-ident-intro = 发送邮件时使用的名称和地址。每个发件身份都可以使用自己的签名。
 settings-ident-new = 新建发件身份
 settings-ident-name-label = 显示名称

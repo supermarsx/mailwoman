@@ -67,6 +67,8 @@ These preferences belong to the account you are signed in with. While a linked m
 
 ## Identities
 
+Turn on **Use authorized aliases for replies** to keep the original delivery address as From when reply matching is enabled, the address has no saved identity, and your mailbox can send from it. The address is kept with that draft.
+
 ![The Identities list with two identities, the first marked Default, and markers 1 to 4 on the buttons of the second.](/screenshots/user-settings/account-identities.webp){.mw-crop}
 
 1. **Make default** makes this identity your default sender.

@@ -101,6 +101,8 @@ settings-sig-error-generic = De handtekening kon niet worden opgeslagen.
 
 # Identities
 settings-ident-title = Identiteiten
+settings-ident-virtual-reply = Geautoriseerde aliassen gebruiken voor antwoorden
+settings-ident-virtual-reply-help = Gebruik het oorspronkelijke afleveradres als het mag verzenden en geen opgeslagen identiteit heeft. Dit geldt alleen voor het antwoord.
 settings-ident-intro = De naam en het adres waarmee u verzendt. Elke identiteit kan een eigen handtekening gebruiken.
 settings-ident-new = Nieuwe identiteit
 settings-ident-name-label = Weergavenaam

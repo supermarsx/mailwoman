@@ -290,6 +290,35 @@ describe('Compose', () => {
     await allowSendChecks({ 'mail.replyFromMode': { value: 'default', source: 'user', locked: false } });
     expect(from).toHaveValue('id1');
   });
+  it.each([true, false])('uses a virtual reply sender only when authorized (%s)', async (authorized) => {
+    const alias = 'inbox+project@corp.example';
+    const initial = { mode: 'reply' as const, to: 'alice@outside.test', cc: '', subject: 'Re: Plans', bodyText: 'Q', bodyHtml: '<p>Q</p>', inReplyTo: [], references: [], attachments: [], quotesDecrypted: false, received: { to: [], cc: [], headers: { 'x-original-to': [alias] } } };
+    const resolve = vi.fn(() => authorized ? json({ email: alias, identityId: null }) : json({}, 403));
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/account/sender/resolve')) return resolve();
+      if (url.endsWith('/api/me')) return json({ accountId: 'acct1', username: 'me@example.org', storageAuthority: 'test-storage-authority-acct1' });
+      return json({}, init?.method === 'POST' ? 405 : 404);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      const app = createOwnedAppState(makeClient({ identities: IDENTITIES }));
+      await app.login({ username: 'me@example.org', password: 'p' });
+      await app.loadIdentities();
+      await allowSendChecks({ 'mail.replyFrom.useVirtualIdentity': { value: true, source: 'user', locked: false }, 'realtime.actions.preferWebSocket': { value: false, source: 'user', locked: false } });
+      render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined} initial={initial}/></AppContext.Provider>);
+      await waitFor(() => expect(resolve).toHaveBeenCalledOnce(), { timeout: 2500 });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled(), { timeout: 2500 });
+      expect(app.identities()).toEqual(IDENTITIES);
+      expect(fetcher.mock.calls.some(([url]) => url.includes('/api/account/identities'))).toBe(false);
+      if (authorized) {
+        expect(screen.getByLabelText(/^From address for this message/)).toHaveValue(alias);
+      } else {
+        expect(screen.queryByLabelText(/^From address for this message/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'From' }));
+        expect(screen.getByLabelText('From')).toHaveValue('id1');
+      }
+    } finally { vi.unstubAllGlobals(); }
+  }, 15_000);
   it('offers the sending identities once loaded', async () => {
     const { app } = renderWithApp(() => <Compose onClose={() => undefined} />, { identities: IDENTITIES });
     await app.loadIdentities();

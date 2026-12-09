@@ -3237,6 +3237,14 @@ pub static REGISTRY: &[SettingDef] = &[
         "which message headers name the address a reply is sent from, in order: Delivered-To, X-Original-To, Envelope-To, X-Forwarded-To, Resent-To, To, Cc"
     ),
     def!(
+        "mail.replyFrom.useVirtualIdentity",
+        Kind::Bool,
+        "false",
+        GDU,
+        "mail",
+        "use an authorized original delivery address as the From address of a reply when it has no saved identity"
+    ),
+    def!(
         "mail.modifierSelection",
         Kind::Bool,
         "true",

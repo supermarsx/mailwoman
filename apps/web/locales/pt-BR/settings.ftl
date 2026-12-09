@@ -101,6 +101,8 @@ settings-sig-error-generic = Não foi possível salvar a assinatura.
 
 # Identities
 settings-ident-title = Identidades
+settings-ident-virtual-reply = Usar aliases autorizados nas respostas
+settings-ident-virtual-reply-help = Usa o endereço de entrega original se ele puder enviar e-mails e não tiver uma identidade salva. Aplica-se apenas à resposta.
 settings-ident-intro = O nome e o endereço com que você envia. Cada identidade pode usar sua própria assinatura.
 settings-ident-new = Nova identidade
 settings-ident-name-label = Nome de exibição

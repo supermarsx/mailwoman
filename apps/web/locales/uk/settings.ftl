@@ -105,6 +105,8 @@ settings-sig-error-generic = Не вдалося зберегти підпис.
 
 # Identities
 settings-ident-title = Профілі відправника
+settings-ident-virtual-reply = Використовувати дозволені псевдоніми для відповідей
+settings-ident-virtual-reply-help = Використовує початкову адресу доставки, якщо з неї дозволено надсилати пошту й вона не має збереженого профілю. Діє лише для відповіді.
 settings-ident-intro = Ім'я та адреса, від яких ви надсилаєте пошту. Кожен профіль відправника може мати власний підпис.
 settings-ident-new = Новий профіль відправника
 settings-ident-name-label = Відображуване ім'я

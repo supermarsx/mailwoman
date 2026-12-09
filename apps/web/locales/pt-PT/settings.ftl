@@ -120,6 +120,8 @@ settings-sig-save-failed = Não foi possível guardar a assinatura. { $reason }
 
 # Identities
 settings-ident-title = Identidades
+settings-ident-virtual-reply = Usar aliases autorizados nas respostas
+settings-ident-virtual-reply-help = Usa o endereço de entrega original se estiver autorizado a enviar correio e não tiver uma identidade guardada. Aplica-se apenas à resposta.
 settings-ident-intro = Crie identidades com nomes, endereços e assinaturas próprios. Os endereços de envio têm de ser permitidos pelo fornecedor de correio ou pelo administrador.
 settings-ident-new = Nova identidade
 settings-ident-name-label = Nome a apresentar

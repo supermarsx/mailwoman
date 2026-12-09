@@ -15,11 +15,14 @@ import * as entity from './entityTable.css.ts';
 import * as ux from '../Admin/shell/ux.css.ts';
 import {Icon} from '../../components/Icon.tsx';
 import { RectificationBanner } from './RectificationBanner.tsx';
+import { ToggleRow } from './layout/rows.tsx';
+import { useSetting } from './useSetting.ts';
 export interface IdentitiesProps { service?:SettingsService }
 export function Identities(props:IdentitiesProps):JSX.Element {
  return <PersonalAccountBoundary>{()=> <OwnedIdentities {...props}/>}</PersonalAccountBoundary>;
 }
 function OwnedIdentities(props:IdentitiesProps):JSX.Element {
+ const virtualReplyIdentity=useSetting<boolean>('mail.replyFrom.useVirtualIdentity',false);
  const service=props.service??new SettingsService();const navigation=useEntityNavigation('identities');const [identities,{refetch,refreshing}]=createKeptResource('identities',()=>service.listIdentities());const [working,setBusy]=createSignal(false);
  // A kept list is read-only until this visit's answer: every write control already follows `busy()`.
  const busy=():boolean=>working()||refreshing();const removal=createConfirm();const [variantBase,setVariantBase]=createSignal<Identity|undefined>();const [choosing,setChoosing]=createSignal<string>();
@@ -41,6 +44,7 @@ function OwnedIdentities(props:IdentitiesProps):JSX.Element {
   if(!await removal.ask({title:t('settings-ident-delete-title',{email:identity.email}),body:t(identity.isDefault?'settings-ident-delete-default-body':'settings-ident-delete-body'),confirmLabel:t('settings-delete'),testId:'identity-delete-confirm'}))return;await perform(identity.id);}
  return <><RectificationBanner/><Show when={editor()} keyed fallback={<section id="identities-card" class={css.section} aria-labelledby="identities-card-title" aria-busy={busy()}>
       <div class={table.header}><div class={table.headerText}><h2 id="identities-card-title" class={css.heading}>{t('settings-ident-title')}</h2><p class={css.meta}>{t('settings-ident-intro')}</p></div><button type="button" class={`${css.button} ${table.addButton}`} disabled={busy()} onClick={()=>void open()}><Icon name="plus"/>{t('settings-ident-new')}</button></div>
+      <ToggleRow id="reply-virtual-identity" label={t('settings-ident-virtual-reply')} help={t('settings-ident-virtual-reply-help')} handle={virtualReplyIdentity}/>
       <Show when={identities.loading}><InlineLoading onRetry={()=>void refetch()}/></Show>
       <ul class={table.table} aria-label={t('settings-ident-title')} data-testid="identity-list">
         <For each={grouped()}>

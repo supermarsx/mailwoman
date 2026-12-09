@@ -123,6 +123,8 @@ settings-sig-save-failed = The signature could not be saved. { $reason }
 
 # Identities
 settings-ident-title = Identities
+settings-ident-virtual-reply = Use authorized aliases for replies
+settings-ident-virtual-reply-help = Use the original delivery address when it can send mail and has no saved identity. The address applies only to the reply.
 settings-ident-intro = Create identities with their own names, addresses and signatures. Sending addresses must be allowed by your mail provider or administrator.
 settings-ident-new = New identity
 settings-ident-name-label = Display name

@@ -159,6 +159,20 @@ function addressesFor(source: HeaderSource, received: ReceivedAddresses): readon
   return source === 'delivered-to' ? (received.delivered ?? []) : [];
 }
 
+/** Only an unambiguous delivery header can supply a virtual sender. */
+export function virtualReplyAddress(
+  received: ReceivedAddresses,
+  priority: readonly HeaderSource[],
+  choice: ReplyIdentityChoice,
+): string | undefined {
+  for (const source of priority) {
+    if (source === choice.source && (choice.reason === 'match' || source === 'to' || source === 'cc')) return;
+    if (source === 'to' || source === 'cc') continue;
+    const addresses = [...new Set(addressesFor(source, received).map(bareAddress).filter(Boolean))];
+    if (addresses.length > 0) return addresses.length === 1 ? addresses[0] : undefined;
+  }
+}
+
 export function chooseReplyIdentity(
   identities: readonly FromCandidate[],
   received: ReceivedAddresses,

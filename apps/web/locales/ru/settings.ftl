@@ -105,6 +105,8 @@ settings-sig-error-generic = Не удалось сохранить подпис
 
 # Identities
 settings-ident-title = Профили отправителя
+settings-ident-virtual-reply = Использовать разрешённые псевдонимы для ответов
+settings-ident-virtual-reply-help = Используется исходный адрес доставки, если с него разрешено отправлять почту и для него нет сохранённого профиля. Это относится только к ответу.
 settings-ident-intro = Имя и адрес, от которых вы отправляете почту. У каждого профиля может быть своя подпись.
 settings-ident-new = Новый профиль отправителя
 settings-ident-name-label = Отображаемое имя

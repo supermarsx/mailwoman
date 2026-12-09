@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseReplyIdentity, matchesPattern, parseHeaderPriority, type FromCandidate } from './replyIdentity.ts';
+import { chooseReplyIdentity, DEFAULT_HEADER_PRIORITY, matchesPattern, parseHeaderPriority, virtualReplyAddress, type FromCandidate } from './replyIdentity.ts';
 
 const work: FromCandidate = { id: 'work', email: 'me@work.example', isDefault: true };
 const home: FromCandidate = { id: 'home', email: 'Me@Home.example' };
@@ -93,4 +93,14 @@ describe('parseHeaderPriority', () => {
   it('reads names case-insensitively, drops unknowns and repeats, and keeps order', () => {
     expect(parseHeaderPriority(['CC', 'X-Forwarded-To', 'cc', 'bogus', 'Delivered-To'])).toEqual(['cc', 'x-forwarded-to', 'delivered-to']);
   });
+});
+
+it('resolves only one delivery address and preserves higher-priority saved matches', () => {
+  const candidate = 'project@elsewhere.test';
+  const received = { to: ['list@elsewhere.test'], headers: { 'x-original-to': [candidate, candidate.toUpperCase()] } };
+  const proposed = (input: typeof received, priority = DEFAULT_HEADER_PRIORITY) =>
+    virtualReplyAddress(input, priority, chooseReplyIdentity(all, input, 'match', priority));
+  expect(proposed(received)).toBe(candidate);
+  expect(proposed({ ...received, headers: { 'x-original-to': [candidate, 'other@elsewhere.test'] } })).toBeUndefined();
+  expect(proposed({ ...received, to: [work.email] }, ['to', 'x-original-to'])).toBeUndefined();
 });

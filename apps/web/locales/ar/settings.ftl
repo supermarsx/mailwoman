@@ -97,6 +97,8 @@ settings-sig-error-name = أعطِ التوقيع اسماً.
 settings-sig-error-generic = تعذّر حفظ التوقيع.
 
 settings-ident-title = الهويات
+settings-ident-virtual-reply = استخدام اسم مستعار للإرسال في الردود
+settings-ident-virtual-reply-help = استخدم عنوان التسليم الأصلي المصرح به للإرسال إذا لم تكن له هوية محفوظة. ينطبق هذا على الرد فقط.
 settings-ident-intro = الاسم والعنوان اللذان ترسل بهما. يمكن لكل هوية استخدام توقيعها.
 settings-ident-new = هوية جديدة
 settings-ident-name-label = الاسم المعروض

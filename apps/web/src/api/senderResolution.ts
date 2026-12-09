@@ -4,13 +4,13 @@ import {preferenceAccountIsCurrent,type PreferenceAccount} from './accountPrefer
 import {isMailbox} from './jmap.ts';
 import {t} from '../i18n/index.ts';
 
-/** Resolve each explicit send against current server authority, never a cached identity. */
-export async function resolveSender(email:string,owner:PreferenceAccount|null):Promise<{email:string;identityId:string|null}>{
+/** Resolve a sender against current server authority. */
+export async function resolveSender(email:string,owner:PreferenceAccount|null,signal?:AbortSignal):Promise<{email:string;identityId:string|null}>{
  const value=email.trim();
  if(!isMailbox(value))throw new Error(t('mail-compose-from-invalid'));
  if(!owner?.storageAuthority||!preferenceAccountIsCurrent(owner))throw new Error(t('mail-compose-account-changed'));
  let response:Response;
- try {response=await apiFetch(withBase('/api/account/sender/resolve'),{method:'POST',headers:{'content-type':'application/json','x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':owner.storageAuthority},body:JSON.stringify({email:value})});}
+ try {response=await apiFetch(withBase('/api/account/sender/resolve'),{method:'POST',headers:{'content-type':'application/json','x-mailwoman-account':owner.id,'x-mailwoman-storage-authority':owner.storageAuthority},body:JSON.stringify({email:value}),...(signal?{signal}:{})});}
  catch {throw new Error(t('mail-compose-from-unavailable'));}
  if(!preferenceAccountIsCurrent(owner))throw new Error(t('mail-compose-account-changed'));
  if(!response.ok)throw new Error(t(response.status===403?'mail-compose-from-refused':'mail-compose-from-unavailable'));
