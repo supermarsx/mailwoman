@@ -350,6 +350,33 @@ describe('appearance sync — pushing changes', () => {
     expect(f.saved[0]?.density).toBe('relaxed');
   });
 
+  it('finishes the first PUT before sending the latest debounced value', async () => {
+    vi.useFakeTimers();
+    const s = slice();
+    const initial = s.appearancePrefs();
+    let server = initial;
+    let release!: () => void;
+    const first = new Promise<void>(resolve => { release = resolve; });
+    const save = vi.fn(async (prefs: AppearancePrefs) => {
+      if (prefs.theme === 'ocean-dark') await first;
+      server = prefs;
+      return prefs.theme === 'ocean-dark' ? 101 : 102;
+    });
+    const sync = createAppearanceSync(s, { api: { load: async () => stored(initial, 100), save, reset: async () => undefined }, debounceMs: 600 });
+    try {
+      await sync.start();
+      s.setTheme('ocean-dark');
+      await vi.advanceTimersByTimeAsync(600);
+      s.setTheme('plum-dark');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(save.mock.calls.map(([prefs]) => prefs.theme)).toEqual(['ocean-dark']);
+      release();
+      await sync.flush();
+      expect(save.mock.calls.map(([prefs]) => prefs.theme)).toEqual(['ocean-dark', 'plum-dark']);
+      expect(server.theme).toBe('plum-dark');
+    } finally { sync.stop(); }
+  });
+
   it('stop() discards queued writes before authentication can change', async () => {
     const s = slice();
     const f = fakeApi(stored(null, null));
@@ -625,6 +652,7 @@ describe('a pick made just before the page goes away (t39 C7)', () => {
 
 describe('a write the browser dropped on the way out (t39 C7, Chromium)', () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.useRealTimers());
 
   function droppingApi(server: { appearance: unknown; updatedAt: number | null }): { api: AppearancePrefsApi; saved: AppearancePrefs[] } {
     const saved: AppearancePrefs[] = [];
@@ -661,6 +689,67 @@ describe('a write the browser dropped on the way out (t39 C7, Chromium)', () => 
     await createAppearanceSync(second, { api: f.api, debounceMs: 600, serverWins: true }).start();
     expect(f.saved.map((p) => p.theme)).toEqual(['ocean-dark']);
     expect(second.theme()).toBe('ocean-dark');
+  });
+
+  it('replays a normal PUT that was already in flight when the page unloaded', async () => {
+    vi.useFakeTimers();
+    const first = slice();
+    const original = first.appearancePrefs();
+    const markKey = () => 'mw.theme.in-flight-reload';
+    const sent = vi.fn((_prefs: AppearancePrefs) => new Promise<number>(() => undefined));
+    const a = createAppearanceSync(first, { api: { load: async () => stored(original, 100), save: sent, reset: async () => undefined }, markKey });
+    await a.start();
+    first.setTheme('ocean-dark');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent.mock.calls.map(([prefs]) => prefs.theme)).toEqual(['ocean-dark']);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sent).toHaveBeenCalledOnce();
+    a.stop();
+
+    const f = fakeApi(stored(original, 100));
+    const second = slice();
+    const b = createAppearanceSync(second, {api: f.api, markKey, serverWins: true});
+    try {
+      await b.start();
+      expect(f.saved.map(prefs => prefs.theme)).toEqual(['ocean-dark']);
+      expect(second.theme()).toBe('ocean-dark');
+      expect(localStorage.getItem(`${markKey()}:pending`)).toBeNull();
+    } finally { b.stop(); }
+  });
+
+  it('keeps the newer exit edit when the preceding PUT is acknowledged during pagehide', async () => {
+    vi.useFakeTimers();
+    const first = slice();
+    const original = first.appearancePrefs();
+    const markKey = () => 'mw.theme.queued-reload';
+    let finish!: (stamp: number) => void;
+    let server = stored(original, 100);
+    const save = vi.fn(async (prefs: AppearancePrefs, options?: {keepalive?: boolean}) => {
+      if (options?.keepalive) return new Promise<number>(() => undefined);
+      const stamp = await new Promise<number>(resolve => { finish = resolve; });
+      server = stored(prefs, stamp);
+      return stamp;
+    });
+    const a = createAppearanceSync(first, { api: { load: async () => server, save, reset: async () => undefined }, markKey });
+    await a.start();
+    first.setTheme('ocean-dark');
+    await vi.advanceTimersByTimeAsync(600);
+    first.setTheme('plum-dark');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(save).toHaveBeenCalledOnce();
+    finish(101);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save.mock.calls.map(([prefs, options]) => [prefs.theme, options?.keepalive])).toEqual([['ocean-dark', undefined], ['plum-dark', true]]);
+    a.stop();
+
+    const f = fakeApi(server);
+    const second = slice();
+    const b = createAppearanceSync(second, {api: f.api, markKey, serverWins: true});
+    try {
+      await b.start();
+      expect(f.saved.map(prefs => prefs.theme)).toEqual(['plum-dark']);
+      expect(second.theme()).toBe('plum-dark');
+    } finally { b.stop(); }
   });
 
   it('adopts the server instead when it took a newer value since', async () => {

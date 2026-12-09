@@ -303,7 +303,10 @@ export function createAppearanceSync(
   let deployment: DeploymentAppearance | null = null;
   let unsubscribe: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending: Promise<void> = Promise.resolve();
+  let flight: Promise<void> | undefined;
+  let queued = false;
+  let queuedKeepalive = false;
+  let exitWrite: PendingWrite | null = null;
   // Counts local edits so an edit made WHILE the initial GET is in flight is not
   // overwritten by the response it raced.
   let localEdits = 0;
@@ -326,14 +329,30 @@ export function createAppearanceSync(
     writeMark(mark, markKey());
   }
 
-  async function push(keepalive = false): Promise<void> {
-    if (!active || !loaded || !allowed()) return;
-    const epoch = generation;
+  function rememberExitWrite(value: PendingWrite | null): void {
+    exitWrite = value;
+    writePending(markKey(), value);
+  }
+
+  function acknowledgeExitWrite(payload: string, updatedAt: number | null): void {
+    if (!exitWrite) return;
+    const stored = readPending(markKey());
+    if (stored?.prefs !== exitWrite.prefs || stored.base !== exitWrite.base) {
+      exitWrite = null;
+      return;
+    }
+    // An older write can complete while a newer edit is waiting to leave the
+    // page. Carry forward the acknowledged baseline and keep the newer edit.
+    rememberExitWrite(exitWrite.prefs === payload ? null : { ...exitWrite, base: updatedAt });
+  }
+
+  async function saveCurrent(epoch: number, keepalive: boolean): Promise<void> {
     const current = prefs.appearancePrefs();
     const payload = serialize(current);
     // Already up there (including the value we just adopted FROM the server —
     // this is what stops an adopt from echoing straight back as a write).
     if (mark !== null && mark.prefs === payload) {
+      acknowledgeExitWrite(payload, mark.updatedAt);
       setStatus('synced');
       return;
     }
@@ -341,7 +360,7 @@ export function createAppearanceSync(
       const updatedAt = await api.save(current, keepalive ? { keepalive: true } : undefined);
       if (epoch !== generation || !active || !allowed()) return;
       markSynced(current, updatedAt);
-      writePending(markKey(), null);
+      acknowledgeExitWrite(payload, updatedAt);
       setStatus('synced');
     } catch (e) {
       if (epoch !== generation || !active || !allowed()) return;
@@ -351,11 +370,38 @@ export function createAppearanceSync(
     }
   }
 
+  function push(keepalive = false): Promise<void> {
+    if (!active || !loaded || !allowed()) return Promise.resolve();
+    if (flight) {
+      queued = true;
+      queuedKeepalive ||= keepalive;
+      return flight;
+    }
+    const epoch = generation;
+    // The PUT replaces the full preference blob. Send the latest edit only
+    // after its predecessor finishes, so an older value cannot land last.
+    const run = async (): Promise<void> => {
+      let nextKeepalive = keepalive;
+      try {
+        do {
+          queued = false;
+          queuedKeepalive = false;
+          await saveCurrent(epoch, nextKeepalive);
+          nextKeepalive = queuedKeepalive;
+        } while (epoch === generation && active && allowed() && queued);
+      } finally {
+        if (epoch === generation) flight = undefined;
+      }
+    };
+    flight = run();
+    return flight;
+  }
+
   function schedulePush(): void {
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
-      pending = push();
+      void push();
     }, debounceMs);
   }
 
@@ -370,11 +416,14 @@ export function createAppearanceSync(
   // kept in localStorage and sent by the next `start()`, unless the server has
   // taken a newer value since.
   function flushOnHide(): void {
-    if (timer === undefined) return;
+    if (!active || !allowed() || (timer === undefined && !flight)) return;
+    const waiting = timer !== undefined || queued;
     clearTimeout(timer);
     timer = undefined;
-    writePending(markKey(), { prefs: serialize(prefs.appearancePrefs()), base: mark?.updatedAt ?? null });
-    pending = push(true);
+    rememberExitWrite({ prefs: serialize(prefs.appearancePrefs()), base: mark?.updatedAt ?? null });
+    // An in-flight PUT may still land. Keep its replay record, without
+    // issuing another request for the same value during page teardown.
+    if (waiting) void push(true);
   }
   let stopHide: (() => void) | null = null;
   function listenForHide(on: boolean): void {
@@ -437,18 +486,18 @@ export function createAppearanceSync(
     // device wrote since).
     const left = readPending(markKey());
     if (left !== null) {
-      writePending(markKey(), null);
       const serverNewer = stored.updatedAt !== null && (left.base === null ? stored.appearance !== null : stored.updatedAt > left.base);
       if (!serverNewer && localEdits === 0) {
         try {
           prefs.setAppearancePrefs(JSON.parse(left.prefs) as Partial<AppearancePrefs>);
-          pending = push();
-          await pending;
+          exitWrite = left;
+          await push();
           return;
         } catch {
           /* unreadable: reconcile as usual */
         }
       }
+      rememberExitWrite(null);
     }
 
     const local = prefs.appearancePrefs();
@@ -468,8 +517,7 @@ export function createAppearanceSync(
     if (editedDuringLoad && stored.appearance !== null) {
       const changed = Object.fromEntries(Object.entries(local).filter(([key, value]) => JSON.stringify(initial[key as keyof AppearancePrefs]) !== JSON.stringify(value)));
       prefs.setAppearancePrefs({...stored.appearance as Partial<AppearancePrefs>, ...changed});
-      pending = push();
-      await pending;
+      await push();
       return;
     }
     if (adopt) {
@@ -482,8 +530,7 @@ export function createAppearanceSync(
     }
     // Nothing stored, unsynced local edits the server has not superseded, or an
     // edit that raced the load: this device's set is the newer one.
-    pending = push();
-    await pending;
+    await push();
   }
 
   return {
@@ -491,9 +538,9 @@ export function createAppearanceSync(
     async refresh() {
       if(!active||!loaded||!allowed())return;
       const epoch=generation;
-      await pending;
+      await flight;
       if(timer!==undefined&&mark?.prefs===serialize(prefs.appearancePrefs())){clearTimeout(timer);timer=undefined;}
-      if(epoch!==generation||!active||!allowed()||timer!==undefined||mark?.prefs!==serialize(prefs.appearancePrefs()))return;
+      if(epoch!==generation||!active||!allowed()||flight||timer!==undefined||mark?.prefs!==serialize(prefs.appearancePrefs()))return;
       const edits=localEdits;
       try {
         const stored=await api.load();
@@ -513,6 +560,10 @@ export function createAppearanceSync(
       generation += 1;
       active = false;
       loaded = false;
+      flight = undefined;
+      queued = false;
+      queuedKeepalive = false;
+      exitWrite = null;
       listenForHide(false);
       unsubscribe?.();
       unsubscribe = null;
@@ -531,9 +582,10 @@ export function createAppearanceSync(
       if (timer !== undefined) {
         clearTimeout(timer);
         timer = undefined;
-        pending = push();
+        await push();
+      } else {
+        await flight;
       }
-      await pending;
     },
     async reset() {
       if (!active || !allowed()) return;
