@@ -1727,16 +1727,15 @@ export function Compose(props: DraftAttachmentHandlers & {
                 tabindex={-1}
                 aria-selected={acIndex()===index()}
                 class="compose__ac-item"
+                title={s.email}
                 data-testid="contact-suggestion"
                 onPointerDown={e=>e.preventDefault()}
                 onMouseDown={e=>e.preventDefault()}
                 onPointerMove={()=>setAcIndex(index())}
                 onClick={()=>insertRecipient(field,s.display)}
               >
-                <span class="compose__ac-name">{s.name.length > 0 ? s.name : s.email}</span>
-                <Show when={s.name.length > 0}>
-                  <span class="compose__ac-email">{s.email}</span>
-                </Show>
+                <Show when={s.name.trim() && s.name.trim() !== s.email}><bdi class="compose__ac-name">{s.name}</bdi></Show>
+                <bdi class="compose__ac-email">{s.email}</bdi>
               </button>
             </li>
           )}

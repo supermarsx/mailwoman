@@ -92,15 +92,16 @@ export function DirectorySearch(props: DirectorySearchProps): JSX.Element {
                 role="option"
                 aria-selected="false"
                 data-gal-dn={entry.dn}
+                title={entry.mail}
                 onClick={() => props.onPick(entry)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') props.onPick(entry);
                 }}
                 tabindex={0}
               >
-                <span>
-                  <span class={css.optName}>{entry.displayName}</span>{' '}
-                  <span class={css.optMail}>{entry.mail}</span>
+                <span class={css.optContact}>
+                  <Show when={entry.displayName.trim() && entry.displayName.trim() !== entry.mail}><bdi class={css.optName}>{entry.displayName}</bdi></Show>
+                  <bdi class={css.optMail}>{entry.mail}</bdi>
                 </span>
                 <Show when={entry.isGroup}>
                   <span class={css.badge} data-testid="group-badge">

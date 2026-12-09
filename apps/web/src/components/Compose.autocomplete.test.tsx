@@ -89,6 +89,26 @@ function contactsClient(remoteCards:ContactCard[]=[]): Client {
 }
 
 describe('Compose contacts autocomplete', () => {
+  it('distinguishes people who share a name by address in To, Cc and Bcc', async () => {
+    const app = createAppState(contactsClient([
+      card('alex-work', 'Alex', 'Rivera', 'alex@work.example', false),
+      card('alex-home', 'Alex', 'Rivera', 'alex@home.example', false),
+    ]));
+    render(() => <AppContext.Provider value={app}><Compose onClose={() => undefined}/></AppContext.Provider>);
+    await app.loadContacts();
+    fireEvent.click(screen.getByTestId('compose-show-cc-bcc'));
+    for (const name of ['To', 'Cc', 'Bcc']) {
+      const input = screen.getByRole('combobox', { name }) as HTMLInputElement;
+      input.focus();
+      fireEvent.input(input, { target: { value: 'alex' } });
+      const work = await screen.findByRole('option', { name: /Alex Rivera.*alex@work\.example/i });
+      const home = screen.getByRole('option', { name: /Alex Rivera.*alex@home\.example/i });
+      expect(work).toHaveTextContent('alex@work.example');
+      expect(home).toHaveTextContent('alex@home.example');
+      fireEvent.click(work);
+      expect(recipientValue(input)).toContain('alex@work.example');
+    }
+  });
   it('confirms typed mailboxes with Enter and keeps each recipient field ready for the next address',async()=>{
     const client=contactsClient();const app=createAppState(client);const close=vi.fn();
     render(()=><AppContext.Provider value={app}><Compose onClose={close}/></AppContext.Provider>);

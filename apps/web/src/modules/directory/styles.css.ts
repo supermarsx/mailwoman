@@ -76,8 +76,10 @@ export const option = style({
   },
 });
 
+export const optContact = style({ display: 'grid', gap: '0.125rem', minWidth: 0, overflowWrap: 'anywhere' });
 export const optName = style({ fontSize: '0.9rem', fontWeight: 600 });
-export const optMail = style({ fontSize: '0.78rem', color: vars.color.textDim });
+export const optMail = style({ fontSize: '0.78rem', color: vars.color.textDim,
+  selectors: { '&:only-child': { color: vars.color.text, fontSize: '0.9rem' } } });
 
 export const badge = style({
   fontSize: '0.68rem',
