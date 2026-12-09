@@ -36,6 +36,15 @@ From then on, the mail client opens only through `https://<your server>/<segment
 
 Treat the segment as a shared secret that keeps casual visitors and scanners away, not as a sign-in: anyone who learns the address can use it.
 
+## Schedule private address rotation
+
+Rotation is off by default. In **Security centre → Client access**, enable the private address, then enable rotation and choose an interval of 1 hour to 365 days. Mailwoman uses the deployment’s configured public URL and generates a new private address when the rotation is due.
+
+- **Email** queues the new address for the configured mailbox through the server’s system email service. Set up that service before enabling email delivery. The new address becomes active when the email is queued, so it may take a little longer to arrive.
+- **File** writes the URL on one line to the absolute path configured in `MW_CLIENT_ACCESS_ROTATION_FILE`. Choose a private directory writable by the Mailwoman service, outside any public web directory. With multiple server replicas, mount the same private destination at that path on each replica. Enabling file delivery queues a write of the current address. If publication fails, the console shows the pending delivery and Mailwoman retries the write. [Environment settings](/reference/environment)
+
+Set `MW_PUBLIC_URL` to the canonical public URL before enabling unattended rotation. Keep the administration console address available to recover the current URL if a delivery fails. Share the private address only with the people who need it.
+
 ## Require a pre-shared key
 
 1. Tick **Require a pre-shared key**.
@@ -52,7 +61,7 @@ With both controls on, people open the private address and then enter the key.
 
 After someone passes the step, the browser receives a cookie (HttpOnly, SameSite=Strict, Secure over HTTPS) that admits it for the **Client access grant lifetime (hours)**: 1 to 168, default 24. Returning to the private address with a valid grant goes straight to the mail client and does not extend the grant.
 
-Saving any change on this tab ends all existing grants: everyone passes the step again. Existing mailbox sessions are not signed out.
+Changing entry requirements or rotating the address ends existing grants. Everyone passes the entry step again, and existing mailbox sessions stay signed in. Editing the schedule alone preserves grants and the current address.
 
 ## What is not covered
 
@@ -71,7 +80,7 @@ It is not a firewall: it does not stop anyone from reaching these addresses, and
 | Symptom | Cause | Fix |
 |---|---|---|
 | People get "Not found" on the usual address | **Require a private client address** is on. | Give them the private address. |
-| Everyone has to enter the key again | A change was saved on this tab, or the grant lifetime passed. | Expected; ask them to enter it again. |
+| Everyone has to enter the key again | An entry requirement changed, the private address rotated, or the grant expired. | Open the current private address and enter the key again. |
 | The key page says "Please wait before trying again." | Too many attempts from the address, or the address is locked. | Wait, or see [Temporary sign-in locks](./signin-locks.md). |
 
 ## Related

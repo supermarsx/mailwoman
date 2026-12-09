@@ -13,6 +13,7 @@ Where the server listens, what it advertises, and how it treats the connection i
 | [`MW_BIND`](../admin/configuration.md#mw-bind) | listen address |
 | [`MW_BASE_PATH`](../admin/configuration.md#mw-base-path) | URL prefix of every route, the console included |
 | [`MW_PUBLIC_URL`](../admin/configuration.md#mw-public-url) | canonical external origin (cookies, WebAuthn, OAuth) |
+| [`MW_CLIENT_ACCESS_ROTATION_FILE`](../admin/configuration.md#mw-client-access-rotation-file) | absolute path to the private client access rotation file |
 | [`MW_TRUSTED_PROXIES`](../admin/configuration.md#mw-trusted-proxies) | peers that may set the client address and scheme |
 | [`MW_FORWARDED_MODE`](../admin/configuration.md#mw-forwarded-mode) | which forwarding headers are read from trusted peers |
 | [`MW_PROXY_PROTOCOL`](../admin/configuration.md#mw-proxy-protocol) | accept the PROXY protocol from trusted peers |

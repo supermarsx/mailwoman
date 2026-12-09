@@ -7,6 +7,10 @@ import {canOpenSecurityTab,SECURITY_TABS} from './shell/securityNavigation.ts';
 import {createCan} from './shell/can.ts';
 import {anyDirty} from './shell/useDirtyGuard.ts';
 const view=(values:Partial<ClientAccessView>={}):ClientAccessView=>({pskEnabled:false,slugEnabled:false,slug:null,pskConfigured:false,grantHours:24,clientEntryPath:'/',...values});
+const rotationView=(values:Partial<ClientAccessView>={}):ClientAccessView=>view({
+ slugEnabled:true,slug:'private-mail',clientEntryPath:'/private-mail',rotation:null,
+ rotationPublicUrlConfigured:true,rotationEmailUnavailable:null,rotationFileAvailable:true,...values,
+});
 const api=(data:ClientAccessView,save:ClientAccessApi['save']=vi.fn()):ClientAccessApi=>({read:async()=>({data,etag:'"one"',status:200}),save});
 beforeAll(async()=>{await loadCatalog('admin');await loadCatalog('admin-security');});
 describe('client entry policy',()=>{
@@ -56,5 +60,54 @@ describe('client entry policy',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Save client access'}));expect(save).not.toHaveBeenCalled();
   finish({data:view({grantHours:72}),etag:'"new"',status:200});await waitFor(()=>expect(screen.getByLabelText('Client access grant lifetime (hours)')).toHaveValue(72));expect(anyDirty()).toBe(false);
   fireEvent.input(screen.getByLabelText('New pre-shared key'),{target:{value:'another unsaved key'}});expect(anyDirty()).toBe(true);mounted.unmount();expect(anyDirty()).toBe(false);
+ });
+ it('starts automatic rotation off and saves a day interval and email recipient with the current ETag',async()=>{
+  const rotation={intervalHours:48,delivery:{kind:'email',recipient:'ops@example.test'}} as const;
+  const save=vi.fn(async()=>({data:rotationView({rotation,nextRotationAt:'2030-01-02T03:04:05Z'}),etag:'"two"',status:200}));
+  render(()=><ClientAccess readOnly={false} api={api(rotationView(),save)}/>);
+  const toggle=await screen.findByLabelText('Change the client address on a schedule');
+  expect(toggle).not.toBeChecked();
+  expect(screen.queryByLabelText('Rotate every')).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(anyDirty()).toBe(true);
+  const submit=screen.getByRole('button',{name:'Save client access'});
+  expect(submit).toBeDisabled();
+  fireEvent.input(screen.getByLabelText('Rotate every'),{target:{value:'2'}});
+  fireEvent.input(screen.getByLabelText('Recipient email address'),{target:{value:'ops@example.test'}});
+  fireEvent.click(submit);
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(
+   {pskEnabled:false,slugEnabled:true,slug:'private-mail',grantHours:24,rotation},'"one"',
+  ));
+  expect(await screen.findByText(/Next scheduled rotation/)).toBeInTheDocument();
+  expect(anyDirty()).toBe(false);
+ });
+ it('uses the server-configured private file, and keeps rotation hours separate from the grant lifetime',async()=>{
+  const rotation={intervalHours:6,delivery:{kind:'file'}} as const;
+  const save=vi.fn(async()=>({data:rotationView({rotation,rotationDeliveryPending:true}),etag:'"two"',status:200}));
+  render(()=><ClientAccess readOnly={false} api={api(rotationView({rotationEmailUnavailable:'disabled'}),save)}/>);
+  fireEvent.click(await screen.findByLabelText('Change the client address on a schedule'));
+  expect(screen.queryByLabelText('Recipient email address')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Deliver the new address by')).toHaveValue('file');
+  fireEvent.change(screen.getByLabelText('Time unit'),{target:{value:'hours'}});
+  fireEvent.input(screen.getByLabelText('Rotate every'),{target:{value:'6'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save client access'}));
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({grantHours:24,rotation}),'"one"'));
+  expect(await screen.findByText('The server is finishing delivery of the new address.')).toBeInTheDocument();
+ });
+ it('lets an administrator turn off a schedule even when its delivery has become unavailable',async()=>{
+  const rotation={intervalHours:24,delivery:{kind:'file'}} as const;
+  const save=vi.fn(async()=>({data:rotationView(),etag:'"two"',status:200}));
+  render(()=><ClientAccess readOnly={false} api={api(rotationView({
+   rotation,rotationFileAvailable:false,rotationPublicUrlConfigured:false,
+  }),save)}/>);
+  const toggle=await screen.findByLabelText('Change the client address on a schedule');
+  expect(toggle).toBeChecked();
+  expect(screen.getByText('Configure a private output file on the server to use this option.')).toBeInTheDocument();
+  expect(screen.getByText('Configure the server’s public URL before enabling this schedule.')).toBeInTheDocument();
+  fireEvent.input(screen.getByLabelText('Rotate every'),{target:{value:'2'}});
+  expect(screen.getByRole('button',{name:'Save client access'})).toBeDisabled();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button',{name:'Save client access'}));
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({rotation:null}),'"one"'));
  });
 });

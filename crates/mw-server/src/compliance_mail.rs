@@ -128,6 +128,25 @@ pub(crate) async fn enqueue_with_html(
     text: &str,
     html: Option<&str>,
 ) -> Result<String, String> {
+    let row = prepare_delivery(state, event, recipient, subject, text, html).await?;
+    state
+        .store
+        .insert_compliance_record_once(&row)
+        .await
+        .map_err(|_| "Could not queue notification")?;
+    Ok(row.id)
+}
+
+/// Prepare the same sealed queue row when the delivery must commit with a
+/// separate change, such as a newly scheduled client-access URL.
+pub(crate) async fn prepare_delivery(
+    state: &AppState,
+    event: &str,
+    recipient: &str,
+    subject: &str,
+    text: &str,
+    html: Option<&str>,
+) -> Result<ComplianceRecord, String> {
     mw_smtp::validate_mailbox(recipient).map_err(|_| "Invalid notification recipient")?;
     if subject.chars().any(char::is_control)
         || subject.len() > 512
@@ -158,20 +177,14 @@ pub(crate) async fn enqueue_with_html(
         attempts: 0,
         error: String::new(),
     };
-    let row = ComplianceRecord {
+    Ok(ComplianceRecord {
         id: id.clone(),
         kind: PENDING.into(),
         name: event.into(),
         body_json: encode(state, &id, &mail)?,
         updated_by: "system".into(),
         updated_at: now(),
-    };
-    state
-        .store
-        .insert_compliance_record_once(&row)
-        .await
-        .map_err(|_| "Could not queue notification")?;
-    Ok(id)
+    })
 }
 #[derive(Clone, Debug)]
 struct Dial {
@@ -205,7 +218,7 @@ enum Delivery {
     Sent,
     Retry,
     Uncertain,
-    Suppressed,
+    Suppressed(&'static str),
 }
 fn mime(from: &str, mail: &Mail, id: &str) -> Vec<u8> {
     let mut words = Vec::new();
@@ -266,6 +279,14 @@ fn mime(from: &str, mail: &Mail, id: &str) -> Vec<u8> {
 }
 async fn deliver(state: &AppState, mail: &Mail, id: &str, event: &str) -> Result<Delivery, String> {
     let cfg = config(state).await?;
+    if !crate::client_access::mail_delivery_is_current(state, event, &mail.recipient)
+        .await
+        .map_err(|_| "Client access policy unavailable")?
+    {
+        return Ok(Delivery::Suppressed(
+            "Client access address or recipient has changed",
+        ));
+    }
     let value = |key: &str| cfg.get(key).and_then(Value::as_str).unwrap_or("");
     if cfg.get("compliance.mail.enabled") != Some(&json!(true)) {
         return Err("Outbound compliance email is disabled".into());
@@ -284,7 +305,9 @@ async fn deliver(state: &AppState, mail: &Mail, id: &str, event: &str) -> Result
         None
     };
     if gate.is_some_and(|key| cfg.get(key) != Some(&json!(true))) {
-        return Ok(Delivery::Suppressed);
+        return Ok(Delivery::Suppressed(
+            "Notification channel disabled before delivery",
+        ));
     }
     if value("compliance.mail.protocol") == "jmap" {
         let from = value("compliance.mail.from").trim();
@@ -468,7 +491,7 @@ async fn pass(state: &AppState) {
         let result = deliver(state, &mail, &old.id, &old.name).await;
         let outcome = match &result {
             Ok(Delivery::Sent) => "accepted",
-            Ok(Delivery::Suppressed) => "skipped",
+            Ok(Delivery::Suppressed(_)) => "skipped",
             Ok(Delivery::Uncertain) => "uncertain",
             Ok(Delivery::Retry) => "retrying",
             Err(_) => "failed",
@@ -477,14 +500,14 @@ async fn pass(state: &AppState) {
         let mut next = claimed.clone();
         next.kind = match &result {
             Ok(Delivery::Sent) => "compliance-mail:sent",
-            Ok(Delivery::Suppressed) => "compliance-mail:dismissed",
+            Ok(Delivery::Suppressed(_)) => "compliance-mail:dismissed",
             Ok(Delivery::Uncertain) => "compliance-mail:uncertain",
             _ if mail.attempts >= 5 => "compliance-mail:failed",
             _ => PENDING,
         }
         .into();
         mail.error = match result {
-            Ok(Delivery::Suppressed) => "Notification channel disabled before delivery".into(),
+            Ok(Delivery::Suppressed(reason)) => reason.into(),
             Err(reason) => reason,
             Ok(Delivery::Retry) => "Relay refused or could not accept the notification".into(),
             Ok(Delivery::Uncertain) => "Acceptance unknown; review before sending again".into(),

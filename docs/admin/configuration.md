@@ -22,6 +22,7 @@ nothing is stored; **boot** = read once at start, a change needs a restart.
 | <a id="mw-bind"></a>`MW_BIND` | readOnly | plain | 0.0.0.0:8080 | boot | listen address | needed before the database opens or to reach the console |
 | <a id="mw-base-path"></a>`MW_BASE_PATH` | readOnly | plain |  | boot | URL prefix of every route, the console included | needed before the database opens or to reach the console |
 | <a id="mw-public-url"></a>`MW_PUBLIC_URL` | readOnly | url | the request's Host header | boot | canonical external origin (cookies, WebAuthn, OAuth) | needed before the database opens or to reach the console |
+| <a id="mw-client-access-rotation-file"></a>`MW_CLIENT_ACCESS_ROTATION_FILE` | readOnly | path |  | deployment | absolute path where scheduled client access rotation can write the current private URL | optional; set only for file delivery |
 | <a id="mw-cookie-secure"></a>`MW_COOKIE_SECURE` | readOnly | plain | derived from the scheme | boot | the Secure attribute on cookies | needed before the database opens or to reach the console |
 | <a id="mw-mode"></a>`MW_MODE` | readOnly | plain | proxy | boot | proxy or engine mode, for the whole process | needed before the database opens or to reach the console |
 | <a id="mw-acme"></a>`MW_ACME` | readOnly | plain |  | boot | comma-separated domain names to get built-in ACME certificates for; setting it enables HTTPS on the bind address, and an empty value is a startup error | needed before the database opens or to reach the console |

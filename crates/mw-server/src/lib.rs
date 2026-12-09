@@ -1641,6 +1641,7 @@ async fn build_app_inner(
     t34_modes::register(&state);
     jobs::start(state.clone());
     compliance_mail::start(state.clone());
+    client_access::start_rotation(state.clone());
     operational_incidents::start(state.clone());
     admin_database::start(state.clone());
     background_maintenance::start(state.clone());

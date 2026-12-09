@@ -19,6 +19,15 @@ use mw_store::{AuthSurface, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod rotation;
+mod rotation_file;
+
+pub(crate) use rotation::mail_delivery_is_current;
+
+pub(crate) fn start_rotation(state: AppState) {
+    rotation::start(state);
+}
+
 pub(crate) const KEY: &str = "security.clientAccess.v1";
 const COOKIE: &str = "mw_client_access";
 const PENDING: &str = "mw_client_access_pending";
@@ -49,6 +58,8 @@ struct Config {
     psk_hash: Option<String>,
     grant_hours: u16,
     revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rotation: Option<rotation::Schedule>,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -59,6 +70,7 @@ impl Default for Config {
             psk_hash: None,
             grant_hours: 24,
             revision: "disabled-v1".into(),
+            rotation: None,
         }
     }
 }
@@ -83,6 +95,12 @@ impl Config {
         anyhow::ensure!(
             !cfg.slug_enabled || cfg.slug.is_some(),
             "Client entry slug is not configured"
+        );
+        anyhow::ensure!(
+            cfg.rotation
+                .as_ref()
+                .is_none_or(|schedule| cfg.slug_enabled && schedule.valid()),
+            "Invalid client-access rotation"
         );
         if let Some(slug) = &cfg.slug {
             validate_slug(slug).map_err(anyhow::Error::msg)?;
@@ -134,11 +152,17 @@ pub(crate) async fn check_console_path(
     );
     Ok(raw)
 }
-fn view(state: &AppState, cfg: &Config) -> Value {
-    json!({"pskEnabled":cfg.psk_enabled,"slugEnabled":cfg.slug_enabled,"slug":cfg.slug,"pskConfigured":cfg.psk_hash.is_some(),"grantHours":cfg.grant_hours,"clientEntryPath":if cfg.slug_enabled {format!("{}/{}",state.base_path,cfg.slug.as_deref().unwrap_or_default())}else{format!("{}/",state.base_path)}})
+async fn view(state: &AppState, cfg: &Config) -> Value {
+    let mut view = json!({"pskEnabled":cfg.psk_enabled,"slugEnabled":cfg.slug_enabled,"slug":cfg.slug,"pskConfigured":cfg.psk_hash.is_some(),"grantHours":cfg.grant_hours,"clientEntryPath":if cfg.slug_enabled {format!("{}/{}",state.base_path,cfg.slug.as_deref().unwrap_or_default())}else{format!("{}/",state.base_path)}});
+    rotation::append_view(state, cfg, &mut view).await;
+    view
 }
 fn tag(cfg: &Config) -> String {
-    etag_of(&json!({"revision":cfg.revision}))
+    let mut value = json!({"revision":cfg.revision});
+    if let Some(schedule) = rotation::tag_data(cfg) {
+        value["rotation"] = schedule;
+    }
+    etag_of(&value)
 }
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(
@@ -169,7 +193,7 @@ async fn read(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, 
     Ok(with_etag(
         (
             [(header::CACHE_CONTROL, "private, no-store")],
-            Json(view(&state, &cfg)),
+            Json(view(&state, &cfg).await),
         ),
         &tag(&cfg),
     ))
@@ -185,6 +209,8 @@ struct Update {
     psk: Option<String>,
     #[serde(default)]
     clear_psk: bool,
+    #[serde(default, deserialize_with = "rotation::present_policy")]
+    rotation: Option<Option<rotation::Policy>>,
 }
 async fn write(
     State(state): State<AppState>,
@@ -257,6 +283,14 @@ async fn write(
         ));
     }
     crate::step_up::require_admin(&state, &ctx, crate::step_up::StepUpAction::BanManage).await?;
+    let rotation = rotation::update(
+        &state,
+        &old,
+        body.slug.as_deref(),
+        body.slug_enabled,
+        body.rotation,
+    )
+    .await?;
     let key_changed = supplied.is_some() || body.clear_psk;
     let hash = if let Some(secret) = supplied {
         let permit = HASH_WORK.try_acquire().map_err(|_| {
@@ -287,13 +321,23 @@ async fn write(
             "/psk",
         ));
     }
+    let grant_changed = key_changed
+        || old.psk_enabled != body.psk_enabled
+        || old.slug_enabled != body.slug_enabled
+        || old.slug != body.slug
+        || old.grant_hours != body.grant_hours;
     let next = Config {
         psk_enabled: body.psk_enabled,
         slug_enabled: body.slug_enabled,
         slug: body.slug,
         psk_hash: hash,
         grant_hours: body.grant_hours,
-        revision: uuid::Uuid::new_v4().to_string(),
+        revision: if grant_changed {
+            uuid::Uuid::new_v4().to_string()
+        } else {
+            old.revision.clone()
+        },
+        rotation,
     };
     let encoded = serde_json::to_string(&next).map_err(AdminApiError::internal)?;
     if !state
@@ -304,11 +348,11 @@ async fn write(
     {
         return Err(AdminApiError::stale(None, None));
     }
-    crate::audit::security_event(&state,crate::audit::SecurityEvent::admin(&ctx.username,"client-access-policy-changed").target("setting:client-access").detail(json!({"pskEnabled":next.psk_enabled,"slugEnabled":next.slug_enabled,"keyChanged":key_changed,"slugChanged":next.slug!=old.slug,"grantHours":next.grant_hours}))).await;
+    crate::audit::security_event(&state,crate::audit::SecurityEvent::admin(&ctx.username,"client-access-policy-changed").target("setting:client-access").detail(json!({"pskEnabled":next.psk_enabled,"slugEnabled":next.slug_enabled,"keyChanged":key_changed,"slugChanged":next.slug!=old.slug,"grantHours":next.grant_hours,"rotationEnabled":next.rotation.is_some()}))).await;
     Ok(with_etag(
         (
             [(header::CACHE_CONTROL, "private, no-store")],
-            Json(view(&state, &next)),
+            Json(view(&state, &next).await),
         ),
         &tag(&next),
     ))

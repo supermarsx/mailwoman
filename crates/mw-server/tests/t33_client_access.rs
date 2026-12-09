@@ -28,6 +28,9 @@ async fn serve(router: axum::Router) -> String {
     format!("http://{address}")
 }
 async fn fixture() -> (String, Store, reqwest::Client, String) {
+    fixture_with_entry(None).await
+}
+async fn fixture_with_entry(entry: Option<Value>) -> (String, Store, reqwest::Client, String) {
     let upstream = serve(mw_mock_jmap::router()).await;
     let dir = common::test_db::unique_dir("client-access");
     let web = dir.join("web");
@@ -43,6 +46,12 @@ async fn fixture() -> (String, Store, reqwest::Client, String) {
     let store = Store::open(db.to_str().unwrap(), key.clone())
         .await
         .unwrap();
+    if let Some(entry) = entry {
+        store
+            .set_setting("security.clientAccess.v1", &entry.to_string())
+            .await
+            .unwrap();
+    }
     store
         .put_setting_policy(&SettingPolicyRow {
             key: "signin.retryCooldownSecs".into(),
@@ -153,6 +162,116 @@ fn nonce(html: &str) -> String {
         .unwrap()
         .into()
 }
+#[tokio::test]
+async fn due_rotation_delivers_the_fresh_entry_url_to_the_private_file() {
+    let _serial = TEST_LOCK.lock().await;
+    let dir = common::test_db::unique_dir("client-access-file");
+    let output = dir.join("client-entry.txt");
+    let old_base = std::env::var_os("MW_PUBLIC_URL");
+    let old_target = std::env::var_os("MW_CLIENT_ACCESS_ROTATION_FILE");
+    unsafe {
+        std::env::set_var("MW_PUBLIC_URL", "http://mailwoman.example.invalid");
+        std::env::set_var("MW_CLIENT_ACCESS_ROTATION_FILE", &output);
+    }
+    let (base, _, admin, csrf) = fixture_with_entry(Some(json!({
+        "pskEnabled": false,
+        "slugEnabled": true,
+        "slug": "old-entry-url",
+        "pskHash": null,
+        "grantHours": 24,
+        "revision": "preexisting-policy",
+        "rotation": {
+            "policy": {"intervalHours": 12, "delivery": {"kind": "file"}},
+            "nextAt": chrono::Utc::now().timestamp() - 10
+        }
+    })))
+    .await;
+    let delivered = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+        loop {
+            if let Ok(url) = std::fs::read_to_string(&output) {
+                break url;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    unsafe {
+        match old_base {
+            Some(value) => std::env::set_var("MW_PUBLIC_URL", value),
+            None => std::env::remove_var("MW_PUBLIC_URL"),
+        }
+        match old_target {
+            Some(value) => std::env::set_var("MW_CLIENT_ACCESS_ROTATION_FILE", value),
+            None => std::env::remove_var("MW_CLIENT_ACCESS_ROTATION_FILE"),
+        }
+    }
+    let delivered = delivered.unwrap();
+    let current: Value = admin
+        .get(format!("{base}/admin/client-access"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(current["rotation"]["intervalHours"], 12);
+    assert_eq!(current["rotation"]["delivery"]["kind"], "file");
+    assert!(current["nextRotationAt"].is_string());
+    let slug = current["slug"].as_str().unwrap();
+    assert_ne!(slug, "old-entry-url");
+    let expected = format!(
+        "http://mailwoman.example.invalid{}/{slug}",
+        std::env::var("MW_BASE_PATH").unwrap_or_default()
+    );
+    assert_eq!(delivered.trim(), expected);
+    assert_eq!(
+        client()
+            .get(format!("{base}/old-entry-url"))
+            .header("accept", "text/html")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    let browser = client();
+    assert_eq!(
+        browser
+            .get(format!("{base}/{slug}"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        303
+    );
+
+    // Disabling a schedule does not require the delivery channel to be online.
+    let cancelled = configure(
+        &base,
+        &admin,
+        &csrf,
+        json!({
+            "pskEnabled": false, "slugEnabled": true, "slug": slug, "grantHours": 24,
+            "rotation": null
+        }),
+    )
+    .await;
+    assert_eq!(cancelled.status(), 200);
+    let cancelled: Value = cancelled.json().await.unwrap();
+    assert!(cancelled["rotation"].is_null());
+    assert!(cancelled["nextRotationAt"].is_null());
+    assert_eq!(cancelled["slug"], slug);
+    assert_eq!(
+        browser
+            .get(format!("{base}/"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+}
+
 #[tokio::test]
 async fn psk_gate_preserves_admin_and_rejects_native_spoofing_and_stale_grants() {
     let _serial = TEST_LOCK.lock().await;
