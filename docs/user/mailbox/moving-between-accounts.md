@@ -13,6 +13,7 @@ The window shows the subject of the message, a list of destination accounts, and
 ## Before you start
 
 - Turn on **Copy or move to another account** in Settings, in **Folders and sidebar**. It is off by default ([`mail.crossAccountTransfer`](/admin/settings#mail.crossAccountTransfer)). Its help text reads: Transfer messages between linked mailboxes that support export and import.
+- Your administrator can lock the transfer action off for the server, a domain or a user. The source account must permit EML export and the destination must permit EML import. These permissions apply even when the transfer action is on.
 - Link at least one more mailbox, and make sure it is ready ([Linked mailboxes](/user/mailbox/linked-accounts)). Without one, the window says **No other linked mailbox is ready.**
 - The destination needs a folder you can add messages to.
 
@@ -41,6 +42,7 @@ A draft can be copied but not moved. The same entry is on the message menu of th
 - **"The destination did not confirm the import. Check the destination folder before trying again."**: look in the destination folder before you try again, so you do not create a second copy.
 - **"The message was copied. Check the source mailbox to confirm whether it moved to Trash."**: the copy succeeded but the move of the original was not confirmed.
 - **"This account has no writable folders available for imports."**: the destination cannot take messages by this route. Choose another account.
+- If the transfer action is missing or locked off, check your account policy. Moving a message also requires permission to remove it from its source folder and add it to Trash.
 
 ## Related
 

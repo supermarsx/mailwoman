@@ -10,10 +10,10 @@ Choose **Compose** in the sidebar to write a new message. It opens in its own ta
 
 1. **Send**.
 2. The arrow beside **Send**: **Send later options**.
-3. The draft buttons **Discard**, **Save to Drafts**, **Drafts** and **Recall**. The marker sits on **Save to Drafts**.
+3. **Save to Drafts** saves immediately where supported. **Discard** asks before discarding the draft. **Recall** opens the list of messages held in the Outbox.
 4. The **To** field.
 5. The **Subject** field.
-6. The ribbon tabs: **Format text**, **Insert**, **Layout**, **Table layout**, **Security** and **Delivery**. The marker sits beside the last tab.
+6. The ribbon tabs include **Message**, **Format text**, **Insert**, **Layout**, **Table layout**, **Security** and **Delivery**. **Message** is open by default.
 7. The text area.
 8. The status line under the text area: the word, paragraph and character counts, the size, and the save state.
 {.mw-callouts}

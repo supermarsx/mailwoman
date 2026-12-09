@@ -65,7 +65,7 @@ The **Message reader actions** card chooses where each action appears: **Toolbar
 
 ![The Flag for follow-up card: a list of reminder presets, each with a checkbox, a name, the next reminder time and buttons to reorder and remove it.](/screenshots/user-settings/mail-reader-followup.webp){.mw-crop}
 
-**Flag for follow-up** and **Snooze** each have a list of presets for the times they offer. Follow-up flags keep a message visible; snoozing hides it until the chosen time. A custom date and time is always available in the snooze menu. Tick a preset to offer it, move it with the arrows, remove it with the bin button, or select **Add preset** for your own. **Restore built-in presets** puts the built-in list back, and **Save** stores your changes. The list shows the time zone used to work out each time and, in the **Next reminder time** column, when each preset would fire now.
+**Flag for follow-up** and **Snooze** have separate lists of presets, and both menus offer **Choose date and time…**. Tick a preset to show it, move it with the arrows, remove it with the bin button, or choose **Add preset**. **Restore built-in presets** puts the original list back in the editor. Choose **Save** to apply it. The list shows the time zone used and the next time each preset would give. See [setting and finishing follow-ups](/user/snooze#set-or-finish-a-follow-up).
 
 Only **Later today** (3 hours), **Tomorrow** (9:00) and **Next week** (9:00) are on by default; the other built-in presets are available to switch on. The settings are [`mail.followUp.presets`](/admin/settings#mail.followUp.presets) and [`mail.snooze.presets`](/admin/settings#mail.snooze.presets).
 
@@ -99,6 +99,8 @@ Badges appear in the header of an open message. Priority marks are set under [Fo
 | Never | Authentication on sent messages, Spam scores on sent messages |
 
 **Folder** with **Only when notable** shows only for Junk and Trash. **Badge size** is **Compact** or **Comfortable** (default Compact), and **Badge labels** is **Icon and text** or **Icon only** (default Icon and text; the full text stays in the tooltip). The settings are named `mail.badge.<badge>`, for example [`mail.badge.auth`](/admin/settings#mail.badge.auth), plus [`mail.badge.density`](/admin/settings#mail.badge.density) and [`mail.badge.labels`](/admin/settings#mail.badge.labels).
+
+A finished follow-up qualifies as notable and shows **Follow-up finished**. The **Forwarded** badge sits beside the spam score when both are shown.
 
 ### People and contact pictures
 
@@ -224,12 +226,12 @@ Receipts are requests: the recipient or their mail server may decline or ignore 
 
 ![The top of the Composer features card: a profile choice with Apply profile, and the first group of features with a switch each.](/screenshots/user-settings/mail-compose-features.webp){.mw-crop}
 
-**Composer features** chooses which composer controls are available. Features your administrator turned off or locked cannot be changed here. **Profiles** applies a set at once: **Everything**, **Simple (plain formatting only)** or **Locked-down (no inserts, no rich features)**; select **Apply profile** to use it, or **Reset to defaults**. You can change single features afterwards. Below it, four groups list one switch per feature, each group with an **All ... features** switch and a count such as 23 of 23 on:
+**Composer features** chooses which composer controls are available. Your administrator can turn features off or lock them. Choose **Everything**, **Simple (plain formatting only)** or **Locked-down (no inserts, no rich features)**, then choose **Apply profile**. **Reset to defaults** restores the inherited defaults. A group switch changes all editable features in that group. If only some changes are saved, choose **Retry** to save the remaining changes.
 
-- **Format** (23 features): for example font size steps, lists, indent, clear formatting, format painter, line spacing, text direction, paste options, text effects, the styles gallery and the Font dialog.
-- **Insert** (19 features): for example attaching files, signatures, pictures from files or messages, screenshots, business cards, calendar blocks, events, symbols, links, and dropping files, images or messages into the composer.
-- **Layout** (8 features): columns, content width, page and content colour, message themes, default message font, spacing, the collapsible message header and the ribbon auto-hide button.
-- **Options** (12 features): signature position, where the sent copy is saved, Reply-To, Reply-By, return receipt (legacy), importance, sensitivity, expiry date, Auto-Submitted, conversation headers, Supersedes and custom headers. Return receipt, Auto-Submitted, conversation headers and custom headers also need your administrator's permission.
+- **Format** includes lists, the Format Painter, line spacing, text direction, paste options, the Font dialog and formatting while typing.
+- **Insert** includes file attachments, signatures, pictures, screenshots, business cards, events, links and dropping files into the composer.
+- **Layout** includes columns, content width, page and content colour, message themes, font, spacing, the collapsible header and ribbon auto-hide.
+- **Options** includes **Send with Ctrl+Enter**, signature position, sent-copy location, importance, sensitivity and additional message headers. Some controls also require administrator permission.
 
 ### Sending options
 
@@ -250,6 +252,8 @@ Receipts are requests: the recipient or their mail server may decline or ignore 
 
 The longest hold time you can choose, and whether recall is available at all, are limits set by your administrator ([`mail.send.recallDelayMaxSeconds`](/admin/settings#mail.send.recallDelayMaxSeconds) and [`mail.send.allowRecall`](/admin/settings#mail.send.allowRecall)). They are locked for you and are not shown as controls.
 
+In **Scheduled sending**, tick the **Send later presets** you want, move them with the arrows, or choose **Add preset**. Choose **Save presets** to apply the list to the composer and Outbox, or **Use administrator default** to restore the inherited values. The card shows the latest time you can schedule and links to **Manage scheduled messages in the Outbox**. Calendar presets use this device’s time zone. The menu shows future choices within the administrator’s scheduling limit. The setting is [`mail.send.presets`](/admin/settings#mail.send.presets).
+
 ### Message notices
 
 ![The Message notices card with the Enable notices switch and the New notice button.](/screenshots/user-settings/mail-compose-notices.webp){.mw-crop}
@@ -260,7 +264,7 @@ A notice is reusable content added after the signature, independently of it. Not
 
 ![The Response templates card: use and sidebar switches, a search box, the template count and the Add template button.](/screenshots/user-settings/mail-compose-templates.webp){.mw-crop}
 
-**Use response templates** ([`mail.templates.enabled`](/admin/settings#mail.templates.enabled)) and **Show Templates in the sidebar** ([`mail.templates.showInSidebar`](/admin/settings#mail.templates.showInSidebar)) are on by default. Personal templates are available only to you; shared templates are managed by your administrator. You can keep up to 20 templates with names up to 80 characters and plain message text up to 8,000 characters each; the library may use up to 64 KiB. **Add template** creates one and **Save templates** stores the changes.
+**Use response templates** ([`mail.templates.enabled`](/admin/settings#mail.templates.enabled)) and **Show Templates in the sidebar** ([`mail.templates.showInSidebar`](/admin/settings#mail.templates.showInSidebar)) are on by default. Personal templates are available only to you. Your administrator manages shared templates. You can keep up to 20 templates with names up to 80 characters and plain message text up to 8,000 characters each. The library may use up to 64 KiB. **Add template** opens a new editor tab. Choose **Save template** in that tab to create it. For edits or removals made in the existing library, choose **Save templates**. See [Templates](/user/mailbox/templates).
 
 ## Folders and sidebar
 

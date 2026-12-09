@@ -17,7 +17,7 @@
 <p align="center">
   <img src="docs/public/screenshots/core/mailbox.webp" width="100%" alt="The Mailwoman Inbox in dark mode, with folders, unread counts and demo messages">
   <br>
-  <sub>The mailbox in the default dark theme. Demo data from the in-repo JMAP mock; all names and addresses are fictional.</sub>
+  <sub>The Inbox in the dark theme with fictional messages from the demo mailbox.</sub>
 </p>
 
 Mailwoman puts email, calendars, contacts, tasks and encrypted notes into one
@@ -29,10 +29,13 @@ wrap the same client.
 ## Features
 
 **Mail**
-- Folders and messages open in tabs, with a configurable reading pane, conversation grouping, bulk actions, follow-up flags, [snooze](docs/user/snooze.md) and saved searches.
-- Compose in rich text, HTML or plain text, with signatures, resumable [drafts](docs/deploy/account-drafts.md) and scheduled sending where supported. [Compose formats](docs/deploy/compose-formats.md)
+- Open folders and messages in tabs, view conversations across folders, and manage labels, follow-ups and snoozed mail. [Reading messages](docs/user/mailbox/reading.md) · [Folders and labels](docs/user/mailbox/folders-labels.md)
+- Use Gmail-style search operators in engine mode and keep recurring queries as search folders. [Searching](docs/user/mailbox/search.md)
+- Compose in rich text, HTML or plain text. The Message ribbon gives quick access to formatting, signatures, attachments, recipients and labels. [Compose formats](docs/deploy/compose-formats.md) · [Composer ribbon](docs/deploy/composer-ribbon.md)
+- Resume or copy a draft, keep separate reply drafts for the same message, and schedule delivery where supported. [Account drafts](docs/deploy/account-drafts.md) · [Outbox and recall](docs/admin/outbox-recall.md)
+- Switch between linked mailboxes and view them together. Admin policy and folder permissions control transfers between accounts. [Linked mailboxes](docs/user/mailbox/linked-accounts.md) · [Moving messages between accounts](docs/user/mailbox/moving-between-accounts.md)
 - An attachment browser with filters, PDF and image previews, and opt-in thumbnails. [Preview policy](docs/deploy/attachment-preview.md)
-- Offline access and multiple windows. [Sync and offline](docs/user/sync-offline.md)
+- Offline access, optional message preloading, and Smart Archive for filing messages with related mail. [Sync and offline](docs/user/sync-offline.md) · [Mail settings](docs/user/settings/mail.md)
 
 **Privacy and encryption**
 - Messages render in a sandbox. Remote images and links are controlled per message or per sender. Authentication and delivery details can be inspected. [Privacy](docs/admin/privacy.md) · [Delivery status](docs/deploy/delivery-status.md)
@@ -41,17 +44,18 @@ wrap the same client.
 **Workspace**
 - Calendar and contacts next to mail, with CalDAV and CardDAV connections. [DAV setup](docs/deploy/caldav-carddav.md)
 - Tasks, My Day and encrypted notes. A customizable ribbon, message list and reader.
-- Light, dark and high-contrast themes.
+- Light, dark and high-contrast themes, with interface scaling from 50% to 400%. [Appearance](docs/user/settings/interface.md)
+- Desktop and Android apps open mail links, email files, calendar files and contact cards. Android can receive shares into Compose, and desktop users can drag attachments to a folder. [Desktop and Android apps](docs/user/apps-desktop-mobile.md)
 
 **Connections**
 - JMAP proxy mode, or engine mode over IMAP/POP3 and SMTP. [JMAP](docs/admin/jmap.md) · [IMAP/POP3](docs/deploy/imap-pop3.md)
 - Bridges for Microsoft Graph, Exchange EWS and the Gmail API. [Bridges](docs/bridges/index.md)
 
 **Administration**
-- An admin console for deployment and account policies, sign-in protection, SSO and backups. [Settings reference](docs/admin/settings.md) · [SSO](docs/admin/sso.md) · [Backups](docs/deploy/backups.md)
+- An admin console with a searchable manual, deployment and account policies, sign-in protection, SSO and backups. [Admin console](docs/admin/index.md) · [Settings reference](docs/admin/settings.md) · [Backups](docs/deploy/backups.md)
 - SQLite by default; PostgreSQL and Valkey for a full stack. [PostgreSQL](docs/deploy/postgres.md)
 - WebAssembly engine plugins with an approval and capability model. [Plugins](docs/admin/plugins.md)
-- An optional AI assistant with explicit endpoint, capability and data limits. [AI assistant](docs/admin/ai-assistant.md)
+- An optional AI assistant for writing, translation and mailbox workflows with configurable provider and data permissions. [Using the assistant](docs/user/assist.md) · [Assistant policy](docs/admin/ai-assistant.md)
 
 <details>
 <summary><b>How it compares with other web clients</b></summary>
@@ -163,7 +167,7 @@ The [technical specification](SPEC.md) describes the full design, including what
 
 ## Documentation
 
-The manual lives in [`docs/`](docs/README.md) and builds into a searchable site (`pnpm install && pnpm dev` in `docs/`).
+Browse the published manual or open **Overview → Documentation** in the admin console. Both use the same source pages. To work on the manual locally, see the [documentation map](docs/README.md). [Published manual](https://supermarsx.github.io/mailwoman/)
 
 | If you want to… | Start here |
 | --- | --- |

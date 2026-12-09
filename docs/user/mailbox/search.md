@@ -54,7 +54,7 @@ Words you type are matched against the message text. Put a phrase in quotes to m
 
 Use a space or `AND` to require both terms. Use `OR`, `|`, `||` or braces to accept alternatives, as in `{invoice receipt}`. A leading `-` or `NOT` excludes a term. Parentheses group expressions, and a field can apply to a whole group, as in `subject:(invoice overdue)`. Prefix a word with `+` for an exact match. Use `invoice AROUND 5 payment` for nearby words, or quote the whole proximity expression to require that order. A group or an OR appears as one **Expression** chip. Quote a literal pipe, as in `subject:"Review | Q4"`.
 
-These operators use the information available to Mailwoman in engine mode. `label:encryptedmail` finds locally recognized S/MIME or OpenPGP encryption. Gmail inbox categories and custom star colors require Gmail's private metadata. The native search reports these as unavailable. JMAP proxy mode uses the upstream server's operators, and offline search is limited to cached data. [Gmail's published operator reference](https://support.google.com/mail/answer/7190)
+These operators use the information available to Mailwoman in engine mode. `label:encryptedmail` finds locally recognized S/MIME or OpenPGP encryption. Gmail inbox categories and custom star colors require Gmail's private metadata. Engine search reports these as unavailable. In JMAP proxy mode, Mailwoman sends the query text to the upstream mail server. Which operators work depends on that server. Offline search is limited to cached data. [Gmail's published operator reference](https://support.google.com/mail/answer/7190)
 
 ## Build a query with Filters
 
@@ -114,7 +114,7 @@ The setting is in **Saved searches** in Settings. Saved searches keep their own 
 
 ## Troubleshooting
 
-- **A search finds nothing in Trash**: Trash is not searched unless you add `include:trash` or tick **Include Trash** while searching all folders.
+- **A search finds nothing in Trash.** When searching all folders, add `include:trash` or `in:anywhere`, or tick **Include Trash**.
 - **"Enter a size such as 500k, 2m or 1g."**: a `larger:` or `smaller:` value was not in that form.
 - **Old messages are missing**: the search covers the current folder only. Choose **All folders**.
 

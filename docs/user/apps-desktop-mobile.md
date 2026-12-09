@@ -40,6 +40,10 @@ the line "If this keeps happening, contact your administrator."
 | Push while the app is closed | No | Yes, through UnifiedPush; see below |
 | Sending queued changes in the background | Yes; see below | No; keep the app open |
 | Screen-capture protection | When your administrator requires it | When your administrator requires it |
+| Open `mailto:` links | Yes | Yes |
+| Open `.eml`, `.ics`, `.vcf` and `.msg` files | Yes | Yes |
+| Receive files, text and links from the system Share menu | | Yes |
+| Drag an attachment into a folder on your computer | Yes | |
 
 **Notifications.** The notification settings are in **Settings**, then **Notifications**; see
 [Settings: interface](/user/settings/interface).
@@ -60,17 +64,25 @@ and for anything else, keep the app open. See
 **Screen-capture protection.** If your administrator requires it, the app asks the
 operating system to keep its window out of screenshots and screen recordings.
 
-## What does not work in the apps
+## Open links and files
 
-These are not available in the apps, even though the app may look as though they should
-be:
+Choose **Mailwoman** in your operating system’s default-app settings for email links.
+When another app opens a `mailto:` link, Mailwoman starts an editable draft with the recipients,
+subject and message from the link. Review the draft before sending.
 
-- Choosing Mailwoman as the program that opens `mailto:` links. Clicking such a link
-  elsewhere does not start a message in Mailwoman.
-- Sharing a file or message from another Android app to Mailwoman, and opening `.eml`,
-  `.ics`, `.vcf` or `.msg` files with it.
-- Locking the app with Windows Hello or a fingerprint.
-- Dragging attachments out of a message onto the desktop.
+In your file manager, choose **Open with → Mailwoman** for an email message (`.eml` or `.msg`),
+calendar file (`.ics`) or contact card (`.vcf`). It opens in a preview tab. Outlook message previews show
+the subject and body. Email message previews support files up to 4 MiB. Opening a calendar or contact
+file leaves your calendar and address book as they are.
+
+On Android, choose **Share → Mailwoman** in another app to start a draft with the shared text or
+files. You can attach files from the Compose editor if the source app’s share exceeds the 8 MiB limit.
+
+On desktop, drag the handle beside a message attachment onto your desktop or into a folder.
+Downloading attachments must be permitted for the account. With Flatpak, the destination app
+needs to accept files through the desktop portal. You can also use the attachment’s **Download** action.
+
+Windows Hello and fingerprint app locking are unavailable.
 
 ## Updates
 

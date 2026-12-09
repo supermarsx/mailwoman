@@ -267,18 +267,19 @@
       "serverBuilt": "2026-11-21T06:28:40.506Z"
     },
     "compose-screen": {
-      "hash": "f804bcb5e2c77c5d",
-      "bytes": 58706,
+      "hash": "981d2403884c8193",
+      "bytes": 56798,
       "width": 1440,
       "height": 900,
       "quality": 0.9,
       "kind": "full",
-      "commit": "e7a92203",
+      "commit": "a13137924",
       "stack": "E",
-      "web": "f435a2aaa9e57755",
-      "webRevision": "eef765c3+local changes",
-      "webBuiltAt": "2026-11-23T04:00:00.491Z",
-      "serverBuilt": "2026-11-21T06:28:40.506Z"
+      "web": "mw-native-verified-web-next",
+      "webRevision": "unknown",
+      "webBuiltAt": "2026-12-09T22:07:12.590Z",
+      "webGiven": true,
+      "serverBuilt": "2026-12-09T21:22:00.366Z"
     },
     "compose-send-later": {
       "hash": "79ddaccb490a2dec",
@@ -576,18 +577,19 @@
       "serverBuilt": "2026-11-21T06:28:40.506Z"
     },
     "reading-conversation": {
-      "hash": "f8018be65476d486",
-      "bytes": 18818,
-      "width": 576,
-      "height": 447,
+      "hash": "321c8e891f72e973",
+      "bytes": 24976,
+      "width": 784,
+      "height": 432,
       "quality": 0.9,
       "kind": "crop",
-      "commit": "eef765c3",
+      "commit": "a13137924",
       "stack": "E",
-      "web": "f435a2aaa9e57755",
-      "webRevision": "eef765c3+local changes",
-      "webBuiltAt": "2026-11-23T04:00:00.491Z",
-      "serverBuilt": "2026-11-21T06:28:40.506Z"
+      "web": "mw-native-verified-web-next",
+      "webRevision": "unknown",
+      "webBuiltAt": "2026-12-09T22:07:12.590Z",
+      "webGiven": true,
+      "serverBuilt": "2026-12-09T21:22:00.366Z"
     },
     "reading-header": {
       "hash": "aa0585287528aee3",

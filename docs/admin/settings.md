@@ -171,7 +171,9 @@ Enable a shared view of the primary and ready linked mailboxes. Users can browse
 <a id="mail.crossAccountTransfer"></a>
 ### Cross-account transfers
 
-Enable copy and move actions for linked mailboxes. Transfer uses native EML export and durable import. A move then puts the original in Trash. Per-account export, import and folder permissions apply. Message flags and application-local metadata are outside the EML file.
+Use **Settings** in the admin console to set **Copy or move to another account** at server, domain or user scope. The default is off. Lock it off to remove the web app's transfer action and prevent users from turning it on.
+
+The action uses native EML export on the source account and durable EML import on the destination. Both permissions still apply, along with the destination folder's add permission. A move puts the original in Trash after import succeeds and requires source removal and Trash add permission. To restrict EML transfers outside the linked-mailbox action, restrict export or import at the corresponding account. Message flags and application-local metadata are outside the EML file.
 
 <a id="folders.hideEmpty"></a>
 ### Hide empty folders (`folders.hideEmpty`)

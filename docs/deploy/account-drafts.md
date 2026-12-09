@@ -30,11 +30,13 @@ A successful save shows only a small status at the bottom of the composer, such 
 
 ## Open a draft
 
-Choose **Drafts** in the composer. The list has two tabs, **Account drafts** and **Local drafts**. Choose an account draft to continue it on any device. Opening a draft that Mailwoman created from the **Drafts** folder's message list reaches the same editable draft. A draft that another mail program created stays an ordinary message that you can read, and is not treated as an editable draft.
+Choose **Drafts** in the composer. The list has two tabs, **Account drafts** and **Local drafts**. Choose an account draft to continue it on any device. Opening a Mailwoman draft from the **Drafts** message list reaches the same editable draft. For an eligible draft created by another mail client, choose **Edit draft** to open it in Mailwoman.
 
 ![The composer's Drafts list with the Account drafts tab selected and one account draft marked Open now and Account.](/screenshots/admin-ops/compose-drafts-popup.webp){.mw-crop}
 
 An account has at most 100 account drafts. At the limit a save fails with "This account already has 100 saved drafts. Discard an unwanted account draft before saving a new one."
+
+Use **Save as copy** to keep a separate draft from the same message. Each copy can be resumed independently. The reader lists the draft copies linked to the original message. A draft can also carry mail labels from the Message ribbon. Those labels stay in your mailbox with the draft and the saved sent copy.
 
 ## Close, discard and send
 

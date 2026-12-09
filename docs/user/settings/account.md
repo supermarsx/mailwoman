@@ -69,6 +69,8 @@ These preferences belong to the account you are signed in with. While a linked m
 
 Turn on **Use authorized aliases for replies** to keep the original delivery address as From when reply matching is enabled, the address has no saved identity, and your mailbox can send from it. The address is kept with that draft.
 
+An `X-Original-To` address selects a saved identity only when the addresses match. With aliases off, or when the address is unauthorized, the composer falls back to an available identity. Draft sender choices do not edit the identity list. Changes you save here are reflected in already open composers for this mailbox.
+
 ![The Identities list with two identities, the first marked Default, and markers 1 to 4 on the buttons of the second.](/screenshots/user-settings/account-identities.webp){.mw-crop}
 
 1. **Make default** makes this identity your default sender.
@@ -131,6 +133,8 @@ The Security centre groups everything about signing in and your sessions into si
 - **Passkeys**: **Add a passkey** registers one, with an optional name. The card lists the rules your organization's policy sets for passkeys (for example that they check your PIN, fingerprint or face). Passkeys can sign you in without a password in engine mode; in proxy mode they verify a second factor after your mail password. A passkey added before a stricter policy may be listed as not meeting it; add a new one and remove the old one.
 
 Your organization may require a second factor, and may refuse removing your last one.
+Mailwoman asks for a fresh confirmation before removing a factor or regenerating
+recovery codes. Successful factor changes appear in [Notifications](/user/notifications).
 
 ![The Sign-in country policy card with its policy choice, allowed countries and allowed addresses, and the Countries seen card.](/screenshots/user-settings/account-security-country.webp){.mw-crop}
 

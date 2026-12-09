@@ -30,6 +30,8 @@ Opening a message shows it in the reader, under a header with the subject, the s
 
 The sender and the recipients are buttons. Click a name to see that person's contact details. Next to the date, **Spam score unavailable** appears when the server has no spam score for the message.
 
+A forwarded message shows a small **Forwarded** badge next to the spam score.
+
 A message can carry chips that the sender asked for:
 
 - **Mailing list** with the list name, for mail from a mailing list.
@@ -70,9 +72,13 @@ Choose **Move to…**, then a folder from the list. Type in **Search folders** t
 
 ### View a conversation
 
-**View conversation** opens a window that lists the messages of the thread in all folders, each with its sender and folder. The open message is outlined. Opening a message from the window does not change your folder selection.
+Choose **View conversation** in the reader, in a message's right-click menu, or under **Search related messages** when a conversation is available. The table shows each message's subject, sender and date across folders. The current message is highlighted. Selecting a row opens that message and keeps your folder selection.
 
-![The View conversation window listing the four messages of the thread, with the open message outlined.](/screenshots/user-mailbox/reading-conversation.webp){.mw-crop}
+![View conversation with a table of subjects, folders, senders and dates. The selected message is highlighted.](/screenshots/user-mailbox/reading-conversation.webp){.mw-crop}
+
+### Replies and forwards in progress
+
+The reader shows the drafts linked to the message, including multiple drafts for the same reply or forward. Use the draft's **Open**, **View** or **Discard** action as needed. When a saved draft is removed from Drafts, its status disappears as the reader refreshes.
 
 ### View mode and colors
 

@@ -152,9 +152,10 @@ These desktop features are used by the web client:
   user must be logged in to the computer, and the OS may refuse or delay the job.
   The job is removed once nothing is queued.
 
-The app also contains commands for registering as the `mailto:` handler, Windows
-Hello app lock, dragging attachments out, and self-contained mode. No screen in the
-web client uses them, so users cannot reach these features.
+The installer registers the desktop app for `mailto:` links and `.eml`, `.ics`,
+`.vcf` and `.msg` files. Users can select Mailwoman when choosing an app to open
+them. The desktop reader also supports dragging attachments into a folder when the
+account permits downloads. Windows Hello app locking is unavailable in the app.
 
 ## Self-contained mode
 

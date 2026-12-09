@@ -59,8 +59,8 @@ How the keys work:
 - **Rename folder** works when focus is on a folder in the sidebar.
 - **Zoom** changes the size of the message text only, never the rest of the app.
 
-Shortcuts do nothing while you are typing in a field, in the message editor, or in an
-open dialog, so letters you type are never taken as commands.
+Mailbox shortcuts pause while you type in a field or work in an open dialog. The
+composer has its own editing shortcuts.
 
 Other keys work only in one place:
 
@@ -69,6 +69,19 @@ Other keys work only in one place:
 - `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo in the mailbox when **Enable undo and redo history** is on in Settings, outside text fields.
 - In the message editor, `Ctrl+K` starts inserting a link, `Alt+H` folds or unfolds the
   message header, and `Ctrl+F1` pins or auto-hides the ribbon.
+
+## Shortcuts while writing
+
+Press `Ctrl+/` (`Cmd+/` on a Mac) in a composer to open **Keyboard shortcuts**. Filter by command to see the keys for your current editing mode and which commands are switched off in **Composer features**.
+
+| Action | Windows and Linux | macOS |
+|---|---|---|
+| Find and replace in the message body | `Ctrl+H` | `Cmd+Shift+H` |
+| Save draft | `Ctrl+S` | `Cmd+S` |
+| Move focus to the next or previous composer pane | `F6` or `Shift+F6` | `F6` or `Shift+F6` |
+| Send, when enabled | `Ctrl+Enter` | `Cmd+Enter` |
+
+The Send shortcut starts off disabled. To turn it on, open **Settings → Composing and replies → Composer features** and enable **Send with Ctrl+Enter**. It runs the same checks as pressing **Send**. The formatting-as-you-type controls are in the same card. **Curly quotes, dashes and ellipsis while typing** is off by default.
 
 ## Change one key
 

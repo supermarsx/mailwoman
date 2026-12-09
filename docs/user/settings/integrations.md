@@ -71,7 +71,7 @@ API keys are scoped. Each key is hashed at rest, shown once and individually rev
 | **Rate limit (requests/min, empty = unlimited)** | A request cap for the key. |
 | **IP allowlist (CIDR/IP, comma-separated; empty = any)** | Only these addresses may use the key. |
 
-When you create the key, its secret is shown once with a **Copy** button; select **I have saved it** when you have stored it. The secret cannot be retrieved again. **Existing keys** lists each key with when it was created, when it was last used (or never used) and whether it is **Active** or **Revoked**; **Revoke** ends a key.
+Creating a key requires a fresh security confirmation and creates a notice in [Notifications](/user/notifications). Its secret is shown once with a **Copy** button. Select **I have saved it** when you have stored it. **Existing keys** lists each key with when it was created, when it was last used (or never used) and whether it is **Active** or **Revoked**. **Revoke** ends a key.
 
 ### MCP keys
 

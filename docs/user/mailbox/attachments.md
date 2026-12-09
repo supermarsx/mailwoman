@@ -56,6 +56,17 @@ The file name is at the top left. At the top right, one button downloads the fil
 
 Files that can open in the application are images, PDF documents, text files, HTML documents, code and data files, audio, video, email messages and calendar files. A file larger than the preview size limit, or of another type, keeps its download button. Your administrator's attachment restrictions and download permissions still apply. If downloads are turned off, the file says **Downloads are turned off**.
 
+In the desktop app, use the handle next to an attachment in an open message to drag a copy into a folder. [Desktop and Android apps](/user/apps-desktop-mobile)
+
+## Manage files attached to a draft
+
+1. In the composer, choose **Message → Attach a file**. For files from messages or a linked account, open **Insert → Attachments**.
+2. Expand **Attachments** in the draft to see the file list and its combined size. The list warns when the files are close to or over the message limit.
+3. Open a file’s action menu to **Open**, **Download**, **Rename…**, **Replace file…**, or **Remove** it. **Properties…** shows the size, reported type, position, source and policy status. For larger files, choose **Show details** to inspect the file when available. Changing the extension changes the name only. If a replacement upload fails, the original stays attached.
+4. To change the order, drag files in **List view** or use **Move** or **Sort all** in the attachment menus. Select multiple files to move, sort, download, or remove them together. The saved draft and the outgoing message use the list’s current names and order.
+
+Use **Download all as archive** or **Download selected as archive** to save several files together when downloading is allowed. Images placed inside the message body are counted separately from the file list.
+
 ## Options
 
 | Label | What it does | Default |

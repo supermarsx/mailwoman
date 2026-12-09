@@ -73,6 +73,15 @@ week start. If an end-of-period time has already passed, the following period is
 used. A calendar preset whose clock time does not exist on that day is left out of
 the menu.
 
+## Set or finish a follow-up
+
+1. Open a message’s menu and choose **Flag for follow-up**. The message stays in its folder and remains visible.
+2. Choose a reminder preset or **Choose date and time…**. Use **Clear follow-up** to remove an existing flag or reminder.
+3. When you finish, choose **Flag for follow-up → Mark as finished**, or use **Mark as finished** in the reader’s **More** menu. This clears the active reminder and flag. A checkmark in the list and the **Follow-up finished** badge in the reader identify the completed message.
+4. To reopen it, choose **Mark as not finished**. This restores the flag. Choose a preset or custom time if you also want a new reminder.
+
+Change the reminder presets under **Settings → Message display → Flag for follow-up**. They have their own **Save** button and can differ from the Snooze presets. Search for `is:followup` to find active follow-ups or `is:finished` to find completed ones.
+
 ## Options
 
 | Label | What it does | Default | Who can change it |

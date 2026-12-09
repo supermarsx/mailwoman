@@ -58,7 +58,7 @@ Open **Settings → AI assistant** to set general instructions, context and conv
 
 **Prompt triggers** run manually or when new mail arrives while the assistant workspace is open. Triggers start disabled, have a minimum interval, and produce proposals only. When multiple incoming-mail triggers are eligible, the first available rule runs. Arrivals while a response is in progress are skipped. These are workspace automations, not server-side scheduled jobs; closing the workspace stops them. They never apply archive or settings actions automatically.
 
-Conversation history stays in memory and is cleared on mailbox changes. Prior turns are shared only within the same single account/folder/content-class boundary. **Clear conversation** removes them from the next request; it does not retract content already sent to the provider.
+Prior turns are shared only within the same account, folder and content class. **Clear conversation** removes them from the next request; it does not retract content already sent to the provider. Saved chats and their retention are controlled by the workspace history settings below.
 
 ## Writing help in the message editor
 
@@ -83,6 +83,12 @@ text from an encrypted message, and decrypted content is not allowed to be sent.
 If dictation is granted, **Hold to dictate** records while you hold the button. It uses
 your browser's on-device speech recognition when there is one; otherwise "Audio is
 transcribed by your AI assistant endpoint."
+
+## Translate an opened message
+
+When your assistant policy permits access to message bodies, choose **Translate message with AI** in the message actions. Select a language and start the translation. Mailwoman shares the subject and message text with the configured provider and shows the translation alongside the original.
+
+To translate opened messages into the interface language, opt in to **Automatically translate opened messages** under **Settings → AI assistant → General**. The same content-sharing policy applies.
 
 ## Suggested labels
 

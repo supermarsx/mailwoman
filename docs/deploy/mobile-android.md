@@ -103,10 +103,10 @@ The steps are also described by hand in `apps/mobile/src-tauri/android-src/READM
   administrator's client policy requires it (see
   [Screen capture](../security/screen-capture.md)).
 
-The manifest also declares share targets, file handlers for `.eml`, `.ics`, `.vcf`
-and `.msg`, and `mailto:` links, and the app contains a biometric app-lock command.
-No screen in the web client uses them, so sharing to the app, opening those files
-with it or tapping a `mailto:` link starts the app without passing the content on.
+The manifest registers Mailwoman for `mailto:` links, for opening `.eml`, `.ics`,
+`.vcf` and `.msg` files, and for sharing text and one or more files into Compose.
+An incoming Android share can carry up to 8 MiB of file data in total.
+Fingerprint app locking is unavailable.
 
 ## F-Droid
 

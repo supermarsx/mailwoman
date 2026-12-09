@@ -36,6 +36,7 @@ A linked mailbox is another mailbox you open from Mailwoman while you stay signe
 {.mw-callouts}
 
 Mailwoman verifies the credentials. If the mailbox requires a second factor, you complete it in the next step, **Verify this mailbox**. Your primary sign-in stays unchanged.
+Linking or unlinking posts a security notice to your primary account.
 
 The mailbox password is kept encrypted on the server, so access renews by itself and survives restarts. It is never shown again or sent to your browser. Mailboxes with two-step verification renew by signing in again when access ends. If zero-access mode is on, or your administrator does not allow saved mailbox passwords, the server does not keep the password and you renew access yourself.
 
@@ -45,6 +46,7 @@ The mailbox password is kept encrypted on the server, so access renews by itself
 - While the mailbox tab is visible, Mailwoman also checks the accounts once a minute. A POP3 server supplies a message total. Read and unread counts for POP3 come from Mailwoman's local read state.
 - With an Exchange Web Services mailbox, the current bridge represents both an omitted count and a zero as the same value. A status check keeps the last known count in that case. A normal folder sync reconciles the count.
 - Choose **Open mailbox** beside the mailbox in the list, or pick it from the **Mailbox account** list in the mailbox. Every switch checks the link on the server before it shows the mailbox. If it cannot open, the page says **The mailbox could not be opened. Your previous mailbox has not been silently substituted.**
+- If you reload while a linked mailbox is open, Mailwoman keeps that selection while it retries a temporary connection failure. The picker keeps the last confirmed account list during the retry. A connection notice reflects the mailbox it names, even if you have switched since the check began.
 - **Set as primary** makes a linked mailbox the one that opens first after sign-in. The sign-in account is labeled **Primary**.
 - **Rename…** gives the mailbox a nickname only you see.
 - **Change avatar** chooses a letter or an icon with colors for the mailbox.

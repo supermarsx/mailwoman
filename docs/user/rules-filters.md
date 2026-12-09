@@ -112,12 +112,13 @@ Choose the **Forwarding** tab.
 2. Enter the address in **Forward to**.
 3. Tick **Keep a copy in this account** if you want to keep the original too. The option
    appears when the mail server can keep a copy.
-4. Choose **Save**.
+4. Choose **Save** and confirm the forwarding change.
 
 If your administrator does not allow forwarding outside your own domains, the tab says
 "Your administrator does not allow forwarding to this domain." and **Save** stays off.
-Adding a forwarding rule also creates a notice in
-[Notifications](/user/notifications).
+Adding, changing, enabling, disabling or removing forwarding requires a fresh
+security confirmation and creates a notice in [Notifications](/user/notifications).
+This also applies to a forwarding action in the rule builder or a raw Sieve script.
 
 ## Vacation replies
 

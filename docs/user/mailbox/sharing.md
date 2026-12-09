@@ -18,9 +18,11 @@ Sharing lets other users or groups of your mail server open one of your folders.
 3. A tab opens for the folder with the heading **Who can access** followed by the folder's name.
 4. Under **Grant access**, type a **User or group** (a user name, a group, or `anyone`).
 5. Under **Rights to grant**, tick the rights you want to give.
-6. Choose **Add access**.
+6. Choose **Add access** and confirm the change.
 
 The window lists **Your access** (your own rights on the folder) and **People and groups**, with everyone who has been given access. Choose **Remove** next to an entry to take its access away. If nobody has been given access yet, the list says **No access has been granted yet.**
+
+Changing or removing access also requires confirmation. Successful changes appear in [Notifications](/user/notifications).
 
 If the change was not saved, the window says **The change was not saved. The server rejected it or was unreachable.**
 

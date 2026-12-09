@@ -1280,21 +1280,16 @@
       "role": "dialog",
       "name": "@mail-conversation-title"
      }
+    },
+    {
+     "waitFor": {"css": ".conversation__members tbody tr", "first": true}
     }
    ],
    "shot": {
-    "clip": {
-     "x": -18,
-     "y": -36,
-     "width": 576,
-     "height": 446,
-     "relativeTo": {
-      "role": "heading",
-      "name": "@mail-conversation-title"
-     }
-    }
+    "element": {"css": "section.conversation"},
+    "padding": 8
    },
-   "alt": "The View conversation window listing the four messages of the thread, with the open message outlined."
+   "alt": "View conversation with a table of subjects, folders, senders and dates. The selected message is highlighted."
   },
   {
    "id": "reading-superseded",
@@ -3128,7 +3123,8 @@
      "n": 3,
      "target": {
       "role": "button",
-      "name": "@mail-draft-save-now"
+      "name": "Discard",
+      "exact": true
      },
      "place": "bottom"
     },

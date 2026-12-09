@@ -24,7 +24,7 @@ Folders hold messages: a message is in one folder at a time. Labels are tags you
 
 ## Open a folder
 
-Click a folder in the sidebar. Its messages appear in the message list. Choose **Open in new tab** from the folder's menu to open it in a tab of its own, where its messages are listed a page at a time, each with a check box.
+Click a folder in the sidebar to show its messages. Use the disclosure arrow beside a folder to show or hide its children. Choose **Open in new tab** from the folder’s menu to give the folder a tab of its own. Use the selection control above the list to select messages on the current page.
 
 ![The folder Projects opened in its own tab: its four messages as rows with a check box each, the buttons Refresh, Select this page, Rename and Empty folder at the top, and Previous page and Next page at the bottom.](/screenshots/user-mailbox/folder-tab.webp){.mw-shot}
 
@@ -88,13 +88,15 @@ Do any of these:
 
 ## Labels
 
-A label is a coloured tag with a name and an icon. Point at a row in the message list and click **Label** to choose labels for that message.
+A label is a coloured tag with a name and an icon. Choose **Label** from a message’s row actions or right-click the row and choose **Label**. The menu marks the labels already applied to that message.
 
 ![The Label menu opened from a message row, listing the labels Work, Personal, Important, Later and Receipts, each with its colour and icon.](/screenshots/user-mailbox/labels-menu.webp){.mw-crop}
 
-Choose a label to add it. The row then shows the label as a tag next to the date. Choose it again to remove it. A notice at the bottom of the screen confirms **Label added** and offers **Undo**.
+Choose a label to add it. The message shows the label with its other tags. Choose it again to remove it. A notice confirms **Label added** and offers **Undo**.
 
-You can also add labels to many messages at once with **Labels…** in the selection bar. A label is stored on the message as a mail keyword, so it is separate from the folder the message is in. To see the messages that have a label, search for `tag:` and the label name ([Searching](/user/mailbox/search)).
+To label several messages, select them and choose **Labels** in the selection bar. A label is stored on the message as a mail keyword, independently of its folder. To see messages with a label, search for `tag:` and the label name ([Searching](/user/mailbox/search)).
+
+To label a message you are writing, open the composer’s **Message** tab and choose **Labels**. Tick existing account labels to apply them to the draft and its saved sent copy. Recipients do not see these labels.
 
 ### Manage labels
 
