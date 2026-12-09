@@ -77,6 +77,34 @@ describe('after a request failed during wake',()=>{
   expect(isOffline()).toBe(false);
  });
 
+ it.each([
+  ['successful response',undefined],
+  ['temporary failure',new ApiError(503,'Unavailable')],
+  ['expired session',new ApiError(401,'Expired')],
+ ] as const)('drops a linked mailbox’s late %s after returning to the sign-in mailbox',async(_name,error)=>{
+  const {rig,client}=await signedIn();
+  let settle!:()=>void;
+  vi.mocked(rig.api.jmap).mockImplementationOnce(()=>new Promise((resolve,reject)=>{
+   settle=()=>error?reject(error):resolve(answer);
+  }));
+  const pending=expect(client.jmap(read)).rejects.toMatchObject({name:'AbortError'});
+  await vi.waitFor(()=>expect(rig.api.jmap).toHaveBeenCalledOnce());
+
+  installLinkedMailbox(null);rig.open(null);
+  const mainRead:JmapRequest={using:[CAP_MAIL],methodCalls:[['Mailbox/get',{accountId:primary.accountId},'c0']]};
+  const mainAnswer:JmapResponse={sessionState:'s',methodResponses:[['Mailbox/get',{accountId:primary.accountId,state:'1',list:[]},'c0']]};
+  vi.mocked(rig.api.jmap).mockResolvedValueOnce(mainAnswer);
+  await expect(client.jmap(mainRead)).resolves.toEqual(mainAnswer);
+  expect(accountHealth()).toEqual([expect.objectContaining({accountId:primary.accountId,label:primary.username,linkId:null,state:'online'})]);
+  const before=accountHealth();
+  settle();await pending;
+  expect(accountHealth()).toBe(before);
+
+  vi.mocked(rig.api.jmap).mockRejectedValueOnce(new ApiError(503,'Unavailable'));
+  await expect(client.jmap(mainRead)).rejects.toMatchObject({status:503});
+  expect(accountHealth()).toEqual([expect.objectContaining({accountId:primary.accountId,label:primary.username,linkId:null,state:'degraded'})]);
+ });
+
  it('a sign-in-mailbox request re-checks the sign-in identity, not the open linked mailbox',async()=>{
   const {rig}=await signedIn();
   rig.lapse(link.linkId);

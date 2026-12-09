@@ -141,21 +141,23 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
    }
   },
   async jmap(request:JmapRequest,options?:JmapCallOptions){
-   syncBase();const admitted=capture(),owner=identities.get(context());
+   syncBase();const admitted=capture(),link=context(),owner=identities.get(link);
    if(owner?.storageAuthority&&offlinePolicy(owner).enabled&&idbAvailable())await importReplay(await storage(),offlineNamespace(base(),owner)).catch(()=>undefined);
+   admitted();
    if(!options?.offlineReplay&&owner?.storageAuthority&&queuedPimRequest(request)&&(isOffline()||typeof navigator!=='undefined'&&navigator.onLine===false)){
     const store=accountOutbox(outbox(),owner.accountId,owner.storageAuthority);
-    const item=await enqueueOutbound(store,{type:'pim',payload:{request,callId:request.methodCalls[0]![2],callIds:request.methodCalls.map(call=>call[2])},context:{linkId:context()||null,serverBase:basePath(),cacheBase:base(),...(typeof options?.idempotencyKey==='string'?{idempotencyKey:options.idempotencyKey}:{})}});
+    const item=await enqueueOutbound(store,{type:'pim',payload:{request,callId:request.methodCalls[0]![2],callIds:request.methodCalls.map(call=>call[2])},context:{linkId:link||null,serverBase:basePath(),cacheBase:base(),...(typeof options?.idempotencyKey==='string'?{idempotencyKey:options.idempotencyKey}:{})}});
     admitted();publishOfflineChange('queue');void requestBackgroundReplay();return pendingResponse(item as QueuedItem);
    }
    try{
-    await ensureLive();admitted();
+    await ensureLive(link);admitted();
     let outgoing=owner?.storageAuthority?await resolvePendingIds({cacheBase:base(),storageAuthority:owner.storageAuthority} as QueuedItem,request):request;
     if(owner?.storageAuthority&&JSON.stringify(request).includes('mw-local:')){
      const {uploadBlob}=await import('../api/jmap.ts'),session=await client.session();admitted();
      outgoing=await prepareLocalFiles(request,{accountId:owner.accountId,storageAuthority:owner.storageAuthority,base:base()},file=>uploadBlob(session.uploadUrl,owner.accountId,file));
     }
     admitted();const response=await client.jmap(outgoing,options);
+    admitted();
     if(owner){
      const errors=response.methodResponses.filter(row=>row[0]==='error');
      // An authenticated search can reach the server while its index is unavailable.
@@ -163,14 +165,15 @@ export function withOfflineClient(client:Client,base:()=>string,storage:()=>Prom
      const degraded=errors.some(row=>row[1]['code']!=='searchIndexWarming'&&
       ['serverFail','serverUnavailable','accountNotFound','accountReadOnly','rateLimit'].includes(String(row[1]['type'])));
      if(degraded||!errors.some(row=>row[1]['code']==='searchIndexWarming'))
-      reportAccountHealth(owner,context()||null,degraded?'degraded':'online');
+      reportAccountHealth(owner,link||null,degraded?'degraded':'online');
     }
     admitted();if(owner?.storageAuthority&&offlinePolicy(owner).enabled)await rememberJmap(await storage(),offlineNamespace(base(),owner),outgoing,response).catch(()=>undefined);
     return response;
    }catch(error){
+    admitted();
     if(revoked(error)){identities.clear();sessions.clear();await forgetOfflineBootstrap(base(),storage).catch(()=>undefined);publishOfflineChange('logout');}
     const health=accountHealthAfter(error);
-    if(owner&&health&&!options?.signal?.aborted)reportAccountHealth(owner,context()||null,health,error instanceof ApiError?error.retryAfterSecs:undefined);
+    if(owner&&health&&!options?.signal?.aborted)reportAccountHealth(owner,link||null,health,error instanceof ApiError?error.retryAfterSecs:undefined);
     if(options?.offlineReplay||options?.signal?.aborted||!unavailable(error)||!owner?.storageAuthority||!offlinePolicy(owner).enabled||!readOnlyJmap(request))throw error;
     admitted();const bootstrap=await readOfflineBootstrap(base(),storage).catch(()=>undefined);const primary=identities.get('');if(!bootstrap||primary&&bootstrap.me.storageAuthority!==primary.storageAuthority)throw error;const pending=idbAvailable()||queue?await accountOutbox(outbox(),owner.accountId,owner.storageAuthority).all().catch(()=>[]):[];const mappingOwner={cacheBase:base(),storageAuthority:owner.storageAuthority} as QueuedItem;
     const localRequest=idbAvailable()?await resolvePendingIds(mappingOwner,request,false):request;
