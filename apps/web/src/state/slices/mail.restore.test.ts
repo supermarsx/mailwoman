@@ -57,6 +57,21 @@ describe('t109 reload restore',()=>{
     await page(async mail=>{await mail.init();expect(activeLinkedMailbox()).toBeNull();expect(mail.messages()[0]?.subject).toBe('parent');});
     expect(authorize).not.toHaveBeenCalled();
   });
+  it('keeps the verified linked selection if its folder list fails during reload',async()=>{
+    history.replaceState(null,'','/?mailbox=child-link&folder=child-work#/mail');
+    const client=transport();
+    const failure=new Error('Folder read failed after the mailbox was verified');
+    vi.mocked(client.jmap).mockRejectedValueOnce(failure);
+    await page(async mail=>{
+      await expect(mail.init()).rejects.toBe(failure);
+      expect(activeLinkedMailbox()?.linkId).toBe('child-link');
+      expect(readSession(PARENT)?.active).toBe('child-link');
+    },client);
+    await page(async mail=>{
+      await mail.init();
+      expect(mail.selectedMailboxId()).toBe('child-work');
+    });
+  });
   it('a link that is gone or off falls back to the sign-in account with a notice and is forgotten',async()=>{
     await page(async mail=>{await mail.login({username:'parent',password:'p'});await mail.switchLinkedMailbox('child-link');});
     authorize.mockRejectedValueOnce(new Error('not linked'));

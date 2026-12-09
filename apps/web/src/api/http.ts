@@ -290,13 +290,19 @@ async function sendApiFetch(input: string, given: RequestInit|undefined, assertA
   const init = withClientHeader(input, given);
   if (native !== null && isRootRelative(input)) return sendNative(native, input, init,assertAuthority);
   const method = (init?.method ?? 'GET').toUpperCase();
+  const path = requestPath(input);
+  // Mailbox selection and its inventory must be available while the action
+  // channel is still opening or being retired for an account change.
+  const mailboxHandoff = method === 'POST' && /^\/api\/accounts\/[^/]+\/switch$/.test(path)
+    || method === 'GET' && (path === '/api/accounts'
+      || path === '/jmap/session' && new Headers(init?.headers).has('x-mailwoman-link'));
   const ordinarySend=async(options:RequestInit|undefined):Promise<Response>=>{
     const values=transportSettings();
     const preference=values['realtime.actions.preferWebSocket']?.value;
     // Settings themselves bootstrap this preference. A readable session proof
     // lets that read try the default action transport; the server still checks
     // the actual session and current administrator policy before dispatch.
-    if(preference===false||values['realtime.actions.enabled']?.value===false
+    if(mailboxHandoff||preference===false||values['realtime.actions.enabled']?.value===false
       ||preference!==true&&!csrfToken())return send(input,options);
     const response=await websocketAction(input,options,`${location.origin}${basePath()}`,true,assertAuthority);
     assertAuthority();return response??send(input,options);

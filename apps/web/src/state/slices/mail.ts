@@ -3263,7 +3263,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     await retryWhileUnreachable(async () => {
       if (!owner || !preferenceAccountIsCurrent(owner)) return;
       await switchLinkedMailbox(linkId);
-    }, {retryable: isTransientRefusal});
+    }, {retryable: error => !!owner && preferenceAccountIsCurrent(owner) && isTransientRefusal(error)});
   }
 
   /** Load mail for a new session, unless the server holds it at the change screen. */
@@ -3279,14 +3279,16 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     const restoring = restoreMailbox(user.storageAuthority);
     if (restoring !== undefined) {
       if (restoring.linkId !== null) {
-        let opened = false;
+        const owner = preferenceAccount();
         try {
           await openLinkedAtLoad(restoring.linkId);
-          opened = activeLinkedMailbox()?.linkId === restoring.linkId;
-        } catch {
-          // Falls back to the sign-in account below.
+        } catch (error) {
+          // A verified child can fail while reading its folders. Keep the
+          // verified selection, or the pending restore on a transport failure,
+          // so Retry can reopen the same mailbox.
+          if (activeLinkedMailbox()?.linkId === restoring.linkId || isTransientRefusal(error)) throw error;
         }
-        if (opened) return;
+        if (activeLinkedMailbox() || (owner && !preferenceAccountIsCurrent(owner))) return;
         rememberActiveMailbox(user.storageAuthority, null);
         void loadCatalog('linked-accounts').catch(() => undefined).then(() => showToast('info', t('linked-accounts-restore-fallback')));
       }

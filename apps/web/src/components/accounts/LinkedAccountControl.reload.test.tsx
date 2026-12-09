@@ -16,6 +16,9 @@ import {WORKSPACE_STORAGE_KEY} from '../../realtime/workspaceStorage.ts';
 import {AppContext} from '../../state/context.ts';
 import {createAppState} from '../../state/store.ts';
 import {createClient} from '../../api/client.ts';
+import {ApiError} from '../../api/errors.ts';
+import {adoptBootstrap,clearBootstrap} from '../../api/bootstrap.ts';
+import * as websocketActions from '../../api/websocketActions.ts';
 import {withSessionCache} from '../../api/sessionCache.ts';
 import {withOfflineClient} from '../../offline/client.ts';
 import {makeClient,mkEmail} from '../appHarness.tsx';
@@ -76,13 +79,15 @@ function server(faults:Faults={}){
   return seen;
 }
 /** A page load: a new app state over the real client stack, then init(). */
-async function load(){
+async function load(preferWebSocket=false){
   const client=withOfflineClient(withSessionCache(createClient(),''),()=>`${location.origin}/reload`);
   let app!:ReturnType<typeof createAppState>;
   const view=render(()=>{app=createAppState(client);const realtime=createRealtimeController();return <AppContext.Provider value={app}><RealtimeContext.Provider value={realtime}>
     <Suspense fallback={<p>Loading…</p>}><MailboxScreen/></Suspense>
   </RealtimeContext.Provider></AppContext.Provider>;});
-  await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{}})});
+  await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:preferWebSocket?{
+    'realtime.actions.preferWebSocket':{value:true,source:'user',locked:false},
+  }:{}})});
   await app.init();
   return {app,...view};
 }
@@ -93,7 +98,7 @@ beforeEach(async()=>{
   localStorage.removeItem(WORKSPACE_STORAGE_KEY);sessionStorage.removeItem(SESSION_RESTORE_KEY);
   history.replaceState(null,'','/#/mail');await new Promise(resolve=>setTimeout(resolve,0));
 });
-afterEach(()=>{clearSettings();installLinkedMailbox(null);sessionStorage.removeItem(SESSION_RESTORE_KEY);vi.unstubAllGlobals();vi.restoreAllMocks();});
+afterEach(()=>{clearSettings();clearBootstrap();installLinkedMailbox(null);sessionStorage.removeItem(SESSION_RESTORE_KEY);vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 describe('a reload while a linked mailbox is open',()=>{
   it('opens the same linked mailbox and keeps the switcher with every mailbox (tab record)',async()=>{
@@ -116,6 +121,34 @@ describe('a reload while a linked mailbox is open',()=>{
     await waitFor(()=>expect(app.linkedMailboxId()).toBe('link-1'));
     await waitFor(()=>expect(picker(container)).not.toBeNull(),{timeout:3000});
   });
+
+  it('restores a linked URL and keeps the inventory when the action socket loses acknowledgements',async()=>{
+    const seen=server();
+    history.replaceState(null,'','/?mailbox=link-1&folder=inbox#/mail');
+    adoptBootstrap(Promise.resolve(Response.json({v:1,sections:{
+      me:{status:200,body:primary},
+      jmapSession:{status:200,body:session(primary.accountId)},
+      accounts:{status:200,body:inventory},
+    }})));
+    const controlRequests:string[]=[];
+    vi.spyOn(websocketActions,'websocketAction').mockImplementation(async (input,init)=>{
+      if(input==='/api/accounts'||input.endsWith('/switch')||(input==='/jmap/session'&&new Headers(init?.headers).has('x-mailwoman-link'))){
+        controlRequests.push(input);
+        throw new ApiError(409,'Lost action acknowledgement',{code:'outcomeUnknown'});
+      }
+      return undefined;
+    });
+    const {app,container}=await load(true);
+    expect(app.linkedMailboxId()).toBe('link-1');
+    expect(JSON.parse(sessionStorage.getItem(SESSION_RESTORE_KEY)!).active).toBe('link-1');
+    await waitFor(()=>expect(picker(container)).not.toBeNull(),{timeout:3000});
+    (picker(container) as HTMLButtonElement).click();
+    await waitFor(()=>expect(document.querySelectorAll('[data-mailbox-item]')).toHaveLength(3));
+    expect(controlRequests).toEqual([]);
+    expect(seen).toContainEqual(expect.objectContaining({path:'/api/accounts/link-1/switch',link:null,status:200}));
+    expect(seen).toContainEqual(expect.objectContaining({path:'/jmap/session',link:'link-1',status:200}));
+    expect(seen).toContainEqual(expect.objectContaining({path:'/api/accounts',link:null,authority:AUTHORITY,status:200}));
+  },15_000);
 
   // The server or a proxy in front of it answers a reload's burst with a refusal
   // that says nothing about the link (a restart, a rate limit). The link must not
