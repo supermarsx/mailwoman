@@ -24,7 +24,7 @@ const STEP_KINDS = new Set([
 ]);
 const ENTRY_KEYS = new Set([
   'id', 'page', 'stack', 'seed', 'viewport', 'theme', 'session', 'clock', 'steps', 'shot', 'callouts', 'mask',
-  'alt', 'watch', 'settle', 'scale', 'isolate', 'quality', 'note', 'hide',
+  'alt', 'watch', 'settle', 'scale', 'isolate', 'quality', 'note', 'hide', 'fixture',
 ]);
 
 /** A short stable hash of an entry (for --changed-since and the run metadata). */
@@ -46,6 +46,7 @@ export function validate(entry) {
   }
   if (!['dark', 'light'].includes(entry.theme)) say("theme must be 'dark' or 'light'");
   if (!['user', 'admin', 'none'].includes(entry.session)) say("session must be 'user', 'admin' or 'none'");
+  if (entry.fixture !== undefined && entry.fixture !== 'assistant') say("fixture must be 'assistant'");
   if (typeof entry.alt !== 'string' || entry.alt.trim().length < 10) say('alt text is required (a sentence saying what is shown)');
   else if (/^(a )?screenshot/i.test(entry.alt.trim())) say("alt text says what is shown; do not start with 'Screenshot'");
   if (!Array.isArray(entry.steps)) say('steps must be an array');

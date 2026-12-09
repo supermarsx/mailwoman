@@ -1,0 +1,38 @@
+{
+  "defaults": {
+    "stack": "M",
+    "session": "user",
+    "seed": ["mail-basic"],
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "user/assist.md",
+    "fixture": "assistant"
+  },
+  "entries": [
+    {
+      "id": "workspace",
+      "steps": [
+        { "goto": "/" },
+        { "click": { "role": "button", "name": "AI assistant", "exact": true } },
+        { "fill": { "role": "textbox", "name": "Message the AI assistant", "value": "How can I find the spring catalogue print proof?" } },
+        { "click": { "role": "button", "name": "Ask", "exact": true } },
+        { "waitFor": { "testid": "proposed-action" } }
+      ],
+      "shot": "full",
+      "alt": "The AI assistant workspace with a question about a catalogue proof, a simulated reply and a proposed mail search."
+    },
+    {
+      "id": "review",
+      "steps": [
+        { "goto": "/" },
+        { "click": { "role": "button", "name": "AI assistant", "exact": true } },
+        { "fill": { "role": "textbox", "name": "Message the AI assistant", "value": "How can I find the spring catalogue print proof?" } },
+        { "click": { "role": "button", "name": "Ask", "exact": true } },
+        { "click": { "role": "button", "name": "Review", "exact": true } },
+        { "waitFor": { "role": "alertdialog" } }
+      ],
+      "shot": { "element": { "role": "alertdialog" }, "padding": 8 },
+      "alt": "The action review dialog showing the proposed subject search and the Confirm action button."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "entries": {
+    "review": {
+      "hash": "2b84df394e9ed483",
+      "bytes": 14510,
+      "width": 496,
+      "height": 256,
+      "quality": 0.9,
+      "kind": "crop",
+      "commit": "5e0b67ca0",
+      "stack": "M",
+      "web": "mw-settings-layout-build",
+      "webRevision": "unknown",
+      "webBuiltAt": "2026-12-09T21:21:40.182Z",
+      "webGiven": true,
+      "serverBuilt": "2026-12-09T21:22:00.366Z",
+      "mockBuilt": "2026-11-23T01:57:59.820Z"
+    },
+    "workspace": {
+      "hash": "7b6e88caf8176739",
+      "bytes": 65056,
+      "width": 1440,
+      "height": 900,
+      "quality": 0.9,
+      "kind": "full",
+      "commit": "5e0b67ca0",
+      "stack": "M",
+      "web": "mw-settings-layout-build",
+      "webRevision": "unknown",
+      "webBuiltAt": "2026-12-09T21:21:40.182Z",
+      "webGiven": true,
+      "serverBuilt": "2026-12-09T21:22:00.366Z",
+      "mockBuilt": "2026-11-23T01:57:59.820Z"
+    }
+  }
+}

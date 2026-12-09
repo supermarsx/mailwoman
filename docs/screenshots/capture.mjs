@@ -20,6 +20,7 @@ import { api, launchArgs, playwright, userAgent } from './lib/browser.mjs';
 import { CLOCK, applySeeds, expand, mailSeeder } from './lib/seed.mjs';
 import { ensureWeb, takeSlot } from './lib/prepare.mjs';
 import { startStack } from './stack.mjs';
+import { installAssistantFixture } from './lib/assistantFixture.mjs';
 
 // ── arguments ──────────────────────────────────────────────────────────────────
 
@@ -478,6 +479,7 @@ async function captureEntry(browser, converter, stack, area, entry, opts) {
     reducedMotion: 'reduce',
     userAgent: userAgent(),
     storageState,
+    ...(entry.fixture === 'assistant' ? { serviceWorkers: 'block' } : {}),
   });
   const client = api(context, stack.base);
   const restore = [];
@@ -497,6 +499,7 @@ async function captureEntry(browser, converter, stack, area, entry, opts) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
+    if (entry.fixture === 'assistant') await installAssistantFixture(context, stack.base);
     if (entry.clock !== false) await page.clock.install({ time: new Date(entry.clock ?? CLOCK) });
     await page.addInitScript((css) => {
       const add = () => {

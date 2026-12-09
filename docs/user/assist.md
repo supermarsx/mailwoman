@@ -1,5 +1,6 @@
 ---
 title: AI assistant
+screen: true
 ---
 
 # AI assistant
@@ -9,10 +10,9 @@ service your administrator chose. It is off unless your administrator turns it o
 what it may do and see is set by them. This page explains what you will see and what
 leaves your device. The administrator side is described in [AI assistant: data flows and controls](/assist).
 
-::: warning No screenshots
-This manual has no screenshots of the assistant, because it needs an AI service to be
-set up. The labels below are the ones in the application.
-:::
+The pictures below use the Mailwoman interface with a simulated assistant response and fictional mail.
+
+![The AI assistant workspace with a question about a catalogue proof, a simulated reply and a proposed mail search.](/screenshots/user-assistant/workspace.webp){.mw-shot}
 
 ## Before you start
 
@@ -45,6 +45,8 @@ administrator to turn the capability off.
 When the **assistant** capability is available, open **AI assistant** in the mailbox sidebar. Expand **Message context** to select subjects, sender addresses and previews from the current message list or search results. The selected count is visible before asking. Bodies and attachments are excluded from this workspace. You can turn off context for one question, stop a streaming response, or clear the conversation.
 
 The assistant can propose a search, opening a message, listing folders, creating a draft, archiving mail, inspecting or changing supported preferences, inspecting or rebuilding your search index, or running an enabled prompt trigger. A proposal does nothing until you choose **Review**, check the tool and exact parameters, and choose **Confirm action**. Draft creation opens the normal composer with the proposed text; sending still requires the normal composer and Outbox controls. Unsupported tools and attempts to change the assistant’s own permissions are refused.
+
+![The action review dialog showing the proposed subject search and the Confirm action button.](/screenshots/user-assistant/review.webp){.mw-crop}
 
 Search opens results in your mailbox. Select results in **Message context** before sending them to the provider, or choose **Continue with these results** to explicitly share the bounded tool results for a follow-up answer. This does not automatically apply another action. Opening a message uses a normal reader tab. Archive actions use the existing mailbox Undo flow. Index rebuilding processes only your authenticated mailbox, is available in engine mode, and never sends the index to an AI provider.
 
