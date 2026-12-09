@@ -13,7 +13,7 @@ vi.mock('./mailInteractions.ts',()=>({modifierSelectionEnabled:()=>interactionPo
 afterEach(()=>{cleanup();localStorage.clear();interactionPolicy.modifiers=true;interactionPolicy.drag=true;vi.restoreAllMocks();});
 it('opens snooze and labels in separate second-level menus',async()=>{
  const app=createAppState(makeClient({emails:[mkEmail('nested',{subject:'Nested actions'})]}));
- app.tags=()=>[{id:'work',name:'Work',color:'#112233',icon:'tag'}];
+ app.tags=()=>[{id:'work',name:'Work',color:'#112233',icon:'tag'},{id:'follow-up',name:'Follow up',color:'#6b4c91',icon:'flag'}];
  render(()=><AppContext.Provider value={app}><MessageList/></AppContext.Provider>);
  await app.login({username:'me@example.org',password:'p'});await waitFor(()=>expect(app.messages()).toHaveLength(1));
  const snooze=vi.spyOn(app,'snoozeMessage').mockResolvedValue(),tag=vi.spyOn(app,'applyTag').mockResolvedValue();
@@ -22,7 +22,12 @@ it('opens snooze and labels in separate second-level menus',async()=>{
  expect(document.querySelector('[data-action-id^="snooze:"]')).toBeNull();fireEvent.click(parent);
  // Since 2a80a8943 the first entry is "Custom…" (a picker); choose the first preset time.
  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-action-id^="snooze:"]:not([data-action-id="snooze:custom"])')!);expect(snooze).toHaveBeenCalledWith('nested',expect.any(String));
- fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Label'}));fireEvent.click(screen.getByRole('menuitemcheckbox',{name:'Work'}));expect(tag).toHaveBeenCalledWith('nested','work');
+ fireEvent.contextMenu(row);fireEvent.click(screen.getByRole('menuitem',{name:'Label'}));
+ const work=screen.getByRole('menuitemcheckbox',{name:'Work'});
+ const followUp=screen.getByRole('menuitemcheckbox',{name:'Follow up'});
+ expect(work.querySelector('span[style]')).toHaveStyle({backgroundColor:'rgb(17, 34, 51)'});
+ expect(followUp.querySelector('span[style]')).toHaveStyle({backgroundColor:'rgb(107, 76, 145)'});
+ fireEvent.click(work);expect(tag).toHaveBeenCalledWith('nested','work');
 });
 it('shows the finished mark alongside the paperclip and reopens the follow-up from the row menu',async()=>{
  const completed='mw-followup-completed';

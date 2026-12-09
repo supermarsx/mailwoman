@@ -1,3 +1,4 @@
+import {tagIconName} from './Icon.tsx';
 import {createSignal,onCleanup,type Accessor} from 'solid-js';
 import type {AppState} from '../state/store.ts';
 import {replacesArchive,smartArchivePolicy} from '../state/smartArchive.ts';
@@ -72,7 +73,7 @@ export function createMailSelectionActions(app:AppState,options:{onCompose?:((in
   const labelItems = (): ContextAction[] =>
     app.tags().map((tag) => {
       const on = chosen().length > 0 && chosen().every((m) => m.keywords?.[tag.id] === true);
-      return { id: `tag:${tag.id}`, label: tag.name, icon: 'tag', checked: on, run: () => app.tagMessages(targets(), tag.id, !on, tag.name) };
+      return { id: `tag:${tag.id}`, label: tag.name, icon: tagIconName(tag.icon), swatch: tag.color, checked: on, run: () => app.tagMessages(targets(), tag.id, !on, tag.name) };
     });
 
   const actions = (): SelectionAction[] => {

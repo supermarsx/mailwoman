@@ -1,3 +1,4 @@
+import {tagIconName} from './Icon.tsx';
 void loadCatalog('snooze');
 import {followUpActions,followUpCompletionAction} from './followUpActions.ts';
 import {smartArchiveAction} from './smartArchiveActions.ts';
@@ -198,7 +199,7 @@ export function createMessageContextMenu(email:Accessor<Email|undefined>,drafts?
   const completion=followUpCompletionAction(message,app);
   if(completion)rows.push(completion);
   rows.push({id:'followup',label:t('mail-flag'),icon:ACTION_ICONS.followUp,run:()=>{},children:followUpActions(until=>app.setFollowUp(id,until),!!message.followUpAt,completion)});
-  if(app.tags().length)rows.push({id:'labels',label:t('mail-label'),icon:'tag',run:()=>{},children:app.tags().map(tag=>({id:`tag:${tag.id}`,label:tag.name,icon:message.keywords?.[tag.id]?'check':'tag',checked:message.keywords?.[tag.id]===true,run:()=>message.keywords?.[tag.id]?app.removeTag(id,tag.id):app.applyTag(id,tag.id)}))});
+  if(app.tags().length)rows.push({id:'labels',label:t('mail-label'),icon:'tag',run:()=>{},children:app.tags().map(tag=>({id:`tag:${tag.id}`,label:tag.name,icon:tagIconName(tag.icon),swatch:tag.color,checked:message.keywords?.[tag.id]===true,run:()=>message.keywords?.[tag.id]?app.removeTag(id,tag.id):app.applyTag(id,tag.id)}))});
   if(mailFeature('allowDownload'))rows.push({id:'download' ,label:t('mail-context-download'),icon:ACTION_ICONS.export,run:()=>{if(!exportFromMenu(app,id,message))void app.exportMessage(id);}});
   {const more=messageActionRows(app,message,new Set(['standard-archive']));if(more.length)rows.push({...more[0]!,separatorBefore:true},...more.slice(1));}
   rows.push(order.contextAction());

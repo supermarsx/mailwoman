@@ -13,6 +13,7 @@ globalStyle('.sidebar__twisty',{flex:'none',display:'inline-flex',alignItems:'ce
 globalStyle(`.${folderRow} > .sidebar__box`,{flex:'1 1 auto',minWidth:0,width:'auto'});
 /** The trailing check on the current option (`ContextAction.current`). */
 export const current=style({marginInlineStart:'auto',paddingInlineStart:'0.75rem',display:'inline-flex',color:vars.color.accent});
+export const swatch=style({inlineSize:'0.625rem',blockSize:'0.625rem',flex:'none',borderRadius:vars.radius.sm,border:`1px solid ${vars.color.borderStrong}`});
 
 // A menu has keyboard focus; its target keeps a separate visual cue without
 // changing the open folder/message or the user's bulk selection.
