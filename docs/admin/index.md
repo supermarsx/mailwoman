@@ -37,7 +37,7 @@ The navigation on the left lists the sections in groups. You see only the sectio
 ![The console navigation with markers 1 to 6 on its groups: My account, Overview, People, Security, Configuration and Operations, each listing its sections.](/screenshots/admin-access/admin-index-nav.webp){.mw-crop}
 
 1. **My account**: **My preferences**, your own appearance, reading and dashboard layout, and **Personal security** (your authenticator, passkeys and password).
-2. **Overview**: the **Dashboard**.
+2. **Overview**: the **Dashboard** and **Documentation**, where you can browse and search the manual from the console.
 3. **People**: **Users** ([user access](/admin/user-access-lifecycle), [first sign-in and pre-added users](/admin/preprovisioned-users)) and **Domains** ([domains and their mail servers](/admin/domains), [guided setup](/admin/guided-domain-setup)).
 4. **Security**: **Identity provider** ([page](/admin/identity-provider)), **Attachment policy** ([privacy](/admin/privacy)), **Security centre** ([page](/admin/security-center)), **Single sign-on** ([page](/admin/sso)), **Admin accounts** and **Roles** ([admin console security](/security/admin-panel)), **OAuth clients** ([page](/admin/oauth-clients)), **Compliance** ([page](/admin/compliance)) and **Privacy** ([page](/admin/privacy)).
 5. **Configuration**: **Configuration & backups**, **Package tracking**, **Nextcloud**, **Usage analytics**, **Branding**, **Settings** ([settings reference](/admin/settings)), **Effective configuration**, **AI assistant**, **Integrations** (tabs **LDAP / GAL directory**, **Webhooks**, **API & MCP keys**, **Hosting panels** and **SSH tunnels**: [directory](/admin/directory), [webhooks](/admin/webhooks), [hosting panels](/admin/hosting), [SSH tunnels](/admin/ssh-tunnels)), **Feature profiles**, **Plugins**, **UI plugins** and **Outbound connections**.
@@ -53,6 +53,8 @@ Press **Ctrl+K** (**Cmd+K** on macOS), or select **Search** at the top right, to
 ![The console search window with domain typed: the Domains section and a list of settings fields whose names contain domain.](/screenshots/admin-access/admin-index-search.webp){.mw-crop}
 
 The search finds sections (**Section**) and the individual fields of the screens you may open (**Field**); opening a field result goes to its screen and highlights the field. It does not find users or domains by name: the server has no search for them, and the window says "This server cannot search users, domains and settings yet, so only sections are listed." Use the filter on **Users** or **Domains** instead.
+
+Open **Overview > Documentation** to search the manual by page title or heading. Choose a result to read it in the console. You can bookmark an article using the address in your browser.
 
 ## The dashboard
 

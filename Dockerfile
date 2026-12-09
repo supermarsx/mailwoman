@@ -35,6 +35,7 @@ COPY apps/web/public ./public
 COPY apps/web/locales ./locales
 COPY apps/web/scripts ./scripts
 COPY apps/web/index.html apps/web/vite.config.ts apps/web/tsconfig.json ./
+COPY docs /docs
 # Hidden source maps: embedded for the server's stack-trace resolver, never served.
 ARG MW_SOURCEMAP=hidden
 RUN --mount=type=cache,id=mailwoman-web-transform-v1,target=/web/node_modules/.vite,sharing=shared \

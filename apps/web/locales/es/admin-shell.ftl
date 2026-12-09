@@ -3,6 +3,11 @@
 
 # -- Navigation ---------------------------------------------------------------
 admin-shell-nav-dashboard = Panel
+admin-shell-nav-documentation = Documentación
+admin-docs-search = Buscar en la documentación
+admin-docs-empty = No hay páginas que coincidan.
+admin-docs-open-published = Abrir en el manual publicado
+admin-docs-not-found = Esta página del manual no está disponible.
 admin-shell-group-overview = Resumen
 admin-shell-group-people = Personas
 admin-shell-group-security = Seguridad

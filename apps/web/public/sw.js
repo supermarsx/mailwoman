@@ -271,7 +271,9 @@ function chooseStrategy(request) {
   }
   if(isPdfAsset(pathname)&&(request.mode!=='navigate'||pathname===PDF_DOCUMENT))return 'cache-first';
   if (request.mode === 'navigate') return isShellNavigation(pathname) ? 'shell-fallback' : 'passthrough';
-  if (isAnalyticsAsset(pathname)) return 'passthrough';
+  // The admin manual's public, versioned data uses the HTTP cache. Keep its
+  // articles and screenshots outside the offline mailbox's service worker.
+  if (isAnalyticsAsset(pathname) || pathname.startsWith('/assets/admin-manual/')) return 'passthrough';
   if (isStaticAsset(pathname)) return 'cache-first';
   return 'passthrough';
 }

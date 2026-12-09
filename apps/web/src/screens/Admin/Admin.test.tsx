@@ -27,7 +27,7 @@ describe('AdminScreen (gate + shell)', () => {
     expect(await findRegion('Dashboard')).toBeInTheDocument();
     for (const [group, labels] of [
       ['My account', ['My preferences']],
-      ['Overview', ['Dashboard']],
+      ['Overview', ['Dashboard', 'Documentation']],
       ['People', ['Users', 'Domains']],
       ['Security', ['Security centre', 'Single sign-on', 'Privacy']],
       ['Configuration', ['Settings', 'Effective configuration', 'AI assistant', 'Integrations', 'Plugins', 'UI plugins', 'Outbound connections']],
@@ -55,6 +55,26 @@ describe('AdminScreen (gate + shell)', () => {
     }
     // One distinct icon per section.
     expect(icons.size).toBe(links.length);
+  });
+
+  it('opens the embedded manual from the console sidebar', async () => {
+    const articlePath = /admin-index-[a-f\d]+\.json$/;
+    const fetchManual = vi.spyOn(globalThis, 'fetch').mockImplementation(async path => {
+      if (!articlePath.test(String(path))) return new Response(null, { status: 404 });
+      return Response.json([{ tag: 'h1', children: ['Example manual article'] }]);
+    });
+    try {
+      render(() => <AdminScreen api={mockAdminApi()} {...offlineShell()} />);
+      await findRegion('Dashboard');
+      expect(fetchManual.mock.calls.some(([path]) => articlePath.test(String(path)))).toBe(false);
+      fireEvent.click(within(nav()).getByRole('link', { name: 'Documentation' }));
+      const manual = await findRegion('Documentation');
+      expect(await within(manual).findByRole('heading', { name: 'Example manual article' })).toBeVisible();
+      expect(fetchManual).toHaveBeenCalledWith(expect.stringMatching(articlePath), { credentials: 'same-origin' });
+      expect(location.hash).toBe('#/documentation');
+    } finally {
+      fetchManual.mockRestore();
+    }
   });
 
   it('has no Appearance section; the Security policy section reads through its own client, not the shared one', async () => {
@@ -165,7 +185,7 @@ describe('capability-aware navigation (GET /admin/me)', () => {
     ));
     expect(await screen.findByTestId('admin-unknown-section')).toBeInTheDocument();
     const labels = within(nav()).getAllByRole('link').map((a) => a.textContent?.trim());
-    expect(labels).toEqual(['My preferences', 'Dashboard', 'Users']);
+    expect(labels).toEqual(['My preferences', 'Dashboard', 'Documentation', 'Users']);
     // Empty groups are not drawn.
     expect(within(nav()).queryByRole('group', { name: 'Configuration' })).toBeNull();
   });

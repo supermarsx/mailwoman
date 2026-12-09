@@ -3,6 +3,11 @@
 
 # -- Navigation ---------------------------------------------------------------
 admin-shell-nav-dashboard = لوحة المعلومات
+admin-shell-nav-documentation = الوثائق
+admin-docs-search = البحث في الوثائق
+admin-docs-empty = لا توجد صفحات مطابقة.
+admin-docs-open-published = فتح في الدليل المنشور
+admin-docs-not-found = هذه الصفحة من الدليل غير متاحة.
 admin-shell-group-overview = نظرة عامة
 admin-shell-group-people = الأشخاص
 admin-shell-group-security = الأمان

@@ -201,6 +201,8 @@ function Console(props: AdminScreenProps & { username: string }): JSX.Element {
         onNavigate: () => void navigate(sectionPath(s.id)),
       },
     ];
+    // A manual slug identifies one article. Its directory has no separate route.
+    if (s.id === 'documentation') return items;
     const labels = restCrumbLabels(s.id, r.rest, settingLabel);
     r.rest.forEach((_, i) => {
       const path = sectionPath(s.id, r.rest.slice(0, i + 1));

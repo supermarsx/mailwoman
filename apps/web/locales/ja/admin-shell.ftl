@@ -3,6 +3,11 @@
 
 # -- Navigation ---------------------------------------------------------------
 admin-shell-nav-dashboard = ダッシュボード
+admin-shell-nav-documentation = ドキュメント
+admin-docs-search = ドキュメントを検索
+admin-docs-empty = 一致するページがありません。
+admin-docs-open-published = 公開マニュアルで開く
+admin-docs-not-found = このマニュアルページは利用できません。
 admin-shell-group-overview = 概要
 admin-shell-group-people = ユーザー
 admin-shell-group-security = セキュリティ

@@ -28,8 +28,14 @@ System.Diagnostics.Process
 .vscode
 .idea
 
-# Docs and CI aren't needed inside the image build
-docs
+# Only manual source and its published screenshots enter the web image build.
+docs/**
+!docs/**/
+!docs/**/*.md
+!docs/public/screenshots/**
+docs/.vitepress
+docs/screenshots
+docs/node_modules
 .github
 
 # Generated artifacts can occur below apps/web and other workspace projects.

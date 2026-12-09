@@ -92,6 +92,13 @@ export const SECTIONS: readonly SectionDef[] = [
     component: screen(() => import('../Dashboard/Dashboard.tsx').then((m) => m.Dashboard), false),
   },
   {
+    id: 'documentation',
+    group: 'overview',
+    icon: 'book',
+    label: () => t('admin-shell-nav-documentation'),
+    component: screen(() => import('../Documentation.tsx').then((m) => m.Documentation), false),
+  },
+  {
     id: 'users',
     group: 'people',
     icon: 'users',

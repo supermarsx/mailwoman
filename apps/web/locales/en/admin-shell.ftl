@@ -4,6 +4,11 @@
 
 # -- Navigation ---------------------------------------------------------------
 admin-shell-nav-dashboard = Dashboard
+admin-shell-nav-documentation = Documentation
+admin-docs-search = Search documentation
+admin-docs-empty = No matching pages.
+admin-docs-open-published = Open in the published manual
+admin-docs-not-found = This manual page is unavailable.
 admin-shell-nav-settings = Settings
 admin-config-title = Effective configuration
 admin-diag-title = Diagnostics

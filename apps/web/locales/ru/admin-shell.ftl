@@ -3,6 +3,11 @@
 
 # -- Navigation ---------------------------------------------------------------
 admin-shell-nav-dashboard = Панель мониторинга
+admin-shell-nav-documentation = Документация
+admin-docs-search = Поиск по документации
+admin-docs-empty = Подходящих страниц нет.
+admin-docs-open-published = Открыть в опубликованном руководстве
+admin-docs-not-found = Эта страница руководства недоступна.
 admin-shell-group-overview = Обзор
 admin-shell-group-people = Пользователи
 admin-shell-group-security = Безопасность

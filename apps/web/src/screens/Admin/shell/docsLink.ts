@@ -7,6 +7,13 @@
 
 const MANUAL = 'https://supermarsx.github.io/mailwoman/';
 
+/** The published copy of an in-console manual page, including its theme and search. */
+export function publishedManualHref(slug?: string): string {
+  if (!slug) return MANUAL;
+  const path = slug.split('/').map(encodeURIComponent).join('/').replace(/(^|\/)index$/, '$1');
+  return `${MANUAL}${path}`;
+}
+
 /** The "Learn more" URL for a field (or the whole area when `id` is left out). */
 export function adminDocsHref(area: string, id?: string): string {
   return `${MANUAL}admin/${area}${id ? `#${id}` : ''}`;

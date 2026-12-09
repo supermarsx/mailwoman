@@ -2,6 +2,7 @@ import {assetCompression} from './scripts/assetCompression.ts';
 import {buildTimings} from './scripts/buildTimings.ts';
 import {bundleGraph} from './scripts/bundleGraph.ts';
 import {catalogAssets} from './scripts/catalogAssets.ts';
+import {adminManual} from './scripts/adminManual.ts';
 import {isOfflineCatalogPack} from './scripts/catalogPacks.ts';
 import {chunkPlan,touchPlugin} from './scripts/chunkPlan.ts';
 import {build as bundleWorker} from 'esbuild';
@@ -163,7 +164,7 @@ export function assetIntegrity(): Plugin {
       const digests: Record<string, string> = {};
       for (const file of walk(assets)) {
         const rel = `/assets/${relative(assets, file).split(sep).join('/')}`;
-        if (rel.startsWith('/assets/analytics/')) continue;
+        if (rel.startsWith('/assets/analytics/') || rel.startsWith('/assets/admin-manual/')) continue;
         // Hidden source maps (MW_SOURCEMAP=hidden) are for the server's stack
         // symbolicator only: never served, never precached.
         if (rel.endsWith('.map') || rel.endsWith('.gz') || rel.endsWith('.br')) continue;
@@ -242,7 +243,7 @@ export default defineConfig({
   // Top-level await in the wasm modules is native (target es2022) and the workers are built as
   // ES modules (`worker.format`), so there is no `vite-plugin-top-level-await`: it re-printed each
   // chunk after its source map was written and misaligned every hidden map (docs/admin/observability.md).
-  plugins: [chunkRetry(),catalogAssets(),cachedSolid({stats:buildCacheStats}), vanillaExtractPlugin(), wasm(), bundledPackages({ main: true }), bootScript(), offlineBackground(), assetIntegrity(),assetCompression(),buildTimings(buildCacheStats),bundleGraph(),keepDistPlaceholder()],
+  plugins: [chunkRetry(),catalogAssets(),adminManual(),cachedSolid({stats:buildCacheStats}), vanillaExtractPlugin(), wasm(), bundledPackages({ main: true }), bootScript(), offlineBackground(), assetIntegrity(),assetCompression(),buildTimings(buildCacheStats),bundleGraph(),keepDistPlaceholder()],
   // t32-e75: the bundle recorder also sees the worker builds; the main instance writes
   // node_modules/.cache/mailwoman-about/bundled-packages.json for the third-party list.
   worker: { format: 'es', plugins: () => [catalogAssets(undefined,{emit:false}),bundledPackages()] },

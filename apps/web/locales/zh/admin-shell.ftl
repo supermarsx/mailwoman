@@ -3,6 +3,11 @@
 
 # -- Navigation ---------------------------------------------------------------
 admin-shell-nav-dashboard = 仪表板
+admin-shell-nav-documentation = 文档
+admin-docs-search = 搜索文档
+admin-docs-empty = 没有匹配的页面。
+admin-docs-open-published = 在已发布的手册中打开
+admin-docs-not-found = 此手册页面不可用。
 admin-shell-group-overview = 概览
 admin-shell-group-people = 人员
 admin-shell-group-security = 安全

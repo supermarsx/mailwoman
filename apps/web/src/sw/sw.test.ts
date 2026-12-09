@@ -224,6 +224,12 @@ describe('strategies', () => {
     expect(sw.network.calls).toEqual([]);
   });
 
+  it('leaves bundled manual articles and screenshots to the HTTP cache', async () => {
+    const sw = boot();
+    expect((await sw.fetch('/assets/admin-manual/admin-index-1234.json')).handled).toBe(false);
+    expect((await sw.fetch('/assets/admin-manual/admin-dashboard-1234.webp')).handled).toBe(false);
+  });
+
   it('network-first fails when offline with nothing stored', async () => {
     const sw = boot();
     sw.network.fetch = offline;
