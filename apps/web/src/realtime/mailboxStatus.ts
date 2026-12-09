@@ -8,11 +8,8 @@ import {registerMailboxStatusRetry} from './mailboxStatusRetry.ts';
 const INTERVAL_MS=60_000;
 const TIMEOUT_MS=25_000;
 const CONCURRENCY=3;
-/** t143: a check that fails in transit while the browser reports a network is
- * repeated once after this long before the mailbox is shown as offline. The
- * first check after a laptop wakes (the tab becomes visible) often runs before
- * its network is back; it used to raise an "offline" warning for every mailbox
- * that stayed until the next sweep a minute later. */
+/** Give temporary failures during reconnect a confirming check before
+ * publishing a mailbox health change. */
 export const OFFLINE_CONFIRM_MS=3_000;
 type Baseline=(target:WorkspaceMailbox)=>ProbeBaseline;
 
@@ -25,6 +22,16 @@ function failureState(error:unknown):AccountHealthState|null {
   return navigator.onLine===false||error instanceof TypeError||detail?.name==='NetworkError'?'offline':'degraded';
 }
 
+function confirmationDelay(error:unknown,state:AccountHealthState|null,timedOut:boolean):number|undefined {
+  if(navigator.onLine===false)return undefined;
+  const detail=error as {status?:number;code?:string;retryAfterSecs?:number}|null;
+  if(state==='degraded'&&(detail?.code==='feature_disabled'||detail?.code==='linkedBackendUnsupported'))return undefined;
+  const transientStatus=detail?.status===429||detail?.status===502||detail?.status===503||detail?.status===504;
+  const transientAction=detail?.code==='outcomeUnknown'||detail?.code==='actionNotDispatched'||detail?.code==='actionNotDispatchedBusy';
+  if(!timedOut&&state!=='offline'&&!(state==='degraded'&&(transientStatus||transientAction)))return undefined;
+  return Math.max(OFFLINE_CONFIRM_MS,(detail?.retryAfterSecs??0)*1000);
+}
+
 function monitor(targets:readonly WorkspaceMailbox[]){
   const subscribers=new Set<{baseline:Baseline}>();
   const owner=targets[0]!.owner;
@@ -33,13 +40,15 @@ function monitor(targets:readonly WorkspaceMailbox[]){
   type Sweep={controller:AbortController;covered:Set<WorkspaceMailbox>;pending:Set<WorkspaceMailbox>;active:Set<WorkspaceMailbox>};
   let flight:Sweep|undefined;
   const [checking,setChecking]=createSignal(false);
-  // Mailboxes whose last check failed in transit once, not yet confirmed offline.
+  // Keep the last confirmed state while the next check is pending.
   const unconfirmed=new Set<WorkspaceMailbox>();
-  const confirmTimers=new Set<ReturnType<typeof setTimeout>>();
+  const confirmTimers=new Map<WorkspaceMailbox,ReturnType<typeof setTimeout>>();
 
   function stopSweep():void {
     flight?.controller.abort();
     flight=undefined;
+    for(const timer of confirmTimers.values())clearTimeout(timer);
+    confirmTimers.clear();unconfirmed.clear();
     setChecking(false);
   }
   async function check(target:WorkspaceMailbox,controller:AbortController):Promise<void>{
@@ -60,14 +69,15 @@ function monitor(targets:readonly WorkspaceMailbox[]){
       if(current())reportAccountHealth(identity,target.linkId,'online',undefined,{root,snapshot:{...baseline,folders}});
     } catch(error){
       const state=request.signal.aborted?'degraded':failureState(error);
-      if(state==='offline'&&navigator.onLine!==false&&!unconfirmed.has(target)&&current()){
+      if(!current())return;
+      const delay=confirmationDelay(error,state,request.signal.aborted);
+      if(delay!==undefined&&!unconfirmed.has(target)){
         unconfirmed.add(target);
-        const confirm=setTimeout(()=>{confirmTimers.delete(confirm);refresh(target.linkId);},OFFLINE_CONFIRM_MS);
-        confirmTimers.add(confirm);
+        confirmTimers.set(target,setTimeout(()=>{confirmTimers.delete(target);refresh(target.linkId);},delay));
         return;
       }
       unconfirmed.delete(target);
-      if(state&&current())reportAccountHealth(identity,target.linkId,state,undefined,{root});
+      if(state)reportAccountHealth(identity,target.linkId,state,undefined,{root});
     } finally {clearTimeout(timer);controller.signal.removeEventListener('abort',abort);}
   }
   function dispatch(sweep:Sweep):void {
@@ -88,7 +98,7 @@ function monitor(targets:readonly WorkspaceMailbox[]){
       if(onlyLink!==undefined&&onlyLink!==target.linkId)continue;
       // A bulk refresh joins the current check. A targeted retry may repeat a
       // completed target while other mailboxes from the sweep are still pending.
-      if(sweep.active.has(target)||sweep.pending.has(target)||(onlyLink===undefined&&sweep.covered.has(target)))continue;
+      if(confirmTimers.has(target)||sweep.active.has(target)||sweep.pending.has(target)||(onlyLink===undefined&&sweep.covered.has(target)))continue;
       sweep.pending.add(target);
       sweep.covered.add(target);
     }
@@ -105,8 +115,6 @@ function monitor(targets:readonly WorkspaceMailbox[]){
     disposed=true;
     stopSweep();
     clearInterval(timer);
-    for(const confirm of confirmTimers)clearTimeout(confirm);
-    confirmTimers.clear();unconfirmed.clear();
     stop();
     document.removeEventListener('visibilitychange',visible);
     window.removeEventListener('online',visible);

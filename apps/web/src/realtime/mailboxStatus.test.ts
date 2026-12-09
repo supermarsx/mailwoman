@@ -140,6 +140,94 @@ it('a check that fails in transit once, as after a laptop wakes, raises no offli
   expect(accountHealth().every(row=>row.state==='online')).toBe(true);
   expect(accountHealth().some(row=>row.state==='offline')).toBe(false);
 });
+it('confirms temporary failures together after returning to an idle tab without changing healthy mailbox status',async()=>{
+  vi.useFakeTimers();const items=targets(2);
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false);
+  probe.mockResolvedValue([inbox(3)]);
+  const watcher=watch(items);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountHealth().map(row=>row.state)).toEqual(['online','online','online']);
+  hidden.mockReturnValue(true);document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(5*60_000);
+
+  const failed=new Set<string>();
+  probe.mockImplementation(async target=>{
+    if(target.linkId===null||failed.has(target.linkId))return [inbox(7)];
+    failed.add(target.linkId);
+    const failure=target.linkId==='link0'?{status:502,code:'mailStatusUnavailable'}:{status:409,code:'outcomeUnknown'};
+    throw Object.assign(new Error('Temporary status failure'),failure);
+  });
+  hidden.mockReturnValue(false);document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(1);
+  const count=(linkId:string)=>probe.mock.calls.filter(([target])=>target.linkId===linkId).length;
+  expect(accountHealth().map(row=>row.state)).toEqual(['online','online','online']);
+  expect(count('link0')).toBe(2);expect(count('link1')).toBe(2);
+  watcher.refresh();watcher.refresh();
+  await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS-2);
+  expect(count('link0')).toBe(2);expect(count('link1')).toBe(2);
+  await vi.advanceTimersByTimeAsync(2);
+  expect(count('link0')).toBe(3);expect(count('link1')).toBe(3);
+  expect(accountHealth().map(row=>row.state)).toEqual(['online','online','online']);
+  expect(folderSnapshot(root,'link0','acct0',items[1]!.storageAuthority)?.folders[0]?.unread).toBe(7);
+});
+it('honours retry-after for a rate-limited mailbox and reports a confirmed temporary failure',async()=>{
+  vi.useFakeTimers();const items=targets(2);
+  probe.mockImplementation(async target=>{
+    if(target.linkId==='link0')throw Object.assign(new Error('rate limited'),{status:429,retryAfterSecs:8});
+    if(target.linkId==='link1')throw Object.assign(new Error('bad credentials'),{status:502,code:'mailStatusAuthFailed'});
+    return [inbox(3)];
+  });
+  watch(items);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountHealth().find(row=>row.linkId==='link0')?.state).toBeUndefined();
+  expect(accountHealth().find(row=>row.linkId==='link1')?.state).toBe('auth-expired');
+  await vi.advanceTimersByTimeAsync(7_998);
+  expect(probe.mock.calls.filter(([target])=>target.linkId==='link0')).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2);
+  expect(probe.mock.calls.filter(([target])=>target.linkId==='link0')).toHaveLength(2);
+  expect(accountHealth().find(row=>row.linkId==='link0')?.state).toBe('degraded');
+});
+it('confirms an expired request deadline before reporting a linked mailbox unavailable',async()=>{
+  vi.useFakeTimers();const items=targets(1);
+  let attempts=0;
+  probe.mockImplementation(async (target,signal)=>{
+    if(target.linkId===null||++attempts>1)return [inbox(7)];
+    return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  });
+  watch(items);
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(attempts).toBe(1);
+  expect(accountHealth().find(row=>row.linkId==='link0')?.state).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS);
+  expect(attempts).toBe(2);
+  expect(folderSnapshot(root,'link0','acct0',items[1]!.storageAuthority)?.folders[0]?.unread).toBe(7);
+});
+it.each(['hide the tab','dispose the watcher'])('drops a pending confirmation when we %s',async(action)=>{
+  vi.useFakeTimers();const items=targets(1);
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false);
+  probe.mockImplementation(async target=>{
+    if(target.linkId==='link0')throw Object.assign(new Error('Unavailable'),{status:503});
+    return [inbox(3)];
+  });
+  const watcher=watch(items);
+  await vi.advanceTimersByTimeAsync(1);
+  const linkedAttempts=()=>probe.mock.calls.filter(([target])=>target.linkId==='link0');
+  if(action==='hide the tab'){
+    hidden.mockReturnValue(true);document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(100);
+    probe.mockResolvedValue([inbox(7)]);
+    hidden.mockReturnValue(false);document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(linkedAttempts()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS);
+    expect(linkedAttempts()).toHaveLength(2);
+  }else{
+    watcher.dispose();
+    await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS);
+    expect(linkedAttempts()).toHaveLength(1);
+    expect(accountHealth().find(row=>row.linkId==='link0')?.state).toBeUndefined();
+  }
+});
 it('shows a mailbox offline at once when the browser reports no network',async()=>{
   vi.useFakeTimers();const items=targets(1);
   const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);

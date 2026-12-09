@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {apiFetch} from './http.ts';
 import {ApiError} from './errors.ts';
+import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} from './accountPreferenceLifecycle.ts';
 import * as actions from './websocketActions.ts';
 import * as configuration from './settings.ts';
 
@@ -19,6 +20,7 @@ beforeEach(() => {
   document.cookie = 'mw_csrf=old; Path=/';
 });
 afterEach(() => {
+  suspendAccountPreferences();
   document.cookie = 'mw_csrf=; Max-Age=0; Path=/';
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -58,6 +60,25 @@ it('does not fall back to HTTP after a sent action loses its acknowledgement', a
   })).rejects.toMatchObject({code: 'outcomeUnknown'});
   expect(transport.action).toHaveBeenCalledTimes(1);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('uses HTTP to check a linked mailbox while the action socket is unavailable', async () => {
+  transport.action.mockRejectedValue(new ApiError(409, 'Action outcome unknown', {code: 'outcomeUnknown'}));
+  activateAccountPreferences('primary', 'primary-authority');
+  const target = {linkId:'linked-mailbox',accountId:'linked-account',storageAuthority:'linked-authority',owner:preferenceAccount()!};
+  const fetch = vi.fn(async (_input: string, _init?: RequestInit) => json(200, {accountId:target.accountId,upstream:true,folders:[]}));
+  vi.stubGlobal('fetch', fetch);
+  const response = await apiFetch('/api/mail/status', {
+    method:'POST',mailboxTarget:target,headers:{'content-type':'application/json'},body:JSON.stringify({accountId:target.accountId}),
+  });
+  expect(response.status).toBe(200);
+  expect(transport.action).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledOnce();
+  const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers);
+  expect(headers.get('x-csrf-token')).toBe('old');
+  expect(headers.get('x-mailwoman-link')).toBe(target.linkId);
+  expect(headers.get('x-mailwoman-account')).toBe(target.accountId);
+  expect(headers.get('x-mailwoman-storage-authority')).toBe(target.storageAuthority);
 });
 
 it('bootstraps settings over the default action transport when a session proof exists', async () => {
