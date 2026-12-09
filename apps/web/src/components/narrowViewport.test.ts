@@ -24,6 +24,8 @@ function stubMatchMedia(initial: boolean) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.documentElement.style.removeProperty('--mw-ui-zoom');
   document.body.replaceChildren();
 });
 
@@ -59,6 +61,25 @@ describe('createNarrowViewport', () => {
       dispose();
     });
     expect(media.listeners.size).toBe(0);
+  });
+
+  it('switches to one pane when interface scaling narrows a desktop window', () => {
+    stubMatchMedia(false);
+    vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,1440,900));
+    let update = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(notify: () => void) { update = notify; }
+      observe() {}
+      disconnect() {}
+    });
+    createRoot((dispose) => {
+      const narrow = createNarrowViewport();
+      expect(narrow()).toBe(false);
+      document.documentElement.style.setProperty('--mw-ui-zoom', '4');
+      update();
+      expect(narrow()).toBe(true);
+      dispose();
+    });
   });
 });
 

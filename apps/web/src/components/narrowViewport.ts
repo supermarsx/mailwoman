@@ -10,6 +10,7 @@
 // Environments without layout use the physical viewport media query when available.
 
 import { createSignal, onCleanup, type Accessor } from 'solid-js';
+import { interfacePixels } from '../theme/interfaceScale.ts';
 
 /** Must stay in step with the app-viewport container query in styles/app.css. */
 const NARROW_WIDTH = 760;
@@ -21,12 +22,15 @@ export const NARROW_QUERY = `(max-width: ${NARROW_WIDTH}px)`;
  */
 export function createNarrowViewport(): Accessor<boolean> {
   const mql = typeof matchMedia === 'function' ? matchMedia(NARROW_QUERY) : null;
-  const root = document.documentElement;
-  const readNarrow = () => root.clientWidth > 0 ? root.clientWidth <= NARROW_WIDTH : mql?.matches === true;
+  const body = document.body;
+  const readNarrow = () => {
+    const width = body.getBoundingClientRect().width;
+    return width > 0 ? interfacePixels(width) <= NARROW_WIDTH : mql?.matches === true;
+  };
   const [narrow, setNarrow] = createSignal(readNarrow());
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(() => setNarrow(readNarrow()));
-    observer.observe(root);
+    observer.observe(body);
     onCleanup(() => observer.disconnect());
   }
   if (mql !== null && typeof mql.addEventListener === 'function') {
