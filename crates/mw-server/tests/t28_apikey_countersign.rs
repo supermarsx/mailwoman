@@ -156,6 +156,7 @@ async fn admin(base: &str) -> reqwest::Client {
 struct Mailbox {
     client: reqwest::Client,
     account_id: String,
+    password: String,
 }
 
 async fn mailbox(base: &str, (user, pass): (&str, &str)) -> Mailbox {
@@ -171,10 +172,7 @@ async fn mailbox(base: &str, (user, pass): (&str, &str)) -> Mailbox {
         .as_str()
         .expect("login names the account")
         .to_string();
-    // Minting a key is a step-up action (7e9af0d0); every mailbox here confirms its
-    // password once, so a refusal below is about ownership, not a missing proof.
-    common::auth::user_step_up(&client, base, pass).await;
-    Mailbox { client, account_id }
+    Mailbox { client, account_id, password: pass.into() }
 }
 
 /// A send-capable MCP scope, with the unattended-send box as given.
@@ -196,6 +194,7 @@ struct Minted {
 }
 
 async fn mint(base: &str, owner: &Mailbox, unattended: bool) -> Minted {
+    common::auth::user_step_up_for(&owner.client, base, &owner.password, "apiKeyCreate", &[]).await;
     let resp = owner
         .client
         .post(format!("{base}/api/keys"))

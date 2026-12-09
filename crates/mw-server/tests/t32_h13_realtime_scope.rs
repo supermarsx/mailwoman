@@ -616,7 +616,7 @@ async fn an_api_key_opens_no_stream() {
     let proof = client()
         .post(format!("{}/api/security/step-up", srv.base))
         .header(name, value.clone())
-        .json(&json!({"password": A_PASS}))
+        .json(&json!({"password": A_PASS, "action":"apiKeyCreate"}))
         .send()
         .await
         .unwrap();

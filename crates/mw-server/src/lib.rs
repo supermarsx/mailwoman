@@ -3983,6 +3983,13 @@ async fn jmap_api(
     if let Err(response) = feature_jmap::admit(&state, &session, &request).await {
         return response;
     }
+    if alerts::delegation_change_requested(&request)
+        && let Err(response) =
+            step_up::require_user_once(&state, &session, step_up::StepUpAction::DelegationGrant)
+                .await
+    {
+        return response;
+    }
     if let Err(response) = message_headers::apply(&state, &session, &mut request).await {
         return response;
     }
@@ -4077,15 +4084,7 @@ async fn jmap_api(
             )
             .await;
         }
-        for rights in alerts::delegation_grants(&request, &response) {
-            alerts::emit(
-                &state,
-                &session.account_id,
-                alerts::AlertKind::DelegateAdded,
-                json!({ "rights": rights }),
-            )
-            .await;
-        }
+        alerts::emit_delegation_changes(&state, &session.account_id, &request, &response).await;
         #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
         return fixture_profile::measure_sync(fixture_profile::Phase::ResponseEncoding, || {
             Json(response).into_response()
@@ -4095,6 +4094,7 @@ async fn jmap_api(
     }
     let mut deferred_sieve_errors = Vec::new();
     let mut response_order = Vec::new();
+    let proxy_script_changes;
     // Forward the request the policy hooks above edited (t51).
     let body = {
         let has_sieve = request["methodCalls"].as_array().is_some_and(|calls| {
@@ -4138,6 +4138,13 @@ async fn jmap_api(
                 }
             }
         }
+        proxy_script_changes = sieve_sync::proxy_script_changes(&request);
+        if !proxy_script_changes.is_empty()
+            && let Err(response) =
+                sieve_sync::require_forwarding_confirmation(&state, &session).await
+        {
+            return response;
+        }
         Bytes::from(serde_json::to_vec(&request).unwrap_or_default())
     };
     let client = match upstream_client(
@@ -4156,6 +4163,30 @@ async fn jmap_api(
     };
     match client.request_raw(&session.api_url, body).await {
         Ok((status, bytes)) => {
+            let delegation = alerts::delegation_change_requested(&request);
+            if status.is_success()
+                && (delegation || !proxy_script_changes.is_empty())
+                && let Ok(response) = serde_json::from_slice::<Value>(&bytes)
+            {
+                if sieve_sync::proxy_script_changed(&proxy_script_changes, &response) {
+                    alerts::emit(
+                        &state,
+                        &session.account_id,
+                        alerts::AlertKind::ForwardingAdded,
+                        json!({"source":"upstream-script"}),
+                    )
+                    .await;
+                }
+                if delegation {
+                    alerts::emit_delegation_changes(
+                        &state,
+                        &session.account_id,
+                        &request,
+                        &response,
+                    )
+                    .await;
+                }
+            }
             let bytes = if status.is_success() && !deferred_sieve_errors.is_empty() {
                 match serde_json::from_slice::<Value>(&bytes) {
                     Ok(mut response) => {

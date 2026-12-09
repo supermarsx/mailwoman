@@ -187,7 +187,7 @@ async fn login(s: &Server, c: &reqwest::Client) -> Value {
 }
 
 async fn step_up_password(s: &Server, c: &reqwest::Client, code: Option<String>) {
-    let mut body = json!({ "password": mw_mock_jmap::PASS });
+    let mut body = json!({ "password": mw_mock_jmap::PASS, "action": "twoFactorDisable" });
     if let Some(code) = code {
         body["code"] = json!(code);
     }
@@ -433,6 +433,20 @@ async fn registration_options_and_refusals_follow_the_policy() {
     // A compliant one is stored and meets the policy.
     let (status, body) = finish(&s, &c, &a, UV, Some("platform"), "internal", Some(true)).await;
     assert_eq!(status, 200, "{body}");
+    let passkey_alerts = s
+        .store()
+        .await
+        .list_audit(200)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| serde_json::from_str::<Value>(&row.detail_json).ok())
+        .filter(|detail| detail["alert"] == "twoFactorChanged")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        passkey_alerts,
+        [json!({"alert":"twoFactorChanged","change":"passkeyEnrolled"})]
+    );
     let status_json = get(&c, s.url("/api/account/2fa")).await;
     assert_eq!(
         status_json["passkeys"][0]["meetsPolicy"], true,
@@ -564,6 +578,7 @@ async fn step_up_passkey(s: &Server, c: &reqwest::Client, key: &Authenticator, c
         json!({
             "password": mw_mock_jmap::PASS,
             "passkey": key.assert(s, &challenge, counter, UV),
+            "action": "twoFactorDisable",
         }),
     )
     .await;
@@ -608,15 +623,19 @@ async fn block_keeps_the_last_totp_even_with_recovery_codes() {
         )
         .await
         .unwrap();
-    step_up_totp(&s, &c, &secret).await;
     s.policy("twofa.lastFactorRemoval", "block").await;
 
+    let now = now_unix();
+    let params = TotpParams::default();
+    step_up_password(&s, &c, Some(totp::totp_at(&secret, now - 30, &params))).await;
     let (status, body) = post(&c, s.url("/api/account/2fa/totp/disable"), json!({})).await;
     assert_eq!(status, 409, "{body}");
     assert_eq!(body["code"], "lastFactorBlocked");
     // Fresh recovery codes do not make the removal possible.
+    step_up_password(&s, &c, Some(totp::totp_at(&secret, now, &params))).await;
     let (status, body) = post(&c, s.url("/api/account/2fa/recovery/regenerate"), json!({})).await;
     assert_eq!(status, 200, "{body}");
+    step_up_password(&s, &c, Some(totp::totp_at(&secret, now + 30, &params))).await;
     let (status, body) = post(&c, s.url("/api/account/2fa/totp/disable"), json!({})).await;
     assert_eq!(status, 409, "{body}");
     assert_eq!(body["code"], "lastFactorBlocked");

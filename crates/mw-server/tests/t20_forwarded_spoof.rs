@@ -312,7 +312,7 @@ impl Session {
             "mcp_tools": [], "unattended_send": false,
         });
         // Minting a key is a step-up action (7e9af0d0): confirm the password first.
-        common::auth::user_step_up(&self.client, &self.base, mw_mock_jmap::PASS).await;
+        common::auth::user_step_up_for(&self.client, &self.base, mw_mock_jmap::PASS, "apiKeyCreate", &[]).await;
         let minted: Value = self
             .client
             .post(format!("{}/api/keys", self.base))

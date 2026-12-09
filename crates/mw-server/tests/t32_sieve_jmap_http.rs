@@ -67,13 +67,6 @@ async fn http_sieve_scopes_cookie_native_and_headless_are_account_bound() {
     let account = login["accountId"]
         .as_str()
         .unwrap_or_else(|| panic!("{}", login));
-    let proof = browser
-        .post(format!("{base}/api/security/step-up"))
-        .json(&json!({"password":"test-password"}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(proof.status(), 200, "{}", proof.text().await.unwrap());
     let store = Store::open(&db, ServerKey::from_hex(KEY).unwrap())
         .await
         .unwrap();
@@ -90,6 +83,7 @@ async fn http_sieve_scopes_cookie_native_and_headless_are_account_bound() {
         .await
         .unwrap();
     async fn mint(c: &reqwest::Client, base: &str, account: &str, scripts: bool) -> String {
+        common::auth::user_step_up_for(c, base, "test-password", "apiKeyCreate", &[]).await;
         let mut scope = serde_json::to_value(mw_oauth::Scope::read_only(account)).unwrap();
         scope["scripts"] = scripts.into();
         let value: Value = c
@@ -297,28 +291,61 @@ async fn http_sieve_scopes_cookie_native_and_headless_are_account_bound() {
             scope: mw_store::settings_policy::SettingScope::AdminUser,
             scope_id: account.into(),
             key: "cap.sieve.forward_external".into(),
-            value: "true".into(),
+            value: "false".into(),
             locked: true,
             updated_by: "test".into(),
             updated_at: 0,
         })
         .await
         .unwrap();
-    let save = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:sieve"],
+    let harmless = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:sieve"],
         "methodCalls":[["SieveScript/set",{"accountId":account},"s"]]});
-    // The browser has a fresh proof; a headless key must not borrow it from a
-    // server-side session lookup merely because it owns the same account.
     assert_eq!(
-        browser
+        headless
             .post(format!("{base}/jmap/api"))
-            .header("x-api-key", &granted)
-            .json(&save)
+            .bearer_auth(&granted)
+            .json(&harmless)
             .send()
             .await
             .unwrap()
             .status(),
-        200
+        200,
     );
+    let redirected: Value = browser
+        .post(format!("{base}/jmap/upload/{account}"))
+        .header("content-type", "application/sieve")
+        .body("redirect \"other@example.org\";")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let save = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:sieve"],
+        "methodCalls":[["SieveScript/set",{"accountId":account,
+            "create":{"forward":{"name":"forwarding","blobId":redirected["blobId"]}}},"s"]]});
+    let before = store.list_sieve_scripts(account).await.unwrap();
+    // A previous general proof cannot authorize this explicit forwarding write.
+    let challenge = browser
+        .post(format!("{base}/jmap/api"))
+        .json(&save)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(challenge.status(), 403);
+    assert_eq!(
+        challenge.json::<Value>().await.unwrap()["action"],
+        "externalForwarding"
+    );
+    assert_eq!(store.list_sieve_scripts(account).await.unwrap(), before);
+    let proof = browser
+        .post(format!("{base}/api/security/step-up"))
+        .json(&json!({"password":"test-password","action":"externalForwarding"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(proof.status(), 200, "{}", proof.text().await.unwrap());
+    // A headless key cannot borrow the browser's one-use grant.
     let refused = headless
         .post(format!("{base}/jmap/api"))
         .bearer_auth(&granted)
@@ -330,6 +357,46 @@ async fn http_sieve_scopes_cookie_native_and_headless_are_account_bound() {
     assert_eq!(
         refused.json::<Value>().await.unwrap()["code"],
         "step_up_required"
+    );
+    let committed: Value = browser
+        .post(format!("{base}/jmap/api"))
+        .header("x-api-key", &granted)
+        .json(&save)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = committed["methodResponses"][0][1]["created"]["forward"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{committed}"));
+    let remove = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:sieve"],
+        "methodCalls":[["SieveScript/set",{"accountId":account,"destroy":[id]},"s"]]});
+    assert_eq!(
+        browser
+            .post(format!("{base}/jmap/api"))
+            .json(&remove)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        403,
+    );
+    let audits = store.list_audit(100).await.unwrap();
+    let forwarding_alerts: Vec<_> = audits
+        .iter()
+        .filter(|row| {
+            row.action == "user-alert"
+                && row.target.as_deref() == Some(format!("account:{account}").as_str())
+                && row.detail_json.contains("\"forwardingAdded\"")
+        })
+        .collect();
+    assert_eq!(forwarding_alerts.len(), 1);
+    assert!(
+        !forwarding_alerts[0]
+            .detail_json
+            .contains("other@example.org")
     );
     if let Ok(target) = std::env::var("MW_SIEVE_HTTP_LIVE") {
         let (host, port) = target.rsplit_once(':').unwrap();

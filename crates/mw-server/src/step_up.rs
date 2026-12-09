@@ -216,6 +216,7 @@ struct Challenge {
 #[derive(Default)]
 struct Inner {
     proofs: HashMap<Holder, Instant>,
+    single_use: HashMap<(Holder, StepUpAction), Instant>,
     factor_fingerprints: HashMap<Holder, Vec<u8>>,
     failures: HashMap<Holder, Failures>,
     challenges: HashMap<Holder, Challenge>,
@@ -246,6 +247,49 @@ impl StepUpState {
             .retain(|holder, _| live.contains(holder));
         inner.proofs.insert(h.clone(), now + PROOF_TTL);
         inner.failures.remove(h);
+    }
+
+    fn grant_user_at(
+        &self,
+        holder: &Holder,
+        action: Option<StepUpAction>,
+        fingerprint: Vec<u8>,
+        now: Instant,
+    ) {
+        let mut inner = self.lock();
+        inner.proofs.retain(|_, expires| *expires > now);
+        inner.single_use.retain(|_, expires| *expires > now);
+        let live: std::collections::HashSet<_> = inner.proofs.keys().cloned().collect();
+        inner
+            .factor_fingerprints
+            .retain(|key, _| live.contains(key));
+        if inner.factor_fingerprints.get(holder) != Some(&fingerprint) {
+            inner.single_use.retain(|(key, _), _| key != holder);
+        }
+        inner.proofs.insert(holder.clone(), now + PROOF_TTL);
+        inner
+            .factor_fingerprints
+            .insert(holder.clone(), fingerprint);
+        inner.failures.remove(holder);
+        if let Some(action) = action {
+            inner
+                .single_use
+                .insert((holder.clone(), action), now + PROOF_TTL);
+        }
+    }
+
+    fn has_single_use_at(&self, holder: &Holder, action: StepUpAction, now: Instant) -> bool {
+        self.lock()
+            .single_use
+            .get(&(holder.clone(), action))
+            .is_some_and(|expires| *expires > now)
+    }
+
+    fn consume_single_use_at(&self, holder: &Holder, action: StepUpAction, now: Instant) -> bool {
+        self.lock()
+            .single_use
+            .remove(&(holder.clone(), action))
+            .is_some_and(|expires| expires > now)
     }
 
     /// Time left on `h`'s proof at `now`, if it has a live one.
@@ -317,6 +361,7 @@ impl StepUpState {
         let h = Holder::user(session_id);
         let mut inner = self.lock();
         inner.proofs.remove(&h);
+        inner.single_use.retain(|(holder, _), _| holder != &h);
         inner.factor_fingerprints.remove(&h);
         inner.challenges.remove(&h);
     }
@@ -343,15 +388,49 @@ pub(crate) async fn require_user(
     session: &mw_store::Session,
     action: StepUpAction,
 ) -> Result<(), Response> {
+    require_user_proof(state, session, action, false).await
+}
+
+/// Require a fresh confirmation for one sensitive mutation or JMAP batch.
+pub(crate) async fn require_user_once(
+    state: &AppState,
+    session: &mw_store::Session,
+    action: StepUpAction,
+) -> Result<(), Response> {
+    require_user_proof(state, session, action, true).await
+}
+
+async fn require_user_proof(
+    state: &AppState,
+    session: &mw_store::Session,
+    action: StepUpAction,
+    single_use: bool,
+) -> Result<(), Response> {
+    let response_body = |methods: &[&'static str]| {
+        let mut body = required_body(action, methods);
+        if single_use {
+            body["singleUse"] = json!(true);
+        }
+        body
+    };
     // A scoped key has no interactive session and cannot inherit a browser proof.
     if session.id.is_empty() {
-        return Err((StatusCode::FORBIDDEN, Json(required_body(action, &[]))).into_response());
+        return Err((StatusCode::FORBIDDEN, Json(response_body(&[]))).into_response());
     }
     require_known_authentication(state, session).await?;
-    if user_remaining(state, session)
-        .await
-        .map_err(|e| server_error("step-up factors", e))?
-        .is_some()
+    let holder = Holder::user(&session.id);
+    if (!single_use
+        || state
+            .step_up
+            .has_single_use_at(&holder, action, Instant::now()))
+        && user_remaining(state, session)
+            .await
+            .map_err(|e| server_error("step-up factors", e))?
+            .is_some()
+        && (!single_use
+            || state
+                .step_up
+                .consume_single_use_at(&holder, action, Instant::now()))
     {
         return Ok(());
     }
@@ -364,11 +443,7 @@ pub(crate) async fn require_user(
             .detail(json!({"action":action.as_str()})),
     )
     .await;
-    Err((
-        StatusCode::FORBIDDEN,
-        Json(required_body(action, &methods.list())),
-    )
-        .into_response())
+    Err((StatusCode::FORBIDDEN, Json(response_body(&methods.list()))).into_response())
 }
 
 // Bind proofs to the actual enrolled key material as well as the session. Labels
@@ -768,6 +843,9 @@ struct UserMintReq {
     code: Option<String>,
     #[serde(default)]
     passkey: Option<PasskeyAssertion>,
+    /// Mint a separate single-use grant for the action named by a refusal.
+    #[serde(default)]
+    action: Option<String>,
 }
 
 /// `POST /api/security/step-up/passkey` — a single-use challenge for
@@ -871,6 +949,22 @@ async fn user_mint(
         );
     };
     let h = Holder::user(&session.id);
+    let action = match body.action.as_deref() {
+        None => None,
+        Some(wire) => {
+            let Some(action) = StepUpAction::ALL
+                .into_iter()
+                .find(|action| action.as_str() == wire)
+            else {
+                return refusal(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "invalidBody",
+                    "Unknown confirmation action.",
+                );
+            };
+            Some(action)
+        }
+    };
     let ip = crate::scope_mw::proxy::client_ip(&headers, &ext);
     let event = |action: &'static str| {
         SecurityEvent::user(&session.account_id, action)
@@ -913,15 +1007,14 @@ async fn user_mint(
                 }
                 Err(e) => return server_error("step-up factors", e),
             }
-            state.step_up.grant_at(&h, Instant::now());
             state
                 .step_up
-                .lock()
-                .factor_fingerprints
-                .insert(h.clone(), fingerprint);
+                .grant_user_at(&h, action, fingerprint, Instant::now());
             security_event(
                 &state,
-                event("step-up-granted").detail(json!({ "method": method })),
+                event("step-up-granted").detail(
+                    json!({ "method": method, "action": action.map(StepUpAction::as_str) }),
+                ),
             )
             .await;
             Json(json!({ "ok": true, "expiresIn": PROOF_TTL.as_secs() })).into_response()
@@ -1475,6 +1568,25 @@ mod tests {
         assert!(s.remaining_at(&Holder::Admin(hash), t0).is_none());
         s.forget_user("session-a");
         assert!(s.remaining_at(&Holder::user("session-a"), t0).is_none());
+    }
+
+    #[test]
+    fn single_use_proof_is_consumed_and_cannot_cross_the_action_or_session() {
+        let state = StepUpState::new();
+        let holder = Holder::user("session-a");
+        let other = Holder::user("session-b");
+        let action = StepUpAction::ExternalForwarding;
+        let now = Instant::now();
+        state.grant_user_at(&holder, None, vec![1], now);
+        assert!(!state.consume_single_use_at(&holder, action, now));
+        state.grant_user_at(&holder, Some(action), vec![1], now);
+        assert!(!state.consume_single_use_at(&holder, StepUpAction::DelegationGrant, now));
+        assert!(!state.consume_single_use_at(&other, action, now));
+        assert!(state.consume_single_use_at(&holder, action, now));
+        assert!(!state.consume_single_use_at(&holder, action, now));
+        state.grant_user_at(&holder, Some(action), vec![1], now);
+        state.grant_user_at(&holder, None, vec![2], now);
+        assert!(!state.consume_single_use_at(&holder, action, now));
     }
 
     #[test]

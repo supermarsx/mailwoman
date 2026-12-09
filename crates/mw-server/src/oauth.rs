@@ -431,12 +431,6 @@ async fn create_key(
         Ok(s) => s,
         Err(resp) => return resp,
     };
-    if let Err(response) =
-        crate::step_up::require_user(&state, &session, crate::step_up::StepUpAction::ApiKeyCreate)
-            .await
-    {
-        return response;
-    }
     // The key is always scoped to the requesting session's own account.
     //
     // `scope.unattended_send` is taken as given: it is the owner's *request* to
@@ -451,6 +445,15 @@ async fn create_key(
             Json(json!({ "error": "account mismatch" })),
         )
             .into_response();
+    }
+    if let Err(response) = crate::step_up::require_user_once(
+        &state,
+        &session,
+        crate::step_up::StepUpAction::ApiKeyCreate,
+    )
+    .await
+    {
+        return response;
     }
     let minted = mint_api_key(&account_id, body.scope.clone());
     // t87 D1: a key minted in a linked mailbox is revoked on unlink. Recorded

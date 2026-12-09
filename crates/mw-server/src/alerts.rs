@@ -33,17 +33,20 @@ pub enum AlertKind {
     ApiKeyCreated,
     /// A sign-in from a country this account has not signed in from (GeoIP on).
     NewCountry,
+    /// A signed-in primary account added or removed a linked mailbox.
+    LinkedMailboxChanged,
 }
 
 impl AlertKind {
     #[cfg(test)]
-    pub const ALL: [AlertKind; 6] = [
+    pub const ALL: [AlertKind; 7] = [
         AlertKind::NewDevice,
         AlertKind::TwoFactorChanged,
         AlertKind::DelegateAdded,
         AlertKind::ForwardingAdded,
         AlertKind::ApiKeyCreated,
         AlertKind::NewCountry,
+        AlertKind::LinkedMailboxChanged,
     ];
 
     /// The wire id (`detail.alert` in the audit row, the web client's key).
@@ -55,6 +58,7 @@ impl AlertKind {
             AlertKind::ForwardingAdded => "forwardingAdded",
             AlertKind::ApiKeyCreated => "apiKeyCreated",
             AlertKind::NewCountry => "newCountry",
+            AlertKind::LinkedMailboxChanged => "linkedMailboxChanged",
         }
     }
 }
@@ -126,43 +130,59 @@ pub(crate) async fn emit_with_context(
     id
 }
 
-/// The mailbox grants one JMAP exchange made: for each `MailboxRights/set` call
-/// that gave an identifier rights (a non-empty `rights`; null revokes and `""`
-/// clears) and was answered with `updated`, the rights granted. Feeds
-/// [`AlertKind::DelegateAdded`]; the identifier is not returned, so the alert
-/// never names the delegate.
-pub(crate) fn delegation_grants(request: &Value, response: &Value) -> Vec<String> {
-    let Some(calls) = request.get("methodCalls").and_then(Value::as_array) else {
-        return Vec::new();
+fn delegation_calls(request: &Value) -> impl Iterator<Item = &Value> {
+    request["methodCalls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|call| call[0] == "MailboxRights/set")
+}
+
+pub(crate) fn delegation_change_requested(request: &Value) -> bool {
+    delegation_calls(request).next().is_some()
+}
+
+/// An acknowledged grant, edit or revocation is one change. Keep the delegate
+/// identity out of alerts and do not send an alert for refused calls.
+fn delegation_changes(request: &Value, response: &Value) -> usize {
+    let Some(answers) = response["methodResponses"].as_array() else {
+        return 0;
     };
-    let answers = response
-        .get("methodResponses")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    calls
-        .iter()
-        .filter(|call| call.get(0).and_then(Value::as_str) == Some("MailboxRights/set"))
-        .filter_map(|call| {
-            let rights = call.get(1)?.get("rights")?.as_str()?.trim();
-            if rights.is_empty() {
-                return None;
-            }
-            let id = call.get(2)?.as_str()?;
-            answers
-                .iter()
-                .any(|answer| {
-                    answer.get(0).and_then(Value::as_str) == Some("MailboxRights/set")
-                        && answer.get(2).and_then(Value::as_str) == Some(id)
-                        && answer
-                            .get(1)
-                            .and_then(|r| r.get("updated"))
-                            .and_then(Value::as_object)
-                            .is_some_and(|u| !u.is_empty())
-                })
-                .then(|| rights.to_string())
+    delegation_calls(request)
+        .filter(|call| {
+            let Some(id) = call[2].as_str() else {
+                return false;
+            };
+            let Some(identifier) = call[1]["identifier"].as_str() else {
+                return false;
+            };
+            answers.iter().any(|answer| {
+                answer[0] == "MailboxRights/set"
+                    && answer[2].as_str() == Some(id)
+                    && answer[1]["updated"]
+                        .as_object()
+                        .is_some_and(|rows| rows.contains_key(identifier))
+            })
         })
-        .collect()
+        .count()
+}
+
+pub(crate) async fn emit_delegation_changes(
+    state: &AppState,
+    account_id: &str,
+    request: &Value,
+    response: &Value,
+) {
+    let count = delegation_changes(request, response);
+    if count > 0 {
+        emit(
+            state,
+            account_id,
+            AlertKind::DelegateAdded,
+            json!({"changes":count}),
+        )
+        .await;
+    }
 }
 
 fn message(notice: &crate::server_text::Notice) -> Vec<u8> {
@@ -398,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn only_answered_grants_count_as_delegations() {
+    fn only_acknowledged_delegation_changes_alert() {
         let request = json!({"methodCalls":[
             ["MailboxRights/set",{"mailboxId":"m","identifier":"bob","rights":"lrs"},"grant"],
             ["MailboxRights/set",{"mailboxId":"m","identifier":"eve","rights":"lr"},"refused"],
@@ -413,9 +433,10 @@ mod tests {
             ["MailboxRights/set",{"updated":{"bob":null}},"clear"],
             ["Mailbox/get",{"list":[]},"other"]
         ]});
-        assert_eq!(delegation_grants(&request, &response), ["lrs"]);
-        assert!(delegation_grants(&json!({}), &response).is_empty());
-        assert!(delegation_grants(&request, &json!({})).is_empty());
+        assert!(delegation_change_requested(&request));
+        assert_eq!(delegation_changes(&request, &response), 3);
+        assert_eq!(delegation_changes(&json!({}), &response), 0);
+        assert_eq!(delegation_changes(&request, &json!({})), 0);
     }
 
     #[test]

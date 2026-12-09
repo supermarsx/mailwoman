@@ -126,9 +126,27 @@ pub async fn user_step_up_with(
     password: &str,
     extra: &[(&str, &str)],
 ) {
-    let mut request = client
-        .post(format!("{base}/api/security/step-up"))
-        .json(&json!({ "password": password }));
+    user_step_up_request(client, base, json!({ "password": password }), extra).await;
+}
+
+/// Confirm the password for one named sensitive action.
+pub async fn user_step_up_for(
+    client: &reqwest::Client,
+    base: &str,
+    password: &str,
+    action: &str,
+    extra: &[(&str, &str)],
+) {
+    user_step_up_request(client, base, json!({ "password": password, "action": action }), extra).await;
+}
+
+async fn user_step_up_request(
+    client: &reqwest::Client,
+    base: &str,
+    body: Value,
+    extra: &[(&str, &str)],
+) {
+    let mut request = client.post(format!("{base}/api/security/step-up")).json(&body);
     for (name, value) in extra {
         request = request.header(*name, *value);
     }

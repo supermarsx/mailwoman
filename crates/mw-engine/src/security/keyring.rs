@@ -435,12 +435,51 @@ impl Engine {
             .await
     }
 
+    pub(crate) async fn mail_rule_requests_forwarding(
+        &self,
+        account_id: &str,
+        args: &Value,
+    ) -> Result<bool, Value> {
+        if args["create"].as_object().is_some_and(|creates| {
+            creates.values().any(|spec| {
+                serde_json::from_value::<MailRule>(inject_defaults(spec))
+                    .ok()
+                    .and_then(|rule| mail_rule_to_rule(&rule).ok())
+                    .is_some_and(|rule| rule_forwards(&rule))
+            })
+        }) {
+            return Ok(true);
+        }
+        let updates = args["update"].as_object().filter(|items| !items.is_empty());
+        let destroys = args["destroy"].as_array().filter(|items| !items.is_empty());
+        if updates.is_none() && destroys.is_none() {
+            return Ok(false);
+        }
+        let rules = self.get_rules(account_id).await.map_err(server_fail)?;
+        Ok(rules.iter().any(|prior| {
+            if rule_forwards(prior)
+                && destroys
+                    .is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(prior.id.as_str())))
+            {
+                return true;
+            }
+            let Some(patch) = updates.and_then(|items| items.get(&prior.id)) else {
+                return false;
+            };
+            let mut candidate = rule_to_mail_rule(prior);
+            apply_mail_rule_patch(&mut candidate, patch);
+            mail_rule_update_to_rule(prior, &candidate).is_ok_and(|candidate| {
+                candidate != *prior && (rule_forwards(prior) || rule_forwards(&candidate))
+            })
+        }))
+    }
+
     pub(crate) async fn mail_rule_set_managed(
         &self,
         account_id: &str,
         rt: Option<&AccountRuntime>,
         args: &Value,
-        context: Option<&mut crate::sieve_jmap::SieveContext>,
+        mut context: Option<&mut crate::sieve_jmap::SieveContext>,
     ) -> Value {
         let old_state = self
             .crypto_type_state(account_id, ChangeType::MailRule)
@@ -450,6 +489,11 @@ impl Engine {
             Ok(rules) => rules,
             Err(error) => return server_fail(error),
         };
+        let old_forwarding: Vec<_> = rules
+            .iter()
+            .filter(|rule| rule_forwards(rule))
+            .cloned()
+            .collect();
         let mut created = Map::new();
         let mut not_created = Map::new();
         let mut updated = Map::new();
@@ -506,12 +550,25 @@ impl Engine {
         }
 
         if !changed_ids.is_empty() {
-            if let Some(context) = context
-                && let Err(error) = self
+            let forwarding_changed = rules
+                .iter()
+                .filter(|rule| rule_forwards(rule))
+                .ne(old_forwarding.iter());
+            if forwarding_changed
+                && context
+                    .as_ref()
+                    .is_some_and(|context| !context.forwarding_confirmed())
+            {
+                return json!({"type":"stateMismatch"});
+            }
+            if let Some(context) = context.as_deref_mut() {
+                if let Err(error) = self
                     .persist_managed_rules(account_id, &rules, context)
                     .await
-            {
-                return error;
+                {
+                    return error;
+                }
+                context.forwarding_added |= forwarding_changed;
             }
             if let Err(e) = self.set_rules(account_id, &rules).await {
                 return server_fail(e);
@@ -558,6 +615,15 @@ impl Engine {
     ) -> Result<bool, mw_store::StoreError> {
         Ok(false)
     }
+}
+
+fn rule_forwards(rule: &mw_sieve::Rule) -> bool {
+    rule.actions.iter().any(|action| {
+        matches!(
+            action,
+            mw_sieve::Action::Forward { .. } | mw_sieve::Action::ForwardCopy { .. }
+        )
+    })
 }
 
 /// Merge frozen defaults into a partial `MailRule` create spec so a minimal

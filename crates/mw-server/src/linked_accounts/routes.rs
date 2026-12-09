@@ -652,6 +652,7 @@ async fn attach(
         .await
         .map_err(unavailable)?
         .ok_or_else(|| failure(StatusCode::CONFLICT, "linkedAccountConflict"))?;
+    linked_mailbox_changed(state, parent, "linked").await;
     state
         .store
         .delete_native_session(&crate::push_relay::hash_token(token))
@@ -1285,7 +1286,18 @@ async fn unlink(
     // Delivery already stops at the next change (it is re-verified); this
     // drops the link from open streams' sets at once (t46).
     links_changed();
+    linked_mailbox_changed(&state, &parent, "unlinked").await;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn linked_mailbox_changed(state: &AppState, parent: &mw_store::Session, change: &'static str) {
+    crate::alerts::emit(
+        state,
+        &parent.account_id,
+        crate::alerts::AlertKind::LinkedMailboxChanged,
+        json!({ "change": change }),
+    )
+    .await;
 }
 
 #[cfg(test)]

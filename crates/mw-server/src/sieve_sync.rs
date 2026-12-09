@@ -197,26 +197,6 @@ pub(crate) async fn context(
             .map_err(|_| upstream("could not resolve Sieve domain policy"))?,
         ..Default::default()
     };
-    // Any content or activation write with forwarding authority requires fresh
-    // identity proof. Validate/get/query remain available without a proof.
-    if policy.forward_external
-        && request
-            .and_then(|r| r["methodCalls"].as_array())
-            .is_some_and(|calls| {
-                calls.iter().any(|c| {
-                    c[0] == "SieveScript/set"
-                        || c[0] == "MailRule/set"
-                        || c[0] == "VacationResponse/set"
-                })
-            })
-    {
-        crate::step_up::require_user(
-            state,
-            session,
-            crate::step_up::StepUpAction::ExternalForwarding,
-        )
-        .await?;
-    }
     // The frame's parsed domain configuration is the one `upstream_for` gives
     // this account (engine_mode::ensure_account relies on the same identity).
     let configured = match prepared {
@@ -232,7 +212,64 @@ pub(crate) async fn context(
     } else {
         None
     };
-    Ok(mw_engine::sieve_jmap::SieveContext::new(policy, client))
+    let mut context = mw_engine::sieve_jmap::SieveContext::new(policy, client);
+    if let (Some(request), Some(engine)) = (request, state.engine.as_ref())
+        && engine
+            .requests_forwarding_change(&session.account_id, request, &mut context)
+            .await
+            .map_err(|_| upstream("could not read the account's forwarding rules"))?
+    {
+        require_forwarding_confirmation(state, session).await?;
+        context.confirm_forwarding();
+    }
+    Ok(context)
+}
+
+pub(crate) async fn require_forwarding_confirmation(
+    state: &AppState,
+    session: &mw_store::Session,
+) -> Result<(), Response> {
+    crate::step_up::require_user_once(
+        state,
+        session,
+        crate::step_up::StepUpAction::ExternalForwarding,
+    )
+    .await
+}
+
+/// Upstream scripts are opaque to the proxy. Content and activation changes
+/// can affect forwarding even when the JSON contains no destination address.
+pub(crate) fn proxy_script_changes(request: &Value) -> Vec<Value> {
+    request["methodCalls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|call| {
+            call[0] == "SieveScript/set" && mw_engine::sieve_jmap::script_set_has_mutation(&call[1])
+        })
+        .map(|call| call[2].clone())
+        .collect()
+}
+
+pub(crate) fn proxy_script_changed(calls: &[Value], response: &Value) -> bool {
+    if calls.is_empty() {
+        return false;
+    }
+    response["methodResponses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|call| {
+            call[0] == "SieveScript/set"
+                && calls.contains(&call[2])
+                && (["created", "updated"].into_iter().any(|key| {
+                    call[1][key]
+                        .as_object()
+                        .is_some_and(|items| !items.is_empty())
+                }) || call[1]["destroyed"]
+                    .as_array()
+                    .is_some_and(|ids| !ids.is_empty()))
+        })
 }
 fn upstream(message: &str) -> Response {
     (StatusCode::BAD_GATEWAY, Json(json!({"error":message}))).into_response()
@@ -366,6 +403,32 @@ mod tests {
     use mw_store::settings_policy::{
         SettingPolicyRow, SettingScope, SettingSubject, SettingValueRow,
     };
+
+    #[test]
+    fn proxy_records_only_successful_requested_script_mutations() {
+        let request = json!({"methodCalls":[
+            ["SieveScript/set",{}, "noop"],
+            ["SieveScript/set",{"onSuccessDeactivateScript":true}, "deactivate"],
+            ["SieveScript/set",{"#update":{"resultOf":"lookup","name":"SieveScript/get","path":"/list"}}, "reference"],
+            ["SieveScript/validate",{"blobId":"upload"}, "validate"],
+        ]});
+        let calls = proxy_script_changes(&request);
+        assert_eq!(calls, vec![json!("deactivate"), json!("reference")]);
+        assert!(!proxy_script_changed(
+            &calls,
+            &json!({"methodResponses":[
+                ["SieveScript/set",{"updated":{"a":null}}, "noop"],
+                ["error",{"type":"forbidden"}, "deactivate"],
+                ["SieveScript/set",{"notUpdated":{"x":{"type":"forbidden"}}}, "reference"],
+            ]})
+        ));
+        assert!(proxy_script_changed(
+            &calls,
+            &json!({"methodResponses":[
+                ["SieveScript/set",{"updated":{"a":{"isActive":false}}}, "deactivate"],
+            ]})
+        ));
+    }
 
     /// t34-e11: the seven Sieve keys resolved together at one revision equal
     /// the seven resolved one by one on the same settings state, with a global

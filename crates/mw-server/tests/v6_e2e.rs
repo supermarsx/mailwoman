@@ -658,11 +658,8 @@ async fn apikey_enforcement_matrix_live() {
     let server = spawn_server(dsn, ServerMode::Proxy, admin_v6(None)).await;
     let c = client();
     let account = login(&c, &server, &mock).await;
-    // Minting a key is a step-up-gated write (`apiKeyCreate`, 7e9af0d0): confirm the
-    // password once; the proof covers this session for five minutes.
-    common::auth::user_step_up(&c, &server, mw_mock_jmap::PASS).await;
-
     async fn mint(c: &reqwest::Client, server: &str, account: &str, scope: Value) -> String {
+        common::auth::user_step_up_for(c, server, mw_mock_jmap::PASS, "apiKeyCreate", &[]).await;
         let m: Value = c
             .post(format!("{server}/api/keys"))
             .json(&json!({ "label": "e13", "accountId": account, "scope": scope }))
@@ -1145,7 +1142,7 @@ async fn backend_parity_sqlite_and_postgres_live() {
             .as_u16();
 
         // (2) mint a scoped key, after the step-up `apiKeyCreate` needs (7e9af0d0).
-        common::auth::user_step_up(&c, &server, mw_mock_jmap::PASS).await;
+        common::auth::user_step_up_for(&c, &server, mw_mock_jmap::PASS, "apiKeyCreate", &[]).await;
         let mint: Value = c
             .post(format!("{server}/api/keys"))
             .json(&json!({ "label": "parity", "accountId": account, "scope": {
@@ -1177,6 +1174,7 @@ async fn backend_parity_sqlite_and_postgres_live() {
             .as_u16();
 
         // (4) an out-of-scope key → 403 (enforcement parity).
+        common::auth::user_step_up_for(&c, &server, mw_mock_jmap::PASS, "apiKeyCreate", &[]).await;
         let bad_mint: Value = c
             .post(format!("{server}/api/keys"))
             .json(

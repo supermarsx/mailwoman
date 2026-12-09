@@ -385,7 +385,7 @@ fn read_scope(account_id: &str) -> Value {
 /// Mint a read key as the session in `c`, which signed in with `password`. Minting
 /// is a step-up action (7e9af0d0), so the password is confirmed first.
 async fn mint_api_key(c: &reqwest::Client, base: &str, account_id: &str, password: &str) -> String {
-    common::auth::user_step_up(c, base, password).await;
+    common::auth::user_step_up_for(c, base, password, "apiKeyCreate", &[]).await;
     let mint: Value = c
         .post(format!("{base}/api/keys"))
         .json(&json!({ "label": "t27", "accountId": account_id, "scope": read_scope(account_id) }))

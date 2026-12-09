@@ -336,6 +336,7 @@ export function startBootstrap(): void {
 }
 
 const confirming = new Map<string, Promise<boolean>>();
+const confirmingSingle = new Map<string, Promise<void>>();
 
 /** A refusal occurs before the handler mutates state. Confirm once, then retry once. */
 export async function apiFetch(input: string, options?: ApiRequestInit): Promise<Response> {
@@ -415,31 +416,47 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
     || new Headers(given?.headers).has('authorization') || given?.credentials === 'omit'
     || (typeof ReadableStream !== 'undefined' && given?.body instanceof ReadableStream)
     || given?.signal?.aborted) return response;
-  const url = new URL(input, globalThis.location.href);
-  if (url.origin !== globalThis.location.origin) return response;
+  if (!ownServer) return response;
   const path = requestPath(input);
   if (path.includes('/step-up')) return response;
-  const body = await response.clone().json().catch(() => null) as { code?: unknown; methods?: unknown } | null;
+  const body = await response.clone().json().catch(() => null) as { code?: unknown; methods?: unknown; singleUse?: unknown; action?: unknown } | null;
   if (body?.code !== 'step_up_required' || !Array.isArray(body.methods)) return response;
   assertAuthority();
   const endpoint = `${basePath()}${path.startsWith(`${consolePath()}/`) ? `${consolePath()}/step-up` : '/api/security/step-up'}`;
   const confirmationKey=`${endpoint}:${selected??'primary'}`;
+  const methods = body.methods.filter((value): value is string => typeof value === 'string' && (native === null || value !== 'passkey'));
+  if (methods.length === 0) return response;
+  const ask = (action?: string): Promise<boolean> => import('../components/StepUpDialog.tsx').then(({ requestStepUp }) => requestStepUp({
+    methods,
+    send: (proof, begin) => rawApiFetch(`${endpoint}${begin ? '/passkey' : ''}`, {
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(selected?{'x-mailwoman-link':selected}:{})},
+      body:JSON.stringify(action&&!begin?{...proof,action}:proof),
+    },assertAuthority),
+  }));
+  const retry = async (): Promise<Response> => {
+    if (given?.signal?.aborted || native !== originalNative || (originalNative !== null && await originalNative.token() !== originalToken)) return response;
+    assertAuthority();
+    const retried=await rawApiFetch(input,given,assertAuthority,pace);
+    if(!admin)assertAuthority();
+    return retried;
+  };
+  if (body.singleUse === true && !admin && typeof body.action === 'string') {
+    const action = body.action;
+    // Keep approval and retry together so each queued write has its own proof.
+    const pending = (confirmingSingle.get(confirmationKey) ?? Promise.resolve()).then(async () => {
+      if (given?.signal?.aborted) return response;
+      assertAuthority();
+      return await ask(action) ? retry() : response;
+    });
+    const done = pending.then(() => undefined, () => undefined);
+    confirmingSingle.set(confirmationKey, done);
+    void done.then(() => { if(confirmingSingle.get(confirmationKey)===done) confirmingSingle.delete(confirmationKey); });
+    return pending;
+  }
   let confirmation = confirming.get(confirmationKey);
   if (confirmation === undefined) {
-    const methods = body.methods.filter((value): value is string => typeof value === 'string' && (native === null || value !== 'passkey'));
-    if (methods.length === 0) return response;
-    confirmation = import('../components/StepUpDialog.tsx').then(({ requestStepUp }) => requestStepUp({
-      methods,
-      send: (proof, begin) => rawApiFetch(`${endpoint}${begin ? '/passkey' : ''}`, {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json',...(selected?{'x-mailwoman-link':selected}:{}) }, body: JSON.stringify(proof),
-      },assertAuthority),
-    })).finally(() => { confirming.delete(confirmationKey); });
+    confirmation = ask().finally(() => { confirming.delete(confirmationKey); });
     confirming.set(confirmationKey, confirmation);
   }
-  if (!(await confirmation) || given?.signal?.aborted) return response;
-  if (native !== originalNative || (originalNative !== null && await originalNative.token() !== originalToken)) return response;
-  assertAuthority();
-  const retried=await rawApiFetch(input, given,assertAuthority,pace);
-  if(!admin)assertAuthority();
-  return retried;
+  return await confirmation ? retry() : response;
 }

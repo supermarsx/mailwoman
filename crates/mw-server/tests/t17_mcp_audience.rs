@@ -192,7 +192,7 @@ async fn mint_oauth_token(c: &reqwest::Client, base: &str, cookie: &str, resourc
 async fn mint_api_key(c: &reqwest::Client, base: &str, cookie: &str) -> String {
     // Minting a key is a step-up action (7e9af0d0): confirm the password first.
     let session = format!("mw_session={cookie}");
-    common::auth::user_step_up_with(c, base, PASS, &[("Cookie", &session)]).await;
+    common::auth::user_step_up_for(c, base, PASS, "apiKeyCreate", &[("Cookie", &session)]).await;
     let resp: Value = c
         .post(format!("{base}/api/keys"))
         .header("Cookie", format!("mw_session={cookie}"))

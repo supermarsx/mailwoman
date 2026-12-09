@@ -228,15 +228,22 @@ async fn script_ids_survive_rename_and_activation_obeys_all_success() {
 }
 
 #[tokio::test]
-async fn managed_forward_copy_roundtrips_and_only_real_new_forwarding_sets_alert() {
+async fn managed_forwarding_edits_require_confirmation_and_report_committed_changes() {
     let (e, mut c) = setup().await;
     c.policy.raw_edit = false;
+    let rule = json!({"accountId":"alice","create":{"a":{"conditions":[],"actions":[{"type":"forwardCopy","value":"other@example.test"}]}}});
+    let refused = call(&e, &mut c, "MailRule/set", rule.clone()).await;
+    assert_eq!(refused[1]["type"], "stateMismatch");
+    assert!(e.get_rules("alice").await.unwrap().is_empty());
+    assert!(!c.forwarding_added);
+    c.confirm_forwarding();
     let failed=call(&e,&mut c,"MailRule/set",json!({"accountId":"alice","create":{"a":{"conditions":[],"actions":[{"type":"forwardCopy","value":"outside@elsewhere.test"}]}}})).await;
     assert_eq!(failed[1]["type"], "forbidden", "{failed}");
     assert!(!c.forwarding_added);
-    let made=call(&e,&mut c,"MailRule/set",json!({"accountId":"alice","create":{"a":{"conditions":[],"actions":[{"type":"forwardCopy","value":"other@example.test"}]}}})).await;
+    let made = call(&e, &mut c, "MailRule/set", rule).await;
     assert_eq!(made[0], "MailRule/set", "{made}");
     assert!(c.forwarding_added);
+    let id = made[1]["created"]["a"]["id"].as_str().unwrap();
     let got = call(&e, &mut c, "MailRule/get", json!({"accountId":"alice"})).await;
     assert_eq!(got[1]["list"][0]["actions"][0]["type"], "forwardCopy");
     assert_eq!(
@@ -258,6 +265,70 @@ async fn managed_forward_copy_roundtrips_and_only_real_new_forwarding_sets_alert
         !c.forwarding_added,
         "vacation changes preserving redirect targets must not emit a forwarding alert"
     );
+    for update in [
+        json!({"conditions":[{"type":"subject","op":"contains","value":"invoice"}]}),
+        json!({"enabled":false}),
+        json!({"enabled":true}),
+    ] {
+        let changed = call(
+            &e,
+            &mut c,
+            "MailRule/set",
+            json!({"accountId":"alice","update":{id:update}}),
+        )
+        .await;
+        assert_eq!(changed[0], "MailRule/set", "{changed}");
+        assert!(c.forwarding_added);
+        c.forwarding_added = false;
+    }
+    let deleted = call(
+        &e,
+        &mut c,
+        "MailRule/set",
+        json!({"accountId":"alice","destroy":[id]}),
+    )
+    .await;
+    assert_eq!(deleted[1]["destroyed"], json!([id]));
+    assert!(c.forwarding_added);
+}
+
+#[tokio::test]
+async fn raw_activation_and_deactivation_require_confirmation() {
+    let (e, mut c) = setup().await;
+    e.store()
+        .put_sieve_script("alice", "local", "redirect \"other@example.test\";", false)
+        .await
+        .unwrap();
+    let got = call(&e, &mut c, "SieveScript/get", json!({"accountId":"alice"})).await;
+    let id = got[1]["list"][0]["id"].as_str().unwrap();
+    let activate = json!({"accountId":"alice","onSuccessActivateScript":id});
+    assert_eq!(
+        call(&e, &mut c, "SieveScript/set", activate.clone()).await[1]["type"],
+        "stateMismatch"
+    );
+    assert!(!c.forwarding_added);
+    c.confirm_forwarding();
+    assert_eq!(
+        call(&e, &mut c, "SieveScript/set", activate).await[0],
+        "SieveScript/set"
+    );
+    assert!(c.forwarding_added);
+
+    let mut unconfirmed = SieveContext::new(c.policy.clone(), None);
+    let deactivate = json!({"accountId":"alice","onSuccessDeactivateScript":true});
+    assert_eq!(
+        call(&e, &mut unconfirmed, "SieveScript/set", deactivate.clone()).await[1]["type"],
+        "stateMismatch"
+    );
+    assert!(!unconfirmed.forwarding_added);
+    assert!(e.store().list_sieve_scripts("alice").await.unwrap()[0].active);
+    unconfirmed.confirm_forwarding();
+    assert_eq!(
+        call(&e, &mut unconfirmed, "SieveScript/set", deactivate).await[0],
+        "SieveScript/set"
+    );
+    assert!(unconfirmed.forwarding_added);
+    assert!(!e.store().list_sieve_scripts("alice").await.unwrap()[0].active);
 }
 #[tokio::test]
 async fn cross_account_blob_and_account_access_fail_closed() {
@@ -485,6 +556,7 @@ async fn managesieve_wire_crud_uses_remote_authority_and_preserves_ids() {
 #[tokio::test]
 async fn blob_identity_is_stable_and_activation_rechecks_current_policy() {
     let (e, mut c) = setup().await;
+    c.confirm_forwarding();
     e.store()
         .put_sieve_script(
             "alice",

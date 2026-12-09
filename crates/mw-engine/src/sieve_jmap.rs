@@ -6,6 +6,9 @@ use mw_store::{SieveReplaceResult, SieveScriptRow};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+#[path = "sieve_forwarding.rs"]
+mod forwarding;
+pub use forwarding::script_set_has_mutation;
 #[path = "sieve_managed.rs"]
 mod managed;
 #[path = "sieve_vacation.rs"]
@@ -31,6 +34,7 @@ pub struct SieveContext {
     pub forwarding_added: bool,
     pub policy: Policy,
     pub client: Option<ManageSieveClient>,
+    forwarding_confirmed: bool,
     unavailable: bool,
     edit_kind: EditKind,
 }
@@ -40,9 +44,16 @@ impl SieveContext {
             forwarding_added: false,
             policy,
             client,
+            forwarding_confirmed: false,
             unavailable: false,
             edit_kind: EditKind::Raw,
         }
+    }
+    pub fn confirm_forwarding(&mut self) {
+        self.forwarding_confirmed = true;
+    }
+    pub(crate) fn forwarding_confirmed(&self) -> bool {
+        self.forwarding_confirmed
     }
     fn extensions(&self) -> std::collections::BTreeSet<String> {
         self.client
@@ -440,9 +451,18 @@ impl Engine {
         {
             return err("invalidArguments");
         }
+        if ctx.edit_kind == EditKind::Raw
+            && !ctx.forwarding_confirmed
+            && self
+                .script_requests_forwarding(account, args, &old, created_ids)
+                .await
+        {
+            return err("stateMismatch");
+        }
         // A stored script may predate a stricter policy. Activation is a new
         // execution grant, so check it before applying any mutations in this call.
         if let Some(target) = args.get("onSuccessActivateScript").and_then(Value::as_str)
+            .map(|target| target.strip_prefix('#').and_then(|id| created_ids.get(id)).map(String::as_str).unwrap_or(target))
             && let Some(script) = old.iter().find(|s| s.id() == target)
             // An update below validates its replacement bytes; if it fails,
             // all-success semantics suppress activation automatically.
@@ -659,6 +679,9 @@ impl Engine {
                         .await
                         .is_err()
                 {
+                    if ctx.edit_kind == EditKind::Raw {
+                        ctx.forwarding_added |= forwarding::forwarding_rows_changed(&old, &rows);
+                    }
                     return err("serverUnavailable");
                 }
                 for row in &mut rows {
@@ -682,6 +705,10 @@ impl Engine {
             }
         }
         rows.sort_by(|a, b| a.name.cmp(&b.name));
+        if ctx.client.is_some() && ctx.edit_kind == EditKind::Raw {
+            // The upstream operations are committed even if local reconciliation fails.
+            ctx.forwarding_added |= forwarding::forwarding_rows_changed(&old, &rows);
+        }
         match self
             .store()
             .replace_sieve_scripts(account, &old, &rows, ctx.policy.max_scripts)
@@ -697,18 +724,22 @@ impl Engine {
                 .map(|(_, a)| a.redirects.into_iter().map(|t| t.value).collect())
                 .unwrap_or_default()
         }
-        ctx.forwarding_added |= rows.iter().any(|row| {
-            let now = targets(&row.content);
-            if now.is_empty() {
-                return false;
-            }
-            match old.iter().find(|prior| prior.id() == row.id()) {
-                None => true,
-                Some(prior) => {
-                    row.active && !prior.active || !now.is_subset(&targets(&prior.content))
+        ctx.forwarding_added |= if ctx.edit_kind == EditKind::Raw {
+            forwarding::forwarding_rows_changed(&old, &rows)
+        } else {
+            rows.iter().any(|row| {
+                let now = targets(&row.content);
+                if now.is_empty() {
+                    return false;
                 }
-            }
-        });
+                match old.iter().find(|prior| prior.id() == row.id()) {
+                    None => true,
+                    Some(prior) => {
+                        row.active && !prior.active || !now.is_subset(&targets(&prior.content))
+                    }
+                }
+            })
+        };
         *created_ids = pending_ids;
         json!({"accountId":account,"oldState":old_state,"newState":state(&rows),"created":created,"updated":updated,"destroyed":destroyed,
             "notCreated":not_created,"notUpdated":not_updated,"notDestroyed":not_destroyed})

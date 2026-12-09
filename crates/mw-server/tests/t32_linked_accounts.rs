@@ -970,6 +970,24 @@ async fn linked_password_mfa_context_personal_data_and_revocation_are_real() {
             .status(),
         204
     );
+    let primary_target = format!("account:{}", p["accountId"].as_str().unwrap());
+    let mut changes = store
+        .list_audit(200)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| {
+            let detail: Value = serde_json::from_str(&row.detail_json).ok()?;
+            if detail["alert"] != "linkedMailboxChanged" {
+                return None;
+            }
+            assert_eq!(row.target.as_deref(), Some(primary_target.as_str()));
+            assert_eq!(detail.as_object().unwrap().len(), 2);
+            Some(detail["change"].as_str().unwrap().to_owned())
+        })
+        .collect::<Vec<_>>();
+    changes.sort();
+    assert_eq!(changes, ["linked", "unlinked"]);
     // The marked link is gone: the primary account opens, and the listing says
     // so until the client clears the mark.
     let after = listed(parent.clone()).await;

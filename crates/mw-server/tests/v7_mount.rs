@@ -406,7 +406,7 @@ async fn headless_rest_read_resolves_in_proxy_mode() {
     // through the real route first.
     let step_up = c
         .post(format!("{server}/api/security/step-up"))
-        .json(&json!({ "password": mw_mock_jmap::PASS }))
+        .json(&json!({ "password": mw_mock_jmap::PASS, "action": "apiKeyCreate" }))
         .send()
         .await
         .unwrap();

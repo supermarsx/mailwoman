@@ -547,7 +547,7 @@ async fn a_key_and_a_password_change_use_the_session_rows_that_open() {
     // Minting a key needs a fresh password proof for this session (7e9af0d0).
     let step_up = c
         .post(format!("{base}/api/security/step-up"))
-        .json(&json!({ "password": pass }))
+        .json(&json!({ "password": pass, "action": "apiKeyCreate" }))
         .send()
         .await
         .unwrap();

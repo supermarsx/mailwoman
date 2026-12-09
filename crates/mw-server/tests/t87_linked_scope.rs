@@ -298,7 +298,7 @@ impl Fixture {
     async fn child_step_up(&self) {
         json_of(
             self.child(reqwest::Method::POST, "/api/security/step-up")
-                .json(&json!({"password": CHILD_PASS}))
+                .json(&json!({"password": CHILD_PASS, "action":"apiKeyCreate"}))
                 .send()
                 .await
                 .unwrap(),
@@ -920,6 +920,7 @@ async fn keys_oauth_grants_and_push_made_in_a_linked_mailbox_go_with_the_link() 
     .await;
     let child_prefix = child_key["record"]["prefix"].as_str().unwrap().to_string();
     assert_eq!(child_key["record"]["accountId"], json!(f.child_account));
+    common::auth::user_step_up_for(&f.http, &f.base, PARENT_PASS, "apiKeyCreate", &[]).await;
     let parent_key = json_of(
         f.parent(M::POST, "/api/keys")
             .json(&json!({"label":"t87-parent","scope":key_scope(&f.parent_account)}))

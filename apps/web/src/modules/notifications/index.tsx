@@ -15,7 +15,7 @@ import {SessionNoticeDetails} from '../../screens/Settings/SessionNoticeDetails.
 import {knownKind} from '../../screens/Settings/sessionAlertsModel.ts';
 import * as card from '../../screens/Settings/sessionNotice.css.ts';
 import * as css from '../../screens/Settings/styles.css.ts';
-const events=new Set(['newDevice','newCountry','twoFactorChanged','delegateAdded','forwardingAdded','apiKeyCreated']);
+const events=new Set(['newDevice','newCountry','twoFactorChanged','delegateAdded','forwardingAdded','apiKeyCreated','linkedMailboxChanged']);
 export function notificationTitle(notice:CenterNotice):string{
  if(notice.kind==='update')return t('common-new-version');
  if(notice.kind==='login')return t('notification-center-login');
@@ -37,6 +37,7 @@ export default function Notifications():JSX.Element{
   if(notice.kind==='update'){reloadNow();return;}
   void action(notice,'read');
   if(notice.event==='apiKeyCreated')requestSettings('access');
+  else if(notice.event==='linkedMailboxChanged')requestSettings('linked-accounts');
   else if(notice.event==='forwardingAdded')requestSettings('rules');
   else requestSettings('security',notice.kind==='login'?'security-history-card':notice.kind==='session'?'session-alerts-card':['newDevice','newCountry','delegateAdded'].includes(notice.event)?'sessions-card':notice.event==='twoFactorChanged'?'twofa-card-overview':'security-activity-card');
  }

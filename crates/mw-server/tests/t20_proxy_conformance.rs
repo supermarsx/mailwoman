@@ -342,7 +342,7 @@ impl Ctx {
             .as_deref()
             .map(|t| vec![(CSRF_HEADER, t)])
             .unwrap_or_default();
-        common::auth::user_step_up_with(&self.client, &base, &self.pass, &extra).await;
+        common::auth::user_step_up_for(&self.client, &base, &self.pass, "apiKeyCreate", &extra).await;
     }
 
     /// Mint a read-only mail key restricted to `allowlist`.

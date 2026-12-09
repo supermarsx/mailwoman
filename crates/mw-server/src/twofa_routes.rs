@@ -1706,7 +1706,7 @@ async fn totp_disable_route(State(state): State<AppState>, headers: HeaderMap) -
         Ok(s) => s,
         Err(r) => return r,
     };
-    if let Err(response) = crate::step_up::require_user(
+    if let Err(response) = crate::step_up::require_user_once(
         &state,
         &session,
         crate::step_up::StepUpAction::TwoFactorDisable,
@@ -1716,7 +1716,7 @@ async fn totp_disable_route(State(state): State<AppState>, headers: HeaderMap) -
         return response;
     }
     let account_id = &session.account_id;
-    let _removal = removal_lock().lock().await;
+    let removal = removal_lock().lock().await;
     // An unconfirmed (pending) secret is not a factor: cancelling it removes
     // nothing the last-factor rule protects.
     let confirmed = match state.store.get_totp_secret(account_id).await {
@@ -1742,13 +1742,10 @@ async fn totp_disable_route(State(state): State<AppState>, headers: HeaderMap) -
     if let Err(e) = state.store.delete_totp_secret(account_id).await {
         return server_error("delete totp", e);
     }
-    crate::alerts::emit(
-        &state,
-        account_id,
-        crate::alerts::AlertKind::TwoFactorChanged,
-        json!({}),
-    )
-    .await;
+    drop(removal);
+    if confirmed {
+        factor_changed(&state, account_id, "totpRemoved").await;
+    }
     Json(json!({ "ok": true })).into_response()
 }
 
@@ -1863,7 +1860,7 @@ async fn passkey_remove_route(
         Ok(s) => s,
         Err(r) => return r,
     };
-    if let Err(response) = crate::step_up::require_user(
+    if let Err(response) = crate::step_up::require_user_once(
         &state,
         &session,
         crate::step_up::StepUpAction::TwoFactorDisable,
@@ -1873,7 +1870,7 @@ async fn passkey_remove_route(
         return response;
     }
     let account_id = &session.account_id;
-    let _removal = removal_lock().lock().await;
+    let removal = removal_lock().lock().await;
     let passkeys = match state.store.list_webauthn_credentials(account_id).await {
         Ok(v) => v,
         Err(e) => return server_error("list passkeys", e),
@@ -1903,13 +1900,8 @@ async fn passkey_remove_route(
     {
         return server_error("delete passkey", e);
     }
-    crate::alerts::emit(
-        &state,
-        account_id,
-        crate::alerts::AlertKind::TwoFactorChanged,
-        json!({}),
-    )
-    .await;
+    drop(removal);
+    factor_changed(&state, account_id, "passkeyRemoved").await;
     Json(json!({ "ok": true })).into_response()
 }
 
@@ -1920,7 +1912,7 @@ async fn recovery_regenerate_route(State(state): State<AppState>, headers: Heade
         Ok(s) => s,
         Err(r) => return r,
     };
-    if let Err(response) = crate::step_up::require_user(
+    if let Err(response) = crate::step_up::require_user_once(
         &state,
         &session,
         crate::step_up::StepUpAction::TwoFactorDisable,
@@ -1932,19 +1924,10 @@ async fn recovery_regenerate_route(State(state): State<AppState>, headers: Heade
     let account_id = &session.account_id;
     let codes = recovery::generate_codes(recovery::DEFAULT_RECOVERY_CODES);
     let hashes: Vec<String> = codes.iter().map(|c| recovery::hash_code(c)).collect();
-    if let Err(e) = state.store.clear_recovery_codes(account_id).await {
-        return server_error("clear recovery", e);
+    if let Err(e) = state.store.replace_recovery_codes(account_id, &hashes).await {
+        return server_error("rotate recovery", e);
     }
-    if let Err(e) = state.store.add_recovery_codes(account_id, &hashes).await {
-        return server_error("add recovery", e);
-    }
-    crate::alerts::emit(
-        &state,
-        account_id,
-        crate::alerts::AlertKind::TwoFactorChanged,
-        json!({}),
-    )
-    .await;
+    factor_changed(&state, account_id, "recoveryCodesRegenerated").await;
     Json(json!({ "ok": true, "recoveryCodes": codes })).into_response()
 }
 
@@ -2135,17 +2118,14 @@ struct PasskeyFinishReq {
 /// Generate + store an UNCONFIRMED TOTP secret and return the base32 secret +
 /// `otpauth://` URI for the authenticator app.
 async fn totp_begin(state: &AppState, account_id: &str, username: &str) -> Response {
-    match state.store.get_totp_secret(account_id).await {
-        Ok(Some(secret)) if secret.confirmed => return (StatusCode::CONFLICT,Json(json!({"code":"totpAlreadyEnrolled","error":"Remove the current authenticator before replacing it."}))).into_response(),
-        Ok(_) => {}, Err(e) => return server_error("factor",e),
-    }
     let secret = totp::generate_secret();
-    if let Err(e) = state
-        .store
-        .put_totp_secret(account_id, &secret, false)
-        .await
-    {
-        return server_error("store totp", e);
+    match state.store.begin_totp_enrollment(account_id, &secret).await {
+        Ok(true) => {}
+        Ok(false) => return (
+            StatusCode::CONFLICT,
+            Json(json!({"code":"totpAlreadyEnrolled","error":"Remove the current authenticator before replacing it."})),
+        ).into_response(),
+        Err(e) => return server_error("store totp", e),
     }
     let uri = totp::provisioning_uri(&secret, TOTP_ISSUER, username, &TotpParams::default());
     Json(json!({
@@ -2164,25 +2144,36 @@ async fn confirm_totp_and_seed_recovery(
     account_id: &str,
     code: &str,
 ) -> Result<Option<Vec<String>>, mw_store::StoreError> {
-    let Some(secret) = state.store.get_totp_secret(account_id).await? else {
+    let Some(secret) = state
+        .store
+        .get_totp_secret(account_id)
+        .await?
+        .filter(|secret| !secret.confirmed)
+    else {
         return Ok(None);
     };
-    // Enrolment confirmation proves possession of the secret. Bind the confirming
-    // code to `last_step` exactly as the login path does ([`verify_totp_factor`]),
-    // so the code used to enrol cannot be replayed at the first login within its
-    // ±1 (~90 s) window. `advance_totp_last_step` is a compare-and-swap; we ignore
-    // its bool here (enrolment succeeds regardless — a concurrent login racing the
-    // same step is the single winner and the loser is a replay we want refused).
     let Some(matched_step) =
         totp::totp_verify(&secret.secret, code, now_unix(), &TotpParams::default())
     else {
         return Ok(None);
     };
     let step = i64::try_from(matched_step).unwrap_or(i64::MAX);
-    state.store.advance_totp_last_step(account_id, step).await?;
-    state.store.confirm_totp(account_id).await?;
+    if !state.store.confirm_pending_totp(&secret, step).await? {
+        return Ok(None);
+    }
+    factor_changed(state, account_id, "totpEnrolled").await;
     let codes = seed_recovery_if_empty(state, account_id).await?;
     Ok(Some(codes))
+}
+
+async fn factor_changed(state: &AppState, account_id: &str, change: &'static str) {
+    crate::alerts::emit(
+        state,
+        account_id,
+        crate::alerts::AlertKind::TwoFactorChanged,
+        json!({ "change": change }),
+    )
+    .await;
 }
 
 /// Issue + persist a fresh recovery set iff the account currently has none. Returns
@@ -2343,7 +2334,10 @@ async fn register_passkey(
         .register_webauthn_credential(&row, &initial, policy.discoverable())
         .await
     {
-        Ok(()) => Ok(Registered::Saved),
+        Ok(()) => {
+            factor_changed(state, account_id, "passkeyEnrolled").await;
+            Ok(Registered::Saved)
+        }
         Err(mw_store::StoreError::Db(error))
             if error
                 .as_database_error()

@@ -165,9 +165,6 @@ async fn mailbox(base: &str) -> Mailbox {
         .as_str()
         .expect("login names the account")
         .to_string();
-    // Minting a key is a step-up action (7e9af0d0); every mailbox here confirms its
-    // password once, so a refusal below is about ownership, not a missing proof.
-    common::auth::user_step_up(&client, base, pass).await;
     Mailbox { client, account_id }
 }
 
@@ -483,6 +480,7 @@ async fn consent_never_grants_unattended_send_even_without_a_ceiling() {
 /// The user mints an API key whose scope has `unattended_send` as given.
 /// Returns its prefix.
 async fn mint_key(base: &str, owner: &Mailbox, unattended: bool) -> String {
+    common::auth::user_step_up_for(&owner.client, base, USER.1, "apiKeyCreate", &[]).await;
     let resp = owner
         .client
         .post(format!("{base}/api/keys"))

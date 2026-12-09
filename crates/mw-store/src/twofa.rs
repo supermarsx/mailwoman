@@ -12,7 +12,7 @@
 
 use chrono::Utc;
 
-use crate::backend::q;
+use crate::backend::{Dialect, q};
 use crate::{Store, StoreError};
 
 /// A TOTP authenticator (0015). `secret` is the raw shared HMAC key, held decrypted
@@ -24,6 +24,7 @@ pub struct TotpSecret {
     pub secret: Vec<u8>,
     /// Enrolment verified (a valid code was presented at least once).
     pub confirmed: bool,
+    sealed_snapshot: Vec<u8>,
 }
 
 /// A registered WebAuthn credential (0015). The COSE public key is public
@@ -92,21 +93,44 @@ impl Store {
         secret: &[u8],
         confirmed: bool,
     ) -> Result<(), StoreError> {
+        self.write_totp_secret(account_id, secret, confirmed, true)
+            .await?;
+        Ok(())
+    }
+
+    /// Begin or replace a pending enrolment, preserving a confirmed factor.
+    pub async fn begin_totp_enrollment(
+        &self,
+        account_id: &str,
+        secret: &[u8],
+    ) -> Result<bool, StoreError> {
+        self.write_totp_secret(account_id, secret, false, false).await
+    }
+
+    async fn write_totp_secret(
+        &self,
+        account_id: &str,
+        secret: &[u8],
+        confirmed: bool,
+        replace_confirmed: bool,
+    ) -> Result<bool, StoreError> {
         let sealed = self.key.seal(secret)?;
         let now = Utc::now().to_rfc3339();
-        q(
+        let changed = q(
             "INSERT INTO totp_secrets (account_id, sealed_secret, confirmed, created_at)
              VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(account_id) DO UPDATE SET
-                 sealed_secret = excluded.sealed_secret, confirmed = excluded.confirmed",
+                 sealed_secret = excluded.sealed_secret, confirmed = excluded.confirmed
+             WHERE ?5 = 1 OR totp_secrets.confirmed = 0",
         )
         .bind(account_id)
         .bind(sealed)
         .bind(i64::from(confirmed))
         .bind(&now)
+        .bind(i64::from(replace_confirmed))
         .execute(&self.backend)
         .await?;
-        Ok(())
+        Ok(changed == 1)
     }
 
     /// Read + unseal an account's TOTP secret, if present.
@@ -121,12 +145,33 @@ impl Store {
         .fetch_optional(&self.backend)
         .await?;
         let Some(r) = row else { return Ok(None) };
-        let secret = self.key.open(&r.get_blob("sealed_secret"))?;
+        let sealed_snapshot = r.get_blob("sealed_secret");
+        let secret = self.key.open(&sealed_snapshot)?;
         Ok(Some(TotpSecret {
             account_id: r.get_string("account_id"),
             secret,
             confirmed: r.get_i64("confirmed") != 0,
+            sealed_snapshot,
         }))
+    }
+
+    /// Confirm only the pending secret that verified, consuming its first code
+    /// in the same update. A replay or a replaced/cancelled enrolment loses.
+    pub async fn confirm_pending_totp(
+        &self,
+        pending: &TotpSecret,
+        step: i64,
+    ) -> Result<bool, StoreError> {
+        let changed = q(
+            "UPDATE totp_secrets SET confirmed = 1, last_step = ?2
+             WHERE account_id = ?1 AND sealed_secret = ?3 AND confirmed = 0",
+        )
+        .bind(&pending.account_id)
+        .bind(step)
+        .bind(pending.sealed_snapshot.as_slice())
+        .execute(&self.backend)
+        .await?;
+        Ok(changed == 1)
     }
 
     /// Mark an account's TOTP enrolment confirmed.
@@ -370,6 +415,38 @@ impl Store {
         Ok(())
     }
 
+    /// Rotate recovery codes atomically. Concurrent rotations replace the
+    /// previous set and a failed insert leaves the existing set intact.
+    pub async fn replace_recovery_codes(
+        &self,
+        account_id: &str,
+        code_hashes: &[String],
+    ) -> Result<(), StoreError> {
+        let mut tx = self.backend.begin().await?;
+        if self.backend.dialect() == Dialect::Postgres {
+            q("SELECT pg_advisory_xact_lock(hashtextextended('recovery-codes:' || ?1, 0))")
+                .bind(account_id)
+                .execute_tx(&mut tx)
+                .await?;
+        }
+        q("DELETE FROM recovery_codes WHERE account_id = ?1")
+            .bind(account_id)
+            .execute_tx(&mut tx)
+            .await?;
+        let now = Utc::now().to_rfc3339();
+        for hash in code_hashes {
+            q("INSERT INTO recovery_codes (account_id, code_hash, used, created_at)
+               VALUES (?1, ?2, 0, ?3)")
+                .bind(account_id)
+                .bind(hash)
+                .bind(&now)
+                .execute_tx(&mut tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     // ---- policy --------------------------------------------------------------
 
     /// Upsert an admin require-2FA policy (global or per-domain).
@@ -553,6 +630,36 @@ mod tests {
 
         s.delete_totp_secret("a1").await.unwrap();
         assert!(s.get_totp_secret("a1").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn pending_totp_confirmation_is_bound_to_the_secret_and_single_use() {
+        let s = store().await;
+        assert!(s.begin_totp_enrollment("a1", b"first").await.unwrap());
+        let first = s.get_totp_secret("a1").await.unwrap().unwrap();
+        assert!(s.begin_totp_enrollment("a1", b"second").await.unwrap());
+        assert!(!s.confirm_pending_totp(&first, 100).await.unwrap());
+        let second = s.get_totp_secret("a1").await.unwrap().unwrap();
+        let (one, two) = tokio::join!(
+            s.confirm_pending_totp(&second, 101),
+            s.confirm_pending_totp(&second, 101),
+        );
+        assert!(one.unwrap() ^ two.unwrap());
+        assert_eq!(s.totp_last_step("a1").await.unwrap(), 101);
+        assert!(!s.begin_totp_enrollment("a1", b"third").await.unwrap());
+        let confirmed = s.get_totp_secret("a1").await.unwrap().unwrap();
+        assert!(confirmed.confirmed);
+        assert_eq!(confirmed.secret, b"second");
+    }
+
+    #[tokio::test]
+    async fn rotating_recovery_codes_rolls_back_if_the_new_set_cannot_be_written() {
+        let s = store().await;
+        s.add_recovery_codes("a1", &["old".into()]).await.unwrap();
+        assert!(s.replace_recovery_codes("a1", &["bad".into(), "bad".into()]).await.is_err());
+        assert_eq!(s.list_unused_recovery_codes("a1").await.unwrap(), ["old"]);
+        s.replace_recovery_codes("a1", &["fresh".into()]).await.unwrap();
+        assert_eq!(s.list_unused_recovery_codes("a1").await.unwrap(), ["fresh"]);
     }
 
     #[tokio::test]

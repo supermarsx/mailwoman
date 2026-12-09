@@ -133,7 +133,7 @@ async fn login(c: &reqwest::Client, server: &str, _mock: &str) -> String {
 async fn step_up(c: &reqwest::Client, server: &str) {
     let resp = c
         .post(format!("{server}/api/security/step-up"))
-        .json(&json!({ "password": mw_mock_jmap::PASS }))
+        .json(&json!({ "password": mw_mock_jmap::PASS, "action": "apiKeyCreate" }))
         .send()
         .await
         .unwrap();
@@ -513,10 +513,9 @@ async fn scoped_key_enforced_on_rest() {
     let server = spawn_server(ServerMode::Proxy, admin_v6()).await;
     let c = client();
     let account_id = login(&c, &server, &mock).await;
-    step_up(&c, &server).await;
-
     // Helper: mint a key for `account_id` with an explicit scope, return the token.
     async fn mint(c: &reqwest::Client, server: &str, account_id: &str, scope: Value) -> String {
+        step_up(c, server).await;
         let mint: Value = c
             .post(format!("{server}/api/keys"))
             .json(&json!({ "label": "e11b", "accountId": account_id, "scope": scope }))

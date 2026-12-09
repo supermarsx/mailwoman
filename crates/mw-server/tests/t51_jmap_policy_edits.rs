@@ -438,7 +438,7 @@ async fn proxy_mode_api_key_cannot_forward_an_unedited_batch() {
         .await
         .unwrap();
     let account = login["accountId"].as_str().expect("signed in").to_string();
-    common::auth::user_step_up(&user, &proxy.base, mw_mock_jmap::PASS).await;
+    common::auth::user_step_up_for(&user, &proxy.base, mw_mock_jmap::PASS, "apiKeyCreate", &[]).await;
     let minted: Value = user
         .post(format!("{}/api/keys", proxy.base))
         .json(&json!({"label": "t51", "accountId": account, "scope": {

@@ -180,6 +180,20 @@ async fn events(s: &Server) -> Vec<(String, Option<String>)> {
     out
 }
 
+async fn alert_details(s: &Server, kind: &str) -> Vec<Value> {
+    let target = format!("account:{}", mw_mock_jmap::ACCOUNT_ID);
+    s.store()
+        .await
+        .list_audit(200)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.action == "user-alert" && row.target.as_deref() == Some(target.as_str()))
+        .filter_map(|row| serde_json::from_str::<Value>(&row.detail_json).ok())
+        .filter(|detail| detail["alert"] == kind)
+        .collect()
+}
+
 #[tokio::test]
 async fn password_proof_unlocks_the_action_for_this_session_only() {
     let s = spawn().await;
@@ -267,6 +281,7 @@ async fn real_sensitive_user_routes_refuse_before_mutation_and_key_mint_retries(
         let (status, body) = post(&client, server.url(path), body).await;
         assert_eq!(status, 403, "{path}: {body}");
         assert_eq!(body["code"], "step_up_required", "{path}: {body}");
+        assert_eq!(body["singleUse"], true, "{path}: {body}");
     }
     assert!(
         server
@@ -290,7 +305,7 @@ async fn real_sensitive_user_routes_refuse_before_mutation_and_key_mint_retries(
         post(
             &client,
             server.url("/api/security/step-up"),
-            json!({"password":mw_mock_jmap::PASS})
+            json!({"password":mw_mock_jmap::PASS,"action":"apiKeyCreate"})
         )
         .await
         .0,
@@ -304,6 +319,52 @@ async fn real_sensitive_user_routes_refuse_before_mutation_and_key_mint_retries(
     .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(server.store().await.list_api_keys().await.unwrap().len(), 1);
+    let (status, body) = post(
+        &client,
+        server.url("/api/keys"),
+        json!({"scope":mw_oauth::Scope::read_only(mw_mock_jmap::ACCOUNT_ID)}),
+    )
+    .await;
+    assert_eq!(status, 403, "{body}");
+    assert_eq!(body["action"], "apiKeyCreate");
+    assert_eq!(server.store().await.list_api_keys().await.unwrap().len(), 1);
+    assert_eq!(alert_details(&server, "apiKeyCreated").await, [json!({"alert":"apiKeyCreated"})]);
+}
+
+#[tokio::test]
+async fn totp_enrollment_alerts_once_after_confirmation_without_a_second_proof() {
+    let server = spawn().await;
+    let client = client();
+    login(&server, &client).await;
+    assert_eq!(
+        post(
+            &client,
+            server.url("/api/security/step-up"),
+            json!({"password":mw_mock_jmap::PASS})
+        )
+        .await
+        .0,
+        200
+    );
+    let (status, begin) = post(
+        &client,
+        server.url("/api/account/2fa/totp/begin"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, 200, "{begin}");
+    assert!(alert_details(&server, "twoFactorChanged").await.is_empty());
+    let secret = totp::base32_decode(begin["secret"].as_str().unwrap()).unwrap();
+    let code = totp::totp_at(&secret, now_unix(), &TotpParams::default());
+    let endpoint = server.url("/api/account/2fa/totp/confirm");
+    let (status, body) = post(&client, endpoint.clone(), json!({"code":code})).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body["recoveryCodes"].is_array());
+    assert_ne!(post(&client, endpoint, json!({"code":code})).await.0, 200);
+    assert_eq!(
+        alert_details(&server, "twoFactorChanged").await,
+        [json!({"alert":"twoFactorChanged","change":"totpEnrolled"})]
+    );
 }
 
 #[tokio::test]

@@ -37,15 +37,16 @@ pub(crate) async fn account_notice(state: &AppState, account: &str, kind: AlertK
 }
 
 /// The id slug in `serverText.alert-<slug>-{subject,description,guidance}`.
-fn kind_slug(kind: AlertKind) -> &'static str {
-    match kind {
+fn kind_slug(kind: AlertKind) -> Option<&'static str> {
+    Some(match kind {
         AlertKind::NewDevice => "new-device",
         AlertKind::TwoFactorChanged => "two-factor-changed",
         AlertKind::DelegateAdded => "delegate-added",
         AlertKind::ForwardingAdded => "forwarding-added",
         AlertKind::ApiKeyCreated => "api-key-created",
         AlertKind::NewCountry => "new-country",
-    }
+        AlertKind::LinkedMailboxChanged => return None,
+    })
 }
 
 /// Replace a part of the bundled notice with the text an administrator saved
@@ -58,8 +59,9 @@ async fn apply_overrides(
     kind: AlertKind,
     text: &mut Notice,
 ) {
+    let Some(slug) = kind_slug(kind) else { return };
     for part in ["subject", "description", "guidance"] {
-        let key = format!("serverText.alert-{}-{part}", kind_slug(kind));
+        let key = format!("serverText.alert-{slug}-{part}");
         let Some(value) = crate::settings_registry::effective_for(store, &key, subject)
             .await
             .ok()
@@ -129,6 +131,7 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
         AlertKind::ForwardingAdded => 3,
         AlertKind::ApiKeyCreated => 4,
         AlertKind::NewCountry => 5,
+        AlertKind::LinkedMailboxChanged => 6,
     };
     let (locale, subject, descriptions, guidance) = match key.as_str() {
         "ar" => (
@@ -137,10 +140,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "تم تسجيل الدخول إلى حسابك من جهاز جديد.",
                 "تم تغيير عوامل المصادقة لحسابك.",
-                "تم منح صلاحية مفوّضة للوصول إلى صندوق بريدك.",
-                "تمت إضافة قاعدة لإعادة توجيه البريد.",
+                "تغيّرت أذونات مشاركة صندوق البريد.",
+                "تغيّرت قواعد البريد أو إعدادات إعادة التوجيه.",
                 "تم إنشاء مفتاح تطبيق لحسابك.",
                 "تم تسجيل الدخول إلى حسابك من بلد جديد.",
+                "تغيّرت صناديق البريد المرتبطة بحساب تسجيل الدخول.",
             ],
             "راجع النشاط الأخير والجلسات النشطة في الإعدادات ثم مركز الأمان. إذا لم تتعرف على هذا التغيير، فألغِ الجلسات غير المعروفة واتصل بالمسؤول.",
         ),
@@ -150,10 +154,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "È stato effettuato un accesso al tuo account da un nuovo dispositivo.",
                 "I fattori di autenticazione del tuo account sono stati modificati.",
-                "È stato concesso un accesso delegato alla tua casella di posta.",
-                "È stata aggiunta una regola di inoltro alla tua casella di posta.",
+                "Sono cambiate le autorizzazioni di condivisione della casella di posta.",
+                "Sono cambiate le regole di posta o le impostazioni di inoltro.",
                 "È stata creata una chiave applicazione per il tuo account.",
                 "È stato effettuato un accesso al tuo account da un nuovo paese.",
+                "Le caselle di posta collegate al tuo account di accesso sono cambiate.",
             ],
             "Controlla le attività recenti e le sessioni in Impostazioni > Centro sicurezza. Se non riconosci questa modifica, revoca le sessioni sconosciute e contatta il tuo amministratore.",
         ),
@@ -163,10 +168,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "新しいデバイスからアカウントにログインしました。",
                 "アカウントの認証要素が変更されました。",
-                "メールボックスへの委任アクセスが許可されました。",
-                "メールボックスに転送ルールが追加されました。",
+                "メールボックスの共有権限が変更されました。",
+                "メールのルールまたは転送設定が変更されました。",
                 "アカウントのアプリケーションキーが作成されました。",
                 "新しい国からアカウントにログインしました。",
+                "ログイン用アカウントにリンクされているメールボックスが変更されました。",
             ],
             "設定のセキュリティセンターで最近のアクティビティとセッションを確認してください。心当たりのない変更の場合は、不明なセッションを無効にして管理者に連絡してください。",
         ),
@@ -176,10 +182,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Er is op uw account ingelogd vanaf een nieuw apparaat.",
                 "De authenticatiefactoren van uw account zijn gewijzigd.",
-                "Er is gedelegeerde toegang tot uw mailbox verleend.",
-                "Er is een doorstuurregel aan uw mailbox toegevoegd.",
+                "De deelrechten van de mailbox zijn gewijzigd.",
+                "De mailregels of doorstuurinstellingen zijn gewijzigd.",
                 "Er is een toepassingssleutel voor uw account gemaakt.",
                 "Er is op uw account ingelogd vanuit een nieuw land.",
+                "De gekoppelde postvakken van uw aanmeldaccount zijn gewijzigd.",
             ],
             "Bekijk recente activiteit en sessies onder Instellingen > Beveiligingscentrum. Herkent u deze wijziging niet, trek dan onbekende sessies in en neem contact op met uw beheerder.",
         ),
@@ -189,10 +196,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Zalogowano się na Twoje konto z nowego urządzenia.",
                 "Zmieniono czynniki uwierzytelniania Twojego konta.",
-                "Przyznano delegowany dostęp do Twojej skrzynki pocztowej.",
-                "Dodano regułę przekazywania wiadomości w Twojej skrzynce.",
+                "Zmieniono uprawnienia do udostępniania skrzynki pocztowej.",
+                "Zmieniono reguły poczty lub ustawienia przekazywania.",
                 "Utworzono klucz aplikacji dla Twojego konta.",
                 "Zalogowano się na Twoje konto z nowego kraju.",
+                "Zmieniono skrzynki pocztowe powiązane z Twoim kontem logowania.",
             ],
             "Sprawdź ostatnią aktywność i sesje w Ustawieniach > Centrum bezpieczeństwa. Jeśli nie rozpoznajesz tej zmiany, unieważnij nieznane sesje i skontaktuj się z administratorem.",
         ),
@@ -202,10 +210,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Выполнен вход в вашу учётную запись с нового устройства.",
                 "Факторы аутентификации вашей учётной записи изменены.",
-                "Предоставлен делегированный доступ к вашему почтовому ящику.",
-                "В ваш почтовый ящик добавлено правило пересылки.",
+                "Изменены разрешения на общий доступ к почтовому ящику.",
+                "Изменены правила обработки почты или настройки пересылки.",
                 "Для вашей учётной записи создан ключ приложения.",
                 "Выполнен вход в вашу учётную запись из новой страны.",
+                "Список почтовых ящиков, связанных с вашей учётной записью для входа, изменился.",
             ],
             "Проверьте недавние действия и сеансы в разделе «Настройки > Центр безопасности». Если вы не узнаёте это изменение, отзовите неизвестные сеансы и обратитесь к администратору.",
         ),
@@ -215,10 +224,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Виконано вхід до вашого облікового запису з нового пристрою.",
                 "Змінено фактори автентифікації вашого облікового запису.",
-                "Надано делегований доступ до вашої поштової скриньки.",
-                "До вашої поштової скриньки додано правило пересилання.",
+                "Змінено дозволи на спільний доступ до поштової скриньки.",
+                "Змінено правила обробки пошти або налаштування пересилання.",
                 "Для вашого облікового запису створено ключ застосунку.",
                 "Виконано вхід до вашого облікового запису з нової країни.",
+                "Змінено список поштових скриньок, пов’язаних із вашим обліковим записом для входу.",
             ],
             "Перевірте останні дії та сеанси в розділі «Налаштування > Центр безпеки». Якщо ви не впізнаєте цю зміну, відкличте невідомі сеанси та зверніться до адміністратора.",
         ),
@@ -228,10 +238,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "您的账户已从新设备登录。",
                 "您的账户身份验证因素已更改。",
-                "已授予对您邮箱的委托访问权限。",
-                "您的邮箱已添加转发规则。",
+                "邮箱共享权限已更改。",
+                "邮件规则或转发设置已更改。",
                 "已为您的账户创建应用密钥。",
                 "您的账户已从新的国家或地区登录。",
+                "您的登录账户所关联的邮箱已更改。",
             ],
             "请在“设置 > 安全中心”中查看最近的活动和会话。如果您不认识此更改，请撤销未知会话并联系管理员。",
         ),
@@ -241,10 +252,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Se ha iniciado sesión en tu cuenta desde un dispositivo nuevo.",
                 "Han cambiado los factores de autenticación de tu cuenta.",
-                "Se ha concedido acceso delegado a tu buzón.",
-                "Se ha añadido una regla de reenvío a tu buzón.",
+                "Cambiaron los permisos para compartir el buzón.",
+                "Cambiaron las reglas de correo o la configuración de reenvío.",
                 "Se ha creado una clave de aplicación para tu cuenta.",
                 "Se ha iniciado sesión en tu cuenta desde un país nuevo.",
+                "Han cambiado los buzones vinculados a tu cuenta de inicio de sesión.",
             ],
             "Revisa la actividad reciente y las sesiones en Ajustes > Centro de seguridad. Si no reconoces este cambio, revoca las sesiones desconocidas y contacta con tu administrador.",
         ),
@@ -254,10 +266,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Une connexion à votre compte a eu lieu depuis un nouvel appareil.",
                 "Les facteurs d'authentification de votre compte ont changé.",
-                "Un accès délégué à votre boîte aux lettres a été accordé.",
-                "Une règle de transfert a été ajoutée à votre boîte aux lettres.",
+                "Les autorisations de partage de la boîte aux lettres ont changé.",
+                "Les règles de messagerie ou les paramètres de transfert ont changé.",
                 "Une clé d'application a été créée pour votre compte.",
                 "Une connexion à votre compte a eu lieu depuis un nouveau pays.",
+                "Les boîtes aux lettres liées à votre compte de connexion ont changé.",
             ],
             "Consultez l'activité récente et les sessions dans Paramètres > Centre de sécurité. Si vous ne reconnaissez pas ce changement, révoquez les sessions inconnues et contactez votre administrateur.",
         ),
@@ -267,10 +280,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Ihr Konto wurde auf einem neuen Gerät angemeldet.",
                 "Die Authentifizierungsfaktoren Ihres Kontos wurden geändert.",
-                "Ein delegierter Zugriff auf Ihr Postfach wurde gewährt.",
-                "Eine Weiterleitungsregel wurde Ihrem Postfach hinzugefügt.",
+                "Die Freigabeberechtigungen des Postfachs wurden geändert.",
+                "Die Mailregeln oder Weiterleitungseinstellungen wurden geändert.",
                 "Ein Anwendungsschlüssel wurde für Ihr Konto erstellt.",
                 "Ihr Konto wurde aus einem neuen Land angemeldet.",
+                "Die mit Ihrem Anmeldekonto verknüpften Postfächer wurden geändert.",
             ],
             "Prüfen Sie die letzten Aktivitäten und Sitzungen unter Einstellungen > Sicherheitscenter. Falls Sie diese Änderung nicht erkennen, widerrufen Sie unbekannte Sitzungen und kontaktieren Sie Ihre Administration.",
         ),
@@ -280,10 +294,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Sua conta foi acessada de um novo navegador ou dispositivo.",
                 "Os fatores de autenticação da sua conta foram alterados.",
-                "Foi concedido acesso delegado à sua caixa de correio.",
-                "Foi adicionada uma regra de encaminhamento à sua caixa de correio.",
+                "As permissões de compartilhamento da caixa de correio mudaram.",
+                "As regras de e-mail ou as configurações de encaminhamento mudaram.",
                 "Foi criada uma chave de aplicativo para sua conta.",
                 "Sua conta foi acessada de um novo país.",
+                "As caixas de correio vinculadas à sua conta de acesso foram alteradas.",
             ],
             "Confira a atividade recente e as sessões em Configurações > Central de segurança. Se você não reconhecer esta alteração, revogue as sessões desconhecidas e entre em contato com o administrador.",
         ),
@@ -293,10 +308,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "A sua conta foi acedida a partir de um novo navegador ou dispositivo.",
                 "Os fatores de autenticação da sua conta foram alterados.",
-                "Foi concedido acesso delegado à sua caixa de correio.",
-                "Foi adicionada uma regra de reencaminhamento à sua caixa de correio.",
+                "As permissões de partilha da caixa de correio foram alteradas.",
+                "As regras de correio ou as definições de reencaminhamento foram alteradas.",
                 "Foi criada uma chave de aplicação para a sua conta.",
                 "A sua conta foi acedida a partir de um novo país.",
+                "As caixas de correio associadas à sua conta de início de sessão foram alteradas.",
             ],
             "Consulte a atividade recente e as sessões em Definições > Centro de segurança. Se não reconhecer esta alteração, revogue as sessões desconhecidas e contacte o administrador.",
         ),
@@ -306,10 +322,11 @@ pub(crate) fn notice(language: &str, kind: AlertKind) -> Notice {
             [
                 "Your account was signed in to from a new browser or device.",
                 "Your account's authentication factors changed.",
-                "A delegate was granted access to your mailbox.",
-                "A forwarding rule was added to your mailbox.",
+                "Mailbox sharing permissions changed.",
+                "Mail rules or forwarding settings changed.",
                 "An application key was created for your account.",
                 "Your account was signed in to from a new country.",
+                "The mailboxes linked to your sign-in account changed.",
             ],
             "Review recent activity and active sessions in Settings > Security centre. If you did not make this change, revoke unfamiliar sessions and contact your administrator.",
         ),
@@ -486,9 +503,9 @@ Ext 42"
 
     #[test]
     fn every_alert_slug_is_a_registered_server_text_key() {
-        for kind in AlertKind::ALL {
+        for slug in AlertKind::ALL.into_iter().filter_map(kind_slug) {
             for part in ["subject", "description", "guidance"] {
-                let key = format!("serverText.alert-{}-{part}", kind_slug(kind));
+                let key = format!("serverText.alert-{slug}-{part}");
                 assert!(crate::settings_registry::lookup(&key).is_some(), "{key}");
             }
         }
