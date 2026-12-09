@@ -272,6 +272,24 @@ describe('Compose', () => {
     fireEvent.click(within(screen.getByTestId('compose-status-detail')).getByRole('button', { name: 'Change' }));
     expect(await screen.findByLabelText('From')).toHaveValue('id2');
   });
+  it('uses the default From for an unconfigured X-Original-To on a saved identity’s domain', async () => {
+    const initial = { mode: 'reply' as const, to: 'alice@outside.test', cc: '', subject: 'Re: Plans', bodyText: 'Q', bodyHtml: '<p>Q</p>', inReplyTo: [], references: [], attachments: [], quotesDecrypted: false, received: { to: ['list@outside.test'], cc: [], headers: { 'x-original-to': ['unconfigured@corp.example'] } } };
+    const { app } = renderWithApp(() => <Compose onClose={() => undefined} initial={initial} />, { identities: IDENTITIES });
+    await app.loadIdentities();
+    fireEvent.click(screen.getByRole('button', { name: 'From' }));
+    expect(await screen.findByLabelText('From')).toHaveValue('id1');
+  });
+  it('waits for the saved Reply from preference before choosing an identity from X-Original-To', async () => {
+    clearSettings();
+    const initial = { mode: 'reply' as const, to: 'alice@outside.test', cc: '', subject: 'Re: Plans', bodyText: 'Q', bodyHtml: '<p>Q</p>', inReplyTo: [], references: [], attachments: [], quotesDecrypted: false, received: { to: [], cc: [], headers: { 'x-original-to': ['work@corp.example'] } } };
+    const { app } = renderWithApp(() => <Compose onClose={() => undefined} initial={initial} />, { identities: IDENTITIES });
+    await app.loadIdentities();
+    fireEvent.click(screen.getByRole('button', { name: 'From' }));
+    const from = await screen.findByLabelText('From');
+    expect(from).toHaveValue('');
+    await allowSendChecks({ 'mail.replyFromMode': { value: 'default', source: 'user', locked: false } });
+    expect(from).toHaveValue('id1');
+  });
   it('offers the sending identities once loaded', async () => {
     const { app } = renderWithApp(() => <Compose onClose={() => undefined} />, { identities: IDENTITIES });
     await app.loadIdentities();

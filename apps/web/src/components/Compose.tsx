@@ -54,7 +54,7 @@ import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftA
 import {createDraftAutosave,type DraftSaveStatus,type DraftSaveMode} from './compose/accountDraftAutosave.ts';
 import {toast} from './toast/toast.ts';
 import {observePreferenceAccount,preferenceAccount, preferenceAccountIsCurrent} from '../api/accountPreferenceLifecycle.ts';
-import { settings, writeSetting } from '../api/settings.ts';
+import { settings, settingsConfirmed, writeSetting } from '../api/settings.ts';
 import { supportsDeliveryReceipts } from '../api/deliveryReceipts.ts';
 import { externalRecipients } from './compose/recipientTrust.ts';
 import { CHECK_KEYS, externalDomains, invalidRecipients, mentionsAttachment, planSend, resolvePolicy, type CheckId, type SendIssue } from './compose/sendChecks.ts';
@@ -721,7 +721,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   createEffect(() => {
     const received = initial?.received;
     const list = app.identities();
-    if (autoPicked || identityTouched || !received || initial?.mode === 'new' || list.length === 0 || identityId() !== '' || customFrom()) return;
+    if (autoPicked || identityTouched || !received || initial?.mode === 'new' || list.length === 0 || identityId() !== '' || customFrom() || !settingsConfirmed()) return;
     const configured = settings()['mail.replyFromMode']?.value;
     const mode: ReplyFromMode = isReplyFromMode(configured) ? configured : 'match';
     autoPicked = true;

@@ -15,6 +15,15 @@ describe('chooseReplyIdentity: delivery headers and their precedence', () => {
     const got = chooseReplyIdentity(all, { to: ['list@elsewhere.test'], headers: { 'x-original-to': ['me+news@home.example'] } }, 'match');
     expect(got).toMatchObject({ identityId: 'home', reason: 'match-plus', source: 'x-original-to' });
   });
+  it('continues past an unrelated X-Original-To address on a configured domain', () => {
+    const headers = { 'x-original-to': ['someone@mail.home.example', 'someone@home.example'] };
+    expect(chooseReplyIdentity(all, { to: [], headers }, 'match')).toMatchObject({ identityId: 'work', reason: 'default' });
+    expect(chooseReplyIdentity(all, { to: ['sales@work.example'], headers }, 'match')).toMatchObject({ identityId: 'sales', source: 'to' });
+  });
+  it('honors an explicit wildcard for X-Original-To', () => {
+    const wildcard = { id: 'alias', email: '*@home.example' };
+    expect(chooseReplyIdentity([work, home, wildcard], { to: [], headers: { 'x-original-to': ['inbox@home.example'] } }, 'match')).toMatchObject({ identityId: 'alias', reason: 'match-pattern', source: 'x-original-to' });
+  });
   it('honours a configured order: To first puts the visible recipient ahead of the header', () => {
     const received = { to: ['me@home.example'], headers: { 'delivered-to': ['sales@work.example'] } } as const;
     expect(chooseReplyIdentity(all, received, 'match', ['to', 'delivered-to']).identityId).toBe('home');

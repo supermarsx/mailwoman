@@ -8,7 +8,7 @@
 //   2. plus-addressing: user+tag@host reaches user@host (either side),
 //   3. a wildcard identity address: *@host (catch-all), user+*@host,
 //      user@*.host (any subdomain),
-//   4. (delivery headers only, not To or Cc) the same domain, or a parent
+//   4. (delivery headers other than X-Original-To) the same domain, or a parent
 //      domain of the received address: sales@mail.example.org, delivered
 //      to a catch-all, reaches the identity at example.org.
 // default always uses the default identity, keep leaves the composer's
@@ -132,8 +132,9 @@ function domainChain(address: string): string[] {
   return chain;
 }
 
-type Tier = 'exact' | 'plus' | 'pattern' | 'domain';
-const TIERS: readonly Tier[] = ['exact', 'plus', 'pattern', 'domain'];
+const ADDRESS_TIERS = ['exact', 'plus', 'pattern'] as const;
+const TIERS = [...ADDRESS_TIERS, 'domain'] as const;
+type Tier = typeof TIERS[number];
 
 function tierMatches(tier: Tier, own: string, address: string): boolean {
   switch (tier) {
@@ -171,8 +172,9 @@ export function chooseReplyIdentity(
 
   for (const source of priority) {
     const addresses = addressesFor(source, received).map(bareAddress).filter((value) => value !== '');
-    // To and Cc list other people too, so a shared domain says nothing there.
-    const tiers = source === 'to' || source === 'cc' ? TIERS.filter((tier) => tier !== 'domain') : TIERS;
+    // X-Original-To can identify an unrelated recipient at the same domain.
+    // Require a configured address, its plus variant, or an explicit wildcard.
+    const tiers = source === 'to' || source === 'cc' || source === 'x-original-to' ? ADDRESS_TIERS : TIERS;
     for (const tier of tiers) {
       const hits: { identity: FromCandidate; address: string }[] = [];
       for (const address of addresses) {
