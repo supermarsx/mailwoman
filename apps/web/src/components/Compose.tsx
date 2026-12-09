@@ -135,7 +135,7 @@ import {
 } from '../modules/contacts/autocomplete.ts';
 import { ComposeCrypto, cryptoDraftSource, type ComposeCryptoState } from './compose-crypto.tsx';
 import type { ComposeInitial } from './compose/reply.ts';
-import { bareAddress, chooseReplyIdentity, HEADER_LABELS, isReplyFromMode, parseHeaderPriority, virtualReplyAddress, type ReplyFromMode, type ReplyIdentityChoice } from './compose/replyIdentity.ts';
+import { bareAddress, chooseReplyIdentity, defaultIdentity, HEADER_LABELS, isReplyFromMode, parseHeaderPriority, virtualReplyAddress, type ReplyFromMode, type ReplyIdentityChoice } from './compose/replyIdentity.ts';
 import { resolveSender } from '../api/senderResolution.ts';
 import {
   assertSigningKeyOwner,
@@ -370,6 +370,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   };
   const [importance,setImportance]=createSignal<'high'|'normal'|'low'>(((v:unknown)=>v==='high'||v==='low'?v:'normal')(settings()['mail.compose.priority.default']?.value));
   const [customFrom, setCustomFrom] = createSignal(false);
+  const fromSelection = () => customFrom() ? '__custom_from__' : identityId();
   const fromHelpId = createUniqueId();
   // The composer ribbon (t38; shared with the signature editor, t49): the open
   // tab, and the slots where the editor's groups join each tab.
@@ -781,6 +782,10 @@ export function Compose(props: DraftAttachmentHandlers & {
     });
   });
   const identity = createMemo(() => app.identities().find((i) => i.id === identityId()) ?? null);
+  createEffect(()=>{
+    if(!identitiesLoaded()||!identityId()||identity()||customFrom()||busy()||!ownsDraft())return;
+    pickIdentity(defaultIdentity(app.identities())?.id??'');
+  });
   createEffect(on(()=>[identity()?.id,identity()?.autoBcc,identity()?.pgpKeyId,customFrom(),fromOverride()] as const,()=>{
     signingGeneration+=1;dropSigningSession();
     if(!bccEdited&&bcc()===autoBccValue){autoBccValue=customFrom()?'':identity()?.autoBcc??'';setBcc(autoBccValue);if(autoBccValue)setCcBccOpen(true);}
@@ -2389,12 +2394,12 @@ export function Compose(props: DraftAttachmentHandlers & {
           <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse}>
           <Show when={showFrom()}><Show when={app.identities().length===1&&!customFrom()&&!fromChipOpen()} fallback={<label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
-            <select value={customFrom() ? "__custom_from__" : identityId()} onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
-              <option value="">{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option>
-              <option value="__custom_from__">{t('mail-compose-from-custom')}</option>
+            <select onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
+              <option value="" selected={fromSelection()===''}>{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option>
+              <option value="__custom_from__" selected={fromSelection()==='__custom_from__'}>{t('mail-compose-from-custom')}</option>
               <For each={app.identities()}>
                 {(id) => (
-                  <option value={id.id}>
+                  <option value={id.id} selected={fromSelection()===id.id}>
                     {isolate(id.name)} &lt;{id.email}&gt;{id.label ? ` (${isolate(id.label)})` : ''}
                   </option>
                 )}

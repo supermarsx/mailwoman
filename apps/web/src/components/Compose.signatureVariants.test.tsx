@@ -11,6 +11,7 @@ import type {Identity,JmapRequest,JmapResponse} from '../api/jmap-types.ts';
 import type {ComposeInitial} from './compose/reply.ts';
 import {t} from '../i18n/index.ts';
 import {createRoot} from 'solid-js';
+import {SettingsService} from '../screens/Settings/service.ts';
 import {setImmediate as yieldToNode} from 'node:timers/promises';
 const disposers:(()=>void)[]=[];
 const primary=(over:Partial<Identity>={}):Identity=>({id:'primary',name:'Primary',email:'me@example.org',replyTo:null,sentMailboxId:null,signatureHtml:'<p>NEW BRAND</p>',signatureText:'NEW BRAND',signatureFormat:'html',replySignatureHtml:'<table cellpadding="13"><tr><td>REPLY BRAND</td></tr></table>',replySignatureText:'REPLY BRAND',replySignatureFormat:'html',...over});
@@ -71,6 +72,32 @@ it('starts a plain message above the signature with a writable space and caret a
  expect(field.selectionStart).toBe(0);
 });
 it('keeps an explicit no-reply assignment empty',async()=>{const state=await open([primary({replySignatureHtml:null,replySignatureText:null,replySignatureFormat:'plain'})],initial());expect(screen.queryByTestId('compose-auto-signature')).toBeNull();expect(await send(state)).toBe('Answer');});
+it('refreshes the identity in an open draft after Settings confirms an update',async()=>{
+ await allowSendChecks({'mail.showFrom':{value:true,source:'user',locked:false}});
+ const noSignature={signatureHtml:null,signatureText:null};
+ const identities=[primary(noSignature),primary({...noSignature,id:'other',name:'Other',email:'other@example.org'})];
+ const {client}=await open(identities);
+ const jmap=vi.mocked(client.jmap).getMockImplementation()!;
+ vi.mocked(client.jmap).mockImplementation(async request=>structuredClone(await jmap(request)));
+ const field=()=>document.querySelector<HTMLSelectElement>('.compose__from-row select');
+ if(!field())fireEvent.click(screen.getByRole('button',{name:'From'}));
+ const from=await waitFor(()=>{expect(field()).not.toBeNull();return field()!;});
+ fireEvent.change(from,{target:{value:'other'}});
+ expect(from).toHaveValue('other');
+ const body=screen.getByLabelText('Body') as HTMLTextAreaElement;
+ fireEvent.input(body,{target:{value:'Still editing this draft'}});
+ const fetcher=vi.fn(async(_input:string,init?:RequestInit)=>{
+  if(init?.method!=='POST')return Response.json({identities});
+  const updated=JSON.parse(String(init.body)) as {id:string;name:string;email:string};
+  identities[1]={...identities[1]!,...updated};
+  return Response.json({ok:true,id:updated.id});
+ });
+ await new SettingsService(fetcher).upsertIdentity({id:'other',name:'Updated identity',email:'updated@example.org'});
+ await waitFor(()=>expect(from.selectedOptions[0]).toHaveTextContent('Updated identity'));
+ expect(from).toHaveValue('other');
+ expect(body).toHaveValue('Still editing this draft');
+ expect((await new SettingsService(fetcher).listIdentities()).find(identity=>identity.id==='other')?.email).toBe('updated@example.org');
+},20_000);
 it('sends edits to the actual signature and does not restore a signature removed from the body',async()=>{
  const state=await open([primary()],initial());const body=screen.getByLabelText('Body') as HTMLTextAreaElement;
  await waitFor(()=>expect(body.value).toContain('REPLY BRAND'));

@@ -381,6 +381,21 @@ describe('outbox slice', () => {
       expect(o.identities().map((i) => i.email)).toEqual(['work@example.org']);
     });
   });
+  it('keeps the confirmed identities from the newer read when an older read completes last',async()=>{
+    await withOutbox([],async(o,{jmap})=>{
+      await o.loadIdentities();
+      let finish!:(response:JmapResponse)=>void;
+      jmap.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+      const old=o.loadIdentities({strict:true});
+      await vi.waitFor(()=>expect(finish).toBeTypeOf('function'));
+      const changed={...IDENTITY,name:'Updated sender'};
+      jmap.mockResolvedValueOnce({methodResponses:[['Identity/get',{accountId:'acct1',list:[changed]},'i']],sessionState:'s'});
+      await o.loadIdentities({strict:true});
+      finish({methodResponses:[['Identity/get',{accountId:'acct1',list:[IDENTITY]},'i']],sessionState:'s'});
+      await old;
+      expect(o.identities()).toEqual([changed]);
+    });
+  });
   it('rejects strict identity loading on transient failure while preserving the last confirmed identities',async()=>{
     await withOutbox([],async(o,{jmap})=>{
       await o.loadIdentities();jmap.mockRejectedValueOnce(new Error('Offline'));

@@ -3,6 +3,7 @@ import { storageAuthorityHeaders } from '../../api/storageAuthority.ts';
 import { preferenceAccount, preferenceAccountIsCurrent, observePreferenceAccount } from '../../api/accountPreferenceLifecycle.ts';
 import { activeLinkedMailbox } from '../../api/linkedMailboxSession.ts';
 import { swrCachesEnabled } from '../../api/swrCache.ts';
+import { notifyIdentityChange } from '../../api/identityChanges.ts';
 // Settings-surface server I/O (t16 e15). One service over an injectable `Fetcher`
 // so every component unit-tests without a live server. Same-origin cookie auth,
 // byte-identical to the passwd/apikeys services (SPEC §7.4/§19, W12/W13/W15).
@@ -114,6 +115,13 @@ async function jsonOrThrow<T>(res: Response): Promise<T> {
 
 async function okOrThrow(res: Response): Promise<void> {
   await jsonOrThrow<unknown>(res);
+}
+
+async function confirmedIdentityWrite(res: Response, expectedId?: string): Promise<void> {
+  const result = await jsonOrThrow<{ok?:unknown;id?:unknown} | null>(res);
+  if(result?.ok!==true||expectedId!==undefined&&(typeof result.id!=='string'||!result.id||(expectedId!==''&&result.id!==expectedId))) {
+    throw new SettingsError(res.status,t('settings-ident-error-generic'));
+  }
 }
 
 function postJson(fetcher: Fetcher, url: string, body?: unknown, recovery?: RecoveryOptions): Promise<Response> {
@@ -315,26 +323,32 @@ export class SettingsService {
    * failure in transit, so a retry never adds a second identity.
    */
   async upsertIdentity(identity: Identity): Promise<void> {
+    const owner=preferenceAccount();
     const url = withBase('/api/account/identities');
     const fetch = this.personalRecordFetch.bind(this);
     if (identity.id) {
-      await okOrThrow(await postJson(fetch, url, identity, { idempotent: true }));
-      return;
+      await confirmedIdentityWrite(await postJson(fetch, url, identity, { idempotent: true }),identity.id);
+    } else {
+      await keyedAttempt(`identity:${JSON.stringify(identity)}`, async (key) => confirmedIdentityWrite(await postJson(fetch, url, identity, keyedWrite(key).recovery),''));
     }
-    await keyedAttempt(`identity:${JSON.stringify(identity)}`, async (key) => okOrThrow(await postJson(fetch, url, identity, keyedWrite(key).recovery)));
+    notifyIdentityChange(owner);
   }
 
   /** A base with variants is refused (409 `has_variants`) unless `variants` says what happens to them. */
   async deleteIdentity(id: string, variants?: 'delete' | 'promote'): Promise<void> {
+    const owner=preferenceAccount();
     const query = variants === undefined ? '' : `?variants=${variants}`;
-    await okOrThrow(
+    await confirmedIdentityWrite(
       await this.personalRecordFetch.bind(this)(withBase(`/api/account/identities/${encodeURIComponent(id)}${query}`), { method: 'DELETE' }),
     );
+    notifyIdentityChange(owner);
   }
 
   /** Make an identity the default sender; the previous default is cleared in the same step. */
   async makeIdentityDefault(id: string): Promise<void> {
-    await okOrThrow(await postJson(this.personalRecordFetch.bind(this), withBase(`/api/account/identities/${encodeURIComponent(id)}/default`), undefined, { idempotent: true }));
+    const owner=preferenceAccount();
+    await confirmedIdentityWrite(await postJson(this.personalRecordFetch.bind(this), withBase(`/api/account/identities/${encodeURIComponent(id)}/default`), undefined, { idempotent: true }));
+    notifyIdentityChange(owner);
   }
 
   // ── Notification rules + quiet hours (W15) ───────────────────────────────
