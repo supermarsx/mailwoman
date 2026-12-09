@@ -46,9 +46,9 @@ export function DesktopAttachmentDragButton(props: {
   }
 
   return (
-    <button type="button" class="mw-thumb__download" data-no-toggle="" data-testid="attachment-drag-desktop"
+    <button type="button" class="mw-thumb__download mw-thumb__drag" data-no-toggle="" data-testid="attachment-drag-desktop"
       aria-label={t('reader-attachment-drag-desktop')} data-tooltip={t('reader-attachment-drag-desktop')}
-      aria-busy={busy()} style={{cursor:busy()?'progress':'grab','touch-action':'none'}}
+      aria-busy={busy()}
       onPointerDown={down} onPointerMove={event => void move(event)}
       onPointerUp={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onClick={event => {event.stopPropagation(); if (event.detail === 0) props.download();}}>

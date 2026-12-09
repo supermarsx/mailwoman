@@ -22,8 +22,7 @@ import { createConfiguredClient } from './api/transport.ts';
 import { isNativeAuth, nativeServerBase } from './api/serverAddress.ts';
 import { stripBase } from './api/basePath.ts';
 import { isConsolePage } from './api/adminPath.ts';
-import { getPlatform, initPlatform, isTauri, platformReady } from './platform/index.ts';
-import { queueNativeShare } from './platform/incomingShares.ts';
+import { getPlatform, initPlatform, platformReady } from './platform/index.ts';
 import { capabilityEnabled } from './platform/capabilities.ts';
 import { ToastRegion } from './components/toast/index.ts';
 import { ConnectionToast } from './realtime/ConnectionToast.tsx';
@@ -316,31 +315,12 @@ export function App(): JSX.Element {
     void getPlatform().setBadgeCount(app.messages().filter(message=>message.keywords?.['$seen']!==true).length);
   });
 
-  if (isTauri()) {
-    let stopShares: (() => void) | undefined;
-    void initPlatform().then(platform => {
-      if (!disposed) stopShares = platform.onShareTarget(queueNativeShare);
-    }).catch(() => undefined);
-    onCleanup(() => stopShares?.());
-  }
-
   onMount(() => {
     if (!capabilityEnabled('deepLinks')) return;
-    let active = true;
     let off: (() => void) | undefined;
-    onCleanup(() => { active = false; off?.(); });
-    void platformReady().then(async platform => {
-      if (!active) return;
-      const [{ nativeMailtoDraft }, { requestCompose }] = await Promise.all([
-        import('./platform/mailto.ts'),
-        import('./state/pendingCompose.ts'),
-      ]);
-      if (!active) return;
-      off = platform.onOpenUrl(url => {
-        const draft = nativeMailtoDraft(url);
-        if (draft) requestCompose(draft);
-        else if (/^mailwoman:/i.test(url)) window.dispatchEvent(new CustomEvent('mw:open-url', { detail: url }));
-      });
+    onCleanup(() => off?.());
+    void Promise.all([platformReady(), import('./platform/mailLaunch.ts')]).then(([platform, launch]) => {
+      if (!disposed) off = launch.listenForMailLaunch(platform);
     }).catch(() => undefined);
   });
 

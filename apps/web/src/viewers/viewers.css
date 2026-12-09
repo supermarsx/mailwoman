@@ -129,6 +129,8 @@
   background: var(--bg); color: var(--text); cursor: pointer;
 }
 .mw-thumb__download svg { inline-size: 14px; block-size: 14px; }
+.mw-thumb__drag { cursor: grab; touch-action: none; }
+.mw-thumb__drag[aria-busy='true'] { cursor: progress; }
 .mw-thumb__download:hover:not([aria-disabled='true']) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .mw-thumb__download:focus-visible { outline: var(--focus-ring-width) solid var(--focus); outline-offset: 1px; }
 .mw-thumb__download[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }

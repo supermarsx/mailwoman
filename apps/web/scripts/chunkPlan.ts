@@ -168,6 +168,7 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   [/^src\/screens\/Settings\/webauthn\.ts$/, 'login'],
   [/^src\/screens\/Mailbox\.tsx$/, 'mail'],
   [/^src\/screens\/(?:Templates|UnifiedMail)\.tsx$/, 'mail-lazy'],
+  [/^src\/screens\/TemplateDraftPane\.tsx$/, 'compose'],
   [/^src\/modules\/assist\/AssistantModule\.tsx$/, 'mail-lazy'],
   [/^src\/components\/Outbox\.tsx$/, 'mail-lazy'],
   [/^src\/screens\/SharingDialog\.tsx$/, 'mail-lazy'],
@@ -203,8 +204,10 @@ export const ROOTS: ReadonlyArray<readonly [RegExp, ChunkName]> = [
   // layers above do: one chunk with them, not a file of its own (t138).
   [/^src\/plugins-ui\/Tier\.tsx$/, 'core-lazy'],
   [/^src\/offline\/(?:nativeBackground|nativeReplaySchedule|synchronize|calendarExpansion)\.ts$/, 'core-lazy'],
-  [/^src\/platform\/tauri\.ts$/, 'core-lazy'],
+  [/^src\/platform\/(?:tauri|mailto)\.ts$/, 'core-lazy'],
+  [/^src\/platform\/mailLaunch\.ts$/, 'shared-lazy'],
   [/^src\/components\/StepUpDialog\.tsx$/, 'core-lazy'],
+  [/^src\/api\/stepUpRetry\.ts$/, 'core-lazy'],
   // Loaded right after the first render or on first use (components/lazyLayers.ts,
   // App.tsx; t138): not needed for the first paint.
   [/^src\/components\/(?:TooltipLayer|SnoozeDialog|StoragePersistencePrompt|NotificationPermissionPrompt)\.tsx$/, 'core-lazy'],

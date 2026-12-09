@@ -75,7 +75,8 @@ const PDFJS_FINGERPRINTS = [
 
 async function gzipOf(path) {
   const buf = await readFile(path);
-  return { raw: buf.length, gz: gzipSync(buf).length, text: buf.toString('latin1') };
+  // Match the gzip level used for the sidecars served in production.
+  return { raw: buf.length, gz: gzipSync(buf, { level: 9 }).length, text: buf.toString('latin1') };
 }
 
 function kb(n) {

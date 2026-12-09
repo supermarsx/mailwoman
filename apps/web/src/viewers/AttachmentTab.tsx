@@ -17,7 +17,7 @@ import {readLocalAttachment} from './attachments.ts';
 import {saveBlob} from '../components/properties/folderExport.ts';
 import {toast} from '../components/toast/toast.ts';
 
-const LocalPimDocument = lazy(() => import('./LocalPimDocument.tsx'));
+const LocalPimDocumentViewer = lazy(() => import('./LocalPimDocumentViewer.tsx'));
 
 export interface AttachmentTabItem extends StripItem { downloadUrl: string; localFile?: File }
 export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
@@ -81,7 +81,7 @@ export function AttachmentTab(props: { item: AttachmentTabItem }): JSX.Element {
             const preview = () => <AttachmentViewer part={{ partId: null, blobId: props.item.blobId, size: loaded().size, type: props.item.mime }} blobUrl={loaded().url} mime={props.item.mime} name={props.item.name} onDetails={setExtra}/>;
             const localFile = props.item.localFile;
             return localFile && ['text/calendar','text/vcard'].includes(localFile.type)
-              ? <Suspense fallback={<MessageLoading/>}><LocalPimDocument file={localFile} fallback={preview()}/></Suspense>
+              ? <Suspense fallback={<MessageLoading/>}><LocalPimDocumentViewer file={localFile} fallback={preview()}/></Suspense>
               : preview();
           })()}
         </div>

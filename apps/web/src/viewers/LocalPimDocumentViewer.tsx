@@ -9,7 +9,7 @@ import { readCalendarFile } from '../modules/calendar/decode.ts';
 import { parseVCards } from '../modules/contacts/vcard.ts';
 import { useApp } from '../state/context.ts';
 
-export default function LocalPimDocument(props: {file: File; fallback: JSX.Element}): JSX.Element {
+export default function LocalPimDocumentViewer(props: {file: File; fallback: JSX.Element}): JSX.Element {
   const app = useApp();
   const [document] = createResource(() => ({file:props.file,account:app.accountId()}), async ({file,account}) => {
     try {

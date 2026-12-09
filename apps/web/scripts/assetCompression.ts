@@ -48,7 +48,7 @@ export function writeCompressedAssets(outDir:string):{files:number;sourceBytes:n
   // declared per-file cap before the consistency check rejects it.
   const input=readExact(path,length);
   const limit=Math.min(Math.floor(input.length*.95),input.length-128);
-  for(const [suffix,bytes]of [['.gz',gzipSync(input,{level:6})],['.br',brotliCompressSync(input,{params:{[constants.BROTLI_PARAM_QUALITY]:5,[constants.BROTLI_PARAM_LGWIN]:22}})]] as const){
+  for(const [suffix,bytes]of [['.gz',gzipSync(input,{level:9})],['.br',brotliCompressSync(input,{params:{[constants.BROTLI_PARAM_QUALITY]:7,[constants.BROTLI_PARAM_LGWIN]:22}})]] as const){
    if(bytes.length>limit)continue;
    const destination=path+suffix,temporary=destination+'.tmp-'+randomUUID();
    if(!unchanged(destination,bytes)){
