@@ -59,6 +59,7 @@ notify-rust = "4.11"
 # Linux. Selected per-target so a Windows build never pulls the Linux D-Bus stack.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+winreg = "0.55"
 # Windows Hello (UserConsentVerifier) for the desktop biometric app-lock — the
 # `tauri-plugin-biometric` plugin is mobile-only, so desktop uses the OS consent
 # API directly. `windows` is MIT/Apache-2.0 (clears the §1.10 license floor) and

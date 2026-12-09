@@ -7,6 +7,11 @@
     }
   },
   "bundle": {
+    "resources": {
+      "resources/mw-server*": "resources/",
+      "../../../packaging/windows/Mailwoman.admx": "PolicyDefinitions/Mailwoman.admx",
+      "../../../packaging/windows/en-US/Mailwoman.adml": "PolicyDefinitions/en-US/Mailwoman.adml"
+    },
     "windows": {
       "nsis": {
         "installerHooks": "../../../packaging/windows/mailto.nsh"

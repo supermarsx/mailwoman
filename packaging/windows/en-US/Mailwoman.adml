@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources revision="1.0" schemaVersion="1.0" xmlns="http://www.microsoft.com/GroupPolicy/PolicyDefinitions">
+  <displayName>Mailwoman</displayName>
+  <description>Computer policies for the Mailwoman desktop app.</description>
+  <resources>
+    <stringTable>
+      <string id="Mailwoman">Mailwoman</string>
+      <string id="MailwomanDesktop">Mailwoman Desktop for Windows with computer policy support</string>
+      <string id="ServerUrl">Set the desktop server address</string>
+      <string id="ServerUrlExplain">Enabled configures the HTTPS server used by Mailwoman on this computer and prevents running a local server. An invalid address prevents connection. Disabled or Not Configured allows the provisioning file or built-in address to take effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableUpdater">Disable in-app updates</string>
+      <string id="DisableUpdaterExplain">Enabled prevents Mailwoman from checking for or installing updates through its native updater. Use your software deployment system to update managed installations. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableNativeNotifications">Disable native notifications</string>
+      <string id="DisableNativeNotificationsExplain">Enabled prevents Mailwoman from showing Windows notifications. In-app notifications remain available. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableMailtoHandling">Disable handling of external email links</string>
+      <string id="DisableMailtoHandlingExplain">Enabled prevents the desktop app from opening a draft from a mailto link passed by Windows. The installer still advertises the mailto association. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableLocalFileOpen">Disable opening associated local files</string>
+      <string id="DisableLocalFileOpenExplain">Enabled prevents Mailwoman from opening EML, MSG, ICS, and VCF files passed by Windows. Existing file associations remain visible in Windows. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableAttachmentDragOut">Disable attachment drag-out</string>
+      <string id="DisableAttachmentDragOutExplain">Enabled prevents users from dragging file copies from Mailwoman into Windows folders or other applications. Attachment downloads still follow server policy. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableBackgroundReplay">Disable scheduled background replay</string>
+      <string id="DisableBackgroundReplayExplain">Enabled prevents the Windows background replay process from opening and prevents scheduling new replay jobs. Mail can still synchronize while the desktop app is running. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+      <string id="DisableSelfContained">Disable the bundled local server</string>
+      <string id="DisableSelfContainedExplain">Enabled prevents Mailwoman from starting a bundled local mail server. A managed server address also disables the bundled local server. Restart Mailwoman to apply changes.</string>
+      <string id="RequireScreenCaptureProtection">Require screen capture protection</string>
+      <string id="RequireScreenCaptureProtectionExplain">Enabled asks Windows to exclude the Mailwoman window from supported capture APIs, and users cannot switch off this app setting. Disabled or Not Configured leaves the app default in effect. Restart Mailwoman to apply changes.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="ServerUrl">
+        <textBox refId="ServerUrl">
+          <label>Server address (HTTPS)</label>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

@@ -483,6 +483,9 @@ pub async fn mw_start_local_server(
     app: AppHandle,
     state: State<'_, LocalServer>,
 ) -> Result<String, String> {
+    crate::windows_policy::require_allowed(
+        crate::windows_policy::current().disable_self_contained,
+    )?;
     let opts = resolve_spawn_options(&app)?;
     let server = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || server.start(opts))

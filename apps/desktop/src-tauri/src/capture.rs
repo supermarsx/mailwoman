@@ -92,7 +92,8 @@ pub async fn mw_set_capture_protection<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     enabled: bool,
 ) -> Result<CaptureResult, String> {
-    apply_capture_protection(&window, enabled, capture_supported())
+    let required = crate::windows_policy::current().require_screen_capture_protection;
+    apply_capture_protection(&window, enabled || required, capture_supported())
 }
 
 #[cfg(test)]

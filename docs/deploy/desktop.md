@@ -83,6 +83,24 @@ certificate thumbprint and the macOS signing identity and team ID in
 signed installers; [Packaging](./packaging.md) covers code signing and the store
 channels.
 
+### Windows Group Policy
+
+Find `Mailwoman.admx` and `en-US/Mailwoman.adml` in the installed app’s `PolicyDefinitions` directory or in the [Windows packaging directory](https://github.com/supermarsx/mailwoman/tree/master/packaging/windows). Place the ADMX in the domain's `PolicyDefinitions` Central Store and the ADML in its `en-US` subdirectory. For local policy, use the same structure under `%SystemRoot%\PolicyDefinitions`. The settings appear under **Computer Configuration → Administrative Templates → Mailwoman**. The app reads `HKLM\Software\Policies\Mailwoman` at startup. Fully exit and reopen Mailwoman after policy refresh. [Microsoft’s Group Policy Central Store guide](https://learn.microsoft.com/en-us/troubleshoot/windows-client/group-policy/create-and-manage-central-store)
+
+| Registry value | Effect when enabled |
+|---|---|
+| `ServerUrl` | Forces the machine to use the configured HTTPS server before the provisioning file or built-in URL. An invalid configured URL prevents startup. |
+| `DisableUpdater` | Blocks in-app update checks and installation. |
+| `DisableNativeNotifications` | Turns off Windows desktop notifications. In-app notices remain available. |
+| `DisableMailtoHandling` | Stops the app from opening external `mailto:` links. Windows controls which app is registered as the default. |
+| `DisableLocalFileOpen` | Stops the app from opening mail and PIM files launched from Windows. |
+| `DisableAttachmentDragOut` | Hides attachment drag handles and blocks native drag to the desktop. |
+| `DisableBackgroundReplay` | Blocks starting or scheduling the desktop background replay job. |
+| `DisableSelfContained` | Blocks the bundled local server. Setting a managed server URL also blocks this mode. |
+| `RequireScreenCaptureProtection` | Applies Windows screen capture protection to the main app window and prevents the app from turning it off. |
+
+Use the MSI on a distribution share to deploy the desktop app through **Computer Configuration → Software Settings → Software installation**. Assign the package by its UNC path and give the target computers read access. Configure the policies for the same computers. [Microsoft’s software deployment guide](https://learn.microsoft.com/en-us/troubleshoot/windows-server/group-policy/use-group-policy-to-install-software)
+
 ### Size check
 
 `scripts/check-bundle-size.mjs` fails the build when:

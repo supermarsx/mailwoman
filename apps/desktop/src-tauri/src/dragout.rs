@@ -116,6 +116,9 @@ pub async fn mw_dragout_start<R: Runtime>(
     window: tauri::Window<R>,
     request: Request<'_>,
 ) -> Result<(), String> {
+    crate::windows_policy::require_allowed(
+        crate::windows_policy::current().disable_attachment_drag_out,
+    )?;
     let InvokeBody::Raw(payload) = request.body() else {
         return Err("Expected binary drag data".into());
     };

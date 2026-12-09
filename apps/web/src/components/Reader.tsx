@@ -430,7 +430,8 @@ export function AttachmentsPane(props: { email: Email; onOpenAttachment?: (item:
   const openAttachmentMenu=(item:StripItem,event:MouseEvent|KeyboardEvent)=>{setContextItem(item);attachmentMenu.open(event);};
   const canDragToDesktop=(item:StripItem):boolean=>{
     const accepted=decision(item);
-    return getPlatform().platform().kind==='desktop'&&allowDownload()&&accepted?.allowed===true&&!accepted.warning&&item.size<=ZIP_MAX_BYTES;
+    const policy=(globalThis as {__MW_CONFIG__?:{windowsPolicy?:{disableAttachmentDragOut?:boolean}}}).__MW_CONFIG__?.windowsPolicy;
+    return getPlatform().platform().kind==='desktop'&&!policy?.disableAttachmentDragOut&&allowDownload()&&accepted?.allowed===true&&!accepted.warning&&item.size<=ZIP_MAX_BYTES;
   };
   async function prepareDesktopDrag(item:StripItem,signal:AbortSignal):Promise<(() => Promise<void>)|undefined> {
     const owner=preferenceAccount(),account=app.accountId(),emailId=props.email.id;

@@ -170,6 +170,9 @@ pub async fn mw_notify<R: Runtime>(
     app: tauri::AppHandle<R>,
     input: NotifyPayload,
 ) -> Result<(), String> {
+    crate::windows_policy::require_allowed(
+        crate::windows_policy::current().disable_native_notifications,
+    )?;
     let notification = os_notification(&app, &input);
     let (shown_tx, shown_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     // `show` blocks on D-Bus/WinRT and the response wait blocks until the toast is

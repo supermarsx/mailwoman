@@ -33,6 +33,7 @@ pub mod open_files;
 pub mod push;
 pub mod selfcontained;
 pub mod serverconfig;
+mod windows_policy;
 
 use serde::Deserialize;
 use serde_json::json;
@@ -57,7 +58,11 @@ const PRODUCT_NAME: &str = match option_env!("MW_SHELL_PRODUCT_NAME") {
 /// (`updater_configured`); the SPA reports it with the version in
 /// `X-Mailwoman-Client` (`api/transport.ts`). camelCase matches the existing
 /// `__MW_CONFIG__` precedent (`viewers/max-security.ts`).
-fn bootstrap_config_script(server_url: Option<&str>, updater: bool) -> String {
+fn bootstrap_config_script(
+    server_url: Option<&str>,
+    updater: bool,
+    policy: &windows_policy::Policy,
+) -> String {
     let cfg = json!({
         "platform": {
             "kind": "desktop",
@@ -67,6 +72,7 @@ fn bootstrap_config_script(server_url: Option<&str>, updater: bool) -> String {
         },
         "serverUrl": server_url,
         "native": true,
+        "windowsPolicy": if cfg!(windows) { Some(policy) } else { None },
         // Turn on the passive native consumers (notifications/badge/deep-link/push)
         // in the SPA (`platform/capabilities.ts`). In a Tauri shell `isTauri()`
         // already enables them; this is belt-and-suspenders so the contract is
@@ -74,7 +80,9 @@ fn bootstrap_config_script(server_url: Option<&str>, updater: bool) -> String {
         "capabilities": true,
     });
     // Assign early so import-time reads (e.g. `readAdminFloor()`) see it.
-    format!("globalThis.__MW_CONFIG__ = Object.assign(globalThis.__MW_CONFIG__ || {{}}, {cfg});")
+    format!(
+        "globalThis.__MW_CONFIG__ = Object.assign(globalThis.__MW_CONFIG__ || {{}}, {cfg}); if (globalThis.__MW_CONFIG__.windowsPolicy) Object.freeze(globalThis.__MW_CONFIG__.windowsPolicy);"
+    )
 }
 
 /// Whether this build has an update feed (t32-cfg §4.18). The committed
@@ -259,11 +267,16 @@ fn remove_stored_service_workers(local_data: &std::path::Path) -> Result<bool, S
 
 /// Build and run the desktop shell.
 pub fn run() {
+    let policy = windows_policy::current();
+    if policy.disable_background_replay && background::is_background() {
+        return;
+    }
     if let Some(message) = webview_missing() {
         fatal(&message);
     }
     let context = tauri::generate_context!();
-    let updater = updater_configured(context.config().plugins.0.get("updater"));
+    let updater =
+        !policy.disable_updater && updater_configured(context.config().plugins.0.get("updater"));
     let mut builder = tauri::Builder::default();
     if !background::is_background() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -290,8 +303,10 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init());
+    if !policy.disable_native_notifications {
+        builder = builder.plugin(tauri_plugin_notification::init());
+    }
     if updater {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
@@ -391,22 +406,22 @@ pub fn run() {
             let script = if background {
                 format!(
                     "{}globalThis.__MW_CONFIG__.backgroundReplay=true;",
-                    bootstrap_config_script(server.url.as_deref(), updater)
+                    bootstrap_config_script(server.url.as_deref(), updater, policy)
                 )
             } else {
-                bootstrap_config_script(server.url.as_deref(), updater)
+                bootstrap_config_script(server.url.as_deref(), updater, policy)
             };
 
             // The main window is created in code (not tauri.conf.json) so the
             // `__MW_CONFIG__` handshake runs as an initialization script BEFORE the
-            // SPA loads. `content_protected(false)` is the default; e4's
-            // `mw_set_capture_protection` flips it at runtime.
+            // SPA loads. Machine policy can require capture protection before
+            // the first frame; the native setter also honors that requirement.
             if let Err(e) =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title(PRODUCT_NAME)
                     .inner_size(1200.0, 800.0)
                     .min_inner_size(720.0, 560.0)
-                    .content_protected(false)
+                    .content_protected(policy.require_screen_capture_protection)
                     .visible(!background)
                     .focused(!background)
                     .initialization_script(script)
@@ -447,7 +462,7 @@ mod tests {
 
     #[test]
     fn bootstrap_script_declares_desktop_native_config() {
-        let s = bootstrap_config_script(None, false);
+        let s = bootstrap_config_script(None, false, &windows_policy::Policy::default());
         assert!(s.contains("__MW_CONFIG__"));
         assert!(s.contains("\"kind\":\"desktop\""));
         assert!(s.contains("\"native\":true"));
@@ -456,7 +471,11 @@ mod tests {
         assert!(s.contains("\"updater\":false"));
         // No configured server: the SPA shows that the app is not set up.
         assert!(s.contains("\"serverUrl\":null"));
-        let s = bootstrap_config_script(Some("https://mail.example.org"), true);
+        let s = bootstrap_config_script(
+            Some("https://mail.example.org"),
+            true,
+            &windows_policy::Policy::default(),
+        );
         assert!(s.contains("\"serverUrl\":\"https://mail.example.org\""));
         assert!(s.contains("\"updater\":true"));
     }

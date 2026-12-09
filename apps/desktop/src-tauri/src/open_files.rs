@@ -26,7 +26,10 @@ fn file_mime(path: &Path) -> Option<&'static str> {
 }
 
 fn document_argument(argument: &OsStr, cwd: &Path) -> Option<PathBuf> {
-    if argument.to_str().is_some_and(crate::deeplink::is_handled_url) {
+    if argument
+        .to_str()
+        .is_some_and(crate::deeplink::is_handled_url)
+    {
         return None;
     }
     let path = if let Some(value) = argument.to_str().filter(|value| value.starts_with("file:")) {
@@ -61,6 +64,9 @@ pub fn capture_arguments<R: Runtime>(
 }
 
 pub fn capture_paths<R: Runtime>(app: &AppHandle<R>, paths: impl IntoIterator<Item = PathBuf>) {
+    if crate::windows_policy::current().disable_local_file_open {
+        return;
+    }
     let queue = app.state::<OpenFiles>();
     let mut pending = queue
         .0
@@ -106,6 +112,9 @@ fn read_document(path: &Path) -> Option<serde_json::Value> {
 
 #[tauri::command]
 pub async fn mw_share_take_pending<R: Runtime>(app: AppHandle<R>) -> Option<serde_json::Value> {
+    if crate::windows_policy::current().disable_local_file_open {
+        return None;
+    }
     let path = app
         .state::<OpenFiles>()
         .0

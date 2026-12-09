@@ -49,7 +49,12 @@ pub fn is_handled_url(url: &str) -> bool {
 /// `mw://open-url` event: e7's `on_open_url` callback calls this for each handled
 /// URL, and the capability layer's `onOpenUrl` receives the raw string.
 pub fn emit_open_url<R: Runtime>(app: &tauri::AppHandle<R>, url: &str) -> Result<(), String> {
-    if !is_handled_url(url) {
+    if !is_handled_url(url)
+        || (crate::windows_policy::current().disable_mailto_handling
+            && url
+                .split_once(':')
+                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("mailto")))
+    {
         return Ok(());
     }
     let state = app.state::<OpenUrls>();
@@ -89,6 +94,9 @@ pub fn mw_take_open_urls(state: tauri::State<'_, OpenUrls>) -> Result<Vec<String
 pub async fn mw_register_mailto_handler<R: Runtime>(
     _app: tauri::AppHandle<R>,
 ) -> Result<(), String> {
+    crate::windows_policy::require_allowed(
+        crate::windows_policy::current().disable_mailto_handling,
+    )?;
     #[cfg(any(target_os = "linux", windows))]
     _app.deep_link()
         .register("mailwoman")

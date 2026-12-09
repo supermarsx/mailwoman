@@ -118,6 +118,7 @@ const MAX_FILE_BYTES: u64 = 16 * 1024;
 /// Where the server address came from (logged at start).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
+    ComputerPolicy,
     ProvisioningFile,
     Build,
     None,
@@ -264,12 +265,62 @@ pub fn resolve(provisioned: Result<Option<String>, String>, baked: Option<&str>)
     }
 }
 
-/// The server address for this run, read once at start.
+fn resolve_managed(url: &Result<String, String>) -> Resolved {
+    match url.as_ref().map_err(Clone::clone).and_then(|raw| {
+        let url = validate_server_url(raw)?;
+        if !url.starts_with("https://") {
+            return Err("the managed server address must use HTTPS".into());
+        }
+        Ok(url)
+    }) {
+        Ok(url) => Resolved {
+            url: Some(url),
+            source: Source::ComputerPolicy,
+            problem: None,
+        },
+        Err(problem) => Resolved {
+            url: None,
+            source: Source::ComputerPolicy,
+            problem: Some(format!("Windows computer policy ServerUrl: {problem}")),
+        },
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn computer_policy_is_https_only_and_rejects_malformed_values() {
+    let valid = resolve_managed(&Ok("https://enterprise.example.test/mail/".into()));
+    assert_eq!(valid.source, Source::ComputerPolicy);
+    assert_eq!(
+        valid.url.as_deref(),
+        Some("https://enterprise.example.test/mail")
+    );
+    for configured in [
+        Ok("not a URL".into()),
+        Ok("http://localhost:9000".into()),
+        Ok("https://user@enterprise.example.test".into()),
+        Err("unreadable registry value".into()),
+    ] {
+        let invalid = resolve_managed(&configured);
+        assert_eq!(invalid.source, Source::ComputerPolicy);
+        assert!(invalid.url.is_none());
+        assert!(invalid.problem.is_some());
+    }
+}
+
+/// The server address for this run, read once at start. An explicit computer
+/// policy is authoritative even when invalid.
 pub fn server_url() -> Resolved {
     let path = provisioning_path();
-    let resolved = resolve(read_provisioning_file(&path, admin_owned), BAKED_SERVER_URL);
+    let resolved = match &crate::windows_policy::current().server_url {
+        Some(url) => resolve_managed(url),
+        None => resolve(read_provisioning_file(&path, admin_owned), BAKED_SERVER_URL),
+    };
     match (&resolved.source, &resolved.problem) {
         (_, Some(problem)) => eprintln!("[mailwoman] no server address: {problem}"),
+        (Source::ComputerPolicy, None) => {
+            eprintln!("[mailwoman] server address from Windows computer policy")
+        }
         (Source::ProvisioningFile, None) => {
             eprintln!("[mailwoman] server address from {}", path.display())
         }

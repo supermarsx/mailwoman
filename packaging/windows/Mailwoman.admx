@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions revision="1.0" schemaVersion="1.0" xmlns="http://www.microsoft.com/GroupPolicy/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="mailwoman" namespace="Mailwoman.Policies.Desktop" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="MailwomanDesktop" displayName="$(string.MailwomanDesktop)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Mailwoman" displayName="$(string.Mailwoman)" />
+  </categories>
+  <policies>
+    <policy name="ServerUrl" class="Machine" displayName="$(string.ServerUrl)" explainText="$(string.ServerUrlExplain)"
+            key="Software\Policies\Mailwoman" presentation="$(presentation.ServerUrl)">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <elements>
+        <text id="ServerUrl" valueName="ServerUrl" required="true" />
+      </elements>
+    </policy>
+    <policy name="DisableUpdater" class="Machine" displayName="$(string.DisableUpdater)" explainText="$(string.DisableUpdaterExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableUpdater">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableNativeNotifications" class="Machine" displayName="$(string.DisableNativeNotifications)" explainText="$(string.DisableNativeNotificationsExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableNativeNotifications">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableMailtoHandling" class="Machine" displayName="$(string.DisableMailtoHandling)" explainText="$(string.DisableMailtoHandlingExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableMailtoHandling">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableLocalFileOpen" class="Machine" displayName="$(string.DisableLocalFileOpen)" explainText="$(string.DisableLocalFileOpenExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableLocalFileOpen">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableAttachmentDragOut" class="Machine" displayName="$(string.DisableAttachmentDragOut)" explainText="$(string.DisableAttachmentDragOutExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableAttachmentDragOut">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableBackgroundReplay" class="Machine" displayName="$(string.DisableBackgroundReplay)" explainText="$(string.DisableBackgroundReplayExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableBackgroundReplay">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableSelfContained" class="Machine" displayName="$(string.DisableSelfContained)" explainText="$(string.DisableSelfContainedExplain)"
+            key="Software\Policies\Mailwoman" valueName="DisableSelfContained">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="RequireScreenCaptureProtection" class="Machine" displayName="$(string.RequireScreenCaptureProtection)" explainText="$(string.RequireScreenCaptureProtectionExplain)"
+            key="Software\Policies\Mailwoman" valueName="RequireScreenCaptureProtection">
+      <parentCategory ref="Mailwoman" />
+      <supportedOn ref="MailwomanDesktop" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

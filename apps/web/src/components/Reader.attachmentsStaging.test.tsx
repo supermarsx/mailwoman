@@ -52,4 +52,18 @@ describe('attachment policy staging',()=>{
    suspendAccountPreferences();
   }
  });
+
+ it('hides the native drag handle when Windows computer policy disables it',async()=>{
+  const browser=getPlatform();
+  setPlatform({...browser,platform:()=>({...browser.platform(),kind:'desktop'})});
+  vi.stubGlobal('__MW_CONFIG__',{windowsPolicy:{disableAttachmentDragOut:true}});
+  try{
+   const view=mount([file]);
+   release(policy);
+   await waitFor(()=>expect(view.container.querySelector('[data-policy="ready"]')).not.toBeNull());
+   expect(view.queryByTestId('attachment-drag-desktop')).toBeNull();
+  }finally{
+   setPlatform(browser);
+  }
+ });
 });

@@ -181,6 +181,9 @@ fn schedule(_executable: &Path, _data: &Path, _enabled: bool) -> Result<(), Stri
 
 #[tauri::command]
 pub async fn mw_background_replay_schedule(app: tauri::AppHandle, enabled: bool) -> Support {
+    if enabled && crate::windows_policy::current().disable_background_replay {
+        return Support { supported: false };
+    }
     let app2 = app.clone();
     let supported = tauri::async_runtime::spawn_blocking(move || {
         let Ok(current) = std::env::current_exe() else {
