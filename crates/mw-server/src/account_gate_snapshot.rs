@@ -1,6 +1,8 @@
 //! Optional fresh final-session gate. Unsupported/cold cases use the old reader.
 use super::*;
-use mw_store::final_gate_snapshot::{MAX_FINAL_GATE_KEYS, MAX_FINAL_GATE_PARAMETER_BYTES};
+use mw_store::final_gate_snapshot::{
+    FinalGateAddress, MAX_FINAL_GATE_KEYS, MAX_FINAL_GATE_PARAMETER_BYTES,
+};
 
 struct PreparedName {
     typed: String,
@@ -11,6 +13,7 @@ pub(crate) struct Prepared {
     domains: Vec<String>,
     ordered_subjects: Vec<String>,
     keys: Vec<String>,
+    hold_inputs: Vec<FinalGateAddress>,
 }
 /// Immutable rule INPUTS, not an admission result. Cold malformed directories
 /// fall back to the ordinary ordered reader; no error is turned into absence.
@@ -22,11 +25,11 @@ impl PublishedDirectoryInputs {
     pub(crate) fn from_native(
         source: &mw_store::native_admission_snapshot::NativeAdmissionSnapshot,
     ) -> Result<Self, StoreError> {
-        let rows = source.held_addresses();
-        if rows.len() > 5000 {
+        if !source.has_complete_directory() {
             return Err(StoreError::Invalid("publication directory bound"));
         }
-        let held: std::collections::HashSet<String> = rows
+        let held: std::collections::HashSet<String> = source
+            .held_addresses()
             .into_iter()
             .map(|row| mw_store::user_lifecycle::final_gate_access_identity(&row?))
             .collect::<Result<_, _>>()?;
@@ -163,6 +166,7 @@ impl Prepared {
         }
         let mut domains = Vec::new();
         let mut prepared = Vec::new();
+        let mut hold_inputs = Vec::new();
         for name in names {
             let typed = name.trim();
             if typed.len() > 1024 || typed.chars().any(char::is_control) {
@@ -176,6 +180,13 @@ impl Prepared {
             if !domains.contains(&identity.domain) {
                 domains.push(identity.domain.clone());
             }
+            let canonical = identity.canonical(identity.domain.clone()).address;
+            let (local, _) = canonical.rsplit_once('@')?;
+            hold_inputs.push(FinalGateAddress {
+                typed: mw_store::user_lifecycle::final_gate_access_identity(typed).ok()?,
+                local: local.to_owned(),
+                source_domain: identity.domain.clone(),
+            });
             prepared.push(PreparedName {
                 typed: typed.into(),
                 identity,
@@ -184,7 +195,8 @@ impl Prepared {
         let bytes = serde_json::to_vec(&domains)
             .ok()?
             .len()
-            .checked_add(serde_json::to_vec(&keys).ok()?.len())?;
+            .checked_add(serde_json::to_vec(&keys).ok()?.len())?
+            .checked_add(serde_json::to_vec(&hold_inputs).ok()?.len())?;
         if bytes > MAX_FINAL_GATE_PARAMETER_BYTES {
             return None;
         }
@@ -193,6 +205,7 @@ impl Prepared {
             domains,
             ordered_subjects,
             keys,
+            hold_inputs,
         })
     }
 
@@ -211,7 +224,10 @@ impl Prepared {
         snapshot: &mw_store::native_admission_snapshot::NativeAdmissionSnapshot,
         listed: bool,
     ) -> Result<Option<AccountGate>, StoreError> {
-        if !snapshot.covers_domains(&self.domains) || !snapshot.covers_keys(&self.keys) {
+        if !snapshot.covers_domains(&self.domains)
+            || !snapshot.covers_keys(&self.keys)
+            || !snapshot.has_complete_directory()
+        {
             return Ok(None);
         }
         let domains = snapshot
@@ -238,6 +254,7 @@ impl Prepared {
                 global_policy: Ok(None),
                 domains,
                 held_addresses: snapshot.held_addresses(),
+                has_unindexed_holds: false,
                 exact_flags: snapshot.exact_flags(),
             },
             listed,
@@ -254,7 +271,7 @@ pub(super) async fn try_gate(
         return Ok(None);
     };
     let mut snapshot = store
-        .final_account_gate_snapshot(&prepared.domains, &prepared.keys)
+        .final_account_gate_snapshot(&prepared.domains, &prepared.keys, &prepared.hold_inputs)
         .await?;
     let Some(def) = crate::settings_registry::lookup("signin.domainMode") else {
         return Ok(None);
@@ -321,16 +338,12 @@ fn finish_gate(
             _ => {}
         }
     }
-    // The old directory reader folds all supplied/canonical names before its
-    // count check, then rejects 5001 even if an early row would match.
     let folded = addresses
         .iter()
         .map(|address| mw_store::user_lifecycle::final_gate_access_identity(address))
         .collect::<Result<std::collections::HashSet<_>, _>>()?;
-    if snapshot.held_addresses.len() > 5000 {
-        return Err(StoreError::Corrupt(
-            "directory access holds exceed bounded lookup limit".into(),
-        ));
+    if snapshot.has_unindexed_holds {
+        return Ok(None);
     }
     for row in snapshot.held_addresses {
         if folded.contains(&mw_store::user_lifecycle::final_gate_access_identity(

@@ -1,5 +1,9 @@
 //! Local access holds retain directory/account data and never erase upstream mail.
-use crate::{Store, StoreError, q};
+use crate::{
+    Store, StoreError,
+    backend::{Dialect, Row, Sql, Tx},
+    q,
+};
 use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +37,78 @@ pub(crate) fn access_identity(address: &str) -> Result<String, StoreError> {
 /// Pure normalization shared by the fresh final gate; no cached hold decision.
 pub fn final_gate_access_identity(address: &str) -> Result<String, StoreError> {
     access_identity(address)
+}
+
+const HELD_SQLITE: &str = "SELECT address FROM mail_user
+    WHERE status IN ('disabled','deleting','deleted') AND access_identity IS NOT NULL
+      AND access_identity IN (SELECT value FROM json_each(?1))
+    UNION ALL SELECT address FROM mail_user
+    WHERE status IN ('disabled','deleting','deleted') AND access_identity IS NULL
+    ORDER BY address";
+const HELD_POSTGRES: &str = "SELECT address FROM mail_user
+    WHERE status IN ('disabled','deleting','deleted') AND access_identity IS NOT NULL
+      AND access_identity COLLATE \"C\" IN (SELECT value COLLATE \"C\" FROM json_array_elements_text(?1::json))
+    UNION ALL SELECT address FROM mail_user
+    WHERE status IN ('disabled','deleting','deleted') AND access_identity IS NULL
+    ORDER BY address";
+
+fn held_query(dialect: Dialect, identities: &[String]) -> Result<Sql, StoreError> {
+    let values = serde_json::to_string(identities)
+        .map_err(|_| StoreError::Corrupt("directory identity encoding".into()))?;
+    Ok(q(match dialect {
+        Dialect::Sqlite => HELD_SQLITE,
+        Dialect::Postgres => HELD_POSTGRES,
+    })
+    .bind(values))
+}
+
+fn contains_hold(rows: Vec<Row>, identities: &[String]) -> Result<bool, StoreError> {
+    // Unknown keys can come from older writers or malformed legacy rows. Keep
+    // the original address order and normalization, including fail-closed errors.
+    for row in rows {
+        let address = row
+            .try_get_opt_string("address")?
+            .ok_or_else(|| StoreError::Corrupt("missing directory address".into()))?;
+        if identities.contains(&access_identity(&address)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Serialize registration with a hold applied to any spelling of those names.
+/// SQLite already holds the writer lock. After the Postgres lock is acquired,
+/// the following read takes a new READ COMMITTED snapshot.
+async fn lock_access_identities(tx: &mut Tx, identities: &[String]) -> Result<(), StoreError> {
+    if matches!(tx, Tx::Postgres(_)) && !identities.is_empty() {
+        let values = serde_json::to_string(identities)
+            .map_err(|_| StoreError::Corrupt("directory lock encoding".into()))?;
+        q("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(pg_catalog.current_schema() || ':' || name,719309))
+           FROM (SELECT DISTINCT value COLLATE \"C\" AS name FROM json_array_elements_text(?1::json) ORDER BY 1) identities")
+            .bind(values)
+            .execute_tx(tx)
+            .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn register_access_held(
+    tx: &mut Tx,
+    addresses: &[&str],
+) -> Result<bool, StoreError> {
+    let identities = addresses
+        .iter()
+        .map(|address| access_identity(address))
+        .collect::<Result<Vec<_>, _>>()?;
+    lock_access_identities(tx, &identities).await?;
+    let dialect = match tx {
+        Tx::Sqlite(_) => Dialect::Sqlite,
+        Tx::Postgres(_) => Dialect::Postgres,
+    };
+    contains_hold(
+        held_query(dialect, &identities)?.fetch_all_tx(tx).await?,
+        &identities,
+    )
 }
 fn key(address: &str) -> String {
     format!("mail-user-lifecycle:{address}")
@@ -108,31 +184,65 @@ impl Store {
         self.directory_access_held_any(&[address]).await
     }
 
-    /// One fresh bounded scan for all names of an already-resolved principal.
-    /// No held rows, results or authentication decisions survive this call.
+    /// One fresh indexed lookup for all names of an already-resolved principal.
     pub async fn directory_access_held_any(&self, addresses: &[&str]) -> Result<bool, StoreError> {
         let folded = addresses
             .iter()
             .map(|address| access_identity(address))
-            .collect::<Result<std::collections::HashSet<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
         if folded.is_empty() {
             return Ok(false);
         }
-        // SQLite LOWER is ASCII-only. Match the same Unicode folding as login
-        // flags, and retain the original status-indexed legacy scan and bound.
-        let rows = q("SELECT address FROM mail_user WHERE status IN ('disabled','deleting','deleted') ORDER BY address LIMIT 5001")
-            .fetch_all(&self.backend).await?;
-        if rows.len() > 5000 {
-            return Err(StoreError::Corrupt(
-                "directory access holds exceed bounded lookup limit".into(),
-            ));
-        }
-        for row in rows {
-            if folded.contains(&access_identity(&row.get_string("address"))?) {
-                return Ok(true);
+        contains_hold(
+            held_query(self.backend.dialect(), &folded)?
+                .fetch_all(&self.backend)
+                .await?,
+            &folded,
+        )
+    }
+
+    /// Fill the exact Rust keys for legacy holds in bounded write batches.
+    /// Malformed rows remain visible to the fail-closed reader.
+    pub(crate) async fn backfill_directory_access_identities(&self) -> Result<(), StoreError> {
+        let mut after = None::<String>;
+        let dialect = self.backend.dialect();
+        loop {
+            let query = match &after {
+                Some(address) => q("SELECT address FROM mail_user WHERE access_identity IS NULL
+                    AND status IN ('disabled','deleting','deleted') AND address>?1 ORDER BY address LIMIT 512")
+                    .bind(address),
+                None => q("SELECT address FROM mail_user WHERE access_identity IS NULL
+                    AND status IN ('disabled','deleting','deleted') ORDER BY address LIMIT 512"),
+            };
+            let rows = query.fetch_all(&self.backend).await?;
+            if rows.is_empty() {
+                return Ok(());
             }
+            let mut keys = std::collections::BTreeMap::new();
+            for row in rows {
+                let address = row
+                    .try_get_opt_string("address")?
+                    .ok_or_else(|| StoreError::Corrupt("missing directory address".into()))?;
+                if let Ok(identity) = access_identity(&address) {
+                    keys.insert(address.clone(), identity);
+                }
+                after = Some(address);
+            }
+            if keys.is_empty() {
+                continue;
+            }
+            let values = serde_json::to_string(&keys)
+                .map_err(|_| StoreError::Corrupt("directory backfill encoding".into()))?;
+            q(match dialect {
+                Dialect::Sqlite => "UPDATE mail_user SET access_identity=entry.value FROM json_each(?1) entry
+                    WHERE mail_user.address=entry.key AND mail_user.access_identity IS NULL",
+                Dialect::Postgres => "UPDATE mail_user SET access_identity=entry.value FROM json_each_text(?1::json) entry
+                    WHERE mail_user.address=entry.key AND mail_user.access_identity IS NULL",
+            })
+            .bind(values)
+            .execute(&self.backend)
+            .await?;
         }
-        Ok(false)
     }
     pub async fn lifecycle_account_bindings(
         &self,
@@ -165,7 +275,11 @@ impl Store {
             return Err(StoreError::Corrupt("invalid directory lifecycle".into()));
         }
         let address = &expected.directory_address;
+        let directory_identity = access_identity(address);
         let mut tx = self.backend.begin().await?;
+        if let Ok(identity) = &directory_identity {
+            lock_access_identities(&mut tx, std::slice::from_ref(identity)).await?;
+        }
         if q("UPDATE mail_user SET status=status WHERE address=?1")
             .bind(address)
             .execute_tx(&mut tx)
@@ -209,8 +323,13 @@ impl Store {
             return Ok(LifecycleChange::Deleted);
         }
         let mut sessions = Vec::new();
-        if status != "active" {
-            let rows=q("SELECT id,username,sealed_creds FROM sessions WHERE lower(username)=?2 OR account_id IN (SELECT account_id FROM mail_user_account WHERE address=?1 OR address=?2) LIMIT 5001").bind(address).bind(access_identity(address)?).fetch_all_tx(&mut tx).await?;
+        let directory_identity = if status == "active" {
+            directory_identity.ok()
+        } else {
+            Some(directory_identity?)
+        };
+        if let Some(identity) = directory_identity.as_ref().filter(|_| status != "active") {
+            let rows=q("SELECT id,username,sealed_creds FROM sessions WHERE lower(username)=?2 OR account_id IN (SELECT account_id FROM mail_user_account WHERE address=?1 OR address=?2) LIMIT 5001").bind(address).bind(identity).fetch_all_tx(&mut tx).await?;
             if rows.len() > 5000 {
                 return Err(StoreError::Corrupt(
                     "too many sessions for bounded lifecycle operation".into(),
@@ -239,7 +358,9 @@ impl Store {
         }
         let deleted_at = (status == "deleted").then_some(now);
         let revision = uuid::Uuid::new_v4().to_string();
-        q("UPDATE mail_user SET status=?2,status_changed_at=?3,status_changed_by=?4,deleted_at=?5 WHERE address=?1").bind(address).bind(status).bind(now).bind(actor).bind(deleted_at).execute_tx(&mut tx).await?;
+        q("UPDATE mail_user SET status=?2,status_changed_at=?3,status_changed_by=?4,deleted_at=?5,access_identity=?6 WHERE address=?1")
+            .bind(address).bind(status).bind(now).bind(actor).bind(deleted_at)
+            .bind(directory_identity).execute_tx(&mut tx).await?;
         q("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key(address)).bind(&revision).execute_tx(&mut tx).await?;
         tx.commit().await?;
         crate::authority_publication::mirror::expedite_store(self); // t121-p1-e1 (A-1): revocation committed
@@ -323,32 +444,144 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn batched_directory_holds_keep_the_5001_fail_closed_bound() {
+    async fn fifty_thousand_directory_holds_affect_only_matching_identities() {
         let store = Store::open_in_memory(crate::ServerKey::generate())
             .await
             .unwrap();
-        q("WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value+1 FROM n WHERE value<5000) INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) SELECT 'held' || CAST(value AS TEXT) || '@example.test','example.test','held','import','disabled',1 FROM n")
+        exercise_large_directory(&store).await;
+    }
+
+    #[tokio::test]
+    async fn postgres_fifty_thousand_directory_holds_affect_only_matching_identities() {
+        use sqlx::Connection;
+        let Ok(dsn) = std::env::var("MW_TEST_PG") else {
+            eprintln!("SKIP: MW_TEST_PG absent");
+            return;
+        };
+        let mut admin = sqlx::PgConnection::connect(&dsn).await.unwrap();
+        let schema = format!("large_holds_{}", uuid::Uuid::new_v4().simple());
+        sqlx::query(&format!("CREATE SCHEMA {schema}"))
+            .execute(&mut admin)
+            .await
+            .unwrap();
+        let mut url = url::Url::parse(&dsn).unwrap();
+        url.query_pairs_mut()
+            .append_pair("options", &format!("-csearch_path={schema}"));
+        let store = Store::open(url.as_str(), crate::ServerKey::generate())
+            .await
+            .unwrap();
+        exercise_large_directory(&store).await;
+        store.close().await;
+        sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+            .execute(&mut admin)
+            .await
+            .unwrap();
+    }
+
+    async fn exercise_large_directory(store: &Store) {
+        let total = 50_000_i64;
+        // PostgreSQL's row insert triggers advance the same publication
+        // revision. Commit each group so a fixture insert does not build one
+        // long MVCC chain on that row.
+        let batch = match store.backend.dialect() {
+            Dialect::Postgres => 512,
+            Dialect::Sqlite => total,
+        };
+        let mut inserted = 0;
+        for start in (1..=total).step_by(batch as usize) {
+            inserted += q("WITH RECURSIVE n(value) AS (
+            SELECT CAST(?1 AS BIGINT) UNION ALL SELECT value+1 FROM n WHERE value<?2
+        ) INSERT INTO mail_user(address,domain,local_part,origin,status,created_at,access_identity)
+        SELECT 'held' || CAST(value AS TEXT) || '@example.test','example.test',
+            'held' || CAST(value AS TEXT),'import',
+            CASE value % 3 WHEN 0 THEN 'disabled' WHEN 1 THEN 'deleting' ELSE 'deleted' END,
+            1,'held' || CAST(value AS TEXT) || '@example.test' FROM n")
+            .bind(start)
+            .bind((start + batch - 1).min(total))
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        }
+        assert_eq!(inserted, total as u64);
+        for held in [
+            "held49998@example.test",
+            "HELD49999@EXAMPLE.TEST",
+            "held50000@example.test",
+        ] {
+            assert!(
+                store
+                    .directory_access_held_any(&["clear@example.test", held])
+                    .await
+                    .unwrap(),
+                "{held}"
+            );
+        }
+        let (clear, queries) = crate::pool_telemetry::measure_queries(
+            store.directory_access_held("clear@example.test"),
+        )
+        .await;
+        assert!(!clear.unwrap());
+        assert_eq!(
+            queries.read.calls, 1,
+            "one lookup regardless of directory size"
+        );
+
+        q("INSERT INTO domains(name,upstream_json) VALUES('xn--bcher-kva.test','{}')")
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        store
+            .put_domain_alias("alias.test", "xn--bcher-kva.test")
+            .await
+            .unwrap();
+        q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at,access_identity)
+            VALUES('SILÉ@BÜCHER.TEST','BÜCHER.TEST','SILÉ','import','disabled',1,'silé@xn--bcher-kva.test'),
+                  ('NÉW@BÜCHER.TEST','BÜCHER.TEST','NÉW','import','deleted',1,NULL)")
             .execute(&store.backend).await.unwrap();
-        assert!(
-            !store
-                .directory_access_held_any(&["clear@example.test"])
-                .await
-                .unwrap()
-        );
-        q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) VALUES('extra@example.test','example.test','extra','import','disabled',1)")
-            .execute(&store.backend).await.unwrap();
-        assert!(
-            store
-                .directory_access_held_any(&["clear@example.test"])
-                .await
-                .is_err()
-        );
-        assert!(
-            store
-                .directory_access_held_any(&["held1@example.test"])
-                .await
-                .is_err()
-        );
+        for login in [
+            "SILÉ@bücher.test",
+            "silé@XN--BCHER-KVA.TEST",
+            "SilÉ@ALIAS.TEST",
+            "NÉW@bücher.test",
+            "néw@xn--bcher-kva.test",
+            "NéW@ALIAS.TEST",
+        ] {
+            let canonical = store.canonical_policy_address(login).await.unwrap();
+            assert!(
+                store
+                    .directory_access_held_any(&[login, &canonical])
+                    .await
+                    .unwrap(),
+                "{login}"
+            );
+            let (local, domain) = login.rsplit_once('@').unwrap();
+            assert!(
+                !store
+                    .register_successful_signin_with_policy(
+                        crate::user_directory::SuccessfulSignin {
+                            account_id: "held-signin",
+                            address: login,
+                            domain,
+                            local_part: local,
+                            mode: "proxy",
+                            now: 2,
+                        },
+                        &canonical,
+                    )
+                    .await
+                    .unwrap(),
+                "{login}"
+            );
+        }
+        let clear = crate::user_directory::SuccessfulSignin {
+            account_id: "clear-signin",
+            address: "clear@example.test",
+            domain: "example.test",
+            local_part: "clear",
+            mode: "proxy",
+            now: 3,
+        };
+        assert!(store.register_successful_signin(clear).await.unwrap());
     }
 
     #[tokio::test]

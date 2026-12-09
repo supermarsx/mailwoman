@@ -137,7 +137,13 @@ pub async fn user_step_up_for(
     action: &str,
     extra: &[(&str, &str)],
 ) {
-    user_step_up_request(client, base, json!({ "password": password, "action": action }), extra).await;
+    user_step_up_request(
+        client,
+        base,
+        json!({ "password": password, "action": action }),
+        extra,
+    )
+    .await;
 }
 
 async fn user_step_up_request(
@@ -146,7 +152,9 @@ async fn user_step_up_request(
     body: Value,
     extra: &[(&str, &str)],
 ) {
-    let mut request = client.post(format!("{base}/api/security/step-up")).json(&body);
+    let mut request = client
+        .post(format!("{base}/api/security/step-up"))
+        .json(&body);
     for (name, value) in extra {
         request = request.header(*name, *value);
     }

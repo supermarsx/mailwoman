@@ -15,6 +15,8 @@ pub const MAX_DOMAINS: usize = 16;
 pub const MAX_KEYS: usize = 256;
 pub const MAX_PARAMETERS: usize = 128 * 1024;
 pub const MAX_PAYLOAD: usize = 8 * 1024 * 1024;
+// This only bounds the optional shared cache. The authoritative gate is indexed.
+const MAX_SHARED_DIRECTORY_ROWS: usize = 5000;
 const MAX_ROWS: usize = 5400;
 
 /// Query shaping only: the caller MUST establish that these cover all names in
@@ -607,6 +609,12 @@ impl NativeAdmissionSnapshot {
             })
             .collect()
     }
+    /// The optional shared directory is published only when all holds fit.
+    /// A larger directory is checked by the indexed authoritative gate.
+    pub fn has_complete_directory(&self) -> bool {
+        self.iter_tag("hold-limit").next().is_none()
+    }
+
     pub fn held_addresses(&self) -> Vec<Result<String, StoreError>> {
         self.iter_tag("hold")
             .map(|r| {
@@ -868,6 +876,11 @@ fn build_sql(pg: bool) -> String {
     let mut holds = section("hold", "FROM held h", vec![t("address", "h.address")]);
     holds.order = "h.address".into();
     sections.push(holds);
+    sections.push(section(
+        "hold-limit",
+        "FROM hold_limit",
+        vec![n("enabled", "hold_limit.present")],
+    ));
     let mut flags = section(
         "flag",
         "FROM settings x JOIN keys_in k ON k.name=x.key",
@@ -932,7 +945,7 @@ fn build_sql(pg: bool) -> String {
     };
     let cols = columns.keys().copied().collect::<Vec<_>>().join(",");
     format!(
-        "SELECT tag,input,invalid,{cols} FROM (WITH {inputs},account_sessions AS (SELECT CASE WHEN octet_length(sibling.id)<=1024 THEN sibling.id ELSE NULL END AS source_id,ROW_NUMBER() OVER(ORDER BY sibling.last_seen DESC) AS ordinal FROM sessions sibling JOIN sessions owner ON owner.account_id=sibling.account_id WHERE owner.id=?1 AND owner.linked_internal=0 ORDER BY sibling.last_seen DESC LIMIT 33),held AS (SELECT address FROM mail_user WHERE status IN ('disabled','deleting','deleted') ORDER BY address LIMIT 5001),restricted AS (SELECT x.id FROM account_restriction x JOIN sessions s ON s.account_id=x.account_id WHERE s.id=?1 AND s.linked_internal=0 AND x.lifted_at IS NULL ORDER BY x.created_at DESC LIMIT 65),sizes AS ({metadata}),budget AS (SELECT CASE WHEN SUM(bytes)<={MAX_PAYLOAD} THEN 1 ELSE 0 END AS ok FROM sizes) {frames}) native_inputs ORDER BY tag,hold_sort"
+        "SELECT tag,input,invalid,{cols} FROM (WITH {inputs},account_sessions AS (SELECT CASE WHEN octet_length(sibling.id)<=1024 THEN sibling.id ELSE NULL END AS source_id,ROW_NUMBER() OVER(ORDER BY sibling.last_seen DESC) AS ordinal FROM sessions sibling JOIN sessions owner ON owner.account_id=sibling.account_id WHERE owner.id=?1 AND owner.linked_internal=0 ORDER BY sibling.last_seen DESC LIMIT 33),hold_limit AS (SELECT CAST(1 AS BIGINT) AS present FROM mail_user WHERE status IN ('disabled','deleting','deleted') LIMIT 1 OFFSET {MAX_SHARED_DIRECTORY_ROWS}),held AS (SELECT address FROM mail_user WHERE status IN ('disabled','deleting','deleted') AND NOT EXISTS (SELECT 1 FROM hold_limit)),restricted AS (SELECT x.id FROM account_restriction x JOIN sessions s ON s.account_id=x.account_id WHERE s.id=?1 AND s.linked_internal=0 AND x.lifted_at IS NULL ORDER BY x.created_at DESC LIMIT 65),sizes AS ({metadata}),budget AS (SELECT CASE WHEN SUM(bytes)<={MAX_PAYLOAD} THEN 1 ELSE 0 END AS ok FROM sizes) {frames}) native_inputs ORDER BY tag,hold_sort"
     )
 }
 impl Store {

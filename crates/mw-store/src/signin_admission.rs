@@ -220,8 +220,8 @@ impl Store {
             return Err(StoreError::Corrupt("invalid pending origin".into()));
         }
         let (local, domain) = address.rsplit_once('@').unwrap_or((address, ""));
-        let n = q("INSERT INTO mail_user(address,domain,local_part,origin,status,note,created_at,created_by,expires_at) \
-           VALUES(?1,?2,?3,?4,'active',?5,?6,?7,?8) ON CONFLICT(address) DO NOTHING")
+        let n = q("INSERT INTO mail_user(address,domain,local_part,origin,status,note,created_at,created_by,expires_at,access_identity) \
+           VALUES(?1,?2,?3,?4,'active',?5,?6,?7,?8,?9) ON CONFLICT(address) DO NOTHING")
         .bind(address)
         .bind(domain)
         .bind(local)
@@ -230,6 +230,7 @@ impl Store {
         .bind(now)
         .bind(created_by)
         .bind(expires_at)
+        .bind(crate::user_lifecycle::access_identity(address).ok())
         .execute(&self.backend)
         .await?;
         Ok(n == 1)

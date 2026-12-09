@@ -38,7 +38,7 @@ async fn exercise(reader: Store, writer: Store) {
     let key = "v6:admin:flags:user@example.test";
     let keys = vec![key.into()];
     let snapshot = reader
-        .final_account_gate_snapshot(&domains, &keys)
+        .final_account_gate_snapshot(&domains, &keys, &[])
         .await
         .unwrap();
     assert!(
@@ -50,9 +50,10 @@ async fn exercise(reader: Store, writer: Store) {
         .settings_resolution_inputs_for(&subject(), "signin.domainMode")
         .await
         .unwrap();
-    let (snapshot, counts) =
-        crate::pool_telemetry::measure_queries(reader.final_account_gate_snapshot(&domains, &keys))
-            .await;
+    let (snapshot, counts) = crate::pool_telemetry::measure_queries(
+        reader.final_account_gate_snapshot(&domains, &keys, &[]),
+    )
+    .await;
     let mut snapshot = snapshot.unwrap();
     assert_eq!(counts.read.calls, 1, "all fresh inputs use one SELECT");
     assert!(
@@ -89,10 +90,15 @@ async fn exercise(reader: Store, writer: Store) {
         .set_setting(key, "{\"disabled\":true}")
         .await
         .unwrap();
-    q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) VALUES('a@example.test','example.test','a','import','disabled',1),('z@bad/path','example.test','z','import','deleted',1)")
+    q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at,access_identity) VALUES('a@example.test','example.test','a','import','disabled',1,'a@example.test'),('z@bad/path','example.test','z','import','deleted',1,NULL)")
         .execute(&writer.backend).await.unwrap();
+    let addresses = [FinalGateAddress {
+        typed: "a@alias.test".into(),
+        local: "a".into(),
+        source_domain: "alias.test".into(),
+    }];
     let mut fresh = reader
-        .final_account_gate_snapshot(&domains, &keys)
+        .final_account_gate_snapshot(&domains, &keys, &addresses)
         .await
         .unwrap();
     assert_eq!(
@@ -103,13 +109,14 @@ async fn exercise(reader: Store, writer: Store) {
         fresh.exact_flags.remove(key).unwrap().unwrap(),
         "{\"disabled\":true}"
     );
+    assert!(fresh.has_unindexed_holds);
     assert_eq!(
         fresh
             .held_addresses
             .into_iter()
             .collect::<Result<Vec<_>, _>>()
             .unwrap(),
-        vec!["a@example.test", "z@bad/path"]
+        vec!["a@example.test"]
     );
     writer
         .put_setting_policy(&SettingPolicyRow {
@@ -123,7 +130,7 @@ async fn exercise(reader: Store, writer: Store) {
         .await
         .unwrap();
     let fresh = reader
-        .final_account_gate_snapshot(&domains, &keys)
+        .final_account_gate_snapshot(&domains, &keys, &[])
         .await
         .unwrap();
     assert!(
@@ -150,7 +157,7 @@ async fn exercise(reader: Store, writer: Store) {
         .await
         .unwrap();
     let mut chained = reader
-        .final_account_gate_snapshot(&domains, &keys)
+        .final_account_gate_snapshot(&domains, &keys, &[])
         .await
         .unwrap();
     assert!(
@@ -222,7 +229,10 @@ async fn readiness_is_store_bound_zero_is_valid_and_missing_revision_disables_it
         .settings_resolution_inputs_for(&subject(), "signin.domainMode")
         .await
         .unwrap();
-    let snapshot = store.final_account_gate_snapshot(&[], &[]).await.unwrap();
+    let snapshot = store
+        .final_account_gate_snapshot(&[], &[], &[])
+        .await
+        .unwrap();
     assert_eq!(snapshot.revision.number(), Some(0));
     let (ready, counts) = crate::pool_telemetry::measure_queries(async {
         store.try_empty_global_resolution_ready("signin.domainMode", &snapshot.revision)
@@ -239,7 +249,10 @@ async fn readiness_is_store_bound_zero_is_valid_and_missing_revision_disables_it
         .execute(&store.backend)
         .await
         .unwrap();
-    let missing = store.final_account_gate_snapshot(&[], &[]).await.unwrap();
+    let missing = store
+        .final_account_gate_snapshot(&[], &[], &[])
+        .await
+        .unwrap();
     assert_eq!(missing.revision.number(), None);
     assert!(
         !store
@@ -249,7 +262,7 @@ async fn readiness_is_store_bound_zero_is_valid_and_missing_revision_disables_it
 }
 
 #[tokio::test]
-async fn input_limits_reject_before_query_and_hold_limit_is_global() {
+async fn input_limits_reject_before_query_and_holds_are_targeted() {
     let store = Store::open_in_memory(crate::ServerKey::generate())
         .await
         .unwrap();
@@ -259,24 +272,43 @@ async fn input_limits_reject_before_query_and_hold_limit_is_global() {
         (vec![], vec!["x".repeat(MAX_FINAL_GATE_PARAMETER_BYTES + 1)]),
     ] {
         let (result, counts) = crate::pool_telemetry::measure_queries(
-            store.final_account_gate_snapshot(&domains, &keys),
+            store.final_account_gate_snapshot(&domains, &keys, &[]),
         )
         .await;
         assert!(result.is_err());
         assert_eq!(counts.read.calls, 0);
     }
-    q("WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value+1 FROM n WHERE value<5001) INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) SELECT 'held' || CAST(value AS TEXT) || '@example.test','example.test','held','import','disabled',1 FROM n")
+    q("WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value+1 FROM n WHERE value<50001) INSERT INTO mail_user(address,domain,local_part,origin,status,created_at,access_identity) SELECT 'held' || CAST(value AS TEXT) || '@example.test','example.test','held','import','disabled',1,'held' || CAST(value AS TEXT) || '@example.test' FROM n")
         .execute(&store.backend).await.unwrap();
+    let addresses = [FinalGateAddress {
+        typed: "held50001@example.test".into(),
+        local: "held50001".into(),
+        source_domain: "example.test".into(),
+    }];
+    let snapshot = store
+        .final_account_gate_snapshot(&[], &[], &addresses)
+        .await
+        .unwrap();
+    assert!(!snapshot.has_unindexed_holds);
     assert_eq!(
-        store
-            .final_account_gate_snapshot(&[], &[])
-            .await
-            .unwrap()
+        snapshot
             .held_addresses
-            .len(),
-        5001,
-        "do not restrict the global hold scan to requested addresses"
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap(),
+        ["held50001@example.test"]
     );
+    let unrelated = [FinalGateAddress {
+        typed: "somebody@example.test".into(),
+        local: "somebody".into(),
+        source_domain: "example.test".into(),
+    }];
+    let snapshot = store
+        .final_account_gate_snapshot(&[], &[], &unrelated)
+        .await
+        .unwrap();
+    assert!(!snapshot.has_unindexed_holds);
+    assert!(snapshot.held_addresses.is_empty());
 }
 
 #[tokio::test]
@@ -286,21 +318,32 @@ async fn policy_section_errors_are_deferred_and_closed_store_fails() {
         .unwrap();
     q("INSERT INTO setting_policy(key,global_value,allow_user_override,global_locked,updated_by,updated_at) VALUES('signin.domainMode','\"open\"',0,0,'test','not a timestamp')")
         .execute(&store.backend).await.unwrap();
-    let snapshot = store.final_account_gate_snapshot(&[], &[]).await.unwrap();
+    let snapshot = store
+        .final_account_gate_snapshot(&[], &[], &[])
+        .await
+        .unwrap();
     assert!(snapshot.global_policy.is_err());
     for sql in [
         "UPDATE setting_policy SET updated_at=1,allow_user_override='wrong type',global_locked=0 WHERE key='signin.domainMode'",
         "UPDATE setting_policy SET updated_at=1,allow_user_override=0,global_locked='wrong type' WHERE key='signin.domainMode'",
     ] {
         q(sql).execute(&store.backend).await.unwrap();
-        let snapshot = store.final_account_gate_snapshot(&[], &[]).await.unwrap();
+        let snapshot = store
+            .final_account_gate_snapshot(&[], &[], &[])
+            .await
+            .unwrap();
         assert!(
             snapshot.global_policy.is_err(),
             "do not coerce malformed policy flags into authorization values"
         );
     }
     store.close().await;
-    assert!(store.final_account_gate_snapshot(&[], &[]).await.is_err());
+    assert!(
+        store
+            .final_account_gate_snapshot(&[], &[], &[])
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -314,7 +357,7 @@ async fn sqlite_unused_domain_storage_classes_require_legacy_reader_without_pars
         .unwrap();
     let domains = vec!["example.test".into()];
     let mut valid = store
-        .final_account_gate_snapshot(&domains, &[])
+        .final_account_gate_snapshot(&domains, &[], &[])
         .await
         .unwrap();
     assert!(
@@ -331,7 +374,7 @@ async fn sqlite_unused_domain_storage_classes_require_legacy_reader_without_pars
         .await
         .unwrap();
     let mut invalid = store
-        .final_account_gate_snapshot(&domains, &[])
+        .final_account_gate_snapshot(&domains, &[], &[])
         .await
         .unwrap();
     assert!(
@@ -351,7 +394,7 @@ async fn sqlite_unused_domain_storage_classes_require_legacy_reader_without_pars
         .await
         .unwrap();
     let mut invalid = store
-        .final_account_gate_snapshot(&domains, &[])
+        .final_account_gate_snapshot(&domains, &[], &[])
         .await
         .unwrap();
     assert!(
@@ -371,7 +414,7 @@ async fn sqlite_unused_domain_storage_classes_require_legacy_reader_without_pars
         .await
         .unwrap();
     let mut nullable = store
-        .final_account_gate_snapshot(&domains, &[])
+        .final_account_gate_snapshot(&domains, &[], &[])
         .await
         .unwrap();
     assert!(
@@ -394,7 +437,7 @@ async fn sqlite_unused_domain_storage_classes_require_legacy_reader_without_pars
             .unwrap();
         q(sql).execute(&store.backend).await.unwrap();
         let mut invalid = store
-            .final_account_gate_snapshot(&domains, &[])
+            .final_account_gate_snapshot(&domains, &[], &[])
             .await
             .unwrap();
         assert!(
@@ -412,7 +455,7 @@ async fn sqlite_unused_domain_storage_classes_require_legacy_reader_without_pars
         row.upstream_json = upstream;
         store.put_domain_config(&row).await.unwrap();
         let mut compatible = store
-            .final_account_gate_snapshot(&domains, &[])
+            .final_account_gate_snapshot(&domains, &[], &[])
             .await
             .unwrap();
         assert!(

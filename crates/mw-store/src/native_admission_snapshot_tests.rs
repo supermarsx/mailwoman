@@ -419,24 +419,31 @@ async fn independent_store_writer_names_identity_and_missing_revision_are_not_ca
     let _ = std::fs::remove_file(path);
 }
 #[tokio::test]
-async fn held_overflow_and_original_database_order_are_preserved_without_early_flag_decode() {
+async fn large_directories_signal_the_authoritative_gate_without_loading_every_hold() {
     let s = Store::open_in_memory(ServerKey::generate()).await.unwrap();
     let (_, id) = seed(&s).await;
-    // Populate via a recursive SQL statement: the snapshot must retain 5001 rows,
-    // not truncate to an apparently allowed matching prefix or silently pass.
+    // A partial directory can never be used to admit a session.
     q("WITH RECURSIVE nums(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM nums WHERE n<5001) INSERT INTO mail_user(address,domain,local_part,origin,status,created_at) SELECT 'hold-'||n||'@example.test','example.test','hold-'||n,'import','disabled',1 FROM nums").execute(&s.backend).await.unwrap();
     let raw = s
         .native_cookie_admission_snapshot(&id, &request())
         .await
         .unwrap();
-    assert_eq!(raw.held_addresses().len(), 5001);
-    let expected=q("SELECT address FROM mail_user WHERE status IN ('disabled','deleting','deleted') ORDER BY address LIMIT 5001").fetch_all(&s.backend).await.unwrap().iter().map(|r|r.get_string("address")).collect::<Vec<_>>();
+    assert!(!raw.has_complete_directory());
+    assert!(raw.held_addresses().is_empty());
+    q("DELETE FROM mail_user WHERE address LIKE 'hold-%@example.test' AND address NOT IN ('hold-2@example.test','hold-4@example.test')")
+        .execute(&s.backend).await.unwrap();
+    let complete = s
+        .native_cookie_admission_snapshot(&id, &request())
+        .await
+        .unwrap();
+    assert!(complete.has_complete_directory());
     assert_eq!(
-        raw.held_addresses()
+        complete
+            .held_addresses()
             .into_iter()
             .collect::<Result<Vec<_>, _>>()
             .unwrap(),
-        expected
+        ["hold-2@example.test", "hold-4@example.test"]
     );
     s.close().await;
 }

@@ -95,25 +95,10 @@ impl Store {
             ));
         }
         let mut tx = self.backend.begin().await?;
-        // Legacy provisioned identities may use mixed case, including Unicode.
-        // Do not create a folded duplicate that bypasses an existing local hold.
-        let held = q("SELECT address FROM mail_user WHERE status IN ('disabled','deleting','deleted') ORDER BY address LIMIT 5001")
-            .fetch_all_tx(&mut tx).await?;
-        if held.len() > 5000 {
-            return Err(StoreError::Corrupt(
-                "directory access holds exceed bounded lookup limit".into(),
-            ));
-        }
-        let identities = [
-            crate::user_lifecycle::access_identity(policy_address)?,
-            crate::user_lifecycle::access_identity(s.address)?,
-        ];
-        for row in held {
-            if identities.contains(&crate::user_lifecycle::access_identity(
-                &row.get_string("address"),
-            )?) {
-                return Ok(false);
-            }
+        if crate::user_lifecycle::register_access_held(&mut tx, &[policy_address, s.address])
+            .await?
+        {
+            return Ok(false);
         }
         // Lock an existing parent row and preserve its hold/expiry restrictions.
         for checked_address in [policy_address, s.address] {
@@ -144,8 +129,9 @@ impl Store {
             domain,
             ..s
         };
-        q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at,first_signin_at,last_signin_at) VALUES(?1,?2,?3,?4,'active',?5,?5,?5) ON CONFLICT(address) DO NOTHING")
-            .bind(s.address).bind(s.domain).bind(s.local_part).bind(if s.mode=="sso" {"sso"} else {"signin"}).bind(s.now).execute_tx(&mut tx).await?;
+        q("INSERT INTO mail_user(address,domain,local_part,origin,status,created_at,first_signin_at,last_signin_at,access_identity) VALUES(?1,?2,?3,?4,'active',?5,?5,?5,?6) ON CONFLICT(address) DO NOTHING")
+            .bind(s.address).bind(s.domain).bind(s.local_part).bind(if s.mode=="sso" {"sso"} else {"signin"}).bind(s.now)
+            .bind(crate::user_lifecycle::access_identity(s.address)?).execute_tx(&mut tx).await?;
         let n=q("UPDATE mail_user SET first_signin_at=COALESCE(first_signin_at,?2),last_signin_at=?2 WHERE address=?1 AND status='active' AND (expires_at IS NULL OR expires_at>?2)")
             .bind(s.address).bind(s.now).execute_tx(&mut tx).await?;
         if n != 1 {

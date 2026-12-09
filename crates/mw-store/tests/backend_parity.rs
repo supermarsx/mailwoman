@@ -1469,10 +1469,12 @@ fn copy_specs() -> Vec<(String, Vec<String>)> {
 }
 
 /// Columns that exist on a COPIED table but are deliberately left behind.
-/// `(table, column, reason)`. Empty today: every column of every copied table is
-/// carried. An entry here is a decision that must be argued for, not a way to
-/// quiet the gate.
-const COLUMNS_NOT_COPIED: &[(&str, &str, &str)] = &[];
+/// `(table, column, reason)`.
+const COLUMNS_NOT_COPIED: &[(&str, &str, &str)] = &[(
+    "mail_user",
+    "access_identity",
+    "Regenerated during import from the original directory address, including for old SQLite schemas.",
+)];
 
 /// The column-level companion to the table-level gate.
 ///

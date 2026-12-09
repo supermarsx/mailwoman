@@ -33,6 +33,103 @@ async fn signin(client: &reqwest::Client, base: &str) -> reqwest::Response {
         .unwrap()
 }
 #[tokio::test]
+async fn upgrade_keeps_signin_working_with_fifty_thousand_legacy_holds() {
+    let upstream = serve(mw_mock_jmap::router()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let db = directory.path().join("directory.db");
+    let store = mw_store::Store::open(
+        db.to_str().unwrap(),
+        mw_store::ServerKey::from_hex(KEY).unwrap(),
+    )
+    .await
+    .unwrap();
+    common::auth::no_signin_cooldown(&store).await;
+    let sql = sqlx::SqlitePool::connect(&format!("sqlite:{}", db.display()))
+        .await
+        .unwrap();
+    let rows = sqlx::query(
+        "WITH RECURSIVE n(value) AS (
+        SELECT 1 UNION ALL SELECT value+1 FROM n WHERE value<50000
+    ) INSERT INTO mail_user(address,domain,local_part,origin,status,created_at)
+    SELECT 'HELD' || CAST(value AS TEXT) || '@UNRELATED.TEST','UNRELATED.TEST',
+        'HELD' || CAST(value AS TEXT),'import',
+        CASE value % 2 WHEN 0 THEN 'disabled' ELSE 'deleted' END,
+        1 FROM n",
+    )
+    .execute(&sql)
+    .await
+    .unwrap();
+    assert_eq!(rows.rows_affected(), 50_000);
+    sql.close().await;
+    let (router, _) = build_app_full(
+        AppConfig {
+            db_path: db.to_string_lossy().into(),
+            server_key_hex: Some(KEY.into()),
+            web_dir: None,
+            cookie_secure: false,
+            mode: ServerMode::Proxy,
+            hardening: HardeningConfig::default(),
+            security: SecurityConfig {
+                upstream_default: Some(upstream.clone()),
+                jmap_upstreams: Some(vec![upstream]),
+                ..SecurityConfig::default()
+            },
+        },
+        V6Config::default(),
+    )
+    .await
+    .unwrap();
+    let sql = sqlx::SqlitePool::connect(&format!("sqlite:{}", db.display()))
+        .await
+        .unwrap();
+    let indexed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM mail_user WHERE domain='UNRELATED.TEST' AND access_identity=lower(address)",
+    )
+    .fetch_one(&sql)
+    .await
+    .unwrap();
+    assert_eq!(
+        indexed, 50_000,
+        "startup indexed the legacy directory holds"
+    );
+    sql.close().await;
+    let base = serve(router).await;
+    let user = client();
+    let signed_in = signin(&user, &base).await;
+    let status = signed_in.status();
+    assert_eq!(status, 200, "{}", signed_in.text().await.unwrap());
+    assert_eq!(
+        user.get(format!("{base}/api/me"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200,
+    );
+    let active = store
+        .user_lifecycle(mw_mock_jmap::USER)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        store
+            .change_user_lifecycle(&active, "disabled", "scale-fixture", 2)
+            .await
+            .unwrap(),
+        mw_store::user_lifecycle::LifecycleChange::Applied { .. },
+    ));
+    assert_eq!(
+        user.get(format!("{base}/api/me"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401,
+    );
+    assert_eq!(signin(&client(), &base).await.status(), 401);
+}
+
+#[tokio::test]
 async fn local_user_access_requires_proof_scope_and_revision_and_preserves_upstream() {
     use base64::Engine as _;
     let alias_header = format!(

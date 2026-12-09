@@ -275,7 +275,7 @@ async fn cold_and_unsupported_inputs_retain_original_reader_and_error_order() {
     // exercises a raw legacy shadow/chain; this checks its ineligible result.
     let prepared = Prepared::new(&["acct"], &["alice@example.test"]).unwrap();
     let mut chained = store
-        .final_account_gate_snapshot(&prepared.domains, &prepared.keys)
+        .final_account_gate_snapshot(&prepared.domains, &prepared.keys, &prepared.hold_inputs)
         .await
         .unwrap();
     chained
@@ -302,13 +302,13 @@ async fn cold_and_unsupported_inputs_retain_original_reader_and_error_order() {
 }
 
 #[tokio::test]
-async fn held_rows_keep_database_order_deferred_errors_and_global_cap() {
+async fn held_rows_keep_deferred_errors_and_legacy_rows_use_the_fallback() {
     let store = Store::open_in_memory(mw_store::ServerKey::generate())
         .await
         .unwrap();
     let prepare = || Prepared::new(&["acct"], &["a@example.test"]).unwrap();
     let mut snapshot = store
-        .final_account_gate_snapshot(&["example.test".into()], &[])
+        .final_account_gate_snapshot(&["example.test".into()], &[], &[])
         .await
         .unwrap();
     snapshot.held_addresses = vec![Ok("a@example.test".into()), Ok("z@bad/path".into())];
@@ -320,18 +320,15 @@ async fn held_rows_keep_database_order_deferred_errors_and_global_cap() {
         "first match suppresses later malformed hold exactly as original reader"
     );
     let mut snapshot = store
-        .final_account_gate_snapshot(&["example.test".into()], &[])
+        .final_account_gate_snapshot(&["example.test".into()], &[], &[])
         .await
         .unwrap();
     snapshot.held_addresses = vec![Ok("0@bad/path".into()), Ok("a@example.test".into())];
     assert!(finish_gate(prepare(), snapshot, false).is_err());
     let mut snapshot = store
-        .final_account_gate_snapshot(&["example.test".into()], &[])
+        .final_account_gate_snapshot(&["example.test".into()], &[], &[])
         .await
         .unwrap();
-    snapshot.held_addresses = (0..5001).map(|_| Ok("a@example.test".into())).collect();
-    assert!(
-        finish_gate(prepare(), snapshot, false).is_err(),
-        "5001 fails before early matching hold"
-    );
+    snapshot.has_unindexed_holds = true;
+    assert!(finish_gate(prepare(), snapshot, false).unwrap().is_none());
 }

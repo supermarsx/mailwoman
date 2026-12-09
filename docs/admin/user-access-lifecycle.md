@@ -61,11 +61,13 @@ What happens:
 
 ## How the block is matched
 
-The block applies to the user's address however it is written: different letter case and Unicode or IDNA spellings of the same address are treated as one. A block on an address also covers sign-ins through the domain's aliases (see [Domains](./domains.md#domain-aliases)).
+Matching ignores letter case and treats Unicode and IDNA spellings of the
+domain as equivalent. A block on an address also covers sign-ins through the
+domain's aliases. [Domains](./domains.md#domain-aliases)
 
-::: warning Limit of 5,000 blocked users
-The sign-in check reads all blocked and deleted users at once and gives up when there are more than 5,000. Past that number, sign-in fails for everyone rather than letting a blocked user through.
-:::
+Mailwoman looks up the block using the sign-in identity's normalized address.
+The total number of blocked or deleted users does not restrict sign-in for
+unrelated accounts.
 
 ## Console API
 

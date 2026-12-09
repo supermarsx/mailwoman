@@ -3025,8 +3025,9 @@ const TABLES: &[TableSpec] = &[
         // t32-q: the user directory, its account mapping, allow patterns and usage.
         // Left behind, a `known`/`provisioned` sign-in policy would refuse everyone on
         // the destination and a disabled user would lose the mirror of that state.
+        // Recompute the exact derived access key so pre-index SQLite sources work.
         select: "SELECT address, domain, local_part, origin, status, display_name, note, created_at, created_by, first_signin_at, last_signin_at, status_changed_at, status_changed_by, status_reason, expires_at, deleted_at FROM mail_user",
-        insert: "INSERT INTO mail_user (address, domain, local_part, origin, status, display_name, note, created_at, created_by, first_signin_at, last_signin_at, status_changed_at, status_changed_by, status_reason, expires_at, deleted_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+        insert: "INSERT INTO mail_user (address, domain, local_part, origin, status, display_name, note, created_at, created_by, first_signin_at, last_signin_at, status_changed_at, status_changed_by, status_reason, expires_at, deleted_at, access_identity) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
         map: |r| {
             vec![
                 t(r, "address"),
@@ -3045,6 +3046,9 @@ const TABLES: &[TableSpec] = &[
                 ot(r, "status_reason"),
                 oi(r, "expires_at"),
                 oi(r, "deleted_at"),
+                crate::user_lifecycle::access_identity(&r.get_string("address"))
+                    .ok()
+                    .into_arg(),
             ]
         },
     },
