@@ -265,6 +265,17 @@ async fn dashboard_is_real_bounded_and_scope_filtered() {
 async fn dashboard_counts_unexpired_sessions_without_extending_activity() {
     let (base, store, pool) = server().await;
     let root = root(&base).await;
+    store
+        .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+            key: "session.absoluteSecs".into(),
+            global_value: Some((14 * 24 * 60 * 60).to_string()),
+            allow_user_override: false,
+            global_locked: false,
+            updated_by: "fixture".into(),
+            updated_at: 0,
+        })
+        .await
+        .unwrap();
     for domain in ["active.test", "disabled.test"] {
         store
             .put_domain_config(&mw_store::DomainConfigRow {
@@ -327,7 +338,7 @@ async fn dashboard_counts_unexpired_sessions_without_extending_activity() {
         .unwrap();
     let before = store.session_activity_clock(&ids[0]).await.unwrap();
     let response = root
-        .get(format!("{base}/admin/dashboard"))
+        .get(format!("{base}/admin/dashboard?view=statistics"))
         .send()
         .await
         .unwrap();
