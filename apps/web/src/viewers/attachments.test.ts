@@ -5,6 +5,7 @@ import { viewerKindFor } from '../contracts/viewer.ts';
 import {
   attachmentsQuery,
   loadAttachmentPage,
+  loadAttachmentSidebarCount,
   searchAttachmentPages,
   buildDownloadUrl,
   categoryOf,
@@ -94,6 +95,31 @@ describe('attachmentsQuery', () => {
     });
     expect((get[1] as { properties: string[] }).properties).toContain('attachments');
     expect((get[1] as { properties: string[] }).properties).toContain('mailboxIds');
+  });
+  it('counts usable files without fetching message context or calculating the total', async () => {
+    const jmap = vi.fn(async (_request: unknown) => ({methodResponses:[
+      ['Email/query',{accountId:'a',position:0,ids:['e1']},'aq'],
+      ['Email/get',{accountId:'a',list:[{id:'e1',attachments:[{blobId:'b1'},{blobId:'b2'},{blobId:null},{blobId:''}]}]},'ag'],
+    ]}));
+    await expect(loadAttachmentSidebarCount({jmap} as unknown as Client,'a')).resolves.toBe(2);
+    const request = jmap.mock.calls[0]?.[0];
+    expect(request).toEqual({using:[CAP_CORE,CAP_MAIL],methodCalls:[
+      ['Email/query',{accountId:'a',position:0,limit:50,filter:{hasAttachment:true},sort:[{property:'receivedAt',isAscending:false}],calculateTotal:false},'aq'],
+      ['Email/get',{accountId:'a','#ids':{resultOf:'aq',name:'Email/query',path:'/ids'},properties:['id','attachments'],bodyProperties:['blobId']},'ag'],
+    ]});
+  });
+  it('keeps the count unknown when a full page contains no usable file', async () => {
+    const ids = Array.from({length:50},(_,index)=>`e${index}`);
+    const jmap = vi.fn().mockResolvedValueOnce({methodResponses:[
+      ['Email/query',{accountId:'a',position:0,ids},'aq'],
+      ['Email/get',{accountId:'a',list:[]},'ag'],
+    ]}).mockResolvedValueOnce({methodResponses:[
+      ['Email/query',{accountId:'a',position:0,ids:[]},'aq'],
+      ['Email/get',{accountId:'a',list:[]},'ag'],
+    ]});
+    const client = {jmap} as unknown as Client;
+    await expect(loadAttachmentSidebarCount(client,'a')).resolves.toBeNull();
+    await expect(loadAttachmentSidebarCount(client,'a')).resolves.toBe(0);
   });
 });
 

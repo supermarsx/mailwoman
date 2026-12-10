@@ -5,10 +5,10 @@ import {requestUnifiedMailbox,unifiedAvailable,unifiedMailboxActive,setUnifiedVi
 import {setAdminLeetspeak} from '../i18n/presentation.ts';
 import * as workspaceAttachments from '../realtime/workspaceAttachment.ts';
 import {loadFeatures,clearFeatures} from '../state/features.ts';
-import {loadSettings,clearSettings} from '../api/settings.ts';
+import {loadSettings,clearSettings,showKeptSettings} from '../api/settings.ts';
 import * as folderExport from '../components/properties/folderExport.ts';
 import {WORKSPACE_STORAGE_KEY} from '../realtime/workspaceStorage.ts';
-import {preferenceAccount,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
+import {activateAccountPreferences,preferenceAccount,suspendAccountPreferences} from '../api/accountPreferenceLifecycle.ts';
 import { beforeAll, beforeEach, afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -240,7 +240,7 @@ describe('retained mailbox workspace',()=>{
   it('applies views.*.name to the attachments, outbox and templates entries and views.*.showCount to their badges',async()=>{
     const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
     vi.spyOn(app,'cancelableOutbox').mockImplementation(()=>[{id:'o1'},{id:'o2'}] as never);
-    vi.spyOn(app,'listAttachmentsPage').mockResolvedValue({items:[{},{},{}]} as never);
+    vi.spyOn(app,'listAttachmentSidebarCount').mockResolvedValue(3);
     const config=(extra:Record<string,unknown>)=>loadSettings({refresh:true,fetcher:async()=>Response.json({settings:Object.fromEntries(Object.entries({'mail.templates.enabled':true,'mail.templates.personal':[{id:'a',title:'A',body:'x'},{id:'b',title:'B',body:'y'}],'views.attachments.visibility':'notable',...extra}).map(([k,v])=>[k,{value:v,source:'user',locked:false}]))})});
     try{
       await config({'views.attachments.name':'Files','views.outbox.name':'Sending','views.templates.name':'Snippets'});show();
@@ -249,6 +249,52 @@ describe('retained mailbox workspace',()=>{
       await config({'views.attachments.showCount':false,'views.outbox.showCount':false,'views.templates.showCount':false});
       await waitFor(()=>expect(screen.queryByTestId('badge-templates')).toBeNull());expect(screen.queryByTestId('badge-attachments')).toBeNull();expect(within(screen.getByRole('button',{name:'Outbox'})).queryByText('2')).toBeNull();
     }finally{clearSettings();}
+  });
+  it.each([true,false])('keeps the templates row and its confirmed badge visibility through settings refresh (showCount=%s)',async(showCount)=>{
+    const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
+    const entry=(value:unknown)=>({value,source:'user',locked:false});
+    const kept={'views.templates.visibility':entry('notable')};
+    const initial={...kept,'views.templates.showCount':entry(showCount),'mail.templates.enabled':entry(true),'mail.templates.personal':entry([{id:'a',title:'A',body:'x'}])};
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:initial})});
+    onTestFinished(()=>clearSettings());
+    show();
+    const button=await screen.findByRole('button',{name:'Templates'});
+    expect(button).toBeEnabled();
+    const badge=within(button).queryByTestId('badge-templates');
+    if(showCount)expect(badge).toHaveTextContent('1');else expect(badge).toBeNull();
+    let reply!:(response:Response)=>void;
+    clearSettings();
+    const settingsLoad=loadSettings({fetcher:()=>new Promise(resolve=>{reply=resolve;})});
+    expect(showKeptSettings(preferenceAccount()!,kept)).toBe(true);
+    expect(screen.getByRole('button',{name:'Templates'})).toBe(button);
+    expect(button).toBeDisabled();
+    expect(within(button).queryByTestId('badge-templates')).toBe(badge);
+    reply(Response.json({settings:{...initial,'mail.templates.enabled':entry(false)}}));
+    await settingsLoad;
+    expect(screen.queryByRole('button',{name:'Templates'})).toBeNull();
+  });
+  it('keeps a notable Attachments row ready for the active mailbox without borrowing empty counts',async()=>{
+    const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});
+    await loadSettings({refresh:true,fetcher:async()=>Response.json({settings:{'views.attachments.visibility':{value:'notable',source:'user',locked:false}}})});
+    onTestFinished(()=>clearSettings());
+    const owner=preferenceAccount()!;
+    let finishProbe!:(count:number|null)=>void;
+    const probe=vi.spyOn(app,'listAttachmentSidebarCount')
+      .mockResolvedValueOnce(0)
+      .mockImplementationOnce(()=>new Promise(resolve=>{finishProbe=resolve;}))
+      .mockResolvedValue(0);
+    show();
+    await waitFor(()=>expect(probe).toHaveBeenCalledTimes(1));
+    await waitFor(()=>expect(screen.queryByRole('button',{name:'Attachments'})).toBeNull());
+    activateAccountPreferences(owner.id,'another-verified-scope');
+    const button=await screen.findByRole('button',{name:'Attachments'});
+    await waitFor(()=>expect(probe).toHaveBeenCalledTimes(2));
+    expect(within(button).queryByTestId('badge-attachments')).toBeNull();
+    finishProbe(3);
+    await waitFor(()=>expect(within(button).getByTestId('badge-attachments')).toHaveTextContent('3'));
+    expect(screen.getByRole('button',{name:'Attachments'})).toBe(button);
+    activateAccountPreferences(owner.id,owner.storageAuthority);
+    expect(screen.queryByRole('button',{name:'Attachments'})).toBeNull();
   });
   it('hides empty sidebar folders, restores them on count changes, and honors per-folder overrides',async()=>{
     const {app,show}=setup();await app.login({username:'me@example.org',password:'p'});

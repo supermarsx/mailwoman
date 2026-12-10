@@ -60,7 +60,8 @@ import {WorkspaceLayoutControls} from '../components/WorkspaceLayoutControls.tsx
 import {WORKSPACE_LAYOUTS,createWorkspaceViews,isSplitLayout,isStackedLayout,workspaceLayout as parseWorkspaceLayout,type WorkspaceLayout,type WorkspaceViewSlot} from '../realtime/workspaceLayout.ts';
 import {workspaceTabDragId,workspaceTabDragging,endWorkspaceTabDrag} from '../realtime/workspaceTabDrag.ts';
 import {resolveWorkspaceAttachment} from '../realtime/workspaceAttachment.ts';
-import { settings, settingsLoadStatus } from '../api/settings.ts';
+import { observeSettingsOutcome, settings, settingsConfirmed, settingsLoadStatus } from '../api/settings.ts';
+import { scopedKey } from '../api/swrCache.ts';
 import { MAX_WORKSPACE_TABS, readWorkspace, saveWorkspace, clearWorkspace, type WorkspaceReference } from '../realtime/workspaceStorage.ts';
 import { readUrlTarget, rememberView, restoreView, writeUrlTarget } from '../state/sessionRestore.ts';
 import { primaryMailboxAuthority } from '../api/linkedMailboxSession.ts';
@@ -176,27 +177,79 @@ function refetchPim(app: ReturnType<typeof useApp>, surface: ShellSurface): void
 export function MailboxScreen(): JSX.Element {
   const branding=useBranding();
   const app = useApp();
+  const [workspaceOwner,setWorkspaceOwner]=createSignal(preferenceAccount());
   const [viewProperties,setViewProperties]=createSignal<WorkspaceViewId>();
-  const [loadedViews,setLoadedViews]=createSignal<Set<string>>(new Set()),[attachmentNotable,setAttachmentNotable]=createSignal<number|null>(null);
+  const [loadedViews,setLoadedViews]=createSignal<{generation:number;ids:ReadonlySet<string>}>();
+  // Keep the last displayed counts in this workspace while the same mailbox refreshes.
+  // Actions and live badges still follow the confirmed settings.
+  type SidebarViewFacts={
+    attachments?:number|null;templates?:number|null;templatesEnabled?:boolean;
+    attachmentsCountShown?:boolean;templatesCountShown?:boolean;
+  };
+  const [sidebarViewFacts,setSidebarViewFacts]=createSignal(new Map<string,SidebarViewFacts>());
+  const viewOwner=()=>{const owner=workspaceOwner();return owner&&owner.id===app.accountId()&&preferenceAccountIsCurrent(owner)?owner:null;};
+  const viewScope=()=>{
+    const owner=viewOwner();if(!owner)return null;
+    return scopedKey('sidebar-views',owner.id,owner.storageAuthority??String(owner.generation),primaryMailboxAuthority(),app.linkedMailboxId());
+  };
+  const viewFacts=()=>{const scope=viewScope();return scope?sidebarViewFacts().get(scope):undefined;};
+  function rememberViewFacts(scope:string,patch:SidebarViewFacts):void {
+    setSidebarViewFacts(old=>{
+      const current=old.get(scope);
+      if(current&&Object.entries(patch).every(([key,value])=>current[key as keyof typeof patch]===value))return old;
+      const updated=new Map(old);updated.delete(scope);updated.set(scope,{...current,...patch});
+      if(updated.size>16){const leastRecent=updated.keys().next().value;if(leastRecent!==undefined)updated.delete(leastRecent);}
+      return updated;
+    });
+  }
+  const templatesCount=()=>['mail.templates.personal','mail.templates.shared'].reduce((count,key)=>{
+    const value=settings()[key]?.value;return count+(Array.isArray(value)?value.length:0);
+  },0);
+  const templatePolicy=()=>settings()['mail.templates.enabled']?.value;
+  const templatesAvailable=()=>templatePolicy()===true||(!settingsConfirmed()&&templatePolicy()!==false&&viewFacts()?.templatesEnabled!==false);
+  const sidebarCountShown=(id:'attachments'|'templates')=>settingsConfirmed()?viewCountsShown(id):viewFacts()?.[`${id}CountShown`]===true;
+  createEffect(()=>{
+    const scope=viewScope();
+    if(scope&&settingsConfirmed())rememberViewFacts(scope,{
+      templates:templatesCount(),templatesEnabled:templatePolicy()===true,
+      attachmentsCountShown:viewCountsShown('attachments'),templatesCountShown:viewCountsShown('templates'),
+    });
+  });
   function notableCount(id:string):number|null {
-    if(viewMode(id)==='notable'&&!loadedViews().has(id)&&!['notifications','templates'].includes(id))return null;
+    if(id==='attachments')return viewFacts()?.attachments??null;
+    if(id==='templates')return settingsConfirmed()?templatesCount():viewFacts()?.templates??null;
     if(id==='notifications')return notificationUnread()+app.offlineFailed().length;
+    const loaded=loadedViews(),owner=viewOwner();
+    if(viewMode(id)==='notable'&&(!loaded||loaded.generation!==owner?.generation||!loaded.ids.has(id)))return null;
     if(id==='tasks')return app.tasks().filter(task=>!['completed','cancelled'].includes(task.status)).length;
     if(id==='notes')return app.notes().length;
     if(id==='contacts')return app.contacts().length;
     if(id==='keys')return app.keys().length;
     if(id==='outbox')return app.outbox().length;
     if(id==='calendar'){const start=new Date();start.setHours(0,0,0,0);const end=start.valueOf()+7*86400000;return app.calendarController().instances().filter(event=>event.end>=start&&event.start.valueOf()<end).length;}
-    if(id==='attachments')return attachmentNotable();
-    if(id==='templates')return ['mail.templates.personal','mail.templates.shared'].reduce((count,key)=>count+(Array.isArray(settings()[key]?.value)?(settings()[key]!.value as unknown[]).length:0),0);
     return null;
   }
   const shownModules=()=>APP_NAV_MODULES.filter(module=>(module.id==='assistant'?app.assist.can('assistant')&&assistPolicy().enabled:featureOn(module.id))&&(module.id!=='notifications'||notificationViewInSidebar())&&viewShown(module.id,notableCount(module.id),surface()===module.id)).map(module=>({...module,label:viewName(module.id,module.label)}));
-  const viewLoads=new Map<string,string>();
-  createEffect(()=>{const owner=preferenceAccount(),account=app.accountId();const modes=WORKSPACE_VIEWS.map(view=>({id:view.id,mode:viewMode(view.id)}));if(!owner||!account)return;
-    untrack(()=>{for(const {id,mode} of modes){const cap=id==='attachments'?'views.attachments':id;if(mode!=='notable'||!featureOn(cap)||viewLoads.get(id)===`${owner.generation}`)continue;viewLoads.set(id,`${owner.generation}`);
-      const load=id==='tasks'?app.loadTasks:id==='notes'?app.loadNotes:id==='contacts'?app.loadContacts:id==='calendar'?app.loadCalendars:id==='keys'?app.loadKeys:id==='outbox'?app.refreshOutbox:id==='attachments'?async()=>{const page=await app.listAttachmentsPage(0);if(preferenceAccountIsCurrent(owner))setAttachmentNotable(page.items.length);}:undefined;
-      if(load)void load().then(()=>{if(preferenceAccountIsCurrent(owner))setLoadedViews(old=>new Set([...old,id]));}).catch(()=>viewLoads.delete(id));
+  const viewLoads=new Map<string,number>();
+  onCleanup(observeSettingsOutcome(outcome=>{
+    if(outcome.kind!=='denied'||outcome.owner!==viewOwner())return;
+    const scope=viewScope();
+    if(scope)rememberViewFacts(scope,{attachments:null,templates:null,templatesEnabled:false,attachmentsCountShown:false,templatesCountShown:false});
+  }));
+  createEffect(()=>{const owner=viewOwner(),scope=viewScope();
+    const visibleNotables=WORKSPACE_VIEWS.filter(({id})=>viewMode(id)==='notable'&&featureOn(id==='attachments'?'views.attachments':id));
+    if(!owner||!scope)return;
+    untrack(()=>{for(const {id} of visibleNotables){
+      if(viewLoads.get(id)===owner.generation)continue;
+      const load=id==='tasks'?app.loadTasks:id==='notes'?app.loadNotes:id==='contacts'?app.loadContacts:id==='calendar'?app.loadCalendars:id==='keys'?app.loadKeys:id==='outbox'?app.refreshOutbox:id==='attachments'?async()=>{
+        const count=await app.listAttachmentSidebarCount();
+        if(preferenceAccountIsCurrent(owner))rememberViewFacts(scope,{attachments:count});
+      }:undefined;
+      if(!load)continue;
+      viewLoads.set(id,owner.generation);
+      void load().then(()=>{
+        if(id!=='attachments'&&preferenceAccountIsCurrent(owner))setLoadedViews(old=>({generation:owner.generation,ids:new Set([...(old?.generation===owner.generation?old.ids:[]),id])}));
+      }).catch(()=>{if(viewLoads.get(id)===owner.generation)viewLoads.delete(id);});
     }});
   });
   const messageOrder=createMessageOrder(()=>app.showToast('error',t('mail-list-order-error')));
@@ -216,7 +269,6 @@ export function MailboxScreen(): JSX.Element {
   const activePane=createMemo(()=>panes().find(pane=>pane.id===subTabs.activeId()));
   const [workspaceReady,setWorkspaceReady]=createSignal(false);
   const [draftRevision,setDraftRevision]=createSignal(0);
-  const [workspaceOwner,setWorkspaceOwner]=createSignal(preferenceAccount());
   const workspaceLayout=()=>parseWorkspaceLayout(accountUiPreferences().workspaceLayout);
   const setWorkspaceLayout=(value:WorkspaceLayout):void=>{
     const active=activePane();
@@ -873,7 +925,7 @@ export function MailboxScreen(): JSX.Element {
   const surface = (): ShellSurface => router.route().surface;
   createEffect(()=>{if(mailboxOpenRequest()&&takeMailboxOpenRequest())untrack(()=>{noteWorkspaceIntent();router.navigate('mail');subTabs.activate('mail');});});
   const launch=(id:string,action:ModuleAction)=>{requestModuleAction(id,action);router.navigate(id as ShellSurface);};
-  const sidebarMenu=createEntityContextMenu({preferenceKey:'sidebar',items:()=>[...shownModules(),...(featureOn('views.attachments')?[{id:'attachments',label:t('mail-nav-attachments'),icon:'attachment' as const}]:[]),{id:'outbox',label:t('mail-nav-outbox'),icon:'clock' as const},{id:'templates',label:t('response-templates-workspace'),icon:'book' as const}],id:item=>item.id,name:item=>item.label,scope:app.accountId,actions:item=>{
+  const sidebarMenu=createEntityContextMenu({preferenceKey:'sidebar',items:()=>[...shownModules(),...(featureOn('views.attachments')?[{id:'attachments',label:t('mail-nav-attachments'),icon:'attachment' as const}]:[]),{id:'outbox',label:t('mail-nav-outbox'),icon:'clock' as const},...(settingsConfirmed()&&templatesAvailable()?[{id:'templates',label:t('response-templates-workspace'),icon:'book' as const}]:[])],id:item=>item.id,name:item=>item.label,scope:app.accountId,actions:item=>{
     const id=item.id as ShellSurface;
     return [
       {id:'open',label:t('common-open'),icon:item.icon,run:()=>router.navigate(id)},
@@ -1070,7 +1122,8 @@ export function MailboxScreen(): JSX.Element {
   const [starredOnly,setStarredOnly]=createSignal(false);
   const [arranging,setArranging]=createSignal<string|null>(null);
   const starredVisible=createMemo(()=>withAncestors(boxById(),accountUiPreferences().folderStarred??[]));
-  const navigationFolders=createMemo(()=>visibleSidebarFolders(folderLayout.arranger.visual().filter(box=>!navHidden(box)),accountUiPreferences()).filter(box=>!starredOnly()||starredVisible().has(box.id)));
+  const navigationFolders=createMemo(()=>visibleSidebarFolders(folderLayout.arranger.visual().filter(box=>!navHidden(box)),accountUiPreferences(),
+    undefined,undefined,id=>countById().get(id)).filter(box=>!starredOnly()||starredVisible().has(box.id)));
   /** The folder tree, depth-first: system folders (with any subfolders), then the user's own folders; collapsed folders list no children. */
   const folderTreeRows=createMemo(()=>{
     const preferences=accountUiPreferences();
@@ -1539,7 +1592,7 @@ export function MailboxScreen(): JSX.Element {
             {...sidebarMenu.bind('attachments')}
           >
             <Icon name="attachment"/><span class="sidebar__box-name">{viewName('attachments',t('mail-nav-attachments'))}</span>
-            <Show when={viewCountsShown('attachments')&&(notableCount('attachments')??0)>0}><span class="sidebar__badge" data-secondary="true" data-testid="badge-attachments">{notableCount('attachments')}</span></Show>
+            <Show when={sidebarCountShown('attachments')&&(notableCount('attachments')??0)>0}><span class="sidebar__badge" data-secondary="true" data-testid="badge-attachments">{notableCount('attachments')}</span></Show>
           </button></Show>
           <Show when={unifiedEnabled()}>
             <button type="button" class="sidebar__box" classList={{'sidebar__box--active':surface()==='unified'}}
@@ -1547,12 +1600,12 @@ export function MailboxScreen(): JSX.Element {
               <Icon name="mailboxes"/><span class="sidebar__box-name">{t('unified-mail-title')}</span>
             </button>
           </Show>
-          <Show when={settings()['mail.templates.enabled']?.value === true && settings()['mail.templates.showInSidebar']?.value !== false&&viewShown('templates',notableCount('templates'),surface()==='templates')}>
+          <Show when={templatesAvailable()&&settings()['mail.templates.showInSidebar']?.value!==false&&viewShown('templates',notableCount('templates'),surface()==='templates')}>
             <button type="button" class={`sidebar__box ${a11y.focusable}`}
               classList={{'sidebar__box--active': surface() === 'templates'}} aria-label={viewName('templates',t('response-templates-workspace'))}
-              {...sidebarMenu.bind('templates')} title={viewName('templates',t('response-templates-workspace'))} onClick={() => router.navigate('templates')}>
+              {...sidebarMenu.bind('templates')} disabled={!settingsConfirmed()} title={viewName('templates',t('response-templates-workspace'))} onClick={() => router.navigate('templates')}>
               <Icon name="book"/><span class="sidebar__box-name">{viewName('templates',t('response-templates-workspace'))}</span>
-              <Show when={viewCountsShown('templates')&&(notableCount('templates')??0)>0}><span class="sidebar__badge" data-secondary="true" data-testid="badge-templates">{notableCount('templates')}</span></Show>
+              <Show when={sidebarCountShown('templates')&&(notableCount('templates')??0)>0}><span class="sidebar__badge" data-secondary="true" data-testid="badge-templates">{notableCount('templates')}</span></Show>
             </button>
           </Show>
           <Show when={featureOn('views.events')}><EventsNavEntry onOpenTab={()=>openFolderTab(EVENTS_VIEW_ID)} active={surface() === 'mail' && app.selectedMailboxId() === EVENTS_VIEW_ID} onSelect={() => { router.navigate('mail'); subTabs.activate('mail'); void app.selectMailbox(EVENTS_VIEW_ID); }}/></Show>

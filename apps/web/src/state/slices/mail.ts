@@ -68,6 +68,7 @@ import {
   fetchObjectUrl,
   loadAttachments,
   loadAttachmentPage,
+  loadAttachmentSidebarCount,
   type AttachmentPage,
   type AttachmentItem,
 } from '../../viewers/attachments.ts';
@@ -373,6 +374,7 @@ export interface MailSlice {
   /** Load every attachment across the account for the Attachments module. */
   listAttachments(): Promise<AttachmentItem[]>;
   listAttachmentsPage(position: number): Promise<AttachmentPage>;
+  listAttachmentSidebarCount(): Promise<number | null>;
   /** Export the open message as an `.eml` and trigger a browser download. */
   exportMessage(id?: Id): Promise<void>;
 
@@ -3039,6 +3041,14 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     return page;
   }
 
+  async function listAttachmentSidebarCount(): Promise<number | null> {
+    const acct = accountId(), owner = preferenceAccount();
+    if (acct === null || !owner) return null;
+    const count = await loadAttachmentSidebarCount(client, acct);
+    if (accountId() !== acct || !preferenceAccountIsCurrent(owner)) throw new Error(t('common-attach-account-changed'));
+    return count;
+  }
+
   function triggerDownload(objectUrl: string, name: string): void {
     if (typeof document === 'undefined') return;
     const a = document.createElement('a');
@@ -3677,6 +3687,7 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
 
     listAttachments,
     listAttachmentsPage,
+    listAttachmentSidebarCount,
     exportMessage,
 
     visibleMessages,

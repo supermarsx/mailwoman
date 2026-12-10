@@ -8,6 +8,7 @@ import {allowedOverrides,type OverrideKey} from './properties/policy.ts';
 
 type Folder=PreferenceFolder&{totalEmails?:number;unreadEmails?:number};
 type Read=(key:string)=>SettingEntry|undefined;
+type ReadCounts=(id:string)=>Pick<Folder,'totalEmails'|'unreadEmails'>|undefined;
 
 const NEW_FOLDER_GRACE_MS = 30_000;
 const [recentFolders, setRecentFolders] = createSignal<ReadonlySet<string>>(new Set());
@@ -35,15 +36,17 @@ export function keepNewFolderVisible(id: string): void {
 /** Apply only to navigation: management and move targets retain every folder.
  * Unknown counts and virtual searches stay reachable. A visible descendant
  * keeps its ancestors, including when its own override forces it to show. */
-export function visibleSidebarFolders<T extends Folder>(folders:readonly T[],prefs:AccountUiPreferences,read:Read=key=>settings()[key],allowed:readonly OverrideKey[]=allowedOverrides()):T[]{
+export function visibleSidebarFolders<T extends Folder>(folders:readonly T[],prefs:AccountUiPreferences,read:Read=key=>settings()[key],allowed:readonly OverrideKey[]=allowedOverrides(),observedCounts?:ReadCounts):T[]{
  const def=OVERRIDE_DEFS.find(item=>item.key==='hideWhenEmpty')!;
  const byId=new Map(folders.map(folder=>[folder.id,folder]));
  const shown=new Set<string>();
  const recent=recentFolders();
  for(const folder of folders){
   const hide=effectiveOverride(def,prefs.folderProps?.[folder.id],read,allowed).value===true;
-  const empty=folder.totalEmails===0&&!(typeof folder.unreadEmails==='number'&&folder.unreadEmails>0);
-  if(hide&&empty&&folder.role!=='inbox'&&folder.mailwomanSearchQuery===undefined&&!recent.has(folder.id))continue;
+  if(hide&&folder.role!=='inbox'&&folder.mailwomanSearchQuery===undefined&&!recent.has(folder.id)){
+   const counts=observedCounts?.(folder.id)??folder;
+   if(counts.totalEmails===0&&!(typeof counts.unreadEmails==='number'&&counts.unreadEmails>0))continue;
+  }
   let current:T|undefined=folder;
   while(current&&!shown.has(current.id)){
    shown.add(current.id);current=current.parentId?byId.get(current.parentId):undefined;

@@ -71,4 +71,9 @@ describe('empty folder navigation',()=>{
    setFolders([a,{...b,totalEmails:0}]);expect(visible()).toEqual([]);dispose();
   });
  });
+ it('uses the same observed counts as the badges while retaining the folder topology',()=>{
+  const parent=box('parent',0),child=box('child',0,'parent'),other=box('other',2);
+  const observed=new Map([['child',{totalEmails:3,unreadEmails:1}],['other',{totalEmails:0,unreadEmails:0}]]);
+  expect(visibleSidebarFolders([parent,child,other],{},read(true),undefined,id=>observed.get(id))).toEqual([parent,child]);
+ });
 });
