@@ -157,6 +157,16 @@ bash deploy.sh deploy --prebuilt
 
 `--prebuilt` pulls `ghcr.io/supermarsx/mailwoman:master` (or `<IMAGE_REPOSITORY>:master` when `IMAGE_REPOSITORY` is set in `deploy.env`) and skips local compilation. The published tag is `master`, not `latest`, and it can lag behind your checkout. The script still updates the Git checkout unless you add `--no-pull`. `--prebuilt` works only with `deploy` and cannot be combined with `--image`, `--image-tag`, `--no-build`, `--build-profile fast` or `--pull-only`.
 
+To deploy the build for the commit you just pulled, wait for that commit's signed image:
+
+```bash
+bash deploy.sh deploy --prebuilt --wait-for-build
+```
+
+`--wait-for-build` pins Git HEAD after the checkout update. Add `--no-pull` to pin the current checkout. It waits for the registry's `sha-<first seven characters of the commit>` tag, requires Cosign and GNU `timeout`, and deploys the verified digest only after confirming the image's full Git revision. A newer push cannot change the image this invocation deploys. This also works with a configured `IMAGE_REPOSITORY` that publishes the same commit tags and revision labels.
+
+The default wait is two hours. Override it with `--build-wait-timeout SECONDS`. The timer covers waiting for the signed manifest. Pulling the image and checking service health follow separately. The wait runs before taking the deployment lock, so scheduled backups can run during CI. If the timeout expires, the existing service keeps running.
+
 For an exact tag or digest, use `--image`, or `--image-tag` with `IMAGE_REPOSITORY` set:
 
 ```sh
@@ -176,7 +186,7 @@ When `deploy` fetches an `--image`, `--image-tag` or `--prebuilt` image from its
 
 Without `cosign`, or for an image used from the local store without `--pull`, the script prints that the signature was not checked and continues; `--require-signature` refuses the image instead. Images that `deploy.sh` builds from source are not signature-checked. A fork that publishes its own images sets `SIGNATURE_IDENTITY` (and `SIGNATURE_ISSUER` for another CI) in `deploy.env`.
 
-The publishing workflow pushes an image before it signs it, so for a few minutes after a push to `master` the `master` tag can name an unsigned image; a verified deploy of it fails until the signature exists.
+The publishing workflow pushes an image before it signs it. A verified deploy of the mutable `master` tag fails while that tag names an unsigned image. Use `--prebuilt --wait-for-build` to wait for the signed image for your checkout.
 
 ### Image digest in the app environment
 

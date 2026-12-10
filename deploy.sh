@@ -62,6 +62,10 @@ DEFAULT_SIGNATURE_IDENTITY=https://github.com/supermarsx/mailwoman/.github/workf
 DEFAULT_SIGNATURE_ISSUER=https://token.actions.githubusercontent.com
 IMAGE=
 PREBUILT=false
+WAIT_FOR_BUILD=false
+BUILD_WAIT_TIMEOUT=
+BUILD_WAIT_LOG=
+PREBUILT_REVISION=
 PULL=false
 NO_BUILD=false
 BUILD_JOBS=8
@@ -156,6 +160,9 @@ Options:
   --image REF       Use a ready-built Mailwoman image instead of building source
   --pull            Refresh --image from its registry before deploying
   --prebuilt        Pull the latest published master image from GHCR; skip local compilation
+  --wait-for-build  With --prebuilt, wait for the signed image for this checkout's commit
+  --build-wait-timeout SECONDS
+                    Time to wait for publication and signing (default: 7200)
   --image-tag TAG   Deploy IMAGE_REPOSITORY:TAG from deploy.env, fetched from its
                     registry (as --image IMAGE_REPOSITORY:TAG --pull)
   --require-signature
@@ -302,6 +309,8 @@ while (($#)); do
         --proxy-prefix) need_value "$@"; PROXY_PREFIX=$2; REQUESTED[PROXY_PREFIX]=$2; INIT_OPTIONS=true; shift ;;
         --image) need_value "$@"; IMAGE=$2; shift ;;
         --prebuilt) PREBUILT=true ;;
+        --wait-for-build) WAIT_FOR_BUILD=true ;;
+        --build-wait-timeout) need_value "$@"; BUILD_WAIT_TIMEOUT=$2; shift ;;
         --image-tag) need_value "$@"; IMAGE_TAG=$2; shift ;;
         --timeout) need_value "$@"; TIMEOUT=$2; shift ;;
         --pull) PULL=true ;;
@@ -336,6 +345,16 @@ if $PREBUILT; then
     [[ $ACTION == deploy ]] || die "--prebuilt applies only to deploy"
     [[ -z $IMAGE$IMAGE_TAG && $NO_BUILD == false && $BUILD_PROFILE != fast && $PULL_ONLY == false ]] || die "--prebuilt cannot be combined with --image, --image-tag, --no-build, --build-profile fast or --pull-only"
     PULL=true
+fi
+if $WAIT_FOR_BUILD; then
+    $PREBUILT || die "--wait-for-build requires --prebuilt"
+    BUILD_WAIT_TIMEOUT=${BUILD_WAIT_TIMEOUT:-7200}
+    if [[ ! $BUILD_WAIT_TIMEOUT =~ ^[1-9][0-9]{0,4}$ ]] || ((BUILD_WAIT_TIMEOUT > 86400)); then
+        die "--build-wait-timeout must be an integer from 1 to 86400 seconds"
+    fi
+    REQUIRE_SIGNATURE=true
+elif [[ -n $BUILD_WAIT_TIMEOUT ]]; then
+    die "--build-wait-timeout requires --wait-for-build"
 fi
 if $PULL_ONLY; then
     [[ $ACTION == deploy ]] || die "--pull-only applies only to deploy"
@@ -697,6 +716,7 @@ cleanup() {
     local result=$?
     trap - EXIT
     trap '' INT TERM
+    if [[ -n $BUILD_WAIT_LOG ]]; then rm -f -- "$BUILD_WAIT_LOG" || true; fi
     # Stop an interrupted one-off writer before the app can resume on this file.
     if [[ -n ${MAINTENANCE_CONTAINER:-} ]]; then
         if maintenance_stop && maintenance_rpc docker rm "$MAINTENANCE_ID" >/dev/null 2>&1; then
@@ -731,6 +751,43 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+signed_manifest_digest() {
+    local digests
+    digests=$(grep -oE '"docker-manifest-digest"[[:space:]]*:[[:space:]]*"sha256:[0-9a-f]{64}"' |
+        grep -oE 'sha256:[0-9a-f]{64}' | sort -u) || return 1
+    [[ $digests =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+    printf '%s\n' "$digests"
+}
+
+# Wait outside the deployment lock so scheduled backups can run during CI.
+wait_for_prebuilt_image() {
+    need cosign; need timeout
+    local ref=$IMAGE digest output remaining attempt delay
+    local started=$SECONDS deadline=$((SECONDS + BUILD_WAIT_TIMEOUT))
+    local identity=${SIGNATURE_IDENTITY:-$DEFAULT_SIGNATURE_IDENTITY}
+    local issuer=${SIGNATURE_ISSUER:-$DEFAULT_SIGNATURE_ISSUER}
+    BUILD_WAIT_LOG=$(mktemp)
+    while ((SECONDS < deadline)); do
+        remaining=$((deadline - SECONDS))
+        attempt=$((remaining < 30 ? remaining : 30))
+        if output=$(timeout --kill-after=1s "${attempt}s" cosign verify \
+            --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$ref" 2> "$BUILD_WAIT_LOG"); then
+            digest=$(signed_manifest_digest <<< "$output") ||
+                die "Cosign accepted $ref without returning one unambiguous digest; nothing was deployed"
+            IMAGE="${ref%:*}@$digest"
+            log "Signed image ready after $((SECONDS - started))s: $IMAGE"
+            return 0
+        fi
+
+        remaining=$((deadline - SECONDS))
+        if ((remaining <= 0)); then break; fi
+        log "Waiting for $ref to be published and signed ($((SECONDS - started))s elapsed)"
+        delay=$((remaining < 15 ? remaining : 15))
+        sleep "$delay"
+    done
+    die "Timed out after ${BUILD_WAIT_TIMEOUT}s waiting for a signed image for $PREBUILT_REVISION ($ref). No deployment changes applied. Last cosign output: $(tail -n 3 "$BUILD_WAIT_LOG" | tr '\n' ' ')"
+}
 
 # Dry-run must work even on a machine without Docker and must not mkdir/chmod.
 if [[ -f $STATE/deploy.env ]]; then
@@ -770,8 +827,18 @@ if [[ -n $REQUESTED_POSTGRES_MAJOR && $REQUESTED_POSTGRES_MAJOR != "$POSTGRES_MA
 fi
 validate_config
 if $PREBUILT; then
-    IMAGE="${IMAGE_REPOSITORY:-ghcr.io/supermarsx/mailwoman}:master"
-    log "Prebuilt image: $IMAGE (latest published master build; may lag the Git checkout). No local compilation."
+    if $WAIT_FOR_BUILD; then
+        need git
+        PREBUILT_REVISION=$(git -C "$ROOT" rev-parse --verify HEAD 2>/dev/null) ||
+            die "--wait-for-build needs a Git checkout with a commit"
+        [[ $PREBUILT_REVISION =~ ^[0-9a-f]{40}$ ]] || die "Cannot pin an invalid Git revision"
+        IMAGE="${IMAGE_REPOSITORY:-ghcr.io/supermarsx/mailwoman}:sha-${PREBUILT_REVISION:0:7}"
+        log "Prebuilt image: $IMAGE for $PREBUILT_REVISION. Wait up to ${BUILD_WAIT_TIMEOUT}s for publication and signing. No local compilation."
+        if $DRY_RUN && $GIT_PULL; then log "A real deploy pins HEAD after its Git update."; fi
+    else
+        IMAGE="${IMAGE_REPOSITORY:-ghcr.io/supermarsx/mailwoman}:master"
+        log "Prebuilt image: $IMAGE (latest published master build; may lag the Git checkout). No local compilation."
+    fi
 fi
 if [[ -n $IMAGE_TAG ]]; then
     [[ -n $IMAGE_REPOSITORY ]] || die "--image-tag needs IMAGE_REPOSITORY in deploy.env, such as ghcr.io/supermarsx/mailwoman"
@@ -787,13 +854,21 @@ if $DRY_RUN; then
         external) log "Bring-your-own HTTPS proxy: no Caddy; upstream http://127.0.0.1:$PORT." ;;
         network) log "Bring-your-own HTTPS proxy: no Caddy or host port; upstream http://$PROJECT:8080 on Docker network $PROXY_NETWORK." ;;
     esac
+    image_check=
+    if [[ -n $IMAGE ]]; then
+        if $REQUIRE_SIGNATURE; then image_check='; verified signature required'; else image_check='; signature checked when fetched from the registry and cosign is installed'; fi
+    fi
     case "$ACTION" in
-        deploy) log "Prepare runtime image (${IMAGE:-$($NO_BUILD && printf 'last applied image' || printf 'build Dockerfile --target runtime-static')}${IMAGE:+; signature checked when it is fetched from its registry and cosign is installed}); $(if $SKIP_BACKUP; then printf 'skip backup copy (--skip-backup)'; else printf 'snapshot existing data'; fi); apply Compose; verify app and public HTTP(S)$($AUTO_ROLLBACK && printf '; if an update fails that check, restore the previous release and its data')." ;;
+        deploy) log "Prepare runtime image (${IMAGE:-$($NO_BUILD && printf 'last applied image' || printf 'build Dockerfile --target runtime-static')}$image_check); $(if $SKIP_BACKUP; then printf 'skip backup copy (--skip-backup)'; else printf 'snapshot existing data'; fi); apply Compose; verify app and public HTTP(S)$($AUTO_ROLLBACK && printf '; if an update fails that check, restore the previous release and its data')." ;;
         maintenance) if $MAINTENANCE_ONLINE; then log "Request online SQLite maintenance ($MAINTENANCE_ONLINE_ACTION) from the running app. No service stop or snapshot copy."; else log "Preview selected cleanup; --apply stops the app, optionally snapshots it, cleans selected stores, then resumes it."; fi ;;
         restore|rollback) log "Validate snapshot checksums; save current installation; restore snapshot to a new volume; apply and verify. Post-snapshot writes will not be in the restored app." ;;
         *) log "Would run $ACTION. No files, containers, networks or volumes changed." ;;
     esac
     exit 0
+fi
+
+if $WAIT_FOR_BUILD; then
+    wait_for_prebuilt_image
 fi
 
 if [[ ! -d $STATE ]]; then
@@ -1024,8 +1099,8 @@ check_signature() {
     if ! output=$(cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$ref" 2> "$WORK/cosign.log"); then
         die "The signature of $ref did not verify; nothing was changed. cosign: $(tail -n 3 "$WORK/cosign.log" | tr '\n' ' ')"
     fi
-    digest=$(grep -o '"docker-manifest-digest":"sha256:[0-9a-f]\{64\}"' <<< "$output" | awk -F'"' 'NR == 1 {print $4}')
-    [[ -n $digest ]] || die "cosign accepted $ref but printed no image digest; nothing was changed"
+    digest=$(signed_manifest_digest <<< "$output") ||
+        die "Cosign accepted $ref without returning one unambiguous digest; nothing was changed"
     IMAGE="$repository@$digest"
     log "Signature verified: $IMAGE"
 }
@@ -1904,6 +1979,12 @@ case "$ACTION" in
                 built=true
             fi
             IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+            if $WAIT_FOR_BUILD; then
+                image_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE_ID") ||
+                    die "Cannot read the revision of the signed image; no deployment changes applied"
+                [[ $image_revision == "$PREBUILT_REVISION" ]] ||
+                    die "Signed image revision does not match $PREBUILT_REVISION; no deployment changes applied"
+            fi
             # MW_IMAGE_DIGEST: the registry digest an --image has for its own
             # repository, else the local image ID (a built image has no registry).
             IMAGE_DIGEST=
