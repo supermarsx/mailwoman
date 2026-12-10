@@ -1,7 +1,8 @@
-import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { render, screen, fireEvent, waitFor, within } from '@solidjs/testing-library';
 import { expect, it, vi } from 'vitest';
 import { AdminSessions } from './Sessions.tsx';
 import { adminRequest } from './shell/adminApi.ts';
+import { renderInShell } from './shell/testkit.tsx';
 vi.mock('./shell/adminApi.ts', () => ({ adminRequest: vi.fn() }));
 it('revokes only previewed handles and clears preview when filters change', async () => {
   const listing = { sessions: [{ handle: 'opaque', accountId: 'a', username: 'user@example.org', lastSeen: 'today', clientType: 'browser', userAgent: 'Browser', ip: '192.0.2.1' }], truncated: false };
@@ -73,4 +74,81 @@ it('embeds the sessions of one account with the account fixed and no filter fiel
   expect(screen.queryByLabelText('Domain filter')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Preview session revocation' }));
   await waitFor(() => expect(adminRequest).toHaveBeenCalledWith('/sessions/revoke', { method: 'POST', body: { filter: { accountId: 'acct bob' }, dryRun: true } }));
+});
+
+const sessionRow = {
+  handle: 'session-one', accountId: 'target/id', username: 'mailbox@example.org', lastSeen: 'today',
+  clientType: 'linked', userAgent: 'Browser', ip: '192.0.2.1', linkKind: 'linked',
+  originEmail: 'origin@example.org', originAccountId: 'origin-account',
+};
+const result = (data: unknown, etag: string | null = null) => ({ data, etag, status: 200 });
+
+it.each([60, 0])('confirms the row IP for a duration of %s minutes (0 is permanent)', async (minutes) => {
+  const request = vi.mocked(adminRequest).mockReset().mockResolvedValue(result({ sessions: [sessionRow], truncated: false }));
+  render(() => <AdminSessions />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Block IP 192.0.2.1' }));
+  let dialog = screen.getByRole('alertdialog');
+  expect(dialog).toHaveTextContent('across all domains');
+  expect(within(dialog).getByLabelText('Block duration')).toHaveValue('60');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(request.mock.calls.some(([path]) => path === '/bans')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Block IP 192.0.2.1' }));
+  dialog = screen.getByRole('alertdialog');
+  fireEvent.change(within(dialog).getByLabelText('Block duration'), { target: { value: String(minutes) } });
+  fireEvent.input(within(dialog).getByLabelText('Reason'), { target: { value: 'Shared proxy abuse' } });
+  const started = Date.now();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Ban IP' }));
+  await screen.findByText('IP 192.0.2.1 blocked.');
+  const writes = request.mock.calls.filter(([path]) => path === '/bans');
+  expect(writes).toHaveLength(1);
+  const body = writes[0]?.[1]?.body as { ip: string; reason: string; expiresAt: string | null };
+  expect(body).toMatchObject({ ip: sessionRow.ip, reason: 'Shared proxy abuse' });
+  if (minutes === 0) expect(body.expiresAt).toBeNull();
+  else {
+    expect(Date.parse(body.expiresAt!)).toBeGreaterThanOrEqual(started + minutes * 60_000);
+    expect(Date.parse(body.expiresAt!)).toBeLessThanOrEqual(Date.now() + minutes * 60_000);
+  }
+});
+
+it('confirms the verified directory account and applies only its pinned revision', async () => {
+  const userPath = '/users/target%2Fid/lifecycle';
+  const request = vi.mocked(adminRequest).mockReset().mockImplementation(async (path, init) => path === userPath
+    ? result({ directoryAddress: 'verified@example.org', status: init?.method === 'PUT' ? 'disabled' : 'active' }, '"read-v1"')
+    : result({ sessions: init?.method ? [] : [sessionRow], truncated: false }));
+  const reload = vi.fn(async () => undefined);
+  render(() => <AdminSessions accountId={sessionRow.accountId} onAccountBlocked={reload} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Block login for mailbox@example.org' }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog).toHaveAccessibleName('Block sign-ins for verified@example.org?');
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Block login' }));
+  await screen.findByText('Mailwoman sign-ins blocked for verified@example.org.');
+  expect(request).toHaveBeenCalledWith(userPath, { method: 'PUT', ifMatch: '"read-v1"', body: { disabled: true } });
+  expect(request.mock.calls.some(([path]) => path.includes('origin-account'))).toBe(false);
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+});
+
+it.each([
+  { unscopedCapabilities: ['sessions.read'] },
+  { unscopedCapabilities: undefined },
+])('keeps IP blocks hidden without a global ban grant (%j)', async ({ unscopedCapabilities }) => {
+  vi.mocked(adminRequest).mockReset().mockResolvedValue(result({ sessions: [sessionRow], truncated: false }));
+  renderInShell(() => <AdminSessions />, { loadMe: async () => ({ kind: 'listed', me: {
+    username: 'helpdesk', displayName: null, roles: [], domainScope: null, totpEnrolled: false,
+    capabilities: ['sessions.read', 'sessions.revoke', 'bans.write', 'users.read'],
+    ...(unscopedCapabilities ? { unscopedCapabilities } : {}),
+  } }) });
+  await screen.findByRole('button', { name: 'Revoke session for mailbox@example.org' });
+  expect(screen.queryByRole('button', { name: 'Block IP 192.0.2.1' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Block login for mailbox@example.org' })).toBeNull();
+});
+
+it('allows exactly a global IP ban grant independently from session revocation', async () => {
+  vi.mocked(adminRequest).mockReset().mockResolvedValue(result({ sessions: [sessionRow], truncated: false }));
+  renderInShell(() => <AdminSessions />, { loadMe: async () => ({ kind: 'listed', me: {
+    username: 'operator', displayName: null, roles: [], domainScope: null, totpEnrolled: false,
+    capabilities: ['sessions.read', 'bans.write'], unscopedCapabilities: ['bans.write'],
+  } }) });
+  expect(await screen.findByRole('button', { name: 'Block IP 192.0.2.1' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Revoke session for mailbox@example.org' })).toBeDisabled();
 });

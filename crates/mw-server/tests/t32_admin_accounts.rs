@@ -647,11 +647,20 @@ async fn domain_scoped_ban_grants_cannot_manage_deployment_sources() {
         .json()
         .await
         .unwrap();
+    let dashboard_role: Value = root
+        .post(format!("{base}/admin/roles"))
+        .json(&json!({"name":"Global dashboard reader","capabilities":["dashboard.read"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
     create(
         &root,
         &base,
         "scoped-bans",
-        json!([{"roleId":role["id"],"domains":["allowed.example"]}]),
+        json!([{"roleId":role["id"],"domains":["allowed.example"]},{"roleId":dashboard_role["id"]}]),
     )
     .await;
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
@@ -663,6 +672,22 @@ async fn domain_scoped_ban_grants_cannot_manage_deployment_sources() {
         200
     );
     confirm(&limited, &base, "long test password").await;
+    let me: Value = limited
+        .get(format!("{base}/admin/me"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(me["domainScope"], Value::Null);
+    assert!(
+        me["capabilities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("bans.write"))
+    );
+    assert_eq!(me["unscopedCapabilities"], json!(["dashboard.read"]));
     assert_eq!(
         limited
             .get(format!("{base}/admin/bans"))

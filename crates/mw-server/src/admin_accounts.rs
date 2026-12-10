@@ -1015,7 +1015,13 @@ async fn me(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, Ad
         Some(id) => state.store.get_admin_totp(id).await?.is_some(),
         None => false,
     };
-    let caps: Vec<&str> = ctx.capabilities().iter().map(|c| c.as_str()).collect();
+    let capabilities = ctx.capabilities();
+    let caps: Vec<&str> = capabilities.iter().map(|c| c.as_str()).collect();
+    let unscoped: Vec<&str> = capabilities
+        .into_iter()
+        .filter(|&cap| ctx.domain_filter(cap).is_none())
+        .map(|cap| cap.as_str())
+        .collect();
     Ok(Json(json!({
         "username": ctx.username,
         "displayName": ctx.display_name,
@@ -1023,6 +1029,7 @@ async fn me(State(state): State<AppState>, ctx: AdminCtx) -> Result<Response, Ad
         "roles": ctx.roles,
         "capabilities": caps,
         "domainScope": ctx.domain_scope(),
+        "unscopedCapabilities": unscoped,
         "totpEnrolled": totp_enrolled,
         "envLogin": env_login_enabled(),
     }))

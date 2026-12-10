@@ -179,15 +179,7 @@ export async function loadUserTable(view: UserView, signal?: AbortSignal): Promi
 
 // ── Row actions (one request per user, each audited server-side) ──────────────
 
-interface Lifecycle { status: string }
-
-/** Block (`true`) or unblock one user's Mailwoman login: read the revision, then write. */
-export async function setLoginBlocked(accountId: string, blocked: boolean): Promise<void> {
-  const path = `/users/${encodeURIComponent(accountId)}/lifecycle`;
-  const current = await adminRequest<Lifecycle>(path);
-  if (!current.etag) throw new Error('Missing revision');
-  await adminRequest<Lifecycle>(path, { method: 'PUT', ifMatch: current.etag, body: { disabled: blocked } });
-}
+export { deleteAccess, setLoginBlocked } from './userLifecycle.ts';
 
 /** End every Mailwoman session of one user. */
 export async function signOutUser(accountId: string): Promise<void> {
@@ -226,12 +218,4 @@ export async function assignProfile(accountId: string, profileId: string | null,
   for (const previous of existing.filter(a => a.profileId !== profileId)) {
     await write('DELETE', previous);
   }
-}
-
-/** Delete one user's local Mailwoman access (the upstream mailbox is kept). */
-export async function deleteAccess(accountId: string): Promise<void> {
-  const path = `/users/${encodeURIComponent(accountId)}/lifecycle`;
-  const current = await adminRequest<Lifecycle>(path);
-  if (!current.etag) throw new Error('Missing revision');
-  await adminRequest<Lifecycle>(path, { method: 'DELETE', ifMatch: current.etag });
 }

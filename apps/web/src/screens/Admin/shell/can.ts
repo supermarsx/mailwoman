@@ -117,7 +117,9 @@ export interface AdminMe {
   displayName: string | null;
   roles: string[];
   capabilities: string[];
-  /** `null` = all domains. */
+  /** Capabilities specifically granted across all domains. */
+  unscopedCapabilities?: string[];
+  /** Union of the domains across all grants. `null` means at least one grant is unscoped. */
   domainScope: string[] | null;
   totpEnrolled: boolean;
 }

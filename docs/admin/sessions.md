@@ -46,6 +46,23 @@ select **Revoke selected sessions**; the result says how many were revoked, had
 already ended, or could not be confirmed. Each ended session is recorded in the audit
 log.
 
+### Block an IP address
+
+Select **Block IP** on a session row, choose an expiry of 15 minutes, 1 hour,
+1 day or 7 days, or choose **Active until removed**. Add a reason if needed and
+confirm. The block applies to application requests from that address across all
+domains, including requests from existing sessions. Anyone sharing the address
+can lose access. You need **bans.write** for all domains. Review or remove the
+block in the [IP ban list](./ip-bans.md).
+
+### Block an account
+
+Select **Block login** on a session row. The confirmation shows the verified
+directory address. The block ends current Mailwoman sessions and refuses future
+sign-ins for the account. You need **users.read** and **users.flags** for the
+account's domain. Manage the block from the account's **Access** tab under
+**Users**. Both blocking actions can ask you to confirm your identity again.
+
 ## How long a mailbox session lasts
 
 By default a mailbox session ends after **seven days without foreground use**, and

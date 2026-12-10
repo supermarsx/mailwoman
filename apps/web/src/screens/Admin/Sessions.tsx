@@ -1,12 +1,14 @@
 import {isInternalIp} from '../../i18n/network.ts';
 import { createResource, createSignal, Show, useContext, onCleanup, type JSX } from 'solid-js';
 import { adminSessionGeneration } from '../../api/adminSession.ts';
+import { readLoginLifecycle, setLoginBlocked } from '../../api/admin/userLifecycle.ts';
+import { AdminApiError } from '../../state/slices/admin.ts';
 import { adminRequest } from './shell/adminApi.ts';
 import { loadCatalog, t, formatDateTime } from '../../i18n';
 import * as css from '../Settings/styles.css.ts';
 import { DataTable, type Column } from './shell/DataTable.tsx';
 import { ConfirmDialog } from './shell/ConfirmDialog.tsx';
-import {Feedback} from './shell/Feedback.tsx';
+import { describeAdminError, Feedback } from './shell/Feedback.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import * as sessionCss from './sessions.css.ts';
 import { ShellContext } from './shell/context.ts';
@@ -14,13 +16,24 @@ import { revokeSessionBatch } from '../../api/sessionRevocation.ts';
 import { adminOriginView, type AdminLinkFields } from './sessionOrigin.ts';
 type Session = { handle: string; accountId: string; username: string; lastSeen: string; lastActivity?: string; clientType: string; userAgent: string; ip: string; createdAt?: string; deviceLabel?: string; clientVersion?: string } & AdminLinkFields;
 type Listing = { sessions: Session[]; truncated: boolean };
+type BlockTarget = { kind: 'ip'; ip: string } | { kind: 'account'; accountId: string; address: string; etag: string };
+const BAN_MINUTES = [15, 60, 1440, 10080, 0] as const;
+type BanMinutes = (typeof BAN_MINUTES)[number];
 /** `accountId` embeds the list for one account (the account page's Sessions tab): the account filter is fixed and the filter fields are hidden. */
-export function AdminSessions(props: { accountId?: string } = {}): JSX.Element {
+export function AdminSessions(props: { accountId?: string; onAccountBlocked?: () => Promise<void> } = {}): JSX.Element {
+  void loadCatalog('admin');
   void loadCatalog('security'); // t112: its ids show wherever it is mounted
   const authority=adminSessionGeneration();let alive=true;onCleanup(()=>{alive=false;});
   const authorityCurrent=():boolean=>alive&&authority===adminSessionGeneration();
   const shell = useContext(ShellContext);
   const canRevoke = () => shell?.can.can('sessions.revoke') ?? true;
+  const canBlockAccount = () => !shell || shell.can.can('users.read') && shell.can.can('users.flags');
+  const canBlockIp = () => {
+    if (!shell) return true;
+    const grants = shell.can.grants();
+    return shell.can.can('bans.write') && (grants.kind === 'all' ? grants.reason === 'no-rbac' :
+      Array.isArray(grants.me.unscopedCapabilities) && grants.me.unscopedCapabilities.includes('bans.write'));
+  };
   const [query, setQuery] = createSignal('');
   const [single, setSingle] = createSignal<Session>();
   const [domain, setDomain] = createSignal('');
@@ -32,6 +45,9 @@ export function AdminSessions(props: { accountId?: string } = {}): JSX.Element {
   const [selected,setSelected]=createSignal(new Set<string>());
   const [batch,setBatch]=createSignal<Session[]>();
   const [notice,setNotice]=createSignal<{text:string;problem:boolean}>();
+  const [blockTarget, setBlockTarget] = createSignal<BlockTarget>();
+  const [banMinutes, setBanMinutes] = createSignal<BanMinutes>(60);
+  const [banReason, setBanReason] = createSignal('');
   const [sessions, { refetch }] = createResource(async () => (await adminRequest<Listing>(props.accountId ? `/sessions?accountId=${encodeURIComponent(props.accountId)}` : '/sessions')).data);
   const filter = () => ({ ...(domain() ? { domain: domain() } : {}), ...(account() ? { accountId: account() } : {}), ...(kind() ? { clientType: kind() } : {}) });
   function change(set: (value: string) => void, value: string): void { set(value); setPreview(undefined);setSelected(new Set<string>()); }
@@ -66,6 +82,58 @@ export function AdminSessions(props: { accountId?: string } = {}): JSX.Element {
       try{await refetch();}catch{if(authorityCurrent())setError(t('admin-session-refresh-failed'));}
     }finally{if(authorityCurrent())setBusy(false);}
   }
+  function prepareIpBlock(row: Session): void {
+    if (busy() || !canBlockIp() || !authorityCurrent() || !row.ip) return;
+    setBanMinutes(60);
+    setBanReason('');
+    setError('');
+    setNotice(undefined);
+    setBlockTarget({ kind: 'ip', ip: row.ip });
+  }
+  async function prepareAccountBlock(row: Session): Promise<void> {
+    if (busy() || !canBlockAccount() || !authorityCurrent()) return;
+    setBusy(true);
+    setError('');
+    setNotice(undefined);
+    try {
+      const { data, etag } = await readLoginLifecycle(row.accountId);
+      if (!authorityCurrent() || !canBlockAccount()) return;
+      if (data.status !== 'active') {
+        setError(t('admin-session-block-account-unavailable'));
+        return;
+      }
+      if (!data.directoryAddress) throw new Error('Missing directory account address');
+      setBlockTarget({ kind: 'account', accountId: row.accountId, address: data.directoryAddress, etag });
+    } catch (cause) {
+      if (authorityCurrent()) setError(describeAdminError(cause));
+    } finally {
+      if (authorityCurrent()) setBusy(false);
+    }
+  }
+  async function confirmBlock(target: BlockTarget): Promise<void> {
+    if (!authorityCurrent()) return;
+    if (target.kind === 'ip') {
+      if (!canBlockIp()) throw new AdminApiError(403, 'Missing IP-ban permission');
+      const minutes = banMinutes();
+      await adminRequest('/bans', { method: 'POST', body: {
+        ip: target.ip, reason: banReason().trim(), expiresAt: minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null,
+      } });
+    } else {
+      if (!canBlockAccount()) throw new AdminApiError(403, 'Missing account-block permission');
+      await setLoginBlocked(target.accountId, true, target.etag);
+    }
+    if (!authorityCurrent()) return;
+    setBlockTarget(undefined);
+    setPreview(undefined);
+    setSelected(new Set<string>());
+    setNotice({ text: target.kind === 'ip' ? t('admin-session-block-ip-done', { ip: target.ip }) : t('admin-session-block-account-done', { account: target.address }), problem: false });
+    try {
+      await refetch();
+      if (target.kind === 'account' && authorityCurrent()) await props.onAccountBlocked?.();
+    } catch {
+      if (authorityCurrent()) setError(t('admin-session-refresh-failed'));
+    }
+  }
   function linkedBlock(view: NonNullable<ReturnType<typeof adminOriginView>>): JSX.Element {
     const line = view.removed ? t('admin-session-linked-removed') : view.origin ? t('admin-session-linked-line', { origin: view.origin }) : view.restricted ? t('admin-session-linked-restricted') : t('admin-session-linked-line-hidden');
     return <span data-testid="linked-origin" class={sessionCss.origin}>
@@ -99,7 +167,39 @@ export function AdminSessions(props: { accountId?: string } = {}): JSX.Element {
       state={sessions.error ? 'error' : sessions.loading && !sessions.latest ? 'loading' : 'ready'}
       errorText={t('security-center-error')} onRetry={() => void refetch()} emptyText={t('admin-session-empty')}
       search={{ label: t('admin-session-search'), value: query(), onSearch: value=>{setQuery(value);setSelected(new Set<string>());} }}
-      rowActions={(row) => <button type="button" class="btn" disabled={busy() || !canRevoke()} aria-label={t('admin-session-revoke-account', { account: row.username })} title={t('admin-session-revoke-account', { account: row.username })} onClick={() => setSingle(row)}><Icon name="close" /></button>} />
+      rowActions={(row) => <>
+        <button type="button" class="btn" disabled={busy() || !canRevoke()} aria-label={t('admin-session-revoke-account', { account: row.username })} title={t('admin-session-revoke-account', { account: row.username })} onClick={() => setSingle(row)}><Icon name="close" /></button>
+        <Show when={canBlockIp() && row.ip}>
+          <button type="button" class="btn" disabled={busy()} aria-label={t('admin-session-block-ip', { ip: row.ip })} title={t('admin-session-block-ip', { ip: row.ip })} onClick={() => prepareIpBlock(row)}><Icon name="shieldAlert" /></button>
+        </Show>
+        <Show when={canBlockAccount()}>
+          <button type="button" class="btn" disabled={busy()} aria-label={t('admin-users-block-for', { account: row.username })} title={t('admin-users-block-for', { account: row.username })} onClick={() => void prepareAccountBlock(row)}><Icon name="lock" /></button>
+        </Show>
+      </>} />
+    <Show when={blockTarget()} keyed>{target => (
+      <ConfirmDialog open
+        title={target.kind === 'ip' ? t('admin-session-block-ip-title', { ip: target.ip }) : t('admin-session-block-account-title', { account: target.address })}
+        body={t(target.kind === 'ip' ? 'admin-session-block-ip-body' : 'admin-session-block-account-body')}
+        confirmLabel={t(target.kind === 'ip' ? 'admin-obs-ban-btn' : 'admin-users-lifecycle-block-confirm')}
+        onCancel={() => setBlockTarget(undefined)} onConfirm={() => confirmBlock(target)}>
+        <Show when={target.kind === 'ip'}>
+          <label class={css.field}>{t('admin-session-block-ip-duration')}
+            <select class={css.input} value={banMinutes()} onChange={event => {
+              const value = Number(event.currentTarget.value);
+              const minutes = BAN_MINUTES.find(option => option === value);
+              if (minutes !== undefined) setBanMinutes(minutes);
+            }}>
+              <option value="15">{t('admin-session-block-ip-quarter-hour')}</option>
+              <option value="60">{t('admin-session-block-ip-hour')}</option>
+              <option value="1440">{t('admin-session-block-ip-day')}</option>
+              <option value="10080">{t('admin-session-block-ip-week')}</option>
+              <option value="0">{t('admin-obs-ban-permanent')}</option>
+            </select>
+          </label>
+          <label class={css.field}>{t('admin-obs-ban-reason')}<input class={css.input} maxLength={512} value={banReason()} onInput={event => setBanReason(event.currentTarget.value)} /></label>
+        </Show>
+      </ConfirmDialog>
+    )}</Show>
     <ConfirmDialog open={batch()!==undefined} title={t('admin-session-revoke-selected',{count:batch()?.length??0})} body={t('admin-session-batch-confirm')} confirmLabel={t('admin-session-batch-confirm-button')} onCancel={()=>setBatch(undefined)} onConfirm={revokeSelected}/>
     <ConfirmDialog open={single() !== undefined} title={t('admin-session-revoke-account', { account: single()?.username ?? '' })}
       body={t('admin-session-revoke-help')} confirmLabel={t('admin-session-revoke')} onCancel={() => setSingle(undefined)}
