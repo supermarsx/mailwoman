@@ -547,6 +547,40 @@ describe('mail slice — what a send puts on the wire', () => {
     });
   });
 
+  it('uses the verified provider ID for a saved profile and keeps the configured display name', async () => {
+    await withInbox([email('a')], async (mail, { jmap }) => {
+      jmap.mockClear();
+      await mail.sendMessage({
+        to: 'you@example.org', subject: 'Work reply', htmlBody: '<p>Already signed</p>',
+        identity: {
+          id: 'saved-work', submissionIdentityId: 'provider-1', name: 'Work team',
+          email: 'alias@example.org', replyTo: null, signatureHtml: null, signatureText: null, sentMailboxId: null,
+        },
+      });
+      const request = sendRequests(jmap)[0]!;
+      const emailCreate = request.methodCalls[0]![1]['create'] as Record<string, Record<string, unknown>>;
+      const submissionCreate = request.methodCalls[1]![1]['create'] as Record<string, Record<string, unknown>>;
+      expect(emailCreate['draft']?.['from']).toEqual([{ name: 'Work team', email: 'alias@example.org' }]);
+      expect(submissionCreate['send']?.['identityId']).toBe('provider-1');
+    });
+  });
+
+  it('checks current authorization before sending with a saved profile missing a verified sender ID', async () => {
+    vi.mocked(resolveSender).mockRejectedValue(new Error('forbiddenFrom'));
+    await withInbox([email('a')], async (mail, { jmap }) => {
+      jmap.mockClear();
+      await expect(mail.sendMessage({
+        to: 'you@example.org', subject: 'Work reply', htmlBody: '<p>x</p>',
+        identity: {
+          id: 'saved-work', submissionIdentityId: null, name: 'Work team',
+          email: 'alias@example.org', replyTo: null, signatureHtml: null, signatureText: null, sentMailboxId: null,
+        },
+      })).rejects.toThrow('forbiddenFrom');
+      expect(resolveSender).toHaveBeenLastCalledWith('alias@example.org', expect.anything());
+      expect(sendRequests(jmap)).toHaveLength(0);
+    });
+  });
+
   it('sends the body exactly as given: the slice appends no signature', async () => {
     const identity = {
       id: 'id1',

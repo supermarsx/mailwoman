@@ -565,34 +565,88 @@ async fn websocket_actions_reuse_csrf_and_verified_account_fences() {
 }
 
 #[tokio::test]
-async fn proxy_compose_overlays_local_name_and_default_on_verified_provider_addresses() {
+async fn proxy_compose_exposes_saved_profiles_without_granting_sending_authority() {
     let mock = spawn_mock().await;
     let (server, _, _) = spawn_server().await;
     let c = client();
     let authority = login_cookie(&c, &server, &mock).await;
-    for (email, name, is_default) in [
-        ("elsewhere@example.test".to_string(), "Local only", false),
-        (mw_mock_jmap::USER.to_uppercase(), "Updated sender", true),
+    for signature in [
+        json!({"name":"work","body":"Work fallback","html":"<strong>Work signature</strong>","format":"rich","text":"Work plain text","isDefault":false}),
+        json!({"name":"reply","body":"Short reply","isDefault":false}),
     ] {
         let saved = c
-            .post(format!("{server}/api/account/identities"))
+            .post(format!("{server}/api/account/signatures"))
             .header("x-mailwoman-storage-authority", &authority)
-            .json(&json!({"email":email,"name":name,"isDefault":is_default}))
+            .json(&signature)
             .send()
             .await
             .unwrap();
         assert_eq!(
             saved.status(),
             200,
-            "identity save: {:?}",
+            "signature save: {:?}",
             saved.text().await
         );
     }
+    let save_profile = async |profile: Value| {
+        let saved = c
+            .post(format!("{server}/api/account/identities"))
+            .header("x-mailwoman-storage-authority", &authority)
+            .json(&profile)
+            .send()
+            .await
+            .unwrap();
+        let status = saved.status();
+        let body: Value = saved.json().await.unwrap();
+        assert_eq!(status, 200, "identity save: {body}");
+        body["id"].as_str().unwrap().to_owned()
+    };
+    let local_id =
+        save_profile(json!({"email":"elsewhere@example.test","name":"Local only"})).await;
     let identities = json!({"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:submission"],"methodCalls":[["Identity/get",{"accountId":mw_mock_jmap::ACCOUNT_ID,"ids":null},"i"]]});
-    for compose in [false, true] {
+    let fallback: Value = c
+        .post(format!("{server}/jmap/api"))
+        .header("x-mailwoman-identity-profile", "compose-v2")
+        .json(&identities)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let fallback = fallback["methodResponses"][0][1]["list"]
+        .as_array()
+        .unwrap();
+    assert_eq!(fallback.len(), 2);
+    assert!(
+        fallback
+            .iter()
+            .any(|row| row["id"] == "ident-1" && row["submissionIdentityId"] == "ident-1")
+    );
+    let work_id = save_profile(json!({
+        "email":mw_mock_jmap::USER.to_uppercase(),
+        "name":"Updated sender",
+        "isDefault":true,
+        "replyTo":"team@example.test",
+        "organization":"Example Team",
+        "signatureName":"work",
+        "replySignatureName":"reply"
+    }))
+    .await;
+    let variant_id = save_profile(json!({
+        "email":mw_mock_jmap::USER,
+        "name":"Personal sender",
+        "variantOf":work_id,
+        "label":"Personal",
+        "replySignatureName":""
+    }))
+    .await;
+    for profile_header in [None, Some("compose"), Some("compose-v2")] {
         let mut read = c.post(format!("{server}/jmap/api")).json(&identities);
-        if compose {
-            read = read.header("x-mailwoman-identity-profile", "compose");
+        if let Some(header) = profile_header {
+            read = read.header("x-mailwoman-identity-profile", header);
         }
         let response = read.send().await.unwrap();
         assert_eq!(response.status(), 200);
@@ -600,15 +654,71 @@ async fn proxy_compose_overlays_local_name_and_default_on_verified_provider_addr
         let list = response["methodResponses"][0][1]["list"]
             .as_array()
             .unwrap();
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0]["id"], "ident-1");
-        assert_eq!(list[0]["email"], mw_mock_jmap::USER);
-        if compose {
-            assert_eq!(list[0]["name"], "Updated sender");
-            assert_eq!(list[0]["isDefault"], true);
+        if profile_header == Some("compose-v2") {
+            assert_eq!(list.len(), 3);
+            let profile = |id: &str| list.iter().find(|row| row["id"] == id).unwrap();
+            let work = profile(&work_id);
+            assert_eq!(work["name"], "Updated sender");
+            assert_eq!(work["isDefault"], true);
+            assert_eq!(work["submissionIdentityId"], "ident-1");
+            assert_eq!(work["signatureHtml"], "<strong>Work signature</strong>");
+            assert_eq!(work["signatureText"], "Work plain text");
+            assert_eq!(work["signatureFormat"], "rich");
+            assert_eq!(work["replySignatureText"], "Short reply");
+            assert_eq!(work["organization"], "Example Team");
+            let variant = profile(&variant_id);
+            assert_eq!(variant["label"], "Personal");
+            assert_eq!(variant["variantOf"], work_id.as_str());
+            assert_eq!(variant["submissionIdentityId"], "ident-1");
+            assert_eq!(variant["replyTo"], "team@example.test");
+            assert_eq!(variant["signatureText"], work["signatureText"]);
+            assert_eq!(variant.get("replySignatureText"), Some(&Value::Null));
+            let local = profile(&local_id);
+            assert_eq!(local["name"], "Local only");
+            assert_eq!(local.get("submissionIdentityId"), Some(&Value::Null));
         } else {
-            assert_ne!(list[0]["name"], "Updated sender");
-            assert!(list[0].get("isDefault").is_none());
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0]["id"], "ident-1");
+            assert_eq!(list[0]["email"], mw_mock_jmap::USER);
+            if profile_header == Some("compose") {
+                assert_eq!(list[0]["name"], "Updated sender");
+                assert_eq!(list[0]["isDefault"], true);
+                assert_ne!(list[0]["signatureHtml"], "<strong>Work signature</strong>");
+            } else {
+                assert_ne!(list[0]["name"], "Updated sender");
+                assert!(list[0].get("isDefault").is_none());
+            }
+            assert!(list[0].get("submissionIdentityId").is_none());
         }
+    }
+    let unauthorized = c
+        .post(format!("{server}/api/account/sender/resolve"))
+        .header("x-mailwoman-storage-authority", &authority)
+        .json(&json!({"email":"elsewhere@example.test"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauthorized.status(), 403);
+    assert_eq!(
+        unauthorized.json::<Value>().await.unwrap()["code"],
+        "forbiddenFrom"
+    );
+    let wrong_authority = c
+        .post(format!("{server}/jmap/api"))
+        .header("x-mailwoman-identity-profile", "compose-v2")
+        .header(
+            "x-mailwoman-storage-authority",
+            "msa1_wrong_account_authority",
+        )
+        .json(&identities)
+        .send()
+        .await
+        .unwrap();
+    if wrong_authority.status().is_success() {
+        let body: Value = wrong_authority.json().await.unwrap();
+        assert_eq!(body["methodResponses"][0][0], "error");
+        assert_eq!(body["methodResponses"][0][1]["type"], "serverFail");
+    } else {
+        assert!(matches!(wrong_authority.status().as_u16(), 403 | 409));
     }
 }

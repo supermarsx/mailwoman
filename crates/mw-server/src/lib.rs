@@ -4066,15 +4066,21 @@ async fn jmap_api(
         #[cfg(test)]
         feature_gate::native_metadata_admission::record_ordinary_dispatch();
         #[cfg(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics"))]
-        let response = fixture_profile::measure(
+        let mut response = fixture_profile::measure(
             fixture_profile::Phase::Engine,
             engine.handle_jmap_with_sieve(&session.account_id, &request, sieve.as_mut()),
         )
         .await;
         #[cfg(not(any(feature = "load-test-fixtures", feature = "sql-shape-diagnostics")))]
-        let response = engine
+        let mut response = engine
             .handle_jmap_with_sieve(&session.account_id, &request, sieve.as_mut())
             .await;
+        if !headless_key {
+            prefs_routes::proxy_identity_profiles::project_native_compose_response(
+                &state, &session, &headers, &request, &mut response,
+            )
+            .await;
+        }
         if sieve.as_ref().is_some_and(|ctx| ctx.forwarding_added) {
             alerts::emit(
                 &state,

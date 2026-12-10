@@ -488,7 +488,7 @@ export function createClient(base: ClientBase = basePath(), auth?: ClientAuth): 
           const key = opts?.idempotencyKey === false ? undefined : opts?.idempotencyKey ?? (isKeyedCreate(body) ? newIdempotencyKey() : undefined);
           const send = (): Promise<Response> => req(auth&&discoveredApi?.base===currentBase()&&discoveredApi.epoch===linkedMailboxEpoch()?discoveredApi.path:'/jmap/api', {
             method: 'POST',
-            headers: { 'content-type': 'application/json', ...(!auth&&!activeLinkedMailbox()?nativeReadIntentHeaders(body):{}), ...(opts?.composeIdentities ? {'x-mailwoman-identity-profile':'compose'} : {}) },
+            headers: { 'content-type': 'application/json', ...(!auth&&!activeLinkedMailbox()?nativeReadIntentHeaders(body):{}), ...(opts?.composeIdentities ? {'x-mailwoman-identity-profile':'compose-v2'} : {}) },
             body: text,
             ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
             ...(keepalive ? { keepalive: true } : {}),

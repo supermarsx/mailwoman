@@ -141,7 +141,7 @@ import {
 } from '../modules/contacts/autocomplete.ts';
 import { ComposeCrypto, cryptoDraftSource, type ComposeCryptoState } from './compose-crypto.tsx';
 import type { ComposeInitial } from './compose/reply.ts';
-import { bareAddress, chooseReplyIdentity, defaultIdentity, HEADER_LABELS, isReplyFromMode, parseHeaderPriority, virtualReplyAddress, type ReplyFromMode, type ReplyIdentityChoice } from './compose/replyIdentity.ts';
+import { bareAddress, chooseReplyIdentity, defaultIdentity, findComposeIdentity, HEADER_LABELS, isReplyFromMode, parseHeaderPriority, virtualReplyAddress, type ReplyFromMode, type ReplyIdentityChoice } from './compose/replyIdentity.ts';
 import { resolveSender } from '../api/senderResolution.ts';
 import {
   assertSigningKeyOwner,
@@ -348,7 +348,6 @@ export function Compose(props: DraftAttachmentHandlers & {
   let remoteAbort:AbortController|undefined;
 
   const [identityId, setIdentityId] = createSignal<string>('');
-  const [fromControl, setFromControl] = createSignal<HTMLSelectElement>();
   const configuredDefaultIdentity = createMemo(() => {
     const list = app.identities();
     const login = bareAddress(app.me()?.username ?? '');
@@ -391,18 +390,10 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [importance,setImportance]=createSignal<'high'|'normal'|'low'>(((v:unknown)=>v==='high'||v==='low'?v:'normal')(settings()['mail.compose.priority.default']?.value));
   const [tagIds, setTagIds] = createSignal<string[]>([]);
   const [customFrom, setCustomFrom] = createSignal(false);
-  const selectedIdentity = createMemo(() => app.identities().find(item => item.id === identityId()));
+  const selectedIdentity = createMemo(() => findComposeIdentity(app.identities(), identityId()));
   const identity = createMemo(() => selectedIdentity() ?? configuredDefaultIdentity() ?? null);
   const effectiveSenderAddress = () => customFrom() ? fromOverride() : identity()?.email ?? app.me()?.username ?? '';
   const fromSelection = () => customFrom() ? '__custom_from__' : identity()?.id ?? '';
-  createEffect(() => {
-    // The browser may reset a select when a refreshed list replaces its
-    // option elements, even when the draft still selects the same identity.
-    app.identities();
-    const control = fromControl();
-    const selection = fromSelection();
-    if (control && control.value !== selection) control.value = selection;
-  });
   const fromHelpId = createUniqueId();
   // The composer ribbon (t38; shared with the signature editor, t49): the open
   // tab, and the slots where the editor's groups join each tab.
@@ -1019,7 +1010,7 @@ export function Compose(props: DraftAttachmentHandlers & {
   const applicableNotices=createMemo(()=>noticesEnabled()?matchingNotices(noticeTemplates(),{identityId:customFrom()?'':identity()?.id??'',sender:effectiveSenderAddress(),recipients:parseRecipients([to(),cc(),bcc()].join(',')).map(value=>value.email),kind:initial?.mode==='forward'?'forward':replyContext()?'reply':'new',subject:subject(),body:body(),internalDomains:Array.isArray(settings()['mail.trustedRecipientDomains']?.value)?settings()['mail.trustedRecipientDomains']!.value as string[]:[]},{mode:noticeMode(),ids:noticeIds()}):[]);
   const noticePlaintext=()=>applicableNotices().map(row=>`\n\n${row.text}`).join('');
   const signatureScope=()=>JSON.stringify([identityId(),customFrom(),fromOverride(),replyContext(),autoSignature(),applicableNotices()]);
-  const sendingSelection=()=>JSON.stringify([app.accountId(),composerAuthority()?.generation,draftId,identity()?.id,identity()?.email,customFrom(),fromOverride(),replyContext()]);
+  const sendingSelection=()=>JSON.stringify([app.accountId(),composerAuthority()?.generation,draftId,identity()?.id,identity()?.email,identity()?.submissionIdentityId??identity()?.id,customFrom(),fromOverride(),replyContext()]);
 
   /** "Record when this message is opened" is offered only when the server has
    *  open tracking on and the message is neither encrypted nor signed (the
@@ -2522,12 +2513,12 @@ export function Compose(props: DraftAttachmentHandlers & {
           <ComposeHeader mode={headerMode} summary={headerSummaryText} empty={headerEmpty} attention={attentionTick} valid={headerValidNow} autoCollapseSeconds={headerAutoSeconds} collapsible={featHeaderCollapse}>
           <Show when={showFrom()}><Show when={app.identities().length===1&&!customFrom()&&!fromChipOpen()} fallback={<label class="field compose__from compose__from-row">
             <span>{t('mail-compose-from')}</span>
-            <select ref={setFromControl} onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
-              <Show when={app.identities().length===0}><option value="">{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option></Show>
-              <option value="__custom_from__">{t('mail-compose-from-custom')}</option>
+            <select onChange={(e) => { const value=e.currentTarget.value; noteDraftOption(); pickIdentity(value === "__custom_from__" ? identityId() : value); setCustomFrom(value === "__custom_from__"); }}>
+              <Show when={app.identities().length===0}><option value="" selected={fromSelection()===''}>{isolate(app.me()?.username ?? t('mail-compose-from-default'))}</option></Show>
+              <option value="__custom_from__" selected={fromSelection()==='__custom_from__'}>{t('mail-compose-from-custom')}</option>
               <For each={app.identities()}>
                 {(id) => (
-                  <option value={id.id}>
+                  <option value={id.id} selected={id.id===fromSelection()}>
                     {isolate(id.name)} &lt;{id.email}&gt;{id.label ? ` (${isolate(id.label)})` : ''}
                   </option>
                 )}

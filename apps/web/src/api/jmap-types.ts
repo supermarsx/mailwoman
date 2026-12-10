@@ -415,6 +415,8 @@ export interface EmailSubmissionQueryResponse {
 // ── V2: sending identities (§2.1) — multiple from-addresses + signatures. ──
 export interface Identity {
   id: Id;
+  /** Compose profile's verified submission ID. Null requires a fresh sender-authority check. */
+  submissionIdentityId?: Id | null;
   name: string;
   email: string;
   replyTo: string | null;

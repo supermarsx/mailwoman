@@ -57,12 +57,14 @@ it('preserves the compose identity profile request and refreshes it through the 
   const request=identityGet('owned');
   await createClient('').jmap(request,{composeIdentities:true});
   const directInit=requiredCall(transport.http.mock.calls,0)[1] as RequestInit;
-  expect(new Headers(directInit.headers).get('x-mailwoman-identity-profile')).toBe('compose');
+  expect(new Headers(directInit.headers).get('x-mailwoman-identity-profile')).toBe('compose-v2');
   const context={base:`${location.origin}/`,linkId:null,owner:{accountId:'owned',storageAuthority:'fixture-owner'}};
-  for(const id of ['before','after'])await core.receive('page',{id,method:'jmap',context,body:request,composeIdentities:true});
+  for(const [id,composeIdentities] of [['legacy',true],['current','compose-v2']] as const) {
+   await core.receive('page',{id,method:'jmap',context,body:request,composeIdentities});
+  }
   const actions=transport.worker.mock.calls.filter(call=>call[1].endsWith('/jmap/api'));
   expect(actions).toHaveLength(2);
-  for(const call of actions)expect(new Headers((call[2] as RequestInit).headers).get('x-mailwoman-identity-profile')).toBe('compose');
-  expect(replies.at(-1)).toMatchObject({id:'after',result:{sessionState:'state'}});
+  expect(actions.map(call=>new Headers((call[2] as RequestInit).headers).get('x-mailwoman-identity-profile'))).toEqual(['compose','compose-v2']);
+  expect(replies.at(-1)).toMatchObject({id:'current',result:{sessionState:'state'}});
  }finally{core.close();}
 });

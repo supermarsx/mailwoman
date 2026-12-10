@@ -77,7 +77,7 @@ export function withSharedNetwork(client:Client):Client{
    return fallback();
   }
   try{
-   const result=await channel!.call(method,context(linkId),{...(body?{body}:{}),...(options?.idempotencyKey!==undefined?{idempotencyKey:options.idempotencyKey}:{}),...(options?.composeIdentities?{composeIdentities:true}:{})},options?.signal);
+   const result=await channel!.call(method,context(linkId),{...(body?{body}:{}),...(options?.idempotencyKey!==undefined?{idempotencyKey:options.idempotencyKey}:{}),...(options?.composeIdentities?{composeIdentities:'compose-v2' as const}:{})},options?.signal);
    for(const listener of network)listener(true);return result as T;
   }catch(error){
    if(error instanceof ApiError&&error.status===401)for(const listener of unauthorized)listener();

@@ -396,6 +396,26 @@ describe('outbox slice', () => {
       expect(o.identities()).toEqual([changed]);
     });
   });
+  it('does not confirm an empty picker while a newer refresh is still resolving identities',async()=>{
+    await withOutbox([],async(o,{jmap})=>{
+      let finishFirst!:(response:JmapResponse)=>void;
+      let finishLatest!:(response:JmapResponse)=>void;
+      jmap.mockImplementationOnce(()=>new Promise(resolve=>{finishFirst=resolve;}));
+      const first=o.loadIdentities({strict:true});
+      await vi.waitFor(()=>expect(finishFirst).toBeTypeOf('function'));
+      jmap.mockImplementationOnce(()=>new Promise(resolve=>{finishLatest=resolve;}));
+      const refresh=o.loadIdentities({ifStarted:true});
+      await vi.waitFor(()=>expect(finishLatest).toBeTypeOf('function'));
+      const confirmed=vi.fn();
+      void first.then(confirmed);
+      finishFirst({methodResponses:[['Identity/get',{accountId:'acct1',list:[]},'i']],sessionState:'s'});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      expect(confirmed).not.toHaveBeenCalled();
+      finishLatest({methodResponses:[['Identity/get',{accountId:'acct1',list:[IDENTITY]},'i']],sessionState:'s'});
+      await Promise.all([first,refresh]);
+      expect(o.identities()).toEqual([IDENTITY]);
+    });
+  });
   it('rejects strict identity loading on transient failure while preserving the last confirmed identities',async()=>{
     await withOutbox([],async(o,{jmap})=>{
       await o.loadIdentities();jmap.mockRejectedValueOnce(new Error('Offline'));

@@ -14,6 +14,7 @@ import {buildDownloadUrl} from '../viewers/attachments.ts';
 import {createMaxSecurityStore,allowsOriginalBytes} from '../viewers/max-security.ts';
 import {DraftAttachmentOpen,type DraftAttachmentHandlers} from './compose/DraftAttachmentOpen.tsx';
 import {DownloadDraftAction} from './compose/DownloadDraftAction.tsx';
+import {findComposeIdentity} from './compose/replyIdentity.ts';
 import type {StoredDraft} from './compose/drafts-store.ts';
 import {ReaderZoomBox} from './ReaderZoomBox.tsx';
 import {Icon} from './Icon.tsx';
@@ -24,7 +25,8 @@ import * as css from './draftPreview.css.ts';
 export function DraftPreview(props:DraftAttachmentHandlers&{draft:StoredDraft;onEdit:()=>void;onClose:()=>void;onRefresh:()=>void;active?:boolean}):JSX.Element{
  const app=useApp(),owner=preferenceAccount(),security=createMaxSecurityStore();
  const current=()=>!!owner&&preferenceAccountIsCurrent(owner)&&owner.id===props.draft.accountId&&app.accountId()===owner.id;
- const mode=()=>security.effectiveMode(props.draft.fromOverride??app.identities().find(row=>row.id===props.draft.identityId)?.email??'');
+ const identity=()=>findComposeIdentity(app.identities(),props.draft.identityId);
+ const mode=()=>security.effectiveMode(props.draft.fromOverride??identity()?.email??'');
  const [filePolicy]=createResource(()=>current()&&!!props.draft.inline?.length,async()=>{try{return await loadAttachmentPolicy();}catch{return null;}});
  let controller:AbortController|undefined;
  onCleanup(()=>controller?.abort());
@@ -61,7 +63,7 @@ export function DraftPreview(props:DraftAttachmentHandlers&{draft:StoredDraft;on
  });
  const appearance=():ReaderAppearance=>{const values=settings(),width=values['reader.contentWidth']?.value;return {colorMode:resolveReaderColorMode(isReaderColorChoice(values['reader.colorMode']?.value)?values['reader.colorMode']!.value as 'auto'|'original'|'adaptive'|'invert':'auto',app.appearance()),fontSize:Number(values['reader.fontSize']?.value??14),lineHeight:Number(values['reader.lineHeight']?.value??1.6),contentWidth:width==='comfortable'||width==='wide'?width:'full'};};
  const srcdoc=()=>bodyFrameDoc(mode(),{html:html()??'',text:props.draft.bodyText},{appearance:appearance(),themeVars:themeCssVars(app.theme(),{density:app.density()})});
- const from=()=>props.draft.fromOverride??app.identities().find(row=>row.id===props.draft.identityId)?.email??app.me()?.username??'';
+ const from=()=>props.draft.fromOverride??identity()?.email??app.me()?.username??'';
  return <section class={`reader ${css.root}`} data-testid="draft-preview">
   <header class="reader__header"><div class={css.title}><h2 class="reader__subject">{props.draft.subject||t('mail-no-subject')}</h2><span class={css.badge}>{t('mail-draft-notice')}</span></div>
    <div class="reader__meta"><div class="reader__address-line"><span class="reader__address-label">{t('mail-compose-from')}</span><span>{from()}</span></div><For each={['to','cc','bcc'] as const}>{field=><Show when={props.draft[field]}><div class="reader__address-line"><span class="reader__address-label">{t(`mail-compose-${field}`)}</span><span>{props.draft[field]}</span></div></Show>}</For></div>

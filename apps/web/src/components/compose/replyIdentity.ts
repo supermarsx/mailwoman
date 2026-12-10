@@ -49,6 +49,7 @@ export function parseHeaderPriority(value: unknown): HeaderSource[] {
 
 export interface FromCandidate {
   id: string;
+  submissionIdentityId?: string | null;
   email: string;
   isDefault?: boolean;
   /** Set on a variant: the id of the base identity it belongs to. */
@@ -96,6 +97,13 @@ export function stripPlusTag(address: string): string {
 
 export function defaultIdentity<T extends FromCandidate>(identities: readonly T[]): T | undefined {
   return identities.find((item) => item.isDefault && !item.variantOf) ?? identities.find((item) => item.isDefault) ?? identities.find((item) => !item.variantOf) ?? identities[0];
+}
+
+/** Older proxy drafts kept the provider ID. Prefer the saved base or default for that sender. */
+export function findComposeIdentity<T extends FromCandidate>(identities: readonly T[], id: string | undefined): T | undefined {
+  if (!id) return undefined;
+  return identities.find(item => item.id === id)
+    ?? defaultIdentity(identities.filter(item => item.submissionIdentityId === id));
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');

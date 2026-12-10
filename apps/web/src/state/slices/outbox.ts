@@ -262,24 +262,34 @@ export function createOutboxSlice(ctx: SliceContext): OutboxSlice {
     return refreshing;
   }
 
-  let identitiesRead=0;
+  let latestIdentityRead: Promise<void> | undefined;
+  let identityReadVersion = 0;
   async function loadIdentities(options?:{strict?:boolean; ifStarted?:boolean}): Promise<void> {
-    if(options?.ifStarted&&identitiesRead===0)return;
-    const read=++identitiesRead;
-    const acct = await resolveAccount();
-    if (acct === null) return;
-    try {
+    if (options?.ifStarted && !latestIdentityRead) return;
+    const version = ++identityReadVersion;
+    const read: Promise<void> = (async () => {
+      const acct = await resolveAccount();
+      if (acct === null) return;
       const res = await client.jmap(identityGet(acct), { composeIdentities: true });
-      if(read!==identitiesRead)return;
-      const unsupported=res.methodResponses.some(([name,args,id])=>id==='i'&&name==='error'&&args['type']==='unknownMethod');
-      if(unsupported){setIdentities([]);return;}
-      const result=responseFor<IdentityGetResponse>(res,'i');
-      if(result.accountId!==acct||!Array.isArray(result.list))throw new Error('Invalid Identity/get response');
+      if (version !== identityReadVersion) return;
+      const unsupported = res.methodResponses.some(([name, args, id]) => id === 'i' && name === 'error' && args['type'] === 'unknownMethod');
+      if (unsupported) { setIdentities([]); return; }
+      const result = responseFor<IdentityGetResponse>(res, 'i');
+      if (result.accountId !== acct || !Array.isArray(result.list)) throw new Error('Invalid Identity/get response');
       setIdentities([...result.list]);
-    } catch (cause) {
-      if(options?.strict)throw cause;
-      // Keep the last confirmed choices during a temporary request failure.
-      // An unsupported method above is the confirmed empty case.
+    })();
+    latestIdentityRead = read;
+
+    // A settings update can supersede initial discovery. Wait for the winning
+    // request so Compose never treats an interim empty picker as authoritative.
+    for (let pending = read;; pending = latestIdentityRead) {
+      try {
+        await pending;
+      } catch (cause) {
+        if (pending === latestIdentityRead && options?.strict) throw cause;
+        // Keep the last confirmed choices when an ordinary refresh fails.
+      }
+      if (pending === latestIdentityRead) return;
     }
   }
 

@@ -33,6 +33,114 @@ fn mock_upstreams() -> Option<Vec<String>> {
     Some(MOCK_UPSTREAMS.lock().unwrap().clone())
 }
 
+#[tokio::test]
+async fn native_compose_lists_local_profiles_without_extending_jmap_sender_authority() {
+    let owner = "compose-owner@example.test";
+    let alternate = "unverified@example.test";
+    let password = "test-password";
+    let mail = common::mock_imap::MockImap::start_drafts(owner, password).await;
+    let root = test_db::unique_dir("native-compose-identity");
+    unsafe {
+        std::env::set_var("MW_ENGINE_TLS", "plaintext");
+    }
+    let app = build_app(AppConfig {
+        db_path: root.join("db.sqlite").to_string_lossy().into(),
+        server_key_hex: Some(
+            "5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b".into(),
+        ),
+        web_dir: None,
+        cookie_secure: false,
+        mode: mw_server::ServerMode::Engine,
+        hardening: Default::default(),
+        security: mw_server::SecurityConfig {
+            upstream_default: Some(mail.url()),
+            ..Default::default()
+        },
+    })
+    .await
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let c = client();
+    let login: Value = c
+        .post(format!("{base}/api/login"))
+        .json(&json!({"username":owner,"password":password}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let account = login["accountId"].as_str().unwrap();
+    let authority = common::auth::storage_authority(&login);
+    c.post(format!("{base}/api/account/signatures"))
+        .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
+        .json(&json!({"name":"native","body":"Native signature","isDefault":false}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let row: Value = c
+        .post(format!("{base}/api/account/identities"))
+        .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
+        .json(&json!({"name":"Native profile","email":alternate,"signatureName":"native"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = row["id"].as_str().unwrap();
+    let query = json!({
+        "using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:submission"],
+        "methodCalls":[["Identity/get",{"accountId":account,"ids":null},"identity"]]
+    });
+    for profile_header in [None, Some("compose"), Some("compose-v2")] {
+        let mut read = c
+            .post(format!("{base}/jmap/api"))
+            .header(common::auth::STORAGE_AUTHORITY_HEADER, &authority)
+            .json(&query);
+        if let Some(header) = profile_header {
+            read = read.header("x-mailwoman-identity-profile", header);
+        }
+        let response: Value = read
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let rows = response["methodResponses"][0][1]["list"]
+            .as_array()
+            .unwrap_or_else(|| panic!("Identity/get: {response}"));
+        let primary = rows.iter().find(|row| row["email"] == owner).unwrap();
+        let profile = rows.iter().find(|row| row["id"] == id);
+        if profile_header == Some("compose-v2") {
+            assert_eq!(primary["submissionIdentityId"], primary["id"]);
+            let profile = profile.expect("Compose shows the saved profile");
+            assert_eq!(profile.get("submissionIdentityId"), Some(&Value::Null));
+            assert_eq!(profile["signatureText"], "Native signature");
+            assert_eq!(profile["replySignatureText"], "Native signature");
+        } else {
+            assert!(primary.get("submissionIdentityId").is_none());
+            assert!(
+                profile.is_none(),
+                "ordinary Identity/get exposes only authorized senders"
+            );
+        }
+    }
+}
+
 // The mock this test started last. The server under test signs in to it as
 // its configured upstream (`MW_UPSTREAM_DEFAULT`): a login can no longer name
 // one (t32-h9). Per thread, so tests running in parallel keep their own.

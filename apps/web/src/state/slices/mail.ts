@@ -3103,13 +3103,15 @@ export function createMailSlice(ctx: SliceContext): MailSlice {
     }
 
     const identity = input.identity ?? null;
-    const override = input.fromOverride === undefined ? null : await resolveSender(input.fromOverride, authority);
+    const addressToResolve = input.fromOverride ?? (identity?.submissionIdentityId === null ? identity.email : undefined);
+    const resolved = addressToResolve === undefined ? null : await resolveSender(addressToResolve, authority);
     requireCurrent();
-    const fromEmail = override?.email ?? identity?.email ?? user.username;
-    const fromName = override === null ? identity?.name ?? null : null;
-    const senderIdentityId = override === null ? identity?.id : override.identityId;
-    const replyTo = input.replyTo !== undefined ? input.replyTo : override === null ? identity?.replyTo : null;
-    const organization = override === null ? identity?.organization : null;
+    const useSavedProfile = input.fromOverride === undefined;
+    const fromEmail = resolved?.email ?? identity?.email ?? user.username;
+    const fromName = useSavedProfile ? identity?.name ?? null : null;
+    const senderIdentityId = resolved === null ? identity?.submissionIdentityId ?? identity?.id : resolved.identityId;
+    const replyTo = input.replyTo !== undefined ? input.replyTo : useSavedProfile ? identity?.replyTo : null;
+    const organization = useSavedProfile ? identity?.organization : null;
     if (replyTo && invalidRecipients(replyTo).length > 0) throw new Error(t('mail-send-bad-recipient', { count: invalidRecipients(replyTo).length, addresses: isolate(replyTo) }));
 
     // A scheduled send carries no undo hold, so a `sendAt` that is unreadable
