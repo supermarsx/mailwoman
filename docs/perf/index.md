@@ -1,11 +1,36 @@
 # Performance
 
-- [Build profile + leanness (26.19)](./build-profile.md)
-- [Policy matching measurements](./policy-matching.md)
+Use the deployment guides to tune a running installation. The measurements below describe the workload, build and environment used for each result.
+
+## Deploy and operate
+
+- [Performance modes](../admin/performance-modes.md)
+- [Scaling and capacity planning](../deploy/scaling.md)
+- [PostgreSQL tuning](../admin/postgresql-tuning.md)
+- [Latency metrics](../admin/latency-metrics.md)
+- [HTTP load harness and deployment acceptance](../deploy/load-testing.md)
+- [WebSocket load testing](../deploy/websocket-load-testing.md)
+
+## Client and server internals
+
 - [Mail cache coherence across replicas](./cache-coherence.md)
 - [Database pool sizing and acquisition telemetry](./database-pools.md)
+- [Web bootstrap](./web-bootstrap.md)
+- [Lazy mailbox panes](./lazy-mailbox-panes.md)
+- [List projection batching](./list-projection-batching.md)
 - [CPU dispatch and AVX-512](./cpu-dispatch.md)
-- [HTTP load harness and deployment acceptance](../deploy/load-testing.md)
+- [Policy matching measurements](./policy-matching.md)
+
+## Builds and bundle size
+
+- [Build profile + leanness (26.19)](./build-profile.md)
+- [Cargo source mirror](./cargo-source-mirror.md)
+- [Size-budget revisions](./size-budget-revision.md)
+
+## Benchmarks and fixture results
+
+- [Layered capacity investigations](./layered-capacity.md)
+- [October 2026 local HTTP baseline](./load-baseline-2026-10-26.md)
 - [Isolated transport smoke results (not application capacity)](./http-fixture-smoke.md)
 - [Real HTTP fixture smoke (not production capacity)](./http-real-fixture-smoke.md)
 - [Native multi-user and simulated-client fixtures](./native-http-fixtures.md)
@@ -16,4 +41,3 @@
 - [Generator and transport calibration](./generator-calibration.md)
 - [Coordinated multi-process generators](./coordinated-generator.md)
 - [Bounded guard snapshot](./guard-snapshot.md)
-- [Size-budget revisions (SPEC §23 — 26.9; SPEC §16 shells — 26.20; both — 2026-10-27 / t33)](./size-budget-revision.md)

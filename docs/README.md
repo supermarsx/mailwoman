@@ -126,10 +126,9 @@ and can replace a themed deployment after an unrelated app commit.
 - [`testing/coverage.md`](./testing/coverage.md),
   [`testing/mutation.md`](./testing/mutation.md) — the coverage ratchet and
   mutation harness.
-- [`engineering/`](./engineering/a11y-manual-checklist.md): history and UI-internals notes (accessibility checklist, load baseline, build history),
+- [`engineering/`](./engineering/a11y-manual-checklist.md): history and UI internals, including the accessibility checklist and build history,
   [`i18n.md`](./i18n.md).
-- [`perf/`](./perf/index.md) — build-profile and size-budget measurements, with their
-  methods stated.
+- [Performance](./perf/index.md) covers deployment tuning, client and server request paths, benchmarks, builds and bundle size.
 
 ## Project-level
 

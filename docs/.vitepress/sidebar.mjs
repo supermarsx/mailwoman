@@ -91,7 +91,7 @@ const administering=()=>{
    'admin/operational-incidents','admin/configuration-transfer','deploy/telemetry','deploy/scaling','deploy/load-testing','deploy/websocket-load-testing'])),
   group('Troubleshooting',list(['admin/troubleshooting'])),
  ];
- // Reference pages live under Reference, engineering pages under Engineering notes.
+ // Keep reference pages and the historical performance redirect out of More.
  const elsewhere=/^\/(admin|deploy)\/(settings|configuration|config-catalogue|erasure-coverage|scan-path-catalog|load-baseline-2026-10-26)$/;
  const placed=new Set(used);
  const more=[...dirItems('admin').filter(i=>!i.items),...dirItems('deploy',['deploy/proxy','deploy/upgrade-notes']).filter(i=>!i.items)]
@@ -106,6 +106,8 @@ const integrations=()=>group('Integrations and protocols',[...list(['integration
 const security=()=>group('Security model',dirItems('security',['security/audit-prep']));
 const changelog=()=>group('Changelog',dirItems('changelog').sort((a,b)=>b.text.localeCompare(a.text,undefined,{numeric:true})));
 
+const performance=()=>group('Performance',dirItems('perf'));
+
 // Engineering notes (collapsed, last).
 const engineering=()=>{
  const loose=readdirSync(root,{withFileTypes:true}).filter(e=>e.isFile()&&e.name.endsWith('.md')&&!isOverview(e.name))
@@ -113,8 +115,8 @@ const engineering=()=>{
   .map(f=>({text:title(f),link:linkOf(f)})).sort((a,b)=>a.text.localeCompare(b.text));
  const sub=(t,d,except)=>{const i=dirItems(d,except);return i.length?[group(t,i)]:[];};
  return group('Engineering notes',[
-  ...dirItems('engineering'),...loose,...list(['deploy/load-baseline-2026-10-26']),
-  ...sub('Testing','testing'),...sub('Performance','perf'),...sub('Security audit preparation','security/audit-prep'),
+  ...dirItems('engineering'),...loose,
+  ...sub('Testing','testing'),...sub('Security audit preparation','security/audit-prep'),
  ]);
 };
 
@@ -128,7 +130,7 @@ export function buildSidebar(){
  used.add('README.md');used.add('index.md');
  // Groups that claim pages run before the catch-alls (Administering's More, Engineering).
  const u=using(),a=administering(),s=security(),i=integrations(),r=reference(),c=changelog(),e=engineering();
- return [start,u,a,s,i,r,c,e].filter(g=>g.items.length);
+ return [start,u,a,s,i,r,performance(),c,e].filter(g=>g.items.length);
 }
 
 export function pageNavigation(sidebar) {

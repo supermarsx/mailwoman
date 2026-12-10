@@ -23,3 +23,13 @@ test('moved pages have no pager entry', () => {
   assert.equal(pages.get('index.md')?.prev, false);
   assert.equal([...pages.values()].at(-1)?.next, false);
 });
+
+test('performance has its own section and starts with its landing page', () => {
+  const sidebar = buildSidebar();
+  const performance = sidebar.find(section => section.text === 'Performance');
+  assert.equal(performance?.items[0]?.link, '/perf/');
+  assert.ok(performance.items.some(page => page.link === '/perf/database-pools'));
+  const engineering = sidebar.find(section => section.text === 'Engineering notes');
+  assert.ok(engineering?.items.every(section => section.text !== 'Performance'));
+  assert.equal(pageNavigation(sidebar).get('perf/index.md')?.next?.link, performance.items[1].link);
+});
