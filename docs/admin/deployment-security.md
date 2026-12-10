@@ -16,7 +16,7 @@ Each row has a **Check**, a **Status** (**Present**, **Review needed** or
 settings that change it. **Find a check** and **Status** filter the table;
 **Refresh assessment** reads it again. **Back to diagnostics** opens the
 **Diagnostics** screen. The same count of rows that need review appears on the
-**Security posture** tile of the Security centre **Overview**.
+**Security posture** tile of the Security centre **Overview**. Choose **Ignore** to hide a row in your own console. The choice is saved in your administrator preferences. Select **Ignored** and choose **Restore** to show the row again. The server still evaluates the check and other administrators keep their own view.
 
 Opening the tab needs **diagnostics.read** granted for all domains. The answer is
 not cached and contains no secrets, environment values or file paths.
@@ -29,9 +29,13 @@ not cached and contains no secrets, environment values or file paths.
 | **Inbound connection negotiation limits** | never (information) | listener limits, at start |
 | **HTTPS request** | your request did not reach the server over HTTPS, directly or through a trusted proxy | TLS on the server or at a trusted reverse proxy ([Reverse proxy](/deploy/reverse-proxy)) |
 | **Secure cookies** | session cookies would be sent without `Secure` | serving over HTTPS (an `https://` `MW_PUBLIC_URL`, or a trusted TLS proxy), or `MW_COOKIE_SECURE` |
+| **Administrator session cookies use Secure** | the console session cookie is configured without `Secure` | `MW_COOKIE_SECURE` |
+| **Client address forwarding trust** | the proxy configuration has warnings or forwarded headers were ignored on this request | trusted proxy and forwarded-header configuration ([Reverse proxy](/deploy/reverse-proxy)) |
 | **Strict transport security** | never; shown as information when the server sends no HSTS header | HTTPS configuration |
 | **Strict CSRF protection** | `MW_CSRF_STRICT` is off (the server's default) | `MW_CSRF_STRICT=true`; see [Hardening](/deploy/hardening) |
 | **Administrator session limits** | never (information: the idle and absolute limits in force) | **Console idle timeout**, **Console session limit** |
+| **Administrator confirmation lifetime (seconds)** | never (information: how long password confirmation remains valid) | application confirmation policy |
+| **API and MCP key expiry** | keys lack a required maximum lifetime, active keys have no expiry, or an active key's expiry cannot be read | **API key maximum lifetime** and each key's expiry |
 | **Enabled administrators without a second factor** | at least one enabled administrator has neither an authenticator app nor a passkey | each administrator: [Administrator authenticator](./authenticator.md) |
 | **Mailbox factor enrollment** | never (information: how many known accounts have a second factor) | [Two-factor & sign-in requirements](./security-center.md#two-factor-sign-in-requirements) |
 | **Sign-in retry delay (seconds)** | the delay is 0 | **Sign-in retry cooldown** ([`signin.retryCooldownSecs`](/admin/settings#signin.retrycooldownsecs)) |

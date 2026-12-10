@@ -1,15 +1,17 @@
 import {SearchInput} from '../../components/SearchInput.tsx';
-import { createSignal, onMount, Show, For, useContext, type JSX } from 'solid-js';
+import { createMemo, createSignal, onMount, Show, For, useContext, type JSX } from 'solid-js';
 import { adminRequest } from './shell/adminApi.ts';
 import { describeAdminError } from './shell/Feedback.tsx';
 import { DataTable } from './shell/DataTable.tsx';
 import { loadCatalog, t } from '../../i18n';
 import { ShellContext } from './shell/context.ts';
+import { useOptionalPersonalPreferences } from './shell/personalPreferences.tsx';
 import * as css from './admin.css.ts';
 import * as ux from './shell/ux.css.ts';
 
 export interface DeploymentCheck { id: string; status: 'pass'|'warning'|'info'; value: unknown; settings: string[] }
 export interface DeploymentAssessment { generatedAt: string; scope: string; checks: DeploymentCheck[]; limitations: string[] }
+const IGNORED_CHECKS = 'ignoredDeploymentChecks';
 /** The HTTP admission row's values in force now (console, environment or Auto), when the listener reports them. */
 function httpInForce(value: unknown): string {
   type Entry = { value?: number; source?: string };
@@ -24,13 +26,29 @@ function httpInForce(value: unknown): string {
 }
 export function DeploymentSecurity(props: { load?: () => Promise<DeploymentAssessment> }): JSX.Element {
   const shell=useContext(ShellContext);
+  const preferences=useOptionalPersonalPreferences();
   const [report,setReport]=createSignal<DeploymentAssessment>();
   const [busy,setBusy]=createSignal(true);const [error,setError]=createSignal('');
   const [query,setQuery]=createSignal('');const [status,setStatus]=createSignal('all');
-  async function reload():Promise<void>{setBusy(true);try{await loadCatalog('admin-http-limits');setReport(await(props.load??(async()=>(await adminRequest<DeploymentAssessment>('/security/deployment')).data))());setError('');}catch(e){setError(describeAdminError(e));}finally{setBusy(false);}}
-  onMount(()=>void reload());
+  async function reload():Promise<void>{setBusy(true);try{setReport(await(props.load??(async()=>(await adminRequest<DeploymentAssessment>('/security/deployment')).data))());setError('');}catch(e){setError(describeAdminError(e));}finally{setBusy(false);}}
+  onMount(()=>{void loadCatalog('admin-http-limits');void reload();});
   const title=(id:string):string=>t(`admin-deployment-check-${id}`);
-  const rows=():DeploymentCheck[] => report()?.checks.filter(row=>(status()==='all'||row.status===status())&&title(row.id).toLowerCase().includes(query().toLowerCase()))??[];
+  const ignored=createMemo(()=>{
+    const data=preferences?.data()[IGNORED_CHECKS];
+    return new Set<string>(Array.isArray(data)?data.filter((id):id is string=>typeof id==='string'):[]);
+  });
+  const ignoredCount=()=>report()?.checks.filter(row=>ignored().has(row.id)).length??0;
+  const rows=():DeploymentCheck[]=>{
+    const hidden=ignored(),selected=status(),term=query().toLowerCase();
+    return report()?.checks.filter(row=>(selected==='ignored'?hidden.has(row.id):
+      !hidden.has(row.id)&&(selected==='all'||row.status===selected))&&title(row.id).toLowerCase().includes(term))??[];
+  };
+  function toggleIgnored(id:string):void {
+    if(!preferences||preferences.loading()||preferences.error())return;
+    const hidden=new Set(ignored());
+    if(hidden.has(id))hidden.delete(id);else hidden.add(id);
+    void preferences.patch({[IGNORED_CHECKS]:[...hidden]});
+  }
   const details=(row:DeploymentCheck):string=>{
     const v=row.value as Record<string, string|number|boolean>;
     if(typeof row.value==='boolean')return t(row.value?'admin-deployment-yes':'admin-deployment-no');
@@ -43,11 +61,17 @@ export function DeploymentSecurity(props: { load?: () => Promise<DeploymentAsses
     <p class={css.note}>{t('admin-deployment-help')}</p>
     <div class={css.card}><div class={css.grid}>
       <label class="field">{t('admin-deployment-search')}<SearchInput  value={query()} onInput={e=>setQuery(e.currentTarget.value)}/></label>
-      <label class="field">{t('admin-deployment-status')}<select value={status()} onChange={e=>setStatus(e.currentTarget.value)}><For each={['all','pass','warning','info']}>{value=><option value={value}>{t(`admin-deployment-status-${value}`)}</option>}</For></select></label>
+      <label class="field">{t('admin-deployment-status')}<select value={status()} onChange={e=>setStatus(e.currentTarget.value)}><For each={['all','pass','warning','info']}>{value=><option value={value}>{t(`admin-deployment-status-${value}`)}</option>}</For><Show when={preferences}><option value="ignored">{t('admin-deployment-ignored-count',{count:ignoredCount()})}</option></Show></select></label>
     </div>
-    <DataTable caption={t('admin-deployment-title')} rows={rows()} rowKey={r=>r.id} state={busy()?'loading':error()?'error':'ready'} errorText={error()} onRetry={()=>void reload()} emptyText={t('admin-deployment-empty')} columns={[
+    <DataTable caption={t('admin-deployment-title')} rows={rows()} rowKey={r=>r.id} state={error()?'error':busy()&&!report()?'loading':'ready'} errorText={error()} onRetry={()=>void reload()} emptyText={t('admin-deployment-empty')}
+      {...(preferences?{rowActions:(row:DeploymentCheck)=>{
+        const hidden=()=>ignored().has(row.id);
+        return <button type="button" class="btn btn--ghost" disabled={preferences.loading()||!!preferences.error()}
+          aria-label={t(hidden()?'admin-deployment-restore-check':'admin-deployment-ignore-check',{name:title(row.id)})}
+          onClick={()=>toggleIgnored(row.id)}>{t(hidden()?'admin-deployment-restore':'admin-deployment-ignore')}</button>;
+      }}:{})} columns={[
       {id:'check',header:t('admin-deployment-check'),cell:r=>title(r.id)},
-      {id:'status',header:t('admin-deployment-status'),cell:r=>t(`admin-deployment-status-${r.status}`)},
+      {id:'status',header:t('admin-deployment-status'),cell:r=>t(`admin-deployment-status-${ignored().has(r.id)?'ignored':r.status}`)},
       {id:'value',header:t('admin-deployment-observed'),cell:details},
       {id:'settings',header:t('admin-deployment-settings'),cell:r=><Show when={shell?.can.can('settings.read')}><For each={r.settings}>{key=><p><a href={`#/settings/${encodeURIComponent(key)}`}>{key}</a></p>}</For></Show>},
     ]}/></div>

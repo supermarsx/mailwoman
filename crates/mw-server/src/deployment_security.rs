@@ -29,6 +29,55 @@ fn row(id: &'static str, status: &'static str, value: Value, settings: &[&'stati
         settings: settings.to_vec(),
     }
 }
+fn forwarding_trust(var: impl Fn(&str) -> Option<String>, ignored: bool) -> Check {
+    let result = crate::proxy_posture::validate_from(var);
+    let valid = result.is_ok();
+    let warnings = result.map_or(0, |warnings| warnings.len());
+    row(
+        "forwardingTrust",
+        if !valid || warnings > 0 || ignored {
+            "warning"
+        } else {
+            "info"
+        },
+        json!({"configurationValid":valid,"ignoredHeadersObserved":ignored,"warnings":warnings}),
+        &[],
+    )
+}
+
+async fn api_key_expiry_policy(state: &AppState) -> Result<Check, AdminApiError> {
+    let key = crate::settings_registry::API_KEY_MAX_LIFETIME_DAYS;
+    let days = value(state, key).await?.as_u64().unwrap_or(0);
+    let (scopes, limited) = state.store.api_key_posture_scopes().await?;
+    let mut without_expiry = 0;
+    let mut unknown = 0;
+    for raw in scopes {
+        let scope = raw
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<mw_oauth::Scope>(raw).ok());
+        match scope {
+            Some(scope) => match scope.expires_at {
+                None => without_expiry += 1,
+                Some(date) if chrono::DateTime::parse_from_rfc3339(&date).is_ok() => {}
+                Some(_) => unknown += 1,
+            },
+            None => unknown += 1,
+        }
+    }
+    Ok(row(
+        "apiKeyExpiryPolicy",
+        if days == 0 || without_expiry > 0 || unknown > 0 {
+            "warning"
+        } else if limited {
+            "info"
+        } else {
+            "pass"
+        },
+        json!({"maxLifetimeDays":days,"recordsWithoutExpiry":without_expiry,"unknownRecords":unknown,"countLimited":limited}),
+        &[key],
+    ))
+}
+
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
     r.admin_endpoint(
         Method::GET,
@@ -73,6 +122,7 @@ pub(crate) async fn checks(
     let cooldown = value(state, "signin.retryCooldownSecs").await?;
     let geo_scope = value(state, "security.signin.geoScope").await?;
     let geo_sessions = value(state, "security.signin.geoEnforceSessions").await?;
+    let key_expiry = api_key_expiry_policy(state).await?;
     let geo_ready = !matches!(
         mw_engine::security::country_lookup(None),
         mw_engine::security::CountryLookup::DatabaseUnavailable
@@ -149,6 +199,22 @@ pub(crate) async fn checks(
             json!(secure),
             &[],
         ),
+        // Console login and session rotation set Secure from this startup
+        // value. Webmail above also uses trusted request transport evidence.
+        row(
+            "adminSecureCookies",
+            if state.cookie_secure {
+                "pass"
+            } else {
+                "warning"
+            },
+            json!(state.cookie_secure),
+            &[],
+        ),
+        forwarding_trust(
+            crate::settings_registry::process_env,
+            crate::proxy_posture::forwarded_headers_ignored(),
+        ),
         row(
             "hsts",
             if state.external.hsts(headers, ext).is_some() {
@@ -185,6 +251,13 @@ pub(crate) async fn checks(
             posture["adminsWithoutFactor"].clone(),
             &[],
         ),
+        row(
+            "adminStepUpProof",
+            "info",
+            json!(crate::step_up::PROOF_TTL.as_secs()),
+            &[],
+        ),
+        key_expiry,
         row(
             "mailboxFactors",
             "info",
@@ -248,4 +321,34 @@ pub(crate) async fn checks(
             &[],
         ),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forwarding_trust_uses_configuration_and_observation_without_addresses() {
+        let report = forwarding_trust(
+            |name| match name {
+                "MW_PROXY_PROTOCOL" => Some("require".into()),
+                "MW_TRUSTED_PROXIES" => Some("10.21.30.0/24".into()),
+                _ => None,
+            },
+            true,
+        );
+        assert_eq!(report.status, "warning");
+        assert_eq!(report.value["configurationValid"], true);
+        assert_eq!(report.value["warnings"], 1);
+        assert_eq!(report.value["ignoredHeadersObserved"], true);
+        assert!(!report.value.to_string().contains("10.21.30.0"));
+
+        let invalid = forwarding_trust(
+            |name| (name == "MW_TRUSTED_PROXIES").then(|| "invalid-network-marker".into()),
+            false,
+        );
+        assert_eq!(invalid.status, "warning");
+        assert_eq!(invalid.value["configurationValid"], false);
+        assert!(!invalid.value.to_string().contains("invalid-network-marker"));
+    }
 }

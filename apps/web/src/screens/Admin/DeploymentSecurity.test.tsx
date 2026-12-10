@@ -1,9 +1,27 @@
 import { describe,it,expect,vi } from 'vitest';
-import { screen,fireEvent,within } from '@solidjs/testing-library';
+import { screen,fireEvent,within,waitFor } from '@solidjs/testing-library';
 import { DeploymentSecurity,type DeploymentAssessment } from './DeploymentSecurity.tsx';
 import { renderInShell,holding } from './shell/testkit.tsx';
+import { PersonalPreferencesProvider } from './shell/personalPreferences.tsx';
 const report:DeploymentAssessment={generatedAt:'2026-10-26T09:00:00Z',scope:'current-process-and-request',checks:[{id:'adminFactors',status:'warning',value:2,settings:[]},{id:'adminSessions',status:'info',value:{idleSeconds:1800,absoluteSeconds:43200},settings:['admin.session.idleSecs']},{id:'csrf',status:'pass',value:true,settings:[]}],limitations:['no-external-tls-or-firewall-probe','configured-worker-not-executed']};
 describe('deployment assessment',()=>{
+ it('saves an ignored check for this administrator and can restore it',async()=>{
+  const save=vi.fn(async(data:Record<string,unknown>)=>({data,etag:'"2"'}));
+  const api={load:async()=>({data:{locale:'en'},etag:'"1"'}),save};
+  renderInShell(()=><PersonalPreferencesProvider username="operator" api={api}><DeploymentSecurity load={async()=>report}/></PersonalPreferencesProvider>);
+  const name='Enabled administrators without a second factor';
+  const ignore=await screen.findByRole('button',{name:`Ignore ${name}`});
+  await waitFor(()=>expect(ignore).toBeEnabled());
+  fireEvent.click(ignore);
+  expect(screen.queryByText(name)).toBeNull();
+  await waitFor(()=>expect(save).toHaveBeenCalledWith({locale:'en',ignoredDeploymentChecks:['adminFactors']},'"1"'));
+  fireEvent.change(screen.getByLabelText('Status'),{target:{value:'ignored'}});
+  expect(screen.getByText(name)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:`Restore ${name}`}));
+  await waitFor(()=>expect(save).toHaveBeenLastCalledWith({locale:'en',ignoredDeploymentChecks:[]},'"2"'));
+  fireEvent.change(screen.getByLabelText('Status'),{target:{value:'all'}});
+  expect(screen.getByText(name)).toBeInTheDocument();
+ });
  it('distinguishes request ingress limits from response streams',async()=>{
   const snapshot={...report,checks:[{id:'httpAdmission',status:'info' as const,value:{connections:1024,requests:256,headerBytes:32768,headers:100,headerTimeoutMs:10000,bodyTimeoutMs:60000,http2Streams:32,shutdownTimeoutMs:30000},settings:[]}]};
   renderInShell(()=><DeploymentSecurity load={async()=>snapshot}/>);

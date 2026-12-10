@@ -94,6 +94,24 @@ fn device_row(row: &Row) -> RememberedDevice {
     }
 }
 impl Store {
+    /// Bounded credential-free sample for the deployment expiry assessment.
+    /// A missing projected scope here means that its expiry was not inspected.
+    pub async fn api_key_posture_scopes(&self) -> Result<(Vec<Option<String>>, bool), StoreError> {
+        let rows = q(
+            "SELECT CASE WHEN octet_length(scopes)<=8192 THEN scopes ELSE NULL END AS scope
+            FROM api_keys WHERE revoked_at IS NULL ORDER BY id LIMIT 257",
+        )
+        .fetch_all(&self.backend)
+        .await?;
+        let limited = rows.len() > 256;
+        let scopes = rows
+            .into_iter()
+            .take(256)
+            .map(|row| row.try_get_opt_string("scope"))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((scopes, limited))
+    }
+
     pub async fn security_posture_counts(
         &self,
         stale_before: &str,

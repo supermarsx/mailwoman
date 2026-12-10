@@ -34,6 +34,7 @@ async fn assessment_reports_actual_policy_without_secrets_and_requires_global_di
     for (key, value) in [
         ("signin.retryCooldownSecs", json!(0)),
         ("admin.session.idleSecs", json!(10000)),
+        ("security.apiKeys.maxLifetimeDays", json!(90)),
     ] {
         store
             .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
@@ -43,6 +44,29 @@ async fn assessment_reports_actual_policy_without_secrets_and_requires_global_di
                 global_locked: false,
                 updated_by: "fixture".into(),
                 updated_at: 1,
+            })
+            .await
+            .unwrap();
+    }
+    for (id, expiry, revoked) in [
+        ("unlimited-key-marker", None, false),
+        ("dated-key-marker", Some("2100-01-01T00:00:00Z"), false),
+        ("revoked-key-marker", None, true),
+        ("unknown-key-marker", Some("invalid-expiry"), false),
+    ] {
+        let mut scope = mw_oauth::Scope::read_only("test-account");
+        scope.expires_at = expiry.map(str::to_owned);
+        store
+            .put_api_key(&mw_store::ApiKeyRow {
+                id: id.into(),
+                key_prefix: id.into(),
+                key_hash: "unused-test-hash-marker".into(),
+                account_id: "test-account".into(),
+                scopes_json: serde_json::to_string(&scope).unwrap(),
+                unattended_send: false,
+                created_at: "2026-01-01T00:00:00Z".into(),
+                last_used_at: None,
+                revoked_at: revoked.then(|| "2026-01-02T00:00:00Z".into()),
             })
             .await
             .unwrap();
@@ -57,16 +81,23 @@ async fn assessment_reports_actual_policy_without_secrets_and_requires_global_di
         .unwrap();
     let endpoint = format!("{base}/admin/security/deployment");
     assert_eq!(client.get(&endpoint).send().await.unwrap().status(), 401);
-    assert_eq!(
-        client
-            .post(format!("{base}/admin/login"))
-            .json(&json!({"username":"root","password":secret}))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        200
-    );
+    let login = client
+        .post(format!("{base}/admin/login"))
+        .json(&json!({"username":"root","password":secret}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(login.status(), 200);
+    let cookie_prefix = format!("{}=", mw_admin::config::session_cookie_name());
+    let admin_cookie_secure = login
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .find(|cookie| cookie.starts_with(&cookie_prefix))
+        .expect("administrator session cookie")
+        .split(';')
+        .any(|attribute| attribute.trim().eq_ignore_ascii_case("secure"));
     let response = client
         .get(&endpoint)
         .header("x-forwarded-proto", "https")
@@ -79,16 +110,27 @@ async fn assessment_reports_actual_policy_without_secrets_and_requires_global_di
     assert!(!text.contains(secret));
     assert!(!text.contains(&"13".repeat(32)));
     assert!(!text.contains(path.to_string_lossy().as_ref()));
+    assert!(!text.contains("key-marker"));
     let report: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(report["scope"], "current-process-and-request");
     let checks = report["checks"].as_array().unwrap();
     let value = |id: &str| checks.iter().find(|row| row["id"] == id).unwrap()["value"].clone();
+    let status = |id: &str| checks.iter().find(|row| row["id"] == id).unwrap()["status"].clone();
     assert_eq!(
         value("https")["effectiveRequestHttps"],
         false,
         "untrusted header must not promote transport"
     );
     assert_eq!(value("secureCookies"), false);
+    assert_eq!(value("adminSecureCookies"), admin_cookie_secure);
+    assert_eq!(status("adminSecureCookies"), "warning");
+    assert_eq!(value("adminStepUpProof"), 300);
+    assert_eq!(value("forwardingTrust")["configurationValid"], true);
+    assert_eq!(status("apiKeyExpiryPolicy"), "warning");
+    assert_eq!(
+        value("apiKeyExpiryPolicy"),
+        json!({"maxLifetimeDays":90,"recordsWithoutExpiry":1,"unknownRecords":1,"countLimited":false}),
+    );
     assert_eq!(value("connectionNegotiation")["requiresRestart"], true);
     assert_eq!(
         value("connectionNegotiation")["source"],
