@@ -75,7 +75,7 @@ const ALL_TABLES: &str = "user_activity, assist_profile, assist_egress_grant, pe
     user_group_member, feature_profile, feature_profile_assignment, mail_user, \
     mail_user_account, signin_allow, usage_counter, usage_storage, config_snapshot, \
     maintenance_window, scheduled_task, job_run, diag_run, account_ban, metric_rollup, \
-    data_export, inbound_webhooks, webhook_nonce, dav_account, admin_webauthn_credentials, admin_recovery_codes";
+    data_export, selection_export, inbound_webhooks, webhook_nonce, dav_account, admin_webauthn_credentials, admin_recovery_codes";
 
 async fn truncate_pg(dsn: &str) {
     use sqlx::postgres::PgPoolOptions;
@@ -1097,6 +1097,10 @@ const NOT_MIGRATED_DELIBERATELY: &[(&str, &str)] = &[
     (
         "ephemeral_state",
         "0097: sealed ceremony state (an in-flight single sign-on redirect) that lives for minutes and is consumed once; it is sealed with the source server key and a person mid-flow starts again after a store move.",
+    ),
+    (
+        "selection_export",
+        "0136: ten-minute download manifests bound to the user's session and mailbox; users can prepare the same selection again on the destination.",
     ),
     (
         "settings_revision",
@@ -2225,8 +2229,9 @@ mod admin_controls_0033 {
             ("owner",'T',"!","po1-draft-owner"),("id",'T',"!","draft-copy"),("account_id",'T',"!","wire-account"),
             ("revision",'T',"~","revision-one"),("email_id",'T',"~","email-one"),("sealed_state",'B',"~","draft-state"),
             ("sealed_summary",'B',"~","draft-summary"),("updated_at",'I',"!",TS),("operation_id",'T',"!","operation-one"),
-            ("request_hash",'T',"!","request-hash"),("operation_state",'T',"!","saved"),
+            ("request_hash",'T',"!","request-hash"),("operation_state",'T',"!","uncertain"),
             ("sealed_pending_state",'B',"~","pending-state"),("sealed_pending_summary",'B',"~","pending-summary"),("cleanup_email_id",'T',"~","email-old"),
+            ("operation_message_id",'T',"~","<draft-operation@example.test>"),
         ]},
         NewTable {name:"personal_identity",copied:true,cols:&[
             ("owner_subject",'T',"!","po1-delivery-owner"),("id",'T',"!","owned-profile"),("name",'T',"=","Work"),("email",'T',"!","owner@example.test"),
@@ -2334,6 +2339,7 @@ mod admin_controls_0033 {
             ("connect_timeout_ms", 'I', "=5000", "3000"),
             ("max_channels", 'I', "=16", "8"),
             ("enabled", 'I', "=1", "0"),
+            ("require_hybrid_kex", 'I', "=0", "1"),
             ("created_by", 'T', "!", "admin:root"),
             ("created_at", 'I', "!", TS),
             ("updated_at", 'I', "!", TS),
@@ -2928,6 +2934,7 @@ mod admin_controls_0033 {
             ("status_reason", 'T', "~", "left"),
             ("expires_at", 'I', "~", "1769817600"),
             ("deleted_at", 'I', "~", "1769904000"),
+            ("access_identity", 'T', "~", "alice@example.test"),
         ]},
         NewTable { name: "mail_user_account", copied: true, cols: &[
             ("account_id", 'T', "!", "acct-2"),
@@ -4225,6 +4232,38 @@ mod admin_controls_0033 {
             NEW_TABLES.iter().filter(|t| t.copied).count(),
             NEW_TABLES.iter().filter(|t| !t.copied).count()
         );
+    }
+
+    #[tokio::test]
+    async fn migrate_store_carries_draft_without_a_legacy_confirmation_column() {
+        let src = seeded_source("mw-store-draft-legacy-src").await;
+        let (source, mut conn) = sqlite_conn(&src).await;
+        conn.exec(
+            "ALTER TABLE account_draft DROP COLUMN operation_message_id",
+            &[],
+        )
+        .await
+        .unwrap();
+        drop(conn);
+        source.close().await;
+
+        let dest_path = test_db::unique_file_path("mw-store-draft-legacy-dest", "dest.sqlite");
+        let dest_str = dest_path.to_string_lossy().to_string();
+        let dest = Store::open(&dest_str, key()).await.unwrap();
+        dest.migrate_from_sqlite(&src).await.unwrap();
+        drop(dest);
+        let (pool, conn) = sqlite_conn(&dest_str).await;
+        drop(conn);
+        let draft: (String, Option<String>) = sqlx::query_as(
+            "SELECT operation_id, operation_message_id FROM account_draft WHERE id = 'draft-copy'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(draft, ("operation-one".into(), None));
+        pool.close().await;
+        remove_sqlite_files(&src);
+        remove_sqlite_files(&dest_str);
     }
 
     #[tokio::test]

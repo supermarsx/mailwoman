@@ -131,7 +131,19 @@ struct TableSpec {
 }
 
 async fn copy_table(src: &Backend, tx: &mut Tx, spec: &TableSpec) -> Result<u64, StoreError> {
-    let rows = q(spec.select).fetch_all(src).await?;
+    // Older SQLite stores have no confirmation marker to carry. Keep their draft
+    // rows importable and use NULL for the column introduced in migration 0137.
+    let select = if spec.name == "account_draft"
+        && q("SELECT name FROM pragma_table_info('account_draft') WHERE name = 'operation_message_id'")
+            .fetch_optional(src)
+            .await?
+            .is_none()
+    {
+        "SELECT owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary,cleanup_email_id,NULL AS operation_message_id FROM account_draft"
+    } else {
+        spec.select
+    };
+    let rows = q(select).fetch_all(src).await?;
     let n = rows.len() as u64;
     for r in &rows {
         let mut query = q(spec.insert);
@@ -175,8 +187,8 @@ const TABLES: &[TableSpec] = &[
     // Verified durable realm subject and sealed editor bytes survive store copies.
     TableSpec {
         name: "account_draft",
-        select: "SELECT owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary,cleanup_email_id FROM account_draft",
-        insert: "INSERT INTO account_draft(owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary,cleanup_email_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+        select: "SELECT owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary,cleanup_email_id,operation_message_id FROM account_draft",
+        insert: "INSERT INTO account_draft(owner,id,account_id,revision,email_id,sealed_state,sealed_summary,updated_at,operation_id,request_hash,operation_state,sealed_pending_state,sealed_pending_summary,cleanup_email_id,operation_message_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
         map: |r| {
             vec![
                 t(r, "owner"),
@@ -193,6 +205,7 @@ const TABLES: &[TableSpec] = &[
                 ob(r, "sealed_pending_state"),
                 ob(r, "sealed_pending_summary"),
                 ot(r, "cleanup_email_id"),
+                ot(r, "operation_message_id"),
             ]
         },
     },
