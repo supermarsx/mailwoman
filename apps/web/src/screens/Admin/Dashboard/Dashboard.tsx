@@ -18,6 +18,8 @@ import { isolate, loadCatalog, t } from '../../../i18n';
 import { useOptionalPersonalPreferences } from '../shell/personalPreferences.tsx';
 import { dashboardPreferences, type DashboardPreferences, type DashboardWidgetId } from './preferences.ts';
 import { useShell } from '../shell/context.ts';
+import { adminSessionGeneration } from '../../../api/adminSession.ts';
+import { adminPageSnapshot, DASHBOARD_SNAPSHOT } from '../shell/readSnapshots.ts';
 import { findSection, SECTIONS } from '../shell/sections.ts';
 import { hrefFor, sectionPath } from '../shell/router.ts';
 import { isConsoleLocation } from '../../../api/adminPath.ts';
@@ -28,7 +30,7 @@ import { ChartCard } from '../shell/ChartCard.tsx';
 import { Feedback } from '../shell/Feedback.tsx';
 import { Icon } from '../shell/icons.tsx';
 import type { Capability } from '../shell/can.ts';
-import type { ChecklistItem, Dashboard as DashboardData } from '../../../api/admin/dashboard.ts';
+import type { ChecklistItem, Dashboard as DashboardData, DashboardResult } from '../../../api/admin/dashboard.ts';
 import { HealthPanel } from './HealthPanel.tsx';
 import { formatBytes, formatCount, formatDateTime, formatDuration } from './format.ts';
 import * as shell from '../shell/shell.css.ts';
@@ -91,7 +93,14 @@ export function Dashboard(): JSX.Element {
   onMount(() => void loadCatalog('admin-stats'));
   const preferences = useOptionalPersonalPreferences();
   const layout = () => dashboardPreferences(preferences?.data()['dashboard']);
-  const [resource, { refetch }] = createResource(() => shellCtx.services.loadDashboard());
+  const snapshot = adminPageSnapshot<DashboardResult>(shellCtx, DASHBOARD_SNAPSHOT);
+  const [resource, { refetch }] = createResource(async () => {
+    const epoch = adminSessionGeneration();
+    const value = await shellCtx.services.loadDashboard();
+    if (value.kind === 'ok') snapshot.save(value, epoch);
+    if (value.kind === 'error' && (value.status === 401 || value.status === 403)) snapshot.clear(epoch);
+    return value;
+  }, { initialValue: snapshot.read() });
   // Never `resource()` (t75): read while the timed refresh or the Refresh button
   // reloads, it suspends the console's page boundary and the whole dashboard is
   // swapped for the page skeleton and back. The last numbers stay while it reloads.

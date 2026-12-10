@@ -271,7 +271,7 @@ export function canOpenSection(section: SectionDef, can: Can): boolean {
 }
 
 /** The sections opened most (t99 measurements), prefetched when the console is idle. */
-export const COMMON_SECTIONS: readonly string[] = ['dashboard', 'settings', 'users', 'security', 'features', 'logs'];
+export const COMMON_SECTIONS: readonly string[] = ['dashboard', 'settings', 'users', 'security', 'features', 'logs', 'observability', 'diagnostics'];
 
 /** Start loading a section's code (hover, focus, idle). Idempotent; a failure is left to the real open. */
 export function preloadSection(id: string, sections: readonly SectionDef[] = SECTIONS): void {

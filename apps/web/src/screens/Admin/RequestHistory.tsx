@@ -10,10 +10,13 @@
 // While a new window loads, the last render stays (dimmed) and the controls stay
 // put; skeletons the size of the final cards stand in only for the first load.
 
-import {createResource,createSignal,createEffect,on,onMount,For,Show,onCleanup,type JSX} from 'solid-js';
+import {createResource,createSignal,createEffect,on,onMount,For,Show,onCleanup,useContext,type JSX} from 'solid-js';
 import {loadRequestHistory,loadNotFoundPaths,type RequestHistory as History,type NotFoundPaths,type RequestHistoryRange} from '../../api/admin/requestHistory.ts';
 import {t,loadCatalog,formatNumber} from '../../i18n';
 import {AdminProblemError} from './shell/adminApi.ts';
+import {ShellContext} from './shell/context.ts';
+import {adminPageSnapshot} from './shell/readSnapshots.ts';
+import {adminSessionGeneration} from '../../api/adminSession.ts';
 import {StatTile} from './shell/StatTile.tsx';
 import {ChartCard,ChartSkeleton,TableCard,TableSkeleton,TileSkeleton,type ChartTable} from './shell/ChartCard.tsx';
 import {LineChart,type LineSeries} from './shell/LineChart.tsx';
@@ -45,7 +48,8 @@ function latencyPeak(value:History):{value:number|null;resolution:number} {
  return {value:peak,resolution:Math.max(0,...value.series.filter(p=>p.p95Ms===peak).map(p=>p.p95ResolutionMs??0))};
 }
 type PathsResult={value:NotFoundPaths}|{denied:boolean};
-type Loaded={data:History;previous?:History|undefined;paths:PathsResult}|{failed:true};
+type Loaded={data:History}|{failed:true};
+const REQUEST_HISTORY_SNAPSHOT=Symbol('request-history-default');
 
 export interface HistoryController {
  selection:()=>string;
@@ -71,27 +75,45 @@ export function createRequestHistory(options:{refreshToken?:()=>unknown}={}):His
  const [from,setFrom]=createSignal(historyLocalInput(Date.now()/1000-3600));
  const [to,setTo]=createSignal(historyLocalInput(Date.now()/1000));
  const [validation,setValidation]=createSignal('');
+ const shell=useContext(ShellContext);
+ const snapshot=adminPageSnapshot<History>(shell,REQUEST_HISTORY_SNAPSHOT);
+ const cached=snapshot.read();
  let controller:AbortController|undefined;
  onCleanup(()=>controller?.abort());
- const [result]=createResource(request,async (query):Promise<Loaded>=>{
-  controller?.abort();controller=new AbortController();
-  const signal=controller.signal;
-  // Top paths need Observability read; a Dashboard-only reader still gets the counts.
-  const paths:Promise<PathsResult>=loadNotFoundPaths(query.range,signal).then(value=>({value}),(error:unknown)=>({denied:error instanceof AdminProblemError&&error.status===403}));
-  const before=(range:RequestHistoryRange)=>loadRequestHistory(previousWindow(range),signal).then(v=>comparable(v.coverage)?v:undefined,()=>undefined);
-  // The window itself is always requested first, then the one before it.
-  const main=loadRequestHistory(query.range,signal);
-  const early=query.range?before(query.range):undefined;
-  try {
-   const data=await main;
-   const previous=await (early??before({from:data.from,to:data.to}));
-   return {data,previous:comparable(data.coverage)?previous:undefined,paths:await paths};
+ const [result]=createResource(request,async(query):Promise<Loaded>=>{
+  controller?.abort();
+  const requestController=new AbortController();
+  controller=requestController;
+  const epoch=adminSessionGeneration();
+  try{
+   const data=await loadRequestHistory(query.range,requestController.signal);
+   if(!query.range&&!requestController.signal.aborted)snapshot.save(data,epoch);
+   return {data};
+  }catch(error){
+   if(error instanceof AdminProblemError&&(error.status===401||error.status===403))snapshot.clear(epoch);
+   return {failed:true};
   }
-  catch { void paths; void early; return {failed:true as const}; }
- });
+ },{initialValue:cached?{data:cached}:undefined});
  const latest=()=>resourceValue(result);
- const ok=()=>{const v=latest();return v&&'data' in v?v:undefined;};
- const maxRange=()=>ok()?.data.policy.maxRangeSeconds??2592000;
+ const ok=()=>{const v=latest();return v&&'data' in v?v.data:undefined;};
+ // Comparison and path detail follow the primary series without delaying it.
+ const fresh=()=>result.loading?undefined:ok();
+ const [comparison]=createResource(fresh,async data=>{
+  try{
+   const value=await loadRequestHistory(previousWindow(request().range??data),controller?.signal);
+   return {data,value:comparable(data.coverage)&&comparable(value.coverage)?value:undefined};
+  }catch{return {data,value:undefined};}
+ });
+ const [topPaths]=createResource(()=>!shell||shell.can.can('observability.read')?fresh():undefined,async data=>{
+  const range=request().range??{from:data.from,to:data.to};
+  const value=await loadNotFoundPaths(range,controller?.signal).then(
+   (result):PathsResult=>({value:result}),
+   (error:unknown):PathsResult=>({denied:error instanceof AdminProblemError&&error.status===403}),
+  );
+  return {data,value};
+ });
+ const matchedPaths=()=>{const value=resourceValue(topPaths);return value&&value.data===ok()?value.value:undefined;};
+ const maxRange=()=>ok()?.policy.maxRangeSeconds??2592000;
  function reload():void {
   setValidation('');
   if(selection()==='custom'){
@@ -108,10 +130,10 @@ export function createRequestHistory(options:{refreshToken?:()=>unknown}={}):His
   from,setFrom,to,setTo,validation,reload,
   loading:()=>result.loading,
   failed:()=>{const v=latest();return !!v&&'failed' in v;},
-  data:()=>ok()?.data,
-  previous:()=>ok()?.previous,
-  paths:()=>{const v=ok()?.paths;return v&&'value' in v?v.value:undefined;},
-  pathsFailed:()=>{const v=ok()?.paths;return v!==undefined&&'denied' in v&&!v.denied;},
+  data:ok,
+  previous:()=>{const value=resourceValue(comparison);return value&&value.data===ok()?value.value:undefined;},
+  paths:()=>{const v=matchedPaths();return v&&'value' in v?v.value:undefined;},
+  pathsFailed:()=>{const v=matchedPaths();return v!==undefined&&'denied' in v&&!v.denied;},
   maxRange,
  };
 }

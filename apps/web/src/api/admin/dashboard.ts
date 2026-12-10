@@ -139,11 +139,13 @@ export type DashboardResult =
 export type DashboardLoader = () => Promise<DashboardResult>;
 
 /** The production loader: `GET <base>/admin/dashboard`. */
-export function createDashboardLoader(base = basePath()): DashboardLoader {
+export function createDashboardLoader(base = basePath(), view?: 'statistics'): DashboardLoader {
   return async () => {
     let res: Response;
     try {
-      res = await apiFetch(adminUrl('/dashboard', base), { credentials: 'same-origin' });
+      res = await apiFetch(adminUrl(view ? '/dashboard?view=statistics' : '/dashboard', base), {
+        credentials: 'same-origin',
+      });
     } catch {
       return { kind: 'error', status: null };
     }

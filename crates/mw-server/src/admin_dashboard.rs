@@ -30,6 +30,17 @@ struct HealthQuery {
     fresh: Option<String>,
 }
 
+#[derive(serde::Deserialize, Default)]
+struct DashboardQuery {
+    view: Option<String>,
+}
+
+impl DashboardQuery {
+    fn statistics(&self) -> bool {
+        self.view.as_deref() == Some("statistics")
+    }
+}
+
 /// `GET /admin/dashboard/health[?fresh=1]` — the Health panel alone, so it can
 /// reload in place. Needs Dashboard read access for all domains (it describes
 /// the whole server).
@@ -140,10 +151,24 @@ async fn active_webmail_sessions(
     Ok(count)
 }
 
+async fn bounded_session_count(
+    state: &AppState,
+    snapshot: &mw_store::diag::DashboardSnapshot,
+    scope: Option<&BTreeSet<String>>,
+) -> Result<u64, &'static str> {
+    tokio::time::timeout(
+        Duration::from_millis(800),
+        active_webmail_sessions(state, snapshot, scope),
+    )
+    .await
+    .unwrap_or(Err("Session count query budget was exceeded."))
+}
+
 async fn summary(
     State(state): State<AppState>,
     ctx: AdminCtx,
     plugins: Option<Extension<crate::plugins::PluginRegistry>>,
+    Query(query): Query<DashboardQuery>,
 ) -> Result<Response, AdminApiError> {
     let work = async {
         let now = std::time::SystemTime::now()
@@ -151,34 +176,64 @@ async fn summary(
             .unwrap_or_default()
             .as_secs() as i64;
         let global = ctx.has_unscoped(C::DashboardRead);
-        let snapshot = state.store.dashboard_snapshot(now, global).await?;
+        let statistics = query.statistics();
         let scope = ctx.domain_filter(C::DashboardRead);
-        let store = if global {
-            Some(state.store.store_diagnostics().await?)
-        } else {
-            None
+        let snapshot = async {
+            if statistics {
+                state.store.dashboard_statistics_snapshot(now, global).await
+            } else {
+                state.store.dashboard_snapshot(now, global).await
+            }
         };
-        let health = if global {
-            Some(crate::health_probes::health(&state, plugins.as_ref().map(|e| &e.0), false).await)
+        let storage = async {
+            if !global {
+                return Ok(None);
+            }
+            if statistics {
+                return state.store.dashboard_storage_sizes().await.map(Some);
+            }
+            let diag = state.store.store_diagnostics().await?;
+            Ok(Some(mw_store::diag::DashboardStorage {
+                db_bytes: diag.db_bytes,
+                wal_bytes: diag.wal_bytes,
+            }))
+        };
+        let health = async {
+            if global {
+                Some(
+                    crate::health_probes::health(&state, plugins.as_ref().map(|e| &e.0), false)
+                        .await,
+                )
+            } else {
+                None
+            }
+        };
+        let (snapshot, store, health, session_count) = if statistics {
+            let counters = async {
+                let snapshot = snapshot.await?;
+                let count = bounded_session_count(&state, &snapshot, scope).await;
+                Ok::<_, mw_store::StoreError>((snapshot, count))
+            };
+            // These are independent reads. Keep account-session validation
+            // tied to its snapshot while allowing health and sizes to overlap.
+            let ((snapshot, count), store, health) = tokio::try_join!(counters, storage, async {
+                Ok::<_, mw_store::StoreError>(health.await)
+            })?;
+            (snapshot, store, health, count)
         } else {
-            None
+            let snapshot = snapshot.await?;
+            let store = storage.await?;
+            let health = health.await;
+            let count = bounded_session_count(&state, &snapshot, scope).await;
+            (snapshot, store, health, count)
         };
         let search_bytes = health
             .as_ref()
             .and_then(|h| h["components"]["search"]["metrics"]["bytes"].as_u64());
         let mut unavailable = serde_json::Map::new();
-        let active_sessions = match tokio::time::timeout(
-            Duration::from_millis(800),
-            active_webmail_sessions(&state, &snapshot, scope),
-        )
-        .await
-        {
-            Ok(Ok(count)) => Some(count),
-            result => {
-                let reason = match result {
-                    Ok(Err(reason)) => reason,
-                    _ => "Session count query budget was exceeded.",
-                };
+        let active_sessions = match session_count {
+            Ok(count) => Some(count),
+            Err(reason) => {
                 unavailable.insert("counts.activeSessions".into(), json!(reason));
                 None
             }
@@ -200,6 +255,9 @@ async fn summary(
                 "recentAudit",
                 "counts.activeAdminSessions",
             ] {
+                if statistics && matches!(key, "traffic" | "recentAudit") {
+                    continue;
+                }
                 unavailable.insert(
                     key.into(),
                     json!("Requires Dashboard read access for all domains."),
@@ -207,7 +265,7 @@ async fn summary(
             }
         }
         let mut audit = Vec::new();
-        if global {
+        if global && !statistics {
             let mut projection =
                 crate::audit_projection::Projection::new(&state.store, &ctx, C::DashboardRead);
             for a in snapshot.audit.iter().take(10) {
@@ -240,14 +298,14 @@ async fn summary(
                 if let Some(value)=projection.decorate(&row,json!({"id":a.id,"ts":ts,"actor":a.actor,"action":a.action,"target":a.target})).await? {audit.push(value);}
             }
         }
-        let domains = snapshot
-            .domains
-            .iter()
-            .filter(|d| scope.is_none_or(|s| s.contains(&d.name)))
-            .collect::<Vec<_>>();
-        let checklist = if snapshot.limited.contains("domains") {
+        let checklist = if statistics || snapshot.limited.contains("domains") {
             Vec::new()
         } else {
+            let domains = snapshot
+                .domains
+                .iter()
+                .filter(|d| scope.is_none_or(|s| s.contains(&d.name)))
+                .collect::<Vec<_>>();
             // Console locations follow `MW_ADMIN_PATH`: the web only renders a
             // checklist link whose href is under the console path in force.
             let domains_href = mw_admin::config::admin_route("/domains");
@@ -259,7 +317,7 @@ async fn summary(
         };
         // t96: a missing or stale country database while a country policy is
         // active (sign-ins are refused, or classified from old data).
-        let warnings = if global {
+        let warnings = if global && !statistics {
             crate::geoip::dashboard_warnings(&state).await
         } else {
             Vec::new()
@@ -270,7 +328,7 @@ async fn summary(
             "counts":totals,"security":null,
             "storage":store.as_ref().map(|s|json!({"dbBytes":s.db_bytes,"walBytes":s.wal_bytes,"searchIndexBytes":search_bytes,"dataVolume":null})),
             "health":health,
-            "traffic":global.then(||json!({"windowMins":60,"series":crate::http_metrics::traffic_series()})),
+            "traffic":(global && !statistics).then(||json!({"windowMins":60,"series":crate::http_metrics::traffic_series()})),
             "recentAudit":audit,"blockedAccounts":null,"warnings":warnings,"checklist":checklist,"unavailable":unavailable});
         Ok::<_, AdminApiError>(([(header::CACHE_CONTROL, "no-store")], Json(value)).into_response())
     };
@@ -288,6 +346,21 @@ async fn summary(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_statistics_query_opts_in_to_the_lightweight_dashboard() {
+        for (uri, statistics) in [
+            ("/dashboard", false),
+            ("/dashboard?view=full", false),
+            ("/dashboard?fresh=1", false),
+            ("/dashboard?view=statistics", true),
+        ] {
+            let Query(query) =
+                Query::<DashboardQuery>::try_from_uri(&uri.parse().unwrap()).unwrap();
+            assert_eq!(query.statistics(), statistics);
+        }
+    }
+
     #[test]
     fn counts_canonicalize_aliases_filter_domains_and_refuse_truncated_totals() {
         use mw_store::diag::{DashboardDomain, DashboardSnapshot};

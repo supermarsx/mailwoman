@@ -10,6 +10,18 @@ const complete=():History=>({...sample(),series:[{...sample().series[0]!,notFoun
 /** The selected windows, without the "previous period" request that follows each (t106). */
 const windows=()=>vi.mocked(loadRequestHistory).mock.calls.filter((_,i)=>i%2===0).map(c=>c[0]);
 beforeEach(()=>{vi.mocked(loadRequestHistory).mockReset();vi.mocked(loadRequestHistory).mockResolvedValue(sample());vi.mocked(loadNotFoundPaths).mockReset();vi.mocked(loadNotFoundPaths).mockResolvedValue(noPaths());});
+it('shows current traffic while comparison and path requests are still pending',async()=>{
+ let finishComparison!:(value:History)=>void;
+ let finishPaths!:(value:NotFoundPaths)=>void;
+ vi.mocked(loadRequestHistory).mockResolvedValueOnce(complete())
+  .mockReturnValueOnce(new Promise(resolve=>{finishComparison=resolve;}));
+ vi.mocked(loadNotFoundPaths).mockReturnValueOnce(new Promise(resolve=>{finishPaths=resolve;}));
+ render(()=><RequestHistory/>);
+ expect(await screen.findByTestId('tile-requests')).toHaveTextContent('2');
+ expect(screen.queryByTestId('not-found-paths')).toBeNull();
+ finishComparison(complete());
+ finishPaths(noPaths());
+});
 it.each(['current','previous'] as const)('suppresses every comparison when the %s request window has insufficient coverage',async(partial)=>{
  const current=complete();const previous=complete();
  (partial==='current'?current:previous).coverage.observedSeconds=60;
@@ -24,14 +36,15 @@ it.each(['current','previous'] as const)('checks independent 404 coverage in the
  vi.mocked(loadRequestHistory).mockResolvedValueOnce(current).mockResolvedValueOnce(previous);
  render(()=><RequestHistory/>);
  const requests=await screen.findByTestId('tile-requests');
- expect(requests.querySelector('[data-delta]')).not.toBeNull();
+ await waitFor(()=>expect(requests.querySelector('[data-delta]')).not.toBeNull());
  expect(screen.getByTestId('tile-not-found').querySelector('[data-delta]')).toBeNull();
 });
 it('compares 404 totals when both tracking windows are covered',async()=>{
  const current=complete();current.series[0]!.notFound=2;
  vi.mocked(loadRequestHistory).mockResolvedValueOnce(current).mockResolvedValueOnce(complete());
  render(()=><RequestHistory/>);
- expect((await screen.findByTestId('tile-not-found')).querySelector('[data-delta]')).toHaveTextContent('Up 100%');
+ const tile=await screen.findByTestId('tile-not-found');
+ await waitFor(()=>expect(tile.querySelector('[data-delta]')).toHaveTextContent('Up 100%'));
 });
 it.each([{now:0,prior:10,resolution:1,text:'<1 ms',delta:false},{now:0.5,prior:10,resolution:1,text:'<1 ms',delta:false},{now:10,prior:0,resolution:1,text:'10 ms',delta:false},{now:10,prior:9.5,resolution:1,text:'10 ms',delta:false},{now:20,prior:10,resolution:1,text:'20 ms',delta:true}])('preserves peak resolution and comparison precision: $now vs $prior',async({now,prior,resolution,text,delta})=>{
  const current=complete();const previous=complete();
@@ -41,6 +54,7 @@ it.each([{now:0,prior:10,resolution:1,text:'<1 ms',delta:false},{now:0.5,prior:1
  render(()=><RequestHistory/>);
  const tile=await screen.findByTestId('tile-p95');
  expect(tile).toHaveTextContent(text);
+ await waitFor(()=>expect(screen.getByTestId('tile-requests').querySelector('[data-delta]')).not.toBeNull());
  expect(tile.querySelector('[data-delta]')!==null).toBe(delta);
 });
 it('uses the coarsest resolution of tied peak points instead of the first point alone',async()=>{

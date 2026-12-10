@@ -142,6 +142,19 @@ async fn dashboard_is_real_bounded_and_scope_filtered() {
     assert!(data["unavailable"].get("counts.activeSessions").is_none());
     assert!(!data["recentAudit"].as_array().unwrap().is_empty());
     assert!(data["recentAudit"][0]["id"].is_string());
+    let response = root
+        .get(format!("{base}/admin/dashboard?view=statistics"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let statistics: Value = response.json().await.unwrap();
+    assert_eq!(statistics["counts"], data["counts"]);
+    assert!(statistics["health"]["dbPingMs"].is_number());
+    assert_eq!(statistics["recentAudit"], json!([]));
+    assert!(statistics["traffic"].is_null());
     let role: Value = root
         .post(format!("{base}/admin/roles"))
         .json(&json!({"name":"Dashboard reader","capabilities":["dashboard.read","audit.read","audit.export"]}))
@@ -191,6 +204,19 @@ async fn dashboard_is_real_bounded_and_scope_filtered() {
     }
     assert_eq!(data["recentAudit"], json!([]));
     assert!(!data.to_string().contains("other.example"));
+    let scoped_statistics: Value = scoped
+        .get(format!("{base}/admin/dashboard?view=statistics"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(scoped_statistics["counts"], data["counts"]);
+    assert!(scoped_statistics["health"].is_null());
+    assert!(!scoped_statistics.to_string().contains("other.example"));
     // Both JSON and export must scope by the changed target, not the actor.
     let audit: Value = scoped
         .get(format!("{base}/admin/audit?limit=1000"))

@@ -78,6 +78,17 @@ pub struct DashboardSessionClock {
     pub last_activity: String,
 }
 
+struct DashboardExtras {
+    audit: bool,
+    admin_sessions: bool,
+    enabled_admins: bool,
+}
+
+pub struct DashboardStorage {
+    pub db_bytes: Option<u64>,
+    pub wal_bytes: Option<u64>,
+}
+
 impl Store {
     /// Count real signed-in sessions separately from private linked contexts.
     /// A stale link must not make an otherwise healthy session count unavailable.
@@ -99,6 +110,40 @@ impl Store {
         &self,
         now: i64,
         global: bool,
+    ) -> Result<DashboardSnapshot, StoreError> {
+        self.dashboard_snapshot_with(
+            now,
+            DashboardExtras {
+                audit: global,
+                admin_sessions: true,
+                enabled_admins: true,
+            },
+        )
+        .await
+    }
+
+    /// The statistics view consumes current account/session counts and shares
+    /// the dashboard's bounded alias and domain inputs. It has no audit feed.
+    pub async fn dashboard_statistics_snapshot(
+        &self,
+        now: i64,
+        global: bool,
+    ) -> Result<DashboardSnapshot, StoreError> {
+        self.dashboard_snapshot_with(
+            now,
+            DashboardExtras {
+                audit: false,
+                admin_sessions: global,
+                enabled_admins: false,
+            },
+        )
+        .await
+    }
+
+    async fn dashboard_snapshot_with(
+        &self,
+        now: i64,
+        extras: DashboardExtras,
     ) -> Result<DashboardSnapshot, StoreError> {
         let mut limited = BTreeSet::new();
         let rows=q("SELECT name,enabled,preferred,CAST(CASE WHEN upstream_json IN ('{}','null','') THEN 0 ELSE 1 END AS BIGINT) AS configured FROM domains ORDER BY name LIMIT ?1").bind((ROW_LIMIT+1) as i64).fetch_all(&self.backend).await?;
@@ -159,7 +204,7 @@ impl Store {
             .filter(|r| r.get_i64("seen_at") >= now.saturating_sub(7 * 86400))
             .map(|r| r.get_string("address"))
             .collect();
-        let rows = if global {
+        let rows = if extras.audit {
             q("SELECT id,ts,actor,actor_kind,action,target,detail_json FROM audit_log ORDER BY ts DESC LIMIT ?1").bind((AUDIT_LIMIT+1) as i64).fetch_all(&self.backend).await?
         } else {
             Vec::new()
@@ -180,12 +225,19 @@ impl Store {
                 detail: r.get_string("detail_json"),
             })
             .collect();
-        let admin_count=q("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN expires_at>?1 AND absolute_expires_at>?1 THEN 1 ELSE 0 END),0) AS live FROM (SELECT expires_at,absolute_expires_at FROM admin_sessions LIMIT ?2) dashboard_rows").bind(now).bind((ROW_LIMIT+1) as i64).fetch_one(&self.backend).await?;
-        let active_admin_sessions = (admin_count.get_i64("total") <= ROW_LIMIT as i64)
-            .then_some(admin_count.get_i64("live") as u64);
-        let admins=q("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN disabled=0 THEN 1 ELSE 0 END),0) AS live FROM (SELECT disabled FROM admin_account LIMIT ?1) dashboard_rows").bind((ROW_LIMIT+1) as i64).fetch_one(&self.backend).await?;
-        let enabled_admins =
-            (admins.get_i64("total") <= ROW_LIMIT as i64).then_some(admins.get_i64("live") as u64);
+        let active_admin_sessions = if extras.admin_sessions {
+            let admin_count=q("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN expires_at>?1 AND absolute_expires_at>?1 THEN 1 ELSE 0 END),0) AS live FROM (SELECT expires_at,absolute_expires_at FROM admin_sessions LIMIT ?2) dashboard_rows").bind(now).bind((ROW_LIMIT+1) as i64).fetch_one(&self.backend).await?;
+            (admin_count.get_i64("total") <= ROW_LIMIT as i64)
+                .then_some(admin_count.get_i64("live") as u64)
+        } else {
+            None
+        };
+        let enabled_admins = if extras.enabled_admins {
+            let admins=q("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN disabled=0 THEN 1 ELSE 0 END),0) AS live FROM (SELECT disabled FROM admin_account LIMIT ?1) dashboard_rows").bind((ROW_LIMIT+1) as i64).fetch_one(&self.backend).await?;
+            (admins.get_i64("total") <= ROW_LIMIT as i64).then_some(admins.get_i64("live") as u64)
+        } else {
+            None
+        };
         Ok(DashboardSnapshot {
             domains,
             aliases,
@@ -199,6 +251,44 @@ impl Store {
         })
     }
 
+    /// Read current sizes without the ping, pool or migration diagnostics.
+    pub async fn dashboard_storage_sizes(&self) -> Result<DashboardStorage, StoreError> {
+        match &self.backend {
+            Backend::Sqlite(_) => {
+                let rows = q("PRAGMA database_list").fetch_all(&self.backend).await?;
+                let path = rows
+                    .iter()
+                    .find(|r| r.get_string("name") == "main")
+                    .map(|r| r.get_string("file"))
+                    .filter(|p| !p.is_empty());
+                let db_bytes = path
+                    .as_ref()
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len());
+                let wal_bytes =
+                    path.as_ref()
+                        .and_then(|p| match std::fs::metadata(format!("{p}-wal")) {
+                            Ok(m) => Some(m.len()),
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
+                            Err(_) => None,
+                        });
+                Ok(DashboardStorage {
+                    db_bytes,
+                    wal_bytes,
+                })
+            }
+            Backend::Postgres(_) => {
+                let size = q("SELECT pg_database_size(current_database())")
+                    .fetch_scalar_i64(&self.backend)
+                    .await?;
+                Ok(DashboardStorage {
+                    db_bytes: u64::try_from(size).ok(),
+                    wal_bytes: None,
+                })
+            }
+        }
+    }
+
     pub async fn store_diagnostics(&self) -> Result<StoreDiagnostics, StoreError> {
         let start = std::time::Instant::now();
         q("SELECT 1").fetch_one(&self.backend).await?;
@@ -206,50 +296,27 @@ impl Store {
         let migration_applied = q("SELECT COUNT(*) FROM _sqlx_migrations WHERE success=TRUE")
             .fetch_scalar_i64(&self.backend)
             .await?;
-        let (backend, pool_size, pool_idle, db_bytes, wal_bytes, migration_expected) =
-            match &self.backend {
-                Backend::Sqlite(pool) => {
-                    let rows = q("PRAGMA database_list").fetch_all(&self.backend).await?;
-                    let path = rows
-                        .iter()
-                        .find(|r| r.get_string("name") == "main")
-                        .map(|r| r.get_string("file"))
-                        .filter(|p| !p.is_empty());
-                    let db = path
-                        .as_ref()
-                        .and_then(|p| std::fs::metadata(p).ok())
-                        .map(|m| m.len());
-                    let wal =
-                        path.as_ref()
-                            .and_then(|p| match std::fs::metadata(format!("{p}-wal")) {
-                                Ok(m) => Some(m.len()),
-                                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
-                                Err(_) => None,
-                            });
-                    let pinned = pool.pin().await;
-                    (
-                        "sqlite",
-                        pinned.pool().size(),
-                        pinned.pool().num_idle(),
-                        db,
-                        wal,
-                        sqlx::migrate!("./migrations").migrations.len(),
-                    )
-                }
-                Backend::Postgres(pool) => {
-                    let size = q("SELECT pg_database_size(current_database())")
-                        .fetch_scalar_i64(&self.backend)
-                        .await?;
-                    (
-                        "postgres",
-                        pool.size(),
-                        pool.num_idle(),
-                        u64::try_from(size).ok(),
-                        None,
-                        sqlx::migrate!("./migrations_pg").migrations.len(),
-                    )
-                }
-            };
+        let DashboardStorage {
+            db_bytes,
+            wal_bytes,
+        } = self.dashboard_storage_sizes().await?;
+        let (backend, pool_size, pool_idle, migration_expected) = match &self.backend {
+            Backend::Sqlite(pool) => {
+                let pinned = pool.pin().await;
+                (
+                    "sqlite",
+                    pinned.pool().size(),
+                    pinned.pool().num_idle(),
+                    sqlx::migrate!("./migrations").migrations.len(),
+                )
+            }
+            Backend::Postgres(pool) => (
+                "postgres",
+                pool.size(),
+                pool.num_idle(),
+                sqlx::migrate!("./migrations_pg").migrations.len(),
+            ),
+        };
         Ok(StoreDiagnostics {
             backend,
             pool_size,
@@ -492,6 +559,52 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn dashboard_statistics_keeps_fresh_counts_without_audit_or_unused_admin_queries() {
+        let store = Store::open_in_memory(crate::ServerKey::generate())
+            .await
+            .unwrap();
+        let now = 1_800_000_000;
+        q("INSERT INTO audit_log(id,ts,actor,actor_kind,action,detail_json) VALUES('fixture','2027-01-15T00:00:00Z','operator','admin','fixture-action','{}')")
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        q("INSERT INTO admin_sessions(token_hash,admin_id,created_at,last_seen,expires_at,absolute_expires_at) VALUES('live','operator','2027-01-15T00:00:00Z','2027-01-15T00:00:00Z',?1,?1),('expired','operator','2027-01-15T00:00:00Z','2027-01-15T00:00:00Z',?2,?1)")
+            .bind(now + 100)
+            .bind(now - 100)
+            .execute(&store.backend)
+            .await
+            .unwrap();
+        let (full, full_queries) =
+            crate::pool_telemetry::measure_queries(store.dashboard_snapshot(now, true)).await;
+        let (stats, stats_queries) =
+            crate::pool_telemetry::measure_queries(store.dashboard_statistics_snapshot(now, true))
+                .await;
+        let full = full.unwrap();
+        let stats = stats.unwrap();
+        assert_eq!(full.audit[0].action, "fixture-action");
+        assert!(stats.audit.is_empty());
+        assert!(stats.enabled_admins.is_none());
+        assert_eq!(stats.active_admin_sessions, Some(1));
+        assert_eq!(stats.active_admin_sessions, full.active_admin_sessions);
+        assert_eq!(stats_queries.read.calls + 2, full_queries.read.calls);
+
+        let (scoped, scoped_queries) =
+            crate::pool_telemetry::measure_queries(store.dashboard_statistics_snapshot(now, false))
+                .await;
+        assert!(scoped.unwrap().active_admin_sessions.is_none());
+        assert_eq!(scoped_queries.read.calls + 1, stats_queries.read.calls);
+        assert_eq!(
+            store
+                .dashboard_statistics_snapshot(now + 101, true)
+                .await
+                .unwrap()
+                .active_admin_sessions,
+            Some(0),
+        );
+    }
+
     #[tokio::test]
     async fn clock_summary_does_not_decode_or_count_private_linked_sessions() {
         let store = Store::open_in_memory(crate::ServerKey::generate())

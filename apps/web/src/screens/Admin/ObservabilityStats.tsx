@@ -10,6 +10,9 @@
 import {createResource,For,Show,onMount,type JSX} from 'solid-js';
 import {loadCatalog,t} from '../../i18n';
 import {useShell} from './shell/context.ts';
+import {adminPageSnapshot,DASHBOARD_SNAPSHOT} from './shell/readSnapshots.ts';
+import {adminSessionGeneration} from '../../api/adminSession.ts';
+import type {DashboardResult} from '../../api/admin/dashboard.ts';
 import {resourceValue} from '../../components/resourceValue.ts';
 import {createRequestHistory,HistoryNotes,PeriodPicker,TrafficCharts,TrafficTables,TrafficTiles} from './RequestHistory.tsx';
 import {PersistedStats} from './PersistedStats.tsx';
@@ -41,6 +44,7 @@ function outboxFailedHour(h: DashboardHealth | null | undefined): number | null 
 }
 
 const ACCOUNT_KEYS=['provisionedUsers','accountsSignedIn24h','accountsSignedIn7d','domains','activeSessions','activeAdminSessions'] as const;
+const STATISTICS_SNAPSHOT=Symbol('observability-statistics');
 
 function Group(props:{title:string;children:JSX.Element}):JSX.Element {
  return <div class={stats.group} role="group" aria-label={props.title}><h4 class={stats.groupTitle}>{props.title}</h4><div class={stats.tiles}>{props.children}</div></div>;
@@ -50,11 +54,21 @@ export function ObservabilityStats(props:{title?:string}={}):JSX.Element {
  const shell=useShell();
  onMount(()=>void loadCatalog('admin-stats'));
  const canDash=()=>shell.can.can('dashboard.read');
- const [result,{refetch}]=createResource(()=>canDash()||undefined,()=>shell.services.loadDashboard());
+ const dashboard=adminPageSnapshot<DashboardResult>(shell,DASHBOARD_SNAPSHOT);
+ const snapshot=adminPageSnapshot<DashboardResult>(shell,STATISTICS_SNAPSHOT);
+ const [result,{refetch}]=createResource(()=>canDash()||undefined,async()=>{
+  const epoch=adminSessionGeneration();
+  const value=await (shell.services.loadStatistics??shell.services.loadDashboard)();
+  if(value.kind==='ok')snapshot.save(value,epoch);
+  if(value.kind==='error'&&(value.status===401||value.status===403)){
+   snapshot.clear(epoch);dashboard.clear(epoch);
+  }
+  return value;
+ },{initialValue:snapshot.read()??dashboard.read()});
  const history=createRequestHistory();
  const canTiming=()=>shell.can.can('observability.read');
  const timing=createClientTiming(history,canTiming);
- const dash=()=>{const value=resourceValue(result);return value?.kind==='ok'?value.data:undefined;};
+ const dash=()=>{const value=canDash()?resourceValue(result):undefined;return value?.kind==='ok'?value.data:undefined;};
  const dashFirstLoad=()=>canDash()&&result.loading&&dash()===undefined;
  const dashMissing=()=>canDash()&&!result.loading&&dash()===undefined;
  const busy=()=>history.loading()||result.loading;

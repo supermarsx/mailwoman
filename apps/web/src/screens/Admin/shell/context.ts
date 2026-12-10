@@ -10,6 +10,7 @@ import type { AdminSearch } from './CommandPalette.tsx';
 
 export interface ShellServices {
   loadDashboard: DashboardLoader;
+  loadStatistics?: DashboardLoader;
   search: AdminSearch;
 }
 

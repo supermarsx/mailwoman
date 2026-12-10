@@ -154,6 +154,7 @@ function Console(props: AdminScreenProps & { username: string }): JSX.Element {
 
   const services = {
     loadDashboard: props.loadDashboard ?? createDashboardLoader(),
+    loadStatistics: props.loadDashboard ?? createDashboardLoader(undefined, 'statistics'),
     search: props.search ?? createAdminSearch(),
   };
 
