@@ -46,3 +46,4 @@ admin-branding-current-default-logo = Sem imagem. São mostrados o nome do produ
 admin-branding-current-default-background = Sem imagem. É mostrado o fundo do tema.
 admin-branding-current-empty = (vazio)
 admin-branding-current-scope = A personalização da marca é global: aplica-se a todos os domínios e nenhum domínio a substitui.
+admin-branding-signin-icon-help = Utilizado no separador do navegador e nos ecrãs de início de sessão quando não há um logótipo disponível.

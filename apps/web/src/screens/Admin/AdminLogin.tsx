@@ -21,10 +21,11 @@ import { isolate, t, loadCatalog } from '../../i18n';
 import { AdminTotpRequired, createAdminTotpVerifier, signInAdminPasskey, completeAdminRecovery, type AdminTotpVerifier } from './shell/adminAuth.ts';
 import { passkeySupported } from '../Settings/webauthn.ts';
 import * as css from './admin.css.ts';
-import * as brandCss from './branding.css.ts';
+import { SigninBrandBackground, SigninBrandMark } from '../../components/SigninBrand.tsx';
+import { backdropHost } from '../../components/signinBrand.css.ts';
 import { authCard, authPage } from '../../styles/authCard.css.ts';
 import { PasswordInput } from '../../components/PasswordInput.tsx';
-import {useBranding,brandAssetUrl,refreshBranding} from '../../branding.ts';
+import {useBranding,refreshBranding} from '../../branding.ts';
 import { releaseBootSplash, rememberAdminBootSession, rememberAdminLoginCard } from '../../shell/bootSplash.ts';
 
 export interface AdminLoginProps {
@@ -83,7 +84,7 @@ export function AdminLogin(props: AdminLoginProps = {}): JSX.Element {
       // One frame, so a logo the branding names is in the DOM before it is awaited.
       .then(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
       .then(() => {
-        const logo = card?.querySelector('img');
+        const logo = card?.querySelector<HTMLImageElement>('[data-signin-brand-mark]');
         return logo && typeof logo.decode === 'function' ? logo.decode().catch(() => undefined) : undefined;
       })
       .catch(() => undefined)
@@ -162,13 +163,13 @@ export function AdminLogin(props: AdminLoginProps = {}): JSX.Element {
   }
 
   return (
-    <main class={`${css.gate} ${authPage} ${brandCss.loginBackdropHost}`}>
-      <Show when={brandAssetUrl(branding()?.loginBackgroundUrl)}>{url=><img class={brandCss.loginBackdrop} src={url()} alt="" aria-hidden="true"/>}</Show>
+    <main class={`${css.gate} ${authPage} ${backdropHost}`}>
+      <SigninBrandBackground config={branding()} />
       <Show
         when={pending() !== null}
         fallback={
           <form ref={card} class={`${css.loginCard} ${authCard}`} data-testid="admin-login-card" onSubmit={(e) => void onSubmit(e)} aria-label={t('admin-login-form')}>
-            <Show when={brandAssetUrl(branding()?.logoUrl)}>{url=><img src={url()} alt={branding()?.brandName||'Mailwoman'} class={brandCss.loginLogo}/>}</Show>
+            <SigninBrandMark config={branding()} />
             <h1 class={css.heading}>{branding()?.brandName||t('admin-brand')}</h1>
             <Show when={branding()?.loginNotice}>{notice=><p class={css.note} dir="auto">{notice()}</p>}</Show>
             <label class="field">
@@ -205,6 +206,7 @@ export function AdminLogin(props: AdminLoginProps = {}): JSX.Element {
         }
       >
         <form class={`${css.loginCard} ${authCard}`} onSubmit={(e) => void onSubmitCode(e)} aria-label={t('admin-shell-totp-form')}>
+          <SigninBrandMark config={branding()} />
           <h1 class={css.heading}>{branding()?.brandName||t('admin-brand')}</h1>
           <p class={css.note}>{factors().includes('totp') ? t('admin-shell-totp-note', { name: isolate(username()) }) : t('admin-passkeys-factor-note')}</p>
           <Show when={factors().includes('webauthn') && passkeySupported()}><button class="btn" type="button" disabled={busy()} onClick={()=>void passkeyLogin()}>{t('admin-passkeys-use')}</button></Show>

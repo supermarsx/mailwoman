@@ -1,5 +1,6 @@
 import { rememberedSignins, rememberSuccessfulSignin } from '../api/rememberedSignins.ts';
 import { LoginTimeoutError } from '../api/loginTimeout.ts';
+import { clearPublicConfigCache } from '../api/publicConfig.ts';
 import { suspendAccountPreferences } from '../api/accountPreferenceLifecycle.ts';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, fireEvent, screen } from '@solidjs/testing-library';
@@ -242,6 +243,28 @@ describe('Login › 2FA', () => {
     fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'pw' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   }
+
+  it('uses the saved browser icon and background on both sign-in steps', async () => {
+    const faviconUrl = `/api/assets/${'b'.repeat(64)}`;
+    const loginBackgroundUrl = `/api/assets/${'d'.repeat(64)}`;
+    clearPublicConfigCache();
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => Response.json(
+      path.endsWith('/api/public-config') ? { brandName: 'Team Mail', faviconUrl, loginBackgroundUrl } : [],
+    )));
+    try {
+      const { container } = renderLogin(fakeClient({
+        login: vi.fn(async () => { throw new TwoFactorRequired({ pendingToken: 'tok', factors: ['totp'] }); }),
+      }));
+      const mark = () => container.querySelector('[data-signin-brand-mark]');
+      await screen.findByRole('heading', { name: 'Team Mail' });
+      expect(mark()).toHaveAttribute('src', faviconUrl);
+      submitCreds();
+      await screen.findByTestId('twofa-challenge');
+      expect(screen.getByRole('heading', { name: 'Team Mail' })).toBeVisible();
+      expect(mark()).toHaveAttribute('src', faviconUrl);
+      expect(container.querySelector(`img[src="${loginBackgroundUrl}"]`)).toHaveAttribute('aria-hidden', 'true');
+    } finally { clearPublicConfigCache(); }
+  });
 
   it('renders the challenge (no session) when login reports twofaRequired', async () => {
     // A correct password that is 2FA-gated: the client throws before any session.

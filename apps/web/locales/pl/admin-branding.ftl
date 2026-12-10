@@ -45,3 +45,4 @@ admin-branding-current-default-logo = Brak obrazu. Wyświetlana jest nazwa produ
 admin-branding-current-default-background = Brak obrazu. Wyświetlane jest tło motywu.
 admin-branding-current-empty = (puste)
 admin-branding-current-scope = Marka jest globalna: dotyczy każdej domeny i żadna domena jej nie nadpisuje.
+admin-branding-signin-icon-help = Używana na karcie przeglądarki i na ekranach logowania, gdy nie ma dostępnego logo.

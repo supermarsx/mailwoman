@@ -4,6 +4,7 @@ import {BrandingSettings} from './index.tsx';
 import {renderInShell,holding} from '../shell/testkit.tsx';
 import type {Branding,BrandingApi} from '../../../api/admin/branding.ts';
 import {anyDirty} from '../shell/useDirtyGuard.ts';
+import {refreshBranding} from '../../../branding.ts';
 Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:draft-preview'),revokeObjectURL:vi.fn()});
 vi.mock('../../../branding.ts',()=>({brandAssetUrl:(v:string|null)=>v??undefined,refreshBranding:vi.fn(async()=>{})}));
 const value=():Branding=>({brandName:'Example',loginNotice:null,images:{logoId:null,iconMasterId:null,loginBackgroundId:null},assets:{logoUrl:null,faviconUrl:null,loginBackgroundUrl:null}});
@@ -24,6 +25,23 @@ it('exposes separate installed-app icon slots and keeps uploads unpublished unti
  expect(a.save).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Save branding'}));
  await waitFor(()=>expect(a.save).toHaveBeenCalledWith(expect.objectContaining({images:expect.objectContaining({pwa192Id:'a'.repeat(64)})}),'"one"'));
+});
+
+it('publishes the browser and sign-in icon, and restores it through the same save',async()=>{
+ const a=api();renderInShell(()=><BrandingSettings api={a}/>);
+ const icon=await screen.findByRole('region',{name:'Browser icon'});
+ expect(icon).toHaveTextContent('Used in the browser tab and on the sign-in screens');
+ fireEvent.change(icon.querySelector('input[type="file"]')!,{target:{files:[new File(['image'],'icon.png',{type:'image/png'})]}});
+ await screen.findByText('Image uploaded privately. Save branding to publish it.');
+ expect(a.save).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Save branding'}));
+ await waitFor(()=>expect(a.save).toHaveBeenNthCalledWith(1,expect.objectContaining({images:expect.objectContaining({iconMasterId:'a'.repeat(64)})}),'"one"'));
+ await waitFor(()=>expect(refreshBranding).toHaveBeenCalledWith(true));
+ const restore=icon.querySelector('button.btn--ghost')!;
+ await waitFor(()=>expect(restore).toBeEnabled());
+ fireEvent.click(restore);
+ fireEvent.click(screen.getByRole('button',{name:'Save branding'}));
+ await waitFor(()=>expect(a.save).toHaveBeenNthCalledWith(2,expect.objectContaining({images:expect.objectContaining({iconMasterId:null})}),'"two"'));
 });
 
 it('replaces initial pending feedback with retry after a refused read',async()=>{const a=api();let reject!:(error:Error)=>void;a.read=vi.fn(()=>new Promise<Awaited<ReturnType<BrandingApi['read']>>>((_resolve,no)=>{reject=no;}));renderInShell(()=><BrandingSettings api={a}/>);await screen.findByTestId('inline-loading');reject(new Error('unavailable'));await screen.findByRole('alert');expect(screen.queryByTestId('inline-loading')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Reload saved branding'})).toBeEnabled();});

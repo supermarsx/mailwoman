@@ -280,9 +280,9 @@ async function rawApiFetch(input: string, given: RequestInit|undefined, assertAu
   observeAdminResponse(input,response.status,epoch);
   return response;
 }
-/** A key for GETs that may share one in-flight request: no body, no abort signal, same headers. */
+/** A key for ordinary GETs that may share one in-flight request. */
 function shareKey(input: string, method: string, init: RequestInit|undefined): string|undefined {
-  if(method!=='GET'||init?.body!=null||init?.signal!=null||init?.keepalive===true)return undefined;
+  if(method!=='GET'||init?.body!=null||init?.signal!=null||init?.keepalive===true||init?.cache==='reload')return undefined;
   const headers=[...new Headers(init?.headers).entries()].sort(([a],[b])=>a<b?-1:a>b?1:0);
   return JSON.stringify([input,init?.credentials??'',headers]);
 }
@@ -400,8 +400,9 @@ export async function apiFetch(input: string, options?: ApiRequestInit): Promise
   assertAuthority();
   // t52w: a primary-context GET with no body may be answered once from this page
   // load's `/api/bootstrap` seed (see `bootstrap.ts`, which applies the account rules).
+  // A reload after a write needs its own server response.
   const seedable=native===null&&!admin&&ownServer&&selected===null&&!mailboxTarget&&mailboxContext===undefined
-    &&(given?.method??'GET').toUpperCase()==='GET'&&given?.body==null&&given?.credentials!=='omit';
+    &&(given?.method??'GET').toUpperCase()==='GET'&&given?.body==null&&given?.credentials!=='omit'&&given?.cache!=='reload';
   // While offline, the identity checked first is that of the mailbox this request acts as
   // (`selected`: null = the sign-in mailbox), never just the open one (t143).
   const dispatch=async():Promise<Response>=>{if(!admin&&ownServer&&account&&(routePath.startsWith('/api/')||routePath.startsWith('/jmap/'))&&!/^\/api\/(?:me|login|logout|twofa|sso)(?:\/|$)/.test(routePath))await verifyOfflineAuthority(selected);

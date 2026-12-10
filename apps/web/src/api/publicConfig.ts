@@ -21,8 +21,8 @@ export interface PublicConfig {
   usernameDomainHint: string | null;
 }
 
-async function fetchPublicConfig(base: string,signal?:AbortSignal): Promise<PublicConfig> {
-  const response = await apiFetch(`${base}/api/public-config`, { cache: 'no-store',...(signal?{signal}:{}) });
+async function fetchPublicConfig(base: string,signal?:AbortSignal,cacheMode: RequestCache = 'no-store'): Promise<PublicConfig> {
+  const response = await apiFetch(`${base}/api/public-config`, { cache: cacheMode,...(signal?{signal}:{}) });
   if (!response.ok) throw new Error('Public configuration is unavailable');
   return response.json() as Promise<PublicConfig>;
 }
@@ -67,4 +67,13 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 /** Forget the kept copy (tests). */
 export function clearPublicConfigCache(): void {
   cache.clear();
+}
+
+/** Fetch the committed configuration without using a read begun before the write. */
+export function refreshSavedPublicConfig(): Promise<PublicConfig> {
+  const base = transportBase();
+  const read = () => fetchPublicConfig(base, undefined, 'reload');
+  if (!swrCachesEnabled()) return read();
+  cache.invalidate(base);
+  return cache.refresh(base, read);
 }

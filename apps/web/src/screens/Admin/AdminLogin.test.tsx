@@ -5,6 +5,7 @@ import { mockAdminApi } from './testkit.tsx';
 import { offlineShell } from './shell/testkit.tsx';
 import { AdminApiError, createHttpAdminApi } from '../../state/slices/admin.ts';
 import { forgetAdminSession } from '../../api/adminSession.ts';
+import { clearPublicConfigCache } from '../../api/publicConfig.ts';
 
 describe('Admin sign-in gate — session lifetime', () => {
   it('does not print the session lifetime on the sign-in card (the console shows a countdown instead)', async () => {
@@ -82,6 +83,32 @@ describe('Admin sign-in gate — second step (TOTP)', () => {
     expect(step).toHaveTextContent('ops');
     expect(screen.queryByRole('navigation', { name: 'Admin sections' })).toBeNull();
     expect(screen.getByLabelText('Authentication code')).toHaveAttribute('autocomplete', 'one-time-code');
+  });
+
+  it('falls back from a saved logo to the browser icon on the admin sign-in and factor steps', async () => {
+    const logoUrl = `/api/assets/${'a'.repeat(64)}`;
+    const faviconUrl = `/api/assets/${'b'.repeat(64)}`;
+    const { api, verifyTotp } = totpServer(async () => ({ username: 'ops' }));
+    clearPublicConfigCache();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ brandName: 'Team Mail', logoUrl, faviconUrl })));
+    try {
+      const { container } = render(() => <AdminScreen api={api} {...offlineShell()} verifyTotp={verifyTotp} />);
+      await screen.findByRole('heading', { name: 'Team Mail' });
+      const mark = () => container.querySelector('[data-signin-brand-mark]')!;
+      expect(mark()).toHaveAttribute('src', logoUrl);
+      fireEvent.error(mark());
+      expect(mark()).toHaveAttribute('src', faviconUrl);
+      await signInWithPassword();
+      await screen.findByRole('form', { name: 'Admin sign in, second step' });
+      expect(mark()).toHaveAttribute('src', logoUrl);
+      fireEvent.error(mark());
+      expect(mark()).toHaveAttribute('src', faviconUrl);
+      fireEvent.error(mark());
+      expect(mark()).toHaveAttribute('src', '/favicon.svg');
+    } finally {
+      vi.unstubAllGlobals();
+      clearPublicConfigCache();
+    }
   });
 
   it('a valid code starts the session and opens the console', async () => {

@@ -51,8 +51,10 @@ An upload stays private until you save. Only an image that the saved branding re
 | Section | Used for | Largest size |
 | --- | --- | --- |
 | **Logo** | Beside the product name in the mailbox sidebar, the console header and both sign-in pages | 512 px on each side |
-| **Browser icon** | The tab icon and the Apple touch icon of the browser | 1024 px on each side |
+| **Browser icon** | The browser tab, the Apple touch icon, and the mailbox and admin sign-in cards when a logo is unavailable | 1024 px on each side |
 | **Sign-in background** | A decorative background of the sign-in page | 2560 px on each side |
+
+Both sign-in pages use the **Logo** first, then the **Browser icon**, then the built-in Mailwoman icon. This also applies during two-step verification. To show one custom image in the browser tab and on the sign-in cards, upload it under **Browser icon** and leave **Logo** empty. Choose **Restore default** and save to clear a custom image.
 
 ## Set the installed app icons
 

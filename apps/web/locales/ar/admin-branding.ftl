@@ -45,3 +45,4 @@ admin-branding-current-default-logo = لا توجد صورة. يُعرض اسم 
 admin-branding-current-default-background = لا توجد صورة. تُعرض خلفية السمة.
 admin-branding-current-empty = (فارغ)
 admin-branding-current-scope = العلامة التجارية عامة: تنطبق على كل نطاق ولا يتجاوزها أي نطاق.
+admin-branding-signin-icon-help = تُستخدم في علامة تبويب المتصفح وفي شاشات تسجيل الدخول عند عدم توفر شعار.

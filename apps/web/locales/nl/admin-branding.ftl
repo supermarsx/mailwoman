@@ -45,3 +45,4 @@ admin-branding-current-default-logo = Geen afbeelding. De productnaam en het ing
 admin-branding-current-default-background = Geen afbeelding. De themaachtergrond wordt getoond.
 admin-branding-current-empty = (leeg)
 admin-branding-current-scope = De huisstijl is globaal: ze geldt voor elk domein en geen enkel domein overschrijft haar.
+admin-branding-signin-icon-help = Wordt gebruikt op het browsertabblad en op de aanmeldschermen als er geen logo beschikbaar is.

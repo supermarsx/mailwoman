@@ -22,7 +22,9 @@ import { policyLinks } from '../cookies/policyLinks.ts';
 import {themedPolicyUrl} from '../theme/publicPolicyTheme.ts';
 import * as legalCss from './loginPolicy.css.ts';
 import { consentConfig } from '../cookies/runtime.ts';
-import { applyBranding, brandAssetUrl } from '../branding.ts';
+import { applyBranding } from '../branding.ts';
+import { SigninBrandBackground, SigninBrandMark } from '../components/SigninBrand.tsx';
+import { backdropHost } from '../components/signinBrand.css.ts';
 import { passwordlessAvailable, signInWithPasskey } from '../api/passwordless.ts';
 import { warmMailbox } from '../boot/warmMailbox.ts';
 // i18n: the ids this file shows live in these catalogs, which load with it.
@@ -175,9 +177,11 @@ export function Login(props: { returnPath?: string } = {}): JSX.Element {
   return (
     <Show when={challenge()} fallback={credentialForm()}>
       {(ch) => (
-        <main class={`login ${authPage}`}>
+        <main class={`login ${authPage} ${backdropHost}`} data-mw-surface>
+          <SigninBrandBackground config={config()} />
           <div class={`login__card ${authCard}`}>
-            <h1 class="login__title">{t('auth-app-name')}</h1>
+            <SigninBrandMark config={config()} />
+            <h1 class="login__title">{config()?.brandName || t('auth-app-name')}</h1>
             {/* Required but nothing enrolled: enrol here (t47-e2). The step has
                 its own "Back to sign in", hidden once the session is issued. */}
             <Show
@@ -219,9 +223,10 @@ export function Login(props: { returnPath?: string } = {}): JSX.Element {
 
   function credentialForm(): JSX.Element {
     return (
-    <main class={`login ${authPage}`} data-mw-surface style={{'background-image':brandAssetUrl(config()?.loginBackgroundUrl)?`url("${brandAssetUrl(config()?.loginBackgroundUrl)}")`:undefined}}>
+    <main class={`login ${authPage} ${backdropHost}`} data-mw-surface>
+      <SigninBrandBackground config={config()} />
       <form class={`login__card ${authCard}`} onSubmit={(e) => void onSubmit(e)} aria-label={t('auth-sign-in')}>
-        <Show when={brandAssetUrl(config()?.logoUrl)}>{url=><img src={url()} alt={config()?.brandName||'Mailwoman'} class="login__brand-logo"/>}</Show>
+        <SigninBrandMark config={config()} />
         <h1 class="login__title">{config()?.brandName || t('auth-app-name')}</h1>
         <Show when={config()?.loginNotice}>{(notice) => <p class="login__hint" dir="auto">{notice()}</p>}</Show>
         <Show when={config()?.maintenance?.enabled}><p class="login__hint" role="status" dir="auto">{config()?.maintenance?.message || t('auth-maintenance')}</p></Show>

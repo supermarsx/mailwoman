@@ -209,6 +209,9 @@ export const loginCard = style([
         borderRadius: vars.radius.pill,
         background: vars.color.danger,
       },
+      '&:has([data-custom-signin-brand])::before, &:has([data-custom-signin-brand])::after': {
+        content: 'none',
+      },
     },
   },
 ]);

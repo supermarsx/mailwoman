@@ -43,3 +43,4 @@ admin-branding-current-default-logo = No image. The product name and built-in ma
 admin-branding-current-default-background = No image. The theme background is shown.
 admin-branding-current-empty = (empty)
 admin-branding-current-scope = Branding is global: it applies to every domain, and no domain overrides it.
+admin-branding-signin-icon-help = Used in the browser tab and on the sign-in screens when a logo is unavailable.

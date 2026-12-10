@@ -45,3 +45,4 @@ admin-branding-current-default-logo = Kein Bild. Der Produktname und die integri
 admin-branding-current-default-background = Kein Bild. Der Hintergrund des Designs wird angezeigt.
 admin-branding-current-empty = (leer)
 admin-branding-current-scope = Das Branding ist global: Es gilt für jede Domain, und keine Domain überschreibt es.
+admin-branding-signin-icon-help = Wird im Browser-Tab und auf den Anmeldeseiten angezeigt, wenn kein Logo verfügbar ist.

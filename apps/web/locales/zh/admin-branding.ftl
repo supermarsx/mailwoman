@@ -45,3 +45,4 @@ admin-branding-current-default-logo = 没有图片。显示产品名称和内置
 admin-branding-current-default-background = 没有图片。显示主题背景。
 admin-branding-current-empty = （空）
 admin-branding-current-scope = 品牌设置是全局的：适用于每个域名，且没有域名可以覆盖它。
+admin-branding-signin-icon-help = 用于浏览器标签页，并在没有可用徽标时显示在登录页面上。

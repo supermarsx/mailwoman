@@ -45,3 +45,4 @@ admin-branding-current-default-logo = Nenhuma imagem. O nome do produto e a marc
 admin-branding-current-default-background = Nenhuma imagem. O plano de fundo do tema é exibido.
 admin-branding-current-empty = (vazio)
 admin-branding-current-scope = A identidade visual é global: aplica-se a todos os domínios e nenhum domínio a substitui.
+admin-branding-signin-icon-help = Usado na aba do navegador e nas telas de login quando não há um logotipo disponível.

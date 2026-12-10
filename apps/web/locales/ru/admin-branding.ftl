@@ -45,3 +45,4 @@ admin-branding-current-default-logo = Изображения нет. Показ�
 admin-branding-current-default-background = Изображения нет. Показывается фон темы.
 admin-branding-current-empty = (пусто)
 admin-branding-current-scope = Брендинг общий: он применяется ко всем доменам, и ни один домен его не переопределяет.
+admin-branding-signin-icon-help = Используется на вкладке браузера и на экранах входа, если логотип недоступен.

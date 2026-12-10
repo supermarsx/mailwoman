@@ -45,3 +45,4 @@ admin-branding-current-default-logo = 画像なし。製品名と組み込みの
 admin-branding-current-default-background = 画像なし。テーマの背景が表示されます。
 admin-branding-current-empty = （空）
 admin-branding-current-scope = ブランディングは全体共通です。すべてのドメインに適用され、ドメイン単位で上書きすることはできません。
+admin-branding-signin-icon-help = ブラウザーのタブと、ロゴが利用できない場合のサインイン画面に表示されます。

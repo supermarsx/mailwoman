@@ -1,19 +1,47 @@
-import {createSignal,onMount} from 'solid-js';
-import {publicConfig,type PublicConfig} from './api/publicConfig.ts';
-import {transportBase} from './api/transport.ts';
-const [branding,setBranding]=createSignal<PublicConfig>();
-let pending:Promise<void>|undefined;
-const originalIcons=new Map<HTMLLinkElement,{href:string;type:string}>();
+import { createSignal, onMount } from 'solid-js';
+import { publicConfig, refreshSavedPublicConfig, type PublicConfig } from './api/publicConfig.ts';
+import { transportBase } from './api/transport.ts';
+
+const [branding, setBranding] = createSignal<PublicConfig>();
+let pending: Promise<void> | undefined;
+const iconAttributes = ['href', 'type', 'sizes'] as const;
+const originalIcons = new WeakMap<HTMLLinkElement, (string | null)[]>();
+
 /** Accept only server-owned asset paths, never an arbitrary configured URL. */
-export function brandAssetUrl(value:string|null|undefined):string|undefined{return value&&/^\/api\/assets\/[a-f0-9]{64}$/.test(value)?`${transportBase()}${value}`:undefined;}
-export function applyBranding(value:PublicConfig):void{
- document.title=value.brandName||'Mailwoman';
- setBranding(value);
- const icon=brandAssetUrl(value.faviconUrl);
- document.querySelectorAll<HTMLLinkElement>('link[rel="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]').forEach(link=>{
-  if(!originalIcons.has(link))originalIcons.set(link,{href:link.getAttribute('href')??'',type:link.type});
-  const old=originalIcons.get(link)!;link.setAttribute('href',icon??old.href);link.type=icon?'image/png':old.type;
- });
+export function brandAssetUrl(value: string | null | undefined): string | undefined {
+  return value && /^\/api\/assets\/[a-f0-9]{64}$/.test(value) ? `${transportBase()}${value}` : undefined;
 }
-export async function refreshBranding():Promise<void>{if(pending)return pending;pending=publicConfig().then(applyBranding).catch(()=>{}).finally(()=>{pending=undefined;});return pending;}
-export function useBranding(){onMount(()=>{void refreshBranding();});return branding;}
+
+export function applyBranding(value: PublicConfig): void {
+  document.title = value.brandName || 'Mailwoman';
+  setBranding(value);
+  const icon = brandAssetUrl(value.faviconUrl);
+  for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]')) {
+    let original = originalIcons.get(link);
+    if (!original) {
+      original = iconAttributes.map(attribute => link.getAttribute(attribute));
+      originalIcons.set(link, original);
+    }
+    const values = icon ? [icon, 'image/png', null] : original;
+    for (const [index, attribute] of iconAttributes.entries()) {
+      const current = values[index];
+      if (current == null) link.removeAttribute(attribute);
+      else if (current !== link.getAttribute(attribute)) link.setAttribute(attribute, current);
+    }
+  }
+}
+
+export function refreshBranding(fresh = false): Promise<void> {
+  if (!fresh && pending) return pending;
+  const request = (fresh ? refreshSavedPublicConfig() : publicConfig())
+    .then(value => { if (pending === request) applyBranding(value); })
+    .catch(() => undefined)
+    .finally(() => { if (pending === request) pending = undefined; });
+  pending = request;
+  return request;
+}
+
+export function useBranding() {
+  onMount(() => { void refreshBranding(); });
+  return branding;
+}

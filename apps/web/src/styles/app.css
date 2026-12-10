@@ -181,6 +181,13 @@ body {
   border-radius: var(--radius-pill);
   background: var(--signal);
 }
+.login__card:has([data-custom-signin-brand])::before,
+.login__card:has([data-custom-signin-brand])::after {
+  content: none;
+}
+.login__card [data-signin-brand-mark] {
+  margin-inline: auto;
+}
 .login__title {
   margin: 0 0 1rem;
   text-align: center;
@@ -1077,8 +1084,6 @@ body {
 .sidebar__badge { flex-shrink:0; white-space:nowrap; }
 
 /* Fixed layout belongs in the stylesheet under the shell's strict CSP. */
-.login { background-size:cover; background-position:center; }
-.login__brand-logo { max-inline-size:12rem; max-block-size:6rem; object-fit:contain; }
 .sidebar__brand-logo { max-inline-size:3rem; max-block-size:2rem; object-fit:contain; }
 .reader__list-destination { overflow-wrap:anywhere; }
 label.settings-binding-field > input.settings-binding-input { max-inline-size:24rem; }
