@@ -42,6 +42,11 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
    if(halted){
     try{
      let document=await options.transport.load!(id);
+     if(!active())return false;
+     if(document.id===id&&document.status==='saved'&&document.backingDraftPresent===false){
+      stopForRemoval();
+      return false;
+     }
      if(document.cleanupPending&&document.status==='saved'&&options.transport.cleanup)document=await options.transport.cleanup(id);
      if(!active())return false;
      if(document.id!==id||document.cleanupPending||document.status!=='saved'&&document.status!=='refused')throw new DraftSaveError('draftSaveUncertain');
@@ -87,6 +92,10 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
     markConflict();
     return false;
    }
+   if(code==='draftSourceChanged'){
+    stopForRemoval();
+    return false;
+   }
    retryDelay=error instanceof DraftSaveError?error.retryAfterMs:30_000;
    const refused=['draftPreparationRefused','invalidDraft','invalidDraftState','protectedDraftUnsupported','draftLimit','upstreamDraftsUnavailable','draftSaveRefused','draftCapacityBusy','storageAuthorityRequired','storageAuthorityUnavailable'];
    halted=!refused.includes(code);
@@ -109,7 +118,11 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
  }
  function markRemoved(expectedRevision:string|null){
   if(!active()||!expectedRevision||revision!==expectedRevision||busy&&!reading||halted)return;
+  stopForRemoval();
+ }
+ function stopForRemoval(){
   conflict=true;
+  halted=false;attempted=undefined;
   clearTimeout(timer);clearTimeout(retryTimer);retryTimer=undefined;
   emit('removed');
  }
@@ -136,6 +149,10 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
    if(document.revision!==revision&&options.beforeRefresh&&!await options.beforeRefresh())return;
    if(!active())return;
    if(suspended){refreshQueued=true;return;}
+   if(document.id===id&&document.status==='saved'&&document.backingDraftPresent===false){
+    markRemoved(revision);
+    return;
+   }
    if(document.id!==id||document.status!=='saved'||!document.state||document.cleanupPending)return;
    if(document.revision!==revision)acceptRemote(document);
    else if(!lastSaved){
@@ -183,6 +200,10 @@ export function createDraftAutosave(options:{id:string;transport:DraftSaveTransp
   conflict=false;
   latest=document.state?{state:structuredClone(document.state),key:stateKey(document.state)}:undefined;
   lastSaved=document.status==='saved'?latest?.key??'':'';
+  if(document.status==='saved'&&document.backingDraftPresent===false){
+   stopForRemoval();
+   return;
+  }
   halted=document.status==='uncertain'||document.cleanupPending;
   emit(halted?'uncertain':document.status==='saved'?'saved':'error');
   if(halted)retry();
@@ -196,6 +217,12 @@ function pick(value:{blobId:string;size:number}|undefined):{blobId?:string;size?
 
 function stateKey(value:DraftEditorState|undefined):string{
  if(!value)return '';
- const normalized={...value,attachments:value.attachments.map(file=>({...file,contentType:file.contentType??null}))};
+ const normalized={
+  ...value,
+  noticeIds:value.noticeIds??[],
+  attachPublicKey:value.attachPublicKey??false,
+  includeFileHashes:value.includeFileHashes??false,
+  attachments:value.attachments.map(file=>({...file,contentType:file.contentType??null})),
+ };
  return JSON.stringify(normalized,(_key,entry:unknown)=>entry!==null&&typeof entry==='object'&&!Array.isArray(entry)?Object.fromEntries(Object.entries(entry).sort(([a],[b])=>a.localeCompare(b))):entry);
 }

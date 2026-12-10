@@ -258,7 +258,7 @@ async function t129Composer(respond:(method:string,count:number)=>string|Respons
 }
 const refusedSave=()=>Response.json({code:'draftPreparationRefused'},{status:422});
 
-it.each(['clean','dirty','removed'])('syncs another device’s draft changes without losing local edits (%s)',async scenario=>{
+it.each(['clean','dirty','removed','unconfirmed'])('syncs backing draft changes without losing local edits (%s)',async scenario=>{
  clearDrafts();await flushDrafts();
  const listeners=new Set<(change:StateChange)=>void>();
  const realtime={...createRealtimeController(),onStateChange:(callback:(change:StateChange)=>void)=>{
@@ -274,8 +274,9 @@ it.each(['clean','dirty','removed'])('syncs another device’s draft changes wit
   if(path.includes('/api/account/drafts/')){
    if(init?.method==='PUT'){
     writes++;
-    const request=JSON.parse(String(init.body)) as {state:Record<string,unknown>};
-    remote={accountId,storageAuthority,id:path.split('/').at(-1),revision:'r1',emailId:'old',savedAt:1,status:'saved',cleanupPending:false,summary:{},state:request.state};
+    const request=JSON.parse(String(init.body)) as {state:Record<string,unknown>;operationId:string};
+    remote={accountId,storageAuthority,id:path.split('/').at(-1),revision:'r1',emailId:'old',savedAt:1,status:'saved',cleanupPending:false,summary:{},state:request.state,operationId:request.operationId};
+    if(scenario==='unconfirmed')return Response.json({code:'draftSaveUncertain'},{status:409});
    }else if(init?.method==='GET')loads++;
    return json(remote);
   }
@@ -295,6 +296,12 @@ it.each(['clean','dirty','removed'])('syncs another device’s draft changes wit
   await waitFor(()=>expect(saveButton).toBeEnabled());
   fireEvent.click(saveButton);
   await waitFor(()=>expect(screen.getByTestId('account-draft-status')).toHaveTextContent('Saved to account Drafts'));
+  if(scenario==='unconfirmed'){
+   expect(loads).toBe(1);
+   expect(writes).toBe(1);
+   expect(screen.getByLabelText('Body')).toHaveValue('First body');
+   return;
+  }
   await waitFor(()=>expect(listeners.size).toBe(1));
   if(scenario!=='clean')fireEvent.input(screen.getByLabelText('Body'),{target:{value:'Local edits'}});
   remote=scenario==='removed'?{...remote!,backingDraftPresent:false}:{...remote!,revision:'r2',emailId:'new',state:{...remote!.state as object,subject:'Other device',bodyText:'Updated body',bodyHtml:'<p>Updated body</p>'}};

@@ -343,9 +343,9 @@ export function Compose(props: DraftAttachmentHandlers & {
   const [liveDraftVersion,setLiveDraftVersion]=createSignal(0);
   let releaseLiveReply=()=>{};
   const [remoteRevision,setRemoteRevision]=createSignal<string|null>(null);
-  const hasAccountDraft=createMemo(()=>Boolean(remoteRevision()));
   const [remoteReady,setRemoteReady]=createSignal(false);
   const [remoteStatus,setRemoteStatus]=createSignal<DraftSaveStatus>('idle');
+  const hasAccountDraft=createMemo(()=>Boolean(remoteRevision())||remoteStatus()==='uncertain');
   const [remoteSaveProblem,setRemoteSaveProblem]=createSignal<string>();
   const [remoteCleanupPending,setRemoteCleanupPending]=createSignal(false);
   // The server answered that a discard of this draft is reserved but unfinished (t129).
@@ -1707,11 +1707,12 @@ export function Compose(props: DraftAttachmentHandlers & {
       const observed=watch.snapshot();
       const revision=remoteRevision();
       const writer=remoteWriter;
-      if(!revision||!writer||!observed||draftCommandBusy()||protectedDraft()||sendOutcomeUnknown()||recipientComposing())return;
+      if(!writer||!observed||draftCommandBusy()||protectedDraft()||sendOutcomeUnknown()||recipientComposing())return;
       const item=observed.items.find(item=>item.id===draftId);
-      if(observed.missing.get(draftId)===revision){writer.markRemoved(revision);return;}
-      if(item?.status!=='saved'||!item.revision||item.cleanupPending||item.backingDraftPresent===false)return;
-      if(item.revision!==revision||!writer.hasConfirmedState())void writer.refresh();
+      if(revision&&observed.missing.get(draftId)===revision){writer.markRemoved(revision);return;}
+      if(item?.status!=='saved'||!item.revision||item.backingDraftPresent===false)return;
+      if(remoteStatus()==='uncertain'&&item.revision!==revision)void writer.flush();
+      else if(!item.cleanupPending&&revision&&(item.revision!==revision||!writer.hasConfirmedState()))void writer.refresh();
     });
   });
   createEffect(()=>{

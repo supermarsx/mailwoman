@@ -657,7 +657,7 @@ export function MailboxScreen(): JSX.Element {
         const active=panes().some(pane=>pane.kind==='composer'&&pane.draftId===record.id);
         // Refresh a cached server copy while preserving unconfirmed local edits.
         const newerServerCopy=cached?.serverStatus==='saved'&&record.status==='saved'&&
-          cached.serverRevision!==record.revision&&cached.savedAt<record.savedAt*1000;
+          Boolean(record.revision)&&record.backingDraftPresent!==false&&cached.serverRevision!==record.revision;
         if(!active&&(!cached||newerServerCopy)){
           saveDraft(localAccountDraft(record),{allowEmpty:true});
         }

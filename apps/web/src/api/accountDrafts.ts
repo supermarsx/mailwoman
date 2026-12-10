@@ -52,10 +52,13 @@ export function accountDraftApi(owner:PreferenceAccount,signal?:AbortSignal){
   return value as T;
  }
  async function request<T>(path:string,method='GET',body?:unknown,requestSignal=signal):Promise<T>{
-  const response=await fetchDraft(path,method,body===undefined?undefined:JSON.stringify(body),requestSignal);
-  const value=await readDraft<T>(response);
-  if(method!=='GET')draftListCache=undefined;
-  return value;
+  try{
+   const response=await fetchDraft(path,method,body===undefined?undefined:JSON.stringify(body),requestSignal);
+   return await readDraft<T>(response);
+  }finally{
+   // A write can change Drafts even when its acknowledgement is lost.
+   if(method!=='GET'&&preferenceAccountIsCurrent(owner))draftListCache=undefined;
+  }
  }
  function list(options?:{refresh?:boolean}):Promise<AccountDraftList>{
   if(!owner.storageAuthority||!preferenceAccountIsCurrent(owner))return Promise.reject(new DraftSaveError('accountChanged'));

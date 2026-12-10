@@ -1,10 +1,10 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {createDraftAutosave} from './accountDraftAutosave.ts';
 import {DraftSaveError,type DraftEditorState,type AccountDraftDocument} from '../../api/accountDrafts.ts';
-it('treats reordered server JSON and absent optional MIME types as the same saved state',async()=>{
+it('treats server defaults and reordered JSON as the same saved state',async()=>{
  vi.useFakeTimers();const status=vi.fn();
  const value={...state(),attachments:[{blobId:'owned.1',name:'file',size:2}]} as unknown as DraftEditorState;
- const returned=Object.fromEntries(Object.entries({...value,attachments:[{blobId:'owned.1',name:'file',size:2,contentType:null}]}).reverse()) as unknown as DraftEditorState;
+ const returned=Object.fromEntries(Object.entries({...value,noticeIds:[],attachPublicKey:false,includeFileHashes:false,attachments:[{blobId:'owned.1',name:'file',size:2,contentType:null}]}).reverse()) as unknown as DraftEditorState;
  const save=vi.fn().mockResolvedValue(saved(returned));
  const controller=createDraftAutosave({id:'draft',transport:{save},current:()=>true,status,failure:vi.fn(),saved:vi.fn()});
  controller.update(value);await vi.advanceTimersByTimeAsync(1000);expect(status).toHaveBeenLastCalledWith('saved');
@@ -125,6 +125,23 @@ it('keeps checking with backoff without duplicate APPENDs or repeated warning to
  vi.useFakeTimers();const save=vi.fn().mockRejectedValue(new TypeError('timeout')),load=vi.fn().mockResolvedValue({...saved(state()),status:'uncertain',revision:null}),failure=vi.fn();
  const controller=createDraftAutosave({id:'draft',transport:{save,load},current:()=>true,status:vi.fn(),failure,saved:vi.fn()});controller.update(state());await vi.advanceTimersByTimeAsync(1000);
  await vi.advanceTimersByTimeAsync(30000);expect(load).toHaveBeenCalledTimes(1);controller.update(state('newest'));await vi.advanceTimersByTimeAsync(59000);expect(load).toHaveBeenCalledTimes(1);await vi.advanceTimersByTimeAsync(1000);expect(load).toHaveBeenCalledTimes(2);expect(save).toHaveBeenCalledTimes(1);expect(failure).toHaveBeenCalledTimes(1);controller.dispose();
+});
+it('preserves local edits when the acknowledged copy was removed before reconciliation',async()=>{
+ vi.useFakeTimers();
+ const save=vi.fn().mockRejectedValue(new DraftSaveError('draftSaveUncertain'));
+ const load=vi.fn().mockResolvedValue({...saved(state()),backingDraftPresent:false});
+ const status=vi.fn(),confirmed=vi.fn(),updated=vi.fn();
+ const controller=createDraftAutosave({id:'draft',transport:{save,load},current:()=>true,status,failure:vi.fn(),saved:confirmed,updated});
+ controller.update(state());await controller.flush();
+ controller.update(state('Preserve this edit'));await controller.flush();
+ await vi.advanceTimersByTimeAsync(300_000);
+ expect(status).toHaveBeenLastCalledWith('removed');
+ expect(controller.hasPending()).toBe(true);
+ expect(save).toHaveBeenCalledOnce();
+ expect(load).toHaveBeenCalledOnce();
+ expect(confirmed).not.toHaveBeenCalled();
+ expect(updated).not.toHaveBeenCalled();
+ controller.dispose();
 });
 it('can write an uncertain browser recovery copy when the server revision still matches',async()=>{
  vi.useFakeTimers();
