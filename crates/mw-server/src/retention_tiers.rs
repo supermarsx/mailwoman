@@ -41,6 +41,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+#[path = "retention_evidence.rs"]
+mod evidence;
+
 pub(crate) const JOB_KIND: &str = "retention_archive";
 const STATUS_KEY: &str = "retention.archive.status";
 const DAY: i64 = 86_400;
@@ -517,6 +520,7 @@ async fn audit(state: &AppState, actor: &str, action: &str, detail: Value) {
 // ─── routes ────────────────────────────────────────────────────────────────────
 
 pub(crate) fn register(r: &mut impl AdminRegistrar) {
+    evidence::register(r);
     r.admin_endpoint(
         Method::GET,
         "/retention/classes",

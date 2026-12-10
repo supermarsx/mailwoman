@@ -19,6 +19,7 @@ import { describeAdminError } from '../shell/Feedback.tsx';
 import { StatTile } from '../shell/StatTile.tsx';
 import * as css from '../admin.css.ts';
 import { TiersPanel, type TiersApi } from './TiersPanel.tsx';
+import { liveEvidenceApi } from './EvidenceCases.tsx';
 import { JobsPanel, liveJobsApi, type JobsApi } from './JobsPanel.tsx';
 import { formatBytes, keepsForever, limitKeys, limitMessage, storeData, storeLabel, topBy } from './model.ts';
 
@@ -47,7 +48,7 @@ const liveApi: RetentionApi = {
   settings: loadSettings,
   tiers: {
     classes: loadClasses, archive: loadArchive, userRules: loadUserRules, verify: verifyArchive,
-    search: searchArchive, restore: restoreArchive, settings: loadSettings,
+    search: searchArchive, restore: restoreArchive, settings: loadSettings, evidence: liveEvidenceApi,
   },
   jobs: liveJobsApi,
 };

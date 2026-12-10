@@ -1,4 +1,6 @@
-import { adminRequest } from '../../screens/Admin/shell/adminApi.ts';
+import { AdminProblemError, adminRequest } from '../../screens/Admin/shell/adminApi.ts';
+import { adminUrl } from '../adminPath.ts';
+import { apiFetch } from '../http.ts';
 
 /** One store in `GET /admin/retention`. */
 export interface RetentionStore {
@@ -150,3 +152,47 @@ export const restoreArchive = async (segmentId: string): Promise<{ restored: num
   (await adminRequest<{ restored: number }>('/retention/archive/restore', { method: 'POST', body: { segmentId } })).data;
 /** The path (relative to the admin API) that streams one segment as JSON lines. */
 export const archiveExportPath = (segmentId: string): string => `/retention/archive/export?segment=${encodeURIComponent(segmentId)}`;
+
+export interface EvidenceCase {
+  caseId: string;
+  reference: string;
+  createdAt: number;
+  entries: { segmentId: string; storeId: string; sequence: number; bytes: number; sha256: string }[];
+}
+
+export interface EvidencePage {
+  cases: EvidenceCase[];
+  next: string | null;
+}
+
+export interface EvidenceVerification {
+  ok: boolean;
+  entries: { segmentId: string; status: 'match' | 'changed' | 'unavailable' }[];
+}
+
+const evidence = '/retention/evidence';
+const evidenceCase = (caseId: string): string => `${evidence}/${encodeURIComponent(caseId)}`;
+export const loadEvidence = async (after?: string): Promise<EvidencePage> =>
+  (await adminRequest<EvidencePage>(after ? `${evidence}?after=${encodeURIComponent(after)}` : evidence)).data;
+export const createEvidence = async (reference: string, segmentIds: string[]): Promise<EvidenceCase> =>
+  (await adminRequest<EvidenceCase>(evidence, { method: 'POST', body: { reference, segmentIds } })).data;
+export const verifyEvidence = async (caseId: string): Promise<EvidenceVerification> =>
+  (await adminRequest<EvidenceVerification>(`${evidenceCase(caseId)}/verify`, { method: 'POST', body: {} })).data;
+export const evidenceManifestPath = (caseId: string): string => `${evidenceCase(caseId)}/manifest`;
+export const evidenceSegmentPath = (caseId: string, segmentId: string): string =>
+  `${evidenceCase(caseId)}/segments/${encodeURIComponent(segmentId)}`;
+export async function downloadEvidence(path: string, filename: string): Promise<void> {
+  const response = await apiFetch(adminUrl(path), { credentials: 'same-origin' });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as Record<string, unknown> | null;
+    throw new AdminProblemError(response.status, body ?? {}, response.headers.get('etag'));
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

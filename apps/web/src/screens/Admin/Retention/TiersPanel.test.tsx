@@ -123,6 +123,40 @@ describe('Admin retention tiers', () => {
     cleanup();
   });
 
+  it('creates a case from the selected segment and verifies its recorded evidence', async () => {
+    const item = {
+      caseId: 'case-001', reference: 'CASE-2026-001', createdAt: 1_800_000_000,
+      entries: [{ segmentId: 'seg-1', storeId: 'dlpAudit', sequence: 1, bytes: 42, sha256: 'fixture' }],
+    };
+    const evidence = {
+      load: vi.fn(async () => ({ cases: [], next: null })),
+      create: vi.fn(async () => item),
+      verify: vi.fn(async () => ({ ok: true, entries: [{ segmentId: 'seg-1', status: 'match' as const }] })),
+      download: vi.fn(async () => undefined),
+    };
+    renderInShell(() => <Retention api={api(tiers({ evidence }))} />);
+    await screen.findByTestId('retention-archive-table');
+    const action = screen.getByRole('button', { name: 'Create evidence case' });
+    expect(action).toBeDisabled();
+    const row = screen.getByTestId('retention-segment-seg-1');
+    fireEvent.click(within(row).getByRole('checkbox'));
+    fireEvent.input(screen.getByLabelText('Case reference'), { target: { value: item.reference } });
+    expect(action).toBeEnabled();
+    fireEvent.click(action);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Create evidence case' }));
+    expect(evidence.create).toHaveBeenCalledWith(item.reference, ['seg-1']);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    fireEvent.click(await screen.findByText(/CASE-2026-001/));
+    fireEvent.click(screen.getByRole('button', { name: 'Download manifest' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Download manifest' }));
+    expect(evidence.download).toHaveBeenCalledWith('/retention/evidence/case-001/manifest', 'evidence-case-001.json');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Verify evidence' }));
+    expect(await screen.findByText('All segments match the manifest.')).toBeInTheDocument();
+    expect(evidence.verify).toHaveBeenCalledWith(item.caseId);
+    cleanup();
+  });
+
   it('leaves the screen as it was when the server offers no tiers', async () => {
     const { tiers: _unused, ...plain } = api();
     void _unused;

@@ -730,15 +730,54 @@ impl Store {
             .archive_segment_by_id(segment_id)
             .await?
             .ok_or_else(|| StoreError::Invalid("no such segment"))?;
+        self.archive_read_segment(&seg, dir, None)
+    }
+
+    fn archive_read_segment(
+        &self,
+        seg: &Segment,
+        dir: &Path,
+        byte_limit: Option<u64>,
+    ) -> Result<Vec<Value>, StoreError> {
         if seg.state == "purged" {
             return Err(StoreError::Invalid("segment was purged"));
         }
-        let bytes = std::fs::read(segment_path(dir, &seg.location)?).map_err(io)?;
-        if self.archive_seal(&seg) != seg.seal {
+        let path = segment_path(dir, &seg.location)?;
+        let bytes = match byte_limit {
+            Some(limit) => {
+                let mut bytes = Vec::new();
+                std::fs::File::open(path)
+                    .map_err(io)?
+                    .take(limit + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(io)?;
+                if bytes.len() as u64 > limit {
+                    return Err(StoreError::Invalid(
+                        "sealed evidence exceeds the size limit",
+                    ));
+                }
+                bytes
+            }
+            None => std::fs::read(path).map_err(io)?,
+        };
+        if self.archive_seal(seg) != seg.seal {
             return Err(StoreError::Corrupt("archive seal mismatch".into()));
         }
-        let compressed = self.archive_decode_file(&seg, &bytes)?;
-        let plain = decompress(&compressed)?;
+        let compressed = self.archive_decode_file(seg, &bytes)?;
+        let plain = match byte_limit {
+            Some(limit) => {
+                let mut plain = Vec::new();
+                flate2::read::GzDecoder::new(compressed.as_slice())
+                    .take(limit + 1)
+                    .read_to_end(&mut plain)
+                    .map_err(io)?;
+                if plain.len() as u64 > limit {
+                    return Err(StoreError::Invalid("plain evidence exceeds the size limit"));
+                }
+                plain
+            }
+            None => decompress(&compressed)?,
+        };
         let text =
             String::from_utf8(plain).map_err(|_| StoreError::Invalid("segment is not UTF-8"))?;
         let mut rows = Vec::new();
@@ -755,6 +794,42 @@ impl Store {
     pub async fn archive_export(&self, segment_id: &str, dir: &Path) -> Result<String, StoreError> {
         let rows = self.archive_read(segment_id, dir).await?;
         Ok(rows.iter().map(|r| r.to_string() + "\n").collect())
+    }
+
+    /// Evidence freezes the digest of the same NDJSON bytes as a regular
+    /// archive export, alongside the metadata validated during this read.
+    pub async fn archive_export_evidence(
+        &self,
+        segment_id: &str,
+        dir: &Path,
+    ) -> Result<(Segment, String), StoreError> {
+        const LIMIT: u64 = 32 * 1024 * 1024;
+        static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        let segment = self
+            .archive_segment_by_id(segment_id)
+            .await?
+            .ok_or(StoreError::Invalid("no such segment"))?;
+        let dir = dir.to_owned();
+        let store = self.clone();
+        let permit = READS
+            .try_acquire()
+            .map_err(|_| StoreError::Invalid("evidence archive read already running"))?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let rows = store.archive_read_segment(&segment, &dir, Some(LIMIT))?;
+            if rows.len() as i64 != segment.row_count {
+                return Err(StoreError::Corrupt("archive row count mismatch".into()));
+            }
+            let text: String = rows.iter().map(|row| row.to_string() + "\n").collect();
+            if text.len() as u64 > LIMIT {
+                return Err(StoreError::Invalid(
+                    "exported evidence exceeds the size limit",
+                ));
+            }
+            Ok((segment, text))
+        })
+        .await
+        .map_err(|error| StoreError::Corrupt(format!("archive evidence read failed: {error}")))?
     }
 
     /// Put a segment's rows back into the hot table; rows that exist are skipped.
@@ -1135,6 +1210,11 @@ mod tests {
         assert_eq!(hits.len(), 1);
         let export = s.archive_export(&segs[0].id, &arch).await.unwrap();
         assert_eq!(export.lines().count(), 3);
+        let (evidence, evidence_bytes) =
+            s.archive_export_evidence(&segs[0].id, &arch).await.unwrap();
+        assert_eq!(evidence.id, segs[0].id);
+        assert_eq!(evidence.row_count, 3);
+        assert_eq!(evidence_bytes, export);
 
         // Restore puts the rows back and skips any that exist.
         assert_eq!(s.archive_restore(&segs[0].id, &arch).await.unwrap(), 3);
@@ -1153,6 +1233,7 @@ mod tests {
             vec![(segs[1].id.clone(), "contentChanged".to_string())]
         );
         assert!(s.archive_read(&segs[1].id, &arch).await.is_err());
+        assert!(s.archive_export_evidence(&segs[1].id, &arch).await.is_err());
 
         // Editing the metadata is a seal mismatch; breaking the chain is found.
         q("UPDATE retention_archive_segment SET row_count=99 WHERE id=?1")
@@ -1187,6 +1268,7 @@ mod tests {
         assert_eq!(s.archive_purge(i64::MAX, &arch, true).await.unwrap(), 2);
         assert_eq!(s.archive_purge(i64::MAX, &arch, false).await.unwrap(), 2);
         assert!(!arch.join(&segs[0].location).exists());
+        assert!(s.archive_export_evidence(&segs[0].id, &arch).await.is_err());
         assert_eq!(s.archive_purge(i64::MAX, &arch, false).await.unwrap(), 0);
         assert_eq!(s.archive_totals().await.unwrap().segments, 0);
         std::fs::remove_dir_all(dir).ok();

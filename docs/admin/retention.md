@@ -141,6 +141,31 @@ With **Archive aged rows of the long class** (`retention.archive.enabled`, off b
 
 **Check the archive now** checks every file and removes files whose newest row is older than the long class, unless **Legal hold on the archive** is on. The same check is the `retention_archive` job, which runs daily (see [Scheduled retention jobs](#scheduled-retention-jobs)). The archive keeps rows of people who were erased until their file is removed. You can look up archived rows by row id or account id, restore a file, or download it; each lookup is recorded in the audit log.
 
+### Evidence cases
+
+Select up to 16 segments in the archive table, enter a case reference, and choose
+**Create evidence case**. Use a case reference that can be shared with other
+global evidence administrators. Every manifest records the segment identifier,
+store, time range, row count, byte length, and SHA-256 digest of the exported
+NDJSON. Downloads use that manifest to verify the exact returned bytes.
+
+Open a case to download its manifest and individual segments or choose
+**Verify evidence** to compare the current files against all recorded digests.
+Mailwoman audits case creation requests, manifest exports, verification results,
+and segment downloads. Creating a case requires global `data_export.run`,
+`settings.read`, and `settings.write` access. Reading or verifying requires the
+first two. A segment can contain records from multiple domains.
+The console asks for confirmation before creating an evidence case or
+downloading a file. Case creation, verification and downloads require a recent
+administrator step-up proof.
+
+Evidence cases cover the existing long-term archive stores. Their manifests
+remain in the database, and their source files follow the existing
+**Legal hold on the archive** and long-term retention settings. If a file is
+purged or cannot be read, verification reports it as unavailable. Keep the
+manifest and NDJSON exports together in your evidence storage when they need
+independent retention or custody. Case exports are capped at 32 MiB per segment.
+
 ## User retention rules
 
 People can set rules for their own mail under **Settings > Mail > Retention** (see [Mail settings](/user/settings/mail#retention)): keep, delete after a number of days (to Trash first), move to Trash, Archive or a folder, mark as read, and, when you allow it, remove large attachments. Flagged mail is never touched, and mail with a `keep` label is left alone by default. `retention.user.mandatory` adds organisation-wide rules per folder role (for example `trash:30`) that people cannot change.

@@ -246,6 +246,22 @@ impl Store {
         Ok(row.as_ref().map(record))
     }
 
+    pub async fn compliance_record_page(
+        &self,
+        kind: &str,
+        after: &str,
+    ) -> Result<Vec<ComplianceRecord>, StoreError> {
+        let rows = q(
+            "SELECT id,kind,name,body_json,updated_by,updated_at FROM compliance_record
+            WHERE kind=?1 AND id>?2 ORDER BY id LIMIT 51",
+        )
+        .bind(kind)
+        .bind(after)
+        .fetch_all(&self.backend)
+        .await?;
+        Ok(rows.iter().map(record).collect())
+    }
+
     pub async fn put_compliance_record(&self, r: &ComplianceRecord) -> Result<(), StoreError> {
         q("INSERT INTO compliance_record(id,kind,name,body_json,updated_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=excluded.name,body_json=excluded.body_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
             .bind(r.id.as_str())

@@ -5,7 +5,7 @@
 // editor the rest of the screen uses. These are configurable controls; whether a
 // configuration meets a given law is for the operator to decide.
 
-import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
+import { For, Show, createResource, createSignal, useContext, type JSX } from 'solid-js';
 import { formatDateTime, formatNumber, t } from '../../../i18n';
 import {
   archiveExportPath,
@@ -19,7 +19,9 @@ import { BarChart } from '../shell/BarChart.tsx';
 import { StatsSection } from '../shell/ChartCard.tsx';
 import { describeAdminError } from '../shell/Feedback.tsx';
 import { StatTile } from '../shell/StatTile.tsx';
+import { ShellContext } from '../shell/context.ts';
 import * as css from '../admin.css.ts';
+import { EvidenceCases, type EvidenceApi } from './EvidenceCases.tsx';
 import { bucketLabels, classWarnings, formatBytes } from './model.ts';
 
 export interface TiersApi {
@@ -30,12 +32,14 @@ export interface TiersApi {
   search: (store: string, q: { key?: string; account?: string }) => Promise<{ hits: ArchiveHit[] }>;
   restore: (segmentId: string) => Promise<{ restored: number }>;
   settings: () => Promise<AdminSetting[]>;
+  evidence?: EvidenceApi;
 }
 
 const when = (s: number | null | undefined): string => (!s ? t('admin-retention-never') : formatDateTime(s * 1000));
 
 export function TiersPanel(props: { api: TiersApi }): JSX.Element {
   const api = props.api;
+  const shell = useContext(ShellContext);
   const [classes] = createResource(() => api.classes());
   const [archive, { refetch: refetchArchive }] = createResource(() => api.archive());
   const [users] = createResource(() => api.userRules());
@@ -47,6 +51,18 @@ export function TiersPanel(props: { api: TiersApi }): JSX.Element {
   const [key, setKey] = createSignal('');
   const [account, setAccount] = createSignal('');
   const [hits, setHits] = createSignal<ArchiveHit[] | null>(null);
+  const [selectedSegments, setSelectedSegments] = createSignal<string[]>([]);
+  const showEvidence = (): boolean => {
+    if (!api.evidence || !shell?.can.can('data_export.run') || !shell.can.can('settings.read')) return false;
+    const grants = shell.can.grants();
+    return grants.kind === 'all' || grants.me.domainScope === null;
+  };
+  const canCreateEvidence = (): boolean => showEvidence() && Boolean(shell?.can.can('settings.write'));
+  const toggleSegment = (id: string, checked: boolean): void => {
+    setSelectedSegments((current) => checked
+      ? current.length < 16 ? [...current, id] : current
+      : current.filter((entry) => entry !== id));
+  };
 
   const settingRows = (keys: readonly string[]): AdminSetting[] => {
     const all = rows.error ? [] : rows.latest ?? [];
@@ -191,6 +207,9 @@ export function TiersPanel(props: { api: TiersApi }): JSX.Element {
                     <th scope="col">{t('admin-retention-archive-range')}</th>
                     <th scope="col">{t('admin-retention-archive-check')}</th>
                     <th scope="col">{t('admin-retention-archive-export')}</th>
+                    <Show when={canCreateEvidence()}>
+                      <th scope="col">{t('admin-retention-evidence-title')}</th>
+                    </Show>
                   </tr>
                 </thead>
                 <tbody>
@@ -203,10 +222,26 @@ export function TiersPanel(props: { api: TiersApi }): JSX.Element {
                       <td>{when(s.firstTs)} – {when(s.lastTs)}</td>
                       <td>{s.state === 'purged' ? t('admin-retention-archive-purged') : s.verifyStatus === 'ok' ? t('admin-retention-archive-ok') : s.verifyStatus}</td>
                       <td><Show when={s.state !== 'purged'}><a class="btn btn--ghost" href={adminUrl(archiveExportPath(s.id))} download="">{t('admin-retention-archive-export')}</a></Show></td>
+                      <Show when={canCreateEvidence()}>
+                        <td>
+                          <Show when={s.state !== 'purged'}>
+                            <input type="checkbox"
+                              aria-label={t('admin-retention-evidence-select', { store: t(`admin-retention-store-${s.storeId}`), sequence: s.seq })}
+                              checked={selectedSegments().includes(s.id)}
+                              disabled={selectedSegments().length >= 16 && !selectedSegments().includes(s.id)}
+                              onChange={(event) => toggleSegment(s.id, event.currentTarget.checked)}
+                            />
+                          </Show>
+                        </td>
+                      </Show>
                     </tr>
                   )}</For>
                 </tbody>
               </table>
+              <Show when={showEvidence() && api.evidence}>{(evidence) => (
+                <EvidenceCases chosen={selectedSegments} clear={() => setSelectedSegments([])}
+                  canCreate={canCreateEvidence()} api={evidence()} />
+              )}</Show>
               <For each={settingRows(a().keys.filter((k) => k.startsWith('retention.archive.')))}>{(row) => (
                 <InlineSettingEditor settingKey={row.key} setting={row} noScoped />
               )}</For>
