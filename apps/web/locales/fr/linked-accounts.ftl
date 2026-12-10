@@ -192,3 +192,4 @@ linked-accounts-folder-inbox = Boîte de réception
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } Non lire { $total } Total
+linked-accounts-backend-unavailable = Le serveur de messagerie n’a pas pu terminer la connexion. Demandez à votre administrateur de vérifier les paramètres de connexion de la boîte aux lettres.

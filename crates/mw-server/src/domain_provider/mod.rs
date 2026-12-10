@@ -4,6 +4,15 @@ mod probe;
 
 use config::EwsConfig;
 
+pub(crate) fn policy_failed(stage: &'static str) -> crate::login_failure::LoginFailure {
+    tracing::warn!(
+        provider = "ews",
+        stage,
+        "provider sign-in refused by policy"
+    );
+    crate::login_failure::LoginFailure::new(crate::login_failure::LoginFailureReason::Policy)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SelectedEws {
     pub config: EwsConfig,
@@ -149,7 +158,7 @@ pub(crate) async fn login(
     let _admission = LOGINS
         .get_or_init(|| tokio::sync::Semaphore::new(4))
         .try_acquire()
-        .map_err(|_| LoginFailure::new(Reason::Policy))?;
+        .map_err(|_| policy_failed("admission-limit"))?;
     let store = engine.store();
     let endpoint = selected
         .config
@@ -165,7 +174,7 @@ pub(crate) async fn login(
     selected
         .admit(store, None)
         .await
-        .map_err(|_| LoginFailure::new(Reason::Policy))?;
+        .map_err(|_| policy_failed("domain-provider-policy"))?;
     let existing = store
         .ews_account_for_login(endpoint.as_str(), &selected.wire_username)
         .await
@@ -173,9 +182,9 @@ pub(crate) async fn login(
     if let Some(existing) = &existing {
         let original = crate::domain_config::canonical(store, &existing.login_address, None)
             .await
-            .map_err(|_| LoginFailure::new(Reason::Policy))?;
+            .map_err(|_| policy_failed("stored-login-identity"))?;
         if original.domain != selected.policy_domain {
-            return Err(LoginFailure::new(Reason::Policy));
+            return Err(policy_failed("policy-domain-mismatch"));
         }
     }
     let prior_id = existing
@@ -196,7 +205,7 @@ pub(crate) async fn login(
     selected
         .admit(store, existing.as_ref().map(|row| row.account_id.as_str()))
         .await
-        .map_err(|_| LoginFailure::new(Reason::Policy))?;
+        .map_err(|_| policy_failed("account-provider-policy"))?;
     let mailboxes = probe::authenticate(
         store,
         &selected,
@@ -207,14 +216,14 @@ pub(crate) async fn login(
     .await?;
     if !crate::domain_config::signin_allowed(store, &selected.login_address)
         .await
-        .map_err(|_| LoginFailure::new(Reason::Policy))?
+        .map_err(|_| policy_failed("sign-in-policy-read"))?
     {
-        return Err(LoginFailure::new(Reason::Policy));
+        return Err(policy_failed("sign-in-policy"));
     }
     selected
         .admit(store, existing.as_ref().map(|row| row.account_id.as_str()))
         .await
-        .map_err(|_| LoginFailure::new(Reason::Policy))?;
+        .map_err(|_| policy_failed("post-proof-provider-policy"))?;
     // `signin.newUsers`: after the password is proved, before the account is created.
     let ty = crate::signin_policy::SigninType::for_kind(
         crate::signin_policy::current_kind(),
@@ -253,6 +262,6 @@ pub(crate) async fn login(
     let _activating = account_lock.lock().await;
     crate::v7_mount::activate_ews(engine, registry, &account.account_id, mailboxes)
         .await
-        .map_err(|_| LoginFailure::new(Reason::Policy))?;
+        .map_err(|_| policy_failed("activate-provider"))?;
     Ok((account.account_id, account.login_address))
 }

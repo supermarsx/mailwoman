@@ -192,3 +192,4 @@ linked-accounts-folder-inbox = Posteingang
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } Ungelesen { $total } Gesamt
+linked-accounts-backend-unavailable = Der Mailserver konnte die Anmeldung nicht abschließen. Bitte die Administration, die Verbindungseinstellungen des Postfachs zu prüfen.

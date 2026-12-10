@@ -181,3 +181,4 @@ linked-accounts-folder-count-line = { $folder } — { $unread } unread · { $tot
 linked-accounts-connection-unknown = Not checked yet
 
 linked-accounts-preferences-title = Mailbox preferences
+linked-accounts-backend-unavailable = The mail server could not complete sign-in. Ask your administrator to check the mailbox connection settings.

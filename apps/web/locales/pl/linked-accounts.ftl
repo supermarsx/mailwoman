@@ -194,3 +194,4 @@ linked-accounts-folder-inbox = Skrzynka odbiorcza
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } Nie czyta { $total } całkowity
+linked-accounts-backend-unavailable = Serwer poczty nie mógł dokończyć logowania. Poproś administratora o sprawdzenie ustawień połączenia skrzynki.

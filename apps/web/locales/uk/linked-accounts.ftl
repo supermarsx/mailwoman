@@ -194,3 +194,4 @@ linked-accounts-folder-inbox = Вхідні
 linked-accounts-folder-spam = Спам
 
 linked-accounts-folder-count-line = { $folder } — { $unread } Не читати { $total } Всього
+linked-accounts-backend-unavailable = Поштовий сервер не зміг завершити вхід. Попросіть адміністратора перевірити налаштування підключення поштової скриньки.

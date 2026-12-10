@@ -129,9 +129,9 @@ export function createLinkedAccountsApi() {
     if(mode!=='keyed')return send<T>(path,method,body,headers,mode==='idempotent'?{recovery:{idempotent:true}}:{});
     // The server classifies a mail-backend timeout after 25s. Let that answer
     // arrive; retry only an unclassified transport failure, with the same key.
-    const recovery:Omit<RecoveryOptions,'idempotent'|'idempotencyKey'>=path.endsWith('/renew')?{
+    const recovery:Omit<RecoveryOptions,'idempotent'|'idempotencyKey'>=path==='/link'||path.endsWith('/renew')?{
       timeoutMs:30_000,attempts:2,offlineWaitMs:30_000,
-      nonRetryableCodes:['linkedServerUnreachable','linkedPasswordRejected','linkedRenewLimit'],
+      nonRetryableCodes:['linkedServerUnreachable','linkedBackendUnavailable','linkedPasswordRejected','linkedRenewLimit'],
     }:{};
     // The key is remembered by a digest of the request (never by the password itself), so pressing
     // the button again after a failure in transit reuses it.

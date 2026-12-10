@@ -192,3 +192,4 @@ linked-accounts-folder-inbox = Bandeja de entrada
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } No se lee { $total } Total
+linked-accounts-backend-unavailable = El servidor de correo no pudo completar el inicio de sesión. Pide a tu administrador que revise la configuración de conexión del buzón.

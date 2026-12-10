@@ -196,3 +196,4 @@ linked-accounts-folder-inbox = الوارد
 linked-accounts-folder-spam = بريد عشوائي
 
 linked-accounts-folder-count-line = { $folder } — { $unread } غير قراءة { $total } الكل
+linked-accounts-backend-unavailable = تعذّر على خادم البريد إكمال تسجيل الدخول. اطلب من المسؤول مراجعة إعدادات اتصال صندوق البريد.

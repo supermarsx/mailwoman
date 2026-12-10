@@ -191,3 +191,4 @@ linked-accounts-folder-inbox = 受信トレイ
 linked-accounts-folder-spam = スパム
 
 linked-accounts-folder-count-line = { $folder } — { $unread } 未読 { $total } 総合
+linked-accounts-backend-unavailable = メールサーバーでサインインを完了できませんでした。メールボックスの接続設定を管理者に確認してもらってください。

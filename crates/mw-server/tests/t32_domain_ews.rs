@@ -1,5 +1,5 @@
 //! Real EWS guest, guarded HTTPS transport and domain-selected enrollment.
-use mw_server::{AppConfig, SecurityConfig, ServerMode, build_app};
+use mw_server::{AppConfig, SecurityConfig, ServerMode, V6Config, build_app_full};
 use mw_store::{DomainConfigRow, ServerKey, Store};
 use serde_json::{Value, json};
 use std::sync::{
@@ -94,6 +94,10 @@ async fn exchange() -> (
                     if let Some((name, value)) = line.split_once(':')
                         && name.eq_ignore_ascii_case("authorization")
                     {
+                        assert!(
+                            !request_line.starts_with("HEAD "),
+                            "diagnostics must send no credentials"
+                        );
                         use base64::Engine;
                         authenticated = value.trim()
                             == format!(
@@ -147,17 +151,26 @@ fn domain(path: &str, ca: Option<&str>) -> DomainConfigRow {
     }
 }
 async fn app(db: &str, mode: ServerMode) -> String {
-    let app = build_app(AppConfig {
-        db_path: db.into(),
-        server_key_hex: Some(KEY.into()),
-        mode,
-        cookie_secure: false,
-        web_dir: None,
-        hardening: Default::default(),
-        security: SecurityConfig::default(),
-    })
+    let app = build_app_full(
+        AppConfig {
+            db_path: db.into(),
+            server_key_hex: Some(KEY.into()),
+            mode,
+            cookie_secure: false,
+            web_dir: None,
+            hardening: Default::default(),
+            security: SecurityConfig::default(),
+        },
+        V6Config {
+            admin_enabled: true,
+            admin_username: Some("root".into()),
+            admin_password: Some("fixture-admin-password".into()),
+            redis_url: None,
+        },
+    )
     .await
-    .unwrap();
+    .unwrap()
+    .0;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -369,6 +382,115 @@ async fn guarded_ews_login_requires_proof_and_exact_domain_authority() {
         store.list_accounts().await.unwrap().is_empty(),
         "failed proof must not provision an account"
     );
+    assert_eq!(
+        client
+            .post(format!("{base}/admin/login"))
+            .json(&json!({"username":"root","password":"fixture-admin-password"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let diag: Value = client
+        .post(format!("{base}/admin/diag/jobs"))
+        .json(&json!({"suite":"backends","domain":"example.test","backendId":"exchange"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let run_id = diag["run"]["id"].as_str().unwrap();
+    let probe = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let job: Value = client
+                .get(format!("{base}/admin/diag/jobs/{run_id}"))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            if let Some(result) = job["run"]["results"].get(0) {
+                return result.clone();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(probe["status"], "pass", "{probe}");
+    assert_eq!(probe["detail"]["httpStatus"], 401);
+    assert_eq!(probe["detail"]["tls"], true);
+    assert_eq!(probe["detail"]["credentialsSent"], false);
+    let parent_mail = common::mock_mail::MockPop3::start("parent@parent.test", "parent-pass").await;
+    let mut parent_domain = domain("unused", None);
+    parent_domain.name = "parent.test".into();
+    parent_domain.upstream_json = json!({"pop3":{
+        "host":"127.0.0.1","port":parent_mail.addr.port(),"tls":"none","allowPrivate":true
+    }})
+    .to_string();
+    store.put_domain_config(&parent_domain).await.unwrap();
+    store
+        .put_setting_policy(&mw_store::settings_policy::SettingPolicyRow {
+            key: "accounts.linkingEnabled".into(),
+            global_value: Some("true".into()),
+            allow_user_override: false,
+            global_locked: false,
+            updated_by: "fixture".into(),
+            updated_at: 0,
+        })
+        .await
+        .unwrap();
+    let parent = reqwest::Client::builder()
+        .no_proxy()
+        .cookie_store(true)
+        .timeout(std::time::Duration::from_secs(40))
+        .build()
+        .unwrap();
+    let parent_login = parent
+        .post(format!("{base}/api/login"))
+        .json(&json!({"username":"parent@parent.test","password":"parent-pass"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(parent_login.status(), 200);
+    let link = |password: &str| {
+        parent
+            .post(format!("{base}/api/accounts/link"))
+            .json(&json!({"username":"alice@example.test","password":password}))
+            .send()
+    };
+    let mut plugin = store.get_plugin("bridge-ews").await.unwrap().unwrap();
+    plugin.enabled = false;
+    store.put_plugin(&plugin).await.unwrap();
+    let before_link = requests.load(Ordering::SeqCst);
+    let blocked = link("testpass").await.unwrap();
+    assert_eq!(blocked.status(), 502);
+    assert_eq!(
+        blocked.json::<Value>().await.unwrap()["code"],
+        "linkedBackendUnavailable"
+    );
+    assert_eq!(requests.load(Ordering::SeqCst), before_link);
+    plugin.enabled = true;
+    store.put_plugin(&plugin).await.unwrap();
+    let wrong = link("wrong").await.unwrap();
+    assert_eq!(wrong.status(), 401);
+    assert_eq!(
+        wrong.json::<Value>().await.unwrap()["code"],
+        "linkedPasswordRejected"
+    );
+    assert!(requests.load(Ordering::SeqCst) > before_link);
+    let linked = link("testpass").await.unwrap();
+    let linked_status = linked.status();
+    let linked: Value = linked.json().await.unwrap();
+    assert_eq!(linked_status, 201, "{linked}");
+    assert_eq!(linked["account"]["address"], "alice@example.test");
     let response = login(&client, &base, "testpass").await;
     assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
     let first: Value = response.json().await.unwrap();

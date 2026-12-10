@@ -192,3 +192,4 @@ linked-accounts-folder-inbox = Caixa de entrada
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } Não ler { $total } Total
+linked-accounts-backend-unavailable = O servidor de e-mail não conseguiu concluir o login. Peça ao administrador para verificar as configurações de conexão da caixa postal.

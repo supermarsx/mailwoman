@@ -377,7 +377,7 @@ async fn renew(
     .await;
     // t70: a refused password and a server that could not be reached are told
     // apart here (the owner is signed in; the public login keeps one answer).
-    if let Some((code, status)) = renew_refusal(&response) {
+    if let Some((code, status)) = linked_signin_refusal(&response) {
         renew_failed(&state, &parent, &row.id, code).await;
         return Err(failure(status, code));
     }
@@ -448,27 +448,33 @@ fn renew_succeeded(owner: &str, link: &str) {
         .remove(&renew_key(owner, link));
 }
 
-/// A failed sign-in as `(code, status)`: the password was refused, or the
-/// mailbox's server could not be reached. Anything else goes through [`finish`].
-fn renew_refusal(response: &Response) -> Option<(&'static str, StatusCode)> {
+/// Give the signed-in owner a bounded reason while the public sign-in stays
+/// uniform. Only an upstream authentication refusal is a password rejection.
+fn linked_signin_refusal(response: &Response) -> Option<(&'static str, StatusCode)> {
     use crate::login_failure::LoginFailureReason as Reason;
-    let reason = response.extensions().get::<Reason>().copied();
-    let unreachable = matches!(
-        reason,
+    match response.extensions().get::<Reason>() {
+        Some(Reason::Auth) => Some(("linkedPasswordRejected", StatusCode::UNAUTHORIZED)),
         Some(
             Reason::Dns
-                | Reason::Connect
-                | Reason::Timeout
-                | Reason::Transport
-                | Reason::Tls
-                | Reason::Certificate
-        )
-    );
-    if unreachable || response.status() == StatusCode::GATEWAY_TIMEOUT {
-        return Some(("linkedServerUnreachable", StatusCode::BAD_GATEWAY));
+            | Reason::Connect
+            | Reason::Timeout
+            | Reason::Transport
+            | Reason::Tls
+            | Reason::Certificate,
+        ) => Some(("linkedServerUnreachable", StatusCode::BAD_GATEWAY)),
+        Some(
+            Reason::Policy
+            | Reason::NotConfigured
+            | Reason::Unsupported
+            | Reason::Protocol
+            | Reason::Storage
+            | Reason::Sync,
+        ) => Some(("linkedBackendUnavailable", StatusCode::BAD_GATEWAY)),
+        _ if response.status() == StatusCode::GATEWAY_TIMEOUT => {
+            Some(("linkedServerUnreachable", StatusCode::BAD_GATEWAY))
+        }
+        _ => None,
     }
-    (response.status() == StatusCode::UNAUTHORIZED)
-        .then_some(("linkedPasswordRejected", StatusCode::UNAUTHORIZED))
 }
 fn error_code(response: &Response) -> String {
     match response.status() {
@@ -532,6 +538,9 @@ async fn finish(
     challenge: Option<&str>,
     renewing: Option<&str>,
 ) -> Result<Response, Response> {
+    if let Some((code, status)) = linked_signin_refusal(&response) {
+        return Err(failure(status, code));
+    }
     let status = response.status();
     let retry = response
         .headers()
@@ -1290,7 +1299,11 @@ async fn unlink(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-async fn linked_mailbox_changed(state: &AppState, parent: &mw_store::Session, change: &'static str) {
+async fn linked_mailbox_changed(
+    state: &AppState,
+    parent: &mw_store::Session,
+    change: &'static str,
+) {
     crate::alerts::emit(
         state,
         &parent.account_id,

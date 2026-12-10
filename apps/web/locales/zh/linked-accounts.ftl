@@ -191,3 +191,4 @@ linked-accounts-folder-inbox = 收件箱
 linked-accounts-folder-spam = 垃圾邮件
 
 linked-accounts-folder-count-line = { $folder } — { $unread } 未读 · { $total } 总体
+linked-accounts-backend-unavailable = 邮件服务器未能完成登录。请联系管理员检查邮箱连接设置。

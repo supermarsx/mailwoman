@@ -31,7 +31,7 @@ A domain can use a Microsoft Exchange server as its mail backend through Exchang
 6. Disable any active SMTP and ManageSieve backends of the domain: EWS sends mail itself, and saving is refused while they are active ("The selected EWS backend supplies submission. …").
 7. Select **Save backend**.
 
-Saving checks the configuration only. It does not sign in to Exchange, and **Diagnostics** on the domain cannot test EWS either. The first real test is a user's sign-in.
+Saving validates the configuration. Use **Operations → Diagnostics → Mail backends** to check HTTPS reachability for the saved EWS endpoint. A user's sign-in verifies credentials and access to the mailbox.
 
 ## What happens at sign-in
 
@@ -40,6 +40,8 @@ Saving checks the configuration only. It does not sign in to Exchange, and **Dia
 3. Only then is the account created and the password stored. A failure at any point leaves no account behind.
 
 The usual sign-in rules apply as for any other backend: the domain's sign-in lists, the first sign-in rule, two-factor requirements and session policy.
+
+When adding or renewing an EWS mailbox in **Linked mailboxes**, a backend-policy failure asks the user to contact an administrator. A password rejection appears when the upstream authentication rejects the credentials.
 
 ## Kerberos
 

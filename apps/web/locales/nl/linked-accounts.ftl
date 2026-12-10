@@ -192,3 +192,4 @@ linked-accounts-folder-inbox = Postvak IN
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } niet gelezen { $total } Totale
+linked-accounts-backend-unavailable = De mailserver kon het aanmelden niet voltooien. Vraag je beheerder de verbindingsinstellingen van het postvak te controleren.

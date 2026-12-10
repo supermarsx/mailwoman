@@ -192,3 +192,4 @@ linked-accounts-folder-inbox = In arrivo
 linked-accounts-folder-spam = Spam
 
 linked-accounts-folder-count-line = { $folder } — { $unread } Non letto { $total } totale
+linked-accounts-backend-unavailable = Il server di posta non ha potuto completare l’accesso. Chiedi all’amministratore di controllare le impostazioni di connessione della casella.

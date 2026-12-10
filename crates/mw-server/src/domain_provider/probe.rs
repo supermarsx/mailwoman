@@ -6,7 +6,7 @@ use mw_plugin::{
     BasicCredentialProvider, BasicCredentials, HostServices, HttpFetcher, HttpReq, HttpResp,
     InvocationPolicy,
 };
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 struct Context {
@@ -16,6 +16,7 @@ struct Context {
     password: String,
     policy_account: Option<String>,
     scope: String,
+    transport_failure: Mutex<Option<LoginFailureReason>>,
 }
 
 impl Context {
@@ -34,7 +35,14 @@ impl Context {
             .ok_or("provider unavailable")?;
         crate::v7_mount::plan_load(&self.store, &row, None)
             .await
-            .map_err(|_| "provider grant unavailable")?;
+            .map_err(|reason| {
+                tracing::warn!(
+                    provider = "ews",
+                    reason = reason.wire(),
+                    "provider probe plugin is unavailable"
+                );
+                "provider grant unavailable"
+            })?;
         let grants = self
             .store
             .plugin_grants_scoped("bridge-ews", None)
@@ -44,6 +52,10 @@ impl Context {
             .iter()
             .all(|required| grants.iter().any(|grant| grant == required))
         {
+            tracing::warn!(
+                provider = "ews",
+                "provider probe lacks required global plugin grants"
+            );
             return Err("provider grant unavailable".into());
         }
         Ok(())
@@ -127,9 +139,25 @@ impl HttpFetcher for Context {
         .for_domain(&self.selected.policy_domain)
         .capture_response(&metadata);
         let response = mw_egress::plan::send_with(&plan, endpoint, &operation).await;
-        let body = response
-            .outcome
-            .map_err(|_| "provider egress refused or failed")?;
+        let body = response.outcome.map_err(|refusal| {
+            use mw_egress::Refusal;
+            let reason = match refusal {
+                Refusal::Blocked | Refusal::BadRequest(_) => LoginFailureReason::Policy,
+                Refusal::Timeout => LoginFailureReason::Timeout,
+                Refusal::TooLarge => LoginFailureReason::Protocol,
+                Refusal::Status(_) | Refusal::Upstream => LoginFailureReason::Transport,
+            };
+            *self
+                .transport_failure
+                .lock()
+                .expect("provider transport result") = Some(reason);
+            tracing::warn!(
+                provider = "ews",
+                reason = reason.code(),
+                "provider probe could not reach configured service"
+            );
+            "provider egress refused or failed"
+        })?;
         let head = metadata.snapshot().ok_or("provider response unavailable")?;
         let mut headers = response
             .content_type
@@ -175,7 +203,7 @@ pub(super) async fn authenticate(
         .get_or_init(|| Arc::new(tokio::sync::Semaphore::new(4)))
         .clone()
         .try_acquire_owned()
-        .map_err(|_| LoginFailure::new(LoginFailureReason::Policy))?;
+        .map_err(|_| super::policy_failed("probe-limit"))?;
     let operation = async {
         let context = Arc::new(Context {
             store: store.clone(),
@@ -184,11 +212,12 @@ pub(super) async fn authenticate(
             password: password.into(),
             policy_account: policy_account.map(str::to_owned),
             scope: uuid::Uuid::new_v4().to_string(),
+            transport_failure: Mutex::new(None),
         });
         context
             .admit("bridge-ews", Some(&context.scope))
             .await
-            .map_err(|_| LoginFailure::new(LoginFailureReason::Policy))?;
+            .map_err(|_| super::policy_failed("probe-admission"))?;
         let row = store
             .get_plugin("bridge-ews")
             .await
@@ -196,7 +225,7 @@ pub(super) async fn authenticate(
             .ok_or_else(|| LoginFailure::new(LoginFailureReason::NotConfigured))?;
         let mut plan = crate::v7_mount::plan_load(store, &row, None)
             .await
-            .map_err(|_| LoginFailure::new(LoginFailureReason::Policy))?;
+            .map_err(|_| super::policy_failed("probe-plugin-plan"))?;
         let endpoint = selected
             .config
             .endpoint()
@@ -234,22 +263,28 @@ pub(super) async fn authenticate(
         })
         .await
         .map_err(|_| LoginFailure::new(LoginFailureReason::Storage))?
-        .map_err(|_| LoginFailure::new(LoginFailureReason::Policy))?;
+        .map_err(|_| super::policy_failed("probe-plugin-load"))?;
         let (_host, handle, _permit) = handle;
         let backend = handle
             .as_account_backend()
-            .ok_or_else(|| LoginFailure::new(LoginFailureReason::Policy))?;
-        let mailboxes = backend
-            .list_mailboxes()
-            .await
-            .map_err(|error| LoginFailure::from_backend(error, None))?;
+            .ok_or_else(|| super::policy_failed("probe-plugin-backend"))?;
+        let mailboxes = backend.list_mailboxes().await.map_err(|error| {
+            let observed = *context
+                .transport_failure
+                .lock()
+                .expect("provider transport result");
+                observed.map_or_else(
+                    || LoginFailure::from_backend(error, None),
+                    LoginFailure::new,
+                )
+        })?;
         if mailboxes.len() > 4096 {
             return Err(LoginFailure::new(LoginFailureReason::Protocol));
         }
         context
             .admit("bridge-ews", Some(&context.scope))
             .await
-            .map_err(|_| LoginFailure::new(LoginFailureReason::Policy))?;
+            .map_err(|_| super::policy_failed("probe-post-auth-admission"))?;
         Ok(mailboxes)
     };
     tokio::time::timeout(Duration::from_secs(20), operation)

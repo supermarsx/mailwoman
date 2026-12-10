@@ -3394,9 +3394,7 @@ async fn engine_login(
                     .endpoint()
                     .is_ok_and(|endpoint| endpoint.as_str() == server_url)
                 {
-                    Err(login_failure::LoginFailure::new(
-                        login_failure::LoginFailureReason::Policy,
-                    ))
+                    Err(domain_provider::policy_failed("upstream-endpoint-mismatch"))
                 } else if let Some(registry) = ext.get::<plugins::PluginRegistry>() {
                     domain_provider::login(engine, registry, selected, &body.password).await
                 } else {
@@ -3408,9 +3406,7 @@ async fn engine_login(
             Ok(None) => {
                 engine_mode::engine_login(engine, server_url, &body.username, &body.password).await
             }
-            Err(_) => Err(login_failure::LoginFailure::new(
-                login_failure::LoginFailureReason::Policy,
-            )),
+            Err(_) => Err(domain_provider::policy_failed("upstream-provider-selection")),
         }
     })
     .await;
