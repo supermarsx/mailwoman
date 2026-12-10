@@ -115,6 +115,15 @@ SQLx pool options, preserving configured limits and timeouts.
 
 ## Observability and profiling
 
+Scheduled database housekeeping and background mail repairs share one admission
+slot per Store instance. They defer when the active pool is near capacity. A
+single-connection store admits this work when idle. Engine catch-up schedulers
+can also observe pool pressure before starting an upstream pass. These checks
+use local pool statistics and add no SQL to interactive requests. The
+`backgroundJobs` field reports admissions, deferrals and current ownership of
+the slot. The database still resolves races between already-admitted work and
+new interactive requests.
+
 `Store::database_pool_snapshot()` returns occupancy and effective options without
 running SQL or exposing a DSN. The database observability response includes it as
 `pool`: open/idle/busy, minimum/maximum, acquisition timeout, idle timeout, maximum

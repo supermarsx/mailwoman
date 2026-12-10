@@ -401,6 +401,7 @@ impl Store {
             Backend::Sqlite(live) => {
                 let pin = live.pin().await;
                 let mut report = snapshot(pin.pool());
+                report["backgroundJobs"] = self.database_background_snapshot();
                 report["statementCache"] = statement_cache_sample(pin.pool());
                 let wal = live.wal_checkpoint_stats();
                 report["walCheckpoint"] = json!({
@@ -423,6 +424,7 @@ impl Store {
             }
             Backend::Postgres(pool) => {
                 let mut report = snapshot(pool);
+                report["backgroundJobs"] = self.database_background_snapshot();
                 report["statementCache"] = statement_cache_sample(pool);
                 report
             }

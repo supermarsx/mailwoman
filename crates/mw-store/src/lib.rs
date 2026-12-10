@@ -56,6 +56,7 @@ pub mod pool_telemetry;
 pub mod sqlite_page_cache;
 mod websocket_cookie_handoff;
 pub use websocket_cookie_handoff::WebsocketPrimaryActor;
+mod background_budget;
 pub mod background_maintenance;
 pub mod body_cache_expiry;
 pub mod breach;
@@ -387,6 +388,7 @@ pub struct SessionNames {
 pub struct Store {
     /// Stable across clones and independent of replaceable storage backends.
     cache_id: uuid::Uuid,
+    background_database: Arc<background_budget::BackgroundDatabaseBudget>,
     backend: Backend,
     key: ServerKey,
     /// At-rest storage for sealed upload objects (0012). Defaults to a fail-closed
@@ -574,6 +576,7 @@ impl Store {
             backend: Backend::Postgres(pool),
             key,
             cache_id: uuid::Uuid::new_v4(),
+            background_database: Default::default(),
             uploads: upload::fail_closed_backend(),
         };
         sqlx::migrate!("./migrations_pg")
@@ -688,6 +691,7 @@ impl Store {
             backend: Backend::Sqlite(live),
             key,
             cache_id: uuid::Uuid::new_v4(),
+            background_database: Default::default(),
             uploads: upload::fail_closed_backend(),
         };
         // 0019 (26.17): seal any pre-existing plaintext Note metadata at rest.
@@ -1137,6 +1141,7 @@ mod tests {
             backend: store.backend().clone(),
             key: ServerKey::generate(),
             cache_id: uuid::Uuid::new_v4(),
+            background_database: Default::default(),
             uploads: store.uploads.clone(),
         };
         assert!(other.get_session(&id).await.is_err());
@@ -1149,6 +1154,7 @@ mod tests {
             backend: store.backend().clone(),
             key: ServerKey::generate(),
             cache_id: uuid::Uuid::new_v4(),
+            background_database: Default::default(),
             uploads: store.uploads.clone(),
         }
     }

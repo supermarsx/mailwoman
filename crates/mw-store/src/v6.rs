@@ -1800,6 +1800,7 @@ mod tests {
             backend: crate::backend::Backend::Sqlite(pool.clone().into()),
             key: ServerKey::from_bytes(&[9u8; 32]).unwrap(),
             cache_id: uuid::Uuid::new_v4(),
+            background_database: Default::default(),
             uploads: crate::upload::fail_closed_backend(),
         };
         let has_column = q(

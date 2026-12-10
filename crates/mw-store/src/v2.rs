@@ -2391,6 +2391,7 @@ mod tests {
             backend: crate::backend::Backend::Sqlite(pool.clone().into()),
             key: ServerKey::from_bytes(&[9u8; 32]).unwrap(),
             cache_id: uuid::Uuid::new_v4(),
+            background_database: Default::default(),
             uploads: crate::upload::fail_closed_backend(),
         };
         let has_attempts = q("SELECT COUNT(*) AS n FROM pragma_table_info('submissions')
@@ -2451,6 +2452,7 @@ mod tests {
                 backend: crate::backend::Backend::Postgres(pool.clone()),
                 key: ServerKey::from_bytes(&[9u8; 32]).unwrap(),
                 cache_id: uuid::Uuid::new_v4(),
+                background_database: Default::default(),
                 uploads: crate::upload::fail_closed_backend(),
             };
             let has_attempts = q("SELECT COUNT(*) AS n FROM information_schema.columns

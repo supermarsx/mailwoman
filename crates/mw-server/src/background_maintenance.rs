@@ -25,6 +25,7 @@ fn save(store: &mw_store::Store, value: Value) {
     }
     map.insert(store.instance_id(), value);
 }
+#[cfg(test)]
 async fn setting(store: &mw_store::Store, key: &str) -> Value {
     let default = crate::settings_registry::lookup(key)
         .expect("maintenance setting registered")
@@ -38,9 +39,6 @@ async fn setting(store: &mw_store::Store, key: &str) -> Value {
         Ok(None) => default,
         Err(_) => Value::Null,
     }
-}
-async fn number(store: &mw_store::Store, key: &str) -> u64 {
-    setting(store, key).await.as_u64().unwrap_or(0)
 }
 const KEYS: [&str; 15] = [
     "maintenance.database.enabled",
@@ -82,6 +80,10 @@ async fn settings_snapshot(store: &mw_store::Store) -> HashMap<&'static str, Val
         .collect()
 }
 pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
+    run_batch(state, false).await
+}
+
+async fn run_batch(state: &AppState, yield_to_foreground: bool) -> Result<Value, String> {
     let _permit = RUN
         .try_acquire()
         .map_err(|_| "maintenance-busy".to_string())?;
@@ -120,7 +122,7 @@ pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
         max_run_ms: options.max_run_ms,
         max_wal_bytes: options.max_wal_bytes,
     };
-    let mut current = json!({"running":enabled,"enabled":enabled,"options":options,"lastReport":previous["lastReport"],"cachedBodyExpiry":previous["cachedBodyExpiry"],"changeLogRetention":previous["changeLogRetention"],"nextRunAt":next,"lastError":null});
+    let mut current = json!({"running":enabled,"enabled":enabled,"options":options,"lastReport":previous["lastReport"],"cachedBodyExpiry":previous["cachedBodyExpiry"],"changeLogRetention":previous["changeLogRetention"],"nextRunAt":next,"lastError":null,"deferredForForeground":false});
     save(store, current.clone());
     if enabled {
         match store.background_maintenance(options, cursor).await {
@@ -130,6 +132,8 @@ pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
                 current["lastError"] = json!("maintenance-unavailable");
             }
         }
+    }
+    if enabled && (!yield_to_foreground || store.database_background_has_capacity().await) {
         let expiry_cursor = serde_json::from_value(previous["cachedBodyExpiry"]["cursor"].clone())
             .unwrap_or_default();
         let sources = state
@@ -155,6 +159,10 @@ pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
                 current["lastError"] = json!("cache-expiry-unavailable");
             }
         }
+    } else if enabled {
+        current["deferredForForeground"] = json!(true);
+    }
+    if enabled && (!yield_to_foreground || store.database_background_has_capacity().await) {
         let change_options = mw_store::change_log_retention::ChangeLogRetentionOptions {
             enabled: number("maintenance.database.changeLogRetentionDays") > 0,
             retention_days: number("maintenance.database.changeLogRetentionDays") as u32,
@@ -169,8 +177,13 @@ pub(crate) async fn run_once(state: &AppState) -> Result<Value, String> {
                 current["lastError"] = json!("change-log-retention-unavailable");
             }
         }
+    } else if enabled {
+        current["deferredForForeground"] = json!(true);
     }
     current["running"] = json!(false);
+    if current["deferredForForeground"] == json!(true) {
+        current["nextRunAt"] = json!(chrono::Utc::now().timestamp() + 5);
+    }
     save(store, current.clone());
     Ok(current)
 }
@@ -178,10 +191,22 @@ pub(crate) fn start(state: AppState) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(30)).await;
         loop {
-            let _ = run_once(&state).await;
-            let seconds = number(&state.store, "maintenance.database.intervalSeconds")
-                .await
-                .clamp(15, 86400);
+            let Some(permit) = state.store.try_database_background_permit().await else {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            };
+            let seconds = match run_batch(&state, true).await {
+                Ok(report) => {
+                    let now = chrono::Utc::now().timestamp();
+                    report["nextRunAt"]
+                        .as_i64()
+                        .unwrap_or(now + 15)
+                        .saturating_sub(now)
+                        .clamp(5, 86_400) as u64
+                }
+                Err(_) => 15,
+            };
+            drop(permit);
             tokio::time::sleep(Duration::from_secs(seconds)).await;
         }
     });

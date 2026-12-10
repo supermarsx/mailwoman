@@ -37,7 +37,7 @@ async fn run(engine: Weak<Engine>, store: Store) {
             break;
         };
         while jobs.try_join_next().is_some() {}
-        if jobs.len() >= 2 {
+        if jobs.len() >= 2 || !store.database_background_has_capacity().await {
             continue;
         }
         let Ok(accounts) = store.active_nextcloud_pim_accounts(&cursor).await else {
@@ -48,7 +48,7 @@ async fn run(engine: Weak<Engine>, store: Store) {
             continue;
         }
         for account in accounts {
-            if jobs.len() >= 2 {
+            if jobs.len() >= 2 || !store.database_background_has_capacity().await {
                 break;
             }
             cursor = account.clone();
