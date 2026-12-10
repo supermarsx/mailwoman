@@ -46,6 +46,7 @@ export interface SamlConfig {
   idpSigningCertsPem: string[];
   wantAssertionsSigned: boolean;
   wantEncrypted: boolean;
+  spEncryptionCertPem?: string | null;
   nameidFormat: string;
   firstLoginPolicy: FirstLoginPolicy;
 }

@@ -193,8 +193,11 @@ pub struct SamlConfig {
     /// regardless (`saml/acs.rs`).
     #[serde(default = "default_true")]
     pub want_assertions_signed: bool,
-    /// Accept `EncryptedAssertion` (default `false`).
+    /// Require `EncryptedAssertion` with a signed enclosing Response.
     pub want_encrypted: bool,
+    /// Optional public certificate matching the SP decryption key to publish in metadata.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sp_encryption_cert_pem: Option<String>,
     /// The requested NameID format (e.g. `...:persistent` / `...:emailAddress`).
     pub nameid_format: String,
     /// First-login policy (default deny / allowlist).
@@ -217,6 +220,7 @@ impl Default for SamlConfig {
             idp_signing_certs_pem: Vec::new(),
             want_assertions_signed: true,
             want_encrypted: false,
+            sp_encryption_cert_pem: None,
             nameid_format: String::new(),
             first_login_policy: FirstLoginPolicy::default(),
         }
@@ -275,7 +279,7 @@ pub struct SsoConfigRow {
 /// the **unsealed** secret. The server builds this from the 0009 store row (after
 /// [`Store::get_sso_config`](../mw_store/struct.Store.html) unseals `secret_sealed`)
 /// and hands it to [`OidcProvider::new`] / [`SamlProvider::new`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SsoBackend {
     /// Stable id.
     pub id: String,
@@ -294,6 +298,17 @@ pub struct SsoBackend {
     /// Unsealed secret: the OIDC `client_secret` or the SAML SP private key. `None`
     /// for public/confidential-less clients or metadata-only SAML SPs.
     pub secret: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for SsoBackend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SsoBackend")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("scope", &self.scope)
+            .field("enabled", &self.enabled)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The redirect the server issues to start an SSO login (plan §3). The server

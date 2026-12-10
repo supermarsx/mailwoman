@@ -51,6 +51,10 @@ der = { version = "0.8", features = ["std", "alloc", "pem"] }
 spki = { version = "0.8", features = ["alloc", "pem"] }
 # RustCrypto signature traits (Verifier for RSA/ECDSA-SHA256 XML-DSig validation).
 signature = "3"
+# Already used in the workspace by rustls. The dedicated RSA-OAEP API keeps
+# private-key decryption on AWS-LC and fixes both digests to SHA-256.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 # The SAML XML-DSig acceptance tests sign real fixtures with the RustCrypto signing

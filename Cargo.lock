@@ -6087,6 +6087,7 @@ name = "mw-sso"
 version = "26.19.0"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "base64 0.22.1",
  "chrono",
  "der 0.8.1",
@@ -6107,6 +6108,7 @@ dependencies = [
  "tokio",
  "tracing",
  "x509-cert 0.3.0",
+ "zeroize",
 ]
 
 [[package]]

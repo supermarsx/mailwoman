@@ -17,8 +17,8 @@ const messageOf = (id: string): string => {
 };
 
 const CASES: Array<[string, RegExp]> = [
-  ['admin-sso-want-encrypted-help', /refuses every encrypted assertion/],
-  ['admin-sso-sp-key-help', /does not decrypt SAML assertions/],
+  ['admin-sso-want-encrypted-help', /signs the entire response/],
+  ['admin-sso-sp-key-help', /PKCS#8 private key in PEM format/],
   ['admin-sso-claim-display-help', /does not read the display name/],
   ['admin-sso-claim-groups-help', /does not read group membership/],
   ['admin-egress-intro', /socks5h route is the exception/],

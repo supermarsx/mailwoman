@@ -392,9 +392,11 @@ admin-sso-sp-entity-id-help = O nome que este servidor usa perante o fornecedor;
 admin-sso-acs-url-help = Para onde o fornecedor envia a sua resposta; deixe vazio para usar /api/sso/<id>/acs neste servidor.
 admin-sso-nameid-format-help = O tipo de identificador de utilizador pedido ao fornecedor.
 admin-sso-want-signed-help = Recusar asserções que não estejam assinadas por um dos certificados acima.
-admin-sso-want-encrypted-help = Ainda não aplicado: este servidor recusa todas as asserções encriptadas, seja qual for esta definição.
+admin-sso-want-encrypted-help = Use com um fornecedor de identidade que encripte a asserção e assine toda a resposta.
 admin-sso-sp-key = Chave privada do fornecedor de serviços
-admin-sso-sp-key-help = Ainda não usada: este servidor não desencripta asserções SAML. Uma chave introduzida é guardada selada e nunca mais é apresentada.
+admin-sso-sp-key-help = Use uma chave privada RSA PKCS#8 em formato PEM. O Mailwoman guarda a chave encriptada e já não a apresenta depois de a guardar.
+admin-sso-sp-encryption-cert = Certificado de encriptação do fornecedor de serviços
+admin-sso-sp-encryption-cert-help = Certificado público X.509 opcional em formato PEM para os metadados. Tem de corresponder à chave privada.
 
 admin-sso-claims-help = Que claim ou atributo da resposta do fornecedor preenche cada parte da conta.
 admin-sso-claim-email-help = O endereço de e-mail da pessoa.

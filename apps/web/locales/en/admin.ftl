@@ -398,9 +398,11 @@ admin-sso-sp-entity-id-help = The name this server uses towards the provider; le
 admin-sso-acs-url-help = Where the provider posts its answer; leave empty to use /api/sso/<id>/acs on this server.
 admin-sso-nameid-format-help = The kind of user identifier asked from the provider.
 admin-sso-want-signed-help = Refuse assertions that are not signed by one of the certificates above.
-admin-sso-want-encrypted-help = Not applied yet: this server refuses every encrypted assertion, whatever this setting says.
+admin-sso-want-encrypted-help = Use with an identity provider that encrypts the assertion and signs the entire response.
 admin-sso-sp-key = Service provider private key
-admin-sso-sp-key-help = Not used yet: this server does not decrypt SAML assertions. A key you enter is stored sealed and never shown again.
+admin-sso-sp-key-help = Use an RSA PKCS#8 private key in PEM format. Mailwoman seals the key and never displays it after saving.
+admin-sso-sp-encryption-cert = Service provider encryption certificate
+admin-sso-sp-encryption-cert-help = Optional public X.509 certificate in PEM format for the provider metadata. It must match the private key.
 
 admin-sso-claims-help = Which claim or attribute of the provider's answer fills each part of the account.
 admin-sso-claim-email-help = The email address of the person.

@@ -47,6 +47,7 @@ const PROBLEM_FIELD: Record<string, string> = {
   displayName: 'displayName',
   scope: 'domain',
   kind: 'kind',
+  secret: 'samlKey',
   'config.issuerUrl': 'issuerUrl',
   'config.clientId': 'clientId',
   'config.redirectUrl': 'redirectUrl',
@@ -60,6 +61,7 @@ const PROBLEM_FIELD: Record<string, string> = {
   'config.acsUrl': 'acsUrl',
   'config.nameidFormat': 'nameidFormat',
   'config.wantAssertionsSigned': 'wantAssertionsSigned',
+  'config.spEncryptionCertPem': 'spEncryptionCertPem',
 };
 
 /** The label of a form field, for a problem named by it. */
@@ -68,6 +70,7 @@ const FIELD_LABEL: Record<string, () => string> = {
   displayName: () => t('admin-sso-display-name'),
   domain: () => t('admin-sso-domain'),
   kind: () => t('admin-sso-kind'),
+  samlKey: () => t('admin-sso-sp-key'),
   issuerUrl: () => t('admin-sso-issuer'),
   clientId: () => t('admin-sso-client-id'),
   redirectUrl: () => t('admin-sso-redirect'),
@@ -81,6 +84,7 @@ const FIELD_LABEL: Record<string, () => string> = {
   acsUrl: () => t('admin-sso-acs-url'),
   nameidFormat: () => t('admin-sso-nameid-format'),
   wantAssertionsSigned: () => t('admin-sso-want-signed'),
+  spEncryptionCertPem: () => t('admin-sso-sp-encryption-cert'),
 };
 
 /** The sentence for a server problem: by its code, else the server's own detail. */
@@ -90,6 +94,8 @@ const PROBLEM_TEXT: Record<string, () => string> = {
   issuer_query: () => t('admin-sso-err-issuer-query'),
   openid_scope: () => t('admin-sso-scopes-openid'),
   cert_required: () => t('admin-sso-cert-required'),
+  saml_encryption_key_invalid: () => t('admin-sso-sp-key-help'),
+  saml_encryption_cert_invalid: () => t('admin-sso-sp-encryption-cert-help'),
   unsigned_assertions: () => t('admin-sso-err-unsigned'),
   id_pattern: () => t('admin-sso-id-pattern'),
   scope_invalid: () => t('admin-sso-domain-invalid'),
@@ -162,6 +168,7 @@ export function ssoValues(row: SsoBackendRow | null): Record<string, unknown> {
     idpMetadataUrl: saml?.idpMetadataUrl ?? '',
     wantAssertionsSigned: saml?.wantAssertionsSigned ?? true,
     wantEncrypted: saml?.wantEncrypted ?? false,
+    spEncryptionCertPem: saml?.spEncryptionCertPem ?? '',
     nameidFormat: saml?.nameidFormat ?? DEFAULT_NAMEID,
     samlKey: saml ? secret : undefined,
     claimEmail: claims.email ?? 'email',
@@ -179,6 +186,7 @@ export function ssoInput(v: Readonly<Record<string, unknown>>, origin?: string, 
   const id = str(v.id);
   const kind = v.kind as SsoKind;
   const firstLoginPolicy = v.firstLoginPolicy as FirstLoginPolicy;
+  const spEncryptionCertPem = str(v.spEncryptionCertPem);
   const config: SsoConfig =
     kind === 'oidc'
       ? {
@@ -201,6 +209,7 @@ export function ssoInput(v: Readonly<Record<string, unknown>>, origin?: string, 
           idpSigningCertsPem: [...((v.idpCerts as string[] | undefined) ?? [])],
           wantAssertionsSigned: v.wantAssertionsSigned === true,
           wantEncrypted: v.wantEncrypted === true,
+          ...(spEncryptionCertPem ? { spEncryptionCertPem } : {}),
           nameidFormat: str(v.nameidFormat) || DEFAULT_NAMEID,
           firstLoginPolicy,
         };
@@ -505,6 +514,7 @@ export function SsoEditor(props: SsoEditorProps): JSX.Element {
         },
         { id: 'wantEncrypted', label: t('admin-sso-want-encrypted'), help: t('admin-sso-want-encrypted-help'), docsHref: docs('wantEncrypted'), kind: 'boolean' },
         { id: 'samlKey', label: t('admin-sso-sp-key'), help: t('admin-sso-sp-key-help'), docsHref: docs('wantEncrypted'), kind: 'secret', maxLength: 16384 },
+        { id: 'spEncryptionCertPem', label: t('admin-sso-sp-encryption-cert'), help: t('admin-sso-sp-encryption-cert-help'), docsHref: docs('wantEncrypted'), kind: 'text', maxLength: 16384 },
       ],
     },
     {

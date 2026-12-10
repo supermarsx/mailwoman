@@ -1,7 +1,6 @@
-//! SAML 2.0 SP login backend — a bounded, hand-rolled pure-Rust Service Provider
-//! (plan §2/§5). No `openssl`, no `libxml`, no `-sys` C: XML parsing rides the in-tree
-//! `quick-xml`, canonicalization + XML-DSig are hand-rolled over in-tree RustCrypto
-//! (`rsa`/`p256`/`sha2`), and the HTTP-Redirect codec is `flate2` (miniz_oxide).
+//! SAML 2.0 SP login backend. XML parsing uses `quick-xml`, XML-DSig uses
+//! RustCrypto (`rsa`/`p256`/`sha2`), assertion decryption uses AWS-LC, and
+//! the HTTP-Redirect codec uses `flate2`.
 //!
 //! ## Bounded profile (plan §5)
 //! * **SP-initiated SSO only** — no IdP-initiated unsolicited-response acceptance
@@ -14,8 +13,8 @@
 //! * Assertion: `Conditions` (audience = our SP entity ID, validity window with
 //!   clock skew), `InResponseTo` binding, one-time replay cache, NameID + attribute
 //!   extraction into an [`SsoIdentity`] via [`ClaimMap`] ([`assertion`]).
-//! * `EncryptedAssertion`: a documented, config-visible **rejection** in 26.9 — never
-//!   a silent pass.
+//! * `EncryptedAssertion`: optional per provider. The enclosing Response must be
+//!   signed, and the ciphertext must use the XML Encryption 1.1 profile.
 //!
 //! Every failure is a uniform-401 [`SsoError`]; no assertion content is logged.
 
@@ -40,6 +39,7 @@ pub mod assertion;
 pub mod authnrequest;
 pub mod c14n;
 pub mod dsig;
+mod encryption;
 pub mod metadata;
 
 /// How long a consumed assertion `ID` is remembered for replay defence when the
@@ -50,6 +50,7 @@ const REPLAY_FALLBACK_TTL: Duration = Duration::from_secs(600);
 #[derive(Debug, Clone)]
 pub struct SamlProvider {
     backend: SsoBackend,
+    encryption: Option<Arc<encryption::Encryption>>,
     /// One-time cache of consumed assertion IDs → expiry (replay defence, plan §5).
     seen: Arc<Mutex<HashMap<String, Instant>>>,
 }
@@ -59,7 +60,8 @@ impl SamlProvider {
     /// SAML, or if it could not verify who signs in: signed assertions switched off,
     /// no pinned IdP signing certificate, or no SP entity id / ACS URL. Such a row
     /// (e.g. one saved empty by an older console) is never served.
-    pub fn new(backend: SsoBackend) -> Result<Self, SsoError> {
+    pub fn new(mut backend: SsoBackend) -> Result<Self, SsoError> {
+        let secret = backend.secret.take().map(zeroize::Zeroizing::new);
         let cfg = Self::saml_config(&backend)?;
         if !cfg.want_assertions_signed {
             return Err(SsoError::Config(
@@ -76,10 +78,38 @@ impl SamlProvider {
                 "SAML backend has no SP entity id or ACS URL".into(),
             ));
         }
+        let encryption = Self::load_encryption(cfg, secret.as_ref().map(|pem| pem.as_slice()))
+            .map_err(|problem| SsoError::Config(problem.message))?
+            .map(Arc::new);
         Ok(SamlProvider {
             backend,
+            encryption,
             seen: Arc::new(Mutex::new(HashMap::new())),
         })
+    }
+
+    /// Check the encrypted assertion settings before saving an admin edit.
+    pub fn validate_encryption(
+        config: &SamlConfig,
+        secret: Option<&[u8]>,
+    ) -> Result<(), crate::admin_wire::FieldError> {
+        // The metadata field holds only public material even if encryption is off.
+        if !config.want_encrypted
+            && let Some(cert) = &config.sp_encryption_cert_pem
+        {
+            encryption::public_certificate(cert)?;
+        }
+        Self::load_encryption(config, secret).map(|_| ())
+    }
+
+    fn load_encryption(
+        config: &SamlConfig,
+        secret: Option<&[u8]>,
+    ) -> Result<Option<encryption::Encryption>, crate::admin_wire::FieldError> {
+        config
+            .want_encrypted
+            .then(|| encryption::Encryption::new(secret, config.sp_encryption_cert_pem.as_deref()))
+            .transpose()
     }
 
     /// The resolved backend.
@@ -186,7 +216,7 @@ impl SsoLogin for SamlProvider {
         };
 
         let now = Utc::now();
-        let result = acs::process_response(
+        let result = acs::process_response_with_encryption(
             saml_response,
             &acs::AcsContext {
                 sp_entity_id: &cfg.sp_entity_id,
@@ -197,6 +227,7 @@ impl SsoLogin for SamlProvider {
                 claim_map: &self.backend.claim_map,
                 now,
             },
+            self.encryption.as_deref(),
         )?;
 
         // Replay defence: an assertion ID is consumable at most once.
@@ -213,11 +244,14 @@ impl SsoLogin for SamlProvider {
         let cfg = self.config();
         Some(Metadata {
             content_type: "application/samlmetadata+xml".to_string(),
-            body: metadata::sp_metadata_xml(
+            body: metadata::sp_metadata_with_encryption(
                 &cfg.sp_entity_id,
                 &cfg.acs_url,
                 &cfg.nameid_format,
                 cfg.idp_slo_url.as_deref(),
+                self.encryption
+                    .as_ref()
+                    .and_then(|encryption| encryption.certificate_b64.as_deref()),
             ),
         })
     }

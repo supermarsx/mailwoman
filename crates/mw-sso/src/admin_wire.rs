@@ -101,6 +101,11 @@ pub struct WireSaml {
     pub want_assertions_signed: bool,
     #[serde(alias = "want_encrypted")]
     pub want_encrypted: bool,
+    #[serde(
+        alias = "sp_encryption_cert_pem",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sp_encryption_cert_pem: Option<String>,
     #[serde(alias = "nameid_format")]
     pub nameid_format: String,
     #[serde(alias = "first_login_policy")]
@@ -120,6 +125,7 @@ impl Default for WireSaml {
             // Omitted means the documented, security-positive default: signed.
             want_assertions_signed: true,
             want_encrypted: false,
+            sp_encryption_cert_pem: None,
             nameid_format: DEFAULT_NAMEID_FORMAT.to_string(),
             first_login_policy: WirePolicy::Allowlist,
         }
@@ -290,6 +296,7 @@ impl From<WireSaml> for SamlConfig {
                 .collect(),
             want_assertions_signed: w.want_assertions_signed,
             want_encrypted: w.want_encrypted,
+            sp_encryption_cert_pem: opt(w.sp_encryption_cert_pem),
             nameid_format: w.nameid_format.trim().to_string(),
             first_login_policy: w.first_login_policy.into(),
         }
@@ -308,6 +315,7 @@ impl From<&SamlConfig> for WireSaml {
             idp_signing_certs_pem: c.idp_signing_certs_pem.clone(),
             want_assertions_signed: c.want_assertions_signed,
             want_encrypted: c.want_encrypted,
+            sp_encryption_cert_pem: c.sp_encryption_cert_pem.clone(),
             nameid_format: c.nameid_format.clone(),
             first_login_policy: c.first_login_policy.into(),
         }
@@ -541,7 +549,14 @@ pub struct BackendView<'a> {
 pub fn backend_view(v: &BackendView<'_>) -> Value {
     let config = serde_json::from_str::<SsoConfig>(v.config_json).ok();
     let claim_map = serde_json::from_str::<ClaimMap>(v.claim_map_json).ok();
-    let problems = config.as_ref().map(config_problems).unwrap_or_default();
+    let mut problems = config.as_ref().map(config_problems).unwrap_or_default();
+    if matches!(&config, Some(SsoConfig::Saml(saml)) if saml.want_encrypted) && !v.has_secret {
+        problems.push(FieldError::new(
+            "secret",
+            "saml_encryption_key_invalid",
+            "Encrypted SAML requires an unencrypted RSA PKCS#8 private key in PEM (2048 to 4096 bits).",
+        ));
+    }
     json!({
         "id": v.id,
         "kind": v.kind,

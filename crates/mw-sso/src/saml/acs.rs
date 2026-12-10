@@ -5,9 +5,8 @@
 //!
 //! The SAML `Response` may carry the signature on the `Response`, the `Assertion`, or
 //! both. We verify the signature that covers the assertion we consume: a directly
-//! signed `Assertion`, else a signed enclosing `Response`. `EncryptedAssertion` is a
-//! documented, config-visible rejection in 26.9 (NOT a silent pass) — decryption is
-//! out of the bounded profile.
+//! signed `Assertion`, else a signed enclosing `Response`. An encrypted
+//! assertion always requires an enclosing signature verified before decryption.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -16,6 +15,7 @@ use chrono::{DateTime, Utc};
 use super::assertion::{self, AssertionContext, SAML_ASSERTION_NS, SAML_PROTOCOL_NS};
 use super::c14n;
 use super::dsig::{self, DSIG_NS};
+use super::encryption::Encryption;
 use crate::{ClaimMap, SsoError, SsoIdentity};
 
 /// Inputs the provider supplies to process an ACS POST.
@@ -51,6 +51,20 @@ pub struct AcsResult {
 
 /// Process a base64 `SAMLResponse` (HTTP-POST binding value).
 pub fn process_response(saml_response_b64: &str, ctx: &AcsContext) -> Result<AcsResult, SsoError> {
+    process_response_with_encryption(saml_response_b64, ctx, None)
+}
+
+pub(super) fn process_response_with_encryption(
+    saml_response_b64: &str,
+    ctx: &AcsContext,
+    encryption: Option<&Encryption>,
+) -> Result<AcsResult, SsoError> {
+    const MAX_RESPONSE_B64_BYTES: usize = 512 * 1024;
+    if saml_response_b64.len() > MAX_RESPONSE_B64_BYTES {
+        return Err(SsoError::TokenValidation(
+            "SAMLResponse exceeds the size limit".into(),
+        ));
+    }
     let xml_bytes = B64
         .decode(strip_ws(saml_response_b64))
         .map_err(|_| SsoError::TokenValidation("SAMLResponse not base64".into()))?;
@@ -91,59 +105,83 @@ pub fn process_response(saml_response_b64: &str, ctx: &AcsContext) -> Result<Acs
 
     // Top-level Status must be Success.
     let status_code = root
-        .descendant(SAML_PROTOCOL_NS, "StatusCode")
-        .and_then(|s| s.attr("Value").map(str::to_string))
-        .unwrap_or_default();
-    if !status_code.ends_with(":status:Success") {
-        return Err(SsoError::TokenValidation(format!(
-            "SAML status not Success: {status_code}"
-        )));
-    }
-
-    // EncryptedAssertion — documented rejection (bounded profile, plan §5).
-    if root
-        .descendant(SAML_ASSERTION_NS, "EncryptedAssertion")
-        .is_some()
-    {
+        .child(SAML_PROTOCOL_NS, "Status")
+        .and_then(|status| status.child(SAML_PROTOCOL_NS, "StatusCode"))
+        .and_then(|code| code.attr("Value"));
+    if status_code != Some("urn:oasis:names:tc:SAML:2.0:status:Success") {
         return Err(SsoError::TokenValidation(
-            "EncryptedAssertion is not supported in this release".into(),
+            "SAML response status is not Success".into(),
         ));
     }
 
-    // Exactly one Assertion, a direct child of the Response: the one we consume is
-    // the one a signature covers (no second, unsigned assertion beside it).
     let assertions = root.children_named(SAML_ASSERTION_NS, "Assertion");
-    let assertion = match assertions.as_slice() {
-        [one] => *one,
-        [] => {
+    let encrypted = root.children_named(SAML_ASSERTION_NS, "EncryptedAssertion");
+    let decrypted;
+    let assertion = match (assertions.as_slice(), encrypted.as_slice(), encryption) {
+        ([assertion], [], None) => {
+            if root
+                .descendant(SAML_ASSERTION_NS, "EncryptedAssertion")
+                .is_some()
+            {
+                return Err(SsoError::TokenValidation(
+                    "unexpected EncryptedAssertion".into(),
+                ));
+            }
+            if assertion.child(DSIG_NS, "Signature").is_some() {
+                dsig::verify_signed_element(assertion, ctx.certs_pem)?;
+            } else {
+                dsig::verify_signed_element(&root, ctx.certs_pem)?;
+            }
+            *assertion
+        }
+        ([], [encrypted], Some(encryption)) => {
+            if root.children_named(DSIG_NS, "Signature").len() != 1 {
+                return Err(SsoError::SignatureInvalid(
+                    "encrypted assertions require exactly one Response signature".into(),
+                ));
+            }
+            dsig::verify_signed_element(&root, ctx.certs_pem)?;
+            if root.attr("Destination") != Some(ctx.acs_url) {
+                return Err(SsoError::AudienceMismatch);
+            }
+            if ctx.expected_in_response_to.is_none()
+                || root.attr("InResponseTo") != ctx.expected_in_response_to
+            {
+                return Err(SsoError::Replay);
+            }
+            let plaintext = encryption.decrypt(encrypted)?;
+            let xml = std::str::from_utf8(&plaintext).map_err(|_| {
+                SsoError::TokenValidation("invalid encrypted SAML assertion".into())
+            })?;
+            decrypted = c14n::parse_document(xml).map_err(|_| {
+                SsoError::TokenValidation("invalid encrypted SAML assertion".into())
+            })?;
+            if decrypted.local != "Assertion" || decrypted.ns_uri() != SAML_ASSERTION_NS {
+                return Err(SsoError::TokenValidation(
+                    "invalid encrypted SAML assertion".into(),
+                ));
+            }
+            if decrypted.child(DSIG_NS, "Signature").is_some() {
+                dsig::verify_signed_element(&decrypted, ctx.certs_pem)?;
+            }
+            &decrypted
+        }
+        ([], [_], None) => {
             return Err(SsoError::TokenValidation(
-                "Response carries no Assertion".into(),
+                "EncryptedAssertion is disabled".into(),
+            ));
+        }
+        ([_], [], Some(_)) => {
+            return Err(SsoError::TokenValidation(
+                "SAML assertion encryption is required".into(),
             ));
         }
         _ => {
             return Err(SsoError::TokenValidation(
-                "Response carries more than one Assertion".into(),
+                "Response must carry exactly one Assertion or EncryptedAssertion".into(),
             ));
         }
     };
-
-    // ── Signature: verify the one that covers the assertion we consume ──
-    let mut signature_ok = false;
-    if assertion.child(DSIG_NS, "Signature").is_some() {
-        dsig::verify_signed_element(assertion, ctx.certs_pem)?;
-        signature_ok = true;
-    } else if root.child(DSIG_NS, "Signature").is_some() {
-        // A signed Response envelopes (and thus vouches for) the assertion.
-        dsig::verify_signed_element(&root, ctx.certs_pem)?;
-        signature_ok = true;
-    }
-    // A signature is always required, whatever `want_signed` says: an unsigned
-    // response must never authenticate.
-    if !signature_ok {
-        return Err(SsoError::SignatureInvalid(
-            "no signature covers the assertion".into(),
-        ));
-    }
 
     // ── Conditions / audience / InResponseTo / identity ──
     let validated = assertion::validate_and_extract(

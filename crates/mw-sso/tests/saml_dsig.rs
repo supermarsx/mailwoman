@@ -545,6 +545,221 @@ fn signed_process(assertion: &str) -> Result<mw_sso::SsoIdentity, SsoError> {
     process(&sign_response(&response_xml(assertion)), &certs, true)
 }
 
+fn encrypted_provider(
+    encryption_required: bool,
+    secret: Option<Vec<u8>>,
+    cert: Option<String>,
+) -> Result<mw_sso::SamlProvider, SsoError> {
+    use mw_sso::{SamlConfig, SsoBackend, SsoConfig, SsoKind, SsoScope};
+
+    mw_sso::SamlProvider::new(SsoBackend {
+        id: "fixture-saml".into(),
+        kind: SsoKind::Saml,
+        display_name: "Test SAML".into(),
+        scope: SsoScope::Deployment,
+        enabled: true,
+        config: SsoConfig::Saml(SamlConfig {
+            sp_entity_id: SP_ENTITY_ID.into(),
+            acs_url: ACS_URL.into(),
+            idp_sso_url: "https://idp.example/sso".into(),
+            idp_signing_certs_pem: vec![idp_cert_pem()],
+            want_encrypted: encryption_required,
+            sp_encryption_cert_pem: cert,
+            ..Default::default()
+        }),
+        claim_map: ClaimMap::default(),
+        secret,
+    })
+}
+
+fn fixture_sp_key() -> String {
+    use rsa::{
+        RsaPrivateKey,
+        pkcs1::DecodeRsaPrivateKey,
+        pkcs8::{EncodePrivateKey, LineEnding},
+    };
+    RsaPrivateKey::from_pkcs1_pem(include_str!("fixtures/test_rsa_2048.pem"))
+        .unwrap()
+        .to_pkcs8_pem(LineEnding::LF)
+        .unwrap()
+        .to_string()
+}
+
+fn encrypted_assertion(assertion: &str, aes256: bool, bad_tag: bool) -> String {
+    use aws_lc_rs::{
+        aead::{AES_128_GCM, AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey},
+        rand::{SecureRandom, SystemRandom},
+        rsa::{OAEP_SHA256_MGF1SHA256, OaepPublicEncryptingKey, PrivateDecryptingKey},
+    };
+    use rsa::{
+        RsaPrivateKey,
+        pkcs8::{DecodePrivateKey, EncodePrivateKey},
+    };
+
+    // Fixture-only key distinct from the IdP signing key.
+    let private = RsaPrivateKey::from_pkcs8_pem(&fixture_sp_key())
+        .unwrap()
+        .to_pkcs8_der()
+        .unwrap();
+    let private = PrivateDecryptingKey::from_pkcs8(private.as_bytes()).unwrap();
+    let public = OaepPublicEncryptingKey::new(private.public_key()).unwrap();
+    let (cipher, algorithm) = if aes256 {
+        ("aes256-gcm", &AES_256_GCM)
+    } else {
+        ("aes128-gcm", &AES_128_GCM)
+    };
+    let mut secret = vec![0; algorithm.key_len()];
+    let mut iv = [0; 12];
+    let random = SystemRandom::new();
+    random.fill(&mut secret).unwrap();
+    random.fill(&mut iv).unwrap();
+    let mut wrapped = vec![0; public.ciphertext_size()];
+    let wrapped = B64.encode(
+        public
+            .encrypt(&OAEP_SHA256_MGF1SHA256, &secret, &mut wrapped, None)
+            .unwrap(),
+    );
+    let key = LessSafeKey::new(UnboundKey::new(algorithm, &secret).unwrap());
+    let mut ciphertext = assertion.as_bytes().to_vec();
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(iv),
+        Aad::empty(),
+        &mut ciphertext,
+    )
+    .unwrap();
+    if bad_tag {
+        *ciphertext.last_mut().unwrap() ^= 1;
+    }
+    let value = B64.encode([iv.as_slice(), &ciphertext].concat());
+    format!(
+        "<saml:EncryptedAssertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" \
+         xmlns:xenc=\"http://www.w3.org/2001/04/xmlenc#\" xmlns:ds=\"{DS}\" \
+         xmlns:xenc11=\"http://www.w3.org/2009/xmlenc11#\">\
+         <xenc:EncryptedData Type=\"http://www.w3.org/2001/04/xmlenc#Element\">\
+         <xenc:EncryptionMethod Algorithm=\"http://www.w3.org/2009/xmlenc11#{cipher}\"/>\
+         <ds:KeyInfo><xenc:EncryptedKey>\
+         <xenc:EncryptionMethod Algorithm=\"http://www.w3.org/2009/xmlenc11#rsa-oaep\">\
+         <ds:DigestMethod Algorithm=\"{SHA256D}\"/>\
+         <xenc11:MGF Algorithm=\"http://www.w3.org/2009/xmlenc11#mgf1sha256\"/>\
+         </xenc:EncryptionMethod>\
+         <xenc:CipherData><xenc:CipherValue>{wrapped}</xenc:CipherValue></xenc:CipherData>\
+         </xenc:EncryptedKey></ds:KeyInfo>\
+         <xenc:CipherData><xenc:CipherValue>{value}</xenc:CipherValue></xenc:CipherData>\
+         </xenc:EncryptedData></saml:EncryptedAssertion>"
+    )
+}
+
+async fn encrypted_callback(
+    provider: &mw_sso::SamlProvider,
+    xml: &str,
+) -> Result<mw_sso::SsoIdentity, SsoError> {
+    use mw_sso::{SsoCallback, SsoLogin, state::PendingState};
+    provider
+        .complete(SsoCallback {
+            params: [("SAMLResponse".into(), B64.encode(xml))].into(),
+            pending: PendingState::Saml {
+                request_id: "_req-abc".into(),
+                relay_state: None,
+            },
+        })
+        .await
+}
+
+#[tokio::test]
+async fn signed_encrypted_response_validates_and_replays_only_once() {
+    let provider = encrypted_provider(true, Some(fixture_sp_key().into_bytes()), None).unwrap();
+    for (assertion_id, aes256) in [("_encrypted_128", false), ("_encrypted_256", true)] {
+        let payload = encrypted_assertion(&unsigned_assertion(assertion_id), aes256, false);
+        let xml = sign_response(&response_xml(&payload));
+        let id = encrypted_callback(&provider, &xml).await.unwrap();
+        assert_eq!(id.subject, NAME_ID);
+        assert_eq!(id.email.as_deref(), Some(NAME_ID));
+        assert!(matches!(
+            encrypted_callback(&provider, &xml).await,
+            Err(SsoError::Replay)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn encrypted_profile_rejects_unsigned_tampered_and_downgraded_responses() {
+    let provider = encrypted_provider(true, Some(fixture_sp_key().into_bytes()), None).unwrap();
+    let assertion = unsigned_assertion("_encrypted_bad");
+    let encrypted = encrypted_assertion(&assertion, true, false);
+    let unsigned = response_xml(&encrypted);
+    let signed = sign_response(&unsigned);
+    let tampered = signed.replacen("#aes256-gcm", "#aes128-gcm", 1);
+    for invalid_signature in [&unsigned, &tampered] {
+        assert!(matches!(
+            encrypted_callback(&provider, invalid_signature).await,
+            Err(SsoError::SignatureInvalid(_))
+        ));
+    }
+    let wrong_audience = encrypted_assertion(
+        &assertion.replace(SP_ENTITY_ID, "https://another.example/sp"),
+        true,
+        false,
+    );
+    assert!(matches!(
+        encrypted_callback(&provider, &sign_response(&response_xml(&wrong_audience))).await,
+        Err(SsoError::AudienceMismatch)
+    ));
+    for invalid_content in [
+        encrypted_assertion(&assertion, true, true),
+        encrypted.replace("mgf1sha256", "mgf1sha1"),
+        format!("{assertion}{encrypted}"),
+        assertion,
+    ] {
+        assert!(matches!(
+            encrypted_callback(&provider, &sign_response(&response_xml(&invalid_content))).await,
+            Err(SsoError::TokenValidation(_))
+        ));
+    }
+    let disabled = encrypted_provider(false, None, None).unwrap();
+    assert!(matches!(
+        encrypted_callback(&disabled, &signed).await,
+        Err(SsoError::TokenValidation(_))
+    ));
+}
+
+#[test]
+fn encryption_metadata_publishes_only_a_matching_public_certificate() {
+    use mw_sso::SsoLogin;
+
+    let cert = idp_cert_pem();
+    assert!(encrypted_provider(true, None, Some(cert.clone())).is_err());
+    assert!(
+        encrypted_provider(
+            true,
+            Some(fixture_sp_key().into_bytes()),
+            Some(cert.clone()),
+        )
+        .is_err()
+    );
+    let provider = encrypted_provider(
+        true,
+        Some(fixture("idp-signing.key.pem").into_bytes()),
+        Some(cert),
+    )
+    .unwrap();
+    let metadata = provider.metadata().unwrap().body;
+    assert!(metadata.contains("<md:KeyDescriptor use=\"encryption\">"));
+    assert!(metadata.contains("<ds:X509Certificate>"));
+    assert!(metadata.contains("#aes256-gcm"));
+    assert!(metadata.contains("#mgf1sha256"));
+    assert!(!metadata.contains("PRIVATE KEY"));
+    assert!(c14n::parse_document(&metadata).is_ok());
+    let problem = mw_sso::SamlProvider::validate_encryption(
+        &mw_sso::SamlConfig {
+            sp_encryption_cert_pem: Some(fixture_sp_key()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(problem.field, "config.spEncryptionCertPem");
+}
+
 #[test]
 fn the_profile_required_parts_are_required() {
     // Baseline: the complete assertion, signed via the Response, is accepted.

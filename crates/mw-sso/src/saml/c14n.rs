@@ -155,6 +155,8 @@ impl Element {
 /// Parse an XML document into its root [`Element`]. Comments / PIs / the XML
 /// declaration are discarded (exc-C14N-without-comments).
 pub fn parse_document(xml: &str) -> Result<Element, SsoError> {
+    const MAX_DEPTH: usize = 64;
+    const MAX_ELEMENTS: u32 = 8_192;
     let mut reader = Reader::from_str(xml);
     // Preserve every text node verbatim — canonical form is whitespace-significant.
     reader.config_mut().trim_text(false);
@@ -172,6 +174,16 @@ pub fn parse_document(xml: &str) -> Result<Element, SsoError> {
             .map_err(|e| SsoError::TokenValidation(format!("xml parse: {e}")))?;
         match ev {
             Event::Eof => break,
+            Event::DocType(_) => {
+                return Err(SsoError::TokenValidation("xml: DTD is disabled".into()));
+            }
+            Event::Start(_) | Event::Empty(_)
+                if stack.len() >= MAX_DEPTH || counter >= MAX_ELEMENTS =>
+            {
+                return Err(SsoError::TokenValidation(
+                    "xml: document exceeds structure limit".into(),
+                ));
+            }
             Event::Start(e) => {
                 let inherited = stack
                     .last()
@@ -212,11 +224,14 @@ pub fn parse_document(xml: &str) -> Result<Element, SsoError> {
                 // own events — resolve so entity content is not silently dropped.
                 push_text(&mut stack, resolve_ref(&e)?);
             }
-            // Comments, PIs, DOCTYPE, XML declaration: discarded.
+            // Comments, PIs and XML declaration: discarded.
             _ => {}
         }
     }
 
+    if !stack.is_empty() {
+        return Err(SsoError::TokenValidation("xml: unclosed element".into()));
+    }
     root.ok_or_else(|| SsoError::TokenValidation("xml: no root element".into()))
 }
 
@@ -262,6 +277,19 @@ fn build_element(
         } else {
             scope.insert(p.clone(), u.clone());
         }
+    }
+    // Namespace maps are inherited by every descendant, so bound the size of
+    // each map as well as the number of parsed elements.
+    const MAX_SCOPE_BYTES: usize = 4096;
+    if scope
+        .iter()
+        .map(|(prefix, uri)| prefix.len() + uri.len())
+        .sum::<usize>()
+        > MAX_SCOPE_BYTES
+    {
+        return Err(SsoError::TokenValidation(
+            "xml: namespace scope exceeds size limit".into(),
+        ));
     }
 
     *counter += 1;

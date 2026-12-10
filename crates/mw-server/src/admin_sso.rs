@@ -121,9 +121,22 @@ async fn upsert(
         Some(s) => Some(s.into_bytes()),
         None => match state.store.get_sso_config(&body.id).await {
             Ok(Some(existing)) => existing.secret,
-            _ => None,
+            Ok(None) => None,
+            Err(error) => {
+                tracing::error!("sso_config read failed while retaining secret: {error}");
+                return (StatusCode::INTERNAL_SERVER_ERROR, "server error").into_response();
+            }
         },
     };
+    if let mw_sso::SsoConfig::Saml(config) = &body.config
+        && let Err(problem) = mw_sso::SamlProvider::validate_encryption(config, secret.as_deref())
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(admin_wire::UpsertError::Invalid(vec![problem]).body()),
+        )
+            .into_response();
+    }
 
     let now = crate::push_relay::now_rfc3339();
     let row = mw_store::SsoConfigRow {

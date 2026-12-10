@@ -13,6 +13,36 @@ pub fn sp_metadata_xml(
     nameid_format: &str,
     slo_url: Option<&str>,
 ) -> String {
+    sp_metadata_with_encryption(sp_entity_id, acs_url, nameid_format, slo_url, None)
+}
+
+pub(super) fn sp_metadata_with_encryption(
+    sp_entity_id: &str,
+    acs_url: &str,
+    nameid_format: &str,
+    slo_url: Option<&str>,
+    certificate_b64: Option<&str>,
+) -> String {
+    let encryption = certificate_b64
+        .map(|certificate| {
+            use super::{
+                dsig::DSIG_NS,
+                encryption::{GCM_128, GCM_256, MGF1_SHA256, RSA_OAEP, SHA256, XENC11},
+            };
+            format!(
+                "<md:KeyDescriptor use=\"encryption\">\
+             <ds:KeyInfo xmlns:ds=\"{DSIG_NS}\"><ds:X509Data><ds:X509Certificate>\
+             {certificate}</ds:X509Certificate></ds:X509Data></ds:KeyInfo>\
+             <md:EncryptionMethod Algorithm=\"{GCM_128}\"/>\
+             <md:EncryptionMethod Algorithm=\"{GCM_256}\"/>\
+             <md:EncryptionMethod Algorithm=\"{RSA_OAEP}\">\
+             <ds:DigestMethod xmlns:ds=\"{DSIG_NS}\" Algorithm=\"{SHA256}\"/>\
+             <xenc11:MGF xmlns:xenc11=\"{XENC11}\" Algorithm=\"{MGF1_SHA256}\"/>\
+             </md:EncryptionMethod>\
+             </md:KeyDescriptor>"
+            )
+        })
+        .unwrap_or_default();
     let name_id_format = if nameid_format.is_empty() {
         String::new()
     } else {
@@ -34,7 +64,7 @@ pub fn sp_metadata_xml(
          <md:EntityDescriptor xmlns:md=\"{md}\" entityID=\"{eid}\">\
          <md:SPSSODescriptor AuthnRequestsSigned=\"false\" WantAssertionsSigned=\"true\" \
          protocolSupportEnumeration=\"urn:oasis:names:tc:SAML:2.0:protocol\">\
-         {slo}{nameid}\
+         {encryption}{slo}{nameid}\
          <md:AssertionConsumerService Binding=\"{BINDING_POST}\" Location=\"{acs}\" \
          index=\"0\" isDefault=\"true\"/>\
          </md:SPSSODescriptor></md:EntityDescriptor>",

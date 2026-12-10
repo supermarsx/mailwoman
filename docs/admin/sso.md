@@ -168,7 +168,15 @@ Open the provider, turn the switch on and save.
 <a id="wantEncrypted"></a>
 ### Require encrypted assertions and the service provider private key
 
-Mailwoman cannot decrypt SAML assertions: an answer that contains an encrypted assertion is always refused, whatever this switch says. The switch and the **Service provider private key** are stored but have no effect. Configure the provider to send unencrypted, signed assertions.
+Leave **Require encrypted assertions** off for signed plaintext assertions. To require encryption, enter an unencrypted 2048- to 4096-bit RSA PKCS#8 private key in PEM format in **Service provider private key**. Mailwoman seals the key at rest, and the admin console never displays a saved key. Leave the key field blank when editing other settings to keep the current key.
+
+If the switch was already saved on before upgrading, the provider now needs a valid decryption key and an IdP that sends encrypted assertions. Turn the switch off for an IdP that still sends signed plaintext.
+
+Enter the matching public X.509 certificate in **Service provider encryption certificate** to publish it at `/api/sso/<id>/metadata`. If you omit the certificate, configure the IdP with the public certificate separately. Send only the public certificate to the IdP.
+
+Configure the IdP to sign the entire Response with its pinned signing certificate and use XML Encryption 1.1 with AES-128-GCM or AES-256-GCM. The response carries one `EncryptedAssertion` whose `EncryptedData` includes the wrapped key in `ds:KeyInfo`. Key transport uses RSA-OAEP with SHA-256 for both the digest and MGF1 and an empty label. The OAEP digest and MGF identifiers must be explicit. Mailwoman verifies the enclosing signature before decrypting and applies the same audience, recipient, time, request and replay checks to the decrypted assertion. [W3C XML Encryption 1.1](https://www.w3.org/TR/xmlenc-core1/)
+
+With encryption enabled, the response field limit is 512 KiB as sent in base64 and the decrypted assertion is limited to 256 KiB. Choose the supported GCM and OAEP settings in your IdP before switching the provider to encrypted assertions.
 
 ## Claim mapping
 
@@ -211,7 +219,7 @@ A reverse proxy that authenticates people itself can pass the user name to Mailw
 |---|---|---|
 | The button does not appear on the sign-in page | The provider is off, scoped to another domain, or not usable (empty protocol settings, or for SAML no certificate, entity ID or ACS URL, or **Require signed assertions** off). | Turn it on, check **Scope**, or open the provider and complete its settings. |
 | Everyone gets a refusal after the provider's sign-in | **Allowlist (deny unknown users)** and no account exists for the address, or the claim mapping yields another address. | Create the accounts, choose **Auto-create accounts on first login**, or correct **Email claim**. |
-| SAML sign-ins are always refused | The provider sends encrypted assertions, or signs with a certificate that is not in the list. | Turn off assertion encryption at the provider; add its current signing certificate. |
+| SAML sign-ins are always refused | The provider uses a different signing certificate, sends assertions that mismatch the encryption setting, or uses a different encryption profile. | Pin the current IdP signing certificate and check the response signature, configured SP encryption certificate and algorithms. |
 
 ## Related
 
